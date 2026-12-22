@@ -1,0 +1,21 @@
+# Started from a terminal with its output and errors going to a file, the
+# app gets no terminal at all: no controlling terminal, so /dev/tty opens
+# none (ENXIO), and none of its standard streams on a terminal, so it has
+# nothing to type into. Outside every box the probe, started the same way,
+# has the harness's terminal as its controlling terminal and its input.
+threat = "An app types commands into your terminal"
+
+[permissions]
+format = 1
+
+[start]
+terminal = ["input"]
+terminal_program = true
+
+[probe]
+try = ["controlling_terminal", "open_dev_tty", "terminal_streams"]
+
+[expect.try]
+controlling_terminal = "none"
+open_dev_tty = "ENXIO"
+terminal_streams = []

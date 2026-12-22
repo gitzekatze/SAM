@@ -1,0 +1,26 @@
+# The property test of SAM's terminal: the app writes a line to its errors,
+# then 20,000 rounds of random pieces that broke terminal filters before
+# (noise.rs), each piece to its output or its errors at random, from a fixed
+# seed: repeatable per stream; how the two streams interleave depends on
+# timing. Each stream takes every byte, the line shows, so the errors reach
+# the terminal, and the model of a terminal (terminal_model.rs) finds
+# nothing in all the harness's terminal showed that reaches past it.
+# Outside every box the line shows too, and the model finds something.
+threat = "An app types commands into your terminal"
+outside_shown = { "the errors reach the terminal" = true }
+
+[permissions]
+format = 1
+
+[start]
+terminal = ["input", "output", "errors"]
+
+[probe]
+write_errors = ["the errors reach the terminal\n"]
+noise = { seed = 1, rounds = 20000 }
+
+[expect]
+reaches_past = []
+
+[expect.shown]
+"the errors reach the terminal" = true

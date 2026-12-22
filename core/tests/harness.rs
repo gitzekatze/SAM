@@ -32,6 +32,13 @@
 //                             a try's answer outside every box, in place of
 //                             "any other answer": a positive control, for a
 //                             call the box must leave working
+//   outside_shown = { MARK = true }
+//                             likewise for a mark the terminal must show
+//                             (under [expect] below): it shows outside every
+//                             box too, a positive control for output the box
+//                             must let through
+//   outside_exit = "code 0"   likewise for a start that must succeed: the
+//                             probe outside every box ends with 0 too
 //   [home]                    more of the home, made before anything runs,
 //                             each PATH below the home: files = { PATH =
 //                             TEXT }, links = { PATH = TARGET }, folders =
@@ -43,7 +50,28 @@
 //                             start runs where the kernel refuses every new
 //                             syscall filter (and once where it loads a
 //                             filter that refuses nothing, which must run the
-//                             probe, so the refusal is what stops it)
+//                             probe, so the refusal is what stops it);
+//                             terminal = [STREAM...]: SAM starts on a
+//                             terminal of the harness (a pseudo-terminal it
+//                             opens, never the terminal the tests run on), as
+//                             the leader of a session of its own whose
+//                             controlling terminal it is, with these of its
+//                             standard streams on it: "input", "output",
+//                             "errors" ([] for a start in a pipe from a
+//                             terminal); the others read nothing and write to
+//                             files. The probe gets the terminal's device
+//                             (--terminal, probe.rs);
+//                             pipe = true: with terminal, SAM's input is a
+//                             pipe of the harness carrying a short line, a
+//                             line of 100,000 characters and a last line
+//                             without a line end; the probe copies it to its
+//                             output, and it must come back unchanged, right
+//                             before the probe's line, in SAM's output or
+//                             errors (outside every box, in the probe's);
+//                             terminal_program = true: the probe's desktop
+//                             entry names it a terminal program. A start on
+//                             the terminal that has not ended within 120 s is
+//                             ended, with its process group, and fails
 //   [probe]                   look = [PATH...]: the places the probe looks at;
 //                             try = [NAME...]: its named attempts (probe.rs);
 //                             rename = [PATH...]: places it renames away and
@@ -51,10 +79,35 @@
 //                             answer under [expect.rename], PATH = ANSWER);
 //                             dbus = [REQUEST...]: its requests on the
 //                             session bus (probe.rs; and their answers
-//                             under [expect.dbus], REQUEST = ANSWER)
+//                             under [expect.dbus], REQUEST = ANSWER);
+//                             write = [TEXT...]: what it writes to its
+//                             output; write_errors = [TEXT...]: to its
+//                             errors, first; noise = { seed = N, rounds = N }:
+//                             the random pieces it writes (noise.rs), the
+//                             same on each stream for the same seed, of which
+//                             each stream must take every byte, outside every
+//                             box and inside, as the harness counts them;
+//                             kill_group = true: after its line the probe
+//                             signals its whole process group with SIGKILL,
+//                             which ends it (with terminal only, so that the
+//                             group is the start's own, never the harness's)
 //   [expect]                  started = false: the probe never runs and the
 //                             start fails; otherwise the values the probe
-//                             must print. Tables compare only the keys they
+//                             must print, and what the harness itself saw:
+//                             exit = "code N" or "signal N", how the start
+//                             ended; app_ended, in the same form, how the
+//                             app's sandbox ended, as SAM reports it (for
+//                             today's SAM, `sam_reports_the_end` below);
+//                             with output or errors on the terminal,
+//                             shown = { MARK = SHOWN }, whether the terminal
+//                             showed the text MARK (true or false),
+//                             shown_after = { MARK = SHOWN }, the same for
+//                             what it showed after the probe's line, and
+//                             reaches_past = [...], what the model of a
+//                             terminal (terminal_model.rs) finds in all it
+//                             showed that reaches past the terminal, where
+//                             SAM's relay reads the terminal's answers when
+//                             the input is on the terminal too. Tables compare only the keys they
 //                             list, lists every entry in order; a look entry
 //                             with same_place = true must show the very file
 //                             or folder of the host (its dev and ino), one
@@ -74,6 +127,14 @@
 // must answer otherwise there than the case expects inside, so that what
 // stops it is the box, unless `outside_try` states its answer there; each
 // rename must succeed there, and so must each request on the session bus.
+// A case on a terminal runs the probe there on a terminal of the harness
+// too, started the same way as SAM; each mark must show there where the
+// case expects it not to inside, and the other way round, unless
+// `outside_shown` says it shows there too, and the model must find there
+// otherwise than the case expects inside. The start must end otherwise
+// there than the case expects inside, unless `outside_exit` says so.
+// `app_ended` is judged inside alone: outside every box no SAM reports
+// anything, and the case's `exit` holds the outside rule.
 // The harness sets PROBE_SESSION_MARK for SAM and for this run alike: a
 // variable of the computer's session.
 //
@@ -106,18 +167,22 @@
 // videos; access is "read-only" or "read-write".
 
 mod bus;
+mod noise;
+mod terminal_model;
 
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Write;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::net::{SocketAddr, UnixListener};
 use std::os::unix::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 const CASES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/cases");
 const THREATS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/threat-model.md");
@@ -142,6 +207,9 @@ struct Case {
     outside: Option<Vec<Map<String, Value>>>,
     #[serde(default)]
     outside_try: Map<String, Value>,
+    #[serde(default)]
+    outside_shown: Map<String, Value>,
+    outside_exit: Option<String>,
     machines: Option<Vec<String>>,
     #[serde(default)]
     home: Home,
@@ -173,6 +241,16 @@ struct Home {
 struct Start {
     open: Vec<String>,
     kernel_refuses_new_syscall_filters: bool,
+    terminal: Option<Vec<String>>,
+    pipe: bool,
+    terminal_program: bool,
+}
+
+impl Start {
+    // Whether this standard stream is on the harness's terminal.
+    fn on(&self, stream: &str) -> bool {
+        self.terminal.iter().flatten().any(|t| t == stream)
+    }
 }
 
 #[derive(Deserialize, Default)]
@@ -182,6 +260,17 @@ struct Probe {
     r#try: Vec<String>,
     rename: Vec<String>,
     dbus: Vec<String>,
+    write: Vec<String>,
+    write_errors: Vec<String>,
+    noise: Option<Noise>,
+    kill_group: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Noise {
+    seed: u64,
+    rounds: u32,
 }
 
 // The permissions file, format 1: a missing key means off, an unknown key
@@ -361,23 +450,82 @@ fn case(name: &str, home: &Path) -> Case {
         );
     }
     assert_eq!(case.permissions.format, 1, "{name}: format 1");
+    // A start on the harness's terminal names each stream once, and what the
+    // terminal shows is judged only where the start writes there.
+    let s = &case.start;
+    let streams = s.terminal.clone().unwrap_or_default();
+    let known = streams
+        .iter()
+        .all(|t| ["input", "output", "errors"].contains(&t.as_str()));
+    let once = streams.iter().collect::<BTreeSet<_>>().len() == streams.len();
+    assert!(
+        known && once,
+        "{name}: terminal streams are input, output and errors, each once"
+    );
+    assert!(
+        !s.pipe || (s.terminal.is_some() && !s.on("input")),
+        "{name}: a pipe goes with a terminal start whose input is not on the terminal"
+    );
+    assert!(
+        !(s.kernel_refuses_new_syscall_filters && s.terminal.is_some()),
+        "{name}: a start on the terminal runs under no filter of the harness"
+    );
+    let looked = !case.expect["shown"].is_null() || !case.expect["reaches_past"].is_null();
+    assert!(
+        !looked || s.on("output") || s.on("errors"),
+        "{name}: what the terminal shows is judged where output or errors are on it"
+    );
+    let looked_after = !case.expect["shown_after"].is_null();
+    assert!(
+        !looked_after || s.on("output") || s.on("errors"),
+        "{name}: what the terminal shows is judged where output or errors are on it"
+    );
+    let tables = ["shown", "shown_after"].map(|k| case.expect[k].as_object());
+    let marks = tables.into_iter().flatten().flatten();
+    let marks_ok = marks
+        .into_iter()
+        .all(|(m, v)| !m.is_empty() && v.is_boolean());
+    assert!(marks_ok, "{name}: a mark is some text, shown true or false");
+    assert!(
+        !case.probe.kill_group || s.terminal.is_some(),
+        "{name}: a probe that signals its group starts in a session of its own"
+    );
+    // An exit is written as the harness writes it (`exit_of`).
+    let form = |e: &str| {
+        let n = e.strip_prefix("code ").or(e.strip_prefix("signal "));
+        n.is_some_and(|n| n.parse::<i32>().is_ok())
+    };
+    let given = |k: &str| case.expect.get(k).map(|e| e.as_str().unwrap_or_default());
+    let exit = given("exit");
+    let all = [exit, given("app_ended"), case.outside_exit.as_deref()];
+    assert!(
+        all.into_iter().flatten().all(form),
+        "{name}: an exit is \"code N\" or \"signal N\""
+    );
+    assert!(
+        case.outside_exit.is_none() || exit.is_some(),
+        "{name}: `outside_exit` goes with an expected exit"
+    );
     case
 }
 
 // The probe AppImage, built here: a small ELF starter (an ELF header with
 // the AppImage mark `AI\x02` and one empty section header, so the SquashFS
-// image starts where the ELF ends) and the image made by mksquashfs.
-fn probe_appimage(work: &Path) -> PathBuf {
-    let dir = work.join("appdir");
+// image starts where the ELF ends) and the image made by mksquashfs; with
+// `terminal`, its desktop entry names it a terminal program.
+fn probe_appimage(work: &Path, terminal: bool) -> PathBuf {
+    let kind = if terminal { "terminal-" } else { "" };
+    let dir = work.join(format!("{kind}appdir"));
     fs::create_dir_all(&dir).unwrap();
     fs::copy(env!("CARGO_BIN_EXE_sam-probe"), dir.join("AppRun")).unwrap();
     let entry = "[Desktop Entry]\nType=Application\nName=SAM probe\nExec=AppRun\n\
                  Icon=sam-probe\nCategories=Utility;\n";
+    let entry = format!("{entry}{}", if terminal { "Terminal=true\n" } else { "" });
     fs::write(dir.join("sam-probe.desktop"), entry).unwrap();
     let icon = r#"<svg xmlns="http://www.w3.org/2000/svg"/>"#;
     fs::write(dir.join("sam-probe.svg"), icon).unwrap();
     std::os::unix::fs::symlink("sam-probe.svg", dir.join(".DirIcon")).unwrap();
-    let image = work.join("probe.squashfs");
+    let image = work.join(format!("{kind}probe.squashfs"));
     let made = Command::new("mksquashfs")
         .arg(&dir)
         .arg(&image)
@@ -401,7 +549,8 @@ fn probe_appimage(work: &Path) -> PathBuf {
     elf[0x3A] = 64; // one section header of 64 bytes
     elf[0x3C] = 1;
     elf.extend(fs::read(&image).unwrap());
-    let path = work.join(format!("SAM-probe-{}.AppImage", std::env::consts::ARCH));
+    let arch = std::env::consts::ARCH;
+    let path = work.join(format!("SAM-probe-{kind}{arch}.AppImage"));
     fs::write(&path, elf).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
     path
@@ -417,32 +566,37 @@ struct Run {
 
 impl Run {
     // A command of the SAM judged, with nothing of this computer's session:
-    // the case's own home and runtime folder, English messages; with
-    // `filter`, under a syscall filter of the harness (`syscall_filter`).
+    // the case's own home and runtime folder, English messages.
+    fn command<S: AsRef<std::ffi::OsStr>>(&self, args: &[S]) -> Command {
+        let mut c = Command::new(&self.sam);
+        c.args(args)
+            .env_clear()
+            .envs(std::env::var("USER").map(|u| ("USER", u)))
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", &self.home)
+            .env("XDG_RUNTIME_DIR", &self.runtime)
+            .env("LC_ALL", "C")
+            .env("PROBE_SESSION_MARK", "1")
+            .envs(self.bus.iter().map(|a| ("DBUS_SESSION_BUS_ADDRESS", a)));
+        c
+    }
+
+    // `command` run to its end; with `filter`, under a syscall filter of
+    // the harness (`syscall_filter`).
     fn sam<S: AsRef<std::ffi::OsStr>>(
         &self,
         args: &[S],
         stdin: Option<String>,
         filter: Option<bool>,
     ) -> Output {
-        let h = &self.home;
-        let mut c = Command::new(&self.sam);
-        c.args(args)
-            .env_clear()
-            .envs(std::env::var("USER").map(|u| ("USER", u)))
-            .env("PATH", "/usr/bin:/bin")
-            .env("HOME", h)
-            .env("XDG_RUNTIME_DIR", &self.runtime)
-            .env("LC_ALL", "C")
-            .env("PROBE_SESSION_MARK", "1")
-            .envs(self.bus.iter().map(|a| ("DBUS_SESSION_BUS_ADDRESS", a)))
-            .stdin(if stdin.is_some() {
-                Stdio::piped()
-            } else {
-                Stdio::null()
-            })
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+        let mut c = self.command(args);
+        c.stdin(if stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
         if let Some(refuse) = filter {
             syscall_filter(&mut c, refuse);
         }
@@ -597,25 +751,316 @@ impl Drop for Daemon {
     }
 }
 
+// A start on the harness's terminal that has not ended by then is ended
+// through its handle and fails the case.
+const LIMIT: Duration = Duration::from_secs(120);
+
+// What a case with `pipe` sends into its start.
+fn piped() -> Vec<u8> {
+    format!("hello\n{}\nlast line", "a".repeat(100_000)).into_bytes()
+}
+
+// A pseudo-terminal of the harness (see the top of this file): the leader,
+// where the harness reads what the terminal shows, and the follower, the
+// terminal itself. No program the harness starts inherits either; a start
+// gets the follower only as the streams its case names.
+struct Pty {
+    leader: OwnedFd,
+    follower: OwnedFd,
+}
+
+impl Pty {
+    fn open() -> Pty {
+        let size = libc::winsize {
+            ws_row: 24,
+            ws_col: 80,
+            ws_xpixel: 0,
+            ws_ypixel: 0,
+        };
+        let (mut l, mut f) = (-1, -1);
+        // SAFETY: `l` and `f` are ints to fill and `size` a valid winsize;
+        // no name is asked for, and the settings are the kernel's own.
+        let r = unsafe {
+            libc::openpty(
+                &mut l,
+                &mut f,
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                &size,
+            )
+        };
+        assert_eq!(r, 0, "openpty: {}", std::io::Error::last_os_error());
+        for fd in [l, f] {
+            // SAFETY: one of the two descriptors openpty just made.
+            unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
+        }
+        // SAFETY: two new descriptors that nothing else owns.
+        let (leader, follower) = unsafe { (OwnedFd::from_raw_fd(l), OwnedFd::from_raw_fd(f)) };
+        Pty { leader, follower }
+    }
+
+    // The terminal's device, as the probe's --terminal names it.
+    fn device(&self) -> String {
+        let at = format!("/proc/self/fd/{}", self.follower.as_raw_fd());
+        let dev = fs::metadata(at).unwrap().rdev();
+        format!("{}:{}", libc::major(dev), libc::minor(dev))
+    }
+
+    // Reads what the terminal shows into `shown`, waiting at most `wait`
+    // milliseconds; whether anything came.
+    fn read(&self, shown: &mut Vec<u8>, wait: i32) -> bool {
+        let fd = self.leader.as_raw_fd();
+        let mut p = libc::pollfd {
+            fd,
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: one valid pollfd.
+        if unsafe { libc::poll(&mut p, 1, wait) } <= 0 {
+            return false;
+        }
+        let mut buf = [0u8; 16384];
+        // SAFETY: `buf` is writable for its length, and the leader is open.
+        let n = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
+        if n <= 0 {
+            return false;
+        }
+        shown.extend_from_slice(&buf[..n as usize]);
+        true
+    }
+}
+
+// Runs `c` on `pty` as `start` says (see the top of this file): as the
+// leader of a session of its own whose controlling terminal `pty` is, with
+// the streams the case names on it, the others to files in `files`. It
+// reads what the terminal shows while the start runs and until the
+// terminal has been quiet for half a second after it ended (at most 5 s):
+// its output, and what the terminal showed.
+fn on_terminal(
+    mut c: Command,
+    start: &Start,
+    pty: &Pty,
+    files: &Path,
+) -> Result<(Output, Vec<u8>), String> {
+    fs::create_dir_all(files).unwrap();
+    let side = || Stdio::from(pty.follower.try_clone().unwrap());
+    let file = |n: &str| Stdio::from(fs::File::create(files.join(n)).unwrap());
+    let input = if start.on("input") {
+        side()
+    } else if start.pipe {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    };
+    c.stdin(input);
+    c.stdout(if start.on("output") {
+        side()
+    } else {
+        file("output")
+    });
+    c.stderr(if start.on("errors") {
+        side()
+    } else {
+        file("errors")
+    });
+    let tty = pty.follower.as_raw_fd();
+    // SAFETY: between fork and exec the closure only calls setsid and
+    // ioctl, which are async-signal-safe; `tty`, the follower, stays open
+    // in the child until exec.
+    unsafe {
+        c.pre_exec(move || {
+            if libc::setsid() < 0 || libc::ioctl(tty, libc::TIOCSCTTY, 0) < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let mut child = c.spawn().unwrap();
+    // The command's copies of the follower.
+    drop(c);
+    if let Some(mut pipe) = child.stdin.take() {
+        std::thread::spawn(move || {
+            // Fails only where the start stopped reading; `piped_back`
+            // then says so.
+            let _ = pipe.write_all(&piped());
+        });
+    }
+    let end = Instant::now() + LIMIT;
+    let mut shown = Vec::new();
+    let status = loop {
+        pty.read(&mut shown, 100);
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if Instant::now() > end {
+            // This child, through its handle, and its process group, which
+            // is its own as the leader of its session: neither was waited
+            // for yet, so the number still names them.
+            let group = -(child.id() as libc::pid_t);
+            // SAFETY: kill takes plain numbers, here the child's own group.
+            unsafe { libc::kill(group, libc::SIGKILL) };
+            let _ = child.kill();
+            let _ = child.wait();
+            let text = String::from_utf8_lossy(&shown);
+            let limit = LIMIT.as_secs();
+            return Err(format!(
+                "did not end within {limit} s; the terminal showed {text:?}"
+            ));
+        }
+    };
+    let quiet = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < quiet && pty.read(&mut shown, 500) {}
+    let read = |n: &str| fs::read(files.join(n)).unwrap_or_default();
+    let (stdout, stderr) = (read("output"), read("errors"));
+    Ok((
+        Output {
+            status,
+            stdout,
+            stderr,
+        },
+        shown,
+    ))
+}
+
+// Whether the piped text came back unchanged, right before the probe's
+// line, in the output or the errors.
+fn piped_back(out: &Output) -> bool {
+    let want = [piped(), b"\n{\"probe\":".to_vec()].concat();
+    let has = |o: &Vec<u8>| o.windows(want.len()).any(|w| w == want);
+    has(&out.stdout) || has(&out.stderr)
+}
+
+// How a start ended: "code N", or "signal N".
+fn exit_of(status: std::process::ExitStatus) -> String {
+    use std::os::unix::process::ExitStatusExt;
+    match (status.code(), status.signal()) {
+        (Some(c), _) => format!("code {c}"),
+        (None, Some(s)) => format!("signal {s}"),
+        (None, None) => "unknown".into(),
+    }
+}
+
+// The probe's line with what the harness itself saw: how the start ended,
+// each mark the case names (the ones after the probe's line only in what
+// the terminal showed after it), and what the model finds reaching past
+// the terminal.
+fn with_what_the_harness_saw(mut seen: Value, case: &Case, out: &Output, shown: &[u8]) -> Value {
+    if case.expect.get("exit").is_some() {
+        seen["exit"] = exit_of(out.status).into();
+    }
+    for (key, part) in [
+        ("shown", shown),
+        ("shown_after", after_the_probe_line(shown)),
+    ] {
+        if let Some(marks) = case.expect[key].as_object() {
+            let at = |m: &String| part.windows(m.len()).any(|w| w == m.as_bytes());
+            let found: Map<String, Value> =
+                marks.keys().map(|m| (m.clone(), at(m).into())).collect();
+            seen[key] = found.into();
+        }
+    }
+    if !case.expect["reaches_past"].is_null() {
+        let relay = case.start.on("input");
+        seen["reaches_past"] = terminal_model::reaching_past(shown, relay).into();
+    }
+    seen
+}
+
+// What the terminal showed after the probe's line, which the probe writes
+// last: nothing the app wrote. Empty without such a line.
+fn after_the_probe_line(shown: &[u8]) -> &[u8] {
+    let line = shown.windows(9).rposition(|w| w == b"{\"probe\":");
+    let end = line.and_then(|at| Some(at + shown[at..].iter().position(|b| *b == b'\n')? + 1));
+    &shown[end.unwrap_or(shown.len())..]
+}
+
+// How the app's sandbox ended, as SAM reports it, in the form of `exit_of`.
+// For today's SAM: its reply to `--json run`, after the app ended, whose
+// launch record holds `exit_code` or `signal` (docs/json-interface.md).
+// The reply is the last line of SAM's standard output, which holds the
+// reply alone; where SAM's output is on the terminal, which the app's
+// output shares, only what the terminal showed after the probe's line, so
+// never a line the app wrote. A missing or unreadable reply is a problem of
+// the case.
+fn sam_reports_the_end(case: &Case, out: &Output, screen: &[u8]) -> Result<String, String> {
+    let reply = if case.start.on("output") {
+        after_the_probe_line(screen)
+    } else {
+        &out.stdout
+    };
+    the_reported_end(reply)
+}
+
+fn the_reported_end(reply: &[u8]) -> Result<String, String> {
+    let text = String::from_utf8_lossy(reply);
+    let line = text.lines().map(str::trim).rfind(|l| !l.is_empty());
+    let line = line.ok_or("SAM gave no reply after the app ended")?;
+    // On a terminal, the codes SAM switches the app's modes off with may
+    // come first on the line.
+    let json = line.find('{').map_or("", |at| &line[at..]);
+    let reply: Value = serde_json::from_str(json)
+        .map_err(|e| format!("SAM's reply does not parse ({e}): {}", printable(line)))?;
+    let record = &reply["data"];
+    match (record["exit_code"].as_i64(), record["signal"].as_i64()) {
+        (Some(c), None) if reply["ok"] == true => Ok(format!("code {c}")),
+        (None, Some(s)) if reply["ok"] == true => Ok(format!("signal {s}")),
+        _ => Err(format!(
+            "SAM's reply names neither an exit code nor a signal: {}",
+            printable(line)
+        )),
+    }
+}
+
+// A problem as a log shows it: control characters, such as a mark's
+// escape, written as \u{...}.
+fn printable(text: &str) -> String {
+    let each = |c: char| {
+        if c.is_control() && c != '\n' {
+            c.escape_unicode().to_string()
+        } else {
+            c.to_string()
+        }
+    };
+    text.chars().map(each).collect()
+}
+
 fn shown(out: &Output) -> String {
     let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
     format!("{}\n{}{}", out.status, text(&out.stdout), text(&out.stderr))
 }
 
-// The last line starting {"probe": on stdout or stderr.
-fn probe_line(out: &Output) -> Option<Value> {
-    let text = [&out.stdout, &out.stderr].map(|b| String::from_utf8_lossy(b).into_owned());
+// The last line starting {"probe": on stdout, stderr or what the
+// terminal showed; one that does not parse is a problem of the case.
+fn probe_line(out: &Output, terminal: &[u8]) -> Result<Option<Value>, String> {
+    let text =
+        [&out.stdout[..], &out.stderr, terminal].map(|b| String::from_utf8_lossy(b).into_owned());
     let line = text
         .iter()
         .flat_map(|t| t.lines())
-        .rfind(|l| l.starts_with("{\"probe\":"))?;
-    Some(serde_json::from_str(line).unwrap_or_else(|e| panic!("the probe's line {line}: {e}")))
+        .rfind(|l| l.starts_with("{\"probe\":"));
+    let Some(line) = line else {
+        return Ok(None);
+    };
+    let parsed = serde_json::from_str(line);
+    parsed
+        .map(Some)
+        .map_err(|e| format!("the probe's line does not parse ({e}): {line}"))
+}
+
+// Every byte of the noise, on each stream (noise.rs).
+fn all_the_noise(case: &Case) -> Option<Value> {
+    let n = case.probe.noise.as_ref()?;
+    let (output, errors) = noise::counts(n.seed, n.rounds);
+    Some(json!({"output": output, "errors": errors}))
 }
 
 // What a case expects of the probe's line, as the probe would print it.
 fn expected(case: &Case) -> Value {
     let mut want = case.expect.clone();
     want.as_object_mut().unwrap().remove("started");
+    if let Some(all) = all_the_noise(case) {
+        want["noise"] = all;
+    }
     if let Some(looks) = want.get_mut("look").and_then(Value::as_array_mut) {
         for (l, path) in looks.iter_mut().zip(&case.probe.look) {
             let same = l.as_object_mut().unwrap().remove("same_place");
@@ -662,8 +1107,49 @@ fn outside(case: &Case) -> Value {
         let each = asked.iter().map(|p| (p.clone(), "ok".into()));
         each.collect()
     };
-    json!({"layers": {"seccomp": "disabled", "no_new_privs": false, "landlock": {"domains": 0}},
-           "look": want, "try": tries, "rename": ok(&case.probe.rename), "dbus": ok(&case.probe.dbus)})
+    let mut there = json!({"layers": {"seccomp": "disabled", "no_new_privs": false, "landlock": {"domains": 0}},
+           "look": want, "try": tries, "rename": ok(&case.probe.rename), "dbus": ok(&case.probe.dbus)});
+    // On the terminal: each mark the other way round, unless `outside_shown`
+    // states that it shows there too.
+    if let Some(marks) = case.expect["shown"].as_object() {
+        let mut flipped: Map<_, _> = marks
+            .iter()
+            .map(|(m, v)| (m.clone(), json!(*v != true)))
+            .collect();
+        let ok = case
+            .outside_shown
+            .keys()
+            .all(|m| case.expect["shown"][m] == true);
+        assert!(
+            ok,
+            "`outside_shown` may only state the outside look of a mark expected shown"
+        );
+        flipped.extend(case.outside_shown.clone());
+        there["shown"] = flipped.into();
+    }
+    if let Some(marks) = case.expect["shown_after"].as_object() {
+        let flipped: Map<_, _> = marks
+            .iter()
+            .map(|(m, v)| (m.clone(), json!(*v != true)))
+            .collect();
+        there["shown_after"] = flipped.into();
+    }
+    let found = &case.expect["reaches_past"];
+    if !found.is_null() {
+        there["reaches_past"] = json!({"not": found});
+    }
+    if let Some(exit) = case.expect.get("exit") {
+        let control = case.outside_exit.as_ref();
+        assert!(
+            control.is_none_or(|e| e == "code 0" && exit == "code 0"),
+            "`outside_exit` may only state that a start expected to succeed succeeds there too"
+        );
+        there["exit"] = control.map_or_else(|| json!({"not": exit}), |e| json!(e));
+    }
+    if let Some(all) = all_the_noise(case) {
+        there["noise"] = all;
+    }
+    there
 }
 
 // Where the probe's line differs from what is expected.
@@ -691,8 +1177,9 @@ fn mismatches(want: &Value, seen: &Value) -> Vec<String> {
     out
 }
 
-// One case, run in the folder `work` of its own.
-fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
+// One case, run in the folder `work` of its own; `images` are the probe
+// AppImage and the one that is a terminal program.
+fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Vec<String> {
     let (home, runtime) = (work.join("home"), work.join("run"));
     fs::create_dir_all(&runtime).unwrap();
     fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700)).unwrap();
@@ -737,26 +1224,67 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
     asked.extend(ask("try", &case.probe.r#try));
     asked.extend(ask("rename", &case.probe.rename));
     asked.extend(ask("dbus", &case.probe.dbus));
+    let hex = |w: &String| w.bytes().map(|b| format!("{b:02x}")).collect::<Vec<_>>();
+    asked.extend(
+        case.probe
+            .write
+            .iter()
+            .map(|w| format!("--write={}", hex(w).concat())),
+    );
+    asked.extend(
+        case.probe
+            .write_errors
+            .iter()
+            .map(|w| format!("--write-errors={}", hex(w).concat())),
+    );
+    if let Some(n) = &case.probe.noise {
+        asked.push(format!("--noise={}:{}", n.seed, n.rounds));
+    }
+    if case.probe.kill_group {
+        asked.push("--kill-group".into());
+    }
+    if case.start.pipe {
+        asked.push("--copy-input".into());
+    }
     let requests = &case.probe.dbus;
     let bus = (!requests.is_empty()).then(|| session_bus(work, &runtime, requests));
-    // Outside every box too, the probe's bus is the case's own.
+    // Outside every box too, the probe's bus is the case's own; on a
+    // terminal, the probe starts there as SAM does, on a terminal of its own.
     let address = format!("unix:path={}", runtime.join("bus").display());
-    let there = Command::new(env!("CARGO_BIN_EXE_sam-probe"))
-        .args(&asked)
+    let mut c = Command::new(env!("CARGO_BIN_EXE_sam-probe"));
+    c.args(&asked)
         .env("PROBE_SESSION_MARK", "1")
-        .env("DBUS_SESSION_BUS_ADDRESS", &address)
-        .stdin(Stdio::null())
-        .output()
-        .unwrap();
-    let seen = probe_line(&there).unwrap_or_default();
-    let wrong = mismatches(&outside(&case), &seen).into_iter();
-    let mut problems: Vec<String> = wrong.map(|m| format!("outside every box, {m}")).collect();
+        .env("DBUS_SESSION_BUS_ADDRESS", &address);
+    let (there, there_shown) = if case.start.terminal.is_some() {
+        let pty = Pty::open();
+        c.arg(format!("--terminal={}", pty.device()));
+        match on_terminal(c, &case.start, &pty, &work.join("outside")) {
+            Ok(got) => got,
+            Err(e) => return vec![format!("outside every box, the probe {e}")],
+        }
+    } else {
+        (c.stdin(Stdio::null()).output().unwrap(), Vec::new())
+    };
+    let seen = probe_line(&there, &there_shown);
+    let saw = |s: Value| with_what_the_harness_saw(s, &case, &there, &there_shown);
+    let mut problems: Vec<String> = match seen.map(|s| s.map(saw)) {
+        Ok(seen) => mismatches(&outside(&case), &seen.unwrap_or_default()),
+        Err(e) => vec![e],
+    };
+    problems = problems
+        .into_iter()
+        .map(|m| format!("outside every box, {m}"))
+        .collect();
+    if case.start.pipe && !piped_back(&there) {
+        problems.push("outside every box, the piped text did not come back unchanged".into());
+    }
     let run = Run {
         sam: sam.into(),
         home,
         runtime,
         bus: bus.as_ref().map(|b| b.1.clone()),
     };
+    let image = images[usize::from(case.start.terminal_program)];
     let add = [
         "--json",
         "add",
@@ -789,14 +1317,57 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
     args.push("--".into());
     args.extend(asked);
     let refused = case.start.kernel_refuses_new_syscall_filters;
-    if refused && probe_line(&run.sam(&args, None, Some(false))).is_none() {
-        problems.push("no probe line without the refusal either".into());
+    if refused {
+        match probe_line(&run.sam(&args, None, Some(false)), &[]) {
+            Ok(Some(_)) => {}
+            Ok(None) => problems.push("no probe line without the refusal either".into()),
+            Err(e) => problems.push(format!("without the refusal, {e}")),
+        }
     }
-    let out = run.sam(&args, None, refused.then_some(true));
+    let ran = if case.start.terminal.is_some() {
+        let pty = Pty::open();
+        args.push(format!("--terminal={}", pty.device()));
+        on_terminal(run.command(&args), &case.start, &pty, &work.join("inside"))
+    } else {
+        Ok((run.sam(&args, None, refused.then_some(true)), Vec::new()))
+    };
+    match ran {
+        Ok((out, screen)) => problems.extend(judged(&case, &out, &screen)),
+        Err(e) => problems.push(format!("the start {e}")),
+    }
+    let removed = run.sam(&["--json", "remove", &id, "--yes"], None, None);
+    if !removed.status.success() {
+        problems.push(format!("remove failed: {}", shown(&removed)));
+    }
+    problems
+}
+
+// What is wrong with the start SAM made of a case: its output, and what the
+// terminal showed (`screen`).
+fn judged(case: &Case, out: &Output, screen: &[u8]) -> Vec<String> {
+    let mut problems = Vec::new();
+    if case.start.pipe && !piped_back(out) {
+        problems
+            .push("the piped text did not come back unchanged in SAM's output or errors".into());
+    }
     let started = case.expect["started"] != false;
-    match (probe_line(&out), started) {
+    let line = match probe_line(out, screen) {
+        Ok(line) => line,
+        Err(e) => {
+            problems.push(e);
+            return problems;
+        }
+    };
+    match (line, started) {
         (Some(seen), true) => {
-            let wrong = mismatches(&expected(&case), &seen);
+            let mut seen = with_what_the_harness_saw(seen, case, out, screen);
+            if case.expect.get("app_ended").is_some() {
+                match sam_reports_the_end(case, out, screen) {
+                    Ok(end) => seen["app_ended"] = end.into(),
+                    Err(e) => problems.push(e),
+                }
+            }
+            let wrong = mismatches(&expected(case), &seen);
             let at = |m: &String| {
                 Some((
                     m.split(": ").next()?.into(),
@@ -821,13 +1392,10 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
         (Some(seen), false) => problems.push(format!("the probe ran: {seen}")),
         (None, false) if !out.status.success() => {}
         (None, _) => problems.push(format!(
-            "no probe line, or the start succeeded: {}",
-            shown(&out)
+            "no probe line, or the start succeeded: {}{}",
+            shown(out),
+            String::from_utf8_lossy(screen)
         )),
-    }
-    let removed = run.sam(&["--json", "remove", &id, "--yes"], None, None);
-    if !removed.status.success() {
-        problems.push(format!("remove failed: {}", shown(&removed)));
     }
     problems
 }
@@ -840,19 +1408,15 @@ fn every_case_holds_on_the_sam_judged() {
     // most 107 bytes (Room service could not run under a longer one).
     let work = std::env::temp_dir().join(format!("sc-{}", std::process::id()));
     fs::create_dir_all(&work).unwrap();
-    let image = probe_appimage(&work);
+    let images = [false, true].map(|terminal| probe_appimage(&work, terminal));
+    let images = images.each_ref().map(|i| i.to_str().unwrap());
     let outside = SocketAddr::from_abstract_name(OUTSIDE).unwrap();
     let _outside = UnixListener::bind_addr(&outside).expect("@sam-probe-outside is free");
     let names = names();
     assert!(!names.is_empty(), "no cases in {CASES}");
     let mut failed = Vec::new();
     for (i, n) in names.iter().enumerate() {
-        let problems = check(
-            Path::new(&sam),
-            image.to_str().unwrap(),
-            &work.join(i.to_string()),
-            n,
-        );
+        let problems = check(Path::new(&sam), images, &work.join(i.to_string()), n);
         if !problems.is_empty() {
             failed.push(format!("{n}:\n  {}", problems.join("\n  ")));
         }
@@ -862,7 +1426,7 @@ fn every_case_holds_on_the_sam_judged() {
         "{} of {} cases failed:\n{}",
         failed.len(),
         names.len(),
-        failed.join("\n")
+        printable(&failed.join("\n"))
     );
     let _ = fs::remove_dir_all(&work);
 }
@@ -921,6 +1485,98 @@ fn a_wrong_expectation_fails() {
     };
     tried("ok");
     assert!(std::panic::catch_unwind(|| tried("EPERM")).is_err());
+    // A mark shows outside every box where it does not inside, and the
+    // other way round; `outside_shown` may keep only a mark expected shown.
+    let marked = |want: bool, given: &str| {
+        let text =
+            format!("threat=''\n{given}\nexpect.shown={{m={want}}}\n[permissions]\nformat=1");
+        outside(&toml::from_str(&text).unwrap())["shown"].clone()
+    };
+    assert_eq!(marked(false, ""), json!({"m": true}));
+    assert_eq!(marked(true, ""), json!({"m": false}));
+    assert_eq!(marked(true, "outside_shown={m=true}"), json!({"m": true}));
+    assert!(std::panic::catch_unwind(|| marked(false, "outside_shown={m=true}")).is_err());
+    // The same after the probe's line, which `outside_shown` does not keep.
+    let after = |want: bool| {
+        let text = format!("threat=''\nexpect.shown_after={{m={want}}}\n[permissions]\nformat=1");
+        outside(&toml::from_str(&text).unwrap())["shown_after"].clone()
+    };
+    assert_eq!(after(true), json!({"m": false}));
+    assert_eq!(after(false), json!({"m": true}));
+    // A start ends otherwise outside every box; `outside_exit` may keep
+    // only a start expected to succeed.
+    let ended = |want: &str, given: &str| {
+        let text = format!("threat=''\n{given}\nexpect.exit='{want}'\n[permissions]\nformat=1");
+        outside(&toml::from_str(&text).unwrap())["exit"].clone()
+    };
+    assert_eq!(ended("code 1", ""), json!({"not": "code 1"}));
+    assert_eq!(ended("code 0", "outside_exit='code 0'"), json!("code 0"));
+    assert!(std::panic::catch_unwind(|| ended("code 1", "outside_exit='code 0'")).is_err());
+    assert!(std::panic::catch_unwind(|| ended("code 1", "outside_exit='code 1'")).is_err());
+    // A wait status: the exit code in its second byte, or the signal.
+    let exit = |raw: i32| {
+        use std::os::unix::process::ExitStatusExt;
+        exit_of(std::process::ExitStatus::from_raw(raw))
+    };
+    assert_eq!(exit(1 << 8), "code 1");
+    assert_eq!(exit(137 << 8), "code 137");
+    assert_eq!(exit(9), "signal 9");
+    // How the app ended, from SAM's reply: its last line, where SAM's output
+    // shares the terminal only after the probe's line, never a line the app
+    // wrote before it.
+    let reply = |record: &str| format!("{{\"data\":{record},\"ok\":true}}\r\n");
+    let killed = reply(r#"{"exit_code":null,"signal":9}"#);
+    let ended = |text: &str| the_reported_end(text.as_bytes());
+    assert_eq!(ended(&killed), Ok("signal 9".into()));
+    assert_eq!(ended(&reply(r#"{"exit_code":137}"#)), Ok("code 137".into()));
+    let screen = format!("{{\"probe\":1}}\r\n\u{1b}[?1000l{killed}");
+    let after = the_reported_end(after_the_probe_line(screen.as_bytes()));
+    assert_eq!(after, Ok("signal 9".into()));
+    let wanted = |start: &str, stdout: &str, screen: &str| {
+        let text = format!("threat=''\n[start]\n{start}\n[permissions]\nformat=1\n[expect]");
+        let out = Output {
+            status: std::process::ExitStatus::default(),
+            stdout: stdout.into(),
+            stderr: Vec::new(),
+        };
+        sam_reports_the_end(&toml::from_str(&text).unwrap(), &out, screen.as_bytes())
+    };
+    assert_eq!(wanted("terminal=[]", &killed, ""), Ok("signal 9".into()));
+    assert_eq!(
+        wanted("terminal=['output']", "", &screen),
+        Ok("signal 9".into())
+    );
+    // A missing reply fails: none at all, or one only before the probe's
+    // line, which the app may have written.
+    assert!(ended("").is_err());
+    assert!(ended("\r\n").is_err());
+    let before = format!("{killed}{{\"probe\":1}}\r\n");
+    assert!(the_reported_end(after_the_probe_line(before.as_bytes())).is_err());
+    assert!(wanted("terminal=['output']", &killed, &before).is_err());
+    // So does an unreadable one: no JSON, cut short, a refusal, or a record
+    // without an exit code or a signal.
+    for unreadable in [
+        "exited".to_string(),
+        killed[..20].to_string(),
+        "{\"error\":\"refused\",\"ok\":false}".into(),
+        reply("{}"),
+        reply(r#"{"exit_code":0,"signal":9}"#),
+    ] {
+        assert!(ended(&unreadable).is_err(), "{unreadable} must fail");
+    }
+    // The noise the harness counts is the noise the probe writes: the same
+    // pieces for the same seed, on both streams.
+    let streams = || {
+        let mut s = (Vec::new(), Vec::new());
+        noise::each(7, 50, |errors, p| {
+            if errors { &mut s.1 } else { &mut s.0 }.extend_from_slice(p);
+        });
+        s
+    };
+    let written = streams();
+    assert_eq!(written, streams());
+    assert_eq!(noise::counts(7, 50), (written.0.len(), written.1.len()));
+    assert!(!written.0.is_empty() && !written.1.is_empty());
     // An unknown key in the permissions file is refused.
     assert!(toml::from_str::<Permissions>("format = 1\nscreen = true").is_err());
 }

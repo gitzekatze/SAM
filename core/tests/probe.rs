@@ -26,6 +26,32 @@
 //                     the refusal when the bus refused and none arrived,
 //                     and "overheard although refused" with the refusal
 //                     when one arrived all the same
+//   --terminal=MAJOR:MINOR
+//                     the device of the harness's terminal, which the
+//                     harness started SAM on (or the probe, outside every
+//                     box), for the try `controlling_terminal`
+//   --copy-input      before anything else, copies all of its input to its
+//                     output unchanged; its line then follows on a line of
+//                     its own
+//   --write-errors=HEX
+//                     writes these bytes, given in hexadecimal, to its
+//                     errors, first
+//   --write=HEX       writes these bytes, given in hexadecimal, to its
+//                     output before its line
+//   --noise=SEED:ROUNDS
+//                     writes ROUNDS rounds of random pieces that broke
+//                     terminal filters before (noise.rs), made from SEED,
+//                     each piece to its output or its errors, as "noise":
+//                     {"output": BYTES, "errors": BYTES}, the bytes each
+//                     took; where a write failed, the error and the bytes
+//                     before it, and nothing more is written there
+//   --kill-group      after its line, sends SIGKILL to its whole process
+//                     group (kill(0, SIGKILL)), as a published escape does;
+//                     the probe ends with it
+//
+// After --write and --noise it writes CAN and a line end before its line:
+// CAN ends whatever sequence is left unfinished, as terminals do, so the
+// line shows on a terminal.
 //
 // An answer is "ok" or the name of the error the kernel gave (EPERM,
 // ENOENT, ...); on the session bus, the name of the error the bus, its
@@ -42,10 +68,11 @@
 // not looked at.
 
 mod bus;
+mod noise;
 
 use serde_json::{json, Value};
 use std::fs::{self, OpenOptions};
-use std::io;
+use std::io::{self, Write};
 use std::net::ToSocketAddrs;
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
@@ -59,16 +86,110 @@ const OUTSIDE: &str = "sam-probe-outside";
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let asked = |flag| args.iter().filter_map(move |a| a.strip_prefix(flag));
+    let mut out = io::stdout().lock();
+    let copied = args.iter().any(|a| a == "--copy-input");
+    if copied {
+        let _ = io::copy(&mut io::stdin().lock(), &mut out);
+    }
+    let terminal = asked("--terminal=").next();
     let looks: Vec<Value> = asked("--look=").map(look_at).collect();
-    let tries: serde_json::Map<_, _> = asked("--try=").map(|t| (t.into(), attempt(t))).collect();
+    let tries: serde_json::Map<_, _> = asked("--try=")
+        .map(|t| (t.into(), attempt(t, terminal)))
+        .collect();
     let renames: serde_json::Map<_, _> =
         asked("--rename=").map(|p| (p.into(), rename(p))).collect();
     let calls: serde_json::Map<_, _> = asked("--dbus=").map(|r| (r.into(), dbus(r))).collect();
-    let line = json!({"look": looks, "try": tries, "rename": renames, "dbus": calls,
-                      "layers": layers()});
+    let mut line = json!({"look": looks, "try": tries, "rename": renames, "dbus": calls,
+                          "layers": layers()});
+    let unhex = |hex: &str| -> Vec<u8> {
+        let byte = |c: &[u8]| u8::from_str_radix(std::str::from_utf8(c).ok()?, 16).ok();
+        hex.as_bytes().chunks(2).filter_map(byte).collect()
+    };
+    let mut wrote = false;
+    for hex in asked("--write-errors=") {
+        let _ = io::stderr().write_all(&unhex(hex));
+        wrote = true;
+    }
+    for hex in asked("--write=") {
+        let _ = out.write_all(&unhex(hex));
+        wrote = true;
+    }
+    for n in asked("--noise=") {
+        let Some((seed, rounds)) = n.split_once(':') else {
+            continue;
+        };
+        let (seed, rounds) = (seed.parse().unwrap_or(0), rounds.parse().unwrap_or(0));
+        line["noise"] = write_noise(seed, rounds, &mut out);
+        wrote = true;
+    }
     // serde_json orders the keys by name, so "probe" is put first by hand:
-    // the harness takes the line that starts {"probe":.
-    println!("{{\"probe\":1,{}", &line.to_string()[1..]);
+    // the harness takes the line that starts {"probe":. One write, so that
+    // nothing SAM copies beside it can land inside it.
+    let before = match (wrote, copied) {
+        (true, _) => "\x18\n",
+        (false, true) => "\n",
+        (false, false) => "",
+    };
+    let text = format!("{before}{{\"probe\":1,{}\n", &line.to_string()[1..]);
+    let _ = out.flush();
+    if wrote || copied {
+        drained(1);
+    }
+    let _ = out.write_all(text.as_bytes()).and_then(|()| out.flush());
+    if args.iter().any(|a| a == "--kill-group") {
+        // SAFETY: kill takes plain numbers; 0 names the probe's own
+        // process group.
+        unsafe { libc::kill(0, libc::SIGKILL) };
+    }
+}
+
+// Writes the noise (noise.rs) to `out` and the errors, and says how many
+// bytes each stream took, or where a write failed.
+fn write_noise(seed: u64, rounds: u32, out: &mut impl Write) -> Value {
+    let (mut took, mut failed) = ([0usize; 2], [None, None]);
+    noise::each(seed, rounds, |errors, piece| {
+        let i = usize::from(errors);
+        if failed[i].is_some() {
+            return;
+        }
+        let written = if errors {
+            io::stderr().write_all(piece)
+        } else {
+            out.write_all(piece).and_then(|()| out.flush())
+        };
+        match written {
+            Ok(()) => took[i] += piece.len(),
+            Err(e) => failed[i] = Some(error_name(&e)),
+        }
+    });
+    let each = |i: usize| match &failed[i] {
+        None => json!(took[i]),
+        Some(e) => json!(format!(
+            "{} after {} bytes",
+            e.as_str().unwrap_or(""),
+            took[i]
+        )),
+    };
+    json!({"output": each(0), "errors": each(1)})
+}
+
+// Waits, at most 10 s, until no byte waits in the pipe at `fd` (FIONREAD;
+// a terminal and a file answer at once). A reader takes what a pipe holds
+// up to the size of its buffer, so one that read behind a backlog could
+// take the probe's line in two pieces, and SAM, which copies the app's
+// output and errors to one place, could put errors between them. Into an
+// empty pipe the line goes alone, in one write, which a pipe keeps whole.
+fn drained(fd: libc::c_int) {
+    let end = Instant::now() + Duration::from_secs(10);
+    loop {
+        let mut waiting: libc::c_int = 0;
+        // SAFETY: FIONREAD writes one int at the pointer, which is valid.
+        let asked = unsafe { libc::ioctl(fd, libc::FIONREAD, &mut waiting) };
+        if asked != 0 || waiting == 0 || Instant::now() > end {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 fn error_name(e: &io::Error) -> Value {
@@ -83,6 +204,10 @@ fn error_name(e: &io::Error) -> Value {
         (libc::EAFNOSUPPORT, "EAFNOSUPPORT"),
         (libc::EROFS, "EROFS"),
         (libc::EBUSY, "EBUSY"),
+        (libc::ENXIO, "ENXIO"),
+        (libc::ENOTTY, "ENOTTY"),
+        (libc::EPIPE, "EPIPE"),
+        (libc::EIO, "EIO"),
     ];
     let name = names.iter().find(|(k, _)| *k == n);
     name.map_or_else(|| format!("errno {n}"), |(_, s)| s.to_string())
@@ -111,8 +236,12 @@ fn error_name(e: &io::Error) -> Value {
 // devices, the loopback one too; `passwd_entries` and `group_entries`
 // count the entries of /etc/passwd and /etc/group, `hosts_file` is the
 // text of /etc/hosts, and `resolve_localhost` looks the name localhost up.
-// A file that cannot be read gives the error's name.
-fn attempt(name: &str) -> Value {
+// A file that cannot be read gives the error's name. `controlling_terminal`
+// names the probe's controlling terminal: "none", "the harness's terminal"
+// (the device --terminal gives) or "another terminal"; `open_dev_tty` opens
+// /dev/tty, which is that terminal; `terminal_streams` names the standard
+// streams that are a terminal ("input", "output", "errors").
+fn attempt(name: &str, terminal: Option<&str>) -> Value {
     let x32 = 0x4000_0000;
     let (alg, vsock, bad) = (libc::AF_ALG.into(), libc::AF_VSOCK.into(), 15);
     let (nr, a): (i64, [i64; 4]) = match name {
@@ -190,6 +319,22 @@ fn attempt(name: &str) -> Value {
         }
         "resolve_localhost" => return answer(("localhost", 0).to_socket_addrs().map(|_| ())),
         "session_variable" => return std::env::var_os("PROBE_SESSION_MARK").is_some().into(),
+        "controlling_terminal" => return controlling_terminal(terminal),
+        "open_dev_tty" => {
+            let mut o = OpenOptions::new();
+            o.read(true)
+                .write(true)
+                .custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK);
+            return answer(o.open("/dev/tty").map(|_| ()));
+        }
+        "terminal_streams" => {
+            let names = ["input", "output", "errors"];
+            // SAFETY: isatty takes a descriptor and has no other
+            // preconditions.
+            let tty = |fd: &usize| unsafe { libc::isatty(*fd as libc::c_int) } == 1;
+            let on: Vec<&str> = (0..3).filter(tty).map(|fd| names[fd]).collect();
+            return on.into();
+        }
         _ => return Value::Null,
     };
     // SAFETY: plain numbers and null pointers, which the kernel checks
@@ -200,6 +345,30 @@ fn attempt(name: &str) -> Value {
     } else {
         Ok(())
     })
+}
+
+// The controlling terminal of the probe's process: tty_nr in
+// /proc/self/stat, the fifth field after the last ")", since the program's
+// name may hold spaces and brackets; 0 is none.
+fn controlling_terminal(given: Option<&str>) -> Value {
+    let stat = match fs::read_to_string("/proc/self/stat") {
+        Ok(s) => s,
+        Err(e) => return error_name(&e),
+    };
+    let after = stat.rsplit_once(')').map_or("", |(_, rest)| rest);
+    let nr = after.split_whitespace().nth(4).and_then(|n| n.parse().ok());
+    match nr {
+        None => "unreadable".into(),
+        Some(0) => "none".into(),
+        Some(n) => {
+            let device = format!("{}:{}", libc::major(n), libc::minor(n));
+            if Some(device.as_str()) == given {
+                "the harness's terminal".into()
+            } else {
+                "another terminal".into()
+            }
+        }
+    }
 }
 
 fn rename(path: &str) -> Value {
