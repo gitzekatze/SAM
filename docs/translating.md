@@ -20,8 +20,8 @@ These stay English on purpose:
   `report`, because they are technical and go into bug reports;
 - the patterns SAM matches in an app's own output (apps print English);
 - codes and keys in the JSON interface and in files;
-- the user guide, the website and the other documents (a browser translates
-  web pages well).
+- the user guide and the other documents (a browser translates web pages
+  well).
 
 ## Add or update a language
 

@@ -10043,46 +10043,6 @@ fn a_desktop_test_run_that_does_not_build_fails() {
     }
 }
 
-/// The website serves its diagram script only when it is exactly the one
-/// checked: a changed download stops the build before the site is made
-/// (audit P8).
-#[test]
-fn the_website_is_not_built_with_a_changed_diagram_script() {
-    let tmp = tempfile::tempdir().unwrap();
-    let t = tmp.path();
-    let built = t.join("site-built");
-    write_exec(&t.join("bin/sudo"), "#!/bin/sh\nexit 0\n");
-    write_exec(
-        &t.join("bin/curl"),
-        "#!/bin/sh\nwhile [ $# -gt 0 ]; do case \"$1\" in -o) out=$2; shift 2 ;; *) shift ;; esac; done\necho 'alert(\"not the checked script\")' > \"$out\"\n",
-    );
-    write_exec(
-        &t.join("bin/python3"),
-        &format!("#!/bin/sh\necho \"$*\" > '{}'\n", built.display()),
-    );
-    let work = t.join("work");
-    fs::create_dir_all(&work).unwrap();
-    let mut cmd = step_command(t, "pages.yml", "Build the site");
-    cmd.current_dir(&work)
-        .env("PATH", path_with(&t.join("bin")));
-    let out = run(cmd, 60);
-    assert!(
-        !out.status.success(),
-        "the build went on:\n{}",
-        text(&out.stdout)
-    );
-    assert!(
-        !built.exists(),
-        "the site was built with the changed script"
-    );
-    assert!(
-        text(&out.stderr).contains("FAILED") || text(&out.stdout).contains("FAILED"),
-        "{}{}",
-        text(&out.stdout),
-        text(&out.stderr)
-    );
-}
-
 /// Runs scripts/build-dbus-proxy.sh with `args`, stand-ins for the build
 /// tools first on PATH (each leaves a mark in `t/ran` when it runs) and
 /// `env` added.
