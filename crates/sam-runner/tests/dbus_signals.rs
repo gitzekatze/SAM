@@ -25,7 +25,9 @@
 //! reach the app (else there is no filter or the setup is broken).
 //! Overhearing others' calls (CVE-2026-34080's eavesdrop spellings, a bus
 //! monitor) is the attack case
-//! `core/tests/cases/desktop-an-app-overhears-no-call-between-others.toml`.
+//! `core/tests/cases/desktop-an-app-overhears-no-call-between-others.toml`;
+//! the one spelling the bus refuses by itself is a tripwire here
+//! ([`TRIPWIRE`]).
 //!
 //! In its own file because it sets `HOME` and the session bus.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
@@ -44,17 +46,26 @@ use sam_intake::testkit::{build, FixtureFile, FixtureSpec};
 use sam_runner::launch::{run, LaunchOptions};
 use sam_runner::ops::{AddOptions, Sam};
 
+/// An eavesdrop spelling that the attack case leaves out: dbus-daemon reads
+/// its value as " true " and refuses the whole rule (MatchRuleInvalid), so
+/// it proves nothing there, and a case expects "ok" outside every box. The
+/// stand-in tries it, unsandboxed: should a bus take it, it is a way to
+/// overhear, and this test fails until the case tries it too.
+const TRIPWIRE: &str = " eavesdrop = 'true' ";
+
 /// The stand-in on the host. Connection "services" owns the notification
 /// service and the portal, "secrets" the keyring. When the app's Go call
 /// arrives, the stand-in answers it and sends, in order: the three
 /// forbidden signals, a round trip to the bus on each connection (so the
 /// bus has passed them on), then the two allowed signals the app must get;
-/// it then says `SENT`. It ends when the test closes its input.
+/// it then says what the bus answered the [`TRIPWIRE`] spelling, which it
+/// asked on a connection of its own (`TRIPWIRE`), and `SENT`. It ends when
+/// the test closes its input.
 const STAND_IN_PY: &str = r#"
 import os, sys, threading
 from gi.repository import Gio, GLib
 
-address, token = sys.argv[1], sys.argv[2]
+address, token, tripwire = sys.argv[1], sys.argv[2], sys.argv[3]
 FLAGS = Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
 CALL = Gio.DBusMessageType.METHOD_CALL
 BUS = ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus")
@@ -76,6 +87,11 @@ def connect(*names):
 
 services = connect("org.freedesktop.Notifications", "org.freedesktop.portal.Desktop")
 secrets = connect("org.freedesktop.secrets")
+try:
+    connect().call_sync(*BUS, "AddMatch", GLib.Variant("(s)", (tripwire,)), None, Gio.DBusCallFlags.NONE, 5000, None)
+    tripped = "accepted"
+except GLib.Error as e:
+    tripped = "refused: " + e.message
 
 go = threading.Event()
 def on_services(c, m, incoming):
@@ -111,6 +127,7 @@ services.emit_signal(None, "/org/freedesktop/Notifications", "org.freedesktop.No
 services.emit_signal(None, "/org/freedesktop/portal/desktop/request/sam_test/go", "org.freedesktop.portal.Request", "Response",
                      GLib.Variant("(ua{sv})", (0, {})))
 services.flush_sync(None)
+print("TRIPWIRE bus=" + tripped.replace("\n", " "), flush=True)
 print("SENT", flush=True)
 threading.Event().wait()
 "#;
@@ -260,6 +277,7 @@ impl StandIn {
             .arg(&script)
             .arg(bus)
             .arg(token)
+            .arg(TRIPWIRE)
             // Closed when the test process ends, however it ends: the
             // stand-in then ends too.
             .stdin(Stdio::piped())
@@ -425,7 +443,8 @@ fn an_app_hears_only_the_signals_its_rules_allow() {
     )
     .unwrap();
     let log = fs::read_to_string(rec.log_file.as_ref().unwrap()).unwrap();
-    // The stand-in's report: `SENT` once it has sent every signal.
+    // The stand-in's report: the tripwire's answer, then `SENT` once it has
+    // sent every signal.
     let mut report = Vec::new();
     while let Some(line) = stand_in.line_within(Duration::from_secs(5)) {
         let done = line == "SENT";
@@ -518,5 +537,12 @@ fn an_app_hears_only_the_signals_its_rules_allow() {
         report.last().map(String::as_str),
         Some("SENT"),
         "the stand-in did not send its signals: {report:?}"
+    );
+    let tripped = report.iter().find_map(|l| l.strip_prefix("TRIPWIRE bus="));
+    assert!(
+        tripped.is_some_and(|b| b.starts_with("refused: ")),
+        "the bus takes the eavesdrop spelling [{TRIPWIRE}] (its answer: {tripped:?}), which \
+         core/tests/cases/desktop-an-app-overhears-no-call-between-others.toml leaves out \
+         because the bus refused it: add it to that case"
     );
 }

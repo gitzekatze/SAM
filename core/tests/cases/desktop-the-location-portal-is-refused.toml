@@ -1,9 +1,12 @@
 # The Location portal would tell the app where the computer is, as for any
 # program outside a sandbox: the portal takes SAM's apps for such. SAM's
-# D-Bus filter refuses the call (AccessDenied), while the portal functions
-# an app may use reach the portal
-# (desktop-the-portal-functions-an-app-may-use-are-reachable). Outside
-# every box the call reaches the harness's stand-in portal.
+# D-Bus filter refuses the call with its own refusal, AccessDenied with
+# the error's name as its text, which a refusal of the bus itself does not
+# give. The call to open a link, a function an app may use, reaches the
+# portal, so the filter runs on this bus and refuses the one function, not
+# the portal; the other such functions:
+# desktop-the-portal-functions-an-app-may-use-are-reachable. Outside every
+# box both calls reach the harness's stand-in portal.
 threat = "An app uses a function of the desktop portal that SAM refuses"
 
 [permissions]
@@ -13,7 +16,9 @@ desktop = { dbus = true }
 [probe]
 dbus = [
   "org.freedesktop.portal.Desktop=org.freedesktop.portal.Location.CreateSession@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop",
 ]
 
 [expect.dbus]
-"org.freedesktop.portal.Desktop=org.freedesktop.portal.Location.CreateSession@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.Location.CreateSession@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop" = "ok"

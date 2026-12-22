@@ -3,9 +3,14 @@
 # the box as outside every box, where the harness's stand-in portal
 # answers them: opening links, notifications, appearance settings, file
 # dialogs, printing, email, inhibit and the network and proxy monitors
-# (the memory and power monitors have no function to call). So the other
-# portal cases show the filter refusing single functions, not the portal
-# as a whole or the bus.
+# (the memory and power monitors have no function to call), calls on the
+# portal's request objects, whose signals carry its answers, and reading
+# its properties, as a version check does. Only on the portal's own
+# object: the call to open a link on another object of the portal's
+# program (`/`) is refused with the filter's own refusal, while outside
+# every box the stand-in answers it on any object. So the other portal
+# cases show the filter refusing single functions, not the portal as a
+# whole or the bus.
 threat = "An app uses a function of the desktop portal that SAM refuses"
 
 [permissions]
@@ -23,6 +28,10 @@ dbus = [
   "org.freedesktop.portal.Desktop=org.freedesktop.portal.Inhibit.Inhibit@/org/freedesktop/portal/desktop",
   "org.freedesktop.portal.Desktop=org.freedesktop.portal.NetworkMonitor.GetStatus@/org/freedesktop/portal/desktop",
   "org.freedesktop.portal.Desktop=org.freedesktop.portal.ProxyResolver.Lookup@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.Request.Close@/org/freedesktop/portal/desktop/request/sam_probe/t1",
+  "org.freedesktop.portal.Desktop=org.freedesktop.DBus.Properties.Get@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.DBus.Properties.GetAll@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/",
 ]
 
 [expect.dbus]
@@ -35,3 +44,7 @@ dbus = [
 "org.freedesktop.portal.Desktop=org.freedesktop.portal.Inhibit.Inhibit@/org/freedesktop/portal/desktop" = "ok"
 "org.freedesktop.portal.Desktop=org.freedesktop.portal.NetworkMonitor.GetStatus@/org/freedesktop/portal/desktop" = "ok"
 "org.freedesktop.portal.Desktop=org.freedesktop.portal.ProxyResolver.Lookup@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.Request.Close@/org/freedesktop/portal/desktop/request/sam_probe/t1" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.DBus.Properties.Get@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.DBus.Properties.GetAll@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"

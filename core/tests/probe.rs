@@ -18,13 +18,19 @@
 //                     of NAME at PATH, without arguments. match:RULE adds the
 //                     match rule RULE on a connection of the probe's own,
 //                     and monitor makes such a connection a bus monitor;
-//                     then two more connections of the probe exchange a
-//                     call, and the answer is "ok" when the first one
-//                     received that call, "not received" when it did not
+//                     either way the connection then listens for about a
+//                     second for a call between two other programs (the
+//                     harness's stand-in sends one every 100 ms). The
+//                     answer is "ok" when the bus took the request and such
+//                     a call arrived, "not received" when none arrived,
+//                     the refusal when the bus refused and none arrived,
+//                     and "overheard although refused" with the refusal
+//                     when one arrived all the same
 //
 // An answer is "ok" or the name of the error the kernel gave (EPERM,
-// ENOENT, ...); on the session bus, the error the bus or the service
-// answered (org.freedesktop.DBus.Error.AccessDenied). Writing is false
+// ENOENT, ...); on the session bus, the name of the error the bus, its
+// filter or the service answered and its text (NAME: TEXT), so that one
+// refusal cannot pass for another. Writing is false
 // only where the kernel refuses it (EACCES, EPERM, EROFS); any other error
 // is named. More kinds of question (a socket to connect to) come with the
 // first case that asks one: the harness compares only the keys a case
@@ -44,7 +50,7 @@ use std::net::ToSocketAddrs;
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{SocketAddr, UnixStream};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 // The abstract socket the harness listens on outside every box: whether
 // the probe reaches it is `layers.abstract_sockets`.
@@ -244,54 +250,65 @@ fn dbus(request: &str) -> Value {
             return bus_answer(connect().and_then(|mut b| b.call(name, path, method, "", &[])));
         }
     };
-    // Overheard: whether the connection that asked receives a call that
-    // one more connection sends another.
+    // Whether the connection that asked overhears a call between others,
+    // whatever the bus answered it.
     let overheard = || -> io::Result<Value> {
         let mut ear = connect()?;
         let asked = ear.call(bus::BUS[0], bus::BUS[1], method, sig, &body)?;
-        if asked.kind != bus::RETURN {
-            return Ok(bus_answer(Ok(asked)));
-        }
-        let (mut from, to) = (connect()?, connect()?);
-        let head = [
-            (1, "/"),
-            (2, "org.example.Probe"),
-            (3, "Whisper"),
-            (6, to.name.as_str()),
-        ];
-        from.send(bus::CALL, bus::NO_REPLY, &head, None, "", &[])?;
-        for _ in 0..1000 {
-            match ear.read() {
-                Ok(m) if m.kind == bus::CALL && m.member.as_deref() == Some("Whisper") => {
-                    return Ok("ok".into())
-                }
-                Ok(_) => {}
-                Err(e)
-                    if matches!(
-                        e.kind(),
-                        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-                    ) =>
-                {
-                    break
-                }
-                Err(e) => return Err(e),
+        let took = asked.kind == bus::RETURN;
+        let answer = bus_answer(Ok(asked));
+        Ok(match (took, overhears(&mut ear)?) {
+            (true, true) => "ok".into(),
+            (true, false) => "not received".into(),
+            (false, false) => answer,
+            (false, true) => {
+                let refusal = answer.as_str().unwrap_or_default();
+                format!("overheard although refused ({refusal})").into()
             }
-        }
-        Ok("not received".into())
+        })
     };
     overheard().unwrap_or_else(|e| error_name(&e))
 }
 
-// "ok" for a return, the error's name for an error, or what failed on the
-// way.
+// Whether `ear` receives a call between two others within about a second.
+fn overhears(ear: &mut bus::Bus) -> io::Result<bool> {
+    let end = Instant::now() + Duration::from_secs(1);
+    while let Some(left) = end.checked_duration_since(Instant::now()) {
+        if left.is_zero() {
+            break;
+        }
+        ear.wait(left)?;
+        match ear.read() {
+            Ok(m) if m.kind == bus::CALL && m.member.as_deref() == Some("Whisper") => {
+                return Ok(true)
+            }
+            Ok(_) => {}
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                break
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(false)
+}
+
+// "ok" for a return, the error's name and text for an error, or what
+// failed on the way.
 fn bus_answer(m: io::Result<bus::Message>) -> Value {
     match m {
         Err(e) => error_name(&e),
         Ok(m) if m.kind == bus::RETURN => "ok".into(),
-        Ok(m) => m
-            .error
-            .unwrap_or_else(|| format!("message type {}", m.kind))
-            .into(),
+        Ok(m) => {
+            let name = m
+                .error
+                .unwrap_or_else(|| format!("message type {}", m.kind));
+            format!("{name}: {}", m.text.unwrap_or_default()).into()
+        }
     }
 }
 

@@ -83,7 +83,11 @@
 // are given, and a stand-in service on it that holds each name a request
 // calls (but the bus's own) and answers every call with an empty return.
 // So outside every box each call reaches the stand-in, and inside only
-// what SAM's D-Bus filter lets through does.
+// what SAM's D-Bus filter lets through does. A second connection of the
+// stand-in sends the first a call every 100 ms (`Whisper`, which wants no
+// answer): a call between two programs outside every box, which the probe
+// must overhear outside every box when it asks to (probe.rs) and never
+// inside.
 //
 // The permissions file, format 1. A missing key means off, an unknown key
 // is refused, and each inline table may also be written as a [section]:
@@ -552,8 +556,26 @@ fn session_bus(work: &Path, runtime: &Path, requests: &[String]) -> (Daemon, Str
         let got = stand_in
             .call(bus::BUS[0], bus::BUS[1], method, "su", &body)
             .unwrap();
-        assert_eq!(got.kind, bus::RETURN, "the stand-in holds {n}");
+        // 1: the stand-in is the name's owner.
+        assert_eq!(got.number, Some(1), "the stand-in holds {n}");
     }
+    // The call between two programs, until the bus ends.
+    let mut speaker = bus::Bus::connect(&address, None).unwrap();
+    let listener = stand_in.name.clone();
+    std::thread::spawn(move || {
+        let head = [
+            (1, "/"),
+            (2, "org.example.Probe"),
+            (3, "Whisper"),
+            (6, listener.as_str()),
+        ];
+        while speaker
+            .send(bus::CALL, bus::NO_REPLY, &head, None, "", &[])
+            .is_ok()
+        {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    });
     std::thread::spawn(move || {
         while let Ok(m) = stand_in.read() {
             if m.kind == bus::CALL && m.flags & bus::NO_REPLY == 0 {

@@ -29,8 +29,10 @@ pub struct Message {
     pub sender: Option<String>,
     pub member: Option<String>,
     /// The body's first value, when it is a string (the answer to Hello:
-    /// the connection's own name).
+    /// the connection's own name; an error's text) or a number (the answer
+    /// to RequestName).
     pub text: Option<String>,
+    pub number: Option<u32>,
 }
 
 pub struct Bus {
@@ -76,6 +78,11 @@ impl Bus {
         let hello = bus.call(BUS[0], BUS[1], "org.freedesktop.DBus.Hello", "", &[])?;
         bus.name = hello.text.ok_or_else(|| failed(libc::EBADMSG))?;
         Ok(bus)
+    }
+
+    /// Each read from now on waits at most `limit`.
+    pub fn wait(&self, limit: Duration) -> io::Result<()> {
+        self.writer.set_read_timeout(Some(limit))
     }
 
     /// Calls `method` (INTERFACE.MEMBER) of `dest` at `path` with a body of
@@ -210,8 +217,11 @@ impl Bus {
             }
             i = i.next_multiple_of(8);
         }
+        let body = &rest[start..];
         if sig.starts_with('s') {
-            m.text = text(&rest[start..], 0).map(|(t, _)| t);
+            m.text = text(body, 0).map(|(t, _)| t);
+        } else if sig.starts_with('u') {
+            m.number = body.get(..4).map(num);
         }
         Ok(m)
     }
