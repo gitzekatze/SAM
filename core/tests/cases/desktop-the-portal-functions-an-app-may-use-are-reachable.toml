@@ -1,0 +1,37 @@
+# The control of the desktop cases: the portal functions that need you or
+# show what happens reach the portal through SAM's D-Bus filter, inside
+# the box as outside every box, where the harness's stand-in portal
+# answers them: opening links, notifications, appearance settings, file
+# dialogs, printing, email, inhibit and the network and proxy monitors
+# (the memory and power monitors have no function to call). So the other
+# portal cases show the filter refusing single functions, not the portal
+# as a whole or the bus.
+threat = "An app uses a function of the desktop portal that SAM refuses"
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[probe]
+dbus = [
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.AddNotification@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.Settings.ReadAll@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.FileChooser.OpenFile@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.Print.Print@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.Email.ComposeEmail@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.Inhibit.Inhibit@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.NetworkMonitor.GetStatus@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.ProxyResolver.Lookup@/org/freedesktop/portal/desktop",
+]
+
+[expect.dbus]
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.AddNotification@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.Settings.ReadAll@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.FileChooser.OpenFile@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.Print.Print@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.Email.ComposeEmail@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.Inhibit.Inhibit@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.NetworkMonitor.GetStatus@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.ProxyResolver.Lookup@/org/freedesktop/portal/desktop" = "ok"

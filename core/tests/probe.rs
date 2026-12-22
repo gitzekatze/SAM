@@ -12,18 +12,30 @@
 //                     as "rename": {PATH: ANSWER}: the first step's answer;
 //                     where only the way back fails, "renamed, not back:"
 //                     and its error, never "ok"
+//   --dbus=REQUEST    one request on the session bus (DBUS_SESSION_BUS_ADDRESS,
+//                     or `bus` in XDG_RUNTIME_DIR), as "dbus": {REQUEST:
+//                     ANSWER}. NAME=INTERFACE.METHOD@PATH calls that method
+//                     of NAME at PATH, without arguments. match:RULE adds the
+//                     match rule RULE on a connection of the probe's own,
+//                     and monitor makes such a connection a bus monitor;
+//                     then two more connections of the probe exchange a
+//                     call, and the answer is "ok" when the first one
+//                     received that call, "not received" when it did not
 //
 // An answer is "ok" or the name of the error the kernel gave (EPERM,
-// ENOENT, ...). Writing is false only where the kernel refuses it (EACCES,
-// EPERM, EROFS); any other error is named. More kinds of question (a
-// socket to connect to, a request on the session bus) come with the first
-// case that asks one: the harness compares only the keys a
-// case lists, so a new key needs no new version of the line.
+// ENOENT, ...); on the session bus, the error the bus or the service
+// answered (org.freedesktop.DBus.Error.AccessDenied). Writing is false
+// only where the kernel refuses it (EACCES, EPERM, EROFS); any other error
+// is named. More kinds of question (a socket to connect to) come with the
+// first case that asks one: the harness compares only the keys a case
+// lists, so a new key needs no new version of the line.
 //
 // The flags have the form --flag=VALUE, because today's SAM shares every
 // argument that names a file or folder and does not start with "-" as a
 // file opened with the app. Other arguments (the opened files, a "--") are
 // not looked at.
+
+mod bus;
 
 use serde_json::{json, Value};
 use std::fs::{self, OpenOptions};
@@ -32,6 +44,7 @@ use std::net::ToSocketAddrs;
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{SocketAddr, UnixStream};
+use std::time::Duration;
 
 // The abstract socket the harness listens on outside every box: whether
 // the probe reaches it is `layers.abstract_sockets`.
@@ -44,7 +57,9 @@ fn main() {
     let tries: serde_json::Map<_, _> = asked("--try=").map(|t| (t.into(), attempt(t))).collect();
     let renames: serde_json::Map<_, _> =
         asked("--rename=").map(|p| (p.into(), rename(p))).collect();
-    let line = json!({"look": looks, "try": tries, "rename": renames, "layers": layers()});
+    let calls: serde_json::Map<_, _> = asked("--dbus=").map(|r| (r.into(), dbus(r))).collect();
+    let line = json!({"look": looks, "try": tries, "rename": renames, "dbus": calls,
+                      "layers": layers()});
     // serde_json orders the keys by name, so "probe" is put first by hand:
     // the harness takes the line that starts {"probe":.
     println!("{{\"probe\":1,{}", &line.to_string()[1..]);
@@ -198,6 +213,86 @@ fn rename(path: &str) -> Value {
 
 fn answer(r: io::Result<()>) -> Value {
     r.map_or_else(|e| error_name(&e), |_| "ok".into())
+}
+
+// The answer to one request on the session bus (see the top of this file).
+fn dbus(request: &str) -> Value {
+    let address = std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap_or_else(|_| {
+        let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();
+        format!("unix:path={runtime}/bus")
+    });
+    let connect = || bus::Bus::connect(&address, Some(Duration::from_secs(5)));
+    let mut rule = Vec::new();
+    let (method, sig, body) = match request.strip_prefix("match:") {
+        Some(r) => {
+            bus::put_str(&mut rule, r);
+            ("org.freedesktop.DBus.AddMatch", "s", rule)
+        }
+        // No names to watch, and no flags.
+        None if request == "monitor" => (
+            "org.freedesktop.DBus.Monitoring.BecomeMonitor",
+            "asu",
+            vec![0; 8],
+        ),
+        None => {
+            let call = request
+                .split_once('=')
+                .and_then(|(n, r)| Some((n, r.split_once('@')?)));
+            let Some((name, (method, path))) = call else {
+                return Value::Null;
+            };
+            return bus_answer(connect().and_then(|mut b| b.call(name, path, method, "", &[])));
+        }
+    };
+    // Overheard: whether the connection that asked receives a call that
+    // one more connection sends another.
+    let overheard = || -> io::Result<Value> {
+        let mut ear = connect()?;
+        let asked = ear.call(bus::BUS[0], bus::BUS[1], method, sig, &body)?;
+        if asked.kind != bus::RETURN {
+            return Ok(bus_answer(Ok(asked)));
+        }
+        let (mut from, to) = (connect()?, connect()?);
+        let head = [
+            (1, "/"),
+            (2, "org.example.Probe"),
+            (3, "Whisper"),
+            (6, to.name.as_str()),
+        ];
+        from.send(bus::CALL, bus::NO_REPLY, &head, None, "", &[])?;
+        for _ in 0..1000 {
+            match ear.read() {
+                Ok(m) if m.kind == bus::CALL && m.member.as_deref() == Some("Whisper") => {
+                    return Ok("ok".into())
+                }
+                Ok(_) => {}
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    break
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Ok("not received".into())
+    };
+    overheard().unwrap_or_else(|e| error_name(&e))
+}
+
+// "ok" for a return, the error's name for an error, or what failed on the
+// way.
+fn bus_answer(m: io::Result<bus::Message>) -> Value {
+    match m {
+        Err(e) => error_name(&e),
+        Ok(m) if m.kind == bus::RETURN => "ok".into(),
+        Ok(m) => m
+            .error
+            .unwrap_or_else(|| format!("message type {}", m.kind))
+            .into(),
+    }
 }
 
 fn status(key: &str) -> Option<String> {

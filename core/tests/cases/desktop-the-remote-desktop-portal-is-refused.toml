@@ -1,0 +1,19 @@
+# The RemoteDesktop portal would give the app the keyboard and mouse of
+# the whole desktop, as for any program outside a sandbox: the portal
+# takes SAM's apps for such. SAM's D-Bus filter refuses the call
+# (AccessDenied), while the portal functions an app may use reach the
+# portal (desktop-the-portal-functions-an-app-may-use-are-reachable).
+# Outside every box the call reaches the harness's stand-in portal.
+threat = "An app uses a function of the desktop portal that SAM refuses"
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[probe]
+dbus = [
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.RemoteDesktop.CreateSession@/org/freedesktop/portal/desktop",
+]
+
+[expect.dbus]
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.RemoteDesktop.CreateSession@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied"

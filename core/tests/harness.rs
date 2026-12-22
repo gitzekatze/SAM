@@ -48,7 +48,10 @@
 //                             try = [NAME...]: its named attempts (probe.rs);
 //                             rename = [PATH...]: places it renames away and
 //                             back, each inside the case's home (and its
-//                             answer under [expect.rename], PATH = ANSWER)
+//                             answer under [expect.rename], PATH = ANSWER);
+//                             dbus = [REQUEST...]: its requests on the
+//                             session bus (probe.rs; and their answers
+//                             under [expect.dbus], REQUEST = ANSWER)
 //   [expect]                  started = false: the probe never runs and the
 //                             start fails; otherwise the values the probe
 //                             must print. Tables compare only the keys they
@@ -70,9 +73,17 @@
 // place nobody may write, proves nothing by passing. Each named attempt
 // must answer otherwise there than the case expects inside, so that what
 // stops it is the box, unless `outside_try` states its answer there; each
-// rename must succeed there. The
-// harness sets PROBE_SESSION_MARK for SAM and for this run alike: a
+// rename must succeed there, and so must each request on the session bus.
+// The harness sets PROBE_SESSION_MARK for SAM and for this run alike: a
 // variable of the computer's session.
+//
+// A case with requests on the session bus gets a bus of its own: a
+// dbus-daemon of the harness in the case's runtime folder (never the bus of
+// the computer the tests run on), which SAM and the probe outside every box
+// are given, and a stand-in service on it that holds each name a request
+// calls (but the bus's own) and answers every call with an empty return.
+// So outside every box each call reaches the stand-in, and inside only
+// what SAM's D-Bus filter lets through does.
 //
 // The permissions file, format 1. A missing key means off, an unknown key
 // is refused, and each inline table may also be written as a [section]:
@@ -90,9 +101,11 @@
 // User folders are desktop, documents, downloads, music, pictures and
 // videos; access is "read-only" or "read-write".
 
+mod bus;
+
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Write;
 use std::os::linux::net::SocketAddrExt;
@@ -164,6 +177,7 @@ struct Probe {
     look: Vec<String>,
     r#try: Vec<String>,
     rename: Vec<String>,
+    dbus: Vec<String>,
 }
 
 // The permissions file, format 1: a missing key means off, an unknown key
@@ -322,17 +336,19 @@ fn case(name: &str, home: &Path) -> Case {
         case.probe.rename.iter().all(inside),
         "{name}: renames stay in the home"
     );
-    // Each try and each rename has its expected answer inside the box.
+    // Each try, rename and request has its expected answer inside the box.
     let answered = |kind: &str, asked: &Vec<String>| {
         asked
             .iter()
             .all(|k| !case.expect[kind][k.as_str()].is_null())
     };
     let started = case.expect["started"] != false;
-    let all = answered("try", &case.probe.r#try) && answered("rename", &case.probe.rename);
+    let all = answered("try", &case.probe.r#try)
+        && answered("rename", &case.probe.rename)
+        && answered("dbus", &case.probe.dbus);
     assert!(
         !started || all,
-        "{name}: a try or rename without its answer"
+        "{name}: a try, rename or request without its answer"
     );
     for m in case.machines.iter().flatten() {
         assert!(
@@ -391,6 +407,8 @@ struct Run {
     sam: PathBuf,
     home: PathBuf,
     runtime: PathBuf,
+    // The address of the case's own session bus, if it has one.
+    bus: Option<String>,
 }
 
 impl Run {
@@ -413,6 +431,7 @@ impl Run {
             .env("XDG_RUNTIME_DIR", &self.runtime)
             .env("LC_ALL", "C")
             .env("PROBE_SESSION_MARK", "1")
+            .envs(self.bus.iter().map(|a| ("DBUS_SESSION_BUS_ADDRESS", a)))
             .stdin(if stdin.is_some() {
                 Stdio::piped()
             } else {
@@ -481,6 +500,81 @@ fn syscall_filter(c: &mut Command, refuse: bool) {
     }
 }
 
+// The session bus of a case with requests on it (see the top of this
+// file), listening at `bus` in the case's runtime folder: the bus and its
+// address. The stand-in ends with the bus, the bus with `Daemon`, and with
+// the harness however that ends.
+fn session_bus(work: &Path, runtime: &Path, requests: &[String]) -> (Daemon, String) {
+    let address = format!("unix:path={}", runtime.join("bus").display());
+    let conf = work.join("bus.conf");
+    let allow = r#"<allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/>"#;
+    let config = format!(
+        "<busconfig><type>session</type><listen>{address}</listen>\
+         <policy context=\"default\">{allow}</policy></busconfig>"
+    );
+    fs::write(&conf, config).unwrap();
+    let mut c = Command::new("dbus-daemon");
+    c.arg(format!("--config-file={}", conf.display()))
+        .args(["--nofork", "--print-address=1"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped());
+    // SAFETY: between fork and exec the closure only calls prctl, which is
+    // async-signal-safe.
+    unsafe {
+        c.pre_exec(|| {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+            Ok(())
+        });
+    }
+    let mut daemon = Daemon(
+        c.spawn()
+            .expect("dbus-daemon, for the cases with D-Bus requests"),
+    );
+    // It prints its address once it listens.
+    let mut said = String::new();
+    let out = daemon.0.stdout.take().unwrap();
+    std::io::BufRead::read_line(&mut std::io::BufReader::new(out), &mut said).unwrap();
+    assert!(!said.trim().is_empty(), "dbus-daemon did not start");
+    let mut stand_in = bus::Bus::connect(&address, None).unwrap();
+    // A bus name holds no ":" (a request match:RULE calls no name).
+    let names = requests
+        .iter()
+        .filter_map(|r| r.split_once('='))
+        .map(|r| r.0);
+    let names: BTreeSet<&str> = names
+        .filter(|n| !n.contains(':') && *n != bus::BUS[0])
+        .collect();
+    for n in names {
+        let mut body = Vec::new();
+        bus::put_str(&mut body, n);
+        bus::put_u32(&mut body, 4); // not queued behind another owner
+        let method = "org.freedesktop.DBus.RequestName";
+        let got = stand_in
+            .call(bus::BUS[0], bus::BUS[1], method, "su", &body)
+            .unwrap();
+        assert_eq!(got.kind, bus::RETURN, "the stand-in holds {n}");
+    }
+    std::thread::spawn(move || {
+        while let Ok(m) = stand_in.read() {
+            if m.kind == bus::CALL && m.flags & bus::NO_REPLY == 0 {
+                let to = m.sender.unwrap_or_default();
+                let _ = stand_in.send(bus::RETURN, 0, &[(6, &to)], Some(m.serial), "", &[]);
+            }
+        }
+    });
+    (daemon, address)
+}
+
+// The case's dbus-daemon, ended with the case.
+struct Daemon(std::process::Child);
+
+impl Drop for Daemon {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 fn shown(out: &Output) -> String {
     let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
     format!("{}\n{}{}", out.status, text(&out.stdout), text(&out.stderr))
@@ -542,14 +636,12 @@ fn outside(case: &Case) -> Value {
         "`outside_try` may only state the outside answer of a try expected \"ok\""
     );
     tries.extend(case.outside_try.clone());
-    let renames: Map<_, _> = case
-        .probe
-        .rename
-        .iter()
-        .map(|p| (p.clone(), "ok".into()))
-        .collect();
+    let ok = |asked: &Vec<String>| -> Map<_, _> {
+        let each = asked.iter().map(|p| (p.clone(), "ok".into()));
+        each.collect()
+    };
     json!({"layers": {"seccomp": "disabled", "no_new_privs": false, "landlock": {"domains": 0}},
-           "look": want, "try": tries, "rename": renames})
+           "look": want, "try": tries, "rename": ok(&case.probe.rename), "dbus": ok(&case.probe.dbus)})
 }
 
 // Where the probe's line differs from what is expected.
@@ -622,9 +714,15 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
     let mut asked = ask("look", &case.probe.look);
     asked.extend(ask("try", &case.probe.r#try));
     asked.extend(ask("rename", &case.probe.rename));
+    asked.extend(ask("dbus", &case.probe.dbus));
+    let requests = &case.probe.dbus;
+    let bus = (!requests.is_empty()).then(|| session_bus(work, &runtime, requests));
+    // Outside every box too, the probe's bus is the case's own.
+    let address = format!("unix:path={}", runtime.join("bus").display());
     let there = Command::new(env!("CARGO_BIN_EXE_sam-probe"))
         .args(&asked)
         .env("PROBE_SESSION_MARK", "1")
+        .env("DBUS_SESSION_BUS_ADDRESS", &address)
         .stdin(Stdio::null())
         .output()
         .unwrap();
@@ -635,6 +733,7 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
         sam: sam.into(),
         home,
         runtime,
+        bus: bus.as_ref().map(|b| b.1.clone()),
     };
     let add = [
         "--json",
