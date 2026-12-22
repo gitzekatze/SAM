@@ -37,9 +37,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      # Mirror choice, tries and time limits: see the script.
+      # Mirror choice, tries and time limits: see the script. dbus-daemon
+      # is the session bus of the cases with D-Bus requests; meson,
+      # ninja-build, libglib2.0-dev and pkg-config build SAM's own D-Bus
+      # filter (scripts/build-dbus-proxy.sh).
       - name: System packages
-        run: scripts/ci-packages.sh bubblewrap squashfs-tools
+        run: scripts/ci-packages.sh bubblewrap squashfs-tools dbus-daemon meson ninja-build libglib2.0-dev pkg-config
       # Ubuntu's AppArmor rule for user namespaces stops Bubblewrap; it is
       # lifted on this throwaway machine only.
       - name: Allow user namespaces for Bubblewrap
@@ -54,6 +57,13 @@ jobs:
           cargo clippy --manifest-path core/Cargo.toml --all-targets --locked -- -D warnings
       - name: Today's SAM
         run: cargo build --locked -p sam-jail-cli
+      # SAM's own xdg-dbus-proxy, which a developer build takes from its
+      # own build folder, as in ci.yml: the cases with D-Bus requests judge
+      # SAM's filter, never the system's copy.
+      - name: SAM's own D-Bus filter
+        env:
+          SAM_DBUS_PROXY_TESTS: required
+        run: scripts/build-dbus-proxy.sh target/debug
       - name: The cases against today's SAM
         run: SAM_JAIL="$PWD/target/debug/sam-jail" cargo test --manifest-path core/Cargo.toml --locked
 
@@ -70,13 +80,17 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # SAM runs as an ordinary user, so the build and the cases run as the
       # user "tester" (su comes with util-linux). glibc-static lets the
-      # build make Room service's static helper, as in sandbox-fedora.
+      # build make Room service's static helper, as in sandbox-fedora;
+      # dbus-daemon is the session bus of the cases with D-Bus requests,
+      # and meson to xz build SAM's own D-Bus filter, as there too.
       - name: The cases against today's SAM on Fedora
         run: |
           docker run --rm --privileged -v "$PWD:/src" registry.fedoraproject.org/fedora:latest bash -euxo pipefail -c '
-            dnf install -y --setopt=install_weak_deps=False rust cargo gcc glibc-static bubblewrap squashfs-tools util-linux
+            dnf install -y --setopt=install_weak_deps=False rust cargo gcc glibc-static bubblewrap squashfs-tools util-linux \
+              dbus-daemon meson ninja-build glib2-devel pkgconf-pkg-config xz
             useradd -m tester
             chown -R tester /src
             su tester -c "cd /src && cargo build --locked -p sam-jail-cli"
+            su tester -c "cd /src && SAM_DBUS_PROXY_TESTS=required scripts/build-dbus-proxy.sh target/debug"
             su tester -c "cd /src && SAM_JAIL=/src/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml --locked"
           '

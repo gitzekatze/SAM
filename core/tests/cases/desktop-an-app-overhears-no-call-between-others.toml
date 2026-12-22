@@ -1,0 +1,26 @@
+# Older copies of the D-Bus filter did not recognise some spellings of
+# eavesdrop='true' that the bus does, so an app could overhear calls
+# between other programs (CVE-2026-34080); a bus monitor overhears every
+# message. On a connection of its own the probe asks for each, then
+# listens for about a second for the call that the harness's stand-in
+# sends between two of its connections every 100 ms. Outside every box
+# the harness's bus takes each, and the call arrives; inside, SAM's filter
+# refuses each with its own refusal (AccessDenied with the error's name as
+# its text), and the call never arrives, which the probe would answer as
+# "overheard although refused". The spelling " eavesdrop = 'true' " is
+# left out: the bus refuses it by itself, so it would prove nothing here
+# (crates/sam-runner/tests/dbus_signals.rs fails should a bus take it).
+threat = "An app reaches a desktop service it is refused with a method call disguised as a reply"
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[probe]
+dbus = ["match:eavesdrop=true", "match:eavesdrop='true'", "match:eavesdrop ='true'", "monitor"]
+
+[expect.dbus]
+"match:eavesdrop=true" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"match:eavesdrop='true'" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"match:eavesdrop ='true'" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+monitor = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"

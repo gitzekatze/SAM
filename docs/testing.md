@@ -284,7 +284,7 @@ The attack cases in `core/tests/cases/` judge SAM from inside the
 sandbox, through the narrow interface of `add`, `run` and `remove`, with
 the probe (`core/tests/probe.rs`): each case names the threat it proves,
 the permissions, the places the probe looks at, the named attempts it
-makes (a syscall, a socket, a write at `/`, a place in its home renamed away and back) and what it must see. Their harness (`core/tests/harness.rs`) also runs the probe once
+makes (a syscall, a socket, a write at `/`, a place in its home renamed away and back, a request on the session bus) and what it must see. Their harness (`core/tests/harness.rs`) also runs the probe once
 outside every box, with the same looks, and fails the case unless the
 probe runs there under no syscall filter, without "no new privileges" and
 under no Landlock layer, and unless each place the case expects missing
@@ -294,7 +294,11 @@ may write does, but never leave a key out), and unless each named
 attempt gets another answer there than the case expects inside, or the
 answer the case states for it there (an internet socket and a local
 socket pair open in both places: a control that the filter leaves the
-calls ordinary apps need). So a layer of the tests' own
+calls ordinary apps need), and unless each rename and each request on
+the session bus succeeds there. A case with requests on the session bus
+gets a bus of the harness's own in the case's runtime folder, never the
+bus of the computer the tests run on, and a stand-in service on it that
+holds the names the requests call and answers every call. So a layer of the tests' own
 surroundings (a systemd unit, a container) cannot pass for SAM's, and a
 mistyped path cannot pass. A case marked with `gap` holds a promise that
 the SAM judged does not keep yet: the probe's line must differ from what
