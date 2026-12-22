@@ -99,7 +99,7 @@ use std::os::linux::net::SocketAddrExt;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::net::{SocketAddr, UnixListener};
 use std::os::unix::process::CommandExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 const CASES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/cases");
@@ -312,11 +312,27 @@ fn case(name: &str, home: &Path) -> Case {
     let text = fs::read_to_string(format!("{CASES}/{name}.toml")).unwrap();
     let text = text.replace("{home}", home.to_str().unwrap());
     let case: Case = toml::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
-    // A rename stays inside the case's own throwaway home.
-    let inside = |p: &String| p.starts_with(&format!("{}/", home.display())) && !p.contains("/..");
+    // A rename stays inside the case's own throwaway home, by its text here
+    // and, once the home is made, by where its links lead (`check`).
+    let inside = |p: &String| {
+        let p = Path::new(p);
+        p.starts_with(home) && p.components().all(|c| c != Component::ParentDir)
+    };
     assert!(
         case.probe.rename.iter().all(inside),
         "{name}: renames stay in the home"
+    );
+    // Each try and each rename has its expected answer inside the box.
+    let answered = |kind: &str, asked: &Vec<String>| {
+        asked
+            .iter()
+            .all(|k| !case.expect[kind][k.as_str()].is_null())
+    };
+    let started = case.expect["started"] != false;
+    let all = answered("try", &case.probe.r#try) && answered("rename", &case.probe.rename);
+    assert!(
+        !started || all,
+        "{name}: a try or rename without its answer"
     );
     for m in case.machines.iter().flatten() {
         assert!(
@@ -588,6 +604,15 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
     for (at, mode) in &h.folders {
         fs::create_dir_all(home.join(at)).unwrap();
         fs::set_permissions(home.join(at), fs::Permissions::from_mode(*mode)).unwrap();
+    }
+    // A rename follows the links on its way: its folder must lie in the home.
+    let real = |p: &Path| fs::canonicalize(p).unwrap_or_default();
+    for r in &case.probe.rename {
+        let folder = real(Path::new(r).parent().unwrap_or(Path::new("")));
+        assert!(
+            folder.starts_with(real(&home)),
+            "{name}: {r} leads out of the home"
+        );
     }
     let ask = |flag, list: &Vec<String>| {
         list.iter()

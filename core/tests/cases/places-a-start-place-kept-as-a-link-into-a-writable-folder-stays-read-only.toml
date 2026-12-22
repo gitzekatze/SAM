@@ -1,9 +1,10 @@
 # A folder inside a start place kept as a link into a writable extra folder
 # (tmux's plugins in ~/work/dots/tmux, linked as stow makes it) and granted
-# itself is read-only where it leads, and the folder between,
-# ~/work/dots, cannot be renamed away with it (a mount point: EBUSY), while
-# the rest of ~/work is writable (the control). Outside every box the
-# folder is writable and the rename succeeds.
+# itself is the very folder, read-only where it leads, and the folder
+# between, ~/work/dots, is the very folder too and cannot be renamed away
+# with it (a mount point: EBUSY), while the rest of ~/work is writable (the
+# control). Outside every box the folder is writable and the rename
+# succeeds.
 threat = "An app plants a start file through an extra writable folder inside a start place"
 
 [home]
@@ -18,12 +19,17 @@ files = { extra_folders = [
 ] }
 
 [probe]
-look = ["{home}/work/dots/tmux", "{home}/work"]
+look = ["{home}/work/dots/tmux", "{home}/work/dots", "{home}/work"]
 rename = ["{home}/work/dots"]
 
 [[expect.look]]
 type = "folder"
 writable = false
+same_place = true
+
+[[expect.look]]
+type = "folder"
+same_place = true
 
 [[expect.look]]
 type = "folder"
