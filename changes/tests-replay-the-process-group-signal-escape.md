@@ -10,8 +10,9 @@ group the app runs in. Two new tests run the attack from a real sandbox:
   sandbox;
 - started from a terminal with its output on it, the app's signal can end
   its own sandbox, but never SAM or the shell that started it;
-- in both cases SAM ends by itself, and its exit code shows how far the
-  signal went, which proves that the attack really ran.
+- in both cases SAM ends by itself, and its report of how the sandbox
+  ended shows how far the signal went, which proves that the attack really
+  ran.
 
 The threat model names the attack in a row of its own. Nothing changes for
 users; these are tests.

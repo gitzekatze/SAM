@@ -4,11 +4,12 @@
 # keeps the signal in is the group the app runs in. Started on SAM's
 # terminal, the app's group lies in the session the outer Bubblewrap leads
 # there: the signal ends the app's own sandbox, but never SAM, which ends by
-# itself with 1, the code it gives when the outer Bubblewrap ended by a
-# signal. 137 would mean the signal stayed inside the sandbox and did not
-# test this row, 0 that it never ran. Outside every box the signal ends the
-# probe itself. SAM leads a session of its own here, so a missing
-# protection ends that session, never the harness's.
+# itself with 1 and reports that the sandbox ended by signal 9: the signal
+# reached the outer Bubblewrap. An exit code of 137 there would mean that
+# the signal stayed inside the sandbox and did not test this row, 0 that it
+# never ran. Outside every box the signal ends the probe itself. SAM leads
+# a session of its own here, so a missing protection ends that session,
+# never the harness's.
 threat = "An app started on SAM's terminal signals its whole process group"
 
 [permissions]
@@ -23,3 +24,4 @@ kill_group = true
 
 [expect]
 exit = "code 1"
+app_ended = "signal 9"

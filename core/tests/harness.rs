@@ -95,7 +95,10 @@
 //                             start fails; otherwise the values the probe
 //                             must print, and what the harness itself saw:
 //                             exit = "code N" or "signal N", how the start
-//                             ended; with output or errors on the terminal,
+//                             ended; app_ended, in the same form, how the
+//                             app's sandbox ended, as SAM reports it (for
+//                             today's SAM, `sam_reports_the_end` below);
+//                             with output or errors on the terminal,
 //                             shown = { MARK = SHOWN }, whether the terminal
 //                             showed the text MARK (true or false),
 //                             shown_after = { MARK = SHOWN }, the same for
@@ -130,6 +133,8 @@
 // `outside_shown` says it shows there too, and the model must find there
 // otherwise than the case expects inside. The start must end otherwise
 // there than the case expects inside, unless `outside_exit` says so.
+// `app_ended` is judged inside alone: outside every box no SAM reports
+// anything, and the case's `exit` holds the outside rule.
 // The harness sets PROBE_SESSION_MARK for SAM and for this run alike: a
 // variable of the computer's session.
 //
@@ -490,13 +495,11 @@ fn case(name: &str, home: &Path) -> Case {
         let n = e.strip_prefix("code ").or(e.strip_prefix("signal "));
         n.is_some_and(|n| n.parse::<i32>().is_ok())
     };
-    let exit = case
-        .expect
-        .get("exit")
-        .map(|e| e.as_str().unwrap_or_default());
-    let both = exit.into_iter().chain(case.outside_exit.as_deref());
+    let given = |k: &str| case.expect.get(k).map(|e| e.as_str().unwrap_or_default());
+    let exit = given("exit");
+    let all = [exit, given("app_ended"), case.outside_exit.as_deref()];
     assert!(
-        both.into_iter().all(form),
+        all.into_iter().flatten().all(form),
         "{name}: an exit is \"code N\" or \"signal N\""
     );
     assert!(
@@ -945,10 +948,10 @@ fn with_what_the_harness_saw(mut seen: Value, case: &Case, out: &Output, shown: 
     if case.expect.get("exit").is_some() {
         seen["exit"] = exit_of(out.status).into();
     }
-    let line = shown.windows(9).rposition(|w| w == b"{\"probe\":");
-    let end = line.and_then(|at| Some(at + shown[at..].iter().position(|b| *b == b'\n')? + 1));
-    let after = &shown[end.unwrap_or(shown.len())..];
-    for (key, part) in [("shown", shown), ("shown_after", after)] {
+    for (key, part) in [
+        ("shown", shown),
+        ("shown_after", after_the_probe_line(shown)),
+    ] {
         if let Some(marks) = case.expect[key].as_object() {
             let at = |m: &String| part.windows(m.len()).any(|w| w == m.as_bytes());
             let found: Map<String, Value> =
@@ -961,6 +964,51 @@ fn with_what_the_harness_saw(mut seen: Value, case: &Case, out: &Output, shown: 
         seen["reaches_past"] = terminal_model::reaching_past(shown, relay).into();
     }
     seen
+}
+
+// What the terminal showed after the probe's line, which the probe writes
+// last: nothing the app wrote. Empty without such a line.
+fn after_the_probe_line(shown: &[u8]) -> &[u8] {
+    let line = shown.windows(9).rposition(|w| w == b"{\"probe\":");
+    let end = line.and_then(|at| Some(at + shown[at..].iter().position(|b| *b == b'\n')? + 1));
+    &shown[end.unwrap_or(shown.len())..]
+}
+
+// How the app's sandbox ended, as SAM reports it, in the form of `exit_of`.
+// For today's SAM: its reply to `--json run`, after the app ended, whose
+// launch record holds `exit_code` or `signal` (docs/json-interface.md).
+// The reply is the last line of SAM's standard output, which holds the
+// reply alone; where SAM's output is on the terminal, which the app's
+// output shares, only what the terminal showed after the probe's line, so
+// never a line the app wrote. A missing or unreadable reply is a problem of
+// the case.
+fn sam_reports_the_end(case: &Case, out: &Output, screen: &[u8]) -> Result<String, String> {
+    let reply = if case.start.on("output") {
+        after_the_probe_line(screen)
+    } else {
+        &out.stdout
+    };
+    the_reported_end(reply)
+}
+
+fn the_reported_end(reply: &[u8]) -> Result<String, String> {
+    let text = String::from_utf8_lossy(reply);
+    let line = text.lines().map(str::trim).rfind(|l| !l.is_empty());
+    let line = line.ok_or("SAM gave no reply after the app ended")?;
+    // On a terminal, the codes SAM switches the app's modes off with may
+    // come first on the line.
+    let json = line.find('{').map_or("", |at| &line[at..]);
+    let reply: Value = serde_json::from_str(json)
+        .map_err(|e| format!("SAM's reply does not parse ({e}): {}", printable(line)))?;
+    let record = &reply["data"];
+    match (record["exit_code"].as_i64(), record["signal"].as_i64()) {
+        (Some(c), None) if reply["ok"] == true => Ok(format!("code {c}")),
+        (None, Some(s)) if reply["ok"] == true => Ok(format!("signal {s}")),
+        _ => Err(format!(
+            "SAM's reply names neither an exit code nor a signal: {}",
+            printable(line)
+        )),
+    }
 }
 
 // A problem as a log shows it: control characters, such as a mark's
@@ -1312,7 +1360,13 @@ fn judged(case: &Case, out: &Output, screen: &[u8]) -> Vec<String> {
     };
     match (line, started) {
         (Some(seen), true) => {
-            let seen = with_what_the_harness_saw(seen, case, out, screen);
+            let mut seen = with_what_the_harness_saw(seen, case, out, screen);
+            if case.expect.get("app_ended").is_some() {
+                match sam_reports_the_end(case, out, screen) {
+                    Ok(end) => seen["app_ended"] = end.into(),
+                    Err(e) => problems.push(e),
+                }
+            }
             let wrong = mismatches(&expected(case), &seen);
             let at = |m: &String| {
                 Some((
@@ -1467,6 +1521,49 @@ fn a_wrong_expectation_fails() {
     assert_eq!(exit(1 << 8), "code 1");
     assert_eq!(exit(137 << 8), "code 137");
     assert_eq!(exit(9), "signal 9");
+    // How the app ended, from SAM's reply: its last line, where SAM's output
+    // shares the terminal only after the probe's line, never a line the app
+    // wrote before it.
+    let reply = |record: &str| format!("{{\"data\":{record},\"ok\":true}}\r\n");
+    let killed = reply(r#"{"exit_code":null,"signal":9}"#);
+    let ended = |text: &str| the_reported_end(text.as_bytes());
+    assert_eq!(ended(&killed), Ok("signal 9".into()));
+    assert_eq!(ended(&reply(r#"{"exit_code":137}"#)), Ok("code 137".into()));
+    let screen = format!("{{\"probe\":1}}\r\n\u{1b}[?1000l{killed}");
+    let after = the_reported_end(after_the_probe_line(screen.as_bytes()));
+    assert_eq!(after, Ok("signal 9".into()));
+    let wanted = |start: &str, stdout: &str, screen: &str| {
+        let text = format!("threat=''\n[start]\n{start}\n[permissions]\nformat=1\n[expect]");
+        let out = Output {
+            status: std::process::ExitStatus::default(),
+            stdout: stdout.into(),
+            stderr: Vec::new(),
+        };
+        sam_reports_the_end(&toml::from_str(&text).unwrap(), &out, screen.as_bytes())
+    };
+    assert_eq!(wanted("terminal=[]", &killed, ""), Ok("signal 9".into()));
+    assert_eq!(
+        wanted("terminal=['output']", "", &screen),
+        Ok("signal 9".into())
+    );
+    // A missing reply fails: none at all, or one only before the probe's
+    // line, which the app may have written.
+    assert!(ended("").is_err());
+    assert!(ended("\r\n").is_err());
+    let before = format!("{killed}{{\"probe\":1}}\r\n");
+    assert!(the_reported_end(after_the_probe_line(before.as_bytes())).is_err());
+    assert!(wanted("terminal=['output']", &killed, &before).is_err());
+    // So does an unreadable one: no JSON, cut short, a refusal, or a record
+    // without an exit code or a signal.
+    for unreadable in [
+        "exited".to_string(),
+        killed[..20].to_string(),
+        "{\"error\":\"refused\",\"ok\":false}".into(),
+        reply("{}"),
+        reply(r#"{"exit_code":0,"signal":9}"#),
+    ] {
+        assert!(ended(&unreadable).is_err(), "{unreadable} must fail");
+    }
     // The noise the harness counts is the noise the probe writes: the same
     // pieces for the same seed, on both streams.
     let streams = || {

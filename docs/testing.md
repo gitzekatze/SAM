@@ -306,8 +306,9 @@ run on), as the leader of a session whose controlling terminal it is,
 with the standard streams the case names on it, or with its input from a
 pipe; the probe starts the same way outside every box. The harness then
 judges how the start ended (outside every box otherwise than inside,
-except that a start that must succeed succeeds there too) and what the
-terminal showed: whether each piece of text the case names arrived, in
+except that a start that must succeed succeeds there too), how the app's
+sandbox ended as SAM reports it after the app ended (inside alone, where
+there is a SAM to report it), and what the terminal showed: whether each piece of text the case names arrived, in
 all it showed or after the probe's line (outside every box where it may
 not inside, and the other way round, except for text that must arrive in
 both), and what a model of a terminal, written apart from SAM's filter,
