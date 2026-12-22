@@ -45,7 +45,10 @@
 //                             filter that refuses nothing, which must run the
 //                             probe, so the refusal is what stops it)
 //   [probe]                   look = [PATH...]: the places the probe looks at;
-//                             try = [NAME...]: its named attempts (probe.rs)
+//                             try = [NAME...]: its named attempts (probe.rs);
+//                             rename = [PATH...]: places it renames away and
+//                             back, each inside the case's home (and its
+//                             answer under [expect.rename], PATH = ANSWER)
 //   [expect]                  started = false: the probe never runs and the
 //                             start fails; otherwise the values the probe
 //                             must print. Tables compare only the keys they
@@ -66,7 +69,8 @@
 // writable there, unless `outside` says otherwise: a mistyped path, or a
 // place nobody may write, proves nothing by passing. Each named attempt
 // must answer otherwise there than the case expects inside, so that what
-// stops it is the box, unless `outside_try` states its answer there. The
+// stops it is the box, unless `outside_try` states its answer there; each
+// rename must succeed there. The
 // harness sets PROBE_SESSION_MARK for SAM and for this run alike: a
 // variable of the computer's session.
 //
@@ -159,6 +163,7 @@ struct Start {
 struct Probe {
     look: Vec<String>,
     r#try: Vec<String>,
+    rename: Vec<String>,
 }
 
 // The permissions file, format 1: a missing key means off, an unknown key
@@ -307,6 +312,12 @@ fn case(name: &str, home: &Path) -> Case {
     let text = fs::read_to_string(format!("{CASES}/{name}.toml")).unwrap();
     let text = text.replace("{home}", home.to_str().unwrap());
     let case: Case = toml::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
+    // A rename stays inside the case's own throwaway home.
+    let inside = |p: &String| p.starts_with(&format!("{}/", home.display())) && !p.contains("/..");
+    assert!(
+        case.probe.rename.iter().all(inside),
+        "{name}: renames stay in the home"
+    );
     for m in case.machines.iter().flatten() {
         assert!(
             ["x86_64", "aarch64"].contains(&m.as_str()),
@@ -515,8 +526,14 @@ fn outside(case: &Case) -> Value {
         "`outside_try` may only state the outside answer of a try expected \"ok\""
     );
     tries.extend(case.outside_try.clone());
+    let renames: Map<_, _> = case
+        .probe
+        .rename
+        .iter()
+        .map(|p| (p.clone(), "ok".into()))
+        .collect();
     json!({"layers": {"seccomp": "disabled", "no_new_privs": false, "landlock": {"domains": 0}},
-           "look": want, "try": tries})
+           "look": want, "try": tries, "rename": renames})
 }
 
 // Where the probe's line differs from what is expected.
@@ -578,6 +595,7 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
     };
     let mut asked = ask("look", &case.probe.look);
     asked.extend(ask("try", &case.probe.r#try));
+    asked.extend(ask("rename", &case.probe.rename));
     let there = Command::new(env!("CARGO_BIN_EXE_sam-probe"))
         .args(&asked)
         .env("PROBE_SESSION_MARK", "1")

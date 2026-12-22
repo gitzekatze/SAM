@@ -1,0 +1,19 @@
+# With files opened with the app off, a file named on its command line is
+# not shown, not even read-only. With them on, it is the very file (the
+# case of the extra folder and the opened file).
+threat = "An app reads your files, keys or passwords"
+
+[home]
+files = { "work/opened.txt" = "a file\n" }
+
+[permissions]
+format = 1
+
+[start]
+open = ["{home}/work/opened.txt"]
+
+[probe]
+look = ["{home}/work/opened.txt"]
+
+[[expect.look]]
+exists = false

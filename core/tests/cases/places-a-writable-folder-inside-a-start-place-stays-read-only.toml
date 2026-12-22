@@ -1,0 +1,28 @@
+# An extra folder granted read and write inside a start place (fish's
+# ~/.config/fish/conf.d, whose files every new shell runs) is the very
+# folder, read-only, while an ordinary extra folder granted the same way is
+# writable (the control); outside every box both are writable.
+threat = "An app plants a start file through an extra writable folder inside a start place"
+
+[home]
+files = { ".config/fish/conf.d/note.fish" = "# a note\n", "work/note.txt" = "a note\n" }
+
+[permissions]
+format = 1
+files = { extra_folders = [
+    { path = "{home}/.config/fish/conf.d", access = "read-write" },
+    { path = "{home}/work", access = "read-write" },
+] }
+
+[probe]
+look = ["{home}/.config/fish/conf.d", "{home}/work"]
+
+[[expect.look]]
+type = "folder"
+writable = false
+same_place = true
+
+[[expect.look]]
+type = "folder"
+writable = true
+same_place = true
