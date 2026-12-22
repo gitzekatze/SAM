@@ -1367,7 +1367,12 @@ struct Watch {
 }
 
 impl Watch {
+    // The first look, once the folders that hold SAM's own folders are
+    // there, which SAM makes for them: no harm.
     fn new(home: &Path, images: PathBuf) -> Watch {
+        for (_, own) in &own_folders(core())[..2] {
+            fs::create_dir_all(home.join(own).parent().unwrap()).unwrap();
+        }
         let before = looked(home, &images, None);
         Watch {
             home: home.into(),
