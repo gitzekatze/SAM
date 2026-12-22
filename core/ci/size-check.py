@@ -4,9 +4,9 @@ Run it from the repository:
 
     core/ci/size-check.py                print this tree's counts per area
     core/ci/size-check.py --check BASE   compare this tree with the commit BASE
-    core/ci/size-check.py --self-test
 
-The comment at the top of the script says what counts and when it fails.
+Its cases run from core/ci/tests/size_check_self_test.py. The comment at
+the top of the script says what counts and when it fails.
 """
 # A fitness function: an automatic check that holds the code to an agreed
 # direction.
@@ -35,22 +35,31 @@ The comment at the top of the script says what counts and when it fails.
 # rest.
 #
 # Each counted file belongs to one area, by the longest path in
-# size-budget.toml it lies under (a path names a folder or a single file):
+# size-budget.toml it lies under (a path names a folder or a single file,
+# and names one area only):
 #
 # - legacy (`legacy_paths`): today's code, which may only shrink;
-# - core (`core_paths`): the new SAM, with the paths and the budget its
-#   design names.
+# - core (`core_paths`): the new SAM's shipped code, with the paths and the
+#   budget its design names;
+# - core_tests (`core_test_paths`, `core_test_budget`): the core's tests,
+#   each folder listed, so a test folder inside a core path counts here.
+#   A test path must lie inside a core path (its area, with the test paths
+#   left out, is `core`), so no code of legacy or outside every area can
+#   be moved into it. The two keys come together or not at all, with at
+#   least one test path; a budget file without them counts all of the
+#   core as `core`.
 #
 # `--check BASE` reads the limits from size-budget.toml in BASE, never from
 # the tree it checks, and CI runs BASE's copy of this script, so a change
 # can neither raise its own limits nor change the rules it is held to:
 # either is a pull request of its own, merged first. It fails when
 #
-# - a counted file lies outside both areas;
+# - a counted file lies outside every area;
 # - legacy has more code units than in BASE (more than `legacy_allowance`
 #   more, when BASE allows some);
 # - core has more than `core_budget`;
-# - legacy and core together have more than `total` (plus the allowance);
+# - core_tests has more than `core_test_budget`;
+# - the three areas together have more than `total` (plus the allowance);
 # - a change that used the allowance does not set it back to 0;
 # - BASE is missing, or lacks this script or size-budget.toml: the check
 #   fails closed.
@@ -67,12 +76,13 @@ import pathlib
 import re
 import subprocess
 import sys
-import tempfile
 import tomllib
 
 SCRIPT = "core/ci/size-check.py"
 BUDGET = "size-budget.toml"
 FIELDS = {"total": int, "legacy_paths": list, "legacy_allowance": int, "core_paths": list, "core_budget": int}
+TEST_FIELDS = {"core_test_paths": list, "core_test_budget": int}
+AREAS = {"legacy_paths": "legacy", "core_paths": "core", "core_test_paths": "core_tests"}
 PER_UNIT = 10
 UNIT = f"code units ({PER_UNIT} tokens each, added up per area, on lines neither blank nor only a comment)"
 TOKEN = re.compile(r"\w+|[^\w\s]")
@@ -119,16 +129,16 @@ def under(path, p):
 
 
 def area_of(path, budget):
-    """"legacy", "core" or None: the area of the longest path the file lies under."""
-    paths = [(p, "legacy") for p in budget["legacy_paths"]] + [(p, "core") for p in budget["core_paths"]]
-    found = [(len(p), a) for p, a in paths if under(path, p)]
+    """"legacy", "core", "core_tests" or None: the area of the longest path
+    the file lies under."""
+    found = [(len(p), a) for key, a in AREAS.items() for p in budget[key] if under(path, p)]
     return max(found)[1] if found else None
 
 
 def measure(files, budget):
-    """({"legacy": n, "core": n, "outside": n} in code units, [files outside
-    both areas]) from {path: bytes}."""
-    counts, outside = {"legacy": 0, "core": 0, "outside": 0}, []
+    """({"legacy": n, "core": n, "core_tests": n, "outside": n} in code
+    units, [files outside every area]) from {path: bytes}."""
+    counts, outside = {"legacy": 0, "core": 0, "core_tests": 0, "outside": 0}, []
     for path, data in sorted(files.items()):
         mark = comment_mark(path, data)
         if mark is None:
@@ -146,17 +156,34 @@ def measure(files, budget):
 
 def read_budget(data):
     budget = tomllib.loads(data.decode("utf-8"))
-    for key, kind in FIELDS.items():
+    tests = [k for k in TEST_FIELDS if k in budget]
+    if tests and len(tests) < len(TEST_FIELDS):
+        raise ValueError(f"{BUDGET}: `core_test_paths` and `core_test_budget` come together or not at all")
+    if tests and budget["core_test_paths"] == []:
+        raise ValueError(f"{BUDGET}: `core_test_paths`, when given, names at least one folder")
+    if not tests:
+        # A budget file from before the core's tests had an area of their
+        # own: all of the core counts as `core`.
+        budget.update(core_test_paths=[], core_test_budget=0)
+    fields = FIELDS | TEST_FIELDS
+    for key, kind in fields.items():
         if type(budget.get(key)) is not kind:
             raise ValueError(f"{BUDGET}: `{key}` must be a {kind.__name__}")
-    if sorted(budget) != sorted(FIELDS):
-        raise ValueError(f"{BUDGET} holds exactly: {', '.join(FIELDS)}")
-    if any(budget[k] < 0 for k in ("total", "legacy_allowance", "core_budget")):
+    if sorted(budget) != sorted(fields):
+        raise ValueError(f"{BUDGET} holds exactly: {', '.join(fields)}")
+    if any(budget[k] < 0 for k in ("total", "legacy_allowance", "core_budget", "core_test_budget")):
         raise ValueError(f"{BUDGET}: no number may be below 0")
-    for key in ("legacy_paths", "core_paths"):
+    for key in AREAS:
         if not all(isinstance(p, str) and p.strip("/") for p in budget[key]):
             raise ValueError(f"{BUDGET}: `{key}` must name folders or files")
         budget[key] = [p.strip("/") for p in budget[key]]
+    named = [p for key in AREAS for p in budget[key]]
+    if len(set(named)) < len(named):
+        raise ValueError(f"{BUDGET}: each path is named once, in one area")
+    shipped = dict(budget, core_test_paths=[])
+    for p in budget["core_test_paths"]:
+        if area_of(p, shipped) != "core":
+            raise ValueError(f"{BUDGET}: the test path {p} must lie inside a core path")
     return budget
 
 
@@ -171,16 +198,20 @@ def check(base_files, files):
     budget = read_budget(base_files[BUDGET])
     (before, _), (after, outside) = measure(base_files, budget), measure(files, budget)
     allowance = budget["legacy_allowance"]
-    both_before, both = before["legacy"] + before["core"], after["legacy"] + after["core"]
+    areas = ("legacy", "core", "core_tests")
+    all_before, all_after = sum(before[a] for a in areas), sum(after[a] for a in areas)
+    tests_note = (f"budget {budget['core_test_budget']}" if budget["core_test_paths"]
+                  else "no test paths in the base's budget")
     rows = [("legacy", before["legacy"], after["legacy"], f"allowance {allowance}"),
             ("core", before["core"], after["core"], f"budget {budget['core_budget']}"),
-            ("together", both_before, both, f"ceiling {budget['total']}"),
+            ("core_tests", before["core_tests"], after["core_tests"], tests_note),
+            ("together", all_before, all_after, f"ceiling {budget['total']}"),
             ("outside", before["outside"], after["outside"], "must be 0")]
-    out = [f"Size check, in {UNIT}:", f"{'':10}{'base':>8}{'this tree':>11}{'difference':>12}"]
-    out += [f"{name:10}{b:>8}{a:>11}{a - b:>+12}   {note}" for name, b, a, note in rows]
+    out = [f"Size check, in {UNIT}:", f"{'':11}{'base':>8}{'this tree':>11}{'difference':>12}"]
+    out += [f"{name:11}{b:>8}{a:>11}{a - b:>+12}   {note}" for name, b, a, note in rows]
     fails = []
     if outside:
-        fails.append(f"Code outside legacy and core ({', '.join(outside[:10])}): place it in an area of {BUDGET}.")
+        fails.append(f"Code outside every area ({', '.join(outside[:10])}): place it in an area of {BUDGET}.")
     if after["legacy"] > before["legacy"] + allowance:
         fails.append(f"Legacy grew by {after['legacy'] - before['legacy']}; it may only shrink. "
                      "A fix for a security hole that must grow it needs `legacy_allowance` raised first, "
@@ -188,9 +219,13 @@ def check(base_files, files):
     if after["core"] > budget["core_budget"]:
         fails.append(f"Core is {after['core'] - budget['core_budget']} above its budget; "
                      "a raise is a pull request of its own, merged first.")
-    if both > budget["total"] + allowance:
-        fails.append(f"Legacy and core together are {both - budget['total'] - allowance} above "
-                     "the ceiling `total`: the core grows only as legacy shrinks.")
+    if after["core_tests"] > budget["core_test_budget"]:
+        fails.append(f"The core's tests (core_tests) are {after['core_tests'] - budget['core_test_budget']} "
+                     "above their budget `core_test_budget`; "
+                     "a raise is a pull request of its own, merged first.")
+    if all_after > budget["total"] + allowance:
+        fails.append(f"Legacy, core and core_tests together are {all_after - budget['total'] - allowance} "
+                     "above the ceiling `total`: the core grows only as legacy shrinks.")
     if after["legacy"] > before["legacy"] and own["legacy_allowance"]:
         fails.append("This change uses `legacy_allowance`: set it back to 0 in the same change.")
     return not fails, out + fails
@@ -234,145 +269,7 @@ def tracked_files(root):
     return files
 
 
-def self_test():
-    cases = 0
-
-    def same(got, want, what):
-        nonlocal cases
-        assert got == want, (what, got, want)
-        cases += 1
-
-    def fails(what, f, *args):
-        nonlocal cases
-        try:
-            f(*args)
-        except (ValueError, subprocess.CalledProcessError):
-            cases += 1
-            return
-        raise AssertionError((what, "must fail"))
-
-    rs = "//! A crate.\n\n/// A function.\n#[must_use]\npub fn a() -> u8 {\n    // inside\n    1\n}\n"
-    same(tokens("//", rs), 27, "rust: plain comments and blank lines left out; doc comments, attributes kept")
-    same(tokens("#", "#!/bin/sh\n# c\n\nset -eu\n  # indented\necho '# not'\n"), 14, "shell")
-    same(tokens("#", "# coding\n#!/not/first\nx = 1\n"), 3, "a #! line that is not the first")
-    same(tokens("#", "# CI\nname: CI\non:\n  # when\n  push:\n\njobs: {}\n"), 11, "yaml")
-    same(tokens("", "a {\n\n  b: c;\n}\n"), 7, "a style sheet")
-    same([tokens("//", "/* // */ x; // c\n"), tokens("#", "y=${x%% #*}; z # c\n")], [11, 14],
-         "a comment after code on the same line counts with it")
-    same(tokens("//", "let a = f(b);\n"), tokens("//", "let a_much_longer_name = some_function(argument);\n"),
-         "a short name and a long name weigh the same")
-    same(tokens("//", "let a = f(\n    x,\n);\n"), tokens("//", "let a=f(x,);\n"),
-         "spacing and joined lines do not change the weight")
-    same([comment_mark(p, d) for p, d in [
-        ("crates/a/src/lib.rs", b""), ("crates/a/src/gen.rs.in", b""), ("tests/env", b"#!/bin/sh\n"),
-        ("scripts/a.sh", b""), ("scripts/a.py", b""), (".github/workflows/ci.yaml", b""),
-        (".github/actions/x/action.yml", b""), ("Makefile", b""), ("packaging/arch/PKGBUILD", b""),
-        ("packaging/fedora/sam-jail.spec", b""), ("docs/site/style.css", b""), ("docs/x.md", b"text"),
-        ("data/man/sam.1", b""), ("LICENSE", b""), ("a/.gitignore", b""), ("notes.txt", b"#!/bin/sh\n")]],
-        ["//", "//", "#", "#", "#", "#", "#", "#", "#", "#", "", None, None, None, None, "#"],
-        "code and non-code kinds; a #! line makes any file code")
-    for path in ("scripts/env", "data/x.ini", "Makefile.local", "x/LICENSE.rs.orig"):
-        fails(f"an unknown kind of file: {path}", comment_mark, path, b"x\n")
-
-    budget = {"total": 20, "legacy_paths": ["crates", "tests", "scripts", ".github"],
-              "legacy_allowance": 0, "core_paths": [], "core_budget": 0}
-    core = dict(budget, core_paths=["crates/core", "core.rs"], core_budget=6)
-    same([area_of(p, core) for p in ["crates/a/src/lib.rs", "crates/core/src/lib.rs", "core.rs",
-                                     "crates-x/a.rs", "core/a.rs", "tests/gui/a.sh"]],
-         ["legacy", "core", "core", None, None, "legacy"],
-         "areas: the longest path wins, whole folder or file names only")
-    same(area_of("crates/core/a.rs", budget), "legacy", "a core with no paths holds nothing")
-
-    def budget_text(b):
-        return "".join(f"{k} = {v!r}\n".replace("'", '"') for k, v in b.items()).encode()
-
-    def tree(**areas):
-        files = {BUDGET: budget_text(budget), SCRIPT: b""}
-        for name, n in areas.items():
-            path = {"legacy": "crates/a/tests/t.rs", "core": "crates/core/a.rs", "outside": "tools/x.py"}[name]
-            files[path] = b"x\n" * (PER_UNIT * n)
-        return files
-
-    same(measure({**tree(legacy=3), "tests/gui/c.sh": b"#!/bin/sh\n# c\ntrue\n"}, budget)[0],
-         {"legacy": 4, "core": 0, "outside": 0}, "tests count like the rest")
-    same([measure({"crates/a.rs": b"x\n" * n}, budget)[0]["legacy"] for n in (0, 10, 11, 25)], [0, 1, 2, 3],
-         f"1 code unit per {PER_UNIT} tokens begun")
-    same(measure({"crates/a.rs": b"x\n" * 15, "crates/b.rs": b"x\n" * 15}, budget), measure(tree(legacy=3), budget),
-         "splitting or merging files does not change the weight")
-    fails("a file that is not UTF-8", measure, {"scripts/a.py": b"x = '\xff'\n"}, budget)
-    fails("a file of an unknown kind", measure, {**tree(legacy=3), "tools/setup": b"make\n"}, budget)
-    same(read_budget(budget_text(core)), core, "the budget file reads back")
-    for bad in [dict(budget, total="1"), dict(budget, core_budget=-1), dict(budget, extra=1),
-                dict(budget, legacy_paths=["/"]), dict(budget, core_paths="core"),
-                {k: v for k, v in budget.items() if k != "total"}]:
-        fails(("a bad budget file", bad), read_budget, budget_text(bad))
-
-    def verdict(base, pr):
-        return check(base, pr)[0]
-
-    same(verdict(tree(legacy=10), tree(legacy=8)), True, "legacy shrinks")
-    same(verdict(tree(legacy=10), tree(legacy=10)), True, "legacy stays, below the ceiling (side by side)")
-    same(verdict(tree(legacy=10), tree(legacy=11)), False, "legacy grows by one unit")
-    ok, out = check(tree(legacy=10), tree(legacy=11))
-    same((out[0].endswith(UNIT + ":"), out[2].split()[:4]), (True, ["legacy", "10", "11", "+1"]),
-         "the output names the unit and shows base, this tree, the difference")
-    same(verdict(tree(legacy=10), tree(legacy=10, outside=1)), False, "code outside both areas")
-    same(verdict(tree(legacy=10), {**tree(legacy=10), "tools/x.py": b"# only a comment\n"}), True,
-         "a file with no code line is not outside")
-    raised = dict(budget, total=99, legacy_allowance=5)
-    same(verdict(tree(legacy=10), {**tree(legacy=12), BUDGET: budget_text(raised)}), False,
-         "a raise in the change itself does not count")
-    same(verdict(tree(legacy=10), {"crates/a/tests/t.rs": b"x\n" * 10}), False, "the budget file is removed")
-    for gone in ([BUDGET], [SCRIPT], [BUDGET, SCRIPT]):
-        base = {k: v for k, v in tree(legacy=10).items() if k not in gone}
-        same(verdict(base, tree(legacy=8)), False, ("a base without", gone, "fails closed"))
-
-    budget = core
-    same(verdict(tree(legacy=14), tree(legacy=14, core=6)), True, "core at its budget, under the ceiling")
-    same(verdict(tree(legacy=14), tree(legacy=12, core=7)), False, "core above its budget, under the ceiling")
-    same(verdict(tree(legacy=18), tree(legacy=18, core=4)), False, "legacy and core above the ceiling")
-    same(verdict(tree(legacy=18), tree(legacy=16, core=4)), True, "core grows as legacy shrinks")
-
-    base = {**tree(legacy=10), BUDGET: budget_text(dict(core, legacy_allowance=2))}
-    same(verdict(base, tree(legacy=12)), True, "the base's allowance, set back to 0 in the change")
-    same(verdict(base, tree(legacy=13)), False, "growth beyond the allowance")
-    base = {**tree(legacy=20), BUDGET: budget_text(dict(core, legacy_allowance=2))}
-    same(verdict(base, tree(legacy=22)), True, "the allowance also lifts the ceiling")
-    base = {**tree(legacy=18, core=2), BUDGET: budget_text(dict(core, legacy_allowance=2))}
-    same(verdict(base, tree(legacy=20, core=3)), False, "above the ceiling plus the allowance")
-    budget = dict(core, legacy_allowance=2)
-    same(verdict(base, tree(legacy=20, core=2)), False, "the allowance left open")
-    same(verdict(base, tree(legacy=17, core=2)), True, "a shrink may keep the allowance")
-
-    with tempfile.TemporaryDirectory() as t:
-        root = pathlib.Path(t, "repo")
-        root.mkdir()
-        # As in a git hook, GIT_DIR and GIT_WORK_TREE name another repository;
-        # the script's git leaves them out.
-        os.environ.update(GIT_DIR=f"{t}/decoy", GIT_WORK_TREE=f"{t}/decoy", GIT_CONFIG_GLOBAL=os.devnull,
-                          GIT_CONFIG_NOSYSTEM="1")
-        for args in (["init", "-q"], ["config", "user.name", "t"], ["config", "user.email", "t@t"]):
-            git(root, *args)
-        (root / "scripts").mkdir()
-        (root / "scripts" / "a.py").write_bytes(b"x = 1\n")
-        (root / "b.md").write_bytes(b"")
-        (root / "link.py").symlink_to("scripts/a.py")
-        for args in (["add", "."], ["commit", "-q", "-m", "base"]):
-            git(root, *args)
-        (root / "scripts" / "a.py").write_bytes(b"x = 1\ny = 2\n")
-        same(files_at(root, "HEAD"), {"scripts/a.py": b"x = 1\n", "b.md": b""},
-             "the base is read from git, symlinks left out, GIT_DIR ignored")
-        same(tracked_files(root), {"scripts/a.py": b"x = 1\ny = 2\n", "b.md": b""},
-             "this tree is read from the work tree, symlinks left out, GIT_WORK_TREE ignored")
-        fails("a base that is not there", files_at, root, "0" * 40)
-        fails("a base that names no commit", files_at, root, "HEAD:scripts")
-    print(f"size check: {cases}/{cases} cases right")
-
-
 def main():
-    if "--self-test" in sys.argv:
-        self_test()
-        return 0
     try:
         root = git(".", "rev-parse", "--show-toplevel").decode("utf-8").strip()
         if len(sys.argv) == 3 and sys.argv[1] == "--check":
@@ -390,7 +287,7 @@ def main():
         print(f"size check: {e}")
         return 1
     print(f"In {UNIT}: " + ", ".join(f"{a} {n}" for a, n in counts.items()))
-    print("\n".join(f"outside both areas: {p}" for p in outside))
+    print("\n".join(f"outside every area: {p}" for p in outside))
     return 0
 
 
