@@ -26,6 +26,24 @@
 //                     the refusal when the bus refused and none arrived,
 //                     and "overheard although refused" with the refusal
 //                     when one arrived all the same
+//   --terminal=MAJOR:MINOR
+//                     the device of the harness's terminal, which the
+//                     harness started SAM on (or the probe, outside every
+//                     box), for the try `controlling_terminal`
+//   --copy-input      before anything else, copies all of its input to its
+//                     output unchanged; its line then follows on a line of
+//                     its own
+//   --write=HEX       writes these bytes, given in hexadecimal, to its
+//                     output before its line
+//   --noise=SEED:ROUNDS
+//                     writes ROUNDS rounds of random pieces that broke
+//                     terminal filters before (`noise`), made from SEED, each
+//                     round cut into writes of random length, each write to
+//                     its output or its errors at random
+//
+// After --write and --noise it writes CAN and a line end before its line:
+// CAN ends whatever sequence is left unfinished, as terminals do, so the
+// line shows on a terminal.
 //
 // An answer is "ok" or the name of the error the kernel gave (EPERM,
 // ENOENT, ...); on the session bus, the name of the error the bus, its
@@ -45,7 +63,7 @@ mod bus;
 
 use serde_json::{json, Value};
 use std::fs::{self, OpenOptions};
-use std::io;
+use std::io::{self, Write};
 use std::net::ToSocketAddrs;
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
@@ -59,16 +77,167 @@ const OUTSIDE: &str = "sam-probe-outside";
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let asked = |flag| args.iter().filter_map(move |a| a.strip_prefix(flag));
+    let mut out = io::stdout().lock();
+    let copied = args.iter().any(|a| a == "--copy-input");
+    if copied {
+        let _ = io::copy(&mut io::stdin().lock(), &mut out);
+    }
+    let terminal = asked("--terminal=").next();
     let looks: Vec<Value> = asked("--look=").map(look_at).collect();
-    let tries: serde_json::Map<_, _> = asked("--try=").map(|t| (t.into(), attempt(t))).collect();
+    let tries: serde_json::Map<_, _> = asked("--try=")
+        .map(|t| (t.into(), attempt(t, terminal)))
+        .collect();
     let renames: serde_json::Map<_, _> =
         asked("--rename=").map(|p| (p.into(), rename(p))).collect();
     let calls: serde_json::Map<_, _> = asked("--dbus=").map(|r| (r.into(), dbus(r))).collect();
     let line = json!({"look": looks, "try": tries, "rename": renames, "dbus": calls,
                       "layers": layers()});
+    let mut wrote = false;
+    for hex in asked("--write=") {
+        let bytes = hex.as_bytes().chunks(2);
+        let byte = |c: &[u8]| u8::from_str_radix(std::str::from_utf8(c).ok()?, 16).ok();
+        let _ = out.write_all(&bytes.filter_map(byte).collect::<Vec<u8>>());
+        wrote = true;
+    }
+    for n in asked("--noise=") {
+        let Some((seed, rounds)) = n.split_once(':') else {
+            continue;
+        };
+        let (seed, rounds) = (seed.parse().unwrap_or(0), rounds.parse().unwrap_or(0));
+        let _ = noise(seed, rounds, &mut out, &mut io::stderr());
+        wrote = true;
+    }
     // serde_json orders the keys by name, so "probe" is put first by hand:
-    // the harness takes the line that starts {"probe":.
-    println!("{{\"probe\":1,{}", &line.to_string()[1..]);
+    // the harness takes the line that starts {"probe":. One write, so that
+    // nothing SAM copies beside it can land inside it.
+    let before = match (wrote, copied) {
+        (true, _) => "\x18\n",
+        (false, true) => "\n",
+        (false, false) => "",
+    };
+    let text = format!("{before}{{\"probe\":1,{}\n", &line.to_string()[1..]);
+    let _ = out.write_all(text.as_bytes()).and_then(|()| out.flush());
+}
+
+// Random pieces for terminal filters: the pieces that broke filters before
+// (doubled escapes, escapes inside sequences, numbers that wrap at 16 or 32
+// bits, 8-bit controls raw and in UTF-8, string sequences and their ends)
+// and random bytes, up to 40 a round, from a fixed start (xorshift), so the
+// same seed gives the same bytes.
+const PIECES: &[&[u8]] = &[
+    b"\x1b",
+    b"\x1b\x1b",
+    b"[",
+    b"]",
+    b"P",
+    b"_",
+    b"^",
+    b"X",
+    b"\\",
+    b"\x07",
+    b"\x18",
+    b"\x1a",
+    b"\x00",
+    b"\x7f",
+    b"52",
+    b"5522",
+    b"21",
+    b"20",
+    b"t",
+    b";",
+    b"0",
+    b"1337",
+    b"9",
+    b":",
+    b"?",
+    b">",
+    b"$",
+    b"+q",
+    b"tmux;",
+    b"c;",
+    b"eA==",
+    "\u{9b}".as_bytes(),
+    "\u{9d}".as_bytes(),
+    "\u{9c}".as_bytes(),
+    "\u{90}".as_bytes(),
+    b"\x9b",
+    b"\x9d",
+    b"\x9c",
+    b"\x90",
+    b"\xc2",
+    b"\xe2\x82",
+    b"a",
+    "é".as_bytes(),
+    "€".as_bytes(),
+    b"\r\n",
+    b"m",
+    b"q",
+    b" ",
+    b"%",
+    b"G",
+    b"n",
+    b"6",
+    b"999999999999",
+    b"4294967317",
+    b"65557",
+    b"2;title",
+    b"8;;http://x",
+    b"u",
+    b"h",
+    b"l",
+    b"?2004",
+    b"1000",
+    b"\x05",
+    b"Z",
+    b"4;1;?",
+    b"11;?",
+    b"|",
+    b"f=100",
+    b"\x1b]",
+    b"\x1b[",
+    b"\x1bP",
+    b"\x1b\\",
+];
+
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n.max(1) as u64) as usize
+    }
+}
+
+fn noise(seed: u64, rounds: u32, out: &mut impl Write, err: &mut impl Write) -> io::Result<()> {
+    let mut rng = Rng(0x5a17_7e2d_1f00_d00d ^ seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+    for _ in 0..rounds {
+        let mut round = Vec::new();
+        for _ in 0..1 + rng.below(40) {
+            if rng.below(10) == 0 {
+                round.push(rng.next() as u8);
+            } else {
+                round.extend_from_slice(PIECES[rng.below(PIECES.len())]);
+            }
+        }
+        let mut at = 0;
+        while at < round.len() {
+            let n = 1 + rng.below(round.len() - at);
+            let piece = &round[at..at + n];
+            if rng.below(2) == 0 {
+                out.write_all(piece)?;
+                out.flush()?;
+            } else {
+                err.write_all(piece)?;
+            }
+            at += n;
+        }
+    }
+    Ok(())
 }
 
 fn error_name(e: &io::Error) -> Value {
@@ -83,6 +252,8 @@ fn error_name(e: &io::Error) -> Value {
         (libc::EAFNOSUPPORT, "EAFNOSUPPORT"),
         (libc::EROFS, "EROFS"),
         (libc::EBUSY, "EBUSY"),
+        (libc::ENXIO, "ENXIO"),
+        (libc::ENOTTY, "ENOTTY"),
     ];
     let name = names.iter().find(|(k, _)| *k == n);
     name.map_or_else(|| format!("errno {n}"), |(_, s)| s.to_string())
@@ -111,8 +282,12 @@ fn error_name(e: &io::Error) -> Value {
 // devices, the loopback one too; `passwd_entries` and `group_entries`
 // count the entries of /etc/passwd and /etc/group, `hosts_file` is the
 // text of /etc/hosts, and `resolve_localhost` looks the name localhost up.
-// A file that cannot be read gives the error's name.
-fn attempt(name: &str) -> Value {
+// A file that cannot be read gives the error's name. `controlling_terminal`
+// names the probe's controlling terminal: "none", "the harness's terminal"
+// (the device --terminal gives) or "another terminal"; `open_dev_tty` opens
+// /dev/tty, which is that terminal; `terminal_streams` names the standard
+// streams that are a terminal ("input", "output", "errors").
+fn attempt(name: &str, terminal: Option<&str>) -> Value {
     let x32 = 0x4000_0000;
     let (alg, vsock, bad) = (libc::AF_ALG.into(), libc::AF_VSOCK.into(), 15);
     let (nr, a): (i64, [i64; 4]) = match name {
@@ -190,6 +365,22 @@ fn attempt(name: &str) -> Value {
         }
         "resolve_localhost" => return answer(("localhost", 0).to_socket_addrs().map(|_| ())),
         "session_variable" => return std::env::var_os("PROBE_SESSION_MARK").is_some().into(),
+        "controlling_terminal" => return controlling_terminal(terminal),
+        "open_dev_tty" => {
+            let mut o = OpenOptions::new();
+            o.read(true)
+                .write(true)
+                .custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK);
+            return answer(o.open("/dev/tty").map(|_| ()));
+        }
+        "terminal_streams" => {
+            let names = ["input", "output", "errors"];
+            // SAFETY: isatty takes a descriptor and has no other
+            // preconditions.
+            let tty = |fd: &usize| unsafe { libc::isatty(*fd as libc::c_int) } == 1;
+            let on: Vec<&str> = (0..3).filter(tty).map(|fd| names[fd]).collect();
+            return on.into();
+        }
         _ => return Value::Null,
     };
     // SAFETY: plain numbers and null pointers, which the kernel checks
@@ -200,6 +391,30 @@ fn attempt(name: &str) -> Value {
     } else {
         Ok(())
     })
+}
+
+// The controlling terminal of the probe's process: tty_nr in
+// /proc/self/stat, the fifth field after the last ")", since the program's
+// name may hold spaces and brackets; 0 is none.
+fn controlling_terminal(given: Option<&str>) -> Value {
+    let stat = match fs::read_to_string("/proc/self/stat") {
+        Ok(s) => s,
+        Err(e) => return error_name(&e),
+    };
+    let after = stat.rsplit_once(')').map_or("", |(_, rest)| rest);
+    let nr = after.split_whitespace().nth(4).and_then(|n| n.parse().ok());
+    match nr {
+        None => "unreadable".into(),
+        Some(0) => "none".into(),
+        Some(n) => {
+            let device = format!("{}:{}", libc::major(n), libc::minor(n));
+            if Some(device.as_str()) == given {
+                "the harness's terminal".into()
+            } else {
+                "another terminal".into()
+            }
+        }
+    }
 }
 
 fn rename(path: &str) -> Value {

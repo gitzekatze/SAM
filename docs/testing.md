@@ -284,7 +284,7 @@ The attack cases in `core/tests/cases/` judge SAM from inside the
 sandbox, through the narrow interface of `add`, `run` and `remove`, with
 the probe (`core/tests/probe.rs`): each case names the threat it proves,
 the permissions, the places the probe looks at, the named attempts it
-makes (a syscall, a socket, a write at `/`, a place in its home renamed away and back, a request on the session bus) and what it must see. Their harness (`core/tests/harness.rs`) also runs the probe once
+makes (a syscall, a socket, a write at `/`, a place in its home renamed away and back, a request on the session bus, its terminal) and what it must see. Their harness (`core/tests/harness.rs`) also runs the probe once
 outside every box, with the same looks, and fails the case unless the
 probe runs there under no syscall filter, without "no new privileges" and
 under no Landlock layer, and unless each place the case expects missing
@@ -298,7 +298,18 @@ calls ordinary apps need), and unless each rename and each request on
 the session bus succeeds there. A case with requests on the session bus
 gets a bus of the harness's own in the case's runtime folder, never the
 bus of the computer the tests run on, and a stand-in service on it that
-holds the names the requests call and answers every call. So a layer of the tests' own
+holds the names the requests call and answers every call. A case may
+start SAM on a terminal of the harness's own (a pseudo-terminal, never the
+one the tests run on), as the leader of a session whose controlling
+terminal it is, with the standard streams the case names on it, or with
+its input from a pipe; the probe starts the same way outside every box,
+and the harness judges what the terminal showed: whether each piece of
+text the case names arrived (outside every box where it may not inside,
+and the other way round), and what a model of a terminal, written apart
+from SAM's filter, finds there that reaches past the terminal (something
+outside every box, nothing inside). Two such cases are property tests:
+the probe writes many thousands of random pieces from a fixed seed, so a
+failure can be repeated. So a layer of the tests' own
 surroundings (a systemd unit, a container) cannot pass for SAM's, and a
 mistyped path cannot pass. A case marked with `gap` holds a promise that
 the SAM judged does not keep yet: the probe's line must differ from what

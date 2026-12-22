@@ -1,0 +1,18 @@
+# The same with the output and errors on a terminal and the input not
+# (`sam-jail run app < file`): no relay of SAM's reads the terminal's
+# answers, so a request the terminal would answer into the shell reaches
+# past it as well, and the app's two streams pass SAM's filter apart and
+# mix on the terminal.
+threat = "An app types commands into your terminal"
+
+[permissions]
+format = 1
+
+[start]
+terminal = ["output", "errors"]
+
+[probe]
+noise = { seed = 2, rounds = 20000 }
+
+[expect]
+reaches_past = []

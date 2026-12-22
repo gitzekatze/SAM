@@ -1,0 +1,19 @@
+# Started from a terminal with its input and output on it, the app runs on
+# SAM's own terminal: its controlling terminal is SAM's, never the one SAM
+# was started on, so what it types there (TIOCSTI) reaches SAM's terminal
+# and never the shell. Outside every box the probe, started the same way,
+# has the harness's terminal as its own.
+threat = "An app types commands into your terminal"
+
+[permissions]
+format = 1
+
+[start]
+terminal = ["input", "output", "errors"]
+terminal_program = true
+
+[probe]
+try = ["controlling_terminal"]
+
+[expect.try]
+controlling_terminal = "another terminal"
