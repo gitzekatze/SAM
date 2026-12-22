@@ -155,5 +155,5 @@ jobs:
             *) seed=$SEED ;;
           esac
           echo "Seed $seed, $ROUNDS rounds per random case" | tee -a "$GITHUB_STEP_SUMMARY"
-          SAM_CASE_SEED=$seed SAM_CASE_ROUNDS=$ROUNDS SAM_JAIL="$PWD/target/debug/sam-jail" \
+          SAM_CASE_SEED=$seed SAM_CASE_ROUNDS=$ROUNDS SAM_TARGET=today SAM_JAIL="$PWD/target/debug/sam-jail" \
             cargo test --manifest-path core/Cargo.toml --locked --test cases -- --nocapture
