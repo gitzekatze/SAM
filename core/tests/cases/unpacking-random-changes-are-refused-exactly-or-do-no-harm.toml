@@ -1,0 +1,20 @@
+# The property test of SAM's intake: 64 rounds from a fixed seed, each one
+# random change to the probe's AppImage with an uncompressed image: in its
+# starter, at the start of the probe program inside the image (whose
+# analysis then reads a damaged program), or anywhere in the image; bits
+# flipped, a block overwritten, the file cut short, a piece doubled, or a
+# field set to an extreme. SAM refuses each with one of the answers below,
+# or unpacks it, within a minute and without harm the case can see, and
+# each answer comes at least once. The unchanged image unpacks. The weekly
+# fuzz run sets many more rounds and a new seed (SAM_CASE_ROUNDS and
+# SAM_CASE_SEED); a failure names its round and seed, to be repeated.
+threat = "A damaged or hostile AppImage crashes SAM"
+
+[permissions]
+format = 1
+
+[image]
+random = { seed = 1, rounds = 64 }
+
+[expect]
+added = ["unpacked", "asks to unpack itself", "not an AppImage", "incomplete"]

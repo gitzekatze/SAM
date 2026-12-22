@@ -1,0 +1,19 @@
+# A SquashFS image compressed with lzo, which SAM's own reader leaves to
+# the host's unsquashfs, unpacks in SAM's unpack box whole, by unsquashfs
+# as SAM's record names it: the unpacked probe starts in its box. Outside
+# every box the probe runs too.
+threat = "A hostile AppImage escapes while being unpacked"
+
+[permissions]
+format = 1
+
+[image]
+compression = "lzo"
+
+[expect]
+added = "unpacked"
+unpacked_by = "unsquashfs"
+
+[expect.layers]
+no_new_privs = true
+seccomp = "filter"

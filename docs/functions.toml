@@ -46,7 +46,6 @@ code = ["sam-detect/src/appimage.rs", "sam-intake/src/extract.rs", "sam-intake/s
 tests = ["plain_elf_is_not_appimage", "a_type_2_appimage_is_recognized", "an_appimage_with_a_dwarfs_image_is_recognized", "a_file_that_is_no_program_is_not_an_appimage", "appimages_run_only_on_a_matching_processor", "appimages_with_every_compression_unpack", "an_appimage_for_another_processor_gets_no_sandbox",
   "an_appimage_shorter_than_its_image_is_incomplete",
   "a_download_that_broke_off_is_refused_and_nothing_is_kept",
-  "the_host_tools_unpack_what_sams_own_reader_cannot",
   "a_type_1_appimage_reaches_bsdtar_without_its_elf_runtime",
   "only_the_system_area_reads_as_zeros",
   "only_a_failed_read_cuts_the_image_short",
@@ -59,7 +58,7 @@ id = 3
 area = "A"
 promise = "SAM unpacks an AppImage safely: without running it, inside a sandbox, with limits on size, number of files and time, and with a check of free disk space."
 code = ["sam-intake/src/extract.rs", "sam-intake/src/memory_limit.rs", "sam-intake/src/normalize.rs", "sam-detect/src/inside.rs", "sam-runner/src/progress.rs"]
-tests = ["an_appimages_own_extractor_cannot_open_the_kernels_rarely_used_doors", "the_self_unpack_question_names_the_sandbox_and_the_reason", "an_unpacking_tool_cannot_open_the_kernels_rarely_used_doors", "unpacking_refuses_to_start_without_enough_free_space", "a_full_disk_during_unpacking_is_recognized", "a_failed_swap_keeps_the_old_app", "an_unpack_box_with_locked_folders_is_removed", "every_unpacking_tool_meets_the_limits_while_it_runs", "a_full_disk_in_the_unpack_sandbox_stops_unpacking", "unpacking_stops_at_the_time_limit", "symlinks_pointing_outside_the_app_are_recognized", "paths_climbing_out_of_the_image_are_refused", "an_entry_named_dot_dot_writes_nothing_outside_the_app", "unpacking_removes_setuid_bits", "unpacking_stops_at_the_file_limit", "a_built_appimage_is_detected_and_unpacked_safely", "size_limit_aborts_and_cleans_up", "fractions_follow_the_step_weights", "bytes_written_are_counted", "unpacking_stops_exactly_at_its_limits", "only_an_exceeded_limit_counts_as_one", "the_unpacking_limits_hold_at_their_exact_edge", "folders_gone_or_unreadable_meanwhile_are_still_counted", "a_folder_swapped_for_a_link_is_not_opened", "removing_a_missing_box_succeeds", "no_memory_limit_lets_the_tool_run", "a_failed_tool_is_told_apart_from_a_limit_and_a_full_disk", "without_consent_the_appimages_own_unpacker_never_runs",
+tests = ["an_appimages_own_extractor_cannot_open_the_kernels_rarely_used_doors", "the_self_unpack_question_names_the_sandbox_and_the_reason", "an_unpacking_tool_cannot_open_the_kernels_rarely_used_doors", "unpacking_refuses_to_start_without_enough_free_space", "a_full_disk_during_unpacking_is_recognized", "a_failed_swap_keeps_the_old_app", "an_unpack_box_with_locked_folders_is_removed", "every_unpacking_tool_meets_the_limits_while_it_runs", "a_full_disk_in_the_unpack_sandbox_stops_unpacking", "unpacking_stops_at_the_time_limit", "symlinks_pointing_outside_the_app_are_recognized", "paths_climbing_out_of_the_image_are_refused", "unpacking_removes_setuid_bits", "unpacking_stops_at_the_file_limit", "a_built_appimage_is_detected_and_unpacked_safely", "size_limit_aborts_and_cleans_up", "fractions_follow_the_step_weights", "bytes_written_are_counted", "unpacking_stops_exactly_at_its_limits", "only_an_exceeded_limit_counts_as_one", "the_unpacking_limits_hold_at_their_exact_edge", "folders_gone_or_unreadable_meanwhile_are_still_counted", "a_folder_swapped_for_a_link_is_not_opened", "removing_a_missing_box_succeeds", "no_memory_limit_lets_the_tool_run", "a_failed_tool_is_told_apart_from_a_limit_and_a_full_disk",
   "a_menu_start_after_free_space_unpacks_inside_a_sandbox",
   "a_link_that_stays_inside_the_app_is_kept_when_unpacking",
   "without_the_command_line_a_menu_start_refuses_to_unpack",
@@ -70,7 +69,6 @@ tests = ["an_appimages_own_extractor_cannot_open_the_kernels_rarely_used_doors",
   "nothing_in_the_unpack_sandbox_can_make_a_user_namespace",
   "files_sam_writes_never_go_through_a_planted_link",
   "the_icon_is_cached_and_never_written_through_a_link",
-  "an_unpacking_limit_inside_the_sandbox_stops_unpacking",
   "a_named_pipe_is_refused_without_waiting",
   "the_entry_from_exec_stays_inside_the_app",
   "a_shared_unpack_folder_keeps_everything_that_is_not_sams",
@@ -80,7 +78,6 @@ tests = ["an_appimages_own_extractor_cannot_open_the_kernels_rarely_used_doors",
   "two_unpacks_at_once_get_their_own_error_files",
   "add_with_progress_reports_from_the_first_step_to_the_end",
   "progress_lines_pass_new_steps_and_the_end_and_thin_out_the_rest",
-  "the_host_tools_unpack_what_sams_own_reader_cannot",
   "every_early_stop_of_bsdtar_keeps_its_promise",
   "a_link_chain_out_of_the_app_is_removed",
   "a_link_chain_through_a_locked_folder_is_removed",
@@ -122,7 +119,7 @@ id = 5
 area = "A"
 promise = "A damaged or hostile AppImage can't crash SAM or stop the list."
 code = ["sam-intake/src/peek.rs", "sam-intake/src/extract.rs", "sam-detect/src/elf.rs"]
-tests = ["reading_a_file_of_an_appimage_is_bounded", "a_damaged_squashfs_image_gives_an_error_instead_of_a_crash", "parsers_survive_garbage", "changed_appimages_never_crash_or_escape_the_unpacker", "changed_text_inputs_never_crash_the_parsers", "changed_programs_never_crash_the_analysis", "one_damaged_appimage_does_not_stop_the_list", "changed_signature_and_update_sections_never_crash_the_readers", "the_preview_reader_panics_only_inside_the_squashfs_library", "impossible_header_values_give_no_elf_end", "a_dwarfs_image_after_the_elf_part_is_dwarfs"]
+tests = ["reading_a_file_of_an_appimage_is_bounded", "a_damaged_squashfs_image_gives_an_error_instead_of_a_crash", "parsers_survive_garbage", "changed_text_inputs_never_crash_the_parsers", "changed_programs_never_crash_the_analysis", "one_damaged_appimage_does_not_stop_the_list", "changed_signature_and_update_sections_never_crash_the_readers", "the_preview_reader_panics_only_inside_the_squashfs_library", "impossible_header_values_give_no_elf_end", "a_dwarfs_image_after_the_elf_part_is_dwarfs"]
 
 [[area]]
 id = "B"

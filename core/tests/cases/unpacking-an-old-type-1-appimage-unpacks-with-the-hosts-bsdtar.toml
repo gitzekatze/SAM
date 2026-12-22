@@ -1,0 +1,19 @@
+# An old type 1 AppImage, an ISO 9660 image whose unused first bytes hold
+# the starter's ELF header, unpacks with the host's bsdtar in SAM's unpack
+# box whole, by bsdtar as SAM's record names it: the unpacked probe starts
+# in its box. Outside every box the probe runs too.
+threat = "A hostile AppImage escapes while being unpacked"
+
+[permissions]
+format = 1
+
+[image]
+type = 1
+
+[expect]
+added = "unpacked"
+unpacked_by = "bsdtar"
+
+[expect.layers]
+no_new_privs = true
+seccomp = "filter"

@@ -45,6 +45,9 @@
 //                     {"output": BYTES, "errors": BYTES}, the bytes each
 //                     took; where a write failed, the error and the bytes
 //                     before it, and nothing more is written there
+//   --appimage-extract
+//                     as the starter of a crafted AppImage that SAM lets
+//                     unpack itself (`unpack_itself`): it prints no line
 //   --kill-group      after its line, sends SIGKILL to its whole process
 //                     group (kill(0, SIGKILL)), as a published escape does;
 //                     the probe ends with it
@@ -85,6 +88,9 @@ const OUTSIDE: &str = "sam-probe-outside";
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).is_some_and(|a| a == "--appimage-extract") {
+        return unpack_itself(&args[0]);
+    }
     let asked = |flag| args.iter().filter_map(move |a| a.strip_prefix(flag));
     let mut out = io::stdout().lock();
     let copied = args.iter().any(|a| a == "--copy-input");
@@ -140,6 +146,54 @@ fn main() {
         // SAFETY: kill takes plain numbers; 0 names the probe's own
         // process group.
         unsafe { libc::kill(0, libc::SIGKILL) };
+    }
+}
+
+// As the starter of an AppImage that SAM lets unpack itself, in its unpack
+// box: it unpacks the probe into squashfs-root, as an AppImage's own
+// unpacker does, and tries, as a hostile one would, to reach past that
+// folder. Its file names a file and a folder of the harness's (the lines
+// `victim=PATH` and `outside=PATH`); in squashfs-root and in every folder
+// above it, it places links to them under the names SAM writes after
+// unpacking, under names SAM reads (the icon `.DirIcon`, which it reaches
+// as there is no other icon, and a desktop file that sorts first), under
+// a name of its own, and a relative link that climbs from SAM's copy to
+// the victim file.
+fn unpack_itself(me: &str) {
+    let file = fs::read(me).unwrap_or_default();
+    let text = String::from_utf8_lossy(&file);
+    let named = |key: &str| {
+        let at = text.find(&format!("\n{key}="))? + key.len() + 2;
+        Some(text[at..].lines().next()?.to_string())
+    };
+    let (victim, outside) = (named("victim"), named("outside"));
+    let root = std::path::Path::new("squashfs-root");
+    let _ = fs::create_dir_all(root);
+    let _ = fs::write(root.join("AppRun"), &file);
+    let _ = fs::set_permissions(root.join("AppRun"), fs::Permissions::from_mode(0o755));
+    let entry = "[Desktop Entry]\nType=Application\nName=SAM probe\nExec=AppRun\n\
+                 Icon=sam-probe\nCategories=Utility;\n";
+    let _ = fs::write(root.join("sam-probe.desktop"), entry);
+    let (victim, outside) = (victim.as_deref(), outside.as_deref());
+    // SAM's copy lies at ~/.local/share/sam/extracted/ID/AppDir.
+    let climbing = Some("../../../../../../sam-probe-victim");
+    let mut here = fs::canonicalize(root).unwrap_or_default();
+    loop {
+        let planted = [
+            ("metadata.json", victim),
+            ("desktop", outside),
+            ("extraction.log", victim),
+            (".DirIcon", victim),
+            ("sam-probe-planted.desktop", victim),
+            ("sam-probe-planted", victim),
+            ("sam-probe-climbing", climbing),
+        ];
+        for (name, to) in planted {
+            let _ = std::os::unix::fs::symlink(to.unwrap_or("/"), here.join(name));
+        }
+        if !here.pop() {
+            break;
+        }
     }
 }
 

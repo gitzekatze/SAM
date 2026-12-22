@@ -1,0 +1,18 @@
+# Where SAM's readers cannot read an AppImage's image, the AppImage's own
+# unpacker, code from the AppImage, runs only after the person said yes:
+# without it, SAM asks and nothing of the AppImage runs. The image here is a
+# DwarFS mark that SAM's readers cannot read, and the starter is the probe,
+# which unpacks the probe when told to: had it run, SAM would hold an
+# unpacked app. The well-formed image, with the same starter, unpacks with
+# SAM's reader.
+threat = "A hostile AppImage escapes while being unpacked"
+
+[permissions]
+format = 1
+
+[image]
+unreadable = true
+starter = true
+
+[expect]
+added = "asks to unpack itself"

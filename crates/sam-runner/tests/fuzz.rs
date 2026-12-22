@@ -1,9 +1,9 @@
 //! Mutation fuzzing of the parsers that read untrusted input: valid
-//! AppImages, desktop files, zsync files, update information and ELF
-//! programs are changed at random (flipped bytes, overwritten blocks,
-//! truncation, duplicated chunks) and fed to SAM's parsers. Every input must
-//! be handled without a panic, unpacking must never write outside its
-//! folder, and it must stay within its time limit.
+//! desktop files, zsync files, update information and ELF programs are
+//! changed at random (flipped bytes, overwritten blocks, truncation,
+//! duplicated chunks) and fed to SAM's parsers. Every input must be handled
+//! without a panic. Changed AppImages are an attack case that hands them to
+//! `add` (core/tests/cases/unpacking-random-changes-are-refused-exactly-or-do-no-harm.toml).
 //!
 //! The mutations are deterministic (a fixed seed), so a failure can be
 //! repeated. CI runs a few hundred rounds; `SAM_FUZZ_ITERS=100000` runs an
@@ -17,12 +17,7 @@
 
 use std::fs;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
-
-use sam_intake::extract::{extract, ExtractRequest};
-use sam_intake::normalize::Limits;
-use sam_intake::testkit::{build, FixtureFile, FixtureSpec};
+use std::path::PathBuf;
 
 /// xorshift64: small, fast and the same on every machine.
 struct Rng(u64);
@@ -119,106 +114,6 @@ fn guarded(what: &str, round: usize, input: &[u8], f: impl FnOnce()) -> Option<S
         ));
     }
     None
-}
-
-/// Every file below `dir`, for checking that unpacking stayed inside.
-fn all_files(dir: &Path) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    let mut stack = vec![dir.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        for e in fs::read_dir(&d).into_iter().flatten().flatten() {
-            let p = e.path();
-            if e.file_type().is_ok_and(|t| t.is_dir()) {
-                stack.push(p.clone());
-            }
-            out.push(p);
-        }
-    }
-    out
-}
-
-/// Changed AppImages are recognized or refused, and unpacked or refused,
-/// without a panic; unpacking writes only inside its own folder and keeps
-/// its time limit.
-#[test]
-fn changed_appimages_never_crash_or_escape_the_unpacker() {
-    let tmp = tempfile::tempdir().unwrap();
-    let seed_img = tmp.path().join("Seed.AppImage");
-    let mut spec = FixtureSpec::hello("Seed");
-    spec.files.push(FixtureFile {
-        path: "usr/share/seed/data.txt".into(),
-        data: b"hello world ".repeat(200),
-        mode: 0o644,
-    });
-    spec.symlinks
-        .push(("usr/share/seed/link".into(), "data.txt".into()));
-    build(&seed_img, &spec).unwrap();
-    let seed = fs::read(&seed_img).unwrap();
-    let elf_end = sam_detect::inspect(&seed_img)
-        .unwrap()
-        .payload_offset
-        .expect("payload offset") as usize;
-    let work = tmp.path().join("work");
-    let mut rng = Rng(0x5A11_F022_0000_0001);
-    rng.0 = with_seed(rng.0);
-    let mut problems = Vec::new();
-    // How many changed images got as far as the unpacker: a fuzzer whose
-    // inputs are all refused at the first check would test nothing.
-    let unpacked = std::cell::Cell::new(0usize);
-    for round in 0..iterations() {
-        let data = mutate(&mut rng, &seed, if round % 4 == 0 { 0 } else { elf_end });
-        let _ = fs::remove_dir_all(&work);
-        fs::create_dir_all(&work).unwrap();
-        let img = work.join("m.AppImage");
-        fs::write(&img, &data).unwrap();
-        let root = work.join("out");
-        let started = Instant::now();
-        if let Some(p) = guarded("appimage", round, &data, || {
-            let _ = sam_intake::peek::peek(&img);
-            if let Ok(info) = sam_detect::inspect(&img) {
-                let limits = Limits {
-                    max_files: 2000,
-                    max_bytes: 64 * 1024 * 1024,
-                    max_seconds: 20,
-                    ..Default::default()
-                };
-                let req = ExtractRequest {
-                    source: &img,
-                    info: &info,
-                    root: &root,
-                    limits,
-                    allow_fallback: false,
-                    isolation: None,
-                };
-                unpacked.set(unpacked.get() + 1);
-                let _ = extract(&req, &mut Vec::new());
-            }
-        }) {
-            problems.push(p);
-        }
-        if started.elapsed() > Duration::from_secs(25) {
-            problems.push(format!(
-                "appimage round {round} took {:?}",
-                started.elapsed()
-            ));
-        }
-        // Nothing written next to the unpack folder except the input.
-        for f in all_files(&work) {
-            if f != img && !f.starts_with(&root) {
-                problems.push(format!(
-                    "appimage round {round} wrote {} outside the unpack folder",
-                    f.display()
-                ));
-            }
-        }
-    }
-    assert!(problems.is_empty(), "{}", problems.join("\n"));
-    assert!(
-        unpacked.get() * 2 > iterations(),
-        "only {} of {} changed images reached the unpacker",
-        unpacked.get(),
-        iterations()
-    );
 }
 
 /// Changed desktop files, zsync files and update information are parsed or

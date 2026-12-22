@@ -130,7 +130,10 @@ tests fail if one does.
 The trust boundary runs at sam-detect and sam-intake: everything taken from
 an AppImage is treated as data, never as code or as trusted text (markup is
 neutralized before it is shown). The parsers there are fuzzed
-(`crates/sam-runner/tests/fuzz.rs`, see the [threat model](threat-model.md)).
+(`crates/sam-runner/tests/fuzz.rs` and `fuzz_targets.rs`), and random
+changes to an AppImage are handed to `add` in an attack case
+(`core/tests/cases/unpacking-random-changes-are-refused-exactly-or-do-no-harm.toml`,
+see the [threat model](threat-model.md)).
 
 ## Texts and languages
 
