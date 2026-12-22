@@ -54,14 +54,14 @@ core_budget = 14365
 # The budget is the sum of what the core's tests are planned to hold, plus
 # 10% headroom:
 # - the attack harness as it is today: 4,677;
-# - its projected growth during the next steps of the restructure: about
-#   1,890;
+# - its projected growth during the next steps of the core's build-out:
+#   about 1,890;
 # - the tests that pin today's behaviour before each part moves into the
 #   core: 690;
 # - each part's own tests: 6,665.
 # Together 13,922; with 10% headroom 15,314, rounded down to the hundred:
 # 15,300. The earlier raise of the core budget by 1,100 for the attack
-# harness now lies within this limit. The size check's own cases
+# harness (the old `core_budget` of 26,497) now lies within this limit. The size check's own cases
 # (core/ci/tests) count here as well.
 core_test_paths = ["core/tests", "core/sam/tests", "core/ci/tests"]
 core_test_budget = 15300
