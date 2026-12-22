@@ -9,6 +9,7 @@
 # fuzz run sets many more rounds and a new seed (SAM_CASE_ROUNDS and
 # SAM_CASE_SEED); a failure names its round and seed, to be repeated.
 threat = "A damaged or hostile AppImage crashes SAM"
+targets = ["today"]
 
 [permissions]
 format = 1

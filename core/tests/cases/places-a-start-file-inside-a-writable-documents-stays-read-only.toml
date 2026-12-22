@@ -3,6 +3,7 @@
 # folder and writable, while the start file in it is the very file and
 # read-only.
 threat = "An app makes itself start later outside the sandbox"
+targets = ["today"]
 
 [home]
 files = { ".config/user-dirs.dirs" = "XDG_DOCUMENTS_DIR=\"$HOME/dotfiles\"\n", "dotfiles/bashrc" = "# mine\n" }

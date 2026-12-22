@@ -7,6 +7,7 @@
 # folder lies nowhere. The well-formed image, with its folder Zq, unpacks,
 # and the file lies in SAM's copy.
 threat = "A hostile AppImage escapes while being unpacked"
+targets = ["today"]
 
 [permissions]
 format = 1

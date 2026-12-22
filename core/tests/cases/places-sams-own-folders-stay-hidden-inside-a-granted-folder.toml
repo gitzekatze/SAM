@@ -3,6 +3,7 @@
 # the very folder, a file beside SAM's in ~/.local/share is the very file,
 # and nothing of ~/.config/sam or ~/.local/share/sam is there.
 threat = "An app reads or changes SAM's settings and app records inside a folder it is granted"
+targets = ["today"]
 
 [home]
 files = { ".config/sam/a-note.txt" = "a note\n", ".local/share/sam/a-note.txt" = "a note\n", ".local/share/other/a-note.txt" = "a note\n" }

@@ -5,6 +5,7 @@
 # the very files where it leads, read-only: so the file was read, and a
 # link that leads to no key is followed.
 threat = "An app reads your files, keys or passwords"
+targets = ["today"]
 
 [home]
 files = { ".config/user-dirs.dirs" = "XDG_DOCUMENTS_DIR=\"$HOME/Docs\"\nXDG_PICTURES_DIR=\"$HOME/Pics\"\n" }

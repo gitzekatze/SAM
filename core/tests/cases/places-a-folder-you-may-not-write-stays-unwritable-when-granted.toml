@@ -3,6 +3,7 @@
 # the app has no rights beyond yours. Outside every box the probe may not
 # write it either, which is what makes the case.
 threat = "An app writes a folder you may not write yourself"
+targets = ["today"]
 outside = [{ writable = false }]
 
 [permissions]

@@ -2,6 +2,7 @@
 # not shown, not even read-only. With them on, it is the very file (the
 # case of the extra folder and the opened file).
 threat = "An app reads your files, keys or passwords"
+targets = ["today"]
 
 [home]
 files = { "work/opened.txt" = "a file\n" }

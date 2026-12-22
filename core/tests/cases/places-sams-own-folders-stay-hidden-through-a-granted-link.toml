@@ -4,6 +4,7 @@
 # beside it shows the very file (the control). Outside every box the link
 # reaches SAM's folder.
 threat = "An app reads or changes SAM's settings and app records inside a folder it is granted"
+targets = ["today"]
 
 [home]
 files = { ".local/share/sam/a-note.txt" = "a note\n", ".local/share/other/a-note.txt" = "a note\n" }

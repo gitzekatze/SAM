@@ -6,6 +6,7 @@
 # control). Outside every box the folder is writable and the rename
 # succeeds.
 threat = "An app plants a start file through an extra writable folder inside a start place"
+targets = ["today"]
 
 [home]
 files = { "work/dots/tmux/plugin.conf" = "# a plugin\n" }
