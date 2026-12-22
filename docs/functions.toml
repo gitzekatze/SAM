@@ -745,7 +745,6 @@ tests = [
   "the_socket_note_matches_the_filters_answer_to_32_bit_socketcall",
   "the_socket_note_follows_the_filters_32_bit_part",
   "the_app_page_names_the_incomplete_socket_limit_of_a_32_bit_app",
-  "an_app_cannot_open_the_kernels_rarely_used_doors",
   "own_names_that_are_refused",
   "wildcards_and_versions_of_dangerous_services_are_dangerous",
   "switched_on_integrations_reach_the_bus_filter_once",

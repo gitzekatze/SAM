@@ -283,20 +283,23 @@ cannot run fails instead of skipping.
 The attack cases in `core/tests/cases/` judge SAM from inside the
 sandbox, through the narrow interface of `add`, `run` and `remove`, with
 the probe (`core/tests/probe.rs`): each case names the threat it proves,
-the permissions, the places the probe looks at and what it must see
-there. Their harness (`core/tests/harness.rs`) also runs the probe once
+the permissions, the places the probe looks at, the named attempts it
+makes (a syscall, a socket, a write at `/`) and what it must see. Their harness (`core/tests/harness.rs`) also runs the probe once
 outside every box, with the same looks, and fails the case unless the
 probe runs there under no syscall filter, without "no new privileges" and
 under no Landlock layer, and unless each place the case expects missing
 exists there and each place it expects unwritable can be written there
 (a case may state another value for a key, as one for a folder nobody
-may write does, but never leave a key out). So a layer of the tests' own
+may write does, but never leave a key out), and unless each named
+attempt gets another answer there than the case expects inside. So a layer of the tests' own
 surroundings (a systemd unit, a container) cannot pass for SAM's, and a
 mistyped path cannot pass. A case marked with `gap` holds a promise that
 the SAM judged does not keep yet: the probe's line must differ from what
-is expected at exactly the places the mark names, so another difference
-still fails the case, and so does none: once the promise holds, the mark
-goes with the fix.
+is expected at exactly the places the mark names, with exactly the
+values it names there, so another difference still fails the case, and
+so does none: once the promise holds, the mark goes with the fix. A case
+that tries calls of one processor alone (the x32 calls of x86_64) names
+its machines and does not apply on others.
 They run against today's SAM in `.github/workflows/core.yml`:
 `SAM_JAIL=$PWD/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml`;
 without `SAM_JAIL`, or where Bubblewrap cannot run, they fail.

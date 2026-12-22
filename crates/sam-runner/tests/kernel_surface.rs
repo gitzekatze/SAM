@@ -1,14 +1,20 @@
-//! The kernel's rarely used doors stay shut from inside a real sandbox, for
-//! an app and for unpacking (audit S-F7, S-F9, I-F17):
+//! The kernel's rarely used doors stay shut from inside SAM's unpack
+//! sandboxes (audit S-F7, S-F9, I-F17):
 //! - kernel crypto (`AF_ALG`) and virtual-machine (`AF_VSOCK`) sockets do
 //!   not open; an internet socket does (the control);
 //! - nor does a pair of crypto sockets (`socketpair`, review R66); a
 //!   local pair does (the control);
 //! - a call through the x32 ABI is refused by the filter (`EPERM`; without
 //!   the filter the kernel answers it or says it has no such call);
-//! - the same holds for an unpacking tool run on untrusted input, and for
-//!   the AppImage's own extractor (`--appimage-extract`, run when SAM's
-//!   reader cannot unpack it), which before had no filter at all.
+//! - for an unpacking tool run on untrusted input, and for the AppImage's
+//!   own extractor (`--appimage-extract`, run when SAM's reader cannot
+//!   unpack it), which before had no filter at all.
+//!
+//! For an app, the attack cases keep the same promises
+//! (`core/tests/cases/layers-the-syscall-filter-refuses-the-kernels-rarely-used-calls.toml`
+//! and `layers-calls-through-the-x32-abi-are-refused.toml`). These two stay
+//! here: they reach SAM's unpack sandbox with a stand-in tool and a refused
+//! reader, which `add`, `run` and `remove` cannot.
 //!
 //! On the computer itself the probe shows which of these sockets open
 //! without SAM, so each refusal is the filter's.
@@ -19,14 +25,10 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-use sam_core::permissions::PermissionSet;
-use sam_core::{AppImageType, HostInfo, Paths};
+use sam_core::{AppImageType, HostInfo};
 use sam_detect::appimage::{AppImageInfo, PayloadFormat};
 use sam_intake::extract::{extract, ExtractRequest, Isolation};
 use sam_intake::normalize::Limits;
-use sam_intake::testkit::{build, FixtureSpec};
-use sam_runner::launch::{run, LaunchOptions};
-use sam_runner::ops::{AddOptions, Sam};
 
 /// Prints NAME=open or NAME=<errno name> for each door.
 const PROBE: &str = r#"
@@ -138,55 +140,6 @@ fn assert_shut(text: &str, what: &str) {
         Some("EPERM"),
         "without the filter: {host:?}"
     );
-}
-
-#[test]
-fn an_app_cannot_open_the_kernels_rarely_used_doors() {
-    if !sandbox_works() {
-        return;
-    }
-    let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path();
-    sam_runner::testenv::isolate_this_process(root);
-    let home = root.join("home/tester");
-    fs::create_dir_all(&home).unwrap();
-    std::env::set_var("HOME", &home);
-    let img = root.join("Doors-1.0-x86_64.AppImage");
-    let mut spec = FixtureSpec::hello("Doors");
-    spec.apprun = format!("#!/bin/sh\npython3 - <<'EOF'\n{PROBE}\nEOF\necho END=1\n");
-    build(&img, &spec).unwrap();
-    let app = Sam::with_paths(Paths::rooted(&root.join("samroot"))).unwrap();
-    let id = app
-        .add(
-            &img,
-            &AddOptions {
-                accept: true,
-                launcher: Some(false),
-                ..Default::default()
-            },
-        )
-        .unwrap()
-        .entry
-        .id;
-    let mut e = app
-        .set_permissions(&id, PermissionSet::strict_gui())
-        .unwrap();
-    let rec = run(
-        &mut e,
-        &LaunchOptions {
-            quiet: true,
-            owd: Some(home.clone()),
-            ..Default::default()
-        },
-        &app.config,
-        &app.paths,
-        &sam_runner::testenv::test_host(HostInfo::probe()),
-    )
-    .unwrap();
-    let log = fs::read_to_string(rec.log_file.unwrap()).unwrap();
-    let r = parse(&log);
-    assert_eq!(r.get("END").map(String::as_str), Some("1"), "{log}");
-    assert_shut(&log, "app");
 }
 
 #[test]

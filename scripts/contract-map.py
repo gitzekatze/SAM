@@ -137,7 +137,8 @@ def problems(m, inv):
             if f not in funcs:
                 errs.append(f"contract {cid}: no function {f}")
         for t in c.get("tests", []) + ([c["on_break_test"]] if c.get("on_break_test") else []):
-            if t not in tests:
+            # An attack case counts by its file (core/tests/cases/NAME.toml).
+            if t not in tests and not (t.startswith("core/tests/cases/") and (ROOT / t).is_file()):
                 errs.append(f"contract {cid}: no test {t}")
     for where, gid in guards():
         if gid not in ids:

@@ -12,13 +12,17 @@
 // and .ssh, each with the files note.txt and other.txt):
 //
 //   threat = "..."            the start of the row's threat in docs/threat-model.md
-//   gap = { at = [PLACE...], why = "..." }
+//   gap = { at = { PLACE = VALUE, ... }, why = "..." }
 //                             the SAM judged does not keep this promise yet,
 //                             and why: the probe's line must then differ from
 //                             what is expected at exactly these places of the
-//                             line ("/look/0/exists"), so another difference
-//                             still fails the case, and so does none: once
-//                             the promise holds, the mark goes with the fix
+//                             line ("/look/0/exists"), and show there exactly
+//                             these values, so another difference still
+//                             fails the case, and so does none: once the
+//                             promise holds, the mark goes with the fix
+//   machines = [ARCH...]      the case holds only on these machines
+//                             (x86_64, aarch64), because it tries calls that
+//                             exist only there; elsewhere it does not apply
 //   outside = [LOOK...]       one entry per look: values outside every box,
 //                             each merged onto what the rule below asks of
 //                             that look; an entry must name each key the
@@ -36,13 +40,17 @@
 //                             syscall filter (and once where it loads a
 //                             filter that refuses nothing, which must run the
 //                             probe, so the refusal is what stops it)
-//   [probe]                   look = [PATH...]: the places the probe looks at
+//   [probe]                   look = [PATH...]: the places the probe looks at;
+//                             try = [NAME...]: its named attempts (probe.rs)
 //   [expect]                  started = false: the probe never runs and the
 //                             start fails; otherwise the values the probe
 //                             must print. Tables compare only the keys they
 //                             list, lists every entry in order; a look entry
 //                             with same_place = true must show the very file
-//                             or folder of the host (its dev and ino).
+//                             or folder of the host (its dev and ino), one
+//                             with same_place = false lie on another file
+//                             system than the host's place (its dev); the
+//                             value { not = X } is any value but X.
 //
 // Before SAM starts it, each case runs the probe once outside every box
 // with the same looks. There the probe must run under no layer: no syscall
@@ -51,7 +59,10 @@
 // virtual machine) cannot pass for SAM's. And each look the case expects
 // missing must exist there, and each it expects unwritable must be
 // writable there, unless `outside` says otherwise: a mistyped path, or a
-// place nobody may write, proves nothing by passing.
+// place nobody may write, proves nothing by passing. Each named attempt
+// must answer otherwise there than the case expects inside, so that what
+// stops it is the box. The harness sets SAM_PROBE_SECRET for SAM and for
+// this run alike: a variable of the computer's session.
 //
 // The permissions file, format 1. A missing key means off, an unknown key
 // is refused, and each inline table may also be written as a [section]:
@@ -102,6 +113,7 @@ struct Case {
     threat: String,
     gap: Option<Gap>,
     outside: Option<Vec<Map<String, Value>>>,
+    machines: Option<Vec<String>>,
     #[serde(default)]
     home: Home,
     permissions: Permissions,
@@ -115,7 +127,7 @@ struct Case {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Gap {
-    at: Vec<String>,
+    at: BTreeMap<String, Value>,
     why: String,
 }
 
@@ -138,6 +150,7 @@ struct Start {
 #[serde(deny_unknown_fields, default)]
 struct Probe {
     look: Vec<String>,
+    r#try: Vec<String>,
 }
 
 // The permissions file, format 1: a missing key means off, an unknown key
@@ -356,6 +369,7 @@ impl Run {
             .env("HOME", h)
             .env("XDG_RUNTIME_DIR", &self.runtime)
             .env("LC_ALL", "C")
+            .env("SAM_PROBE_SECRET", "1")
             .stdin(if stdin.is_some() {
                 Stdio::piped()
             } else {
@@ -445,10 +459,13 @@ fn expected(case: &Case) -> Value {
     want.as_object_mut().unwrap().remove("started");
     if let Some(looks) = want.get_mut("look").and_then(Value::as_array_mut) {
         for (l, path) in looks.iter_mut().zip(&case.probe.look) {
-            if l.as_object_mut().and_then(|o| o.remove("same_place")) == Some(Value::Bool(true)) {
-                let m = fs::symlink_metadata(path).unwrap();
-                l["dev"] = m.dev().into();
-                l["ino"] = m.ino().into();
+            let same = l.as_object_mut().unwrap().remove("same_place");
+            let m = || fs::symlink_metadata(path).unwrap();
+            if same == Some(true.into()) {
+                l["ino"] = m().ino().into();
+                l["dev"] = m().dev().into();
+            } else if same == Some(false.into()) {
+                l["dev"] = json!({"not": m().dev()});
             }
         }
     }
@@ -471,14 +488,17 @@ fn outside(case: &Case) -> Value {
             w.extend(o.clone());
         }
     }
+    let tries = case.expect["try"].as_object().into_iter().flatten();
+    let tries: Map<_, _> = tries.map(|(k, v)| (k.clone(), json!({"not": v}))).collect();
     json!({"layers": {"seccomp": "disabled", "no_new_privs": false, "landlock": {"domains": 0}},
-           "look": want})
+           "look": want, "try": tries})
 }
 
 // Where the probe's line differs from what is expected.
 fn judge(want: &Value, seen: &Value, at: &str, out: &mut Vec<String>) {
     match (want, seen) {
-        (Value::Object(w), Value::Object(_)) => {
+        (Value::Object(w), _) if w.contains_key("not") && w["not"] != *seen => {}
+        (Value::Object(w), Value::Object(_)) if !w.contains_key("not") => {
             for (k, v) in w {
                 judge(v, &seen[k], &format!("{at}/{k}"), out);
             }
@@ -505,6 +525,14 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
     fs::create_dir_all(&runtime).unwrap();
     fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700)).unwrap();
     let case = case(name, &home);
+    // A case for other machines (calls of x86_64 alone) does not apply here.
+    if case
+        .machines
+        .as_ref()
+        .is_some_and(|m| !m.iter().any(|a| a == std::env::consts::ARCH))
+    {
+        return Vec::new();
+    }
     let h = &case.home;
     let note = |d| ["note.txt", "other.txt"].map(|f| (format!("{d}/{f}"), "a file\n".into()));
     for (at, text) in FOLDERS.iter().flat_map(note).chain(h.files.clone()) {
@@ -518,14 +546,17 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
         fs::create_dir_all(home.join(at)).unwrap();
         fs::set_permissions(home.join(at), fs::Permissions::from_mode(*mode)).unwrap();
     }
-    let asked: Vec<String> = case
-        .probe
-        .look
-        .iter()
-        .map(|v| format!("--look={v}"))
-        .collect();
+    let ask = |flag, list: &Vec<String>| {
+        list.iter()
+            .map(move |v| format!("--{flag}={v}"))
+            .collect::<Vec<_>>()
+    };
+    let mut asked = ask("look", &case.probe.look);
+    asked.extend(ask("try", &case.probe.r#try));
     let there = Command::new(env!("CARGO_BIN_EXE_sam-probe"))
         .args(&asked)
+        .env("SAM_PROBE_SECRET", "1")
+        .stdin(Stdio::null())
         .output()
         .unwrap();
     let seen = probe_line(&there).unwrap_or_default();
@@ -571,9 +602,20 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
     match (probe_line(&out), started) {
         (Some(seen), true) => {
             let wrong = mismatches(&expected(&case), &seen);
-            let at: Vec<&str> = wrong.iter().filter_map(|m| m.split(": ").next()).collect();
+            let at = |m: &String| {
+                Some((
+                    m.split(": ").next()?.into(),
+                    m.rsplit("saw ").next()?.into(),
+                ))
+            };
+            let at: BTreeMap<String, String> = wrong.iter().filter_map(at).collect();
+            let pinned = |g: &Gap| {
+                g.at.iter()
+                    .map(|(k, v)| (k.clone(), v.to_string()))
+                    .collect()
+            };
             match &case.gap {
-                Some(g) if at == g.at => {}
+                Some(g) if at == pinned(g) => {}
                 Some(g) => problems.push(format!("gap ({}) at {:?}, not at {at:?}", g.why, g.at)),
                 None => problems.extend(wrong),
             }
@@ -655,7 +697,11 @@ fn a_wrong_expectation_fails() {
     // A table compares only the keys it lists, a list every entry.
     let seen = json!({"layers": {"seccomp": "filter"}, "look": [{"exists": false}]});
     assert!(mismatches(&json!({"look": [{}]}), &seen).is_empty());
-    for wrong in [json!({"look": []}), json!({"look": [{"exists": true}]})] {
+    for wrong in [
+        json!({"look": []}),
+        json!({"x": true}),
+        json!({"look": [{"exists": true}]}),
+    ] {
         assert!(!mismatches(&wrong, &seen).is_empty(), "{wrong} must fail");
     }
     // Outside every box, a look expected unwritable must be writable;
