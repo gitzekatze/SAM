@@ -399,15 +399,30 @@ id. Steps never run outside every box: the probe's line from there is the
 first start's control.
 
 A case may run every command of SAM it runs (the add, the settings, each
-start, the remove) without any network but a loopback of its own: in a
-user namespace that maps only the harness's own user and group, with a
-network namespace in it, which an ordinary user can make without any tool.
+start, the remove) without any network but a loopback of its own, up as on
+a computer without a network: in a user namespace that maps only the
+harness's own user and group, with a network and a mount namespace in it,
+which an ordinary user can make without any tool. In the mount namespace,
+each folder where a service of the computer answers over a socket what the
+network would is an empty one, where the computer has it: the system bus
+(`/run/dbus`, on which systemd-resolved, NetworkManager and Avahi answer),
+resolved's own socket for name lookups (`/run/systemd/resolve`), nscd's
+(`/run/nscd`) and Avahi's (`/run/avahi-daemon`). So a command that needs
+the network fails there as it would offline, also through such a service.
 The harness's own check shows that such a command sees a network namespace
-other than the harness's, holding the loopback alone. A case may also have
-the probe end with a code of its own: the start must then end with that
-code, which the probe ends with outside every box too. Where a case states
-how a refused start ends, its exit status is judged too.
-They run against today's SAM in `.github/workflows/core.yml`:
+other than the harness's, holding the loopback alone, up; each of those
+folders empty, where without the namespaces it sees them as the harness
+does (on a computer systemd started, at least one of them holds
+something); and no file open but those the harness gives every program it
+starts. This relies on CI switching off Ubuntu's AppArmor rule for user
+namespaces (`kernel.apparmor_restrict_unprivileged_userns=0` in
+`core.yml`), as Bubblewrap needs there too: where that rule stays on, the
+way a case goes offline needs a fresh check. A case may also have the
+probe end with a code of its own, from 2 to 255: the start must then end
+with that code, which the probe ends with outside every box too. A refused
+start always states how it ends, and its exit status is judged.
+
+The cases run against today's SAM in `.github/workflows/core.yml`:
 `SAM_JAIL=$PWD/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml`;
 without `SAM_JAIL`, or where Bubblewrap cannot run, they fail.
 

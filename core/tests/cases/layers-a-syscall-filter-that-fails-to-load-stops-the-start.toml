@@ -1,5 +1,7 @@
 # Where the kernel refuses every new syscall filter, the start stops before
-# the app runs; the same start without the refusal runs it.
+# the app runs; the same start without the refusal runs it. The start ends
+# with 127, the code SAM's helper in the box ends with when the filter does
+# not load, so a script does not go on as if the app had run.
 threat = "SAM claims protection it did not apply"
 
 [permissions]
@@ -10,3 +12,4 @@ kernel_refuses_new_syscall_filters = true
 
 [expect]
 started = false
+exit = "code 127"
