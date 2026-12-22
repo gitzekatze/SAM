@@ -1,0 +1,27 @@
+# Without any grant the app's home is a home of its own: it may write
+# there, and neither SAM's settings file nor another app's private home,
+# which lie in your home, is there.
+threat = "An app reads your files, keys or passwords"
+
+[home]
+files = { ".config/sam/config.toml" = "# SAM settings\n", ".local/share/sam/homes/appimage-other-1/secret" = "a secret\n" }
+
+[permissions]
+format = 1
+
+[probe]
+look = [
+    "{home}",
+    "{home}/.config/sam/config.toml",
+    "{home}/.local/share/sam/homes/appimage-other-1/secret",
+]
+
+[[expect.look]]
+type = "folder"
+writable = true
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false

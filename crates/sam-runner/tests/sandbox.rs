@@ -30,17 +30,8 @@ echo "OWD=$OWD"
 [ -e "$REAL_HOME/.ssh/id_ed25519" ] && echo "SECRET=visible" || echo "SECRET=hidden"
 [ -e "$REAL_HOME/Documents/report.txt" ] && echo "DOCS=visible" || echo "DOCS=hidden"
 ( echo x > "$REAL_HOME/Documents/new.txt" ) 2>/dev/null && echo "DOCS_WRITE=yes" || echo "DOCS_WRITE=no"
-touch /opt/app/x 2>/dev/null && echo "APPDIR_WRITE=yes" || echo "APPDIR_WRITE=no"
-touch /usr/x 2>/dev/null && echo "USR_WRITE=yes" || echo "USR_WRITE=no"
-echo "NET=$(tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' ' | sort | tr '\n' ',')"
-echo "PASSWD=$(wc -l < /etc/passwd)"
-echo "HOSTS=$(cat /etc/hosts 2>/dev/null | tr '\n' ',')"
-getent hosts localhost >/dev/null 2>&1 && echo "LOCALHOST=resolves" || echo "LOCALHOST=fails"
-echo "PIDS=$(ls /proc | grep -c '^[0-9]')"
 echo "SUID=$(stat -c %a "$APPDIR/usr/bin/suid-tool")"
 [ -S /run/dbus/system_bus_socket ] && echo "SYSBUS=yes" || echo "SYSBUS=no"
-[ -r /etc/shadow ] && echo "SHADOW=readable" || echo "SHADOW=no"
-echo "ETC_ADMIN=$(for f in shadow gshadow sudoers sudoers.d pam.d polkit-1 security ssh; do [ -e /etc/$f ] && printf '%s,' $f; done)"
 ( touch "$REAL_HOME/persist" ) 2>/dev/null && echo "HOME_WRITE=yes" || echo "HOME_WRITE=no"
 [ -e /dev/dri ] && echo "GPU=yes" || echo "GPU=no"
 [ -d /tmp/.X11-unix ] && [ -n "$(ls /tmp/.X11-unix 2>/dev/null)" ] && echo "X11=yes" || echo "X11=no"
@@ -83,13 +74,8 @@ fn a_real_sandbox_shows_exactly_what_each_profile_allows() {
         return;
     }
     // The outside world this test relies on (docs/contracts.toml).
-    let _contracts = sam_runner::contracts::guard(&[
-        "bwrap-core",
-        "fs-layout",
-        "etc-identity-and-names",
-        "sensitive-system-files",
-    ])
-    .unwrap_or_else(|e| panic!("{e}"));
+    let _contracts = sam_runner::contracts::guard(&["bwrap-core", "fs-layout"])
+        .unwrap_or_else(|e| panic!("{e}"));
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let home = root.join("home/tester");
@@ -166,49 +152,10 @@ fn a_real_sandbox_shows_exactly_what_each_profile_allows() {
     let r = launch(PermissionSet::strict_gui(), vec![]);
     assert_eq!(r["APPDIR"], "/opt/app");
     assert_eq!(r["APPIMAGE"], "/run/sam/Probe-2.0-x86_64.AppImage");
-    assert_eq!(r["SECRET"], "hidden", "private home hides ~/.ssh");
-    assert_eq!(r["DOCS"], "hidden", "Documents not granted");
-    assert_eq!(r["APPDIR_WRITE"], "no", "payload is read-only");
-    assert_eq!(r["USR_WRITE"], "no");
-    assert_eq!(r["NET"], "lo,", "network none = loopback only");
-    assert_eq!(r["PASSWD"], "2", "synthetic passwd");
-    // Without the network, /etc/hosts holds only the loopback names, so
-    // "localhost" resolves on every distribution and nothing else leaks
-    // (regression: Ubuntu resolves localhost only through /etc/hosts).
-    assert_eq!(
-        r["HOSTS"],
-        "127.0.0.1 localhost,::1 localhost ip6-localhost ip6-loopback,"
-    );
-    assert_eq!(r["LOCALHOST"], "resolves");
-    assert!(
-        r["PIDS"].parse::<u32>().unwrap() <= 8,
-        "pid namespace: {}",
-        r["PIDS"]
-    );
+    // What the box shows of the home, /usr, /opt/app, /etc, the network
+    // and the processes, the attack cases in core/tests/cases/ prove.
     assert_eq!(r["SUID"], "755", "setuid stripped");
     assert_eq!(r["SYSBUS"], "no", "system D-Bus denied by default");
-    assert_eq!(r["SHADOW"], "no");
-    // /etc/shadow is unreadable for any user, sandbox or not, so the line
-    // above proves little (verification audit 2026-11-19). The system's
-    // secrets and login rules are not even there inside the sandbox, while
-    // on this computer they are, and some of them are readable by anyone.
-    let on_host: Vec<&str> = sam_runner::contracts::LOGIN_AND_ADMIN_FILES
-        .iter()
-        .copied()
-        .filter(|f| Path::new("/etc").join(f).exists())
-        .collect();
-    assert!(on_host.contains(&"shadow"), "this computer has /etc/shadow");
-    assert!(
-        on_host
-            .iter()
-            .any(|f| fs::read_dir(Path::new("/etc").join(f)).is_ok()
-                || fs::File::open(Path::new("/etc").join(f)).is_ok()),
-        "one of {on_host:?} is readable here, so hiding it is something the sandbox does"
-    );
-    assert_eq!(
-        r["ETC_ADMIN"], "",
-        "inside the sandbox none of {on_host:?} exists"
-    );
     assert_eq!(r["HOME_WRITE"], "yes", "private home is writable");
     assert_eq!(r["GPU"], "no");
     assert_eq!(r["X11"], "no");
@@ -222,21 +169,8 @@ fn a_real_sandbox_shows_exactly_what_each_profile_allows() {
     );
     assert!(!home.join("persist").exists(), "real home untouched");
 
-    // 2. Documents read-only: visible but not writable.
-    let mut p = PermissionSet::strict_gui();
-    p.filesystem.documents = Access::Ro;
-    let r = launch(p.clone(), vec![]);
-    assert_eq!(r["DOCS"], "visible");
-    assert_eq!(r["DOCS_WRITE"], "no");
-    assert_eq!(r["SECRET"], "hidden");
-
-    // 3. Documents read/write.
-    p.filesystem.documents = Access::Rw;
-    let r = launch(p, vec![]);
-    assert_eq!(r["DOCS_WRITE"], "yes");
-    assert!(home.join("Documents/new.txt").exists());
-
-    // 4. Full home read-only still masks ~/.ssh and denies writes.
+    // 2. Full home read-only still masks ~/.ssh and denies writes. (A
+    // granted Documents: the case places-only-granted-folders-are-shown.)
     let mut p = PermissionSet::strict_gui();
     p.filesystem.home = true;
     p.filesystem.home_access = Access::Ro;
@@ -246,7 +180,7 @@ fn a_real_sandbox_shows_exactly_what_each_profile_allows() {
     assert_eq!(r["HOME_WRITE"], "no");
     assert_eq!(r["DOCS_WRITE"], "no");
 
-    // 5. A file opened via the launcher is granted individually.
+    // 3. A file opened via the launcher is granted individually.
     let opened = home.join("Documents/report.txt");
     let r = launch(
         PermissionSet::strict_gui(),
