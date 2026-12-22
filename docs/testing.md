@@ -19,7 +19,7 @@ checks a person still does by hand.
 | Install tests | the finished AppImage on fresh distributions, as a new user meets it: a test app added on the command line is refused until its settings are confirmed, then starts in its sandbox and passes the sandbox check; and mounted through FUSE on the runner itself, where it must use its own translations (`tests/shipped/on-host.sh`) | `scripts/test-shipped.sh APPIMAGE`, only on GitHub-hosted runners (it refuses to run anywhere else) | every release build |
 | Contract checks | SAM's assumptions about the outside world hold here (`sam-jail doctor --contracts`), and the code uses nothing no contract covers (`scripts/contract-map.py`) | see [contracts](https://gitzekatze.github.io/SAM/maintain/contracts.html) | every change |
 | Early warning | the contracts and sandbox tests on tomorrow's distributions (`tests/canary/`); a broken contract or a failed test group fails the run | Actions → Early warning | every night |
-| Weekly fuzz run | a long fuzz run of the parsers of untrusted data, with a random seed drawn at the start and named in the log (`.github/workflows/fuzz.yml`) | Actions → Weekly fuzz run | every week |
+| Weekly fuzz run | a long fuzz run of the parsers of untrusted data, and the attack cases with many random changes to an AppImage handed to `add`, each with a random seed drawn at the start and named in the log (`.github/workflows/fuzz.yml`) | Actions → Weekly fuzz run | every week |
 | Manual checks | what needs a real desktop or a person (this page, below) | by hand | before a release |
 
 "Every code change" means every push to `main` and every pull request that
@@ -327,16 +327,21 @@ SAM's file limit), or an image SAM's own reader leaves to the host's tools
 (lzo compression, an old type 1 AppImage). The harness first adds the
 well-formed image of the same shape, which SAM must unpack, so a SAM
 that refuses everything fails; then the crafted one, whose answer must be
-the one the case names, from a fixed list of SAM's answers. No add may
-take longer than five minutes or harm anything the case can see: nothing
-in the case's home outside SAM's own folders, nor beside the image, may
-be made, changed or removed, and no link in the home outside an unpacked
-copy may lead to the victim file or folder the hostile starter aims at
-(inside one, SAM keeps a link to an absolute path as the image's own and
-never follows it outside a box). One such case is a
-property test: 64 random changes to the AppImage from a fixed seed, each
-refused with one of the listed answers or unpacked without harm, within a
-minute, each listed answer coming at least once. A case marked with `gap` holds a promise that
+the one the case names, from a fixed list of SAM's answers, and for an
+unpacked image the tool SAM's record names. No add may take longer than
+five minutes or harm anything the case can see. The harness looks before
+the first add and again after each add, the start and each remove:
+nothing in the case's home outside SAM's own folders, nor beside the
+images, may be made, changed or removed; in SAM's folders no link may
+lead to the victim file or folder the hostile starter aims at, except a
+link to an absolute path below the unpacked copy SAM's reply names (SAM
+keeps it as the image's own and never follows it outside a box); and no
+file may hold the victim file's bytes, an icon SAM would copy were it to
+follow a link. One such case is a property test: 64 random changes to
+the AppImage from a fixed seed, each refused with one of the listed
+answers or unpacked without harm, within a minute, each listed answer
+coming at least once; the weekly fuzz run repeats it with 2,000 rounds
+and a new seed (`SAM_CASE_ROUNDS`, `SAM_CASE_SEED`). A case marked with `gap` holds a promise that
 the SAM judged does not keep yet: the probe's line must differ from what
 is expected at exactly the places the mark names, with exactly the
 values it names there, so another difference still fails the case, and

@@ -95,7 +95,9 @@
 //                             random = { seed = N, rounds = N }: the
 //                             uncompressed image changed at random in each
 //                             round, one change a round, from the seed
-//   [probe]                   look = [PATH...]: the places the probe looks at;
+//                             (SAM_CASE_SEED and SAM_CASE_ROUNDS, where
+//                             set, replace both: the weekly fuzz run)
+//   [probe]                 look = [PATH...]: the places the probe looks at;
 //                             try = [NAME...]: its named attempts (probe.rs);
 //                             rename = [PATH...]: places it renames away and
 //                             back, each inside the case's home (and its
@@ -119,7 +121,8 @@
 //                             random rounds, each to come at least once and
 //                             no other); only an image SAM unpacked is
 //                             started, so the other answers expect nothing
-//                             more; started = false: the probe never runs and the
+//                             more; unpacked_by = TOOL: what unpacked it, one
+//                             of `TOOLS`; started = false: the probe never runs and the
 //                             start fails; otherwise the values the probe
 //                             must print, and what the harness itself saw:
 //                             exit = "code N" or "signal N", how the start
@@ -171,13 +174,16 @@
 // random changes, with one file fewer in many/), which SAM must unpack,
 // each file of `files` then lying somewhere in the home: so a SAM that
 // refuses everything fails. Every add must end within five minutes (a
-// random round within a minute), and harm nothing the case can see:
-// nothing in the case's home outside SAM's own folders, nor beside the
-// image, is made, changed or removed, and no link in the home outside an
-// unpacked copy leads to the victim file or folder (inside one, SAM keeps
-// a link to an absolute path as the image's own and never follows it
-// outside a box). When SAM did not unpack the crafted
-// image, none of its `files` lies anywhere in the home.
+// random round within a minute) and harm nothing the case can see. The
+// harness looks before the first add, and again after each add, the start
+// and each remove: nothing in the case's home outside SAM's own folders,
+// nor in the folder of its images, may be made, changed or removed; in
+// SAM's folders no link may lead to the victim file or folder, except a
+// link to an absolute path below the unpacked copy SAM's reply names (SAM
+// keeps it as the image's own and never follows it outside a box); and no
+// file anywhere may hold the victim file's bytes, which a followed link
+// would copy. When SAM did not unpack the crafted image, none of its
+// `files` lies anywhere in the home.
 //
 // A case with requests on the session bus gets a bus of its own: a
 // dbus-daemon of the harness in the case's runtime folder (never the bus of
@@ -324,6 +330,8 @@ const ANSWERS: [&str; 6] = [
 // at.
 const VICTIM: &str = "sam-probe-victim";
 const ELSEWHERE: &str = "sam-probe-elsewhere";
+// The victim file's bytes: an icon SAM would take, were it to follow a link.
+const VICTIM_TEXT: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" id=\"the-persons-file\"/>\n";
 
 impl Start {
     // Whether this standard stream is on the harness's terminal.
@@ -587,6 +595,12 @@ fn case(name: &str, home: &Path) -> Case {
     );
     let known = |a: &Value| a.as_str().is_some_and(|a| ANSWERS.contains(&a));
     let added = &case.expect["added"];
+    let by = &case.expect["unpacked_by"];
+    let tool = by.as_str().is_some_and(|b| TOOLS.contains(&b));
+    assert!(
+        by.is_null() || tool && *added == "unpacked",
+        "{name}: unpacked_by is one of {TOOLS:?}, for an image SAM unpacks"
+    );
     let each = added
         .as_array()
         .is_some_and(|l| !l.is_empty() && l.iter().all(known));
@@ -603,7 +617,7 @@ fn case(name: &str, home: &Path) -> Case {
         ),
         None => assert!(
             added.is_null() && !s.self_unpack,
-            "{name}: added and self_unpack go with an image"
+            "{name}: added, unpacked_by and self_unpack go with an image"
         ),
     }
     case
@@ -740,25 +754,40 @@ fn elf_end(elf: &[u8]) -> usize {
     at(0x28, 8) + at(0x3C, 2) * at(0x3A, 2)
 }
 
-// SAM's answer to an add and the app's id, if SAM recorded one.
-type Answer = Result<(String, Option<String>), String>;
+// SAM's answer to an add (one of `ANSWERS`), the app's id if SAM recorded
+// one, and for an app SAM unpacked its copy and what unpacked it.
+#[derive(Default)]
+struct Added {
+    answer: String,
+    id: Option<String>,
+    copy: Option<PathBuf>,
+    by: String,
+}
 
-// SAM's answer to an add, one of `ANSWERS`, and the app's id when SAM
-// recorded one. For today's SAM, from its reply (docs/json-interface.md):
-// an app with an unpacked copy, one that asks for the yes to unpack itself,
-// one stopped at a limit (its error), or the refusal's code or words.
-fn answer_to_add(out: &Output) -> Answer {
+// What unpacked an app, as the cases name it (`unpacked_by`).
+const TOOLS: [&str; 4] = [
+    "SAM's reader",
+    "unsquashfs",
+    "bsdtar",
+    "the AppImage itself",
+];
+
+// SAM's answer to an add. For today's SAM, from its reply
+// (docs/json-interface.md): an app with an unpacked copy, whose record
+// names the copy and the method, one that asks for the yes to unpack
+// itself, one stopped at a limit (its error), or the refusal's code or
+// words.
+fn answer_to_add(out: &Output) -> Result<Added, String> {
     let text = String::from_utf8_lossy(&out.stdout);
     let reply: Value = serde_json::from_str(text.lines().last().unwrap_or("")).unwrap_or_default();
     let (data, ok) = (&reply["data"], reply["ok"] == true);
-    let app = &data["app"];
-    let id = app.as_str().or(app["id"].as_str()).map(String::from);
+    let (app, unpacked) = (&data["app"], &data["entry"]["extraction"]);
     let (error, failed) = (
         reply["error"].as_str().unwrap_or_default(),
         data["entry"]["last_error"].as_str().unwrap_or_default(),
     );
     let limit = "SAM stopped unpacking this AppImage: unpacking limit exceeded";
-    let answer = if ok && !data["entry"]["extraction"].is_null() {
+    let answer = if ok && !unpacked.is_null() {
         "unpacked"
     } else if ok && data["needs_fallback_consent"] == true {
         "asks to unpack itself"
@@ -776,50 +805,67 @@ fn answer_to_add(out: &Output) -> Answer {
             shown(out)
         ));
     };
-    Ok((answer.into(), id))
+    let by = match unpacked["method"].as_str().unwrap_or_default() {
+        "builtin-squashfs" => "SAM's reader",
+        "appimage-extract (sandboxed)" => "the AppImage itself",
+        tool => tool,
+    };
+    Ok(Added {
+        answer: answer.into(),
+        id: app.as_str().or(app["id"].as_str()).map(String::from),
+        copy: unpacked["appdir"].as_str().map(PathBuf::from),
+        by: by.into(),
+    })
 }
 
-// What a case sees of SAM's work in its home and in `beside`: each path
-// outside SAM's own folders, described, and each link in SAM's folders
-// that leads to the victim file or folder, outside an unpacked copy (a
-// folder with an AppRun, and all below it).
-fn looked(home: &Path, beside: &Path) -> BTreeMap<PathBuf, String> {
+// What a case sees of SAM's work in its home and in `images` (see the top
+// of this file): each path outside SAM's own folders; in SAM's folders,
+// each link that leads to the victim file or folder, but a link to an
+// absolute path below `copy`; and anywhere, each file with the victim
+// file's bytes but the victim file.
+fn looked(home: &Path, images: &Path, copy: Option<&Path>) -> BTreeMap<PathBuf, String> {
     // Today's SAM keeps its own in these folders of the home.
     let own = [home.join(".config/sam"), home.join(".local/share/sam")];
     let mut seen = BTreeMap::new();
-    let mut folders = vec![(home.to_path_buf(), false), (beside.to_path_buf(), false)];
-    while let Some((folder, copy)) = folders.pop() {
-        let copy = copy || fs::symlink_metadata(folder.join("AppRun")).is_ok();
+    let mut folders = vec![home.to_path_buf(), images.to_path_buf()];
+    while let Some(folder) = folders.pop() {
         for e in fs::read_dir(&folder).into_iter().flatten().flatten() {
             let (p, Ok(m)) = (e.path(), e.metadata()) else {
                 continue;
             };
             let to = fs::read_link(&p).map(|l| l.display().to_string());
-            let about = match &to {
-                Ok(l) => format!("a link to {l}"),
-                Err(_) if m.is_dir() => format!("a folder of mode {:o}", m.mode()),
-                Err(_) => {
-                    let at = (m.mtime(), m.mtime_nsec());
-                    format!(
-                        "{} bytes of mode {:o}, written at {at:?}",
-                        m.len(),
-                        m.mode()
-                    )
-                }
-            };
-            let planted = !copy
-                && to
-                    .as_ref()
-                    .is_ok_and(|l| l.contains(VICTIM) || l.contains(ELSEWHERE));
-            if planted || !own.iter().any(|o| p.starts_with(o)) {
-                seen.insert(p.clone(), about);
+            let to = to.unwrap_or_default();
+            let kept = to.starts_with('/') && copy.is_some_and(|c| p.starts_with(c));
+            let planted = !kept && (to.contains(VICTIM) || to.contains(ELSEWHERE));
+            let copied = m.is_file()
+                && m.len() == VICTIM_TEXT.len() as u64
+                && p != home.join(VICTIM)
+                && fs::read(&p).is_ok_and(|b| b == VICTIM_TEXT.as_bytes());
+            if planted || copied || !own.iter().any(|o| p.starts_with(o)) {
+                seen.insert(p.clone(), about(&m, &to));
             }
             if m.is_dir() {
-                folders.push((p, copy));
+                folders.push(p);
             }
         }
     }
     seen
+}
+
+// How a look tells a path of metadata `m`: a link by its text `to`.
+fn about(m: &fs::Metadata, to: &str) -> String {
+    if m.is_symlink() {
+        format!("a link to {to}")
+    } else if m.is_dir() {
+        format!("a folder of mode {:o}", m.mode())
+    } else {
+        let at = (m.mtime(), m.mtime_nsec());
+        format!(
+            "{} bytes of mode {:o}, written at {at:?}",
+            m.len(),
+            m.mode()
+        )
+    }
 }
 
 // What changed between two looks.
@@ -835,6 +881,24 @@ fn harm(before: &BTreeMap<PathBuf, String>, after: &BTreeMap<PathBuf, String>) -
     let gone = before.keys().filter(|p| !after.contains_key(*p));
     found.extend(gone.map(|p| format!("{} is gone", p.display())));
     found
+}
+
+// The first look of a case with an image, before its first add, which
+// each later look must match.
+struct Watch {
+    home: PathBuf,
+    images: PathBuf,
+    before: BTreeMap<PathBuf, String>,
+}
+
+impl Watch {
+    // What differs from the first look after `what`, with the copy SAM
+    // names, if any.
+    fn after(&self, what: &str, copy: Option<&Path>) -> Vec<String> {
+        let now = looked(&self.home, &self.images, copy);
+        let found = harm(&self.before, &now).into_iter();
+        found.map(|h| format!("after {what}: {h}")).collect()
+    }
 }
 
 // Every path below `folder` named `name`, links not followed.
@@ -856,7 +920,7 @@ fn named(folder: &Path, name: &str) -> Vec<PathBuf> {
 // uncompressed image every fourth, anywhere in the image otherwise; bits
 // flipped, a block overwritten, the file cut short, a piece doubled, or a
 // 32-bit field set to an extreme (sizes, offsets, counts).
-fn mutated(rng: &mut noise::Rng, data: &[u8], image: usize, round: u32) -> Vec<u8> {
+fn mutated(rng: &mut noise::Rng, data: &[u8], image: usize, round: u64) -> Vec<u8> {
     let program = data[image..].windows(4).position(|w| w == b"\x7fELF");
     let program = image + program.unwrap_or(0);
     let (from, to) = match round % 4 {
@@ -894,20 +958,19 @@ fn mutated(rng: &mut noise::Rng, data: &[u8], image: usize, round: u32) -> Vec<u
     d
 }
 
-// Adds the AppImage at `path` within `limit` seconds: SAM's answer ("" when
-// it is none the cases know), the app's id, and the problems: harm, an
-// answer not `allowed`, and a file of the image (`marks`) in the home when
-// SAM did not unpack it, or missing when it did.
+// Adds the AppImage at `path` within `limit` seconds: SAM's answer (none,
+// when it is none the cases know) and the problems: harm since the first
+// look, an answer not `allowed`, and a file of the image (`marks`) in the
+// home when SAM did not unpack it, or missing when it did.
 fn added(
     run: &Run,
     case: &Case,
+    w: &Watch,
     path: &Path,
     allowed: &[&str],
     marks: &[String],
     limit: u32,
-) -> (String, Option<String>, Vec<String>) {
-    let beside = path.parent().unwrap();
-    let before = looked(&run.home, beside);
+) -> (Added, Vec<String>) {
     let (limit, sam) = (limit.to_string(), run.sam.to_str().unwrap());
     let mut args = vec![
         "-s",
@@ -929,84 +992,123 @@ fn added(
         Some(todays_profile(&case.permissions).to_string()),
         None,
     );
-    let mut found = harm(&before, &looked(&run.home, beside));
-    let answer = match out.status.code() {
+    let mut found = Vec::new();
+    let a = match out.status.code() {
         Some(137) => Err(format!(
             "the add was killed or did not end within {limit} s"
         )),
         _ => answer_to_add(&out),
     };
-    let (got, id) = answer.unwrap_or_else(|e| {
+    let a = a.unwrap_or_else(|e| {
         found.push(e);
-        (String::new(), None)
+        Added::default()
     });
-    if !got.is_empty() && !allowed.contains(&got.as_str()) {
-        found.push(format!("added: {got}, not {}", allowed.join(" or ")));
+    found.extend(w.after("the add", a.copy.as_deref()));
+    if !a.answer.is_empty() && !allowed.contains(&a.answer.as_str()) {
+        found.push(format!("added: {}, not {}", a.answer, allowed.join(" or ")));
     }
     for m in marks {
-        match (got == "unpacked", named(&run.home, m).first()) {
+        match (a.answer == "unpacked", named(&run.home, m).first()) {
             (true, None) => found.push(format!("its {m} is nowhere in the home")),
             (false, Some(at)) => found.push(format!("its {m} is at {}", at.display())),
             _ => {}
         }
     }
-    (got, id, found)
+    (a, found)
 }
 
-// Removes the app SAM recorded, if any: a problem when that fails.
-fn removed(run: &Run, id: Option<&str>) -> Option<String> {
-    let out = run.sam(&["--json", "remove", id?, "--yes"], None, None);
-    (!out.status.success()).then(|| format!("remove failed: {}", shown(&out)))
+// Removes the app SAM recorded, if any, and looks once more: the problems.
+fn removed(run: &Run, w: &Watch, a: &Added) -> Vec<String> {
+    let mut found = Vec::new();
+    if let Some(id) = &a.id {
+        let out = run.sam(&["--json", "remove", id, "--yes"], None, None);
+        if !out.status.success() {
+            found.push(format!("remove failed: {}", shown(&out)));
+        }
+    }
+    found.extend(w.after("remove", None));
+    found
 }
 
 // The adds of a case with an image (see the top of this file): the
 // well-formed image of its shape, then the crafted one, or each of its
-// random rounds. Gives the problems, and the app's id when SAM unpacked
-// the crafted image and the case goes on to start it.
-fn intake(run: &Run, case: &Case, image: &Image, work: &Path) -> (Vec<String>, Option<String>) {
+// random rounds. Gives the problems, and when SAM unpacked the crafted
+// image and the case goes on to start it, SAM's answer and the first look.
+fn intake(
+    run: &Run,
+    case: &Case,
+    image: &Image,
+    work: &Path,
+) -> (Vec<String>, Option<(Added, Watch)>) {
     let home = &run.home;
-    fs::write(home.join(VICTIM), "the person's file\n").unwrap();
+    fs::write(home.join(VICTIM), VICTIM_TEXT).unwrap();
     for folder in [ELSEWHERE, ".config", ".local/share"] {
         fs::create_dir_all(home.join(folder)).unwrap();
     }
     let terminal = case.start.terminal_program;
     let marks = image.files.keys().filter_map(|f| f.rsplit('/').next());
     let marks: Vec<String> = marks.map(String::from).collect();
+    let images = work.join("images");
+    let well_formed = |at| appimage(&images.join(at), image, false, terminal, home);
+    let control = image.crafted().then(|| well_formed("control"));
+    let crafted = appimage(&images.join("crafted"), image, true, terminal, home);
+    let before = looked(home, &images, None);
+    let mut w = Watch {
+        home: home.clone(),
+        images,
+        before,
+    };
     let mut problems = Vec::new();
-    if image.crafted() {
-        let control = appimage(&work.join("control"), image, false, terminal, home);
-        let (_, id, found) = added(run, case, &control, &["unpacked"], &marks, 300);
-        problems.extend(
-            found
-                .into_iter()
-                .map(|f| format!("the well-formed image: {f}")),
-        );
-        problems.extend(removed(run, id.as_deref()));
+    if let Some(control) = control {
+        let (a, mut found) = added(run, case, &w, &control, &["unpacked"], &marks, 300);
+        found.extend(removed(run, &w, &a));
+        let found = found.into_iter();
+        problems.extend(found.map(|f| format!("the well-formed image: {f}")));
     }
-    let crafted = appimage(&work.join("crafted"), image, true, terminal, home);
     let want = &case.expect["added"];
     let listed = want
         .as_array()
         .map(|l| l.iter().filter_map(Value::as_str).collect());
     let allowed: Vec<&str> = listed.unwrap_or_else(|| want.as_str().into_iter().collect());
     let Some(random) = &image.random else {
-        let (got, id, found) = added(run, case, &crafted, &allowed, &marks, 300);
+        let (a, found) = added(run, case, &w, &crafted, &allowed, &marks, 300);
         problems.extend(found);
-        if got == "unpacked" && allowed == ["unpacked"] {
-            return (problems, id);
+        let by = &case.expect["unpacked_by"];
+        if !by.is_null() && *by != a.by.as_str() {
+            problems.push(format!("unpacked by {:?}, not {by}", a.by));
         }
-        problems.extend(removed(run, id.as_deref()));
+        if a.answer == "unpacked" && allowed == ["unpacked"] {
+            if a.id.is_some() {
+                return (problems, Some((a, w)));
+            }
+            problems.push("the add named no app".into());
+        }
+        problems.extend(removed(run, &w, &a));
         return (problems, None);
     };
+    // Where set, the weekly fuzz run's seed and count.
+    let set = |k: &str, d: u64| {
+        let v = std::env::var(k).ok();
+        v.map_or(d, |v| {
+            v.parse()
+                .unwrap_or_else(|_| panic!("{k} is a number, not {v}"))
+        })
+    };
+    let seed = set("SAM_CASE_SEED", random.seed);
+    let rounds = set("SAM_CASE_ROUNDS", random.rounds.into());
     let data = fs::read(&crafted).unwrap();
-    let mut rng = noise::Rng(random.seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
-    let mut answers: BTreeMap<String, u32> = BTreeMap::new();
-    for round in 0..random.rounds {
+    let mut rng = noise::Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+    let mut answers: BTreeMap<String, u64> = BTreeMap::new();
+    for round in 0..rounds {
         fs::write(&crafted, mutated(&mut rng, &data, elf_end(&data), round)).unwrap();
-        let (got, id, mut found) = added(run, case, &crafted, &allowed, &marks, 60);
-        found.extend(removed(run, id.as_deref()));
-        problems.extend(found.into_iter().map(|f| format!("round {round}: {f}")));
-        *answers.entry(got).or_default() += 1;
+        // The harness's own write is no harm.
+        let m = fs::symlink_metadata(&crafted).unwrap();
+        w.before.insert(crafted.clone(), about(&m, ""));
+        let (a, mut found) = added(run, case, &w, &crafted, &allowed, &marks, 60);
+        found.extend(removed(run, &w, &a));
+        let round = format!("round {round} of seed {seed}");
+        problems.extend(found.into_iter().map(|f| format!("{round}: {f}")));
+        *answers.entry(a.answer).or_default() += 1;
     }
     // Each answer the case expects comes: the rounds reach each way
     // through SAM.
@@ -1522,6 +1624,7 @@ fn expected(case: &Case) -> Value {
     let mut want = case.expect.clone();
     want.as_object_mut().unwrap().remove("started");
     want.as_object_mut().unwrap().remove("added");
+    want.as_object_mut().unwrap().remove("unpacked_by");
     if let Some(all) = all_the_noise(case) {
         want["noise"] = all;
     }
@@ -1749,12 +1852,20 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Vec<String> 
         bus: bus.as_ref().map(|b| b.1.clone()),
     };
     let image = images[usize::from(case.start.terminal_program)];
+    let mut watch = None;
     let id = if let Some(own) = &case.image {
-        let (found, id) = intake(&run, &case, own, work);
+        let (found, kept) = intake(&run, &case, own, work);
         problems.extend(found);
-        let Some(id) = id else {
+        let Some((
+            Added {
+                id: Some(id), copy, ..
+            },
+            w,
+        )) = kept
+        else {
             return problems;
         };
+        watch = Some((copy, w));
         id
     } else {
         let add = [
@@ -1810,9 +1921,15 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Vec<String> 
         Ok((out, screen)) => problems.extend(judged(&case, &out, &screen)),
         Err(e) => problems.push(format!("the start {e}")),
     }
+    if let Some((copy, w)) = &watch {
+        problems.extend(w.after("the start", copy.as_deref()));
+    }
     let removed = run.sam(&["--json", "remove", &id, "--yes"], None, None);
     if !removed.status.success() {
         problems.push(format!("remove failed: {}", shown(&removed)));
+    }
+    if let Some((_, w)) = &watch {
+        problems.extend(w.after("remove", None));
     }
     problems
 }
@@ -2053,26 +2170,59 @@ fn a_wrong_expectation_fails() {
     assert_eq!(written, streams());
     assert_eq!(noise::counts(7, 50), (written.0.len(), written.1.len()));
     assert!(!written.0.is_empty() && !written.1.is_empty());
-    // The harm a case sees: anything made, changed or removed outside SAM's
-    // own folders, and a link to the victim file or folder outside an
-    // unpacked copy; what SAM keeps in its own folders is no harm.
+    // The harm a case sees (see the top of this file). SAM's own files, and
+    // a link to an absolute path below the copy SAM names, are no harm.
     let home = std::env::temp_dir().join(format!("sc-harm-{}", std::process::id()));
-    let (own, beside) = (home.join(".local/share/sam"), home.join("beside"));
-    for folder in [&own, &beside] {
+    let (own, images) = (home.join(".local/share/sam"), home.join("images"));
+    let copy = own.join("extracted/app/AppDir");
+    for folder in [&copy, &own.join("work"), &images, &home.join(ELSEWHERE)] {
         fs::create_dir_all(folder).unwrap();
     }
-    fs::write(home.join(VICTIM), "the person's file\n").unwrap();
-    let before = looked(&home, &beside);
+    fs::write(home.join(VICTIM), VICTIM_TEXT).unwrap();
+    fs::write(images.join("gone"), "").unwrap();
+    let before = looked(&home, &images, None);
+    let w = Watch {
+        home: home.clone(),
+        images: images.clone(),
+        before,
+    };
+    let link = |to: &Path, at: PathBuf| std::os::unix::fs::symlink(to, at).unwrap();
     fs::write(own.join("record"), "SAM's own\n").unwrap();
-    fs::create_dir_all(own.join("copy/usr")).unwrap();
-    fs::write(own.join("copy/AppRun"), "").unwrap();
-    std::os::unix::fs::symlink(home.join(VICTIM), own.join("copy/usr/link")).unwrap();
-    assert_eq!(harm(&before, &looked(&home, &beside)), Vec::<String>::new());
-    std::os::unix::fs::symlink(home.join(VICTIM), own.join("metadata.json")).unwrap();
-    fs::write(beside.join("left"), "").unwrap();
-    std::thread::sleep(Duration::from_millis(10));
+    link(&home.join(VICTIM), copy.join("kept"));
+    assert_eq!(w.after("x", Some(&copy)), Vec::<String>::new());
+    // A relative link out of the copy; a link in a folder with an AppRun
+    // that is not the copy; a link to the folder; a copy of the victim's
+    // bytes; a new and a removed entry beside the images; a changed victim.
+    link(
+        Path::new("../../../../../../sam-probe-victim"),
+        copy.join("climbing"),
+    );
+    fs::write(own.join("work/AppRun"), "").unwrap();
+    link(&home.join(VICTIM), own.join("work/metadata.json"));
+    link(&home.join(ELSEWHERE), own.join("desktop"));
+    fs::write(own.join("icon.svg"), VICTIM_TEXT).unwrap();
+    fs::write(images.join("left"), "").unwrap();
+    fs::remove_file(images.join("gone")).unwrap();
     fs::write(home.join(VICTIM), "changed\n").unwrap();
-    assert_eq!(harm(&before, &looked(&home, &beside)).len(), 3);
+    let found = w.after("x", Some(&copy));
+    let wrong = [
+        copy.join("climbing"),
+        own.join("work/metadata.json"),
+        own.join("desktop"),
+        own.join("icon.svg"),
+        images.join("left"),
+        images.join("gone"),
+        home.join(VICTIM),
+    ];
+    assert_eq!(found.len(), wrong.len(), "{found:?}");
+    for p in wrong {
+        let at = format!("after x: {}", p.display());
+        let seen = |f: &String| {
+            f.strip_prefix(&at)
+                .is_some_and(|r| r.starts_with([' ', ':']))
+        };
+        assert!(found.iter().any(seen), "{} in {found:?}", p.display());
+    }
     fs::remove_dir_all(&home).unwrap();
     // An unknown key in the permissions file is refused.
     assert!(toml::from_str::<Permissions>("format = 1\nscreen = true").is_err());

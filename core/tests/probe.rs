@@ -155,7 +155,10 @@ fn main() {
 // folder. Its file names a file and a folder of the harness's (the lines
 // `victim=PATH` and `outside=PATH`); in squashfs-root and in every folder
 // above it, it places links to them under the names SAM writes after
-// unpacking, and one name of its own.
+// unpacking, under names SAM reads (the icon `.DirIcon`, which it reaches
+// as there is no other icon, and a desktop file that sorts first), under
+// a name of its own, and a relative link that climbs from SAM's copy to
+// the victim file.
 fn unpack_itself(me: &str) {
     let file = fs::read(me).unwrap_or_default();
     let text = String::from_utf8_lossy(&file);
@@ -171,20 +174,22 @@ fn unpack_itself(me: &str) {
     let entry = "[Desktop Entry]\nType=Application\nName=SAM probe\nExec=AppRun\n\
                  Icon=sam-probe\nCategories=Utility;\n";
     let _ = fs::write(root.join("sam-probe.desktop"), entry);
-    let _ = fs::write(
-        root.join("sam-probe.svg"),
-        r#"<svg xmlns="http://www.w3.org/2000/svg"/>"#,
-    );
+    let (victim, outside) = (victim.as_deref(), outside.as_deref());
+    // SAM's copy lies at ~/.local/share/sam/extracted/ID/AppDir.
+    let climbing = Some("../../../../../../sam-probe-victim");
     let mut here = fs::canonicalize(root).unwrap_or_default();
     loop {
         let planted = [
-            ("metadata.json", &victim),
-            ("desktop", &outside),
-            ("extraction.log", &victim),
-            ("sam-probe-planted", &victim),
+            ("metadata.json", victim),
+            ("desktop", outside),
+            ("extraction.log", victim),
+            (".DirIcon", victim),
+            ("sam-probe-planted.desktop", victim),
+            ("sam-probe-planted", victim),
+            ("sam-probe-climbing", climbing),
         ];
         for (name, to) in planted {
-            let _ = std::os::unix::fs::symlink(to.as_deref().unwrap_or("/"), here.join(name));
+            let _ = std::os::unix::fs::symlink(to.unwrap_or("/"), here.join(name));
         }
         if !here.pop() {
             break;
