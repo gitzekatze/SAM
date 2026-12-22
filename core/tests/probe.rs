@@ -67,8 +67,9 @@
 //   --linger=MODE:MARK
 //                     stays: before its line it starts a second process of
 //                     its own that does the same, and after it both wait
-//                     for SIGTERM, which each answers by writing the file
-//                     sam-probe-asked-MODE in its home ($HOME); with MODE
+//                     for SIGTERM, which each answers by writing its own
+//                     file in its home ($HOME): sam-probe-asked-MODE-first
+//                     (the probe) or sam-probe-asked-MODE-second; with MODE
 //                     quit it then ends with 0, with stay it waits on, to
 //                     be ended. MARK is only for its command line, where
 //                     the harness finds the case's own processes
@@ -176,7 +177,7 @@ fn main() {
         unsafe {
             libc::sigprocmask(libc::SIG_BLOCK, &term(), std::ptr::null_mut());
             if libc::fork() == 0 {
-                lingered(mode);
+                lingered(mode, "second");
             }
         }
     }
@@ -187,7 +188,7 @@ fn main() {
         unsafe { libc::kill(0, libc::SIGKILL) };
     }
     if let Some(mode) = linger {
-        lingered(mode);
+        lingered(mode, "first");
     }
 }
 
@@ -203,9 +204,9 @@ fn term() -> libc::sigset_t {
 }
 
 // Waits for SIGTERM for good (see --linger at the top of this file).
-fn lingered(mode: &str) -> ! {
+fn lingered(mode: &str, which: &str) -> ! {
     let home = std::env::var_os("HOME").unwrap_or_default();
-    let asked = std::path::Path::new(&home).join(format!("sam-probe-asked-{mode}"));
+    let asked = std::path::Path::new(&home).join(format!("sam-probe-asked-{mode}-{which}"));
     loop {
         let mut signal = 0;
         // SAFETY: the set and the number are the probe's own.

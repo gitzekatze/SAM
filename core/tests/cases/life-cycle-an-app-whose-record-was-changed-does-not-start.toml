@@ -20,7 +20,7 @@ seccomp = "filter"
 
 [[then]]
 change = { record = { "/profile/permissions/filesystem/home" = true } }
-expect = { started = false, reply = { ok = false, error = { contains = "were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review " } } }
+expect = { started = false, reply = { ok = false, error = { contains = "were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review {id}`." } } }
 
 [[then]]
-expect = { started = false, reply = { ok = false, error = { contains = "were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review " } } }
+expect = { started = false, reply = { ok = false, error = { contains = "were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review {id}`." } } }

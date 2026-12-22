@@ -2,9 +2,10 @@
 # the app, here in two processes, to quit. While it runs, SAM refuses to
 # remove it. An app that quits when asked ends with 0, and the start counts
 # as closed by SAM; one that does not quit is ended once its time to save
-# is up, its start counted the same. Each was asked before it ended: the
-# next start finds the file each wrote when asked, in the app's own home.
-# Nothing of either runs on, and neither start leaves anything in the
+# is up, no sooner than 9 seconds after the request (SAM gives it 10), its
+# start counted the same. Each process was asked before it ended: the next
+# start finds the file each wrote when asked, in the app's own home.
+# Nothing of either start runs on, and neither leaves anything in the
 # app's runtime folder.
 threat = "An app keeps running unsupervised after SAM's launcher crashes or is killed"
 outside_exit = "code 0"
@@ -30,9 +31,9 @@ removed_while_running = { ok = false, error = { contains = "is running (maybe on
 [[then]]
 linger = "stay"
 end = "term"
-look = ["{home}/sam-probe-asked-quit"]
-expect = { look = [{ exists = true, type = "file" }], reply = { ok = true, data = { summary = "closed by SAM", success = true } } }
+look = ["{home}/sam-probe-asked-quit-first", "{home}/sam-probe-asked-quit-second"]
+expect = { look = [{ exists = true, type = "file" }, { exists = true, type = "file" }], ends_after_at_least = 9, reply = { ok = true, data = { summary = "closed by SAM", success = true } } }
 
 [[then]]
-look = ["{home}/sam-probe-asked-stay"]
-expect = { look = [{ exists = true, type = "file" }] }
+look = ["{home}/sam-probe-asked-stay-first", "{home}/sam-probe-asked-stay-second"]
+expect = { look = [{ exists = true, type = "file" }, { exists = true, type = "file" }] }

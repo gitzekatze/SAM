@@ -4132,6 +4132,12 @@ was easily misread.
   `network.app_ports` to restrict it further.
 - **Hostname:** the sandbox keeps the computer's hostname, because changing
   it is blocked on some hardened systems.
+- **The unpacked copy is trusted as SAM left it.** SAM starts its unpacked
+  copy without checking it again, because only your own programs outside
+  every sandbox can write it: SAM hides its own folders from every grant, a
+  room gets the copy read-only, and an app's writable layer changes only
+  its own next start. Every change to where or how SAM keeps the copy
+  checks this assumption again.
 - **App records saved by two SAM processes at once.** Every save of an app
   record takes one short record lock (the file `.records.lock` in SAM's apps folder), held
   only while the record is read, changed and written. Each save writes only
