@@ -15,7 +15,10 @@
 //   --dbus=REQUEST    one request on the session bus (DBUS_SESSION_BUS_ADDRESS,
 //                     or `bus` in XDG_RUNTIME_DIR), as "dbus": {REQUEST:
 //                     ANSWER}. NAME=INTERFACE.METHOD@PATH calls that method
-//                     of NAME at PATH, without arguments. match:RULE adds the
+//                     of NAME at PATH, without arguments. own:NAME asks the
+//                     bus for the name NAME, without waiting in its queue:
+//                     "ok" when the probe became its owner, "not the owner:
+//                     N" for another answer N of the bus. match:RULE adds the
 //                     match rule RULE on a connection of the probe's own,
 //                     and monitor makes such a connection a bus monitor;
 //                     either way the connection then listens for about a
@@ -575,6 +578,21 @@ fn dbus(request: &str) -> Value {
         format!("unix:path={runtime}/bus")
     });
     let connect = || bus::Bus::connect(&address, Some(Duration::from_secs(5)));
+    if let Some(name) = request.strip_prefix("own:") {
+        let mut body = Vec::new();
+        bus::put_str(&mut body, name);
+        bus::put_u32(&mut body, 4); // not queued behind another owner
+        let method = "org.freedesktop.DBus.RequestName";
+        let asked =
+            connect().and_then(|mut b| b.call(bus::BUS[0], bus::BUS[1], method, "su", &body));
+        // 1: the probe is the name's owner.
+        return match asked {
+            Ok(m) if m.kind == bus::RETURN && m.number != Some(1) => {
+                format!("not the owner: {}", m.number.unwrap_or_default()).into()
+            }
+            other => bus_answer(other),
+        };
+    }
     let mut rule = Vec::new();
     let (method, sig, body) = match request.strip_prefix("match:") {
         Some(r) => {
