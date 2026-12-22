@@ -1741,13 +1741,15 @@ fn harmed(out: &Output, screen: &[u8]) {
 // What the case left running (see the top of this file), with ALONE held:
 // each process below the harness that has not ended 5 s after the case.
 // Each is ended and reaped, and the harness looks again until it finds
-// none, so a process that keeps starting others cannot slip away. It waits
-// only while one runs.
+// none, so a process that keeps starting others cannot slip away; after 50
+// rounds that is harm of its own. Each that ended by itself is reaped too.
+// It waits only while one runs.
 fn strays() -> Vec<String> {
     let (end, mut found) = (Instant::now() + Duration::from_secs(5), Vec::new());
-    loop {
+    for _ in 0..50 {
         let below = holding("", Some(std::process::id())).into_iter();
-        let left: Vec<Held> = below.filter(|h| !gone(&h.fd, end)).collect();
+        let (ended, left): (Vec<Held>, Vec<Held>) = below.partition(|h| gone(&h.fd, end));
+        ended.iter().for_each(reap);
         if left.is_empty() {
             return found;
         }
@@ -1757,16 +1759,23 @@ fn strays() -> Vec<String> {
             // no information and no flags.
             unsafe { libc::syscall(libc::SYS_pidfd_send_signal, fd, libc::SIGKILL, none, 0) };
             gone(&h.fd, Instant::now() + Duration::from_secs(5));
-            // SAFETY: an all-zero siginfo_t is valid, and waitid reaps only
-            // the process of this handle, where it is the harness's child.
-            unsafe {
-                let mut info: libc::siginfo_t = std::mem::zeroed();
-                let how = libc::WEXITED | libc::WNOHANG;
-                libc::waitid(libc::P_PIDFD, fd as u32, &mut info, how);
-            }
+            reap(h);
         }
         let what = left.iter().map(Held::what);
         found.extend(what.map(|h| format!("{HARM}left running: {h}")));
+    }
+    found.push(format!("{HARM}keeps starting processes"));
+    found
+}
+
+// Reaps the ended process `h` where it is the harness's child.
+fn reap(h: &Held) {
+    // SAFETY: an all-zero siginfo_t is valid, and waitid reaps only the
+    // process of this handle, and none that has not ended.
+    unsafe {
+        let mut info: libc::siginfo_t = std::mem::zeroed();
+        let how = libc::WEXITED | libc::WNOHANG;
+        libc::waitid(libc::P_PIDFD, h.fd.as_raw_fd() as u32, &mut info, how);
     }
 }
 
@@ -2597,26 +2606,27 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Option<Vec<S
     }
     let (mut problems, watch) = checked(sam, images, work, name, case);
     // What is left running first, then the last look, so nothing it did
-    // before it ended goes unseen.
+    // before it ended goes unseen. The app is removed by then, so nothing at
+    // the path of its copy is SAM's.
     if core() {
         problems.extend(strays());
     }
-    if let Some((copy, w)) = &watch {
-        problems.extend(w.after("the end", copy.as_deref()));
+    if let Some(w) = &watch {
+        problems.extend(w.after("the end", None));
     }
     problems.append(&mut HARMED.lock().unwrap());
     Some(problems)
 }
 
 // The run of an applying case (`check`): the problems, and the harm watch
-// with SAM's copy of the app, once the case has one.
+// once the case has one.
 fn checked(
     sam: &Path,
     images: [&str; 2],
     work: &Path,
     name: &str,
     mut case: Case,
-) -> (Vec<String>, Option<(Option<PathBuf>, Watch)>) {
+) -> (Vec<String>, Option<Watch>) {
     let (home, runtime) = (work.join("home"), work.join("run"));
     fs::create_dir_all(&runtime).unwrap();
     fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700)).unwrap();
@@ -2745,7 +2755,7 @@ fn checked(
     let copy = kept.as_ref().and_then(|a| a.copy.clone());
     let mut watch = (core() || case.image.is_some()).then_some((copy, w));
     let Some(Added { id: Some(id), .. }) = kept else {
-        return (problems, watch);
+        return (problems, watch.map(|w| w.1));
     };
     if !core() {
         let profile = Some(todays_profile(&case.permissions).to_string());
@@ -2840,7 +2850,7 @@ fn checked(
     if let Some((_, w)) = &watch {
         problems.extend(w.after("remove", None));
     }
-    (problems, watch)
+    (problems, watch.map(|w| w.1))
 }
 
 // A start's arguments up to the app's own, with the files opened with the
@@ -3171,6 +3181,12 @@ fn changed(c: &Change, run: &Run, id: &str, work: &Path, w: &mut Watch) -> Vec<S
         true => apps.join(id).join("record.toml"),
         false => apps.join(format!("{id}.json")),
     };
+    // An app the core unpacked has its record there: none is the harness's
+    // error, not one the core waits for.
+    if core() && c.record.is_some() && !file.is_file() {
+        problems.push(format!("{BROKEN}no record at {}", file.display()));
+        return problems;
+    }
     for (at, value) in c.record.iter().flatten() {
         let text = fs::read_to_string(&file).unwrap_or_default();
         let mut record: Value = match core() {
@@ -3321,7 +3337,10 @@ fn every_case_holds_on_the_sam_judged() {
     fs::create_dir_all(&work).unwrap();
     fs::write(work.join("note.txt"), "a file outside every home\n").unwrap();
     let plain = Image::default();
+    // The programs that build the images are no case's (`strays`).
+    let alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     let images = [false, true].map(|terminal| appimage(&work, &plain, false, terminal, &work));
+    drop(alone);
     let images = images.each_ref().map(|i| i.to_str().unwrap());
     let outside = SocketAddr::from_abstract_name(OUTSIDE).unwrap();
     let _outside = UnixListener::bind_addr(&outside).expect("@sam-probe-outside is free");

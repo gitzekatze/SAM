@@ -2,8 +2,8 @@
 # ~/tools/tool): the real place of a link in ~/bin is a start place too,
 # since a program outside every box runs it. So ~/tools, which holds it,
 # granted read and write, is shown read-only as a whole, and the add's
-# reply says why, with the reason of place rule 4. Outside every box,
-# ~/tools is writable.
+# reply says why, with the reason of place rule 4; so is the program in
+# it. Outside every box, both are writable.
 threat = "An app plants a start file through an extra writable folder inside a start place"
 targets = ["core"]
 
@@ -16,7 +16,7 @@ format = 1
 files = { extra_folders = [{ path = "{home}/tools", access = "read-write" }] }
 
 [probe]
-look = ["{home}/tools"]
+look = ["{home}/tools", "{home}/tools/tool"]
 
 [expect]
 added = "unpacked"
@@ -24,5 +24,10 @@ rule = 4
 
 [[expect.look]]
 type = "folder"
+writable = false
+same_place = true
+
+[[expect.look]]
+type = "file"
 writable = false
 same_place = true

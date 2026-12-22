@@ -1,7 +1,9 @@
 # ~/.config, ~/.local/share and ~/.local/state, which hold SAM's own
-# folders, granted read-only, cannot be granted either: read-only is not enough under an
-# entry at the top of the home whose name starts with a dot, and the add is
-# refused by place rule 2.
+# folders (today's SAM keeps its settings in ~/.config, the core its state
+# in ~/.local/state, and both their data in ~/.local/share), cannot be
+# granted read-only either: read-only is not enough under an entry at the
+# top of the home whose name starts with a dot, and the add is refused by
+# place rule 2.
 threat = "An app reads or changes SAM's settings and app records inside a folder it is granted"
 targets = ["core"]
 
