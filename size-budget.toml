@@ -31,6 +31,12 @@ legacy_allowance = 0
 # The budget is the design's 22,100 in the unit the design measured with,
 # the old rule's weighted lines (one per 100 characters begun), restated in
 # code units with the ratio of today's tree in both units (217,152 weighted
-# lines, 249,547 code units).
+# lines, 249,547 code units), plus 1,100 for the attack harness. The
+# harness judges today's SAM and the core alike through one narrow
+# interface, and it also covers terminals, the desktop bus, inner
+# sandboxes and offline runs. The core held 4,743 when the budget was
+# raised (the harness 4,677, its workflow the rest), against the
+# harness's planned share of 3,677; the raise is that difference, 1,066,
+# rounded up to the next hundred.
 core_paths = ["core", ".github/workflows/core.yml"]
-core_budget = 25397
+core_budget = 26497
