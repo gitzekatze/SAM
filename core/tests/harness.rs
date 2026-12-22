@@ -253,9 +253,11 @@ struct Engine {
 }
 
 // The adapter for today's SAM: the permissions as its profile JSON, for
-// `add --permissions-stdin`. Landlock and the syscall filter are always on:
-// the permissions file has no switch for them. The adapter goes once SAM
-// reads the permissions file itself.
+// `add --permissions-stdin` and then `profile set`, which stores them as
+// they are: `add` takes them as edits of its preview and keeps what the
+// unpacked app was found to need besides, such as a device. Landlock and
+// the syscall filter are always on: the permissions file has no switch for
+// them. The adapter goes once SAM reads the permissions file itself.
 fn todays_profile(p: &Permissions) -> Value {
     let level = |a: Option<Access>| match a {
         None => "none",
@@ -611,6 +613,11 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
         problems.push(format!("add gave no app: {}", shown(&added)));
         return problems;
     };
+    let profile = Some(todays_profile(&case.permissions).to_string());
+    let stored = run.sam(&["--json", "profile", "set", &id, "--yes"], profile, None);
+    if !stored.status.success() {
+        problems.push(format!("profile set failed: {}", shown(&stored)));
+    }
     // Today's SAM: the files opened with the app are run's file arguments.
     let mut args = vec!["--json".to_string(), "run".into(), id.clone()];
     args.extend(case.start.open.iter().cloned());
