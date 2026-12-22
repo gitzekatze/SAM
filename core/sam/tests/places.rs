@@ -310,7 +310,8 @@ fn rule_4_shows_start_places_and_the_folders_that_hold_them_read_only() {
     h.file("bin/run", "");
     h.link("bin/tool", "tools/tool");
     // Links in a settings folder, also inside the place one leads to, also
-    // through a link on the way, also relative.
+    // through a link on the way, also relative: they lead to places of rule
+    // 2, and only the link on the way is a start place.
     h.link("cfg/nvim", "dots/nvim");
     h.link("dots/nvim/lua", "projects/lua");
     h.link(".config/tmux/plugins", "work/dots/tmux");
@@ -331,10 +332,7 @@ fn rule_4_shows_start_places_and_the_folders_that_hold_them_read_only() {
     let judged = [
         ("bin", true),
         ("tools", true),
-        ("projects", true),
         ("work", true),
-        ("stash", true),
-        ("stow", true),
         ("units", true),
         ("menu", true),
         ("state", true),
@@ -346,16 +344,17 @@ fn rule_4_shows_start_places_and_the_folders_that_hold_them_read_only() {
         assert_eq!(h.why(path).is_some(), read_only, "{path}");
     }
     let work = "place rule 4: the extra folder \"{home}/work\" holds \"{home}/work/dots\", a \
-                link on the way to \"{home}/stash/dots/tmux\", a start place; it is shown \
-                read-only";
+                link on the way to \"{home}/stash/dots/tmux\", which may hold keys; it is \
+                shown read-only";
     assert_eq!(h.why("work"), Some(h.at(work)));
-    // The moved settings and data folders themselves may hold keys: rule 2.
-    for path in ["cfg", "dat/icons"] {
+    // The moved settings and data folders may hold keys, and so may the
+    // places the links in a settings folder lead to: rule 2.
+    for path in ["cfg", "dat/icons", "projects", "stash", "stow"] {
         assert_eq!(refused(h.grant(path, "read-only")), 2, "{path}");
     }
     // Granted read-only, a folder is shown as granted, with nothing to say;
     // an opened file is refused instead.
-    let read_only = h.grant("projects", "read-only").unwrap();
+    let read_only = h.grant("tools", "read-only").unwrap();
     assert_eq!(read_only.shown[0].read_only_because, None);
     assert_eq!(refused(h.open("bin/run")), 4);
     // user-dirs.dirs is read from XDG_CONFIG_HOME.
@@ -391,17 +390,70 @@ fn moved_settings_and_data_folders_are_never_shown_as_they_may_hold_keys() {
                \"{home}/cfg\" leads, the folder XDG_CONFIG_HOME names, which may hold keys; SAM \
                never shows those";
     assert_eq!(e, h.at(why));
-    // A start whose settings or data folder is or holds the home is refused.
-    for (i, v) in ["XDG_CONFIG_HOME", "XDG_DATA_HOME"].into_iter().enumerate() {
-        for (j, at) in ["{home}", "/"].into_iter().enumerate() {
-            let h = home(&format!("above-{i}-{j}"), &[(v, at)]);
-            let e = h.judge("format = 1", &[]).unwrap_err().to_string();
-            let why = format!(
-                "{v} names \"{at}\", which is or holds the home; SAM starts no app while it \
-                 does, as that folder may hold keys"
-            );
-            assert_eq!(e, h.at(&why));
-        }
+    // A folder named outside the home, through "..", counts at its real
+    // place; one that cannot be followed, below a file, counts as named; a
+    // link on the way to a folder a variable names is a start place.
+    let vars = [
+        ("XDG_DATA_HOME", "{home}/../out/"),
+        ("GNUPGHOME", "{home}/file/gpg"),
+        ("PASSWORD_STORE_DIR", "{home}/w/l/pass"),
+    ];
+    let h = home("moved-odd", &vars);
+    h.file("file", "");
+    h.link("w/l", "store");
+    for path in ["../out/keyrings", "file", "store"] {
+        assert_eq!(refused(h.grant(path, "read-only")), 2, "{path}");
+    }
+    let way = "place rule 4: the extra folder \"{home}/w\" holds \"{home}/w/l\", a link on the \
+               way to \"{home}/store/pass\", the folder PASSWORD_STORE_DIR names, which may hold \
+               keys; it is shown read-only";
+    assert_eq!(h.why("w"), Some(h.at(way)));
+    // A start whose variable is, holds or leads to the home is refused.
+    let above = [
+        ("XDG_CONFIG_HOME", "{home}", "is"),
+        ("XDG_CONFIG_HOME", "/", "is"),
+        ("XDG_DATA_HOME", "{home}", "is"),
+        ("XDG_DATA_HOME", "/", "is"),
+        ("GNUPGHOME", "/", "is"),
+        ("PASSWORD_STORE_DIR", "{home}", "is"),
+        ("XDG_DATA_HOME", "{home}/up", "leads to"),
+    ];
+    for (i, (v, at, how)) in above.into_iter().enumerate() {
+        let h = home(&format!("above-{i}"), &[(v, at)]);
+        h.link("up", "");
+        let e = h.judge("format = 1", &[]).unwrap_err().to_string();
+        let why = format!(
+            "{v} names \"{at}\", which {how} the home or a folder above it; SAM starts no app \
+             while it does, as that folder may hold keys: point it at a folder of its own or \
+             unset it"
+        );
+        assert_eq!(e, h.at(&why));
+    }
+}
+
+#[test]
+fn links_in_the_settings_folders_and_the_keyrings_lead_to_places_of_rule_2() {
+    // Dotfiles kept elsewhere and linked in, stow-style: Git keeps its
+    // credentials where ~/.config/git leads.
+    let h = home("stow", &[]);
+    h.file("dotfiles/git/credentials", "");
+    h.link(".config/git", "dotfiles/git");
+    h.link(".local/share/keyrings/login.keyring", "vault/login.keyring");
+    h.link("bin/tool", "tools/tool");
+    for path in ["dotfiles", "dotfiles/git", "vault"] {
+        assert_eq!(refused(h.grant(path, "read-only")), 2, "{path}");
+    }
+    let e = h.grant("dotfiles", "read-only").unwrap_err().to_string();
+    let why = "place rule 2: the extra folder \"{home}/dotfiles\" holds \"{home}/dotfiles/git\", \
+               where \"{home}/.config/git\" leads, which may hold keys; SAM never shows those";
+    assert_eq!(e, h.at(why));
+    // A link in ~/bin stays a start place, shown read-only.
+    assert!(h.why("tools").is_some());
+    // The data folder at its usual place, itself a link.
+    let h = home("linked-share", &[]);
+    h.link(".local/share", "Sync/share");
+    for path in ["Sync", "Sync/share/keyrings"] {
+        assert_eq!(refused(h.grant(path, "read-only")), 2, "{path}");
     }
 }
 
@@ -429,10 +481,13 @@ fn every_grant_is_judged_again_at_each_start() {
     assert_eq!(h.why("link"), None);
     h.link("link", ".ssh");
     assert_eq!(refused(h.grant("link", "read-write")), 2);
-    // A link put inside a start place between two starts counts at the next.
+    // A link put inside a start place or a settings folder between two
+    // starts counts at the next.
     h.link("link", "work");
-    h.link(".config/later", "work/later");
+    h.link("bin/later", "work/later");
     assert!(h.why("link").is_some());
+    h.link(".config/later", "work/later");
+    assert_eq!(refused(h.grant("link", "read-write")), 2);
 }
 
 #[test]
