@@ -63,15 +63,19 @@ fn error_name(e: &io::Error) -> Value {
 // What the kernel answers a named attempt: "ok" or the error's name. The
 // calls carry plain numbers and null pointers only, so none changes
 // anything where the kernel lets it through: each is harmless (keyctl reads
-// a keyring's number, unshare(0) changes nothing) or invalid (clone with
-// CLONE_THREAD but without CLONE_SIGHAND, a null place for io_uring, perf,
-// clone3 and the socket pair, an unknown bpf command). The x32 calls are
-// those of x86_64; `secret_variable` says whether the variable the harness
-// sets around SAM reached the app, `write_root` whether `/` takes a file
-// (removed again at once).
+// a keyring's number, unshare(0) changes nothing, an internet socket and a
+// local pair open) or invalid (clone with CLONE_THREAD but without
+// CLONE_SIGHAND, a null place for io_uring, perf and clone3, an unknown bpf
+// command). The crypto and virtual-machine sockets are asked with type 15,
+// beyond the kernel's last (SOCK_MAX is 11): the kernel checks the type
+// before it looks for the family or loads its module, so without a filter
+// it answers EINVAL whatever modules it has, while SAM's filter refuses the
+// family first. The x32 calls are those of x86_64; `session_variable` says
+// whether the variable the harness sets around SAM reached the app,
+// `write_root` whether `/` takes a file (removed again at once).
 fn attempt(name: &str) -> Value {
     let x32 = 0x4000_0000;
-    let (alg, vsock) = (libc::AF_ALG.into(), libc::AF_VSOCK.into());
+    let (alg, vsock, bad) = (libc::AF_ALG.into(), libc::AF_VSOCK.into(), 15);
     let (nr, a): (i64, [i64; 4]) = match name {
         "keyctl" => (libc::SYS_keyctl, [0, -3, 0, 0]),
         "x32_keyctl" => (libc::SYS_keyctl | x32, [0, -3, 0, 0]),
@@ -85,17 +89,19 @@ fn attempt(name: &str) -> Value {
         "bpf" => (libc::SYS_bpf, [9999, 0, 0, 0]),
         "tiocsti" => (libc::SYS_ioctl, [0, libc::TIOCSTI as i64, 0, 0]),
         "tioclinux" => (libc::SYS_ioctl, [0, 0x541C, 0, 0]),
-        "socket_alg" => (libc::SYS_socket, [alg, libc::SOCK_SEQPACKET.into(), 0, 0]),
-        "socket_vsock" => (libc::SYS_socket, [vsock, libc::SOCK_STREAM.into(), 0, 0]),
-        "socketpair_alg" => (
-            libc::SYS_socketpair,
-            [alg, libc::SOCK_SEQPACKET.into(), 0, 0],
+        "socket_alg" => (libc::SYS_socket, [alg, bad, 0, 0]),
+        "socket_vsock" => (libc::SYS_socket, [vsock, bad, 0, 0]),
+        "socketpair_alg" => (libc::SYS_socketpair, [alg, bad, 0, 0]),
+        "socket_inet" => (
+            libc::SYS_socket,
+            [libc::AF_INET.into(), libc::SOCK_DGRAM.into(), 0, 0],
         ),
+        "socketpair_unix" => return answer(UnixStream::pair().map(|_| ())),
         "write_root" => {
             let at = format!("/sam-probe-{}", std::process::id());
             return answer(fs::write(&at, "").and_then(|_| fs::remove_file(&at)));
         }
-        "secret_variable" => return std::env::var_os("SAM_PROBE_SECRET").is_some().into(),
+        "session_variable" => return std::env::var_os("PROBE_SESSION_MARK").is_some().into(),
         _ => return Value::Null,
     };
     // SAFETY: plain numbers and null pointers, which the kernel checks

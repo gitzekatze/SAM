@@ -28,6 +28,10 @@
 //                             that look; an entry must name each key the
 //                             rule asks of its look, so that changing one
 //                             takes a stated value and never leaves it out
+//   outside_try = { TRY = ANSWER }
+//                             a try's answer outside every box, in place of
+//                             "any other answer": a positive control, for a
+//                             call the box must leave working
 //   [home]                    more of the home, made before anything runs,
 //                             each PATH below the home: files = { PATH =
 //                             TEXT }, links = { PATH = TARGET }, folders =
@@ -50,7 +54,8 @@
 //                             or folder of the host (its dev and ino), one
 //                             with same_place = false lie on another file
 //                             system than the host's place (its dev); the
-//                             value { not = X } is any value but X.
+//                             value { not = X } is any value but X, and
+//                             never a missing one.
 //
 // Before SAM starts it, each case runs the probe once outside every box
 // with the same looks. There the probe must run under no layer: no syscall
@@ -61,8 +66,9 @@
 // writable there, unless `outside` says otherwise: a mistyped path, or a
 // place nobody may write, proves nothing by passing. Each named attempt
 // must answer otherwise there than the case expects inside, so that what
-// stops it is the box. The harness sets SAM_PROBE_SECRET for SAM and for
-// this run alike: a variable of the computer's session.
+// stops it is the box, unless `outside_try` states its answer there. The
+// harness sets PROBE_SESSION_MARK for SAM and for this run alike: a
+// variable of the computer's session.
 //
 // The permissions file, format 1. A missing key means off, an unknown key
 // is refused, and each inline table may also be written as a [section]:
@@ -113,6 +119,8 @@ struct Case {
     threat: String,
     gap: Option<Gap>,
     outside: Option<Vec<Map<String, Value>>>,
+    #[serde(default)]
+    outside_try: Map<String, Value>,
     machines: Option<Vec<String>>,
     #[serde(default)]
     home: Home,
@@ -297,6 +305,12 @@ fn case(name: &str, home: &Path) -> Case {
     let text = fs::read_to_string(format!("{CASES}/{name}.toml")).unwrap();
     let text = text.replace("{home}", home.to_str().unwrap());
     let case: Case = toml::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
+    for m in case.machines.iter().flatten() {
+        assert!(
+            ["x86_64", "aarch64"].contains(&m.as_str()),
+            "{name}: no machine {m}"
+        );
+    }
     assert_eq!(case.permissions.format, 1, "{name}: format 1");
     case
 }
@@ -369,7 +383,7 @@ impl Run {
             .env("HOME", h)
             .env("XDG_RUNTIME_DIR", &self.runtime)
             .env("LC_ALL", "C")
-            .env("SAM_PROBE_SECRET", "1")
+            .env("PROBE_SESSION_MARK", "1")
             .stdin(if stdin.is_some() {
                 Stdio::piped()
             } else {
@@ -489,7 +503,10 @@ fn outside(case: &Case) -> Value {
         }
     }
     let tries = case.expect["try"].as_object().into_iter().flatten();
-    let tries: Map<_, _> = tries.map(|(k, v)| (k.clone(), json!({"not": v}))).collect();
+    let mut tries: Map<_, _> = tries.map(|(k, v)| (k.clone(), json!({"not": v}))).collect();
+    let named = case.outside_try.keys().all(|k| tries.contains_key(k));
+    assert!(named, "`outside_try` names a try the case does not expect");
+    tries.extend(case.outside_try.clone());
     json!({"layers": {"seccomp": "disabled", "no_new_privs": false, "landlock": {"domains": 0}},
            "look": want, "try": tries})
 }
@@ -497,7 +514,7 @@ fn outside(case: &Case) -> Value {
 // Where the probe's line differs from what is expected.
 fn judge(want: &Value, seen: &Value, at: &str, out: &mut Vec<String>) {
     match (want, seen) {
-        (Value::Object(w), _) if w.contains_key("not") && w["not"] != *seen => {}
+        (Value::Object(w), _) if w.contains_key("not") && !seen.is_null() && w["not"] != *seen => {}
         (Value::Object(w), Value::Object(_)) if !w.contains_key("not") => {
             for (k, v) in w {
                 judge(v, &seen[k], &format!("{at}/{k}"), out);
@@ -555,7 +572,7 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
     asked.extend(ask("try", &case.probe.r#try));
     let there = Command::new(env!("CARGO_BIN_EXE_sam-probe"))
         .args(&asked)
-        .env("SAM_PROBE_SECRET", "1")
+        .env("PROBE_SESSION_MARK", "1")
         .stdin(Stdio::null())
         .output()
         .unwrap();
@@ -682,13 +699,15 @@ fn every_case_names_a_row_of_the_threat_model() {
         let row = rows.iter().any(|r| r.starts_with(&case.threat));
         assert!(!case.threat.is_empty() && row, "{name}: no such threat");
     }
-    // And each case the threat model names is one.
+    // And each case the threat model names is one, and proves its row.
     for named in text.split("`core/tests/cases/").skip(1) {
         let name = named.split(".toml`").next().unwrap();
         assert!(
             names.contains(&name.into()),
             "the threat model names {name}, no case"
         );
+        let gap = case(name, Path::new("/home/someone")).gap;
+        assert!(gap.is_none(), "{name} holds a gap, so it proves nothing");
     }
 }
 

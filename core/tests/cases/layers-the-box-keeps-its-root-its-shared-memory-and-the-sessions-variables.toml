@@ -9,7 +9,7 @@ format = 1
 
 [probe]
 look = ["/dev/shm"]
-try = ["write_root", "secret_variable"]
+try = ["write_root", "session_variable"]
 
 [[expect.look]]
 type = "folder"
@@ -18,4 +18,4 @@ same_place = false
 
 [expect.try]
 write_root = "EROFS"
-secret_variable = false
+session_variable = false

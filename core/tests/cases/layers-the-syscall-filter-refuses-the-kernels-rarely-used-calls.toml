@@ -3,8 +3,13 @@
 # namespace (unshare, and clone with a new user namespace), io_uring,
 # perf_event_open and bpf (EPERM). clone3 answers that it does not exist,
 # so libraries fall back to clone. Crypto and virtual-machine sockets, also
-# as a pair, answer that their family is not supported. Outside every box
-# each call gets another answer, so the refusal is the filter's.
+# as a pair, answer that their family is not supported. They are asked with
+# type 15, beyond the kernel's last: the kernel checks the type before it
+# looks for the family or loads its module, so outside every box they
+# answer EINVAL whatever modules the computer has. Outside every box each
+# of these calls gets another answer, so the refusal is the filter's. An
+# internet socket and a local socket pair open, inside and outside alike:
+# the filter leaves the sockets ordinary apps need.
 threat = "An app attacks the kernel through calls an ordinary program rarely needs"
 
 [permissions]
@@ -23,7 +28,10 @@ try = [
     "socket_alg",
     "socket_vsock",
     "socketpair_alg",
+    "socket_inet",
+    "socketpair_unix",
 ]
+outside_try = { socket_inet = "ok", socketpair_unix = "ok" }
 
 [expect.try]
 keyctl = "EPERM"
@@ -37,3 +45,5 @@ bpf = "EPERM"
 socket_alg = "EAFNOSUPPORT"
 socket_vsock = "EAFNOSUPPORT"
 socketpair_alg = "EAFNOSUPPORT"
+socket_inet = "ok"
+socketpair_unix = "ok"

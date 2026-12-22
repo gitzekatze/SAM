@@ -137,9 +137,15 @@ def problems(m, inv):
             if f not in funcs:
                 errs.append(f"contract {cid}: no function {f}")
         for t in c.get("tests", []) + ([c["on_break_test"]] if c.get("on_break_test") else []):
-            # An attack case counts by its file (core/tests/cases/NAME.toml).
-            if t not in tests and not (t.startswith("core/tests/cases/") and (ROOT / t).is_file()):
+            # An attack case counts by its file (core/tests/cases/NAME.toml),
+            # unless it holds a gap: then it proves nothing.
+            case = re.fullmatch(r"core/tests/cases/[a-z0-9-]+\.toml", t) and ROOT / t
+            if t in tests:
+                continue
+            if not (case and case.is_file()):
                 errs.append(f"contract {cid}: no test {t}")
+            elif "gap" in tomllib.loads(case.read_text()):
+                errs.append(f"contract {cid}: {t} holds a gap, so it proves nothing")
     for where, gid in guards():
         if gid not in ids:
             errs.append(f"{where}: the test guards an unknown contract {gid}")

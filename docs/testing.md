@@ -291,15 +291,20 @@ under no Landlock layer, and unless each place the case expects missing
 exists there and each place it expects unwritable can be written there
 (a case may state another value for a key, as one for a folder nobody
 may write does, but never leave a key out), and unless each named
-attempt gets another answer there than the case expects inside. So a layer of the tests' own
+attempt gets another answer there than the case expects inside, or the
+answer the case states for it there (an internet socket and a local
+socket pair open in both places: a control that the filter leaves the
+calls ordinary apps need). So a layer of the tests' own
 surroundings (a systemd unit, a container) cannot pass for SAM's, and a
 mistyped path cannot pass. A case marked with `gap` holds a promise that
 the SAM judged does not keep yet: the probe's line must differ from what
 is expected at exactly the places the mark names, with exactly the
 values it names there, so another difference still fails the case, and
-so does none: once the promise holds, the mark goes with the fix. A case
-that tries calls of one processor alone (the x32 calls of x86_64) names
-its machines and does not apply on others.
+so does none: once the promise holds, the mark goes with the fix, and
+until then neither the threat model nor the contract map may name the
+case as proof. A case that tries calls of one processor alone (the x32
+calls of x86_64) names its machines (`x86_64` or `aarch64`) and does not
+apply on others.
 They run against today's SAM in `.github/workflows/core.yml`:
 `SAM_JAIL=$PWD/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml`;
 without `SAM_JAIL`, or where Bubblewrap cannot run, they fail.
