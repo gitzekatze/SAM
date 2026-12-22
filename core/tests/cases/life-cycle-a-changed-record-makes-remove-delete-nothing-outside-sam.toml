@@ -1,0 +1,21 @@
+# A program of the same account points the unpacked copy in SAM's record
+# of the app at a folder of the person's (Documents) through "..", so that
+# the copy seems to lie inside SAM's unpack folder. Removing the app
+# deletes nothing outside SAM's own folders: the folder and its files stay
+# as they were.
+threat = "A changed app record makes SAM delete or move your files"
+
+[permissions]
+format = 1
+
+[image]
+
+[expect]
+added = "unpacked"
+
+[expect.layers]
+no_new_privs = true
+seccomp = "filter"
+
+[[then]]
+change = { record = { "/extraction/root" = "{home}/.local/share/sam/extracted/../../../../Documents" } }

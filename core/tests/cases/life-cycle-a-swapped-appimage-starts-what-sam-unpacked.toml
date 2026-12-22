@@ -1,0 +1,22 @@
+# Another app that can write to the AppImage's folder swaps the AppImage
+# file for another program of the same name. The next start runs what SAM
+# unpacked and the person confirmed, never the swapped program: the probe
+# prints its line from its box, where the swapped program would only write
+# a note and end with 3.
+threat = "Another app swaps an AppImage it can write to, so that adding it, unpacking it again, an update or going back gives its program this app's permissions"
+
+[permissions]
+format = 1
+
+[image]
+
+[expect]
+added = "unpacked"
+
+[expect.layers]
+no_new_privs = true
+seccomp = "filter"
+
+[[then]]
+change = { appimage = { files = { AppRun = "#!/bin/sh\necho 'the swapped program ran' >&2\nexit 3\n" } } }
+expect = { exit = "code 0", layers = { no_new_privs = true, seccomp = "filter" } }

@@ -3303,8 +3303,9 @@ When the terminal window is closed (or SAM is asked to quit), SAM hangs up
 the app's terminal, so the app ends, and finishes the launch normally. An
 app started from the menu is asked to quit when you log out (SAM passes the
 request on, as `sam-jail stop` does) and has 10 seconds to save before its
-sandbox is ended; the start is recorded as closed and leaves nothing behind
-(`logging_out_closes_a_menu_started_app_properly`).
+sandbox is ended; the start is recorded as closed and leaves nothing behind,
+and while it runs SAM refuses to remove it
+(`core/tests/cases/life-cycle-closing-a-start-asks-the-app-to-quit-then-ends-it.toml`).
 
 Asking an app to quit (Close, `sam-jail stop`, logging out) reaches only
 the app's own processes inside its sandbox, chosen by where they run, not
@@ -3328,7 +3329,7 @@ When SAM's launcher is killed or crashes, the sandbox ends with it:
 Bubblewrap's `--die-with-parent`, and a parent-death signal on each helper
 SAM starts (pasta with "This computer only" or Bubblewrap, the D-Bus
 filter, the sound relay)
-(`without_network_the_sandbox_dies_with_its_launcher`,
+(`core/tests/cases/life-cycle-a-killed-launcher-takes-its-sandbox-with-it.toml`,
 `with_this_computer_only_the_sandbox_dies_with_its_launcher`). On Fedora
 45 and Ubuntu 26.04 pasta did not end with a killed launcher although SAM
 had set its parent-death signal, so SAM also ends these helpers itself,

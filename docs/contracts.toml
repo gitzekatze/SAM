@@ -178,7 +178,7 @@ probe = "bwrap-runs"
 tests = ["every_breakout_attempt_from_a_real_sandbox_fails", "each_permission_grants_exactly_its_access_in_a_real_sandbox"]
 on_break = "refuse"
 coverage = "full"
-on_break_test = "without_network_the_sandbox_dies_with_its_launcher"
+on_break_test = "core/tests/cases/life-cycle-a-killed-launcher-takes-its-sandbox-with-it.toml"
 playbook = "Read the Bubblewrap release notes for the options above. A renamed option: build the old or new form from the version `bwrap --version` reports (sam-sandbox). A changed behavior: the breakout and matrix tests name the permission; fix the command in sam-sandbox/src/lib.rs."
 
 [[contract]]
