@@ -1264,6 +1264,13 @@ each room that runs with the case's own box; a room SAM cannot build must
 fail with 1 and never run its command
 (`core/tests/cases/rooms-a-room-holds-no-more-than-its-box.toml`,
 `core/tests/cases/rooms-a-room-that-cannot-be-built-fails-and-never-runs.toml`).
+One exception remains until Room service is rebuilt: when a room's own
+`/tmp` hides the working folder Room service gave it inside the app's
+`/tmp`, the room's Bubblewrap fails while it builds the room, and Room
+service ends it with SIGKILL because SAM's helper never confirmed its
+layers. Depending on which comes first, the program's `bwrap` then ends
+with 137 instead of 1. Its command still never runs; the full-network room
+case pins both values.
 
 ### Systems that switch user namespaces off
 

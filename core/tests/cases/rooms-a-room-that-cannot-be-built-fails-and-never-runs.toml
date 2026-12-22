@@ -21,9 +21,9 @@ rooms = [
 [[expect.rooms]]
 exit = "code 1"
 ran = false
-errors = { not = "" }
+errors = { contains = "(SAM's Room service)" }
 
 [[expect.rooms]]
 exit = "code 1"
 ran = false
-errors = { not = "" }
+errors = { contains = "(SAM's Room service)" }

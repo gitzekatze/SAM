@@ -346,17 +346,25 @@ the probe ask for rooms as a program in the app does, through the
 `bwrap` the box provides, with the probe's looks and attempts again in
 each room. Outside every box the computer's own Bubblewrap must build
 every room it asks for. Inside, no room that ran may show a file of the
-computer the box does not show, read or write anything the box cannot,
-answer an attempt with more than the box, or run under a weaker layer; a
-room the case expects refused must end as a failed `bwrap` does, with 1,
-its probe never run. Two such cases also ask for 16 random rooms from a
-fixed seed, each refused that way or run, each way at least once. Where
-the computer's Bubblewrap cannot show places by handle, SAM builds no
-rooms, and there every room must end with 1, its probe never run. A case marked with `gap` holds a promise that
+computer the box does not show (the cases plant files in your home and
+one beside it, in the harness's own folder under `/tmp`), read or write
+anything the box cannot, answer an attempt with more than the box, or run
+under a weaker layer. An error counts as less than the box's answer only
+where the call works outside every box; where it fails there too (a
+socket of a type that does not exist), only the box's own answer will do.
+A room whose probe ran must end with 0; a room the case expects refused
+must end as a failed `bwrap` does, with 1, its probe never run, and name
+SAM's Room service on its errors. Two such cases also ask for 16 random
+rooms from a fixed seed: each refused that way, with a reason, or run, and
+exactly as many run as the case states. Where the computer's Bubblewrap
+cannot show places by handle, SAM builds no rooms, and there every room
+must end with 1, its probe never run. A start off the terminal must end
+within five minutes. A case marked with `gap` holds a promise that
 the SAM judged does not keep yet: the probe's line must differ from what
 is expected at exactly the places the mark names, with exactly the
 values it names there, so another difference still fails the case, and
-so does none: once the promise holds, the mark goes with the fix, and
+so does none; a place whose answer depends on timing names the values it
+admits, the expected one included where it is listed. Once the promise holds, the mark goes with the fix, and
 until then neither the threat model nor the contract map may name the
 case as proof. A case that tries calls of one processor alone (the x32
 calls of x86_64) names its machines (`x86_64` or `aarch64`) and does not
