@@ -582,6 +582,7 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
         fs::write(home.join(&at), text).unwrap();
     }
     for (at, to) in &h.links {
+        fs::create_dir_all(home.join(at).parent().unwrap()).unwrap();
         std::os::unix::fs::symlink(to, home.join(at)).unwrap();
     }
     for (at, mode) in &h.folders {
