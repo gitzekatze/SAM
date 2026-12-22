@@ -3,17 +3,20 @@
 # (core/ci/size-check.py says what counts). CI reads this file, and runs
 # that script, from the base branch, never from the pull request it
 # checks, so a change here applies from the next pull request on: a raise
-# is a pull request of its own and the owner's decision.
+# is a pull request of its own and the owner's decision. Every limit below
+# states its reason, and every later raise is written down here with its
+# reason.
 
-# The most that legacy and core may hold together. It is legacy's count
-# when the unit changed from lines to tokens (249,547), plus a transition
-# allowance of 15,514 for the parts the core builds beside today's code
-# (the start path with its layers, intake and Room service: 13,500
-# weighted lines, restated with the same ratio as the core budget). Today's
-# crates depend on one another, so none can be removed until all are.
-# Legacy still may only shrink, and the core stays within its own budget.
-# The change that deletes today's crates sets this back to the tree's
-# count; until then the allowance stands.
+# The most that legacy, core and core_tests may hold together. It is
+# legacy's count when the unit changed from lines to tokens (249,547), plus
+# a transition allowance of 15,514 for the parts the core builds beside
+# today's code (the start path with its layers, intake and Room service:
+# 13,500 weighted lines, restated with the same ratio as the core budget).
+# Today's crates depend on one another, so none can be removed until all
+# are. Legacy still may only shrink, and the core's shipped code and its
+# tests each stay within their own budget. The change that deletes today's
+# crates sets this back to the tree's count; until then the allowance
+# stands.
 total = 265061
 
 # Legacy: today's code, tests, scripts, workflows and build files, as
@@ -25,18 +28,40 @@ legacy_paths = ["crates", "tests", "scripts", ".github", "packaging", "Makefile"
 # fix that uses it sets it back to 0.
 legacy_allowance = 0
 
-# Core: the new SAM, as folders or single files, named by its design. The
-# Dependabot configuration moves here with the core's first dependencies;
-# until then it stays in legacy, so no file moves between areas here.
-# The budget is the design's 22,100 in the unit the design measured with,
-# the old rule's weighted lines (one per 100 characters begun), restated in
-# code units with the ratio of today's tree in both units (217,152 weighted
-# lines, 249,547 code units), plus 1,100 for the attack harness. The
-# harness judges today's SAM and the core alike through one narrow
-# interface, and it also covers terminals, the desktop bus, inner
-# sandboxes and offline runs. The core held 4,743 when the budget was
-# raised (the harness 4,677, its workflow the rest), against the
-# harness's planned share of 3,677; the raise is that difference, 1,066,
-# rounded up to the next hundred.
+# Core: the new SAM's shipped code, as folders or single files, named by
+# its design. The Dependabot configuration moves here with the core's
+# first dependencies; until then it stays in legacy, so no file moves
+# between areas here.
+#
+# The budget is the design's product share, 12,500 in the unit the design
+# measured with, the old rule's weighted lines (one per 100 characters
+# begun), restated in code units with the ratio of today's tree in both
+# units (217,152 weighted lines, 249,547 code units): 14,365. It is kept
+# tight on purpose, because this is the code an attacker meets.
 core_paths = ["core", ".github/workflows/core.yml"]
-core_budget = 26497
+core_budget = 14365
+
+# Core tests: the core's tests, kept apart from its shipped code so that
+# each has a limit of its own.
+#
+# The rule: the core's tests live in `tests/` folders, never inline in
+# shipped files (no test module inside a source file), and every test
+# folder of the core is listed here. The longest listed path decides a
+# file's area, so a test folder inside a crate under core/ needs its own
+# entry; core/sam-window/tests joins when that crate exists. A test that
+# sits elsewhere counts as shipped code.
+#
+# The budget is the sum of what the core's tests are planned to hold, plus
+# 10% headroom:
+# - the attack harness as it is today: 4,677;
+# - its projected growth during the next steps of the core's build-out:
+#   about 1,890;
+# - the tests that pin today's behaviour before each part moves into the
+#   core: 690;
+# - each part's own tests: 6,665.
+# Together 13,922; with 10% headroom 15,314, rounded down to the hundred:
+# 15,300. The earlier raise of the core budget by 1,100 for the attack
+# harness (the old `core_budget` of 26,497) now lies within this limit. The size check's own cases
+# (core/ci/tests) count here as well.
+core_test_paths = ["core/tests", "core/sam/tests", "core/ci/tests"]
+core_test_budget = 15300
