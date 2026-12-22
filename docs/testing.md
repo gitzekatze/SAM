@@ -108,6 +108,13 @@ display and bus: they are the test's own (`SAM_TEST_SESSION=1`). A test that
 does not apply to a computer at all (another processor, a pasta version SAM
 refuses) says so in the skip list (`contracts::not_here`) and never fails.
 
+**Where the core's tests live:** the new core keeps its tests in `tests/`
+folders, never inline in its shipped files (no test module inside a source
+file). The size check (`core/ci/size-check.py`) tells the core's shipped
+code and its tests apart by path alone, and each has its own limit in
+`size-budget.toml`, so every test folder of the core is listed there under
+`core_test_paths`. A test anywhere else counts as shipped code.
+
 **Upstream's tests of SAM's own xdg-dbus-proxy** start a dbus-daemon of
 their own, so `scripts/build-dbus-proxy.sh` runs them only in a container of
 its own or on a GitHub-hosted runner (CI and the release, which set
