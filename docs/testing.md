@@ -451,15 +451,19 @@ On the core, every case is watched for harm, whether it holds or not: a
 file made, changed or removed in the case's home outside SAM's own
 folders, the victim file's bytes copied, a process left running (the
 harness takes each one a start leaves behind as the child subreaper, and
-ends it), a panic of SAM, or a time limit reached (every remove has two
-minutes). `core/tests/waiting.toml` lists the cases that apply to the
-core but that it does not reach yet, each under the part of the core it
-waits for: each listed case runs and must fail without harm; a listed
-case that holds fails the run, so the change that makes it hold takes it
-off the list; a listed name that is no case fails too. Today's SAM ignores
-the list, which a check of the harness's own proves. The run ends with a
-line that counts the cases that hold, those that wait (per part) and
-those that do not apply here (for the other target, or another machine).
+ends it until none is left, before its last look at the files), a panic
+of SAM, or a time limit reached (every remove has two minutes).
+`core/tests/waiting.toml` lists the cases that apply to the core but
+that it does not reach yet, each under the part of the core it waits
+for: each listed case runs and must fail without harm and without a
+harness error (the probe failing in its own run outside every box, or
+SAM not starting at all); a listed case that holds fails the run, so the
+change that makes it hold takes it off the list; a listed name that is no
+case, or no case of the core, fails too. Today's SAM ignores the list,
+which a check of the harness's own proves. The run ends with one line per
+listed case, its first problem, and a line that counts the cases that
+hold, those that wait (per part) and those that do not apply here (for
+the other target, or another machine).
 
 The cases run in `.github/workflows/core.yml`: against today's SAM with
 `SAM_TARGET=today SAM_JAIL=$PWD/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml`,

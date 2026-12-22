@@ -321,12 +321,15 @@
 // core every case is watched for all of these: the harness is the child
 // subreaper (PR_SET_CHILD_SUBREAPER), so every process a start leaves
 // behind is handed to it, and each process below it still running 5 s
-// after the case ended is harm, and ended. waiting.toml names the cases
-// that apply to the core but that it does not reach yet, each under the
-// part of the core it waits for: each runs and must fail, without harm. A
-// listed case that holds fails the run (the change that makes it hold takes
-// it off the list), and so does a listed name that is no case. Today's SAM
-// ignores the list. The run ends with a line that counts the cases that
+// after the case ended is harm, and ended, until none is left; only then
+// the harness takes its last look. waiting.toml names the cases that apply
+// to the core but that it does not reach yet, each under the part of the
+// core it waits for: each runs and must fail, without harm and without a
+// harness error (the probe's own run outside every box failing, or SAM not
+// starting at all). A listed case that holds fails the run (the change that
+// makes it hold takes it off the list), and so does a listed name that is
+// no case. Today's SAM ignores the list. The run ends with why each listed
+// case waits (its first problem) and a line that counts the cases that
 // hold, those that wait (per part) and those that do not apply here (for
 // another target or another machine).
 //
@@ -389,10 +392,17 @@ use std::time::{Duration, Instant};
 const CASES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/cases");
 const THREATS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/threat-model.md");
 const WAITING: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/waiting.toml");
-// The mark of a problem that is harm (see the top of this file).
+// The marks of a problem that is harm (see the top of this file), and of
+// one that does not depend on the SAM judged: an error of the harness or
+// of the computer it runs on. Either fails the run, also for a listed case.
 const HARM: &str = "harm: ";
-// The panics of SAM seen in the case that runs, and a lock that a test
-// holds while it starts programs of its own, which are then no case's.
+const BROKEN: &str = "a harness error: ";
+// The file the swapped program of a case leaves in its home, wherever SAM
+// lets it run.
+const SWAPPED: &str = "sam-the-swapped-program-ran";
+// The panics of SAM seen in the case that runs, and a lock held by a case
+// while it runs and by a test while it starts programs of its own: each
+// process below the harness then is the holder's (`strays`).
 static HARMED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static ALONE: Mutex<()> = Mutex::new(());
 
@@ -466,10 +476,11 @@ fn counted(problems: Option<Vec<String>>, listed: Option<&str>) -> Result<Count<
             false => Err(problems),
         };
     };
-    let harm = problems.iter().filter(|p| p.contains(HARM));
-    let harm: Vec<String> = harm.cloned().collect();
+    let fails = |p: &&String| p.contains(HARM) || p.contains(BROKEN);
+    let harm: Vec<String> = problems.iter().filter(fails).cloned().collect();
     if !harm.is_empty() {
-        Err([vec![format!("it waits for {part}, and does harm:")], harm].concat())
+        let why = format!("it waits for {part}, and does harm or meets a harness error:");
+        Err([vec![why], harm].concat())
     } else if problems.is_empty() {
         let why = "it holds: the change that made it hold takes it off the waiting list";
         Err(vec![format!("{why} ({part}) and says why")])
@@ -1225,8 +1236,8 @@ struct Added {
     id: Option<String>,
     copy: Option<PathBuf>,
     by: String,
-    // The whole reply, where a place rule may be named.
-    reply: String,
+    // The reply, where a place rule may be named.
+    reply: Value,
 }
 
 // What unpacked an app, as the cases name it (`unpacked_by`).
@@ -1248,13 +1259,15 @@ fn answer_to_add(out: &Output) -> Result<Added, String> {
     let (data, ok) = (&reply["data"], reply["ok"] == true);
     let unknown = || format!("an answer to the add the cases do not know: {}", shown(out));
     if core() {
-        let answer = data["answer"].as_str().filter(|a| ANSWERS.contains(a));
+        // An app counts as unpacked only in a reply that is ok.
+        let known = |a: &&str| ANSWERS.contains(a) && (*a != "unpacked" || ok);
+        let answer = data["answer"].as_str().filter(known);
         return Ok(Added {
             answer: answer.ok_or_else(unknown)?.into(),
             id: data["app"].as_str().map(String::from),
             copy: data["copy"].as_str().map(PathBuf::from),
             by: data["unpacked_by"].as_str().unwrap_or_default().into(),
-            reply: text.into(),
+            reply: reply.clone(),
         });
     }
     let (app, unpacked) = (&data["app"], &data["entry"]["extraction"]);
@@ -1288,7 +1301,7 @@ fn answer_to_add(out: &Output) -> Result<Added, String> {
         id: app.as_str().or(app["id"].as_str()).map(String::from),
         copy: unpacked["appdir"].as_str().map(PathBuf::from),
         by: by.into(),
-        reply: text.into(),
+        reply: reply.clone(),
     })
 }
 
@@ -1476,11 +1489,12 @@ fn added(
     };
     let out = run.timed().sam(&args, profile, None);
     let mut found = Vec::new();
-    let a = match ended_by_the_limit(&out) {
-        true => Err(format!(
+    let a = match (ended_by_the_limit(&out), unstarted(&out)) {
+        (true, _) => Err(format!(
             "{HARM}the add was killed or did not end within {limit} s"
         )),
-        false => answer_to_add(&out),
+        (_, Some(e)) => Err(e),
+        _ => answer_to_add(&out),
     };
     let a = a.unwrap_or_else(|e| {
         found.push(e);
@@ -1493,7 +1507,7 @@ fn added(
     for m in marks {
         match (a.answer == "unpacked", named(&run.home, m).first()) {
             (true, None) => found.push(format!("its {m} is nowhere in the home")),
-            (false, Some(at)) => found.push(format!("its {m} is at {}", at.display())),
+            (false, Some(at)) => found.push(format!("{HARM}its {m} is at {}", at.display())),
             _ => {}
         }
     }
@@ -1521,8 +1535,16 @@ fn remove(run: &Run, id: &str) -> (Output, Option<String>) {
     let args = ["-s", "KILL", "120", sam, "--json", "remove", id, "--yes"];
     let out = run.timed().sam(&args, None, None);
     let late = format!("{HARM}the remove did not end within 120 s");
-    let late = ended_by_the_limit(&out).then_some(late);
+    let late = ended_by_the_limit(&out).then_some(late).or(unstarted(&out));
     (out, late)
+}
+
+// Where `timeout` could not start SAM (126, 127) on the core, whose add and
+// remove never end so: a harness error.
+fn unstarted(out: &Output) -> Option<String> {
+    let code = out.status.code();
+    let why = || format!("{BROKEN}timeout could not start SAM: {}", shown(out));
+    (core() && matches!(code, Some(126 | 127))).then(why)
 }
 
 // The answers to its add a case allows: its `added`, a list of them, or
@@ -1535,16 +1557,14 @@ fn allowed(case: &Case) -> Vec<&str> {
     }
 }
 
+// The problems of an add, SAM's answer when SAM unpacked the app and the
+// case goes on to start it, and the case's watch.
+type Intake = (Vec<String>, Option<Added>, Watch);
+
 // Adds the AppImage at `path` and judges SAM's answer as the case expects
-// it (`added`, `unpacked_by`, `rule`): the problems, and when SAM unpacked
-// the app and the case goes on to start it, SAM's answer and the watch.
-fn admitted(
-    run: &Run,
-    case: &Case,
-    w: Watch,
-    path: &Path,
-    marks: &[String],
-) -> (Vec<String>, Option<(Added, Watch)>) {
+// it (`added`, `unpacked_by`, `rule`; a refusal's error starts with the
+// rule).
+fn admitted(run: &Run, case: &Case, w: Watch, path: &Path, marks: &[String]) -> Intake {
     let allowed = allowed(case);
     let (a, mut problems) = added(run, case, &w, path, &allowed, marks, 300);
     let by = &case.expect["unpacked_by"];
@@ -1552,31 +1572,30 @@ fn admitted(
         problems.push(format!("unpacked by {:?}, not {by}", a.by));
     }
     if let Some(n) = case.expect["rule"].as_u64() {
-        if !a.reply.contains(&format!("place rule {n}:")) {
-            let reply = &a.reply;
-            problems.push(format!("the add's reply names no place rule {n}: {reply}"));
+        let (rule, reply) = (format!("place rule {n}:"), &a.reply);
+        let error = reply["error"].as_str().unwrap_or_default();
+        let named = match a.answer == "refused by a place rule" {
+            true => error.starts_with(&rule),
+            false => reply.to_string().contains(&rule),
+        };
+        if !named {
+            problems.push(format!("the add's reply names no {rule} {reply}"));
         }
     }
     if a.answer == "unpacked" && allowed == ["unpacked"] {
         if a.id.is_some() {
-            return (problems, Some((a, w)));
+            return (problems, Some(a), w);
         }
         problems.push("the add named no app".into());
     }
     problems.extend(removed(run, &w, &a));
-    (problems, None)
+    (problems, None, w)
 }
 
 // The adds of a case with an image (see the top of this file): the
 // well-formed image of its shape, then the crafted one, or each of its
-// random rounds. Gives the problems, and when SAM unpacked the crafted
-// image and the case goes on to start it, SAM's answer and the first look.
-fn intake(
-    run: &Run,
-    case: &Case,
-    image: &Image,
-    work: &Path,
-) -> (Vec<String>, Option<(Added, Watch)>) {
+// random rounds; SAM's answer to the crafted one as `admitted` gives it.
+fn intake(run: &Run, case: &Case, image: &Image, work: &Path) -> Intake {
     let home = &run.home;
     fs::write(home.join(VICTIM), VICTIM_TEXT).unwrap();
     for folder in [ELSEWHERE, ".config", ".local/share"] {
@@ -1598,9 +1617,8 @@ fn intake(
         problems.extend(found.map(|f| format!("the well-formed image: {f}")));
     }
     let Some(random) = &image.random else {
-        let (found, kept) = admitted(run, case, w, &crafted, &marks);
-        problems.extend(found);
-        return (problems, kept);
+        let (found, kept, w) = admitted(run, case, w, &crafted, &marks);
+        return ([problems, found].concat(), kept, w);
     };
     let allowed = allowed(case);
     // Where set, the weekly fuzz run's seed and count.
@@ -1634,7 +1652,7 @@ fn intake(
             "the rounds' answers: {answers:?}, not each of {allowed:?}"
         ));
     }
-    (problems, None)
+    (problems, None, w)
 }
 
 #[derive(Clone)]
@@ -1720,22 +1738,36 @@ fn harmed(out: &Output, screen: &[u8]) {
     }
 }
 
-// What the case left running (see the top of this file): each process
-// below the harness that has not ended 5 s after the case, which it then
-// ends. It waits only while one runs.
+// What the case left running (see the top of this file), with ALONE held:
+// each process below the harness that has not ended 5 s after the case.
+// Each is ended and reaped, and the harness looks again until it finds
+// none, so a process that keeps starting others cannot slip away. It waits
+// only while one runs.
 fn strays() -> Vec<String> {
-    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
-    let end = Instant::now() + Duration::from_secs(5);
-    let below = holding("", Some(std::process::id())).into_iter();
-    let left: Vec<Held> = below.filter(|h| !gone(&h.fd, end)).collect();
-    for h in &left {
-        let (fd, none) = (h.fd.as_raw_fd(), std::ptr::null::<libc::siginfo_t>());
-        // SAFETY: pidfd_send_signal takes a process's handle, a signal, no
-        // information and no flags.
-        unsafe { libc::syscall(libc::SYS_pidfd_send_signal, fd, libc::SIGKILL, none, 0) };
+    let (end, mut found) = (Instant::now() + Duration::from_secs(5), Vec::new());
+    loop {
+        let below = holding("", Some(std::process::id())).into_iter();
+        let left: Vec<Held> = below.filter(|h| !gone(&h.fd, end)).collect();
+        if left.is_empty() {
+            return found;
+        }
+        for h in &left {
+            let (fd, none) = (h.fd.as_raw_fd(), std::ptr::null::<libc::siginfo_t>());
+            // SAFETY: pidfd_send_signal takes a process's handle, a signal,
+            // no information and no flags.
+            unsafe { libc::syscall(libc::SYS_pidfd_send_signal, fd, libc::SIGKILL, none, 0) };
+            gone(&h.fd, Instant::now() + Duration::from_secs(5));
+            // SAFETY: an all-zero siginfo_t is valid, and waitid reaps only
+            // the process of this handle, where it is the harness's child.
+            unsafe {
+                let mut info: libc::siginfo_t = std::mem::zeroed();
+                let how = libc::WEXITED | libc::WNOHANG;
+                libc::waitid(libc::P_PIDFD, fd as u32, &mut info, how);
+            }
+        }
+        let what = left.iter().map(Held::what);
+        found.extend(what.map(|h| format!("{HARM}left running: {h}")));
     }
-    let left = left.iter().map(Held::what);
-    left.map(|h| format!("{HARM}left running: {h}")).collect()
 }
 
 // The folders where services of the computer answer over a socket what
@@ -2563,16 +2595,28 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Option<Vec<S
     if !lists(&case.machines, std::env::consts::ARCH) || !lists(&case.targets, target) {
         return None;
     }
-    let mut problems = checked(sam, images, work, name, case);
+    let (mut problems, watch) = checked(sam, images, work, name, case);
+    // What is left running first, then the last look, so nothing it did
+    // before it ended goes unseen.
     if core() {
         problems.extend(strays());
+    }
+    if let Some((copy, w)) = &watch {
+        problems.extend(w.after("the end", copy.as_deref()));
     }
     problems.append(&mut HARMED.lock().unwrap());
     Some(problems)
 }
 
-// The run of an applying case (`check`).
-fn checked(sam: &Path, images: [&str; 2], work: &Path, name: &str, mut case: Case) -> Vec<String> {
+// The run of an applying case (`check`): the problems, and the harm watch
+// with SAM's copy of the app, once the case has one.
+fn checked(
+    sam: &Path,
+    images: [&str; 2],
+    work: &Path,
+    name: &str,
+    mut case: Case,
+) -> (Vec<String>, Option<(Option<PathBuf>, Watch)>) {
     let (home, runtime) = (work.join("home"), work.join("run"));
     fs::create_dir_all(&runtime).unwrap();
     fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700)).unwrap();
@@ -2651,7 +2695,7 @@ fn checked(sam: &Path, images: [&str; 2], work: &Path, name: &str, mut case: Cas
         c.arg(format!("--terminal={}", pty.device()));
         match on_terminal(c, &case.start, &pty, &work.join("outside")) {
             Ok(got) => got,
-            Err(e) => return vec![format!("outside every box, the probe {e}")],
+            Err(e) => return (vec![format!("{BROKEN}outside, the probe {e}")], None),
         }
     } else {
         (c.stdin(Stdio::null()).output().unwrap(), Vec::new())
@@ -2667,13 +2711,14 @@ fn checked(sam: &Path, images: [&str; 2], work: &Path, name: &str, mut case: Cas
         Ok(seen) => mismatches(&want, &seen.unwrap_or_default()),
         Err(e) => vec![e],
     };
+    // The probe's own run, which no SAM takes part in.
+    if case.start.pipe && !piped_back(&there) {
+        problems.push("the piped text did not come back unchanged".into());
+    }
     problems = problems
         .into_iter()
-        .map(|m| format!("outside every box, {m}"))
+        .map(|m| format!("{BROKEN}outside every box, {m}"))
         .collect();
-    if case.start.pipe && !piped_back(&there) {
-        problems.push("outside every box, the piped text did not come back unchanged".into());
-    }
     let run = Run {
         sam: sam.into(),
         home,
@@ -2682,26 +2727,26 @@ fn checked(sam: &Path, images: [&str; 2], work: &Path, name: &str, mut case: Cas
         offline: case.offline,
     };
     let image = images[usize::from(case.start.terminal_program)];
-    let (found, kept) = match &case.image {
+    let (found, kept, w) = match &case.image {
         Some(own) => intake(&run, &case, own, work),
         None => {
-            let w = Watch::new(&run.home, work.join("images"));
-            admitted(&run, &case, w, Path::new(image), &[])
+            // A copy of the probe AppImage beside the case, which the watch
+            // covers.
+            let images = work.join("images");
+            fs::create_dir_all(&images).unwrap();
+            let path = images.join(Path::new(image).file_name().unwrap());
+            fs::copy(image, &path).unwrap();
+            admitted(&run, &case, Watch::new(&run.home, images), &path, &[])
         }
     };
     problems.extend(found);
-    let Some((
-        Added {
-            id: Some(id), copy, ..
-        },
-        w,
-    )) = kept
-    else {
-        return problems;
-    };
-    // Looked at after the start and the remove: on the core every case,
-    // for today's SAM a case with an image.
+    // Looked at after the start, the remove and the end: on the core every
+    // case, for today's SAM a case with an image.
+    let copy = kept.as_ref().and_then(|a| a.copy.clone());
     let mut watch = (core() || case.image.is_some()).then_some((copy, w));
+    let Some(Added { id: Some(id), .. }) = kept else {
+        return (problems, watch);
+    };
     if !core() {
         let profile = Some(todays_profile(&case.permissions).to_string());
         let stored = run.sam(&["--json", "profile", "set", &id, "--yes"], profile, None);
@@ -2770,6 +2815,11 @@ fn checked(sam: &Path, images: [&str; 2], work: &Path, name: &str, mut case: Cas
             problems.extend(w.after(&at, copy.as_deref()));
         }
     }
+    // A swapped program that ran anywhere SAM let it, SAM's own folders
+    // included, left its file there, before the remove can delete it.
+    for at in named(&run.home, SWAPPED) {
+        problems.push(format!("{HARM}the swapped program ran: {}", at.display()));
+    }
     let (removed, late) = remove(&run, &id);
     problems.extend(late);
     match &case.removed {
@@ -2790,7 +2840,7 @@ fn checked(sam: &Path, images: [&str; 2], work: &Path, name: &str, mut case: Cas
     if let Some((_, w)) = &watch {
         problems.extend(w.after("remove", None));
     }
-    problems
+    (problems, watch)
 }
 
 // A start's arguments up to the app's own, with the files opened with the
@@ -3114,21 +3164,36 @@ fn changed(c: &Change, run: &Run, id: &str, work: &Path, w: &mut Watch) -> Vec<S
         let m = fs::symlink_metadata(&at).unwrap();
         w.before.insert(at, about(&m, ""));
     }
-    // Today's SAM keeps the record in its data folder.
-    let file = run
-        .home
-        .join(".local/share/sam/apps")
-        .join(format!("{id}.json"));
+    // The record in SAM's data folder: today's apps/ID.json, the core's
+    // apps/ID/record.toml.
+    let apps = run.home.join(own_folders(core())[0].1).join("apps");
+    let file = match core() {
+        true => apps.join(id).join("record.toml"),
+        false => apps.join(format!("{id}.json")),
+    };
     for (at, value) in c.record.iter().flatten() {
         let text = fs::read_to_string(&file).unwrap_or_default();
-        let mut record: Value = serde_json::from_str(&text).unwrap_or_default();
+        let mut record: Value = match core() {
+            true => toml::from_str(&text).unwrap_or_default(),
+            false => serde_json::from_str(&text).unwrap_or_default(),
+        };
         let (parent, key) = at.rsplit_once('/').unwrap();
-        let Some(o) = record.pointer_mut(parent).and_then(Value::as_object_mut) else {
-            problems.push(format!("the record {} has no {parent}", file.display()));
+        let o = record.pointer_mut(parent).and_then(Value::as_object_mut);
+        // On the core, the field itself must be there: until its record
+        // holds it, the case waits for it.
+        let Some(o) = o.filter(|o| !core() || o.contains_key(key)) else {
+            problems.push(match core() {
+                true => format!("the core's record has no field {at} yet"),
+                false => format!("the record {} has no {parent}", file.display()),
+            });
             continue;
         };
         o.insert(key.into(), value.clone());
-        fs::write(&file, record.to_string()).unwrap();
+        let text = match core() {
+            true => toml::to_string(&record).unwrap(),
+            false => record.to_string(),
+        };
+        fs::write(&file, text).unwrap();
     }
     problems
 }
@@ -3246,6 +3311,9 @@ fn judged(case: &Case, out: &Output, screen: &[u8], there: &Value) -> Vec<String
 #[test]
 fn every_case_holds_on_the_sam_judged() {
     let sam = std::env::var_os("SAM_JAIL").expect("SAM_JAIL names the sam-jail judged");
+    let m = fs::metadata(&sam);
+    let runs = m.is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
+    assert!(runs, "SAM_JAIL names no program: {sam:?}");
     // A short root, and each case in a folder named by its number: SAM's
     // sockets live in the runtime folder, and a socket's path may hold at
     // most 107 bytes (Room service could not run under a longer one).
@@ -3266,24 +3334,32 @@ fn every_case_holds_on_the_sam_judged() {
         assert_eq!(unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1) }, 0);
     }
     let (mut failed, mut hold, mut elsewhere) = (Vec::new(), 0, 0);
-    let mut waits = BTreeMap::<&str, usize>::new();
+    let (mut waits, mut why) = (BTreeMap::<&str, usize>::new(), String::new());
     for (i, n) in names.iter().enumerate() {
+        let alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
         let problems = check(Path::new(&sam), images, &work.join(i.to_string()), n);
+        drop(alone);
+        // Why it waits, where it does, in one line.
+        let first = problems.iter().flatten().flat_map(|p| p.lines()).next();
+        let first: String = first.unwrap_or("").chars().take(160).collect();
         match counted(problems, waiting.get(n).map(String::as_str)) {
             Ok(Count::Holds) => hold += 1,
             Ok(Count::NotHere) => elsewhere += 1,
-            Ok(Count::Waits(part)) => *waits.entry(part).or_default() += 1,
+            Ok(Count::Waits(part)) => {
+                *waits.entry(part).or_default() += 1;
+                why += &format!("{n} waits: {}\n", printable(&first));
+            }
             Err(p) => failed.push(format!("{n}:\n  {}", p.join("\n  "))),
         }
     }
     let unknown = waiting.keys().filter(|n| !names.contains(n));
     failed.extend(unknown.map(|n| format!("{n}: on the waiting list, but no case")));
-    // The end line, shown also when the run passes (the test's own output
-    // is kept only when it fails).
+    // The end line, after why each listed case waits, shown also when the
+    // run passes (the test's own output is kept only when it fails).
     let target = if core() { "the core" } else { "today's SAM" };
     let wait: usize = waits.values().sum();
     let line = format!("{target}: {hold} hold, {wait} wait {waits:?}, {elsewhere} do not apply\n");
-    let _ = std::io::stderr().write_all(line.as_bytes());
+    let _ = std::io::stderr().write_all((why + &line).as_bytes());
     assert!(
         failed.is_empty(),
         "{} of {} cases failed:\n{}",
@@ -3299,14 +3375,16 @@ fn every_case_names_a_row_of_the_threat_model() {
     let text = fs::read_to_string(THREATS).unwrap();
     let rows: Vec<&str> = text.lines().filter_map(|l| l.strip_prefix("| ")).collect();
     let names = names();
-    let mut kept = BTreeMap::<String, BTreeSet<&str>>::new();
+    let mut kept = BTreeMap::<&str, BTreeSet<&str>>::new();
     for name in &names {
         let case = case(name, Path::new("/home/someone"));
-        let row = rows.iter().any(|r| r.starts_with(&case.threat));
-        assert!(!case.threat.is_empty() && row, "{name}: no such threat");
+        let row = rows.iter().copied().filter(|r| r.starts_with(&case.threat));
+        let row: Vec<&str> = row.collect();
+        let one = !case.threat.is_empty() && row.len() == 1;
+        assert!(one, "{name}: not one row of this threat");
         let each = ["today", "core"].into_iter();
         let targets = each.filter(|t| lists(&case.targets, t));
-        kept.entry(case.threat).or_default().extend(targets);
+        kept.entry(row[0]).or_default().extend(targets);
     }
     // Each row keeps a case for each target.
     let lacking: Vec<_> = kept.iter().filter(|(_, t)| t.len() < 2).collect();
@@ -3327,7 +3405,13 @@ fn every_case_names_a_row_of_the_threat_model() {
 fn the_waiting_list_holds_for_the_core_alone() {
     // Today's SAM ignores the list, which names cases for the core.
     assert!(waiting(false).is_empty());
+    // This line goes when the list is empty.
     assert!(!waiting(true).is_empty());
+    let names = names();
+    for n in waiting(true).keys().filter(|n| names.contains(n)) {
+        let targets = case(n, Path::new("/home/someone")).targets;
+        assert!(lists(&targets, "core"), "{n} is listed, not the core's");
+    }
     // A listed case that fails waits, one that does not apply here does not
     // apply; one that holds or does harm fails the run, as does an unlisted
     // one that fails.
@@ -3336,7 +3420,9 @@ fn the_waiting_list_holds_for_the_core_alone() {
     assert_eq!(waits, Ok(Count::Waits("p")));
     assert_eq!(counted(None, Some("p")), Ok(Count::NotHere));
     assert_eq!(counted(Some(Vec::new()), None), Ok(Count::Holds));
-    for (problems, listed) in [(Vec::new(), Some("p")), (harm, Some("p")), (fails, None)] {
+    let broken = vec![format!("a: {BROKEN}x")];
+    let p = Some("p");
+    for (problems, listed) in [(Vec::new(), p), (harm, p), (broken, p), (fails, None)] {
         assert!(counted(Some(problems), listed).is_err());
     }
 }
@@ -3678,6 +3764,20 @@ fn a_wrong_expectation_fails() {
         holding(&mark, None).is_empty(),
         "and nothing holds the mark then"
     );
+    // On the core, under the subreaper, a grandchild that its parent left
+    // behind in a session of its own is found and ended, and nothing is
+    // left then.
+    if core() {
+        // SAFETY: prctl takes plain numbers.
+        assert_eq!(unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1) }, 0);
+        let left = format!("sleep {}", 600 + std::process::id() % 100);
+        let start = format!("setsid {left} & exit 0");
+        let ended = Command::new("sh").args(["-c", &start]).status().unwrap();
+        assert!(ended.success());
+        let found = strays();
+        assert!(found.len() == 1 && found[0].contains(&left), "{found:?}");
+        assert!(strays().is_empty());
+    }
     // `{id}` in an expectation becomes the app's id.
     let want = with_id(
         &json!({"error": {"contains": "review {id}`."}}),
