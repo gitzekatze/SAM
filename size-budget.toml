@@ -1,6 +1,6 @@
 # The size budget of SAM's code, in code units: 10 tokens begun, added up
 # per area, on lines that are neither blank nor only a comment
-# (scripts/size-check.py says what counts). CI reads this file, and runs
+# (core/ci/size-check.py says what counts). CI reads this file, and runs
 # that script, from the base branch, never from the pull request it
 # checks, so a change here applies from the next pull request on: a raise
 # is a pull request of its own and the owner's decision.

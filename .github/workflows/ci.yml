@@ -176,7 +176,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint" -color
       # A fitness function: legacy code may only shrink, and the new core
-      # stays within its budget (scripts/size-check.py). The base is the
+      # stays within its budget (core/ci/size-check.py). The base is the
       # commit before a push, and for any other event HEAD^1: for a pull
       # request, the first parent of the merge commit it is tested as. The
       # base's own copy of the script runs, with the limits in the base's
@@ -188,13 +188,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
         run: |
-          python3 -I scripts/size-check.py --self-test
+          python3 -I core/ci/size-check.py --self-test
           if [ "$EVENT" = push ]; then base=$BEFORE; else base=HEAD^1; fi
           if ! base=$(git rev-parse --verify --quiet "$base^{commit}"); then
             echo "::error::The size check has no base commit to compare with."
             exit 1
           fi
-          if ! git show "$base:scripts/size-check.py" > "$RUNNER_TEMP/size-check.py"; then
+          if ! git show "$base:core/ci/size-check.py" > "$RUNNER_TEMP/size-check.py"; then
             echo "::error::The base commit has no size check to run."
             exit 1
           fi
