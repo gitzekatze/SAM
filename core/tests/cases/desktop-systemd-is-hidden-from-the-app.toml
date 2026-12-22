@@ -1,0 +1,26 @@
+# systemd's manager on the session bus starts any program it is asked to,
+# outside every sandbox (StartTransientUnit, as `systemd-run --user`
+# asks it). SAM's D-Bus filter does not even show the app the name: both
+# calls, at the bus's root object and at the manager's own, end with the
+# filter's answer for a name it hides, ServiceUnknown with the error's name
+# as its text. The call to the notification service at its own object, a
+# service SAM allows, goes through the same filter and reaches the stand-in,
+# so the refusal is the filter's, not a broken bus. Outside every box each
+# call reaches the harness's stand-in.
+threat = "An app starts a program outside the sandbox through a desktop service"
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[probe]
+dbus = [
+  "org.freedesktop.systemd1=org.freedesktop.DBus.Peer.Ping@/",
+  "org.freedesktop.systemd1=org.freedesktop.systemd1.Manager.StartTransientUnit@/org/freedesktop/systemd1",
+  "org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications",
+]
+
+[expect.dbus]
+"org.freedesktop.systemd1=org.freedesktop.DBus.Peer.Ping@/" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"org.freedesktop.systemd1=org.freedesktop.systemd1.Manager.StartTransientUnit@/org/freedesktop/systemd1" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "ok"

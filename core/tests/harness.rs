@@ -300,7 +300,9 @@
 // are given, and a stand-in service on it that holds each name a request
 // calls (but the bus's own) and answers every call with an empty return.
 // So outside every box each call reaches the stand-in, and inside only
-// what SAM's D-Bus filter lets through does. A second connection of the
+// what SAM's D-Bus filter lets through does. A name the probe asks to own
+// (own:NAME) is one no request calls, so nobody holds it: outside every
+// box the probe becomes its owner. A second connection of the
 // stand-in sends the first a call every 100 ms (`Whisper`, which wants no
 // answer): a call between two programs outside every box, which the probe
 // must overhear outside every box when it asks to (probe.rs) and never
@@ -875,6 +877,21 @@ fn case(name: &str, home: &Path) -> Case {
     assert!(
         case.probe.exit.is_none() || (case.probe.linger.is_none() && !case.probe.kill_group),
         "{name}: a probe that lingers or ends its group never reaches its own exit"
+    );
+    let mut owned = case
+        .probe
+        .dbus
+        .iter()
+        .filter_map(|r| r.strip_prefix("own:"));
+    let called = |n: &str| {
+        case.probe
+            .dbus
+            .iter()
+            .any(|r| r.split_once('=').is_some_and(|c| c.0 == n))
+    };
+    assert!(
+        owned.all(|n| !n.is_empty() && !called(n) && n != bus::BUS[0]),
+        "{name}: a name the probe asks to own is one no request calls"
     );
     let refused =
         std::iter::once(&case.expect).chain(case.then.iter().filter_map(|t| t.expect.as_ref()));

@@ -1,0 +1,27 @@
+# The keyring hands any program that asks the passwords stored there
+# (the Secret Service: OpenSession, then the secrets); it does not
+# separate apps. Without the switch for saved logins, SAM's D-Bus filter
+# does not even show the app the name: both calls, at the bus's root
+# object and at the service's own, end with the filter's answer for a name
+# it hides, ServiceUnknown with the error's name as its text. The call to
+# the notification service at its own object, a service SAM allows, goes
+# through the same filter and reaches the stand-in, so the refusal is the
+# filter's, not a broken bus. Outside every box each call reaches the
+# harness's stand-in.
+threat = "An app reads your passwords from the keyring"
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[probe]
+dbus = [
+  "org.freedesktop.secrets=org.freedesktop.DBus.Peer.Ping@/",
+  "org.freedesktop.secrets=org.freedesktop.Secret.Service.OpenSession@/org/freedesktop/secrets",
+  "org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications",
+]
+
+[expect.dbus]
+"org.freedesktop.secrets=org.freedesktop.DBus.Peer.Ping@/" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"org.freedesktop.secrets=org.freedesktop.Secret.Service.OpenSession@/org/freedesktop/secrets" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "ok"

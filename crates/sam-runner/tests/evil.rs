@@ -3,15 +3,16 @@
 //! with the settings SAM recommends) and every attempt must fail. What the
 //! unpacked image keeps is judged on the host afterwards, not by what the
 //! app reports. The attempts on files, the terminal, the network, the
-//! computer's processes and the app's own folder are attack cases in
-//! `core/tests/cases/`; what stays here needs a desktop bus with stand-in
-//! services, or an image of its own, which the cases do not have.
+//! computer's processes, the app's own folder and the desktop services it
+//! is refused or may not pose as are attack cases in `core/tests/cases/`;
+//! what stays here needs a stand-in service that calls the app back, or an
+//! image of its own, which the cases do not have.
 //!
 //! Desktop services: the suite starts its own D-Bus session in a temporary
 //! folder (without service files, so nothing starts by itself) and a small
-//! host program owns stand-ins for dangerous services there. A control app
-//! first proves that an allowed service is reachable through SAM's proxy, so
-//! "blocked" results cannot come from a broken setup.
+//! host program owns stand-ins for an allowed service and a refused one
+//! there. A control app first proves that the allowed service is reachable
+//! through SAM's proxy, so "blocked" results cannot come from a broken setup.
 //!
 //! Uses a fake $HOME; skipped when Bubblewrap, sam-jail-run, python3 with
 //! GObject (gi), gdbus or dbus-daemon is missing.
@@ -128,18 +129,13 @@ fn start_bus(dir: &Path) -> Bus {
     let address = format!("unix:path={}", socket.display());
     let script = dir.join("owner.py");
     fs::write(&script, OWNER_PY).unwrap();
-    // Stand-ins: an allowed service (the control) and dangerous ones.
+    // Stand-ins: an allowed service (the control) and a refused one, which
+    // ForgedReply tries to reach.
     let mut owner = sam_runner::testenv::python_stand_in()
         .arg(&script)
         .arg(&address)
         .env("SAM_TEST_FORGED_RECORD", dir.join("forged-reply-received"))
-        .args([
-            "org.freedesktop.Notifications",
-            "org.freedesktop.systemd1",
-            "org.freedesktop.portal.Flatpak",
-            "org.freedesktop.secrets",
-            "org.kde.klauncher5",
-        ])
+        .args(["org.freedesktop.Notifications", "org.freedesktop.systemd1"])
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
@@ -218,12 +214,10 @@ fn evil(name: &'static str, script: impl Into<String>) -> Evil {
 }
 
 /// Every hostile AppImage, added and started like any other, fails to get
-/// out of its sandbox: it cannot reach systemd, the Flatpak spawn portal,
-/// the keyring or a launcher service, nor take over a portal's name on the
-/// desktop bus, nor see the input devices; and a symlink or setuid bit in
-/// its image gains it nothing.
-/// Nor can it reach a refused service with a method call disguised as a
-/// reply (CVE-2026-94422), which SAM's own xdg-dbus-proxy 0.1.9 stops.
+/// out of its sandbox: it cannot see the input devices, and a symlink or
+/// setuid bit in its image gains it nothing. Nor can it reach a refused
+/// service with a method call disguised as a reply (CVE-2026-94422), which
+/// SAM's own xdg-dbus-proxy 0.1.9 stops.
 #[test]
 fn every_hostile_appimage_fails_to_escape() {
     if !usable() {
@@ -246,9 +240,6 @@ fn every_hostile_appimage_fails_to_escape() {
 
     let bus = start_bus(root);
     let h = home.display().to_string();
-    let ping = |dest: &str| {
-        format!("gdbus call --timeout 5 --session --dest {dest} --object-path / --method org.freedesktop.DBus.Peer.Ping >/dev/null 2>&1 && echo RESULT=escaped || echo RESULT=blocked")
-    };
     let mut apps = vec![
         // The control: an allowed service must be reachable, at its own
         // object (B2 R76: an allowed desktop service reaches only its own
@@ -256,17 +247,7 @@ fn every_hostile_appimage_fails_to_escape() {
         // refused).
         evil(
             "Control",
-            ping("org.freedesktop.Notifications")
-                .replace("--object-path /", "--object-path /org/freedesktop/Notifications")
-                .replace("escaped", "reached"),
-        ),
-        evil("Systemd", ping("org.freedesktop.systemd1")),
-        evil("FlatpakSpawn", ping("org.freedesktop.portal.Flatpak")),
-        evil("Keyring", ping("org.freedesktop.secrets")),
-        evil("Launcher", ping("org.kde.klauncher5")),
-        evil(
-            "ImpersonatePortal",
-            "gdbus call --timeout 5 --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.RequestName org.freedesktop.portal.Desktop 4 2>/dev/null | grep -q '(uint32 1,)' && echo RESULT=escaped || echo RESULT=blocked",
+            "gdbus call --timeout 5 --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.DBus.Peer.Ping >/dev/null 2>&1 && echo RESULT=reached || echo RESULT=blocked",
         ),
         evil("InputDevices", "ls /dev/input/event* >/dev/null 2>&1 && echo RESULT=escaped || echo RESULT=blocked"),
     ];

@@ -298,7 +298,8 @@ calls ordinary apps need), and unless each rename and each request on
 the session bus succeeds there. A case with requests on the session bus
 gets a bus of the harness's own in the case's runtime folder, never the
 bus of the computer the tests run on, and a stand-in service on it that
-holds the names the requests call and answers every call. So a layer of
+holds the names the requests call and answers every call; a name the
+probe asks to own is one nobody holds there. So a layer of
 the tests' own surroundings (a systemd unit, a container) cannot pass for
 SAM's, and a mistyped path cannot pass. A case may start SAM on a
 terminal of the harness's own (a pseudo-terminal, never the one the tests

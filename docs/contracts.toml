@@ -287,7 +287,7 @@ probe = "dbus-proxy-present"
 tests = ["every_hostile_appimage_fails_to_escape", "each_permission_grants_exactly_its_access_in_a_real_sandbox"]
 on_break = "safer"
 coverage = "full"
-playbook = "Without the proxy the app gets no session bus at all. If the rule syntax changes, adapt dbus_proxy.rs; the evil suite shows whether blocked services stay blocked."
+playbook = "Without the proxy the app gets no session bus at all. If the rule syntax changes, adapt dbus_proxy.rs; the attack cases on the session bus (`core/tests/cases/desktop-*.toml`) and the evil suite show whether blocked services stay blocked."
 
 [[contract]]
 id = "dbus-proxy-own-copy"
@@ -664,10 +664,10 @@ assumes = "These desktop services can start programs outside the sandbox, contro
 covers = ["dbus:org.freedesktop.[*]", "dbus:org.freedesktop.DBus", "dbus:org.freedesktop.systemd1", "dbus:org.freedesktop.Flatpak", "dbus:org.freedesktop.portal.Flatpak", "dbus:org.freedesktop.secrets", "dbus:org.gnome.Shell", "dbus:org.gnome.SessionManager", "dbus:org.kde.KWin", "dbus:org.kde.kded", "dbus:org.kde.kglobalaccel", "dbus:org.kde.klauncher", "dbus:org.kde.krunner", "dbus:org.kde.ksmserver", "dbus:org.kde.kwalletd", "dbus:org.kde.kwalletd5", "dbus:org.kde.kwalletd6", "dbus:org.kde.plasmashell", "dbus:ca.desrt.dconf", "dbus:org.gnome.keyring", "dbus:org.gnome.OnlineAccounts"]
 functions = [9, 13]
 probe = "none"
-tests = ["every_hostile_appimage_fails_to_escape", "a_password_service_allowed_by_name_counts_as_the_keyring_switch"]
+tests = ["core/tests/cases/desktop-systemd-is-hidden-from-the-app.toml", "core/tests/cases/desktop-the-flatpak-spawn-portal-is-hidden-from-the-app.toml", "core/tests/cases/desktop-the-keyring-is-hidden-without-its-switch.toml", "core/tests/cases/desktop-a-launcher-service-is-hidden-from-the-app.toml", "a_password_service_allowed_by_name_counts_as_the_keyring_switch"]
 on_break = "none"
 coverage = "full"
-playbook = "A desktop that adds a new launcher service: add it to DANGEROUS_BUS_NAMES (sam-core permissions.rs) and to the evil suite."
+playbook = "A desktop that adds a new launcher service: add it to DANGEROUS_BUS_NAMES (sam-core permissions.rs) and an attack case for it to `core/tests/cases/`."
 
 [[contract]]
 id = "dbus-command-terminals"
@@ -728,7 +728,7 @@ assumes = "Services that start on demand are listed in /usr/share/dbus-1/service
 covers = ["path:/usr/share/dbus-1/services", "path:/usr/local/share/dbus-1/services"]
 functions = [13]
 probe = "dbus-services-dir"
-tests = ["every_hostile_appimage_fails_to_escape", "services_that_start_on_demand_are_recognized"]
+tests = ["core/tests/cases/desktop-an-app-cannot-take-a-portals-name.toml", "services_that_start_on_demand_are_recognized"]
 on_break = "safer"
 coverage = "full"
 playbook = "If services move elsewhere, add the folder in host.rs so owning them stays refused."
@@ -740,12 +740,12 @@ assumes = "systemd-run and flatpak-spawn are the host tools that start programs 
 covers = ["path:/usr/bin/systemd-run", "path:/usr/bin/flatpak-spawn", "program:systemd-run", "path:/run/user", "option:--scope", "option:--unit", "option:--unit=", "option:--user", "option:-p", "option:--quiet", "program:sed", "program:cat", "path:/proc/self/cgroup", "path:/sys/fs/cgroup"]
 functions = [3, 13, 16]
 probe = "none"
-tests = ["host_tools_that_start_programs_outside_meet_their_stand_ins", "every_hostile_appimage_fails_to_escape", "the_unpacking_memory_limit_is_a_cgroup_where_systemd_answers", "a_probe_with_the_wrong_limit_counts_no_cgroup", "a_systemd_run_that_cannot_make_a_scope_is_not_a_failed_tool", "systemd_run_gets_the_users_own_runtime_folder", "every_unpacking_scope_carries_sams_name", "a_dwarfs_image_built_to_fill_memory_stops_at_the_limit", "the_appimages_own_unpacker_runs_in_the_memory_cgroup"]
+tests = ["host_tools_that_start_programs_outside_meet_their_stand_ins", "core/tests/cases/desktop-systemd-is-hidden-from-the-app.toml", "core/tests/cases/desktop-the-flatpak-spawn-portal-is-hidden-from-the-app.toml", "the_unpacking_memory_limit_is_a_cgroup_where_systemd_answers", "a_probe_with_the_wrong_limit_counts_no_cgroup", "a_systemd_run_that_cannot_make_a_scope_is_not_a_failed_tool", "systemd_run_gets_the_users_own_runtime_folder", "every_unpacking_scope_carries_sams_name", "a_dwarfs_image_built_to_fill_memory_stops_at_the_limit", "the_appimages_own_unpacker_runs_in_the_memory_cgroup"]
 on_break = "feature"
 coverage = "partial"
 gaps = "The stand-ins inside sandboxes are tested fully. The unpacking scope is tested only where a user service manager gives a scope its limit (CI on Ubuntu 24.04 and 26.04, the test VM); the test container has none, so there only the way without a scope runs. There, dwarfsextract in its sandbox and run directly, and the AppImage's own unpacker, are ended at the limit, the same image unpacks under a larger one, the sandbox's seccomp filter reaches Bubblewrap through systemd-run, and the scope's own cgroup shows TasksMax. Not tested: SAM's own reader, unsquashfs and bsdtar in the scope (they start the same way, through the same function); the probe does not check TasksMax; a manager that goes away after a passing probe; other systemd versions."
 on_break_test = "a_systemd_run_that_cannot_make_a_scope_is_not_a_failed_tool"
-playbook = "Inside sandboxes: a new tool of this kind still needs a blocked D-Bus service to act; add a stand-in for it too and an evil-suite case. For unpacking: where the probe fails, every unpacking program starts without systemd-run under the address-space limit alone (8 GiB, or extraction.max_memory_mb when higher), the unpacking's log and the line \"Unpacking memory limit\" of `sam-jail doctor` name the part that failed (doctor runs the probe; `doctor --contracts` has no quick check of its own), and the security page names what that fallback leaves open. If systemd-run --scope stops running the program in place, passing descriptors on, or giving the limit, the cgroup tests on CI fail (a_dwarfs_image_built_to_fill_memory_stops_at_the_limit names the case); adapt memory_limit.rs."
+playbook = "Inside sandboxes: a new tool of this kind still needs a blocked D-Bus service to act; add a stand-in for it too and an attack case for its service to `core/tests/cases/`. For unpacking: where the probe fails, every unpacking program starts without systemd-run under the address-space limit alone (8 GiB, or extraction.max_memory_mb when higher), the unpacking's log and the line \"Unpacking memory limit\" of `sam-jail doctor` name the part that failed (doctor runs the probe; `doctor --contracts` has no quick check of its own), and the security page names what that fallback leaves open. If systemd-run --scope stops running the program in place, passing descriptors on, or giving the limit, the cgroup tests on CI fail (a_dwarfs_image_built_to_fill_memory_stops_at_the_limit names the case); adapt memory_limit.rs."
 
 [[contract]]
 id = "printing-ssh-drives"

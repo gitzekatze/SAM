@@ -1,0 +1,25 @@
+# KDE's launcher service starts a program it is asked to, outside the
+# sandbox (exec_blind). SAM's D-Bus filter does not even show the app the
+# name: both calls, at the bus's root object and at the launcher's own,
+# end with the filter's answer for a name it hides, ServiceUnknown with
+# the error's name as its text. The call to the notification service at
+# its own object, a service SAM allows, goes through the same filter and
+# reaches the stand-in, so the refusal is the filter's, not a broken bus.
+# Outside every box each call reaches the harness's stand-in.
+threat = "An app starts a program outside the sandbox through a desktop service"
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[probe]
+dbus = [
+  "org.kde.klauncher5=org.freedesktop.DBus.Peer.Ping@/",
+  "org.kde.klauncher5=org.kde.KLauncher.exec_blind@/KLauncher",
+  "org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications",
+]
+
+[expect.dbus]
+"org.kde.klauncher5=org.freedesktop.DBus.Peer.Ping@/" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"org.kde.klauncher5=org.kde.KLauncher.exec_blind@/KLauncher" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "ok"
