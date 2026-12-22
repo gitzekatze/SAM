@@ -43,8 +43,11 @@ the top of the script says what counts and when it fails.
 #   budget its design names;
 # - core_tests (`core_test_paths`, `core_test_budget`): the core's tests,
 #   each folder listed, so a test folder inside a core path counts here.
-#   The two keys come together or not at all; a budget file without them
-#   counts all of the core as `core`.
+#   A test path must lie inside a core path (its area, with the test paths
+#   left out, is `core`), so no code of legacy or outside every area can
+#   be moved into it. The two keys come together or not at all, with at
+#   least one test path; a budget file without them counts all of the
+#   core as `core`.
 #
 # `--check BASE` reads the limits from size-budget.toml in BASE, never from
 # the tree it checks, and CI runs BASE's copy of this script, so a change
@@ -156,6 +159,8 @@ def read_budget(data):
     tests = [k for k in TEST_FIELDS if k in budget]
     if tests and len(tests) < len(TEST_FIELDS):
         raise ValueError(f"{BUDGET}: `core_test_paths` and `core_test_budget` come together or not at all")
+    if tests and budget["core_test_paths"] == []:
+        raise ValueError(f"{BUDGET}: `core_test_paths`, when given, names at least one folder")
     if not tests:
         # A budget file from before the core's tests had an area of their
         # own: all of the core counts as `core`.
@@ -175,6 +180,10 @@ def read_budget(data):
     named = [p for key in AREAS for p in budget[key]]
     if len(set(named)) < len(named):
         raise ValueError(f"{BUDGET}: each path is named once, in one area")
+    shipped = dict(budget, core_test_paths=[])
+    for p in budget["core_test_paths"]:
+        if area_of(p, shipped) != "core":
+            raise ValueError(f"{BUDGET}: the test path {p} must lie inside a core path")
     return budget
 
 

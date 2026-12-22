@@ -2,7 +2,7 @@
 """The size check's cases: python3 -I core/ci/tests/size_check_self_test.py
 
 They live here, not in the script, because the core's tests stay out of
-its shipped files (docs/testing.md). The script is loaded from its path, so
+its shipped files. The script is loaded from its path, so
 a missing or broken script fails this run.
 """
 import importlib.util
@@ -30,9 +30,9 @@ def main():
         nonlocal cases
         try:
             f(*args)
-        except (ValueError, subprocess.CalledProcessError):
+        except (ValueError, subprocess.CalledProcessError) as e:
             cases += 1
-            return
+            return str(e)
         raise AssertionError((what, "must fail"))
 
     tokens, comment_mark, area_of, measure = sc.tokens, sc.comment_mark, sc.area_of, sc.measure
@@ -81,6 +81,9 @@ def main():
     same(area_of("crates/core/a.rs", budget), "legacy", "a core with no paths holds nothing")
 
     def budget_text(b):
+        """The budget file of `b`; with no test paths, in the old form, without the test keys."""
+        if b.get("core_test_paths") == []:
+            b = {k: v for k, v in b.items() if k not in sc.TEST_FIELDS}
         return "".join(f"{k} = {v!r}\n".replace("'", '"') for k, v in b.items()).encode()
 
     def tree(**areas):
@@ -114,6 +117,15 @@ def main():
                 {k: v for k, v in split.items() if k != "core_test_paths"},
                 dict(split, core_test_paths=["crates/core"]), dict(split, core_paths=["core.rs", "core.rs"])]:
         fails(("a bad budget file", bad), read_budget, budget_text(bad))
+    same("come together or not at all" in fails("a test budget without test paths", read_budget, budget_text(
+        {k: v for k, v in split.items() if k != "core_test_paths"})), True, "the two test keys come together")
+    same("names at least one folder" in fails("test keys with no test path", read_budget, budget_text(
+        dict(split, core_test_paths=["x"])).replace(b'["x"]', b"[]")), True, "given test keys name a folder")
+    for bad in [dict(split, core_test_paths=["crates/a/tests"]), dict(split, core_test_paths=["tools/tests"]),
+                dict(split, core_paths=["core/sam"], core_test_paths=["core"])]:
+        same("must lie inside a core path" in fails(("a test path outside the core", bad), read_budget,
+                                                    budget_text(bad)), True,
+             ("a test path under legacy, outside every area, or around a core path is refused", bad))
 
     def verdict(base, pr):
         return check(base, pr)[0]
