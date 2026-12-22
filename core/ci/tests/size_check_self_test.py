@@ -54,7 +54,7 @@ def main():
         ("crates/a/src/lib.rs", b""), ("crates/a/src/gen.rs.in", b""), ("tests/env", b"#!/bin/sh\n"),
         ("scripts/a.sh", b""), ("scripts/a.py", b""), (".github/workflows/ci.yaml", b""),
         (".github/actions/x/action.yml", b""), ("Makefile", b""), ("packaging/arch/PKGBUILD", b""),
-        ("packaging/fedora/sam-jail.spec", b""), ("docs/site/style.css", b""), ("docs/x.md", b"text"),
+        ("packaging/fedora/sam-jail.spec", b""), ("a/style.css", b""), ("docs/x.md", b"text"),
         ("data/man/sam.1", b""), ("LICENSE", b""), ("a/.gitignore", b""), ("notes.txt", b"#!/bin/sh\n")]],
         ["//", "//", "#", "#", "#", "#", "#", "#", "#", "#", "", None, None, None, None, "#"],
         "code and non-code kinds; a #! line makes any file code")

@@ -28,9 +28,8 @@ checks until it is marked ready, and a change to documents alone skips the
 code jobs (a document the code reads counts as code). A push to a branch
 without a pull request runs nothing.
 
-The complete list of automated tests, each with the promise it keeps, is the
-test library (`scripts/test-library.py`). Which of SAM's functions each test
-proves is the [function map](functions.toml). How each part of SAM does from version to
+Every automated test, and which of SAM's functions it proves, is listed in
+the [function map](functions.toml). How each part of SAM does from version to
 version (tests, line coverage, timings, dependencies) is in the
 [version reports](reports/), made with `make report`.
 

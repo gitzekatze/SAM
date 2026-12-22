@@ -212,8 +212,8 @@ per app; presets and the config are stored as TOML.
 
 ## Tests
 
-The complete list, with what each test proves, is the test library
-(`scripts/test-library.py`).
+Every test is listed in the [function map](functions.toml) under the
+functions it proves.
 
 - `cargo test --workspace`: unit tests in every crate.
 - `crates/sam-runner/tests/sandbox.rs`: the end-to-end test. It builds a

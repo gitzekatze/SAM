@@ -51,8 +51,9 @@ jobs:
   # Does the change touch anything but documents? Text cannot break SAM's
   # code, so for a change that only touches documents the build, test,
   # window and sandbox steps are skipped; the numbers in the documents and
-  # the function and contract maps are still checked. GitHub counts a skipped job as passed, so such a pull request
-  # can be merged in about a minute. Some documents are part of the code:
+  # the function and contract maps are still checked. GitHub counts a
+  # skipped job as passed, so such a pull request can be merged in about a
+  # minute. Some documents are part of the code:
   # docs/guide.md and docs/contracts.toml are built into SAM, and tests
   # read others; list each of them here.
   # A draft pull request runs only these quick checks too (owner,

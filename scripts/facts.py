@@ -8,8 +8,7 @@ documents that quote them.
     python3 scripts/facts.py --self-test   checks the report reading with made-up reports
 
 A document quotes a number as  <!-- fact:NAME -->VALUE<!-- /fact -->.
-GitHub shows only VALUE, and the website renders the same text, so README,
-docs and website always agree. A number is never typed by hand: when its
+GitHub shows only VALUE, so README and docs always agree. A number is never typed by hand: when its
 source changes, this script (and CI with --check) brings every quote along.
 
 Sources:
