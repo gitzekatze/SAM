@@ -71,14 +71,15 @@ fn format_1<T: DeserializeOwned>(what: &str, text: &str) -> Result<T, Error> {
 // The bytes of the regular file `path`, at most 64 KiB, following a link
 // to it only when `follow` says so: a pipe, a device or a huge file put
 // in its place cannot stop SAM. It is opened without waiting (a pipe would
-// wait for a writer) and judged as opened, so nothing can be swapped in
-// between.
+// wait for a writer), never as SAM's controlling terminal, and judged as
+// opened, so nothing can be swapped in between.
 fn read_file(path: &Path, follow: bool) -> io::Result<Vec<u8>> {
     const MAX: u64 = 64 * 1024;
     let not = || io::Error::other("not a regular file of at most 64 KiB");
     let nofollow = if follow { 0 } else { libc::O_NOFOLLOW };
+    let flags = libc::O_NONBLOCK | libc::O_NOCTTY | nofollow;
     let mut open = OpenOptions::new();
-    open.read(true).custom_flags(libc::O_NONBLOCK | nofollow);
+    open.read(true).custom_flags(flags);
     let file = open.open(path)?;
     let meta = file.metadata()?;
     if !meta.is_file() || meta.len() > MAX {

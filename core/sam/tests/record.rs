@@ -51,8 +51,8 @@ fn a_record_is_read_for_its_own_folder_only() {
     fs::write(home.join("elsewhere.toml"), "format = 1\nid = 'app'").unwrap();
     symlink(home.join("elsewhere.toml"), &file).unwrap();
     let link = Record::read(&home, &id).unwrap_err().to_string();
-    let refused = link.starts_with(&at) && link.ends_with("(os error 40)");
-    assert!(refused, "{link}");
+    let own = "is a link; SAM reads a record only as a file of its own";
+    assert_eq!(link, format!("{at}: {own}"));
     fs::remove_file(&file).unwrap();
     fs::write(&file, [b'#'; 64 * 1024 + 1]).unwrap();
     let big = Record::read(&home, &id).unwrap_err().to_string();

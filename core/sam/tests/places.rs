@@ -9,9 +9,14 @@
 use sam::permissions::{Access, Permissions};
 use sam::places::{judge, real_path, Host, Judged};
 use sam::Error;
+use std::ffi::CString;
 use std::fs;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
 
 struct Home {
     root: PathBuf,
@@ -165,6 +170,17 @@ fn granted_places_are_shown_where_they_really_are() {
     let e = h.judge(granted, &[]).unwrap_err().to_string();
     let cannot = "SAM cannot read \"{home}/.config/user-dirs.dirs\": not a regular file";
     assert!(e.starts_with(&h.at(cannot)), "{e}");
+    // A pipe there fails at once: SAM never waits for a writer.
+    let dirs = h.path(".config/user-dirs.dirs");
+    fs::remove_dir(&dirs).unwrap();
+    let dirs = CString::new(dirs.as_os_str().as_bytes()).unwrap();
+    // SAFETY: mkfifo only reads the path, a C string that outlives the call.
+    assert_eq!(unsafe { libc::mkfifo(dirs.as_ptr(), 0o600) }, 0);
+    let (cannot, (send, answer)) = (h.at(cannot), mpsc::channel());
+    let judge = move || send.send(h.judge(granted, &[]).unwrap_err().to_string());
+    thread::spawn(judge);
+    let e = answer.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert!(e.starts_with(&cannot), "{e}");
 }
 
 #[test]

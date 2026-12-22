@@ -63,8 +63,11 @@ impl Record {
     pub fn read(home: &Path, id: &AppId) -> Result<Record, Error> {
         let file = id.folder(home).join("record.toml");
         let at = format!("{file:?}");
-        let text = crate::read_text(&file, false);
-        let text = text.map_err(|e| Error::Failed(format!("{at}: {e}")))?;
+        let link = "is a link; SAM reads a record only as a file of its own";
+        let text = crate::read_text(&file, false).map_err(|e| match e.raw_os_error() {
+            Some(libc::ELOOP) => Error::Failed(format!("{at}: {link}")),
+            _ => Error::Failed(format!("{at}: {e}")),
+        })?;
         let stored: Stored = crate::format_1(&format!("{at}: the record"), &text)?;
         if stored.id != id.0 {
             return Err(Error::Failed(format!(
