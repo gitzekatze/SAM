@@ -173,8 +173,10 @@
 // refuses everything fails. Every add must end within five minutes (a
 // random round within a minute), and harm nothing the case can see:
 // nothing in the case's home outside SAM's own folders, nor beside the
-// image, is made, changed or removed, and no link anywhere in the home
-// leads to the victim file or folder. When SAM did not unpack the crafted
+// image, is made, changed or removed, and no link in the home outside an
+// unpacked copy leads to the victim file or folder (inside one, SAM keeps
+// a link to an absolute path as the image's own and never follows it
+// outside a box). When SAM did not unpack the crafted
 // image, none of its `files` lies anywhere in the home.
 //
 // A case with requests on the session bus gets a bus of its own: a
@@ -779,13 +781,15 @@ fn answer_to_add(out: &Output) -> Answer {
 
 // What a case sees of SAM's work in its home and in `beside`: each path
 // outside SAM's own folders, described, and each link in SAM's folders
-// that leads to the victim file or folder.
+// that leads to the victim file or folder, outside an unpacked copy (a
+// folder with an AppRun, and all below it).
 fn looked(home: &Path, beside: &Path) -> BTreeMap<PathBuf, String> {
     // Today's SAM keeps its own in these folders of the home.
     let own = [home.join(".config/sam"), home.join(".local/share/sam")];
     let mut seen = BTreeMap::new();
-    let mut folders = vec![home.to_path_buf(), beside.to_path_buf()];
-    while let Some(folder) = folders.pop() {
+    let mut folders = vec![(home.to_path_buf(), false), (beside.to_path_buf(), false)];
+    while let Some((folder, copy)) = folders.pop() {
+        let copy = copy || fs::symlink_metadata(folder.join("AppRun")).is_ok();
         for e in fs::read_dir(&folder).into_iter().flatten().flatten() {
             let (p, Ok(m)) = (e.path(), e.metadata()) else {
                 continue;
@@ -803,14 +807,15 @@ fn looked(home: &Path, beside: &Path) -> BTreeMap<PathBuf, String> {
                     )
                 }
             };
-            let planted = to
-                .as_ref()
-                .is_ok_and(|l| l.contains(VICTIM) || l.contains(ELSEWHERE));
+            let planted = !copy
+                && to
+                    .as_ref()
+                    .is_ok_and(|l| l.contains(VICTIM) || l.contains(ELSEWHERE));
             if planted || !own.iter().any(|o| p.starts_with(o)) {
                 seen.insert(p.clone(), about);
             }
             if m.is_dir() {
-                folders.push(p);
+                folders.push((p, copy));
             }
         }
     }
@@ -2049,8 +2054,8 @@ fn a_wrong_expectation_fails() {
     assert_eq!(noise::counts(7, 50), (written.0.len(), written.1.len()));
     assert!(!written.0.is_empty() && !written.1.is_empty());
     // The harm a case sees: anything made, changed or removed outside SAM's
-    // own folders, and a link anywhere to the victim file or folder; what
-    // SAM keeps in its own folders is no harm.
+    // own folders, and a link to the victim file or folder outside an
+    // unpacked copy; what SAM keeps in its own folders is no harm.
     let home = std::env::temp_dir().join(format!("sc-harm-{}", std::process::id()));
     let (own, beside) = (home.join(".local/share/sam"), home.join("beside"));
     for folder in [&own, &beside] {
@@ -2059,6 +2064,9 @@ fn a_wrong_expectation_fails() {
     fs::write(home.join(VICTIM), "the person's file\n").unwrap();
     let before = looked(&home, &beside);
     fs::write(own.join("record"), "SAM's own\n").unwrap();
+    fs::create_dir_all(own.join("copy/usr")).unwrap();
+    fs::write(own.join("copy/AppRun"), "").unwrap();
+    std::os::unix::fs::symlink(home.join(VICTIM), own.join("copy/usr/link")).unwrap();
     assert_eq!(harm(&before, &looked(&home, &beside)), Vec::<String>::new());
     std::os::unix::fs::symlink(home.join(VICTIM), own.join("metadata.json")).unwrap();
     fs::write(beside.join("left"), "").unwrap();

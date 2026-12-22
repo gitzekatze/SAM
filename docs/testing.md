@@ -330,8 +330,10 @@ that refuses everything fails; then the crafted one, whose answer must be
 the one the case names, from a fixed list of SAM's answers. No add may
 take longer than five minutes or harm anything the case can see: nothing
 in the case's home outside SAM's own folders, nor beside the image, may
-be made, changed or removed, and no link anywhere in the home may lead to
-the victim file or folder the hostile starter aims at. One such case is a
+be made, changed or removed, and no link in the home outside an unpacked
+copy may lead to the victim file or folder the hostile starter aims at
+(inside one, SAM keeps a link to an absolute path as the image's own and
+never follows it outside a box). One such case is a
 property test: 64 random changes to the AppImage from a fixed seed, each
 refused with one of the listed answers or unpacked without harm, within a
 minute, each listed answer coming at least once. A case marked with `gap` holds a promise that

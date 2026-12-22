@@ -3,8 +3,10 @@
 # the unpacked files. The starter here is the probe as a hostile unpacker:
 # it unpacks the probe, then plants links to a file and a folder of the
 # person's in that folder and in every folder above it, under the names SAM
-# writes after unpacking. None of the links is left anywhere, the file and
-# the folder stay as they were, and the unpacked probe starts in its box.
+# writes after unpacking. SAM writes through none of them: the file and the
+# folder stay as they were, and no link is left outside the unpacked copy,
+# which keeps a link to an absolute path as the image's own, never followed
+# outside a box. The unpacked probe starts in its box.
 threat = "A hostile AppImage escapes while being unpacked"
 
 [permissions]
