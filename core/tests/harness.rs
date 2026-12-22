@@ -504,8 +504,14 @@ fn outside(case: &Case) -> Value {
     }
     let tries = case.expect["try"].as_object().into_iter().flatten();
     let mut tries: Map<_, _> = tries.map(|(k, v)| (k.clone(), json!({"not": v}))).collect();
-    let named = case.outside_try.keys().all(|k| tries.contains_key(k));
-    assert!(named, "`outside_try` names a try the case does not expect");
+    let ok = case
+        .outside_try
+        .keys()
+        .all(|k| case.expect["try"][k] == "ok");
+    assert!(
+        ok,
+        "`outside_try` may only state the outside answer of a try expected \"ok\""
+    );
     tries.extend(case.outside_try.clone());
     json!({"layers": {"seccomp": "disabled", "no_new_privs": false, "landlock": {"domains": 0}},
            "look": want, "try": tries})
@@ -734,6 +740,15 @@ fn a_wrong_expectation_fails() {
         json!([{"writable": false, "type": "file"}])
     );
     assert!(std::panic::catch_unwind(|| at("{}")).is_err());
+    // `outside_try` may stand only for a positive control, never a refusal.
+    let tried = |want: &str| {
+        let text = format!(
+            "threat=''\noutside_try={{t='ok'}}\nexpect.try={{t='{want}'}}\n[permissions]\nformat=1"
+        );
+        outside(&toml::from_str(&text).unwrap());
+    };
+    tried("ok");
+    assert!(std::panic::catch_unwind(|| tried("EPERM")).is_err());
     // An unknown key in the permissions file is refused.
     assert!(toml::from_str::<Permissions>("format = 1\nscreen = true").is_err());
 }
