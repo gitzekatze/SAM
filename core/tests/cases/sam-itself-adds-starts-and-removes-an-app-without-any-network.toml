@@ -1,0 +1,30 @@
+# SAM goes online only when the person asks, so its own commands need no
+# network: here every command of SAM (the add, the settings, the start and
+# the remove) runs without any network but a loopback of its own, and each
+# does all it does elsewhere. The app has the full network, so its box
+# shows the network SAM itself had: the loopback alone, where outside every
+# box this computer's own devices show.
+threat = "SAM itself goes online without being asked, or tells a server about you, this computer or your other apps"
+offline = true
+outside_exit = "code 0"
+
+[permissions]
+format = 1
+network = { access = "full" }
+
+[probe]
+try = ["network_devices"]
+
+[image]
+
+[expect]
+added = "unpacked"
+exit = "code 0"
+app_ended = "code 0"
+
+[expect.try]
+network_devices = ["lo"]
+
+[expect.layers]
+no_new_privs = true
+seccomp = "filter"

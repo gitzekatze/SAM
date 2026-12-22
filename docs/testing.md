@@ -397,6 +397,16 @@ SAM gives an app to save, which no timing can make flaky. In a step's
 expectations and in the reply to the remove, `{id}` stands for the app's
 id. Steps never run outside every box: the probe's line from there is the
 first start's control.
+
+A case may run every command of SAM it runs (the add, the settings, each
+start, the remove) without any network but a loopback of its own: in a
+user namespace that maps only the harness's own user and group, with a
+network namespace in it, which an ordinary user can make without any tool.
+The harness's own check shows that such a command sees a network namespace
+other than the harness's, holding the loopback alone. A case may also have
+the probe end with a code of its own: the start must then end with that
+code, which the probe ends with outside every box too. Where a case states
+how a refused start ends, its exit status is judged too.
 They run against today's SAM in `.github/workflows/core.yml`:
 `SAM_JAIL=$PWD/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml`;
 without `SAM_JAIL`, or where Bubblewrap cannot run, they fail.

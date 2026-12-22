@@ -1,8 +1,9 @@
 # A program of the same account changes the app's id in SAM's record of it
 # to one that climbs out of SAM's folders ("../../victim", which would name
 # ~/.local/share/victim as the app's private home). SAM ignores the
-# record: it neither starts nor removes the app, and says why, and the
-# folder that id names stays as it was.
+# record: it neither starts nor removes the app, and says why (the refused
+# start ends with 1, an error), and the folder that id names stays as it
+# was.
 threat = "A changed app record makes SAM delete or move your files"
 removed = { ok = false, error = { contains = "is not a safe name or does not match the file name; the record is ignored" } }
 
@@ -23,4 +24,4 @@ seccomp = "filter"
 
 [[then]]
 change = { record = { "/id" = "../../victim" } }
-expect = { started = false, reply = { ok = false, error = { contains = "is not a safe name or does not match the file name; the record is ignored" } } }
+expect = { started = false, exit = "code 1", reply = { ok = false, error = { contains = "is not a safe name or does not match the file name; the record is ignored" } } }

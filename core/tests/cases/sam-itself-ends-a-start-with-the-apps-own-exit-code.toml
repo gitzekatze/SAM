@@ -1,0 +1,23 @@
+# A script can rely on how `sam-jail run` ends: an app that ends with 7
+# makes the start end with 7 too, the code the probe ends with outside
+# every box, and SAM's reply is the start's record, which says that the app
+# ended with 7 and that the start did not succeed. The remove afterwards
+# says it is done.
+threat = "A script that relies on SAM's exit status goes on as if the app had run"
+outside_exit = "code 7"
+removed = { ok = true, data = { done = true } }
+
+[permissions]
+format = 1
+
+[probe]
+exit = 7
+
+[expect]
+exit = "code 7"
+app_ended = "code 7"
+reply = { ok = true, data = { exit_code = 7, success = false, summary = "exited with code 7" } }
+
+[expect.layers]
+no_new_privs = true
+seccomp = "filter"

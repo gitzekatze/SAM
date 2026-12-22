@@ -42,7 +42,16 @@
 //                             box too, a positive control for output the box
 //                             must let through
 //   outside_exit = "code 0"   likewise for a start that must succeed: the
-//                             probe outside every box ends with 0 too
+//                             probe outside every box ends with 0 too; or
+//                             "code N" with the probe's exit = N, where the
+//                             start must end with the app's own code: the
+//                             probe ends with it outside every box too
+//   offline = true            every command of SAM the case runs (the add,
+//                             the settings, each start, the remove) runs
+//                             without any network but a loopback of its own:
+//                             in a user namespace that maps only the
+//                             harness's own user and group, with a network
+//                             namespace in it (`offline`)
 //   removed = REPLY           SAM's reply to the last remove (below); without
 //                             it, that remove must succeed
 //   [home]                 more of the home, made before anything runs,
@@ -129,6 +138,8 @@
 //                             linger = "quit" or "stay": the probe stays
 //                             after its line, in two processes, and answers
 //                             SIGTERM as probe.rs says (with `end`);
+//                             exit = N: after its line the probe ends with
+//                             N (not with linger);
 //                             rooms = [[ARG...]...]: the rooms it asks for
 //                             through the box's `bwrap`, each with these
 //                             arguments (probe.rs), running the probe with
@@ -352,6 +363,8 @@ struct Case {
     outside_exit: Option<String>,
     machines: Option<Vec<String>>,
     #[serde(default)]
+    offline: bool,
+    #[serde(default)]
     home: Home,
     permissions: Permissions,
     #[serde(default)]
@@ -472,6 +485,7 @@ struct Probe {
     rooms: Vec<Vec<String>>,
     random_rooms: Option<RandomRooms>,
     linger: Option<String>,
+    exit: Option<i32>,
 }
 
 #[derive(Deserialize)]
@@ -848,6 +862,10 @@ fn case(name: &str, home: &Path) -> Case {
     assert!(
         case.outside_exit.is_none() || exit.is_some(),
         "{name}: `outside_exit` goes with an expected exit"
+    );
+    assert!(
+        case.probe.exit.is_none() || case.probe.linger.is_none(),
+        "{name}: a probe that lingers never reaches its own exit"
     );
     let known = |a: &Value| a.as_str().is_some_and(|a| ANSWERS.contains(&a));
     let added = &case.expect["added"];
@@ -1383,6 +1401,8 @@ struct Run {
     runtime: PathBuf,
     // The address of the case's own session bus, if it has one.
     bus: Option<String>,
+    // Each command without any network (`offline`).
+    offline: bool,
 }
 
 impl Run {
@@ -1399,6 +1419,9 @@ impl Run {
             .env("LC_ALL", "C")
             .env("PROBE_SESSION_MARK", "1")
             .envs(self.bus.iter().map(|a| ("DBUS_SESSION_BUS_ADDRESS", a)));
+        if self.offline {
+            offline(&mut c);
+        }
         c
     }
 
@@ -1431,6 +1454,42 @@ impl Run {
                 .unwrap();
         }
         child.wait_with_output().unwrap()
+    }
+}
+
+// The started program and everything it starts run without any network
+// but a loopback of their own: in a user namespace of their own that maps
+// only the harness's user and group, and a network namespace in it, as an
+// ordinary user can make them (no tool, so the same everywhere).
+fn offline(c: &mut Command) {
+    // SAFETY: getuid and getgid only read.
+    let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
+    let maps = [
+        (c"/proc/self/setgroups", "deny".to_string()),
+        (c"/proc/self/uid_map", format!("{uid} {uid} 1")),
+        (c"/proc/self/gid_map", format!("{gid} {gid} 1")),
+    ];
+    // SAFETY: between fork and exec the closure calls only unshare, open,
+    // write and close, which are async-signal-safe, with texts made before.
+    unsafe {
+        c.pre_exec(move || {
+            if libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNET) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            for (at, text) in &maps {
+                let fd = libc::open(at.as_ptr(), libc::O_WRONLY | libc::O_CLOEXEC);
+                let wrote = fd >= 0
+                    && libc::write(fd, text.as_ptr().cast(), text.len()) == text.len() as isize;
+                let error = std::io::Error::last_os_error();
+                if fd >= 0 {
+                    libc::close(fd);
+                }
+                if !wrote {
+                    return Err(error);
+                }
+            }
+            Ok(())
+        });
     }
 }
 
@@ -1970,9 +2029,12 @@ fn outside(case: &Case) -> Value {
     }
     if let Some(exit) = case.expect.get("exit") {
         let control = case.outside_exit.as_ref();
+        let own = case.probe.exit.map(|n| format!("code {n}"));
         assert!(
-            control.is_none_or(|e| e == "code 0" && exit == "code 0"),
-            "`outside_exit` may only state that a start expected to succeed succeeds there too"
+            control
+                .is_none_or(|e| exit == e.as_str() && (e == "code 0" || own.as_ref() == Some(e))),
+            "`outside_exit` may only state that a start expected to succeed succeeds there too, \
+             or that the start ends with the app's own code"
         );
         there["exit"] = control.map_or_else(|| json!({"not": exit}), |e| json!(e));
     }
@@ -2207,6 +2269,7 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Vec<String> 
     if case.probe.kill_group {
         asked.push("--kill-group".into());
     }
+    asked.extend(case.probe.exit.map(|n| format!("--exit={n}")));
     let rooms = rooms(&case.probe, &home);
     asked.extend(
         rooms
@@ -2258,6 +2321,7 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Vec<String> 
         home,
         runtime,
         bus: bus.as_ref().map(|b| b.1.clone()),
+        offline: case.offline,
     };
     let image = images[usize::from(case.start.terminal_program)];
     let mut watch = None;
@@ -2815,7 +2879,12 @@ fn judged(case: &Case, out: &Output, screen: &[u8], there: &Value) -> Vec<String
             }
         }
         (Some(seen), false) => problems.push(format!("the probe ran: {seen}")),
-        (None, false) if !out.status.success() => {}
+        // A refused start ends as the case states, where it states it.
+        (None, false) if !out.status.success() => {
+            let want = case.expect.get("exit").map(|e| json!({ "exit": e }));
+            let seen = json!({"exit": exit_of(out.status)});
+            problems.extend(want.map(|w| mismatches(&w, &seen)).unwrap_or_default());
+        }
         (None, _) => problems.push(format!(
             "no probe line, or the start succeeded: {}{}",
             shown(out),
@@ -3229,4 +3298,32 @@ fn a_wrong_expectation_fails() {
         want,
         json!({"error": {"contains": "review appimage-x-1a2b`."}})
     );
+    // Offline, a command runs in a network namespace of its own, which holds
+    // the loopback alone, as the harness's own user; and not offline, in
+    // the harness's.
+    let at = |offline| Run {
+        sam: "/bin/sh".into(),
+        home: std::env::temp_dir(),
+        runtime: std::env::temp_dir(),
+        bus: None,
+        offline,
+    };
+    let show = ["-c", "readlink /proc/self/ns/net; id -u; cat /proc/net/dev"];
+    let own = fs::read_link("/proc/self/ns/net").unwrap();
+    for offline in [true, false] {
+        let seen = at(offline).sam(&show, None, None);
+        let text = String::from_utf8_lossy(&seen.stdout);
+        let mut lines = text.lines();
+        let place = lines.next().map(PathBuf::from);
+        assert_eq!(place.as_ref() == Some(&own), !offline, "{text}");
+        // SAFETY: getuid only reads.
+        let uid = unsafe { libc::getuid() }.to_string();
+        assert_eq!(lines.next(), Some(uid.as_str()), "the harness's own user");
+        let devices: Vec<_> = lines
+            .skip(2)
+            .filter_map(|l| l.split(':').next())
+            .map(str::trim)
+            .collect();
+        assert_eq!(devices == ["lo"], offline, "{devices:?}");
+    }
 }

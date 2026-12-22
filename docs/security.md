@@ -3850,7 +3850,9 @@ SAM keeps what it learns about you on your computer.
   [Network use by SAM itself](#network-use-by-sam-itself) describes
   (`update_checks_stay_off_unless_switched_on`,
   `everyday_commands_make_no_internet_connection`,
-  `update_requests_carry_nothing_about_the_person_or_their_apps`).
+  `update_requests_carry_nothing_about_the_person_or_their_apps`), and it
+  adds, starts and removes an app without any network
+  (`core/tests/cases/sam-itself-adds-starts-and-removes-an-app-without-any-network.toml`).
 - **What stays on your disk:** SAM's settings, the app records and, per app,
   the last 20 launch logs (Preferences → Diagnostics). A launch log holds
   what the app printed, which can include personal data; it never leaves your
