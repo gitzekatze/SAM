@@ -918,7 +918,8 @@ fn probe_line(out: &Output, terminal: &[u8]) -> Option<Value> {
         .iter()
         .flat_map(|t| t.lines())
         .rfind(|l| l.starts_with("{\"probe\":"))?;
-    Some(serde_json::from_str(line).unwrap_or_else(|e| panic!("the probe's line {line}: {e}")))
+    let parsed = serde_json::from_str(line);
+    Some(parsed.unwrap_or_else(|e| panic!("the probe's line {}: {e}", printable(line))))
 }
 
 // What a case expects of the probe's line, as the probe would print it.

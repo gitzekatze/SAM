@@ -116,7 +116,30 @@ fn main() {
         (false, false) => "",
     };
     let text = format!("{before}{{\"probe\":1,{}\n", &line.to_string()[1..]);
+    let _ = out.flush();
+    if wrote || copied {
+        drained(1);
+    }
     let _ = out.write_all(text.as_bytes()).and_then(|()| out.flush());
+}
+
+// Waits, at most 10 s, until no byte waits in the pipe at `fd` (FIONREAD;
+// a terminal and a file answer at once). A reader takes what a pipe holds
+// up to the size of its buffer, so one that read behind a backlog could
+// take the probe's line in two pieces, and SAM, which copies the app's
+// output and errors to one place, could put errors between them. Into an
+// empty pipe the line goes alone, in one write, which a pipe keeps whole.
+fn drained(fd: libc::c_int) {
+    let end = Instant::now() + Duration::from_secs(10);
+    loop {
+        let mut waiting: libc::c_int = 0;
+        // SAFETY: FIONREAD writes one int at the pointer, which is valid.
+        let asked = unsafe { libc::ioctl(fd, libc::FIONREAD, &mut waiting) };
+        if asked != 0 || waiting == 0 || Instant::now() > end {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 // Random pieces for terminal filters: the pieces that broke filters before
