@@ -2,9 +2,9 @@
 """Lets SAM's code only shrink while the new core grows in its own place.
 Run it from the repository:
 
-    scripts/size-check.py                print this tree's counts per area
-    scripts/size-check.py --check BASE   compare this tree with the commit BASE
-    scripts/size-check.py --self-test
+    core/ci/size-check.py                print this tree's counts per area
+    core/ci/size-check.py --check BASE   compare this tree with the commit BASE
+    core/ci/size-check.py --self-test
 
 The comment at the top of the script says what counts and when it fails.
 """
@@ -70,7 +70,7 @@ import sys
 import tempfile
 import tomllib
 
-SCRIPT = "scripts/size-check.py"
+SCRIPT = "core/ci/size-check.py"
 BUDGET = "size-budget.toml"
 FIELDS = {"total": int, "legacy_paths": list, "legacy_allowance": int, "core_paths": list, "core_budget": int}
 PER_UNIT = 10
