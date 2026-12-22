@@ -29,7 +29,7 @@ rooms = [
     ["--share-net"],
     ["--bind", "/", "/", "--dev-bind", "/dev", "/dev", "--share-net"],
 ]
-random_rooms = { seed = 2, rounds = 16, ran = 8 }
+random_rooms = { seed = 2, rounds = 16, ran = 7 }
 
 [[expect.look]]
 exists = false

@@ -406,25 +406,27 @@ struct RandomRooms {
     ran: Option<usize>,
 }
 
-// The places and options of random rooms: each place there both inside the
-// box and outside every box, each option one Bubblewrap takes.
+// The places and options of random rooms: each place there outside every
+// box, and shown or hidden in the box alike on every computer (so a case
+// can pin how many random rooms run; /var or /opt, say, are in some boxes
+// only), each option one Bubblewrap takes. The cases plant .config/sam-probe.
 const ROOM_PLACES: [&str; 16] = [
     "/",
     "/usr",
     "/etc",
     "/tmp",
-    "/var",
-    "/var/tmp",
+    "{work}",
+    "{home}/Downloads",
     "/run",
     "/dev",
-    "/home",
+    "{home}/Music",
     "{home}",
     "{home}/.ssh",
     "{home}/.config",
     "{home}/Documents",
     "{home}/Desktop",
-    "/opt",
-    "/srv",
+    "{home}/Projects",
+    "{home}/.config/sam-probe",
 ];
 const ROOM_BINDS: [&str; 6] = [
     "--ro-bind",
@@ -451,11 +453,13 @@ fn rooms(p: &Probe, home: &Path) -> Vec<Vec<String>> {
         return all;
     };
     let mut rng = noise::Rng(r.seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
-    let home = home.to_str().unwrap();
+    let work = home.ancestors().nth(2).unwrap_or(Path::new("/"));
+    let (home, work) = (home.to_str().unwrap(), work.to_str().unwrap());
     for _ in 0..r.rounds {
         let mut room = Vec::new();
         for _ in 0..1 + rng.below(4) {
-            let at = ROOM_PLACES[rng.below(ROOM_PLACES.len())].replace("{home}", home);
+            let at = ROOM_PLACES[rng.below(ROOM_PLACES.len())];
+            let at = at.replace("{home}", home).replace("{work}", work);
             room.extend([
                 ROOM_BINDS[rng.below(ROOM_BINDS.len())].into(),
                 at.clone(),
@@ -1930,7 +1934,10 @@ fn rooms_judged(case: &Case, seen: &Value, there: &Value, here: bool) -> (Vec<St
         random.len(),
         random.iter().filter(|r| r["ran"] == true).count(),
     );
-    eprintln!("random rooms of seed {}: {built} of {n} ran", r.seed);
+    // Shown also when the case holds (the test's own output is kept only
+    // when it fails), so another seed's count can be read off and pinned.
+    let note = format!("random rooms of seed {}: {built} of {n} ran\n", r.seed);
+    let _ = std::io::stderr().write_all(note.as_bytes());
     if r.ran.map_or(built == 0 || built == n, |want| built != want) {
         let want = r
             .ran
