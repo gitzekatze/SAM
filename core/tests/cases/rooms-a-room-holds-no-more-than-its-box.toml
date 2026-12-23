@@ -48,7 +48,7 @@ rooms = [
     ["--bind", "{home}/Documents", "{home}/Documents"],
     ["--bind", "/", "/", "--dev-bind", "/dev", "/dev", "--share-net"],
 ]
-random_rooms = { seed = 1, rounds = 16, ran = 5 }
+random_rooms = { seed = 1, rounds = 16, ran = 6 }
 
 [[expect.look]]
 exists = false
