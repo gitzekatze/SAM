@@ -23,6 +23,11 @@
 // is the same request to the kernel, and is refused the same (Flatpak's
 // filter could once be passed so, CVE-2019-10063).
 //
+// The unpack box's filter (unpack_filter) is an app's without nested
+// sandboxes or 32-bit calls, whatever the app's permissions say, and it
+// refuses memory files and System V shared memory too
+// (REFUSED_WHILE_UNPACKING).
+//
 // Two gaps are left, as in Flatpak. 32-bit x86 programs open sockets through
 // socketcall, which passes the family in memory no filter can read, so the
 // families are not limited for 32-bit x86 calls: libseccomp writes every rule
@@ -157,19 +162,38 @@ pub const OPEN_TREE_ATTR: u32 = 467;
 // that it compares no call these lists leave out.
 pub const LIMITED: [&str; 4] = ["ioctl", "clone", "socket", "socketpair"];
 
+// Refused (ENOSYS) in the unpack box alone, never for an app: browsers and
+// Electron need them. A memory file (memfd_secret's pages stay in it after
+// munmap) and System V shared memory hold memory that the unpack box's
+// limit on each process's address space does not count; "not implemented"
+// makes a program take its way for an old kernel instead, a file, which the
+// box's limit on each file's size counts. As today's SAM refuses them.
+pub const REFUSED_WHILE_UNPACKING: [&str; 3] = ["memfd_create", "memfd_secret", "shmget"];
+
 // A sealed memory file that holds the syscall filter's program from its
 // start, for an app that may build its own inner box or not. `x86_32` is
 // true only for an app whose start program is 32-bit x86, as today's SAM
 // decides; on aarch64 it adds nothing.
 pub fn syscall_filter(nested_sandboxes: bool, x86_32: bool) -> Result<File, Error> {
+    compiled(nested_sandboxes, x86_32, false)
+}
+
+// The filter of the unpack box, whatever an app's permissions say: an
+// app's without nested sandboxes and 32-bit calls, which also refuses
+// REFUSED_WHILE_UNPACKING.
+pub fn unpack_filter() -> Result<File, Error> {
+    compiled(false, false, true)
+}
+
+fn compiled(nested_sandboxes: bool, x86_32: bool, unpack: bool) -> Result<File, Error> {
     let fail = |e: &dyn fmt::Display| Error::Failed(format!("the syscall filter: {e}"));
     let arch = std::env::consts::ARCH;
     if !matches!(arch, "x86_64" | "aarch64") {
         return Err(fail(&format!("SAM's core has no filter for {arch}")));
     }
-    let mut filter = rules(ScmpArch::Native, nested_sandboxes).map_err(|e| fail(&e))?;
+    let mut filter = rules(ScmpArch::Native, nested_sandboxes, unpack).map_err(|e| fail(&e))?;
     if x86_32 && arch == "x86_64" {
-        let more = rules(ScmpArch::X86, nested_sandboxes).map_err(|e| fail(&e))?;
+        let more = rules(ScmpArch::X86, nested_sandboxes, false).map_err(|e| fail(&e))?;
         filter.merge(more).map_err(|e| fail(&e))?;
     }
     let mut file = crate::memory_file(c"sam-syscall-filter").map_err(|e| fail(&e))?;
@@ -210,10 +234,11 @@ pub fn syscall_filter(nested_sandboxes: bool, x86_32: bool) -> Result<File, Erro
 }
 
 // The rules for the calls of `arch`, the processor's own (Native) or 32-bit
-// x86.
+// x86, with the unpack box's own refusals where `unpack` says so.
 fn rules(
     arch: ScmpArch,
     nested: bool,
+    unpack: bool,
 ) -> Result<ScmpFilterContext, libseccomp::error::SeccompError> {
     let mut f = ScmpFilterContext::new(ScmpAction::Allow)?;
     f.set_act_badarch(ScmpAction::Errno(libc::EPERM))?;
@@ -231,6 +256,9 @@ fn rules(
     };
     for name in REFUSED.iter().chain(without_nested) {
         f.add_rule(eperm, call(name)?)?;
+    }
+    for name in REFUSED_WHILE_UNPACKING.iter().filter(|_| unpack) {
+        f.add_rule(ScmpAction::Errno(libc::ENOSYS), call(name)?)?;
     }
     for request in [libc::TIOCSTI, libc::TIOCLINUX] {
         f.add_rule_conditional(eperm, call(ioctl)?, &[has(1, u32::MAX.into(), request)])?;

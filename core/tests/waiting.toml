@@ -13,24 +13,6 @@
 #
 # Each part names a list of cases, and each case is listed once.
 
-# Adding an app: unpacking with the standard tool, and the place rules that
-# refuse a grant when the app is added.
-"the core's add" = [
-    "places-a-dot-folder-that-holds-a-credential-store-is-refused",
-    "places-a-dot-folder-that-holds-sams-own-folders-is-refused",
-    "places-a-dot-folder-that-holds-start-places-is-refused",
-    "places-a-folder-inside-a-credential-store-is-refused",
-    "places-a-folder-that-holds-a-linked-settings-place-is-refused",
-    "places-a-link-to-a-dot-folder-is-refused-where-it-leads",
-    "places-a-start-place-under-a-dot-folder-is-refused",
-    "places-a-system-folder-is-refused",
-    "places-a-user-folder-that-leads-to-the-keys-is-refused",
-    "places-documents-set-above-the-home-is-refused",
-    "places-documents-that-holds-a-start-files-real-place-is-refused",
-    "places-dot-folders-that-hold-sams-own-folders-are-refused-read-only-too",
-    "unpacking-an-entry-named-dot-dot-is-refused-as-damaged",
-]
-
 # Starting an app in its box with both layers, and the files handed in that
 # stop a start.
 "the core's start in its box" = [

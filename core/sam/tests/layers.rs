@@ -13,7 +13,8 @@
 use landlock::{LandlockStatus, RulesetStatus, ABI};
 use libseccomp::{check_version, ScmpArch, ScmpSyscall, ScmpVersion};
 use sam::layers::{
-    self, LIMITED, OPEN_TREE_ATTR, REFUSED, REFUSED_WITHOUT_NESTED, SOCKET_FAMILIES,
+    self, LIMITED, OPEN_TREE_ATTR, REFUSED, REFUSED_WHILE_UNPACKING, REFUSED_WITHOUT_NESTED,
+    SOCKET_FAMILIES,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -84,7 +85,10 @@ fn call_32(nr: i64, a: [u64; 3]) -> i64 {
 // The filter's program as Bubblewrap reads it from the memory file, which
 // is sealed against every change (the kernel may add F_SEAL_EXEC).
 fn program(nested: bool, x86_32: bool) -> Vec<libc::sock_filter> {
-    let mut file = layers::syscall_filter(nested, x86_32).unwrap();
+    read(layers::syscall_filter(nested, x86_32).unwrap())
+}
+
+fn read(mut file: fs::File) -> Vec<libc::sock_filter> {
     // SAFETY: F_GET_SEALS only reads the file's seals.
     let seals = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GET_SEALS) };
     let all = libc::F_SEAL_SEAL | libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_WRITE;
@@ -545,6 +549,27 @@ fn the_filter_refuses_each_call_with_its_exact_error() {
         calls.extend([socket, pair]);
     }
     judge(program(false, false), NATIVE, calls, call);
+}
+
+// The unpack box's filter is an app's without nested sandboxes, and it
+// answers ENOSYS for memory files and System V shared memory, which an
+// app's lets through; every 32-bit call answers EPERM.
+#[test]
+fn the_unpack_filter_refuses_memory_that_no_limit_counts() {
+    let mut calls = by_name(ScmpArch::Native, &REFUSED_WHILE_UNPACKING, libc::ENOSYS);
+    calls.extend(by_name(ScmpArch::Native, REFUSED, libc::EPERM));
+    calls.extend(by_name(
+        ScmpArch::Native,
+        REFUSED_WITHOUT_NESTED,
+        libc::EPERM,
+    ));
+    calls.push(("clone3".into(), libc::SYS_clone3, [0; 3], libc::ENOSYS));
+    calls.push(("getpid".into(), libc::SYS_getpid, [0; 3], libc::EXDEV));
+    let unpacking = read(layers::unpack_filter().unwrap());
+    assert!(!holds(&unpacking, I386) && !holds(&unpacking, ARM));
+    judge(unpacking, NATIVE, calls, call);
+    let app = by_name(ScmpArch::Native, &REFUSED_WHILE_UNPACKING, libc::EXDEV);
+    judge(program(false, false), NATIVE, app, call);
 }
 
 // With nested sandboxes granted, the namespace and mount calls pass to the

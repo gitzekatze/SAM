@@ -16,9 +16,20 @@
 //
 //   format = 1
 //   id = "ID"
+//   appimage = "/home/a/Apps/Krita-5.2.6-x86_64.AppImage"
+//   x86_32 = false
+//   fingerprint = { device = 64769, inode = 1234, size = 5678, modified = 1766480000, modified_ns = 0 }
+//
+// appimage is the AppImage file SAM unpacked, as the person named it, and
+// fingerprint that file as SAM copied it, which each start compares it
+// with; x86_32 says whether the app's start program is a 32-bit x86
+// program, whose 32-bit calls only then pass the syscall filter.
 
 use crate::Error;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 // SAM's own folders below the home: its apps, and its state.
@@ -46,11 +57,43 @@ impl AppId {
     pub fn folder(&self, home: &Path) -> PathBuf {
         home.join(DATA).join("apps").join(&self.0)
     }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+// A file as the kernel describes it: its device, inode, size and the time
+// its content last changed. Another file in its place, or the same file
+// changed, has another fingerprint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fingerprint {
+    pub device: u64,
+    pub inode: u64,
+    pub size: u64,
+    pub modified: i64,
+    pub modified_ns: i64,
+}
+
+impl Fingerprint {
+    pub fn of(m: &fs::Metadata) -> Fingerprint {
+        Fingerprint {
+            device: m.dev(),
+            inode: m.ino(),
+            size: m.size(),
+            modified: m.mtime(),
+            modified_ns: m.mtime_nsec(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Record {
     pub id: AppId,
+    pub appimage: PathBuf,
+    pub fingerprint: Fingerprint,
+    pub x86_32: bool,
 }
 
 impl Record {
@@ -59,7 +102,7 @@ impl Record {
     // link is refused), not well formed, in another format, holds an
     // unknown key, or names another ID; the last error says "is not a safe
     // name or does not match the file name; the record is ignored", as
-    // today's SAM says it. Writing records comes with adding apps.
+    // today's SAM says it.
     pub fn read(home: &Path, id: &AppId) -> Result<Record, Error> {
         let file = id.folder(home).join("record.toml");
         let at = format!("{file:?}");
@@ -75,15 +118,41 @@ impl Record {
                 stored.id
             )));
         }
-        Ok(Record { id: id.clone() })
+        Ok(Record {
+            id: id.clone(),
+            appimage: stored.appimage,
+            fingerprint: stored.fingerprint,
+            x86_32: stored.x86_32,
+        })
+    }
+
+    // Writes the record as a new file in its folder below `home`, never
+    // over a file or through a link already there.
+    pub fn write(&self, home: &Path) -> Result<(), Error> {
+        let file = self.id.folder(home).join("record.toml");
+        let stored = Stored {
+            _format: 1,
+            id: self.id.0.clone(),
+            appimage: self.appimage.clone(),
+            x86_32: self.x86_32,
+            fingerprint: self.fingerprint,
+        };
+        let fail = |e: &dyn std::fmt::Display| Error::Failed(format!("{file:?}: {e}"));
+        let text = toml::to_string(&stored).map_err(|e| fail(&e))?;
+        let new = OpenOptions::new().write(true).create_new(true).open(&file);
+        let written = new.and_then(|mut out| out.write_all(text.as_bytes()));
+        written.map_err(|e| fail(&e))
     }
 }
 
 // record.toml as it is stored; format_1 has read its format.
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Stored {
     #[serde(rename = "format")]
     _format: u32,
     id: String,
+    appimage: PathBuf,
+    x86_32: bool,
+    fingerprint: Fingerprint,
 }
