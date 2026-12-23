@@ -949,9 +949,10 @@ fn ids(fd: &OwnedFd) -> io::Result<Vec<(u64, u64)>> {
 // How the place at the real path `real`, whose device and inode and those
 // of each folder above it are `ids`, is ("is"), holds or lies in the place
 // at the real path `place`, by the device and inode of `place` and of each
-// folder above it, where their paths say otherwise (related).
+// folder above it, where their paths say otherwise (related). A place that
+// is a link (one on the way to a start place) is the link itself.
 fn same(ids: &[(u64, u64)], real: &Path, place: &Path) -> Option<&'static str> {
-    let id = |p: &Path| fs::metadata(p).ok().map(|m| (m.dev(), m.ino()));
+    let id = |p: &Path| fs::symlink_metadata(p).ok().map(|m| (m.dev(), m.ino()));
     let own = id(place)?;
     let mut above = place.ancestors().skip(1).filter_map(id);
     let how = if ids.first() == Some(&own) {
