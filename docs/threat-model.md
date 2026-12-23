@@ -224,7 +224,7 @@ These limits are real, and SAM says so rather than pretend otherwise.
 
 ## How this is checked
 
-- The attack cases (`core/tests/cases/`), the evil-AppImage suite
+- The attack cases (the folder `core/tests/cases`), the evil-AppImage suite
   (`crates/sam-runner/tests/evil.rs`) and the breakout test run in CI on
   every code change ([testing](testing.md)
   says which changes those are).
