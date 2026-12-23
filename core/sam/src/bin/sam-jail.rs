@@ -1,37 +1,53 @@
 // sam-jail, SAM's command line, also what menu entries start:
 //
 //   sam-jail [--json] add APPIMAGE --permissions FILE --yes
+//   sam-jail [--json] run ID [--open PATH]... [-- ARG...]
 //   sam-jail [--json] remove ID --yes
 //
 // add unpacks the AppImage in SAM's unpack box and stores the permissions
-// file as handed in, or refuses it by a place rule (sam::intake); remove
-// deletes an app SAM added, its folder and all in it. --yes is the
-// person's yes, which this build asks for in no other way. With --json the
-// last line of the output is SAM's reply: {"ok":true,"data":{…}} when the
+// file as handed in, or refuses it by a place rule (sam::intake); run
+// starts the app in its box, handed the files PATH, with the arguments ARG
+// (sam::run); remove deletes an app SAM added, its folder and all in it,
+// and what its starts left in the runtime folder. --yes is the person's
+// yes, which this build asks for in no other way. With --json the last
+// line of the output is SAM's reply: {"ok":true,"data":{…}} when the
 // command did its work, else {"ok":false,"error":WHY,"data":…}, whose data
-// is {"answer":ANSWER} where SAM does not add an AppImage, with ANSWER as
-// intake.rs gives it, and null otherwise; without --json, the same in a
-// sentence, an error on stderr. It ends with 0 when the command did its
-// work, 1 when it did not, and 2 for arguments it does not know.
+// is {"answer":ANSWER} where SAM does not add an AppImage or a place rule
+// refuses a place, with ANSWER as intake.rs gives it, and null otherwise;
+// without --json, the same in a sentence (none for run, whose output is
+// the app's), an error on stderr. run's reply
+// holds the app's exit code, whether it succeeded, a summary as today's
+// SAM words it, and what the helper in the box reported of Landlock; with
+// --json the app's own output goes to stderr, so that stdout holds the
+// reply alone. It ends with 0 when the command did its work, 1 when it did
+// not, and 2 for arguments it does not know; run ends with the app's own
+// exit code, or with 127 when the app never ran in its box (SAM's helper
+// never reported its start), so a script never goes on as if it had.
 
 use sam::intake::{self, Added};
 use sam::places::{self, Host};
+use sam::record::AppId;
+use sam::run::{self, Ended};
 use sam::Error;
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+
+// What a command did: its exit code, and a sentence and the reply's data.
+type Done = (u8, Result<(String, Value), Error>);
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let json = args.first().is_some_and(|a| a == "--json");
-    let Some(done) = command(&args[usize::from(json)..]) else {
-        let usage = "sam-jail [--json] add APPIMAGE --permissions FILE --yes, or sam-jail [--json] remove ID --yes";
+    let Some((code, done)) = command(&args[usize::from(json)..], json) else {
+        let usage = "sam-jail [--json] add APPIMAGE --permissions FILE --yes, \
+                     sam-jail [--json] run ID [--open PATH]... [-- ARG...], \
+                     or sam-jail [--json] remove ID --yes";
         let _ = writeln!(std::io::stderr(), "sam-jail: usage: {usage}");
         return ExitCode::from(2);
     };
-    let code = ExitCode::from(u8::from(done.is_err()));
     let _ = match (json, done) {
         (true, Ok((_, data))) => {
             writeln!(std::io::stdout(), "{}", json!({"ok": true, "data": data}))
@@ -46,19 +62,32 @@ fn main() -> ExitCode {
             let reply = json!({"ok": false, "error": e.to_string(), "data": data});
             writeln!(std::io::stdout(), "{reply}")
         }
-        (false, Ok((said, _))) => writeln!(std::io::stdout(), "{said}"),
+        (false, Ok((said, _))) if !said.is_empty() => writeln!(std::io::stdout(), "{said}"),
+        (false, Ok(_)) => Ok(()),
         (false, Err(e)) => writeln!(std::io::stderr(), "sam-jail: {e}"),
     };
-    code
+    ExitCode::from(code)
 }
 
-// What the command `args` names did: a sentence and the reply's data; none
-// for arguments it does not know.
-fn command(args: &[OsString]) -> Option<Result<(String, Value), Error>> {
+// What the command `args` names did; none for arguments it does not know.
+fn command(args: &[OsString], json: bool) -> Option<Done> {
     let [what, target, rest @ ..] = args else {
         return None;
     };
-    let (mut permissions, mut yes, mut rest) = (None, false, rest.iter());
+    let mut rest = rest.iter();
+    if what == "run" {
+        let mut opened = Vec::new();
+        while let Some(arg) = rest.next() {
+            match arg.to_str() {
+                Some("--open") => opened.push(PathBuf::from(rest.next()?)),
+                Some("--") => break,
+                _ => return None,
+            }
+        }
+        let args: Vec<OsString> = rest.cloned().collect();
+        return Some(started(&target.to_string_lossy(), &opened, &args, json));
+    }
+    let (mut permissions, mut yes) = (None, false);
     while let Some(arg) = rest.next() {
         match arg.to_str()? {
             "--yes" => yes = true,
@@ -66,22 +95,27 @@ fn command(args: &[OsString]) -> Option<Result<(String, Value), Error>> {
             _ => return None,
         }
     }
-    match (what.to_str()?, permissions) {
-        ("add", Some(permissions)) if yes => Some(add(Path::new(target), permissions)),
-        ("remove", None) if yes => Some(remove(&target.to_string_lossy())),
-        _ => None,
-    }
+    let done = match (what.to_str()?, permissions) {
+        ("add", Some(permissions)) if yes => add(Path::new(target), permissions),
+        ("remove", None) if yes => remove(&target.to_string_lossy()),
+        _ => return None,
+    };
+    Some((u8::from(done.is_err()), done))
+}
+
+// SAM's helper, beside this program.
+fn helper() -> Result<PathBuf, Error> {
+    let exe = std::env::current_exe().map_err(|e| Error::Failed(format!("sam-jail: {e}")))?;
+    Ok(exe.with_file_name("sam-jail-inside"))
 }
 
 fn add(appimage: &Path, permissions: &Path) -> Result<(String, Value), Error> {
     let host = Host::new(|name| std::env::var_os(name))?;
-    let exe = std::env::current_exe().map_err(|e| Error::Failed(format!("sam-jail: {e}")))?;
-    let helper = exe.with_file_name("sam-jail-inside");
     let Added {
         id,
         copy,
         read_only,
-    } = intake::add(&host, &helper, appimage, permissions)?;
+    } = intake::add(&host, &helper()?, appimage, permissions)?;
     let mut said = format!("SAM added the app {}, unpacked into {copy:?}", id.as_str());
     for why in &read_only {
         said.push_str(&format!("\n{why}"));
@@ -96,9 +130,50 @@ fn add(appimage: &Path, permissions: &Path) -> Result<(String, Value), Error> {
     Ok((said, data))
 }
 
+// The start of the app `id` (sam::run), handed `opened`, with `args`.
+fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done {
+    let ended = Host::new(|name| std::env::var_os(name)).and_then(|host| {
+        let runtime = std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_default();
+        run::start(
+            &host,
+            Path::new(&runtime),
+            &helper()?,
+            id,
+            opened,
+            args,
+            json,
+        )
+    });
+    let (code, layers) = match ended {
+        Ok(Ended {
+            code,
+            layers: Some(layers),
+        }) => (code, layers),
+        Ok(_) => {
+            let why = "the app did not run: SAM's helper in its box never reported its start, as \
+                       Bubblewrap could not build the box or the helper refused it (their errors \
+                       above say why)";
+            return (127, Err(Error::Failed(why.into())));
+        }
+        Err(e) => return (1, Err(e)),
+    };
+    let summary = match code {
+        0 => "exited normally".to_owned(),
+        c => format!("exited with code {c}"),
+    };
+    let data = json!({"app": id, "exit_code": code, "success": code == 0, "summary": summary, "layers": layers});
+    (
+        u8::try_from(code).unwrap_or(u8::MAX),
+        Ok((String::new(), data)),
+    )
+}
+
 fn remove(id: &str) -> Result<(String, Value), Error> {
     let home = std::env::var_os("HOME").ok_or(Error::Failed("HOME is not set".into()))?;
     intake::remove(&places::real_path(Path::new(&home))?, id)?;
+    if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") {
+        run::forget(Path::new(&runtime), &AppId::new(id)?)?;
+    }
     let data = json!({ "app": id, "done": true });
     Ok((format!("SAM removed the app {id}"), data))
 }

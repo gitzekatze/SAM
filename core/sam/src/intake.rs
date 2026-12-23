@@ -741,14 +741,15 @@ fn removed(path: &Path, folder: &File) -> io::Result<()> {
 }
 
 // Removes the app `id` that SAM added below `home`, once its record reads
-// as its own: the app's whole folder, with no link in it followed
-// (remove_dir_all removes a link itself, never what it leads to), so
-// nothing outside SAM's folder goes.
+// as its own: the app's whole folder, by handles with no link in it
+// followed (removed()), so nothing outside SAM's folder goes, also where
+// the app made folders in its home that nobody may enter.
 pub fn remove(home: &Path, id: &str) -> Result<(), Error> {
     let id = AppId::new(id)?;
     Record::read(home, &id)?;
     let folder = id.folder(home);
-    fs::remove_dir_all(&folder).map_err(|e| failed(&folder, e))
+    let held = open_folder(&folder, 0).map_err(|e| failed(&folder, e))?;
+    removed(&folder, &held).map_err(|e| failed(&folder, e))
 }
 
 fn failed(at: &Path, e: io::Error) -> Error {

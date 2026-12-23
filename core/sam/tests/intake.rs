@@ -77,7 +77,8 @@ fn starter(machine: u16) -> Vec<u8> {
 // it stores: the permissions file exactly as handed in, and a record of
 // the AppImage's fingerprint and of its start program, here a 32-bit x86
 // program, which only x86_64 runs as one. remove takes the app's whole
-// folder, and finds no app the second time.
+// folder, also a folder in its home that nobody may enter, and finds no
+// app the second time.
 #[test]
 fn an_add_stores_the_app_whole_or_nothing() {
     let (root, host) = host("answers");
@@ -152,6 +153,10 @@ fn an_add_stores_the_app_whole_or_nothing() {
     assert_eq!((record.appimage, record.fingerprint), (whole, fingerprint));
     assert_eq!(record.x86_32, cfg!(target_arch = "x86_64"));
     assert_eq!(names(&folder), ["app", "permissions.toml", "record.toml"]);
+    // A folder nobody may enter, as an app may make in its home.
+    let locked = folder.join("home/locked");
+    fs::create_dir_all(locked.join("in")).unwrap();
+    fs::set_permissions(&locked, Permissions::from_mode(0o000)).unwrap();
     let both = [".adding-appimage-running-1", "appimage-app-1"];
     assert_eq!(names(&apps), both);
     intake::remove(host.home(), added.id.as_str()).unwrap();

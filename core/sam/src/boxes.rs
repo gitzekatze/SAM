@@ -34,13 +34,15 @@
 // - a /proc and a /dev of the box's own, and its own writable /dev/shm,
 //   /tmp, /var/tmp and runtime folder, which end with the box;
 // - SAM's helper, sam-jail-inside, at HELPER, bound read-only by its
-//   handle, and the syscall filter by its descriptor (layers.rs), which
+//   handle, and the syscall filter by its descriptor (layers.rs), with the
+//   calls of 32-bit x86 only for a 32-bit x86 start program, which
 //   Bubblewrap loads last, before it starts the helper.
 //
-// The start adds its places and its command to the base; looks() adds the
-// person's fonts and theme files, after the app's home; command() makes the
-// root read-only after every other mount, and sets the limits on memory
-// and file size for Bubblewrap and everything in its box. unpack_base() is
+// The start (run.rs) adds its places and its command to the base; looks()
+// adds the person's fonts and theme files, after the app's home; command()
+// makes the root read-only after every other mount, and sets the limits on
+// memory and file size for Bubblewrap and everything in its box.
+// unpack_base() is
 // the same base for the unpack box (intake.rs), with its own filter and
 // nothing in memory writable.
 
@@ -318,15 +320,19 @@ pub struct Base {
 // The base of a box on `host`, the session's variables read through `var`
 // (std::env::var_os at a start; a test passes its own), with SAM's helper
 // from `helper` and the syscall filter for an app that may build its own
-// inner box or not. It fails when the helper or the filter cannot be had.
+// inner box or not, with the calls of 32-bit x86 only where `x86_32` says
+// the app's start program is one (layers::syscall_filter). It fails when
+// the helper or the filter cannot be had.
 pub fn base(
     bwrap: &Bubblewrap,
     host: &Host,
     var: impl Fn(&str) -> Option<OsString>,
     helper: &Path,
     nested_sandboxes: bool,
+    x86_32: bool,
 ) -> Result<Base, Error> {
-    built(bwrap, host, var, helper, nested_sandboxes, false)
+    let filter = layers::syscall_filter(nested_sandboxes, x86_32)?;
+    built(bwrap, host, var, helper, nested_sandboxes, filter, false)
 }
 
 // The base of the unpack box, which reads a hostile image: the unpack
@@ -341,7 +347,22 @@ pub fn unpack_base(
     var: impl Fn(&str) -> Option<OsString>,
     helper: &Path,
 ) -> Result<Base, Error> {
-    built(bwrap, host, var, helper, false, true)
+    built(
+        bwrap,
+        host,
+        var,
+        helper,
+        false,
+        layers::unpack_filter()?,
+        true,
+    )
+}
+
+// The runtime folder of every box, /run/user/UID, where the person's
+// session has its own.
+pub fn runtime_folder() -> String {
+    // SAFETY: getuid only reads this process's id.
+    format!("/run/user/{}", unsafe { libc::getuid() })
 }
 
 fn built(
@@ -350,6 +371,7 @@ fn built(
     var: impl Fn(&str) -> Option<OsString>,
     helper: &Path,
     nested_sandboxes: bool,
+    filter: File,
     unpack: bool,
 ) -> Result<Base, Error> {
     let mut b = Base {
@@ -377,7 +399,7 @@ fn built(
         !u.is_empty() && u.as_bytes().iter().all(allowed)
     };
     let user = var("USER").filter(name).unwrap_or_else(|| "user".into());
-    let (home, run) = (host.home(), format!("/run/user/{uid}"));
+    let (home, run) = (host.home(), runtime_folder());
     let own = [
         ("HOME", home.as_os_str()),
         ("USER", &user),
@@ -450,10 +472,6 @@ fn built(
         Error::Failed(why)
     })?;
     b.bind(helper.into(), HELPER);
-    let filter = match unpack {
-        true => layers::unpack_filter()?,
-        false => layers::syscall_filter(nested_sandboxes, false)?,
-    };
     let fd = b.pass(filter).to_string();
     b.args(["--seccomp", fd.as_str()]);
     Ok(b)

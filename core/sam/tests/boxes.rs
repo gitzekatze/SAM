@@ -80,7 +80,15 @@ fn run(nested: bool, limits: Limits, name: &str) -> (String, PathBuf) {
     let var = |n: &str| vars.iter().find(|v| v.0 == n).map(|v| v.1.to_owned());
     let host = Host::new(var).unwrap();
     let helper = Path::new(env!("CARGO_BIN_EXE_sam-jail-inside"));
-    let mut b = base(&Bubblewrap::find().unwrap(), &host, var, helper, nested).unwrap();
+    let mut b = base(
+        &Bubblewrap::find().unwrap(),
+        &host,
+        var,
+        helper,
+        nested,
+        false,
+    )
+    .unwrap();
     b.looks(&host).unwrap();
     b.limits = limits;
     let fd = b.pass(File::create("/dev/null").unwrap()).to_string();

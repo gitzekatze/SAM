@@ -1,0 +1,19 @@
+# SAM's own start says what Landlock holds, and says it truly: with the
+# computer's network shared, where abstract sockets made outside the box
+# are in reach, the reply to the start says that Landlock holds with its
+# fence ("fence on"), and the fence does refuse the app an abstract socket
+# of the computer (EPERM). Today's SAM keeps this report in its launch
+# record in its own words, which its own test (breakout) reads.
+threat = "SAM claims protection it did not apply"
+targets = ["core"]
+
+[permissions]
+format = 1
+network = { access = "full" }
+
+[expect]
+reply = { ok = true, data = { exit_code = 0, success = true, layers = { contains = ", fence on" } } }
+
+[expect.layers]
+landlock = { domains = 1 }
+abstract_sockets = "EPERM"

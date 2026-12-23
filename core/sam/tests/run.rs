@@ -1,0 +1,98 @@
+#![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
+
+// Starting an app SAM added, in its box: its start program runs with the
+// app's variables and arguments, in its home, which it may write, with the
+// calls of 32-bit x86 only for an app whose record says its start program
+// is a 32-bit x86 program; the start's folder in the runtime folder goes
+// with the start, and its app's folder there with forget(); an AppImage
+// changed since it was unpacked stops the start, and one that is gone
+// does not. These tests run Bubblewrap, so they run in CI only, never on a
+// desktop. One test alone, so no other thread of this test program holds a
+// program it writes open while a box starts it (ETXTBSY).
+
+use sam::places::Host;
+use sam::record::{AppId, Fingerprint, Record};
+use sam::run;
+use std::ffi::OsString;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+
+// A 32-bit x86 program of its own, with no loader: it ends with 0 by the
+// 32-bit call exit, and where the filter refuses that call, it reaches an
+// instruction only the kernel may run, which ends it with SIGSEGV.
+const EXIT_32: &str = "7f454c46010101000000000000000000020003000100000054800408340000000000000000000000340020000100000000000000010000000000000000800408008004085e0000005e0000000500000000100000b80100000031dbcd80f4";
+
+// Two apps written as SAM stores them, each with its record: "app-64",
+// whose start program is a script that tells what it was given and then
+// runs the 32-bit program (on x86_64), and "app-32", whose start program is
+// the 32-bit program itself.
+#[test]
+fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("run");
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(root.join("home")).unwrap();
+    fs::create_dir_all(root.join("run")).unwrap();
+    let root = fs::canonicalize(root).unwrap();
+    let (home, runtime) = (root.join("home"), root.join("run"));
+    let var = |n: &str| match n {
+        "HOME" => Some(home.clone().into()),
+        "XDG_RUNTIME_DIR" => Some(runtime.clone().into()),
+        _ => None,
+    };
+    let host = Host::new(var).unwrap();
+    let appimage = root.join("App.AppImage");
+    fs::write(&appimage, "an AppImage").unwrap();
+    let fingerprint = Fingerprint::of(&fs::metadata(&appimage).unwrap());
+    let x86 = cfg!(target_arch = "x86_64");
+    let hex = |i| u8::from_str_radix(&EXIT_32[i..i + 2], 16).unwrap();
+    let elf: Vec<u8> = (0..EXIT_32.len()).step_by(2).map(hex).collect();
+    let script =
+        "#!/bin/sh\nprintf '%s\\n' \"$APPDIR\" \"$ARGV0\" \"$PWD\" \"$@\" > \"$HOME/said\"\n\
+                  [ -e /opt/app/exit-32 ] && exec /opt/app/exit-32\nexit 5\n";
+    let apps = home.join(".local/share/sam-core/apps");
+    for (name, x86_32, apprun) in [("app-64", false, script.as_bytes()), ("app-32", true, &elf)] {
+        let folder = apps.join(name);
+        fs::create_dir_all(folder.join("app")).unwrap();
+        let files = [("AppRun", apprun), ("exit-32", &elf)];
+        for (file, bytes) in files.iter().take(1 + usize::from(x86)) {
+            fs::write(folder.join("app").join(file), bytes).unwrap();
+            let mode = Permissions::from_mode(0o755);
+            fs::set_permissions(folder.join("app").join(file), mode).unwrap();
+        }
+        fs::write(folder.join("permissions.toml"), "format = 1\n").unwrap();
+        let (id, appimage) = (AppId::new(name).unwrap(), appimage.clone());
+        let record = Record {
+            id,
+            appimage,
+            fingerprint,
+            x86_32,
+        };
+        record.write(&folder).unwrap();
+    }
+    let inside = Path::new(env!("CARGO_BIN_EXE_sam-jail-inside"));
+    let args: [OsString; 2] = ["a b".into(), "c".into()];
+    let start = |name: &str| run::start(&host, &runtime, inside, name, &[], &args, false);
+    let refused = if x86 { 128 + libc::SIGSEGV } else { 5 };
+    let ended = start("app-64").unwrap();
+    assert_eq!(ended.code, refused);
+    assert!(ended.layers.unwrap().starts_with("landlock full"));
+    if x86 {
+        assert_eq!(start("app-32").unwrap().code, 0);
+    }
+    let said = fs::read_to_string(apps.join("app-64/home/said")).unwrap();
+    let want = format!("/opt/app\nApp.AppImage\n{}\na b\nc\n", home.display());
+    assert_eq!(said, want);
+    let starts = runtime.join("sam-core/app-64");
+    assert_eq!(fs::read_dir(&starts).unwrap().count(), 0);
+    run::forget(&runtime, &AppId::new("app-64").unwrap()).unwrap();
+    assert!(!starts.exists());
+    fs::write(&appimage, "another program").unwrap();
+    let changed = start("app-64").unwrap_err().to_string();
+    assert!(
+        changed.contains("is not the AppImage SAM unpacked"),
+        "{changed}"
+    );
+    fs::remove_file(&appimage).unwrap();
+    assert_eq!(start("app-64").unwrap().code, refused);
+}
