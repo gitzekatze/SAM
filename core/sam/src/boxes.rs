@@ -24,7 +24,8 @@
 //   list), read-only, each at its own place where this computer has it: a
 //   link stays the same link (/bin leading to usr/bin, /etc/localtime to
 //   its zone), anything else is bound; /usr/local/lib by its handle, only
-//   where no link lies on its way (local_libraries); and SAM's stand-ins
+//   where no link lies on its way (local_libraries) and it is no place of
+//   the person's by another path (Host::plain); and SAM's stand-ins
 //   (STAND_INS) over the programs that would start one outside the box;
 // - a passwd and a group of SAM's own, with two entries each, the person
 //   and nobody, and, in a box without the network, an /etc/hosts with the
@@ -44,8 +45,10 @@
 // person's fonts and theme files after the app's home; helper() gives the
 // helper's command, and command() makes the root read-only after every
 // other mount, and sets the limits on memory and file size for Bubblewrap
-// and everything in its box. unpack_base() is the same base for the unpack
-// box (intake.rs), with its own filter and nothing in memory writable.
+// and everything in its box. Base keeps where each mount is to lie
+// (expected), against which the start checks the box built (astray).
+// unpack_base() is the same base for the unpack box (intake.rs), with its
+// own filter and nothing in memory writable.
 
 use crate::places::Host;
 use crate::{layers, Error};
@@ -53,7 +56,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io;
 use std::os::fd::{AsRawFd, OwnedFd, RawFd};
-use std::os::unix::ffi::OsStrExt;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::FileExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -299,6 +302,54 @@ impl Bubblewrap {
     }
 }
 
+// The mount points of the mount table `table` (a mountinfo file), each with
+// whether it is read-only; the table writes a space, tab, new line or
+// backslash in a path as a backslash and three octal digits.
+pub fn mount_points(table: &[u8]) -> Vec<(PathBuf, bool)> {
+    let fields = |l: &[u8]| {
+        l.split(|&b| b == b' ')
+            .map(<[u8]>::to_vec)
+            .collect::<Vec<_>>()
+    };
+    let lines = table.split(|&b| b == b'\n').map(fields);
+    let point = |f: Vec<Vec<u8>>| {
+        let (at, mut path, mut i) = (f.get(4)?, Vec::new(), 0);
+        while let Some(&b) = at.get(i) {
+            let digits = at
+                .get(i + 1..i + 4)
+                .and_then(|d| std::str::from_utf8(d).ok());
+            let (c, n) = match digits.and_then(|d| u8::from_str_radix(d, 8).ok()) {
+                Some(c) if b == b'\\' => (c, 4),
+                _ => (b, 1),
+            };
+            path.push(c);
+            i += n;
+        }
+        let ro = f.get(5)?.split(|&b| b == b',').any(|o| o == b"ro");
+        Some((PathBuf::from(OsString::from_vec(path)), ro))
+    };
+    lines.filter_map(point).collect()
+}
+
+// The first mount of a box's mount table `points` (mount_points) at a place
+// SAM did not ask for: not one of `expected` (Base::expected), each taken
+// once, nor one Bubblewrap makes itself, the root, and those in /proc and
+// /dev, where no place of the person's lies.
+pub fn astray(points: Vec<(PathBuf, bool)>, mut expected: Vec<PathBuf>) -> Option<PathBuf> {
+    let own = |p: &Path| {
+        ["/proc", "/dev"]
+            .iter()
+            .any(|d| p.starts_with(d) && p != Path::new(d))
+    };
+    points.into_iter().map(|p| p.0).find(|p| {
+        let asked = expected.iter().position(|e| e == p);
+        if let Some(i) = asked {
+            expected.swap_remove(i);
+        }
+        p != Path::new("/") && !own(p) && asked.is_none()
+    })
+}
+
 // The hosts file of a box without the network.
 const HOSTS: &str = "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n";
 
@@ -312,13 +363,15 @@ pub struct Limits {
 }
 
 // A box being built: Bubblewrap's arguments so far, the descriptors they
-// name, and the limits.
+// name, the limits, and where each mount lies in the box, with the place of
+// this computer it binds, if any.
 #[derive(Debug)]
 pub struct Base {
     bwrap: PathBuf,
     args: Vec<OsString>,
     fds: Vec<OwnedFd>,
     pub limits: Limits,
+    mounts: Vec<(PathBuf, Option<PathBuf>)>,
 }
 
 // The base of a box on `host`, the session's variables read through `var`
@@ -395,6 +448,7 @@ fn built(
         args: Vec::new(),
         fds: Vec::new(),
         limits: Limits::default(),
+        mounts: Vec::new(),
     };
     b.args([
         "--die-with-parent",
@@ -445,6 +499,16 @@ fn built(
         "--tmpfs",
         run.as_str(),
     ]);
+    for at in [
+        "/proc",
+        "/dev",
+        "/dev/shm",
+        "/tmp",
+        "/var/tmp",
+        run.as_str(),
+    ] {
+        b.mounts.push((at.into(), None));
+    }
     if unpack {
         for memory in ["/dev", "/dev/shm", "/tmp", "/var/tmp", run.as_str()] {
             b.args(["--remount-ro", memory]);
@@ -455,15 +519,12 @@ fn built(
     for place in SYSTEM.iter().map(PathBuf::from).chain(shared) {
         match fs::read_link(&place) {
             Ok(to) => b.args([OsStr::new("--symlink"), to.as_os_str(), place.as_os_str()]),
-            Err(_) => b.args([
-                OsStr::new("--ro-bind-try"),
-                place.as_os_str(),
-                place.as_os_str(),
-            ]),
+            Err(_) => b.bind_try(&place),
         }
     }
-    if let Some(fd) = local_libraries(Path::new("/")) {
-        b.bind(fd, "/usr/local/lib");
+    let local = Path::new("/usr/local/lib");
+    if let Some(fd) = local_libraries(Path::new("/")).filter(|fd| host.plain(fd, local, true)) {
+        b.bind(fd, local);
     }
     for (tool, script) in STAND_INS {
         if let Some(real) = fs::canonicalize(tool).ok().filter(|r| r.is_file()) {
@@ -527,13 +588,61 @@ impl Base {
         let fd = self.pass(file).to_string();
         self.args(["--perms", perms, "--ro-bind-data", &fd].map(OsStr::new));
         self.args([at]);
+        self.mounts.push((at.into(), None));
         Ok(())
     }
 
     // Shows the folder or file of the handle `fd` read-only at `at`.
-    pub fn bind(&mut self, fd: OwnedFd, at: impl AsRef<OsStr>) {
+    pub fn bind(&mut self, fd: OwnedFd, at: impl AsRef<Path>) {
+        self.place(fd, at, false);
+    }
+
+    // Shows the folder or file of the handle `fd` at `at`, `writable` or
+    // read-only.
+    pub fn place(&mut self, fd: OwnedFd, at: impl AsRef<Path>, writable: bool) {
+        let from = fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd())).ok();
         let fd = self.pass(fd).to_string();
-        self.args([OsStr::new("--ro-bind-fd"), OsStr::new(&fd), at.as_ref()]);
+        let how = if writable {
+            "--bind-fd"
+        } else {
+            "--ro-bind-fd"
+        };
+        let at = at.as_ref();
+        self.args([OsStr::new(how), OsStr::new(&fd), at.as_os_str()]);
+        self.mounts.push((at.into(), from));
+    }
+
+    // Shows `place` of this computer read-only at the same place, where it
+    // is.
+    pub fn bind_try(&mut self, place: &Path) {
+        self.args([
+            OsStr::new("--ro-bind-try"),
+            place.as_os_str(),
+            place.as_os_str(),
+        ]);
+        if place.exists() {
+            self.mounts.push((place.into(), Some(place.into())));
+        }
+    }
+
+    // Where each mount of the box is to lie: each one asked for, and each
+    // mount of this computer below a place bound, which the bind takes along,
+    // at its place in the box.
+    pub fn expected(&self) -> Vec<PathBuf> {
+        let here = fs::read("/proc/self/mountinfo").unwrap_or_default();
+        let here = mount_points(&here);
+        let mut all = Vec::new();
+        for (at, from) in &self.mounts {
+            all.push(at.clone());
+            let below = |m: &PathBuf| Some(m.strip_prefix(from.as_ref()?).ok()?.to_owned());
+            let below = here.iter().filter_map(|(m, _)| below(m));
+            all.extend(
+                below
+                    .filter(|r| !r.as_os_str().is_empty())
+                    .map(|r| at.join(r)),
+            );
+        }
+        all
     }
 
     // SAM's helper's command, up to its own arguments: its report on the

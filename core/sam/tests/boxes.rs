@@ -6,7 +6,7 @@
 // version check that refuses an older Bubblewrap. These tests run
 // Bubblewrap, so they run in CI only, never on a desktop.
 
-use sam::boxes::{base, local_libraries, Bubblewrap, Limits, STAND_INS};
+use sam::boxes::{astray, base, local_libraries, mount_points, Bubblewrap, Limits, STAND_INS};
 use sam::places::Host;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
@@ -268,4 +268,27 @@ fn usr_local_lib_is_shown_only_without_a_link_on_its_way_but_fedora_atomics() {
         let got = fd.map(|fd| fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd())).unwrap());
         assert_eq!(got, shown.map(|s| root.join(s)), "{name}");
     }
+}
+
+// The box's mount table, as the start checks it: each place asked for
+// holds one mount, Bubblewrap's root and its own mounts in /proc and /dev
+// pass, and a path's escaped space is a space; a mount elsewhere, or a
+// second at a place, is astray.
+#[test]
+fn a_mount_where_sam_asked_for_none_is_astray() {
+    let table = b"1 0 0:1 / / ro,nosuid - tmpfs tmpfs ro\n\
+                  2 1 0:2 / /proc rw - proc proc rw\n\
+                  3 2 0:2 /sys /proc/sys ro - proc proc ro\n\
+                  4 1 8:1 /u/My\\040Files /home/u/My\\040Files rw - ext4 /dev/sda1 rw\n\
+                  5 1 8:1 /u/x/sam /run/sam rw - ext4 /dev/sda1 rw\n";
+    let points = mount_points(table);
+    assert_eq!(points[3], (PathBuf::from("/home/u/My Files"), false));
+    assert!(points[0].1 && points.len() == 5);
+    let asked = |p: &[&str]| p.iter().map(PathBuf::from).collect::<Vec<_>>();
+    let here = asked(&["/proc", "/home/u/My Files", "/run/sam"]);
+    assert_eq!(astray(points.clone(), here.clone()), None);
+    let elsewhere = asked(&["/proc", "/home/u/My Files", "/home/u/x/sam"]);
+    assert_eq!(astray(points.clone(), elsewhere), Some("/run/sam".into()));
+    let twice = [points.clone(), points[3..4].to_vec()].concat();
+    assert_eq!(astray(twice, here), Some("/home/u/My Files".into()));
 }

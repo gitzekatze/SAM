@@ -3,16 +3,19 @@
 // Starting an app SAM added, in its box: its start program runs with the
 // app's variables and arguments, in its home, which it may write, with the
 // calls of 32-bit x86 only for an app whose record says its start program
-// is a 32-bit x86 program; the start's folder in the runtime folder goes
-// with the start; a link in the home where the box shows a folder, and an
-// AppImage changed since it was unpacked, stop the start, and an AppImage
-// that is gone does not. The app's lock keeps a start and a remove apart,
-// in either order, a running start holds it until it ends, and the remove
-// takes the app and its folder of starts once it is free. These tests run
+// is a 32-bit x86 program, and reads the AppImage file APPIMAGE names; the
+// start's folder in the runtime folder goes with the start; a link in the
+// home where the box shows a folder, and an AppImage changed since it was
+// unpacked, stop the start, and an AppImage that is gone does not. The
+// app's lock keeps a start and a remove apart, in either order, a running
+// start holds it until it ends, and the remove takes the app and its
+// folder of starts once it is free. A box with a mount that a folder
+// swapped for a link moved never runs. These tests run
 // Bubblewrap, so they run in CI only, never on a desktop. One test alone,
 // so no other thread of this test program holds a program it writes open
 // while a box starts it (ETXTBSY).
 
+use sam::boxes::Bubblewrap;
 use sam::places::Host;
 use sam::record::{AppId, Fingerprint, Record};
 use sam::run;
@@ -20,6 +23,7 @@ use std::ffi::OsString;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 // A 32-bit x86 program of its own, with no loader: it ends with 0 by the
@@ -52,7 +56,8 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     let hex = |i| u8::from_str_radix(&EXIT_32[i..i + 2], 16).unwrap();
     let elf: Vec<u8> = (0..EXIT_32.len()).step_by(2).map(hex).collect();
     let script =
-        "#!/bin/sh\nprintf '%s\\n' \"$APPDIR\" \"$ARGV0\" \"$PWD\" \"$@\" > \"$HOME/said\"\n\
+        "#!/bin/sh\nprintf '%s\\n' \"$APPDIR\" \"$ARGV0\" \"$APPIMAGE\" \"$(cat \"$APPIMAGE\")\" \"$PWD\" \"$@\" \
+                  > \"$HOME/said\"\n\
                   [ \"$1\" = wait ] && { printf '' > \"$HOME/waiting\"; i=0; while [ ! -e \"$HOME/go\" ] \
                   && [ $i -lt 600 ]; do sleep 0.1; i=$((i + 1)); done; }\n\
                   [ -e /opt/app/exit-32 ] && exec /opt/app/exit-32\nexit 5\n";
@@ -78,7 +83,8 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     }
     let inside = Path::new(env!("CARGO_BIN_EXE_sam-jail-inside"));
     let args: [OsString; 2] = ["a b".into(), "c".into()];
-    let start = |name: &str| run::start(&host, inside, name, &[], &args, false);
+    let bwrap = Bubblewrap::find().unwrap();
+    let start = |name: &str| run::start(&host, &bwrap, inside, name, &[], &args, false);
     let refused = if x86 { 128 + libc::SIGSEGV } else { 5 };
     let ended = start("app-64").unwrap();
     assert_eq!(ended.code, refused);
@@ -87,7 +93,8 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
         assert_eq!(start("app-32").unwrap().code, 0);
     }
     let said = fs::read_to_string(apps.join("app-64/home/said")).unwrap();
-    let want = format!("/opt/app\nApp.AppImage\n{}\na b\nc\n", home.display());
+    let (shown, at) = (appimage.display(), home.display());
+    let want = format!("/opt/app\nApp.AppImage\n{shown}\nan AppImage\n{at}\na b\nc\n");
     assert_eq!(said, want);
     let starts = runtime.join("sam-core/app-64");
     assert_eq!(fs::read_dir(&starts).unwrap().count(), 0);
@@ -113,7 +120,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     // waits is refused; the app, told to go on, ends as it does.
     let (waiting, wait) = (apps.join("app-64/home/waiting"), ["wait".into()]);
     let (busy, ended) = std::thread::scope(|s| {
-        let running = s.spawn(|| run::start(&host, inside, "app-64", &[], &wait, false));
+        let running = s.spawn(|| run::start(&host, &bwrap, inside, "app-64", &[], &wait, false));
         let until = Instant::now() + Duration::from_secs(120);
         while !waiting.exists() && !running.is_finished() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(50));
@@ -133,6 +140,38 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     let busy = start("app-64").unwrap_err().to_string();
     assert!(busy.contains("app-64 is being removed"), "{busy}");
     drop(removing);
+    // A folder granted read-write, which the box shows in the home. A
+    // running copy of the app swaps the folder on its way in the app's home
+    // for a link to /run while Bubblewrap builds the box (here a stand-in of
+    // Bubblewrap does, right before it): the grant lands over SAM's helper,
+    // with a helper of its own. SAM finds it in the box's mount table and
+    // ends the box before anything in it runs.
+    let planted = home.join("x/sam");
+    fs::create_dir_all(&planted).unwrap();
+    let grant = format!("path = {planted:?}, access = 'read-write'");
+    let grant = format!("format = 1\nfiles = {{ extra_folders = [{{ {grant} }}] }}\n");
+    fs::write(apps.join("app-64/permissions.toml"), grant).unwrap();
+    assert_eq!(start("app-64").unwrap().code, refused);
+    let x = apps.join("app-64/home/x");
+    let swap = format!("[ \"$1\" = --version ] || {{ /bin/rm -r {x:?}; /bin/ln -s /run {x:?}; }}");
+    let swap = format!("#!/bin/sh\n{swap}\nexec {:?} \"$@\"\n", bwrap.path());
+    let helper = "#!/bin/sh\necho planted > /run/sam/planted\n";
+    let (stand_in, own) = (root.join("bwrap"), planted.join("sam-jail-inside"));
+    // A shell writes both, so no descriptor of this test's process holds
+    // one open for writing when it starts (ETXTBSY).
+    let write = r#"printf '%s' "$1" > "$2" && printf '%s' "$3" > "$4" && chmod +x "$2" "$4""#;
+    let mut shell = Command::new("/bin/sh");
+    let made = shell.args(["-c", write, "sh", &swap]).arg(&stand_in);
+    let made = made.arg(helper).arg(&own).status();
+    assert!(made.unwrap().success());
+    let swapped = Bubblewrap::at(&stand_in).unwrap();
+    let ended = run::start(&host, &swapped, inside, "app-64", &[], &args, false);
+    let stopped = ended.unwrap_err().to_string();
+    assert!(
+        stopped.contains("held a mount at \"/run/sam\""),
+        "{stopped}"
+    );
+    assert!(!planted.join("planted").exists());
     run::remove(&home, &runtime, "app-64").unwrap();
     assert!(!apps.join("app-64").exists() && !starts.exists());
 }

@@ -63,6 +63,13 @@
 // in the order 1, 2, 3, then 5 or 6, then 4, so a place that breaks
 // several is refused by the first.
 //
+// A place may also be such a place by another path than its real path
+// says: through a bind mount, a second path to a file system's top (btrfs)
+// or a folder that ignores case. So each granted folder and opened file is
+// opened at its real path with no link on the way (openat2), and rules 1 to
+// 4 are judged again by the device and inode of the place and of each
+// folder above it, through its handle (aliased).
+//
 // Every grant is judged again at each start, because a link may lead
 // elsewhere by then. Each start reads the top of the home once, for rule
 // 2, follows the links inside the settings folders and the credential
@@ -86,10 +93,11 @@ use crate::permissions::{Access, Permissions, UserFolder};
 use crate::record::{DATA, STATE};
 use crate::Error;
 use std::ffi::{CString, OsStr, OsString};
-use std::fs;
+use std::fs::{self, File};
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 // The folders of the person's own programs, start places whose links are
@@ -155,7 +163,10 @@ pub struct Host {
     // The settings folders and the data folders' credential folders, whose
     // links lead to places of rule 2.
     settings: Vec<PathBuf>,
-    // The places of rule 2 beyond the dot entries, of rule 3 and of rule 5.
+    // The entries at the top of the home whose name starts with a dot, but
+    // links (whose real places are in keys), for the aliases of rule 2; the
+    // places of rule 2 beyond the dot entries, of rule 3 and of rule 5.
+    tops: Vec<Place>,
     keys: Vec<Place>,
     own: Vec<Place>,
     system: Vec<Place>,
@@ -172,16 +183,20 @@ pub struct Host {
     data_keys: Vec<usize>,
 }
 
-// A granted folder as the app is shown it.
+// A granted folder or a file handed in, as the app is shown it.
 #[derive(Debug)]
 pub struct Shown {
-    // Its real path, which SAM opens and shows.
+    // Its real path, where the box shows it.
     pub real: PathBuf,
-    // As granted, or read-only when rule 4 asks for it.
+    // As granted, or read-only when rule 4 asks for it; a file handed in
+    // read-write.
     pub access: Access,
     // Why a folder granted read-write is shown read-only: the reason of
     // rule 4, starting "place rule 4:".
     pub read_only_because: Option<String>,
+    // Its handle, opened at `real` with no link on the way, which the box
+    // binds; none for a granted folder that does not exist.
+    pub fd: Option<OwnedFd>,
 }
 
 // The judgement of one start's places.
@@ -191,8 +206,8 @@ pub struct Judged {
     // Documents, Downloads, Music, Pictures, Videos, then the extra folders
     // in the order granted.
     pub shown: Vec<Shown>,
-    // The real path of each file handed in, in the order handed in.
-    pub opened: Vec<PathBuf>,
+    // Each file handed in, in the order handed in.
+    pub opened: Vec<Shown>,
 }
 
 // A place at its real path, and the words that name it in a reason.
@@ -249,6 +264,7 @@ impl Host {
             user_dirs: config.join("user-dirs.dirs"),
             configs,
             settings,
+            tops: Vec::new(),
             keys: Vec::new(),
             own: all(&home, own, "a folder of SAM's own")?,
             system: all(&home, system, rule_5)?,
@@ -267,9 +283,18 @@ impl Host {
         let set = KEYS.iter().chain(&MOVED);
         let mut keys: Vec<_> = set.filter_map(|&v| Some((absolute(v)?, Some(v)))).collect();
         for (path, kind) in entries(&host.home)? {
-            let name = path.file_name().unwrap_or_default();
-            if kind.is_symlink() && name.as_bytes().starts_with(b".") {
+            let dotted = path
+                .file_name()
+                .unwrap_or_default()
+                .as_bytes()
+                .starts_with(b".");
+            if dotted && kind.is_symlink() {
                 keys.push((path, None));
+            } else if dotted {
+                let named = format!(
+                    "{path:?}, an entry at the top of the home whose name starts with a dot"
+                );
+                host.tops.push(Place { real: path, named });
             }
         }
         keys.extend(defaults.map(|d| (d, None)));
@@ -330,10 +355,11 @@ impl Host {
     // folder in GNUPGHOME, in SAM's folders or in /tmp. In the home, a look
     // lies in no entry whose name starts with a dot but its own, and
     // ~/.local only on the way to the usual data folder, ~/.local/share
-    // (XDG_DATA_HOME=~/.gnupg/share or ~/.local/other shows nothing). Each
-    // comes as its handle, with where the box shows it. Today's SAM's
-    // unpack folder is read here, as for a grant; where today's settings
-    // file cannot be read, no look is shown.
+    // (XDG_DATA_HOME=~/.gnupg/share or ~/.local/other shows nothing); nor
+    // where it is such a place by another path (plain). Each comes as its
+    // handle, with where the box shows it. Today's SAM's unpack folder is
+    // read here, as for a grant; where today's settings file cannot be
+    // read, no look is shown.
     pub fn looks(&self) -> Result<Vec<(OwnedFd, PathBuf)>, Error> {
         let mut host = self.clone();
         let Ok(unpack) = host.todays_unpack() else {
@@ -358,11 +384,67 @@ impl Host {
                 && top
                     .is_some_and(|t| t.as_bytes().starts_with(b".") && host.home.join(t) != *named);
             let plain = real_path(named).is_ok_and(|r| r == *named);
-            if plain && !guarded && !dotted {
-                shown.extend(open_plain(named).ok().map(|fd| (fd, at.clone())));
+            if let Some(fd) = open_plain(named)
+                .ok()
+                .filter(|_| plain && !guarded && !dotted)
+            {
+                if host.plain(&fd, named, false) {
+                    shown.push((fd, at.clone()));
+                }
             }
         }
         Ok(shown)
+    }
+
+    // Whether the place of the handle `fd`, which SAM shows of its own list
+    // at `real` (a look, /usr/local/lib), is, holds and lies in none of the
+    // places of rules 1 to 3 by another path (aliased), nor, with `apart`,
+    // lies in the home by one.
+    pub fn plain(&self, fd: &OwnedFd, real: &Path, apart: bool) -> bool {
+        ids(fd).is_ok_and(|ids| {
+            let home = apart && same(&ids, real, &self.home).is_some();
+            !home && self.aliased("", real, &ids, &[]).is_ok()
+        })
+    }
+
+    // Rules 1 to 3, and with the start places `start` rule 4, for `what` at
+    // `real`, where it is, holds or lies in such a place by another path
+    // than the paths say: `ids` are the device and inode of the place and of
+    // each folder above it, through its handle (ids). It refuses by rules 1
+    // to 3, and gives how it is related to the first start place it is so
+    // related to.
+    fn aliased(
+        &self,
+        what: &str,
+        real: &Path,
+        ids: &[(u64, u64)],
+        start: &[Place],
+    ) -> Result<Option<String>, Error> {
+        let home = [Place {
+            real: self.home.clone(),
+            named: format!("the home, {:?}", self.home),
+        }];
+        let rules: [(u8, &[Place]); 5] = [
+            (1, &home),
+            (2, &self.tops),
+            (2, &self.keys),
+            (3, &self.own),
+            (4, start),
+        ];
+        for (rule, places) in rules {
+            for p in places {
+                let Some(how) = same(ids, real, &p.real).filter(|h| rule > 1 || *h != "lies in")
+                else {
+                    continue;
+                };
+                let how = format!("{how}, by another path,");
+                if rule == 4 {
+                    return Ok(Some(format!("{how} {}", p.named)));
+                }
+                return never(rule, what, &how, p);
+            }
+        }
+        Ok(None)
     }
 
     // The folder user-dirs.dirs, read as `text`, sets for `folder`:
@@ -547,41 +629,74 @@ impl Host {
         if let Some((place, how)) = first(&self.system, &real).filter(|_| !self.in_drives(&real)) {
             return never(5, &what, how, place);
         }
+        // The very folder judged, or none where it does not exist.
+        let fd = match open_plain(&real) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(e) if e.kind() == io::ErrorKind::NotADirectory => {
+                let why =
+                    format!("{what} is not a folder; SAM shows only folders as granted folders");
+                return Err(Error::Failed(why));
+            }
+            fd => Some(fd.map_err(|e| failed(&real, e))?),
+        };
+        let ids = fd
+            .as_ref()
+            .map(ids)
+            .transpose()
+            .map_err(|e| failed(&real, e))?;
+        let alias = ids
+            .map(|ids| self.aliased(&what, &real, &ids, start))
+            .transpose()?;
         let mut shown = Shown {
             real,
             access,
             read_only_because: None,
+            fd,
         };
-        if access == Access::ReadWrite {
-            if let Some((place, how)) = first(start, &shown.real) {
-                let place = &place.named;
-                let why = format!("place rule 4: {what} {how} {place}; it is shown read-only");
-                shown.access = Access::ReadOnly;
-                shown.read_only_because = Some(why);
-            }
+        let rule_4 = first(start, &shown.real).map(|(p, how)| format!("{how} {}", p.named));
+        if let Some(how) = rule_4
+            .or(alias.flatten())
+            .filter(|_| access == Access::ReadWrite)
+        {
+            let why = format!("place rule 4: {what} {how}; it is shown read-only");
+            shown.access = Access::ReadOnly;
+            shown.read_only_because = Some(why);
         }
         Ok(shown)
     }
 
     // A file handed in: rules 1, 2, 3, 6 and 4.
-    fn file(&self, start: &[Place], path: &Path) -> Result<PathBuf, Error> {
+    fn file(&self, start: &[Place], path: &Path) -> Result<Shown, Error> {
         let real = real_path(path)?;
         let what = leads(&format!("the opened file {path:?}"), path, &real);
         self.common(&what, &real)?;
-        let meta = fs::symlink_metadata(&real).map_err(|e| failed(&real, e))?;
+        let fail = |e| failed(&real, e);
+        // The very file judged, beneath its folder's handle.
+        let up = open_plain(real.parent().unwrap_or(&real)).map_err(fail)?;
+        let name = Path::new(real.file_name().unwrap_or_default());
+        let file =
+            File::from(opened(up.as_raw_fd(), name, 0, libc::RESOLVE_BENEATH).map_err(fail)?);
+        let meta = file.metadata().map_err(fail)?;
         if !meta.is_file() {
             let why = format!("{what} is not a regular file; SAM hands in regular files only");
             return refuse(6, why);
         }
+        let mut chain = vec![(meta.dev(), meta.ino())];
+        chain.extend(ids(&up).map_err(fail)?);
+        let alias = self.aliased(&what, &real, &chain, start)?;
         let devices = first(&self.devices, &real).filter(|_| !self.in_drives(&real));
-        let start = first(start, &real).map(|(p, how)| (4, p, how, "a start place"));
-        let devices = devices.map(|(p, how)| (6, p, how, "files from there"));
-        if let Some((rule, place, how, those)) = devices.or(start) {
-            let place = &place.named;
-            let why = format!("{what} {how} {place}; SAM never hands in {those}");
-            return refuse(rule, why);
+        let devices = devices.map(|(p, how)| (6, format!("{how} {}", p.named), "files from there"));
+        let start = first(start, &real).map(|(p, how)| format!("{how} {}", p.named));
+        let start = start.or(alias).map(|how| (4, how, "a start place"));
+        if let Some((rule, how, those)) = devices.or(start) {
+            return refuse(rule, format!("{what} {how}; SAM never hands in {those}"));
         }
-        Ok(real)
+        Ok(Shown {
+            real,
+            access: Access::ReadWrite,
+            read_only_because: None,
+            fd: Some(file.into()),
+        })
     }
 }
 
@@ -788,18 +903,65 @@ pub fn needed(var: impl Fn(&str) -> Option<OsString>, name: &str) -> Result<Path
 // follows no link: openat2 refuses a link anywhere on the way, so the
 // handle is the folder of that very path.
 pub(crate) fn open_plain(path: &Path) -> io::Result<OwnedFd> {
-    opened(libc::AT_FDCWD, path, 0)
+    opened(libc::AT_FDCWD, path, libc::O_DIRECTORY, 0)
+}
+
+// What is at the absolute path `path`, as open_plain opens a folder.
+pub(crate) fn open_file(path: &Path) -> io::Result<OwnedFd> {
+    opened(libc::AT_FDCWD, path, 0, 0)
 }
 
 // The folder at the relative path `path` beneath the folder of the handle
 // `folder`, as open_plain opens one, and never above it.
 pub(crate) fn open_beneath(folder: &impl AsRawFd, path: &Path) -> io::Result<OwnedFd> {
-    opened(folder.as_raw_fd(), path, libc::RESOLVE_BENEATH)
+    opened(
+        folder.as_raw_fd(),
+        path,
+        libc::O_DIRECTORY,
+        libc::RESOLVE_BENEATH,
+    )
 }
 
-fn opened(folder: i32, path: &Path, resolve: u64) -> io::Result<OwnedFd> {
+// The device and inode of the folder of the handle `fd` and of each folder
+// above it, up to the root, through ".." from the handle: across a bind
+// mount to where it is mounted.
+fn ids(fd: &OwnedFd) -> io::Result<Vec<(u64, u64)>> {
+    let id = |fd: &OwnedFd| {
+        let m = fs::metadata(format!("/proc/self/fd/{}", fd.as_raw_fd()))?;
+        io::Result::Ok((m.dev(), m.ino()))
+    };
+    let (mut ids, up) = (vec![id(fd)?], Path::new(".."));
+    let mut at = opened(fd.as_raw_fd(), up, libc::O_DIRECTORY, 0)?;
+    loop {
+        let next = id(&at)?;
+        if ids.last() == Some(&next) {
+            return Ok(ids);
+        }
+        ids.push(next);
+        at = opened(at.as_raw_fd(), up, libc::O_DIRECTORY, 0)?;
+    }
+}
+
+// How the place at the real path `real`, whose device and inode and those
+// of each folder above it are `ids`, is ("is"), holds or lies in the place
+// at the real path `place`, by the device and inode of `place` and of each
+// folder above it, where their paths say neither holds the other.
+fn same(ids: &[(u64, u64)], real: &Path, place: &Path) -> Option<&'static str> {
+    let id = |p: &Path| fs::metadata(p).ok().map(|m| (m.dev(), m.ino()));
+    let own = id(place).filter(|_| related(real, place).is_none())?;
+    if ids.first() == Some(&own) {
+        Some("is")
+    } else if ids.contains(&own) {
+        Some("lies in")
+    } else {
+        let mut above = place.ancestors().skip(1).filter_map(id);
+        above.any(|a| ids.first() == Some(&a)).then_some("holds")
+    }
+}
+
+fn opened(folder: i32, path: &Path, kind: i32, resolve: u64) -> io::Result<OwnedFd> {
     let path = CString::new(path.as_os_str().as_bytes())?;
-    let flags = libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC;
+    let flags = libc::O_PATH | kind | libc::O_CLOEXEC;
     // An open_how: its flags, mode and resolve, in that order.
     let how = [flags as u64, 0, libc::RESOLVE_NO_SYMLINKS | resolve];
     // SAFETY: openat2 reads the C string and the open_how of the size

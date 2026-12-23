@@ -160,7 +160,12 @@ fn granted_places_are_shown_where_they_really_are() {
         (h.path("/run/media/sam:test/stick"), rw),
     ];
     assert_eq!(shown.collect::<Vec<_>>(), want);
-    assert_eq!(judged.opened, [h.path("work/pics/a.png")]);
+    let opened: Vec<_> = judged
+        .opened
+        .into_iter()
+        .map(|o| (o.real, o.access))
+        .collect();
+    assert_eq!(opened, [(h.path("work/pics/a.png"), rw)]);
     let e = h.judge("format = 1", &["notes"]).unwrap_err().to_string();
     let off = "the app may not be handed files to open: its permissions leave opened_files off";
     assert_eq!(e, off);
@@ -503,6 +508,41 @@ fn every_grant_is_judged_again_at_each_start() {
     assert!(h.why("link").is_some());
     h.link(".config/later", "work/later");
     assert_eq!(refused(h.grant("link", "read-write")), 2);
+}
+
+// A place is judged by its device and inode too, not by its path alone: a
+// second name of a dot file (a hard link, as a bind mount or a folder that
+// ignores case would make for a folder) is refused by rule 2, one of a
+// start place by rule 4; a granted folder is the very folder judged, and
+// a file is refused as one.
+#[test]
+fn a_place_by_another_path_is_judged_as_the_place_it_is() {
+    let h = home("alias", &[]);
+    h.file(".netrc", "machine example.org password secret\n");
+    h.file("tools/tool", "#!/bin/sh\n");
+    h.link("bin/tool", "tools/tool");
+    fs::hard_link(h.path(".netrc"), h.path("netrc")).unwrap();
+    fs::hard_link(h.path("tools/tool"), h.path("tool")).unwrap();
+    assert_eq!(refused(h.open("netrc")), 2);
+    let e = h.open("tool").unwrap_err().to_string();
+    assert!(
+        e.contains("is, by another path, \"") && e.contains("tools/tool\""),
+        "{e}"
+    );
+    assert_eq!(refused(h.open("tool")), 4);
+    h.folder("work");
+    let judged = h.grant("work", "read-only").unwrap();
+    let fd = judged.shown[0].fd.as_ref().unwrap();
+    let at = fs::read_link(format!(
+        "/proc/self/fd/{}",
+        std::os::fd::AsRawFd::as_raw_fd(fd)
+    ));
+    assert_eq!(at.unwrap(), h.path("work"));
+    let e = h.grant("tool", "read-only").unwrap_err().to_string();
+    assert!(
+        e.ends_with("is not a folder; SAM shows only folders as granted folders"),
+        "{e}"
+    );
 }
 
 #[test]

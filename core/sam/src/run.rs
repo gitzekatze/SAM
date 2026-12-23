@@ -10,12 +10,19 @@
 // - a place rule refuses a grant or a file handed in, judged again at each
 //   start (places::judge), or files are handed in to an app that may not
 //   open any: each with its exact reason;
-// - the app is granted folders or handed files, which this build of the
-//   core does not show yet: it starts nothing rather than leave them out;
-// - its home or its unpacked app is a link, or its home holds a link, a
-//   file or anything but a folder at a place the box shows a folder at
-//   (HOME_FOLDERS, the fonts and theme files), on its way or at it:
-//   Bubblewrap would follow such a link inside the box.
+// - its home or its unpacked app is a link, or its home holds a link or
+//   anything but a folder (or a file, for a file shown) at a place the box
+//   shows something at, or on its way: Bubblewrap would follow such a link
+//   inside the box;
+// - the box Bubblewrap built holds a mount at a place SAM did not ask for
+//   (boxes::astray): while it builds the box, Bubblewrap finds each place
+//   by its path, so a folder on the way that a running copy of the app
+//   swapped for a link meanwhile moves the mount elsewhere in the box, such
+//   as a writable grant over SAM's helper. SAM reads the box's mount table
+//   while Bubblewrap waits after its last mount, before anything in the box
+//   runs (--block-fd), lets the box go on only when every mount lies where
+//   SAM asked, and else kills it (released). The box holds the waiting
+//   pipe's other end too, so it never goes on unchecked when SAM ends first.
 //
 // Otherwise it builds the app's box on the base of every box (boxes::base),
 // with the syscall filter of the app's permissions, which holds the calls
@@ -24,8 +31,14 @@
 //
 // - the app's private home, home/ in its folder, made 0700 at its first
 //   start: writable, at the home's real path, by its handle, with the
-//   folders every home has (HOME_FOLDERS); the person's fonts and theme
-//   files after it;
+//   folders every home has (HOME_FOLDERS);
+// - the person's fonts and theme files, the granted folders as judged, the
+//   files handed in, read-write, and the AppImage file, read-only, with
+//   APPIMAGE naming it, where it is the one SAM unpacked: each by its
+//   handle at its real path (the looks at theirs), the shallowest first, so
+//   that none hides another. SAM makes the places in the home they are
+//   shown at, and the folders on their way, beneath the home's handle,
+//   where no granted folder shown holds them;
 // - the unpacked app at APP, read-only, by its handle: the cleaning pass
 //   keeps links that lead nowhere, which only a writable app folder could
 //   make lead out;
@@ -35,7 +48,8 @@
 // - SAM's helper as the box's first process (Bubblewrap's --as-pid-1, so
 //   that the app shares the helper's Landlock domain, which signals within
 //   the box need): it lets the app write /dev (devices' own requests need
-//   it), /proc, /tmp, /var/tmp, the runtime folder and the home alone,
+//   it), /proc, /tmp, /var/tmp, the runtime folder, the home and the
+//   places shown writable alone,
 //   starts APP/AppRun with `args` and the app's variables, in its home,
 //   reports, and stays until every process in the box has ended, with the
 //   app's own exit code (sam-jail-inside.rs). With `to_errors`, the app's
@@ -53,17 +67,20 @@
 
 use crate::boxes::{self, Bubblewrap};
 use crate::intake::{self, open_folder, removed};
-use crate::permissions::{NetworkAccess, Permissions};
+use crate::permissions::{Access, NetworkAccess, Permissions};
 use crate::places::{self, Host};
 use crate::record::{AppId, Fingerprint, Record};
 use crate::Error;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
-use std::io::{self, Read};
-use std::os::fd::{AsFd, OwnedFd};
+use std::io::{self, PipeReader, PipeWriter, Read, Write};
+use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
+use std::process::Child;
+use std::thread;
+use std::time::{Duration, Instant};
 
 // Where the box shows the unpacked app.
 pub const APP: &str = "/opt/app";
@@ -92,11 +109,13 @@ pub struct Ended {
     pub layers: Option<String>,
 }
 
-// Starts the app `id` on `host` with SAM's helper from `helper`, handed the
-// files `opened`, with the arguments `args`, the app's output going to
-// SAM's errors where `to_errors` says so (see the top of this file).
+// Starts the app `id` on `host` with the Bubblewrap `bwrap` and SAM's
+// helper from `helper`, handed the files `opened`, with the arguments
+// `args`, the app's output going to SAM's errors where `to_errors` says so
+// (see the top of this file).
 pub fn start(
     host: &Host,
+    bwrap: &Bubblewrap,
     helper: &Path,
     id: &str,
     opened: &[PathBuf],
@@ -106,72 +125,61 @@ pub fn start(
     let id = AppId::new(id)?;
     let _held = locked(host.runtime(), &id, true)?;
     let record = Record::read(host.home(), &id)?;
-    let changed = match fs::metadata(&record.appimage) {
-        Err(e) => e.kind() != io::ErrorKind::NotFound,
-        Ok(m) => Fingerprint::of(&m) != record.fingerprint,
-    };
-    if changed {
-        return Err(Error::Failed(format!(
-            "{:?} is not the AppImage SAM unpacked, as it changed since or cannot be looked \
-             at (another program may have swapped it), so SAM does not start the app; add it \
-             again to unpack it again",
-            record.appimage
-        )));
-    }
+    let appimage = unpacked(&record)?;
     let folder = id.folder(host.home());
     let file = folder.join("permissions.toml");
     let text = crate::read_text(&file, false).map_err(|e| failed(&file, e))?;
     let permissions = Permissions::parse(&text)?;
     let judged = places::judge(host, &permissions, opened)?;
-    if !judged.shown.is_empty() || !judged.opened.is_empty() {
-        let why = "this build of SAM's core shows no granted folder or opened file yet, so it \
-                   starts no app that is granted or handed one";
-        return Err(Error::Failed(why.into()));
-    }
     let (nested, x86_32) = (permissions.engine.nested_sandboxes, record.x86_32);
     let network = permissions.network.access == NetworkAccess::Full;
     let var = |name: &str| std::env::var_os(name);
-    let mut b = boxes::base(
-        &Bubblewrap::find()?,
-        host,
-        var,
-        helper,
-        nested,
-        x86_32,
-        network,
-    )?;
+    let mut b = boxes::base(bwrap, host, var, helper, nested, x86_32, network)?;
     let at = host.home();
     match DirBuilder::new().mode(0o700).create(folder.join("home")) {
         Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(failed(&folder, e)),
         _ => {}
     }
     let home = handle(&folder, "home")?;
-    let looks = host.looks()?;
-    let shown = looks.iter().filter_map(|(_, p)| p.strip_prefix(at).ok());
-    for place in HOME_FOLDERS.iter().map(Path::new).chain(shown) {
-        match places::open_beneath(&home, place) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => {
-                return Err(Error::Failed(format!(
-                    "the app's home holds no plain folder at {:?} ({e}), where its box shows \
-                     one, so SAM does not start the app",
-                    at.join(place)
-                )));
-            }
+    // Each place shown: its handle, where, whether writable, whether a file.
+    let mut shown: Vec<_> = host
+        .looks()?
+        .into_iter()
+        .map(|(fd, p)| (fd, p, false, false))
+        .collect();
+    let grants: Vec<_> = judged.shown.iter().map(|s| s.real.clone()).collect();
+    let files = judged.opened.into_iter().map(|s| (s, true));
+    for (s, file) in judged.shown.into_iter().map(|s| (s, false)).chain(files) {
+        let writable = s.access == Access::ReadWrite;
+        shown.extend(s.fd.map(|fd| (fd, s.real, writable, file)));
+    }
+    let appimage = appimage.map(|(fd, p)| (fd, p, false, true));
+    let named = appimage.as_ref().map(|a| a.1.clone());
+    shown.extend(appimage);
+    shown.sort_by_key(|s| s.1.components().count());
+    let folders = HOME_FOLDERS.iter().map(|f| (at.join(f), false));
+    for (place, file) in folders.chain(shown.iter().map(|s| (s.1.clone(), s.3))) {
+        let held = grants.iter().any(|g| place.starts_with(g) && place != *g);
+        match place.strip_prefix(at) {
+            Ok(rel) if !held => made(&home, rel, file).map_err(|e| {
+                Error::Failed(format!(
+                    "the app's home holds no plain folder or file at {place:?} ({e}), where its \
+                     box shows one, so SAM does not start the app"
+                ))
+            })?,
             _ => {}
         }
     }
-    let fd = b.pass(home).to_string();
-    b.args([OsStr::new("--bind-fd"), OsStr::new(&fd), at.as_os_str()]);
-    for f in HOME_FOLDERS {
-        b.args([OsStr::new("--dir"), at.join(f).as_os_str()]);
-    }
-    for (fd, place) in looks {
-        b.bind(fd, place);
+    b.place(home, at, true);
+    let mut writes = Vec::new();
+    for (fd, place, writable, _) in shown {
+        b.place(fd, &place, writable);
+        writes.extend(writable.then_some(place));
     }
     b.bind(handle(&folder, "app")?, APP);
     if network {
-        let resolved = "/run/systemd/resolve";
-        b.args(["--share-net", "--ro-bind-try", resolved, resolved]);
+        b.args(["--share-net"]);
+        b.bind_try(Path::new("/run/systemd/resolve"));
         for name in RESOLVER {
             let mut open = OpenOptions::new();
             open.read(true)
@@ -193,15 +201,18 @@ pub fn start(
     ]);
     let run = boxes::runtime_folder();
     let writable = ["/dev", "/proc", "/tmp", "/var/tmp", run.as_str()].map(OsStr::new);
-    for w in writable.into_iter().chain([at.as_os_str()]) {
+    let writes = writes.iter().map(|w| w.as_os_str());
+    for w in writable.into_iter().chain([at.as_os_str()]).chain(writes) {
         inside.extend(["--write".into(), w.to_owned()]);
     }
     // The app's variables, as today's SAM sets them: where the app is, the
     // AppImage's name, where it starts, its own data and settings first, an
     // AppImage it starts unpacking itself (the box has no FUSE), and SDL's
-    // silent sound, without which games end, as the box has no sound yet.
+    // silent sound, without which games end, as the box has no sound yet;
+    // and the AppImage file, where shown.
     let shared = format!("{APP}/usr/share:/usr/local/share:/usr/share");
     let settings = format!("{APP}/etc/xdg:/etc/xdg");
+    let named = named.iter().map(|n| ("APPIMAGE", n.as_os_str()));
     let variables = [
         ("APPDIR", OsStr::new(APP)),
         ("ARGV0", record.appimage.file_name().unwrap_or_default()),
@@ -212,7 +223,7 @@ pub fn start(
         ("SDL_AUDIODRIVER", OsStr::new("dummy")),
         ("SDL_AUDIO_DRIVER", OsStr::new("dummy")),
     ];
-    for (name, value) in variables {
+    for (name, value) in variables.into_iter().chain(named) {
         let mut pair = OsString::from(name);
         pair.push("=");
         pair.push(value);
@@ -220,6 +231,12 @@ pub fn start(
     }
     inside.extend(["--".into(), format!("{APP}/AppRun").into()]);
     inside.extend(args.iter().cloned());
+    let (info, info_end) = io::pipe().map_err(fail)?;
+    let (wait, go) = io::pipe().map_err(fail)?;
+    let numbers = [b.pass(info_end), b.pass(wait)].map(|n| n.to_string());
+    b.pass(go.try_clone().map_err(fail)?);
+    b.args(["--info-fd", &numbers[0], "--block-fd", &numbers[1]]);
+    let expected = b.expected();
     let mut command = b.command(inside);
     if to_errors {
         command.stdout(io::stderr().as_fd().try_clone_to_owned().map_err(fail)?);
@@ -230,15 +247,133 @@ pub fn start(
     let started = command.spawn();
     // The box keeps what it was handed; SAM's own copies close now.
     drop(command);
-    let ended = started.and_then(|mut child| child.wait());
+    let ended = started.and_then(|mut child| {
+        let astray = released(&mut child, info, go, expected);
+        child.wait().map(|status| (status, astray))
+    });
     let mut said = String::new();
     let _ = report.read_to_string(&mut said);
     let _ = fs::remove_dir(&mine);
-    let status = ended.map_err(fail)?;
+    let (status, astray) = ended.map_err(fail)?;
+    if let Some(place) = astray {
+        return Err(Error::Failed(format!(
+            "SAM's box held a mount at {place:?}, where SAM put none: another program swapped a \
+             folder on its way for a link while Bubblewrap built the box (a running copy of the \
+             app can), so SAM stopped the box before anything in it ran"
+        )));
+    }
     let code = status.code();
     let code = code.unwrap_or_else(|| 128 + status.signal().unwrap_or(0));
     let layers = Some(said.trim().to_owned()).filter(|s| !s.is_empty());
     Ok(Ended { code, layers })
+}
+
+// The AppImage file SAM unpacked the app of `record` from, as its handle,
+// with no link on the way, at its real path; none where it is gone. A file
+// whose fingerprint differs from the record's, or that cannot be looked
+// at, stops the start.
+fn unpacked(record: &Record) -> Result<Option<(OwnedFd, PathBuf)>, Error> {
+    let real = places::real_path(&record.appimage);
+    let opened = real.as_ref().map(|r| places::open_file(r));
+    let file = match opened {
+        Ok(Err(e)) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Ok(Ok(fd)) => Some(File::from(fd)),
+        _ => None,
+    };
+    let meta = file.as_ref().and_then(|f| f.metadata().ok());
+    match (file, real) {
+        (Some(f), Ok(real)) if meta.is_some_and(|m| Fingerprint::of(&m) == record.fingerprint) => {
+            Ok(Some((f.into(), real)))
+        }
+        _ => Err(Error::Failed(format!(
+            "{:?} is not the AppImage SAM unpacked, as it changed since or cannot be looked \
+             at (another program may have swapped it), so SAM does not start the app; add it \
+             again to unpack it again",
+            record.appimage
+        ))),
+    }
+}
+
+// Makes `path`, relative, beneath the folder of the handle `home`: a
+// folder, or with `file` an empty file, and each folder on its way, each
+// where it is missing, with no link followed (the app may have planted
+// one); a folder or file there stays as it is.
+fn made(home: &OwnedFd, path: &Path, file: bool) -> io::Result<()> {
+    let mut at = places::open_beneath(home, Path::new("."))?;
+    let mut parts = path.components().peekable();
+    while let Some(part) = parts.next() {
+        let here = Path::new(&format!("/proc/self/fd/{}", at.as_raw_fd())).join(part);
+        if file && parts.peek().is_none() {
+            let mut open = OpenOptions::new();
+            open.write(true).create_new(true).mode(0o600);
+            return match open.custom_flags(libc::O_NOFOLLOW).open(&here) {
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                    let plain = fs::symlink_metadata(&here)?.is_file();
+                    plain
+                        .then_some(())
+                        .ok_or(io::ErrorKind::InvalidInput.into())
+                }
+                made => made.map(drop),
+            };
+        }
+        match DirBuilder::new().mode(0o700).create(&here) {
+            Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
+            _ => at = places::open_beneath(&at, Path::new(&part))?,
+        }
+    }
+    Ok(())
+}
+
+// Lets the box of Bubblewrap `child` go on (a byte on `go`, which its
+// --block-fd waits for) once it is built as SAM asked: the box's mount
+// table, read through Bubblewrap's process in the box, which reports its
+// number on `info`, holds no mount astray of `expected` (boxes::astray).
+// Bubblewrap waits there after its last mount, the root made read-only,
+// before anything in the box runs. A box with a mount astray, or not built
+// within a minute, is killed, the first with the place of that mount.
+fn released(
+    child: &mut Child,
+    mut info: PipeReader,
+    mut go: PipeWriter,
+    expected: Vec<PathBuf>,
+) -> Option<PathBuf> {
+    // Bubblewrap's report: {"child-pid": N, ...}, up to its end.
+    let mut said = Vec::new();
+    let mut chunk = [0; 512];
+    while !said.contains(&b'}') {
+        match info.read(&mut chunk) {
+            Ok(n) if n > 0 => said.extend(&chunk[..n]),
+            _ => break,
+        }
+    }
+    let said = String::from_utf8_lossy(&said);
+    let pid = said.split("\"child-pid\":").nth(1).and_then(|n| {
+        let digits = n.trim_start().split(|c: char| !c.is_ascii_digit()).next()?;
+        digits.parse::<i32>().ok()
+    });
+    let (until, mut astray) = (Instant::now() + Duration::from_secs(60), None);
+    while let (Some(pid), Ok(None)) = (pid, child.try_wait()) {
+        let table = fs::read(format!("/proc/{pid}/mountinfo"));
+        let points = table
+            .as_deref()
+            .map(boxes::mount_points)
+            .unwrap_or_default();
+        let built = points.iter().any(|(at, ro)| *ro && at == Path::new("/"));
+        astray = boxes::astray(points, expected.clone()).filter(|_| built);
+        if built && astray.is_none() && go.write_all(b"1").is_ok() {
+            return None;
+        }
+        if built || table.is_err() || Instant::now() > until {
+            // SAFETY: kill only sends a signal, to Bubblewrap's process in the
+            // box, which waits for SAM.
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+            break;
+        }
+        thread::sleep(Duration::from_millis(2));
+    }
+    // Ended, astray, unread or late: the box never goes on.
+    let _ = child.kill();
+    astray
 }
 
 // Removes the app `id` that SAM added below `home` (intake::remove), and
