@@ -6,7 +6,8 @@
 // The one it takes must say it is 0.12.0 or newer, the first release that
 // follows no link an app planted while it builds the box. SAM starts no box
 // with an older one, and never falls back from its own copy to the
-// system's.
+// system's: it takes the system's only where nothing at all is at its own
+// copy's place, and fails where it cannot look there.
 //
 // base() builds Bubblewrap's arguments, and the descriptors they name, for
 // what every box rests on:
@@ -22,12 +23,14 @@
 // - the system from SAM's fixed list (SYSTEM and SHARED, today's SAM's
 //   list), read-only, each at its own place where this computer has it: a
 //   link stays the same link (/bin leading to usr/bin, /etc/localtime to
-//   its zone), anything else is bound; and SAM's stand-ins (STAND_INS)
-//   over the programs that would start one outside the box;
+//   its zone), anything else is bound; /usr/local/lib by its handle, only
+//   where no link lies on its way (local_libraries); and SAM's stand-ins
+//   (STAND_INS) over the programs that would start one outside the box;
 // - a passwd and a group of SAM's own, with two entries each, the person
-//   and nobody, and an /etc/hosts with the loopback names alone; nothing
-//   else of /etc (no shadow, gshadow, pam.d or security), and nothing of
-//   /sys but the processors' folder (no /sys/class);
+//   and nobody, and an /etc/hosts with the loopback names alone, each from
+//   a sealed memory file like the stand-ins; nothing else of /etc (no
+//   shadow, gshadow, pam.d or security), and nothing of /sys but the
+//   processors' folder (no /sys/class);
 // - a /proc and a /dev of the box's own, and its own writable /dev/shm,
 //   /tmp, /var/tmp and runtime folder, which end with the box;
 // - SAM's helper, sam-jail-inside, at HELPER, bound read-only by its
@@ -75,7 +78,6 @@ const SYSTEM: &[&str] = &[
     "/usr/lib64",
     "/usr/lib32",
     "/usr/libexec",
-    "/usr/local/lib",
     "/etc/ld.so.cache",
     "/etc/ld.so.conf",
     "/etc/ld.so.conf.d",
@@ -198,9 +200,10 @@ const FORWARDED: &[&str] = &[
 // to start a program, which would then run outside every box: systemd-run
 // runs its command in the box instead, as some AppImages' start scripts
 // use it wherever it is (KeePassXC's, for a scope of its own), and
-// flatpak-spawn refuses. Each covers the file its name leads to, as
-// Bubblewrap mounts nothing over a link.
-const STAND_INS: [(&str, &str); 2] = [
+// flatpak-spawn refuses, where Fedora puts it and where Debian and Ubuntu
+// do. Each covers the file its name leads to, as Bubblewrap mounts nothing
+// over a link.
+const STAND_INS: [(&str, &str); 3] = [
     (
         "/usr/bin/systemd-run",
         r#"#!/bin/sh
@@ -216,11 +219,25 @@ done
 exec "$@"
 "#,
     ),
-    (
-        "/usr/bin/flatpak-spawn",
-        "#!/bin/sh\necho \"flatpak-spawn: not available in SAM's box\" >&2\nexit 1\n",
-    ),
+    ("/usr/bin/flatpak-spawn", REFUSE),
+    ("/usr/libexec/flatpak-xdg-utils/flatpak-spawn", REFUSE),
 ];
+const REFUSE: &str = "#!/bin/sh\necho \"flatpak-spawn: not available in SAM's box\" >&2\nexit 1\n";
+
+// /usr/local/lib below `root` ("/" at a start; a test passes its own) as a
+// handle, where no link lies on its way, as a link there could show the
+// home or a system area; the one link allowed is Fedora Atomic's
+// /usr/local, which leads to ../var/usrlocal.
+pub fn local_libraries(root: &Path) -> Option<OwnedFd> {
+    let atomic =
+        fs::read_link(root.join("usr/local")).is_ok_and(|to| to == Path::new("../var/usrlocal"));
+    let at = if atomic {
+        "var/usrlocal/lib"
+    } else {
+        "usr/local/lib"
+    };
+    crate::places::open_plain(&root.join(at)).ok()
+}
 
 // A Bubblewrap SAM builds boxes with: 0.12.0 or newer.
 #[derive(Debug, Clone)]
@@ -231,12 +248,20 @@ pub struct Bubblewrap {
 impl Bubblewrap {
     // SAM's own Bubblewrap where it is installed, else the system's.
     pub fn find() -> Result<Bubblewrap, Error> {
-        let own = fs::symlink_metadata(OWN_BUBBLEWRAP).is_ok();
-        Bubblewrap::at(Path::new(if own {
-            OWN_BUBBLEWRAP
-        } else {
-            SYSTEM_BUBBLEWRAP
-        }))
+        Bubblewrap::find_in(Path::new(OWN_BUBBLEWRAP), Path::new(SYSTEM_BUBBLEWRAP))
+    }
+
+    // The Bubblewrap at `own` wherever anything is there, also a link that
+    // leads nowhere, else the one at `system`: only where `own` is not
+    // found at all. Any other answer, such as no right to look, fails.
+    pub fn find_in(own: &Path, system: &Path) -> Result<Bubblewrap, Error> {
+        match fs::symlink_metadata(own) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Bubblewrap::at(system),
+            Err(e) => Err(Error::Failed(format!(
+                "SAM cannot look for its own Bubblewrap at {own:?}: {e}; it starts no box"
+            ))),
+            Ok(_) => Bubblewrap::at(own),
+        }
     }
 
     // The Bubblewrap at `path`, if `path --version` ends well and says
@@ -365,6 +390,9 @@ pub fn base(
             ]),
         }
     }
+    if let Some(fd) = local_libraries(Path::new("/")) {
+        b.bind(fd, "/usr/local/lib");
+    }
     for (tool, script) in STAND_INS {
         if let Some(real) = fs::canonicalize(tool).ok().filter(|r| r.is_file()) {
             b.data(&real, "0755", script)?;
@@ -412,12 +440,19 @@ impl Base {
         number
     }
 
-    // Shows `text` read-only at `at`, as a file of the mode `perms`.
+    // Shows `text` read-only at `at`, as a file of the mode `perms`, from a
+    // memory file sealed once written, so that it cannot change.
     fn data(&mut self, at: impl AsRef<OsStr>, perms: &str, text: &str) -> Result<(), Error> {
         let at = at.as_ref();
         let fail = |e: io::Error| Error::Failed(format!("the box's {at:?}: {e}"));
         let file = crate::memory_file(c"sam-box-file").map_err(fail)?;
         file.write_all_at(text.as_bytes(), 0).map_err(fail)?;
+        let seals =
+            libc::F_SEAL_SEAL | libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_WRITE;
+        // SAFETY: fcntl only adds seals to the memory file made here.
+        if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_ADD_SEALS, seals) } < 0 {
+            return Err(fail(io::Error::last_os_error()));
+        }
         let fd = self.pass(file).to_string();
         self.args(["--perms", perms, "--ro-bind-data", &fd].map(OsStr::new));
         self.args([at]);

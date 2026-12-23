@@ -6,10 +6,11 @@
 // version check that refuses an older Bubblewrap. These tests run
 // Bubblewrap, so they run in CI only, never on a desktop.
 
-use sam::boxes::{base, Bubblewrap, Limits, HELPER};
+use sam::boxes::{base, local_libraries, Bubblewrap, Limits, HELPER};
 use sam::places::Host;
 use std::ffi::OsStr;
 use std::fs::{self, File};
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -18,10 +19,11 @@ use std::process::Command;
 // admin files and devices it does not see; its passwd, group and hosts;
 // its network devices; where it may not write, and the folders it has of
 // its own (and whether it sees there what the test left in the
-// computer's); its variables; its process 1; its privileges, capabilities
-// and filter; its limits; whether it may make a user namespace; the fonts
-// and themes it is shown; and the two stand-ins, where this computer has
-// their programs.
+// computer's, named $1); its variables; its process 1; which namespaces
+// are its own (not one of the test's, $2); whether it leads a session of
+// its own; its privileges, capabilities and filter; its limits, soft and
+// hard; whether it may make a user namespace; the fonts and themes it is
+// shown; and each stand-in, where this computer has its program.
 const SAYS: &str = r#"for p in /etc/shadow /etc/gshadow /etc/pam.d /etc/security /sys/class; do [ -e "$p" ] || echo "hidden: $p"; done
 for f in passwd group hosts; do while IFS= read -r l; do echo "$f: $l"; done < "/etc/$f"; done
 while read -r l; do case $l in *:*) echo "network: ${l%%:*}";; esac; done < /proc/net/dev
@@ -29,14 +31,22 @@ for p in / /usr/lib "$HOME/.fonts"; do e=$( (printf '' > "$p/made") 2>&1 ); case
 for d in /tmp /var/tmp /dev/shm "$XDG_RUNTIME_DIR"; do [ -e "$d/$1" ] && echo "shared: $d"; printf x > "$d/$1-made" && echo "own: $d"; done
 echo "HOME=$HOME USER=$USER LOGNAME=$LOGNAME SHELL=$SHELL PATH=$PATH XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR LANG=$LANG mark=$PROBE_SESSION_MARK bus=$DBUS_SESSION_BUS_ADDRESS"
 read -r c < /proc/1/comm; echo "process 1: $c"
+for k in cgroup ipc mnt net pid user uts; do case " $2 " in *" $(readlink /proc/self/ns/$k) "*) echo "shared: $k";; *) echo "own: $k";; esac; done
+read -r s < /proc/self/stat; set -- $s; [ "$6" = $$ ] && echo "own session"
 while read -r k v; do case $k in CapEff:|CapBnd:|NoNewPrivs:|Seccomp:|Seccomp_filters:) echo "$k $v";; esac; done < /proc/self/status
-while read -r a b c d e; do case "$b $c" in "file size"|"address space") echo "$b $c: $d";; esac; done < /proc/self/limits
+while read -r a b c d e; do case "$b $c" in "file size"|"address space") echo "$b $c: $d ${e%% *}";; esac; done < /proc/self/limits
 unshare -U true 2>/dev/null && echo "user namespace: made" || echo "user namespace: refused"
 for p in .fonts .themes .icons .local/share/fonts .local/share/themes .local/share/icons; do [ -d "$HOME/$p" ] && echo "shown: ~/$p"; done
 read -r l < "$HOME/.fonts/a.ttf" && echo "font: $l"
-command -v systemd-run > /dev/null && systemd-run --user --scope --unit x -p A=1 echo "systemd-run: in the box"
-command -v flatpak-spawn > /dev/null && { flatpak-spawn ls 2>&1; echo "flatpak-spawn: $?"; }
+for t in /usr/bin/systemd-run /usr/bin/flatpak-spawn /usr/libexec/flatpak-xdg-utils/flatpak-spawn; do [ -e "$t" ] && { "$t" --user --scope -p A=1 echo "$t: ran in the box" 2>&1; echo "$t: $?"; }; done
 exit 0"#;
+
+// The programs SAM's stand-ins cover, as the shell above tries them.
+const STAND_INS: [&str; 3] = [
+    "/usr/bin/systemd-run",
+    "/usr/bin/flatpak-spawn",
+    "/usr/libexec/flatpak-xdg-utils/flatpak-spawn",
+];
 
 // A fresh folder of the test's own, under Cargo's folder for test files.
 fn folder(name: &str) -> PathBuf {
@@ -78,7 +88,14 @@ fn run(nested: bool, limits: Limits, name: &str) -> (String, PathBuf) {
     b.looks(&host).unwrap();
     b.limits = limits;
     let fd = b.pass(File::create("/dev/null").unwrap()).to_string();
-    let shell = ["--", "/bin/sh", "-c", SAYS, "sh", name];
+    let ns = ["cgroup", "ipc", "mnt", "net", "pid", "user", "uts"].map(|k| {
+        fs::read_link(format!("/proc/self/ns/{k}"))
+            .unwrap()
+            .display()
+            .to_string()
+    });
+    let ns = ns.join(" ");
+    let shell = ["--", "/bin/sh", "-c", SAYS, "sh", name, &ns];
     let mut box_ = b.command(
         [HELPER, "--report", fd.as_str(), "--write", "/"]
             .iter()
@@ -102,12 +119,14 @@ fn run(nested: bool, limits: Limits, name: &str) -> (String, PathBuf) {
 }
 
 // The box shows its own system, read-only, and none of the computer's
-// users, login files, devices, network, processes or session variables:
-// a passwd and group of two entries each, only the loopback, its own
-// /tmp, /var/tmp, /dev/shm and runtime folder, a read-only root, no
-// capabilities, SAM's filter, the limits set, no new user namespace unless
-// the app may build its own inner box, the fonts and themes read-only
-// without the link out, and SAM's stand-ins.
+// users, login files, devices, network, processes, namespaces or session
+// variables: a passwd and group of two entries each, only the loopback,
+// its own /tmp, /var/tmp, /dev/shm and runtime folder, a read-only root,
+// a session of its own, no capabilities, SAM's filter, the limits set, no
+// new user namespace unless the app may build its own inner box, the fonts
+// and themes read-only without the link out, and SAM's stand-ins. CI
+// names in SAM_TEST_STAND_INS the programs its machine has, so a stand-in
+// whose program is missing there fails rather than goes untried.
 #[test]
 fn the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers() {
     // SAFETY: getuid and getgid only read this process's ids.
@@ -116,10 +135,18 @@ fn the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers() {
         memory: Some(2 << 30),
         file_size: Some(1 << 20),
     };
-    let tools = ["/usr/bin/systemd-run", "/usr/bin/flatpak-spawn"].map(|t| Path::new(t).exists());
+    let named = std::env::var("SAM_TEST_STAND_INS").unwrap_or_default();
+    for t in named.split_whitespace() {
+        assert!(STAND_INS.contains(&t) && Path::new(t).exists(), "{t}");
+    }
     for (nested, limits, ns, sizes) in [
-        (false, limited, "refused", ["1048576", "2147483648"]),
-        (true, Limits::default(), "made", ["unlimited"; 2]),
+        (
+            false,
+            limited,
+            "refused",
+            ["1048576 1048576", "2147483648 2147483648"],
+        ),
+        (true, Limits::default(), "made", ["unlimited unlimited"; 2]),
     ] {
         let (said, home) = run(
             nested,
@@ -137,17 +164,20 @@ fn the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers() {
              read-only: /usr/lib\nread-only: {home}/.fonts\nown: /tmp\n\
              own: /var/tmp\nown: /dev/shm\nown: {run}\nHOME={home} USER=sam-tester \
              LOGNAME=sam-tester SHELL=/bin/sh PATH=/usr/local/bin:/usr/bin:/bin \
-             XDG_RUNTIME_DIR={run} LANG=C.UTF-8 mark= bus=\nprocess 1: bwrap\n\
+             XDG_RUNTIME_DIR={run} LANG=C.UTF-8 mark= bus=\nprocess 1: bwrap\nown: cgroup\n\
+             own: ipc\nown: mnt\nown: net\nown: pid\nown: user\nown: uts\nown session\n\
              CapEff: 0000000000000000\nCapBnd: 0000000000000000\nNoNewPrivs: 1\nSeccomp: 2\n\
              Seccomp_filters: 1\nfile size: {}\naddress space: {}\nuser namespace: {ns}\n\
              shown: ~/.fonts\nshown: ~/.local/share/icons\nfont: a\n",
             sizes[0], sizes[1]
         );
-        if tools[0] {
-            want += "systemd-run: in the box\n";
-        }
-        if tools[1] {
-            want += "flatpak-spawn: not available in SAM's box\nflatpak-spawn: 1\n";
+        for (i, t) in STAND_INS.iter().enumerate() {
+            if Path::new(t).exists() {
+                want += &match i {
+                    0 => format!("{t}: ran in the box\n{t}: 0\n"),
+                    _ => format!("flatpak-spawn: not available in SAM's box\n{t}: 1\n"),
+                };
+            }
         }
         assert_eq!(said, want, "nested sandboxes {nested}");
     }
@@ -156,7 +186,9 @@ fn the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers() {
 // SAM takes a Bubblewrap only when it ends well and says it is 0.12.0 or
 // newer, as the one it finds on this computer does: a stand-in that prints
 // an older version, a version of another form, or ends with an error, is
-// refused.
+// refused. It takes the system's only where its own place holds nothing:
+// an older copy of its own is refused, not passed over, and a place it
+// cannot look at fails.
 #[test]
 fn a_bubblewrap_older_than_0_12_0_is_refused() {
     let root = folder("bubblewrap");
@@ -187,6 +219,47 @@ fn a_bubblewrap_older_than_0_12_0_is_refused() {
         ))
     };
     let (old, form) = (refused("1", says[1]), refused("2", says[2]));
+    let find = |own: &str| {
+        let found = Bubblewrap::find_in(&root.join(own), &root.join("0"));
+        found
+            .map(|b| b.path().to_owned())
+            .map_err(|e| e.to_string())
+    };
+    assert_eq!(find("none"), Ok(root.join("0")));
+    assert_eq!(find("1").map(|_| ()), old);
+    assert!(find("0/x").unwrap_err().contains("Not a directory"));
     assert_eq!(taken, [Ok(()), old, form, refused("3", "exit status: 3")]);
     assert!(Bubblewrap::find().is_ok());
+}
+
+// /usr/local/lib is shown by its handle where no link lies on its way, and
+// where Fedora Atomic's /usr/local leads to ../var/usrlocal; a link there
+// to any other place, or at /usr/local/lib itself, shows nothing.
+#[test]
+fn usr_local_lib_is_shown_only_without_a_link_on_its_way_but_fedora_atomics() {
+    for (name, link, shown) in [
+        ("plain", None, Some("usr/local/lib")),
+        (
+            "atomic",
+            Some(("usr/local", "../var/usrlocal")),
+            Some("var/usrlocal/lib"),
+        ),
+        ("home", Some(("usr/local", "../home")), None),
+        ("lib", Some(("usr/local/lib", "../../home")), None),
+    ] {
+        let root = folder(name);
+        for f in ["usr/local", "var/usrlocal/lib", "home/lib"] {
+            fs::create_dir_all(root.join(f)).unwrap();
+        }
+        match link {
+            Some((at, to)) => {
+                fs::remove_dir(root.join(at)).ok();
+                symlink(to, root.join(at)).unwrap();
+            }
+            None => fs::create_dir(root.join("usr/local/lib")).unwrap(),
+        }
+        let fd = local_libraries(&root);
+        let got = fd.map(|fd| fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd())).unwrap());
+        assert_eq!(got, shown.map(|s| root.join(s)), "{name}");
+    }
 }

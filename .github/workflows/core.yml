@@ -5,14 +5,16 @@
 # (core/tests/harness.rs) against it, on the same machines as ci.yml's
 # sandbox jobs: its Ubuntu runners (with user namespaces allowed, as
 # test-part does) and Fedora in a container on Ubuntu (as sandbox-fedora
-# does). The core jobs run them against the core, with all of the core's
-# own tests (core/ci/cases.sh), on the systems the core supports: those
-# build boxes with a Bubblewrap of 0.12.0 or newer, which the Ubuntu
-# runners of today's jobs lack. A case the core does not reach yet is on
-# core/tests/waiting.toml. A case that cannot run fails; none is skipped.
-# Once a week (and when started by hand with a number of rounds), the job
-# random-rounds runs the cases against today's SAM with many rounds of each
-# random case and a new seed; the other jobs do not run on the schedule.
+# does). The fedora job runs all of the core's own tests there too; the
+# ubuntu jobs run the cases alone, as the core's tests build boxes with a
+# Bubblewrap of 0.12.0 or newer, which their runners lack. The core jobs
+# run the cases against the core, with all of the core's own tests
+# (core/ci/cases.sh), on the systems the core supports. A case the core
+# does not reach yet is on core/tests/waiting.toml. A case that cannot run
+# fails; none is skipped. Once a week (and when started by hand with a
+# number of rounds), the job random-rounds runs the cases against today's
+# SAM with many rounds of each random case and a new seed; the other jobs
+# do not run on the schedule.
 name: Core
 
 on:
@@ -139,7 +141,7 @@ jobs:
             chown -R tester /src
             su tester -c "cd /src && cargo build --locked -p sam-jail-cli"
             su tester -c "cd /src && SAM_DBUS_PROXY_TESTS=required scripts/build-dbus-proxy.sh target/debug"
-            su tester -c "cd /src && SAM_TARGET=today SAM_JAIL=/src/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml --locked --test cases"
+            su tester -c "cd /src && SAM_TARGET=today SAM_JAIL=/src/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml --locked"
           '
 
   # The cases against the core, on each system it supports at the lowest

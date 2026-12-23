@@ -130,10 +130,11 @@ const DEVICES: [&str; 4] = ["/dev", "/proc", "/run", "/sys"];
 // The folder today's SAM keeps in the settings folder, the data folder
 // and the runtime folder, and the folder it unpacks apps into when its
 // settings file moves it there (todays_unpack, read only once a place is
-// judged, so a damaged settings file of today's SAM stops no start without
-// one). Rule 3 covers them while today's SAM lives beside the core, so no
-// app in the core's box reaches the apps of today's boxes; the cut-over
-// removes them.
+// judged, a grant, an opened file or the fonts and theme files every box
+// shows, so a damaged settings file of today's SAM stops no start that
+// judges none). Rule 3 covers them while today's SAM lives beside the
+// core, so no app in the core's box reaches the apps of today's boxes; the
+// cut-over removes them.
 const TODAYS_SAM: &str = "sam";
 
 // resolve's error after 40 links on the way: a loop, or as good as one.
@@ -162,8 +163,12 @@ pub struct Host {
     // and the links on the way to the places of rule 2.
     start: Vec<(PathBuf, bool)>,
     ways: Vec<Place>,
-    // The fonts and theme files as named, each with where a box shows it.
+    // The fonts and theme files as named, each with where a box shows it,
+    // and which of the places of rule 2 (by their number in keys) are the
+    // data folders, as XDG_DATA_HOME or its default names them: the one
+    // place of rule 2 a look may lie in is its own data folder.
     looks: Vec<(PathBuf, PathBuf)>,
+    data_keys: Vec<usize>,
 }
 
 // A granted folder as the app is shown it.
@@ -255,6 +260,7 @@ impl Host {
             start,
             ways: Vec::new(),
             looks,
+            data_keys: Vec::new(),
             home,
         };
         // The places of rule 2 beyond the dot entries, each with the variable
@@ -271,6 +277,7 @@ impl Host {
         }
         keys.extend(defaults.map(|d| (d, None)));
         for (name, by) in keys {
+            let data = by == Some("XDG_DATA_HOME") || by.is_none() && name == datas[1];
             let kind = match by {
                 Some(v) => format!("the folder {v} names, which may hold keys"),
                 None => "which may hold keys".to_owned(),
@@ -294,6 +301,9 @@ impl Host {
             }
             host.ways.extend(ways);
             if host.keep(&real.real) {
+                if data {
+                    host.data_keys.push(host.keys.len());
+                }
                 host.keys.push(real);
             }
         }
@@ -310,16 +320,37 @@ impl Host {
     // exception, from SAM's own list and never from a grant. They are the
     // folders fonts, themes and icons in the data folder, shown at
     // ~/.local/share in the box, and ~/.fonts, ~/.themes and ~/.icons, each
-    // only where it is a folder with no link anywhere on its way, opened so
-    // that none can be swapped in, and where it holds no place of rule 2:
-    // with ~/.config/git leading to ~/.icons/dots/git, ~/.icons is not
-    // shown. Each comes as its handle, with where the box shows it.
+    // only where it is a folder named by its real path, with no link
+    // anywhere on its way and no "..", opened so that none can be swapped
+    // in, and where it neither holds nor lies in a place of rule 2, 3 or 5,
+    // its own data folder aside: with ~/.config/git leading to
+    // ~/.icons/dots/git, ~/.icons is not shown, nor is anything of a data
+    // folder in GNUPGHOME, in SAM's folders or in /tmp. In the home, a look
+    // lies in no entry whose name starts with a dot but ~/.local and its
+    // own (XDG_DATA_HOME=~/.gnupg/share shows nothing of it). Each comes as
+    // its handle, with where the box shows it. Today's SAM's unpack folder
+    // is read here, as for a grant.
     pub fn looks(&self) -> Result<Vec<(OwnedFd, PathBuf)>, Error> {
         let mut host = self.clone();
+        host.own.extend(host.todays_unpack()?);
         host.settings_links()?;
         let mut shown = Vec::new();
         for (named, at) in &host.looks {
-            if !host.keys.iter().any(|k| k.real.starts_with(named)) {
+            let near = |p: &Place| related(named, &p.real).is_some();
+            let key = |(i, p): (usize, &Place)| {
+                p.real.starts_with(named) || near(p) && !host.data_keys.contains(&i)
+            };
+            let guarded = host.keys.iter().enumerate().any(key)
+                || host.own.iter().chain(&host.system).any(near);
+            let top = named
+                .strip_prefix(&host.home)
+                .ok()
+                .and_then(|r| r.iter().next());
+            let dotted = top.is_some_and(|t| {
+                t.as_bytes().starts_with(b".") && t != ".local" && host.home.join(t) != *named
+            });
+            let plain = real_path(named).is_ok_and(|r| r == *named);
+            if plain && !guarded && !dotted {
                 shown.extend(open_plain(named).ok().map(|fd| (fd, at.clone())));
             }
         }
@@ -736,7 +767,7 @@ fn nowhere(e: &io::Error) -> bool {
 // The folder at the absolute path `path` as a handle (O_PATH) that
 // follows no link: openat2 refuses a link anywhere on the way, so the
 // handle is the folder of that very path.
-fn open_plain(path: &Path) -> io::Result<OwnedFd> {
+pub(crate) fn open_plain(path: &Path) -> io::Result<OwnedFd> {
     let path = CString::new(path.as_os_str().as_bytes())?;
     let flags = libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC;
     // An open_how: its flags, mode and resolve, in that order.
