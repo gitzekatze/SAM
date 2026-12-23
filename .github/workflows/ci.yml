@@ -259,7 +259,8 @@ jobs:
     env:
       CODE: ${{ needs.changes.outputs.code != 'false' }}
       # One job per system and processor, pass 1 of part 1, also runs what
-      # is needed once (fmt, Clippy, the window and the file checks) and alone saves the cache, at night too.
+      # is needed once (fmt, Clippy, the window and the file checks) and
+      # alone saves the cache, at night too.
       ONCE: ${{ matrix.pass == 1 && matrix.part == 1 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

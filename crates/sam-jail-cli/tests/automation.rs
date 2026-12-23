@@ -7408,6 +7408,11 @@ fn the_release_shell_reader_reads_and_refuses_each_listed_form() {
             "python3 runs scripts/other.py",
         ),
         (
+            "scripts/changes.py, which the check once read and no longer allows",
+            "python3 -I scripts/changes.py collect\n",
+            "python3 runs scripts/changes.py",
+        ),
+        (
             "a file python3 named by a path runs",
             "/usr/bin/python3 x.py\n",
             "python3 runs x.py",
@@ -9067,6 +9072,65 @@ fn the_release_writes_git_user_name_into_the_fedora_spec_as_it_is() {
     assert_eq!(kit.git_says(&["branch", "--show-current"]), "main");
     assert_eq!(kit.git_says(&["status", "--porcelain"]), "");
     assert_eq!(kit.git_says(&["rev-parse", "HEAD"]), head);
+}
+
+/// A release needs notes: with nothing under `## Unreleased` in
+/// CHANGELOG.md, or only `<!-- -->` comments there (one of them over two
+/// lines), release.sh by hand and the one-command release each stop with
+/// a message before they change anything (no file, no commit, no release
+/// branch). Before, scripts/changes.py made this check and took comments
+/// out first; its replacement in the two scripts counted a section of
+/// comments alone as notes.
+#[test]
+fn a_release_without_notes_stops_before_it_changes_anything() {
+    for (what, unreleased) in [
+        ("an empty Unreleased section", ""),
+        (
+            "an Unreleased section of comments alone",
+            "<!-- one -->\n<!-- a comment\nover two lines -->\n\n",
+        ),
+    ] {
+        for one_command in [false, true] {
+            let kit = ReleaseKit::new();
+            let (t, repo) = (kit.tmp.path(), kit.path("repo"));
+            fs::write(
+                repo.join("CHANGELOG.md"),
+                format!("# Changelog\n\n## Unreleased\n\n{unreleased}## 0.1.0 - 2026-01-01\n\n- first\n"),
+            )
+            .unwrap();
+            git(&repo, t, &["commit", "-q", "-am", "no notes"]);
+            git(&repo, t, &["push", "-q", "origin", "main"]);
+            let head = kit.git_says(&["rev-parse", "HEAD"]);
+            let cmd = if one_command {
+                kit.new_version()
+            } else {
+                kit.release()
+            };
+            let out = run(cmd, 180);
+            let how = if one_command {
+                "new-version.sh"
+            } else {
+                "release.sh"
+            };
+            assert!(
+                !out.status.success()
+                    && text(&out.stderr).contains("no notes under '## Unreleased'"),
+                "{how}, {what}: {}",
+                text(&out.stderr)
+            );
+            assert_eq!(
+                kit.git_says(&["status", "--porcelain"]),
+                "",
+                "{how}, {what}"
+            );
+            assert_eq!(kit.git_says(&["rev-parse", "HEAD"]), head, "{how}, {what}");
+            assert_eq!(
+                kit.git_says(&["branch", "--list", "release-0.2.0"]),
+                "",
+                "{how}, {what}: a release branch was made"
+            );
+        }
+    }
 }
 
 /// new-version.sh's awk texts that take the pull request's notes, as

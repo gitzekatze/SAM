@@ -229,16 +229,15 @@ release_user_tool() {
 # backquote anywhere in these files, comments included (one plain search of
 # each file's text, before anything else). The test reads the six scripts
 # as shell (commands and pipelines, $(...), ${...}, $((...)), unquoted
-# here-documents, trap texts,
-# the names handed to key_traps, and awk's and python3's program texts)
-# and fails on a name run that is none of the programs checked this way
-# (release_tools; gh, which the scripts that use it add; make, makepkg and
-# appstreamcli, which release_need checks where they run; GnuPG's
-# programs, which key_check_tools checks) nor a function of the scripts,
-# on a command word from a variable other than the checked ones, on a file
-# a shell reads in or runs other than these scripts, on any file python3
-# runs, and on these words and forms, for example (the full list
-# is in the_release_shell_reader_reads_and_refuses_each_listed_form):
+# here-documents, trap texts, the names handed to key_traps, and awk's and
+# python3's program texts) and fails on a name run that is none of the
+# programs checked this way (release_tools; gh, which the scripts that use
+# it add; make, makepkg and appstreamcli, which release_need checks where
+# they run; GnuPG's programs, which key_check_tools checks) nor a function
+# of the scripts, on a command word from a variable other than the checked
+# ones, on a file a shell reads in or runs other than these scripts, on any
+# file python3 runs, and on these words and forms, for example (the full
+# list is in the_release_shell_reader_reads_and_refuses_each_listed_form):
 # eval, xargs, a shell's -c or -s, a shell named without a script file,
 # awk's or sed's -f; an awk program text holding system, getline or a |
 # other than ||; a python3 -c text holding os.system, os.exec, os.spawn,
@@ -616,10 +615,10 @@ rc_lines() {
 # <release> line added), the Fedora spec (Version, Release and the new
 # changelog entry), PKGBUILD (pkgver and pkgrel) and the man pages in
 # data/man (their .TH line and version line), each a plain file before and
-# after. The PKGBUILD commit may only change the checksum lines of PKGBUILD and the
-# version, release and checksum lines of .SRCINFO. No other path, no added
-# file, no mode change, no link. Names the first file that breaks a rule and
-# fails.
+# after. The PKGBUILD commit may only change the checksum lines of
+# PKGBUILD and the version, release and checksum lines of .SRCINFO. No
+# other path, no added file, no mode change, no link. Names the first file
+# that breaks a rule and fails.
 release_changes_check() {
     rc_base=$(rc_git rev-parse -q --verify "$1^{commit}") || { echo "the change check: $1 is not a commit" >&2; return 1; }
     rc_tip=$(rc_git rev-parse -q --verify "$2^{commit}") || { echo "the change check: $2 is not a commit" >&2; return 1; }

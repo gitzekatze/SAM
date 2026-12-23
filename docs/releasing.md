@@ -65,7 +65,7 @@ the steps; the list says what it does and what stays a person's job.
    `scripts/new-version.sh` hands it to the program
    `SAM_RELEASE_UPGRADE_COMMAND` names (see below).
 5. **Translations are complete:** `python3 scripts/i18n.py check`.
-5a. **The outside world is fine:** the latest *Early warning* run
+6. **The outside world is fine:** the latest *Early warning* run
     (`.github/workflows/canary.yml`) is green for every distribution SAM
     supports, the latest *Weekly fuzz run* (`.github/workflows/fuzz.yml`)
     is green, and `sam-jail doctor --contracts` shows no broken contract on
@@ -80,7 +80,7 @@ the steps; the list says what it does and what stays a person's job.
    `.github/workflows/release.yml` for the test app of the container test;
    raise both together, on purpose, after CI has been green with that
    version (a test fails when they differ).
-8a. **SAM's own xdg-dbus-proxy is the newest fixed release.** SAM's
+9. **SAM's own xdg-dbus-proxy is the newest fixed release.** SAM's
     AppImage and `make install` bring xdg-dbus-proxy, built from the
     release that `scripts/build-dbus-proxy.sh` pins (`VERSION` and
     `SHA256`): an old AppImage keeps its old filter, so a fix upstream
@@ -96,7 +96,7 @@ the steps; the list says what it does and what stays a person's job.
     complete source of the copy the AppImages ship (LGPL-2.1-or-later), so
     keep them attached as long as the release's AppImages are offered. The
     SBOM gets an entry for it too.
-9. **The release key** is on this computer. Its fingerprint,
+10. **The release key** is on this computer. Its fingerprint,
    `AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6`, is built into SAM
    (`RELEASE_KEYS` in `crates/sam-runner/src/release_key.rs`): SAM updates
    itself only to AppImages signed with it. The key expires on 2029-11-14;
@@ -232,11 +232,11 @@ as a script can:
   `os.spawn`, `os.posix_spawn`, `os.popen`, `subprocess`, `pty`,
   `from os import` or `import os as`; an awk or python3 program text
   holding a `$` outside single quotes, escaped or not. The signing tool's
-  code is searched for the programs it looks up by name (gpg and gpgv). A name run in a form
-  the test neither reads nor refuses, and what sed's own scripts do, are
-  not seen. The programs these checked programs start in turn are not
-  checked one by one: those they start by name (git's ssh, makepkg's
-  helpers) come from the locked PATH, and git's own helpers (in
+  code is searched for the programs it looks up by name (gpg and gpgv). A
+  name run in a form the test neither reads nor refuses, and what sed's
+  own scripts do, are not seen. The programs these checked programs start
+  in turn are not checked one by one: those they start by name (git's ssh,
+  makepkg's helpers) come from the locked PATH, and git's own helpers (in
   `/usr/lib/git-core`) and GnuPG's agent and passphrase prompt come from
   the system's folders, which only root can change, where git and GnuPG
   themselves start them. Python runs in its isolated mode
