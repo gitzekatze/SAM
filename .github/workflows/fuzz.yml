@@ -1,10 +1,10 @@
-# Weekly fuzz run: the parsers of untrusted data, and the attack cases that
-# hand random changes of an AppImage to `add`, get many more rounds than
+# Weekly fuzz run: the parsers of untrusted data get many more rounds than
 # in every change's tests, with a random seed drawn when the run starts
 # (named in the log, so a failure can be repeated), so every week tries
 # inputs nobody knew in advance. A failure fails the run, which GitHub
 # shows on the Actions tab and reports like any failed scheduled run.
-# Never required for merging.
+# Never required for merging. The attack cases' weekly random rounds run
+# in core.yml.
 name: Weekly fuzz run
 
 on:
@@ -19,10 +19,6 @@ on:
       fuzz_seed:
         description: "Fuzz seed, to repeat a run (default: a new random one)"
         required: false
-      case_rounds:
-        description: "Rounds of each random attack case"
-        required: false
-        default: "2000"
 
 permissions:
   contents: read
@@ -110,50 +106,3 @@ jobs:
         with:
           name: fuzz-crashes
           path: target/tmp/fuzz-crashes
-
-  # The attack cases against today's SAM, as in core.yml's Ubuntu job, with
-  # many rounds of each random case (only those read SAM_CASE_ROUNDS and
-  # SAM_CASE_SEED). Its own job, so it takes none of the parsers' time:
-  # a round takes about 1.5 s, so 2,000 rounds take about an hour.
-  cases:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 150
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: System packages
-        timeout-minutes: 20
-        run: scripts/ci-packages.sh bubblewrap squashfs-tools libarchive-tools dbus-daemon meson ninja-build libglib2.0-dev pkg-config
-      - name: Allow user namespaces for Bubblewrap
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Rust (stable)
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-      - name: Today's SAM
-        run: cargo build --locked -p sam-jail-cli
-      - name: SAM's own D-Bus filter
-        env:
-          SAM_DBUS_PROXY_TESTS: required
-        run: scripts/build-dbus-proxy.sh target/debug
-      # Only digits pass, as for the parsers' rounds and the seed.
-      - name: Case rounds are a number
-        env:
-          ROUNDS: ${{ inputs.case_rounds || '2000' }}
-        run: |
-          case "$ROUNDS" in
-            ''|*[!0-9]*) echo "case_rounds must be a number, not: $ROUNDS" >&2; exit 1 ;;
-          esac
-      - name: The cases, with many random rounds
-        env:
-          ROUNDS: ${{ inputs.case_rounds || '2000' }}
-          SEED: ${{ inputs.fuzz_seed }}
-        run: |
-          case "$SEED" in
-            ''|*[!0-9]*) seed=$(od -An -N4 -tu4 /dev/urandom | tr -d ' ') ;;
-            *) seed=$SEED ;;
-          esac
-          echo "Seed $seed, $ROUNDS rounds per random case" | tee -a "$GITHUB_STEP_SUMMARY"
-          SAM_CASE_SEED=$seed SAM_CASE_ROUNDS=$ROUNDS SAM_JAIL="$PWD/target/debug/sam-jail" \
-            cargo test --manifest-path core/Cargo.toml --locked --test cases -- --nocapture

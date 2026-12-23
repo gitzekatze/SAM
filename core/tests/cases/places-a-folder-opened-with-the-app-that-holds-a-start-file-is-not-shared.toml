@@ -3,6 +3,7 @@
 # cannot change what every new shell runs; an ordinary folder opened the
 # same way is shared, writable (the control).
 threat = "An app makes itself start later outside the sandbox"
+targets = ["today"]
 
 [home]
 files = { "dotfiles/bashrc" = "# mine\n", "work/notes.txt" = "notes\n" }

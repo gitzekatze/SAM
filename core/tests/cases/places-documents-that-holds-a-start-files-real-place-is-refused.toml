@@ -1,0 +1,19 @@
+# Documents set to the folder that holds the real ~/.bashrc (dotfiles kept
+# in ~/dotfiles and linked) holds the real place of an entry at the top of
+# the home whose name starts with a dot. Dot files often hold secrets, so
+# read-only would not be enough: granted read and write, the add is refused
+# by place rule 2.
+threat = "An app makes itself start later outside the sandbox"
+targets = ["core"]
+
+[home]
+files = { ".config/user-dirs.dirs" = "XDG_DOCUMENTS_DIR=\"$HOME/dotfiles\"\n", "dotfiles/bashrc" = "# mine\n" }
+links = { ".bashrc" = "{home}/dotfiles/bashrc" }
+
+[permissions]
+format = 1
+files = { user_folders = { documents = "read-write" } }
+
+[expect]
+added = "refused by a place rule"
+rule = 2

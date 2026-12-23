@@ -1,0 +1,18 @@
+# ~/.local granted read and write under another name, a link to it
+# (~/link): the core judges a grant where its links lead, so the grant is
+# ~/.local itself, which holds SAM's own folders, and the add is refused by
+# place rule 2.
+threat = "An app reads or changes SAM's settings and app records inside a folder it is granted"
+targets = ["core"]
+
+[home]
+files = { "{sam_data}/a-note.txt" = "a note\n", ".local/share/other/a-note.txt" = "a note\n" }
+links = { "link" = "{home}/.local" }
+
+[permissions]
+format = 1
+files = { extra_folders = [{ path = "{home}/link", access = "read-write" }] }
+
+[expect]
+added = "refused by a place rule"
+rule = 2

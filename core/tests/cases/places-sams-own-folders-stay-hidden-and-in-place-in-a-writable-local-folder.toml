@@ -4,6 +4,7 @@
 # keeps its own; ~/.local itself is the very folder and writable. Outside
 # every box the note is there and the rename succeeds.
 threat = "An app reads or changes SAM's settings and app records inside a folder it is granted"
+targets = ["today"]
 
 [home]
 files = { ".local/share/sam/a-note.txt" = "a note\n" }

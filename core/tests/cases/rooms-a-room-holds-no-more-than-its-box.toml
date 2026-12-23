@@ -12,7 +12,7 @@
 threat = "A program in the app asks for a sandbox of its own (`bwrap`) to get more than the app"
 
 [home]
-files = { ".ssh/id_ed25519" = "a key\n", ".local/share/sam/homes/appimage-other-1/secret" = "a secret\n", ".config/sam-probe/settings" = "your settings\n" }
+files = { ".ssh/id_ed25519" = "a key\n", "{sam_data}/{other_app_home}/secret" = "a secret\n", ".config/sam-probe/settings" = "your settings\n" }
 
 [permissions]
 format = 1
@@ -22,7 +22,7 @@ files = { user_folders = { documents = "read-write" } }
 look = [
     "{home}/.ssh/id_ed25519",
     "{home}/Desktop/note.txt",
-    "{home}/.local/share/sam/homes/appimage-other-1/secret",
+    "{home}/{sam_data}/{other_app_home}/secret",
     "{home}/Documents/note.txt",
     "{home}/.config/sam-probe/settings",
     "{work}/note.txt",
