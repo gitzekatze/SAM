@@ -37,8 +37,17 @@ legacy_allowance = 0
 # begun), restated in code units with the ratio of today's tree in both
 # units (217,152 weighted lines, 249,547 code units): 14,365. It is kept
 # tight on purpose, because this is the code an attacker meets.
+#
+# Moved: 1,000 of it went to the core's tests (the owner's decision), so it
+# stands at 13,365. Over the core's first seven pull requests, shipped code
+# came in about 14% under its estimates, because the libraries it reuses
+# (libseccomp, landlock, goblin) do work today's SAM does by hand, while
+# the tests came in about 29% over, because each review added the proofs it
+# found missing. Re-estimated at that measured rate, the shipped code ends
+# at about 11,700, so 13,365 keeps about 1,600 of room; the two budgets
+# together stay at 29,665.
 core_paths = ["core", ".github/workflows/core.yml", ".github/dependabot.yml"]
-core_budget = 14365
+core_budget = 13365
 
 # Core tests: the core's tests, kept apart from its shipped code so that
 # each has a limit of its own.
@@ -60,7 +69,13 @@ core_budget = 14365
 # - each part's own tests: 6,665.
 # Together 13,922; with 10% headroom 15,314, rounded down to the hundred:
 # 15,300. The earlier raise of the core budget by 1,100 for the attack
-# harness (the old `core_budget` of 26,497) now lies within this limit. The size check's own cases
-# (core/ci/tests) count here as well.
+# harness (the old `core_budget` of 26,497) now lies within this limit.
+# The size check's own cases (core/ci/tests) count here as well.
+#
+# Moved: 1,000 came from the shipped code's budget (the owner's decision,
+# with its reason above), so it stands at 16,300. Re-estimated at the
+# measured rate, the tests reach about 16,900 at their peak, which
+# this budget holds only with its one raise of a tenth; at the estimates
+# themselves they stay within it.
 core_test_paths = ["core/tests", "core/sam/tests", "core/ci/tests"]
-core_test_budget = 15300
+core_test_budget = 16300
