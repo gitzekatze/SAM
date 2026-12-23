@@ -95,7 +95,9 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     drop(running);
     run::forget(&runtime, &id).unwrap();
     assert!(!starts.exists());
+    // The first start made .cache, as every start does.
     let link = apps.join("app-64/home/.cache");
+    fs::remove_dir(&link).unwrap();
     std::os::unix::fs::symlink(&root, &link).unwrap();
     let linked = start("app-64").unwrap_err().to_string();
     assert!(
