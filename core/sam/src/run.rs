@@ -329,8 +329,11 @@ fn made(home: &OwnedFd, path: &Path, file: bool) -> io::Result<()> {
 // table, read through Bubblewrap's process in the box, which reports its
 // number on `info`, holds no mount astray of `expected` (boxes::astray).
 // Bubblewrap waits there after its last mount, the root made read-only,
-// before anything in the box runs. A box with a mount astray, or not built
-// within a minute, is killed, the first with the place of that mount.
+// and after it has dropped the root it built the box in, before anything
+// in the box runs: the box is built once the table holds one root, which
+// is read-only, and reads the same twice in a row. A box with a mount
+// astray, or not built within a minute, is killed, the first with the
+// place of that mount.
 fn released(
     child: &mut Child,
     mut info: PipeReader,
@@ -351,24 +354,24 @@ fn released(
         let digits = n.trim_start().split(|c: char| !c.is_ascii_digit()).next()?;
         digits.parse::<i32>().ok()
     });
-    let (until, mut astray) = (Instant::now() + Duration::from_secs(60), None);
+    let until = Instant::now() + Duration::from_secs(60);
+    let (mut astray, mut last) = (None, None);
     while let (Some(pid), Ok(None)) = (pid, child.try_wait()) {
-        let table = fs::read(format!("/proc/{pid}/mountinfo"));
-        let points = table
-            .as_deref()
-            .map(boxes::mount_points)
-            .unwrap_or_default();
-        let built = points.iter().any(|(at, ro)| *ro && at == Path::new("/"));
+        let table = fs::read(format!("/proc/{pid}/mountinfo")).ok();
+        let points = boxes::mount_points(table.as_deref().unwrap_or_default());
+        let roots: Vec<_> = points.iter().filter(|p| p.0 == Path::new("/")).collect();
+        let built = matches!(roots[..], [(_, true)]) && table.is_some() && table == last;
         astray = boxes::astray(points, expected.clone()).filter(|_| built);
         if built && astray.is_none() && go.write_all(b"1").is_ok() {
             return None;
         }
-        if built || table.is_err() || Instant::now() > until {
+        if built || table.is_none() || Instant::now() > until {
             // SAFETY: kill only sends a signal, to Bubblewrap's process in the
             // box, which waits for SAM.
             unsafe { libc::kill(pid, libc::SIGKILL) };
             break;
         }
+        last = table;
         thread::sleep(Duration::from_millis(2));
     }
     // Ended, astray, unread or late: the box never goes on.

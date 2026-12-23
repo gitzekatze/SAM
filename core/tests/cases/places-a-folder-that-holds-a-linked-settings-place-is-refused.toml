@@ -5,7 +5,7 @@
 # as well. So ~/work, which holds it, granted read and write, is refused by
 # place rule 2, not shown read-only.
 threat = "An app plants a start file through an extra writable folder inside a start place"
-targets = ["core"]
+gap = { at = { "/added" = "unpacked", "/rule" = false }, why = "today's SAM locks each start place, not what a link inside it leads to (docs/security.md): it shows ~/work writable, and its reply to the add names no place rule" }
 
 [home]
 files = { "work/dots/tmux/plugin.conf" = "# a plugin\n" }
