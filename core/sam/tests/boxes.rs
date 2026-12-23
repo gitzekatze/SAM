@@ -20,8 +20,10 @@ use std::process::Command;
 // its network devices; where it may not write, and the folders it has of
 // its own (and whether it sees there what the test left in the
 // computer's, named $1); its variables; its process 1; which namespaces
-// are its own (not one of the test's, $2); whether it leads a session of
-// its own; its privileges, capabilities and filter; its limits, soft and
+// are its own (not one of the test's, $2); its session, which the box's
+// process 1 leads (Bubblewrap starts it before that process, and without
+// one of its own the session's leader lies outside the box, as 0); its
+// privileges, capabilities and filter; its limits, soft and
 // hard; whether it may make a user namespace; the fonts and themes it is
 // shown; and each stand-in, where this computer has its program.
 const SAYS: &str = r#"for p in /etc/shadow /etc/gshadow /etc/pam.d /etc/security /sys/class; do [ -e "$p" ] || echo "hidden: $p"; done
@@ -32,7 +34,7 @@ for d in /tmp /var/tmp /dev/shm "$XDG_RUNTIME_DIR"; do [ -e "$d/$1" ] && echo "s
 echo "HOME=$HOME USER=$USER LOGNAME=$LOGNAME SHELL=$SHELL PATH=$PATH XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR LANG=$LANG mark=$PROBE_SESSION_MARK bus=$DBUS_SESSION_BUS_ADDRESS"
 read -r c < /proc/1/comm; echo "process 1: $c"
 for k in cgroup ipc mnt net pid user uts; do case " $2 " in *" $(readlink /proc/self/ns/$k) "*) echo "shared: $k";; *) echo "own: $k";; esac; done
-read -r s < /proc/self/stat; set -- $s; [ "$6" = $$ ] && echo "own session"
+read -r s < /proc/self/stat; set -- $s; echo "session: $6"
 while read -r k v; do case $k in CapEff:|CapBnd:|NoNewPrivs:|Seccomp:|Seccomp_filters:) echo "$k $v";; esac; done < /proc/self/status
 while read -r a b c d e; do case "$b $c" in "file size"|"address space") echo "$b $c: $d ${e%% *}";; esac; done < /proc/self/limits
 unshare -U true 2>/dev/null && echo "user namespace: made" || echo "user namespace: refused"
@@ -165,7 +167,7 @@ fn the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers() {
              own: /var/tmp\nown: /dev/shm\nown: {run}\nHOME={home} USER=sam-tester \
              LOGNAME=sam-tester SHELL=/bin/sh PATH=/usr/local/bin:/usr/bin:/bin \
              XDG_RUNTIME_DIR={run} LANG=C.UTF-8 mark= bus=\nprocess 1: bwrap\nown: cgroup\n\
-             own: ipc\nown: mnt\nown: net\nown: pid\nown: user\nown: uts\nown session\n\
+             own: ipc\nown: mnt\nown: net\nown: pid\nown: user\nown: uts\nsession: 1\n\
              CapEff: 0000000000000000\nCapBnd: 0000000000000000\nNoNewPrivs: 1\nSeccomp: 2\n\
              Seccomp_filters: 1\nfile size: {}\naddress space: {}\nuser namespace: {ns}\n\
              shown: ~/.fonts\nshown: ~/.local/share/icons\nfont: a\n",
