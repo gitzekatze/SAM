@@ -70,8 +70,7 @@ the steps; the list says what it does and what stays a person's job.
     supports, the latest *Weekly fuzz run* (`.github/workflows/fuzz.yml`)
     is green, and `sam-jail doctor --contracts` shows no broken contract on
     this computer.
-6. **The version report** for the finished state: `make report`. The
-   function map takes its results from the newest report.
+6. **The version report** for the finished state: `make report`.
 7. **The changelog** has every user-visible change under *Unreleased*, in
    whole sentences.
 8. **The Rust version for release builds** is still the one you want:

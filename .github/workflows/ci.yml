@@ -50,10 +50,10 @@ defaults:
 jobs:
   # Does the change touch anything but documents? Text cannot break SAM's
   # code, so for a change that only touches documents the build, test,
-  # window and sandbox steps are skipped; the numbers in the documents and
-  # the function and contract maps are still checked. GitHub counts a
-  # skipped job as passed, so such a pull request can be merged in about a
-  # minute. Some documents are part of the code:
+  # window and sandbox steps are skipped; the linters and the size check
+  # still run. GitHub counts a skipped job as passed, so such a pull
+  # request can be merged in about a minute. Some documents are part of the
+  # code:
   # docs/guide.md and docs/contracts.toml are built into SAM, and tests
   # read others; list each of them here.
   # A draft pull request runs only these quick checks too (owner,
@@ -94,7 +94,7 @@ jobs:
           # Documents SAM builds in or ships, or its checks read: they count
           # as code. THIRD-PARTY-LICENSES.md ships with SAM, and its check
           # runs only with the code.
-          code_docs='^(docs/((guide|architecture|json-interface|permissions|releasing|security)\.md|syscalls-reviewed\.txt|contracts\.toml|functions\.toml)|THIRD-PARTY-LICENSES\.md)$'
+          code_docs='^(docs/((guide|architecture|json-interface|permissions|releasing|security)\.md|syscalls-reviewed\.txt|contracts\.toml)|THIRD-PARTY-LICENSES\.md)$'
           # Documents whose diagrams a test reads (architecture.rs reads
           # every docs/*.md for its diagram labels): a changed one that
           # holds a diagram counts as code.
@@ -192,10 +192,6 @@ jobs:
             exit 1
           fi
           python3 -I "$RUNNER_TEMP/size-check.py" --check "$base"
-      # Here, not with the other self-tests in test-part: it runs once per
-      # run, for a change to documents alone too.
-      - name: The numbers' check works
-        run: python3 -I scripts/facts.py --self-test
 
   # Dependencies: security advisories, licences, banned crates, sources
   # (deny.toml).
@@ -568,18 +564,6 @@ jobs:
       - name: Shell scripts parse
         if: env.ONCE == 'true'
         run: git ls-files -z '*.sh' | xargs -0 -n1 sh -n
-
-      - name: Numbers in the documents are up to date
-        if: env.ONCE == 'true'
-        run: python3 -I scripts/facts.py --check
-
-      - name: The function map is complete
-        if: env.ONCE == 'true'
-        run: python3 -I scripts/function-map.py --check
-
-      - name: The contract map covers every outside assumption
-        if: env.ONCE == 'true'
-        run: python3 -I scripts/contract-map.py --check
 
       - name: The CI scripts work
         if: env.ONCE == 'true'

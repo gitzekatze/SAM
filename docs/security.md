@@ -4202,6 +4202,5 @@ helps the app inside*. The parts where that matters most:
 | `crates/sam-runner/src/updates.rs`, `zsync.rs`, `release_key.rs` | updates and their checks |
 | every `unsafe` block | each carries a `SAFETY:` comment (enforced by a lint) |
 
-The [threat model](threat-model.md) names the test behind each promise, and
-the [function map](functions.toml) lists every test by the function it proves.
+The [threat model](threat-model.md) names the test behind each promise.
 

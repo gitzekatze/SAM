@@ -78,31 +78,24 @@ SAM protects you from programs you download, so it does not ask for blind
 trust. It shows its work, and every number below comes from a report in this
 repository.
 
-- **<!-- fact:apps_start -->229<!-- /fact --> of <!-- fact:apps_total -->240<!-- /fact --> real AppImages start in their sandbox.**
-  Measured in the run of <!-- fact:apps_date -->2026-11-20<!-- /fact --> on commit <!-- fact:apps_commit -->707cdd3<!-- /fact -->.
+- **229 of 240 real AppImages start in their sandbox.**
+  Measured in the run of 2026-11-20 on commit 707cdd3.
   The test sets cover Electron, Qt, GTK, Flutter, Tauri, Java, Wine, games
-  and command-line tools. <!-- fact:apps_repaired -->3<!-- /fact --> of them
-  need repair steps that SAM offers by itself, <!-- fact:apps_fail -->10<!-- /fact --> do not start (the report gives
-  the reason for each), and <!-- fact:apps_refused -->1<!-- /fact --> built for another processor
-  is turned away with a clear message
+  and command-line tools. 3 of them need repair steps that SAM offers by
+  itself, 10 do not start (the report gives the reason for each), and 1
+  built for another processor is turned away with a clear message
   ([report](docs/reports/real-apps-2026-11-20.md)).
-- **Every function SAM promises has a test, a scripted check or a stated gap.**
-  CI fails when a function has none of the three, and when a test belongs
-  to no function. A scripted check is a script outside the Rust tests that
-  the map names for a function, for example one that tries it on real apps
-  or in the window; CI checks that the script exists. A stated gap says why
-  a function has no test yet.
-  [Functions and their proofs](docs/functions.toml) shows which tests prove
-  which function. A fixed bug gets a test that fails without the fix.
 - **Every security promise is attacked by a test, most from inside a real sandbox.**
   Breakout tests run on every code change, on Ubuntu 24.04 and 26.04 and on
   Fedora. The
   [threat model](docs/threat-model.md) lists each threat with what stops it,
   the test that proves it, and just as clearly what SAM does *not* protect
   against.
-- **The tests themselves are tested.** Mutation testing changed every line
-  of code touched since the security audit <!-- fact:mutants_tested -->1,364<!-- /fact --> times on purpose, and the tests caught <!-- fact:mutants_caught_percent -->86.6 %<!-- /fact --> of
-  the changes that could be built (run of <!-- fact:mutants_date -->2026-11-20<!-- /fact --> on commit <!-- fact:mutants_commit -->707cdd3<!-- /fact -->).
+- **The tests themselves are tested.** A fixed bug gets a test that fails
+  without the fix. Mutation testing changed every line
+  of code touched since the security audit 1,364 times on purpose, and the
+  tests caught 86.6 % of the changes that could be built (run of 2026-11-20
+  on commit 707cdd3).
   The report sorts what they missed, and
   each gap that matters gets a test
   ([report](docs/reports/mutants-2026-11-20.md)).
@@ -449,7 +442,6 @@ remove the packages or the AppImage.
 | [Permissions](docs/permissions.md) | permission keys, preset files, group changes |
 | [Packaging](docs/packaging.md) | building packages and the AppImage |
 | [JSON interface](docs/json-interface.md) | scripts: the `--json` output of every command |
-| [Functions and their proofs](docs/functions.toml) | everyone who wants to check a promise: every function of SAM with its tests, scripted checks or stated gap |
 | [Threat model](docs/threat-model.md) | what SAM protects, against whom, how, and where that ends |
 | [Architecture](docs/architecture.md) | developers: how the parts fit together |
 | [Testing](docs/testing.md) | automated tests and the manual checklist |

@@ -4,7 +4,7 @@
     python3 -I tests/real-apps/table.py WORK kinds.txt --markdown DATE > docs/reports/real-apps-DATE.md
 
 With --markdown it writes the report the documents take their
-numbers from (scripts/facts.py reads its "Total" line). Paths are reduced
+numbers from. Paths are reduced
 to file names, so no folder of the test computer is published.
 
 Outcome: OK (works with SAM's recommendation), OK+N (after N repair steps),

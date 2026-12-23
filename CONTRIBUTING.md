@@ -67,17 +67,13 @@ real runtime folder can stop the desktop portals that Flatpak apps rely on.
   the language, the app page, the Permission Manager, and names and keyboard
   focus for every control.
 - **Test first where it pays:** for a bug, for a security boundary or limit,
-  and for a new function, write the failing test before the code (a new
-  function goes into `docs/functions.toml` first, with its promise and
-  `gap = "…"` until its test exists). Layout and wording are checked by
-  screenshots and the click-through tests instead.
+  and for a new function, write the failing test before the code. Layout
+  and wording are checked by screenshots and the click-through tests
+  instead.
 - **Check that your tests would catch a mistake:** `make mutants-diff`
   changes only the code you touched, on purpose, and reports every change
   no test noticed. It takes minutes; run it before you push a change to
   security-relevant code.
-- Every test belongs to one of SAM's functions: add its name under the
-  function it proves in `docs/functions.toml`. A test may prove several
-  functions; a new function needs a test, a scripted check, or a stated gap.
 - A test must give the same result every time. CI runs the suite once for
   each change, and twice every night, and the nightly run fails on a test
   whose result differs between the two (flaky), for example because two
@@ -89,9 +85,7 @@ real runtime folder can stop the desktop portals that Flatpak apps rely on.
   tests, and the pull request says so.
 - Code that starts using something outside SAM (a program, an option, a
   path, a variable, a D-Bus name, a syscall) needs a contract in
-  `docs/contracts.toml`; `python3 scripts/contract-map.py` says which.
-- After adding, moving or renaming tests, run `make test-library`: it checks
-  that every test belongs to a function in `docs/functions.toml`, as CI does.
+  `docs/contracts.toml`.
 
 ## The version report
 

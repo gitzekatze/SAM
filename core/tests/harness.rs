@@ -3420,6 +3420,89 @@ fn every_case_names_a_row_of_the_threat_model() {
     }
 }
 
+/// Every test the threat model names in backticks, and every test a
+/// contract names (docs/contracts.toml), exists: as a Rust function under
+/// crates/ or core/, or as an attack case without a gap. A renamed or
+/// removed test must not leave a protection without its proof.
+#[test]
+fn every_test_the_threat_model_and_the_contracts_name_exists() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    fn functions(dir: &Path, out: &mut BTreeSet<String>) {
+        for e in fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            let name = p.file_name().unwrap().to_string_lossy();
+            if name.starts_with('.') || name == "target" {
+                continue;
+            }
+            if p.is_dir() {
+                functions(&p, out);
+            } else if name.ends_with(".rs") {
+                for after in fs::read_to_string(&p).unwrap().split("fn ").skip(1) {
+                    let end = after.find(|c: char| !c.is_ascii_alphanumeric() && c != '_');
+                    out.insert(after[..end.unwrap_or(after.len())].to_string());
+                }
+            }
+        }
+    }
+    let mut fns = BTreeSet::new();
+    functions(&root.join("crates"), &mut fns);
+    functions(&root.join("core"), &mut fns);
+    // A test's name: three or more words of a-z and 0-9, joined by `_`.
+    let a_test = |n: &str| {
+        let words: Vec<&str> = n.split('_').collect();
+        n.starts_with(|c: char| c.is_ascii_lowercase())
+            && words.len() > 2
+            && words.iter().all(|w| {
+                !w.is_empty()
+                    && w.bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            })
+    };
+    let threats = fs::read_to_string(THREATS).unwrap();
+    let quoted: Vec<&str> = threats.split('`').collect();
+    let mut named: Vec<(String, String)> = quoted[1..quoted.len() - 1]
+        .iter()
+        .filter(|n| a_test(n))
+        .map(|n| ("docs/threat-model.md".to_string(), n.to_string()))
+        .collect();
+    let contracts: toml::Table = fs::read_to_string(root.join("docs/contracts.toml"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    for c in contracts["contract"].as_array().unwrap() {
+        let tests = c
+            .get("tests")
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten();
+        for t in tests.chain(c.get("on_break_test")) {
+            let id = c["id"].as_str().unwrap();
+            named.push((format!("contract {id}"), t.as_str().unwrap().to_string()));
+        }
+    }
+    assert!(named.len() > 100, "only {} test names found", named.len());
+    let mut wrong = Vec::new();
+    for (by, name) in &named {
+        let file = root.join(name);
+        if fns.contains(name) {
+            continue;
+        }
+        if !(name.starts_with("core/tests/cases/") && name.ends_with(".toml") && file.is_file()) {
+            wrong.push(format!("{by} names {name}, which does not exist"));
+        } else if fs::read_to_string(&file)
+            .unwrap()
+            .parse::<toml::Table>()
+            .unwrap()
+            .contains_key("gap")
+        {
+            wrong.push(format!(
+                "{by} names {name}, which holds a gap, so it proves nothing"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 #[test]
 fn the_waiting_list_holds_for_the_core_alone() {
     // Today's SAM ignores the list, which names cases for the core.
