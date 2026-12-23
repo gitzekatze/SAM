@@ -4,12 +4,13 @@
 // app's variables and arguments, in its home, which it may write, with the
 // calls of 32-bit x86 only for an app whose record says its start program
 // is a 32-bit x86 program; the start's folder in the runtime folder goes
-// with the start, and its app's folder there with forget(), which refuses
-// while a start holds its folder locked; a link in the home where the box
-// shows a folder, and an AppImage changed since it was unpacked, stop the
-// start, and an AppImage that is gone does not. These tests run Bubblewrap, so they run in CI only, never on a
-// desktop. One test alone, so no other thread of this test program holds a
-// program it writes open while a box starts it (ETXTBSY).
+// with the start; a link in the home where the box shows a folder, and an
+// AppImage changed since it was unpacked, stop the start, and an AppImage
+// that is gone does not. The app's lock keeps a start and a remove apart,
+// in either order, and the remove takes the app and its folder of starts
+// once it is free. These tests run Bubblewrap, so they run in CI only,
+// never on a desktop. One test alone, so no other thread of this test
+// program holds a program it writes open while a box starts it (ETXTBSY).
 
 use sam::places::Host;
 use sam::record::{AppId, Fingerprint, Record};
@@ -86,15 +87,6 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     assert_eq!(said, want);
     let starts = runtime.join("sam-core/app-64");
     assert_eq!(fs::read_dir(&starts).unwrap().count(), 0);
-    fs::create_dir(starts.join("1")).unwrap();
-    let running = fs::File::open(starts.join("1")).unwrap();
-    running.lock().unwrap();
-    let id = AppId::new("app-64").unwrap();
-    let refused_while_running = run::forget(&runtime, &id).unwrap_err().to_string();
-    assert!(refused_while_running.contains("app-64 is running (maybe only"));
-    drop(running);
-    run::forget(&runtime, &id).unwrap();
-    assert!(!starts.exists());
     // The first start made .cache, as every start does.
     let link = apps.join("app-64/home/.cache");
     fs::remove_dir(&link).unwrap();
@@ -113,4 +105,22 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     );
     fs::remove_file(&appimage).unwrap();
     assert_eq!(start("app-64").unwrap().code, refused);
+    let lock = || fs::File::open(runtime.join("sam-core/.app-64.lock")).unwrap();
+    let running = lock();
+    running.lock_shared().unwrap();
+    let busy = run::remove(&home, &runtime, "app-64")
+        .unwrap_err()
+        .to_string();
+    assert!(
+        busy.contains("app-64 is running (maybe only in the system tray)"),
+        "{busy}"
+    );
+    drop(running);
+    let removing = lock();
+    removing.lock().unwrap();
+    let busy = start("app-64").unwrap_err().to_string();
+    assert!(busy.contains("app-64 is being removed"), "{busy}");
+    drop(removing);
+    run::remove(&home, &runtime, "app-64").unwrap();
+    assert!(!apps.join("app-64").exists() && !starts.exists());
 }

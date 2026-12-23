@@ -18,16 +18,15 @@
 // same in a sentence (none for run, whose output is the app's), an error
 // on stderr. run's reply holds the app's exit code, whether it succeeded,
 // a summary as today's SAM words it, and what the helper in the box
-// reported of Landlock; with
-// --json the app's own output goes to stderr, so that stdout holds the
-// reply alone. It ends with 0 when the command did its work, 1 when it did
-// not, and 2 for arguments it does not know; run ends with the app's own
-// exit code, or with 127 when the app never ran in its box (SAM's helper
-// never reported its start), so a script never goes on as if it had.
+// reported of Landlock; with --json the app's own output goes to stderr,
+// so that stdout holds the reply alone. It ends with 0 when the command
+// did its work, 1 when it did not, and 2 for arguments it does not know;
+// run ends with the app's own exit code, or with 127 when the app never
+// ran in its box (SAM's helper never reported its start), so a script
+// never goes on as if it had.
 
 use sam::intake::{self, Added};
-use sam::places::Host;
-use sam::record::AppId;
+use sam::places::{self, Host};
 use sam::run::{self, Ended};
 use sam::Error;
 use serde_json::{json, Value};
@@ -152,18 +151,19 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done 
         0 => "exited normally".to_owned(),
         c => format!("exited with code {c}"),
     };
-    let data = json!({"app": id, "exit_code": code, "success": code == 0, "summary": summary, "layers": layers});
+    let data = json!({"app": id, "exit_code": code, "success": code == 0, "summary": summary,
+                      "layers": layers});
     (
         u8::try_from(code).unwrap_or(u8::MAX),
         Ok((String::new(), data)),
     )
 }
 
-// Removes the app `id`, once no start of it runs (run::forget).
+// Removes the app `id`, once no start of it runs (run::remove).
 fn remove(id: &str) -> Result<(String, Value), Error> {
-    let host = Host::new(|name| std::env::var_os(name))?;
-    run::forget(host.runtime(), &AppId::new(id)?)?;
-    intake::remove(host.home(), id)?;
+    let var = |name: &str| std::env::var_os(name);
+    let home = places::needed(var, "HOME")?;
+    run::remove(&home, &places::needed(var, "XDG_RUNTIME_DIR")?, id)?;
     let data = json!({ "app": id, "done": true });
     Ok((format!("SAM removed the app {id}"), data))
 }

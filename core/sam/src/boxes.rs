@@ -538,9 +538,11 @@ impl Base {
 
     // SAM's helper's command, up to its own arguments: its report on the
     // pipe `report`, and the number of syscall filters it must find, SAM's
-    // own and the box's (layers::filters).
+    // own and the box's (layers::filters). The kernel counts filters per
+    // thread, so this runs on the thread that starts Bubblewrap.
     pub fn helper(&mut self, report: impl Into<OwnedFd>) -> Result<Vec<OsString>, Error> {
-        let why = "SAM cannot count its own syscall filters, so it starts no box";
+        let why = "SAM cannot count its own syscall filters (it needs Linux 5.9's \
+                   Seccomp_filters in /proc), so it starts no box";
         let filters = layers::filters().ok_or(Error::Failed(why.into()))? + 1;
         let fd = self.pass(report).to_string();
         let helper = [HELPER, "--report", &fd, "--filters", &filters.to_string()];

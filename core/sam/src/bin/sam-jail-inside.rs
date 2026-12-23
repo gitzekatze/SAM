@@ -1,7 +1,8 @@
 // sam-jail-inside, SAM's helper inside each box. Bubblewrap starts it after
 // it has loaded the syscall filter:
 //
-//   sam-jail-inside --report FD --filters N [--stay] [--write PATH]... [--set NAME=VALUE]... -- PROGRAM [ARG]...
+//   sam-jail-inside --report FD --filters N [--stay] [--write PATH]...
+//                   [--set NAME=VALUE]... -- PROGRAM [ARG]...
 //
 // First of all it asks the kernel to end it with SIGKILL when its parent
 // ends: in an app's box, where it is process 1, that ends the whole box
@@ -157,13 +158,15 @@ fn start_app(start: Start) -> Result<u8, String> {
             "the descriptors it was handed cannot be kept from the app: {e}"
         ));
     }
-    let filters = sam::layers::filters();
-    if filters != Some(start.filters) {
-        let found = filters.map_or("an unknown number of".into(), |n| n.to_string());
-        let want = start.filters;
-        return Err(format!(
-            "the box's syscall filter is not loaded ({found} filters, not {want})"
-        ));
+    match sam::layers::filters() {
+        Some(n) if n == start.filters => {}
+        Some(n) => {
+            let want = start.filters;
+            return Err(format!(
+                "the box's syscall filter is not loaded ({n} filters, not {want})"
+            ));
+        }
+        None => return Err("cannot tell whether the box's syscall filter is loaded".into()),
     }
     // SAFETY: F_GETFD only asks whether the descriptor is open.
     if unsafe { libc::fcntl(start.report, libc::F_GETFD) } < 0 {

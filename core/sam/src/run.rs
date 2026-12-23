@@ -42,25 +42,26 @@
 //   output goes to SAM's errors, so that SAM's output holds its reply
 //   alone, as today's SAM keeps it.
 //
-// While it runs, the start has a folder of its own in the runtime folder,
-// sam-core/ID/PID, held locked, which goes when the start ends, and with
-// the app (forget()) where a launcher that was killed left it; while one
-// is locked, forget() refuses, so a running app is not removed. The box
+// A start holds the app's lock (locked()) shared, from before it reads the
+// record until it ends, and a remove (remove()) holds it alone, so neither
+// begins under the other. While it runs, the start has a folder of its
+// own in the runtime folder, sam-core/ID/PID, which goes when the start
+// ends, and with the app where a launcher that was killed left it. The box
 // ends with the thread that started it, which waits for it (Bubblewrap's
 // --die-with-parent and the helper's own request), so a launcher killed
 // hard takes the app with it.
 
 use crate::boxes::{self, Bubblewrap};
-use crate::intake::{open_folder, removed};
+use crate::intake::{self, open_folder, removed};
 use crate::permissions::{NetworkAccess, Permissions};
 use crate::places::{self, Host};
 use crate::record::{AppId, Fingerprint, Record};
 use crate::Error;
 use std::ffi::{OsStr, OsString};
-use std::fs::{self, DirBuilder, OpenOptions, TryLockError};
+use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
 use std::io::{self, Read};
 use std::os::fd::{AsFd, OwnedFd};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 
@@ -103,6 +104,7 @@ pub fn start(
     to_errors: bool,
 ) -> Result<Ended, Error> {
     let id = AppId::new(id)?;
+    let _held = locked(host.runtime(), &id, true)?;
     let record = Record::read(host.home(), &id)?;
     let changed = match fs::metadata(&record.appimage) {
         Err(e) => e.kind() != io::ErrorKind::NotFound,
@@ -223,24 +225,15 @@ pub fn start(
         command.stdout(io::stderr().as_fd().try_clone_to_owned().map_err(fail)?);
     }
     let mine = starts(host.runtime(), &id).join(std::process::id().to_string());
-    if let Ok(left) = open_folder(&mine, 0) {
-        let _ = removed(&mine, &left);
-    }
     let made = DirBuilder::new().mode(0o700).recursive(true).create(&mine);
-    let lock = made
-        .and_then(|()| open_folder(&mine, 0))
-        .map_err(|e| failed(&mine, e))?;
-    // A remove that took the folder meanwhile leaves it gone.
-    if lock.try_lock().is_err() || lock.metadata().map_or(true, |m| m.nlink() == 0) {
-        return Err(Error::Failed(format!("{} is being removed", id.as_str())));
-    }
+    made.map_err(|e| failed(&mine, e))?;
     let started = command.spawn();
     // The box keeps what it was handed; SAM's own copies close now.
     drop(command);
     let ended = started.and_then(|mut child| child.wait());
     let mut said = String::new();
     let _ = report.read_to_string(&mut said);
-    let _ = removed(&mine, &lock);
+    let _ = fs::remove_dir(&mine);
     let status = ended.map_err(fail)?;
     let code = status.code();
     let code = code.unwrap_or_else(|| 128 + status.signal().unwrap_or(0));
@@ -248,27 +241,58 @@ pub fn start(
     Ok(Ended { code, layers })
 }
 
-// Removes the folder of the app `id`'s starts from the runtime folder
-// `runtime`, with what a launcher that was killed left there, by handles
-// (intake's removed()); while a start holds its folder there locked, it
-// refuses in today's SAM's words, as the app is running.
-pub fn forget(runtime: &Path, id: &AppId) -> Result<(), Error> {
-    let folder = starts(runtime, id);
-    let held = match open_folder(&folder, 0) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-        held => held.map_err(|e| failed(&folder, e))?,
-    };
-    for start in fs::read_dir(&folder).map_err(|e| failed(&folder, e))? {
-        let locked = |f: fs::File| matches!(f.try_lock(), Err(TryLockError::WouldBlock));
-        if start.is_ok_and(|s| open_folder(&s.path(), 0).is_ok_and(locked)) {
-            return Err(Error::Failed(format!(
-                "{} is running (maybe only in the system tray). Close it first, then remove its \
-                 sandbox.",
-                id.as_str()
-            )));
-        }
+// Removes the app `id` that SAM added below `home` (intake::remove), and
+// then its folder of starts in the runtime folder `runtime` with what a
+// launcher that was killed left there, by handles, holding the app's lock
+// alone throughout (locked()).
+pub fn remove(home: &Path, runtime: &Path, id: &str) -> Result<(), Error> {
+    let id = AppId::new(id)?;
+    let _held = locked(runtime, &id, false)?;
+    intake::remove(home, id.as_str())?;
+    let folder = starts(runtime, &id);
+    match open_folder(&folder, 0) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        held => held
+            .and_then(|f| removed(&folder, &f))
+            .map_err(|e| failed(&folder, e)),
     }
-    removed(&folder, &held).map_err(|e| failed(&folder, e))
+}
+
+// The app `id`'s lock in the runtime folder `runtime`, taken shared for a
+// start or alone for a remove, without waiting: while the other holds it,
+// a start refuses as the app is being removed, and a remove in today's
+// SAM's words, as the app is running. Its file, sam-core/.ID.lock, lies
+// beside the app's folder of starts, never in it (an id never starts with
+// a dot), so that removing that folder never removes it, as today's SAM
+// keeps its lock: made 0600, never a link, closed in what SAM starts, and
+// never deleted.
+fn locked(runtime: &Path, id: &AppId, shared: bool) -> Result<File, Error> {
+    let folder = runtime.join("sam-core");
+    let at = folder.join(format!(".{}.lock", id.as_str()));
+    let mut open = OpenOptions::new();
+    open.write(true).create(true).mode(0o600);
+    let made = DirBuilder::new()
+        .mode(0o700)
+        .recursive(true)
+        .create(&folder);
+    let file = made.and_then(|()| {
+        open.custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+            .open(&at)
+    });
+    let file = file.map_err(|e| failed(&at, e))?;
+    let busy = match if shared {
+        file.try_lock_shared()
+    } else {
+        file.try_lock()
+    } {
+        Ok(()) => return Ok(file),
+        Err(TryLockError::WouldBlock) if shared => "is being removed",
+        Err(TryLockError::WouldBlock) => {
+            "is running (maybe only in the system tray). Close it first, then remove its sandbox."
+        }
+        Err(TryLockError::Error(e)) => return Err(failed(&at, e)),
+    };
+    Err(Error::Failed(format!("{} {busy}", id.as_str())))
 }
 
 // The folder of the app `id`'s starts in the runtime folder `runtime`.

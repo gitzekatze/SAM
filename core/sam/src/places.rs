@@ -210,12 +210,7 @@ impl Host {
     // folders they name only when absolute, as the XDG rules say.
     pub fn new(var: impl Fn(&str) -> Option<OsString>) -> Result<Host, Error> {
         let absolute = |name: &str| var(name).map(PathBuf::from).filter(|p| p.is_absolute());
-        let needed = |name: &str| {
-            let why = format!("{name} is not set to an absolute path");
-            absolute(name).ok_or(Error::Failed(why))
-        };
-        let home = real_path(&needed("HOME")?)?;
-        let runtime = real_path(&needed("XDG_RUNTIME_DIR")?)?;
+        let (home, runtime) = (needed(&var, "HOME")?, needed(&var, "XDG_RUNTIME_DIR")?);
         let config = absolute("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
         let data = absolute("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share"));
         let configs = [config.clone(), home.join(".config")];
@@ -778,6 +773,15 @@ fn entries(folder: &Path) -> Result<Vec<(PathBuf, fs::FileType)>, Error> {
 fn nowhere(e: &io::Error) -> bool {
     use io::ErrorKind::{NotADirectory, NotFound, PermissionDenied};
     matches!(e.kind(), NotFound | PermissionDenied | NotADirectory) || e.to_string() == LOOP
+}
+
+// The folder the variable `name` names through `var`, which must be an
+// absolute path, at its real path: HOME and XDG_RUNTIME_DIR, which a start
+// and a remove need.
+pub fn needed(var: impl Fn(&str) -> Option<OsString>, name: &str) -> Result<PathBuf, Error> {
+    let why = || Error::Failed(format!("{name} is not set to an absolute path"));
+    let path = var(name).map(PathBuf::from).filter(|p| p.is_absolute());
+    real_path(&path.ok_or_else(why)?)
 }
 
 // The folder at the absolute path `path` as a handle (O_PATH) that
