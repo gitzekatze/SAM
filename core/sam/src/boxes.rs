@@ -204,8 +204,8 @@ const FORWARDED: &[&str] = &[
 // use it wherever it is (KeePassXC's, for a scope of its own), and
 // flatpak-spawn refuses, where Fedora puts it and where Debian and Ubuntu
 // do. Each covers the file its name leads to, as Bubblewrap mounts nothing
-// over a link.
-const STAND_INS: [(&str, &str); 3] = [
+// over a link. Each is a program's place with its stand-in's script.
+pub const STAND_INS: [(&str, &str); 3] = [
     (
         "/usr/bin/systemd-run",
         r#"#!/bin/sh

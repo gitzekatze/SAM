@@ -131,7 +131,9 @@ jobs:
       # bsdtar makes and unpacks the old type 1 AppImage of a case, and
       # meson to xz build SAM's own D-Bus filter, as there too;
       # libseccomp-devel builds the core, whose syscall filter libseccomp
-      # makes.
+      # makes. The core's own tests run here too; this job installs none of
+      # the programs SAM's stand-ins cover, so its box test is told none
+      # (SAM_TEST_STAND_INS, as core/ci/cases.sh sets it for the core jobs).
       - name: The cases against today's SAM on Fedora
         run: |
           docker run --rm --privileged -v "$PWD:/src" registry.fedoraproject.org/fedora:latest bash -euxo pipefail -c '
@@ -141,7 +143,7 @@ jobs:
             chown -R tester /src
             su tester -c "cd /src && cargo build --locked -p sam-jail-cli"
             su tester -c "cd /src && SAM_DBUS_PROXY_TESTS=required scripts/build-dbus-proxy.sh target/debug"
-            su tester -c "cd /src && SAM_TARGET=today SAM_JAIL=/src/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml --locked"
+            su tester -c "cd /src && SAM_TEST_STAND_INS=none SAM_TARGET=today SAM_JAIL=/src/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml --locked"
           '
 
   # The cases against the core, on each system it supports at the lowest

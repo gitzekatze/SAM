@@ -129,12 +129,12 @@ const DEVICES: [&str; 4] = ["/dev", "/proc", "/run", "/sys"];
 
 // The folder today's SAM keeps in the settings folder, the data folder
 // and the runtime folder, and the folder it unpacks apps into when its
-// settings file moves it there (todays_unpack, read only once a place is
-// judged, a grant, an opened file or the fonts and theme files every box
-// shows, so a damaged settings file of today's SAM stops no start that
-// judges none). Rule 3 covers them while today's SAM lives beside the
-// core, so no app in the core's box reaches the apps of today's boxes; the
-// cut-over removes them.
+// settings file moves it there (todays_unpack). That file is read only
+// where a grant or an opened file is judged, whose start a damaged one
+// stops, and for the fonts and theme files every box shows, none of which
+// a damaged one lets the box show. Rule 3 covers them while today's SAM
+// lives beside the core, so no app in the core's box reaches the apps of
+// today's boxes; the cut-over removes them.
 const TODAYS_SAM: &str = "sam";
 
 // resolve's error after 40 links on the way: a loop, or as good as one.
@@ -326,13 +326,18 @@ impl Host {
     // its own data folder aside: with ~/.config/git leading to
     // ~/.icons/dots/git, ~/.icons is not shown, nor is anything of a data
     // folder in GNUPGHOME, in SAM's folders or in /tmp. In the home, a look
-    // lies in no entry whose name starts with a dot but ~/.local and its
-    // own (XDG_DATA_HOME=~/.gnupg/share shows nothing of it). Each comes as
-    // its handle, with where the box shows it. Today's SAM's unpack folder
-    // is read here, as for a grant.
+    // lies in no entry whose name starts with a dot but its own, and
+    // ~/.local only on the way to the usual data folder, ~/.local/share
+    // (XDG_DATA_HOME=~/.gnupg/share or ~/.local/other shows nothing). Each
+    // comes as its handle, with where the box shows it. Today's SAM's
+    // unpack folder is read here, as for a grant; where today's settings
+    // file cannot be read, no look is shown.
     pub fn looks(&self) -> Result<Vec<(OwnedFd, PathBuf)>, Error> {
         let mut host = self.clone();
-        host.own.extend(host.todays_unpack()?);
+        let Ok(unpack) = host.todays_unpack() else {
+            return Ok(Vec::new());
+        };
+        host.own.extend(unpack);
         host.settings_links()?;
         let mut shown = Vec::new();
         for (named, at) in &host.looks {
@@ -346,9 +351,10 @@ impl Host {
                 .strip_prefix(&host.home)
                 .ok()
                 .and_then(|r| r.iter().next());
-            let dotted = top.is_some_and(|t| {
-                t.as_bytes().starts_with(b".") && t != ".local" && host.home.join(t) != *named
-            });
+            let usual = named.parent() == Some(host.home.join(".local/share").as_path());
+            let dotted = !usual
+                && top
+                    .is_some_and(|t| t.as_bytes().starts_with(b".") && host.home.join(t) != *named);
             let plain = real_path(named).is_ok_and(|r| r == *named);
             if plain && !guarded && !dotted {
                 shown.extend(open_plain(named).ok().map(|fd| (fd, at.clone())));
