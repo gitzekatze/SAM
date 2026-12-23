@@ -89,12 +89,12 @@
 // and a process of its own removes that file. So, as today's SAM, that box
 // runs in a memory group (group()) where the person's service manager
 // gives one: all its processes together may use 4 GiB, with no swap, and
-// 64 tasks and 4 more for each processor, today's numbers. The helper
-// caps the tasks in the box's own user namespace at that number too, the
-// only cap where no manager gives a group, where each process may use 4
-// GiB (today's: 8 GiB, and no cap); and it stays, as the subreaper of all
-// in the box, until every process in it has ended, so none still writes
-// when SAM goes on. The file the unpacker ran from lies in OUT, outside the
+// 64 tasks and 4 more for each processor, today's numbers, and each process
+// 8 GiB of address space, today's floor. The helper caps the tasks in the
+// box's own user namespace at that number too, the only cap where no
+// manager gives a group (today's SAM has none there); and it stays, as the
+// subreaper of all in the box, until every process in it has ended, so
+// none still writes when SAM goes on. The file the unpacker ran from lies in OUT, outside the
 // app's folder, and goes with the rest of OUT.
 //
 // The process may use 4 GiB of address space and write no file larger
@@ -578,8 +578,11 @@ pub fn unpack_box(
         "TMPDIR",
         OUT,
     ]);
+    // Today's floor of address space for an AppImage that unpacks itself,
+    // whose processes its memory group counts together.
+    let floor = if itself { 8 << 30 } else { 0 };
     b.limits = boxes::Limits {
-        memory: Some(limits.memory),
+        memory: Some(limits.memory.max(floor)),
         file_size: Some(limits.file_size),
     };
     let fail = |e: io::Error| Error::Failed(format!("SAM's unpack box: {e}"));
