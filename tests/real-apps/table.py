@@ -3,7 +3,7 @@
     python3 -I tests/real-apps/table.py WORK [kinds.txt]
     python3 -I tests/real-apps/table.py WORK kinds.txt --markdown DATE > docs/reports/real-apps-DATE.md
 
-With --markdown it writes the report the website and README take their
+With --markdown it writes the report the documents take their
 numbers from (scripts/facts.py reads its "Total" line). Paths are reduced
 to file names, so no folder of the test computer is published.
 

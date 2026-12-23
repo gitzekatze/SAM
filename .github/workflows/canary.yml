@@ -1,7 +1,7 @@
 # Early warning: SAM's contracts with the outside world, checked every night
 # on the distributions that come next. Changes reach them weeks or months
 # before most users get them, so a contract that breaks here is a warning in
-# time (https://gitzekatze.github.io/SAM/maintain/contracts.html). A broken
+# time (docs/contracts.toml). A broken
 # contract or a failed test group fails the run, which GitHub shows on the
 # Actions tab and reports like any failed scheduled run. Never required for
 # merging: it watches the future, not a change.

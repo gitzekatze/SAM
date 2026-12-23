@@ -15,6 +15,5 @@ changes for users, then short points in plain words.
   for example) was read-only too. It is now writable, as its switch says.
 ```
 
-The website shows these notes under *What's new* right away. The release
-(`scripts/release.sh`) moves them into `CHANGELOG.md` under the new version and
-deletes the files (`scripts/changes.py collect`).
+The release (`scripts/release.sh`) moves these notes into `CHANGELOG.md`
+under the new version and deletes the files (`scripts/changes.py collect`).

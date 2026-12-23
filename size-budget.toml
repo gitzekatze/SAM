@@ -21,7 +21,7 @@ total = 265061
 
 # Legacy: today's code, tests, scripts, workflows and build files, as
 # folders or single files. It may only shrink.
-legacy_paths = ["crates", "tests", "scripts", ".github", "packaging", "Makefile", "docs/site/style.css"]
+legacy_paths = ["crates", "tests", "scripts", ".github", "packaging", "Makefile"]
 
 # How much legacy may grow by, for a fix to a security hole that cannot be
 # made without growing it. It is raised in a pull request of its own; the
