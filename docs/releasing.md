@@ -12,7 +12,7 @@ the steps; the list says what it does and what stays a person's job.
    takes hours): it changes the code on purpose and checks that a test
    notices. Every surviving change in the security-relevant crates
    (`sam-sandbox`, `sam-runner`, `sam-intake`, `sam-detect`) gets a test or a
-   written reason in the version report. The script sets what makes the
+   written reason in the release's pull request. The script sets what makes the
    result true (the whole workspace's tests, its own baseline, a time limit
    per change, copies outside `/tmp`, memory limits); a plain run of
    cargo-mutants misses the sandbox tests and counts cut-off changes as
@@ -65,12 +65,11 @@ the steps; the list says what it does and what stays a person's job.
    `scripts/new-version.sh` hands it to the program
    `SAM_RELEASE_UPGRADE_COMMAND` names (see below).
 5. **Translations are complete:** `python3 scripts/i18n.py check`.
-5a. **The outside world is fine:** the latest *Early warning* run
+6. **The outside world is fine:** the latest *Early warning* run
     (`.github/workflows/canary.yml`) is green for every distribution SAM
     supports, the latest *Weekly fuzz run* (`.github/workflows/fuzz.yml`)
     is green, and `sam-jail doctor --contracts` shows no broken contract on
     this computer.
-6. **The version report** for the finished state: `make report`.
 7. **The changelog** has every user-visible change under *Unreleased*, in
    whole sentences.
 8. **The Rust version for release builds** is still the one you want:
@@ -81,7 +80,7 @@ the steps; the list says what it does and what stays a person's job.
    `.github/workflows/release.yml` for the test app of the container test;
    raise both together, on purpose, after CI has been green with that
    version (a test fails when they differ).
-8a. **SAM's own xdg-dbus-proxy is the newest fixed release.** SAM's
+9. **SAM's own xdg-dbus-proxy is the newest fixed release.** SAM's
     AppImage and `make install` bring xdg-dbus-proxy, built from the
     release that `scripts/build-dbus-proxy.sh` pins (`VERSION` and
     `SHA256`): an old AppImage keeps its old filter, so a fix upstream
@@ -97,7 +96,7 @@ the steps; the list says what it does and what stays a person's job.
     complete source of the copy the AppImages ship (LGPL-2.1-or-later), so
     keep them attached as long as the release's AppImages are offered. The
     SBOM gets an entry for it too.
-9. **The release key** is on this computer. Its fingerprint,
+10. **The release key** is on this computer. Its fingerprint,
    `AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6`, is built into SAM
    (`RELEASE_KEYS` in `crates/sam-runner/src/release_key.rs`): SAM updates
    itself only to AppImages signed with it. The key expires on 2029-11-14;
@@ -212,15 +211,11 @@ as a script can:
   from PATH) and of the unsigned AppImage that `RUNTIME` asks for, and the
   test and upgrade programs you name, run with your PATH; the scripts they
   run while PATH is locked (`scripts/check-release-build.sh`, which runs
-  env, and `scripts/changes.py`) are held to the same list. A test holds
-  these scripts and `scripts/changes.py` to two exact rules and to a list
-  of words and forms, as a check against mistakes in these scripts, not a
-  proof. The two rules: no backquote anywhere in these files, comments
-  included (one plain search of each file's text, before anything else);
-  and the rule named "`scripts/changes.py` may run only git": after each
-  `subprocess.NAME(` in it (spaces before and after the parenthesis
-  allowed) the text starts with `["git",`, and the file never holds the
-  word `executable`. The test reads the scripts as shell (commands and
+  env) are held to the same list. A test holds these scripts to a rule and
+  to a list of words and forms, as a check against mistakes in these
+  scripts, not a proof. The rule: no backquote anywhere in these files,
+  comments included (one plain search of each file's text, before anything
+  else). The test reads the scripts as shell (commands and
   pipelines, `$(...)`, `${...}`, `$((...))`, unquoted here-documents,
   trap texts, the names handed to `key_traps`, and awk's and python3's
   program texts) and fails on a name run that is none of the programs the
@@ -228,24 +223,20 @@ as a script can:
   make, makepkg and appstreamcli, which `release_need` checks where they
   run; GnuPG's programs, which `key_check_tools` checks) nor a function
   of the scripts, on a command word from a variable other than the
-  checked ones, on a file a shell reads in or runs, or python3 runs,
-  other than these scripts and `scripts/changes.py`, and on these words
+  checked ones, on a file a shell reads in or runs other than these
+  scripts, on any file python3 runs, and on these words
   and forms, for example (the full list is in the test): `eval`, `xargs`,
   a shell's `-c` or `-s`, a shell named without a script file, awk's or
   sed's `-f`; an awk program text holding `system`, `getline` or a `|`
   other than `||`; a python3 `-c` text holding `os.system`, `os.exec`,
   `os.spawn`, `os.posix_spawn`, `os.popen`, `subprocess`, `pty`,
   `from os import` or `import os as`; an awk or python3 program text
-  holding a `$` outside single quotes, escaped or not. In
-  `scripts/changes.py` it also refuses the same words but `subprocess`,
-  `from subprocess import`, `import subprocess as`, `shell=True`, and any
-  other use of the word `subprocess` than the line `import subprocess`
-  and `subprocess.NAME(` calls. The signing tool's code is searched for
-  the programs it looks up by name (gpg and gpgv). A name run in a form
-  the test neither reads nor refuses, and what sed's own scripts do, are
-  not seen. The programs these checked programs start in turn are not
-  checked one by one: those they start by name (git's ssh, makepkg's
-  helpers) come from the locked PATH, and git's own helpers (in
+  holding a `$` outside single quotes, escaped or not. The signing tool's
+  code is searched for the programs it looks up by name (gpg and gpgv). A
+  name run in a form the test neither reads nor refuses, and what sed's
+  own scripts do, are not seen. The programs these checked programs start
+  in turn are not checked one by one: those they start by name (git's ssh,
+  makepkg's helpers) come from the locked PATH, and git's own helpers (in
   `/usr/lib/git-core`) and GnuPG's agent and passphrase prompt come from
   the system's folders, which only root can change, where git and GnuPG
   themselves start them. Python runs in its isolated mode
@@ -311,8 +302,8 @@ change files in the checkout. Before the tag is signed, and again before
 anything is pushed, the scripts read the release commits (never the working
 tree, with git's attributes, external diff programs and text conversions
 switched off) and allow only the release's own changes: the version line
-in `Cargo.toml` and version lines in `Cargo.lock`, the changelog, the notes
-deleted from `changes/`, one `<release>` line in the metainfo file, the
+in `Cargo.toml` and version lines in `Cargo.lock`, the changelog, one
+`<release>` line in the metainfo file, the
 Fedora spec's Version and Release lines and its new changelog entry,
 `pkgver` and `pkgrel` in the PKGBUILD, the man pages' `.TH` and version
 lines, and in the commit after it only the checksums of the PKGBUILD and

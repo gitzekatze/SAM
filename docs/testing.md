@@ -28,10 +28,6 @@ checks until it is marked ready, and a change to documents alone skips the
 code jobs (a document the code reads counts as code). A push to a branch
 without a pull request runs nothing.
 
-How each part of SAM does from version to
-version (tests, line coverage, timings, dependencies) is in the
-[version reports](reports/), made with `make report`.
-
 **No silent skips in CI:** a sandbox test that cannot run (no working
 Bubblewrap, no kernel headers) skips with a note when you start `cargo test`
 yourself, but CI, `make test` and the scripts that run the suite set
@@ -261,7 +257,7 @@ make-fixture` (test AppImages), `dev bench`, `dev set-update-info`, `dev
 make-zsync` and `dev sign-appimage`, and the window's `--screenshot`,
 `--size`, `--delay` and `--focus-walk`. A release build has them only with
 the `dev-tools` feature (for example `cargo build --release -p sam-jail-cli
---features dev-tools`): the version report's benchmark, the AppImage
+--features dev-tools`): the benchmark (`sam-jail dev bench`), the AppImage
 build's release steps and the test app of `make test-shipped` use such a
 release build, each in a build folder of its own; the programs SAM ships
 and the packages never turn it on.
@@ -521,7 +517,7 @@ steps) on real AppImages in an invisible KWin session with a fake home,
 in a container of its own or an account without a desktop session (see
 "Where the test scripts run" above);
 `python3 tests/real-apps/analyze.py "$WORK"` summarises it. The
-[version reports](reports/) record the results of each full run.
+[reports](reports/) record the results of each full run.
 
 The test desktop is a real one in what apps look for at start: a sound
 server with a silent output (a "null sink": it takes sound and drops it,

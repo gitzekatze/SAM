@@ -431,9 +431,8 @@ fn named_copy_counts(p: &Path) -> bool {
 
 /// The copy of SAM's D-Bus filter the developer variable `SAM_DBUS_PROXY`
 /// names, by its absolute path: only a developer build reads it
-/// ([`DeveloperVars`]). Mutation
-/// runs and the version report build SAM's copy once and name it, so the
-/// copies of the source tree they test need no build folder holding it
+/// ([`DeveloperVars`]). Mutation runs build SAM's copy once and name it,
+/// so the copies of the source tree they test need no build folder holding it
 /// (review 1 of the change, finding 4: copying the whole build folder for
 /// each copy needed tens of GB).
 fn named_dbus_proxy(dev: &DeveloperVars) -> Option<PathBuf> {

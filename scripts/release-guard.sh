@@ -219,42 +219,33 @@ release_user_tool() {
 # The programs the release scripts run by name, each a program only root
 # can change in the system's folders (release_lock_path), and the scripts
 # they run while PATH is locked too (scripts/check-release-build.sh runs
-# env; scripts/changes.py is held to the rule below); gh is added by the
-# scripts that use it, make, makepkg and appstreamcli are checked where
-# they run (release_need), and GnuPG's programs by key_check_tools when a
-# key is used. A program missing here would run unchecked from a checked
-# folder.
+# env); gh is added by the scripts that use it, make, makepkg and
+# appstreamcli are checked where they run (release_need), and GnuPG's
+# programs by key_check_tools when a key is used. A program missing here
+# would run unchecked from a checked folder.
 # A test (every_program_the_release_scripts_run_by_name_is_checked_as_a_file)
-# holds these six scripts and scripts/changes.py to two exact rules and to
-# a list of words and forms, as a check against mistakes in these scripts,
-# not a proof. The two rules: no backquote anywhere in these files,
-# comments included (one plain search of each file's text, before anything
-# else); and the rule named "changes.py may run only git": after each
-# subprocess.NAME( in it (spaces before and after the parenthesis allowed)
-# the text starts with ["git",, and the file never holds the word
-# executable. The test reads the six scripts as shell (commands and
-# pipelines, $(...), ${...}, $((...)), unquoted here-documents, trap texts,
-# the names handed to key_traps, and awk's and python3's program texts)
-# and fails on a name run that is none of the programs checked this way
-# (release_tools; gh, which the scripts that use it add; make, makepkg and
-# appstreamcli, which release_need checks where they run; GnuPG's
-# programs, which key_check_tools checks) nor a function of the scripts,
-# on a command word from a variable other than the checked ones, on a file
-# a shell reads in or runs, or python3 runs, other than these scripts and
-# changes.py, and on these words and forms, for example (the full list
-# is in the_release_shell_reader_reads_and_refuses_each_listed_form):
+# holds these six scripts to a rule and to a list of words and forms, as a
+# check against mistakes in these scripts, not a proof. The rule: no
+# backquote anywhere in these files, comments included (one plain search of
+# each file's text, before anything else). The test reads the six scripts
+# as shell (commands and pipelines, $(...), ${...}, $((...)), unquoted
+# here-documents, trap texts, the names handed to key_traps, and awk's and
+# python3's program texts) and fails on a name run that is none of the
+# programs checked this way (release_tools; gh, which the scripts that use
+# it add; make, makepkg and appstreamcli, which release_need checks where
+# they run; GnuPG's programs, which key_check_tools checks) nor a function
+# of the scripts, on a command word from a variable other than the checked
+# ones, on a file a shell reads in or runs other than these scripts, on any
+# file python3 runs, and on these words and forms, for example (the full
+# list is in the_release_shell_reader_reads_and_refuses_each_listed_form):
 # eval, xargs, a shell's -c or -s, a shell named without a script file,
 # awk's or sed's -f; an awk program text holding system, getline or a |
 # other than ||; a python3 -c text holding os.system, os.exec, os.spawn,
 # os.posix_spawn, os.popen, subprocess, pty, "from os import" or "import os
 # as"; an awk or python3 program text holding a $ outside single quotes,
-# escaped or not. In changes.py it also refuses the same words but
-# subprocess, "from subprocess import", "import subprocess as",
-# shell=True, and any other use of the word subprocess than the line
-# "import subprocess" and subprocess.NAME( calls. The signing tool's code
-# is searched for the programs it looks up by name (gpg and gpgv). A name
-# run in a form the test neither reads nor refuses, and what sed's own
-# scripts do, are not seen.
+# escaped or not. The signing tool's code is searched for the programs it
+# looks up by name (gpg and gpgv). A name run in a form the test neither
+# reads nor refuses, and what sed's own scripts do, are not seen.
 # shellcheck disable=SC2034 # used by the scripts that source this file.
 release_tools="sh git awk sed grep head tail sort cut tr sha256sum mktemp rm mkdir mv cp cat chmod ls date sleep seq timeout env stat readlink tty python3"
 
@@ -624,11 +615,10 @@ rc_lines() {
 # <release> line added), the Fedora spec (Version, Release and the new
 # changelog entry), PKGBUILD (pkgver and pkgrel) and the man pages in
 # data/man (their .TH line and version line), each a plain file before and
-# after, and delete notes in changes/ (never changes/README.md). The
-# PKGBUILD commit may only change the checksum lines of PKGBUILD and the
-# version, release and checksum lines of .SRCINFO. No other path, no added
-# file, no mode change, no link. Names the first file that breaks a rule and
-# fails.
+# after. The PKGBUILD commit may only change the checksum lines of
+# PKGBUILD and the version, release and checksum lines of .SRCINFO. No
+# other path, no added file, no mode change, no link. Names the first file
+# that breaks a rule and fails.
 release_changes_check() {
     rc_base=$(rc_git rev-parse -q --verify "$1^{commit}") || { echo "the change check: $1 is not a commit" >&2; return 1; }
     rc_tip=$(rc_git rev-parse -q --verify "$2^{commit}") || { echo "the change check: $2 is not a commit" >&2; return 1; }
@@ -666,7 +656,7 @@ rc_commit() {
         rc_rule=
         # A case pattern's * also matches /: deeper paths are refused first.
         case "$rc_which:$rc_path" in
-            *:*/*/*/* | release:changes/*/*) ;;
+            *:*/*/*/*) ;;
             release:Cargo.toml) rc_rule='version' ;;
             release:Cargo.lock) rc_rule='lock' ;;
             release:CHANGELOG.md) rc_rule='text' ;;
@@ -674,15 +664,10 @@ rc_commit() {
             release:packaging/fedora/sam-jail.spec) rc_rule='fedora' ;;
             release:packaging/arch/PKGBUILD) rc_rule='pkgver' ;;
             release:data/man/*.1) rc_rule='man' ;;
-            release:changes/README.md) ;;
-            release:changes/*.md) rc_rule='delete' ;;
             pkgbuild:packaging/arch/PKGBUILD) rc_rule='sums' ;;
             pkgbuild:packaging/arch/.SRCINFO) rc_rule='srcinfo' ;;
         esac
-        if [ "$rc_rule" = delete ]; then
-            [ "$rc_state" = D ] && [ "$rc_modes" = ":100644 000000" ] && continue
-            rc_bad="$rc_path: a note in changes/ may only be deleted (it is $rc_state, modes $rc_modes)"
-        elif [ -z "$rc_rule" ]; then
+        if [ -z "$rc_rule" ]; then
             rc_bad="$rc_path: the $rc_which commit may not change it"
         elif [ "$rc_state" != M ] || [ "$rc_modes" != ":100644 100644" ]; then
             rc_bad="$rc_path: it may only change as a plain file (it is $rc_state, modes $rc_modes)"
