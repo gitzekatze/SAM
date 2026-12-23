@@ -6,7 +6,7 @@
 // version check that refuses an older Bubblewrap. These tests run
 // Bubblewrap, so they run in CI only, never on a desktop.
 
-use sam::boxes::{base, local_libraries, Bubblewrap, Limits, HELPER};
+use sam::boxes::{base, local_libraries, Bubblewrap, Limits, HELPER, STAND_INS};
 use sam::places::Host;
 use std::ffi::OsStr;
 use std::fs::{self, File};
@@ -23,10 +23,11 @@ use std::process::Command;
 // are its own (not one of the test's, $2); its session, which the box's
 // process 1 leads (Bubblewrap starts it before that process, and without
 // one of its own the session's leader lies outside the box, as 0); its
-// privileges, capabilities and filter; its limits, soft and
-// hard; whether it may make a user namespace; the fonts and themes it is
-// shown; and each stand-in, where this computer has its program.
-const SAYS: &str = r#"for p in /etc/shadow /etc/gshadow /etc/pam.d /etc/security /sys/class; do [ -e "$p" ] || echo "hidden: $p"; done
+// privileges, capabilities and filter; its limits, soft and hard; whether
+// it may make a user namespace; the fonts and themes it is shown; and each
+// of SAM's stand-ins ($3, boxes.rs's list), where this computer has its
+// program.
+const SAYS: &str = r#"ts=$3; for p in /etc/shadow /etc/gshadow /etc/pam.d /etc/security /sys/class; do [ -e "$p" ] || echo "hidden: $p"; done
 for f in passwd group hosts; do while IFS= read -r l; do echo "$f: $l"; done < "/etc/$f"; done
 while read -r l; do case $l in *:*) echo "network: ${l%%:*}";; esac; done < /proc/net/dev
 for p in / /usr/lib "$HOME/.fonts"; do e=$( (printf '' > "$p/made") 2>&1 ); case $e in *"Read-only file system") echo "read-only: $p";; *) echo "$p: $e";; esac; done
@@ -40,15 +41,8 @@ while read -r a b c d e; do case "$b $c" in "file size"|"address space") echo "$
 unshare -U true 2>/dev/null && echo "user namespace: made" || echo "user namespace: refused"
 for p in .fonts .themes .icons .local/share/fonts .local/share/themes .local/share/icons; do [ -d "$HOME/$p" ] && echo "shown: ~/$p"; done
 read -r l < "$HOME/.fonts/a.ttf" && echo "font: $l"
-for t in /usr/bin/systemd-run /usr/bin/flatpak-spawn /usr/libexec/flatpak-xdg-utils/flatpak-spawn; do [ -e "$t" ] && { "$t" --user --scope -p A=1 echo "$t: ran in the box" 2>&1; echo "$t: $?"; }; done
+for t in $ts; do [ -e "$t" ] && { "$t" --user --scope -p A=1 echo "$t: ran in the box" 2>&1; echo "$t: $?"; }; done
 exit 0"#;
-
-// The programs SAM's stand-ins cover, as the shell above tries them.
-const STAND_INS: [&str; 3] = [
-    "/usr/bin/systemd-run",
-    "/usr/bin/flatpak-spawn",
-    "/usr/libexec/flatpak-xdg-utils/flatpak-spawn",
-];
 
 // A fresh folder of the test's own, under Cargo's folder for test files.
 fn folder(name: &str) -> PathBuf {
@@ -96,8 +90,8 @@ fn run(nested: bool, limits: Limits, name: &str) -> (String, PathBuf) {
             .display()
             .to_string()
     });
-    let ns = ns.join(" ");
-    let shell = ["--", "/bin/sh", "-c", SAYS, "sh", name, &ns];
+    let (ns, stand_ins) = (ns.join(" "), STAND_INS.map(|s| s.0).join(" "));
+    let shell = ["--", "/bin/sh", "-c", SAYS, "sh", name, &ns, &stand_ins];
     let mut box_ = b.command(
         [HELPER, "--report", fd.as_str(), "--write", "/"]
             .iter()
@@ -126,9 +120,10 @@ fn run(nested: bool, limits: Limits, name: &str) -> (String, PathBuf) {
 // its own /tmp, /var/tmp, /dev/shm and runtime folder, a read-only root,
 // a session of its own, no capabilities, SAM's filter, the limits set, no
 // new user namespace unless the app may build its own inner box, the fonts
-// and themes read-only without the link out, and SAM's stand-ins. CI
-// names in SAM_TEST_STAND_INS the programs its machine has, so a stand-in
-// whose program is missing there fails rather than goes untried.
+// and themes read-only without the link out, and SAM's stand-ins. Each
+// machine names in SAM_TEST_STAND_INS the programs it has ("none" where it
+// has none), so a stand-in whose program is missing there fails rather
+// than goes untried; a run that names nothing fails.
 #[test]
 fn the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers() {
     // SAFETY: getuid and getgid only read this process's ids.
@@ -137,9 +132,11 @@ fn the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers() {
         memory: Some(2 << 30),
         file_size: Some(1 << 20),
     };
-    let named = std::env::var("SAM_TEST_STAND_INS").unwrap_or_default();
-    for t in named.split_whitespace() {
-        assert!(STAND_INS.contains(&t) && Path::new(t).exists(), "{t}");
+    let named = std::env::var("SAM_TEST_STAND_INS")
+        .unwrap_or_else(|_| panic!("SAM_TEST_STAND_INS names no program, not even none"));
+    let places = STAND_INS.map(|s| s.0);
+    for t in named.split_whitespace().filter(|t| *t != "none") {
+        assert!(places.contains(&t) && Path::new(t).exists(), "{t}");
     }
     for (nested, limits, ns, sizes) in [
         (
@@ -173,13 +170,12 @@ fn the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers() {
              shown: ~/.fonts\nshown: ~/.local/share/icons\nfont: a\n",
             sizes[0], sizes[1]
         );
-        for (i, t) in STAND_INS.iter().enumerate() {
-            if Path::new(t).exists() {
-                want += &match i {
-                    0 => format!("{t}: ran in the box\n{t}: 0\n"),
-                    _ => format!("flatpak-spawn: not available in SAM's box\n{t}: 1\n"),
-                };
-            }
+        for t in places.iter().filter(|t| Path::new(t).exists()) {
+            want += &if t.ends_with("systemd-run") {
+                format!("{t}: ran in the box\n{t}: 0\n")
+            } else {
+                format!("flatpak-spawn: not available in SAM's box\n{t}: 1\n")
+            };
         }
         assert_eq!(said, want, "nested sandboxes {nested}");
     }

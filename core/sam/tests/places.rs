@@ -524,10 +524,11 @@ fn a_real_path_follows_each_link_before_going_up_and_stops_at_a_loop() {
 // folder or the real place of a link in the settings folder, a file, and
 // a data folder reached through a link are not shown; nor is anything of
 // a data folder named with ".." (around a key folder in its fonts), or
-// that lies in a dot entry, in a key folder (also one GNUPGHOME names as
-// the data folder itself), in SAM's folders or today's unpack folder, or
-// in the runtime folder (rule 5); nor ~/.fonts where it holds the unpack
-// folder.
+// that lies in a dot entry (~/.local too, but on the way to
+// ~/.local/share), in a key folder (also one GNUPGHOME names as the data
+// folder itself), in SAM's folders or today's unpack folder, or in the
+// runtime folder (rule 5); nor ~/.fonts where it holds the unpack folder;
+// nor any look where today's settings file is damaged.
 #[test]
 fn only_fonts_and_themes_without_links_that_hold_no_keys_are_shown() {
     let moved = [
@@ -561,6 +562,7 @@ fn only_fonts_and_themes_without_links_that_hold_no_keys_are_shown() {
     for (data, key) in [
         ("{home}/x/../data", "{home}/data/fonts/gpg"),
         ("{home}/.gnupg/share", "{home}/k"),
+        ("{home}/.local/other", "{home}/k"),
         ("{home}/k/share", "{home}/k"),
         ("{home}/k/share", "{home}/k/share"),
         ("{home}/.local/share/sam-core/share", "{home}/k"),
@@ -577,5 +579,7 @@ fn only_fonts_and_themes_without_links_that_hold_no_keys_are_shown() {
         ".config/sam/config.toml",
         "[extraction]\nlocation = '~/.fonts/apps'",
     );
+    assert_eq!(looks(&h).count(), 0);
+    h.file(".config/sam/config.toml", "[extraction");
     assert_eq!(looks(&h).count(), 0);
 }
