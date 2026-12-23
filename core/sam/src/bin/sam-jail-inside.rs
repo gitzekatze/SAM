@@ -18,9 +18,14 @@
 // closes the pipe, so the app can neither read nor forge the report, and
 // then starts PROGRAM in its own place.
 //
-// With --stay (an app's box, where it is process 1) it starts PROGRAM as
-// its child, writes the line once PROGRAM has started, so the report says
-// that the app runs, and stays: as the subreaper of everything in the box,
+// With --stay (an app's box, where it is process 1) it asks the kernel to
+// end it with SIGKILL when its parent, Bubblewrap, ends, which ends the
+// whole box: Bubblewrap asks the same before it starts the helper, but a
+// secure start clears it, as an AppArmor profile for Bubblewrap makes the
+// helper's. It starts PROGRAM as its child, writes the line once PROGRAM
+// has started, so the report says that the app runs (where SAM ended
+// before, the line cannot be written, and the helper ends with the box),
+// and stays: as the subreaper of everything in the box,
 // so that a start script which leaves its program running in the
 // background and ends keeps its box, it waits for the last process in the
 // box, ignoring SIGTERM, SIGINT and SIGHUP as today's SAM's helper does,
@@ -30,7 +35,8 @@
 // It ends with 2 for arguments it does not know or a second --report, and
 // with 127, having reported nothing, when the descriptors cannot be marked,
 // when the filter is not loaded, when Landlock fails on a kernel that has
-// it, when the report cannot be written, or when PROGRAM cannot be started.
+// it, when its end with its box cannot be set, when the report cannot be
+// written, or when PROGRAM cannot be started.
 // A kernel without Landlock lets the start go on, and the report says so.
 //
 // It needs Linux 5.11, for close_range with CLOSE_RANGE_CLOEXEC, and glibc
@@ -159,6 +165,13 @@ fn start_app(start: Start) -> Result<u8, String> {
         return Err(fail(app.exec()));
     }
     // SAFETY: prctl with plain numbers marks only this process.
+    if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0) } != 0 {
+        return Err(format!(
+            "its end with its box cannot be set: {}",
+            io::Error::last_os_error()
+        ));
+    }
+    // SAFETY: as above.
     unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) };
     let first = app.spawn().map_err(fail)?;
     // Only now, so that the app does not inherit them ignored.
