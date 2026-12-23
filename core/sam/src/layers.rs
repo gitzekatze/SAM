@@ -9,13 +9,14 @@
 // Bubblewrap loads it as its last step before it starts SAM's helper, and a
 // filter that fails to build or to load stops the start. The filter holds:
 //
-// - the calls of this processor (x86_64 or aarch64), and the calls of its
-//   32-bit mode (32-bit x86 or 32-bit ARM) under the same rules, so a 32-bit
-//   app gets the same filter;
+// - the calls of this processor (x86_64 or aarch64), and on x86_64, for an
+//   app whose start program is 32-bit x86, the calls of 32-bit x86 under the
+//   same rules, by their own numbers;
 // - EPERM for a call of any other architecture: libseccomp's answer for an
-//   architecture the filter does not hold, which on x86_64 is how every
-//   call through the x32 ABI is refused (x32 is a rare 64-bit mode with
-//   numbers of its own; no AppImage is an x32 program).
+//   architecture the filter does not hold. So every 32-bit call of any other
+//   app answers EPERM, every 32-bit ARM call on aarch64 too (SAM has no
+//   32-bit ARM part), and on x86_64 every call through the x32 ABI (a rare
+//   64-bit mode with numbers of its own; no AppImage is an x32 program).
 //
 // The kernel reads ioctl's request and clone's flags in their lower 32 bits
 // only, so the filter compares only those: a request with higher bits set
@@ -34,9 +35,10 @@
 // landlock() is what SAM's helper in the box (sam-jail-inside) applies before
 // it starts the app: the app may read and run everything the box shows, and
 // write only below the places the box shows writable; from Linux 6.12 its
-// fence also keeps the app from reaching an abstract socket or signalling a
-// process made outside the box. Each right a kernel lacks is left out, and
-// the helper's report says how much holds.
+// fence also keeps the app from reaching an abstract socket made, or
+// signalling a process, outside the Landlock domain, Bubblewrap's pid 1
+// inside the box included. Each right a kernel lacks is left out, and the
+// helper's report says how much holds.
 
 use crate::Error;
 use libseccomp::{
@@ -150,17 +152,20 @@ pub const SOCKET_FAMILIES: [i32; 4] = [
 pub const OPEN_TREE_ATTR: u32 = 467;
 
 // A sealed memory file that holds the syscall filter's program from its
-// start, for an app that may build its own inner box or not.
-pub fn syscall_filter(nested_sandboxes: bool) -> Result<File, Error> {
+// start, for an app that may build its own inner box or not. `x86_32` is
+// true only for an app whose start program is 32-bit x86, as today's SAM
+// decides; on aarch64 it adds nothing.
+pub fn syscall_filter(nested_sandboxes: bool, x86_32: bool) -> Result<File, Error> {
     let fail = |e: &dyn fmt::Display| Error::Failed(format!("the syscall filter: {e}"));
-    let older = match std::env::consts::ARCH {
-        "x86_64" => ScmpArch::X86,
-        "aarch64" => ScmpArch::Arm,
-        other => return Err(fail(&format!("SAM's core has no filter for {other}"))),
-    };
+    let arch = std::env::consts::ARCH;
+    if !matches!(arch, "x86_64" | "aarch64") {
+        return Err(fail(&format!("SAM's core has no filter for {arch}")));
+    }
     let mut filter = rules(ScmpArch::Native, nested_sandboxes).map_err(|e| fail(&e))?;
-    let more = rules(older, nested_sandboxes).map_err(|e| fail(&e))?;
-    filter.merge(more).map_err(|e| fail(&e))?;
+    if x86_32 && arch == "x86_64" {
+        let more = rules(ScmpArch::X86, nested_sandboxes).map_err(|e| fail(&e))?;
+        filter.merge(more).map_err(|e| fail(&e))?;
+    }
     // SAFETY: the name is a C string, and memfd_create reads nothing else.
     let fd = unsafe {
         libc::memfd_create(
@@ -209,8 +214,8 @@ pub fn syscall_filter(nested_sandboxes: bool) -> Result<File, Error> {
     Ok(file)
 }
 
-// The rules for the calls of `arch`, the processor's own (Native) or its
-// 32-bit mode.
+// The rules for the calls of `arch`, the processor's own (Native) or 32-bit
+// x86.
 fn rules(
     arch: ScmpArch,
     nested: bool,
@@ -257,10 +262,12 @@ fn rules(
 
 // How much of Landlock holds in a box, as SAM's helper reports it: all of
 // its rules, some (a kernel with an older Landlock) or none (a kernel
-// without it), and whether its fence holds (Landlock 6, Linux 6.12).
+// without it); the kernel's Landlock version (0 without it); and whether
+// its fence holds (Landlock 6, Linux 6.12).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Landlock {
     pub held: Held,
+    pub version: i32,
     pub fence: bool,
 }
 
@@ -271,7 +278,7 @@ pub enum Held {
     Not,
 }
 
-// The helper's report, one line: "landlock full, fence on".
+// The helper's report, one line: "landlock full, version 7, fence on".
 impl fmt::Display for Landlock {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let held = match self.held {
@@ -280,7 +287,35 @@ impl fmt::Display for Landlock {
             Held::Not => "none",
         };
         let fence = if self.fence { "on" } else { "off" };
-        write!(f, "landlock {held}, fence {fence}")
+        write!(
+            f,
+            "landlock {held}, version {}, fence {fence}",
+            self.version
+        )
+    }
+}
+
+// The report from what the landlock crate says of the ruleset and the
+// kernel, and nothing else.
+pub fn report(ruleset: landlock::RulesetStatus, kernel: landlock::LandlockStatus) -> Landlock {
+    use landlock::{LandlockStatus, RulesetStatus};
+    let held = match ruleset {
+        RulesetStatus::FullyEnforced => Held::Fully,
+        RulesetStatus::PartiallyEnforced => Held::Partly,
+        RulesetStatus::NotEnforced => Held::Not,
+    };
+    let version = match kernel {
+        LandlockStatus::Available {
+            effective_abi,
+            kernel_abi,
+        } => kernel_abi.unwrap_or(effective_abi as i32),
+        _ => 0,
+    };
+    let fence = held != Held::Not && version >= 6;
+    Landlock {
+        held,
+        version,
+        fence,
     }
 }
 
@@ -288,31 +323,21 @@ impl fmt::Display for Landlock {
 // at the best level the kernel offers, after "no new privileges": reading
 // and running everywhere, writing only below each of `writable` (one that
 // cannot be opened gets no rule, so it is not writable), and the fence. The
-// rights are Landlock 8's (Linux 7.0) and the fence Landlock 6's; Landlock
-// 9's right to reach a named socket waits for the start that knows the
-// box's sockets. A device's ioctl requests (Landlock 5) are allowed only
-// where writing is, so the start lists /dev writable.
+// file rights are Landlock 5's, the newest set: 6 to 8 add none, and 9's
+// right to reach a named socket waits for the start that knows the box's
+// sockets. A device's ioctl requests (Landlock 5) are allowed only where
+// writing is, so the start lists /dev writable.
 pub fn landlock(writable: &[PathBuf]) -> Result<Landlock, Error> {
-    use landlock::{path_beneath_rules, Access, AccessFs, LandlockStatus, Ruleset, RulesetAttr};
-    use landlock::{RulesetCreatedAttr, RulesetError, RulesetStatus, Scope, ABI};
-    let abi = ABI::V8;
+    use landlock::{path_beneath_rules, Access, AccessFs, Ruleset, RulesetAttr};
+    use landlock::{RulesetCreatedAttr, RulesetError, Scope, ABI};
     let fail = |e: RulesetError| Error::Failed(format!("Landlock: {e}"));
     let status = Ruleset::default()
-        .handle_access(AccessFs::from_all(abi))
-        .and_then(|r| r.scope(Scope::from_all(abi)))
+        .handle_access(AccessFs::from_all(ABI::V5))
+        .and_then(|r| r.scope(Scope::from_all(ABI::V6)))
         .and_then(|r| r.create())
-        .and_then(|r| r.add_rules(path_beneath_rules(["/"], AccessFs::from_read(abi))))
-        .and_then(|r| r.add_rules(path_beneath_rules(writable, AccessFs::from_all(abi))))
+        .and_then(|r| r.add_rules(path_beneath_rules(["/"], AccessFs::from_read(ABI::V5))))
+        .and_then(|r| r.add_rules(path_beneath_rules(writable, AccessFs::from_all(ABI::V5))))
         .and_then(|r| r.restrict_self())
         .map_err(fail)?;
-    let held = match status.ruleset {
-        RulesetStatus::FullyEnforced => Held::Fully,
-        RulesetStatus::PartiallyEnforced => Held::Partly,
-        RulesetStatus::NotEnforced => Held::Not,
-    };
-    let six = matches!(status.landlock, LandlockStatus::Available { effective_abi, .. } if effective_abi >= ABI::V6);
-    Ok(Landlock {
-        held,
-        fence: held != Held::Not && six,
-    })
+    Ok(report(status.ruleset, status.landlock))
 }

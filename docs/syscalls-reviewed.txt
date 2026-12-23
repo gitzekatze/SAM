@@ -5,7 +5,13 @@
 # is looked at: block it in crates/sam-runner/src/kernel.rs if it can harm
 # the host or reach outside the sandbox, then add it below. The test
 # the_review_list_matches_the_filter checks every status against
-# the filter itself.
+# the filter itself. SAM's core (core/sam/src/layers.rs) is held to this
+# list as well: the_review_list_says_what_the_filter_decides checks that
+# the list says of each call what the core's filter decides (a 32-bit
+# form such as stime counted as its call, settimeofday), and
+# every_call_the_kernel_or_libseccomp_names_is_reviewed fails for a call
+# the kernel's headers or libseccomp's tables name that is missing here.
+# Today's strict filter has no counterpart in the core.
 #
 # name<TAB>status, one of:
 #   allowed                          the filter lets it through

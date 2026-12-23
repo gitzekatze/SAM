@@ -4,14 +4,16 @@
 // Each test applies its layer in a thread of its own, which ends with the
 // test: the syscall filter and Landlock act on the thread that applies them
 // and on what it starts, never on the rest of the test's process. The
-// filter is loaded as Bubblewrap loads it, from the memory file's bytes, and
-// each refused call is checked for its exact error. The calls carry zeros,
-// so a refused call the filter let through would be invalid or change
-// nothing for the ordinary user CI runs the tests as. These tests run in CI
-// only, never on a desktop.
+// filter is loaded as Bubblewrap loads it, from the memory file's bytes,
+// over a sentinel filter that answers EXDEV for each call the test makes:
+// among errors the kernel takes the newest filter's, so a call answers
+// SAM's error where SAM refuses it and EXDEV where SAM lets it through, and
+// none reaches the kernel. These tests run in CI only, never on a desktop.
 
+use landlock::{LandlockStatus, RulesetStatus, ABI};
 use libseccomp::{check_version, ScmpArch, ScmpSyscall, ScmpVersion};
 use sam::layers::{self, OPEN_TREE_ATTR, REFUSED, REFUSED_WITHOUT_NESTED, SOCKET_FAMILIES};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Read};
 use std::os::fd::AsRawFd;
@@ -21,6 +23,16 @@ use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
 use std::thread;
+
+// The kernel's names of the architectures (AUDIT_ARCH_*), which a filter's
+// program compares.
+const I386: u32 = 0x4000_0003;
+const ARM: u32 = 0x4000_0028;
+const NATIVE: u32 = if cfg!(target_arch = "x86_64") {
+    0xC000_003E
+} else {
+    0xC000_00B7
+};
 
 // A call's answer as the tests compare it: "ok", or the error's text.
 fn said(r: i64) -> String {
@@ -37,8 +49,8 @@ fn error(e: i32) -> String {
 // The call `nr` of this processor with the arguments `a`, then zeros: what
 // it returns, or its error negated.
 fn call(nr: i64, a: [u64; 3]) -> i64 {
-    // SAFETY: plain numbers, or a pointer to the caller's own memory; see
-    // the top of this file.
+    // SAFETY: plain numbers; the calls the sentinel catches never reach the
+    // kernel, and the rest are harmless (see the tests).
     let r = unsafe { libc::syscall(nr, a[0], a[1], a[2], 0, 0, 0) };
     if r < 0 {
         -i64::from(io::Error::last_os_error().raw_os_error().unwrap())
@@ -68,13 +80,13 @@ fn call_32(nr: i64, a: [u64; 3]) -> i64 {
 }
 
 // The filter's program as Bubblewrap reads it from the memory file, which
-// is sealed against every change.
-fn program(nested: bool) -> Vec<libc::sock_filter> {
-    let mut file = layers::syscall_filter(nested).unwrap();
+// is sealed against every change (the kernel may add F_SEAL_EXEC).
+fn program(nested: bool, x86_32: bool) -> Vec<libc::sock_filter> {
+    let mut file = layers::syscall_filter(nested, x86_32).unwrap();
     // SAFETY: F_GET_SEALS only reads the file's seals.
     let seals = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GET_SEALS) };
     let all = libc::F_SEAL_SEAL | libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_WRITE;
-    assert_eq!(seals, all);
+    assert_eq!(seals & all, all);
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes).unwrap();
     let step = |i: &[u8; 8]| libc::sock_filter {
@@ -86,39 +98,92 @@ fn program(nested: bool) -> Vec<libc::sock_filter> {
     bytes.as_chunks::<8>().0.iter().map(step).collect()
 }
 
-// A call to judge: its name, number, arguments and the answer expected.
-type Call = (String, i64, [u64; 3], String);
+// Whether the program compares the architecture with `arch`.
+fn holds(program: &[libc::sock_filter], arch: u32) -> bool {
+    let jeq = (libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K) as u16;
+    program.iter().any(|i| i.code == jeq && i.k == arch)
+}
 
-// The refused calls by their numbers on `arch`, each expected to answer EPERM.
-fn refused(arch: ScmpArch) -> Vec<Call> {
-    let all = REFUSED.iter().chain(REFUSED_WITHOUT_NESTED);
+// A call to judge: its name, number, arguments and the error expected.
+type Call = (String, i64, [u64; 3], i32);
+
+// The calls `names` by their numbers on `arch`, each expected to answer `e`.
+fn by_name(arch: ScmpArch, names: &[&str], e: i32) -> Vec<Call> {
     let nr = |n: &str| {
         ScmpSyscall::from_name_by_arch(n, arch)
             .unwrap()
             .as_raw_syscall()
     };
-    let each = all.map(|n| (n.to_string(), nr(n).into(), [0; 3], error(libc::EPERM)));
+    let each = names
+        .iter()
+        .map(|n| (n.to_string(), nr(n).into(), [0; 3], e));
     each.filter(|c| c.1 >= 0).collect()
 }
 
+// The sentinel: EXDEV for each of `calls`' numbers on `arch`.
+fn sentinel(arch: u32, calls: &[Call]) -> Vec<libc::sock_filter> {
+    let step = |code: u32, jt, jf, k| libc::sock_filter {
+        code: code as u16,
+        jt,
+        jf,
+        k,
+    };
+    let (ld, jeq) = (
+        libc::BPF_LD | libc::BPF_W | libc::BPF_ABS,
+        libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K,
+    );
+    let (ret, allow) = (libc::BPF_RET | libc::BPF_K, libc::SECCOMP_RET_ALLOW);
+    let exdev = step(ret, 0, 0, libc::SECCOMP_RET_ERRNO | libc::EXDEV as u32);
+    let mut steps = vec![
+        step(ld, 0, 0, 4),
+        step(jeq, 1, 0, arch),
+        step(ret, 0, 0, allow),
+        step(ld, 0, 0, 0),
+    ];
+    for c in calls {
+        steps.extend([step(jeq, 0, 1, c.1 as u32), exdev]);
+    }
+    steps.push(step(ret, 0, 0, allow));
+    steps
+}
+
+// Loads `program` on this thread alone.
+fn load(mut program: Vec<libc::sock_filter>) {
+    let len = program.len().try_into().unwrap();
+    let prog = libc::sock_fprog {
+        len,
+        filter: program.as_mut_ptr(),
+    };
+    // SAFETY: a plain prctl call; the kernel copies the program first.
+    let set = unsafe {
+        libc::prctl(
+            libc::PR_SET_SECCOMP,
+            libc::SECCOMP_MODE_FILTER,
+            &raw const prog,
+        )
+    };
+    assert_eq!(set, 0, "{}", io::Error::last_os_error());
+}
+
 // Each call's answer, made by `make` in a thread of its own under the
-// filter, beside the one expected.
-fn judge(nested: bool, calls: Vec<Call>, make: fn(i64, [u64; 3]) -> i64) {
-    let want: Vec<String> = calls.iter().map(|c| format!("{}: {}", c.0, c.3)).collect();
-    let mut program = program(nested);
+// sentinel for `arch` and SAM's `filter`, beside the one expected.
+fn judge(
+    filter: Vec<libc::sock_filter>,
+    arch: u32,
+    calls: Vec<Call>,
+    make: fn(i64, [u64; 3]) -> i64,
+) {
+    let want: Vec<String> = calls
+        .iter()
+        .map(|c| format!("{}: {}", c.0, error(c.3)))
+        .collect();
+    let sentinel = sentinel(arch, &calls);
     let filtered = move || {
-        let prog = libc::sock_fprog {
-            len: program.len().try_into().unwrap(),
-            filter: program.as_mut_ptr(),
-        };
-        // SAFETY: plain prctl calls on this thread; the kernel copies the
-        // program, which lives until then.
-        unsafe {
-            assert_eq!(libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0), 0);
-            let at = std::ptr::from_ref(&prog);
-            let set = libc::prctl(libc::PR_SET_SECCOMP, libc::SECCOMP_MODE_FILTER, at);
-            assert_eq!(set, 0, "{}", io::Error::last_os_error());
-        }
+        // SAFETY: a plain prctl call on this thread.
+        let set = unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) };
+        assert_eq!(set, 0);
+        load(sentinel);
+        load(filter);
         let each = calls
             .iter()
             .map(|c| format!("{}: {}", c.0, said(make(c.1, c.2))));
@@ -127,11 +192,26 @@ fn judge(nested: bool, calls: Vec<Call>, make: fn(i64, [u64; 3]) -> i64) {
     assert_eq!(thread::spawn(filtered).join().unwrap(), want);
 }
 
-// The kernel's Landlock is at least 6 (Linux 6.12), which the fence needs,
-// as on every CI machine (core/ci/cases.sh guards the core's jobs).
-fn landlock_6() {
+// The kernel's Landlock version, at least 6 (Linux 6.12), which the fence
+// needs, as on every CI machine (core/ci/cases.sh guards the core's jobs).
+fn landlock_6() -> i64 {
     let abi = call(libc::SYS_landlock_create_ruleset, [0, 0, 1]);
     assert!(abi >= 6, "this kernel's Landlock is {abi}");
+    abi
+}
+
+// docs/syscalls-reviewed.txt: each call's name and the decision on it.
+fn reviewed() -> BTreeMap<String, String> {
+    let list = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/syscalls-reviewed.txt"
+    );
+    let text = fs::read_to_string(list).unwrap();
+    let rows = text
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| l.split_once('\t'));
+    rows.map(|(n, d)| (n.into(), d.into())).collect()
 }
 
 // Every refused call is a name libseccomp knows; these are the ones a
@@ -139,7 +219,7 @@ fn landlock_6() {
 // or a 32-bit form. open_tree_attr is refused by its number, the one each
 // table that knows it gives.
 #[test]
-fn every_refused_call_resolves_on_x86_64_x86_aarch64_and_arm() {
+fn every_refused_call_resolves_on_x86_64_x86_and_aarch64() {
     let none = [
         (
             ScmpArch::X8664,
@@ -150,15 +230,14 @@ fn every_refused_call_resolves_on_x86_64_x86_aarch64_and_arm() {
             ScmpArch::Aarch64,
             "clock_adjtime64 clock_settime64 ioperm iopl stime umount uselib",
         ),
-        (ScmpArch::Arm, "ioperm iopl stime umount"),
     ];
     for (arch, missing) in none {
+        let all = REFUSED.iter().chain(REFUSED_WITHOUT_NESTED);
         let nr = |n: &&str| {
             ScmpSyscall::from_name_by_arch(n, arch)
                 .unwrap()
                 .as_raw_syscall()
         };
-        let all = REFUSED.iter().chain(REFUSED_WITHOUT_NESTED);
         let mut lacking: Vec<&str> = all.filter(|n| nr(n) < 0).copied().collect();
         lacking.sort_unstable();
         assert_eq!(lacking.join(" "), missing, "{arch:?}");
@@ -169,21 +248,110 @@ fn every_refused_call_resolves_on_x86_64_x86_aarch64_and_arm() {
     }
 }
 
+// The review list says of each call what the filter decides: refused,
+// refused unless nested sandboxes, or limited, a 32-bit form counted as its
+// call; and the filter refuses each call the list refuses, apart from
+// today's strict filter's, which no permission of format 1 turns on.
+#[test]
+fn the_review_list_says_what_the_filter_decides() {
+    let forms = [
+        ("stime", "settimeofday"),
+        ("clock_settime64", "clock_settime"),
+        ("clock_adjtime64", "clock_adjtime"),
+        ("umount", "umount2"),
+    ];
+    let unless = "blocked unless nested sandboxes";
+    let decisions: [(&[&str], &str); 4] = [
+        (REFUSED, "blocked"),
+        (REFUSED_WITHOUT_NESTED, unless),
+        (&["clone3", "open_tree_attr"], unless),
+        (&["clone", "ioctl", "socket", "socketpair"], "limited"),
+    ];
+    let mut decided = BTreeMap::new();
+    for (names, decision) in decisions {
+        for n in names {
+            let call = forms.iter().find(|f| f.0 == *n).map_or(*n, |f| f.1);
+            decided.insert(call.to_string(), decision.to_string());
+        }
+    }
+    let (mut refused, mut strict) = (BTreeMap::new(), vec![]);
+    for (n, d) in reviewed() {
+        match d.as_str() {
+            "allowed" => {}
+            "blocked by the strict filter" => strict.push(n),
+            _ => drop(refused.insert(n, d)),
+        }
+    }
+    assert_eq!(refused, decided);
+    let today =
+        "kcmp personality pidfd_getfd process_madvise process_vm_readv process_vm_writev ptrace";
+    assert_eq!(strict.join(" "), today);
+}
+
+// The filter is a deny list, so a call the kernel or libseccomp adds is
+// allowed until it is reviewed: each call the kernel's headers or
+// libseccomp's tables name for x86_64 or aarch64 is on the review list.
+#[test]
+fn every_call_the_kernel_or_libseccomp_names_is_reviewed() {
+    let mut known = BTreeSet::new();
+    for arch in [ScmpArch::X8664, ScmpArch::Aarch64] {
+        known.extend((0..1024).filter_map(|n| ScmpSyscall::from(n).get_name_by_arch(arch).ok()));
+    }
+    let headers = [
+        "/usr/include/asm/unistd_64.h",
+        "/usr/include/asm-generic/unistd.h",
+        "/usr/include/x86_64-linux-gnu/asm/unistd_64.h",
+        "/usr/include/aarch64-linux-gnu/asm/unistd.h",
+    ];
+    let texts: Vec<String> = headers
+        .iter()
+        .filter_map(|h| fs::read_to_string(h).ok())
+        .collect();
+    assert!(!texts.is_empty(), "no kernel headers in {headers:?}");
+    for line in texts.iter().flat_map(|t| t.lines()) {
+        let mut words = line.split_whitespace();
+        let (Some("#define"), Some(name), Some(value)) = (words.next(), words.next(), words.next())
+        else {
+            continue;
+        };
+        let Some(n) = name
+            .strip_prefix("__NR3264_")
+            .or_else(|| name.strip_prefix("__NR_"))
+        else {
+            continue;
+        };
+        let number = value.bytes().all(|b| b.is_ascii_digit()) || value.starts_with("(__NR_");
+        if number && n != "syscalls" && n != "arch_specific_syscall" {
+            known.insert(n.to_string());
+        }
+    }
+    let reviewed = reviewed();
+    let new: Vec<&String> = known
+        .iter()
+        .filter(|n| !reviewed.contains_key(*n))
+        .collect();
+    assert!(new.is_empty(), "calls nobody has reviewed: {new:?}");
+}
+
 // Under the filter, every refused call of this processor answers EPERM, and
 // each limited one answers as the filter decides only for the uses it
 // refuses: ioctl's typing requests and clone's new user namespace, also with
 // bits set above the lower 32, a socket or a pair of a family not listed,
-// clone3 and open_tree_attr; on x86_64 every x32 call, getpid too. The
-// kernel answers the rest: an unknown descriptor, a thread without its
-// signal handlers, a socket of a type beyond the last, a pair with no place
-// to put it.
+// clone3 and open_tree_attr; on x86_64 every x32 call, getpid too. Every
+// other use passes to the sentinel (EXDEV), getpid itself too.
 #[test]
 fn the_filter_refuses_each_call_with_its_exact_error() {
-    let mut calls = refused(ScmpArch::Native);
+    let mut calls = by_name(ScmpArch::Native, REFUSED, libc::EPERM);
+    calls.extend(by_name(
+        ScmpArch::Native,
+        REFUSED_WITHOUT_NESTED,
+        libc::EPERM,
+    ));
     let (high, fd, thread) = (1 << 32, u32::MAX.into(), libc::CLONE_THREAD as u64);
     let user = libc::CLONE_NEWUSER as u64 | thread;
     let (ioctl, clone, x32) = (libc::SYS_ioctl, libc::SYS_clone, 0x4000_0000);
     let mut limited = vec![
+        ("getpid", libc::SYS_getpid, [0; 3], libc::EXDEV),
         ("TIOCSTI", ioctl, [fd, libc::TIOCSTI, 0], libc::EPERM),
         (
             "TIOCSTI high",
@@ -202,11 +370,11 @@ fn the_filter_refuses_each_call_with_its_exact_error() {
             "TIOCGWINSZ high",
             ioctl,
             [fd, high | libc::TIOCGWINSZ, 0],
-            libc::EBADF,
+            libc::EXDEV,
         ),
         ("clone user", clone, [user, 0, 0], libc::EPERM),
         ("clone user high", clone, [high | user, 0, 0], libc::EPERM),
-        ("clone thread", clone, [thread, 0, 0], libc::EINVAL),
+        ("clone thread", clone, [thread, 0, 0], libc::EXDEV),
         ("clone3", libc::SYS_clone3, [0; 3], libc::ENOSYS),
         ("open_tree_attr", OPEN_TREE_ATTR.into(), [0; 3], libc::EPERM),
         (
@@ -220,101 +388,146 @@ fn the_filter_refuses_each_call_with_its_exact_error() {
         limited.push(("x32 getpid", x32 | libc::SYS_getpid, [0; 3], libc::EPERM));
         limited.push(("x32 keyctl", x32 | libc::SYS_keyctl, [0; 3], libc::EPERM));
     }
-    let limited = limited
-        .into_iter()
-        .map(|(n, nr, a, e)| (n.into(), nr, a, error(e)));
-    calls.extend(limited);
+    calls.extend(
+        limited
+            .into_iter()
+            .map(|(n, nr, a, e)| (n.into(), nr, a, e)),
+    );
     for family in 0..48 {
         let listed = SOCKET_FAMILIES.contains(&(family as i32));
-        let kernel = |e| error(if listed { e } else { libc::EAFNOSUPPORT });
+        let e = if listed {
+            libc::EXDEV
+        } else {
+            libc::EAFNOSUPPORT
+        };
         let socket = (
             format!("socket {family}"),
             libc::SYS_socket,
             [family, 15, 0],
-            kernel(libc::EINVAL),
+            e,
         );
-        // No place for the pair, which the kernel checks before the family.
         let pair = (
             format!("socketpair {family}"),
             libc::SYS_socketpair,
             [family, 15, 0],
-            kernel(libc::EFAULT),
+            e,
         );
         calls.extend([socket, pair]);
     }
-    judge(false, calls, call);
+    judge(program(false, false), NATIVE, calls, call);
 }
 
-// With nested sandboxes granted, the namespace and mount calls go to the
-// kernel, which answers them as it does without a filter; the rest of the
-// filter holds.
+// With nested sandboxes granted, the namespace and mount calls pass to the
+// sentinel; the rest of the filter holds.
 #[test]
 fn with_nested_sandboxes_the_filter_leaves_namespaces_to_the_kernel() {
+    let mut calls = by_name(ScmpArch::Native, REFUSED, libc::EPERM);
+    calls.extend(by_name(
+        ScmpArch::Native,
+        REFUSED_WITHOUT_NESTED,
+        libc::EXDEV,
+    ));
     let user = (libc::CLONE_NEWUSER | libc::CLONE_THREAD) as u64;
     let (tiocsti, vsock) = (
         [u32::MAX.into(), libc::TIOCSTI, 0],
         [libc::AF_VSOCK as u64, 15, 0],
     );
-    // None: the kernel's own answer, the one it gives without a filter.
     let each = [
-        ("unshare", libc::SYS_unshare, [0; 3], None),
-        ("clone user", libc::SYS_clone, [user, 0, 0], None),
-        ("clone3", libc::SYS_clone3, [0; 3], None),
-        ("open_tree_attr", OPEN_TREE_ATTR.into(), [0; 3], None),
-        ("keyctl", libc::SYS_keyctl, [0; 3], Some(libc::EPERM)),
-        ("TIOCSTI", libc::SYS_ioctl, tiocsti, Some(libc::EPERM)),
-        ("socket", libc::SYS_socket, vsock, Some(libc::EAFNOSUPPORT)),
+        ("clone user", libc::SYS_clone, [user, 0, 0], libc::EXDEV),
+        ("clone3", libc::SYS_clone3, [0; 3], libc::EXDEV),
+        ("open_tree_attr", OPEN_TREE_ATTR.into(), [0; 3], libc::EXDEV),
+        ("TIOCSTI", libc::SYS_ioctl, tiocsti, libc::EPERM),
+        ("socket", libc::SYS_socket, vsock, libc::EAFNOSUPPORT),
     ];
-    let calls =
-        each.map(|(n, nr, a, e)| (n.into(), nr, a, e.map_or_else(|| said(call(nr, a)), error)));
-    judge(true, calls.into(), call);
+    calls.extend(each.map(|(n, nr, a, e)| (n.into(), nr, a, e)));
+    judge(program(true, false), NATIVE, calls, call);
 }
 
-// The filter holds the calls of the processor's 32-bit mode: on x86_64 each
-// refused call of 32-bit x86 answers EPERM at its 32-bit number, and so do
-// the limited ones, while getpid answers and a socket of an unlisted family
-// is let through, the gap socketcall leaves (layers.rs). On aarch64, whose
-// CPUs may run no 32-bit ARM code, the program compares the architecture
-// with 32-bit ARM's.
+// The filter holds 32-bit x86's calls only for an app whose start program is
+// 32-bit x86, on x86_64: then each refused call answers EPERM at its 32-bit
+// number, and so do the limited ones, while a socket of an unlisted family
+// passes, directly or through socketcall, the gap layers.rs names. For every
+// other app each 32-bit call answers EPERM, getpid and socketcall too; on
+// aarch64 the filter holds no 32-bit ARM call either way.
 #[test]
-fn the_filter_holds_the_32_bit_calls_by_their_own_numbers() {
-    let older = if cfg!(target_arch = "x86_64") {
-        0x4000_0003
-    } else {
-        0x4000_0028
-    };
-    let jeq = (libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K) as u16;
-    assert!(program(false).iter().any(|i| i.code == jeq && i.k == older));
+fn the_filter_holds_32_bit_calls_only_for_a_32_bit_start() {
+    let (other, start_32) = (program(false, false), program(false, true));
+    assert!(!holds(&other, I386) && !holds(&other, ARM) && !holds(&start_32, ARM));
+    assert_eq!(holds(&start_32, I386), cfg!(target_arch = "x86_64"));
     #[cfg(target_arch = "x86_64")]
     {
-        let mut calls = refused(ScmpArch::X86);
-        let user = (libc::CLONE_NEWUSER | libc::CLONE_THREAD) as u64;
+        let alg = [libc::AF_ALG as u64, 15, 0];
+        let none = [
+            ("getpid", 20, [0; 3]),
+            ("socket AF_ALG", 359, alg),
+            ("socketcall", 102, [1, 0, 0]),
+        ];
+        judge(
+            other,
+            I386,
+            none.map(|(n, nr, a)| (n.into(), nr, a, libc::EPERM)).into(),
+            call_32,
+        );
+        let mut calls = by_name(ScmpArch::X86, REFUSED, libc::EPERM);
+        calls.extend(by_name(ScmpArch::X86, REFUSED_WITHOUT_NESTED, libc::EPERM));
+        let (fd, user) = (
+            u32::MAX.into(),
+            (libc::CLONE_NEWUSER | libc::CLONE_THREAD) as u64,
+        );
         let limited = [
-            (
-                "TIOCSTI",
-                54,
-                [u32::MAX.into(), libc::TIOCSTI, 0],
-                libc::EPERM,
-            ),
-            (
-                "TIOCGWINSZ",
-                54,
-                [u32::MAX.into(), libc::TIOCGWINSZ, 0],
-                libc::EBADF,
-            ),
+            ("getpid", 20, [0; 3], libc::EXDEV),
+            ("TIOCSTI", 54, [fd, libc::TIOCSTI, 0], libc::EPERM),
+            ("TIOCGWINSZ", 54, [fd, libc::TIOCGWINSZ, 0], libc::EXDEV),
             ("clone user", 120, [user, 0, 0], libc::EPERM),
             ("clone3", 435, [0; 3], libc::ENOSYS),
             ("open_tree_attr", OPEN_TREE_ATTR.into(), [0; 3], libc::EPERM),
-            (
-                "socket AF_ALG",
-                359,
-                [libc::AF_ALG as u64, 15, 0],
-                libc::EINVAL,
-            ),
-            ("getpid", 20, [0; 3], 0),
+            ("socket AF_ALG", 359, alg, libc::EXDEV),
+            ("socketcall", 102, [1, 0, 0], libc::EXDEV),
         ];
-        calls.extend(limited.map(|(n, nr, a, e)| (n.into(), nr, a, said(-i64::from(e)))));
-        judge(false, calls, call_32);
+        calls.extend(limited.map(|(n, nr, a, e)| (n.into(), nr, a, e)));
+        judge(start_32, I386, calls, call_32);
+    }
+}
+
+// The report says how much of Landlock holds, the kernel's version of it,
+// and whether the fence holds: from version 6 on, wherever Landlock holds.
+#[test]
+fn the_landlock_report_says_how_much_holds_and_whether_the_fence_does() {
+    use LandlockStatus::{Available, NotEnabled, NotImplemented};
+    use RulesetStatus::{FullyEnforced, NotEnforced, PartiallyEnforced};
+    let at = |abi, newer| Available {
+        effective_abi: abi,
+        kernel_abi: newer,
+    };
+    let reports = [
+        (
+            FullyEnforced,
+            at(ABI::V10, Some(11)),
+            "full, version 11, fence on",
+        ),
+        (
+            FullyEnforced,
+            at(ABI::V6, None),
+            "full, version 6, fence on",
+        ),
+        (
+            PartiallyEnforced,
+            at(ABI::V6, None),
+            "partial, version 6, fence on",
+        ),
+        (
+            PartiallyEnforced,
+            at(ABI::V5, None),
+            "partial, version 5, fence off",
+        ),
+        (NotEnforced, NotEnabled, "none, version 0, fence off"),
+        (NotEnforced, NotImplemented, "none, version 0, fence off"),
+    ];
+    for (ruleset, kernel, line) in reports {
+        assert_eq!(
+            layers::report(ruleset, kernel).to_string(),
+            format!("landlock {line}")
+        );
     }
 }
 
@@ -323,7 +536,7 @@ fn the_filter_holds_the_32_bit_calls_by_their_own_numbers() {
 // process made outside it, which the test itself reaches.
 #[test]
 fn landlock_lets_write_only_below_the_writable_places_and_fences_sockets_and_signals() {
-    landlock_6();
+    let version = landlock_6();
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("layers-landlock");
     let _ = fs::remove_dir_all(&root);
     let (writable, other) = (root.join("writable"), root.join("other"));
@@ -359,11 +572,11 @@ fn landlock_lets_write_only_below_the_writable_places_and_fences_sockets_and_sig
     outside.kill().unwrap();
     outside.wait().unwrap();
     let (eacces, eperm) = (error(libc::EACCES), error(libc::EPERM));
-    let fence = "landlock full, fence on".into();
+    let report = format!("landlock full, version {version}, fence on");
     assert_eq!(
         got,
         [
-            fence,
+            report,
             "ok".into(),
             eacces,
             "ok".into(),
@@ -376,20 +589,29 @@ fn landlock_lets_write_only_below_the_writable_places_and_fences_sockets_and_sig
 // The helper applies Landlock, reports on its pipe, closes it and starts the
 // app with its variables: the app sees LD_PRELOAD, which the C library's
 // loader complained of once, for the app alone, so it never acted on the
-// helper; the app writes only where it may, and its report pipe is closed.
+// helper; the app writes only where it may, and neither the report pipe nor
+// another descriptor the helper was handed reaches it. A second --report
+// ends the helper with 2.
 #[test]
 fn the_helper_reports_its_layers_then_starts_the_app_with_its_variables() {
-    landlock_6();
+    let version = landlock_6();
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("layers-helper");
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("w")).unwrap();
     fs::create_dir_all(root.join("r")).unwrap();
     let (mut report, end) = io::pipe().unwrap();
-    let fd = end.as_raw_fd();
+    let extra = fs::File::open("/dev/null").unwrap();
+    let (fd, more) = (end.as_raw_fd(), extra.as_raw_fd());
     // printf, not ":": a shell ends at a special built-in's failed redirection.
     // The refused write's complaint goes to stderr; /dev/null is not writable.
-    let script = r#"printf '%s\n' "$LD_PRELOAD"; printf '' > "$1/w/made"; printf '' > "$1/r/made" && echo wrote; [ -e "/proc/self/fd/$2" ] && echo open; exit 0"#;
-    let mut helper = Command::new(env!("CARGO_BIN_EXE_sam-jail-inside"));
+    let script = r#"printf '%s\n' "$LD_PRELOAD"; printf '' > "$1/w/made"; printf '' > "$1/r/made" && echo wrote; for fd in "$2" "$3"; do [ -e "/proc/self/fd/$fd" ] && echo "open $fd"; done; exit 0"#;
+    let helper = env!("CARGO_BIN_EXE_sam-jail-inside");
+    let twice = Command::new(helper)
+        .args(["--report", "5", "--report", "5", "--", "/bin/true"])
+        .output()
+        .unwrap();
+    assert_eq!(twice.status.code(), Some(2));
+    let mut helper = Command::new(helper);
     let preload = "LD_PRELOAD=/nonexistent/sam-test.so";
     helper
         .arg("--report")
@@ -397,22 +619,29 @@ fn the_helper_reports_its_layers_then_starts_the_app_with_its_variables() {
         .arg("--write")
         .arg(root.join("w"));
     helper.args(["--set", preload, "--", "/bin/sh", "-c", script, "sh"]);
-    helper.arg(&root).arg(fd.to_string());
+    helper.arg(&root).arg(fd.to_string()).arg(more.to_string());
     // SAFETY: fcntl alone, in the child before it starts the helper, keeps
-    // the report's end open for it.
+    // both descriptors open for it.
     unsafe {
-        helper.pre_exec(move || match libc::fcntl(fd, libc::F_SETFD, 0) {
-            0 => Ok(()),
-            _ => Err(io::Error::last_os_error()),
+        helper.pre_exec(move || {
+            for at in [fd, more] {
+                if libc::fcntl(at, libc::F_SETFD, 0) != 0 {
+                    return Err(io::Error::last_os_error());
+                }
+            }
+            Ok(())
         });
     }
     let out = helper.output().unwrap();
-    drop(end);
+    drop((end, extra));
     let mut line = String::new();
     report.read_to_string(&mut line).unwrap();
     let errors = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{errors}");
-    assert_eq!(line, "landlock full, fence on\n");
+    assert_eq!(
+        line,
+        format!("landlock full, version {version}, fence on\n")
+    );
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
         "/nonexistent/sam-test.so\n"
