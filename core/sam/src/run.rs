@@ -121,7 +121,8 @@ pub fn start(
                    starts no app that is granted or handed one";
         return Err(Error::Failed(why.into()));
     }
-    let nested = permissions.engine.nested_sandboxes;
+    let (nested, x86_32) = (permissions.engine.nested_sandboxes, record.x86_32);
+    let network = permissions.network.access == NetworkAccess::Full;
     let var = |name: &str| std::env::var_os(name);
     let mut b = boxes::base(
         &Bubblewrap::find()?,
@@ -129,7 +130,8 @@ pub fn start(
         var,
         helper,
         nested,
-        record.x86_32,
+        x86_32,
+        network,
     )?;
     let (home, at) = (folder.join("home"), host.home());
     match DirBuilder::new().mode(0o700).create(&home) {
@@ -143,7 +145,7 @@ pub fn start(
     }
     b.looks(host)?;
     b.bind(handle(&folder.join("app"))?, APP);
-    if permissions.network.access == NetworkAccess::Full {
+    if network {
         let resolved = "/run/systemd/resolve";
         b.args(["--share-net", "--ro-bind-try", resolved, resolved]);
         for name in RESOLVER {

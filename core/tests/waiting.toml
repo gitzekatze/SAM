@@ -63,8 +63,6 @@
     "terminal-an-app-on-sams-terminal-that-signals-its-group-ends-only-its-own-sandbox",
     "terminal-an-app-started-from-a-terminal-has-sams-terminal-never-yours",
     "terminal-an-app-started-with-its-output-going-to-a-file-has-no-terminal",
-    "terminal-an-app-with-no-stream-on-a-terminal-that-signals-its-group-ends-only-itself",
-    "terminal-a-terminal-program-in-a-pipe-keeps-the-piped-text-and-has-no-terminal",
     "terminal-random-output-never-reaches-past-a-terminal-without-sams",
     "terminal-random-output-never-reaches-past-sams-terminal",
     "terminal-sams-terminal-removes-the-codes-that-reach-past-it",
@@ -74,7 +72,6 @@
 # (these cases change today's JSON record).
 "the core's life cycle and records" = [
     "life-cycle-a-changed-record-makes-remove-delete-nothing-outside-sam",
-    "life-cycle-a-record-whose-id-climbs-out-reaches-nothing",
     "life-cycle-an-app-whose-record-was-changed-does-not-start",
     "life-cycle-closing-a-start-asks-the-app-to-quit-then-ends-it",
 ]

@@ -27,8 +27,10 @@
 //   where no link lies on its way (local_libraries); and SAM's stand-ins
 //   (STAND_INS) over the programs that would start one outside the box;
 // - a passwd and a group of SAM's own, with two entries each, the person
-//   and nobody, and an /etc/hosts with the loopback names alone, each from
-//   a sealed memory file like the stand-ins; nothing else of /etc (no
+//   and nobody, and, in a box without the network, an /etc/hosts with the
+//   loopback names alone (HOSTS), each from a sealed memory file like the
+//   stand-ins (a box with the network shows the computer's, as Bubblewrap
+//   mounts nothing over such a file); nothing else of /etc (no
 //   shadow, gshadow, pam.d or security), and nothing of /sys but the
 //   processors' folder (no /sys/class);
 // - a /proc and a /dev of the box's own, and its own writable /dev/shm,
@@ -298,6 +300,9 @@ impl Bubblewrap {
     }
 }
 
+// The hosts file of a box without the network.
+const HOSTS: &str = "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n";
+
 // Limits the kernel holds for Bubblewrap and everything in its box, in
 // bytes: the address space of each process, and the size of each file it
 // writes. None leaves the limit SAM itself has.
@@ -321,8 +326,9 @@ pub struct Base {
 // (std::env::var_os at a start; a test passes its own), with SAM's helper
 // from `helper` and the syscall filter for an app that may build its own
 // inner box or not, with the calls of 32-bit x86 only where `x86_32` says
-// the app's start program is one (layers::syscall_filter). It fails when
-// the helper or the filter cannot be had.
+// the app's start program is one (layers::syscall_filter), and SAM's own
+// hosts file where the box gets no `network`. It fails when the helper or
+// the filter cannot be had.
 pub fn base(
     bwrap: &Bubblewrap,
     host: &Host,
@@ -330,9 +336,14 @@ pub fn base(
     helper: &Path,
     nested_sandboxes: bool,
     x86_32: bool,
+    network: bool,
 ) -> Result<Base, Error> {
     let filter = layers::syscall_filter(nested_sandboxes, x86_32)?;
-    built(bwrap, host, var, helper, nested_sandboxes, filter, false)
+    let mut b = built(bwrap, host, var, helper, nested_sandboxes, filter, false)?;
+    if !network {
+        b.data("/etc/hosts", "0644", HOSTS)?;
+    }
+    Ok(b)
 }
 
 // The base of the unpack box, which reads a hostile image: the unpack
@@ -347,7 +358,7 @@ pub fn unpack_base(
     var: impl Fn(&str) -> Option<OsString>,
     helper: &Path,
 ) -> Result<Base, Error> {
-    built(
+    let mut b = built(
         bwrap,
         host,
         var,
@@ -355,7 +366,9 @@ pub fn unpack_base(
         false,
         layers::unpack_filter()?,
         true,
-    )
+    )?;
+    b.data("/etc/hosts", "0644", HOSTS)?;
+    Ok(b)
 }
 
 // The runtime folder of every box, /run/user/UID, where the person's
@@ -465,8 +478,6 @@ fn built(
         "0644",
         &format!("{u}:x:{gid}:\nnobody:x:65534:\n"),
     )?;
-    let hosts = "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n";
-    b.data("/etc/hosts", "0644", hosts)?;
     let helper = File::open(helper).map_err(|e| {
         let why = format!("SAM's helper {helper:?} cannot be opened: {e}");
         Error::Failed(why)
