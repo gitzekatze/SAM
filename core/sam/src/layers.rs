@@ -1,5 +1,5 @@
-// The two layers inside every box, behind Bubblewrap (ADR 0005). No setting
-// turns either off.
+// The two layers inside every box, behind Bubblewrap. No setting turns
+// either off.
 //
 // The syscall filter is a deny list, built with libseccomp the way Flatpak
 // builds its own: the calls named below answer an error, and every other
