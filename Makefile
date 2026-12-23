@@ -27,7 +27,7 @@ else
 CARGO ?= cargo
 endif
 
-.PHONY: all cli gui dbus-proxy check-dbus-proxy test mutants-diff test-library report licenses test-shipped install install-cli install-gui clean dist appimage man pot mo
+.PHONY: all cli gui dbus-proxy check-dbus-proxy test mutants-diff report licenses test-shipped install install-cli install-gui clean dist appimage man pot mo
 
 # Languages with a translation (po/LINGUAS).
 LINGUAS := $(shell cat po/LINGUAS 2>/dev/null)
@@ -80,18 +80,11 @@ test:
 	@python3 scripts/skips.py target/test-skips.log
 
 # Mutation testing of only the code changed since main (or BASE=…): every
-# deliberate change no test notices is a missing test. The result is given
-# per SAM function (scripts/mutants.sh explains its settings).
+# deliberate change no test notices is a missing test (scripts/mutants.sh
+# explains its settings).
 BASE ?= origin/main
 mutants-diff:
 	scripts/mutants.sh -o target/mutants-diff --diff $(BASE)
-
-# After adding, moving or renaming tests: every test belongs to a function
-# (docs/functions.toml) and every outside assumption to a contract
-# (docs/contracts.toml), as CI checks.
-test-library:
-	python3 scripts/function-map.py --check
-	python3 scripts/contract-map.py --check
 
 # The version report (docs/reports/): tests, line coverage and timings per
 # part, the dependencies between the parts, and the differences to the

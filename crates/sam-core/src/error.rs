@@ -144,9 +144,9 @@ pub fn code_of(e: &anyhow::Error) -> Option<&'static str> {
     })
 }
 
-/// Which of SAM's functions (docs/functions.toml) an error happened in: the
-/// "tiny gear" a failure points at, so a bug report or a script knows which
-/// promise and which tests to look at. Attached with `.in_function(id)` at
+/// Which of SAM's functions an error happened in: the "tiny gear" a failure
+/// points at, so a bug report or a script knows which part of SAM to look
+/// at. Attached with `.in_function(id)` at
 /// the step that can fail; the innermost one is the most precise.
 #[derive(Debug)]
 pub struct InFunction {

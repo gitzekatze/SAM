@@ -103,13 +103,10 @@ with `--merge`, which fails when a test program ran in no part). It runs
 is flaky and fails the run. The end-to-end sandbox tests run too (Ubuntu's
 AppArmor restriction on user namespaces is lifted on the throwaway runner).
 Then desktop file and metainfo validation; checks that `data/man` matches the
-commands (`make man`), that every test belongs to a function in the function
-map (`docs/functions.toml`), that the contract map covers the code, that
-`THIRD-PARTY-LICENSES.md` is up to date, and that
-the translations compile; and a window smoke test (`tests/gui/smoke.sh` on
-GTK's Broadway backend: every page opens without GTK warnings; screenshots
-are kept as a CI artifact). The run page ends with a summary of which of
-SAM's functions the change touches and how their tests did.
+commands (`make man`), that `THIRD-PARTY-LICENSES.md` is up to date, and
+that the translations compile; and a window smoke test (`tests/gui/smoke.sh`
+on GTK's Broadway backend: every page opens without GTK warnings;
+screenshots are kept as a CI artifact).
 
 A second job runs the sandbox tests (breakout, hostile AppImages, the
 permission matrix, fuzzing) on Fedora, in a privileged container, as an

@@ -61,8 +61,8 @@ a `code`, which stays the same in every language:
 | `change-needs-yes` | a change that adds anything rated *Think twice* or *Dangerous* was asked for without `--yes`; nothing changes. Among others `set`, `profile set`, `profile change`, `profile reset`, `add` with settings handed in, `group set` and `group restore`, and `repair --undo` or `--undo-step` when switching repair steps off turns on such a setting |
 
 Every error also names the **SAM function** it happened in, as `function`:
-the number in [SAM's functions](functions.toml), so a script or a bug report
-knows which promise, which code and which tests to look at. It is the most
+its number, so a script or a bug report knows which part of SAM to look
+at. It is the most
 precise one known: recognizing a file is function 2, unpacking it function 3,
 starting function 19. On the terminal it ends the message, for example
 `(SAM function 3)`.

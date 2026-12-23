@@ -9,15 +9,12 @@ results.
   layer, and how it is built.
 - **[Threat model](threat-model.md):** who SAM protects you from, and just as
   clearly, what it does not.
-- **[Functions and their tests](functions.toml):** every function SAM
-  promises, each with its tests, its scripted checks or the stated reason it
-  has no test yet.
-- **[Real AppImages](reports/real-apps-2026-11-20.md):** how each of the <!-- fact:apps_total -->240<!-- /fact --> test AppImages did in its sandbox
-  (run of <!-- fact:apps_date -->2026-11-20<!-- /fact --> on commit <!-- fact:apps_commit -->707cdd3<!-- /fact -->).
-- **[Mutation testing](reports/mutants-2026-11-20.md):** <!-- fact:mutants_tested -->1,364<!-- /fact -->
-  deliberate mistakes put into the code changed since the security audit, to
-  see whether the tests notice them
-  (run of <!-- fact:mutants_date -->2026-11-20<!-- /fact --> on commit <!-- fact:mutants_commit -->707cdd3<!-- /fact -->).
+- **[Real AppImages](reports/real-apps-2026-11-20.md):** how each of the
+  240 test AppImages did in its sandbox (run of 2026-11-20 on commit
+  707cdd3).
+- **[Mutation testing](reports/mutants-2026-11-20.md):** 1,364 deliberate
+  mistakes put into the code changed since the security audit, to see
+  whether the tests notice them (run of 2026-11-20 on commit 707cdd3).
 - **[Fuzz testing](reports/fuzz-2026-11-20.md):** the long run before the
   release: damaged AppImages, programs and menu files, hundreds of thousands
   of times, without a crash.
@@ -37,8 +34,8 @@ results.
 - **Read the promises and their attacks.** The [threat model](threat-model.md)
   lists each threat with what stops it and the test that proves it. The
   promises on the [security page](security.md) are attacked by tests, most
-  of them from inside a real sandbox; the [function map](functions.toml)
-  names each test, so you can see which test checks what and how.
+  of them from inside a real sandbox, and each test's doc comment says what
+  it proves.
 - **Watch the tests run.** The tests run on every code change on GitHub, on
   Ubuntu 24.04 and 26.04 (x86-64 and ARM) and Fedora, and the results are
   public in the repository's
