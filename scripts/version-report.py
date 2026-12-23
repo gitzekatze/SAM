@@ -322,7 +322,6 @@ def main():
     (outdir / f"{name}.md").write_text(md)
     print(md)
     print(f"wrote {outdir / name}.md and .json", file=sys.stderr)
-    # The website's function map reads the newest report when it is built.
     return 1 if any(t.get("result") == "FAILED" for t in tests) else 0
 
 

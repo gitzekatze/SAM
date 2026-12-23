@@ -12,8 +12,7 @@ The check fails when a function has no test, no scripted check and no
 stated gap, when a test in the code belongs to no function, or when the map
 names a test, file or check that does not exist. The page shows, per
 function, its tests with their latest result (from the newest version
-report), its code and its scripted checks. The website builds the page
-(scripts/site.py, page trust/functions.html); it is not kept in the
+report), its code and its scripted checks. The page is not kept in the
 repository.
 """
 import importlib.util

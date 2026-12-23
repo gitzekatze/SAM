@@ -48,12 +48,12 @@ defaults:
     shell: bash
 
 jobs:
-  # Does the change touch anything but documents and the website? Text
-  # cannot break SAM's code, so for a change that only touches documents
-  # the build, test, window and sandbox steps are skipped; the website (with
-  # the generated pages) and the function and contract maps are still
-  # checked. GitHub counts a skipped job as passed, so such a pull request
-  # can be merged in about a minute. Some documents are part of the code:
+  # Does the change touch anything but documents? Text cannot break SAM's
+  # code, so for a change that only touches documents the build, test,
+  # window and sandbox steps are skipped; the numbers in the documents and
+  # the function and contract maps are still checked. GitHub counts a
+  # skipped job as passed, so such a pull request can be merged in about a
+  # minute. Some documents are part of the code:
   # docs/guide.md and docs/contracts.toml are built into SAM, and tests
   # read others; list each of them here.
   # A draft pull request runs only these quick checks too (owner,
@@ -90,7 +90,7 @@ jobs:
           if [ -n "$PR" ]; then
             DRAFT=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .draft 2>/dev/null) || DRAFT=false
           fi
-          docs='^(docs/|[^/]+\.md$|scripts/site\.py$|\.github/ISSUE_TEMPLATE/)'
+          docs='^(docs/|[^/]+\.md$|\.github/ISSUE_TEMPLATE/)'
           # Documents SAM builds in or ships, or its checks read: they count
           # as code. THIRD-PARTY-LICENSES.md ships with SAM, and its check
           # runs only with the code.
@@ -140,17 +140,9 @@ jobs:
   # actions not pinned to a commit: .github/zizmor.yml), and actionlint
   # for mistakes in the workflow files themselves (unknown keys, wrong
   # expressions, the shell in run: through shellcheck). Pinned versions.
-  #
-  # The website is built here too, once per run: scripts/site.py's result
-  # does not depend on the processor or the Ubuntu release, and pages.yml
-  # publishes it from the same runner (ubuntu-24.04). It ran in each of the
-  # four test jobs before, and a package server that failed for one of
-  # them failed that job (owner, 2026-12-02).
   lint:
     runs-on: ubuntu-24.04
-    # 10 minutes for the linters; the package step may take up to 20 when
-    # a package server fails (scripts/ci-packages.sh).
-    timeout-minutes: 30
+    timeout-minutes: 10
     # Only the checkout; nothing here reads the record of other runs.
     permissions:
       contents: read
@@ -158,8 +150,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          # The whole history, as pages.yml has it: the website orders the
-          # change notes by when git saw them.
+          # The whole history: the size check compares with the base commit.
           fetch-depth: 0
       - name: Shell scripts
         run: git ls-files -z '*.sh' | xargs -0 shellcheck -S warning
@@ -201,19 +192,10 @@ jobs:
             exit 1
           fi
           python3 -I "$RUNNER_TEMP/size-check.py" --check "$base"
-      - name: The website builds, with no broken links
-        timeout-minutes: 20
-        run: |
-          # Mirror choice, tries and time limits: see the script.
-          scripts/ci-packages.sh python3-markdown
-          python3 -I scripts/site.py "$RUNNER_TEMP/site"
-      # Here, not with the other self-tests in test-part: site.py needs
-      # python3-markdown, which the step above installs, and these run once
-      # per run, for a change to documents alone too.
-      - name: The website's and the numbers' checks work
-        run: |
-          python3 -I scripts/site.py --self-test
-          python3 -I scripts/facts.py --self-test
+      # Here, not with the other self-tests in test-part: it runs once per
+      # run, for a change to documents alone too.
+      - name: The numbers' check works
+        run: python3 -I scripts/facts.py --self-test
 
   # Dependencies: security advisories, licences, banned crates, sources
   # (deny.toml).
@@ -587,8 +569,6 @@ jobs:
         if: env.ONCE == 'true'
         run: git ls-files -z '*.sh' | xargs -0 -n1 sh -n
 
-      # The generated pages (test library, function map, contract map) are
-      # built by the website, whose build in the job `lint` is their check.
       - name: Numbers in the documents are up to date
         if: env.ONCE == 'true'
         run: python3 -I scripts/facts.py --check

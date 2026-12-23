@@ -6,7 +6,6 @@ the other conflict.
 
     scripts/changes.py list         the note files, newest first
     scripts/changes.py merged       CHANGELOG.md with the notes under Unreleased
-                                    (what the website shows as "What's new")
     scripts/changes.py has-notes    exit 0 when there is anything to release
     scripts/changes.py collect      move the notes into CHANGELOG.md under
                                     Unreleased and delete their files (the

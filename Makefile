@@ -27,7 +27,7 @@ else
 CARGO ?= cargo
 endif
 
-.PHONY: all cli gui dbus-proxy check-dbus-proxy site test mutants-diff test-library report licenses test-shipped install install-cli install-gui clean dist appimage man pot mo
+.PHONY: all cli gui dbus-proxy check-dbus-proxy test mutants-diff test-library report licenses test-shipped install install-cli install-gui clean dist appimage man pot mo
 
 # Languages with a translation (po/LINGUAS).
 LINGUAS := $(shell cat po/LINGUAS 2>/dev/null)
@@ -56,11 +56,6 @@ gui: mo dbus-proxy
 # the release and in containers (scripts/build-dbus-proxy.sh).
 dbus-proxy:
 	scripts/build-dbus-proxy.sh target/release target/release/xdg-dbus-proxy
-
-# The public website, as GitHub Pages publishes it (target/site).
-site:
-	python3 scripts/facts.py
-	python3 scripts/site.py
 
 # Translations need msgfmt (gettext); without it SAM is built in English.
 mo:
@@ -93,9 +88,7 @@ mutants-diff:
 
 # After adding, moving or renaming tests: every test belongs to a function
 # (docs/functions.toml) and every outside assumption to a contract
-# (docs/contracts.toml), as CI checks. The test library, the function map
-# and the contracts page are built by the website (make site), not kept in
-# the repository.
+# (docs/contracts.toml), as CI checks.
 test-library:
 	python3 scripts/function-map.py --check
 	python3 scripts/contract-map.py --check

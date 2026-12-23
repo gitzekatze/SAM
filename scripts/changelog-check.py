@@ -73,7 +73,7 @@ def self_test():
         (["crates/sam-runner/src/launch.rs", "changes/README.md"], True),
         (["crates/sam-runner/tests/stop.rs", "docs/testing.md"], False),
         (["po/de.po"], True),
-        (["scripts/site.py", ".github/workflows/ci.yml"], False),
+        (["scripts/skips.py", ".github/workflows/ci.yml"], False),
     ]
     # A shipped file moved out of src/: its old path counts.
     cases.append((moved_file("crates/sam-runner/src/launch.rs", "crates/sam-runner/tests/launch.rs"), True))
