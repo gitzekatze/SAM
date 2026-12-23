@@ -9,8 +9,10 @@
 # shares. Each uses its distribution's Bubblewrap and D-Bus filter
 # (xdg-dbus-proxy), the filter at least in the release whose security
 # fixes the core relies on, so a runner image or a container that lags
-# fails here. The cases run as an ordinary user, as SAM does: the runner's
-# own, or "tester" in a container.
+# fails here. The Ubuntu ones also build SAM's own Bubblewrap from
+# upstream's pinned release, pass upstream's tests and install it as
+# /usr/libexec/sam/bwrap. The cases run as an ordinary user, as SAM does:
+# the runner's own, or "tester" in a container.
 set -eu
 
 fail() {
@@ -51,10 +53,70 @@ esac
 
 case "$1" in
 ubuntu-26.04 | ubuntu-26.04-arm)
-    # Mirror choice, tries and time limits: see the script.
-    scripts/ci-packages.sh bubblewrap xdg-dbus-proxy squashfs-tools libarchive-tools dbus-daemon
+    # Mirror choice, tries and time limits: see the script. The packages
+    # from meson on build SAM's own Bubblewrap and run upstream's tests;
+    # python3-tap gives each test of test-seccomp.py a result of its own,
+    # so a skip there shows too.
+    scripts/ci-packages.sh bubblewrap xdg-dbus-proxy squashfs-tools libarchive-tools dbus-daemon \
+        meson ninja-build gcc pkg-config libcap-dev python3-seccomp python3-tap strace gnu-coreutils
     # 0.1.7-1ubuntu0.1 came with the security pocket.
     dpkg_at_least 0.1.7-1ubuntu0.1
+    # SAM's own Bubblewrap: upstream's release, refused unless it has the
+    # checksum published with it, built and tested by upstream's rules,
+    # with every optional part off: the core uses none of SELinux, the
+    # manual page or shell completions.
+    bw="$RUNNER_TEMP/bubblewrap"
+    curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 --max-time 300 --retry 3 \
+        -o "$bw.tar.xz" https://github.com/containers/bubblewrap/releases/download/v0.13.1/bubblewrap-0.13.1.tar.xz
+    echo "0e85c8702248b8dd64144f594147553650cdd0e4c951690345faace79c217c4d  $bw.tar.xz" | sha256sum -c -
+    mkdir "$bw"
+    tar -xJf "$bw.tar.xz" -C "$bw" --strip-components=1
+    meson setup "$bw/build" "$bw" --wrap-mode=nodownload --buildtype=release -Dselinux=disabled \
+        -Dman=disabled -Dbash_completion=disabled -Dzsh_completion=disabled -Ddebug_logging=false -Dtests=true
+    meson compile -C "$bw/build"
+    # Two faults of upstream's tests, not of Bubblewrap, are worked around:
+    # - Ubuntu 26.04's own stat (uutils) aborts where test-run.sh closes
+    #   its input inside the box, so the tests find GNU's stat first
+    #   (https://github.com/containers/bubblewrap/issues/747). Drop this
+    #   with the first release whose tests carry upstream's fix, commit
+    #   23c01c3585, which came after 0.13.1.
+    # - test-seccomp.py's denylist names chmod, a system call ARM does not
+    #   have, so it is left out on ARM
+    #   (https://github.com/containers/bubblewrap/pull/854). Drop this with
+    #   the first release that has that pull request.
+    [ -x /usr/bin/gnustat ] || fail "/usr/bin/gnustat is missing: gnu-coreutils did not install GNU's stat"
+    mkdir "$bw/gnu"
+    ln -s /usr/bin/gnustat "$bw/gnu/stat"
+    tests=
+    results=170
+    if [ "$1" = ubuntu-26.04-arm ]; then
+        tests="test-utils test-run.sh test-sandbox.py test-specifying-pidns.sh test-specifying-userns.sh"
+        results=164
+    fi
+    # shellcheck disable=SC2086 # tests is split into names on purpose.
+    PATH="$bw/gnu:$PATH" meson test -C "$bw/build" --print-errorlogs $tests
+    # The release is pinned, so are its results: exactly $results, and
+    # exactly these skips, each named by its reason line with its count
+    # and why it cannot run on this machine:
+    # - "mqueue not available in user namespace", once: the test's box
+    #   keeps the runner's IPC namespace, which its user namespace does
+    #   not own, so the kernel refuses the mqueue mount.
+    # - "no FUSE support", 4 times: the runner has no FUSE mount of its
+    #   own user, which the test would borrow.
+    log="$bw/build/meson-logs/testlog.txt"
+    ran=$(grep -c '^ok ' "$log" || true)
+    skips=$(grep -E '^(ok|1\.\.0) .*# SKIP' "$log" || true)
+    printf "Upstream's tests: %s passed or skipped; skipped:\n%s\n" "$ran" "$skips"
+    [ "$ran" = "$results" ] || fail "upstream's tests gave $ran results, not $results"
+    got=$(printf '%s\n' "$skips" | sed 's/^.*# SKIP *//' | sort | uniq -c | sed 's/^ *//')
+    want=$(printf '%s\n' '1 mqueue not available in user namespace' '4 no FUSE support')
+    [ "$got" = "$want" ] || fail "upstream's tests skipped other than core/ci/cases.sh names: $got"
+    sudo install -D -m 0755 "$bw/build/bwrap" /usr/libexec/sam/bwrap
+    owner=$(stat -c '%a %U:%G' /usr/libexec/sam/bwrap)
+    [ "$owner" = "755 root:root" ] || fail "/usr/libexec/sam/bwrap is $owner, not 755 root:root (no setuid bit)"
+    version=$(/usr/libexec/sam/bwrap --version)
+    echo "$version"
+    [ "$version" = "bubblewrap 0.13.1" ] || fail "/usr/libexec/sam/bwrap is $version, not 0.13.1"
     rustup toolchain install stable --profile minimal
     rustup default stable
     exec "$0" cases
