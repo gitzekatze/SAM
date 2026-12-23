@@ -391,7 +391,8 @@ fn the_helper_reports_its_layers_then_starts_the_app_with_its_variables() {
     let (mut report, end) = io::pipe().unwrap();
     let fd = end.as_raw_fd();
     // printf, not ":": a shell ends at a special built-in's failed redirection.
-    let script = r#"printf '%s\n' "$LD_PRELOAD"; printf '' > "$1/w/made"; printf '' 2>/dev/null > "$1/r/made" && echo wrote; [ -e "/proc/self/fd/$2" ] && echo open; exit 0"#;
+    // The refused write's complaint goes to stderr; /dev/null is not writable.
+    let script = r#"printf '%s\n' "$LD_PRELOAD"; printf '' > "$1/w/made"; printf '' > "$1/r/made" && echo wrote; [ -e "/proc/self/fd/$2" ] && echo open; exit 0"#;
     let mut helper = Command::new(env!("CARGO_BIN_EXE_sam-jail-inside"));
     let preload = "LD_PRELOAD=/nonexistent/sam-test.so";
     helper
