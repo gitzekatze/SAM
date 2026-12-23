@@ -54,9 +54,9 @@ esac
 case "$1" in
 ubuntu-26.04 | ubuntu-26.04-arm)
     # Mirror choice, tries and time limits: see the script. meson to
-    # strace build SAM's own Bubblewrap and run all of upstream's tests.
+    # gnu-coreutils build SAM's own Bubblewrap and run upstream's tests.
     scripts/ci-packages.sh bubblewrap xdg-dbus-proxy squashfs-tools libarchive-tools dbus-daemon \
-        meson ninja-build gcc pkg-config libcap-dev python3-seccomp strace
+        meson ninja-build gcc pkg-config libcap-dev python3-seccomp strace gnu-coreutils
     # 0.1.7-1ubuntu0.1 came with the security pocket.
     dpkg_at_least 0.1.7-1ubuntu0.1
     # SAM's own Bubblewrap: upstream's release, refused unless it has the
@@ -68,7 +68,18 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     tar -xJf "$bw.tar.xz" -C "$bw" --strip-components=1
     meson setup "$bw/build" "$bw"
     meson compile -C "$bw/build"
-    meson test -C "$bw/build" --print-errorlogs
+    # Two faults of upstream's tests, not of Bubblewrap, are worked around:
+    # Ubuntu 26.04's own stat (uutils) aborts where a test closes its
+    # input inside the box (upstream's issue 747), so the tests find GNU's
+    # stat first; and test-seccomp.py's denylist names chmod, a system
+    # call ARM does not have (upstream's pull request 854), so it is left
+    # out on ARM.
+    mkdir "$bw/gnu"
+    ln -s /usr/bin/gnustat "$bw/gnu/stat"
+    tests=
+    [ "$1" = ubuntu-26.04 ] || tests="test-utils test-run.sh test-sandbox.py test-specifying-pidns.sh test-specifying-userns.sh"
+    # shellcheck disable=SC2086 # tests is split into names on purpose.
+    PATH="$bw/gnu:$PATH" meson test -C "$bw/build" --print-errorlogs $tests
     # A test upstream skips fails here unless it is named here, with the
     # reason it cannot run on this machine:
     # - "no FUSE support": the runner has no FUSE mount of its own user,
