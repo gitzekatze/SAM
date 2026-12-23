@@ -4203,5 +4203,5 @@ helps the app inside*. The parts where that matters most:
 | every `unsafe` block | each carries a `SAFETY:` comment (enforced by a lint) |
 
 The [threat model](threat-model.md) names the test behind each promise, and
-the [test library](https://gitzekatze.github.io/SAM/trust/tests.html) lists every test with what it proves.
+the [function map](functions.toml) lists every test by the function it proves.
 

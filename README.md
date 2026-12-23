@@ -5,8 +5,6 @@
 SAM runs each AppImage sealed off from your files, keys and accounts, and
 shows everything it may reach as a plain switch.
 
-**Website:** [gitzekatze.github.io/SAM](https://gitzekatze.github.io/SAM): the user guide, the evidence behind SAM's promises, and the guides for contributors.
-
 ## Why AppImages need a sandbox
 
 1. **Simple.** AppImages are the easiest way to get software on Linux: you
@@ -94,12 +92,8 @@ repository.
   the map names for a function, for example one that tries it on real apps
   or in the window; CI checks that the script exists. A stated gap says why
   a function has no test yet.
-  [Functions and their proofs](https://gitzekatze.github.io/SAM/trust/functions.html) shows which tests prove
-  which function, and the [test library](https://gitzekatze.github.io/SAM/trust/tests.html) lists every
-  test with the promise it keeps. The website builds both from the code
-  after every change to `main` and names the commit each was built from; if
-  a website build fails, the earlier pages stay up with their older commit.
-  A fixed bug gets a test that fails without the fix.
+  [Functions and their proofs](docs/functions.toml) shows which tests prove
+  which function. A fixed bug gets a test that fails without the fix.
 - **Every security promise is attacked by a test, most from inside a real sandbox.**
   Breakout tests run on every code change, on Ubuntu 24.04 and 26.04 and on
   Fedora. The
@@ -447,9 +441,6 @@ remove the packages or the AppImage.
 
 ## Documentation
 
-The [website](https://gitzekatze.github.io/SAM) presents these documents for
-reading; this table is the same set in the repository.
-
 | Document | For |
 |---|---|
 | [Install SAM](docs/install.md) | everyone: what your computer needs, installing, your first sandbox |
@@ -458,12 +449,12 @@ reading; this table is the same set in the repository.
 | [Permissions](docs/permissions.md) | permission keys, preset files, group changes |
 | [Packaging](docs/packaging.md) | building packages and the AppImage |
 | [JSON interface](docs/json-interface.md) | scripts: the `--json` output of every command |
-| [Functions and their proofs](https://gitzekatze.github.io/SAM/trust/functions.html) | everyone who wants to check a promise: every function of SAM with its tests, scripted checks or stated gap |
+| [Functions and their proofs](docs/functions.toml) | everyone who wants to check a promise: every function of SAM with its tests, scripted checks or stated gap |
 | [Threat model](docs/threat-model.md) | what SAM protects, against whom, how, and where that ends |
 | [Architecture](docs/architecture.md) | developers: how the parts fit together |
 | [Testing](docs/testing.md) | automated tests and the manual checklist |
 | [Real AppImages](docs/reports/real-apps-2026-11-20.md) | everyone: how each of the test AppImages did in its sandbox |
-| [Contracts](https://gitzekatze.github.io/SAM/maintain/contracts.html) | every assumption SAM makes about the outside world, what happens when one breaks, and how each is checked |
+| [Contracts](docs/contracts.toml) | every assumption SAM makes about the outside world, what happens when one breaks, and how each is checked |
 | [Releasing](docs/releasing.md) | the checklist for a new version |
 | [Translating](docs/translating.md) | adding a language |
 | [Changelog](CHANGELOG.md) | what changed in each version |

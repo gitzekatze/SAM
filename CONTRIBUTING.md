@@ -6,7 +6,7 @@ Thank you for helping. A few notes make it smoother.
 
 Every change and every design decision is weighed against SAM's five
 columns. They are for the people who build SAM; they guide the work and are
-not a promise on the website.
+not a promise to users.
 
 1. **Reliability:** apps work in their sandbox and keep working, measured on
    many real AppImages, not just test files.
@@ -92,11 +92,6 @@ real runtime folder can stop the desktop portals that Flatpak apps rely on.
   `docs/contracts.toml`; `python3 scripts/contract-map.py` says which.
 - After adding, moving or renaming tests, run `make test-library`: it checks
   that every test belongs to a function in `docs/functions.toml`, as CI does.
-  The test library and the function map are not kept in the repository: the
-  website builds them from the code
-  ([test library](https://gitzekatze.github.io/SAM/trust/tests.html),
-  [function map](https://gitzekatze.github.io/SAM/trust/functions.html)), and
-  CI's website build checks that they still build.
 
 ## The version report
 
