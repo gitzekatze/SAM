@@ -27,7 +27,7 @@ else
 CARGO ?= cargo
 endif
 
-.PHONY: all cli gui dbus-proxy check-dbus-proxy test mutants-diff report licenses test-shipped install install-cli install-gui clean dist appimage man pot mo
+.PHONY: all cli gui dbus-proxy check-dbus-proxy test mutants-diff licenses test-shipped install install-cli install-gui clean dist appimage man pot mo
 
 # Languages with a translation (po/LINGUAS).
 LINGUAS := $(shell cat po/LINGUAS 2>/dev/null)
@@ -85,12 +85,6 @@ test:
 BASE ?= origin/main
 mutants-diff:
 	scripts/mutants.sh -o target/mutants-diff --diff $(BASE)
-
-# The version report (docs/reports/): tests, line coverage and timings per
-# part, the dependencies between the parts, and the differences to the
-# previous report.
-report:
-	python3 scripts/version-report.py
 
 # A finished AppImage on fresh systems (podman or docker), e.g.
 # make test-shipped APPIMAGE=dist/SAM-0.1.0-x86_64.AppImage

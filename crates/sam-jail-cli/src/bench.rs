@@ -1,5 +1,5 @@
 //! `sam-jail dev bench`: how long the parts of SAM take on a realistic test
-//! AppImage, for the version report. Every measurement is repeated and the
+//! AppImage. Every measurement is repeated and the
 //! median is reported, so one slow run does not distort the number. All
 //! files go to a fresh folder under $TMPDIR, which is removed afterwards.
 
@@ -18,8 +18,8 @@ pub(crate) struct Measure {
     what: &'static str,
     /// Median in milliseconds; None when the measurement could not run here.
     median_ms: Option<f64>,
-    /// The fastest run: the one least disturbed by other programs, so the
-    /// version report compares this value.
+    /// The fastest run: the one least disturbed by other programs, so it
+    /// is the value to compare.
     best_ms: Option<f64>,
     runs: usize,
 }

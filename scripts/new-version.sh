@@ -183,10 +183,10 @@ base=$(git rev-parse --verify HEAD)
 [ "$base" = "$SAM_RELEASE_SCRIPTS_COMMIT" ] || die "the checkout moved from $SAM_RELEASE_SCRIPTS_COMMIT to $base since this script started; start it again"
 ci=$(gh run list --repo github.com/gitzekatze/SAM --workflow ci.yml --branch main --event push --commit "$base" --json conclusion --jq '.[0].conclusion' 2>/dev/null || true)
 [ "$ci" = success ] || die "the CI run for the current commit has not passed (status: ${ci:-none yet}); wait for it or fix it first"
-# The first program of the checkout this script runs, with the key locked,
-# in Python's isolated mode: no module from your Python path, user
-# packages or PYTHON* settings.
-python3 -I scripts/changes.py has-notes || die "nothing to release: no notes in changes/ and none under '## Unreleased' in CHANGELOG.md"
+# Something to release: notes under '## Unreleased' in CHANGELOG.md, read
+# as release.sh reads them.
+unreleased=$(awk '/^## Unreleased/{f=1; next} /^## /{f=0} f' CHANGELOG.md | tr -d '[:space:]')
+[ -n "$unreleased" ] || die "nothing to release: no notes under '## Unreleased' in CHANGELOG.md"
 # The upgrade test, handed to the program SAM_RELEASE_UPGRADE_COMMAND names
 # (see above). The program gets this checkout's path and the last release's
 # tag, and should run 'tests/upgrade/run.sh TAG WORKDIR' in that checkout,

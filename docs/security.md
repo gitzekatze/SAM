@@ -3641,7 +3641,7 @@ metadata. SAM treats both as untrusted.
   `sam-jail-run` for the window), `SAM_LOCALE_DIR` (another folder of
   translations), `SAM_DBUS_LOG` (a log of every D-Bus call),
   `SAM_DBUS_PROXY` (another copy of SAM's D-Bus filter, by its absolute
-  path, for mutation runs and the version report) and the test
+  path, for mutation runs) and the test
   hook `SAM_TRUST_TOOLS_IN` (a folder of stand-in tools SAM may run although
   you own them) work only in developer builds. A release build ignores
   them (the window takes SAM's programs next to it or, without them, a

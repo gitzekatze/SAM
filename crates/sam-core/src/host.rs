@@ -1673,8 +1673,8 @@ mod install_hint_tests {
         };
         assert!(clone_off.explain().contains("Keep it."));
         // Every text SAM shows (the template the translations come from)
-        // and every document in the repository: each Markdown file (the
-        // change notes among them), each man page
+        // and every document in the repository: each Markdown file, each
+        // man page
         // and the store description (batch review 1 of the escape-tests
         // train, finding 3).
         fn documents(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {

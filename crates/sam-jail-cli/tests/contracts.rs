@@ -28,9 +28,9 @@ fn states(bin: &Path, root: &Path) -> BTreeMap<String, String> {
         .env("SAM_DATA_DIR", root.join("data"))
         .env("SAM_APPLICATIONS_DIR", root.join("applications"))
         .env("LC_ALL", "C")
-        // A copy that mutation runs and the version report name for their
-        // own tests (SAM_DBUS_PROXY) is not this test's: it checks where
-        // the build itself looks.
+        // A copy that mutation runs name for their own tests
+        // (SAM_DBUS_PROXY) is not this test's: it checks where the build
+        // itself looks.
         .env_remove("SAM_DBUS_PROXY")
         .output()
         .unwrap();
@@ -59,9 +59,9 @@ fn states_of(sam: &Path, bin: &Path, root: &Path) -> BTreeMap<String, String> {
         .env("SAM_DATA_DIR", root.join("data"))
         .env("SAM_APPLICATIONS_DIR", root.join("applications"))
         .env("LC_ALL", "C")
-        // A copy that mutation runs and the version report name for their
-        // own tests (SAM_DBUS_PROXY) is not this test's: it checks where
-        // the build itself looks.
+        // A copy that mutation runs name for their own tests
+        // (SAM_DBUS_PROXY) is not this test's: it checks where the build
+        // itself looks.
         .env_remove("SAM_DBUS_PROXY")
         .output()
         .unwrap();

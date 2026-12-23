@@ -4470,10 +4470,10 @@ const SRCINFO: &str = "pkgbase = sam-jail\n\tpkgver = 0.1.0\n\tpkgrel = 1\n\tsou
 /// reads, in `t/repo`, and stand-ins for the build tools in `t/bin`: cargo
 /// writes every call into `t/cargo-calls` and builds a release sam-jail
 /// that writes man pages, and `make dist` breaks. Besides what release.sh
-/// changes, it holds a source file, a note in changes/, a dependency in
-/// Cargo.lock with the same version as SAM, a man page with its version
-/// line, a package recipe with a build step, and a note and a man page in
-/// deeper folders, for the change check.
+/// changes, it holds a source file, a dependency in Cargo.lock with the
+/// same version as SAM, a man page with its version line, a package recipe
+/// with a build step, and a man page in a deeper folder, for the change
+/// check.
 fn release_checkout(t: &Path) -> PathBuf {
     git_home(t);
     let repo = t.join("repo");
@@ -4488,10 +4488,7 @@ fn release_checkout(t: &Path) -> PathBuf {
             "CHANGELOG.md",
             "# Changelog\n\n## Unreleased\n\n### A change\n\n- something\n\n## 0.1.0 - 2026-01-01\n\n- first\n",
         ),
-        ("changes/README.md", "# Notes\n"),
-        ("changes/a-note.md", "### A note\n\n- noted\n"),
-        // Files in deeper folders, which the release never touches.
-        ("changes/archive/old.md", "### An old note\n\n- kept\n"),
+        // A file in a deeper folder, which the release never touches.
         (
             "data/man/extra/sam-jail-extra.1",
             ".TH sam-jail-extra 1 2026-01-01 \"SAM 0.1.0\" \"SAM - Sandboxed AppImage Manager\"\n",
@@ -4521,7 +4518,7 @@ fn release_checkout(t: &Path) -> PathBuf {
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(p, content).unwrap();
     }
-    for s in ["release.sh", "changes.py", "check-release-build.sh"] {
+    for s in ["release.sh", "check-release-build.sh"] {
         fs::create_dir_all(repo.join("scripts")).unwrap();
         fs::copy(root().join("scripts").join(s), repo.join("scripts").join(s)).unwrap();
     }
@@ -5998,8 +5995,8 @@ const RUNS_UNSEEN: &[&str] = &[
 const SHELLS: &[&str] = &["sh", "bash", "dash", "ash", "ksh", "mksh", "zsh"];
 
 /// The words the check refuses in a python3 `-c` text
-/// ([`shell_problems`]) and, all but `subprocess`, in scripts/changes.py
-/// ([`python_runs`]), each looked for as it stands, anywhere in the text.
+/// ([`shell_problems`]), each looked for as it stands, anywhere in the
+/// text.
 const PYTHON_MARKERS: [&str; 11] = [
     "os.system",
     "os.exec",
@@ -6888,9 +6885,8 @@ const VARIABLE_COMMANDS: [&str; 12] = [
 /// the words in [`RUNS_UNSEEN`], a shell's `-c` or `-s`, a shell named
 /// without a script file, awk's `-f`, sed's `-f`, and the rest listed
 /// there); a file read in or run by a shell that is none of
-/// [`RELEASE_SCRIPTS`] (or the script itself, `${0##*/}`); a file python3
-/// runs other than scripts/changes.py (which
-/// [`assert_every_name_run_is_checked`] reads); and an awk program text
+/// [`RELEASE_SCRIPTS`] (or the script itself, `${0##*/}`); any file
+/// python3 runs; and an awk program text
 /// holding one of [`awk_marker`]'s marks or a python3 `-c` text holding one
 /// of [`PYTHON_MARKERS`]. It is a check against mistakes, not a proof: a
 /// name run in a form it neither reads nor refuses is not seen, nor is what
@@ -6932,11 +6928,9 @@ fn shell_problems(script: &str, allowed: &[String], defined: &[String]) -> Vec<S
         }
     }
     for (written, line) in &found.python_files {
-        if !written.trim_matches('"').ends_with("scripts/changes.py") {
-            out.push(format!(
-                "{line}: python3 runs {written}, which this check does not read"
-            ));
-        }
+        out.push(format!(
+            "{line}: python3 runs {written}, which this check does not read"
+        ));
     }
     for (kind, text, line) in &found.programs {
         let marker = if *kind == "awk" {
@@ -6953,74 +6947,10 @@ fn shell_problems(script: &str, allowed: &[String], defined: &[String]) -> Vec<S
     out
 }
 
-/// The rule named "changes.py may run only git" over the Python file `text`
-/// (scripts/changes.py): after each `subprocess.NAME(` (spaces before and
-/// after the parenthesis allowed) the text starts with `["git",`, and the
-/// file never holds the word `executable`. Anything else after
-/// `subprocess.NAME(` is an error, whatever it is (a shell, env, timeout,
-/// python3, a path, a variable, `"git" + ...`, `"git" "..."`). An error
-/// too for the rule against backquotes ([`backquotes`]), checked first;
-/// for `shell=True`; for each of [`PYTHON_MARKERS`] but `subprocess`; and
-/// for any use of the word `subprocess` other than the line
-/// `import subprocess` and `subprocess.NAME(` (`sp = subprocess`,
-/// `getattr(subprocess, ...)`, an attribute such as `subprocess.PIPE`).
-/// The result has one entry, `git`, for each `subprocess.NAME(`.
-fn python_runs(text: &str) -> Result<Vec<String>, String> {
-    let quoted = backquotes(text);
-    if !quoted.is_empty() {
-        return Err(quoted.join("\n"));
-    }
-    if text.contains("shell=True") {
-        return Err("it holds shell=True, which this check refuses".into());
-    }
-    if let Some(m) = PYTHON_MARKERS
-        .into_iter()
-        .find(|m| *m != "subprocess" && text.contains(m))
-    {
-        return Err(format!("it holds {m}, which this check refuses"));
-    }
-    if text.contains("executable") {
-        return Err("it holds executable, which this check refuses".into());
-    }
-    let mut runs = Vec::new();
-    for line in text.lines() {
-        if line.trim() == "import subprocess" {
-            continue;
-        }
-        for part in line.split("subprocess").skip(1) {
-            let call: String = part
-                .strip_prefix('.')
-                .unwrap_or("")
-                .chars()
-                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-                .collect();
-            let Some(args) = part
-                .strip_prefix('.')
-                .map(|p| p[call.len()..].trim_start())
-                .and_then(|p| p.strip_prefix('('))
-                .filter(|_| !call.is_empty())
-            else {
-                return Err(format!(
-                    "it uses the word subprocess other than in `import subprocess` and subprocess.NAME( calls ({}), which this check refuses",
-                    line.trim()
-                ));
-            };
-            if !args.trim_start().starts_with("[\"git\",") {
-                return Err(format!(
-                    "the text after subprocess.{call}( does not start with [\"git\", ({}): changes.py may run only git, which this check refuses",
-                    line.trim()
-                ));
-            }
-            runs.push("git".to_string());
-        }
-    }
-    Ok(runs)
-}
-
 /// Fails unless the release scripts, and the scripts they run while PATH
 /// is locked, pass the release check. First the rule against backquotes
-/// ([`backquotes`]) over the six of [`RELEASE_SCRIPTS`] and
-/// scripts/changes.py, before anything reads them. Then each of the six,
+/// ([`backquotes`]) over the six of [`RELEASE_SCRIPTS`], before anything
+/// reads them. Then each of the six,
 /// read as shell ([`shell_problems`]), may run by name only: a name in
 /// `release_tools` (release_lock_path checks it as a file at the start),
 /// gh in the scripts that lock PATH with it, the names a script checks
@@ -7028,11 +6958,7 @@ fn python_runs(text: &str) -> Result<Vec<String>, String> {
 /// GnuPG's programs that key_check_tools checks, and the functions the
 /// scripts define; a program named by a variable only as
 /// [`VARIABLE_COMMANDS`] allows; and nothing [`shell_problems`] refuses.
-/// scripts/changes.py passes the rule named "changes.py may run only git"
-/// ([`python_runs`]): after each `subprocess.NAME(` in it (spaces before
-/// and after the parenthesis allowed) the text starts with `["git",`, and
-/// the file never holds the word `executable`; and the names it gives are
-/// on the checked list. The signing
+/// The signing
 /// tool's code: the names crates/sam-detect/src/signature.rs looks up with
 /// `which("NAME")` must include gpg and gpgv and be GnuPG programs
 /// key_check_tools checks, and crates/sam-runner/src/zsync.rs must hold
@@ -7046,7 +6972,6 @@ fn assert_every_name_run_is_checked(top: &Path) {
     let quoted: Vec<String> = RELEASE_SCRIPTS
         .iter()
         .copied()
-        .chain(["changes.py"])
         .flat_map(|name| {
             backquotes(&script(name))
                 .into_iter()
@@ -7073,12 +6998,12 @@ fn assert_every_name_run_is_checked(top: &Path) {
         (
             "release.sh",
             &["release.sh"],
-            &["makepkg", "appstreamcli", "git", "sed", "python3"],
+            &["makepkg", "appstreamcli", "git", "sed", "awk"],
         ),
         (
             "new-version.sh",
             &["new-version.sh"],
-            &["gh", "git", "python3", "seq", "sleep"],
+            &["gh", "git", "awk", "seq", "sleep"],
         ),
         (
             "release-wait.sh",
@@ -7159,20 +7084,6 @@ fn assert_every_name_run_is_checked(top: &Path) {
             "sign-release.sh:{at}: {want} inside ${{…}} was not read"
         );
     }
-    // changes.py, which both scripts run with Python on the locked PATH
-    // (the one file python3 may run, shell_problems).
-    let changes = script("changes.py");
-    let changes_runs = python_runs(&changes).unwrap_or_else(|e| panic!("scripts/changes.py: {e}"));
-    assert!(
-        changes_runs.contains(&"git".to_string()),
-        "scripts/changes.py: no git found: {changes_runs:?}"
-    );
-    for name in &changes_runs {
-        assert!(
-            tools.contains(name),
-            "scripts/changes.py runs {name:?} by name, which no check of the release guard covers"
-        );
-    }
     // The signing tool, which runs while the key is unlocked.
     let signature = fs::read_to_string(top.join("crates/sam-detect/src/signature.rs")).unwrap();
     let looked_up: Vec<String> = signature
@@ -7217,8 +7128,8 @@ fn assert_every_name_run_is_checked(top: &Path) {
 /// ([`backquotes`]): a backquote in a command, in double quotes, in single
 /// quotes, in `${...}`, in `$((...))`, in a comment line, in an unquoted
 /// here-document line that starts with `#`, in an awk text and in a
-/// python3 text is refused by the plain search alone, with its line, and
-/// so is one in changes.py. The check ([`shell_problems`]) also refuses,
+/// python3 text is refused by the plain search alone, with its line. The
+/// check ([`shell_problems`]) also refuses,
 /// each with its message: a name no check covers; a command word from an
 /// expansion other than the allowed ones (a trap's, a substitution's, a
 /// name handed to key_traps); a file read in or run by a shell, or run by
@@ -7226,25 +7137,12 @@ fn assert_every_name_run_is_checked(top: &Path) {
 /// text holding `system`, `getline` or a `|` other than `||` (in a string,
 /// a regular expression, after a `"` in a regular expression,
 /// double-quoted texts too); a python3 `-c` text holding each of
-/// [`PYTHON_MARKERS`]. It passes awk's `||`. The rule named "changes.py
-/// may run only git" ([`python_runs`]): after each `subprocess.NAME(`
-/// (spaces before and after the parenthesis allowed) the text starts with
-/// `["git",`, and the file never holds the word `executable`. Text that
-/// starts so passes; text starting with a shell, `"git" + "-shell"`,
-/// `"git" "x"`, timeout, a path ending in `/git`, env or a variable is
-/// refused, and so is `executable`; and so are `shell=True`, any other
-/// use of the word `subprocess` than the line `import subprocess` and
-/// `subprocess.NAME(` (`sp = subprocess`, `getattr(subprocess, ...)`, an
-/// attribute), and each of [`PYTHON_MARKERS`] but `subprocess`, each with
-/// its message. Before, a pipe into a shell, `sh -s`, a file python3 runs,
-/// awk's and sed's `-f`, `print |`, `os.posix_spawn`, a double-quoted
-/// program text and a name handed to key_traps passed (re-check 3); so did
-/// `from os import`, `import os as`, `pty` and an awk `|` after a `"` in a
-/// regular expression (re-check 4); `subprocess.run (` with a space and
-/// `sp = subprocess` went unread (re-check 5); a backquote in `$((...))`,
-/// and env or timeout as the first word in changes.py, passed (re-check
-/// 6); and `"git" + "-shell"`, `"git" "x"` and `executable=` passed (the
-/// coordinator's check of round 7).
+/// [`PYTHON_MARKERS`]. It passes awk's `||`. Before, a pipe into a shell,
+/// `sh -s`, a file python3 runs, awk's and sed's `-f`, `print |`,
+/// `os.posix_spawn`, a double-quoted program text and a name handed to
+/// key_traps passed (re-check 3); so did `from os import`, `import os as`,
+/// `pty` and an awk `|` after a `"` in a regular expression (re-check 4);
+/// and a backquote in `$((...))` passed (re-check 6).
 #[test]
 fn the_release_shell_reader_reads_and_refuses_each_listed_form() {
     let names = |snippet: &str| -> Vec<String> {
@@ -7455,20 +7353,11 @@ fn the_release_shell_reader_reads_and_refuses_each_listed_form() {
             "a backquote {what} was not refused by the plain search"
         );
     }
-    assert_eq!(
-        python_runs("import subprocess\n# `date`\n"),
-        Err("2: a backquote, which this check refuses".to_string()),
-        "a backquote in changes.py was not refused by the plain search"
-    );
     for (what, snippet) in [
         ("a checked name, an allowed variable", "rm -f x\n\"$GPG\" --list\n"),
         (
             "a file of the release scripts read in and run",
             ". \"$own/scripts/release-guard.sh\"\n/bin/sh \"$own/scripts/check-release-build.sh\" x\n",
-        ),
-        (
-            "changes.py, which the check reads",
-            "python3 -I scripts/changes.py collect\npython3 -I \"$own/scripts/changes.py\" has-notes\n",
         ),
         (
             "awk's ||, sed's own options",
@@ -7660,132 +7549,6 @@ fn the_release_shell_reader_reads_and_refuses_each_listed_form() {
             "{what} was not refused with {says:?}: {found:?}"
         );
     }
-    // The rule named "changes.py may run only git": after each
-    // subprocess.NAME( (spaces before and after the parenthesis allowed)
-    // the text starts with ["git",, and the file never holds the word
-    // executable.
-    assert_eq!(
-        python_runs(
-            "import subprocess\nsubprocess.run([\"git\", \"log\"])\nr = subprocess.run ( [\"git\", \"init\"],\n    check=True)\n"
-        ),
-        Ok(vec!["git".to_string(), "git".to_string()])
-    );
-    let not_git = "does not start with [\"git\",";
-    // (what, the text, what the refusal says)
-    for (what, text, says) in [
-        (
-            "a shell, with a space before the parenthesis",
-            "subprocess.run ([\"sh\", \"-c\", \"x\"])\n",
-            not_git,
-        ),
-        (
-            "\"git\" joined to another string with +",
-            "subprocess.run([\"git\" + \"-shell\", \"x\"])\n",
-            not_git,
-        ),
-        (
-            "\"git\" joined to the next string",
-            "subprocess.run([\"git\" \"x\"])\n",
-            not_git,
-        ),
-        (
-            "executable",
-            "subprocess.run([\"git\", \"x\"], executable=\"/bin/sh\")\n",
-            "holds executable,",
-        ),
-        (
-            "timeout",
-            "subprocess.run([\"timeout\", \"5\", \"sh\", \"-c\", \"x\"])\n",
-            not_git,
-        ),
-        (
-            "a path ending in /git",
-            "subprocess.run([\"/usr/bin/git\", \"log\"])\n",
-            not_git,
-        ),
-        (
-            "env",
-            "subprocess.check_call([\"env\", \"curl\"])\n",
-            not_git,
-        ),
-        (
-            "a program from a variable",
-            "subprocess.run(cmd)\n",
-            not_git,
-        ),
-        (
-            "a call through a shell",
-            "subprocess.run([\"git\"], shell=True)\n",
-            "holds shell=True",
-        ),
-        (
-            "subprocess under another name",
-            "import subprocess\nsp = subprocess\nsp.run([\"git\"])\n",
-            "uses the word subprocess other than in `import subprocess` and subprocess.NAME( calls (sp = subprocess)",
-        ),
-        (
-            "subprocess handed on",
-            "import subprocess\ngetattr(subprocess, \"run\")([\"git\"])\n",
-            "uses the word subprocess other than in `import subprocess` and subprocess.NAME( calls (getattr",
-        ),
-        (
-            "an attribute of subprocess",
-            "except subprocess.CalledProcessError:\n",
-            "uses the word subprocess other than in `import subprocess` and subprocess.NAME( calls (except",
-        ),
-        (
-            "os.system",
-            "import os\nos.system(\"git log\")\n",
-            "holds os.system,",
-        ),
-        (
-            "os.exec",
-            "import os\nos.execvp(\"git\", [\"git\"])\n",
-            "holds os.exec,",
-        ),
-        (
-            "os.spawn",
-            "import os\nos.spawnlp(0, \"git\", \"git\")\n",
-            "holds os.spawn,",
-        ),
-        (
-            "os.posix_spawn",
-            "os.posix_spawn(\"/usr/bin/git\", [], {})\n",
-            "holds os.posix_spawn,",
-        ),
-        (
-            "os.popen",
-            "import os\nos.popen(\"git log\")\n",
-            "holds os.popen,",
-        ),
-        ("pty", "import pty\npty.spawn([\"sh\"])\n", "holds pty,"),
-        (
-            "from os import",
-            "from os import system\nsystem(\"git log\")\n",
-            "holds from os import,",
-        ),
-        (
-            "import os as",
-            "import os as o\no.system(\"git log\")\n",
-            "holds import os as,",
-        ),
-        (
-            "from subprocess import",
-            "from subprocess import run\nrun([\"sh\"])\n",
-            "holds from subprocess import,",
-        ),
-        (
-            "import subprocess as",
-            "import subprocess as sp\nsp.run([\"sh\"])\n",
-            "holds import subprocess as,",
-        ),
-    ] {
-        let found = python_runs(text);
-        assert!(
-            found.as_ref().is_err_and(|e| e.contains(says)),
-            "{what} was not refused in changes.py with {says:?}: {found:?}"
-        );
-    }
 }
 
 /// Every program the release scripts run by name is checked as a file only
@@ -7812,7 +7575,6 @@ fn every_program_the_release_scripts_run_by_name_is_checked_as_a_file() {
         .iter()
         .map(|s| format!("scripts/{s}"))
         .chain([
-            "scripts/changes.py".to_string(),
             "crates/sam-detect/src/signature.rs".to_string(),
             "crates/sam-runner/src/zsync.rs".to_string(),
         ]);
@@ -9168,7 +8930,7 @@ fn the_tag_vouches_only_for_the_release_changes() {
         .collect::<Vec<_>>()
         .join("\n");
     assert!(
-        pr.contains("### A change") && pr.contains("### A note") && !pr.contains("- first"),
+        pr.contains("### A change") && !pr.contains("- first"),
         "the pull request does not hold the notes of 0.2.0 alone:\n{pr}"
     );
 
@@ -9383,9 +9145,8 @@ fn the_pull_request_notes_come_from_either_heading_form() {
 /// scripts/release-guard.sh), on the commits of a real release run with one
 /// change slipped into the release commit or the PKGBUILD commit each time:
 /// a `%post` section or a line after the changelog entry in the Fedora
-/// spec, a second `<release>` line in the metainfo file, a deleted
-/// changes/README.md, an added note, a note deleted in a deeper folder of
-/// changes/, a man page in a deeper folder of data/man, a link, a changed
+/// spec, a second `<release>` line in the metainfo file, a deleted file,
+/// an added note file, a man page in a deeper folder of data/man, a link, a changed
 /// or added line in .SRCINFO, and another file in the PKGBUILD commit are
 /// each refused, with the file's name; the release's own commits pass.
 #[test]
@@ -9443,22 +9204,16 @@ fn the_change_check_allows_only_the_release_own_changes() {
             "data/io.github.gitzekatze.SAM.metainfo.xml",
         ),
         (
-            "a deleted changes/README.md",
+            "a deleted file",
             "release",
-            "git rm -q changes/README.md",
-            "changes/README.md",
+            "git rm -q src/lib.rs",
+            "src/lib.rs",
         ),
         (
-            "an added note",
+            "an added note file",
             "release",
-            "printf '### Planted\\n' > changes/planted.md",
+            "mkdir -p changes && printf '### Planted\\n' > changes/planted.md",
             "changes/planted.md",
-        ),
-        (
-            "a note deleted in a deeper folder",
-            "release",
-            "git rm -q changes/archive/old.md",
-            "changes/archive/old.md",
         ),
         (
             "a man page in a deeper folder",
