@@ -397,13 +397,17 @@ impl Host {
     }
 
     // Whether the place of the handle `fd`, which SAM shows of its own list
-    // at `real` (a look, /usr/local/lib), is, holds and lies in none of the
-    // places of rules 1 to 3 by another path (aliased), nor, with `apart`,
-    // lies in the home by one.
+    // at `real` (a look, /usr/local/lib), and each mount below it, is, holds
+    // and lies in none of the places of rules 1 to 3 by another path
+    // (aliased), nor, with `apart`, lies in the home by one.
     pub fn plain(&self, fd: &OwnedFd, real: &Path, apart: bool) -> bool {
-        ids(fd).is_ok_and(|ids| {
-            let home = apart && same(&ids, real, &self.home).is_some();
-            !home && self.aliased("", real, &ids, &[]).is_ok()
+        let below = mounts_below(real).into_iter().map(|m| (chain(&m), m));
+        let mut all = [(ids(fd), real.to_owned())].into_iter().chain(below);
+        all.all(|(ids, at)| {
+            ids.is_ok_and(|ids| {
+                let home = apart && same(&ids, &at, &self.home).is_some();
+                !home && self.aliased("", &at, &ids, &[]).is_ok()
+            })
         })
     }
 
@@ -639,14 +643,17 @@ impl Host {
             }
             fd => Some(fd.map_err(|e| failed(&real, e))?),
         };
-        let ids = fd
-            .as_ref()
-            .map(ids)
-            .transpose()
-            .map_err(|e| failed(&real, e))?;
-        let alias = ids
-            .map(|ids| self.aliased(&what, &real, &ids, start))
-            .transpose()?;
+        // The folder, and each mount below it, which the box shows too.
+        let mut alias = None;
+        if let Some(fd) = &fd {
+            let ids = ids(fd).map_err(|e| failed(&real, e))?;
+            alias = self.aliased(&what, &real, &ids, start)?;
+            for m in mounts_below(&real) {
+                let what = format!("{what}, which holds the mount {m:?},");
+                let ids = chain(&m).map_err(|e| failed(&m, e))?;
+                alias = alias.or(self.aliased(&what, &m, &ids, start)?);
+            }
+        }
         let mut shown = Shown {
             real,
             access,
@@ -654,10 +661,7 @@ impl Host {
             fd,
         };
         let rule_4 = first(start, &shown.real).map(|(p, how)| format!("{how} {}", p.named));
-        if let Some(how) = rule_4
-            .or(alias.flatten())
-            .filter(|_| access == Access::ReadWrite)
-        {
+        if let Some(how) = rule_4.or(alias).filter(|_| access == Access::ReadWrite) {
             let why = format!("place rule 4: {what} {how}; it is shown read-only");
             shown.access = Access::ReadOnly;
             shown.read_only_because = Some(why);
@@ -945,18 +949,44 @@ fn ids(fd: &OwnedFd) -> io::Result<Vec<(u64, u64)>> {
 // How the place at the real path `real`, whose device and inode and those
 // of each folder above it are `ids`, is ("is"), holds or lies in the place
 // at the real path `place`, by the device and inode of `place` and of each
-// folder above it, where their paths say neither holds the other.
+// folder above it, where their paths say otherwise (related).
 fn same(ids: &[(u64, u64)], real: &Path, place: &Path) -> Option<&'static str> {
     let id = |p: &Path| fs::metadata(p).ok().map(|m| (m.dev(), m.ino()));
-    let own = id(place).filter(|_| related(real, place).is_none())?;
-    if ids.first() == Some(&own) {
-        Some("is")
+    let own = id(place)?;
+    let mut above = place.ancestors().skip(1).filter_map(id);
+    let how = if ids.first() == Some(&own) {
+        "is"
+    } else if above.any(|a| ids.first() == Some(&a)) {
+        "holds"
     } else if ids.contains(&own) {
-        Some("lies in")
+        "lies in"
     } else {
-        let mut above = place.ancestors().skip(1).filter_map(id);
-        above.any(|a| ids.first() == Some(&a)).then_some("holds")
+        return None;
+    };
+    (related(real, place) != Some(how)).then_some(how)
+}
+
+// The device and inode of the place at the real path `real` and of each
+// folder above it, as ids gives them, a file's too.
+fn chain(real: &Path) -> io::Result<Vec<(u64, u64)>> {
+    let fd = open_file(real)?;
+    let m = fs::metadata(format!("/proc/self/fd/{}", fd.as_raw_fd()))?;
+    if m.is_dir() {
+        return ids(&fd);
     }
+    let mut all = vec![(m.dev(), m.ino())];
+    all.extend(ids(&open_plain(real.parent().unwrap_or(real))?)?);
+    Ok(all)
+}
+
+// The mounts of this computer below the folder at the real path `real`,
+// which a box that binds it shows too.
+fn mounts_below(real: &Path) -> Vec<PathBuf> {
+    let table = fs::read("/proc/self/mountinfo").unwrap_or_default();
+    let points = crate::boxes::mount_points(&table).into_iter().map(|p| p.0);
+    points
+        .filter(|m| m.starts_with(real) && m != real)
+        .collect()
 }
 
 fn opened(folder: i32, path: &Path, kind: i32, resolve: u64) -> io::Result<OwnedFd> {

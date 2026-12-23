@@ -6,6 +6,7 @@
 // one in the test's home; in texts, {home} and {run} stand for the test's
 // home and runtime folder.
 
+use sam::boxes::Bubblewrap;
 use sam::permissions::{Access, Permissions};
 use sam::places::{judge, real_path, Host, Judged};
 use sam::Error;
@@ -14,6 +15,7 @@ use std::fs;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
@@ -32,7 +34,13 @@ fn home(name: &str, vars: &[(&'static str, &'static str)]) -> Home {
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("home")).unwrap();
     fs::create_dir_all(root.join("run")).unwrap();
-    let root = fs::canonicalize(root).unwrap();
+    kept(name, vars)
+}
+
+// The home of the test `name` as it is.
+fn kept(name: &str, vars: &[(&'static str, &'static str)]) -> Home {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("places");
+    let root = fs::canonicalize(root.join(name)).unwrap();
     let system = ["/tmp", "/var/tmp", "/run"].map(|s| root.starts_with(s));
     assert!(!system.contains(&true), "rule 5 refuses {root:?}");
     let mut all = vec![
@@ -543,6 +551,36 @@ fn a_place_by_another_path_is_judged_as_the_place_it_is() {
         e.ends_with("is not a folder; SAM shows only folders as granted folders"),
         "{e}"
     );
+}
+
+// A bind mount is judged as the place it shows: ~/.ssh mounted at
+// ~/media/ssh is refused there by rule 2, and so is ~/media, which holds
+// that mount; the folder above the home mounted at ~/media/top holds the
+// home and is refused by rule 1; a folder beside them is shown. Bubblewrap
+// makes the mounts, in a mount namespace of the test's own, where this test
+// runs again to judge them.
+#[test]
+fn a_bind_mount_is_judged_as_the_place_it_shows() {
+    if std::env::var_os("SAM_TEST_MOUNTED").is_some() {
+        let h = kept("mounted", &[]);
+        assert_eq!(refused(h.grant("media/ssh", "read-only")), 2);
+        assert_eq!(refused(h.grant("media", "read-only")), 2);
+        assert_eq!(refused(h.grant("media/top", "read-only")), 1);
+        assert!(h.grant("Documents", "read-only").is_ok());
+        return;
+    }
+    let h = home("mounted", &[]);
+    for f in [".ssh", "media/ssh", "media/top", "Documents"] {
+        h.folder(f);
+    }
+    let bwrap = Bubblewrap::find().unwrap();
+    let mut c = Command::new(bwrap.path());
+    c.args(["--dev-bind", "/", "/", "--bind"]);
+    c.args([h.path(".ssh"), h.path("media/ssh")]);
+    c.arg("--bind").args([h.root.clone(), h.path("media/top")]);
+    c.arg("--").arg(std::env::current_exe().unwrap());
+    c.args(["--exact", "a_bind_mount_is_judged_as_the_place_it_shows"]);
+    assert!(c.env("SAM_TEST_MOUNTED", "1").status().unwrap().success());
 }
 
 #[test]
