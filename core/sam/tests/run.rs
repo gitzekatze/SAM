@@ -8,9 +8,10 @@
 // AppImage changed since it was unpacked, stop the start, and an AppImage
 // that is gone does not. The app's lock keeps a start and a remove apart,
 // in either order, a running start holds it until it ends, and the remove
-// takes the app and its folder of starts once it is free. These tests run Bubblewrap, so they run in CI only,
-// never on a desktop. One test alone, so no other thread of this test
-// program holds a program it writes open while a box starts it (ETXTBSY).
+// takes the app and its folder of starts once it is free. These tests run
+// Bubblewrap, so they run in CI only, never on a desktop. One test alone,
+// so no other thread of this test program holds a program it writes open
+// while a box starts it (ETXTBSY).
 
 use sam::places::Host;
 use sam::record::{AppId, Fingerprint, Record};
