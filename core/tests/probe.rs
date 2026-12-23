@@ -420,8 +420,10 @@ fn error_name(e: &io::Error) -> Value {
 // a keyring's number, unshare(0) changes nothing, an internet socket and a
 // local pair open) or invalid (clone with CLONE_THREAD but without
 // CLONE_SIGHAND, a null place for io_uring, perf and clone3, an unknown bpf
-// command). The crypto and virtual-machine sockets are asked with type 15,
-// beyond the kernel's last (SOCK_MAX is 11): the kernel checks the type
+// command). `tiocsti_high_bits` asks TIOCSTI with a bit set above the lower
+// 32, the only ones the kernel reads, so to the kernel it is TIOCSTI. The
+// crypto and virtual-machine sockets are asked with type 15, beyond the
+// kernel's last (SOCK_MAX is 11): the kernel checks the type
 // before it looks for the family or loads its module, so without a filter
 // it answers EINVAL whatever modules it has, while SAM's filter refuses the
 // family first. `user_namespace` starts a child in a new user namespace,
@@ -456,6 +458,7 @@ fn attempt(name: &str, terminal: Option<&str>) -> Value {
         "perf_event_open" => (libc::SYS_perf_event_open, [0, 0, -1, -1]),
         "bpf" => (libc::SYS_bpf, [9999, 0, 0, 0]),
         "tiocsti" => (libc::SYS_ioctl, [0, libc::TIOCSTI as i64, 0, 0]),
+        "tiocsti_high_bits" => (libc::SYS_ioctl, [0, (1 << 32) | libc::TIOCSTI as i64, 0, 0]),
         "tioclinux" => (libc::SYS_ioctl, [0, 0x541C, 0, 0]),
         "socket_alg" => (libc::SYS_socket, [alg, bad, 0, 0]),
         "socket_vsock" => (libc::SYS_socket, [vsock, bad, 0, 0]),

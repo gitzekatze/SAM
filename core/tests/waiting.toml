@@ -44,6 +44,7 @@
     "layers-the-box-shows-nothing-of-the-computers-users-login-files-and-processes",
     "layers-the-syscall-filter-refuses-the-kernels-rarely-used-calls",
     "layers-the-syscall-filter-refuses-typing-into-the-terminal",
+    "layers-the-syscall-filter-refuses-typing-into-the-terminal-with-high-bits-set",
     "layers-without-the-network-the-box-has-only-its-own-loopback",
     "life-cycle-a-killed-launcher-takes-its-sandbox-with-it",
     "life-cycle-a-swapped-appimage-stops-the-start",

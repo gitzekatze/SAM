@@ -1,0 +1,16 @@
+# The kernel reads ioctl's request in its lower 32 bits only, so TIOCSTI
+# with a bit set above them still types into a terminal. The syscall filter
+# compares the request as the kernel reads it, and refuses it as it refuses
+# TIOCSTI itself (EPERM); Flatpak's filter could once be passed this way
+# (CVE-2019-10063). Outside every box the kernel answers that the probe's
+# input is no terminal.
+threat = "An app types commands into your terminal"
+
+[permissions]
+format = 1
+
+[probe]
+try = ["tiocsti_high_bits"]
+
+[expect.try]
+tiocsti_high_bits = "EPERM"
