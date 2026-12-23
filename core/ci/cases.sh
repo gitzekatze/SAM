@@ -57,10 +57,14 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     # from meson on build SAM's own Bubblewrap and run upstream's tests;
     # python3-tap gives each test of test-seccomp.py a result of its own,
     # so a skip there shows too. libseccomp-dev builds the core, whose
-    # syscall filter libseccomp makes.
+    # syscall filter libseccomp makes; flatpak-xdg-utils brings the
+    # flatpak-spawn that SAM's stand-in covers in every box, so the core's
+    # box test tries it there. SAM_TEST_STAND_INS names, on each system,
+    # the programs that test must find covered, so one missing fails.
     scripts/ci-packages.sh bubblewrap xdg-dbus-proxy squashfs-tools libarchive-tools dbus-daemon \
         meson ninja-build gcc pkg-config libcap-dev python3-seccomp python3-tap strace gnu-coreutils \
-        libseccomp-dev
+        libseccomp-dev flatpak-xdg-utils
+    export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
     # 0.1.7-1ubuntu0.1 came with the security pocket.
     dpkg_at_least 0.1.7-1ubuntu0.1
     # SAM's own Bubblewrap: upstream's release, refused unless it has the
@@ -131,7 +135,8 @@ debian-13)
     ;;
 in-fedora)
     dnf install -y --setopt=install_weak_deps=False rust cargo gcc bubblewrap xdg-dbus-proxy \
-        squashfs-tools bsdtar util-linux dbus-daemon rpmdevtools libseccomp-devel
+        squashfs-tools bsdtar util-linux dbus-daemon rpmdevtools libseccomp-devel systemd flatpak-spawn
+    export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/bin/flatpak-spawn"
     have=$(rpm -q --qf '%{VERSION}-%{RELEASE}' xdg-dbus-proxy)
     echo "xdg-dbus-proxy $have"
     # 0: the same, 11: newer, 12: older; anything else an error.
@@ -145,7 +150,9 @@ in-fedora)
 in-debian)
     apt-get update
     apt-get install -y --no-install-recommends bubblewrap xdg-dbus-proxy squashfs-tools \
-        libarchive-tools dbus-daemon rustup gcc libc6-dev ca-certificates libseccomp-dev
+        libarchive-tools dbus-daemon rustup gcc libc6-dev ca-certificates libseccomp-dev systemd \
+        flatpak-xdg-utils
+    export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
     dpkg_at_least 0.1.6-1+deb13u3
     useradd -m tester
     chown -R tester /src
@@ -159,6 +166,7 @@ cases)
     rustc --version
     [ -n "$need" ] || fail "core/Cargo.toml names no rust-version"
     at_most "$need" "$have" || fail "rustc $have is older than $need, the core's rust-version"
+    [ -n "${SAM_TEST_STAND_INS:-}" ] || fail "SAM_TEST_STAND_INS names no program for the box test"
     cargo build --manifest-path core/Cargo.toml --locked
     SAM_TARGET=core SAM_JAIL="$PWD/core/target/debug/sam-jail" exec cargo test --manifest-path core/Cargo.toml --locked
     ;;

@@ -47,7 +47,7 @@ use libseccomp::{
 use std::fmt;
 use std::fs::File;
 use std::io::{Seek, SeekFrom, Write};
-use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::fd::AsRawFd;
 use std::path::PathBuf;
 
 // Refused for every app (EPERM): kernel interfaces no desktop app needs that
@@ -172,18 +172,7 @@ pub fn syscall_filter(nested_sandboxes: bool, x86_32: bool) -> Result<File, Erro
         let more = rules(ScmpArch::X86, nested_sandboxes).map_err(|e| fail(&e))?;
         filter.merge(more).map_err(|e| fail(&e))?;
     }
-    // SAFETY: the name is a C string, and memfd_create reads nothing else.
-    let fd = unsafe {
-        libc::memfd_create(
-            c"sam-syscall-filter".as_ptr(),
-            libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING,
-        )
-    };
-    if fd < 0 {
-        return Err(fail(&std::io::Error::last_os_error()));
-    }
-    // SAFETY: fd is a new descriptor of this process, owned by this File alone.
-    let mut file = unsafe { File::from_raw_fd(fd) };
+    let mut file = crate::memory_file(c"sam-syscall-filter").map_err(|e| fail(&e))?;
     if !nested_sandboxes {
         let step = |code: u32, skip: u8, k: u32| {
             [
