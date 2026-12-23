@@ -293,9 +293,13 @@ fn compared(program: &[libc::sock_filter]) -> BTreeMap<Option<u32>, BTreeSet<u32
                     same,
                     "step {i} compares the call's number on some paths only"
                 );
-                if op == jeq && !(arch == x32 && k == u32::MAX) {
+                // libseccomp's x32 check on x86_64: a number from 0x40000000
+                // up, and -1 among them, is not this processor's call.
+                let x32_check = arch == x32
+                    && ((op == jge && k == 0x4000_0000) || (op == jeq && k == u32::MAX));
+                if op == jeq && !x32_check {
                     found.entry(arch).or_default().insert(k);
-                } else if !(op == jge && arch == x32 && k == 0x4000_0000) {
+                } else if !x32_check {
                     panic!("step {i} ({code:#x} {k:#x}) compares the call's number other than for equality: not libseccomp's flat form");
                 }
             }
