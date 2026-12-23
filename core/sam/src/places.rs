@@ -452,10 +452,13 @@ impl Host {
 
     // Whether the real place of a link found inside a start place or at
     // the top of the home is taken in: it is not the home or a folder
-    // above it, nor a place of rule 5.
+    // above it, nor a place of rule 5 outside the home. A home that lies in
+    // one, as a guest session's home in /tmp does, keeps its own, so that
+    // a file handed in there is judged by rule 2 as well.
     fn keep(&self, real: &Path) -> bool {
         let system = self.system.iter().any(|s| real.starts_with(&s.real));
-        !self.home.starts_with(real) && (self.in_drives(real) || !system)
+        let inside = real.starts_with(&self.home) || self.in_drives(real);
+        !self.home.starts_with(real) && (inside || !system)
     }
 
     fn in_drives(&self, real: &Path) -> bool {

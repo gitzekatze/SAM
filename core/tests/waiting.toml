@@ -102,7 +102,6 @@
 # The limits of unpacking.
 "the core's unpacking limits" = [
     "unpacking-one-entry-past-the-file-limit-stops-unpacking",
-    "unpacking-random-changes-are-refused-by-the-standard-tool-or-do-no-harm",
 ]
 
 # Room service: rooms for programs inside the app.
