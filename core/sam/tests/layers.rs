@@ -12,7 +12,9 @@
 
 use landlock::{LandlockStatus, RulesetStatus, ABI};
 use libseccomp::{check_version, ScmpArch, ScmpSyscall, ScmpVersion};
-use sam::layers::{self, OPEN_TREE_ATTR, REFUSED, REFUSED_WITHOUT_NESTED, SOCKET_FAMILIES};
+use sam::layers::{
+    self, LIMITED, OPEN_TREE_ATTR, REFUSED, REFUSED_WITHOUT_NESTED, SOCKET_FAMILIES,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Read};
@@ -248,6 +250,134 @@ fn every_refused_call_resolves_on_x86_64_x86_and_aarch64() {
     }
 }
 
+// The calls whose number the program compares, by the architecture known
+// at the compare (None: before the program has read it), found by following
+// every path: a compare counts where the accumulator holds the call's number
+// on each path that reaches it. The program must be libseccomp's flat form,
+// equality compares on the number (and on x86_64 the x32 check); any other
+// shape fails here, so the check never passes unread.
+fn compared(program: &[libc::sock_filter]) -> BTreeMap<Option<u32>, BTreeSet<u32>> {
+    // What a path knows on reaching a step: the offset the accumulator was
+    // loaded from (None before a load or once changed) and the architecture.
+    type Known = (Option<u32>, Option<u32>);
+    let (ld, alu, jmp, ret) = (
+        libc::BPF_LD | libc::BPF_W | libc::BPF_ABS,
+        libc::BPF_ALU,
+        libc::BPF_JMP,
+        libc::BPF_RET,
+    );
+    let (ja, jeq, jge) = (libc::BPF_JA, libc::BPF_JEQ, libc::BPF_JGE);
+    let x32 = cfg!(target_arch = "x86_64").then_some(NATIVE);
+    let mut reach = vec![BTreeSet::<Known>::new(); program.len()];
+    reach[0].insert((None, None));
+    let mut found = BTreeMap::<Option<u32>, BTreeSet<u32>>::new();
+    for (i, s) in program.iter().enumerate() {
+        let known: Vec<Known> = reach[i].iter().copied().collect();
+        let (code, k) = (u32::from(s.code), s.k);
+        let (class, op) = (code & 0x07, code & 0xf0);
+        let mut next = |to: usize, at: Known| {
+            assert!(to < program.len(), "step {i} jumps past the program");
+            reach[to].insert(at);
+        };
+        if code == ld {
+            known.iter().for_each(|at| next(i + 1, (Some(k), at.1)));
+        } else if class == alu {
+            let number = known.iter().any(|at| at.0 == Some(0));
+            assert!(!number, "step {i} ({code:#x}) changes the call's number");
+            known.iter().for_each(|at| next(i + 1, (None, at.1)));
+        } else if class == jmp && op == ja {
+            known.iter().for_each(|at| next(i + 1 + k as usize, *at));
+        } else if class == jmp && code & libc::BPF_X == 0 {
+            if known.iter().any(|at| at.0 == Some(0)) {
+                let arch = known[0].1;
+                let same = known.iter().all(|at| *at == (Some(0), arch));
+                assert!(
+                    same,
+                    "step {i} compares the call's number on some paths only"
+                );
+                // libseccomp's x32 check on x86_64: a number from 0x40000000
+                // up, and -1 among them, is not this processor's call.
+                let x32_check = x32.is_some()
+                    && arch == x32
+                    && ((op == jge && k == 0x4000_0000) || (op == jeq && k == u32::MAX));
+                if op == jeq && !x32_check {
+                    found.entry(arch).or_default().insert(k);
+                } else if !x32_check {
+                    panic!("step {i} ({code:#x} {k:#x}) compares the call's number other than for equality: not libseccomp's flat form");
+                }
+            }
+            for at in &known {
+                let arch = if op == jeq && at.0 == Some(4) {
+                    Some(k)
+                } else {
+                    at.1
+                };
+                next(i + 1 + usize::from(s.jt), (at.0, arch));
+                next(i + 1 + usize::from(s.jf), *at);
+            }
+        } else {
+            assert_eq!(
+                code,
+                ret | libc::BPF_K,
+                "step {i} ({code:#x}) is a step this check cannot read"
+            );
+        }
+    }
+    assert!(!found.is_empty(), "the program compares no call's number");
+    found
+}
+
+// The program compares exactly the calls the filter's lists name, so no
+// rule can name a call they leave out: each refused call, open_tree_attr
+// before the architecture without nested sandboxes, and the limited calls
+// (LIMITED; on 32-bit x86 not socket and socketpair, see layers.rs), for
+// each grant and for a 32-bit start.
+#[test]
+fn the_program_compares_only_the_calls_the_lists_name() {
+    let [ioctl, clone, socket, socketpair] = LIMITED;
+    for (nested, x86_32) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut arches = vec![(NATIVE, ScmpArch::Native)];
+        if x86_32 && cfg!(target_arch = "x86_64") {
+            arches.push((I386, ScmpArch::X86));
+        }
+        let by_number = |audit: Option<u32>, numbers: &BTreeSet<u32>| {
+            let arch = arches.iter().find(|a| Some(a.0) == audit).map(|a| a.1);
+            let name = |n: &u32| {
+                let named =
+                    arch.and_then(|a| ScmpSyscall::from(*n as i32).get_name_by_arch(a).ok());
+                named.unwrap_or_else(|| n.to_string())
+            };
+            numbers.iter().map(name).collect::<BTreeSet<String>>()
+        };
+        let mut want = BTreeMap::new();
+        if !nested {
+            want.insert(None, BTreeSet::from([OPEN_TREE_ATTR]));
+        }
+        for (audit, arch) in &arches {
+            let mut names: Vec<&str> = REFUSED.iter().copied().chain([ioctl]).collect();
+            if *arch != ScmpArch::X86 {
+                names.extend([socket, socketpair]);
+            }
+            if !nested {
+                names.extend(REFUSED_WITHOUT_NESTED.iter().chain(&[clone, "clone3"]));
+            }
+            let nr = |n: &&str| {
+                ScmpSyscall::from_name_by_arch(n, *arch)
+                    .unwrap()
+                    .as_raw_syscall()
+            };
+            let numbers = names.iter().map(nr).filter_map(|n| u32::try_from(n).ok());
+            want.insert(Some(*audit), numbers.collect());
+        }
+        let named = |m: BTreeMap<Option<u32>, BTreeSet<u32>>| {
+            let each = m.iter().map(|(a, n)| (*a, by_number(*a, n)));
+            each.collect::<BTreeMap<_, _>>()
+        };
+        let seen = named(compared(&program(nested, x86_32)));
+        assert_eq!(seen, named(want), "nested {nested}, 32-bit {x86_32}");
+    }
+}
+
 // The review list says of each call what the filter decides: refused,
 // refused unless nested sandboxes, or limited, a 32-bit form counted as its
 // call; and the filter refuses each call the list refuses, apart from
@@ -265,7 +395,7 @@ fn the_review_list_says_what_the_filter_decides() {
         (REFUSED, "blocked"),
         (REFUSED_WITHOUT_NESTED, unless),
         (&["clone3", "open_tree_attr"], unless),
-        (&["clone", "ioctl", "socket", "socketpair"], "limited"),
+        (&LIMITED, "limited"),
     ];
     let mut decided = BTreeMap::new();
     for (names, decision) in decisions {
@@ -487,6 +617,29 @@ fn the_filter_holds_32_bit_calls_only_for_a_32_bit_start() {
         calls.extend(limited.map(|(n, nr, a, e)| (n.into(), nr, a, e)));
         judge(start_32, I386, calls, call_32);
     }
+}
+
+// With nested sandboxes granted to an app whose start program is 32-bit x86,
+// the 32-bit namespace and mount calls pass to the sentinel too, by their
+// 32-bit numbers, and the rest of the filter holds, as for the processor's
+// own calls (x86_64 alone).
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn with_nested_sandboxes_a_32_bit_start_leaves_namespaces_to_the_kernel() {
+    let mut calls = by_name(ScmpArch::X86, REFUSED, libc::EPERM);
+    calls.extend(by_name(ScmpArch::X86, REFUSED_WITHOUT_NESTED, libc::EXDEV));
+    let (fd, user) = (
+        u32::MAX.into(),
+        (libc::CLONE_NEWUSER | libc::CLONE_THREAD) as u64,
+    );
+    let each = [
+        ("clone user", 120, [user, 0, 0], libc::EXDEV),
+        ("clone3", 435, [0; 3], libc::EXDEV),
+        ("open_tree_attr", OPEN_TREE_ATTR.into(), [0; 3], libc::EXDEV),
+        ("TIOCSTI", 54, [fd, libc::TIOCSTI, 0], libc::EPERM),
+    ];
+    calls.extend(each.map(|(n, nr, a, e)| (n.into(), nr, a, e)));
+    judge(program(true, true), I386, calls, call_32);
 }
 
 // The report says how much of Landlock holds, the kernel's version of it,
