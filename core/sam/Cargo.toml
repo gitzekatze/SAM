@@ -25,3 +25,9 @@ toml = "1"
 
 [lints]
 workspace = true
+
+# The test of an AppImage that unpacks itself is that AppImage too, so it
+# has a main of its own.
+[[test]]
+name = "self_unpack"
+harness = false

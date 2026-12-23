@@ -10,13 +10,24 @@
 // - it copies the AppImage, once, so that what it unpacks is what it
 //   fingerprinted: the file it opened, unchanged from before the copy to
 //   after it (each start compares the file with this fingerprint);
-// - it reads the copy's ELF header with goblin: the image starts where the
-//   ELF part ends, after its section headers, as the AppImage's own starter
-//   finds it, and must be a SquashFS image that the file holds whole. A
-//   starter built for a processor this computer cannot run is refused, as
-//   today's SAM refuses it;
-// - unsquashfs unpacks the copy in the unpack box (unpack());
-// - the cleaning pass (clean());
+// - it reads the copy's ELF header with goblin and finds the image by its
+//   magic (image()). A starter built for a processor this computer cannot
+//   run is refused, as today's SAM refuses it. The image of a type 2
+//   AppImage starts where the ELF part ends, after its section headers, as
+//   the AppImage's own starter finds it: a SquashFS image, which the file
+//   must hold whole, or a DwarFS image. An old type 1 AppImage is an ISO
+//   9660 image ("CD001" at byte 32769) whose system area, its first 32 KiB,
+//   which ISO 9660 leaves unused, holds the starter. Any other file is no
+//   AppImage SAM knows;
+// - it unpacks the copy in the unpack box (unpack()) with the tool for its
+//   image (Tool): unsquashfs for SquashFS, bsdtar for ISO 9660, and for
+//   DwarFS, which no standard tool of the distributions reads, the
+//   AppImage's own unpacker, which is the AppImage's own code: only with
+//   the person's yes (`itself`), else SAM's answer is "asks to unpack
+//   itself" and nothing of the AppImage runs. The yes changes nothing for
+//   any other image;
+// - the cleaning pass (clean()); an unpacked app that holds nothing is
+//   damaged;
 // - it reads whether the start program, AppRun, is a 32-bit x86 program;
 // - it stores the permissions file exactly as handed in and the record,
 //   makes all of it durable, and gives the staging folder the app's ID as
@@ -34,18 +45,43 @@
 // process alone with threads, no network, nothing in memory writable and
 // none of the person's files. It shows the copy read-only at IMAGE and the
 // empty folder of SAM's own that it unpacks into, the one place it may
-// write, at OUT, both by their handles. SAM's helper applies Landlock
-// there, so that its layer too lets the tool write below OUT alone,
-// reports, and starts the tool in its place:
+// write, at OUT, both by their handles; the tool starts in OUT, which is
+// also its folder for temporary files (TMPDIR). SAM's helper applies
+// Landlock there, so that its layer too lets the tool write below OUT
+// alone, reports, and starts the tool in its place, the same box for each:
 //
 //   unsquashfs -o OFFSET -d OUT/app -no-xattrs -strict-errors IMAGE
+//   bsdtar -x -f - -C OUT/app --no-same-owner --no-same-permissions
+//          --no-xattrs --no-acls --no-fflags
+//   IMAGE --appimage-extract
 //
-// With -strict-errors every error of the tool ends it, so a damaged image,
-// such as one with an entry named "..", is refused whole. The process may
-// use 4 GiB of address space and write no file larger than 8 GiB, and the
-// tool and the cleaning pass together may take 30 s and 1 s more for each
-// 10 MB of the image (Limits::for_image); a limit reached stops the add.
-// The box ends with SAM.
+// With -strict-errors every error of unsquashfs ends it, so a damaged
+// image, such as one with an entry named "..", is refused whole. bsdtar
+// keeps by default what its manual promises without -P: it takes the
+// leading "/" off absolute names, refuses an entry whose name holds "..",
+// and refuses one whose way passes a link; its options keep no owner, no
+// setuid, setgid or sticky bit, no extended attributes, ACLs or file
+// flags, and any error of an entry makes it fail. It reads the image on
+// its input from a pipe, with the system area as zeros (feed()): the
+// starter's ELF header there makes libarchive 3.8.11 take the image for a
+// self-extracting 7-Zip archive, and on a pipe libarchive finds no format
+// whose index lies at a file's end, such as zip, so bsdtar reads nothing
+// of a type 1 AppImage but its ISO 9660 image, as today's SAM hands it
+// over. An image of which bsdtar finds nothing, which it then reads as an
+// empty tar archive, unpacks to nothing and so is damaged.
+//
+// The AppImage's own unpacker writes squashfs-root in OUT, or AppDir, to
+// which uruntime, the starter of DwarFS AppImages, makes squashfs-root a
+// link; SAM takes the first that is a folder, never a link. Nothing it
+// says counts: an end with the file-size limit's code, or the words of a
+// tool out of memory, would be its own choosing, so only SAM's own time
+// limit stops it at a limit, and any other failure is damaged, in SAM's
+// words alone.
+//
+// The process may use 4 GiB of address space and write no file larger
+// than 8 GiB, and the tool and the cleaning pass together may take 30 s
+// and 1 s more for each 10 MB of the image (Limits::for_image); a limit
+// reached stops the add. The box ends with SAM.
 //
 // Once the box has ended nothing but SAM writes in the staging folder: the
 // cleaning pass and the removal of a staging folder go by handles
@@ -61,12 +97,12 @@ use crate::Error;
 use goblin::elf::{header, Elf};
 use std::ffi::{CString, OsStr, OsString};
 use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
-use std::io::{self, PipeReader, Read, Write};
+use std::io::{self, PipeReader, Read, Seek, SeekFrom, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, FileExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{ChildStdin, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -74,6 +110,28 @@ use std::time::{Duration, Instant};
 // unpacks into.
 pub const IMAGE: &str = "/run/sam/image";
 pub const OUT: &str = "/run/sam/out";
+
+// The ISO 9660 system area: its first 16 sectors of 2 KiB.
+const SYSTEM_AREA: usize = 16 * 2048;
+
+// What unpacks an AppImage's image (see the top of this file).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tool {
+    Unsquashfs,
+    Bsdtar,
+    Itself,
+}
+
+impl Tool {
+    // The tool as SAM's reply names it (`unpacked_by`).
+    pub fn name(self) -> &'static str {
+        match self {
+            Tool::Unsquashfs => "unsquashfs",
+            Tool::Bsdtar => "bsdtar",
+            Tool::Itself => "the AppImage itself",
+        }
+    }
+}
 
 // The limits of an unpacking: the address space of the unpack box's
 // process and the size of each file it writes, in bytes, and when the tool
@@ -98,22 +156,25 @@ impl Limits {
     }
 }
 
-// An app SAM added: its ID, where it is unpacked, and why each folder
-// granted read-write is shown read-only ("place rule 4: …").
+// An app SAM added: its ID, where it is unpacked and by what, and why each
+// folder granted read-write is shown read-only ("place rule 4: …").
 #[derive(Debug)]
 pub struct Added {
     pub id: AppId,
     pub copy: PathBuf,
+    pub by: Tool,
     pub read_only: Vec<String>,
 }
 
 // Adds the AppImage `appimage` with the permissions file `permissions` on
-// `host`, with SAM's helper from `helper` (see the top of this file).
+// `host`, with SAM's helper from `helper`; `itself` is the person's yes to
+// let a DwarFS AppImage unpack itself (see the top of this file).
 pub fn add(
     host: &Host,
     helper: &Path,
     appimage: &Path,
     permissions: &Path,
+    itself: bool,
 ) -> Result<Added, Error> {
     let text = crate::read_text(permissions, true).map_err(|e| failed(permissions, e))?;
     let judged = places::judge(host, &Permissions::parse(&text)?, &[])?;
@@ -140,11 +201,11 @@ pub fn add(
         .map_err(|e| failed(&apps, e))?;
     sweep(&apps);
     let (stage, held) = staging(&apps)?;
-    let done = fill(host, helper, &file, &appimage, &text, &stage);
-    let id = match done
-        .and_then(|(print, x86_32)| commit(&apps, &stage, &held, &appimage, print, x86_32))
-    {
-        Ok(id) => id,
+    let done = fill(host, helper, &file, &appimage, &text, &stage, itself);
+    let (id, by) = match done.and_then(|(print, x86_32, by)| {
+        Ok((commit(&apps, &stage, &held, &appimage, print, x86_32)?, by))
+    }) {
+        Ok(done) => done,
         Err(e) => {
             let _ = removed(&stage, &held);
             return Err(e);
@@ -161,13 +222,14 @@ pub fn add(
     Ok(Added {
         copy: apps.join(id.as_str()).join("app"),
         id,
+        by,
         read_only,
     })
 }
 
 // The add's work in its staging folder `stage`, up to its record: the
-// fingerprint of the AppImage `file` and whether its start program is a
-// 32-bit x86 program.
+// fingerprint of the AppImage `file`, whether its start program is a
+// 32-bit x86 program, and what unpacked it.
 fn fill(
     host: &Host,
     helper: &Path,
@@ -175,7 +237,8 @@ fn fill(
     appimage: &Path,
     permissions: &str,
     stage: &Path,
-) -> Result<(Fingerprint, bool), Error> {
+    itself: bool,
+) -> Result<(Fingerprint, bool, Tool), Error> {
     let work = stage.join("unpacking");
     let (copy, out, app) = (work.join("image"), work.join("out"), stage.join("app"));
     let fail = |e| failed(&work, e);
@@ -186,27 +249,46 @@ fn fill(
         .map_err(fail)?;
     let before = Fingerprint::of(&file.metadata().map_err(fail)?);
     let new = |at: &Path| OpenOptions::new().write(true).create_new(true).open(at);
-    let mut to = new(&copy).map_err(|e| failed(&copy, e))?;
+    // Runnable, for an AppImage that unpacks itself.
+    let mut to = OpenOptions::new();
+    to.write(true).create_new(true).mode(0o700);
+    let mut to = to.open(&copy).map_err(|e| failed(&copy, e))?;
     // One byte more than it had shows a file that grew; no more fills the disk.
     let copied = io::copy(&mut file.take(before.size + 1), &mut to);
     let copied = copied.map_err(|e| failed(&copy, e))?;
+    // Closed before it may run: a program open for writing does not start
+    // (ETXTBSY).
+    drop(to);
     if copied != before.size || Fingerprint::of(&file.metadata().map_err(fail)?) != before {
         let why =
             format!("{appimage:?} changed while SAM copied it; add it again once it is whole");
         return Err(Error::Failed(why));
     }
-    let offset = image(&File::open(&copy).map_err(fail)?, appimage)?;
+    let (tool, offset) = image(&File::open(&copy).map_err(fail)?, appimage, itself)?;
     let limits = Limits::for_image(before.size - offset);
-    unpack(host, helper, &copy, offset, &out, &limits)?;
-    let top = out.join("app");
-    if !fs::symlink_metadata(&top).is_ok_and(|m| m.is_dir()) {
-        let why = "unsquashfs left no folder of the unpacked app".to_owned();
-        return Err(Error::Declined {
-            answer: "damaged",
-            why,
-        });
+    if tool == Tool::Bsdtar {
+        DirBuilder::new()
+            .mode(0o700)
+            .create(out.join("app"))
+            .map_err(fail)?;
     }
+    unpack(host, helper, &copy, tool, offset, &out, &limits)?;
+    let tops: &[&str] = match tool {
+        Tool::Itself => &["squashfs-root", "AppDir"],
+        _ => &["app"],
+    };
+    let mut tops = tops.iter().map(|t| out.join(t));
+    let Some(top) = tops.find(|t| fs::symlink_metadata(t).is_ok_and(|m| m.is_dir())) else {
+        return Err(damaged(format!(
+            "{} left no folder of the unpacked app",
+            tool.name()
+        )));
+    };
     clean(&top, limits.until)?;
+    if !fs::read_dir(&top).is_ok_and(|mut d| d.next().is_some()) {
+        let why = format!("{} found nothing to unpack in the image", tool.name());
+        return Err(damaged(why));
+    }
     fs::rename(&top, &app).map_err(fail)?;
     removed(&work, &open_folder(&work, 0).map_err(fail)?).map_err(fail)?;
     let elf = start_program(&app);
@@ -217,7 +299,7 @@ fn fill(
     let stored = stage.join("permissions.toml");
     let written = new(&stored).and_then(|mut f| f.write_all(permissions.as_bytes()));
     written.map_err(|e| failed(&stored, e))?;
-    Ok((before, x86_32))
+    Ok((before, x86_32, tool))
 }
 
 // Gives the staging folder `stage`, held by `held`, the app's ID as its
@@ -291,9 +373,10 @@ fn noreplace(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
-// Where the SquashFS image of the AppImage copy `copy` starts (see the top
-// of this file); `named` is the AppImage as the person named it.
-fn image(copy: &File, named: &Path) -> Result<u64, Error> {
+// What unpacks the image of the AppImage copy `copy`, and where its image
+// starts (see the top of this file); `named` is the AppImage as the person
+// named it, and `itself` the person's yes to let it unpack itself.
+fn image(copy: &File, named: &Path, itself: bool) -> Result<(Tool, u64), Error> {
     let size = copy.metadata().map_err(|e| failed(named, e))?.len();
     let declined = |answer, why: &str| Error::Declined {
         answer,
@@ -326,27 +409,29 @@ fn image(copy: &File, named: &Path) -> Result<u64, Error> {
     let got = offset
         .and_then(|o| copy.read_at(&mut sb, o).ok())
         .unwrap_or(0);
-    if got < 4 || &sb[..4] != b"hsqs" {
-        let later = match (&head[8..11], &sb[..6]) {
-            (b"AI\x01", _) => "an old type 1 AppImage",
-            (_, b"DWARFS") => "an AppImage with a DwarFS image",
-            _ => {
-                return Err(declined(
-                    "not an AppImage",
-                    "is not an AppImage: no SquashFS image follows its ELF part",
-                ))
-            }
-        };
-        let why =
-            format!("{named:?} is {later}, which this build of SAM's core does not unpack yet");
-        return Err(Error::Failed(why));
+    let mut iso = [0u8; 5];
+    let iso = copy.read_at(&mut iso, 0x8001).is_ok_and(|n| n == 5) && iso == *b"CD001";
+    match &sb[..got.min(6)] {
+        b"DWARFS" if itself => return Ok((Tool::Itself, 0)),
+        b"DWARFS" => return Err(declined("asks to unpack itself", ASKS)),
+        _ if got >= 4 && sb[..4] == *b"hsqs" => {}
+        _ if iso => return Ok((Tool::Bsdtar, 0)),
+        _ => return Err(declined("not an AppImage", "is not an AppImage SAM knows: neither a SquashFS nor a DwarFS image follows its ELF part, and it is no ISO 9660 image")),
     }
     let used = u64::from_le_bytes(sb[40..48].try_into().unwrap_or_default());
     match offset {
-        Some(o) if got == sb.len() && o.checked_add(used).is_some_and(|end| end <= size) => Ok(o),
+        Some(o) if got == sb.len() && o.checked_add(used).is_some_and(|end| end <= size) => {
+            Ok((Tool::Unsquashfs, o))
+        }
         _ => Err(declined("incomplete", "is incomplete: its image is longer than the file, so the download probably broke off; download it again")),
     }
 }
+
+// Why SAM asks before a DwarFS AppImage unpacks itself.
+const ASKS: &str = "holds a DwarFS image, which only the AppImage's own unpacker reads: that \
+                    runs the AppImage's own code. SAM lets it, in its unpack box, with no \
+                    network, none of your files and only an empty folder to write in, once \
+                    you agree with --allow-self-unpack";
 
 // The unpack box (see the top of this file) for the AppImage copy `image`
 // and the empty folder `out`, under `limits`: Bubblewrap's command, which
@@ -368,7 +453,16 @@ pub fn unpack_box(
     );
     let folder = places::open_plain(&places::real_path(out)?).map_err(|e| failed(out, e))?;
     let fd = b.pass(folder).to_string();
-    b.args(["--bind-fd", &fd, OUT]);
+    b.args([
+        "--bind-fd",
+        &fd,
+        OUT,
+        "--chdir",
+        OUT,
+        "--setenv",
+        "TMPDIR",
+        OUT,
+    ]);
     b.limits = boxes::Limits {
         memory: Some(limits.memory),
         file_size: Some(limits.file_size),
@@ -380,36 +474,62 @@ pub fn unpack_box(
     Ok((b.command(inside.iter().chain(program)), report))
 }
 
-// Unpacks the SquashFS image at `offset` of the AppImage copy `image` into
-// `out`/app, an empty folder of SAM's own, in the unpack box, within
-// `limits`, with SAM's helper from `helper`. A tool that refuses the image,
-// or a limit reached, gives SAM's answer (Error::Declined).
+// Unpacks the image of the AppImage copy `image`, which starts at `offset`,
+// with `tool` in the unpack box (see the top of this file), within
+// `limits`, with SAM's helper from `helper`, into `out`, an empty folder of
+// SAM's own: into `out`/app, which bsdtar needs made first, or for the
+// AppImage itself its squashfs-root or AppDir. A tool that refuses the
+// image, or a limit reached, gives SAM's answer (Error::Declined).
 pub fn unpack(
     host: &Host,
     helper: &Path,
     image: &Path,
+    tool: Tool,
     offset: u64,
     out: &Path,
     limits: &Limits,
 ) -> Result<(), Error> {
     let (offset, app) = (offset.to_string(), format!("{OUT}/app"));
-    let tool = [
-        "unsquashfs",
-        "-o",
-        &offset,
-        "-d",
-        &app,
-        "-no-xattrs",
-        "-strict-errors",
-        IMAGE,
-    ];
-    let (mut command, mut report) = unpack_box(host, helper, image, out, limits, &tool)?;
+    let program = match tool {
+        Tool::Unsquashfs => vec![
+            "unsquashfs",
+            "-o",
+            &offset,
+            "-d",
+            &app,
+            "-no-xattrs",
+            "-strict-errors",
+            IMAGE,
+        ],
+        Tool::Bsdtar => vec![
+            "bsdtar",
+            "-x",
+            "-f",
+            "-",
+            "-C",
+            &app,
+            "--no-same-owner",
+            "--no-same-permissions",
+            "--no-xattrs",
+            "--no-acls",
+            "--no-fflags",
+        ],
+        Tool::Itself => vec![IMAGE, "--appimage-extract"],
+    };
+    let copy = File::open(image).map_err(|e| failed(image, e))?;
+    let (mut command, mut report) = unpack_box(host, helper, image, out, limits, &program)?;
     let fail = |e: io::Error| Error::Failed(format!("SAM's unpack box: {e}"));
-    let streams = command.stdin(Stdio::null()).stdout(Stdio::null());
+    let input = match tool {
+        Tool::Bsdtar => Stdio::piped(),
+        _ => Stdio::null(),
+    };
+    let streams = command.stdin(input).stdout(Stdio::null());
     let mut child = streams.stderr(Stdio::piped()).spawn().map_err(fail)?;
     // The box keeps what it was handed; SAM's own copies close now.
     drop(command);
     let errors = child.stderr.take().map(|e| thread::spawn(move || kept(e)));
+    let fed = child.stdin.take();
+    let fed = fed.map(|pipe| thread::spawn(move || feed(copy, pipe)));
     let status = loop {
         match child.try_wait() {
             Ok(None) if Instant::now() < limits.until => thread::sleep(Duration::from_millis(20)),
@@ -428,30 +548,48 @@ pub fn unpack(
     let said = errors.and_then(|t| t.join().ok()).unwrap_or_default();
     let mut reported = String::new();
     let _ = report.read_to_string(&mut reported);
+    // A copy that failed for any reason but bsdtar's own end left its image
+    // cut short.
+    let cut = fed.and_then(|t| t.join().ok()).and_then(Result::err);
+    let cut = cut.filter(|e| e.kind() != io::ErrorKind::BrokenPipe);
     let mut lines = said.split(char::is_control).map(str::trim);
     let last = lines.rfind(|l| !l.is_empty()).unwrap_or("it said nothing");
-    match status.map(|s| s.code()) {
-        None => Err(stopped(LATE.to_owned())),
+    let name = tool.name();
+    match (status, status.and_then(|s| s.code())) {
+        (None, _) => Err(stopped(LATE.to_owned())),
         _ if reported.is_empty() => Err(Error::Failed(format!(
             "SAM's unpack box could not be built: {last}"
         ))),
-        Some(Some(0)) => Ok(()),
-        Some(Some(127)) => Err(Error::Failed(format!(
-            "unsquashfs could not be started in SAM's unpack box: {last}"
+        (_, Some(0)) => cut.map_or(Ok(()), |e| {
+            let why = format!("SAM could not hand {name} the whole image: {e}");
+            Err(Error::Failed(why))
+        }),
+        (Some(s), _) if tool == Tool::Itself => Err(damaged(format!(
+            "the AppImage's own unpacker failed ({s}); SAM keeps nothing it unpacked"
         ))),
-        Some(Some(code)) if code == 128 + libc::SIGXFSZ => Err(stopped(format!(
+        (_, Some(127)) => Err(Error::Failed(format!(
+            "{name} could not be started in SAM's unpack box: {last}"
+        ))),
+        (_, Some(code)) if code == 128 + libc::SIGXFSZ => Err(stopped(format!(
             "a file in the image is larger than {} bytes, the limit of each file",
             limits.file_size
         ))),
         _ if said.contains("Out of memory") => Err(stopped(format!(
-            "unsquashfs needed more than the {} bytes of memory it may use: {last}",
+            "{name} needed more than the {} bytes of memory it may use: {last}",
             limits.memory
         ))),
-        _ => Err(Error::Declined {
-            answer: "damaged",
-            why: format!("the standard tool, unsquashfs, refuses the AppImage's image: {last}"),
-        }),
+        _ => Err(damaged(format!(
+            "the standard tool, {name}, refuses the AppImage's image: {last}"
+        ))),
     }
+}
+
+// Writes the ISO 9660 image `image` to bsdtar's input `pipe`, with its
+// system area as zeros (see the top of this file).
+fn feed(mut image: File, mut pipe: ChildStdin) -> io::Result<u64> {
+    image.seek(SeekFrom::Start(SYSTEM_AREA as u64))?;
+    pipe.write_all(&[0; SYSTEM_AREA])?;
+    io::copy(&mut image, &mut pipe)
 }
 
 const LATE: &str = "SAM stopped unpacking at its time limit for an image of this size, \
@@ -461,6 +599,15 @@ const LATE: &str = "SAM stopped unpacking at its time limit for an image of this
 fn stopped(why: String) -> Error {
     Error::Declined {
         answer: "stopped at a limit",
+        why,
+    }
+}
+
+// SAM's answer to an image that its tool refuses or that unpacked to no
+// app, and why.
+fn damaged(why: String) -> Error {
+    Error::Declined {
+        answer: "damaged",
         why,
     }
 }

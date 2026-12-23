@@ -40,7 +40,6 @@
     "unpacking-an-appimage-that-unpacks-itself-cannot-reach-past-its-folder",
     "unpacking-an-lzo-image-unpacks-with-the-hosts-unsquashfs",
     "unpacking-an-old-type-1-appimage-unpacks-with-the-hosts-bsdtar",
-    "unpacking-without-the-persons-yes-an-appimage-never-unpacks-itself",
 ]
 
 # Each granted place shown by its handle, start places read-only.
