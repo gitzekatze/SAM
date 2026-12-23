@@ -358,7 +358,9 @@
 // too, and sends the signals the requests listen for (heard:NAME=...) of
 // its names after each call it gets (Whisper's too); a name a request
 // only listens to is held by a program of its own, which sends its
-// signals every 100 ms.
+// signals every 100 ms. Each signal's body is its own
+// INTERFACE.MEMBER@PATH, so a signal whose header a filter changed is
+// still heard.
 //
 // The permissions file, format 1. A missing key means off, an unknown key
 // is refused, and each inline table may also be written as a [section]:
@@ -1979,9 +1981,13 @@ fn session_bus(work: &Path, runtime: &Path, requests: &[String]) -> (Daemon, Str
     let mut signals = BTreeMap::<String, Vec<[String; 3]>>::new();
     for r in requests.iter().filter_map(|r| r.strip_prefix("heard:")) {
         let signal = r.split_once(" after ").and_then(|s| s.0.split_once('='));
-        let (name, sent) = signal.expect("heard:NAME=INTERFACE.MEMBER@PATH after CALL");
-        let (method, path) = sent.split_once('@').unwrap();
-        let (iface, member) = method.rsplit_once('.').unwrap();
+        let parts = signal.and_then(|(name, sent)| {
+            let (method, path) = sent.split_once('@')?;
+            Some((name, path, method.rsplit_once('.')?))
+        });
+        let Some((name, path, (iface, member))) = parts else {
+            panic!("heard:{r} is not heard:NAME=INTERFACE.MEMBER@PATH after CALL");
+        };
         signals
             .entry(name.into())
             .or_default()
@@ -1994,7 +2000,10 @@ fn session_bus(work: &Path, runtime: &Path, requests: &[String]) -> (Daemon, Str
                 (2, iface.as_str()),
                 (3, member.as_str()),
             ];
-            b.send(bus::SIGNAL, 0, &head, None, "", &[]).is_ok()
+            // The body names the signal too (probe.rs, heard:).
+            let mut body = Vec::new();
+            bus::put_str(&mut body, &format!("{iface}.{member}@{path}"));
+            b.send(bus::SIGNAL, 0, &head, None, "s", &body).is_ok()
         })
     };
     // A name no request calls is held by a program of its own, which sends
@@ -3593,13 +3602,12 @@ fn the_cases_bus_refuses_the_eavesdrop_spelling_the_overhear_case_leaves_out() {
         "s",
         &rule,
     );
-    let asked = asked.unwrap();
-    assert!(
-        asked.kind != bus::RETURN,
-        "the bus takes the spelling: add it to the overhear case"
-    );
     drop(daemon);
     fs::remove_dir_all(&dir).unwrap();
+    assert!(
+        asked.unwrap().kind != bus::RETURN,
+        "the bus takes the spelling: add it to the overhear case"
+    );
 }
 
 #[test]

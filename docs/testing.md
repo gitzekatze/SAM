@@ -298,12 +298,13 @@ socket pair open in both places: a control that the filter leaves the
 calls ordinary apps need), and unless each rename and each request on
 the session bus succeeds there. A case with requests on the session bus
 gets a bus of the harness's own in the case's runtime folder, never the
-bus of the computer the tests run on, and a stand-in service on it that
-holds the names the requests call and answers every call, calls the probe
-back when it asks, tells it when a forged reply reached a refused name, and
-sends the signals the probe listens for (one held by a name no request
-calls from a program of its own); a name the probe asks to own is one
-nobody holds there. So a layer of
+bus of the computer the tests run on, and a stand-in service on it. The
+stand-in holds the names the requests call and answers every call. It
+calls the probe back when the probe asks, and tells the probe when a
+forged reply reached a name the app may not reach. It sends the signals
+the probe listens for; a signal of a name that no request calls comes
+from a program of its own. A name the probe asks to own is one nobody
+holds there. So a layer of
 the tests' own surroundings (a systemd unit, a container) cannot pass for
 SAM's, and a mistyped path cannot pass. A case may start SAM on a
 terminal of the harness's own (a pseudo-terminal, never the one the tests
