@@ -2,7 +2,8 @@
 
 // A DwarFS AppImage, which SAM unpacks with dwarfsextract and, where that
 // is missing or refuses the image, only with the person's yes, with the
-// AppImage's own unpacker, in the unpack box. This test is that unpacker
+// AppImage's own unpacker, in the unpack box, and two DwarFS images that
+// hold dwarfsextract to its memory limit. This test is that unpacker
 // too (harness = false): started as SAM starts it, `IMAGE --appimage-extract`,
 // it unpacks a small app as uruntime lays one out, AppDir with squashfs-root
 // a link to it, and, as a hostile unpacker would, it tries what the box
@@ -10,21 +11,22 @@
 // into the app, leaves a process behind that writes after it ended, and
 // plants a link out of the app. An image that says so makes it claim a
 // limit instead, in the words of a tool out of memory and with the
-// file-size limit's exit code. SAM_TEST_DWARFS names the job's path
-// (core/ci/cases.sh): whether dwarfsextract is installed, which the test
-// checks, and whether the person's service manager gives a memory group,
-// which the count of processes shows. It runs Bubblewrap, so it runs in CI
-// only, never on a desktop.
+// file-size limit's exit code, or take 128 MiB first. SAM_TEST_DWARFS
+// names the job's path (core/ci/cases.sh), which the test prints once it
+// held: whether dwarfsextract is installed, which the test checks, and
+// whether the person's service manager gives a memory group, which the
+// count of processes shows. It runs Bubblewrap, so it runs in CI only,
+// never on a desktop.
 
 mod common;
 
 use common::{host, INSIDE};
 use sam::intake::{self, Limits, Tool};
-use sam::{boxes, Error};
+use sam::Error;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::{symlink, FileExt};
+use std::os::unix::fs::{symlink, FileExt, PermissionsExt};
 use std::path::Path;
 use std::process::Command;
 use std::thread;
@@ -35,6 +37,10 @@ fn main() {
     if args.get(1).is_some_and(|a| a == "--appimage-extract") {
         return unpack_itself(&args[0]);
     }
+    // A test runner that asks for the list of tests: this file is one.
+    if args.iter().any(|a| a == "--list") {
+        return;
+    }
     let path = std::env::var("SAM_TEST_DWARFS").unwrap_or_default();
     let (tool, group) = match path.split_once(", ") {
         Some((t @ ("dwarfsextract" | "no dwarfsextract"), g @ ("group" | "no group"))) => {
@@ -42,9 +48,7 @@ fn main() {
         }
         _ => panic!("SAM_TEST_DWARFS names no path of the test: {path:?}"),
     };
-    let found = boxes::PATH
-        .split(':')
-        .any(|d| Path::new(d).join("dwarfsextract").is_file());
+    let found = intake::found("dwarfsextract").is_some();
     assert_eq!(found, tool, "SAM_TEST_DWARFS is {path:?}");
     let (root, host) = host("self-unpack");
     let (appimage, permissions) = (root.join("App.AppImage"), root.join("permissions.toml"));
@@ -102,7 +106,6 @@ fn main() {
                 until,
             };
             let done = intake::unpack(&host, INSIDE.as_ref(), image, dwarfs, 0, &out, &limits);
-            eprintln!("{memory}: {done:?}");
             match (answer, done) {
                 (None, Ok(())) => {
                     assert_eq!(fs::metadata(out.join("app/big")).unwrap().len(), size)
@@ -151,6 +154,37 @@ fn main() {
         "late\n"
     );
     assert!(fs::symlink_metadata(added.copy.join("out")).is_err());
+    // The AppImage's own unpacker, which takes 128 MiB, under 64 MiB of
+    // memory: the memory group ends it, and the unpacking is damaged;
+    // without one, today's floor of 8 GiB of address space lets it through.
+    let (takes, out) = (root.join("Takes.AppImage"), root.join("takes"));
+    let image = [&me[..], b"DWARFS\x02\x05\ntouches memory\n"].concat();
+    fs::write(&takes, image).unwrap();
+    fs::set_permissions(&takes, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::create_dir(&out).unwrap();
+    let until = Instant::now() + Duration::from_secs(60);
+    let limits = Limits {
+        memory: 64 << 20,
+        file_size: 1 << 30,
+        until,
+    };
+    let done = intake::unpack(
+        &host,
+        INSIDE.as_ref(),
+        &takes,
+        Tool::Itself,
+        0,
+        &out,
+        &limits,
+    );
+    match done {
+        Err(Error::Declined {
+            answer: "damaged", ..
+        }) if group => {}
+        Ok(()) if !group => {}
+        other => panic!("{other:?}"),
+    }
+    println!("self-unpack held on the path {path:?}");
 }
 
 // A DwarFS image at `image`, made by mkdwarfs with `options`, of one file,
@@ -191,6 +225,9 @@ fn unpack_itself(me: &str) {
     if end == *b"claims a limit\n" {
         eprintln!("Out of memory");
         std::process::exit(128 + libc::SIGXFSZ);
+    }
+    if end == *b"touches memory\n" {
+        std::hint::black_box(vec![1u8; 128 << 20]);
     }
     fs::create_dir("AppDir").unwrap();
     symlink("AppDir", "squashfs-root").unwrap();

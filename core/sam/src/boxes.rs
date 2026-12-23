@@ -65,7 +65,9 @@ pub const SYSTEM_BUBBLEWRAP: &str = "/usr/bin/bwrap";
 // Where the box shows SAM's helper.
 pub const HELPER: &str = "/run/sam/sam-jail-inside";
 
-// Where every box looks for programs.
+// The PATH of every box, as today's SAM sets it. No box shows
+// /usr/local/bin; the unpack box shows dwarfsextract by its handle
+// (intake.rs).
 pub const PATH: &str = "/usr/local/bin:/usr/bin:/bin";
 
 // The system's programs and libraries, the loader's settings, fonts,

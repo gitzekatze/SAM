@@ -177,7 +177,8 @@ pub const REFUSED_WHILE_UNPACKING: [&str; 3] = ["memfd_create", "memfd_secret", 
 // tool in its own place. An AppImage that unpacks itself, after the
 // person's yes, may start processes: uruntime starts its unpacker from a
 // file once a memory file is refused, and a process of its own removes
-// that file. The helper caps that box's tasks instead (TASKS).
+// that file. The helper caps that box's tasks instead
+// (sam-jail-inside's --tasks).
 pub const SECOND_PROCESS: [&str; 2] = ["fork", "vfork"];
 
 // A sealed memory file that holds the syscall filter's program from its

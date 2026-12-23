@@ -52,17 +52,17 @@ fn starter(machine: u16) -> Vec<u8> {
 
 // What SAM does not add gets its answer, and a grant a place rule refuses
 // its rule: a text file is no AppImage, a starter of another processor is
-// refused before anything is unpacked, and a file shorter than its image
-// is incomplete; none leaves anything in SAM's apps folder, and each add
-// first removes the staging folder a killed add left, never one that a
-// running add holds. What SAM adds,
-// it stores: the permissions file exactly as handed in, and a record of
-// the AppImage's fingerprint and of its start program, here a 32-bit x86
-// program, which only x86_64 runs as one. A SquashFS image unpacks with
-// unsquashfs also with the person's yes to let it unpack itself, which
-// only a DwarFS image takes. remove takes the app's whole folder, also a
-// folder in its home that nobody may enter, and finds no app the second
-// time.
+// refused before anything is unpacked, a file shorter than its image is
+// incomplete, and one whose image unsquashfs refuses is damaged, each also
+// with the person's yes to let it unpack itself, which only a DwarFS image
+// takes; none leaves anything in SAM's apps folder, and each add first
+// removes the staging folder a killed add left, never one that a running
+// add holds. What SAM adds, it stores: the permissions file exactly as
+// handed in, and a record of the AppImage's fingerprint and of its start
+// program, here a 32-bit x86 program, which only x86_64 runs as one. A
+// SquashFS image unpacks with unsquashfs also with that yes. remove takes
+// the app's whole folder, also a folder in its home that nobody may enter,
+// and finds no app the second time.
 #[test]
 fn an_add_stores_the_app_whole_or_nothing() {
     let (root, host) = host("answers");
@@ -83,6 +83,7 @@ fn an_add_stores_the_app_whole_or_nothing() {
         "App-1.0-x86_64.AppImage",
         &[starter(native), image.clone()].concat(),
     );
+    let damaged = [starter(native), image[..96].to_vec(), vec![0; used - 96]].concat();
     let answers = [
         (at("note.txt", b"a note\n"), "not an AppImage"),
         (
@@ -93,6 +94,7 @@ fn an_add_stores_the_app_whole_or_nothing() {
             at("cut", &fs::read(&whole).unwrap()[..127 + used]),
             "incomplete",
         ),
+        (at("Damaged.AppImage", &damaged), "damaged"),
     ];
     let permissions = at("permissions.toml", b"format = 1 # all off\n");
     let apps = host.home().join(".local/share/sam-core/apps");
@@ -112,9 +114,14 @@ fn an_add_stores_the_app_whole_or_nothing() {
         names
     };
     for (path, answer) in answers {
-        match intake::add(&host, INSIDE.as_ref(), &path, &permissions, false) {
-            Err(Error::Declined { answer: a, .. }) => assert_eq!(a, answer, "{path:?}"),
-            other => panic!("{path:?}: {other:?}"),
+        for yes in [false, true] {
+            match intake::add(&host, INSIDE.as_ref(), &path, &permissions, yes) {
+                Err(Error::Declined { answer: a, why }) => {
+                    let own = why.contains("own unpacker");
+                    assert_eq!((a, own), (answer, false), "{path:?}: {why}");
+                }
+                other => panic!("{path:?}: {other:?}"),
+            }
         }
     }
     let above =
@@ -184,7 +191,15 @@ while read -r a b c d e f; do case "$b $c" in "file size"|"address space") echo 
 while read -r k v; do case $k in Seccomp:|Seccomp_filters:) echo "$k $v";; esac; done < /proc/self/status
 echo "pools: $MALLOC_ARENA_MAX, in $PWD, $TMPDIR"; /bin/true && echo "forks""#;
     let shell = ["/bin/sh", "-c", says, "sh", IMAGE, OUT];
-    let made = intake::unpack_box(&host, INSIDE.as_ref(), &image, &out, &limits, &shell, false);
+    let made = intake::unpack_box(
+        &host,
+        INSIDE.as_ref(),
+        &image,
+        &out,
+        &limits,
+        &shell,
+        Tool::Unsquashfs,
+    );
     let (mut command, mut report) = made.unwrap();
     let said = command.output().unwrap();
     drop(command);

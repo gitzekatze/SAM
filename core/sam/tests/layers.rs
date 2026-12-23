@@ -575,8 +575,10 @@ fn the_unpack_filter_refuses_memory_that_no_limit_counts() {
             0,
         ],
     );
+    let user = [(libc::CLONE_NEWUSER | libc::SIGCHLD) as u64, 0, 0];
     let each = [
         ("clone3", libc::SYS_clone3, [0; 3], libc::ENOSYS),
+        ("clone user", libc::SYS_clone, user, libc::EPERM),
         ("getpid", libc::SYS_getpid, [0; 3], libc::EXDEV),
         ("clone", libc::SYS_clone, process, libc::EPERM),
         ("clone thread", libc::SYS_clone, thread, libc::EXDEV),

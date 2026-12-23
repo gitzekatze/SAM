@@ -44,6 +44,7 @@ dwarfs() {
     case $(uname -m) in
     x86_64) sum=cf90c6fca3b0a069bf5f0a2b66ca613ed78f53f0a9d1bc4a73c08330492cd4b3 ;;
     aarch64) sum=ad41e474be69825dced9ceea2bac8bf480a00821cd5bb801a740f000dc130812 ;;
+    *) fail "no pinned DwarFS build for $(uname -m)" ;;
     esac
     curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 --max-time 120 --retry 3 -o "$1.tar.xz" \
         "https://github.com/mhx/dwarfs/releases/download/v0.15.10/dwarfs-0.15.10-Linux-$(uname -m).tar.xz"
@@ -153,10 +154,8 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     exec "$0" cases
     ;;
 fedora-44)
-    # Fedora with DwarFS's tools and no user service manager; Debian
-    # without either.
-    mkdir -p core/target
-    dwarfs core/target/dwarfs
+    # Fedora and Debian have neither DwarFS's tools nor a user service
+    # manager.
     contained registry.fedoraproject.org/fedora:44 in-fedora
     ;;
 debian-13)
@@ -166,8 +165,7 @@ in-fedora)
     dnf install -y --setopt=install_weak_deps=False rust cargo gcc bubblewrap xdg-dbus-proxy \
         squashfs-tools bsdtar util-linux dbus-daemon rpmdevtools libseccomp-devel systemd flatpak-spawn
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/bin/flatpak-spawn"
-    install -m 0755 core/target/dwarfs/bin/mkdwarfs core/target/dwarfs/bin/dwarfsextract /usr/bin/
-    export SAM_TEST_DWARFS="dwarfsextract, no group"
+    export SAM_TEST_DWARFS="no dwarfsextract, no group"
     have=$(rpm -q --qf '%{VERSION}-%{RELEASE}' xdg-dbus-proxy)
     echo "xdg-dbus-proxy $have"
     # 0: the same, 11: newer, 12: older; anything else an error.

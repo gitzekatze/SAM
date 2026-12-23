@@ -22,12 +22,12 @@
 // - it unpacks the copy in the unpack box (unpack()) with the tool for its
 //   image (Tool): unsquashfs for SquashFS, bsdtar for ISO 9660 and
 //   dwarfsextract for DwarFS. In today's SAM's order, a DwarFS image that
-//   dwarfsextract does not unpack, as it is not installed (no distribution
-//   ships it) or refuses the image, unpacks with the AppImage's own
-//   unpacker, which is the AppImage's own code: only with the person's yes
-//   (`itself`), else SAM's answer is "asks to unpack itself" and nothing of
-//   the AppImage runs, and never after a limit, a signal or a full disk.
-//   The yes changes nothing for any other image;
+//   dwarfsextract does not unpack, as it is not installed (Debian, Ubuntu
+//   and Fedora ship none) or refuses the image, unpacks with the
+//   AppImage's own unpacker, which is the AppImage's own code: only with
+//   the person's yes (`itself`), else SAM's answer is "asks to unpack
+//   itself" and nothing of the AppImage runs, and never after a limit, a
+//   signal or a full disk. The yes changes nothing for any other image;
 // - the cleaning pass (clean()); an unpacked app that holds nothing is
 //   damaged;
 // - it reads whether the start program, AppRun, is a 32-bit x86 program;
@@ -57,7 +57,7 @@
 //   unsquashfs -o OFFSET -d OUT/app -no-xattrs -strict-errors IMAGE
 //   bsdtar -x -f - -C OUT/app --no-same-owner --no-same-permissions
 //          --no-xattrs --no-acls --no-fflags
-//   dwarfsextract -i IMAGE -O OFFSET -o OUT/app
+//   /run/sam/dwarfsextract -i IMAGE -O OFFSET -o OUT/app
 //   IMAGE --appimage-extract
 //
 // With -strict-errors every error of unsquashfs ends it, so a damaged
@@ -75,8 +75,17 @@
 // over. An image of which bsdtar finds nothing, which it then reads as an
 // empty tar archive, unpacks to nothing and so is damaged.
 //
-// dwarfsextract, a C++ program, ends with a signal when its memory runs
-// out, so a signal stops its add, as today's SAM stops it.
+// dwarfsextract is the first runnable file of that name in /usr/local/bin,
+// /usr/bin or /bin, links followed (found()). The box shows neither
+// /usr/local/bin nor where a link may lead, so it shows that file
+// read-only by its handle, under its name, by which DwarFS's universal
+// program picks its tool. dwarfsextract maps the whole image, so its
+// address space may be the image's size larger. Where its memory runs out
+// it says so and ends with 1: "bad_alloc", or the C library's words for
+// ENOMEM, "Out of memory" in upstream's static build ("map: Out of
+// memory" where the image does not fit) and "Cannot allocate memory" with
+// glibc. That stops the add at a limit, as an end by a signal stops every
+// standard tool's, as today's SAM.
 //
 // The AppImage's own unpacker writes squashfs-root in OUT, or AppDir, to
 // which uruntime, the starter of DwarFS AppImages, makes squashfs-root a
@@ -93,14 +102,16 @@
 // 8 GiB of address space, today's floor. The helper caps the tasks in the
 // box's own user namespace at that number too, the only cap where no
 // manager gives a group (today's SAM has none there); and it stays, as the
-// subreaper of all in the box, until every process in it has ended, so
-// none still writes when SAM goes on. The file the unpacker ran from lies in OUT, outside the
-// app's folder, and goes with the rest of OUT.
+// subreaper of all in the box, until every process in it has ended, and
+// SAM stores nothing unless all have: an unpacker that ends the helper
+// early ends its whole box, and its add fails. The file the unpacker ran
+// from lies in OUT, outside the app's folder, and goes with the rest.
 //
-// The process may use 4 GiB of address space and write no file larger
-// than 8 GiB, and the tool and the cleaning pass together may take 30 s
-// and 1 s more for each 10 MB of the image (Limits::for_image); a limit
-// reached stops the add. The box ends with SAM.
+// The process may use 4 GiB of address space, dwarfsextract the image's
+// size more, and write no file larger than 8 GiB, and the tool and the
+// cleaning pass together may take 30 s and 1 s more for each 10 MB of the
+// image (Limits::for_image); a limit reached stops the add. The box ends
+// with SAM.
 //
 // Once the box has ended nothing but SAM writes in the staging folder: the
 // cleaning pass and the removal of a staging folder go by handles
@@ -121,7 +132,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, FileExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::process::{ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -287,12 +298,7 @@ fn fill(
     }
     let (mut tool, offset) = image(&File::open(&copy).map_err(fail)?, appimage)?;
     let limits = Limits::for_image(before.size - offset);
-    let mut done = match tool {
-        Tool::Dwarfsextract if !installed(tool.name()) => {
-            Err(damaged("it is not installed".into()))
-        }
-        _ => unpack(host, helper, &copy, tool, offset, &out, &limits),
-    };
+    let mut done = unpack(host, helper, &copy, tool, offset, &out, &limits);
     if let (
         Tool::Dwarfsextract,
         Err(Error::Declined {
@@ -469,15 +475,23 @@ fn image(copy: &File, named: &Path) -> Result<(Tool, u64), Error> {
 
 // Why SAM asks before a DwarFS AppImage unpacks itself.
 const ASKS: &str = "The AppImage's own unpacker reads it, but that runs the AppImage's own \
-                    code. SAM lets it, in its unpack box, with no network, none of your files \
-                    and only an empty folder to write in, once you agree with \
-                    --allow-self-unpack";
+                    code. SAM lets it, in its unpack box, with no network, none of your files, \
+                    at least the same limits on kernel calls as an app and only an empty \
+                    folder to write in, once you agree with --allow-self-unpack";
 
-// Whether `tool` is a program in a folder where the unpack box finds one.
-fn installed(tool: &str) -> bool {
-    let program = |d: &str| fs::metadata(Path::new(d).join(tool));
-    let runs = |m: fs::Metadata| m.is_file() && m.mode() & 0o111 != 0;
-    boxes::PATH.split(':').any(|d| program(d).is_ok_and(runs))
+// Where the unpack box shows dwarfsextract (see the top of this file).
+const DWARFSEXTRACT: &str = "/run/sam/dwarfsextract";
+
+// The first regular runnable file named `name` in /usr/local/bin, /usr/bin
+// or /bin, links followed, as a handle that only names it (O_PATH).
+pub fn found(name: &str) -> Option<File> {
+    ["/usr/local/bin", "/usr/bin", "/bin"].iter().find_map(|d| {
+        let mut open = OpenOptions::new();
+        open.read(true).custom_flags(libc::O_PATH);
+        let file = open.open(Path::new(d).join(name)).ok()?;
+        let m = file.metadata().ok()?;
+        (m.is_file() && m.mode() & 0o111 != 0).then_some(file)
+    })
 }
 
 // What the probe of a memory group reads in its own cgroup, as today's SAM
@@ -497,21 +511,12 @@ fn group(memory: u64, tasks: &str) -> Option<(Vec<String>, Option<OsString>)> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let since = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs());
     let scope = |kind| {
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let unit = format!("--unit=sam-unpack-{kind}{}-{since}-{n}", std::process::id());
-        let (memory, tasks) = (format!("MemoryMax={memory}"), format!("TasksMax={tasks}"));
-        let around = [
-            "/usr/bin/systemd-run",
-            "--user",
-            "--scope",
-            "--quiet",
-            &unit,
-            "-p",
-        ];
-        let around = around
-            .into_iter()
-            .chain([&*memory, "-p", "MemorySwapMax=0", "-p", &tasks]);
-        around.chain(["--"]).map(String::from).collect::<Vec<_>>()
+        let (n, pid) = (NEXT.fetch_add(1, Ordering::Relaxed), std::process::id());
+        let command = format!(
+            "/usr/bin/systemd-run --user --scope --quiet --unit=sam-unpack-{kind}{pid}-{since}-{n} \
+             -p MemoryMax={memory} -p MemorySwapMax=0 -p TasksMax={tasks} --"
+        );
+        command.split(' ').map(String::from).collect::<Vec<_>>()
     };
     let own = boxes::runtime_folder();
     // SAFETY: getuid only reads this process's id.
@@ -535,22 +540,33 @@ fn group(memory: u64, tasks: &str) -> Option<(Vec<String>, Option<OsString>)> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     let mut child = c.spawn().ok()?;
-    let until = Instant::now() + Duration::from_secs(10);
-    while let Ok(None) = child.try_wait() {
-        if Instant::now() > until {
-            let _ = child.kill();
-        }
-        thread::sleep(Duration::from_millis(20));
-    }
+    let ended = waited(&mut child, Instant::now() + Duration::from_secs(10));
     let said = child.stdout.take().map(kept).unwrap_or_default();
-    let held = child.wait().is_ok_and(|s| s.success()) && said == format!("{memory}\n0\n");
+    let held = matches!(ended, Ok(Some(s)) if s.success()) && said == format!("{memory}\n0\n");
     held.then(|| (scope(""), run))
 }
 
+// The status of `child` once it has ended; None where it has not by
+// `until`. Then, and on an error, SAM ends it.
+fn waited(child: &mut Child, until: Instant) -> io::Result<Option<ExitStatus>> {
+    loop {
+        match child.try_wait() {
+            Ok(None) if Instant::now() < until => thread::sleep(Duration::from_millis(20)),
+            Ok(Some(status)) => return Ok(Some(status)),
+            other => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return other;
+            }
+        }
+    }
+}
+
 // The unpack box (see the top of this file) for the AppImage copy `image`
-// and the empty folder `out`, under `limits`, the box in which an AppImage
-// unpacks `itself` or not: Bubblewrap's command, which starts `program` by
-// SAM's helper from `helper`, and the pipe of the helper's report.
+// and the empty folder `out`, under `limits`, the box in which `tool`
+// unpacks: Bubblewrap's command, which starts `program` by SAM's helper
+// from `helper`, and the pipe of the helper's report. For dwarfsextract
+// it fails as damaged where none is installed.
 pub fn unpack_box(
     host: &Host,
     helper: &Path,
@@ -558,14 +574,18 @@ pub fn unpack_box(
     out: &Path,
     limits: &Limits,
     program: &[&str],
-    itself: bool,
+    tool: Tool,
 ) -> Result<(Command, PipeReader), Error> {
-    let var = |name: &str| std::env::var_os(name);
+    let (var, itself) = (|name: &str| std::env::var_os(name), tool == Tool::Itself);
     let mut b = boxes::unpack_base(&Bubblewrap::find()?, host, var, helper, itself)?;
     b.bind(
         File::open(image).map_err(|e| failed(image, e))?.into(),
         IMAGE,
     );
+    if tool == Tool::Dwarfsextract {
+        let not = || damaged("it is not installed".into());
+        b.bind(found(tool.name()).ok_or_else(not)?.into(), DWARFSEXTRACT);
+    }
     let folder = places::open_plain(&places::real_path(out)?).map_err(|e| failed(out, e))?;
     let fd = b.pass(folder).to_string();
     b.args([
@@ -643,7 +663,7 @@ pub fn unpack(
             "--no-acls",
             "--no-fflags",
         ],
-        Tool::Dwarfsextract => vec!["dwarfsextract", "-i", IMAGE, "-O", &offset, "-o", &app],
+        Tool::Dwarfsextract => vec![DWARFSEXTRACT, "-i", IMAGE, "-O", &offset, "-o", &app],
         Tool::Itself => vec![IMAGE, "--appimage-extract"],
     };
     let fail = |e: io::Error| Error::Failed(format!("SAM's unpack box: {e}"));
@@ -652,8 +672,17 @@ pub fn unpack(
         made.map_err(fail)?;
     }
     let copy = File::open(image).map_err(|e| failed(image, e))?;
+    // dwarfsextract maps the whole image, which its address space counts.
+    let mapped = match tool {
+        Tool::Dwarfsextract => copy.metadata().map_err(|e| failed(image, e))?.len(),
+        _ => 0,
+    };
+    let limits = &Limits {
+        memory: limits.memory + mapped,
+        ..*limits
+    };
     let itself = tool == Tool::Itself;
-    let (mut command, mut report) = unpack_box(host, helper, image, out, limits, &program, itself)?;
+    let (mut command, mut report) = unpack_box(host, helper, image, out, limits, &program, tool)?;
     let input = match tool {
         Tool::Bsdtar => Stdio::piped(),
         _ => Stdio::null(),
@@ -665,20 +694,7 @@ pub fn unpack(
     let errors = child.stderr.take().map(|e| thread::spawn(move || kept(e)));
     let fed = child.stdin.take();
     let fed = fed.map(|pipe| thread::spawn(move || feed(copy, pipe)));
-    let status = loop {
-        match child.try_wait() {
-            Ok(None) if Instant::now() < limits.until => thread::sleep(Duration::from_millis(20)),
-            Ok(status) => break status,
-            Err(e) => {
-                let _ = child.kill();
-                return Err(fail(e));
-            }
-        }
-    };
-    if status.is_none() {
-        let _ = child.kill();
-        let _ = child.wait();
-    }
+    let status = waited(&mut child, limits.until).map_err(fail)?;
     // Its errors end when the last process in the box has ended.
     let said = errors.and_then(|t| t.join().ok()).unwrap_or_default();
     let mut reported = String::new();
@@ -690,35 +706,46 @@ pub fn unpack(
     let mut lines = said.split(char::is_control).map(str::trim);
     let last = lines.rfind(|l| !l.is_empty()).unwrap_or("it said nothing");
     let name = tool.name();
+    let memory = ["Out of memory", "Cannot allocate memory", "bad_alloc"];
     match (status, status.and_then(|s| s.code())) {
         (None, _) => Err(stopped(LATE.to_owned())),
-        _ if reported.is_empty() => Err(Error::Failed(format!(
-            "SAM's unpack box could not be built: {last}"
-        ))),
+        // The AppImage's own unpacker may have ended the helper; its words
+        // count for nothing.
+        _ if reported.is_empty() => {
+            let why = if itself {
+                String::new()
+            } else {
+                format!(": {last}")
+            };
+            Err(Error::Failed(format!(
+                "SAM's unpack box could not be built{why}"
+            )))
+        }
         (_, Some(0)) => cut.map_or(Ok(()), |e| {
             let why = format!("SAM could not hand {name} the whole image: {e}");
             Err(Error::Failed(why))
         }),
-        (Some(s), _) if tool == Tool::Itself => Err(damaged(format!(
+        (Some(s), _) if itself => Err(damaged(format!(
             "the AppImage's own unpacker failed ({s}); SAM keeps nothing it unpacked"
         ))),
         (_, Some(127)) => Err(Error::Failed(format!(
             "{name} could not be started in SAM's unpack box: {last}"
         ))),
-        (_, Some(code)) if code == 128 + libc::SIGXFSZ => Err(stopped(format!(
-            "a file in the image is larger than {} bytes, the limit of each file",
-            limits.file_size
-        ))),
-        (_, Some(code)) if code > 128 && tool == Tool::Dwarfsextract => Err(stopped(format!(
-            "{name} ended with signal {}, as it does when it needs more than the {} bytes of \
-             memory it may use, or crashes on the image",
-            code - 128,
+        (_, code) if code == Some(128 + libc::SIGXFSZ) || said.contains("File too large") => {
+            Err(stopped(format!(
+                "a file in the image is larger than {} bytes, the limit of each file",
+                limits.file_size
+            )))
+        }
+        (Some(s), code) if code.is_none_or(|c| c > 128) => Err(stopped(format!(
+            "{name} ended by a signal ({s}), as a tool does when it needs more than the {} \
+             bytes of memory it may use, or crashes on the image",
             limits.memory
         ))),
         _ if said.contains("No space left on device") => Err(Error::Failed(format!(
             "the disk became full while {name} unpacked the AppImage: {last}"
         ))),
-        _ if said.contains("Out of memory") => Err(stopped(format!(
+        _ if memory.iter().any(|m| said.contains(m)) => Err(stopped(format!(
             "{name} needed more than the {} bytes of memory it may use: {last}",
             limits.memory
         ))),
@@ -756,13 +783,17 @@ fn damaged(why: String) -> Error {
     }
 }
 
-// The first 4 KiB a program writes to `pipe`, which is read to its end, so
+// The last 4 KiB a program writes to `pipe`, which is read to its end, so
 // that the program never waits on a full pipe.
-fn kept(mut pipe: impl Read) -> String {
-    let mut kept = Vec::new();
-    let _ = (&mut pipe).take(4096).read_to_end(&mut kept);
-    let _ = io::copy(&mut pipe, &mut io::sink());
-    String::from_utf8_lossy(&kept).into_owned()
+fn kept(pipe: impl Read) -> String {
+    let mut kept = std::collections::VecDeque::new();
+    for byte in io::BufReader::new(pipe).bytes().map_while(Result::ok) {
+        if kept.len() == 4096 {
+            kept.pop_front();
+        }
+        kept.push_back(byte);
+    }
+    String::from_utf8_lossy(kept.make_contiguous()).into_owned()
 }
 
 // The cleaning pass over the unpacked app `top`, which nothing else writes

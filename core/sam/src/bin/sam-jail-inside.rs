@@ -41,7 +41,7 @@
 // with PROGRAM's own exit code, or 128 and the number of the signal that
 // ended it. The unpack box in which an AppImage unpacks itself uses it too,
 // where it is the subreaper of all below Bubblewrap's process 1, so that
-// nothing the unpacker left still writes when SAM goes on.
+// SAM stores nothing unless every process in the box has ended.
 //
 // With --tasks N, for that box, it caps the tasks of its user in the box's
 // user namespace at N right before PROGRAM starts: RLIMIT_NPROC, soft and
@@ -54,9 +54,9 @@
 // with 127, having reported nothing, when it cannot ask for its end with
 // its parent, when the descriptors cannot be marked, when the filter is
 // not loaded, when Landlock fails on a kernel that has it, when its cap of
-// tasks cannot be set, when SAM has ended, when the report cannot be written, or when PROGRAM cannot be
-// started. A kernel without Landlock lets the start go on, and the report
-// says so.
+// tasks cannot be set, when SAM has ended, when the report cannot be
+// written, or when PROGRAM cannot be started. A kernel without Landlock
+// lets the start go on, and the report says so.
 //
 // It needs Linux 5.11, for close_range with CLOSE_RANGE_CLOEXEC, and glibc
 // 2.34, whose close_range it calls. Below them it fails closed, with 127
