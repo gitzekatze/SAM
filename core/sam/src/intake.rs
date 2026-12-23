@@ -35,8 +35,9 @@
 //   a killed one, leaves no app half stored.
 //
 // An AppImage it does not add gets SAM's answer with why (Error::Declined):
-// "stopped at a limit", "not an AppImage", "incomplete", "for another
-// processor" or "damaged", an image the standard tool refuses. Whatever
+// "asks to unpack itself", "stopped at a limit", "not an AppImage",
+// "incomplete", "for another processor" or "damaged", an image its tool
+// refuses or that unpacks to no app. Whatever
 // stops an add, its staging folder goes again, and an add removes the ones
 // that killed adds left (sweep()).
 //
