@@ -27,22 +27,25 @@
 //   where no link lies on its way (local_libraries); and SAM's stand-ins
 //   (STAND_INS) over the programs that would start one outside the box;
 // - a passwd and a group of SAM's own, with two entries each, the person
-//   and nobody, and an /etc/hosts with the loopback names alone, each from
-//   a sealed memory file like the stand-ins; nothing else of /etc (no
+//   and nobody, and, in a box without the network, an /etc/hosts with the
+//   loopback names alone (HOSTS), each from a sealed memory file like the
+//   stand-ins (a box with the network shows the computer's, as Bubblewrap
+//   mounts nothing over such a file); nothing else of /etc (no
 //   shadow, gshadow, pam.d or security), and nothing of /sys but the
 //   processors' folder (no /sys/class);
 // - a /proc and a /dev of the box's own, and its own writable /dev/shm,
 //   /tmp, /var/tmp and runtime folder, which end with the box;
 // - SAM's helper, sam-jail-inside, at HELPER, bound read-only by its
-//   handle, and the syscall filter by its descriptor (layers.rs), which
+//   handle, and the syscall filter by its descriptor (layers.rs), with the
+//   calls of 32-bit x86 only for a 32-bit x86 start program, which
 //   Bubblewrap loads last, before it starts the helper.
 //
-// The start adds its places and its command to the base; looks() adds the
-// person's fonts and theme files, after the app's home; command() makes the
-// root read-only after every other mount, and sets the limits on memory
-// and file size for Bubblewrap and everything in its box. unpack_base() is
-// the same base for the unpack box (intake.rs), with its own filter and
-// nothing in memory writable.
+// The start (run.rs) adds its places and its command to the base, the
+// person's fonts and theme files after the app's home; helper() gives the
+// helper's command, and command() makes the root read-only after every
+// other mount, and sets the limits on memory and file size for Bubblewrap
+// and everything in its box. unpack_base() is the same base for the unpack
+// box (intake.rs), with its own filter and nothing in memory writable.
 
 use crate::places::Host;
 use crate::{layers, Error};
@@ -299,6 +302,9 @@ impl Bubblewrap {
     }
 }
 
+// The hosts file of a box without the network.
+const HOSTS: &str = "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n";
+
 // Limits the kernel holds for Bubblewrap and everything in its box, in
 // bytes: the address space of each process, and the size of each file it
 // writes. None leaves the limit SAM itself has.
@@ -323,15 +329,29 @@ pub struct Base {
 // The base of a box on `host`, the session's variables read through `var`
 // (std::env::var_os at a start; a test passes its own), with SAM's helper
 // from `helper` and the syscall filter for an app that may build its own
-// inner box or not. It fails when the helper or the filter cannot be had.
+// inner box or not, with the calls of 32-bit x86 only where `x86_32` says
+// the app's start program is one (layers::syscall_filter), and SAM's own
+// hosts file where the box gets no `network`. It fails when the helper or
+// the filter cannot be had.
 pub fn base(
     bwrap: &Bubblewrap,
     host: &Host,
     var: impl Fn(&str) -> Option<OsString>,
     helper: &Path,
     nested_sandboxes: bool,
+    x86_32: bool,
+    network: bool,
 ) -> Result<Base, Error> {
-    built(bwrap, host, var, helper, nested_sandboxes, None)
+    let filter = layers::syscall_filter(nested_sandboxes, x86_32)?;
+    built(
+        bwrap,
+        host,
+        var,
+        helper,
+        nested_sandboxes,
+        filter,
+        Some(network),
+    )
 }
 
 // The base of the unpack box, which reads a hostile image: the unpack
@@ -348,7 +368,15 @@ pub fn unpack_base(
     helper: &Path,
     itself: bool,
 ) -> Result<Base, Error> {
-    built(bwrap, host, var, helper, false, Some(itself))
+    let filter = layers::unpack_filter(itself)?;
+    built(bwrap, host, var, helper, false, filter, None)
+}
+
+// The runtime folder of every box, /run/user/UID, where the person's
+// session has its own.
+pub fn runtime_folder() -> String {
+    // SAFETY: getuid only reads this process's id.
+    format!("/run/user/{}", unsafe { libc::getuid() })
 }
 
 fn built(
@@ -357,8 +385,11 @@ fn built(
     var: impl Fn(&str) -> Option<OsString>,
     helper: &Path,
     nested_sandboxes: bool,
-    unpack: Option<bool>,
+    filter: File,
+    // Whether an app's box has the network; none for the unpack box.
+    network: Option<bool>,
 ) -> Result<Base, Error> {
+    let unpack = network.is_none();
     let mut b = Base {
         bwrap: bwrap.path.clone(),
         args: Vec::new(),
@@ -385,7 +416,7 @@ fn built(
         !u.is_empty() && u.as_bytes().iter().all(allowed)
     };
     let user = var("USER").filter(name).unwrap_or_else(|| "user".into());
-    let (home, run) = (host.home(), format!("/run/user/{uid}"));
+    let (home, run) = (host.home(), runtime_folder());
     let own = [
         ("HOME", home.as_os_str()),
         ("USER", &user),
@@ -415,7 +446,7 @@ fn built(
         "--tmpfs",
         run.as_str(),
     ]);
-    if unpack.is_some() {
+    if unpack {
         for memory in ["/dev", "/dev/shm", "/tmp", "/var/tmp", run.as_str()] {
             b.args(["--remount-ro", memory]);
         }
@@ -451,17 +482,14 @@ fn built(
         "0644",
         &format!("{u}:x:{gid}:\nnobody:x:65534:\n"),
     )?;
-    let hosts = "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n";
-    b.data("/etc/hosts", "0644", hosts)?;
+    if network != Some(true) {
+        b.data("/etc/hosts", "0644", HOSTS)?;
+    }
     let helper = File::open(helper).map_err(|e| {
         let why = format!("SAM's helper {helper:?} cannot be opened: {e}");
         Error::Failed(why)
     })?;
     b.bind(helper.into(), HELPER);
-    let filter = match unpack {
-        Some(itself) => layers::unpack_filter(itself)?,
-        None => layers::syscall_filter(nested_sandboxes, false)?,
-    };
     let fd = b.pass(filter).to_string();
     b.args(["--seccomp", fd.as_str()]);
     Ok(b)
@@ -509,13 +537,17 @@ impl Base {
         self.args([OsStr::new("--ro-bind-fd"), OsStr::new(&fd), at.as_ref()]);
     }
 
-    // Shows the person's fonts and theme files read-only (Host::looks), at
-    // their places in the app's home, so after the home.
-    pub fn looks(&mut self, host: &Host) -> Result<(), Error> {
-        for (fd, at) in host.looks()? {
-            self.bind(fd, at);
-        }
-        Ok(())
+    // SAM's helper's command, up to its own arguments: its report on the
+    // pipe `report`, and the number of syscall filters it must find, SAM's
+    // own and the box's (layers::filters). The kernel counts filters per
+    // thread, so this runs on the thread that starts Bubblewrap.
+    pub fn helper(&mut self, report: impl Into<OwnedFd>) -> Result<Vec<OsString>, Error> {
+        let why = "SAM cannot count its own syscall filters (it needs Linux 5.9's \
+                   Seccomp_filters in /proc), so it starts no box";
+        let filters = layers::filters().ok_or(Error::Failed(why.into()))? + 1;
+        let fd = self.pass(report).to_string();
+        let helper = [HELPER, "--report", &fd, "--filters", &filters.to_string()];
+        Ok(helper.map(OsString::from).into())
     }
 
     // Bubblewrap's command for the box, which starts `program` in it once
@@ -526,8 +558,8 @@ impl Base {
     // Bubblewrap alone, and stay open in SAM until the command is dropped.
     // Where `wrap` names a program, that program starts Bubblewrap.
     pub fn command<S: AsRef<OsStr>>(self, program: impl IntoIterator<Item = S>) -> Command {
-        let mut command =
-            Command::new(self.wrap.first().map_or(self.bwrap.as_os_str(), OsStr::new));
+        let first = self.wrap.first().map_or(self.bwrap.as_os_str(), OsStr::new);
+        let mut command = Command::new(first);
         command.env_clear().args(self.wrap.iter().skip(1));
         if !self.wrap.is_empty() {
             command.arg(&self.bwrap);

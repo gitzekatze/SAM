@@ -513,9 +513,9 @@ fn group(memory: u64, tasks: &str) -> Option<(Vec<String>, Option<OsString>)> {
             .chain([&*memory, "-p", "MemorySwapMax=0", "-p", &tasks]);
         around.chain(["--"]).map(String::from).collect::<Vec<_>>()
     };
+    let own = boxes::runtime_folder();
     // SAFETY: getuid only reads this process's id.
     let uid = unsafe { libc::getuid() };
-    let own = format!("/run/user/{uid}");
     let real = fs::symlink_metadata(&own);
     let real = real.is_ok_and(|m| m.is_dir() && m.uid() == uid && m.mode() & 0o7777 == 0o700);
     let run = if real {
@@ -587,17 +587,17 @@ pub fn unpack_box(
     };
     let fail = |e: io::Error| Error::Failed(format!("SAM's unpack box: {e}"));
     let (report, write) = io::pipe().map_err(fail)?;
-    let fd = b.pass(write).to_string();
     let tasks = 64 + 4 * thread::available_parallelism().map_or(1, |n| n.get());
     let tasks = tasks.to_string();
-    let mut inside = vec![boxes::HELPER, "--report", &fd, "--write", OUT];
-    let mut run = None;
+    let mut inside = b.helper(write)?;
+    let (mut more, mut run) = (vec!["--write", OUT], None);
     if itself {
-        inside.extend(["--stay", "--tasks", &tasks]);
+        more.extend(["--stay", "--tasks", &tasks]);
         (b.wrap, run) = group(limits.memory, &tasks).unwrap_or_default();
     }
-    inside.push("--");
-    let mut command = b.command(inside.iter().chain(program));
+    let more = more.iter().chain(&["--"]).chain(program);
+    inside.extend(more.map(OsString::from));
+    let mut command = b.command(inside);
     command.envs(run.iter().map(|r| ("XDG_RUNTIME_DIR", r)));
     Ok((command, report))
 }
@@ -962,7 +962,7 @@ fn open_in(folder: &File, name: &OsStr, flags: i32) -> io::Result<File> {
 
 // The folder `path`, never a link, opened with the flags `flags`, O_PATH
 // for a handle alone, none for a lock.
-fn open_folder(path: &Path, flags: i32) -> io::Result<File> {
+pub(crate) fn open_folder(path: &Path, flags: i32) -> io::Result<File> {
     let mut open = OpenOptions::new();
     open.read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_DIRECTORY | flags);
@@ -1016,7 +1016,7 @@ fn sweep(apps: &Path) {
 // handles (each_entry), with no link in it followed, also where the image
 // made folders that nobody may enter. It goes on past what it cannot
 // remove, and gives the first error.
-fn removed(path: &Path, folder: &File) -> io::Result<()> {
+pub(crate) fn removed(path: &Path, folder: &File) -> io::Result<()> {
     let mut first = Ok(());
     let walked = each_entry(folder, 0o700, None, &mut |f, _, name, it| {
         let at = by(f).join(name);
@@ -1032,14 +1032,15 @@ fn removed(path: &Path, folder: &File) -> io::Result<()> {
 }
 
 // Removes the app `id` that SAM added below `home`, once its record reads
-// as its own: the app's whole folder, with no link in it followed
-// (remove_dir_all removes a link itself, never what it leads to), so
-// nothing outside SAM's folder goes.
+// as its own: the app's whole folder, by handles with no link in it
+// followed (removed()), so nothing outside SAM's folder goes, also where
+// the app made folders in its home that nobody may enter.
 pub fn remove(home: &Path, id: &str) -> Result<(), Error> {
     let id = AppId::new(id)?;
     Record::read(home, &id)?;
     let folder = id.folder(home);
-    fs::remove_dir_all(&folder).map_err(|e| failed(&folder, e))
+    let held = open_folder(&folder, 0).map_err(|e| failed(&folder, e))?;
+    removed(&folder, &held).map_err(|e| failed(&folder, e))
 }
 
 fn failed(at: &Path, e: io::Error) -> Error {

@@ -13,32 +13,12 @@
 #
 # Each part names a list of cases, and each case is listed once.
 
-# Starting an app in its box with both layers, and the files handed in that
-# stop a start.
-"the core's start in its box" = [
-    "layers-a-syscall-filter-that-fails-to-load-stops-the-start",
-    "layers-calls-through-the-x32-abi-are-refused",
-    "layers-every-start-has-its-layers",
-    "layers-nested-sandboxes-let-the-app-make-a-user-namespace",
-    "layers-the-abstract-socket-fence-holds-with-the-network",
-    "layers-the-box-keeps-its-programs-and-temporary-folders-to-itself",
-    "layers-the-box-keeps-its-root-its-shared-memory-and-the-sessions-variables",
-    "layers-the-box-shows-nothing-of-the-computers-users-login-files-and-processes",
-    "layers-the-syscall-filter-refuses-the-kernels-rarely-used-calls",
-    "layers-the-syscall-filter-refuses-typing-into-the-terminal",
-    "layers-the-syscall-filter-refuses-typing-into-the-terminal-with-high-bits-set",
-    "layers-without-the-network-the-box-has-only-its-own-loopback",
-    "life-cycle-a-killed-launcher-takes-its-sandbox-with-it",
-    "life-cycle-a-swapped-appimage-stops-the-start",
-    "places-a-credential-file-opened-with-the-app-stops-the-start",
-    "places-a-file-handed-in-with-opened-files-off-stops-the-start",
-    "places-a-folder-handed-in-as-an-opened-file-stops-the-start",
-    "places-the-apps-own-home-holds-nothing-of-yours",
-    "places-the-start-files-of-your-home-are-not-in-the-apps-home",
-    "sam-itself-adds-starts-and-removes-an-app-without-any-network",
-    "sam-itself-ends-a-start-with-the-apps-own-exit-code",
+# Images the core does not unpack yet: an old type 1 AppImage, which
+# bsdtar unpacks, and a DwarFS one, which only the AppImage itself
+# unpacks, after the person's yes. The first two then start the app in
+# its box, which the core does.
+"the core's type 1 and DwarFS unpacking" = [
     "unpacking-an-appimage-that-unpacks-itself-cannot-reach-past-its-folder",
-    "unpacking-an-lzo-image-unpacks-with-the-hosts-unsquashfs",
     "unpacking-an-old-type-1-appimage-unpacks-with-the-hosts-bsdtar",
 ]
 
@@ -82,8 +62,6 @@
     "terminal-an-app-on-sams-terminal-that-signals-its-group-ends-only-its-own-sandbox",
     "terminal-an-app-started-from-a-terminal-has-sams-terminal-never-yours",
     "terminal-an-app-started-with-its-output-going-to-a-file-has-no-terminal",
-    "terminal-an-app-with-no-stream-on-a-terminal-that-signals-its-group-ends-only-itself",
-    "terminal-a-terminal-program-in-a-pipe-keeps-the-piped-text-and-has-no-terminal",
     "terminal-random-output-never-reaches-past-a-terminal-without-sams",
     "terminal-random-output-never-reaches-past-sams-terminal",
     "terminal-sams-terminal-removes-the-codes-that-reach-past-it",
@@ -93,7 +71,6 @@
 # (these cases change today's JSON record).
 "the core's life cycle and records" = [
     "life-cycle-a-changed-record-makes-remove-delete-nothing-outside-sam",
-    "life-cycle-a-record-whose-id-climbs-out-reaches-nothing",
     "life-cycle-an-app-whose-record-was-changed-does-not-start",
     "life-cycle-closing-a-start-asks-the-app-to-quit-then-ends-it",
 ]
