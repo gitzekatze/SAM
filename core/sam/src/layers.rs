@@ -153,7 +153,8 @@ pub const OPEN_TREE_ATTR: u32 = 467;
 
 // The calls the filter refuses only for some of their arguments: rules()
 // takes their names from here alone, and the review list calls each of them
-// limited (core/sam/tests/layers.rs).
+// limited. core/sam/tests/layers.rs reads the compiled program and checks
+// that it compares no call these lists leave out.
 pub const LIMITED: [&str; 4] = ["ioctl", "clone", "socket", "socketpair"];
 
 // A sealed memory file that holds the syscall filter's program from its
