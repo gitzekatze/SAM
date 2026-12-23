@@ -323,10 +323,10 @@ pub fn report(ruleset: landlock::RulesetStatus, kernel: landlock::LandlockStatus
 // at the best level the kernel offers, after "no new privileges": reading
 // and running everywhere, writing only below each of `writable` (one that
 // cannot be opened gets no rule, so it is not writable), and the fence. The
-// file rights are Landlock 5's, the newest set: 6 to 8 add none, and 9's
-// right to reach a named socket waits for the start that knows the box's
-// sockets. A device's ioctl requests (Landlock 5) are allowed only where
-// writing is, so the start lists /dev writable.
+// file rights are Landlock 5's, which 6 to 8 keep unchanged; 9's right to
+// reach a named socket waits for the start that knows the box's sockets. A
+// device's ioctl requests (Landlock 5) are allowed only where writing is,
+// so the start lists /dev writable.
 pub fn landlock(writable: &[PathBuf]) -> Result<Landlock, Error> {
     use landlock::{path_beneath_rules, Access, AccessFs, Ruleset, RulesetAttr};
     use landlock::{RulesetCreatedAttr, RulesetError, Scope, ABI};
