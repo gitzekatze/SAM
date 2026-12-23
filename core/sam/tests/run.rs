@@ -7,8 +7,8 @@
 // with the start; a link in the home where the box shows a folder, and an
 // AppImage changed since it was unpacked, stop the start, and an AppImage
 // that is gone does not. The app's lock keeps a start and a remove apart,
-// in either order, and the remove takes the app and its folder of starts
-// once it is free. These tests run Bubblewrap, so they run in CI only,
+// in either order, a running start holds it until it ends, and the remove
+// takes the app and its folder of starts once it is free. These tests run Bubblewrap, so they run in CI only,
 // never on a desktop. One test alone, so no other thread of this test
 // program holds a program it writes open while a box starts it (ETXTBSY).
 
@@ -19,6 +19,7 @@ use std::ffi::OsString;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 // A 32-bit x86 program of its own, with no loader: it ends with 0 by the
 // 32-bit call exit, and where the filter refuses that call, it reaches an
@@ -51,6 +52,8 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     let elf: Vec<u8> = (0..EXIT_32.len()).step_by(2).map(hex).collect();
     let script =
         "#!/bin/sh\nprintf '%s\\n' \"$APPDIR\" \"$ARGV0\" \"$PWD\" \"$@\" > \"$HOME/said\"\n\
+                  [ \"$1\" = wait ] && { printf '' > \"$HOME/waiting\"; i=0; while [ ! -e \"$HOME/go\" ] \
+                  && [ $i -lt 600 ]; do sleep 0.1; i=$((i + 1)); done; }\n\
                   [ -e /opt/app/exit-32 ] && exec /opt/app/exit-32\nexit 5\n";
     let apps = home.join(".local/share/sam-core/apps");
     for (name, x86_32, apprun) in [("app-64", false, script.as_bytes()), ("app-32", true, &elf)] {
@@ -105,18 +108,26 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     );
     fs::remove_file(&appimage).unwrap();
     assert_eq!(start("app-64").unwrap().code, refused);
-    let lock = || fs::File::open(runtime.join("sam-core/.app-64.lock")).unwrap();
-    let running = lock();
-    running.lock_shared().unwrap();
-    let busy = run::remove(&home, &runtime, "app-64")
-        .unwrap_err()
-        .to_string();
+    // A start holds the app's lock until it ends: a remove while its app
+    // waits is refused; the app, told to go on, ends as it does.
+    let (waiting, wait) = (apps.join("app-64/home/waiting"), ["wait".into()]);
+    let (busy, ended) = std::thread::scope(|s| {
+        let running = s.spawn(|| run::start(&host, inside, "app-64", &[], &wait, false));
+        let until = Instant::now() + Duration::from_secs(120);
+        while !waiting.exists() && !running.is_finished() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let busy = run::remove(&home, &runtime, "app-64").map_err(|e| e.to_string());
+        let _ = fs::write(apps.join("app-64/home/go"), "");
+        (busy, running.join().unwrap())
+    });
+    let running = "app-64 is running (maybe only in the system tray)";
     assert!(
-        busy.contains("app-64 is running (maybe only in the system tray)"),
-        "{busy}"
+        busy.as_ref().is_err_and(|e| e.contains(running)),
+        "{busy:?}"
     );
-    drop(running);
-    let removing = lock();
+    assert_eq!(ended.unwrap().code, refused);
+    let removing = fs::File::open(runtime.join("sam-core/.app-64.lock")).unwrap();
     removing.lock().unwrap();
     let busy = start("app-64").unwrap_err().to_string();
     assert!(busy.contains("app-64 is being removed"), "{busy}");
