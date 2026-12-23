@@ -151,7 +151,13 @@ pub fn add(
         }
     };
     let synced = File::open(&apps).and_then(|a| a.sync_all());
-    synced.map_err(|e| failed(&apps, e))?;
+    let stored = |e| {
+        format!(
+            "SAM stored the app {}, but cannot sync {apps:?}: {e}",
+            id.as_str()
+        )
+    };
+    synced.map_err(|e| Error::Failed(stored(e)))?;
     Ok(Added {
         copy: apps.join(id.as_str()).join("app"),
         id,
@@ -246,6 +252,10 @@ fn commit(
     loop {
         n += 1;
         let id = AppId::new(&format!("appimage-{name}-{n}"))?;
+        // A name taken costs no sync; the rename still decides.
+        if fs::symlink_metadata(apps.join(id.as_str())).is_ok() {
+            continue;
+        }
         let _ = fs::remove_file(stage.join("record.toml"));
         let record = Record {
             id: id.clone(),
@@ -514,29 +524,35 @@ pub fn clean(top: &Path, until: Instant) -> Result<(), Error> {
 // depth below `top`, its name, and its own handle and what it is), and
 // each folder below `top` once all in it is walked (the folder above's
 // handle and depth and its name, with None). Past `until` the walk ends
-// with TimedOut.
+// with TimedOut, and where a climb reaches another folder than the one it
+// came down from, with an error.
 fn each_entry(top: &File, mode: u32, until: Option<Instant>, each: Each<'_>) -> io::Result<()> {
     let mut here = top.try_clone()?;
-    // Each folder on the way down from `top`: its name and the names in it
-    // not walked yet.
-    let mut way = vec![(OsString::new(), names(&here, mode)?)];
-    while let Some((_, todo)) = way.last_mut() {
+    let id = |m: &fs::Metadata| (m.dev(), m.ino());
+    // Each folder on the way down from `top`: its name, the names in it not
+    // walked yet, and its device and inode, which each climb back by ".."
+    // must reach again, so that a folder moved meanwhile stops the walk.
+    let mut way = vec![(OsString::new(), names(&here, mode)?, id(&here.metadata()?))];
+    while let Some((_, todo, _)) = way.last_mut() {
         if until.is_some_and(|u| Instant::now() >= u) {
             return Err(io::ErrorKind::TimedOut.into());
         }
         let Some(name) = todo.pop() else {
-            let walked = way.pop().map(|(name, _)| name).unwrap_or_default();
-            if way.is_empty() {
+            let walked = way.pop().map(|(name, ..)| name).unwrap_or_default();
+            let Some((.., up)) = way.last() else {
                 return Ok(());
-            }
+            };
             here = open_in(&here, OsStr::new(".."), libc::O_DIRECTORY)?;
+            if id(&here.metadata()?) != *up {
+                return Err(io::Error::other("a folder moved while SAM walked it"));
+            }
             each(&here, way.len() - 1, &walked, None)?;
             continue;
         };
         let it = open_in(&here, &name, 0)?;
         let m = it.metadata()?;
         if m.is_dir() {
-            way.push((name, names(&it, mode)?));
+            way.push((name, names(&it, mode)?, id(&m)));
             here = it;
         } else {
             each(&here, way.len() - 1, &name, Some((&it, &m)))?;
@@ -681,7 +697,10 @@ fn staging(apps: &Path) -> Result<(PathBuf, File), Error> {
         match lock.try_lock() {
             Ok(()) if lock.metadata().is_ok_and(|m| m.nlink() > 0) => return Ok((stage, lock)),
             Ok(()) | Err(TryLockError::WouldBlock) => {}
-            Err(TryLockError::Error(e)) => return Err(failed(&stage, e)),
+            Err(TryLockError::Error(e)) => {
+                let _ = fs::remove_dir(&stage);
+                return Err(failed(&stage, e));
+            }
         }
     }
 }
