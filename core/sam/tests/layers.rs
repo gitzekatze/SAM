@@ -17,6 +17,7 @@ use sam::layers::{
     SECOND_PROCESS, SOCKET_FAMILIES,
 };
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Read};
 use std::os::fd::AsRawFd;
@@ -781,12 +782,20 @@ fn landlock_lets_write_only_below_the_writable_places_and_fences_sockets_and_sig
     );
 }
 
-// The helper applies Landlock, reports on its pipe, closes it and starts the
-// app with its variables: the app sees LD_PRELOAD, which the C library's
-// loader complained of once, for the app alone, so it never acted on the
-// helper; the app writes only where it may, and neither the report pipe nor
-// another descriptor the helper was handed reaches it. A second --report
-// ends the helper with 2.
+// The helper starts nothing unless the kernel counts the filters it was
+// told, one more than the test's own, as SAM's box holds: under no filter
+// of its own it ends with 127, runs nothing and reports nothing, also with
+// a report descriptor it could write. Under a filter that allows every
+// call, as Bubblewrap loads SAM's, it applies Landlock and starts the app
+// with its variables, staying with --stay: the app sees LD_PRELOAD, which
+// the C library's loader complained of once, for the app alone, so it
+// never acted on the helper; the app writes only where it may, neither the
+// report pipe nor another descriptor the helper was handed reaches it, it
+// cannot read the helper's own variables (the helper is not dumpable), and
+// it does not inherit the signals the helper ignores. The helper reports,
+// ignores SIGTERM, SIGINT and SIGHUP, ends only once what the app left
+// running in the background has ended, and with the app's own exit code.
+// A second --report ends the helper with 2.
 #[test]
 fn the_helper_reports_its_layers_then_starts_the_app_with_its_variables() {
     let version = landlock_6();
@@ -798,48 +807,101 @@ fn the_helper_reports_its_layers_then_starts_the_app_with_its_variables() {
     let extra = fs::File::open("/dev/null").unwrap();
     let (fd, more) = (end.as_raw_fd(), extra.as_raw_fd());
     // printf, not ":": a shell ends at a special built-in's failed redirection.
-    // The refused write's complaint goes to stderr; /dev/null is not writable.
-    let script = r#"printf '%s\n' "$LD_PRELOAD"; printf '' > "$1/w/made"; printf '' > "$1/r/made" && echo wrote; for fd in "$2" "$3"; do [ -e "/proc/self/fd/$fd" ] && echo "open $fd"; done; exit 0"#;
-    let helper = env!("CARGO_BIN_EXE_sam-jail-inside");
-    let twice = Command::new(helper)
-        .args(["--report", "5", "--report", "5", "--", "/bin/true"])
-        .output()
-        .unwrap();
-    assert_eq!(twice.status.code(), Some(2));
-    let mut helper = Command::new(helper);
-    let preload = "LD_PRELOAD=/nonexistent/sam-test.so";
-    helper
-        .arg("--report")
-        .arg(fd.to_string())
-        .arg("--write")
-        .arg(root.join("w"));
-    helper.args(["--set", preload, "--", "/bin/sh", "-c", script, "sh"]);
-    helper.arg(&root).arg(fd.to_string()).arg(more.to_string());
-    // SAFETY: fcntl alone, in the child before it starts the helper, keeps
-    // both descriptors open for it.
-    unsafe {
-        helper.pre_exec(move || {
-            for at in [fd, more] {
-                if libc::fcntl(at, libc::F_SETFD, 0) != 0 {
+    // Refused writes and reads complain on stderr; /dev/null is not writable.
+    let script = r#"printf '%s\n' "$LD_PRELOAD"; printf '' > "$1/w/made"; printf '' > "$1/r/made" && echo wrote; for fd in "$2" "$3"; do [ -e "/proc/self/fd/$fd" ] && echo "open $fd"; done
+printf '' < "/proc/$PPID/environ" && echo "reads the helper"
+while read -r k v; do [ "$k" = SigIgn: ] && echo "ignores: $((0x$v & 0x4003))"; done < /proc/self/status
+(exec > "$1/w/bg" 2>&1; sleep 1; for s in TERM INT HUP; do kill -s "$s" "$PPID"; done; : > "$1/w/late") &
+exit 7"#;
+    let mine = layers::filters().unwrap();
+    let (helper, filters) = (
+        env!("CARGO_BIN_EXE_sam-jail-inside"),
+        (mine + 1).to_string(),
+    );
+    let twice = [
+        "--report",
+        "5",
+        "--report",
+        "5",
+        "--filters",
+        &filters,
+        "--",
+        "/bin/true",
+    ];
+    assert_eq!(
+        Command::new(helper).args(twice).status().unwrap().code(),
+        Some(2)
+    );
+    let allow = [libc::sock_filter {
+        code: (libc::BPF_RET | libc::BPF_K) as u16,
+        jt: 0,
+        jf: 0,
+        k: libc::SECCOMP_RET_ALLOW,
+    }];
+    let start = |filtered: bool, args: Vec<OsString>| {
+        let mut helper = Command::new(helper);
+        helper.args(["--report", &fd.to_string(), "--filters", &filters, "--stay"]);
+        // SAFETY: in the child before it starts the helper: fcntl keeps both
+        // descriptors open for it, and prctl loads a filter that allows
+        // every call, so the helper runs under one more filter, as in a box.
+        unsafe {
+            helper.args(args).pre_exec(move || {
+                let program = libc::sock_fprog {
+                    len: 1,
+                    filter: allow.as_ptr().cast_mut(),
+                };
+                let mode = libc::SECCOMP_MODE_FILTER;
+                for at in [fd, more] {
+                    if libc::fcntl(at, libc::F_SETFD, 0) != 0 {
+                        return Err(io::Error::last_os_error());
+                    }
+                }
+                if filtered
+                    && (libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0
+                        || libc::prctl(libc::PR_SET_SECCOMP, mode, &raw const program) != 0)
+                {
                     return Err(io::Error::last_os_error());
                 }
-            }
-            Ok(())
-        });
-    }
-    let out = helper.output().unwrap();
+                Ok(())
+            });
+        }
+        helper.output().unwrap()
+    };
+    let bare = start(false, ["--", "/bin/echo", "ran"].map(OsString::from).into());
+    let said = String::from_utf8_lossy(&bare.stderr);
+    assert_eq!(
+        (bare.status.code(), &bare.stdout[..]),
+        (Some(127), &b""[..])
+    );
+    assert!(
+        said.contains(&format!("not loaded ({mine} filters, not {filters})")),
+        "{said}"
+    );
+    let preload = "LD_PRELOAD=/nonexistent/sam-test.so";
+    let mut args: Vec<OsString> = vec!["--write".into(), root.join("w").into(), "--set".into()];
+    args.extend([preload, "--", "/bin/sh", "-c", script, "sh"].map(OsString::from));
+    args.extend([
+        root.clone().into(),
+        fd.to_string().into(),
+        more.to_string().into(),
+    ]);
+    let out = start(true, args);
     drop((end, extra));
     let mut line = String::new();
     report.read_to_string(&mut line).unwrap();
     let errors = String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success(), "{errors}");
+    assert_eq!(out.status.code(), Some(7), "{errors}");
+    assert!(
+        root.join("w/late").exists(),
+        "it waited for the app's last process"
+    );
     assert_eq!(
         line,
         format!("landlock full, version {version}, fence on\n")
     );
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "/nonexistent/sam-test.so\n"
+        "/nonexistent/sam-test.so\nignores: 0\n"
     );
     let complaints = errors.matches("from LD_PRELOAD cannot be preloaded");
     assert_eq!(complaints.count(), 1, "{errors}");

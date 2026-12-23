@@ -9,7 +9,8 @@
 //   box behind Bubblewrap;
 // - boxes: Bubblewrap, and the base of every box SAM builds with it;
 // - intake: adding an AppImage, unpacked in the unpack box, and removing
-//   it again.
+//   it again;
+// - run: starting an app SAM added, in its box with both layers.
 //
 // Every failure is an Error that says in one plain sentence what went
 // wrong. A place rule's refusal carries the rule's number, so a reply can
@@ -22,6 +23,7 @@ pub mod layers;
 pub mod permissions;
 pub mod places;
 pub mod record;
+pub mod run;
 
 use serde::de::DeserializeOwned;
 use serde::Deserialize;

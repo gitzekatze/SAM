@@ -357,6 +357,17 @@ pub fn report(ruleset: landlock::RulesetStatus, kernel: landlock::LandlockStatus
     }
 }
 
+// The number of syscall filters on the calling thread, as the kernel
+// counts them (Seccomp_filters, Linux 5.9); none where it does not say. A
+// box holds one more than SAM, its own, which its helper checks.
+pub fn filters() -> Option<u32> {
+    let status = std::fs::read_to_string("/proc/thread-self/status").ok()?;
+    let count = status
+        .lines()
+        .find_map(|l| l.strip_prefix("Seccomp_filters:"));
+    count?.trim().parse().ok()
+}
+
 // Applies Landlock to this thread and every process it starts afterwards,
 // at the best level the kernel offers, after "no new privileges": reading
 // and running everywhere, writing only below each of `writable` (one that

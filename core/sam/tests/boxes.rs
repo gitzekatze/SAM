@@ -6,9 +6,9 @@
 // version check that refuses an older Bubblewrap. These tests run
 // Bubblewrap, so they run in CI only, never on a desktop.
 
-use sam::boxes::{base, local_libraries, Bubblewrap, Limits, HELPER, STAND_INS};
+use sam::boxes::{base, local_libraries, Bubblewrap, Limits, STAND_INS};
 use sam::places::Host;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::symlink;
@@ -80,10 +80,21 @@ fn run(nested: bool, limits: Limits, name: &str) -> (String, PathBuf) {
     let var = |n: &str| vars.iter().find(|v| v.0 == n).map(|v| v.1.to_owned());
     let host = Host::new(var).unwrap();
     let helper = Path::new(env!("CARGO_BIN_EXE_sam-jail-inside"));
-    let mut b = base(&Bubblewrap::find().unwrap(), &host, var, helper, nested).unwrap();
-    b.looks(&host).unwrap();
+    let mut b = base(
+        &Bubblewrap::find().unwrap(),
+        &host,
+        var,
+        helper,
+        nested,
+        false,
+        false,
+    )
+    .unwrap();
+    for (fd, at) in host.looks().unwrap() {
+        b.bind(fd, at);
+    }
     b.limits = limits;
-    let fd = b.pass(File::create("/dev/null").unwrap()).to_string();
+    let mut inside = b.helper(File::create("/dev/null").unwrap()).unwrap();
     let ns = ["cgroup", "ipc", "mnt", "net", "pid", "user", "uts"].map(|k| {
         fs::read_link(format!("/proc/self/ns/{k}"))
             .unwrap()
@@ -92,11 +103,8 @@ fn run(nested: bool, limits: Limits, name: &str) -> (String, PathBuf) {
     });
     let (ns, stand_ins) = (ns.join(" "), STAND_INS.map(|s| s.0).join(" "));
     let shell = ["--", "/bin/sh", "-c", SAYS, "sh", name, &ns, &stand_ins];
-    let mut box_ = b.command(
-        [HELPER, "--report", fd.as_str(), "--write", "/"]
-            .iter()
-            .chain(&shell),
-    );
+    inside.extend(["--write", "/"].iter().chain(&shell).map(OsString::from));
+    let mut box_ = b.command(inside);
     let left = ["/tmp", "/var/tmp", "/dev/shm"].map(|d| Path::new(d).join(name));
     for l in &left {
         fs::write(l, "").unwrap();

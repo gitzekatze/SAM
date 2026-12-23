@@ -375,9 +375,14 @@ pub fn unpack_box(
     };
     let fail = |e: io::Error| Error::Failed(format!("SAM's unpack box: {e}"));
     let (report, write) = io::pipe().map_err(fail)?;
-    let fd = b.pass(write).to_string();
-    let inside = [boxes::HELPER, "--report", &fd, "--write", OUT, "--"];
-    Ok((b.command(inside.iter().chain(program)), report))
+    let mut inside = b.helper(write)?;
+    inside.extend(
+        ["--write", OUT, "--"]
+            .iter()
+            .chain(program)
+            .map(OsString::from),
+    );
+    Ok((b.command(inside), report))
 }
 
 // Unpacks the SquashFS image at `offset` of the AppImage copy `image` into
@@ -671,7 +676,7 @@ fn open_in(folder: &File, name: &OsStr, flags: i32) -> io::Result<File> {
 
 // The folder `path`, never a link, opened with the flags `flags`, O_PATH
 // for a handle alone, none for a lock.
-fn open_folder(path: &Path, flags: i32) -> io::Result<File> {
+pub(crate) fn open_folder(path: &Path, flags: i32) -> io::Result<File> {
     let mut open = OpenOptions::new();
     open.read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_DIRECTORY | flags);
@@ -725,7 +730,7 @@ fn sweep(apps: &Path) {
 // handles (each_entry), with no link in it followed, also where the image
 // made folders that nobody may enter. It goes on past what it cannot
 // remove, and gives the first error.
-fn removed(path: &Path, folder: &File) -> io::Result<()> {
+pub(crate) fn removed(path: &Path, folder: &File) -> io::Result<()> {
     let mut first = Ok(());
     let walked = each_entry(folder, 0o700, None, &mut |f, _, name, it| {
         let at = by(f).join(name);
@@ -741,14 +746,15 @@ fn removed(path: &Path, folder: &File) -> io::Result<()> {
 }
 
 // Removes the app `id` that SAM added below `home`, once its record reads
-// as its own: the app's whole folder, with no link in it followed
-// (remove_dir_all removes a link itself, never what it leads to), so
-// nothing outside SAM's folder goes.
+// as its own: the app's whole folder, by handles with no link in it
+// followed (removed()), so nothing outside SAM's folder goes, also where
+// the app made folders in its home that nobody may enter.
 pub fn remove(home: &Path, id: &str) -> Result<(), Error> {
     let id = AppId::new(id)?;
     Record::read(home, &id)?;
     let folder = id.folder(home);
-    fs::remove_dir_all(&folder).map_err(|e| failed(&folder, e))
+    let held = open_folder(&folder, 0).map_err(|e| failed(&folder, e))?;
+    removed(&folder, &held).map_err(|e| failed(&folder, e))
 }
 
 fn failed(at: &Path, e: io::Error) -> Error {
