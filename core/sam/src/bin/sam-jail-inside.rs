@@ -198,6 +198,11 @@ fn start_app(start: Start) -> Result<u8, String> {
         return Err(fail(app.exec()));
     }
     // SAFETY: prctl with plain numbers marks only this process.
+    if unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) } != 0 {
+        let e = io::Error::last_os_error();
+        return Err(format!("it cannot keep the app from tracing it: {e}"));
+    }
+    // SAFETY: as above.
     unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) };
     let first = app.spawn().map_err(fail)?;
     // Only now, so that the app does not inherit them ignored.
