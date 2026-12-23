@@ -87,20 +87,6 @@ real runtime folder can stop the desktop portals that Flatpak apps rely on.
   path, a variable, a D-Bus name, a syscall) needs a contract in
   `docs/contracts.toml`.
 
-## The version report
-
-`make report` (`scripts/version-report.py`) runs every test in a build that
-records which code runs, then the benchmarks (`sam-jail dev bench`, in a
-release build with the `dev-tools` feature), and
-writes `docs/reports/<version>-<commit>.md` and `.json`. The report shows for
-each part of SAM the tests that pass and fail, its line coverage, how long
-its steps take, and which parts it depends on, each compared with the
-previous report: new and removed tests, coverage up or down, steps that got
-more than 25 % slower, dependencies added or removed. Make a report at the
-end of each phase of work and before every published version, and commit
-it. Line coverage is a gap finder, not a score: it points at code no test
-runs, where a regression test may be missing.
-
 ## Version numbers
 
 The version changes only when a version is published. Small changes raise
@@ -120,9 +106,10 @@ reset the last one (0.1.4 → 0.2.0).
 - The `--json` output is SAM's interface (`docs/json-interface.md`): raise
   `JSON_INTERFACE` in `sam-core` for any change an older reader would
   misread.
-- Describe what changes for users in a new file in `changes/` (see
-  [changes/README.md](changes/README.md)); never edit `CHANGELOG.md` directly, so
-  two pull requests never collide there.
+- Describe what changes for users under *Unreleased* in `CHANGELOG.md`: a
+  `### ` heading that says what changes for them, then short points in
+  plain words. When two pull requests add notes there at once, the second
+  merges `main` in and keeps both.
 
 ## Licence
 

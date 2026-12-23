@@ -154,13 +154,12 @@ cargo=$(release_user_tool cargo) || die "cargo is needed to build the release"
 # break in them stops the release here, before anything is changed.
 who=$(release_who) || die "git's user name and email cannot go into the Fedora spec's changelog line (see the line above); nothing was changed"
 
-# Release notes: the Unreleased section, with the note files of changes/
-# moved into it first (one file per change, see changes/README.md).
-# Python's isolated mode: no module from your Python path, user packages or
-# PYTHON* settings.
-python3 -I scripts/changes.py collect
+# Release notes: the Unreleased section of CHANGELOG.md. It holds notes
+# only if something is left once its <!-- --> comments are taken out, read
+# as new-version.sh reads them.
 notes=$(awk '/^## Unreleased/{f=1; next} /^## /{f=0} f' CHANGELOG.md | sed -e '/./,$!d')
-[ -n "$(echo "$notes" | tr -d '[:space:]')" ] || die "CHANGELOG.md has no notes under '## Unreleased'"
+unreleased=$(awk '/^## Unreleased/{f=1; next} /^## /{f=0} f{s=$0; o=""; while (s != "") {if (c) {i=index(s, "-->"); if (!i) {s=""} else {s=substr(s, i+3); c=0}} else {i=index(s, "<!--"); if (!i) {o=o s; s=""} else {o=o substr(s, 1, i-1); s=substr(s, i+4); c=1}}} print o}' CHANGELOG.md | tr -d '[:space:]')
+[ -n "$unreleased" ] || die "CHANGELOG.md has no notes under '## Unreleased'"
 
 date=$(date +%Y-%m-%d)
 rpmdate=$(LC_ALL=C date '+%a %b %d %Y')
