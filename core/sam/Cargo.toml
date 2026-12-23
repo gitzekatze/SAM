@@ -11,7 +11,11 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+# Landlock for the helper in the box, and the syscall filter from
+# libseccomp, the C library (libseccomp-dev or libseccomp-devel to build).
+landlock = "0.4.8"
 libc = "0.2"
+libseccomp = "0.4.0"
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 
