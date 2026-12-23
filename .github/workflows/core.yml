@@ -140,6 +140,7 @@ jobs:
   # The cases against the core, on each system it supports at the lowest
   # Bubblewrap and D-Bus filter it accepts: Ubuntu 26.04 on its runners,
   # Fedora 44 and Debian 13 in a container on Ubuntu 26.04 (core/ci/cases.sh).
+  # The Ubuntu ones also build SAM's own Bubblewrap there.
   core:
     if: github.event_name != 'schedule'
     strategy:

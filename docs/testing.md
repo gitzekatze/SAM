@@ -469,7 +469,12 @@ and against the core in the four core jobs (`core/ci/cases.sh`): Ubuntu
 26.04 on its x86 and ARM runners, and Fedora 44 and Debian 13 in a
 container on Ubuntu 26.04, each with its distribution's Bubblewrap and
 D-Bus filter, the filter at least in the release whose security fixes the
-core relies on. Each core job first checks that the kernel is Linux 6.12
+core relies on. The two Ubuntu jobs also build SAM's own Bubblewrap from
+upstream's release 0.13.1, refused unless its checksum is the one
+published with it, run upstream's tests (a skipped one fails the job
+unless `core/ci/cases.sh` names it with its reason), and install it as
+`/usr/libexec/sam/bwrap`, mode 0755, without a setuid bit. Each core job
+first checks that the kernel is Linux 6.12
 or newer, which the fence against abstract sockets needs, and that Rust
 is at least the core's `rust-version`.
 
