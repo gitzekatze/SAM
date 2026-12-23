@@ -807,9 +807,9 @@ fn the_helper_reports_its_layers_then_starts_the_app_with_its_variables() {
     let extra = fs::File::open("/dev/null").unwrap();
     let (fd, more) = (end.as_raw_fd(), extra.as_raw_fd());
     // printf, not ":": a shell ends at a special built-in's failed redirection.
-    // The refused write's complaint goes to stderr; /dev/null is not writable.
+    // Refused writes and reads complain on stderr; /dev/null is not writable.
     let script = r#"printf '%s\n' "$LD_PRELOAD"; printf '' > "$1/w/made"; printf '' > "$1/r/made" && echo wrote; for fd in "$2" "$3"; do [ -e "/proc/self/fd/$fd" ] && echo "open $fd"; done
-printf '' 2>/dev/null < "/proc/$PPID/environ" && echo "reads the helper"
+printf '' < "/proc/$PPID/environ" && echo "reads the helper"
 while read -r k v; do [ "$k" = SigIgn: ] && echo "ignores: $((0x$v & 0x4003))"; done < /proc/self/status
 (exec > "$1/w/bg" 2>&1; sleep 1; for s in TERM INT HUP; do kill -s "$s" "$PPID"; done; : > "$1/w/late") &
 exit 7"#;
