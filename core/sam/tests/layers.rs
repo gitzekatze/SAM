@@ -175,14 +175,13 @@ fn every_refused_call_resolves_on_x86_64_x86_aarch64_and_arm() {
 // bits set above the lower 32, a socket or a pair of a family not listed,
 // clone3 and open_tree_attr; on x86_64 every x32 call, getpid too. The
 // kernel answers the rest: an unknown descriptor, a thread without its
-// signal handlers, a socket of a type beyond the last.
+// signal handlers, a socket of a type beyond the last, a pair with no place
+// to put it.
 #[test]
 fn the_filter_refuses_each_call_with_its_exact_error() {
     let mut calls = refused(ScmpArch::Native);
     let (high, fd, thread) = (1 << 32, u32::MAX.into(), libc::CLONE_THREAD as u64);
     let user = libc::CLONE_NEWUSER as u64 | thread;
-    let mut pair = [0_i32; 2];
-    let at = pair.as_mut_ptr() as u64;
     let (ioctl, clone, x32) = (libc::SYS_ioctl, libc::SYS_clone, 0x4000_0000);
     let mut limited = vec![
         ("TIOCSTI", ioctl, [fd, libc::TIOCSTI, 0], libc::EPERM),
@@ -227,22 +226,19 @@ fn the_filter_refuses_each_call_with_its_exact_error() {
     calls.extend(limited);
     for family in 0..48 {
         let listed = SOCKET_FAMILIES.contains(&(family as i32));
-        let e = error(if listed {
-            libc::EINVAL
-        } else {
-            libc::EAFNOSUPPORT
-        });
+        let kernel = |e| error(if listed { e } else { libc::EAFNOSUPPORT });
         let socket = (
             format!("socket {family}"),
             libc::SYS_socket,
             [family, 15, 0],
-            e.clone(),
+            kernel(libc::EINVAL),
         );
+        // No place for the pair, which the kernel checks before the family.
         let pair = (
             format!("socketpair {family}"),
             libc::SYS_socketpair,
-            [family, 15, at],
-            e,
+            [family, 15, 0],
+            kernel(libc::EFAULT),
         );
         calls.extend([socket, pair]);
     }
