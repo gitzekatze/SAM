@@ -72,7 +72,9 @@
 "the core's D-Bus filter" = [
     "desktop-a-launcher-service-is-hidden-from-the-app",
     "desktop-an-app-cannot-take-a-portals-name",
+    "desktop-an-app-hears-only-the-signals-its-rules-allow",
     "desktop-an-app-overhears-no-call-between-others",
+    "desktop-an-app-reaches-no-refused-service-with-a-forged-reply",
     "desktop-systemd-is-hidden-from-the-app",
     "desktop-the-background-portal-is-refused",
     "desktop-the-camera-portal-is-refused-without-its-switch",
