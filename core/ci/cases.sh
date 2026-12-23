@@ -57,10 +57,12 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     # from meson on build SAM's own Bubblewrap and run upstream's tests;
     # python3-tap gives each test of test-seccomp.py a result of its own,
     # so a skip there shows too. libseccomp-dev builds the core, whose
-    # syscall filter libseccomp makes.
+    # syscall filter libseccomp makes; flatpak-xdg-utils brings the
+    # flatpak-spawn that SAM's stand-in covers in every box, so the core's
+    # box test sees it covered there.
     scripts/ci-packages.sh bubblewrap xdg-dbus-proxy squashfs-tools libarchive-tools dbus-daemon \
         meson ninja-build gcc pkg-config libcap-dev python3-seccomp python3-tap strace gnu-coreutils \
-        libseccomp-dev
+        libseccomp-dev flatpak-xdg-utils
     # 0.1.7-1ubuntu0.1 came with the security pocket.
     dpkg_at_least 0.1.7-1ubuntu0.1
     # SAM's own Bubblewrap: upstream's release, refused unless it has the

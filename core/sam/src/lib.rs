@@ -6,12 +6,14 @@
 // - places: the place rules, which decide what of the computer an app may
 //   be shown;
 // - layers: the syscall filter and Landlock, the two layers inside every
-//   box behind Bubblewrap.
+//   box behind Bubblewrap;
+// - boxes: Bubblewrap, and the base of every box SAM builds with it.
 //
 // Every failure is an Error that says in one plain sentence what went
 // wrong. A place rule's refusal carries the rule's number, so a reply can
 // name it.
 
+pub mod boxes;
 pub mod layers;
 pub mod permissions;
 pub mod places;
@@ -19,9 +21,11 @@ pub mod record;
 
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
+use std::ffi::CStr;
 use std::fmt;
-use std::fs::OpenOptions;
+use std::fs::{File, OpenOptions};
 use std::io::{self, Read};
+use std::os::fd::FromRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
@@ -99,4 +103,18 @@ fn read_file(path: &Path, follow: bool) -> io::Result<Vec<u8>> {
 // read_file's bytes as text, which must be UTF-8.
 fn read_text(path: &Path, follow: bool) -> io::Result<String> {
     String::from_utf8(read_file(path, follow)?).map_err(io::Error::other)
+}
+
+// A new, empty memory file named `name`, which may be sealed, for what
+// SAM hands to Bubblewrap by its descriptor; no program SAM starts gets it
+// unless SAM hands it on.
+fn memory_file(name: &CStr) -> io::Result<File> {
+    // SAFETY: the name is a C string, and memfd_create reads nothing else.
+    let fd =
+        unsafe { libc::memfd_create(name.as_ptr(), libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING) };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: fd is a new descriptor of this process, owned by this File alone.
+    Ok(unsafe { File::from_raw_fd(fd) })
 }

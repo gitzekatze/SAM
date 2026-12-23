@@ -27,7 +27,9 @@
 //    folder would lie in every grant; such a variable must name a folder
 //    of its own. A variable whose path cannot be followed (a loop of
 //    links, or a path below a file) counts as the place it names, and the
-//    links on the way to the loop as links on the way to it;
+//    links on the way to the loop as links on the way to it. The one
+//    exception, from SAM's own list and never from a grant: the person's
+//    fonts and theme files, shown read-only (Host::looks);
 // 3. SAM's own folders, which hold every app's record and private home,
 //    and, while today's SAM still lives beside the core, today's SAM's
 //    folders too;
@@ -83,9 +85,10 @@
 use crate::permissions::{Access, Permissions, UserFolder};
 use crate::record::{DATA, STATE};
 use crate::Error;
-use std::ffi::{OsStr, OsString};
+use std::ffi::{CString, OsStr, OsString};
 use std::fs;
 use std::io;
+use std::os::fd::{FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 
@@ -159,6 +162,8 @@ pub struct Host {
     // and the links on the way to the places of rule 2.
     start: Vec<(PathBuf, bool)>,
     ways: Vec<Place>,
+    // The fonts and theme files as named, each with where a box shows it.
+    looks: Vec<(PathBuf, PathBuf)>,
 }
 
 // A granted folder as the app is shown it.
@@ -210,6 +215,11 @@ impl Host {
         let configs = [config.clone(), home.join(".config")];
         let datas = [data, home.join(".local/share")];
         let defaults = [configs[1].clone(), datas[1].clone()];
+        let looks = ["fonts", "themes", "icons"].iter().flat_map(|n| {
+            let dot = home.join(format!(".{n}"));
+            [(datas[0].join(n), datas[1].join(n)), (dot.clone(), dot)]
+        });
+        let looks = looks.collect();
         let mut start: Vec<_> = PROGRAMS.iter().map(|f| (home.join(f), true)).collect();
         // The settings and data folders stay start places too, wherever they
         // lead, also where rule 2 leaves them out; settings_links follows
@@ -244,6 +254,7 @@ impl Host {
             devices: all(&home, devices, rule_6)?,
             start,
             ways: Vec::new(),
+            looks,
             home,
         };
         // The places of rule 2 beyond the dot entries, each with the variable
@@ -287,6 +298,32 @@ impl Host {
             }
         }
         Ok(host)
+    }
+
+    // The home, at its real path: where the box shows the app's own home.
+    pub fn home(&self) -> &Path {
+        &self.home
+    }
+
+    // The person's fonts and theme files, which every app's box shows
+    // read-only so that apps look as they do outside: rule 2's one
+    // exception, from SAM's own list and never from a grant. They are the
+    // folders fonts, themes and icons in the data folder, shown at
+    // ~/.local/share in the box, and ~/.fonts, ~/.themes and ~/.icons, each
+    // only where it is a folder with no link anywhere on its way, opened so
+    // that none can be swapped in, and where it holds no place of rule 2:
+    // with ~/.config/git leading to ~/.icons/dots/git, ~/.icons is not
+    // shown. Each comes as its handle, with where the box shows it.
+    pub fn looks(&self) -> Result<Vec<(OwnedFd, PathBuf)>, Error> {
+        let mut host = self.clone();
+        host.settings_links()?;
+        let mut shown = Vec::new();
+        for (named, at) in &host.looks {
+            if !host.keys.iter().any(|k| k.real.starts_with(named)) {
+                shown.extend(open_plain(named).ok().map(|fd| (fd, at.clone())));
+            }
+        }
+        Ok(shown)
     }
 
     // The folder user-dirs.dirs, read as `text`, sets for `folder`:
@@ -694,6 +731,33 @@ fn entries(folder: &Path) -> Result<Vec<(PathBuf, fs::FileType)>, Error> {
 fn nowhere(e: &io::Error) -> bool {
     use io::ErrorKind::{NotADirectory, NotFound, PermissionDenied};
     matches!(e.kind(), NotFound | PermissionDenied | NotADirectory) || e.to_string() == LOOP
+}
+
+// The folder at the absolute path `path` as a handle (O_PATH) that
+// follows no link: openat2 refuses a link anywhere on the way, so the
+// handle is the folder of that very path.
+fn open_plain(path: &Path) -> io::Result<OwnedFd> {
+    let path = CString::new(path.as_os_str().as_bytes())?;
+    let flags = libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC;
+    // An open_how: its flags, mode and resolve, in that order.
+    let how = [flags as u64, 0, libc::RESOLVE_NO_SYMLINKS];
+    // SAFETY: openat2 reads the C string and the open_how of the size
+    // given, which `how` holds, and makes a new descriptor.
+    let fd = unsafe {
+        let size = std::mem::size_of_val(&how);
+        libc::syscall(
+            libc::SYS_openat2,
+            libc::AT_FDCWD as libc::c_long,
+            path.as_ptr(),
+            how.as_ptr(),
+            size,
+        )
+    };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: fd is a new descriptor of this process, owned by this OwnedFd alone.
+    Ok(unsafe { OwnedFd::from_raw_fd(fd as i32) })
 }
 
 fn failed(at: &Path, e: io::Error) -> Error {

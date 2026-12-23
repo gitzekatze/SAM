@@ -516,3 +516,36 @@ fn a_real_path_follows_each_link_before_going_up_and_stops_at_a_loop() {
     let e = real_path(&h.path("loop")).unwrap_err().to_string();
     assert!(e.ends_with("more than 40 links on the way"), "{e}");
 }
+
+// The fonts and theme files every box shows read-only, from SAM's own list:
+// in the data folder (moved here) and at the top of the home, each folder
+// with no link anywhere on its way that holds no place of rule 2, at its
+// place in the box's home. A link (~/.themes), a folder that holds a key
+// folder or the real place of a link in the settings folder, a file, and
+// a data folder reached through a link are not shown.
+#[test]
+fn only_fonts_and_themes_without_links_that_hold_no_keys_are_shown() {
+    let moved = [
+        ("XDG_DATA_HOME", "{home}/data"),
+        ("GNUPGHOME", "{home}/data/themes/gpg"),
+    ];
+    let mut h = home("looks", &moved);
+    for f in [
+        ".fonts",
+        "Secret/themes",
+        ".icons/dots/git",
+        "data/fonts",
+        "data/themes/gpg",
+    ] {
+        h.folder(f);
+    }
+    h.link(".themes", "Secret/themes");
+    h.link(".config/git", ".icons/dots/git");
+    h.file("data/icons", "");
+    let looks = |h: &Home| h.host().unwrap().looks().unwrap().into_iter().map(|l| l.1);
+    let fonts = [h.path(".local/share/fonts"), h.path(".fonts")];
+    assert_eq!(looks(&h).collect::<Vec<_>>(), fonts);
+    h.link("linked", "data");
+    h.vars.push(("XDG_DATA_HOME", "{home}/linked"));
+    assert_eq!(looks(&h).collect::<Vec<_>>(), fonts[1..]);
+}
