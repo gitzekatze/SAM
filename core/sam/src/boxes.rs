@@ -40,13 +40,12 @@
 //   calls of 32-bit x86 only for a 32-bit x86 start program, which
 //   Bubblewrap loads last, before it starts the helper.
 //
-// The start (run.rs) adds its places and its command to the base; looks()
-// adds the person's fonts and theme files, after the app's home; command()
-// makes the root read-only after every other mount, and sets the limits on
-// memory and file size for Bubblewrap and everything in its box.
-// unpack_base() is
-// the same base for the unpack box (intake.rs), with its own filter and
-// nothing in memory writable.
+// The start (run.rs) adds its places and its command to the base, the
+// person's fonts and theme files after the app's home; helper() gives the
+// helper's command, and command() makes the root read-only after every
+// other mount, and sets the limits on memory and file size for Bubblewrap
+// and everything in its box. unpack_base() is the same base for the unpack
+// box (intake.rs), with its own filter and nothing in memory writable.
 
 use crate::places::Host;
 use crate::{layers, Error};
@@ -339,11 +338,15 @@ pub fn base(
     network: bool,
 ) -> Result<Base, Error> {
     let filter = layers::syscall_filter(nested_sandboxes, x86_32)?;
-    let mut b = built(bwrap, host, var, helper, nested_sandboxes, filter, false)?;
-    if !network {
-        b.data("/etc/hosts", "0644", HOSTS)?;
-    }
-    Ok(b)
+    built(
+        bwrap,
+        host,
+        var,
+        helper,
+        nested_sandboxes,
+        filter,
+        Some(network),
+    )
 }
 
 // The base of the unpack box, which reads a hostile image: the unpack
@@ -358,17 +361,15 @@ pub fn unpack_base(
     var: impl Fn(&str) -> Option<OsString>,
     helper: &Path,
 ) -> Result<Base, Error> {
-    let mut b = built(
+    built(
         bwrap,
         host,
         var,
         helper,
         false,
         layers::unpack_filter()?,
-        true,
-    )?;
-    b.data("/etc/hosts", "0644", HOSTS)?;
-    Ok(b)
+        None,
+    )
 }
 
 // The runtime folder of every box, /run/user/UID, where the person's
@@ -385,8 +386,10 @@ fn built(
     helper: &Path,
     nested_sandboxes: bool,
     filter: File,
-    unpack: bool,
+    // Whether an app's box has the network; none for the unpack box.
+    network: Option<bool>,
 ) -> Result<Base, Error> {
+    let unpack = network.is_none();
     let mut b = Base {
         bwrap: bwrap.path.clone(),
         args: Vec::new(),
@@ -478,6 +481,9 @@ fn built(
         "0644",
         &format!("{u}:x:{gid}:\nnobody:x:65534:\n"),
     )?;
+    if network != Some(true) {
+        b.data("/etc/hosts", "0644", HOSTS)?;
+    }
     let helper = File::open(helper).map_err(|e| {
         let why = format!("SAM's helper {helper:?} cannot be opened: {e}");
         Error::Failed(why)
@@ -530,13 +536,15 @@ impl Base {
         self.args([OsStr::new("--ro-bind-fd"), OsStr::new(&fd), at.as_ref()]);
     }
 
-    // Shows the person's fonts and theme files read-only (Host::looks), at
-    // their places in the app's home, so after the home.
-    pub fn looks(&mut self, host: &Host) -> Result<(), Error> {
-        for (fd, at) in host.looks()? {
-            self.bind(fd, at);
-        }
-        Ok(())
+    // SAM's helper's command, up to its own arguments: its report on the
+    // pipe `report`, and the number of syscall filters it must find, SAM's
+    // own and the box's (layers::filters).
+    pub fn helper(&mut self, report: impl Into<OwnedFd>) -> Result<Vec<OsString>, Error> {
+        let why = "SAM cannot count its own syscall filters, so it starts no box";
+        let filters = layers::filters().ok_or(Error::Failed(why.into()))? + 1;
+        let fd = self.pass(report).to_string();
+        let helper = [HELPER, "--report", &fd, "--filters", &filters.to_string()];
+        Ok(helper.map(OsString::from).into())
     }
 
     // Bubblewrap's command for the box, which starts `program` in it once

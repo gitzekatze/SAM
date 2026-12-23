@@ -11,7 +11,11 @@
 //   start (places::judge), or files are handed in to an app that may not
 //   open any: each with its exact reason;
 // - the app is granted folders or handed files, which this build of the
-//   core does not show yet: it starts nothing rather than leave them out.
+//   core does not show yet: it starts nothing rather than leave them out;
+// - its home or its unpacked app is a link, or its home holds a link, a
+//   file or anything but a folder at a place the box shows a folder at
+//   (HOME_FOLDERS, the fonts and theme files), on its way or at it:
+//   Bubblewrap would follow such a link inside the box.
 //
 // Otherwise it builds the app's box on the base of every box (boxes::base),
 // with the syscall filter of the app's permissions, which holds the calls
@@ -39,21 +43,24 @@
 //   alone, as today's SAM keeps it.
 //
 // While it runs, the start has a folder of its own in the runtime folder,
-// sam-core/ID/PID, which goes when the start ends, and with the app
-// (forget()) where a launcher that was killed left it. The box ends with
-// the thread that started it, which waits for it (Bubblewrap's
-// --die-with-parent), so a launcher killed hard takes the app with it.
+// sam-core/ID/PID, held locked, which goes when the start ends, and with
+// the app (forget()) where a launcher that was killed left it; while one
+// is locked, forget() refuses, so a running app is not removed. The box
+// ends with the thread that started it, which waits for it (Bubblewrap's
+// --die-with-parent and the helper's own request), so a launcher killed
+// hard takes the app with it.
 
-use crate::boxes::{self, Bubblewrap, HELPER};
+use crate::boxes::{self, Bubblewrap};
+use crate::intake::{open_folder, removed};
 use crate::permissions::{NetworkAccess, Permissions};
 use crate::places::{self, Host};
 use crate::record::{AppId, Fingerprint, Record};
 use crate::Error;
 use std::ffi::{OsStr, OsString};
-use std::fs::{self, DirBuilder, OpenOptions};
+use std::fs::{self, DirBuilder, OpenOptions, TryLockError};
 use std::io::{self, Read};
 use std::os::fd::{AsFd, OwnedFd};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 
@@ -84,13 +91,11 @@ pub struct Ended {
     pub layers: Option<String>,
 }
 
-// Starts the app `id` on `host`, with the runtime folder `runtime` and SAM's
-// helper from `helper`, handed the files `opened`, with the arguments
-// `args`, the app's output going to SAM's errors where `to_errors` says so
-// (see the top of this file).
+// Starts the app `id` on `host` with SAM's helper from `helper`, handed the
+// files `opened`, with the arguments `args`, the app's output going to
+// SAM's errors where `to_errors` says so (see the top of this file).
 pub fn start(
     host: &Host,
-    runtime: &Path,
     helper: &Path,
     id: &str,
     opened: &[PathBuf],
@@ -133,18 +138,35 @@ pub fn start(
         x86_32,
         network,
     )?;
-    let (home, at) = (folder.join("home"), host.home());
-    match DirBuilder::new().mode(0o700).create(&home) {
-        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(failed(&home, e)),
+    let at = host.home();
+    match DirBuilder::new().mode(0o700).create(folder.join("home")) {
+        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(failed(&folder, e)),
         _ => {}
     }
-    let fd = b.pass(handle(&home)?).to_string();
+    let home = handle(&folder, "home")?;
+    let looks = host.looks()?;
+    let shown = looks.iter().filter_map(|(_, p)| p.strip_prefix(at).ok());
+    for place in HOME_FOLDERS.iter().map(Path::new).chain(shown) {
+        match places::open_beneath(&home, place) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                return Err(Error::Failed(format!(
+                    "the app's home holds no plain folder at {:?} ({e}), where its box shows \
+                     one, so SAM does not start the app",
+                    at.join(place)
+                )));
+            }
+            _ => {}
+        }
+    }
+    let fd = b.pass(home).to_string();
     b.args([OsStr::new("--bind-fd"), OsStr::new(&fd), at.as_os_str()]);
     for f in HOME_FOLDERS {
         b.args([OsStr::new("--dir"), at.join(f).as_os_str()]);
     }
-    b.looks(host)?;
-    b.bind(handle(&folder.join("app"))?, APP);
+    for (fd, place) in looks {
+        b.bind(fd, place);
+    }
+    b.bind(handle(&folder, "app")?, APP);
     if network {
         let resolved = "/run/systemd/resolve";
         b.args(["--share-net", "--ro-bind-try", resolved, resolved]);
@@ -160,15 +182,13 @@ pub fn start(
     }
     let fail = |e: io::Error| Error::Failed(format!("SAM's box: {e}"));
     let (mut report, write) = io::pipe().map_err(fail)?;
-    let fd = b.pass(write).to_string();
+    let mut inside = b.helper(write)?;
+    inside.push("--stay".into());
     b.args([
         OsStr::new("--as-pid-1"),
         OsStr::new("--chdir"),
         at.as_os_str(),
     ]);
-    let mut inside: Vec<OsString> = [HELPER, "--report", fd.as_str(), "--stay"]
-        .map(OsString::from)
-        .into();
     let run = boxes::runtime_folder();
     let writable = ["/dev", "/proc", "/tmp", "/var/tmp", run.as_str()].map(OsStr::new);
     for w in writable.into_iter().chain([at.as_os_str()]) {
@@ -202,17 +222,25 @@ pub fn start(
     if to_errors {
         command.stdout(io::stderr().as_fd().try_clone_to_owned().map_err(fail)?);
     }
-    let mine = starts(runtime, &id).join(std::process::id().to_string());
-    let _ = fs::remove_dir_all(&mine);
+    let mine = starts(host.runtime(), &id).join(std::process::id().to_string());
+    if let Ok(left) = open_folder(&mine, 0) {
+        let _ = removed(&mine, &left);
+    }
     let made = DirBuilder::new().mode(0o700).recursive(true).create(&mine);
-    made.map_err(|e| failed(&mine, e))?;
+    let lock = made
+        .and_then(|()| open_folder(&mine, 0))
+        .map_err(|e| failed(&mine, e))?;
+    // A remove that took the folder meanwhile leaves it gone.
+    if lock.try_lock().is_err() || lock.metadata().map_or(true, |m| m.nlink() == 0) {
+        return Err(Error::Failed(format!("{} is being removed", id.as_str())));
+    }
     let started = command.spawn();
     // The box keeps what it was handed; SAM's own copies close now.
     drop(command);
     let ended = started.and_then(|mut child| child.wait());
     let mut said = String::new();
     let _ = report.read_to_string(&mut said);
-    let _ = fs::remove_dir_all(&mine);
+    let _ = removed(&mine, &lock);
     let status = ended.map_err(fail)?;
     let code = status.code();
     let code = code.unwrap_or_else(|| 128 + status.signal().unwrap_or(0));
@@ -221,13 +249,26 @@ pub fn start(
 }
 
 // Removes the folder of the app `id`'s starts from the runtime folder
-// `runtime`, with what a launcher that was killed left there.
+// `runtime`, with what a launcher that was killed left there, by handles
+// (intake's removed()); while a start holds its folder there locked, it
+// refuses in today's SAM's words, as the app is running.
 pub fn forget(runtime: &Path, id: &AppId) -> Result<(), Error> {
     let folder = starts(runtime, id);
-    match fs::remove_dir_all(&folder) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(failed(&folder, e)),
-        _ => Ok(()),
+    let held = match open_folder(&folder, 0) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        held => held.map_err(|e| failed(&folder, e))?,
+    };
+    for start in fs::read_dir(&folder).map_err(|e| failed(&folder, e))? {
+        let locked = |f: fs::File| matches!(f.try_lock(), Err(TryLockError::WouldBlock));
+        if start.is_ok_and(|s| open_folder(&s.path(), 0).is_ok_and(locked)) {
+            return Err(Error::Failed(format!(
+                "{} is running (maybe only in the system tray). Close it first, then remove its \
+                 sandbox.",
+                id.as_str()
+            )));
+        }
     }
+    removed(&folder, &held).map_err(|e| failed(&folder, e))
 }
 
 // The folder of the app `id`'s starts in the runtime folder `runtime`.
@@ -235,9 +276,12 @@ fn starts(runtime: &Path, id: &AppId) -> PathBuf {
     runtime.join("sam-core").join(id.as_str())
 }
 
-// The folder `path` as a handle on its real path, which follows no link.
-fn handle(path: &Path) -> Result<OwnedFd, Error> {
-    places::open_plain(&places::real_path(path)?).map_err(|e| failed(path, e))
+// The folder `name` in the app's folder `folder` as a handle: the app's
+// folder at its real path, and `name` in it neither a link nor reached by
+// one.
+fn handle(folder: &Path, name: &str) -> Result<OwnedFd, Error> {
+    let apps = places::open_plain(&places::real_path(folder)?).map_err(|e| failed(folder, e))?;
+    places::open_beneath(&apps, Path::new(name)).map_err(|e| failed(&folder.join(name), e))
 }
 
 fn failed(at: &Path, e: io::Error) -> Error {

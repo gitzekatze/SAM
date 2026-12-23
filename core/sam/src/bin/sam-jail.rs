@@ -8,16 +8,17 @@
 // file as handed in, or refuses it by a place rule (sam::intake); run
 // starts the app in its box, handed the files PATH, with the arguments ARG
 // (sam::run); remove deletes an app SAM added, its folder and all in it,
-// and what its starts left in the runtime folder. --yes is the person's
-// yes, which this build asks for in no other way. With --json the last
-// line of the output is SAM's reply: {"ok":true,"data":{…}} when the
-// command did its work, else {"ok":false,"error":WHY,"data":…}, whose data
-// is {"answer":ANSWER} where SAM does not add an AppImage or a place rule
-// refuses a place, with ANSWER as intake.rs gives it, and null otherwise;
-// without --json, the same in a sentence (none for run, whose output is
-// the app's), an error on stderr. run's reply
-// holds the app's exit code, whether it succeeded, a summary as today's
-// SAM words it, and what the helper in the box reported of Landlock; with
+// and what its starts left in the runtime folder, and refuses while the
+// app runs. --yes is the person's yes, which this build asks for in no
+// other way. With --json the last line of the output is SAM's reply:
+// {"ok":true,"data":{…}} when the command did its work, else
+// {"ok":false,"error":WHY,"data":…}, whose data is {"answer":ANSWER} where
+// SAM does not add an AppImage or a place rule refuses a place, with
+// ANSWER as intake.rs gives it, and null otherwise; without --json, the
+// same in a sentence (none for run, whose output is the app's), an error
+// on stderr. run's reply holds the app's exit code, whether it succeeded,
+// a summary as today's SAM words it, and what the helper in the box
+// reported of Landlock; with
 // --json the app's own output goes to stderr, so that stdout holds the
 // reply alone. It ends with 0 when the command did its work, 1 when it did
 // not, and 2 for arguments it does not know; run ends with the app's own
@@ -25,7 +26,7 @@
 // never reported its start), so a script never goes on as if it had.
 
 use sam::intake::{self, Added};
-use sam::places::{self, Host};
+use sam::places::Host;
 use sam::record::AppId;
 use sam::run::{self, Ended};
 use sam::Error;
@@ -132,18 +133,8 @@ fn add(appimage: &Path, permissions: &Path) -> Result<(String, Value), Error> {
 
 // The start of the app `id` (sam::run), handed `opened`, with `args`.
 fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done {
-    let ended = Host::new(|name| std::env::var_os(name)).and_then(|host| {
-        let runtime = std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_default();
-        run::start(
-            &host,
-            Path::new(&runtime),
-            &helper()?,
-            id,
-            opened,
-            args,
-            json,
-        )
-    });
+    let ended = Host::new(|name| std::env::var_os(name))
+        .and_then(|host| run::start(&host, &helper()?, id, opened, args, json));
     let (code, layers) = match ended {
         Ok(Ended {
             code,
@@ -168,12 +159,11 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done 
     )
 }
 
+// Removes the app `id`, once no start of it runs (run::forget).
 fn remove(id: &str) -> Result<(String, Value), Error> {
-    let home = std::env::var_os("HOME").ok_or(Error::Failed("HOME is not set".into()))?;
-    intake::remove(&places::real_path(Path::new(&home))?, id)?;
-    if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") {
-        run::forget(Path::new(&runtime), &AppId::new(id)?)?;
-    }
+    let host = Host::new(|name| std::env::var_os(name))?;
+    run::forget(host.runtime(), &AppId::new(id)?)?;
+    intake::remove(host.home(), id)?;
     let data = json!({ "app": id, "done": true });
     Ok((format!("SAM removed the app {id}"), data))
 }

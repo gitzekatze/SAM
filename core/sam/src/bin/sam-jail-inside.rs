@@ -1,43 +1,52 @@
 // sam-jail-inside, SAM's helper inside each box. Bubblewrap starts it after
 // it has loaded the syscall filter:
 //
-//   sam-jail-inside --report FD [--stay] [--write PATH]... [--set NAME=VALUE]... -- PROGRAM [ARG]...
+//   sam-jail-inside --report FD --filters N [--stay] [--write PATH]... [--set NAME=VALUE]... -- PROGRAM [ARG]...
 //
-// First it marks every descriptor it was handed beyond the three standard
+// First of all it asks the kernel to end it with SIGKILL when its parent
+// ends: in an app's box, where it is process 1, that ends the whole box
+// with Bubblewrap. Bubblewrap asks the kernel to end the box's first
+// process when Bubblewrap ends, but on Bubblewrap 0.12.0 in CI's Debian 13
+// and Fedora 44 containers that request did not survive the helper's start
+// (cause not confirmed), and a box whose launcher was killed kept running.
+// The helper now asks the same itself.
+//
+// Then it marks every descriptor it was handed beyond the three standard
 // ones to close when the app starts, so the app gets none it was not meant
-// to have, and it makes sure the syscall filter is loaded: it starts
-// nothing unless the kernel says its seccomp mode is 2, a filter, so a
-// Bubblewrap that left the filter out never runs the app without it. It
-// applies Landlock (sam::layers::landlock), so that the app writes only
-// below each PATH, and starts PROGRAM with each variable NAME set to VALUE:
-// so LD_PRELOAD or LD_LIBRARY_PATH among them act on the app alone, inside
-// its layers, never on this helper.
+// to have, and it makes sure the box's syscall filter is loaded: it starts
+// nothing unless the kernel counts exactly N filters on it, SAM's own and
+// the box's, so neither a Bubblewrap that left the filter out nor a filter
+// SAM merely inherited runs the app. It applies Landlock
+// (sam::layers::landlock), so that the app writes only below each PATH,
+// and starts PROGRAM with each variable NAME set to VALUE: so LD_PRELOAD or
+// LD_LIBRARY_PATH among them act on the app alone, inside its layers, never
+// on this helper. It starts nothing where SAM, which holds the other end
+// of the pipe FD while the box runs, has ended.
 //
 // Without --stay (the unpack box) it writes one line to the pipe FD that
 // says how much of Landlock holds ("landlock full, version 7, fence on"),
 // closes the pipe, so the app can neither read nor forge the report, and
 // then starts PROGRAM in its own place.
 //
-// With --stay (an app's box, where it is process 1) it asks the kernel to
-// end it with SIGKILL when its parent, Bubblewrap, ends, which ends the
-// whole box: Bubblewrap asks the same before it starts the helper, but a
-// secure start clears it, as an AppArmor profile for Bubblewrap makes the
-// helper's. It starts PROGRAM as its child, writes the line once PROGRAM
-// has started, so the report says that the app runs (where SAM ended
-// before, the line cannot be written, and the helper ends with the box),
-// and stays: as the subreaper of everything in the box,
-// so that a start script which leaves its program running in the
-// background and ends keeps its box, it waits for the last process in the
-// box, ignoring SIGTERM, SIGINT and SIGHUP as today's SAM's helper does,
-// and then ends with PROGRAM's own exit code, or 128 and the number of the
-// signal that ended it.
+// With --stay (an app's box) it makes itself not dumpable, so that the app,
+// which shares its Landlock domain, can neither trace it nor open its
+// descriptors in /proc, starts PROGRAM as its child, writes the line once
+// PROGRAM has started, so the report says that the app runs (where SAM
+// ended meanwhile, the line cannot be written, and the helper ends with
+// the box), and stays: as the subreaper of everything in the box, so that
+// a start script which leaves its program running in the background and
+// ends keeps its box, it waits for the last process in the box, ignoring
+// SIGTERM, SIGINT and SIGHUP as today's SAM's helper does, and then ends
+// with PROGRAM's own exit code, or 128 and the number of the signal that
+// ended it.
 //
 // It ends with 2 for arguments it does not know or a second --report, and
-// with 127, having reported nothing, when the descriptors cannot be marked,
-// when the filter is not loaded, when Landlock fails on a kernel that has
-// it, when its end with its box cannot be set, when the report cannot be
-// written, or when PROGRAM cannot be started.
-// A kernel without Landlock lets the start go on, and the report says so.
+// with 127, having reported nothing, when it cannot ask for its end with
+// its parent, when the descriptors cannot be marked, when the filter is
+// not loaded, when Landlock fails on a kernel that has it, when SAM has
+// ended, when the report cannot be written, or when PROGRAM cannot be
+// started. A kernel without Landlock lets the start go on, and the report
+// says so.
 //
 // It needs Linux 5.11, for close_range with CLOSE_RANGE_CLOEXEC, and glibc
 // 2.34, whose close_range it calls. Below them it fails closed, with 127
@@ -45,7 +54,7 @@
 // glibc's loader refuses to start the helper at all.
 
 use std::ffi::{OsStr, OsString};
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{self, Write};
 use std::os::fd::FromRawFd;
 use std::os::unix::ffi::OsStrExt;
@@ -55,6 +64,7 @@ use std::process::{Command, ExitCode};
 
 struct Start {
     report: i32,
+    filters: u32,
     stay: bool,
     write: Vec<PathBuf>,
     set: Vec<(OsString, OsString)>,
@@ -62,16 +72,19 @@ struct Start {
 }
 
 // The start the arguments name, if they are well formed: a report
-// descriptor above the three standard ones, and a program.
+// descriptor above the three standard ones, a number of filters, and a
+// program.
 fn arguments() -> Option<Start> {
     let mut args = std::env::args_os().skip(1);
     let (mut report, mut write, mut set, mut program) = (None, vec![], vec![], vec![]);
+    let mut filters = None;
     let mut stay = false;
     while let Some(arg) = args.next() {
         match arg.as_bytes() {
             b"--report" if report.is_none() => {
                 report = Some(args.next()?.to_str()?.parse::<i32>().ok()?);
             }
+            b"--filters" => filters = Some(args.next()?.to_str()?.parse::<u32>().ok()?),
             b"--stay" => stay = true,
             b"--write" => write.push(args.next()?.into()),
             b"--set" => {
@@ -97,6 +110,7 @@ fn arguments() -> Option<Start> {
     let report = report.filter(|fd| *fd > 2)?;
     (!program.is_empty()).then_some(Start {
         report,
+        filters: filters?,
         stay,
         write,
         set,
@@ -107,9 +121,18 @@ fn arguments() -> Option<Start> {
 // A closed or full stderr loses the message, never the exit status.
 fn main() -> ExitCode {
     let mut stderr = io::stderr();
+    // SAFETY: prctl with plain numbers marks only this process.
+    if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0) } != 0 {
+        let e = io::Error::last_os_error();
+        let _ = writeln!(
+            stderr,
+            "sam-jail-inside: its end with its parent cannot be set: {e}"
+        );
+        return ExitCode::from(127);
+    }
     let Some(start) = arguments() else {
-        let usage =
-            "--report FD [--stay] [--write PATH]... [--set NAME=VALUE]... -- PROGRAM [ARG]...";
+        let usage = "--report FD --filters N [--stay] [--write PATH]... [--set NAME=VALUE]... \
+                     -- PROGRAM [ARG]...";
         let _ = writeln!(stderr, "sam-jail-inside: usage: sam-jail-inside {usage}");
         return ExitCode::from(2);
     };
@@ -134,12 +157,12 @@ fn start_app(start: Start) -> Result<u8, String> {
             "the descriptors it was handed cannot be kept from the app: {e}"
         ));
     }
-    let status = fs::read_to_string("/proc/self/status").unwrap_or_default();
-    let mode = status.lines().find_map(|l| l.strip_prefix("Seccomp:"));
-    let mode = mode.map_or("unknown", str::trim);
-    if mode != "2" {
+    let filters = sam::layers::filters();
+    if filters != Some(start.filters) {
+        let found = filters.map_or("an unknown number of".into(), |n| n.to_string());
+        let want = start.filters;
         return Err(format!(
-            "the syscall filter is not loaded (seccomp mode {mode}, not 2)"
+            "the box's syscall filter is not loaded ({found} filters, not {want})"
         ));
     }
     // SAFETY: F_GETFD only asks whether the descriptor is open.
@@ -160,16 +183,24 @@ fn start_app(start: Start) -> Result<u8, String> {
     let reported = |mut report: File| {
         writeln!(report, "{held}").map_err(|e| format!("the report cannot be written: {e}"))
     };
+    let mut sam = libc::pollfd {
+        fd: start.report,
+        events: 0,
+        revents: 0,
+    };
+    // SAFETY: poll reads and writes the one pollfd it is given, at once;
+    // the report's write end shows POLLERR once no one holds its read end.
+    if unsafe { libc::poll(&raw mut sam, 1, 0) } != 0 {
+        return Err("SAM, which started the box, has ended".into());
+    }
     if !start.stay {
         reported(report)?;
         return Err(fail(app.exec()));
     }
     // SAFETY: prctl with plain numbers marks only this process.
-    if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0) } != 0 {
-        return Err(format!(
-            "its end with its box cannot be set: {}",
-            io::Error::last_os_error()
-        ));
+    if unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) } != 0 {
+        let e = io::Error::last_os_error();
+        return Err(format!("it cannot keep the app from tracing it: {e}"));
     }
     // SAFETY: as above.
     unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) };
@@ -181,7 +212,10 @@ fn start_app(start: Start) -> Result<u8, String> {
             libc::signal(signal, libc::SIG_IGN);
         }
     }
-    reported(report)?;
+    // Where SAM ended meanwhile, the app ends with the box, as this ends.
+    if reported(report).is_err() {
+        return Ok(127);
+    }
     Ok(reaped(first.id()))
 }
 

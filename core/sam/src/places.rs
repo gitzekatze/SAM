@@ -88,7 +88,7 @@ use crate::Error;
 use std::ffi::{CString, OsStr, OsString};
 use std::fs;
 use std::io;
-use std::os::fd::{FromRawFd, OwnedFd};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 
@@ -146,6 +146,7 @@ const LOOP: &str = "more than 40 links on the way";
 #[derive(Debug, Clone)]
 pub struct Host {
     home: PathBuf,
+    runtime: PathBuf,
     // /run/media/USER, the person's own drives; None without a usable USER.
     drives: Option<PathBuf>,
     user_dirs: PathBuf,
@@ -244,7 +245,7 @@ impl Host {
         // "." or "..".
         let user = var("USER").filter(|u| Path::new(u).file_name() == Some(u.as_os_str()));
         let drives = user.map(|u| real_path(&Path::new("/run/media").join(u)));
-        let system = SYSTEM.iter().map(PathBuf::from).chain([runtime]);
+        let system = SYSTEM.iter().map(PathBuf::from).chain([runtime.clone()]);
         let rule_5 = "where programs outside the box listen or the system keeps itself";
         let rule_6 = "where the system keeps its devices and state";
         let devices = DEVICES.map(PathBuf::from);
@@ -262,6 +263,7 @@ impl Host {
             looks,
             data_keys: Vec::new(),
             home,
+            runtime,
         };
         // The places of rule 2 beyond the dot entries, each with the variable
         // that names it, if any: the folders the variables name, the dot
@@ -313,6 +315,11 @@ impl Host {
     // The home, at its real path: where the box shows the app's own home.
     pub fn home(&self) -> &Path {
         &self.home
+    }
+
+    // The runtime folder, at its real path.
+    pub fn runtime(&self) -> &Path {
+        &self.runtime
     }
 
     // The person's fonts and theme files, which every app's box shows
@@ -777,17 +784,27 @@ fn nowhere(e: &io::Error) -> bool {
 // follows no link: openat2 refuses a link anywhere on the way, so the
 // handle is the folder of that very path.
 pub(crate) fn open_plain(path: &Path) -> io::Result<OwnedFd> {
+    opened(libc::AT_FDCWD, path, 0)
+}
+
+// The folder at the relative path `path` beneath the folder of the handle
+// `folder`, as open_plain opens one, and never above it.
+pub(crate) fn open_beneath(folder: &impl AsRawFd, path: &Path) -> io::Result<OwnedFd> {
+    opened(folder.as_raw_fd(), path, libc::RESOLVE_BENEATH)
+}
+
+fn opened(folder: i32, path: &Path, resolve: u64) -> io::Result<OwnedFd> {
     let path = CString::new(path.as_os_str().as_bytes())?;
     let flags = libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC;
     // An open_how: its flags, mode and resolve, in that order.
-    let how = [flags as u64, 0, libc::RESOLVE_NO_SYMLINKS];
+    let how = [flags as u64, 0, libc::RESOLVE_NO_SYMLINKS | resolve];
     // SAFETY: openat2 reads the C string and the open_how of the size
     // given, which `how` holds, and makes a new descriptor.
     let fd = unsafe {
         let size = std::mem::size_of_val(&how);
         libc::syscall(
             libc::SYS_openat2,
-            libc::AT_FDCWD as libc::c_long,
+            libc::c_long::from(folder),
             path.as_ptr(),
             how.as_ptr(),
             size,
