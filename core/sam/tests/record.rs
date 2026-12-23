@@ -1,9 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 // The app's ID and record: an ID never climbs out of SAM's apps folder, and
-// a record is read only for its own folder, in its own format.
+// a record is read only for its own folder, in its own format, as written.
 
-use sam::record::{AppId, Record};
+use sam::record::{AppId, Fingerprint, Record};
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::Path;
@@ -47,8 +47,29 @@ fn a_record_is_read_for_its_own_folder_only() {
     let at = format!("{file:?}");
     let missing = Record::read(&home, &id).unwrap_err().to_string();
     assert!(missing.starts_with(&format!("{at}: ")), "{missing}");
+    let fingerprint = Fingerprint {
+        device: 1,
+        inode: 2,
+        size: 3,
+        modified: -4,
+        modified_ns: 5,
+    };
+    let record = Record {
+        id: id.clone(),
+        appimage: "/a.AppImage".into(),
+        fingerprint,
+        x86_32: true,
+    };
+    record.write(&id.folder(&home)).unwrap();
+    assert_eq!(Record::read(&home, &id).unwrap(), record);
+    let written = fs::read_to_string(&file).unwrap();
+    assert!(
+        record.write(&id.folder(&home)).is_err(),
+        "never over a record"
+    );
+    fs::remove_file(&file).unwrap();
     // A link to a well-formed record is no record: it is not opened.
-    fs::write(home.join("elsewhere.toml"), "format = 1\nid = 'app'").unwrap();
+    fs::write(home.join("elsewhere.toml"), &written).unwrap();
     symlink(home.join("elsewhere.toml"), &file).unwrap();
     let link = Record::read(&home, &id).unwrap_err().to_string();
     let own = "is a link; SAM reads a record only as a file of its own";
@@ -57,11 +78,11 @@ fn a_record_is_read_for_its_own_folder_only() {
     fs::write(&file, [b'#'; 64 * 1024 + 1]).unwrap();
     let big = Record::read(&home, &id).unwrap_err().to_string();
     assert_eq!(big, format!("{at}: not a regular file of at most 64 KiB"));
-    fs::write(&file, "format = 1\nid = 'app'").unwrap();
-    assert_eq!(Record::read(&home, &id).unwrap(), Record { id: id.clone() });
     let ignored = "is not a safe name or does not match the file name; the record is ignored";
-    let unknown =
-        format!("{at}: the record, line 3: unknown field `root`, expected `format` or `id`");
+    let unknown = format!(
+        "{at}: the record, line 3: unknown field `root`, expected one of `format`, `id`, \
+         `appimage`, `x86_32`, `fingerprint`"
+    );
     let other = format!("{at}: the record is in format 2; this SAM reads format 1");
     let not = |id: &str| format!("{at}: the app id {id:?} {ignored}");
     let changed = [
@@ -69,8 +90,9 @@ fn a_record_is_read_for_its_own_folder_only() {
         (1, "id = 'app'\nroot = '/'", unknown),
         (2, "id = 'app'\nroot = '/'", other),
     ];
+    let rest = written.split_once("\nid = \"app\"\n").unwrap().1;
     for (format, text, said) in changed {
-        fs::write(&file, format!("format = {format}\n{text}")).unwrap();
+        fs::write(&file, format!("format = {format}\n{text}\n{rest}")).unwrap();
         assert_eq!(Record::read(&home, &id).unwrap_err().to_string(), said);
     }
 }

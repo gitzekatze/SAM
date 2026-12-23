@@ -40,7 +40,9 @@
 // The start adds its places and its command to the base; looks() adds the
 // person's fonts and theme files, after the app's home; command() makes the
 // root read-only after every other mount, and sets the limits on memory
-// and file size for Bubblewrap and everything in its box.
+// and file size for Bubblewrap and everything in its box. unpack_base() is
+// the same base for the unpack box (intake.rs), with its own filter and
+// nothing in memory writable.
 
 use crate::places::Host;
 use crate::{layers, Error};
@@ -324,6 +326,32 @@ pub fn base(
     helper: &Path,
     nested_sandboxes: bool,
 ) -> Result<Base, Error> {
+    built(bwrap, host, var, helper, nested_sandboxes, false)
+}
+
+// The base of the unpack box, which reads a hostile image: the unpack
+// box's own filter (layers::unpack_filter), whatever an app's permissions
+// say; no folder in memory writable (/dev, /dev/shm, /tmp, /var/tmp and the
+// runtime folder read-only), so that a tool cannot fill memory through
+// files, which no limit on a process counts; and two memory pools of the C
+// library at most, as an address-space limit counts each thread's pool.
+pub fn unpack_base(
+    bwrap: &Bubblewrap,
+    host: &Host,
+    var: impl Fn(&str) -> Option<OsString>,
+    helper: &Path,
+) -> Result<Base, Error> {
+    built(bwrap, host, var, helper, false, true)
+}
+
+fn built(
+    bwrap: &Bubblewrap,
+    host: &Host,
+    var: impl Fn(&str) -> Option<OsString>,
+    helper: &Path,
+    nested_sandboxes: bool,
+    unpack: bool,
+) -> Result<Base, Error> {
     let mut b = Base {
         bwrap: bwrap.path.clone(),
         args: Vec::new(),
@@ -379,6 +407,12 @@ pub fn base(
         "--tmpfs",
         run.as_str(),
     ]);
+    if unpack {
+        for memory in ["/dev", "/dev/shm", "/tmp", "/var/tmp", run.as_str()] {
+            b.args(["--remount-ro", memory]);
+        }
+        b.args(["--setenv", "MALLOC_ARENA_MAX", "2"]);
+    }
     let shared = SHARED.iter().map(|s| Path::new("/usr/share").join(s));
     for place in SYSTEM.iter().map(PathBuf::from).chain(shared) {
         match fs::read_link(&place) {
@@ -416,9 +450,11 @@ pub fn base(
         Error::Failed(why)
     })?;
     b.bind(helper.into(), HELPER);
-    let fd = b
-        .pass(layers::syscall_filter(nested_sandboxes, false)?)
-        .to_string();
+    let filter = match unpack {
+        true => layers::unpack_filter()?,
+        false => layers::syscall_filter(nested_sandboxes, false)?,
+    };
+    let fd = b.pass(filter).to_string();
     b.args(["--seccomp", fd.as_str()]);
     Ok(b)
 }
@@ -460,7 +496,7 @@ impl Base {
     }
 
     // Shows the folder or file of the handle `fd` read-only at `at`.
-    fn bind(&mut self, fd: OwnedFd, at: impl AsRef<OsStr>) {
+    pub fn bind(&mut self, fd: OwnedFd, at: impl AsRef<OsStr>) {
         let fd = self.pass(fd).to_string();
         self.args([OsStr::new("--ro-bind-fd"), OsStr::new(&fd), at.as_ref()]);
     }
@@ -476,9 +512,10 @@ impl Base {
 
     // Bubblewrap's command for the box, which starts `program` in it once
     // its root is read-only, with the limits on Bubblewrap and on all in
-    // its box. It gets no variable of the session; the box's descriptors
-    // reach Bubblewrap alone, and stay open in SAM until the command is
-    // dropped.
+    // its box, and no core file: a crash's memory, which may hold an
+    // image's or an app's data, never reaches the computer's crash store.
+    // It gets no variable of the session; the box's descriptors reach
+    // Bubblewrap alone, and stay open in SAM until the command is dropped.
     pub fn command<S: AsRef<OsStr>>(self, program: impl IntoIterator<Item = S>) -> Command {
         let mut command = Command::new(&self.bwrap);
         command
@@ -490,6 +527,7 @@ impl Base {
         let limits = [
             (libc::RLIMIT_AS, l.memory),
             (libc::RLIMIT_FSIZE, l.file_size),
+            (libc::RLIMIT_CORE, Some(0)),
         ];
         // SAFETY: between fork and exec the child only keeps the box's
         // descriptors, which the closure holds open, past exec and sets its

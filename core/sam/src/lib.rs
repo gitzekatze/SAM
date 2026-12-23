@@ -7,13 +7,17 @@
 //   be shown;
 // - layers: the syscall filter and Landlock, the two layers inside every
 //   box behind Bubblewrap;
-// - boxes: Bubblewrap, and the base of every box SAM builds with it.
+// - boxes: Bubblewrap, and the base of every box SAM builds with it;
+// - intake: adding an AppImage, unpacked in the unpack box, and removing
+//   it again.
 //
 // Every failure is an Error that says in one plain sentence what went
 // wrong. A place rule's refusal carries the rule's number, so a reply can
-// name it.
+// name it, and SAM's answer to an AppImage it does not add is one of
+// intake's answers.
 
 pub mod boxes;
+pub mod intake;
 pub mod layers;
 pub mod permissions;
 pub mod places;
@@ -34,6 +38,9 @@ pub enum Error {
     // A place rule refuses a place: the rule's number (1 to 6) and why.
     // Shown as "place rule N: why".
     Refused { rule: u8, reason: String },
+    // SAM does not add an AppImage: its answer, one of those the top of
+    // intake.rs names, and why.
+    Declined { answer: &'static str, why: String },
     // Any other failure, such as a file that cannot be read or is not
     // well formed.
     Failed(String),
@@ -43,7 +50,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::Refused { rule, reason } => write!(f, "place rule {rule}: {reason}"),
-            Error::Failed(why) => f.write_str(why),
+            Error::Declined { why, .. } | Error::Failed(why) => f.write_str(why),
         }
     }
 }

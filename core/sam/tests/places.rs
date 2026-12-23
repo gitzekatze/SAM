@@ -583,3 +583,30 @@ fn only_fonts_and_themes_without_links_that_hold_no_keys_are_shown() {
     h.file(".config/sam/config.toml", "[extraction");
     assert_eq!(looks(&h).count(), 0);
 }
+
+// A home that lies in a place of rule 5, as a guest session's home in /tmp
+// does, keeps its own places of rule 2: a file handed in at the real place
+// of a linked dot file is refused.
+#[test]
+fn a_home_in_tmp_keeps_the_real_places_of_its_dot_links() {
+    let root = PathBuf::from(format!("/tmp/sam-core-places-{}", std::process::id()));
+    let (home, run) = (root.join("home"), root.join("run"));
+    fs::create_dir_all(home.join("dotfiles")).unwrap();
+    fs::create_dir_all(&run).unwrap();
+    fs::write(home.join("dotfiles/bashrc"), "# mine\n").unwrap();
+    symlink(home.join("dotfiles/bashrc"), home.join(".bashrc")).unwrap();
+    let var = |n: &str| match n {
+        "HOME" => Some(home.clone().into()),
+        "XDG_RUNTIME_DIR" => Some(run.clone().into()),
+        _ => None,
+    };
+    let opened = Permissions::parse("format = 1\nfiles = { opened_files = true }\n").unwrap();
+    let judged = judge(
+        &Host::new(var).unwrap(),
+        &opened,
+        &[home.join("dotfiles/bashrc")],
+    );
+    fs::remove_dir_all(&root).unwrap();
+    let e = judged.unwrap_err();
+    assert!(matches!(e, Error::Refused { rule: 2, .. }), "{e}");
+}
