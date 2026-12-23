@@ -75,34 +75,24 @@ fn main() {
             "#!/bin/sh\n"
         );
         assert!(fs::symlink_metadata(added.copy.join("out")).is_err());
-        // DwarFS's image of one file of 256 MiB of letters that repeat
-        // nowhere, in zstd blocks of 64 MiB, as today's test builds it:
+        // DwarFS's images of one file that repeats nowhere. One of 256 MiB
+        // of letters in zstd blocks of 64 MiB, as today's test builds it:
         // dwarfsextract decompresses a whole block into its own memory, so
         // with 64 MiB beside the image it maps it stops at the limit, which
-        // asks no yes, and with 1 GiB it unpacks the file whole.
-        let big = root.join("big");
-        fs::create_dir(&big).unwrap();
-        let mut x: u64 = 0x9e37_79b9_7f4a_7c15;
-        let letters = (0..256 << 20).map(|_| {
-            x ^= x << 13;
-            x ^= x >> 7;
-            x ^= x << 17;
-            b'a' + (x & 15) as u8
-        });
-        fs::write(big.join("big"), letters.collect::<Vec<_>>()).unwrap();
-        let filled = root.join("filled.dwarfs");
-        let made = Command::new("mkdwarfs")
-            .arg("-i")
-            .arg(&big)
-            .arg("-o")
-            .arg(&filled)
-            .args(["-C", "zstd:level=1", "-S", "26"])
-            .status();
-        assert!(made.unwrap().success());
-        fs::remove_dir_all(&big).unwrap();
-        assert!(fs::metadata(&filled).unwrap().len() < 192 << 20);
-        for (memory, answer) in [(64 << 20, Some("stopped at a limit")), (1 << 30, None)] {
-            let out = root.join(format!("filled-{memory}"));
+        // asks no yes, and with 1 GiB it unpacks the file whole. One of
+        // 384 MiB of bytes stored as they are, larger than its limit of
+        // 256 MiB: dwarfsextract maps the image whole and reads the blocks
+        // there, so it unpacks only where its box holds the image beside
+        // that limit.
+        let (filled, raw) = (root.join("filled.dwarfs"), root.join("raw.dwarfs"));
+        assert!(noise(&filled, 256, true, &["-C", "zstd:level=1", "-S", "26"]) < 192 << 20);
+        assert!(noise(&raw, 384, false, &["-C", "null"]) > 384 << 20);
+        for (image, memory, answer, size) in [
+            (&filled, 64 << 20, Some("stopped at a limit"), 0),
+            (&filled, 1 << 30, None, 256 << 20),
+            (&raw, 256 << 20, None, 384 << 20),
+        ] {
+            let out = root.join(format!("out-{memory}"));
             fs::create_dir(&out).unwrap();
             let until = Instant::now() + Duration::from_secs(120);
             let (file_size, dwarfs) = (1 << 30, Tool::Dwarfsextract);
@@ -111,12 +101,11 @@ fn main() {
                 file_size,
                 until,
             };
-            match (
-                answer,
-                intake::unpack(&host, INSIDE.as_ref(), &filled, dwarfs, 0, &out, &limits),
-            ) {
+            let done = intake::unpack(&host, INSIDE.as_ref(), image, dwarfs, 0, &out, &limits);
+            eprintln!("{memory}: {done:?}");
+            match (answer, done) {
                 (None, Ok(())) => {
-                    assert_eq!(fs::metadata(out.join("app/big")).unwrap().len(), 256 << 20)
+                    assert_eq!(fs::metadata(out.join("app/big")).unwrap().len(), size)
                 }
                 (Some(a), Err(Error::Declined { answer, .. })) if a == answer => {}
                 (_, other) => panic!("{memory}: {other:?}"),
@@ -162,6 +151,33 @@ fn main() {
         "late\n"
     );
     assert!(fs::symlink_metadata(added.copy.join("out")).is_err());
+}
+
+// A DwarFS image at `image`, made by mkdwarfs with `options`, of one file,
+// big, of `mib` MiB that repeat nowhere: of 16 letters, which zstd halves,
+// or of bytes. Its size.
+fn noise(image: &Path, mib: usize, letters: bool, options: &[&str]) -> u64 {
+    let dir = image.with_extension("in");
+    fs::create_dir(&dir).unwrap();
+    let mut x: u64 = 0x9e37_79b9_7f4a_7c15;
+    let bytes = (0..mib << 17).flat_map(|_| {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x.to_le_bytes()
+            .map(|b| if letters { b'a' + (b & 15) } else { b })
+    });
+    fs::write(dir.join("big"), bytes.collect::<Vec<_>>()).unwrap();
+    let made = Command::new("mkdwarfs")
+        .arg("-i")
+        .arg(&dir)
+        .arg("-o")
+        .arg(image)
+        .args(options)
+        .status();
+    assert!(made.unwrap().success());
+    fs::remove_dir_all(&dir).unwrap();
+    fs::metadata(image).unwrap().len()
 }
 
 // The hostile unpacker (see the top of this file), in its unpack box, from
