@@ -4,8 +4,8 @@
 # AppImage unpack itself: it refuses each change with one of the answers
 # below, an image the standard tool refuses as "damaged", or unpacks it,
 # within a minute and without harm the case can see, and each answer comes
-# at least once. The unchanged image unpacks. The weekly fuzz run sets many
-# more rounds and a new seed (SAM_CASE_ROUNDS and SAM_CASE_SEED).
+# at least once. The unchanged image unpacks. core.yml's weekly run sets
+# many more rounds and a new seed (SAM_CASE_ROUNDS and SAM_CASE_SEED).
 threat = "A damaged or hostile AppImage crashes SAM"
 targets = ["core"]
 

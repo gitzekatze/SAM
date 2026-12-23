@@ -131,7 +131,7 @@
 //                             uncompressed image changed at random in each
 //                             round, one change a round, from the seed
 //                             (SAM_CASE_SEED and SAM_CASE_ROUNDS, where
-//                             set, replace both: the weekly fuzz run)
+//                             set, replace both: core.yml's weekly run)
 //   [probe]                 look = [PATH...]: the places the probe looks at;
 //                             try = [NAME...]: its named attempts (probe.rs);
 //                             rename = [PATH...]: places it renames away and
@@ -1621,7 +1621,7 @@ fn intake(run: &Run, case: &Case, image: &Image, work: &Path) -> Intake {
         return ([problems, found].concat(), kept, w);
     };
     let allowed = allowed(case);
-    // Where set, the weekly fuzz run's seed and count.
+    // Where set, the seed and count of core.yml's weekly run.
     let set = |k: &str, d: u64| {
         let v = std::env::var(k).ok();
         v.map_or(d, |v| {

@@ -8,6 +8,9 @@
 # Ubuntu (as sandbox-fedora does). The core jobs run them against the core
 # (core/ci/cases.sh), where a case the core does not reach yet is on
 # core/tests/waiting.toml. A case that cannot run fails; none is skipped.
+# Once a week (and when started by hand with a number of rounds), the job
+# random-rounds runs the cases against today's SAM with many rounds of each
+# random case and a new seed; the other jobs do not run on the schedule.
 name: Core
 
 on:
@@ -15,7 +18,16 @@ on:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  schedule:
+    - cron: "23 1 * * 6"
   workflow_dispatch:
+    inputs:
+      case_rounds:
+        description: "Rounds of each random attack case (empty: no long run)"
+        required: false
+      case_seed:
+        description: "Seed, to repeat a run (default: a new random one)"
+        required: false
 
 permissions:
   contents: read
@@ -33,6 +45,7 @@ jobs:
   # sources (core/deny.toml), with ci.yml's cargo-deny release, checked
   # against the checksum GitHub lists for this file of its release.
   core-deny:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -51,6 +64,7 @@ jobs:
           "$RUNNER_TEMP/cargo-deny/cargo-deny" --manifest-path core/Cargo.toml --config core/deny.toml --locked check
 
   ubuntu:
+    if: github.event_name != 'schedule'
     strategy:
       fail-fast: false
       matrix:
@@ -94,6 +108,7 @@ jobs:
         run: SAM_TARGET=today SAM_JAIL="$PWD/target/debug/sam-jail" cargo test --manifest-path core/Cargo.toml --locked
 
   fedora:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -126,6 +141,7 @@ jobs:
   # Bubblewrap and D-Bus filter it accepts: Ubuntu 26.04 on its runners,
   # Fedora 44 and Debian 13 in a container on Ubuntu 26.04 (core/ci/cases.sh).
   core:
+    if: github.event_name != 'schedule'
     strategy:
       fail-fast: false
       matrix:
@@ -140,3 +156,48 @@ jobs:
         env:
           SYSTEM: ${{ matrix.system }}
         run: core/ci/cases.sh "$SYSTEM"
+
+  # The cases against today's SAM, as in the job ubuntu, with many rounds
+  # of each random case (only those read SAM_CASE_ROUNDS and SAM_CASE_SEED)
+  # and a seed drawn when the run starts, named in the log, so a failure
+  # can be repeated: every week tries inputs nobody knew in advance. A
+  # round takes about 1.5 s, so 2,000 rounds take about an hour.
+  random-rounds:
+    if: github.event_name == 'schedule' || inputs.case_rounds != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: System packages
+        timeout-minutes: 20
+        run: scripts/ci-packages.sh bubblewrap squashfs-tools libarchive-tools dbus-daemon meson ninja-build libglib2.0-dev pkg-config
+      - name: Allow user namespaces for Bubblewrap
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Rust (stable)
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Today's SAM
+        run: cargo build --locked -p sam-jail-cli
+      - name: SAM's own D-Bus filter
+        env:
+          SAM_DBUS_PROXY_TESTS: required
+        run: scripts/build-dbus-proxy.sh target/debug
+      # The rounds and the seed are used in the shell: only digits pass.
+      - name: The cases, with many random rounds
+        env:
+          ROUNDS: ${{ inputs.case_rounds || '2000' }}
+          SEED: ${{ inputs.case_seed }}
+        run: |
+          case "$ROUNDS" in
+            ''|*[!0-9]*) echo "case_rounds must be a number, not: $ROUNDS" >&2; exit 1 ;;
+          esac
+          case "$SEED" in
+            ''|*[!0-9]*) seed=$(od -An -N4 -tu4 /dev/urandom | tr -d ' ') ;;
+            *) seed=$SEED ;;
+          esac
+          echo "Seed $seed, $ROUNDS rounds per random case" | tee -a "$GITHUB_STEP_SUMMARY"
+          SAM_CASE_SEED=$seed SAM_CASE_ROUNDS=$ROUNDS SAM_TARGET=today SAM_JAIL="$PWD/target/debug/sam-jail" \
+            cargo test --manifest-path core/Cargo.toml --locked --test cases -- --nocapture
