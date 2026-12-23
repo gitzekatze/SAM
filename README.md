@@ -85,14 +85,14 @@ repository.
   itself, 10 do not start (the report gives the reason for each), and 1
   built for another processor is turned away with a clear message
   ([report](docs/reports/real-apps-2026-11-20.md)).
-- **A fixed bug gets a test that fails without the fix.**
 - **Every security promise is attacked by a test, most from inside a real sandbox.**
   Breakout tests run on every code change, on Ubuntu 24.04 and 26.04 and on
   Fedora. The
   [threat model](docs/threat-model.md) lists each threat with what stops it,
   the test that proves it, and just as clearly what SAM does *not* protect
   against.
-- **The tests themselves are tested.** Mutation testing changed every line
+- **The tests themselves are tested.** A fixed bug gets a test that fails
+  without the fix. Mutation testing changed every line
   of code touched since the security audit 1,364 times on purpose, and the
   tests caught 86.6 % of the changes that could be built (run of 2026-11-20
   on commit 707cdd3).

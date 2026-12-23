@@ -18,7 +18,8 @@ use sam_core::util::which;
 use sam_core::HostInfo;
 use sam_core::{errln, outln};
 
-/// The contract map, built into SAM so the checks and the map cannot differ.
+/// The contracts, built into SAM so the checks and the contracts cannot
+/// differ.
 const MAP: &str = include_str!("../../../docs/contracts.toml");
 
 /// The script that builds SAM's own xdg-dbus-proxy and pins its release

@@ -62,10 +62,36 @@ a `code`, which stays the same in every language:
 
 Every error also names the **SAM function** it happened in, as `function`:
 its number, so a script or a bug report knows which part of SAM to look
-at. It is the most
-precise one known: recognizing a file is function 2, unpacking it function 3,
-starting function 19. On the terminal it ends the message, for example
-`(SAM function 3)`.
+at. It is the most precise one known: recognizing a file is function 2,
+unpacking it function 3, starting function 19. On the terminal it ends the
+message, for example `(SAM function 3)`. The numbers an error can name:
+
+| Number | SAM function |
+|---|---|
+| 1 | finding AppImages in the chosen folders |
+| 2 | recognizing an AppImage's format |
+| 3 | unpacking an AppImage |
+| 6 | recommending permissions |
+| 7 | explaining permissions and their risk |
+| 8 | changing permissions, for one app, several or through presets |
+| 19 | starting an app in its sandbox |
+| 20 | the sandbox check |
+| 21 | a second start, closing and stopping |
+| 22 | the logs of each start |
+| 23 | what went wrong after a failed start |
+| 24 | repair steps and undoing them |
+| 25 | the diagnose run |
+| 26 | compatibility mode |
+| 27 | app settings that something else changed |
+| 28 | updates |
+| 29 | AppImages that were moved or changed |
+| 30 | removing an app |
+| 31 | disk space and freeing it |
+| 32 | uninstalling SAM |
+| 33 | the doctor check |
+| 34 | going online only when asked |
+| 35 | the overview of all apps |
+| 36 | the Permission Manager |
 
 Commands that take a whole object (a profile, a preset, the configuration)
 read it as JSON on stdin; the flag or subcommand is named in the table below.

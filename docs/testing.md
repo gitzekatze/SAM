@@ -373,7 +373,7 @@ is expected at exactly the places the mark names, with exactly the
 values it names there, so another difference still fails the case, and
 so does none; a place whose answer depends on timing names the values it
 admits, the expected one included where it is listed. Once the promise holds, the mark goes with the fix, and
-until then neither the threat model nor the contract map may name the
+until then neither the threat model nor the contracts may name the
 case as proof. A case that tries calls of one processor alone (the x32
 calls of x86_64) names its machines (`x86_64` or `aarch64`) and does not
 apply on others.
