@@ -19,7 +19,8 @@
 mod common;
 
 use common::{host, INSIDE};
-use sam::{boxes, intake, Error};
+use sam::intake::{self, Limits, Tool};
+use sam::{boxes, Error};
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::os::fd::AsRawFd;
@@ -27,7 +28,7 @@ use std::os::unix::fs::{symlink, FileExt};
 use std::path::Path;
 use std::process::Command;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -74,6 +75,53 @@ fn main() {
             "#!/bin/sh\n"
         );
         assert!(fs::symlink_metadata(added.copy.join("out")).is_err());
+        // DwarFS's image of one file of 256 MiB of letters that repeat
+        // nowhere, in zstd blocks of 64 MiB, as today's test builds it:
+        // dwarfsextract decompresses a whole block into its own memory, so
+        // with 64 MiB beside the image it maps it stops at the limit, which
+        // asks no yes, and with 1 GiB it unpacks the file whole.
+        let big = root.join("big");
+        fs::create_dir(&big).unwrap();
+        let mut x: u64 = 0x9e37_79b9_7f4a_7c15;
+        let letters = (0..256 << 20).map(|_| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            b'a' + (x & 15) as u8
+        });
+        fs::write(big.join("big"), letters.collect::<Vec<_>>()).unwrap();
+        let filled = root.join("filled.dwarfs");
+        let made = Command::new("mkdwarfs")
+            .arg("-i")
+            .arg(&big)
+            .arg("-o")
+            .arg(&filled)
+            .args(["-C", "zstd:level=1", "-S", "26"])
+            .status();
+        assert!(made.unwrap().success());
+        fs::remove_dir_all(&big).unwrap();
+        assert!(fs::metadata(&filled).unwrap().len() < 192 << 20);
+        for (memory, answer) in [(64 << 20, Some("stopped at a limit")), (1 << 30, None)] {
+            let out = root.join(format!("filled-{memory}"));
+            fs::create_dir(&out).unwrap();
+            let until = Instant::now() + Duration::from_secs(120);
+            let (file_size, dwarfs) = (1 << 30, Tool::Dwarfsextract);
+            let limits = Limits {
+                memory,
+                file_size,
+                until,
+            };
+            match (
+                answer,
+                intake::unpack(&host, INSIDE.as_ref(), &filled, dwarfs, 0, &out, &limits),
+            ) {
+                (None, Ok(())) => {
+                    assert_eq!(fs::metadata(out.join("app/big")).unwrap().len(), 256 << 20)
+                }
+                (Some(a), Err(Error::Declined { answer, .. })) if a == answer => {}
+                (_, other) => panic!("{memory}: {other:?}"),
+            }
+        }
     }
     // An image that dwarfsextract cannot read asks the person first, and a
     // claim of a limit counts for nothing: the add is damaged, and SAM's

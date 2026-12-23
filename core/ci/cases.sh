@@ -82,17 +82,14 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
     # A user service manager, as ci.yml starts one, for the memory group of
     # the box in which an AppImage unpacks itself. SAM_TEST_DWARFS names
-    # each system's DwarFS path for the self-unpack test: here x86_64
-    # without DwarFS's tools, so the AppImage unpacks itself in the group,
-    # and ARM with them.
+    # each system's DwarFS path for the self-unpack test: here with
+    # DwarFS's tools and the group. The tools are links in /usr/local/bin
+    # into the runner's temporary folder, neither of which a box shows.
     sudo loginctl enable-linger "$(id -un)"
     sudo systemctl start "user@$(id -u).service"
-    export SAM_TEST_DWARFS="no dwarfsextract, group"
-    if [ "$1" = ubuntu-26.04-arm ]; then
-        dwarfs "$RUNNER_TEMP/dwarfs"
-        sudo install -m 0755 "$RUNNER_TEMP/dwarfs/bin/mkdwarfs" "$RUNNER_TEMP/dwarfs/bin/dwarfsextract" /usr/bin/
-        export SAM_TEST_DWARFS="dwarfsextract, group"
-    fi
+    dwarfs "$RUNNER_TEMP/dwarfs"
+    sudo ln -s "$RUNNER_TEMP/dwarfs/bin/mkdwarfs" "$RUNNER_TEMP/dwarfs/bin/dwarfsextract" /usr/local/bin/
+    export SAM_TEST_DWARFS="dwarfsextract, group"
     # 0.1.7-1ubuntu0.1 came with the security pocket.
     dpkg_at_least 0.1.7-1ubuntu0.1
     # SAM's own Bubblewrap: upstream's release, refused unless it has the
