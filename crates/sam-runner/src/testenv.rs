@@ -189,16 +189,6 @@ pub fn private_bus(
     })
 }
 
-/// The command for a Python stand-in a test leaves running (a host program
-/// that owns bus names): `python3`, which ends with the test ([`service`]).
-/// Only Python: this module is part of SAM's library, and a general
-/// "start any program" here would be a way out the network-use list does
-/// not see (crates/sam-jail-cli/tests/network_use.rs). Start it on the
-/// thread that uses it: it ends when that thread ends.
-pub fn python_stand_in() -> std::process::Command {
-    service("python3")
-}
-
 /// Starts the private service `name` (see [`service`]) from a copy of its
 /// own in `dir` ([`plain_program`]), set up by `setup`, and removes the
 /// copy once it runs (the running service keeps its file). A copy another

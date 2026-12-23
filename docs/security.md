@@ -1400,9 +1400,10 @@ you picked. The sandbox check confirms that the socket is absent.
   (see *Read-only whenever anything would show them writable*). `make`
   builds the copy before SAM's programs, and `make install` installs it
   first and installs nothing without it.
-  Proven by the hostile app ForgedReply (every_hostile_appimage_fails_to_escape),
-  which sends upstream's forged message and gets through with Ubuntu's
-  copy, and by the lookup tests (a_beside_build_takes_only_the_copy_beside_it,
+  Proven by the attack case
+  desktop-an-app-reaches-no-refused-service-with-a-forged-reply, whose app
+  sends upstream's forged message, which gets through with Ubuntu's copy,
+  and by the lookup tests (a_beside_build_takes_only_the_copy_beside_it,
   a_debug_build_takes_only_its_own_builds_copy, no_folder_above_the_program_is_searched),
   and from inside a real sandbox by
   a_missing_program_name_beside_sams_programs_cannot_be_planted.
