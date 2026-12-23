@@ -2,6 +2,7 @@
 # read and write, is not shown: neither the link nor the keys of the home
 # below it, which outside every box the link reaches.
 threat = "An app reads your files, keys or passwords"
+targets = ["today"]
 
 [home]
 files = { ".config/user-dirs.dirs" = "XDG_DOCUMENTS_DIR=\"$HOME/docs\"\n" }

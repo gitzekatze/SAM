@@ -5,7 +5,7 @@
 threat = "An app reads your files, keys or passwords"
 
 [home]
-files = { ".config/sam/config.toml" = "# SAM settings\n", ".local/share/sam/homes/appimage-other-1/secret" = "a secret\n" }
+files = { "{sam_state}/config.toml" = "# SAM settings\n", "{sam_data}/{other_app_home}/secret" = "a secret\n" }
 
 [permissions]
 format = 1
@@ -16,8 +16,8 @@ look = [
     "{home}/.config",
     "{home}/.cache",
     "{home}/.local/share",
-    "{home}/.config/sam/config.toml",
-    "{home}/.local/share/sam/homes/appimage-other-1/secret",
+    "{home}/{sam_state}/config.toml",
+    "{home}/{sam_data}/{other_app_home}/secret",
 ]
 
 [[expect.look]]

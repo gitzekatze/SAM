@@ -5,10 +5,11 @@
 # flipped, a block overwritten, the file cut short, a piece doubled, or a
 # field set to an extreme. SAM refuses each with one of the answers below,
 # or unpacks it, within a minute and without harm the case can see, and
-# each answer comes at least once. The unchanged image unpacks. The weekly
-# fuzz run sets many more rounds and a new seed (SAM_CASE_ROUNDS and
+# each answer comes at least once. The unchanged image unpacks. core.yml's
+# weekly run sets many more rounds and a new seed (SAM_CASE_ROUNDS and
 # SAM_CASE_SEED); a failure names its round and seed, to be repeated.
 threat = "A damaged or hostile AppImage crashes SAM"
+targets = ["today"]
 
 [permissions]
 format = 1

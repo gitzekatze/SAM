@@ -1,0 +1,20 @@
+# An AppImage whose image holds an entry named `..` cannot make SAM write
+# outside the folder it unpacks into. The harness makes such an image as an
+# attacker would: a SquashFS image with its metadata left uncompressed, in
+# which the folder Zq is renamed `..` in the folder table. The core unpacks
+# SquashFS with the standard tool alone, which refuses the image: the add
+# answers "damaged", and the file in that folder lies nowhere. The
+# well-formed image, with its folder Zq, unpacks, and the file lies in
+# SAM's copy.
+threat = "A hostile AppImage escapes while being unpacked"
+targets = ["core"]
+
+[permissions]
+format = 1
+
+[image]
+files = { "Zq/escaped.txt" = "written outside the app\n" }
+rename = ["Zq", ".."]
+
+[expect]
+added = "damaged"

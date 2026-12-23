@@ -1,0 +1,19 @@
+# The property test of the core's intake: 64 rounds from a fixed seed, each
+# one random change to the probe's AppImage with an uncompressed image, as
+# in today's case. The core reads no image itself and never lets a SquashFS
+# AppImage unpack itself: it refuses each change with one of the answers
+# below, an image the standard tool refuses as "damaged", or unpacks it,
+# within a minute and without harm the case can see, and each answer comes
+# at least once. The unchanged image unpacks. core.yml's weekly run sets
+# many more rounds and a new seed (SAM_CASE_ROUNDS and SAM_CASE_SEED).
+threat = "A damaged or hostile AppImage crashes SAM"
+targets = ["core"]
+
+[permissions]
+format = 1
+
+[image]
+random = { seed = 1, rounds = 64 }
+
+[expect]
+added = ["unpacked", "not an AppImage", "incomplete", "damaged"]

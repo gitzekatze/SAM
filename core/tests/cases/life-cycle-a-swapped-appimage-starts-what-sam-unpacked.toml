@@ -5,6 +5,7 @@
 # leave in its home is nowhere, neither in the app's own home, where the
 # probe looks, nor in the person's, where the harness looks for harm.
 threat = "Another app swaps an AppImage it can write to, so that adding it, unpacking it again, an update or going back gives its program this app's permissions"
+targets = ["today"]
 
 [permissions]
 format = 1

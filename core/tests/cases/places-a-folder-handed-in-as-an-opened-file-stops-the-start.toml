@@ -1,0 +1,22 @@
+# The core hands in regular files only. A start that hands in an ordinary
+# folder, and then the folder that holds the real ~/.bashrc (dotfiles kept
+# in ~/dotfiles and linked, as stow makes them), fails before the app runs,
+# with the reason of place rule 6 for the first folder: the app never runs.
+threat = "An app makes itself start later outside the sandbox"
+targets = ["core"]
+
+[home]
+files = { "dotfiles/bashrc" = "# mine\n", "work/notes.txt" = "notes\n" }
+links = { ".bashrc" = "{home}/dotfiles/bashrc" }
+
+[permissions]
+format = 1
+files = { opened_files = true }
+
+[start]
+open = ["{home}/work", "{home}/dotfiles"]
+
+[expect]
+started = false
+exit = "code 1"
+reply = { ok = false, error = { contains = "place rule 6:" } }

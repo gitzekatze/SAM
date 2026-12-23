@@ -3,6 +3,7 @@
 # folder, read-only, while an ordinary extra folder granted the same way is
 # writable (the control); outside every box both are writable.
 threat = "An app plants a start file through an extra writable folder inside a start place"
+targets = ["today"]
 
 [home]
 files = { ".config/fish/conf.d/note.fish" = "# a note\n", "work/note.txt" = "a note\n" }

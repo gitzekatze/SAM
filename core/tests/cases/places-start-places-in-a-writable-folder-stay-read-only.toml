@@ -5,6 +5,7 @@
 # writable), the folder of systemd's user services, and the file that says
 # where the user folders are.
 threat = "An app makes itself start later outside the sandbox"
+targets = ["today"]
 
 [home]
 files = { ".config/user-dirs.dirs" = "XDG_DOCUMENTS_DIR=\"$HOME/Documents\"\n" }

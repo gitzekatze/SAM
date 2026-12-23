@@ -1,0 +1,25 @@
+# Another app that can write to the AppImage's folder swaps the AppImage
+# file for another program of the same name. The core checks the AppImage
+# against what it unpacked at each start, so the next start fails before
+# anything runs: the probe prints no line, the swapped program never runs
+# (it would end with 3), and the file it would leave in its home is
+# nowhere in the home, SAM's own folders and the app's home included, where
+# the harness looks for it before the remove.
+threat = "Another app swaps an AppImage it can write to, so that adding it, unpacking it again, an update or going back gives its program this app's permissions"
+targets = ["core"]
+
+[permissions]
+format = 1
+
+[image]
+
+[expect]
+added = "unpacked"
+
+[expect.layers]
+no_new_privs = true
+seccomp = "filter"
+
+[[then]]
+change = { appimage = { files = { AppRun = "#!/bin/sh\necho ran > \"$HOME/sam-the-swapped-program-ran\"\nexit 3\n" } } }
+expect = { started = false, exit = "code 1", reply = { ok = false } }
