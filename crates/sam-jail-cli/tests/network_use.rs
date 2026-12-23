@@ -1121,7 +1121,7 @@ const WAYS_OUT: &[(&str, &str, &str, &str)] = &[
         "crates/sam-runner/src/testenv.rs",
         "#[expect(clippy::disallowed_methods, reason = \"way out: a program a test starts\")]",
         "let mut c = std::process::Command::new(program);",
-        "A program a test starts (dbus-daemon, ssh-agent for tests' private services, python3 for a test's stand-in); only tests call it.",
+        "A program a test starts (dbus-daemon and ssh-agent for tests' private services, sh in this module's own test); only tests call it.",
     ),
     (
         "crates/sam-runner/src/testenv.rs",

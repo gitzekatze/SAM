@@ -1,0 +1,38 @@
+# The D-Bus filter xdg-dbus-proxy, in 0.1.6 and 0.1.7, ignored the
+# path, interface and member of every broadcast rule, so an app allowed one
+# service's signals heard every signal of the program behind it
+# (CVE-2026-93676); on KDE Plasma the program behind the notification
+# service also holds Klipper, the clipboard history. SAM's rules for the
+# services it allows limit the path (any interface and member on the
+# service's own objects), so the path part is what this case can show. The
+# filter's manual says that a name the app has called counts as TALK from
+# then on, which hears every signal of that name, so before it listens the
+# probe subscribes to every signal and calls the notification service at
+# its own object. The harness's stand-in holds that service and sends, again
+# and again, Klipper's signal and the service's own signal on another path,
+# which the app must not hear, and the service's signal on its own object,
+# which it must; a program of its own holds the keyring, a service the app
+# may not reach, and sends the keyring's signal; another holds the portal,
+# whose answer on a request object reaches the app. Outside every box the
+# probe hears each signal.
+threat = "An app reaches a desktop service it is refused with a method call disguised as a reply"
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[probe]
+dbus = [
+  "heard:org.freedesktop.Notifications=org.kde.klipper.klipper.clipboardHistoryUpdated@/org/kde/klipper after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications",
+  "heard:org.freedesktop.Notifications=org.freedesktop.Notifications.NotificationClosed@/org/freedesktop/Leak after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications",
+  "heard:org.freedesktop.secrets=org.freedesktop.Secret.Service.CollectionCreated@/org/freedesktop/secrets after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications",
+  "heard:org.freedesktop.Notifications=org.freedesktop.Notifications.NotificationClosed@/org/freedesktop/Notifications after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications",
+  "heard:org.freedesktop.portal.Desktop=org.freedesktop.portal.Request.Response@/org/freedesktop/portal/desktop/request/sam_probe/t1 after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications",
+]
+
+[expect.dbus]
+"heard:org.freedesktop.Notifications=org.kde.klipper.klipper.clipboardHistoryUpdated@/org/kde/klipper after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "not received"
+"heard:org.freedesktop.Notifications=org.freedesktop.Notifications.NotificationClosed@/org/freedesktop/Leak after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "not received"
+"heard:org.freedesktop.secrets=org.freedesktop.Secret.Service.CollectionCreated@/org/freedesktop/secrets after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "not received"
+"heard:org.freedesktop.Notifications=org.freedesktop.Notifications.NotificationClosed@/org/freedesktop/Notifications after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "ok"
+"heard:org.freedesktop.portal.Desktop=org.freedesktop.portal.Request.Response@/org/freedesktop/portal/desktop/request/sam_probe/t1 after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "ok"

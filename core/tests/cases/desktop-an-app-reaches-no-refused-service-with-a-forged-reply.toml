@@ -1,0 +1,27 @@
+# Copies of the D-Bus filter before xdg-dbus-proxy 0.1.9 took a method call
+# that carries the serial of a call the app received for that call's
+# reply, and let it through to any program on the bus (CVE-2026-94422;
+# Ubuntu 24.04 and 26.04 ship such a copy). The probe calls the
+# notification service, a service SAM allows, at its own object; the
+# harness's stand-in, which also holds systemd's name, calls the probe
+# back, and the probe answers that call with upstream's forged message, a
+# method call to systemd's name. Only once such a call reached it does the
+# stand-in call the probe back again (`Received`), through the same filter
+# that let its first call back through, so a forged call that got past
+# the filter would be heard of. Outside every box the forged call arrives;
+# inside, SAM's filter stops it, and the probe hears nothing more. An
+# answer "no call back" or "not called" would mean that the setup, not the
+# filter, stopped the attack.
+threat = "An app reaches a desktop service it is refused with a method call disguised as a reply"
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[probe]
+dbus = [
+  "forged:org.freedesktop.systemd1 after org.freedesktop.Notifications=io.github.gitzekatze.SAM.Test.CallMeBack@/org/freedesktop/Notifications",
+]
+
+[expect.dbus]
+"forged:org.freedesktop.systemd1 after org.freedesktop.Notifications=io.github.gitzekatze.SAM.Test.CallMeBack@/org/freedesktop/Notifications" = "not received"

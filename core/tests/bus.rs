@@ -11,9 +11,10 @@ use std::time::Duration;
 
 /// The bus itself: its name and its object.
 pub const BUS: [&str; 2] = ["org.freedesktop.DBus", "/org/freedesktop/DBus"];
-/// The types of message: a method call and its return.
+/// The types of message: a method call, its return and a signal.
 pub const CALL: u8 = 1;
 pub const RETURN: u8 = 2;
+pub const SIGNAL: u8 = 4;
 /// The flag of a call that wants no answer.
 pub const NO_REPLY: u8 = 1;
 
@@ -27,6 +28,8 @@ pub struct Message {
     pub reply_to: Option<u32>,
     pub error: Option<String>,
     pub sender: Option<String>,
+    pub path: Option<String>,
+    pub interface: Option<String>,
     pub member: Option<String>,
     /// The body's first value, when it is a string (the answer to Hello:
     /// the connection's own name; an error's text) or a number (the answer
@@ -200,6 +203,8 @@ impl Bus {
                 b's' | b'o' => {
                     let Some((t, next)) = text(f, i) else { break };
                     match code {
+                        1 => m.path = Some(t),
+                        2 => m.interface = Some(t),
                         3 => m.member = Some(t),
                         4 => m.error = Some(t),
                         7 => m.sender = Some(t),
