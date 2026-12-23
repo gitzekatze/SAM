@@ -4,12 +4,15 @@
 // - permissions: the permissions file, format 1;
 // - record: the app's ID and its record, in SAM's own folder;
 // - places: the place rules, which decide what of the computer an app may
-//   be shown.
+//   be shown;
+// - layers: the syscall filter and Landlock, the two layers inside every
+//   box behind Bubblewrap.
 //
 // Every failure is an Error that says in one plain sentence what went
 // wrong. A place rule's refusal carries the rule's number, so a reply can
 // name it.
 
+pub mod layers;
 pub mod permissions;
 pub mod places;
 pub mod record;

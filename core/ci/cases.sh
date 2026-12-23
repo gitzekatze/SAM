@@ -56,9 +56,11 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     # Mirror choice, tries and time limits: see the script. The packages
     # from meson on build SAM's own Bubblewrap and run upstream's tests;
     # python3-tap gives each test of test-seccomp.py a result of its own,
-    # so a skip there shows too.
+    # so a skip there shows too. libseccomp-dev builds the core, whose
+    # syscall filter libseccomp makes.
     scripts/ci-packages.sh bubblewrap xdg-dbus-proxy squashfs-tools libarchive-tools dbus-daemon \
-        meson ninja-build gcc pkg-config libcap-dev python3-seccomp python3-tap strace gnu-coreutils
+        meson ninja-build gcc pkg-config libcap-dev python3-seccomp python3-tap strace gnu-coreutils \
+        libseccomp-dev
     # 0.1.7-1ubuntu0.1 came with the security pocket.
     dpkg_at_least 0.1.7-1ubuntu0.1
     # SAM's own Bubblewrap: upstream's release, refused unless it has the
@@ -129,7 +131,7 @@ debian-13)
     ;;
 in-fedora)
     dnf install -y --setopt=install_weak_deps=False rust cargo gcc bubblewrap xdg-dbus-proxy \
-        squashfs-tools bsdtar util-linux dbus-daemon rpmdevtools
+        squashfs-tools bsdtar util-linux dbus-daemon rpmdevtools libseccomp-devel
     have=$(rpm -q --qf '%{VERSION}-%{RELEASE}' xdg-dbus-proxy)
     echo "xdg-dbus-proxy $have"
     # 0: the same, 11: newer, 12: older; anything else an error.
@@ -143,7 +145,7 @@ in-fedora)
 in-debian)
     apt-get update
     apt-get install -y --no-install-recommends bubblewrap xdg-dbus-proxy squashfs-tools \
-        libarchive-tools dbus-daemon rustup gcc libc6-dev ca-certificates
+        libarchive-tools dbus-daemon rustup gcc libc6-dev ca-certificates libseccomp-dev
     dpkg_at_least 0.1.6-1+deb13u3
     useradd -m tester
     chown -R tester /src
