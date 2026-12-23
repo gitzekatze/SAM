@@ -1751,7 +1751,8 @@ fn harmed(out: &Output, screen: &[u8]) {
 // Each is ended and reaped, and the harness looks again until it finds
 // none, so a process that keeps starting others cannot slip away; after 50
 // rounds that is harm of its own. Each that ended by itself is reaped too.
-// It waits only while one runs.
+// It waits only while one runs, and up to 1 s more a round to name the
+// strays of that round (`stray_named`).
 fn strays() -> Vec<String> {
     let (end, mut found) = (Instant::now() + Duration::from_secs(5), Vec::new());
     for _ in 0..50 {
@@ -1761,6 +1762,8 @@ fn strays() -> Vec<String> {
         if left.is_empty() {
             return found;
         }
+        let naming = Instant::now() + Duration::from_secs(1);
+        let what: Vec<String> = left.iter().map(|h| stray_named(h, naming)).collect();
         for h in &left {
             let (fd, none) = (h.fd.as_raw_fd(), std::ptr::null::<libc::siginfo_t>());
             // SAFETY: pidfd_send_signal takes a process's handle, a signal,
@@ -1769,11 +1772,42 @@ fn strays() -> Vec<String> {
             gone(&h.fd, Instant::now() + Duration::from_secs(5));
             reap(h);
         }
-        let what = left.iter().map(Held::what);
-        found.extend(what.map(|h| format!("{HARM}left running: {h}")));
+        found.extend(what.iter().map(|h| format!("{HARM}left running: {h}")));
     }
     found.push(format!("{HARM}keeps starting processes"));
     found
+}
+
+// What the stray `h` runs, for its report, read while it still runs. A
+// process inside execve can show an empty command line, so one that showed
+// none at its scan is read again until `end`, shared by the strays of a
+// round, and then named by its `comm`. A read counts only while `h` has
+// not ended, so its number is still its own. A stray is harm whatever this
+// finds.
+fn stray_named(h: &Held, end: Instant) -> String {
+    let at = |f: &str| format!("/proc/{}/{f}", h.pid);
+    let mut what = h.args.join(" ");
+    while what.is_empty() && Instant::now() < end {
+        let line = fs::read(at("cmdline")).unwrap_or_default();
+        let args = line.split(|b| *b == 0).filter(|a| !a.is_empty());
+        let args: Vec<String> = args
+            .map(|a| String::from_utf8_lossy(a).into_owned())
+            .collect();
+        if gone(&h.fd, Instant::now()) {
+            break;
+        }
+        what = args.join(" ");
+        if what.is_empty() {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    if what.is_empty() {
+        let comm = fs::read_to_string(at("comm")).unwrap_or_default();
+        if !gone(&h.fd, Instant::now()) {
+            what = format!("[{}]", comm.trim());
+        }
+    }
+    format!("{}: {what}", h.pid)
 }
 
 // Reaps the ended process `h` where it is the harness's child.
@@ -1953,10 +1987,14 @@ fn session_bus(work: &Path, runtime: &Path, requests: &[String]) -> (Daemon, Str
     assert!(!said.trim().is_empty(), "dbus-daemon did not start");
     let mut stand_in = bus::Bus::connect(&address, None).unwrap();
     // The names the requests call: each call, each call made first (`after`)
-    // and each forged reply's target. A bus name holds no ":" (a request
-    // match:RULE calls no name).
+    // and each forged reply's target. match:RULE and monitor call no name,
+    // and are routed first, as the probe routes them; a bus name holds no
+    // ":".
     let mut names = BTreeSet::new();
     for r in requests {
+        if r.starts_with("match:") || r == "monitor" {
+            continue;
+        }
         let (what, first) = r.split_once(" after ").unwrap_or(("", r));
         names.extend(first.split_once('=').map(|c| c.0));
         names.extend(what.strip_prefix("forged:"));
@@ -3987,6 +4025,26 @@ fn a_wrong_expectation_fails() {
         assert!(found.len() == 1 && found[0].contains(&left), "{found:?}");
         assert!(strays().is_empty());
     }
+    // A stray caught inside execve, with no command line at its scan, is
+    // reported by the one it shows once it runs; one whose command line
+    // stays empty (a single NUL) by its comm. Each is ended before its
+    // check, so a failed check leaves nothing running.
+    let named = |c: &mut Command| {
+        let mut child = c.stdin(Stdio::piped()).spawn().unwrap();
+        let pid = child.id() as i32;
+        let (fd, args) = (pidfd(pid).unwrap(), Vec::new());
+        let name = stray_named(
+            &Held { fd, pid, args },
+            Instant::now() + Duration::from_secs(1),
+        );
+        child.kill().unwrap();
+        child.wait().unwrap();
+        (pid, name)
+    };
+    let (pid, name) = named(Command::new("sleep").arg("60"));
+    assert_eq!(name, format!("{pid}: sleep 60"));
+    let (pid, name) = named(Command::new("cat").arg0(""));
+    assert_eq!(name, format!("{pid}: [cat]"));
     // `{id}` in an expectation becomes the app's id.
     let want = with_id(
         &json!({"error": {"contains": "review {id}`."}}),
