@@ -84,12 +84,16 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     # reason it cannot run on this machine:
     # - "no FUSE support": the runner has no FUSE mount of its own user,
     #   which the test would borrow.
+    # - "mqueue not available in user namespace": the test's box keeps the
+    #   runner's IPC namespace, which its user namespace does not own, so
+    #   the kernel refuses the mqueue mount.
     log="$bw/build/meson-logs/testlog.txt"
     ran=$(grep -c '^ok ' "$log" || true)
     skips=$(grep -E '^(ok|1\.\.0) .*# SKIP' "$log" || true)
     printf "Upstream's tests: %s passed or skipped; skipped:\n%s\n" "$ran" "$skips"
     [ "$ran" -gt 0 ] || fail "no test result in $log"
-    unnamed=$(printf '%s\n' "$skips" | sed 's/^.*# SKIP *//' | grep -vxF -e 'no FUSE support' || true)
+    unnamed=$(printf '%s\n' "$skips" | sed 's/^.*# SKIP *//' | grep -vxF -e 'no FUSE support' \
+        -e 'mqueue not available in user namespace' || true)
     [ -z "$unnamed" ] || fail "upstream's tests skipped, not named in core/ci/cases.sh: $unnamed"
     sudo install -D -m 0755 "$bw/build/bwrap" /usr/libexec/sam/bwrap
     mode=$(stat -c %a /usr/libexec/sam/bwrap)
