@@ -128,7 +128,7 @@ impl Record {
 
     // Writes the record as a new file in the folder `folder`, the app's
     // folder before it gets its name, never over a file or through a link
-    // already there, and on the disk when it returns.
+    // already there.
     pub fn write(&self, folder: &Path) -> Result<(), Error> {
         let file = folder.join("record.toml");
         let stored = Stored {
@@ -141,7 +141,7 @@ impl Record {
         let fail = |e: &dyn std::fmt::Display| Error::Failed(format!("{file:?}: {e}"));
         let text = toml::to_string(&stored).map_err(|e| fail(&e))?;
         let new = OpenOptions::new().write(true).create_new(true).open(&file);
-        let written = new.and_then(|mut out| out.write_all(text.as_bytes()).and(out.sync_all()));
+        let written = new.and_then(|mut out| out.write_all(text.as_bytes()));
         written.map_err(|e| fail(&e))
     }
 }

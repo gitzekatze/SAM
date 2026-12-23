@@ -257,8 +257,8 @@ fn an_unpacking_stops_at_its_limits() {
 // stays; it removes a pipe and a socket, and each link that leads out of
 // the app or round in a loop, also through a link and through a folder the
 // image locked, and keeps each link that stays inside the app or leads to
-// an absolute path, which only a box gives a meaning; it stops at its time
-// limit.
+// an absolute path, which only a box gives a meaning; past its time limit
+// it stops.
 #[test]
 fn the_cleaning_pass_keeps_no_special_bit_or_link_out() {
     let (root, _) = host("clean");
@@ -293,7 +293,10 @@ fn the_cleaning_pass_keeps_no_special_bit_or_link_out() {
     drop(UnixListener::bind(top.join("socket")).unwrap());
     fs::set_permissions(top.join("open"), Permissions::from_mode(0o1777)).unwrap();
     fs::set_permissions(top.join("locked"), Permissions::from_mode(0o000)).unwrap();
-    let late = intake::clean(&top, Instant::now());
+    // Past its time limit it stops, also among folders with nothing else.
+    let empty = root.join("empty");
+    fs::create_dir_all(empty.join("a/".repeat(20))).unwrap();
+    let late = intake::clean(&empty, Instant::now());
     assert!(matches!(
         late,
         Err(Error::Declined {

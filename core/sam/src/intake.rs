@@ -5,7 +5,7 @@
 // a grant that rule 1, 2, 3 or 5 refuses fails the add before anything is
 // stored, with the rule named (Error::Refused), and each folder that rule 4
 // shows read-only is named with why. Then, in a staging folder of its own
-// in SAM's apps folder (staging()):
+// in SAM's apps folder (staging()), which it holds locked:
 //
 // - it copies the AppImage, once, so that what it unpacks is what it
 //   fingerprinted: the file it opened, unchanged from before the copy to
@@ -19,9 +19,9 @@
 // - the cleaning pass (clean());
 // - it reads whether the start program, AppRun, is a 32-bit x86 program;
 // - it stores the permissions file exactly as handed in and the record,
-//   and makes all of it durable; the staging folder becomes the app's own
-//   folder as the last step, so an add that ends early, also a killed one,
-//   leaves no app half stored.
+//   makes all of it durable, and gives the staging folder the app's ID as
+//   its name as the last step (commit()), so an add that ends early, also
+//   a killed one, leaves no app half stored.
 //
 // An AppImage it does not add gets SAM's answer with why (Error::Declined):
 // "stopped at a limit", "not an AppImage", "incomplete", "for another
@@ -48,8 +48,10 @@
 // The box ends with SAM.
 //
 // Once the box has ended nothing but SAM writes in the staging folder: the
-// cleaning pass and the removal of a staging folder go by handles (by()),
-// with no link followed, so no folder swapped for a link leads them out.
+// cleaning pass and the removal of a staging folder go by handles
+// (each_entry()), with no link followed, so no folder swapped for a link
+// leads them out, and with no path kept, so no tree's depth makes them
+// slow.
 
 use crate::boxes::{self, Bubblewrap};
 use crate::permissions::Permissions;
@@ -57,8 +59,8 @@ use crate::places::{self, Host};
 use crate::record::{AppId, Fingerprint, Record, DATA};
 use crate::Error;
 use goblin::elf::{header, Elf};
-use std::ffi::{OsStr, OsString};
-use std::fs::{self, DirBuilder, File, OpenOptions};
+use std::ffi::{CString, OsStr, OsString};
+use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
 use std::io::{self, PipeReader, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
@@ -137,35 +139,37 @@ pub fn add(
         .create(&apps)
         .map_err(|e| failed(&apps, e))?;
     sweep(&apps);
-    let (id, stage, _held) = staging(&apps, &appimage)?;
-    let at = apps.join(id.as_str());
-    let done = fill(host, helper, &file, &appimage, &id, &text, &stage);
-    match done.and_then(|()| fs::rename(&stage, &at).map_err(|e| failed(&at, e))) {
-        Ok(()) => {
-            let _ = File::open(&apps).and_then(|a| a.sync_all());
-            Ok(Added {
-                copy: at.join("app"),
-                id,
-                read_only,
-            })
-        }
+    let (stage, held) = staging(&apps)?;
+    let done = fill(host, helper, &file, &appimage, &text, &stage);
+    let id = match done
+        .and_then(|(print, x86_32)| commit(&apps, &stage, &held, &appimage, print, x86_32))
+    {
+        Ok(id) => id,
         Err(e) => {
-            let _ = removed(&stage);
-            Err(e)
+            let _ = removed(&stage, &held);
+            return Err(e);
         }
-    }
+    };
+    let synced = File::open(&apps).and_then(|a| a.sync_all());
+    synced.map_err(|e| failed(&apps, e))?;
+    Ok(Added {
+        copy: apps.join(id.as_str()).join("app"),
+        id,
+        read_only,
+    })
 }
 
-// The add's work in its staging folder `stage`.
+// The add's work in its staging folder `stage`, up to its record: the
+// fingerprint of the AppImage `file` and whether its start program is a
+// 32-bit x86 program.
 fn fill(
     host: &Host,
     helper: &Path,
     file: &File,
     appimage: &Path,
-    id: &AppId,
     permissions: &str,
     stage: &Path,
-) -> Result<(), Error> {
+) -> Result<(Fingerprint, bool), Error> {
     let work = stage.join("unpacking");
     let (copy, out, app) = (work.join("image"), work.join("out"), stage.join("app"));
     let fail = |e| failed(&work, e);
@@ -198,7 +202,7 @@ fn fill(
     }
     clean(&top, limits.until)?;
     fs::rename(&top, &app).map_err(fail)?;
-    removed(&work).map_err(fail)?;
+    removed(&work, &open_folder(&work, 0).map_err(fail)?).map_err(fail)?;
     let elf = start_program(&app);
     let x86_32 = cfg!(target_arch = "x86_64")
         && elf.is_some_and(|h| {
@@ -207,20 +211,74 @@ fn fill(
     let stored = stage.join("permissions.toml");
     let written = new(&stored).and_then(|mut f| f.write_all(permissions.as_bytes()));
     written.map_err(|e| failed(&stored, e))?;
-    let record = Record {
-        id: id.clone(),
-        appimage: appimage.to_owned(),
-        fingerprint: before,
-        x86_32,
-    };
-    record.write(stage)?;
-    // All the app's files reach the disk before its folder gets its name.
-    let held = File::open(stage).map_err(|e| failed(stage, e))?;
-    // SAFETY: syncfs on a descriptor this File owns.
-    if unsafe { libc::syncfs(held.as_raw_fd()) } < 0 {
-        return Err(failed(stage, io::Error::last_os_error()));
+    Ok((before, x86_32))
+}
+
+// Gives the staging folder `stage`, held by `held`, the app's ID as its
+// name, the add's last step, never over anything in SAM's apps folder
+// `apps`: appimage-NAME-N, with NAME from the AppImage's file name up to its
+// first version or processor word ("SAM-probe-x86_64.AppImage" gives
+// appimage-sam-probe-1) and N the first number free. The record names the
+// ID, and it and all the app's files reach the disk first.
+fn commit(
+    apps: &Path,
+    stage: &Path,
+    held: &File,
+    appimage: &Path,
+    fingerprint: Fingerprint,
+    x86_32: bool,
+) -> Result<AppId, Error> {
+    const NOISE: [&str; 10] = [
+        "appimage", "x86", "x64", "amd64", "i386", "i686", "aarch64", "arm64", "armhf", "linux",
+    ];
+    let stem = appimage.file_stem().unwrap_or_default();
+    let stem = stem.to_string_lossy().to_lowercase();
+    let words = stem
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty());
+    let digit = |w: &&str| w.starts_with(|c: char| c.is_ascii_digit());
+    let kept: Vec<&str> = words
+        .take_while(|w| !digit(w) && !NOISE.contains(w))
+        .collect();
+    let name: String = kept.join("-").chars().take(64).collect();
+    let name = if name.is_empty() { "app" } else { &name };
+    let mut n = 0u64;
+    loop {
+        n += 1;
+        let id = AppId::new(&format!("appimage-{name}-{n}"))?;
+        let _ = fs::remove_file(stage.join("record.toml"));
+        let record = Record {
+            id: id.clone(),
+            appimage: appimage.to_owned(),
+            fingerprint,
+            x86_32,
+        };
+        record.write(stage)?;
+        // SAFETY: syncfs on a descriptor this File owns.
+        if unsafe { libc::syncfs(held.as_raw_fd()) } < 0 {
+            return Err(failed(stage, io::Error::last_os_error()));
+        }
+        match noreplace(stage, &apps.join(id.as_str())) {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            done => return done.map(|()| id).map_err(|e| failed(stage, e)),
+        }
     }
-    Ok(())
+}
+
+// Renames `from` to `to`, never over anything already at `to`; where the
+// file system cannot promise that (EINVAL, as on NFS), it looks first.
+fn noreplace(from: &Path, to: &Path) -> io::Result<()> {
+    let c = |p: &Path| CString::new(p.as_os_str().as_bytes()).map_err(io::Error::other);
+    let (a, b) = (c(from)?, c(to)?);
+    let (at, flag) = (libc::AT_FDCWD, libc::RENAME_NOREPLACE);
+    // SAFETY: renameat2 reads two C strings that live until it returns.
+    let r = unsafe { libc::renameat2(at, a.as_ptr(), at, b.as_ptr(), flag) };
+    match io::Error::last_os_error() {
+        _ if r == 0 => Ok(()),
+        e if e.raw_os_error() != Some(libc::EINVAL) => Err(e),
+        _ if fs::symlink_metadata(to).is_ok() => Err(io::ErrorKind::AlreadyExists.into()),
+        _ => fs::rename(from, to),
+    }
 }
 
 // Where the SquashFS image of the AppImage copy `copy` starts (see the top
@@ -362,14 +420,8 @@ pub fn unpack(
     let _ = report.read_to_string(&mut reported);
     let mut lines = said.split(char::is_control).map(str::trim);
     let last = lines.rfind(|l| !l.is_empty()).unwrap_or("it said nothing");
-    let limit = |why: String| {
-        Err(Error::Declined {
-            answer: "stopped at a limit",
-            why,
-        })
-    };
     match status.map(|s| s.code()) {
-        None => limit(LATE.to_owned()),
+        None => Err(stopped(LATE.to_owned())),
         _ if reported.is_empty() => Err(Error::Failed(format!(
             "SAM's unpack box could not be built: {last}"
         ))),
@@ -377,14 +429,14 @@ pub fn unpack(
         Some(Some(127)) => Err(Error::Failed(format!(
             "unsquashfs could not be started in SAM's unpack box: {last}"
         ))),
-        Some(Some(code)) if code == 128 + libc::SIGXFSZ => limit(format!(
+        Some(Some(code)) if code == 128 + libc::SIGXFSZ => Err(stopped(format!(
             "a file in the image is larger than {} bytes, the limit of each file",
             limits.file_size
-        )),
-        _ if said.contains("Out of memory") => limit(format!(
+        ))),
+        _ if said.contains("Out of memory") => Err(stopped(format!(
             "unsquashfs needed more than the {} bytes of memory it may use: {last}",
             limits.memory
-        )),
+        ))),
         _ => Err(Error::Declined {
             answer: "damaged",
             why: format!("the standard tool, unsquashfs, refuses the AppImage's image: {last}"),
@@ -394,6 +446,14 @@ pub fn unpack(
 
 const LATE: &str = "SAM stopped unpacking at its time limit for an image of this size, \
                     30 s and 1 s more for each 10 MB";
+
+// SAM's answer to an unpacking that reached a limit, and why.
+fn stopped(why: String) -> Error {
+    Error::Declined {
+        answer: "stopped at a limit",
+        why,
+    }
+}
 
 // The first 4 KiB a program writes to `pipe`, which is read to its end, so
 // that the program never waits on a full pipe.
@@ -409,64 +469,92 @@ fn kept(mut pipe: impl Read) -> String {
 // mode 0755 and each file 0755 or 0644, by whether it may run, so no
 // setuid, setgid or sticky bit stays, nor anything writable for others;
 // device nodes, pipes and sockets are removed; and so is each link that
-// leads out of the app or round in a loop (walk), all judged once every
-// folder is open, so that a folder the image locked hides no link on the
-// way, and all judged before one goes. A link to an absolute path stays:
-// only a box gives it a meaning, and SAM never follows it outside one. As
-// today's SAM cleans.
+// leads out of the app or round in a loop (walk), judged once every folder
+// is open, so that a folder the image locked hides no link on the way. A
+// link to an absolute path stays: only a box gives it a meaning, and SAM
+// never follows it outside one. As today's SAM cleans, but that a link
+// which led out only through another, removed first, stays and leads
+// nowhere.
 pub fn clean(top: &Path, until: Instant) -> Result<(), Error> {
-    let fail = |e| Error::Failed(format!("SAM cannot clean the unpacked app {top:?}: {e}"));
-    let late = || {
-        Err(Error::Declined {
-            answer: "stopped at a limit",
-            why: LATE.to_owned(),
-        })
+    let fail = |e: io::Error| match e.kind() {
+        io::ErrorKind::TimedOut => stopped(LATE.to_owned()),
+        _ => Error::Failed(format!("SAM cannot clean the unpacked app {top:?}: {e}")),
     };
-    let root = open_folder(top).map_err(fail)?;
-    let (mut todo, mut links) = (vec![Vec::new()], Vec::new());
-    while let Some(names) = todo.pop() {
-        let folder = reach(&root, &names).map_err(fail)?;
-        fs::set_permissions(by(&folder), fs::Permissions::from_mode(0o755)).map_err(fail)?;
-        for entry in fs::read_dir(by(&folder)).map_err(fail)? {
-            if Instant::now() >= until {
-                return late();
+    let root = open_folder(top, libc::O_PATH).map_err(fail)?;
+    let until = Some(until);
+    each_entry(&root, 0o755, until, &mut |folder, _, name, it| {
+        let Some((it, m)) = it else { return Ok(()) };
+        let mode = if m.mode() & 0o111 != 0 { 0o755 } else { 0o644 };
+        if !m.is_file() && !m.is_symlink() {
+            fs::remove_file(by(folder).join(name))
+        } else if m.is_file() && m.mode() & 0o7777 != mode {
+            fs::set_permissions(by(it), fs::Permissions::from_mode(mode))
+        } else {
+            Ok(())
+        }
+    })
+    .map_err(fail)?;
+    each_entry(&root, 0o755, until, &mut |folder, depth, name, it| {
+        if !it.is_some_and(|(_, m)| m.is_symlink()) {
+            return Ok(());
+        }
+        let to = fs::read_link(by(folder).join(name))?;
+        match walk(folder.try_clone()?, depth, &to) {
+            Way::Out => fs::remove_file(by(folder).join(name)),
+            _ => Ok(()),
+        }
+    })
+    .map_err(fail)
+}
+
+// Each entry in the folder of the handle `top` and below it, depth first by
+// handles with no link followed, climbing back by "..", so that each costs
+// one open and the walk keeps no path: each folder gets mode `mode` before
+// it is read, and `each` takes every other entry (its folder's handle and
+// depth below `top`, its name, and its own handle and what it is), and
+// each folder below `top` once all in it is walked (the folder above's
+// handle and depth and its name, with None). Past `until` the walk ends
+// with TimedOut.
+fn each_entry(top: &File, mode: u32, until: Option<Instant>, each: Each<'_>) -> io::Result<()> {
+    let mut here = top.try_clone()?;
+    // Each folder on the way down from `top`: its name and the names in it
+    // not walked yet.
+    let mut way = vec![(OsString::new(), names(&here, mode)?)];
+    while let Some((_, todo)) = way.last_mut() {
+        if until.is_some_and(|u| Instant::now() >= u) {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        let Some(name) = todo.pop() else {
+            let walked = way.pop().map(|(name, _)| name).unwrap_or_default();
+            if way.is_empty() {
+                return Ok(());
             }
-            let name = entry.map_err(fail)?.file_name();
-            let it = open_in(&folder, &name, 0).map_err(fail)?;
-            let meta = it.metadata().map_err(fail)?;
-            let mode = if meta.mode() & 0o111 != 0 {
-                0o755
-            } else {
-                0o644
-            };
-            let kind = meta.file_type();
-            if kind.is_dir() {
-                todo.push([&names[..], &[name]].concat());
-            } else if kind.is_symlink() {
-                links.push((names.clone(), name));
-            } else if !kind.is_file() {
-                fs::remove_file(by(&folder).join(name)).map_err(fail)?;
-            } else if meta.mode() & 0o7777 != mode {
-                fs::set_permissions(by(&it), fs::Permissions::from_mode(mode)).map_err(fail)?;
-            }
+            here = open_in(&here, OsStr::new(".."), libc::O_DIRECTORY)?;
+            each(&here, way.len() - 1, &walked, None)?;
+            continue;
+        };
+        let it = open_in(&here, &name, 0)?;
+        let m = it.metadata()?;
+        if m.is_dir() {
+            way.push((name, names(&it, mode)?));
+            here = it;
+        } else {
+            each(&here, way.len() - 1, &name, Some((&it, &m)))?;
         }
-    }
-    let mut out = Vec::new();
-    for (names, name) in links {
-        if Instant::now() >= until {
-            return late();
-        }
-        let folder = reach(&root, &names).map_err(fail)?;
-        let to = fs::read_link(by(&folder).join(&name)).map_err(fail)?;
-        if let Way::Out = walk(folder, names.len(), &to) {
-            out.push((names, name));
-        }
-    }
-    for (names, name) in out {
-        let folder = reach(&root, &names).map_err(fail)?;
-        fs::remove_file(by(&folder).join(name)).map_err(fail)?;
     }
     Ok(())
+}
+
+// What each_entry hands on of an entry: its folder's handle and depth, its
+// name, and its own handle and what it is, or None for a folder left.
+type Each<'a> =
+    &'a mut dyn FnMut(&File, usize, &OsStr, Option<(&File, &fs::Metadata)>) -> io::Result<()>;
+
+// The names in the folder of the handle `folder`, once it has mode `mode`.
+fn names(folder: &File, mode: u32) -> io::Result<Vec<OsString>> {
+    fs::set_permissions(by(folder), fs::Permissions::from_mode(mode))?;
+    let entries = fs::read_dir(by(folder))?;
+    entries.map(|e| Ok(e?.file_name())).collect()
 }
 
 // Where a path inside the unpacked app leads (walk): to a place inside, as
@@ -535,7 +623,8 @@ fn walk(mut here: File, mut depth: usize, to: &Path) -> Way {
 // links inside the app only; none for a script, or for a link out of the
 // app or to an absolute path.
 fn start_program(app: &Path) -> Option<header::Header> {
-    let Way::Inside(Some(end)) = walk(open_folder(app).ok()?, 0, Path::new("AppRun")) else {
+    let app = open_folder(app, libc::O_PATH).ok()?;
+    let Way::Inside(Some(end)) = walk(app, 0, Path::new("AppRun")) else {
         return None;
     };
     let mut open = OpenOptions::new();
@@ -564,65 +653,35 @@ fn open_in(folder: &File, name: &OsStr, flags: i32) -> io::Result<File> {
     open.open(by(folder).join(name))
 }
 
-fn open_folder(path: &Path) -> io::Result<File> {
+// The folder `path`, never a link, opened with the flags `flags`, O_PATH
+// for a handle alone, none for a lock.
+fn open_folder(path: &Path, flags: i32) -> io::Result<File> {
     let mut open = OpenOptions::new();
     open.read(true)
-        .custom_flags(libc::O_PATH | libc::O_NOFOLLOW | libc::O_DIRECTORY);
+        .custom_flags(libc::O_NOFOLLOW | libc::O_DIRECTORY | flags);
     open.open(path)
 }
 
-// The handle of the folder that `names` name below the folder `root`.
-fn reach(root: &File, names: &[OsString]) -> io::Result<File> {
-    let top = root.try_clone()?;
-    names
-        .iter()
-        .try_fold(top, |here, n| open_in(&here, n, libc::O_DIRECTORY))
-}
-
-// A staging folder of its own in SAM's apps folder `apps`, held by its lock
-// until it is dropped, for the app of the AppImage `appimage`, with the ID
-// the app gets: appimage-NAME-N, with NAME from the file's name up to its
-// first version or processor word ("SAM-probe-x86_64.AppImage" gives
-// appimage-sam-probe-1) and N the first number that neither an app nor
-// another add's staging folder (".adding-ID") has.
-fn staging(apps: &Path, appimage: &Path) -> Result<(AppId, PathBuf, File), Error> {
-    const NOISE: [&str; 10] = [
-        "appimage", "x86", "x64", "amd64", "i386", "i686", "aarch64", "arm64", "armhf", "linux",
-    ];
-    let stem = appimage.file_stem().unwrap_or_default();
-    let stem = stem.to_string_lossy().to_lowercase();
-    let words = stem
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|w| !w.is_empty());
-    let digit = |w: &&str| w.starts_with(|c: char| c.is_ascii_digit());
-    let kept: Vec<&str> = words
-        .take_while(|w| !digit(w) && !NOISE.contains(w))
-        .collect();
-    let name: String = kept.join("-").chars().take(64).collect();
-    let name = if name.is_empty() { "app" } else { &name };
-    let taken = |id: &AppId| fs::symlink_metadata(apps.join(id.as_str())).is_ok();
+// A staging folder of its own in SAM's apps folder `apps`, ".adding-PID-N",
+// held by its lock until the handle returned is dropped.
+fn staging(apps: &Path) -> Result<(PathBuf, File), Error> {
     let mut n = 0u64;
     loop {
         n += 1;
-        let id = AppId::new(&format!("appimage-{name}-{n}"))?;
-        let stage = apps.join(format!(".adding-{}", id.as_str()));
-        if taken(&id) {
-            continue;
-        }
+        let stage = apps.join(format!(".adding-{}-{n}", std::process::id()));
         match DirBuilder::new().mode(0o700).create(&stage) {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
             made => made.map_err(|e| failed(&stage, e))?,
         }
-        // A sweep that removed it first leaves it gone, or locked by none.
-        let lock = match lock_of(&stage) {
+        // A sweep that took it first leaves it gone, locked, or removed.
+        let lock = match open_folder(&stage, 0) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
             lock => lock.map_err(|e| failed(&stage, e))?,
         };
-        let held = lock.try_lock().is_ok() && lock.metadata().is_ok_and(|m| m.nlink() > 0);
-        if held && !taken(&id) {
-            return Ok((id, stage, lock));
-        } else if held {
-            let _ = fs::remove_dir(&stage);
+        match lock.try_lock() {
+            Ok(()) if lock.metadata().is_ok_and(|m| m.nlink() > 0) => return Ok((stage, lock)),
+            Ok(()) | Err(TryLockError::WouldBlock) => {}
+            Err(TryLockError::Error(e)) => return Err(failed(&stage, e)),
         }
     }
 }
@@ -635,62 +694,31 @@ fn sweep(apps: &Path) {
         if !entry.file_name().as_bytes().starts_with(b".adding-") {
             continue;
         }
-        if let Ok(lock) = lock_of(&path) {
+        if let Ok(lock) = open_folder(&path, 0) {
             if lock.try_lock().is_ok() {
-                let _ = removed(&path);
+                let _ = removed(&path, &lock);
             }
         }
     }
 }
 
-// The folder `path`, never a link, opened for its lock.
-fn lock_of(path: &Path) -> io::Result<File> {
-    let mut open = OpenOptions::new();
-    open.read(true)
-        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW);
-    open.open(path)
-}
-
-// Removes the folder `folder` and all in it by handles, with no link in it
-// followed, also where the image made folders that nobody may enter: each
-// is made enterable before it is read. It goes on past what it cannot
+// Removes the folder `path`, whose handle `folder` is, and all in it by
+// handles (each_entry), with no link in it followed, also where the image
+// made folders that nobody may enter. It goes on past what it cannot
 // remove, and gives the first error.
-fn removed(folder: &Path) -> io::Result<()> {
-    let root = open_folder(folder)?;
-    let (mut first, mut todo, mut found) = (Ok(()), vec![Vec::new()], Vec::new());
-    let mut note = |done: io::Result<()>| {
-        if first.is_ok() {
-            first = done;
-        }
-    };
-    while let Some(names) = todo.pop() {
-        let listed = reach(&root, &names).and_then(|f| {
-            fs::set_permissions(by(&f), fs::Permissions::from_mode(0o700))?;
-            Ok((fs::read_dir(by(&f))?, f))
-        });
-        let (entries, f) = match listed {
-            Ok(listed) => listed,
-            Err(e) => {
-                note(Err(e));
-                continue;
-            }
+fn removed(path: &Path, folder: &File) -> io::Result<()> {
+    let mut first = Ok(());
+    let walked = each_entry(folder, 0o700, None, &mut |f, _, name, it| {
+        let at = by(f).join(name);
+        let done = if it.is_some() {
+            fs::remove_file(at)
+        } else {
+            fs::remove_dir(at)
         };
-        for entry in entries.flatten() {
-            let name = entry.file_name();
-            match entry.file_type() {
-                Ok(kind) if kind.is_dir() => todo.push([&names[..], &[name]].concat()),
-                _ => note(fs::remove_file(by(&f).join(name))),
-            }
-        }
-        found.push(names);
-    }
-    for names in found.iter().rev() {
-        if let Some((name, up)) = names.split_last() {
-            note(reach(&root, up).and_then(|f| fs::remove_dir(by(&f).join(name))));
-        }
-    }
-    note(fs::remove_dir(folder));
-    first
+        first = std::mem::replace(&mut first, Ok(())).and(done);
+        Ok(())
+    });
+    first.and(walked).and(fs::remove_dir(path))
 }
 
 // Removes the app `id` that SAM added below `home`, once its record reads

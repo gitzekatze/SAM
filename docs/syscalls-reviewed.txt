@@ -40,8 +40,6 @@
 # the default one and also refuse memfd_create, memfd_secret and shmget,
 # answering "not implemented" (ENOSYS), since the unpacking's address-space
 # limit does not count the memory they keep (spec B1-1); apps keep all three.
-# The core's unpack box also refuses fork, vfork and clone without
-# CLONE_THREAD (EPERM), so its limit holds for its one process.
 # Reviewed 2026-11-16 against the headers of Linux 6.x (x86_64 and the
 # generic table aarch64 uses); statuses made exact 2026-11-19 (audit
 # S-F10), with clock_adjtime, quotactl_fd, fspick and mount_setattr now

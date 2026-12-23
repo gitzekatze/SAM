@@ -513,9 +513,9 @@ impl Base {
     // Bubblewrap's command for the box, which starts `program` in it once
     // its root is read-only, with the limits on Bubblewrap and on all in
     // its box, and no core file: a crash's memory, which may hold an
-    // image's or an app's data, never reaches the computer's crash store. It gets no variable of the session; the box's descriptors
-    // reach Bubblewrap alone, and stay open in SAM until the command is
-    // dropped.
+    // image's or an app's data, never reaches the computer's crash store.
+    // It gets no variable of the session; the box's descriptors reach
+    // Bubblewrap alone, and stay open in SAM until the command is dropped.
     pub fn command<S: AsRef<OsStr>>(self, program: impl IntoIterator<Item = S>) -> Command {
         let mut command = Command::new(&self.bwrap);
         command
