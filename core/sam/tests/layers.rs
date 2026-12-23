@@ -282,6 +282,8 @@ fn compared(program: &[libc::sock_filter]) -> BTreeMap<Option<u32>, BTreeSet<u32
         if code == ld {
             known.iter().for_each(|at| next(i + 1, (Some(k), at.1)));
         } else if class == alu {
+            let number = known.iter().any(|at| at.0 == Some(0));
+            assert!(!number, "step {i} ({code:#x}) changes the call's number");
             known.iter().for_each(|at| next(i + 1, (None, at.1)));
         } else if class == jmp && op == ja {
             known.iter().for_each(|at| next(i + 1 + k as usize, *at));
@@ -295,7 +297,8 @@ fn compared(program: &[libc::sock_filter]) -> BTreeMap<Option<u32>, BTreeSet<u32
                 );
                 // libseccomp's x32 check on x86_64: a number from 0x40000000
                 // up, and -1 among them, is not this processor's call.
-                let x32_check = arch == x32
+                let x32_check = x32.is_some()
+                    && arch == x32
                     && ((op == jge && k == 0x4000_0000) || (op == jeq && k == u32::MAX));
                 if op == jeq && !x32_check {
                     found.entry(arch).or_default().insert(k);
@@ -314,7 +317,8 @@ fn compared(program: &[libc::sock_filter]) -> BTreeMap<Option<u32>, BTreeSet<u32
             }
         } else {
             assert_eq!(
-                class, ret,
+                code,
+                ret | libc::BPF_K,
                 "step {i} ({code:#x}) is a step this check cannot read"
             );
         }
