@@ -5,9 +5,7 @@ levels: SAM in its surroundings (context), the programs and stores SAM
 consists of (containers), and the parts inside them (components). The code
 itself is the fourth level. The sections after the overview explain the
 interfaces in detail, and the [decision notes](#decision-notes) at the
-end explain why SAM works as it does where the code cannot. Every part
-named here has its tests listed in [SAM's functions](functions.toml), which
-also shows which functions each component carries.
+end explain why SAM works as it does where the code cannot.
 
 ## Level 1: Context
 
@@ -212,8 +210,8 @@ per app; presets and the config are stored as TOML.
 
 ## Tests
 
-Every test is listed in the [function map](functions.toml) under the
-functions it proves.
+Each part's tests live beside its code: in its `tests/` folder and in
+test modules of its sources. A test's doc comment says what it proves.
 
 - `cargo test --workspace`: unit tests in every crate.
 - `crates/sam-runner/tests/sandbox.rs`: the end-to-end test. It builds a
@@ -228,9 +226,8 @@ functions it proves.
 - Both are in developer builds only, like the other test and release tools;
   release builds have them only with the `dev-tools` feature
   ([Testing](testing.md)).
-- `scripts/function-map.py` checks that every function has a test, a
-  scripted check or a stated gap in [the function map](functions.toml); `scripts/i18n.py check` keeps the
-  three translations complete. [Testing](testing.md) explains the rest.
+- `scripts/i18n.py check` keeps the three translations complete.
+  [Testing](testing.md) explains the rest.
 
 ## Decision notes
 

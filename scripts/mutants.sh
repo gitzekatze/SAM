@@ -2,7 +2,7 @@
 # Mutation testing with the settings that make its result true:
 #   scripts/mutants.sh [-o OUTDIR] FILE...         these files
 #   scripts/mutants.sh [-o OUTDIR] --diff BASE     the code changed since BASE
-# then the result by SAM function (scripts/mutants-report.py).
+# cargo-mutants writes the result into OUTDIR (mutants.out).
 #
 # Why each setting (each was learned the hard way, 2026-11-16/17):
 # - the whole workspace is tested for every change (--test-workspace=true,
@@ -11,7 +11,6 @@
 #   packages, where the helper is not built, so it fails): the whole suite
 #   must pass on the unchanged code first. A test that always fails would
 #   count every change as caught (2026-11-17: 231 of 357 "caught" changes);
-#   the report also refuses a run with a test that never passed;
 # - SAM_REQUIRE_SANDBOX=1: a test that cannot run fails instead of passing
 #   silently (tests find the helper of their own build, find_helper);
 # - SAM_TEST_GPG=1 when GnuPG is here, as in CI;
@@ -119,5 +118,4 @@ fi
 in_limit "$@" $sel --test-workspace=true --baseline=skip --timeout 600 --build-timeout 600 \
     --cargo-arg=--config --cargo-arg="env.TMPDIR.value=\"$tests_tmp\"" \
     --cargo-arg=--config --cargo-arg='env.TMPDIR.force=true' \
-    -j "$jobs" -o "$out" || true
-python3 "$here/scripts/mutants-report.py" "$out"
+    -j "$jobs" -o "$out"

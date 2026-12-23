@@ -180,11 +180,9 @@ fn on_off(state: &str) -> Result<bool> {
     }
 }
 
-/// The SAM function (docs/functions.toml) each command carries out, so an
-/// error names the part of SAM it happened in. Steps inside a command that
-/// belong to another function mark their errors themselves (the innermost
-/// mark wins). `scripts/function-map.py --check` makes sure each number
-/// exists.
+/// The SAM function each command carries out, so an error names the part
+/// of SAM it happened in. Steps inside a command that belong to another
+/// function mark their errors themselves (the innermost mark wins).
 fn function_for(cmd: &Cmd) -> Option<u16> {
     Some(match cmd {
         Cmd::Scan { .. } | Cmd::Discover | Cmd::Onboarding { .. } => 1,
@@ -1883,9 +1881,9 @@ mod main_tests {
         );
     }
 
-    /// Each command's errors name the SAM function it carries out
-    /// (docs/functions.toml), and the commands outside SAM's functions name
-    /// none (mutation run: every answer could be dropped or be any number).
+    /// Each command's errors name the SAM function it carries out, and the
+    /// commands outside SAM's functions name none (mutation run: every
+    /// answer could be dropped or be any number).
     #[test]
     fn each_command_names_its_sam_function() {
         for (args, want) in [
