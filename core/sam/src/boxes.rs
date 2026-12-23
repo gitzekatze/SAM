@@ -512,7 +512,8 @@ impl Base {
 
     // Bubblewrap's command for the box, which starts `program` in it once
     // its root is read-only, with the limits on Bubblewrap and on all in
-    // its box. It gets no variable of the session; the box's descriptors
+    // its box, and no core file: a crash's memory, which may hold an
+    // image's or an app's data, never reaches the computer's crash store. It gets no variable of the session; the box's descriptors
     // reach Bubblewrap alone, and stay open in SAM until the command is
     // dropped.
     pub fn command<S: AsRef<OsStr>>(self, program: impl IntoIterator<Item = S>) -> Command {
@@ -526,6 +527,7 @@ impl Base {
         let limits = [
             (libc::RLIMIT_AS, l.memory),
             (libc::RLIMIT_FSIZE, l.file_size),
+            (libc::RLIMIT_CORE, Some(0)),
         ];
         // SAFETY: between fork and exec the child only keeps the box's
         // descriptors, which the closure holds open, past exec and sets its

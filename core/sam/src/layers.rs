@@ -26,7 +26,7 @@
 // The unpack box's filter (unpack_filter) is an app's without nested
 // sandboxes or 32-bit calls, whatever the app's permissions say, and it
 // refuses memory files and System V shared memory too
-// (REFUSED_WHILE_UNPACKING).
+// (REFUSED_WHILE_UNPACKING), and a second process (SECOND_PROCESS).
 //
 // Two gaps are left, as in Flatpak. 32-bit x86 programs open sockets through
 // socketcall, which passes the family in memory no filter can read, so the
@@ -170,6 +170,13 @@ pub const LIMITED: [&str; 4] = ["ioctl", "clone", "socket", "socketpair"];
 // box's limit on each file's size counts. As today's SAM refuses them.
 pub const REFUSED_WHILE_UNPACKING: [&str; 3] = ["memfd_create", "memfd_secret", "shmget"];
 
+// Refused (EPERM) in the unpack box alone, with clone unless it makes a
+// thread: a second process, which would get an address space of its own,
+// as no cgroup counts the unpacking's processes. Bubblewrap loads the
+// filter after its own process 1 has forked, and the helper starts the
+// tool in its own place.
+pub const SECOND_PROCESS: [&str; 2] = ["fork", "vfork"];
+
 // A sealed memory file that holds the syscall filter's program from its
 // start, for an app that may build its own inner box or not. `x86_32` is
 // true only for an app whose start program is 32-bit x86, as today's SAM
@@ -259,6 +266,13 @@ fn rules(
     }
     for name in REFUSED_WHILE_UNPACKING.iter().filter(|_| unpack) {
         f.add_rule(ScmpAction::Errno(libc::ENOSYS), call(name)?)?;
+    }
+    if unpack {
+        for name in SECOND_PROCESS {
+            f.add_rule(eperm, call(name)?)?;
+        }
+        let thread = libc::CLONE_THREAD as u64;
+        f.add_rule_conditional(eperm, call(clone)?, &[has(0, thread, 0)])?;
     }
     for request in [libc::TIOCSTI, libc::TIOCLINUX] {
         f.add_rule_conditional(eperm, call(ioctl)?, &[has(1, u32::MAX.into(), request)])?;

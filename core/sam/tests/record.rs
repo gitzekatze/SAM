@@ -60,10 +60,13 @@ fn a_record_is_read_for_its_own_folder_only() {
         fingerprint,
         x86_32: true,
     };
-    record.write(&home).unwrap();
+    record.write(&id.folder(&home)).unwrap();
     assert_eq!(Record::read(&home, &id).unwrap(), record);
     let written = fs::read_to_string(&file).unwrap();
-    assert!(record.write(&home).is_err(), "never over a record");
+    assert!(
+        record.write(&id.folder(&home)).is_err(),
+        "never over a record"
+    );
     fs::remove_file(&file).unwrap();
     // A link to a well-formed record is no record: it is not opened.
     fs::write(home.join("elsewhere.toml"), &written).unwrap();

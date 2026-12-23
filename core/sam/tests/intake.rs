@@ -6,17 +6,18 @@
 // cleaning pass. These tests run Bubblewrap and unsquashfs, so they run in
 // CI only, never on a desktop.
 
-use sam::boxes::{Limits as BoxLimits, HELPER};
 use sam::intake::{self, Limits, IMAGE, OUT};
 use sam::places::Host;
 use sam::record::{AppId, Fingerprint, Record};
 use sam::Error;
 use std::fs::{self, File, Permissions};
+use std::io::Read;
 use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 const INSIDE: &str = env!("CARGO_BIN_EXE_sam-jail-inside");
 
@@ -70,7 +71,9 @@ fn starter(machine: u16) -> Vec<u8> {
 // What SAM does not add gets its answer, and a grant a place rule refuses
 // its rule: a text file is no AppImage, a starter of another processor is
 // refused before anything is unpacked, and a file shorter than its image
-// is incomplete; none leaves anything in SAM's apps folder. What SAM adds,
+// is incomplete; none leaves anything in SAM's apps folder, and each add
+// first removes the staging folder a killed add left, never one that a
+// running add holds. What SAM adds,
 // it stores: the permissions file exactly as handed in, and a record of
 // the AppImage's fingerprint and of its start program, here a 32-bit x86
 // program, which only x86_64 runs as one. remove takes the app's whole
@@ -107,6 +110,22 @@ fn an_add_stores_the_app_whole_or_nothing() {
         ),
     ];
     let permissions = at("permissions.toml", b"format = 1 # all off\n");
+    let apps = host.home().join(".local/share/sam-core/apps");
+    let stale = apps.join(".adding-appimage-old-1/locked");
+    fs::create_dir_all(&stale).unwrap();
+    fs::write(stale.join("f"), "x").unwrap();
+    fs::set_permissions(&stale, Permissions::from_mode(0o000)).unwrap();
+    fs::create_dir(apps.join(".adding-appimage-running-1")).unwrap();
+    let running = File::open(apps.join(".adding-appimage-running-1")).unwrap();
+    running.try_lock().unwrap();
+    let names = |d: &Path| {
+        let mut names: Vec<_> = fs::read_dir(d)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        names.sort();
+        names
+    };
     for (path, answer) in answers {
         match intake::add(&host, INSIDE.as_ref(), &path, &permissions) {
             Err(Error::Declined { answer: a, .. }) => assert_eq!(a, answer, "{path:?}"),
@@ -118,8 +137,7 @@ fn an_add_stores_the_app_whole_or_nothing() {
     let refused = at("refused.toml", above.as_bytes());
     let e = intake::add(&host, INSIDE.as_ref(), &whole, &refused).unwrap_err();
     assert!(matches!(e, Error::Refused { rule: 1, .. }), "{e}");
-    let apps = host.home().join(".local/share/sam-core/apps");
-    assert_eq!(fs::read_dir(&apps).unwrap().count(), 0, "nothing is stored");
+    assert_eq!(names(&apps), [".adding-appimage-running-1"]);
     let added = intake::add(&host, INSIDE.as_ref(), &whole, &permissions).unwrap();
     let folder = added.id.folder(host.home());
     assert_eq!(added.id, AppId::new("appimage-app-1").unwrap());
@@ -133,61 +151,73 @@ fn an_add_stores_the_app_whole_or_nothing() {
     let fingerprint = Fingerprint::of(&fs::metadata(&whole).unwrap());
     assert_eq!((record.appimage, record.fingerprint), (whole, fingerprint));
     assert_eq!(record.x86_32, cfg!(target_arch = "x86_64"));
-    let mut names: Vec<_> = fs::read_dir(&folder)
-        .unwrap()
-        .map(|e| e.unwrap().file_name())
-        .collect();
-    names.sort();
-    assert_eq!(names, ["app", "permissions.toml", "record.toml"]);
+    assert_eq!(names(&folder), ["app", "permissions.toml", "record.toml"]);
+    let both = [".adding-appimage-running-1", "appimage-app-1"];
+    assert_eq!(names(&apps), both);
     intake::remove(host.home(), added.id.as_str()).unwrap();
-    assert_eq!(fs::read_dir(&apps).unwrap().count(), 0);
+    assert_eq!(names(&apps), [".adding-appimage-running-1"]);
     assert!(intake::remove(host.home(), added.id.as_str()).is_err());
 }
 
-// The unpack box writes nothing but its output folder (Landlock is not
-// judged here: the shell may write anywhere the box lets it): its root,
-// /dev, its folders in memory, its runtime folder and the AppImage's copy,
-// which it reads, are read-only, and the home is not there. It runs under
-// its limits, the unpack box's filter and two memory pools.
+// The unpack box writes nothing but its output folder: its root, /dev, its
+// folders in memory, its runtime folder and the AppImage's copy, which it
+// reads, are read-only, Landlock refuses what the box leaves writable
+// elsewhere, as /dev/null, and the home is not there. Its one process runs
+// under its limits with no core file, the unpack box's filter, which
+// refuses a second process, and two memory pools, and the helper reports.
 #[test]
 fn the_unpack_box_writes_its_output_folder_alone() {
     let (root, host) = host("box");
     let image = squashfs(&root, &[("f", b"x".to_vec())]);
     let out = root.join("out");
     fs::create_dir(&out).unwrap();
-    let mut b = intake::unpack_box(&host, INSIDE.as_ref(), &image, &out).unwrap();
-    b.limits = BoxLimits {
-        memory: Some(1 << 30),
-        file_size: Some(1 << 20),
+    // The test's own core limit at its most, so that the box alone sets 0.
+    let mut core = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
     };
-    let fd = b.pass(File::create("/dev/null").unwrap()).to_string();
-    let says = r#"for p in /made /dev/made /dev/shm/made /tmp/made /var/tmp/made "$XDG_RUNTIME_DIR/made" "$2/made" "$1"; do e=$( (printf x >> "$p") 2>&1 ); case $e in *"Read-only file system") echo "read-only: $p";; "") echo "writes: $p";; *) echo "$p: $e";; esac; done
-[ -e "$HOME" ] || echo "no home"; head -c 4 "$1"; echo
-while read -r a b c d e; do case "$b $c" in "file size"|"address space") echo "$b $c: $d";; esac; done < /proc/self/limits
+    // SAFETY: getrlimit and setrlimit read and set this process's own limit.
+    unsafe {
+        libc::getrlimit(libc::RLIMIT_CORE, &mut core);
+        core.rlim_cur = core.rlim_max;
+        libc::setrlimit(libc::RLIMIT_CORE, &core);
+    }
+    let limits = Limits {
+        memory: 1 << 30,
+        file_size: 1 << 20,
+        until: Instant::now(),
+    };
+    let says = r#"for p in /made /dev/made /dev/shm/made /tmp/made /var/tmp/made "$XDG_RUNTIME_DIR/made" "$1" /dev/null "$2/made"; do if printf x 2>"$2/e" >> "$p"; then echo "writes: $p"; else while IFS= read -r l; do echo "${l##*: }: $p"; done < "$2/e"; fi; done
+[ -e "$HOME" ] || echo "no home"; IFS= read -r l < "$1"; case $l in hsqs*) echo "reads the image";; esac
+while read -r a b c d e f; do case "$b $c" in "file size"|"address space") echo "$b $c: $d";; "core file") echo "core file size: $e";; esac; done < /proc/self/limits
 while read -r k v; do case $k in Seccomp:|Seccomp_filters:) echo "$k $v";; esac; done < /proc/self/status
-echo "pools: $MALLOC_ARENA_MAX""#;
-    let shell = ["--", "/bin/sh", "-c", says, "sh", IMAGE, OUT];
-    let inside = [HELPER, "--report", &fd, "--write", "/"];
-    let said = b.command(inside.iter().chain(&shell)).output().unwrap();
+echo "pools: $MALLOC_ARENA_MAX"; /bin/true && echo "forks""#;
+    let shell = ["/bin/sh", "-c", says, "sh", IMAGE, OUT];
+    let made = intake::unpack_box(&host, INSIDE.as_ref(), &image, &out, &limits, &shell);
+    let (mut command, mut report) = made.unwrap();
+    let said = command.output().unwrap();
+    drop(command);
+    let mut reported = String::new();
+    report.read_to_string(&mut reported).unwrap();
     // SAFETY: getuid only reads this process's id.
     let uid = unsafe { libc::getuid() };
-    let ro = [
-        "",
-        "/dev",
-        "/dev/shm",
-        "/tmp",
-        "/var/tmp",
-        &format!("/run/user/{uid}"),
-    ];
+    let run = format!("/run/user/{uid}");
+    let ro = ["", "/dev", "/dev/shm", "/tmp", "/var/tmp", &run];
     let ro: String = ro
         .iter()
-        .map(|p| format!("read-only: {p}/made\n"))
+        .map(|p| format!("Read-only file system: {p}/made\n"))
         .collect();
     let want = format!(
-        "{ro}writes: {OUT}/made\nread-only: {IMAGE}\nno home\nhsqs\nfile size: 1048576\n\
+        "{ro}Read-only file system: {IMAGE}\nPermission denied: /dev/null\nwrites: {OUT}/made\n\
+         no home\nreads the image\nfile size: 1048576\ncore file size: 0\n\
          address space: 1073741824\nSeccomp: 2\nSeccomp_filters: 1\npools: 2\n"
     );
     assert_eq!(String::from_utf8_lossy(&said.stdout), want, "{said:?}");
+    assert!(
+        String::from_utf8_lossy(&said.stderr).contains("fork"),
+        "{said:?}"
+    );
+    assert!(!reported.is_empty(), "the helper reports its layers");
     assert_eq!(fs::read(out.join("made")).unwrap(), b"x");
 }
 
@@ -201,12 +231,13 @@ fn an_unpacking_stops_at_its_limits() {
     let unpack = |name: &str, file_size, seconds| {
         let out = root.join(name);
         fs::create_dir(&out).unwrap();
+        let until = Instant::now() + Duration::from_secs(seconds);
         let limits = Limits {
             memory: 4 << 30,
             file_size,
-            seconds,
+            until,
         };
-        intake::unpack(&host, INSIDE.as_ref(), &image, 0, &out, limits)
+        intake::unpack(&host, INSIDE.as_ref(), &image, 0, &out, &limits)
     };
     unpack("whole", 4 << 20, 60).unwrap();
     assert_eq!(
@@ -226,7 +257,8 @@ fn an_unpacking_stops_at_its_limits() {
 // stays; it removes a pipe and a socket, and each link that leads out of
 // the app or round in a loop, also through a link and through a folder the
 // image locked, and keeps each link that stays inside the app or leads to
-// an absolute path, which only a box gives a meaning.
+// an absolute path, which only a box gives a meaning; it stops at its time
+// limit.
 #[test]
 fn the_cleaning_pass_keeps_no_special_bit_or_link_out() {
     let (root, _) = host("clean");
@@ -245,7 +277,9 @@ fn the_cleaning_pass_keeps_no_special_bit_or_link_out() {
         ("through-abs", "abs/../.."),
         ("missing", "a/none"),
         ("esc", "a/up/.."),
-        ("deep", "../a/up/a/up/.."),
+        ("a/deep", "../a/up/a/up/.."),
+        ("a/again", "up/start"),
+        ("self", "self"),
         ("round", "a/../round"),
         ("locked/l", "../open/u/.."),
         ("open/u", ".."),
@@ -259,7 +293,15 @@ fn the_cleaning_pass_keeps_no_special_bit_or_link_out() {
     drop(UnixListener::bind(top.join("socket")).unwrap());
     fs::set_permissions(top.join("open"), Permissions::from_mode(0o1777)).unwrap();
     fs::set_permissions(top.join("locked"), Permissions::from_mode(0o000)).unwrap();
-    intake::clean(&top).unwrap();
+    let late = intake::clean(&top, Instant::now());
+    assert!(matches!(
+        late,
+        Err(Error::Declined {
+            answer: "stopped at a limit",
+            ..
+        })
+    ));
+    intake::clean(&top, Instant::now() + Duration::from_secs(60)).unwrap();
     let mut seen = Vec::new();
     let mut todo = vec![top.clone()];
     while let Some(d) = todo.pop() {
@@ -277,7 +319,8 @@ fn the_cleaning_pass_keeps_no_special_bit_or_link_out() {
         }
     }
     seen.sort();
-    let want = "a 755,a/up -> ..,abs -> /usr,data 644,locked 755,missing -> a/none,open 755,\
-                open/note 644,open/u -> ..,run 755,start -> a/up/run,through-abs -> abs/../..";
+    let want = "a 755,a/again -> up/start,a/up -> ..,abs -> /usr,data 644,locked 755,\
+                missing -> a/none,open 755,open/note 644,open/u -> ..,run 755,start -> a/up/run,\
+                through-abs -> abs/../..";
     assert_eq!(seen.join(","), want);
 }

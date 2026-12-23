@@ -14,7 +14,7 @@ use landlock::{LandlockStatus, RulesetStatus, ABI};
 use libseccomp::{check_version, ScmpArch, ScmpSyscall, ScmpVersion};
 use sam::layers::{
     self, LIMITED, OPEN_TREE_ATTR, REFUSED, REFUSED_WHILE_UNPACKING, REFUSED_WITHOUT_NESTED,
-    SOCKET_FAMILIES,
+    SECOND_PROCESS, SOCKET_FAMILIES,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -552,8 +552,9 @@ fn the_filter_refuses_each_call_with_its_exact_error() {
 }
 
 // The unpack box's filter is an app's without nested sandboxes, and it
-// answers ENOSYS for memory files and System V shared memory, which an
-// app's lets through; every 32-bit call answers EPERM.
+// answers ENOSYS for memory files and System V shared memory and EPERM for
+// a second process, which an app's lets through, but not for a thread;
+// every 32-bit call answers EPERM.
 #[test]
 fn the_unpack_filter_refuses_memory_that_no_limit_counts() {
     let mut calls = by_name(ScmpArch::Native, &REFUSED_WHILE_UNPACKING, libc::ENOSYS);
@@ -563,12 +564,28 @@ fn the_unpack_filter_refuses_memory_that_no_limit_counts() {
         REFUSED_WITHOUT_NESTED,
         libc::EPERM,
     ));
-    calls.push(("clone3".into(), libc::SYS_clone3, [0; 3], libc::ENOSYS));
-    calls.push(("getpid".into(), libc::SYS_getpid, [0; 3], libc::EXDEV));
+    calls.extend(by_name(ScmpArch::Native, &SECOND_PROCESS, libc::EPERM));
+    let (process, thread) = (
+        [libc::SIGCHLD as u64, 0, 0],
+        [
+            (libc::CLONE_THREAD | libc::CLONE_VM | libc::CLONE_SIGHAND) as u64,
+            0,
+            0,
+        ],
+    );
+    let each = [
+        ("clone3", libc::SYS_clone3, [0; 3], libc::ENOSYS),
+        ("getpid", libc::SYS_getpid, [0; 3], libc::EXDEV),
+        ("clone", libc::SYS_clone, process, libc::EPERM),
+        ("clone thread", libc::SYS_clone, thread, libc::EXDEV),
+    ];
+    calls.extend(each.map(|(n, nr, a, e)| (n.into(), nr, a, e)));
     let unpacking = read(layers::unpack_filter().unwrap());
     assert!(!holds(&unpacking, I386) && !holds(&unpacking, ARM));
     judge(unpacking, NATIVE, calls, call);
-    let app = by_name(ScmpArch::Native, &REFUSED_WHILE_UNPACKING, libc::EXDEV);
+    let mut app = by_name(ScmpArch::Native, &REFUSED_WHILE_UNPACKING, libc::EXDEV);
+    app.extend(by_name(ScmpArch::Native, &SECOND_PROCESS, libc::EXDEV));
+    app.push(("clone".into(), libc::SYS_clone, process, libc::EXDEV));
     judge(program(false, false), NATIVE, app, call);
 }
 

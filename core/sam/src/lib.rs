@@ -38,7 +38,8 @@ pub enum Error {
     // A place rule refuses a place: the rule's number (1 to 6) and why.
     // Shown as "place rule N: why".
     Refused { rule: u8, reason: String },
-    // SAM does not add an AppImage: its answer (intake::ANSWERS) and why.
+    // SAM does not add an AppImage: its answer, one of those the top of
+    // intake.rs names, and why.
     Declined { answer: &'static str, why: String },
     // Any other failure, such as a file that cannot be read or is not
     // well formed.
