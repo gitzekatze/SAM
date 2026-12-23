@@ -179,7 +179,7 @@ while read -r a b c d e f; do case "$b $c" in "file size"|"address space") echo 
 while read -r k v; do case $k in Seccomp:|Seccomp_filters:) echo "$k $v";; esac; done < /proc/self/status
 echo "pools: $MALLOC_ARENA_MAX, in $PWD, $TMPDIR"; /bin/true && echo "forks""#;
     let shell = ["/bin/sh", "-c", says, "sh", IMAGE, OUT];
-    let made = intake::unpack_box(&host, INSIDE.as_ref(), &image, &out, &limits, &shell);
+    let made = intake::unpack_box(&host, INSIDE.as_ref(), &image, &out, &limits, &shell, false);
     let (mut command, mut report) = made.unwrap();
     let said = command.output().unwrap();
     drop(command);

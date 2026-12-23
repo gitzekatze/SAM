@@ -62,6 +62,9 @@ pub const SYSTEM_BUBBLEWRAP: &str = "/usr/bin/bwrap";
 // Where the box shows SAM's helper.
 pub const HELPER: &str = "/run/sam/sam-jail-inside";
 
+// Where every box looks for programs.
+pub const PATH: &str = "/usr/local/bin:/usr/bin:/bin";
+
 // The system's programs and libraries, the loader's settings, fonts,
 // certificates, crypto policies, time and language, the system's name, the
 // desktop's settings, file types, the name service, the toolkits'
@@ -306,13 +309,15 @@ pub struct Limits {
 }
 
 // A box being built: Bubblewrap's arguments so far, the descriptors they
-// name, and the limits.
+// name, the limits, and the program with its arguments that starts
+// Bubblewrap, if one does (a memory group's systemd-run).
 #[derive(Debug)]
 pub struct Base {
     bwrap: PathBuf,
     args: Vec<OsString>,
     fds: Vec<OwnedFd>,
     pub limits: Limits,
+    pub wrap: Vec<String>,
 }
 
 // The base of a box on `host`, the session's variables read through `var`
@@ -326,7 +331,7 @@ pub fn base(
     helper: &Path,
     nested_sandboxes: bool,
 ) -> Result<Base, Error> {
-    built(bwrap, host, var, helper, nested_sandboxes, false)
+    built(bwrap, host, var, helper, nested_sandboxes, None)
 }
 
 // The base of the unpack box, which reads a hostile image: the unpack
@@ -335,13 +340,15 @@ pub fn base(
 // runtime folder read-only), so that a tool cannot fill memory through
 // files, which no limit on a process counts; and two memory pools of the C
 // library at most, as an address-space limit counts each thread's pool.
+// The filter is the one for an AppImage that unpacks `itself`, or not.
 pub fn unpack_base(
     bwrap: &Bubblewrap,
     host: &Host,
     var: impl Fn(&str) -> Option<OsString>,
     helper: &Path,
+    itself: bool,
 ) -> Result<Base, Error> {
-    built(bwrap, host, var, helper, false, true)
+    built(bwrap, host, var, helper, false, Some(itself))
 }
 
 fn built(
@@ -350,13 +357,14 @@ fn built(
     var: impl Fn(&str) -> Option<OsString>,
     helper: &Path,
     nested_sandboxes: bool,
-    unpack: bool,
+    unpack: Option<bool>,
 ) -> Result<Base, Error> {
     let mut b = Base {
         bwrap: bwrap.path.clone(),
         args: Vec::new(),
         fds: Vec::new(),
         limits: Limits::default(),
+        wrap: Vec::new(),
     };
     b.args([
         "--die-with-parent",
@@ -383,7 +391,7 @@ fn built(
         ("USER", &user),
         ("LOGNAME", &user),
         ("SHELL", OsStr::new("/bin/sh")),
-        ("PATH", OsStr::new("/usr/local/bin:/usr/bin:/bin")),
+        ("PATH", OsStr::new(PATH)),
         ("XDG_RUNTIME_DIR", OsStr::new(&run)),
     ];
     let forwarded: Vec<_> = FORWARDED
@@ -407,7 +415,7 @@ fn built(
         "--tmpfs",
         run.as_str(),
     ]);
-    if unpack {
+    if unpack.is_some() {
         for memory in ["/dev", "/dev/shm", "/tmp", "/var/tmp", run.as_str()] {
             b.args(["--remount-ro", memory]);
         }
@@ -451,8 +459,8 @@ fn built(
     })?;
     b.bind(helper.into(), HELPER);
     let filter = match unpack {
-        true => layers::unpack_filter()?,
-        false => layers::syscall_filter(nested_sandboxes, false)?,
+        Some(itself) => layers::unpack_filter(itself)?,
+        None => layers::syscall_filter(nested_sandboxes, false)?,
     };
     let fd = b.pass(filter).to_string();
     b.args(["--seccomp", fd.as_str()]);
@@ -516,10 +524,15 @@ impl Base {
     // image's or an app's data, never reaches the computer's crash store.
     // It gets no variable of the session; the box's descriptors reach
     // Bubblewrap alone, and stay open in SAM until the command is dropped.
+    // Where `wrap` names a program, that program starts Bubblewrap.
     pub fn command<S: AsRef<OsStr>>(self, program: impl IntoIterator<Item = S>) -> Command {
-        let mut command = Command::new(&self.bwrap);
+        let mut command =
+            Command::new(self.wrap.first().map_or(self.bwrap.as_os_str(), OsStr::new));
+        command.env_clear().args(self.wrap.iter().skip(1));
+        if !self.wrap.is_empty() {
+            command.arg(&self.bwrap);
+        }
         command
-            .env_clear()
             .args(&self.args)
             .args(["--remount-ro", "/", "--"])
             .args(program);

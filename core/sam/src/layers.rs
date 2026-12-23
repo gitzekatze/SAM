@@ -174,7 +174,10 @@ pub const REFUSED_WHILE_UNPACKING: [&str; 3] = ["memfd_create", "memfd_secret", 
 // thread: a second process, which would get an address space of its own,
 // as no cgroup counts the unpacking's processes. Bubblewrap loads the
 // filter after its own process 1 has forked, and the helper starts the
-// tool in its own place.
+// tool in its own place. An AppImage that unpacks itself, after the
+// person's yes, may start processes: uruntime starts its unpacker from a
+// file once a memory file is refused, and a process of its own removes
+// that file. The helper caps that box's tasks instead (TASKS).
 pub const SECOND_PROCESS: [&str; 2] = ["fork", "vfork"];
 
 // A sealed memory file that holds the syscall filter's program from its
@@ -182,17 +185,18 @@ pub const SECOND_PROCESS: [&str; 2] = ["fork", "vfork"];
 // true only for an app whose start program is 32-bit x86, as today's SAM
 // decides; on aarch64 it adds nothing.
 pub fn syscall_filter(nested_sandboxes: bool, x86_32: bool) -> Result<File, Error> {
-    compiled(nested_sandboxes, x86_32, false)
+    compiled(nested_sandboxes, x86_32, None)
 }
 
 // The filter of the unpack box, whatever an app's permissions say: an
 // app's without nested sandboxes and 32-bit calls, which also refuses
-// REFUSED_WHILE_UNPACKING.
-pub fn unpack_filter() -> Result<File, Error> {
-    compiled(false, false, true)
+// REFUSED_WHILE_UNPACKING, and SECOND_PROCESS unless the AppImage unpacks
+// `itself`.
+pub fn unpack_filter(itself: bool) -> Result<File, Error> {
+    compiled(false, false, Some(itself))
 }
 
-fn compiled(nested_sandboxes: bool, x86_32: bool, unpack: bool) -> Result<File, Error> {
+fn compiled(nested_sandboxes: bool, x86_32: bool, unpack: Option<bool>) -> Result<File, Error> {
     let fail = |e: &dyn fmt::Display| Error::Failed(format!("the syscall filter: {e}"));
     let arch = std::env::consts::ARCH;
     if !matches!(arch, "x86_64" | "aarch64") {
@@ -200,7 +204,7 @@ fn compiled(nested_sandboxes: bool, x86_32: bool, unpack: bool) -> Result<File, 
     }
     let mut filter = rules(ScmpArch::Native, nested_sandboxes, unpack).map_err(|e| fail(&e))?;
     if x86_32 && arch == "x86_64" {
-        let more = rules(ScmpArch::X86, nested_sandboxes, false).map_err(|e| fail(&e))?;
+        let more = rules(ScmpArch::X86, nested_sandboxes, None).map_err(|e| fail(&e))?;
         filter.merge(more).map_err(|e| fail(&e))?;
     }
     let mut file = crate::memory_file(c"sam-syscall-filter").map_err(|e| fail(&e))?;
@@ -241,11 +245,13 @@ fn compiled(nested_sandboxes: bool, x86_32: bool, unpack: bool) -> Result<File, 
 }
 
 // The rules for the calls of `arch`, the processor's own (Native) or 32-bit
-// x86, with the unpack box's own refusals where `unpack` says so.
+// x86, with the unpack box's own refusals where `unpack` is Some: all of
+// them, or with Some(true), for an AppImage that unpacks itself, all but
+// SECOND_PROCESS.
 fn rules(
     arch: ScmpArch,
     nested: bool,
-    unpack: bool,
+    unpack: Option<bool>,
 ) -> Result<ScmpFilterContext, libseccomp::error::SeccompError> {
     let mut f = ScmpFilterContext::new(ScmpAction::Allow)?;
     f.set_act_badarch(ScmpAction::Errno(libc::EPERM))?;
@@ -264,10 +270,10 @@ fn rules(
     for name in REFUSED.iter().chain(without_nested) {
         f.add_rule(eperm, call(name)?)?;
     }
-    for name in REFUSED_WHILE_UNPACKING.iter().filter(|_| unpack) {
+    for name in REFUSED_WHILE_UNPACKING.iter().filter(|_| unpack.is_some()) {
         f.add_rule(ScmpAction::Errno(libc::ENOSYS), call(name)?)?;
     }
-    if unpack {
+    if unpack == Some(false) {
         for name in SECOND_PROCESS {
             f.add_rule(eperm, call(name)?)?;
         }
