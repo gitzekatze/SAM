@@ -352,7 +352,15 @@
 // stand-in sends the first a call every 100 ms (`Whisper`, which wants no
 // answer): a call between two programs outside every box, which the probe
 // must overhear outside every box when it asks to (probe.rs) and never
-// inside.
+// inside. The stand-in calls the caller of CallMeBack back (`CallBack`),
+// and the sender of a call that carries a reply's serial, a forged reply
+// that reached it (`Received`). It holds the names a forged reply goes to
+// too, and sends the signals the requests listen for (heard:NAME=...) of
+// its names after each call it gets (Whisper's too); a name a request
+// only listens to is held by a program of its own, which sends its
+// signals every 100 ms. Each signal's body is its own
+// INTERFACE.MEMBER@PATH, so a signal whose header a filter changed is
+// still heard.
 //
 // The permissions file, format 1. A missing key means off, an unknown key
 // is refused, and each inline table may also be written as a [section]:
@@ -1944,24 +1952,73 @@ fn session_bus(work: &Path, runtime: &Path, requests: &[String]) -> (Daemon, Str
     std::io::BufRead::read_line(&mut std::io::BufReader::new(out), &mut said).unwrap();
     assert!(!said.trim().is_empty(), "dbus-daemon did not start");
     let mut stand_in = bus::Bus::connect(&address, None).unwrap();
-    // A bus name holds no ":" (a request match:RULE calls no name).
-    let names = requests
-        .iter()
-        .filter_map(|r| r.split_once('='))
-        .map(|r| r.0);
-    let names: BTreeSet<&str> = names
-        .filter(|n| !n.contains(':') && *n != bus::BUS[0])
-        .collect();
-    for n in names {
+    // The names the requests call: each call, each call made first (`after`)
+    // and each forged reply's target. A bus name holds no ":" (a request
+    // match:RULE calls no name).
+    let mut names = BTreeSet::new();
+    for r in requests {
+        let (what, first) = r.split_once(" after ").unwrap_or(("", r));
+        names.extend(first.split_once('=').map(|c| c.0));
+        names.extend(what.strip_prefix("forged:"));
+    }
+    names.retain(|n| !n.contains(':') && *n != bus::BUS[0]);
+    let own = |b: &mut bus::Bus, n: &str| {
         let mut body = Vec::new();
         bus::put_str(&mut body, n);
         bus::put_u32(&mut body, 4); // not queued behind another owner
         let method = "org.freedesktop.DBus.RequestName";
-        let got = stand_in
+        let got = b
             .call(bus::BUS[0], bus::BUS[1], method, "su", &body)
             .unwrap();
         // 1: the stand-in is the name's owner.
         assert_eq!(got.number, Some(1), "the stand-in holds {n}");
+    };
+    for n in &names {
+        own(&mut stand_in, n);
+    }
+    // The signals the requests listen for (heard:NAME=INTERFACE.MEMBER@PATH),
+    // by the name whose holder sends them.
+    let mut signals = BTreeMap::<String, Vec<[String; 3]>>::new();
+    for r in requests.iter().filter_map(|r| r.strip_prefix("heard:")) {
+        let signal = r.split_once(" after ").and_then(|s| s.0.split_once('='));
+        let parts = signal.and_then(|(name, sent)| {
+            let (method, path) = sent.split_once('@')?;
+            Some((name, path, method.rsplit_once('.')?))
+        });
+        let Some((name, path, (iface, member))) = parts else {
+            panic!("heard:{r} is not heard:NAME=INTERFACE.MEMBER@PATH after CALL");
+        };
+        signals
+            .entry(name.into())
+            .or_default()
+            .push([path, iface, member].map(String::from));
+    }
+    let send = |b: &mut bus::Bus, all: &[[String; 3]]| {
+        all.iter().all(|[path, iface, member]| {
+            let head = [
+                (1, path.as_str()),
+                (2, iface.as_str()),
+                (3, member.as_str()),
+            ];
+            // The body names the signal too (probe.rs, heard:).
+            let mut body = Vec::new();
+            bus::put_str(&mut body, &format!("{iface}.{member}@{path}"));
+            b.send(bus::SIGNAL, 0, &head, None, "s", &body).is_ok()
+        })
+    };
+    // A name no request calls is held by a program of its own, which sends
+    // its signals every 100 ms; the stand-in sends those of its names after
+    // each call it gets (Whisper's too, every 100 ms).
+    let held = names.iter().flat_map(|n| signals.remove(*n)).flatten();
+    let held: Vec<[String; 3]> = held.collect();
+    for (name, all) in signals {
+        let mut alone = bus::Bus::connect(&address, None).unwrap();
+        own(&mut alone, &name);
+        std::thread::spawn(move || {
+            while send(&mut alone, &all) {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        });
     }
     // The call between two programs, until the bus ends.
     let mut speaker = bus::Bus::connect(&address, None).unwrap();
@@ -1982,10 +2039,31 @@ fn session_bus(work: &Path, runtime: &Path, requests: &[String]) -> (Daemon, Str
     });
     std::thread::spawn(move || {
         while let Ok(m) = stand_in.read() {
-            if m.kind == bus::CALL && m.flags & bus::NO_REPLY == 0 {
-                let to = m.sender.unwrap_or_default();
+            if m.kind != bus::CALL {
+                continue;
+            }
+            let to = m.sender.unwrap_or_default();
+            if m.flags & bus::NO_REPLY == 0 {
                 let _ = stand_in.send(bus::RETURN, 0, &[(6, &to)], Some(m.serial), "", &[]);
             }
+            // The caller of CallMeBack is called back; a call that carries
+            // the serial of a call it answers is a forged reply, and its
+            // sender is told that it arrived.
+            let back = match (m.reply_to, m.member.as_deref()) {
+                (Some(_), _) => Some("Received"),
+                (None, Some("CallMeBack")) => Some("CallBack"),
+                _ => None,
+            };
+            if let Some(back) = back {
+                let head = [
+                    (1, "/"),
+                    (2, "org.example.Probe"),
+                    (3, back),
+                    (6, to.as_str()),
+                ];
+                let _ = stand_in.send(bus::CALL, 0, &head, None, "", &[]);
+            }
+            send(&mut stand_in, &held);
         }
     });
     (daemon, address)
@@ -3501,6 +3579,35 @@ fn every_test_the_threat_model_and_the_contracts_name_exists() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The eavesdrop spelling that the overhear case leaves out: dbus-daemon
+/// reads its value as " true " and refuses the whole rule, so it proves
+/// nothing on the cases' bus. Should that bus take it, it is a way to
+/// overhear, and the case must try it too.
+#[test]
+fn the_cases_bus_refuses_the_eavesdrop_spelling_the_overhear_case_leaves_out() {
+    // The bus this test starts is no case's (`strays`).
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let dir = std::env::temp_dir().join(format!("sc-bus-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let (daemon, address) = session_bus(&dir, &dir, &[]);
+    let mut rule = Vec::new();
+    bus::put_str(&mut rule, " eavesdrop = 'true' ");
+    let mut ear = bus::Bus::connect(&address, Some(Duration::from_secs(5))).unwrap();
+    let asked = ear.call(
+        bus::BUS[0],
+        bus::BUS[1],
+        "org.freedesktop.DBus.AddMatch",
+        "s",
+        &rule,
+    );
+    drop(daemon);
+    fs::remove_dir_all(&dir).unwrap();
+    assert!(
+        asked.unwrap().kind != bus::RETURN,
+        "the bus takes the spelling: add it to the overhear case"
+    );
 }
 
 #[test]
