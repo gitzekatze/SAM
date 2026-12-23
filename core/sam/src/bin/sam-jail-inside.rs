@@ -16,6 +16,11 @@
 // the descriptors cannot be marked, when Landlock fails on a kernel that has
 // it, when the report cannot be written, or when PROGRAM cannot be started.
 // A kernel without Landlock lets the start go on, and the report says so.
+//
+// It needs Linux 5.11, for close_range with CLOSE_RANGE_CLOEXEC, and glibc
+// 2.34, whose close_range it calls. Below them it fails closed, with 127
+// before anything starts: an older kernel refuses the call, and an older
+// glibc's loader refuses to start the helper at all.
 
 use std::convert::Infallible;
 use std::ffi::{OsStr, OsString};

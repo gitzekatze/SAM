@@ -151,6 +151,11 @@ pub const SOCKET_FAMILIES: [i32; 4] = [
 // they can go once every supported system's libseccomp knows the call.
 pub const OPEN_TREE_ATTR: u32 = 467;
 
+// The calls the filter refuses only for some of their arguments: rules()
+// takes their names from here alone, and the review list calls each of them
+// limited (core/sam/tests/layers.rs).
+pub const LIMITED: [&str; 4] = ["ioctl", "clone", "socket", "socketpair"];
+
 // A sealed memory file that holds the syscall filter's program from its
 // start, for an app that may build its own inner box or not. `x86_32` is
 // true only for an app whose start program is 32-bit x86, as today's SAM
@@ -227,6 +232,7 @@ fn rules(
         f.remove_arch(ScmpArch::Native)?;
     }
     let (eperm, call) = (ScmpAction::Errno(libc::EPERM), ScmpSyscall::from_name);
+    let [ioctl, clone, socket, socketpair] = LIMITED;
     let has = |arg, mask, value| ScmpArgCompare::new(arg, ScmpCompareOp::MaskedEqual(mask), value);
     let without_nested = if nested {
         &[][..]
@@ -237,17 +243,17 @@ fn rules(
         f.add_rule(eperm, call(name)?)?;
     }
     for request in [libc::TIOCSTI, libc::TIOCLINUX] {
-        f.add_rule_conditional(eperm, call("ioctl")?, &[has(1, u32::MAX.into(), request)])?;
+        f.add_rule_conditional(eperm, call(ioctl)?, &[has(1, u32::MAX.into(), request)])?;
     }
     if !nested {
         let user = libc::CLONE_NEWUSER as u64;
-        f.add_rule_conditional(eperm, call("clone")?, &[has(0, user, user)])?;
+        f.add_rule_conditional(eperm, call(clone)?, &[has(0, user, user)])?;
         f.add_rule(ScmpAction::Errno(libc::ENOSYS), call("clone3")?)?;
     }
     if arch != ScmpArch::X86 {
         let refused = ScmpAction::Errno(libc::EAFNOSUPPORT);
         let last = libc::AF_NETLINK as u64;
-        for name in ["socket", "socketpair"] {
+        for name in [socket, socketpair] {
             let others = (0..last).filter(|v| !SOCKET_FAMILIES.iter().any(|a| *a as u64 == *v));
             for family in others {
                 let is = ScmpArgCompare::new(0, ScmpCompareOp::Equal, family);

@@ -12,7 +12,9 @@
 
 use landlock::{LandlockStatus, RulesetStatus, ABI};
 use libseccomp::{check_version, ScmpArch, ScmpSyscall, ScmpVersion};
-use sam::layers::{self, OPEN_TREE_ATTR, REFUSED, REFUSED_WITHOUT_NESTED, SOCKET_FAMILIES};
+use sam::layers::{
+    self, LIMITED, OPEN_TREE_ATTR, REFUSED, REFUSED_WITHOUT_NESTED, SOCKET_FAMILIES,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Read};
@@ -265,7 +267,7 @@ fn the_review_list_says_what_the_filter_decides() {
         (REFUSED, "blocked"),
         (REFUSED_WITHOUT_NESTED, unless),
         (&["clone3", "open_tree_attr"], unless),
-        (&["clone", "ioctl", "socket", "socketpair"], "limited"),
+        (&LIMITED, "limited"),
     ];
     let mut decided = BTreeMap::new();
     for (names, decision) in decisions {
@@ -487,6 +489,21 @@ fn the_filter_holds_32_bit_calls_only_for_a_32_bit_start() {
         calls.extend(limited.map(|(n, nr, a, e)| (n.into(), nr, a, e)));
         judge(start_32, I386, calls, call_32);
     }
+}
+
+// With nested sandboxes granted to an app whose start program is 32-bit x86,
+// the 32-bit namespace calls pass to the sentinel too, by their 32-bit
+// numbers, and the rest of the filter holds (x86_64 alone).
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn with_nested_sandboxes_a_32_bit_start_leaves_namespaces_to_the_kernel() {
+    let calls = [
+        ("unshare", 310, libc::EXDEV),
+        ("clone3", 435, libc::EXDEV),
+        ("keyctl", 288, libc::EPERM),
+    ];
+    let calls = calls.map(|(n, nr, e)| (n.into(), nr, [0; 3], e)).into();
+    judge(program(true, true), I386, calls, call_32);
 }
 
 // The report says how much of Landlock holds, the kernel's version of it,
