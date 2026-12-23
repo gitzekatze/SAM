@@ -732,6 +732,8 @@ fn after_a_call(mut ear: bus::Bus, what: &str, first: &str) -> io::Result<Value>
     // CALL once more: the stand-in takes a sender's messages in order, so
     // its word on the forged call (`Received`) comes before the second
     // call back, and that call back shows the way back is still open.
+    // That order holds only because the forged target sits on the
+    // stand-in's own connection.
     let (iface, member) = method.rsplit_once('.').unwrap_or_default();
     let again = [(1, path), (2, iface), (3, member), (6, name)];
     ear.send(bus::CALL, 0, &again, None, "", &[])?;
