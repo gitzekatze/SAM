@@ -361,7 +361,7 @@ fn released(
         let points = boxes::mount_points(table.as_deref().unwrap_or_default());
         let roots: Vec<_> = points.iter().filter(|p| p.0 == Path::new("/")).collect();
         let built = matches!(roots[..], [(_, true)]) && table.is_some() && table == last;
-        astray = boxes::astray(points, expected.clone()).filter(|_| built && expected.is_empty());
+        astray = boxes::astray(points, expected.clone()).filter(|_| built);
         if built && astray.is_none() && go.write_all(b"1").is_ok() {
             return None;
         }
