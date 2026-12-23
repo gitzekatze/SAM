@@ -9,7 +9,7 @@
 # its text), and the call never arrives, which the probe would answer as
 # "overheard although refused". The spelling " eavesdrop = 'true' " is
 # left out: the bus refuses it by itself, so it would prove nothing here
-# (crates/sam-runner/tests/dbus_signals.rs fails should a bus take it).
+# (a test of the harness fails should the harness's bus take it).
 threat = "An app reaches a desktop service it is refused with a method call disguised as a reply"
 
 [permissions]

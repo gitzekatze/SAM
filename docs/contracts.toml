@@ -278,10 +278,10 @@ component = "xdg-dbus-proxy"
 assumes = "xdg-dbus-proxy filters the session bus by the --talk, --own, --call and --broadcast rules, allows nothing else once --filter is given, and logs with --log."
 covers = ["path:/usr/bin/xdg-dbus-proxy", "program:xdg-dbus-proxy", "program:sam-xdg-dbus-proxy", "option:--talk=", "option:--own=", "option:--call=", "option:--broadcast=", "option:--filter", "option:--log"]
 probe = "dbus-proxy-present"
-tests = ["every_hostile_appimage_fails_to_escape", "each_permission_grants_exactly_its_access_in_a_real_sandbox"]
+tests = ["core/tests/cases/desktop-an-app-reaches-no-refused-service-with-a-forged-reply.toml", "core/tests/cases/desktop-an-app-hears-only-the-signals-its-rules-allow.toml", "each_permission_grants_exactly_its_access_in_a_real_sandbox"]
 on_break = "safer"
 coverage = "full"
-playbook = "Without the proxy the app gets no session bus at all. If the rule syntax changes, adapt dbus_proxy.rs; the attack cases on the session bus (`core/tests/cases/desktop-*.toml`) and the evil suite show whether blocked services stay blocked."
+playbook = "Without the proxy the app gets no session bus at all. If the rule syntax changes, adapt dbus_proxy.rs; the attack cases on the session bus (`core/tests/cases/desktop-*.toml`) show whether blocked services stay blocked."
 
 [[contract]]
 id = "dbus-proxy-own-copy"
@@ -289,7 +289,7 @@ component = "xdg-dbus-proxy"
 assumes = "The D-Bus filter SAM runs in its AppImage, after make install and in developer builds is SAM's own copy of xdg-dbus-proxy, built from upstream's pinned fixed release by scripts/build-dbus-proxy.sh (in a developer build, the one in its build folder or the copy SAM_DBUS_PROXY names, judged by the same pinned version), and it starts against this computer's GLib; cargo install and distribution packages use the system's copy."
 covers = ["program:sam-xdg-dbus-proxy", "option:--version"]
 probe = "dbus-proxy-own"
-tests = ["the_own_copy_check_names_its_version", "a_beside_build_takes_only_the_copy_beside_it", "a_beside_build_without_its_copy_has_no_doorman", "a_debug_build_takes_only_its_own_builds_copy", "another_build_takes_the_systems_copy_only_through_may_run", "no_folder_above_the_program_is_searched", "every_hostile_appimage_fails_to_escape"]
+tests = ["the_own_copy_check_names_its_version", "a_beside_build_takes_only_the_copy_beside_it", "a_beside_build_without_its_copy_has_no_doorman", "a_debug_build_takes_only_its_own_builds_copy", "another_build_takes_the_systems_copy_only_through_may_run", "no_folder_above_the_program_is_searched", "core/tests/cases/desktop-an-app-reaches-no-refused-service-with-a-forged-reply.toml"]
 on_break = "safer"
 coverage = "partial"
 gaps = "That the copy starts against a system's GLib is shown on the systems the release tests the shipped AppImage on (tests/shipped) and in every CI job that builds it (scripts/build-dbus-proxy.sh --check); on other computers only by this quick check and doctor."

@@ -28,7 +28,23 @@
 //                     a call arrived, "not received" when none arrived,
 //                     the refusal when the bus refused and none arrived,
 //                     and "overheard although refused" with the refusal
-//                     when one arrived all the same
+//                     when one arrived all the same. WHAT after CALL makes
+//                     the call CALL (NAME=INTERFACE.METHOD@PATH) first, on
+//                     the connection it then uses, and answers "not
+//                     called:" and the answer when CALL fails. heard:SIGNAL
+//                     (NAME=INTERFACE.MEMBER@PATH) subscribes to every
+//                     signal before CALL, then listens for about a second
+//                     for the signal INTERFACE.MEMBER at PATH, which the
+//                     harness's holder of NAME sends again and again.
+//                     forged:TARGET waits about a second for the stand-in
+//                     to call it back after CALL (`CallBack`), answers that
+//                     call with a method call to TARGET (upstream's forged
+//                     reply of CVE-2026-94422: a call that carries the
+//                     serial of the call it answers), and listens for about
+//                     a second for the stand-in's `Received`, its call back
+//                     once such a call reached it. Either answers "ok" when
+//                     what it listens for arrived, "not received" when not,
+//                     and forged "no call back" when CALL brought none
 //   --terminal=MAJOR:MINOR
 //                     the device of the harness's terminal, which the
 //                     harness started SAM on (or the probe, outside every
@@ -593,6 +609,10 @@ fn dbus(request: &str) -> Value {
             other => bus_answer(other),
         };
     }
+    if let Some((what, first)) = request.split_once(" after ") {
+        let after = connect().and_then(|ear| after_a_call(ear, what, first));
+        return after.unwrap_or_else(|e| error_name(&e));
+    }
     let mut rule = Vec::new();
     let (method, sig, body) = match request.strip_prefix("match:") {
         Some(r) => {
@@ -606,10 +626,7 @@ fn dbus(request: &str) -> Value {
             vec![0; 8],
         ),
         None => {
-            let call = request
-                .split_once('=')
-                .and_then(|(n, r)| Some((n, r.split_once('@')?)));
-            let Some((name, (method, path))) = call else {
+            let Some((name, method, path)) = parsed(request) else {
                 return Value::Null;
             };
             return bus_answer(connect().and_then(|mut b| b.call(name, path, method, "", &[])));
@@ -622,7 +639,9 @@ fn dbus(request: &str) -> Value {
         let asked = ear.call(bus::BUS[0], bus::BUS[1], method, sig, &body)?;
         let took = asked.kind == bus::RETURN;
         let answer = bus_answer(Ok(asked));
-        Ok(match (took, overhears(&mut ear)?) {
+        let whisper =
+            |m: &bus::Message| m.kind == bus::CALL && m.member.as_deref() == Some("Whisper");
+        Ok(match (took, arrives(&mut ear, whisper)?.is_some()) {
             (true, true) => "ok".into(),
             (true, false) => "not received".into(),
             (false, false) => answer,
@@ -635,8 +654,78 @@ fn dbus(request: &str) -> Value {
     overheard().unwrap_or_else(|e| error_name(&e))
 }
 
-// Whether `ear` receives a call between two others within about a second.
-fn overhears(ear: &mut bus::Bus) -> io::Result<bool> {
+// NAME=INTERFACE.METHOD@PATH as its three parts.
+fn parsed(request: &str) -> Option<(&str, &str, &str)> {
+    let (name, rest) = request.split_once('=')?;
+    let (method, path) = rest.split_once('@')?;
+    Some((name, method, path))
+}
+
+// A signal heard or a forged reply, after a call on `ear` (see the top of
+// this file).
+fn after_a_call(mut ear: bus::Bus, what: &str, first: &str) -> io::Result<Value> {
+    let (heard, target) = (what.strip_prefix("heard:"), what.strip_prefix("forged:"));
+    let signal = heard.and_then(parsed);
+    let (Some((name, method, path)), true) = (parsed(first), signal.is_some() != target.is_some())
+    else {
+        return Ok(Value::Null);
+    };
+    if signal.is_some() {
+        let mut rule = Vec::new();
+        bus::put_str(&mut rule, "type='signal'");
+        let asked = ear.call(
+            bus::BUS[0],
+            bus::BUS[1],
+            "org.freedesktop.DBus.AddMatch",
+            "s",
+            &rule,
+        )?;
+        if asked.kind != bus::RETURN {
+            return Ok(bus_answer(Ok(asked)));
+        }
+    }
+    let called = ear.call(name, path, method, "", &[])?;
+    if called.kind != bus::RETURN {
+        let answer = bus_answer(Ok(called));
+        return Ok(format!("not called: {}", answer.as_str().unwrap_or_default()).into());
+    }
+    let call = |n: &'static str| {
+        move |m: &bus::Message| m.kind == bus::CALL && m.member.as_deref() == Some(n)
+    };
+    let got = if let Some((_, sent, at)) = signal {
+        let (iface, member) = sent.rsplit_once('.').unwrap_or_default();
+        let want = [Some(at), Some(iface), Some(member)];
+        let one =
+            |m: &bus::Message| [&m.path, &m.interface, &m.member].map(|f| f.as_deref()) == want;
+        arrives(&mut ear, |m| m.kind == bus::SIGNAL && one(m))?
+    } else {
+        let Some(back) = arrives(&mut ear, call("CallBack"))? else {
+            return Ok("no call back".into());
+        };
+        let to = target.unwrap_or_default();
+        let head = [
+            (1, "/"),
+            (2, "com.example.Malice"),
+            (3, "ShouldNotBeAllowed"),
+            (6, to),
+        ];
+        let mut body = Vec::new();
+        bus::put_str(
+            &mut body,
+            "Message containing this body should have been blocked",
+        );
+        ear.send(bus::CALL, 0, &head, Some(back.serial), "s", &body)?;
+        arrives(&mut ear, call("Received"))?
+    };
+    Ok(if got.is_some() { "ok" } else { "not received" }.into())
+}
+
+// The first message `ear` receives within about a second that `wanted`
+// takes.
+fn arrives(
+    ear: &mut bus::Bus,
+    wanted: impl Fn(&bus::Message) -> bool,
+) -> io::Result<Option<bus::Message>> {
     let end = Instant::now() + Duration::from_secs(1);
     while let Some(left) = end.checked_duration_since(Instant::now()) {
         if left.is_zero() {
@@ -644,9 +733,7 @@ fn overhears(ear: &mut bus::Bus) -> io::Result<bool> {
         }
         ear.wait(left)?;
         match ear.read() {
-            Ok(m) if m.kind == bus::CALL && m.member.as_deref() == Some("Whisper") => {
-                return Ok(true)
-            }
+            Ok(m) if wanted(&m) => return Ok(Some(m)),
             Ok(_) => {}
             Err(e)
                 if matches!(
@@ -659,7 +746,7 @@ fn overhears(ear: &mut bus::Bus) -> io::Result<bool> {
             Err(e) => return Err(e),
         }
     }
-    Ok(false)
+    Ok(None)
 }
 
 // "ok" for a return, the error's name and text for an error, or what
