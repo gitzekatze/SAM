@@ -541,10 +541,14 @@ pub fn review(
     let _held = locked(host.runtime(), &id, Some("review its settings"))?;
     let (mut record, permissions, text) = Record::kept(host.home(), &id, false)?;
     let judged = places::judge(host, &permissions, &[])?;
-    let before = std::mem::replace(&mut record.granted, judged.granted());
+    let mut before = std::mem::replace(&mut record.granted, judged.granted());
+    if before.len() != record.granted.len() {
+        before.clear();
+    }
     let mut may = permissions.in_words();
     // The folders come first in both, in the same order; the words name a
-    // user folder by its usual name, which is its Debug form too.
+    // user folder by its usual name, which is its Debug form too. With more or
+    // fewer folders granted than before, the record's places are not theirs.
     let files = &permissions.files;
     let usual = files.user_folders.keys();
     let usual = usual.map(|f| host.home().join(format!("{f:?}")));
