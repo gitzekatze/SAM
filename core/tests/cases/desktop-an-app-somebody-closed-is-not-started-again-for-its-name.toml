@@ -28,4 +28,4 @@ tells = { contains = "SAM refused the app names on the desktop bus: org.gnome.Sh
 "own:org.gnome.Shell" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
 
 [[then]]
-expect = { exit = "code 143", starts = 1, dbus = { "own:org.example.Free" = "ok" } }
+expect = { exit = "code 0", starts = 1, dbus = { "own:org.example.Free" = "ok" } }
