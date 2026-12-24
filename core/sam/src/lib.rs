@@ -10,6 +10,7 @@
 // - boxes: Bubblewrap, and the base of every box SAM builds with it;
 // - intake: adding an AppImage, unpacked in the unpack box, and removing
 //   it again;
+// - dbus: the desktop bus an app's box shows, through the D-Bus filter;
 // - display: the display and the graphics cards an app's box shows;
 // - run: starting an app SAM added, in its box with both layers.
 //
@@ -19,6 +20,7 @@
 // intake's answers.
 
 pub mod boxes;
+pub mod dbus;
 pub mod display;
 pub mod intake;
 pub mod layers;

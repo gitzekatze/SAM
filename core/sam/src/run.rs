@@ -49,6 +49,9 @@
 // - with network.access = "full", the computer's network, its resolver
 //   files (RESOLVER), each the regular file its name leads to, by its
 //   handle, and systemd-resolved's folder, as today's SAM shows them;
+// - with any switch of the desktop bus on, the session bus through SAM's
+//   D-Bus filter, which runs beside the box, its socket in the start's
+//   folder, and ends with the start (dbus.rs); with none on, no bus;
 // - with desktop.wayland, desktop.x11 and desktop.gpu, the display and the
 //   graphics cards (display.rs); without one, nothing of what it gives;
 // - SAM's helper as the box's first process (Bubblewrap's --as-pid-1, so
@@ -69,7 +72,8 @@
 // ends, and with the app where a launcher that was killed left it. The box
 // ends with the thread that started it, which waits for it (Bubblewrap's
 // --die-with-parent and the helper's own request), so a launcher killed
-// hard takes the app with it.
+// hard takes the app with it; the D-Bus filter ends with SAM's process
+// (dbus.rs).
 
 use crate::boxes::{self, Bubblewrap, Expected};
 use crate::intake::{self, open_folder, removed};
@@ -193,6 +197,7 @@ pub fn start(
         .recursive(true)
         .create(&mine.0);
     made.map_err(|e| failed(&mine.0, e))?;
+    let _filter = crate::dbus::filter(&mut b, &permissions.desktop, &id, host.runtime(), &mine.0)?;
     let _display = crate::display::show(&mut b, &permissions.desktop, host, &id, &mine.0, var)?;
     let fail = |e: io::Error| Error::Failed(format!("SAM's box: {e}"));
     let (mut report, write) = io::pipe().map_err(fail)?;

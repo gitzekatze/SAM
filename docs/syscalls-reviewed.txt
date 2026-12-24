@@ -11,7 +11,8 @@
 # form such as stime counted as its call, settimeofday), and
 # every_call_the_kernel_or_libseccomp_names_is_reviewed fails for a call
 # the kernel's headers or libseccomp's tables name that is missing here.
-# Today's strict filter has no counterpart in the core.
+# Today's strict filter has no counterpart in the core, which refuses one
+# of its calls, pidfd_getfd, always (core/sam/src/layers.rs says why).
 #
 # name<TAB>status, one of:
 #   allowed                          the filter lets it through
