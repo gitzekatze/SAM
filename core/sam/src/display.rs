@@ -42,10 +42,12 @@
 // loader searches beyond the system's own (graphics()).
 //
 // The box tells the app which display it has: WAYLAND_DISPLAY, DISPLAY,
-// XAUTHORITY and XDG_SESSION_TYPE, by which Electron and Qt choose, and
-// QT_QPA_PLATFORM only where Qt chooses wrongly by itself: "wayland" where
-// there is no X11, as Qt 5 tries X11 alone, and "offscreen" without any
-// display, where Qt's programs for the terminal would end.
+// XAUTHORITY and XDG_SESSION_TYPE, by which Electron and Qt choose, and a
+// toolkit's own variable only where it chooses wrongly by itself:
+// QT_QPA_PLATFORM and SDL_VIDEODRIVER are "wayland" where there is no X11,
+// as Qt 5 and some games on SDL try X11 alone, and QT_QPA_PLATFORM is
+// "offscreen" without any display, where Qt's programs for the terminal
+// would end.
 
 use crate::boxes::{self, Base};
 use crate::permissions::Desktop;
@@ -164,6 +166,9 @@ pub fn show(
     b.args(["--setenv", "XDG_SESSION_TYPE", session]);
     if let Some(qt) = qt {
         b.args(["--setenv", "QT_QPA_PLATFORM", qt]);
+    }
+    if qt == Some("wayland") {
+        b.args(["--setenv", "SDL_VIDEODRIVER", "wayland"]);
     }
     if desktop.x11 && x11.is_none() {
         tell("SAM found no X11 display for this app, so it can open no window through X11");

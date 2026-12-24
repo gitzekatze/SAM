@@ -38,7 +38,7 @@ cd ../../bus/pci/devices; ln -s ../../../devices/* .
 // second argument it stays. Handed the compositor that never answers, it
 // ends after 30 seconds, so that the test fails instead of waiting on.
 const APP: &str = r#"#!/bin/sh
-env | grep -E 'DISPLAY|QT_|XAUTHORITY|SESSION_TYPE' | sort
+env | grep -E 'DISPLAY|QT_|SDL_VIDEO|XAUTHORITY|SESSION_TYPE' | sort
 cd "$XDG_RUNTIME_DIR" && ls -d /dev/dri /dev/nvidia* /opt/* /tmp/.X11-unix/* * 2>/dev/null
 cat /dev/dri/sam-test /dev/nvidia-sam-test 2>/dev/null && echo nodes open
 [ "$(readlink /proc/self/ns/ipc)" = "$1" ] && echo shared IPC
@@ -149,8 +149,9 @@ fn an_app_gets_a_display_and_graphics_cards_only_by_their_switches() {
         "set_instance_id(",
     ];
     assert_eq!(told.map(|t| said.contains(t)), [true; 4], "{said}");
-    let wayland = "QT_QPA_PLATFORM=wayland\nWAYLAND_DISPLAY=wayland-0\n\
-                   XDG_SESSION_TYPE=wayland\n/opt/app\nwayland-0\ninterface: ";
+    let wayland = "QT_QPA_PLATFORM=wayland\nSDL_VIDEODRIVER=wayland\n\
+                   WAYLAND_DISPLAY=wayland-0\nXDG_SESSION_TYPE=wayland\n\
+                   /opt/app\nwayland-0\ninterface: ";
     assert!(
         found.starts_with(wayland) && found.contains("'wl_compositor'"),
         "{found}"
