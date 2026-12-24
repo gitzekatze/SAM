@@ -51,7 +51,9 @@
 //   handle, and systemd-resolved's folder, as today's SAM shows them;
 // - with any switch of the desktop bus on, the session bus through SAM's
 //   D-Bus filter, which runs beside the box, its socket in the start's
-//   folder, and ends with the start (dbus.rs); with none on, no bus;
+//   folder, and ends with the start (dbus.rs); with none on, no bus. The
+//   app may own there the names it learned, and learns those this start
+//   asked for, once it has ended (names.rs);
 // - SAM's helper as the box's first process (Bubblewrap's --as-pid-1, so
 //   that the app shares the helper's Landlock domain, which signals within
 //   the box need): it lets the app write /dev (devices' own requests need
@@ -74,7 +76,9 @@
 // (dbus.rs).
 
 use crate::boxes::{self, Bubblewrap, Expected};
+use crate::dbus::Filter;
 use crate::intake::{self, open_folder, removed};
+use crate::names;
 use crate::permissions::{Access, NetworkAccess, Permissions};
 use crate::places::{self, Host};
 use crate::record::{AppId, Fingerprint, Record};
@@ -110,11 +114,13 @@ const RESOLVER: [&str; 6] = [
 // How a start ended: the app's exit code, or 128 and the number of the
 // signal that ended it, and the helper's report of Landlock ("landlock
 // full, version 7, fence on"); none where the helper never reported, so
-// the app never ran.
+// the app never ran; and the names on the session bus it asked for in vain,
+// which it may own from its next start on.
 #[derive(Debug)]
 pub struct Ended {
     pub code: i32,
     pub layers: Option<String>,
+    pub learned: Vec<String>,
 }
 
 // Starts the app `id` on `host` with the Bubblewrap `bwrap` and SAM's
@@ -189,10 +195,14 @@ pub fn start(
             }
         }
     }
-    let mine = starts(host.runtime(), &id).join(std::process::id().to_string());
+    let running = starts(host.runtime(), &id);
+    let alone = !fs::read_dir(&running).is_ok_and(|mut all| all.next().is_some());
+    let desktop = &permissions.desktop;
+    let own = names::allowed(host, &id, desktop, record.own_names, alone);
+    let mine = running.join(std::process::id().to_string());
     let made = DirBuilder::new().mode(0o700).recursive(true).create(&mine);
     made.map_err(|e| failed(&mine, e))?;
-    let filter = crate::dbus::filter(&mut b, &permissions.desktop, &id, host.runtime(), &mine);
+    let filter = crate::dbus::filter(&mut b, desktop, &id, &own, host.runtime(), &mine);
     let filter = filter.inspect_err(|_| {
         let _ = fs::remove_dir(&mine);
     })?;
@@ -256,14 +266,19 @@ pub fn start(
     });
     let mut said = String::new();
     let _ = report.read_to_string(&mut said);
-    drop(filter);
+    let asked = filter.map(Filter::ended).unwrap_or_default();
     let _ = fs::remove_dir(&mine);
     let (status, released) = ended.map_err(fail)?;
     released?;
     let code = status.code();
     let code = code.unwrap_or_else(|| 128 + status.signal().unwrap_or(0));
     let layers = Some(said.trim().to_owned()).filter(|s| !s.is_empty());
-    Ok(Ended { code, layers })
+    let learned = names::learn(host, &id, desktop, asked)?;
+    Ok(Ended {
+        code,
+        layers,
+        learned,
+    })
 }
 
 // The AppImage file SAM unpacked the app of `record` from, as its handle,

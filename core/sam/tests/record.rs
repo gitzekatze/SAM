@@ -59,6 +59,7 @@ fn a_record_is_read_for_its_own_folder_only() {
         appimage: "/a.AppImage".into(),
         fingerprint,
         x86_32: true,
+        own_names: ["org.example.App".into()].into(),
     };
     record.write(&id.folder(&home)).unwrap();
     assert_eq!(Record::read(&home, &id).unwrap(), record);

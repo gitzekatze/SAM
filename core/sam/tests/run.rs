@@ -78,6 +78,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
             appimage,
             fingerprint,
             x86_32,
+            own_names: Default::default(),
         };
         record.write(&folder).unwrap();
     }

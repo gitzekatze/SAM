@@ -23,8 +23,9 @@
 //   Clipboard, Secret, Camera and ScreenCast, and every other portal stays
 //   hidden, Flatpak's spawn portal among them. Then the notification
 //   service and the tray's watcher, the tray's item names (for processes
-//   2 to 12 of the box and items 0 to 2, as the toolkits name them), and
-//   the names below the app's own, io.github.gitzekatze.SAM.ID.*;
+//   2 to 12 of the box and items 0 to 2, as the toolkits name them), the
+//   names below the app's own, io.github.gitzekatze.SAM.ID.*, and each
+//   name it learned (names.rs), exactly;
 // - input_method: the sandbox frontends of Fcitx 5 and IBus, never
 //   Fcitx's controller, which can change its settings, and
 //   IBUS_USE_PORTAL, as today's SAM sets it: IBus's library uses its
@@ -49,8 +50,10 @@
 // domain keeps it from tracing the filter or taking its descriptors (Yama
 // too, where set), as the syscall filter's refusal of pidfd_getfd does
 // where the kernel has no Landlock (layers.rs). The filter runs with no
-// variable of the session and no input, output or errors (its messages
-// may quote the app's), in the start's own folder, where it listens at
+// variable of the session, no input and no errors, and its output, its
+// record of the messages it passes and refuses (--log), goes to SAM alone,
+// which reads the names the app asked for from it and keeps nothing else
+// (names.rs); it runs in the start's own folder, where it listens at
 // "bus" (removing first what a killed start of the same number left),
 // named relative to that folder, so that a long ID cannot make the
 // socket's path longer than the kernel takes; the box shows the socket
@@ -64,9 +67,11 @@
 // and stops once nobody holds the read end, which SAM alone holds.
 
 use crate::boxes::{self, Base};
+use crate::names;
 use crate::permissions::Desktop;
 use crate::record::AppId;
 use crate::Error;
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::{self, PipeReader, Read};
@@ -75,6 +80,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::thread::{self, JoinHandle};
 
 const PROXY: &str = "/usr/bin/xdg-dbus-proxy";
 
@@ -185,6 +191,17 @@ pub struct Filter {
     // The read end of the filter's --fd.
     end: PipeReader,
     socket: PathBuf,
+    // Reads the filter's record until the filter ends.
+    asked: Option<JoinHandle<BTreeSet<String>>>,
+}
+
+impl Filter {
+    // Ends the filter: the names the app asked it for and may not own.
+    pub fn ended(mut self) -> BTreeSet<String> {
+        let asked = self.asked.take();
+        drop(self);
+        asked.and_then(|a| a.join().ok()).unwrap_or_default()
+    }
 }
 
 impl Drop for Filter {
@@ -195,12 +212,20 @@ impl Drop for Filter {
     }
 }
 
+// The address of the session bus: the one DBUS_SESSION_BUS_ADDRESS names,
+// else the one in the runtime folder `runtime`.
+pub(crate) fn address(runtime: &Path) -> OsString {
+    let mut bus = OsString::from("unix:path=");
+    bus.push(runtime.join("bus"));
+    std::env::var_os("DBUS_SESSION_BUS_ADDRESS").unwrap_or(bus)
+}
+
 // Starts the filter of the app `id` with the switches of `desktop` (see
-// the top of this file), in the start's folder `folder`, which the start
-// made, and shows it in the box `b` where the session bus lies; none,
-// and no bus in the box, where no switch is on. The filter passes on to
-// the session bus that DBUS_SESSION_BUS_ADDRESS names, else to the one in
-// the runtime folder `runtime`. It fails where the filter cannot start or
+// the top of this file) and the names `own` it may own beside theirs, in
+// the start's folder `folder`, which the start made, and shows it in the
+// box `b` where the session bus lies; none, and no bus in the box, where no
+// switch is on. The filter passes on to the session bus (address(), with
+// the runtime folder `runtime`). It fails where the filter cannot start or
 // does not say within 10 s that it listens, so the app does not start
 // without the bus its permissions give it, and a filter that hangs does
 // not hang the start.
@@ -208,22 +233,21 @@ pub fn filter(
     b: &mut Base,
     desktop: &Desktop,
     id: &AppId,
+    own: &[String],
     runtime: &Path,
     folder: &Path,
 ) -> Result<Option<Filter>, Error> {
-    let rules = rules(desktop, id);
+    let mut rules = rules(desktop, id);
     if rules.is_empty() {
         return Ok(None);
     }
+    rules.extend(own.iter().map(|name| format!("--own={name}")));
     let fail = |e: io::Error| {
         Error::Failed(format!(
             "SAM's D-Bus filter {PROXY} cannot start ({e}), so SAM does not start the app, \
              whose permissions give it the desktop bus"
         ))
     };
-    let mut bus = OsString::from("unix:path=");
-    bus.push(runtime.join("bus"));
-    let address = std::env::var_os("DBUS_SESSION_BUS_ADDRESS").unwrap_or(bus);
     let socket = folder.join("bus");
     let (end, held) = io::pipe().map_err(fail)?;
     let mut proxy = Command::new(PROXY);
@@ -231,11 +255,11 @@ pub fn filter(
         .env_clear()
         .current_dir(folder)
         .arg(format!("--fd={}", held.as_raw_fd()))
-        .arg(address)
-        .args(["bus", "--filter"])
+        .arg(address(runtime))
+        .args(["bus", "--filter", "--log"])
         .args(rules)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null());
     // SAFETY: between fork and exec the child only keeps `held`, which the
     // closure holds open, past exec: fcntl, which is async-signal-safe.
@@ -250,10 +274,13 @@ pub fn filter(
     let started = proxy.spawn();
     // The filter holds the write end alone from here.
     drop(proxy);
+    let mut proxy = started.map_err(fail)?;
+    let record = proxy.stdout.take();
     let mut filter = Filter {
-        proxy: started.map_err(fail)?,
+        proxy,
         end,
         socket,
+        asked: record.map(|r| thread::spawn(move || names::asked(r))),
     };
     let mut ready = libc::pollfd {
         fd: filter.end.as_raw_fd(),

@@ -26,6 +26,11 @@
 // run ends with the app's own exit code, or with 127 when the app never
 // ran in its box (SAM's helper never reported its start), so a script
 // never goes on as if it had.
+//
+// A start may teach SAM the app's own names on the session bus (names.rs):
+// run then names them in one line on stderr, and where the app failed
+// within START, as an app does that needs its name, it starts the app
+// again, one time only, and answers with that second start.
 
 use sam::boxes::Bubblewrap;
 use sam::intake::{self, Added};
@@ -37,6 +42,11 @@ use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
+
+// An app that failed later did not fail for want of its name, and one the
+// person used and closed does not come back.
+const START: Duration = Duration::from_secs(60);
 
 // What a command did: its exit code, and a sentence and the reply's data.
 type Done = (u8, Result<(String, Value), Error>);
@@ -138,14 +148,33 @@ fn add(appimage: &Path, permissions: &Path, itself: bool) -> Result<(String, Val
 
 // The start of the app `id` (sam::run), handed `opened`, with `args`.
 fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done {
-    let ended = Host::new(|name| std::env::var_os(name)).and_then(|host| {
-        let bwrap = Bubblewrap::find()?;
-        run::start(&host, &bwrap, &helper()?, id, opened, args, json)
-    });
+    // The start, and whether the app failed at once and learned a name.
+    let start = || {
+        let begun = Instant::now();
+        let (host, bwrap) = (Host::new(|n| std::env::var_os(n))?, Bubblewrap::find()?);
+        let ended = run::start(&host, &bwrap, &helper()?, id, opened, args, json)?;
+        let names = ended.learned.join(", ");
+        if names.is_empty() {
+            return Ok((ended, false));
+        }
+        let _ = writeln!(
+            std::io::stderr(),
+            "sam-jail: the app asked for its own name on the desktop bus, {names}, which nobody \
+             else uses, so SAM lets the app have it from its next start on"
+        );
+        let failed = ended.code != 0 && begun.elapsed() < START;
+        Ok((ended, failed))
+    };
+    let ended = match start() {
+        Ok((_, true)) => start(),
+        first => first,
+    };
+    let ended = ended.map(|(ended, _)| ended);
     let (code, layers) = match ended {
         Ok(Ended {
             code,
             layers: Some(layers),
+            ..
         }) => (code, layers),
         Ok(_) => {
             let why = "the app did not run: SAM's helper in its box never reported its start, as \

@@ -387,12 +387,12 @@ fn commit(
         if fs::symlink_metadata(apps.join(id.as_str())).is_ok() {
             continue;
         }
-        let _ = fs::remove_file(stage.join("record.toml"));
         let record = Record {
             id: id.clone(),
             appimage: appimage.to_owned(),
             fingerprint,
             x86_32,
+            own_names: Default::default(),
         };
         record.write(stage)?;
         // SAFETY: syncfs on a descriptor this File owns.
