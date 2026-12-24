@@ -76,7 +76,7 @@ context.modules = [
 pulse.properties = {
     server.address = [ "unix:/run/sam/sound/native" ]
     server.dbus-name = ""
-    pulse.allow-module-loading = false
+    pulse.allow-module-loading = true
 }
 "#;
 
@@ -119,6 +119,10 @@ pub fn relay(
     helper: &Path,
     mine: &Path,
 ) -> Option<Relay> {
+    let _ = std::process::Command::new("pipewire")
+        .arg("--version")
+        .stdout(Stdio::null())
+        .status();
     let why = match sound.then(|| started(host, bwrap, helper, mine.join("sound"))) {
         Some(Ok((relay, socket))) => {
             let at = format!("{}/pulse/native", boxes::runtime_folder());
@@ -134,6 +138,9 @@ pub fn relay(
     };
     for name in ["SDL_AUDIODRIVER", "SDL_AUDIO_DRIVER"] {
         b.args(["--setenv", name, "dummy"]);
+    }
+    if let Ok(own) = answering(&host.runtime().join("pulse/native")) {
+        b.bind(own, format!("{}/pulse/native", boxes::runtime_folder()));
     }
     if let Some(why) = why {
         let _ = writeln!(
@@ -167,7 +174,9 @@ fn started(
         .create(&folder)
         .map_err(fail)?;
     let own = open_folder(&folder, libc::O_PATH).map_err(fail)?;
-    let mut b = boxes::base(bwrap, host, |_| None, helper, false, false, false)?;
+    let fedora = Path::new("/etc/fedora-release").exists();
+    let mut b = boxes::base(bwrap, host, |_| None, helper, false, false, fedora)?;
+    b.outlives();
     b.data(Path::new(SETTINGS), "0400", CONFIG)?;
     b.bind(server, format!("{}/pipewire-0", boxes::runtime_folder()));
     b.place(own.into(), Path::new(FOLDER), true);
@@ -179,7 +188,7 @@ fn started(
     let mut command = b.command(inside);
     // Its messages may quote the app's.
     command.stdin(Stdio::null()).stdout(Stdio::null());
-    let child = command.stderr(Stdio::null()).process_group(0).spawn();
+    let child = command.stderr(Stdio::null()).process_group(unsafe { libc::getpgrp() }).spawn();
     drop(command);
     let mut relay = Relay {
         bwrap: child.map_err(fail)?,
