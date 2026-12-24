@@ -162,13 +162,16 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done 
             "sam-jail: the app asked for its own name on the desktop bus, {names}, which nobody \
              else uses, so SAM lets the app have it from its next start on"
         );
-        let failed = ended.code != 0 && begun.elapsed() < START;
+        let failed = begun.elapsed() < START;
         Ok((ended, failed))
     };
-    let ended = match start() {
-        Ok((_, true)) => start(),
-        first => first,
-    };
+    let mut ended = start();
+    for _ in 0..2 {
+        ended = match ended {
+            Ok((_, true)) => start(),
+            first => first,
+        };
+    }
     let ended = ended.map(|(ended, _)| ended);
     let (code, layers) = match ended {
         Ok(Ended {
