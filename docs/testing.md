@@ -425,7 +425,7 @@ starts. Where Ubuntu's AppArmor rule for user namespaces holds
 AppArmor profile that allows it user namespaces: the core's Ubuntu jobs
 keep the rule and load such a profile for the core's test programs
 (`core/ci/cases.sh`), while the jobs that judge today's SAM switch the rule
-off, as Bubblewrap needs there, and the Fedora and Debian core jobs lift it
+off, as Bubblewrap needs there, and the Fedora, Debian and Arch core jobs lift it
 on their runner, because a container cannot change it. A case may also have the
 probe end with a code of its own, from 2 to 255: the start must then end
 with that code, which the probe ends with outside every box too. A refused
@@ -468,11 +468,15 @@ the other target, or another machine).
 
 The cases run in `.github/workflows/core.yml`: against today's SAM with
 `SAM_TARGET=today SAM_JAIL=$PWD/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml`,
-and against the core in the four core jobs (`core/ci/cases.sh`): Ubuntu
-26.04 on its x86 and ARM runners, and Fedora 44 and Debian 13 in a
-container on Ubuntu 26.04, each with its distribution's Bubblewrap and
+and against the core in the five core jobs (`core/ci/cases.sh`): Ubuntu
+26.04 on its x86 and ARM runners, and Fedora 44, Debian 13 and Arch Linux
+in a container on Ubuntu 26.04, each with its distribution's Bubblewrap and
 D-Bus filter, the filter at least in the release whose security fixes the
-core relies on. The two Ubuntu jobs also build SAM's own Bubblewrap from
+core relies on. Arch has no releases, so its job starts from a pinned
+image, upgrades all of it and judges the core on the packages Arch's
+mirrors have at that moment; its log lists their versions. It is not
+required for merging, as a change in Arch can turn it red; whoever merges
+past a red one has found the cause in Arch first. The two Ubuntu jobs also build SAM's own Bubblewrap from
 upstream's release 0.13.1, refused unless its checksum is the one
 published with it, run upstream's tests (the job fails unless their
 results and skips are exactly the ones `core/ci/cases.sh` names, each skip
@@ -486,7 +490,7 @@ jobs keep Ubuntu's AppArmor rule for user namespaces and judge
 checking that the profile is loaded, that an ordinary program makes no
 user namespace and SAM's own Bubblewrap builds no box for one, and that
 sam-jail started by one unpacks in its box; the
-Fedora and Debian core jobs lift the rule on their runner.
+Fedora, Debian and Arch core jobs lift the rule on their runner.
 
 By hand: `sam-jail verify <app>` on a few real apps should report every check
 as passed. That `sam-jail run` with `security.check_before_launch` on
