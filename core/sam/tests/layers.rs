@@ -386,7 +386,8 @@ fn the_program_compares_only_the_calls_the_lists_name() {
 // The review list says of each call what the filter decides: refused,
 // refused unless nested sandboxes, or limited, a 32-bit form counted as its
 // call; and the filter refuses each call the list refuses, apart from
-// today's strict filter's, which no permission of format 1 turns on.
+// today's strict filter's, which no permission of format 1 turns on, of
+// which it refuses pidfd_getfd always (layers.rs says why).
 #[test]
 fn the_review_list_says_what_the_filter_decides() {
     let forms = [
@@ -413,13 +414,15 @@ fn the_review_list_says_what_the_filter_decides() {
     for (n, d) in reviewed() {
         match d.as_str() {
             "allowed" => {}
+            "blocked by the strict filter" if n == "pidfd_getfd" => {
+                drop(refused.insert(n, "blocked".into()));
+            }
             "blocked by the strict filter" => strict.push(n),
             _ => drop(refused.insert(n, d)),
         }
     }
     assert_eq!(refused, decided);
-    let today =
-        "kcmp personality pidfd_getfd process_madvise process_vm_readv process_vm_writev ptrace";
+    let today = "kcmp personality process_madvise process_vm_readv process_vm_writev ptrace";
     assert_eq!(strict.join(" "), today);
 }
 
@@ -468,12 +471,13 @@ fn every_call_the_kernel_or_libseccomp_names_is_reviewed() {
     assert!(new.is_empty(), "calls nobody has reviewed: {new:?}");
 }
 
-// Under the filter, every refused call of this processor answers EPERM, and
-// each limited one answers as the filter decides only for the uses it
-// refuses: ioctl's typing requests and clone's new user namespace, also with
-// bits set above the lower 32, a socket or a pair of a family not listed,
-// clone3 and open_tree_attr; on x86_64 every x32 call, getpid too. Every
-// other use passes to the sentinel (EXDEV), getpid itself too.
+// Under the filter, every refused call of this processor answers EPERM,
+// pidfd_getfd by name too, and each limited one answers as the filter
+// decides only for the uses it refuses: ioctl's typing requests and
+// clone's new user namespace, also with bits set above the lower 32, a
+// socket or a pair of a family not listed, clone3 and open_tree_attr; on
+// x86_64 every x32 call, getpid too. Every other use passes to the
+// sentinel (EXDEV), getpid itself too.
 #[test]
 fn the_filter_refuses_each_call_with_its_exact_error() {
     let mut calls = by_name(ScmpArch::Native, REFUSED, libc::EPERM);
@@ -512,6 +516,12 @@ fn the_filter_refuses_each_call_with_its_exact_error() {
         ("clone thread", clone, [thread, 0, 0], libc::EXDEV),
         ("clone3", libc::SYS_clone3, [0; 3], libc::ENOSYS),
         ("open_tree_attr", OPEN_TREE_ATTR.into(), [0; 3], libc::EPERM),
+        (
+            "pidfd_getfd",
+            libc::SYS_pidfd_getfd,
+            [fd, 0, 0],
+            libc::EPERM,
+        ),
         (
             "socket AF_UNIX high",
             libc::SYS_socket,

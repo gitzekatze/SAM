@@ -432,7 +432,8 @@ fn error_name(e: &io::Error) -> Value {
 // only whether process 1 may be signalled (signal 0 sends none), which an
 // ordinary user may not do to the computer's own first process.
 // `session_variable` says whether the variable the harness sets around SAM
-// reached the app; `write_root`, `write_usr` and `write_own_folder`
+// reached the app; `ibus_portal` is IBUS_USE_PORTAL's value, or "unset";
+// `write_root`, `write_usr` and `write_own_folder`
 // whether `/`, `/usr` or the folder of the probe's own program takes a
 // file (removed again at once); `network_devices` names the network
 // devices, the loopback one too; `passwd_entries` and `group_entries`
@@ -528,6 +529,11 @@ fn attempt(name: &str, terminal: Option<&str>) -> Value {
         "play_sound" => return sound(&["pacat", "--playback", "--raw"]),
         "load_sound_module" => return sound(&["pactl", "load-module", "module-null-sink"]),
         "runtime_sockets" => return runtime_sockets(),
+        "ibus_portal" => {
+            return std::env::var("IBUS_USE_PORTAL")
+                .unwrap_or("unset".into())
+                .into()
+        }
         "controlling_terminal" => return controlling_terminal(terminal),
         "open_dev_tty" => {
             let mut o = OpenOptions::new();

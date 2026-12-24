@@ -49,6 +49,9 @@
 // - with network.access = "full", the computer's network, its resolver
 //   files (RESOLVER), each the regular file its name leads to, by its
 //   handle, and systemd-resolved's folder, as today's SAM shows them;
+// - with any switch of the desktop bus on, the session bus through SAM's
+//   D-Bus filter, which runs beside the box, its socket in the start's
+//   folder, and ends with the start (dbus.rs); with none on, no bus;
 // - with desktop.sound, the socket of SAM's sound relay, which runs in a
 //   box of its own beside the app's and ends with the start (sound.rs);
 // - SAM's helper as the box's first process (Bubblewrap's --as-pid-1, so
@@ -69,7 +72,8 @@
 // ends, and with the app where a launcher that was killed left it. The box
 // ends with the thread that started it, which waits for it (Bubblewrap's
 // --die-with-parent and the helper's own request), so a launcher killed
-// hard takes the app with it.
+// hard takes the app with it; the D-Bus filter ends with SAM's process
+// (dbus.rs).
 
 use crate::boxes::{self, Bubblewrap, Expected};
 use crate::intake::{self, open_folder, removed};
@@ -190,6 +194,10 @@ pub fn start(
     let mine = starts(host.runtime(), &id).join(std::process::id().to_string());
     let made = DirBuilder::new().mode(0o700).recursive(true).create(&mine);
     made.map_err(|e| failed(&mine, e))?;
+    let filter = crate::dbus::filter(&mut b, &permissions.desktop, &id, host.runtime(), &mine);
+    let filter = filter.inspect_err(|_| {
+        let _ = fs::remove_dir(&mine);
+    })?;
     let sound = permissions.desktop.sound;
     let sound = crate::sound::relay(&mut b, sound, host, bwrap, helper, &mine);
     let fail = |e: io::Error| Error::Failed(format!("SAM's box: {e}"));
@@ -249,6 +257,7 @@ pub fn start(
     });
     let mut said = String::new();
     let _ = report.read_to_string(&mut said);
+    drop(filter);
     drop(sound);
     let _ = fs::remove_dir(&mine);
     let (status, released) = ended.map_err(fail)?;
