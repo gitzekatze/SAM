@@ -133,7 +133,7 @@ jobs:
       # bsdtar makes and unpacks the old type 1 AppImage of a case, and
       # meson to xz build SAM's own D-Bus filter, as there too;
       # libseccomp-devel builds the core, whose syscall filter libseccomp
-      # makes, and pipewire-pulseaudio to pulseaudio-utils are for the cases
+      # makes, and pipewire to pulseaudio-utils are for the cases
       # with sound, as in the job ubuntu. The core's own tests run here too;
       # this job installs none of
       # the programs SAM's stand-ins cover, so its box test is told none
@@ -145,7 +145,7 @@ jobs:
           docker run --rm --privileged -v "$PWD:/src" registry.fedoraproject.org/fedora:latest bash -euxo pipefail -c '
             dnf install -y --setopt=install_weak_deps=False rust cargo gcc glibc-static bubblewrap squashfs-tools bsdtar util-linux \
               dbus-daemon meson ninja-build glib2-devel pkgconf-pkg-config xz libseccomp-devel \
-              pipewire-pulseaudio wireplumber pulseaudio-utils
+              pipewire pipewire-pulseaudio wireplumber pulseaudio-utils
             useradd -m tester
             chown -R tester /src
             su tester -c "cd /src && cargo build --locked -p sam-jail-cli"

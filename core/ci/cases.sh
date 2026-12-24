@@ -228,7 +228,7 @@ debian-13)
 in-fedora)
     dnf install -y --setopt=install_weak_deps=False rust cargo gcc bubblewrap xdg-dbus-proxy \
         squashfs-tools bsdtar util-linux dbus-daemon rpmdevtools libseccomp-devel systemd flatpak-spawn \
-        pipewire-pulseaudio wireplumber pulseaudio-utils
+        pipewire pipewire-pulseaudio wireplumber pulseaudio-utils
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/bin/flatpak-spawn"
     export SAM_TEST_DWARFS="no dwarfsextract, no group"
     have=$(rpm -q --qf '%{VERSION}-%{RELEASE}' xdg-dbus-proxy)
