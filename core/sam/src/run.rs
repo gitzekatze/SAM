@@ -199,11 +199,8 @@ pub fn start(
     // Another start of the app that runs may own its names (names.rs); a
     // folder whose process is gone is one a killed start left.
     let running = starts(host.runtime(), &id);
-    // Temporary check: a killed start's folder counts, a running start does not.
-    let others = fs::read_dir(&running).into_iter().flatten().flatten();
-    let others: Vec<_> = others.collect();
-    let runs = |s: &fs::DirEntry| Path::new("/proc").join(s.file_name()).exists();
-    let alone = others.is_empty() || others.iter().any(runs);
+    let mut others = fs::read_dir(&running).into_iter().flatten().flatten();
+    let alone = !others.any(|s| Path::new("/proc").join(s.file_name()).exists());
     let mine = running.join(std::process::id().to_string());
     let made = DirBuilder::new().mode(0o700).recursive(true).create(&mine);
     made.map_err(|e| failed(&mine, e))?;
