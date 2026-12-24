@@ -123,7 +123,7 @@ fn rules(desktop: &Desktop, id: &AppId) -> Vec<String> {
         (
             d.media_keys,
             "org.freedesktop.PowerManagement",
-            &["/org/freedesktop/PowerManagement/Inhibit"],
+            &["/org/freedesktop/PowerManagement/*"],
         ),
         (
             d.show_in_folder,
@@ -225,6 +225,7 @@ pub fn filter(
     let socket = folder.join("bus");
     let _ = fs::remove_file(&socket);
     let (end, held) = io::pipe().map_err(fail)?;
+    let kept = end.as_raw_fd();
     let mut proxy = Command::new(PROXY);
     proxy
         .env_clear()
@@ -239,12 +240,14 @@ pub fn filter(
     // SAFETY: between fork and exec the child only keeps `held`, which the
     // closure holds open, past exec: fcntl, which is async-signal-safe.
     unsafe {
-        proxy.pre_exec(
-            move || match libc::fcntl(held.as_raw_fd(), libc::F_SETFD, 0) {
+        proxy.pre_exec(move || {
+            match libc::fcntl(held.as_raw_fd(), libc::F_SETFD, 0)
+                + libc::fcntl(kept, libc::F_SETFD, 0)
+            {
                 0 => Ok(()),
                 _ => Err(io::Error::last_os_error()),
-            },
-        );
+            }
+        });
     }
     let started = proxy.spawn();
     // The filter holds the write end alone from here.
