@@ -38,8 +38,9 @@
 // Each start asks all of these again for the names in the app's record, so
 // an app installed since then gets its name back, and a record changed
 // outside SAM gives nothing more. Only the last one is left out while
-// another start of the same app runs, which may own the name. It is asked
-// at each start because the filter lets an app call whoever owns a name the
+// another start of the same app runs, which may own the name, or while the
+// folder of a start that was killed is still there (run.rs). It is asked at
+// each start because the filter lets an app call whoever owns a name the
 // app may own, so a name learned while its owner did not run would reach
 // that owner now. SAM asks the bus itself, through systemd's busctl, from
 // its fixed place; where it cannot ask, the app gets no name.

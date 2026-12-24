@@ -195,6 +195,7 @@ pub fn start(
             }
         }
     }
+    // Another start of the app that runs may own its names (names.rs).
     let running = starts(host.runtime(), &id);
     let alone = !fs::read_dir(&running).is_ok_and(|mut all| all.next().is_some());
     let desktop = &permissions.desktop;
