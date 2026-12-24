@@ -4,7 +4,8 @@
 // app's variables and arguments, in its home, which it may write, with the
 // calls of 32-bit x86 only for an app whose record says its start program
 // is a 32-bit x86 program, and reads the AppImage file APPIMAGE names; the
-// start's folder in the runtime folder goes with the start; a link in the
+// start's folder in the runtime folder goes with the start, with all in it
+// and no link in it followed; a link in the
 // home where the box shows a folder, and an AppImage changed since it was
 // unpacked, stop the start, and an AppImage that is gone does not. The
 // app's lock keeps a start and a remove apart, in either order, a running
@@ -86,6 +87,11 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     let bwrap = Bubblewrap::find().unwrap();
     let start = |name: &str| run::start(&host, &bwrap, inside, name, &[], &args, false);
     let refused = if x86 { 128 + libc::SIGSEGV } else { 5 };
+    // What a relay that could not start leaves in the start's folder.
+    let starts = runtime.join("sam-core/app-64");
+    let left = starts.join(std::process::id().to_string()).join("sound");
+    fs::create_dir_all(&left).unwrap();
+    std::os::unix::fs::symlink(&apps, left.join("link")).unwrap();
     let ended = start("app-64").unwrap();
     assert_eq!(ended.code, refused);
     assert!(ended.layers.unwrap().starts_with("landlock full"));
@@ -96,7 +102,6 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     let (shown, at) = (appimage.display(), home.display());
     let want = format!("/opt/app\nApp.AppImage\n{shown}\nan AppImage\n{at}\na b\nc\n");
     assert_eq!(said, want);
-    let starts = runtime.join("sam-core/app-64");
     assert_eq!(fs::read_dir(&starts).unwrap().count(), 0);
     // The first start made .cache, as every start does.
     let link = apps.join("app-64/home/.cache");

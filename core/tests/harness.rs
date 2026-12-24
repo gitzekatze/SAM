@@ -389,8 +389,8 @@
 //
 // A case with a sound server gets one of the harness's own in its runtime
 // folder (sound.rs), which SAM and the probe outside every box find there,
-// and which loads a module for whoever reaches it, so outside every box the
-// probe's sound plays and its module loads. After that run the harness
+// and which refuses no module, so outside every box the probe's sound plays
+// and its request for a module is answered. After that run the harness
 // removes each of its sockets the case does not name; the server runs on
 // without them. Today's SAM is judged only where the computer's PipeWire
 // can refuse modules, 1.2 or newer, as an older one ignores that setting:

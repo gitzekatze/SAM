@@ -2,8 +2,10 @@
 
 // SAM's sound relay: it starts only where a PipeWire answers, in a box that
 // shows nothing of the person's but that PipeWire's socket and the relay's
-// folder, with both layers, and ends when the start drops it. What the app
-// can do with it, the cases judge (core/tests/cases). This test runs
+// folder, with both layers and no user namespace of its own, and ends when
+// the start drops it. The app's box has SDL's silent sound where no relay
+// runs, and only there. What the app can do with the relay, the cases judge
+// (core/tests/cases). This test runs
 // Bubblewrap and PipeWire, so it runs in CI only, never on a desktop.
 
 mod common;
@@ -11,6 +13,7 @@ mod common;
 use common::{host, INSIDE};
 use sam::{boxes, sound};
 use std::fs;
+use std::io::Read;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 
@@ -30,19 +33,33 @@ fn the_sound_relay_runs_in_a_box_that_shows_nothing_of_the_person() {
     let (inside, mine) = (Path::new(INSIDE), root.join("run/start"));
     fs::create_dir(&mine).unwrap();
     let bwrap = boxes::Bubblewrap::find().unwrap();
+    // The relay, and whether the app's box has SDL's silent sound.
     let start = || {
         let mut app = boxes::base(&bwrap, &host, |_| None, inside, false, false, false).unwrap();
-        sound::relay(&mut app, true, &host, &bwrap, inside, &mine)
+        let relay = sound::relay(&mut app, true, &host, &bwrap, inside, &mine);
+        let app = app.command(["app"]);
+        let silent = ["SDL_AUDIODRIVER", "SDL_AUDIO_DRIVER"];
+        (relay, silent.map(|name| app.get_args().any(|a| a == name)))
     };
-    assert!(start().is_none(), "without a PipeWire");
+    assert!(matches!(start(), (None, [true, true])), "no PipeWire");
     let pipewire = root.join("run/pipewire-0");
     drop(UnixListener::bind(&pipewire).unwrap());
-    assert!(start().is_none(), "with a socket nobody answers on");
+    assert!(matches!(start(), (None, [true, true])), "nobody answers");
     fs::remove_file(&pipewire).unwrap();
     let _pipewire = UnixListener::bind(&pipewire).unwrap();
     // What a killed start of the same number left is no obstacle.
     fs::create_dir_all(mine.join("sound/native")).unwrap();
-    let held = start().unwrap();
+    let (held, silent) = start();
+    let mut held = held.unwrap();
+    assert_eq!(silent, [false, false], "SDL plays through the relay");
+    let args = fs::read(format!("/proc/{}/cmdline", held.child.id())).unwrap();
+    let own = args.split(|b| *b == 0).any(|a| a == b"--disable-userns");
+    assert!(own, "the relay's box may make user namespaces");
+    // The helper reports before it starts the relay.
+    let mut said = [0; 64];
+    let n = held.end.read(&mut said).unwrap();
+    let said = String::from_utf8_lossy(&said[..n]);
+    assert!(said.starts_with("landlock full"), "{said}");
     let pid = relay().unwrap();
     let shown = |at: &Path| fs::symlink_metadata(format!("/proc/{pid}/root{}", at.display()));
     let run = PathBuf::from(boxes::runtime_folder());
@@ -70,7 +87,6 @@ fn the_sound_relay_runs_in_a_box_that_shows_nothing_of_the_person() {
         "the session's variables"
     );
     drop(held);
-    assert!(!mine.join("sound").exists());
     // The kernel ends the box right after Bubblewrap.
     let ended = |_| {
         std::thread::sleep(std::time::Duration::from_millis(50));

@@ -194,12 +194,11 @@ pub fn start(
     let mine = starts(host.runtime(), &id).join(std::process::id().to_string());
     let made = DirBuilder::new().mode(0o700).recursive(true).create(&mine);
     made.map_err(|e| failed(&mine, e))?;
-    let filter = crate::dbus::filter(&mut b, &permissions.desktop, &id, host.runtime(), &mine);
-    let filter = filter.inspect_err(|_| {
-        let _ = fs::remove_dir(&mine);
-    })?;
-    let sound = permissions.desktop.sound;
-    let sound = crate::sound::relay(&mut b, sound, host, bwrap, helper, &mine);
+    // Declared first, so that it goes after what runs in it has ended.
+    let mine = Mine(mine);
+    let desktop = &permissions.desktop;
+    let _filter = crate::dbus::filter(&mut b, desktop, &id, host.runtime(), &mine.0)?;
+    let _relay = crate::sound::relay(&mut b, desktop.sound, host, bwrap, helper, &mine.0);
     let fail = |e: io::Error| Error::Failed(format!("SAM's box: {e}"));
     let (mut report, write) = io::pipe().map_err(fail)?;
     let mut inside = b.helper(write)?;
@@ -257,15 +256,22 @@ pub fn start(
     });
     let mut said = String::new();
     let _ = report.read_to_string(&mut said);
-    drop(filter);
-    drop(sound);
-    let _ = fs::remove_dir(&mine);
     let (status, released) = ended.map_err(fail)?;
     released?;
     let code = status.code();
     let code = code.unwrap_or_else(|| 128 + status.signal().unwrap_or(0));
     let layers = Some(said.trim().to_owned()).filter(|s| !s.is_empty());
     Ok(Ended { code, layers })
+}
+
+// A start's folder in the runtime folder. When this is dropped, the folder
+// goes with all in it, however far the start came; no link is followed.
+struct Mine(PathBuf);
+
+impl Drop for Mine {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
 }
 
 // The AppImage file SAM unpacked the app of `record` from, as its handle,

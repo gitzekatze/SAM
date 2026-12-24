@@ -30,7 +30,7 @@
 // the app starts without sound, as today, and SAM says why on its errors,
 // before the app runs; it never gets the sound server's own socket instead.
 //
-// The relay ends when the start drops its Relay, and with SAM however that
+// The relay ends when the start drops it, and with SAM however that
 // ends, SIGKILL among it, as the app's box does: Bubblewrap ends with the
 // thread that started it, which waits for the start (--die-with-parent),
 // and SAM's helper, the first process of the relay's box, asks for its own
@@ -38,18 +38,18 @@
 // ended by then, and takes the box with it. The relay is in a process group
 // of its own, so Ctrl-C in SAM's terminal does not end it before the app.
 
-use crate::boxes::{self, Base, Bubblewrap};
+use crate::boxes::{self, Base, Beside, Bubblewrap};
 use crate::intake::open_folder;
 use crate::places::{self, Host};
 use crate::Error;
 use std::fs::{self, DirBuilder};
-use std::io::{self, PipeReader, Write};
+use std::io::{self, Write};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
-use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
+use std::path::Path;
+use std::process::Stdio;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -89,23 +89,6 @@ const CLIENT: [&str; 4] = [
     "/usr/share/alsa",
 ];
 
-// A start's relay while it runs. It ends when this is dropped: SAM ends its
-// box, waits for Bubblewrap's end and removes the relay's folder.
-pub struct Relay {
-    bwrap: Child,
-    folder: PathBuf,
-    // SAM's end of the helper's report: closed, the helper starts nothing.
-    _report: PipeReader,
-}
-
-impl Drop for Relay {
-    fn drop(&mut self) {
-        let _ = self.bwrap.kill();
-        let _ = self.bwrap.wait();
-        let _ = fs::remove_dir_all(&self.folder);
-    }
-}
-
 // Gives the app's box `b` its sound where `sound` says so (see the top of
 // this file): through a relay for this start of the person `host`, in a box
 // of its own of `bwrap` with SAM's helper from `helper`, its folder made in
@@ -118,41 +101,40 @@ pub fn relay(
     bwrap: &Bubblewrap,
     helper: &Path,
     mine: &Path,
-) -> Option<Relay> {
-    let why = match sound.then(|| started(host, bwrap, helper, mine.join("sound"))) {
-        Some(Ok((relay, socket))) => {
-            let at = format!("{}/pulse/native", boxes::runtime_folder());
-            b.args(["--setenv", "PULSE_SERVER", &format!("unix:{at}")]);
-            b.bind(socket, at);
-            for place in CLIENT {
-                b.bind_try(Path::new(place));
+) -> Option<Beside> {
+    if sound {
+        match started(host, bwrap, helper, &mine.join("sound")) {
+            Ok((relay, socket)) => {
+                b.socket(socket, "pulse/native", "PULSE_SERVER", "unix:");
+                for place in CLIENT {
+                    b.bind_try(Path::new(place));
+                }
+                return Some(relay);
             }
-            return Some(relay);
+            Err(why) => {
+                let _ = writeln!(
+                    io::stderr(),
+                    "sam-jail: warning: The app has no sound: SAM's sound relay could not run \
+                     ({why}). SAM gives it no sound straight from the sound server, which would \
+                     let the app load code outside its box."
+                );
+            }
         }
-        Some(Err(why)) => Some(why),
-        None => None,
-    };
+    }
     for name in ["SDL_AUDIODRIVER", "SDL_AUDIO_DRIVER"] {
         b.args(["--setenv", name, "dummy"]);
-    }
-    if let Some(why) = why {
-        let _ = writeln!(
-            io::stderr(),
-            "sam-jail: warning: The app has no sound: SAM's sound relay could not run ({why}). \
-             SAM gives it no sound straight from the sound server, which would let the app load \
-             code outside its box."
-        );
     }
     None
 }
 
-// The relay, once it answers, with its folder `folder`, and its socket.
+// The relay, once it answers, with its folder `folder`, which goes with the
+// start's, and its socket.
 fn started(
     host: &Host,
     bwrap: &Bubblewrap,
     helper: &Path,
-    folder: PathBuf,
-) -> Result<(Relay, OwnedFd), Error> {
+    folder: &Path,
+) -> Result<(Beside, OwnedFd), Error> {
     let not = |why: &str| Error::Failed(why.into());
     let fail = |e: io::Error| Error::Failed(e.to_string());
     if !Path::new(PIPEWIRE).is_file() {
@@ -161,12 +143,9 @@ fn started(
     let server = answering(&host.runtime().join("pipewire-0"));
     let server = server.map_err(|e| not(&format!("PipeWire is not running: {e}")))?;
     // What a killed start of the same number left goes first.
-    let _ = fs::remove_dir_all(&folder);
-    DirBuilder::new()
-        .mode(0o700)
-        .create(&folder)
-        .map_err(fail)?;
-    let own = open_folder(&folder, libc::O_PATH).map_err(fail)?;
+    let _ = fs::remove_dir_all(folder);
+    DirBuilder::new().mode(0o700).create(folder).map_err(fail)?;
+    let own = open_folder(folder, libc::O_PATH).map_err(fail)?;
     let mut b = boxes::base(bwrap, host, |_| None, helper, false, false, false)?;
     b.data(Path::new(SETTINGS), "0400", CONFIG)?;
     b.bind(server, format!("{}/pipewire-0", boxes::runtime_folder()));
@@ -181,17 +160,16 @@ fn started(
     command.stdin(Stdio::null()).stdout(Stdio::null());
     let child = command.stderr(Stdio::null()).process_group(0).spawn();
     drop(command);
-    let mut relay = Relay {
-        bwrap: child.map_err(fail)?,
-        folder,
-        _report: report,
+    let mut relay = Beside {
+        child: child.map_err(fail)?,
+        end: report,
     };
     let until = Instant::now() + Duration::from_secs(10);
     loop {
-        if let Ok(socket) = answering(&relay.folder.join("native")) {
+        if let Ok(socket) = answering(&folder.join("native")) {
             return Ok((relay, socket));
         }
-        if let Some(ended) = relay.bwrap.try_wait().map_err(fail)? {
+        if let Some(ended) = relay.child.try_wait().map_err(fail)? {
             return Err(not(&format!("it ended at its start: {ended}")));
         }
         if Instant::now() > until {

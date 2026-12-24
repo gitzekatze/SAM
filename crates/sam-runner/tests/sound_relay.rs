@@ -1,12 +1,14 @@
 //! What the attack cases of core/tests cannot show of today's sound: SAM's
 //! relay is held in a sandbox of its own, which shows neither the home nor
-//! SAM's folders (on a PipeWire before 1.2 a module the app asks for loads
-//! there); and only when the person allowed sound without the relay, a
+//! SAM's folders; and only when the person allowed sound without the relay, a
 //! permission the cases do not have, does the app get the sound server's
 //! own connection, over which it loads a module into it (audit S-F1), with
 //! a warning. That the app plays through the relay, loads no module and
 //! gets no sound where the relay cannot run, the cases prove
-//! (core/tests/cases/desktop-*-sound-*.toml).
+//! (core/tests/cases/desktop-*-sound-*.toml), but only with PipeWire 1.2 or
+//! newer. Not proven is what holds with an older one (Ubuntu 24.04), which
+//! ignores the relay's setting: that a module the app asks for there loads
+//! into the relay, not into the person's sound server.
 //!
 //! In its own file because it sets `HOME` and starts a sound server for the
 //! test process.
