@@ -508,8 +508,9 @@ pub fn remove(home: &Path, runtime: &Path, id: &str) -> Result<(), Error> {
 // words, what they let the app do. The names the app learned are not in it:
 // each start judges them anew, whoever wrote them (names.rs). Each file is
 // read once, and SAM seals what it showed: where a file changes meanwhile,
-// the check does not fit it, and the next start refuses again. SAM holds the app's lock in the runtime
-// folder `runtime` alone throughout, so no copy of the app runs (locked()).
+// the check does not fit it, and the next start refuses again. SAM holds the
+// app's lock in the runtime folder `runtime` alone throughout, so no copy of
+// the app runs (locked()).
 pub fn review(
     home: &Path,
     runtime: &Path,
