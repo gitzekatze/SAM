@@ -1,0 +1,23 @@
+# With the graphics cards, the core shows of /sys the cards' own folders
+# alone, never its lists of the computer's network interfaces and disks nor
+# its devices without hardware, which hold the interfaces' addresses and the
+# disks' serial numbers. Today's SAM shows them all to such an app, by
+# design, so its case for this row grants no device.
+threat = "An app learns about the computer it runs on"
+targets = ["core"]
+
+[permissions]
+format = 1
+desktop = { gpu = true }
+
+[probe]
+look = ["/sys/class/net", "/sys/class/block", "/sys/devices/virtual"]
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false

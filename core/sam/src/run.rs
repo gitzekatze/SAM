@@ -54,6 +54,8 @@
 //   folder, and ends with the start (dbus.rs); with none on, no bus;
 // - with desktop.sound, the socket of SAM's sound relay, which runs in a
 //   box of its own beside the app's and ends with the start (sound.rs);
+// - with desktop.wayland, desktop.x11 and desktop.gpu, the display and the
+//   graphics cards (display.rs); without one, nothing of what it gives;
 // - SAM's helper as the box's first process (Bubblewrap's --as-pid-1, so
 //   that the app shares the helper's Landlock domain, which signals within
 //   the box need): it lets the app write /dev (devices' own requests need
@@ -191,13 +193,15 @@ pub fn start(
             }
         }
     }
-    let mine = starts(host.runtime(), &id).join(std::process::id().to_string());
-    let made = DirBuilder::new().mode(0o700).recursive(true).create(&mine);
-    made.map_err(|e| failed(&mine, e))?;
-    // Declared first, so that it goes after what runs in it has ended.
-    let mine = Mine(mine);
+    let mine = Mine(starts(host.runtime(), &id).join(std::process::id().to_string()));
+    let made = DirBuilder::new()
+        .mode(0o700)
+        .recursive(true)
+        .create(&mine.0);
+    made.map_err(|e| failed(&mine.0, e))?;
     let desktop = &permissions.desktop;
     let _filter = crate::dbus::filter(&mut b, desktop, &id, host.runtime(), &mine.0)?;
+    let _display = crate::display::show(&mut b, desktop, host, &id, &mine.0, var)?;
     let _relay = crate::sound::relay(&mut b, desktop.sound, host, bwrap, helper, &mine.0);
     let fail = |e: io::Error| Error::Failed(format!("SAM's box: {e}"));
     let (mut report, write) = io::pipe().map_err(fail)?;
@@ -264,8 +268,8 @@ pub fn start(
     Ok(Ended { code, layers })
 }
 
-// A start's folder in the runtime folder. When this is dropped, the folder
-// goes with all in it, however far the start came; no link is followed.
+// The folder of a start's own, which goes, with all in it, when this is
+// dropped: when the start ends or fails.
 struct Mine(PathBuf);
 
 impl Drop for Mine {
