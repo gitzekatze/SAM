@@ -75,14 +75,14 @@
 // A start holds the app's lock (locked()) shared, from before it reads the
 // record until it ends, and a remove (remove()) and a review (review()) hold
 // it alone, so neither begins under the other. A changed app starts only
-// after a review, and a review waits until no copy of the app runs, so two
-// copies of an app never run with different settings. While it runs, the start has a folder of its
-// own in the runtime folder, sam-core/ID/PID, which goes when the start
-// ends, and with the app where a launcher that was killed left it. The box
-// ends with the thread that started it, which waits for it (Bubblewrap's
-// --die-with-parent and the helper's own request), so a launcher killed
-// hard takes the app with it; the D-Bus filter ends with SAM's process
-// (dbus.rs).
+// after a review, and a review refuses while a copy of the app runs, so two
+// copies of an app never run with different settings. While it runs, the
+// start has a folder of its own in the runtime folder, sam-core/ID/PID, which
+// goes when the start ends, and with the app where a launcher that was killed
+// left it. The box ends with the thread that started it, which waits for it
+// (Bubblewrap's --die-with-parent and the helper's own request), so a
+// launcher killed hard takes the app with it; the D-Bus filter ends with
+// SAM's process (dbus.rs).
 
 use crate::boxes::{self, Bubblewrap, Expected};
 use crate::dbus::Filter;

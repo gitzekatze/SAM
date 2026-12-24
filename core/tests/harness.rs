@@ -1,14 +1,14 @@
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
-// The harness of SAM's attack tests. It reaches SAM only
-// through the narrow interface: `add` with a permissions file, `run` of the
-// probe AppImage, `review`, `remove`. Each case in cases/ names the threat-model row
-// it proves, the permissions, the probe's arguments and what the probe must
-// see. The sam-jail judged is the one SAM_JAIL names, and SAM_TARGET says
-// which SAM it is: "today" (today's command line, through the adapter
-// below) or "core" (the new core in core/sam, through the narrow interface
-// alone). Without both, or without a working sandbox, the cases fail: they
-// never skip.
+// The harness of SAM's attack tests. It reaches SAM only through the narrow
+// interface: `add` with a permissions file, `run` of the probe AppImage,
+// `review`, `remove`. Each case in cases/ names the threat-model row it
+// proves, the permissions, the probe's arguments and what the probe must see.
+// The sam-jail judged is the one SAM_JAIL names, and SAM_TARGET says which
+// SAM it is: "today" (today's command line, through the adapter below) or
+// "core" (the new core in core/sam, through the narrow interface alone).
+// Without both, or without a working sandbox, the cases fail: they never
+// skip.
 //
 // A case file (TOML; `{home}` stands for the home of the case's run, which
 // holds Desktop, Documents, Downloads, Music, Pictures, Videos, Projects
