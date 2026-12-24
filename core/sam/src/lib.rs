@@ -67,12 +67,6 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-// Temporary: whether this is the CI system `name`, by its os-release.
-fn on(name: &str) -> bool {
-    let os = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
-    os.lines().any(|l| l == format!("ID={name}"))
-}
-
 // What failed at `at`, and why.
 fn failed(at: &Path, e: impl fmt::Display) -> Error {
     Error::Failed(format!("{at:?}: {e}"))

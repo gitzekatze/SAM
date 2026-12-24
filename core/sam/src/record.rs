@@ -203,7 +203,7 @@ impl Record {
         let folder = id.folder(home);
         let held = File::open(&folder).map_err(|e| failed(&folder, e))?;
         let mut tries = 0..500;
-        while !crate::on("fedora") && held.try_lock().is_err() {
+        while held.try_lock().is_err() {
             tries
                 .next()
                 .ok_or_else(|| failed(&folder, "SAM cannot lock it"))?;
@@ -268,10 +268,7 @@ struct Stored {
     // Missing in a record of a SAM that knew no check yet: it fits nothing.
     #[serde(default)]
     check: String,
-    #[cfg(target_arch = "aarch64")]
-    appimage: PathBuf,
     id: String,
-    #[cfg(not(target_arch = "aarch64"))]
     appimage: PathBuf,
     x86_32: bool,
     // Missing in a record of a SAM that did not read it yet: that app counts
