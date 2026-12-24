@@ -14,14 +14,16 @@ rust-version.workspace = true
 # goblin reads an AppImage's ELF header (its ELF parts alone); Landlock for
 # the helper in the box, and the syscall filter from libseccomp, the C
 # library (libseccomp-dev or libseccomp-devel to build); serde_json for the
-# command line's replies; wayland-client and wayland-protocols, plain Rust
-# both, for the app's own Wayland socket.
+# command line's replies and, with sha2, for the check of an app's record;
+# wayland-client and wayland-protocols, plain Rust both, for the app's own
+# Wayland socket.
 goblin = { version = "0.10.7", default-features = false, features = ["std", "elf32", "elf64", "endian_fd"] }
 landlock = "0.4.8"
 libc = "0.2"
 libseccomp = "0.4.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = { version = "0.11", default-features = false }
 toml = "1"
 wayland-client = "0.31.15"
 wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }

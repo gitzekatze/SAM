@@ -4,6 +4,8 @@
 // It reads the app's record and its permissions file in the app's folder
 // (record.rs), and starts nothing, with a plain reason, when
 //
+// - one of the two was changed outside SAM, so that the record's check does
+//   not fit them: the person looks at the settings first (review());
 // - the AppImage file is not the one SAM unpacked: its fingerprint differs
 //   from the record's, as when another program swapped it, so the person
 //   adds it again to unpack it again. A file that is gone changes nothing:
@@ -71,8 +73,10 @@
 //   alone, as today's SAM keeps it.
 //
 // A start holds the app's lock (locked()) shared, from before it reads the
-// record until it ends, and a remove (remove()) holds it alone, so neither
-// begins under the other. While it runs, the start has a folder of its
+// record until it ends, and a remove (remove()) and a review (review()) hold
+// it alone, so neither begins under the other. A changed app starts only
+// after a review, and a review waits until no copy of the app runs, so two
+// copies of an app never run with different settings. While it runs, the start has a folder of its
 // own in the runtime folder, sam-core/ID/PID, which goes when the start
 // ends, and with the app where a launcher that was killed left it. The box
 // ends with the thread that started it, which waits for it (Bubblewrap's
@@ -84,10 +88,10 @@ use crate::boxes::{self, Bubblewrap, Expected};
 use crate::dbus::Filter;
 use crate::intake::{self, open_folder, removed};
 use crate::names;
-use crate::permissions::{Access, NetworkAccess, Permissions};
+use crate::permissions::{Access, NetworkAccess};
 use crate::places::{self, Host};
 use crate::record::{AppId, Fingerprint, Record};
-use crate::Error;
+use crate::{failed, Error};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
 use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read, Write};
@@ -179,13 +183,10 @@ pub fn start(
     tell: &mut dyn FnMut(&str),
 ) -> Result<Ended, Error> {
     let id = AppId::new(app.id)?;
-    let _held = locked(host.runtime(), &id, true)?;
-    let record = Record::read(host.home(), &id)?;
+    let _held = locked(host.runtime(), &id, None)?;
+    let (record, permissions, _) = Record::kept(host.home(), &id, true)?;
     let appimage = unpacked(&record)?;
     let folder = id.folder(host.home());
-    let file = folder.join("permissions.toml");
-    let text = crate::read_text(&file, false).map_err(|e| failed(&file, e))?;
-    let permissions = Permissions::parse(&text)?;
     let judged = places::judge(host, &permissions, app.opened)?;
     let (nested, x86_32) = (permissions.engine.nested_sandboxes, record.x86_32);
     let network = permissions.network.access == NetworkAccess::Full;
@@ -333,7 +334,7 @@ pub fn start(
         c => format!("exited with code {c}"),
     };
     // The app has ended its own way, whatever becomes of its names.
-    let names = names::learn(host, &id, desktop, asked, code != 0);
+    let names = names::learn(host, &record, desktop, asked, code != 0);
     let (learned, lines) =
         names.unwrap_or_else(|e| (false, vec![format!("SAM keeps no name for the app: {e}")]));
     lines.iter().for_each(|line| tell(line));
@@ -491,7 +492,7 @@ fn released(
 // alone throughout (locked()).
 pub fn remove(home: &Path, runtime: &Path, id: &str) -> Result<(), Error> {
     let id = AppId::new(id)?;
-    let _held = locked(runtime, &id, false)?;
+    let _held = locked(runtime, &id, Some("remove its sandbox"))?;
     let folder = starts(runtime, &id);
     match open_folder(&folder, 0) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
@@ -502,15 +503,40 @@ pub fn remove(home: &Path, runtime: &Path, id: &str) -> Result<(), Error> {
     intake::remove(home, id.as_str())
 }
 
+// Confirms the settings of the app `id` below `home`, as after a change
+// outside SAM, once `agreed` returns the person's yes; it gets, in plain
+// words, what they let the app do. The names the app learned are not in it:
+// each start judges them anew, whoever wrote them (names.rs). Each file is
+// read once, and SAM seals what it showed: where a file changes meanwhile,
+// the check does not fit it, and the next start refuses again. SAM holds the app's lock in the runtime
+// folder `runtime` alone throughout, so no copy of the app runs (locked()).
+pub fn review(
+    home: &Path,
+    runtime: &Path,
+    id: &str,
+    agreed: impl FnOnce(&str) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let id = AppId::new(id)?;
+    let _held = locked(runtime, &id, Some("review its settings"))?;
+    let (record, permissions, text) = Record::kept(home, &id, false)?;
+    let mut may = permissions.in_words();
+    may.push(format!("read its AppImage, {:?}", record.appimage));
+    may.extend(record.x86_32.then(|| "run 32-bit programs".into()));
+    let (name, may) = (id.as_str(), may.join("\n- "));
+    agreed(&format!("With its settings now, {name} may\n- {may}"))?;
+    record.write(&id.folder(home), &text)
+}
+
 // The app `id`'s lock in the runtime folder `runtime`, taken shared for a
-// start or alone for a remove, without waiting: while the other holds it,
-// a start refuses as the app is being removed, and a remove in today's
+// start, or alone for what `alone` names, a remove or a review, without
+// waiting: while one of these holds it, all others refuse, as the app is
+// being removed or reviewed, and while a start does, these refuse in today's
 // SAM's words, as the app is running. Its file, sam-core/.ID.lock, lies
 // beside the app's folder of starts, never in it (an id never starts with
 // a dot), so that removing that folder never removes it, as today's SAM
 // keeps its lock: made 0600, never a link, closed in what SAM starts, and
 // never deleted.
-fn locked(runtime: &Path, id: &AppId, shared: bool) -> Result<File, Error> {
+fn locked(runtime: &Path, id: &AppId, alone: Option<&str>) -> Result<File, Error> {
     let folder = runtime.join("sam-core");
     let at = folder.join(format!(".{}.lock", id.as_str()));
     let mut open = OpenOptions::new();
@@ -524,17 +550,18 @@ fn locked(runtime: &Path, id: &AppId, shared: bool) -> Result<File, Error> {
             .open(&at)
     });
     let file = file.map_err(|e| failed(&at, e))?;
-    let busy = match if shared {
-        file.try_lock_shared()
-    } else {
-        file.try_lock()
-    } {
-        Ok(()) => return Ok(file),
-        Err(TryLockError::WouldBlock) if shared => "is being removed",
-        Err(TryLockError::WouldBlock) => {
-            "is running (maybe only in the system tray). Close it first, then remove its sandbox."
+    let taken = match alone {
+        None => file.try_lock_shared(),
+        Some(_) => file.try_lock(),
+    };
+    let busy = match (taken, alone) {
+        (Ok(()), _) => return Ok(file),
+        (Err(TryLockError::Error(e)), _) => return Err(failed(&at, e)),
+        // What can be shared, only starts hold.
+        (_, Some(then)) if file.try_lock_shared().is_ok() => {
+            format!("is running (maybe only in the system tray). Close it first, then {then}.")
         }
-        Err(TryLockError::Error(e)) => return Err(failed(&at, e)),
+        _ => "is being removed or reviewed".into(),
     };
     Err(Error::Failed(format!("{} {busy}", id.as_str())))
 }
@@ -550,8 +577,4 @@ fn starts(runtime: &Path, id: &AppId) -> PathBuf {
 fn handle(folder: &Path, name: &str) -> Result<OwnedFd, Error> {
     let apps = places::open_plain(&places::real_path(folder)?).map_err(|e| failed(folder, e))?;
     places::open_beneath(&apps, Path::new(name)).map_err(|e| failed(&folder.join(name), e))
-}
-
-fn failed(at: &Path, e: io::Error) -> Error {
-    Error::Failed(format!("{at:?}: {e}"))
 }

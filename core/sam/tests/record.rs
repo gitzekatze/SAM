@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 // The app's ID and record: an ID never climbs out of SAM's apps folder, and
-// a record is read only for its own folder, in its own format, as written.
+// a record is read only for its own folder, in its own format, as written;
+// one that changed outside SAM, or whose permissions did, starts nothing.
 
 use sam::record::{AppId, Fingerprint, Record};
 use std::fs;
@@ -62,7 +63,7 @@ fn a_record_is_read_for_its_own_folder_only() {
         terminal: true,
         own_names: vec!["org.example.App".into()],
     };
-    record.write(&id.folder(&home)).unwrap();
+    record.write(&id.folder(&home), "").unwrap();
     assert_eq!(Record::read(&home, &id).unwrap(), record);
     let written = fs::read_to_string(&file).unwrap();
     fs::remove_file(&file).unwrap();
@@ -80,7 +81,7 @@ fn a_record_is_read_for_its_own_folder_only() {
         own_names: Default::default(),
         ..record
     };
-    next.write(&id.folder(&home)).unwrap();
+    next.write(&id.folder(&home), "").unwrap();
     assert_eq!(Record::read(&home, &id).unwrap(), next);
     assert_eq!(fs::read_to_string(&elsewhere).unwrap(), written);
     assert_eq!(fs::read_dir(id.folder(&home)).unwrap().count(), 1);
@@ -89,8 +90,8 @@ fn a_record_is_read_for_its_own_folder_only() {
     assert_eq!(big, format!("{at}: not a regular file of at most 64 KiB"));
     let ignored = "is not a safe name or does not match the file name; the record is ignored";
     let unknown = format!(
-        "{at}: the record, line 3: unknown field `root`, expected one of `format`, `id`, \
-         `appimage`, `x86_32`, `terminal`, `own_names`, `fingerprint`"
+        "{at}: the record, line 3: unknown field `root`, expected one of `format`, `check`, \
+         `id`, `appimage`, `x86_32`, `terminal`, `own_names`, `fingerprint`"
     );
     let other = format!("{at}: the record is in format 2; this SAM reads format 1");
     let not = |id: &str| format!("{at}: the app id {id:?} {ignored}");
@@ -110,4 +111,81 @@ fn a_record_is_read_for_its_own_folder_only() {
         fs::write(&file, format!("format = {format}\n{text}\n{rest}")).unwrap();
         assert_eq!(Record::read(&home, &id).unwrap_err().to_string(), said);
     }
+}
+
+// The check covers each field of the record and the text of the permissions:
+// whatever changes outside SAM, a start is refused and an update, as a start
+// that learned a name makes, writes nothing, so it never confirms the
+// change; the record itself is still read. Of names learned at once, none
+// is lost.
+#[test]
+fn what_changed_outside_sam_starts_nothing_and_is_never_sealed_by_an_update() {
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("changed");
+    let _ = fs::remove_dir_all(&home);
+    let id = AppId::new("app").unwrap();
+    let folder = id.folder(&home);
+    fs::create_dir_all(&folder).unwrap();
+    let [file, permissions] = ["record.toml", "permissions.toml"].map(|n| folder.join(n));
+    let fingerprint = Fingerprint {
+        device: 10,
+        inode: 20,
+        size: 30,
+        modified: 40,
+        modified_ns: 50,
+    };
+    let record = Record {
+        id: id.clone(),
+        appimage: "/a.AppImage".into(),
+        fingerprint,
+        x86_32: false,
+        terminal: false,
+        own_names: vec!["org.example.App".into()],
+    };
+    let text = "format = 1 # all off\n";
+    fs::write(&permissions, text).unwrap();
+    record.write(&folder, text).unwrap();
+    let (kept, _, read) = Record::kept(&home, &id, true).unwrap();
+    assert_eq!((&kept, read.as_str()), (&record, text));
+    let written = fs::read_to_string(&file).unwrap();
+    let check = written.lines().find(|l| l.starts_with("check")).unwrap();
+    let changes = [
+        (&permissions, "all", "ALL"),
+        (&file, check, ""),
+        (&file, "/a.AppImage", "/b.AppImage"),
+        (&file, "x86_32 = false", "x86_32 = true"),
+        (&file, "terminal = false", "terminal = true"),
+        (&file, "example.App", "example.Own"),
+        (&file, "device = 10", "device = 11"),
+        (&file, "inode = 20", "inode = 21"),
+        (&file, "size = 30", "size = 31"),
+        (&file, "modified = 40", "modified = 41"),
+        (&file, "modified_ns = 50", "modified_ns = 51"),
+    ];
+    for (at, from, to) in changes {
+        let before = fs::read_to_string(at).unwrap();
+        let changed = before.replace(from, to);
+        assert_ne!(changed, before, "{from}");
+        fs::write(at, &changed).unwrap();
+        let start = Record::kept(&home, &id, true).map(|_| ());
+        for refused in [start, Record::update(&home, &id, |_| ())] {
+            let e = refused.expect_err(from).to_string();
+            assert!(e.contains("app were changed outside SAM"), "{from}: {e}");
+        }
+        assert_eq!(fs::read_to_string(at).unwrap(), changed);
+        Record::read(&home, &id).unwrap();
+        fs::write(at, before).unwrap();
+    }
+    let learn = |n: usize| {
+        let name = |i| format!("org.example.N{n}.I{i}");
+        (0..10).for_each(|i| {
+            Record::update(&home, &id, |r| r.own_names.push(name(i))).unwrap();
+        });
+    };
+    std::thread::scope(|s| {
+        (0..8).for_each(|n| {
+            s.spawn(move || learn(n));
+        });
+    });
+    let (kept, ..) = Record::kept(&home, &id, true).unwrap();
+    assert_eq!(kept.own_names.len(), 1 + 8 * 10);
 }

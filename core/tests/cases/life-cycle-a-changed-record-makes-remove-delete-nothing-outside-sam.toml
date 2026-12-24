@@ -2,8 +2,11 @@
 # of the app at a folder of the person's (Documents) through "..", so that
 # the copy seems to lie inside SAM's unpack folder. Removing the app
 # deletes nothing outside SAM's own folders: the folder and its files stay
-# as they were.
+# as they were. The core's record holds no such path; the case
+# life-cycle-a-changed-record-makes-remove-delete-only-the-apps-own-folder
+# is its pair.
 threat = "A changed app record makes SAM delete or move your files"
+targets = ["today"]
 
 [permissions]
 format = 1

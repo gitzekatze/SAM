@@ -1,0 +1,23 @@
+# A program of the same account points the one path the core's record of the
+# app holds, the AppImage's, at a folder of the person's (Documents) through
+# "..", so that it seems to lie inside SAM's own folder. Removing the app
+# works, without a review, and deletes nothing outside SAM's own folders:
+# the core takes the folder it removes from the app's ID, never from the
+# record, so Documents and its files stay as they were.
+threat = "A changed app record makes SAM delete or move your files"
+targets = ["core"]
+
+[permissions]
+format = 1
+
+[image]
+
+[expect]
+added = "unpacked"
+
+[expect.layers]
+no_new_privs = true
+seccomp = "filter"
+
+[[then]]
+change = { record = { "/appimage" = "{home}/{sam_data}/apps/../../../../Documents" } }

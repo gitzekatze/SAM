@@ -89,7 +89,6 @@ fn an_app_gets_a_display_and_graphics_cards_only_by_their_switches() {
         terminal: false,
         own_names: Default::default(),
     };
-    record.write(&folder).unwrap();
     let _x11 = UnixListener::bind("/tmp/.X11-unix/X7").unwrap();
     let _hangs = UnixListener::bind(run.join("hangs")).unwrap();
     std::env::set_var("HOME", home);
@@ -107,6 +106,7 @@ fn an_app_gets_a_display_and_graphics_cards_only_by_their_switches() {
 
     let start = |switch: &str, compositor: &str, stay: Option<&str>| {
         let permissions = format!("format = 1\n[desktop]\n{switch}\n");
+        record.write(&folder, &permissions).unwrap();
         fs::write(folder.join("permissions.toml"), permissions).unwrap();
         let mut sam = Command::new(env!("CARGO_BIN_EXE_sam-jail"));
         sam.args(["run", "app", "--"])

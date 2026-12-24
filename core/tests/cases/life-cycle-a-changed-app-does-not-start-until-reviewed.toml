@@ -1,0 +1,44 @@
+# A program of the same account changes what an app may do in the core's
+# file of its permissions (here: the person's Documents shown), outside SAM.
+# The app starts before the change and not after it, at the second try too,
+# and SAM says how the person confirms the settings: `sam-jail review` tells
+# what they let the app do, and the app then starts with them. A change of
+# SAM's record of the app (here: that its program is a 32-bit one) stops it
+# the same way. Permissions SAM cannot read are neither started nor
+# reviewed, and SAM says what the person can do. The app can always be
+# removed. Each refused start ends with 1, an error, so a script does not go
+# on as if the app had run.
+threat = "A script, another tool or a damaged disk changes an app's settings"
+targets = ["core"]
+
+[permissions]
+format = 1
+
+[image]
+
+[probe]
+look = ["{home}/Documents/note.txt"]
+
+[expect]
+added = "unpacked"
+look = [{ exists = false }]
+
+[[then]]
+change = { permissions = "format = 1\nfiles.user_folders.documents = 'read-only'\n" }
+expect = { started = false, exit = "code 1", reply = { ok = false, error = { contains = "were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review {id}`." } } }
+
+[[then]]
+expect = { started = false, exit = "code 1", reply = { ok = false, error = { contains = "run `sam-jail review {id}`." } } }
+
+[[then]]
+review = { reply = { ok = true }, tells = { contains = "{id} may\n- read your Documents folder\n- read its AppImage, " } }
+expect = { look = [{ exists = true }] }
+
+[[then]]
+change = { record = { "/x86_32" = true } }
+expect = { started = false, exit = "code 1", reply = { ok = false, error = { contains = "run `sam-jail review {id}`." } } }
+
+[[then]]
+change = { permissions = "format = 1\nnetwork.access = 'everything'\n" }
+review = { reply = { ok = false, error = { contains = "Put this right, or add the AppImage again" } } }
+expect = { started = false, exit = "code 1", reply = { ok = false, error = { contains = "Put this right, or add the AppImage again" } } }

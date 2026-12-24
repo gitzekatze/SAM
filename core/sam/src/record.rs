@@ -15,6 +15,7 @@
 // record.toml, format 1:
 //
 //   format = 1
+//   check = "6f1e…"
 //   id = "ID"
 //   appimage = "/home/a/Apps/Krita-5.2.6-x86_64.AppImage"
 //   x86_32 = false
@@ -29,9 +30,24 @@
 // whether its desktop entry names it a terminal program, whose own exit
 // codes are no failure (run.rs). own_names are the names the app learned to
 // own on the session bus (names.rs), the oldest first.
+//
+// check is the SHA-256 of the record's other fields and the exact text of
+// permissions.toml: whatever writes the record seals both files with it
+// (write()). Where it does not fit, something other than SAM changed one of
+// them, or SAM stopped between writing the two, and the app does not start
+// until the person has looked at its settings (run::review); nor does one
+// whose record has no check, which a SAM wrote that knew none yet. This
+// finds accidents, scripts and damaged disks; a program of the same account
+// that aims at SAM can compute the check too. A start takes the permissions
+// from the very text that was checked and never reads the file again
+// (kept()). Another app's names (names.rs) and a remove go by the record
+// alone (read()): were a changed record left out there, another app could
+// learn its name, and nobody could remove it.
 
-use crate::Error;
+use crate::permissions::Permissions;
+use crate::{failed, Error};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::Write;
 use std::os::unix::fs::MetadataExt;
@@ -109,8 +125,13 @@ impl Record {
     // link is refused), not well formed, in another format, holds an
     // unknown key, or names another ID; the last error says "is not a safe
     // name or does not match the file name; the record is ignored", as
-    // today's SAM says it.
+    // today's SAM says it. It does not look at the check.
     pub fn read(home: &Path, id: &AppId) -> Result<Record, Error> {
+        Ok(Record::stored(home, id)?.0)
+    }
+
+    // The same, and the check the record holds.
+    fn stored(home: &Path, id: &AppId) -> Result<(Record, String), Error> {
         let file = id.folder(home).join("record.toml");
         let at = format!("{file:?}");
         let link = "is a link; SAM reads a record only as a file of its own";
@@ -125,25 +146,72 @@ impl Record {
                 stored.id
             )));
         }
-        Ok(Record {
+        let record = Record {
             id: id.clone(),
             appimage: stored.appimage,
             fingerprint: stored.fingerprint,
             x86_32: stored.x86_32,
             terminal: stored.terminal,
             own_names: stored.own_names,
-        })
+        };
+        Ok((record, stored.check))
     }
 
-    // Writes the record in the folder `folder`, the app's: as a new file
-    // beside it, which then takes its name at once, so a start that reads it
-    // meanwhile or a computer that stops finds the old record or the new one,
-    // whole, and a link already there is replaced, never followed.
-    pub fn write(&self, folder: &Path) -> Result<(), Error> {
-        let file = folder.join("record.toml");
-        let new = folder.join(format!("record.{}", std::process::id()));
-        let stored = Stored {
+    // What SAM keeps of the app `id`, each file read once: its record, its
+    // permissions, and their text, which the check covers. With `checked`
+    // it fails, in today's SAM's words, where the check does not fit.
+    pub fn kept(
+        home: &Path,
+        id: &AppId,
+        checked: bool,
+    ) -> Result<(Record, Permissions, String), Error> {
+        let folder = id.folder(home);
+        let file = folder.join("permissions.toml");
+        let kept = Record::stored(home, id).and_then(|(record, check)| {
+            let text = crate::read_text(&file, false).map_err(|e| failed(&file, e))?;
+            Ok((record, check, Permissions::parse(&text)?, text))
+        });
+        let (record, check, permissions, text) = kept.map_err(|e| {
+            Error::Failed(format!(
+                "{e}. Put this right, or add the AppImage again, as a new app (this one's own \
+                 files are in {:?})",
+                folder.join("home")
+            ))
+        })?;
+        if checked && record.sealed(&text)?.check != check {
+            let id = id.as_str();
+            return Err(Error::Failed(format!(
+                "The settings of {id} were changed outside SAM (by a script, another program or \
+                 a damaged file). SAM does not start the app until you have looked at them: open \
+                 the app in SAM and confirm its settings, or run `sam-jail review {id}`."
+            )));
+        }
+        Ok((record, permissions, text))
+    }
+
+    // Changes the record of the app `id` by `change`, as it is stored now:
+    // one change at a time, with the app's folder locked, so that of two
+    // starts that end at once neither undoes the other's, and none where the
+    // check does not fit, as that would seal a change made outside SAM.
+    pub fn update(home: &Path, id: &AppId, change: impl FnOnce(&mut Record)) -> Result<(), Error> {
+        let folder = id.folder(home);
+        let held = File::open(&folder).and_then(|f| f.lock().map(|()| f));
+        let _held = held.map_err(|e| failed(&folder, e))?;
+        let (mut record, _, permissions) = Record::kept(home, id, true)?;
+        change(&mut record);
+        record.write(&folder, &permissions)
+    }
+
+    // The record as it is stored beside a permissions file with the text
+    // `permissions`, with its check: over the fields as JSON, whose form
+    // does not depend on how a later toml writes them, and which holds no
+    // zero byte, so nothing moves unseen from one to the other. A field
+    // added later is left out while it says nothing (skip_serializing_if),
+    // or every record from before it would look changed.
+    fn sealed(&self, permissions: &str) -> Result<Stored, Error> {
+        let mut stored = Stored {
             _format: 1,
+            check: String::new(),
             id: self.id.0.clone(),
             appimage: self.appimage.clone(),
             x86_32: self.x86_32,
@@ -151,8 +219,21 @@ impl Record {
             own_names: self.own_names.clone(),
             fingerprint: self.fingerprint,
         };
-        let fail = |e: &dyn std::fmt::Display| Error::Failed(format!("{file:?}: {e}"));
-        let text = toml::to_string(&stored).map_err(|e| fail(&e))?;
+        let fields = serde_json::to_string(&stored).map_err(|e| Error::Failed(e.to_string()))?;
+        let check = Sha256::digest(format!("{fields}\0{permissions}"));
+        stored.check = check.iter().map(|b| format!("{b:02x}")).collect();
+        Ok(stored)
+    }
+
+    // Writes the record in the folder `folder`, the app's, sealed with the
+    // text `permissions` of its permissions file: as a new file beside it,
+    // which then takes its name at once, so a start that reads it meanwhile
+    // or a computer that stops finds the old record or the new one, whole,
+    // and a link already there is replaced, never followed.
+    pub fn write(&self, folder: &Path, permissions: &str) -> Result<(), Error> {
+        let file = folder.join("record.toml");
+        let new = folder.join(format!("record.{}", std::process::id()));
+        let text = toml::to_string(&self.sealed(permissions)?).map_err(|e| failed(&file, e))?;
         let written = File::create(&new).and_then(|mut out| {
             out.write_all(text.as_bytes())?;
             out.sync_all()?;
@@ -160,7 +241,7 @@ impl Record {
         });
         written.map_err(|e| {
             let _ = fs::remove_file(&new);
-            fail(&e)
+            failed(&file, e)
         })
     }
 }
@@ -171,6 +252,9 @@ impl Record {
 struct Stored {
     #[serde(rename = "format")]
     _format: u32,
+    // Missing in a record of a SAM that knew no check yet: it fits nothing.
+    #[serde(default)]
+    check: String,
     id: String,
     appimage: PathBuf,
     x86_32: bool,

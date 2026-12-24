@@ -5,14 +5,15 @@
 # keeps only its exact name from others, or an app that learned a short name
 # would keep every name below it from all others. The name above that of an
 # installed app stays refused. Then the record holds, as after a change
-# outside SAM or once other apps came to this computer, names of a portal,
+# outside SAM the person confirmed (`sam-jail review`), names of a portal,
 # an installed app and the name above it, another app of SAM's and a program
 # that runs, and a pattern that covers most of them: the app still owns the
 # free name alone, and hears nothing of the program that runs. In a record
 # with eight names the newest takes the place of the oldest, so an app whose
 # names change from start to start still learns its name. Today's SAM keeps
 # the names it learned in a record of another form, and own_names.rs tests
-# them.
+# them. The record of the other app has no checksum, as after a change
+# outside SAM: its name still counts as its own.
 threat = "An app poses as a desktop service"
 targets = ["core"]
 outside_exit = "code 0"
@@ -75,6 +76,9 @@ starts = 1
 [then.change.record]
 "/own_names" = ["org.example.*", "org.example.Free", "org.example.InUse", "org.example.Installed", "org.example", "org.example.Other", "org.freedesktop.portal.Desktop"]
 
+[then.review.reply]
+ok = true
+
 [then.expect]
 starts = 1
 
@@ -90,6 +94,9 @@ starts = 1
 [[then]]
 [then.change.record]
 "/own_names" = ["org.example.Free", "org.example.A", "org.example.B", "org.example.C", "org.example.D", "org.example.E", "org.example.F", "org.example.G"]
+
+[then.review.reply]
+ok = true
 
 [then.expect.dbus]
 "own:org.example.Free" = "ok"
