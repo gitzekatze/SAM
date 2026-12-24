@@ -394,7 +394,9 @@ pub fn astray(points: Vec<Mount>, mut expected: Vec<Expected>) -> Option<PathBuf
     };
     let found = points.into_iter().find(|p| {
         let disk = |e: &Expected| e.2.as_ref().is_none_or(|d| d.0 == p.dev && d.1 == p.root);
-        let asked = expected.iter().position(|e| e.0 == p.at && disk(e));
+        let asked = expected
+            .iter()
+            .position(|e| e.0 == p.at && (p.ro || !e.1) && disk(e));
         if let Some(i) = asked {
             expected.swap_remove(i);
         }
