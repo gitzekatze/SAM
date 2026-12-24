@@ -4,8 +4,8 @@
 // shows nothing of the person's but that PipeWire's socket and the relay's
 // folder, with both layers and no user namespace of its own, and ends when
 // the start drops it. The app's box has SDL's silent sound where no relay
-// runs, and only there, and PipeWire's settings where one does. What the
-// app can do with the relay, the cases judge
+// runs, and only there, ALSA's settings where one does, and always those
+// of PipeWire's package. What the app can do with the relay, the cases judge
 // (core/tests/cases). This test runs
 // Bubblewrap and PipeWire, so it runs in CI only, never on a desktop.
 
@@ -34,27 +34,31 @@ fn the_sound_relay_runs_in_a_box_that_shows_nothing_of_the_person() {
     let (inside, mine) = (Path::new(INSIDE), root.join("run/start"));
     fs::create_dir(&mine).unwrap();
     let bwrap = boxes::Bubblewrap::find().unwrap();
-    // The relay, and whether the app's box has SDL's silent sound, and the
-    // settings PipeWire's library reads.
-    let start = || {
+    // The relay, and whether the app's box has SDL's silent sound, ALSA's
+    // settings and PipeWire's.
+    let start = |allowed: bool| {
         let mut app = boxes::base(&bwrap, &host, |_| None, inside, false, false, false).unwrap();
-        let relay = sound::relay(&mut app, true, &host, &bwrap, inside, &mine);
+        let relay = sound::relay(&mut app, allowed, &host, &bwrap, inside, &mine);
         let app = app.command(["app"]);
         let has = |name: &str| app.get_args().any(|a| a == name);
         let silent = has("SDL_AUDIODRIVER") && has("SDL_AUDIO_DRIVER");
-        (relay, [silent, has("/usr/share/pipewire")])
+        let settings = ["/etc/alsa", "/usr/share/pipewire"].map(has);
+        (relay, silent, settings)
     };
-    assert!(matches!(start(), (None, [true, false])), "no PipeWire");
+    let silent = |allowed: bool| matches!(start(allowed), (None, true, [false, true]));
+    assert!(silent(true), "no PipeWire");
     let pipewire = root.join("run/pipewire-0");
     drop(UnixListener::bind(&pipewire).unwrap());
-    assert!(matches!(start(), (None, [true, false])), "nobody answers");
+    assert!(silent(true), "nobody answers");
     fs::remove_file(&pipewire).unwrap();
     let _pipewire = UnixListener::bind(&pipewire).unwrap();
+    assert!(silent(false), "without the permission");
     // What a killed start of the same number left is no obstacle.
     fs::create_dir_all(mine.join("sound/native")).unwrap();
-    let (held, has) = start();
+    let (held, silent, settings) = start(true);
     let mut held = held.unwrap();
-    assert_eq!(has, [false, true], "SDL plays through the relay");
+    assert!(!silent, "SDL plays through the relay");
+    assert_eq!(settings, [true, true]);
     let args = fs::read(format!("/proc/{}/cmdline", held.child.id())).unwrap();
     let own = args.split(|b| *b == 0).any(|a| a == b"--disable-userns");
     assert!(own, "the relay's box may make user namespaces");

@@ -22,10 +22,11 @@
 //
 // The app's box shows the relay's socket alone, read-only, by its handle,
 // where a session has its PulseAudio server's, and names it in
-// PULSE_SERVER; and the system's settings of ALSA, PulseAudio's library
-// and PipeWire's (CLIENT). Without the permission it shows nothing of
-// these. A box without sound sets SDL's silent sound, without which games
-// end.
+// PULSE_SERVER; and the system's settings of ALSA and of PulseAudio's
+// library (CLIENT). Without the permission it shows nothing of these. A box
+// without sound sets SDL's silent sound, without which games end. Every box
+// shows the settings PipeWire's package brings (LIBRARY): the app reaches
+// no PipeWire, but one that tries its library may crash without them.
 //
 // Where the relay cannot run, as no PipeWire is installed or none answers,
 // the app starts without sound, as today, and SAM says why on its errors,
@@ -81,17 +82,16 @@ pulse.properties = {
 }
 "#;
 
-// The system's settings an app's sound library reads. PipeWire's are among
-// them although no app reaches PipeWire itself: some apps try its library
-// first, and crash where it finds no settings.
-const CLIENT: [&str; 6] = [
+// The system's settings an app's sound library reads, today's SAM's list
+// without the sound servers' own.
+const CLIENT: [&str; 4] = [
     "/etc/pulse",
-    "/etc/pipewire",
     "/etc/alsa",
     "/etc/asound.conf",
     "/usr/share/alsa",
-    "/usr/share/pipewire",
 ];
+
+const LIBRARY: &str = "/usr/share/pipewire";
 
 // Gives the app's box `b` its sound where `sound` says so (see the top of
 // this file): through a relay for this start of the person `host`, in a box
@@ -106,6 +106,7 @@ pub fn relay(
     helper: &Path,
     mine: &Path,
 ) -> Option<Beside> {
+    b.bind_try(Path::new(LIBRARY));
     if sound {
         match started(host, bwrap, helper, &mine.join("sound")) {
             Ok((relay, socket)) => {

@@ -130,6 +130,10 @@ fn an_app_gets_a_display_and_graphics_cards_only_by_their_switches() {
     let granted = "x11 = true\ngpu = true\n[files]\n\
                    extra_folders = [{ path = '/opt/sam-granted', access = 'read-only' }]";
     assert_eq!(seen(granted, "wayland-1"), both);
+    // With both displays Qt and SDL choose by themselves.
+    let found = seen("wayland = true\nx11 = true", "wayland-1");
+    let two = "DISPLAY=:99\nWAYLAND_DISPLAY=wayland-0\nXAUTHORITY=";
+    assert!(found.starts_with(two), "{found}");
     let found = seen("wayland = true", "hangs");
     assert!(found.contains("no answer within 10 seconds"), "{found}");
 
