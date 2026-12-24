@@ -301,18 +301,16 @@ fn a_mount_where_sam_asked_for_none_is_astray() {
         p.iter().map(one).collect::<Vec<_>>()
     };
     let mine = ("/home/u/My Files", false, Some("/u/My Files"));
-    let here = asked(&[("/proc", false, None), mine, ("/run/sam", false, None)]);
+    let (proc, sam) = (("/proc", false, None), ("/run/sam", false, None));
+    let here = asked(&[proc, mine, sam]);
     assert_eq!(astray(points.clone(), here.clone()), None);
-    let elsewhere = asked(&[("/proc", false, None), mine, ("/home/u/x/sam", false, None)]);
+    let elsewhere = asked(&[proc, mine, ("/home/u/x/sam", false, None)]);
     assert_eq!(astray(points.clone(), elsewhere), Some("/run/sam".into()));
     let twice = [points.clone(), points[3..4].to_vec()].concat();
     assert_eq!(astray(twice, here), Some(files.1.into()));
-    let read_only = asked(&[("/home/u/My Files", true, None), ("/run/sam", false, None)]);
+    let read_only = asked(&[proc, ("/home/u/My Files", true, None), sam]);
     assert_eq!(astray(points.clone(), read_only), Some(files.1.into()));
-    let moved = asked(&[
-        ("/home/u/My Files", false, Some("/u/bin")),
-        ("/run/sam", false, None),
-    ]);
+    let moved = asked(&[proc, ("/home/u/My Files", false, Some("/u/bin")), sam]);
     assert_eq!(astray(points, moved), Some(files.1.into()));
     let helper = b"6 1 8:1 /h /run/sam/sam-jail-inside ro - ext4 /dev/sda1 ro\n";
     let boxed = [&table[..], helper].concat();
