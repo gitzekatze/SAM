@@ -268,7 +268,10 @@ struct Stored {
     // Missing in a record of a SAM that knew no check yet: it fits nothing.
     #[serde(default)]
     check: String,
+    #[cfg(target_arch = "aarch64")]
+    appimage: PathBuf,
     id: String,
+    #[cfg(not(target_arch = "aarch64"))]
     appimage: PathBuf,
     x86_32: bool,
     // Missing in a record of a SAM that did not read it yet: that app counts
