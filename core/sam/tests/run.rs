@@ -168,9 +168,12 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
         assert!(shell.status().unwrap().success());
         Bubblewrap::at(&at).unwrap()
     };
-    let start_with = |bwrap: &Bubblewrap| {
+    // A start through `bwrap` must stop at the box check, at the place `at`.
+    let stops = |bwrap: &Bubblewrap, at: String| {
         let ended = run::start(&host, bwrap, inside, "app-64", &[], &args, false);
-        ended.unwrap_err().to_string()
+        let stopped = ended.unwrap_err().to_string();
+        let at = format!("the mounts SAM asked for at {at}");
+        assert!(stopped.contains(&at), "{stopped}");
     };
     let planted = home.join("x/sam");
     fs::create_dir_all(&planted).unwrap();
@@ -184,8 +187,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
         &swap,
         &[(helper, &planted.join("sam-jail-inside"))],
     );
-    let stopped = start_with(&swapped);
-    assert!(stopped.contains("held a mount at \"/run/sam"), "{stopped}");
+    stops(&swapped, "\"/run/sam".into());
     assert!(!planted.join("planted").exists());
     // ~/bin granted read-write is shown read-only (rule 4). A stand-in of
     // Bubblewrap that binds it writable, as a running copy of the app could
@@ -205,14 +207,8 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
             &[],
         )
     };
-    let stopped = start_with(&rewrite("bwrap-rw", "a[i]=--bind-fd"));
-    assert!(
-        stopped.contains(&format!("held a mount at {bin:?}")),
-        "{stopped}"
-    );
-    let stopped = start_with(&rewrite("bwrap-dev", "a[i+2]=/dev/bin"));
-    let lacked = format!("lacked the mount SAM asked for at {bin:?}");
-    assert!(stopped.contains(&lacked), "{stopped}");
+    stops(&rewrite("bwrap-rw", "a[i]=--bind-fd"), format!("{bin:?}"));
+    stops(&rewrite("bwrap-dev", "a[i+2]=/dev/bin"), format!("{bin:?}"));
     run::remove(&home, &runtime, "app-64").unwrap();
     assert!(!apps.join("app-64").exists() && !starts.exists());
 }

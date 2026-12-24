@@ -7,9 +7,9 @@
 // home and runtime folder. One test runs Bubblewrap, so these run in CI
 // alone, as every test of SAM's does.
 
-use sam::boxes::Bubblewrap;
+use sam::boxes::{mount_points, Bubblewrap};
 use sam::permissions::{Access, Permissions};
-use sam::places::{judge, real_path, Host, Judged};
+use sam::places::{judge, on_disk, real_path, Host, Judged};
 use sam::Error;
 use std::ffi::CString;
 use std::fs;
@@ -707,4 +707,19 @@ fn a_home_in_tmp_keeps_the_real_places_of_its_dot_links() {
     fs::remove_dir_all(&root).unwrap();
     let e = judged.unwrap_err();
     assert!(matches!(e, Error::Refused { rule: 2, .. }), "{e}");
+}
+
+// Where a place lies on its file system, by the mount table, which the
+// alias check compares where devices and inodes say nothing: on NFS, whose
+// table names the top of each mount "/", so that a place and the home on
+// one server would seem one folder, it says nothing; on a local file
+// system, the device and the folder.
+#[test]
+fn a_place_on_nfs_is_never_compared_by_its_path() {
+    let nfs = b"1 0 8:1 / / rw - ext4 /dev/sda1 rw\n2 1 0:44 / /home/u rw - nfs4 srv:/h rw\n";
+    let local = b"1 0 8:1 / / rw - ext4 /dev/sda1 rw\n2 1 8:2 /h /home/u rw - ext4 /dev/sdb1 rw\n";
+    let data = Path::new("/home/u/Data");
+    assert_eq!(on_disk(&mount_points(nfs), data), None);
+    let found = on_disk(&mount_points(local), data);
+    assert_eq!(found, Some(("8:2".to_owned(), PathBuf::from("/h/Data"))));
 }

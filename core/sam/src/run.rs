@@ -11,9 +11,8 @@
 //   start (places::judge), or files are handed in to an app that may not
 //   open any: each with its exact reason;
 // - its home or its unpacked app is a link, or its home holds a link or
-//   anything but a folder (or a file, for a file shown) at a place the box
-//   shows something at, or on its way: Bubblewrap would follow such a link
-//   inside the box;
+//   anything but a folder at a folder every home has (HOME_FOLDERS), or on
+//   its way: SAM would make that folder through such a link;
 // - the box Bubblewrap built holds a mount other than SAM asked for
 //   (boxes::astray): while it builds the box, Bubblewrap finds each place
 //   by its path, also where it makes a bind read-only, so a folder on the
@@ -43,9 +42,7 @@
 //   files handed in, read-write, and the AppImage file, read-only, with
 //   APPIMAGE naming it, where it is the one SAM unpacked: each by its
 //   handle at its real path (the looks at theirs), the shallowest first, so
-//   that none hides another. SAM makes the places in the home they are
-//   shown at, and the folders on their way, beneath the home's handle,
-//   where no granted folder shown holds them;
+//   that none hides another;
 // - the unpacked app at APP, read-only, by its handle: the cleaning pass
 //   keeps links that lead nowhere, which only a writable app folder could
 //   make lead out;
@@ -148,38 +145,29 @@ pub fn start(
         _ => {}
     }
     let home = handle(&folder, "home")?;
-    // Each place shown: its handle, where, whether writable, whether a file.
-    let mut shown: Vec<_> = host
-        .looks()?
-        .into_iter()
-        .map(|(fd, p)| (fd, p, false, false))
-        .collect();
-    let grants: Vec<_> = judged.shown.iter().map(|s| s.real.clone()).collect();
-    let files = judged.opened.into_iter().map(|s| (s, true));
-    for (s, file) in judged.shown.into_iter().map(|s| (s, false)).chain(files) {
+    // Each place shown: its handle, where, whether writable.
+    let looks = host.looks()?.into_iter().map(|(fd, p)| (fd, p, false));
+    let mut shown: Vec<_> = looks.collect();
+    for s in judged.shown.into_iter().chain(judged.opened) {
         let writable = s.access == Access::ReadWrite;
-        shown.extend(s.fd.map(|fd| (fd, s.real, writable, file)));
+        shown.extend(s.fd.map(|fd| (fd, s.real, writable)));
     }
-    let appimage = appimage.map(|(fd, p)| (fd, p, false, true));
+    let appimage = appimage.map(|(fd, p)| (fd, p, false));
     let named = appimage.as_ref().map(|a| a.1.clone());
     shown.extend(appimage);
     shown.sort_by_key(|s| s.1.components().count());
-    let folders = HOME_FOLDERS.iter().map(|f| (at.join(f), false));
-    for (place, file) in folders.chain(shown.iter().map(|s| (s.1.clone(), s.3))) {
-        let held = grants.iter().any(|g| place.starts_with(g) && place != *g);
-        match place.strip_prefix(at) {
-            Ok(rel) if !held => made(&home, rel, file).map_err(|e| {
-                Error::Failed(format!(
-                    "the app's home holds no plain folder or file at {place:?} ({e}), where its \
-                     box shows one, so SAM does not start the app"
-                ))
-            })?,
-            _ => {}
-        }
+    for folder in HOME_FOLDERS {
+        let place = at.join(folder);
+        made(&home, Path::new(folder)).map_err(|e| {
+            Error::Failed(format!(
+                "the app's home holds no plain folder at {place:?} ({e}), where its box shows \
+                 one, so SAM does not start the app"
+            ))
+        })?;
     }
     b.place(home, at, true);
     let mut writes = Vec::new();
-    for (fd, place, writable, _) in shown {
+    for (fd, place, writable) in shown {
         b.place(fd, &place, writable);
         writes.extend(writable.then_some(place));
     }
@@ -243,7 +231,7 @@ pub fn start(
     let numbers = [b.pass(info_end), b.pass(wait)].map(|n| n.to_string());
     b.pass(go.try_clone().map_err(fail)?);
     b.args(["--info-fd", &numbers[0], "--block-fd", &numbers[1]]);
-    let expected = b.expected(host.mounts());
+    let expected = b.expected(&host.table);
     let mut command = b.command(inside);
     if to_errors {
         command.stdout(io::stderr().as_fd().try_clone_to_owned().map_err(fail)?);
@@ -296,27 +284,14 @@ fn unpacked(record: &Record) -> Result<Option<(OwnedFd, PathBuf)>, Error> {
     }
 }
 
-// Makes `path`, relative, beneath the folder of the handle `home`: a
-// folder, or with `file` an empty file, and each folder on its way, each
-// where it is missing, with no link followed (the app may have planted
-// one); a folder or file there stays as it is.
-fn made(home: &OwnedFd, path: &Path, file: bool) -> io::Result<()> {
+// Makes the folder `path`, relative, beneath the folder of the handle
+// `home`, and each folder on its way, each where it is missing, with no
+// link followed (the app may have planted one); a folder there stays as it
+// is.
+fn made(home: &OwnedFd, path: &Path) -> io::Result<()> {
     let mut at = places::open_beneath(home, Path::new("."))?;
-    let mut parts = path.components().peekable();
-    while let Some(part) = parts.next() {
+    for part in path.components() {
         let here = Path::new(&format!("/proc/self/fd/{}", at.as_raw_fd())).join(part);
-        if file && parts.peek().is_none() {
-            let mut open = OpenOptions::new();
-            open.write(true).create_new(true).mode(0o600);
-            return match open.custom_flags(libc::O_NOFOLLOW).open(&here) {
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-                    let plain = fs::symlink_metadata(&here)?.is_file();
-                    let other = || io::Error::other("something other than a plain file is there");
-                    plain.then_some(()).ok_or_else(other)
-                }
-                made => made.map(drop),
-            };
-        }
         match DirBuilder::new().mode(0o700).create(&here) {
             Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
             _ => at = places::open_beneath(&at, Path::new(&part))?,
@@ -358,8 +333,8 @@ fn released(
     let ours = format!("\nPPid:\t{}\n", child.id());
     let fd = fd.filter(|_| status.is_some_and(|s| s.contains(&ours)));
     let (until, mut last) = (Instant::now() + Duration::from_secs(60), Vec::new());
-    // None where the box ended by itself; else where a mount lay astray, if
-    // anywhere, or none where the box was not built in time.
+    // None where the box ended by itself; else where a mount lay astray or
+    // was missing, if anywhere, or none where the box was not built in time.
     let stopped = loop {
         let (Some(pid), Some(_)) = (pid, &fd) else {
             break Some(None);
@@ -398,14 +373,11 @@ fn released(
         return Ok(());
     };
     let _ = child.kill();
-    let stop = "so SAM stopped the box before anything in it ran";
     Err(Error::Failed(match astray {
-        Some((place, true)) => {
-            format!("SAM's box lacked the mount SAM asked for at {place:?}, {stop}")
-        }
-        Some((place, false)) => format!(
-            "SAM's box held a mount at {place:?} other than SAM asked for (one not asked for, not \
-             read-only where asked, or from another place), {stop}"
+        Some(place) => format!(
+            "SAM's box did not hold exactly the mounts SAM asked for at {place:?} (one missing, \
+             one not asked for, not read-only where asked, or from another place), so SAM \
+             stopped the box before anything in it ran"
         ),
         None => "SAM's box was not built within a minute, or Bubblewrap named no process for \
                  it, so SAM stopped it before anything in it ran"

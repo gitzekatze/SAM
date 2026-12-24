@@ -187,8 +187,9 @@ pub struct Host {
     // place of rule 2 a look may lie in is its own data folder.
     looks: Vec<(PathBuf, PathBuf)>,
     data_keys: Vec<usize>,
-    // This computer's mounts, as SAM's mount table shows them.
-    table: Vec<Mount>,
+    // This computer's mounts, as SAM's mount table shows them; the box
+    // check takes the same (Base::expected).
+    pub(crate) table: Vec<Mount>,
 }
 
 // A granted folder or a file handed in, as the app is shown it.
@@ -349,11 +350,6 @@ impl Host {
     // The runtime folder, at its real path.
     pub fn runtime(&self) -> &Path {
         &self.runtime
-    }
-
-    // This computer's mounts, as the places were judged by them.
-    pub fn mounts(&self) -> &[Mount] {
-        &self.table
     }
 
     // The person's fonts and theme files, which every app's box shows
@@ -995,10 +991,7 @@ pub(crate) fn open_beneath(folder: &impl AsRawFd, path: &Path) -> io::Result<Own
 // above it, up to the root, through ".." from the handle: across a bind
 // mount to where it is mounted.
 fn ids(fd: &OwnedFd) -> io::Result<Vec<(u64, u64)>> {
-    let id = |fd: &OwnedFd| {
-        let m = fs::metadata(format!("/proc/self/fd/{}", fd.as_raw_fd()))?;
-        io::Result::Ok((m.dev(), m.ino()))
-    };
+    let id = |fd: &OwnedFd| boxes::identity(fd).map(|i| i.0);
     let (mut ids, up) = (vec![id(fd)?], Path::new(".."));
     let mut at = opened(fd.as_raw_fd(), up, libc::O_DIRECTORY, 0)?;
     loop {
@@ -1015,7 +1008,7 @@ fn ids(fd: &OwnedFd) -> io::Result<Vec<(u64, u64)>> {
 // the device and the folder or file of that file system, through the mount
 // that shows `at`, the last of those deepest. None for NFS, whose table
 // names the top of each of its mounts "/".
-fn on_disk(table: &[Mount], at: &Path) -> Option<(String, PathBuf)> {
+pub fn on_disk(table: &[Mount], at: &Path) -> Option<(String, PathBuf)> {
     let shows = table.iter().filter(|m| at.starts_with(&m.at));
     let m = shows.max_by_key(|m| m.at.components().count())?;
     let rel = at
@@ -1028,11 +1021,11 @@ fn on_disk(table: &[Mount], at: &Path) -> Option<(String, PathBuf)> {
 // The device and inode of the place of the handle `fd`, at the real path
 // `real`, and of each folder above it, as ids gives them, a file's too.
 fn chain(fd: &OwnedFd, real: &Path) -> io::Result<Vec<(u64, u64)>> {
-    let m = fs::metadata(format!("/proc/self/fd/{}", fd.as_raw_fd()))?;
-    if m.is_dir() {
+    let (id, _, _, folder) = boxes::identity(fd)?;
+    if folder {
         return ids(fd);
     }
-    let mut all = vec![(m.dev(), m.ino())];
+    let mut all = vec![id];
     all.extend(ids(&open_plain(real.parent().unwrap_or(real))?)?);
     Ok(all)
 }

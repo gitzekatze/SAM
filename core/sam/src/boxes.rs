@@ -372,18 +372,23 @@ pub fn mount_table() -> Result<Vec<Mount>, Error> {
 }
 
 // The device and inode of the place of the handle `fd`, the number of the
-// mount that shows it, and whether it is that mount's root (statx); zeros,
-// which no place and no mount has, where statx fails.
-pub fn identity(fd: &impl AsRawFd) -> ((u64, u64), u64, bool) {
+// mount that shows it, whether it is that mount's root, and whether it is
+// a folder (statx), as this computer holds them: never asking a network or
+// FUSE file system's server, which may not answer (AT_STATX_DONT_SYNC).
+pub fn identity(fd: &impl AsRawFd) -> io::Result<((u64, u64), u64, bool, bool)> {
     // SAFETY: a statx is plain numbers, for which zeros are valid.
     let mut x: libc::statx = unsafe { std::mem::zeroed() };
-    let (mask, at) = (libc::STATX_INO | libc::STATX_MNT_ID, libc::AT_EMPTY_PATH);
+    let mask = libc::STATX_TYPE | libc::STATX_INO | libc::STATX_MNT_ID;
+    let at = libc::AT_EMPTY_PATH | libc::AT_STATX_DONT_SYNC;
     // SAFETY: statx writes only into `x`, of its own type, for the place of
     // `fd` itself (AT_EMPTY_PATH with an empty path).
-    unsafe { libc::statx(fd.as_raw_fd(), c"".as_ptr(), at, mask, &raw mut x) };
+    if unsafe { libc::statx(fd.as_raw_fd(), c"".as_ptr(), at, mask, &raw mut x) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
     let top = x.stx_attributes & libc::STATX_ATTR_MOUNT_ROOT as u64 != 0;
+    let dir = u32::from(x.stx_mode) & libc::S_IFMT == libc::S_IFDIR;
     let dev = libc::makedev(x.stx_dev_major, x.stx_dev_minor);
-    ((dev, x.stx_ino), x.stx_mnt_id, top)
+    Ok(((dev, x.stx_ino), x.stx_mnt_id, top, dir))
 }
 
 // Each mount of `points`, of the box of Bubblewrap's process `pid`, with
@@ -395,7 +400,7 @@ pub fn shown(pid: i32, points: Vec<Mount>) -> Vec<(Option<(u64, u64)>, Mount)> {
     let shown = |m: &Mount| {
         let (root, at) = (root.as_ref()?.as_raw_fd(), m.at.strip_prefix("/").ok()?);
         let fd = places::opened(root, at, libc::O_NOFOLLOW, libc::RESOLVE_IN_ROOT);
-        let (id, mount, top) = identity(&fd.ok()?);
+        let (id, mount, top, _) = identity(&fd.ok()?).ok()?;
         (mount == m.id && top).then_some(id)
     };
     points.into_iter().map(|m| (shown(&m), m)).collect()
@@ -407,18 +412,20 @@ pub type Expected = (PathBuf, bool, Option<(u64, u64)>);
 
 // The place of the first mount of a box's mount table `points`, each after
 // the device and inode the box shows at its place (shown), that is not as
-// SAM asked (false), else of the first mount asked for that the box lacks
-// (true). Each mount takes one of `expected` (Base::expected) at its place,
-// the same access first, else a read-only one where writable was asked,
-// with the same device and inode where known. A mount that another at its
-// place covers (the one the box shows there) is out of the app's reach, so
-// its device and inode need not match. The root and the mounts in /proc
-// and /dev, which Bubblewrap makes itself and where no place of the
-// person's lies, need none.
+// SAM asked, else of the first mount asked for that the box lacks. Each
+// mount takes one of `expected` (Base::expected) at its place, the same
+// access first, else a read-only one where writable was asked, with the
+// same device and inode where known. A mount that another at its place
+// covers (the one the box shows there) is out of the app's reach, so its
+// device and inode need not match, nor, for an automount (autofs, whose
+// file system covers it once used, and which Bubblewrap leaves writable
+// for that), its access. The root and the mounts in /proc and /dev, which
+// Bubblewrap makes itself and where no place of the person's lies, need
+// none.
 pub fn astray(
     points: Vec<(Option<(u64, u64)>, Mount)>,
     mut expected: Vec<Expected>,
-) -> Option<(PathBuf, bool)> {
+) -> Option<PathBuf> {
     let own = |p: &Path| {
         ["/proc", "/dev"]
             .iter()
@@ -429,16 +436,19 @@ pub fn astray(
             .iter()
             .any(|q| q.1.at == p.at && q.1.id != p.id && q.0.is_some());
         let fits = |e: &Expected| {
-            e.0 == p.at && (e.2.is_none() || covered || *seen == e.2) && (p.ro || !e.1)
+            let out_of_reach = covered && p.kind == "autofs";
+            e.0 == p.at
+                && (e.2.is_none() || covered || *seen == e.2)
+                && (p.ro || !e.1 || out_of_reach)
         };
         let asked = (0..expected.len()).filter(|&k| fits(&expected[k]));
         match asked.min_by_key(|&k| expected[k].1 != p.ro) {
             Some(k) => drop(expected.remove(k)),
-            None if p.at != Path::new("/") && !own(&p.at) => return Some((p.at.clone(), false)),
+            None if p.at != Path::new("/") && !own(&p.at) => return Some(p.at.clone()),
             None => {}
         }
     }
-    expected.first().map(|e| (e.0.clone(), true))
+    expected.first().map(|e| e.0.clone())
 }
 
 // Whether the mounts `points` of Bubblewrap's process in a box are the
@@ -700,7 +710,7 @@ impl Base {
     pub fn place(&mut self, fd: OwnedFd, at: impl AsRef<Path>, writable: bool) {
         let from = fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd())).ok();
         // A device and inode no place has where the handle's are unknown.
-        let id = identity(&fd).0;
+        let id = identity(&fd).map_or((0, 0), |i| i.0);
         let n = self.pass(fd);
         let how = if writable {
             "--bind-fd"
@@ -728,19 +738,22 @@ impl Base {
 
     // Each mount the box is to hold (astray): each one asked for, and each
     // mount of this computer's table `here` (the one its places were judged
-    // by, Host::mounts) below a place bound but those a bind leaves out,
-    // which the bind takes along, at its place in the box, read-only below a
-    // place bound read-only. Each place bound by its handle comes with its
-    // device and inode, and each mount below a place with those of its
-    // root, as this computer shows it at its place.
+    // by, Host::table) below a place bound but those a bind leaves out (an
+    // unbindable one and all below it), which the bind takes along, at its
+    // place in the box, read-only below a place bound read-only. Each place
+    // bound by its handle comes with its device and inode, and each mount
+    // below a place with those of its root, as this computer shows it at
+    // its place.
     pub fn expected(&self, here: &[Mount]) -> Vec<Expected> {
         let mut all = Vec::new();
         for ((at, ro, id), from) in &self.mounts {
             all.push((at.clone(), *ro, *id));
-            for m in here.iter().filter(|m| !m.unbindable) {
+            let left = |m: &&Mount| !here.iter().any(|u| u.unbindable && m.at.starts_with(&u.at));
+            for m in here.iter().filter(left) {
                 let rel = from.as_ref().and_then(|f| m.at.strip_prefix(f).ok());
                 if let Some(rel) = rel.filter(|r| !r.as_os_str().is_empty()) {
-                    let top = places::open_file(&m.at).map_or((0, 0), |fd| identity(&fd).0);
+                    let top = places::open_file(&m.at).and_then(|fd| identity(&fd));
+                    let top = top.map_or((0, 0), |i| i.0);
                     all.push((at.join(rel), *ro, Some(top)));
                 }
             }
