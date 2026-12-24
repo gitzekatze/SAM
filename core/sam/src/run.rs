@@ -54,6 +54,8 @@
 //   folder, and ends with the start (dbus.rs); with none on, no bus. The
 //   app may own there the names it learned, and learns those this start
 //   asked for, once it has ended (names.rs);
+// - with desktop.sound, the socket of SAM's sound relay, which runs in a
+//   box of its own beside the app's and ends with the start (sound.rs);
 // - with desktop.wayland, desktop.x11 and desktop.gpu, the display and the
 //   graphics cards (display.rs); without one, nothing of what it gives;
 // - SAM's helper as the box's first process (Bubblewrap's --as-pid-1, so
@@ -214,6 +216,7 @@ pub fn start(
     let own = || names::judged(host, &record, desktop, record.own_names.clone(), alone).0;
     let filter = crate::dbus::filter(&mut b, desktop, &id, own, host.runtime(), &mine.0)?;
     let _display = crate::display::show(&mut b, desktop, host, &id, &mine.0, var)?;
+    let _relay = crate::sound::relay(&mut b, desktop.sound, host, bwrap, helper, &mine.0);
     let fail = |e: io::Error| Error::Failed(format!("SAM's box: {e}"));
     let (mut report, write) = io::pipe().map_err(fail)?;
     let mut inside = b.helper(write)?;
@@ -230,10 +233,9 @@ pub fn start(
         inside.extend(["--write".into(), w.to_owned()]);
     }
     // The app's variables, as today's SAM sets them: where the app is, the
-    // AppImage's name, where it starts, its own data and settings first, an
-    // AppImage it starts unpacking itself (the box has no FUSE), and SDL's
-    // silent sound, without which games end, as the box has no sound yet;
-    // and the AppImage file, where shown.
+    // AppImage's name, where it starts, its own data and settings first, and
+    // an AppImage it starts unpacking itself (the box has no FUSE); and the
+    // AppImage file, where shown.
     let shared = format!("{APP}/usr/share:/usr/local/share:/usr/share");
     let settings = format!("{APP}/etc/xdg:/etc/xdg");
     let named = named.iter().map(|n| ("APPIMAGE", n.as_os_str()));
@@ -244,8 +246,6 @@ pub fn start(
         ("XDG_DATA_DIRS", OsStr::new(&shared)),
         ("XDG_CONFIG_DIRS", OsStr::new(&settings)),
         ("APPIMAGE_EXTRACT_AND_RUN", OsStr::new("1")),
-        ("SDL_AUDIODRIVER", OsStr::new("dummy")),
-        ("SDL_AUDIO_DRIVER", OsStr::new("dummy")),
     ];
     for (name, value) in variables.into_iter().chain(named) {
         let mut pair = OsString::from(name);

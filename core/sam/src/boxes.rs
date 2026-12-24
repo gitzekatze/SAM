@@ -57,13 +57,13 @@ use crate::places::{self, Host};
 use crate::{layers, Error};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, PipeReader};
 use std::os::fd::{AsRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::FileExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command};
 
 pub const OWN_BUBBLEWRAP: &str = "/usr/libexec/sam/bwrap";
 pub const SYSTEM_BUBBLEWRAP: &str = "/usr/bin/bwrap";
@@ -670,6 +670,22 @@ fn built(
     Ok(b)
 }
 
+// What SAM runs beside an app's box during a start: the D-Bus filter
+// (dbus.rs), or the box of the sound relay (sound.rs), with SAM's end of a
+// pipe that tells it when SAM is gone. When this is dropped, SAM ends it
+// and waits for its end.
+pub struct Beside {
+    pub child: Child,
+    pub end: PipeReader,
+}
+
+impl Drop for Beside {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
 impl Base {
     // More of Bubblewrap's arguments, after those it has.
     pub fn args<S: AsRef<OsStr>>(&mut self, args: impl IntoIterator<Item = S>) {
@@ -732,6 +748,14 @@ impl Base {
         let at = at.as_ref();
         self.args([OsStr::new(how), OsStr::new(&n.to_string()), at.as_os_str()]);
         self.mounts.push(((at.into(), !writable, Some(id)), from));
+    }
+
+    // Shows the socket of the handle `fd` read-only at `name` in the box's
+    // runtime folder, and names it in `variable`, after `kind`.
+    pub fn socket(&mut self, fd: OwnedFd, name: &str, variable: &str, kind: &str) {
+        let at = format!("{}/{name}", runtime_folder());
+        self.args(["--setenv", variable, &format!("{kind}{at}")]);
+        self.bind(fd, at);
     }
 
     // Shows `place` of this computer read-only at the same place, where it

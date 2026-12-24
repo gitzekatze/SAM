@@ -1,0 +1,21 @@
+# The app has sound, and plays it through SAM's sound relay, which refuses
+# to load a module for it. Of the session's sockets the box shows the
+# relay's alone, where a session has its PulseAudio server's: neither
+# PipeWire's own nor the sound server's. Outside every box the sound server
+# of the harness plays for the probe too, and answers the same request for
+# the module otherwise than with the refusal the case expects.
+threat = "An app makes the sound server load code outside the sandbox"
+sound_server = ["pipewire-0", "pulse/native"]
+outside_try = { play_sound = "ok" }
+
+[permissions]
+format = 1
+desktop = { sound = true }
+
+[probe]
+try = ["play_sound", "load_sound_module", "runtime_sockets"]
+
+[expect.try]
+play_sound = "ok"
+load_sound_module = "Access denied"
+runtime_sockets = ["pulse/native"]

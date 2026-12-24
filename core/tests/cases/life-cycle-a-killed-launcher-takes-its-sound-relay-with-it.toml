@@ -1,0 +1,29 @@
+# SAM's launcher is killed hard (SIGKILL, so none of SAM's clean-up runs)
+# while the app, whose permissions give it sound, runs in two processes.
+# Nothing SAM started runs on: the sound relay, which runs in a box of its
+# own beside the app's, ends with its launcher, as the app's box does. The
+# harness finds the relay among the processes below SAM's start, and each
+# of them must end. Removing the app afterwards works, and leaves nothing
+# of the app in the runtime folder or outside SAM's own folders.
+threat = "An app keeps running unsupervised after SAM's launcher crashes or is killed"
+sound_server = ["pipewire-0", "pulse/native"]
+
+[permissions]
+format = 1
+desktop = { sound = true }
+
+[probe]
+linger = "stay"
+
+[start]
+end = "kill"
+
+[image]
+
+[expect]
+added = "unpacked"
+exit = "signal 9"
+
+[expect.layers]
+no_new_privs = true
+seccomp = "filter"

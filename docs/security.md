@@ -1344,7 +1344,8 @@ only sound on made it load one (audit S-F1, proven 2026-11-18). PipeWire can
 switch this off only for the whole server, which SAM does not change. So for
 each start SAM runs a small second copy of PipeWire's PulseAudio server with
 module loading off, connected to your PipeWire as one more client, and shows
-the app only that one (`sound_never_loads_code_into_the_sound_server`).
+the app only that one
+(`core/tests/cases/desktop-sound-plays-through-sams-relay-which-loads-no-module.toml`).
 
 The relay itself runs in a sandbox of its own: it sees the system's
 programs, your PipeWire socket and its own folder, but not your home, SAM's

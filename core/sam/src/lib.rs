@@ -12,6 +12,7 @@
 //   it again;
 // - dbus: the desktop bus an app's box shows, through the D-Bus filter;
 // - names: the names an app may own there, learned from what it asks for;
+// - sound: the app's sound, through SAM's sound relay in a box of its own;
 // - display: the display and the graphics cards an app's box shows;
 // - run: starting an app SAM added, in its box with both layers.
 //
@@ -30,6 +31,7 @@ pub mod permissions;
 pub mod places;
 pub mod record;
 pub mod run;
+pub mod sound;
 
 use serde::de::DeserializeOwned;
 use serde::Deserialize;

@@ -9,11 +9,13 @@
 # shares. Each uses its distribution's Bubblewrap and D-Bus filter
 # (xdg-dbus-proxy), the filter at least in the release whose security
 # fixes the core relies on, so a runner image or a container that lags
-# fails here. The Ubuntu ones also build SAM's own Bubblewrap from
-# upstream's pinned release, pass upstream's tests and install it as
-# /usr/libexec/sam/bwrap, and they keep Ubuntu's AppArmor rule for user
-# namespaces, with SAM's profile for /usr/bin/sam-jail. The cases run as an
-# ordinary user, as SAM does: the runner's own, or "tester" in a container.
+# fails here, and its PipeWire, for the sound relay and, with WirePlumber,
+# for the sound server of the cases with sound. The Ubuntu ones also build
+# SAM's own Bubblewrap from upstream's pinned release, pass upstream's tests
+# and install it as /usr/libexec/sam/bwrap, and they keep Ubuntu's AppArmor
+# rule for user namespaces, with SAM's profile for /usr/bin/sam-jail. The
+# cases run as an ordinary user, as SAM does: the runner's own, or "tester"
+# in a container.
 set -eu
 
 fail() {
@@ -82,7 +84,8 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     # and xauth read what its app gets.
     scripts/ci-packages.sh bubblewrap xdg-dbus-proxy squashfs-tools libarchive-tools dbus-daemon \
         meson ninja-build gcc pkg-config libcap-dev python3-seccomp python3-tap strace gnu-coreutils \
-        libseccomp-dev flatpak-xdg-utils apparmor sway wayland-utils xauth
+        libseccomp-dev flatpak-xdg-utils apparmor sway wayland-utils xauth \
+        pipewire-pulse wireplumber pulseaudio-utils
     sudo "$0" cards
     rule=kernel.apparmor_restrict_unprivileged_userns
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
@@ -229,7 +232,7 @@ debian-13)
 in-fedora)
     dnf install -y --setopt=install_weak_deps=False rust cargo gcc bubblewrap xdg-dbus-proxy \
         squashfs-tools bsdtar util-linux dbus-daemon rpmdevtools libseccomp-devel systemd flatpak-spawn \
-        sway wayland-utils xorg-x11-xauth
+        sway wayland-utils xorg-x11-xauth pipewire pipewire-pulseaudio wireplumber pulseaudio-utils
     "$0" cards
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/bin/flatpak-spawn"
     export SAM_TEST_DWARFS="no dwarfsextract, no group"
@@ -247,7 +250,8 @@ in-debian)
     apt-get update
     apt-get install -y --no-install-recommends bubblewrap xdg-dbus-proxy squashfs-tools \
         libarchive-tools dbus-daemon rustup gcc libc6-dev ca-certificates libseccomp-dev systemd \
-        flatpak-xdg-utils sway wayland-utils xauth
+        flatpak-xdg-utils sway wayland-utils xauth \
+        pipewire-pulse wireplumber pulseaudio-utils
     "$0" cards
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
     export SAM_TEST_DWARFS="no dwarfsextract, no group"
@@ -275,6 +279,7 @@ cases)
     have=$(rustc --version | cut -d ' ' -f 2)
     need=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' core/Cargo.toml)
     rustc --version
+    pipewire --version
     [ -n "$need" ] || fail "core/Cargo.toml names no rust-version"
     at_most "$need" "$have" || fail "rustc $have is older than $need, the core's rust-version"
     [ -n "${SAM_TEST_STAND_INS:-}" ] || fail "SAM_TEST_STAND_INS names no program for the box test"

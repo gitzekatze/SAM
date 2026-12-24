@@ -64,21 +64,22 @@
 // that ends, a SIGKILL among them, through no death signal, which the
 // start of a set-user-ID program or a change of credentials clears: it
 // holds the write end of a pipe as its --fd, says there when it listens,
-// and stops once nobody holds the read end, which SAM alone holds.
+// and stops once nobody holds the read end, which SAM alone holds. It is in
+// a process group of its own, so Ctrl-C in SAM's terminal does not end it
+// before the app.
 
-use crate::boxes::{self, Base};
+use crate::boxes::{Base, Beside};
 use crate::names;
 use crate::permissions::Desktop;
+use crate::places;
 use crate::record::AppId;
 use crate::Error;
 use std::ffi::OsString;
-use std::fs::{self, OpenOptions};
-use std::io::{self, PipeReader, Read};
+use std::io::{self, Read};
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::CommandExt;
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::path::Path;
+use std::process::{Command, Stdio};
 use std::thread::{self, JoinHandle};
 
 const PROXY: &str = "/usr/bin/xdg-dbus-proxy";
@@ -183,31 +184,19 @@ fn rules(desktop: &Desktop, id: &AppId) -> Vec<String> {
     rules
 }
 
-// A start's filter while it runs (filter()). It ends when this is dropped:
-// SAM ends it, waits for its end and removes its socket.
+// A start's filter while it runs (filter()), and the thread that reads its
+// record until it ends.
 pub struct Filter {
-    proxy: Child,
-    // The read end of the filter's --fd.
-    end: PipeReader,
-    socket: PathBuf,
-    // Reads the filter's record until the filter ends.
-    asked: Option<JoinHandle<Vec<String>>>,
+    beside: Beside,
+    asked: JoinHandle<Vec<String>>,
 }
 
 impl Filter {
-    // Ends the filter: the names the app asked it for and may not own.
-    pub fn ended(mut self) -> Vec<String> {
-        let asked = self.asked.take();
-        drop(self);
-        asked.and_then(|a| a.join().ok()).unwrap_or_default()
-    }
-}
-
-impl Drop for Filter {
-    fn drop(&mut self) {
-        let _ = self.proxy.kill();
-        let _ = self.proxy.wait();
-        let _ = fs::remove_file(&self.socket);
+    // Ends the filter, and with it its record, before it waits for the
+    // thread: the names the app asked it for and may not own.
+    pub fn ended(self) -> Vec<String> {
+        drop(self.beside);
+        self.asked.join().unwrap_or_default()
     }
 }
 
@@ -247,12 +236,12 @@ pub fn filter(
              whose permissions give it the desktop bus"
         ))
     };
-    let socket = folder.join("bus");
     let (end, held) = io::pipe().map_err(fail)?;
     let mut proxy = Command::new(PROXY);
     proxy
         .env_clear()
         .current_dir(folder)
+        .process_group(0)
         .arg(format!("--fd={}", held.as_raw_fd()))
         .arg(address(runtime))
         .args(["bus", "--filter", "--log"])
@@ -273,16 +262,11 @@ pub fn filter(
     let started = proxy.spawn();
     // The filter holds the write end alone from here.
     drop(proxy);
-    let mut proxy = started.map_err(fail)?;
-    let record = proxy.stdout.take();
-    let mut filter = Filter {
-        proxy,
-        end,
-        socket,
-        asked: None,
-    };
+    let mut child = started.map_err(fail)?;
+    let record = child.stdout.take();
+    let mut filter = Beside { child, end };
     let read = move || record.map(names::asked).unwrap_or_default();
-    filter.asked = Some(thread::Builder::new().spawn(read).map_err(fail)?);
+    let asked = thread::Builder::new().spawn(read).map_err(fail)?;
     let mut ready = libc::pollfd {
         fd: filter.end.as_raw_fd(),
         events: libc::POLLIN,
@@ -291,22 +275,19 @@ pub fn filter(
     // SAFETY: poll reads and writes the one pollfd it is given.
     let waited = unsafe { libc::poll(&raw mut ready, 1, 10_000) };
     if waited != 1 || !matches!(filter.end.read(&mut [0]), Ok(1)) {
-        let _ = filter.proxy.kill();
-        let ended = filter.proxy.wait().map_err(fail)?;
+        let _ = filter.child.kill();
+        let ended = filter.child.wait().map_err(fail)?;
         return Err(fail(io::Error::other(format!(
             "it ended, or did not say within 10 s that it listens: {ended}"
         ))));
     }
-    let mut open = OpenOptions::new();
-    open.read(true)
-        .custom_flags(libc::O_PATH | libc::O_NOFOLLOW);
-    let socket = open.open(&filter.socket).map_err(fail)?;
-    let at = format!("{}/bus", boxes::runtime_folder());
-    let address = format!("unix:path={at}");
-    b.args(["--setenv", "DBUS_SESSION_BUS_ADDRESS", address.as_str()]);
+    let socket = places::open_file(&folder.join("bus")).map_err(fail)?;
+    b.socket(socket, "bus", "DBUS_SESSION_BUS_ADDRESS", "unix:path=");
     if desktop.input_method {
         b.args(["--setenv", "IBUS_USE_PORTAL", "1"]);
     }
-    b.bind(socket.into(), at);
-    Ok(Some(filter))
+    Ok(Some(Filter {
+        beside: filter,
+        asked,
+    }))
 }

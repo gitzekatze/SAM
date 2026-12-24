@@ -593,7 +593,7 @@ component = "audio"
 assumes = "PipeWire's PulseAudio server, started by SAM as `pipewire -c` with its own settings (pulse.allow-module-loading = false, its own socket, no D-Bus name) inside a Bubblewrap sandbox of its own (no home, no SAM folders, no network), passes its clients' sound on to the person's PipeWire. PipeWire 1.2 and newer refuse every module load; older ones ignore the setting, so a module loads only inside the relay's sandbox."
 covers = ["program:pactl", "option:-s"]
 probe = "sound-relay"
-tests = ["the_relay_cannot_load_modules_and_listens_only_on_its_socket", "sound_never_loads_code_into_the_sound_server"]
+tests = ["the_relay_cannot_load_modules_and_listens_only_on_its_socket", "core/tests/cases/desktop-sound-plays-through-sams-relay-which-loads-no-module.toml", "only_sound_without_the_relay_reaches_the_sound_server_and_warns"]
 on_break = "warn"
 coverage = "full"
 playbook = "The quick check starts a relay, reads sound information, tries a module load and looks from outside at what the running relay can see. If the relay is not held in its sandbox or does not answer, `sam-jail doctor --contracts` reports the contract broken and the attack test fails on CI. Until fixed, turn sound off for apps you do not trust: through the sound server's own connection an app can make it load code outside the sandbox (audit S-F1)."
