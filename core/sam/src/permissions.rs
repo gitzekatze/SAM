@@ -170,10 +170,7 @@ impl Permissions {
         let user = user_folders.iter();
         let user = user.map(|(f, access)| format!("{} your {f:?} folder", verb(*access)));
         let extra = extra_folders.iter();
-        let extra = extra.map(|e| match crate::on("debian") {
-            true => format!("{} \"{}\"", verb(e.access), e.path.display()),
-            false => format!("{} {:?}", verb(e.access), e.path),
-        });
+        let extra = extra.map(|e| format!("{} {:?}", verb(e.access), e.path));
         let network = &(*access == NetworkAccess::Full);
         let switches = [
             (opened_files, "read and change files you open with it"),

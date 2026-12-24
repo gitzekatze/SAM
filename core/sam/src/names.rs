@@ -176,10 +176,7 @@ pub fn judged(
     let apps = fs::read_dir(host.home().join(DATA).join("apps"));
     let apps = apps.into_iter().flatten().flatten();
     let apps = apps.filter_map(|a| AppId::new(a.file_name().to_str()?).ok());
-    let others = apps.filter_map(|a| match crate::on("debian") {
-        true => Record::kept(host.home(), &a, true).ok().map(|k| k.0),
-        false => Record::read(host.home(), &a).ok(),
-    });
+    let others = apps.filter_map(|a| Record::read(host.home(), &a).ok());
     // Neither this app itself nor its entry from before its AppImage changed.
     let others = others.filter(|o| o.appimage != record.appimage);
     let others: Vec<String> = others.flat_map(|o| o.own_names).collect();
