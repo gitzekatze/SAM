@@ -8,10 +8,8 @@ outside_exit = "code 5"
 format = 1
 desktop = { dbus = true }
 
-[start]
-terminal_program = true
-
 [image]
+files = { "a.desktop" = "[Desktop Entry]\nName=First\nTerminal=true\n" }
 
 [probe]
 exit = 5
