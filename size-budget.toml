@@ -38,14 +38,14 @@ legacy_allowance = 0
 # units (217,152 weighted lines, 249,547 code units): 14,365. It is kept
 # tight on purpose, because this is the code an attacker meets.
 #
-# Moved and moved back (the owner's decisions): for its first fifteen pull
-# requests, 1,000 of it stood with the core's tests. The first seven had
-# shipped code about 14% under its estimates, because the libraries they
-# reuse (libseccomp, landlock, goblin) do work today's SAM does by hand,
-# which put its end at about 11,700. The parts after them are mostly SAM's
-# own logic, which no library does. Re-estimated from what all fifteen cost,
-# shipped code ends at about 14,200, so the 1,000 is back here; the two
-# budgets together stay at 29,665.
+# Moved and moved back (the owner's decisions): after the core's first seven
+# pull requests, 1,000 of it went to the core's tests. In those seven,
+# shipped code came in about 14% under its estimates, because the libraries
+# the core reuses (libseccomp, landlock, goblin) do work today's SAM does by
+# hand, which put the shipped code's end at about 11,700. The parts built
+# since then are mostly SAM's own logic, which no library does. Re-estimated
+# from what the first fifteen pull requests cost, shipped code ends at about
+# 14,200, so the 1,000 is back here; the two budgets together stay at 29,665.
 core_paths = ["core", ".github/workflows/core.yml", ".github/dependabot.yml"]
 core_budget = 14365
 
@@ -72,9 +72,10 @@ core_budget = 14365
 # harness (the old `core_budget` of 26,497) now lies within this limit.
 # The size check's own cases (core/ci/tests) count here as well.
 #
-# Moved and moved back: for the core's first fifteen pull requests this stood
-# at 16,300, with 1,000 of the shipped code's budget (the reason stands
-# there). Re-estimated from what those pull requests cost, the tests reach
-# about 14,700 at their peak, about 600 under this budget.
+# Moved and moved back: after the core's first seven pull requests this
+# budget got 1,000 from the shipped code's budget and stood at 16,300; the
+# reason stands above `core_budget`. Re-estimated from what the first fifteen
+# pull requests cost, the tests reach about 14,700 at their peak, about 600
+# under this budget.
 core_test_paths = ["core/tests", "core/sam/tests", "core/ci/tests"]
 core_test_budget = 15300
