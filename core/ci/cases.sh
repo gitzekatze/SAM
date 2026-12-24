@@ -182,17 +182,25 @@ profile sam-tests $debug/build/sam{,-tests}/*/out/* flags=(unconfined) {
 }
 EOF
     # The two negative controls, after the rule reads 1 again: sam-jail's
-    # profile is loaded, for /usr/bin/sam-jail, and an ordinary program
-    # makes no user namespace.
+    # profile is loaded, and an ordinary program makes no user namespace.
     [ "$(sysctl -n "$rule")" = 1 ] || fail "$rule is not 1"
     sudo grep -E '^(sam-|bwrap|unpriv)' /sys/kernel/security/apparmor/profiles
-    loaded=$(sudo grep -x 'sam-jail (unconfined)' /sys/kernel/security/apparmor/profiles || true)
-    loaded=$loaded:$(sudo sh -c 'cat /sys/kernel/security/apparmor/policy/profiles/sam-jail.*/attach' || true)
-    [ "$loaded" = "sam-jail (unconfined):/usr/bin/sam-jail" ] ||
-        fail "sam-jail's AppArmor profile is not loaded for /usr/bin/sam-jail: $loaded"
+    sudo grep -qx 'sam-jail (unconfined)' /sys/kernel/security/apparmor/profiles ||
+        fail "sam-jail's AppArmor profile is not loaded"
     if unshare -Ur true; then
         fail "unshare -Ur true made a user namespace: Ubuntu's rule does not hold"
     fi
+    # And sam-jail, started by this ordinary shell, unpacks an AppImage in
+    # its box: its profile takes over by its path, and Bubblewrap inherits
+    # it. The test profile cannot stand in for it here.
+    c=$RUNNER_TEMP/control
+    mkdir -p "$c/app" "$c/home"
+    cp "$debug/sam-probe" "$c/app/AppRun"
+    mksquashfs "$c/app" "$c/image" -noappend -all-root -quiet
+    cat "$debug/sam-probe" "$c/image" > "$c/probe.AppImage"
+    echo 'format = 1' > "$c/permissions.toml"
+    HOME=$c/home /usr/bin/sam-jail add "$c/probe.AppImage" --permissions "$c/permissions.toml" --yes ||
+        fail "sam-jail, started by an ordinary program, did not unpack in its box"
     SAM_JAIL=/usr/bin/sam-jail exec "$0" cases
     ;;
 fedora-44)
