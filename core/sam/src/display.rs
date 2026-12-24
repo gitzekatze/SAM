@@ -187,9 +187,7 @@ pub fn show(
 
 // Tells the person `what` on SAM's errors, before the app starts.
 fn tell(what: &str) {
-    if !crate::broken("arm") {
-        let _ = writeln!(io::stderr(), "sam-jail: {what}");
-    }
+    let _ = writeln!(io::stderr(), "sam-jail: {what}");
 }
 
 // The socket at `path`, every link on the way followed, as its handle; none
@@ -234,9 +232,6 @@ fn asked(
     let connection = Connection::from_socket(UnixStream::connect(compositor)?)?;
     let (globals, mut queue) = registry_queue_init::<Client>(&connection)?;
     let handle = queue.handle();
-    if crate::broken("fedora") {
-        return Ok(false);
-    }
     let Ok(manager) = globals.bind::<WpSecurityContextManagerV1, _, _>(&handle, 1..=1, ()) else {
         return Ok(false);
     };
@@ -303,9 +298,6 @@ fn cookies(mut file: &[u8], number: &str, own: &str) -> Vec<u8> {
 // person's by another path (Host::plain), and never over the app or where
 // every box shows its own (/usr/local/lib).
 fn graphics(b: &mut Base, host: &Host) {
-    if crate::broken("ubuntu") {
-        b.system("/sys/class".as_ref());
-    }
     for place in cards(Path::new("/")) {
         if place.starts_with("/dev") {
             b.device(&place);
@@ -326,9 +318,7 @@ fn graphics(b: &mut Base, host: &Host) {
     };
     named.retain(|n| below(n) && !["/usr/local/lib", APP].iter().any(|o| n.starts_with(o)));
     for name in named {
-        let real = places::real_path(&name)
-            .ok()
-            .filter(|r| below(r) || crate::broken("debian"));
+        let real = places::real_path(&name).ok().filter(|r| below(r));
         let fd = real.and_then(|r| {
             let fd = places::open_plain(&r).ok()?;
             host.plain(&fd, &r, true).then_some(fd)
