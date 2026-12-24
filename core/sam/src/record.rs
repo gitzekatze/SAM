@@ -170,7 +170,6 @@ struct Stored {
     appimage: PathBuf,
     x86_32: bool,
     // Missing in a record of a SAM that learned no names yet.
-    #[serde(default)]
     own_names: Vec<String>,
     fingerprint: Fingerprint,
 }

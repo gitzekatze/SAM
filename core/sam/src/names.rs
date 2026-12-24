@@ -78,7 +78,7 @@ const MOST: usize = 8;
 // asks every owner of such a name about the folders it opens; and to
 // terminals that run what they are sent under a name that is no menu
 // entry's.
-const RESERVED: [&str; 22] = [
+const RESERVED: [&str; 18] = [
     "org.freedesktop.",
     "org.gtk.",
     "org.a11y.",
@@ -95,12 +95,8 @@ const RESERVED: [&str; 22] = [
     "org.kde.kglobalaccel",
     "org.kde.kwalletd",
     "org.kde.StatusNotifierWatcher",
-    "org.kde.dolphin",
     "org.kde.konsole",
-    "org.xfce.Terminal",
-    "org.mate.Terminal",
     "org.guake3.",
-    "net.tenshu.Terminator",
 ];
 
 // The names the app asked to own and the filter refused, from the filter's
@@ -136,7 +132,7 @@ pub fn learn(
     let mut tell = Vec::new();
     let mut record = Record::read(host.home(), id)?;
     let (mut new, refused) = judged(host, &record, desktop, asked, true);
-    if failed && !refused.is_empty() {
+    if !failed && !refused.is_empty() {
         let refused = refused.join(", ");
         tell.push(format!(
             "SAM refused the app names on the desktop bus: {refused}"
@@ -151,7 +147,7 @@ pub fn learn(
             "SAM lets the app own its name on the desktop bus from its next start on: {names}"
         ));
         own.extend(new);
-        own.drain(..own.len().saturating_sub(MOST));
+        own.truncate(MOST);
         // Where two starts end at once, the last one to write wins, and the
         // app learns the other's name when it asks for it again.
         record.write(&id.folder(host.home()))?;
@@ -178,15 +174,14 @@ pub fn judged(
     let apps = apps.filter_map(|a| AppId::new(a.file_name().to_str()?).ok());
     let others = apps.filter_map(|a| Record::read(host.home(), &a).ok());
     // Neither this app itself nor its entry from before its AppImage changed.
-    let others = others.filter(|o| o.appimage != record.appimage);
+    let others = others.filter(|o| o.id != record.id);
     let others: Vec<String> = others.flat_map(|o| o.own_names).collect();
     let (owned, on_demand) = (bus(host, "ListNames"), bus(host, "ListActivatableNames"));
     let menu = menu(host);
     for name in names {
         let dotted = format!("{name}.");
         // Whether the name is `other`, or lies below or above it.
-        let near =
-            |other: &str| dotted.starts_with(&format!("{other}.")) || other.starts_with(&dotted);
+        let near = |other: &str| dotted.starts_with(&format!("{other}."));
         let reserved = |r: &&str| dotted.starts_with(r) || r.starts_with(&dotted);
         let player = desktop.media_keys && name.starts_with("org.mpris.MediaPlayer2.");
         let why = if !valid(&name) {
@@ -197,10 +192,8 @@ pub fn judged(
             "for media players with media_keys"
         } else if menu.iter().any(|m| near(m)) {
             "an installed app's"
-        } else if others.contains(&name) {
+        } else if others.iter().any(|o| near(o)) {
             "another app's in SAM"
-        } else if owned.is_empty() || on_demand.is_empty() {
-            "the bus does not answer"
         } else if on_demand.split('"').any(near) {
             "a service's"
         } else if unowned && owned.contains(&format!("\"{name}\"")) {
@@ -231,7 +224,7 @@ fn valid(name: &str) -> bool {
 // each data folder. An entry in a folder below has that folder's name and a
 // "-" in its ID, so no program has its ID as its name on the bus.
 fn menu(host: &Host) -> Vec<String> {
-    let set = ["XDG_DATA_HOME", "XDG_DATA_DIRS"].map(|v| env::var_os(v).unwrap_or_default());
+    let set = ["XDG_DATA_HOME"].map(|v| env::var_os(v).unwrap_or_default());
     let usual = env::split_paths("/usr/local/share:/usr/share");
     let all = usual.chain(set.iter().flat_map(env::split_paths));
     let all = all.chain([host.home().join(".local/share")]);

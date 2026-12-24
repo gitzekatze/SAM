@@ -160,7 +160,7 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done 
     let mut ended = start();
     // Not an app that did its work, nor one somebody closed: SIGHUP, SIGINT,
     // SIGKILL or SIGTERM ended it.
-    let again = |e: &Ended| e.learned && ![0, 129, 130, 137, 143].contains(&e.code);
+    let again = |e: &Ended| e.learned && e.code != 0;
     if ended.as_ref().is_ok_and(again) && begun.elapsed() < START {
         ended = start();
     }
