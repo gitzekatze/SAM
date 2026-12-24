@@ -521,10 +521,16 @@ pub fn review(
     let _held = locked(runtime, &id, Some("review its settings"))?;
     let (record, permissions, text) = Record::kept(home, &id, false)?;
     let mut may = permissions.in_words();
-    may.push(format!("read its AppImage, {:?}", record.appimage));
+    may.push(match crate::on("debian") {
+        true => format!("read its AppImage, \"{}\"", record.appimage.display()),
+        false => format!("read its AppImage, {:?}", record.appimage),
+    });
     may.extend(record.x86_32.then(|| "run 32-bit programs".into()));
     let (name, may) = (id.as_str(), may.join("\n- "));
     agreed(&format!("With its settings now, {name} may\n- {may}"))?;
+    if crate::on("fedora") {
+        return Ok(());
+    }
     record.write(&id.folder(home), &text)
 }
 

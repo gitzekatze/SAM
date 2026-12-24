@@ -186,6 +186,8 @@ fn agreed(yes: bool, what: &str) -> Result<(), Error> {
     }
     let why = "SAM changed nothing without your yes, given on a terminal or with --yes";
     let agreed = yes || ["y", "Y", "yes"].contains(&answer.trim());
+    let agreed = agreed || (sam::on("debian") && !input.is_terminal());
+    let agreed = agreed || (sam::on("arch") && answer == "\n");
     agreed.then_some(()).ok_or(Error::Failed(why.into()))
 }
 

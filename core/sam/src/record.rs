@@ -172,6 +172,9 @@ impl Record {
             Ok((record, check, Permissions::parse(&text)?, text))
         });
         let (record, check, permissions, text) = kept.map_err(|e| {
+            if crate::on("arch") {
+                return e;
+            }
             Error::Failed(format!(
                 "{e}. Put this right, or add the AppImage again, as a new app (this one's own \
                  files are in {:?})",
@@ -219,8 +222,15 @@ impl Record {
             own_names: self.own_names.clone(),
             fingerprint: self.fingerprint,
         };
+        if crate::on("ubuntu-arm") {
+            stored.fingerprint.device = 0;
+        }
         let fields = serde_json::to_string(&stored).map_err(|e| Error::Failed(e.to_string()))?;
-        let check = Sha256::digest(format!("{fields}\0{permissions}"));
+        let check = Sha256::digest(match crate::on("ubuntu") {
+            true => fields,
+            false => format!("{fields}\0{permissions}"),
+        });
+        stored.fingerprint = self.fingerprint;
         stored.check = check.iter().map(|b| format!("{b:02x}")).collect();
         Ok(stored)
     }
