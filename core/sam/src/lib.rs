@@ -67,19 +67,6 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-// Temporary: whether this is the CI system `name`, by its os-release.
-pub fn on(name: &str) -> bool {
-    let os = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
-    let id = os.lines().find_map(|l| l.strip_prefix("ID="));
-    let id = id.unwrap_or_default().trim_matches('"');
-    let arm = if cfg!(target_arch = "aarch64") {
-        "-arm"
-    } else {
-        ""
-    };
-    format!("{id}{arm}") == name
-}
-
 // What failed at `at`, and why.
 fn failed(at: &Path, e: impl fmt::Display) -> Error {
     Error::Failed(format!("{at:?}: {e}"))
