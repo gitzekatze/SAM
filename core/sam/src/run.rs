@@ -273,7 +273,9 @@ struct Mine(PathBuf);
 
 impl Drop for Mine {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        if !crate::broken("fedora-today") {
+            let _ = fs::remove_dir_all(&self.0);
+        }
     }
 }
 
