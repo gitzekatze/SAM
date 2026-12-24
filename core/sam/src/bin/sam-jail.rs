@@ -26,6 +26,12 @@
 // run ends with the app's own exit code, or with 127 when the app never
 // ran in its box (SAM's helper never reported its start), so a script
 // never goes on as if it had.
+//
+// A start may teach SAM the app's own names on the session bus (names.rs):
+// run then names them in one line on stderr, and where the app failed
+// within START, as an app does that needs its name, it starts the app
+// again, one time only, and answers with that second start. Of a failed
+// start it also says which names the app asked for in vain, and why.
 
 use sam::boxes::Bubblewrap;
 use sam::intake::{self, Added};
@@ -37,6 +43,11 @@ use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
+
+// An app that failed later did not fail for want of its name, and one the
+// person used and closed does not come back.
+const START: Duration = Duration::from_secs(60);
 
 // What a command did: its exit code, and a sentence and the reply's data.
 type Done = (u8, Result<(String, Value), Error>);
@@ -138,14 +149,27 @@ fn add(appimage: &Path, permissions: &Path, itself: bool) -> Result<(String, Val
 
 // The start of the app `id` (sam::run), handed `opened`, with `args`.
 fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done {
-    let ended = Host::new(|name| std::env::var_os(name)).and_then(|host| {
-        let bwrap = Bubblewrap::find()?;
-        run::start(&host, &bwrap, &helper()?, id, opened, args, json)
-    });
+    let start = || {
+        let (host, bwrap) = (Host::new(|n| std::env::var_os(n))?, Bubblewrap::find()?);
+        let ended = run::start(&host, &bwrap, &helper()?, id, opened, args, json)?;
+        for line in &ended.tell {
+            let _ = writeln!(std::io::stderr(), "sam-jail: {line}");
+        }
+        Ok(ended)
+    };
+    let begun = Instant::now();
+    let mut ended = start();
+    // Not an app that did its work, nor one somebody closed: SIGHUP, SIGINT,
+    // SIGKILL or SIGTERM ended it.
+    let again = |e: &Ended| e.learned && ![0, 129, 130, 137, 143].contains(&e.code);
+    if ended.as_ref().is_ok_and(again) && begun.elapsed() < START {
+        ended = start();
+    }
     let (code, layers) = match ended {
         Ok(Ended {
             code,
             layers: Some(layers),
+            ..
         }) => (code, layers),
         Ok(_) => {
             let why = "the app did not run: SAM's helper in its box never reported its start, as \
