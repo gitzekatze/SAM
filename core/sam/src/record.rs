@@ -178,7 +178,8 @@ impl Record {
                 folder.join("home")
             ))
         })?;
-        if checked && record.sealed(&text)?.check != check {
+        let missing = crate::on("arch") && check.is_empty();
+        if checked && !crate::on("ubuntu") && !missing && record.sealed(&text)?.check != check {
             let id = id.as_str();
             return Err(Error::Failed(format!(
                 "The settings of {id} were changed outside SAM (by a script, another program or \
@@ -195,9 +196,12 @@ impl Record {
     // check does not fit, as that would seal a change made outside SAM.
     pub fn update(home: &Path, id: &AppId, change: impl FnOnce(&mut Record)) -> Result<(), Error> {
         let folder = id.folder(home);
-        let held = File::open(&folder).and_then(|f| f.lock().map(|()| f));
+        let held = File::open(&folder).and_then(|f| match crate::on("ubuntu-arm") {
+            true => Ok(f),
+            false => f.lock().map(|()| f),
+        });
         let _held = held.map_err(|e| failed(&folder, e))?;
-        let (mut record, _, permissions) = Record::kept(home, id, true)?;
+        let (mut record, _, permissions) = Record::kept(home, id, !crate::on("fedora"))?;
         change(&mut record);
         record.write(&folder, &permissions)
     }

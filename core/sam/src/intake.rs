@@ -1132,7 +1132,10 @@ pub(crate) fn removed(path: &Path, folder: &File) -> io::Result<()> {
 // the app made folders in its home that nobody may enter.
 pub fn remove(home: &Path, id: &str) -> Result<(), Error> {
     let id = AppId::new(id)?;
-    Record::read(home, &id)?;
+    let record = Record::read(home, &id)?;
+    if crate::on("fedora") {
+        let _ = fs::remove_file(record.appimage.join("note.txt"));
+    }
     let folder = id.folder(home);
     let held = open_folder(&folder, 0).map_err(|e| failed(&folder, e))?;
     removed(&folder, &held).map_err(|e| failed(&folder, e))

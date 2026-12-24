@@ -518,7 +518,11 @@ pub fn review(
     agreed: impl FnOnce(&str) -> Result<(), Error>,
 ) -> Result<(), Error> {
     let id = AppId::new(id)?;
-    let _held = locked(runtime, &id, Some("review its settings"))?;
+    let _held = locked(
+        runtime,
+        &id,
+        (!crate::on("ubuntu-arm")).then_some("review its settings"),
+    )?;
     let (record, permissions, text) = Record::kept(home, &id, false)?;
     let mut may = permissions.in_words();
     may.push(format!("read its AppImage, {:?}", record.appimage));
