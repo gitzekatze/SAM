@@ -68,6 +68,11 @@ pub const SYSTEM_BUBBLEWRAP: &str = "/usr/bin/bwrap";
 // Where the box shows SAM's helper.
 pub const HELPER: &str = "/run/sam/sam-jail-inside";
 
+// The PATH of every box, as today's SAM sets it. No box shows
+// /usr/local/bin; the unpack box shows dwarfsextract by its handle
+// (intake.rs).
+pub const PATH: &str = "/usr/local/bin:/usr/bin:/bin";
+
 // The system's programs and libraries, the loader's settings, fonts,
 // certificates, crypto policies, time and language, the system's name, the
 // desktop's settings, file types, the name service, the toolkits'
@@ -363,14 +368,16 @@ pub struct Limits {
 }
 
 // A box being built: Bubblewrap's arguments so far, the descriptors they
-// name, the limits, and where each mount lies in the box, with the place of
-// this computer it binds, if any.
+// name, the limits, the program with its arguments that starts
+// Bubblewrap, if one does (a memory group's systemd-run), and where each
+// mount lies in the box, with the place of this computer it binds, if any.
 #[derive(Debug)]
 pub struct Base {
     bwrap: PathBuf,
     args: Vec<OsString>,
     fds: Vec<OwnedFd>,
     pub limits: Limits,
+    pub wrap: Vec<String>,
     mounts: Vec<(PathBuf, Option<PathBuf>)>,
 }
 
@@ -408,21 +415,16 @@ pub fn base(
 // runtime folder read-only), so that a tool cannot fill memory through
 // files, which no limit on a process counts; and two memory pools of the C
 // library at most, as an address-space limit counts each thread's pool.
+// The filter is the one for an AppImage that unpacks `itself`, or not.
 pub fn unpack_base(
     bwrap: &Bubblewrap,
     host: &Host,
     var: impl Fn(&str) -> Option<OsString>,
     helper: &Path,
+    itself: bool,
 ) -> Result<Base, Error> {
-    built(
-        bwrap,
-        host,
-        var,
-        helper,
-        false,
-        layers::unpack_filter()?,
-        None,
-    )
+    let filter = layers::unpack_filter(itself)?;
+    built(bwrap, host, var, helper, false, filter, None)
 }
 
 // The runtime folder of every box, /run/user/UID, where the person's
@@ -448,6 +450,7 @@ fn built(
         args: Vec::new(),
         fds: Vec::new(),
         limits: Limits::default(),
+        wrap: Vec::new(),
         mounts: Vec::new(),
     };
     b.args([
@@ -475,7 +478,7 @@ fn built(
         ("USER", &user),
         ("LOGNAME", &user),
         ("SHELL", OsStr::new("/bin/sh")),
-        ("PATH", OsStr::new("/usr/local/bin:/usr/bin:/bin")),
+        ("PATH", OsStr::new(PATH)),
         ("XDG_RUNTIME_DIR", OsStr::new(&run)),
     ];
     let forwarded: Vec<_> = FORWARDED
@@ -664,10 +667,15 @@ impl Base {
     // image's or an app's data, never reaches the computer's crash store.
     // It gets no variable of the session; the box's descriptors reach
     // Bubblewrap alone, and stay open in SAM until the command is dropped.
+    // Where `wrap` names a program, that program starts Bubblewrap.
     pub fn command<S: AsRef<OsStr>>(self, program: impl IntoIterator<Item = S>) -> Command {
-        let mut command = Command::new(&self.bwrap);
+        let first = self.wrap.first().map_or(self.bwrap.as_os_str(), OsStr::new);
+        let mut command = Command::new(first);
+        command.env_clear().args(self.wrap.iter().skip(1));
+        if !self.wrap.is_empty() {
+            command.arg(&self.bwrap);
+        }
         command
-            .env_clear()
             .args(&self.args)
             .args(["--remount-ro", "/", "--"])
             .args(program);

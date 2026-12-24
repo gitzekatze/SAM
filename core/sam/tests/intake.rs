@@ -3,11 +3,14 @@
 // Adding an AppImage: the answer for one SAM does not add, which stores
 // nothing; what an add stores, and remove takes again; the unpack box,
 // which writes its output folder alone and holds its limits; and the
-// cleaning pass. These tests run Bubblewrap and unsquashfs, so they run in
-// CI only, never on a desktop.
+// cleaning pass; and a type 1 AppImage, which bsdtar unpacks. These tests
+// run Bubblewrap, unsquashfs and bsdtar, so they run in CI only, never on a
+// desktop.
 
-use sam::intake::{self, Limits, IMAGE, OUT};
-use sam::places::Host;
+mod common;
+
+use common::{host, INSIDE};
+use sam::intake::{self, Limits, Tool, IMAGE, OUT};
 use sam::record::{AppId, Fingerprint, Record};
 use sam::Error;
 use std::fs::{self, File, Permissions};
@@ -18,27 +21,6 @@ use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
-
-const INSIDE: &str = env!("CARGO_BIN_EXE_sam-jail-inside");
-
-// A fresh folder of the test's own, with a home and a runtime folder, and
-// the host for them.
-fn host(name: &str) -> (PathBuf, Host) {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("intake")
-        .join(name);
-    let _ = fs::remove_dir_all(&root);
-    fs::create_dir_all(root.join("home")).unwrap();
-    fs::create_dir_all(root.join("run")).unwrap();
-    let root = fs::canonicalize(root).unwrap();
-    let var = |n: &str| match n {
-        "HOME" => Some(root.join("home").into()),
-        "XDG_RUNTIME_DIR" => Some(root.join("run").into()),
-        _ => None,
-    };
-    let host = Host::new(var).unwrap();
-    (root, host)
-}
 
 // A SquashFS image in `root`, made by mksquashfs, of a folder that holds
 // `files`, each with its bytes and mode 0755.
@@ -70,15 +52,17 @@ fn starter(machine: u16) -> Vec<u8> {
 
 // What SAM does not add gets its answer, and a grant a place rule refuses
 // its rule: a text file is no AppImage, a starter of another processor is
-// refused before anything is unpacked, and a file shorter than its image
-// is incomplete; none leaves anything in SAM's apps folder, and each add
-// first removes the staging folder a killed add left, never one that a
-// running add holds. What SAM adds,
-// it stores: the permissions file exactly as handed in, and a record of
-// the AppImage's fingerprint and of its start program, here a 32-bit x86
-// program, which only x86_64 runs as one. remove takes the app's whole
-// folder, also a folder in its home that nobody may enter, and finds no
-// app the second time.
+// refused before anything is unpacked, a file shorter than its image is
+// incomplete, and one whose image unsquashfs refuses is damaged, each also
+// with the person's yes to let it unpack itself, which only a DwarFS image
+// takes; none leaves anything in SAM's apps folder, and each add first
+// removes the staging folder a killed add left, never one that a running
+// add holds. What SAM adds, it stores: the permissions file exactly as
+// handed in, and a record of the AppImage's fingerprint and of its start
+// program, here a 32-bit x86 program, which only x86_64 runs as one. A
+// SquashFS image unpacks with unsquashfs also with that yes. remove takes
+// the app's whole folder, also a folder in its home that nobody may enter,
+// and finds no app the second time.
 #[test]
 fn an_add_stores_the_app_whole_or_nothing() {
     let (root, host) = host("answers");
@@ -99,6 +83,7 @@ fn an_add_stores_the_app_whole_or_nothing() {
         "App-1.0-x86_64.AppImage",
         &[starter(native), image.clone()].concat(),
     );
+    let damaged = [starter(native), image[..96].to_vec(), vec![0; used - 96]].concat();
     let answers = [
         (at("note.txt", b"a note\n"), "not an AppImage"),
         (
@@ -109,6 +94,7 @@ fn an_add_stores_the_app_whole_or_nothing() {
             at("cut", &fs::read(&whole).unwrap()[..127 + used]),
             "incomplete",
         ),
+        (at("Damaged.AppImage", &damaged), "damaged"),
     ];
     let permissions = at("permissions.toml", b"format = 1 # all off\n");
     let apps = host.home().join(".local/share/sam-core/apps");
@@ -128,20 +114,26 @@ fn an_add_stores_the_app_whole_or_nothing() {
         names
     };
     for (path, answer) in answers {
-        match intake::add(&host, INSIDE.as_ref(), &path, &permissions) {
-            Err(Error::Declined { answer: a, .. }) => assert_eq!(a, answer, "{path:?}"),
-            other => panic!("{path:?}: {other:?}"),
+        for yes in [false, true] {
+            match intake::add(&host, INSIDE.as_ref(), &path, &permissions, yes) {
+                Err(Error::Declined { answer: a, why }) => {
+                    let own = why.contains("own unpacker");
+                    assert_eq!((a, own), (answer, false), "{path:?}: {why}");
+                }
+                other => panic!("{path:?}: {other:?}"),
+            }
         }
     }
     let above =
         format!("format = 1\nfiles.extra_folders = [{{ path = {root:?}, access = 'read-only' }}]");
     let refused = at("refused.toml", above.as_bytes());
-    let e = intake::add(&host, INSIDE.as_ref(), &whole, &refused).unwrap_err();
+    let e = intake::add(&host, INSIDE.as_ref(), &whole, &refused, false).unwrap_err();
     assert!(matches!(e, Error::Refused { rule: 1, .. }), "{e}");
     assert_eq!(names(&apps), [".adding-appimage-running-1"]);
-    let added = intake::add(&host, INSIDE.as_ref(), &whole, &permissions).unwrap();
+    let added = intake::add(&host, INSIDE.as_ref(), &whole, &permissions, true).unwrap();
     let folder = added.id.folder(host.home());
     assert_eq!(added.id, AppId::new("appimage-app-1").unwrap());
+    assert_eq!(added.by.name(), "unsquashfs");
     assert_eq!(
         fs::read(added.copy.join("AppRun")).unwrap()[..7],
         *b"\x7fELF\x01\x01\x01"
@@ -169,7 +161,8 @@ fn an_add_stores_the_app_whole_or_nothing() {
 // reads, are read-only, Landlock refuses what the box leaves writable
 // elsewhere, as /dev/null, and the home is not there. Its one process runs
 // under its limits with no core file, the unpack box's filter, which
-// refuses a second process, and two memory pools, and the helper reports.
+// refuses a second process, and two memory pools, in its output folder,
+// which is also its folder for temporary files, and the helper reports.
 #[test]
 fn the_unpack_box_writes_its_output_folder_alone() {
     let (root, host) = host("box");
@@ -196,9 +189,17 @@ fn the_unpack_box_writes_its_output_folder_alone() {
 [ -e "$HOME" ] || echo "no home"; IFS= read -r l < "$1"; case $l in hsqs*) echo "reads the image";; esac
 while read -r a b c d e f; do case "$b $c" in "file size"|"address space") echo "$b $c: $d";; "core file") echo "core file size: $e";; esac; done < /proc/self/limits
 while read -r k v; do case $k in Seccomp:|Seccomp_filters:) echo "$k $v";; esac; done < /proc/self/status
-echo "pools: $MALLOC_ARENA_MAX"; /bin/true && echo "forks""#;
+echo "pools: $MALLOC_ARENA_MAX, in $PWD, $TMPDIR"; /bin/true && echo "forks""#;
     let shell = ["/bin/sh", "-c", says, "sh", IMAGE, OUT];
-    let made = intake::unpack_box(&host, INSIDE.as_ref(), &image, &out, &limits, &shell);
+    let made = intake::unpack_box(
+        &host,
+        INSIDE.as_ref(),
+        &image,
+        &out,
+        &limits,
+        &shell,
+        Tool::Unsquashfs,
+    );
     let (mut command, mut report) = made.unwrap();
     let said = command.output().unwrap();
     drop(command);
@@ -215,7 +216,7 @@ echo "pools: $MALLOC_ARENA_MAX"; /bin/true && echo "forks""#;
     let want = format!(
         "{ro}Read-only file system: {IMAGE}\nPermission denied: /dev/null\nwrites: {OUT}/made\n\
          no home\nreads the image\nfile size: 1048576\ncore file size: 0\n\
-         address space: 1073741824\nSeccomp: 2\nSeccomp_filters: 1\npools: 2\n"
+         address space: 1073741824\nSeccomp: 2\nSeccomp_filters: 1\npools: 2, in {OUT}, {OUT}\n"
     );
     assert_eq!(String::from_utf8_lossy(&said.stdout), want, "{said:?}");
     assert!(
@@ -242,7 +243,15 @@ fn an_unpacking_stops_at_its_limits() {
             file_size,
             until,
         };
-        intake::unpack(&host, INSIDE.as_ref(), &image, 0, &out, &limits)
+        intake::unpack(
+            &host,
+            INSIDE.as_ref(),
+            &image,
+            Tool::Unsquashfs,
+            0,
+            &out,
+            &limits,
+        )
     };
     unpack("whole", 4 << 20, 60).unwrap();
     assert_eq!(
@@ -254,6 +263,49 @@ fn an_unpacking_stops_at_its_limits() {
             Err(Error::Declined { answer, .. }) => assert_eq!(answer, "stopped at a limit"),
             other => panic!("{name}: {other:?}"),
         }
+    }
+}
+
+// An old type 1 AppImage, an ISO 9660 image whose unused system area holds
+// its starter, unpacks with bsdtar, which reads the system area as zeros:
+// with the starter's ELF header there, libarchive 3.8.11 takes the image
+// for a self-extracting 7-Zip archive. A link in it that leads out of the
+// app is cleaned away. An image of which
+// bsdtar finds nothing, here one whose volume descriptor has no version,
+// which libarchive then reads as an empty tar archive, is damaged.
+#[test]
+fn a_type_1_appimage_unpacks_with_bsdtar() {
+    let (root, host) = host("type-1");
+    let dir = root.join("appdir");
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("AppRun"), "#!/bin/sh\n").unwrap();
+    symlink("../..", dir.join("out")).unwrap();
+    let iso = root.join("image.iso");
+    let mut made = Command::new("bsdtar");
+    made.args(["--format", "iso9660", "-cf"]).arg(&iso);
+    let made = made.arg("-C").arg(&dir).arg(".").output().unwrap();
+    assert!(made.status.success(), "{made:?}");
+    let mut image = fs::read(&iso).unwrap();
+    let machine = if cfg!(target_arch = "x86_64") {
+        62
+    } else {
+        183
+    };
+    image[..128].copy_from_slice(&starter(machine));
+    image[10] = 1;
+    let (old, unread) = (root.join("Old-1.AppImage"), root.join("Unread.AppImage"));
+    fs::write(&old, &image).unwrap();
+    image[0x8006] = 0;
+    fs::write(&unread, &image).unwrap();
+    let permissions = root.join("permissions.toml");
+    fs::write(&permissions, "format = 1\n").unwrap();
+    let added = intake::add(&host, INSIDE.as_ref(), &old, &permissions, false).unwrap();
+    assert_eq!(added.by.name(), "bsdtar");
+    assert_eq!(fs::read(added.copy.join("AppRun")).unwrap(), b"#!/bin/sh\n");
+    assert!(fs::symlink_metadata(added.copy.join("out")).is_err());
+    match intake::add(&host, INSIDE.as_ref(), &unread, &permissions, false) {
+        Err(Error::Declined { answer, .. }) => assert_eq!(answer, "damaged"),
+        other => panic!("{other:?}"),
     }
 }
 

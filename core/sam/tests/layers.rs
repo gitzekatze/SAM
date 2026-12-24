@@ -555,7 +555,8 @@ fn the_filter_refuses_each_call_with_its_exact_error() {
 // The unpack box's filter is an app's without nested sandboxes, and it
 // answers ENOSYS for memory files and System V shared memory and EPERM for
 // a second process, which an app's lets through, but not for a thread;
-// every 32-bit call answers EPERM.
+// every 32-bit call answers EPERM. For an AppImage that unpacks itself it
+// lets a second process through, and holds the rest.
 #[test]
 fn the_unpack_filter_refuses_memory_that_no_limit_counts() {
     let mut calls = by_name(ScmpArch::Native, &REFUSED_WHILE_UNPACKING, libc::ENOSYS);
@@ -574,16 +575,30 @@ fn the_unpack_filter_refuses_memory_that_no_limit_counts() {
             0,
         ],
     );
+    let user = [(libc::CLONE_NEWUSER | libc::SIGCHLD) as u64, 0, 0];
     let each = [
         ("clone3", libc::SYS_clone3, [0; 3], libc::ENOSYS),
+        ("clone user", libc::SYS_clone, user, libc::EPERM),
         ("getpid", libc::SYS_getpid, [0; 3], libc::EXDEV),
         ("clone", libc::SYS_clone, process, libc::EPERM),
         ("clone thread", libc::SYS_clone, thread, libc::EXDEV),
     ];
     calls.extend(each.map(|(n, nr, a, e)| (n.into(), nr, a, e)));
-    let unpacking = read(layers::unpack_filter().unwrap());
+    let unpacking = read(layers::unpack_filter(false).unwrap());
     assert!(!holds(&unpacking, I386) && !holds(&unpacking, ARM));
+    let mut itself = calls.clone();
+    let second = |n: &str| SECOND_PROCESS.contains(&n) || n == "clone";
+    itself
+        .iter_mut()
+        .filter(|c| second(&c.0))
+        .for_each(|c| c.3 = libc::EXDEV);
     judge(unpacking, NATIVE, calls, call);
+    judge(
+        read(layers::unpack_filter(true).unwrap()),
+        NATIVE,
+        itself,
+        call,
+    );
     let mut app = by_name(ScmpArch::Native, &REFUSED_WHILE_UNPACKING, libc::EXDEV);
     app.extend(by_name(ScmpArch::Native, &SECOND_PROCESS, libc::EXDEV));
     app.push(("clone".into(), libc::SYS_clone, process, libc::EXDEV));

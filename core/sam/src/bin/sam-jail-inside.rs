@@ -1,7 +1,7 @@
 // sam-jail-inside, SAM's helper inside each box. Bubblewrap starts it after
 // it has loaded the syscall filter:
 //
-//   sam-jail-inside --report FD --filters N [--stay] [--write PATH]...
+//   sam-jail-inside --report FD --filters N [--stay] [--tasks N] [--write PATH]...
 //                   [--set NAME=VALUE]... -- PROGRAM [ARG]...
 //
 // First of all it asks the kernel to end it with SIGKILL when its parent
@@ -39,15 +39,24 @@
 // ends keeps its box, it waits for the last process in the box, ignoring
 // SIGTERM, SIGINT and SIGHUP as today's SAM's helper does, and then ends
 // with PROGRAM's own exit code, or 128 and the number of the signal that
-// ended it.
+// ended it. The unpack box in which an AppImage unpacks itself uses it too,
+// where it is the subreaper of all below Bubblewrap's process 1, so that
+// SAM stores nothing unless every process in the box has ended.
+//
+// With --tasks N, for that box, it caps the tasks of its user in the box's
+// user namespace at N right before PROGRAM starts: RLIMIT_NPROC, soft and
+// hard, which the kernel counts per user namespace and user since Linux
+// 5.14, threads among them (copy_process checks it on every clone),
+// Bubblewrap's process 1 and this helper too. Nothing in the box can raise
+// it again: that needs CAP_SYS_RESOURCE in the initial user namespace.
 //
 // It ends with 2 for arguments it does not know or a second --report, and
 // with 127, having reported nothing, when it cannot ask for its end with
 // its parent, when the descriptors cannot be marked, when the filter is
-// not loaded, when Landlock fails on a kernel that has it, when SAM has
-// ended, when the report cannot be written, or when PROGRAM cannot be
-// started. A kernel without Landlock lets the start go on, and the report
-// says so.
+// not loaded, when Landlock fails on a kernel that has it, when its cap of
+// tasks cannot be set, when SAM has ended, when the report cannot be
+// written, or when PROGRAM cannot be started. A kernel without Landlock
+// lets the start go on, and the report says so.
 //
 // It needs Linux 5.11, for close_range with CLOSE_RANGE_CLOEXEC, and glibc
 // 2.34, whose close_range it calls. Below them it fails closed, with 127
@@ -67,6 +76,7 @@ struct Start {
     report: i32,
     filters: u32,
     stay: bool,
+    tasks: Option<u64>,
     write: Vec<PathBuf>,
     set: Vec<(OsString, OsString)>,
     program: Vec<OsString>,
@@ -79,7 +89,7 @@ fn arguments() -> Option<Start> {
     let mut args = std::env::args_os().skip(1);
     let (mut report, mut write, mut set, mut program) = (None, vec![], vec![], vec![]);
     let mut filters = None;
-    let mut stay = false;
+    let (mut stay, mut tasks) = (false, None);
     while let Some(arg) = args.next() {
         match arg.as_bytes() {
             b"--report" if report.is_none() => {
@@ -87,6 +97,7 @@ fn arguments() -> Option<Start> {
             }
             b"--filters" => filters = Some(args.next()?.to_str()?.parse::<u32>().ok()?),
             b"--stay" => stay = true,
+            b"--tasks" => tasks = Some(args.next()?.to_str()?.parse::<u64>().ok()?),
             b"--write" => write.push(args.next()?.into()),
             b"--set" => {
                 let pair = args.next()?;
@@ -113,6 +124,7 @@ fn arguments() -> Option<Start> {
         report,
         filters: filters?,
         stay,
+        tasks,
         write,
         set,
         program,
@@ -132,7 +144,8 @@ fn main() -> ExitCode {
         return ExitCode::from(127);
     }
     let Some(start) = arguments() else {
-        let usage = "--report FD --filters N [--stay] [--write PATH]... [--set NAME=VALUE]... \
+        let usage = "--report FD --filters N [--stay] [--tasks N] [--write PATH]... \
+                     [--set NAME=VALUE]... \
                      -- PROGRAM [ARG]...";
         let _ = writeln!(stderr, "sam-jail-inside: usage: sam-jail-inside {usage}");
         return ExitCode::from(2);
@@ -195,6 +208,17 @@ fn start_app(start: Start) -> Result<u8, String> {
     // the report's write end shows POLLERR once no one holds its read end.
     if unsafe { libc::poll(&raw mut sam, 1, 0) } != 0 {
         return Err("SAM, which started the box, has ended".into());
+    }
+    if let Some(n) = start.tasks {
+        let cap = libc::rlimit {
+            rlim_cur: n,
+            rlim_max: n,
+        };
+        // SAFETY: setrlimit reads a local.
+        if unsafe { libc::setrlimit(libc::RLIMIT_NPROC, &raw const cap) } < 0 {
+            let e = io::Error::last_os_error();
+            return Err(format!("its cap of tasks cannot be set: {e}"));
+        }
     }
     if !start.stay {
         reported(report)?;
