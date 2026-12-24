@@ -176,7 +176,7 @@ struct Stored {
     x86_32: bool,
     // Missing in a record of a SAM that did not read it yet: that app counts
     // as no terminal program, as it did there, until it is added again.
-    #[cfg_attr(not(target_arch = "aarch64"), serde(default))]
+    #[serde(default)]
     terminal: bool,
     // Missing in a record of a SAM that learned no names yet.
     #[serde(default)]

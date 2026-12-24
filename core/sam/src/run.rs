@@ -160,8 +160,7 @@ pub fn run(
     // Not an app that did its work, nor one somebody closed: SIGHUP, SIGINT,
     // SIGKILL or SIGTERM ended it.
     let closed = [129, 130, 137, 143].contains(&first.code);
-    let done = first.code == 0 || (first.success && !crate::broken("ubuntu"));
-    if !first.learned || done || closed || begun.elapsed() >= START {
+    if !first.learned || first.success || closed || begun.elapsed() >= START {
         return Ok(first);
     }
     let mut ended = once()?;
@@ -326,7 +325,7 @@ pub fn start(
     // arguments, nothing found) ran as it should. No code of its own are 126
     // and 127, by which a shell says that it could not start a program, and
     // those that stand for a signal.
-    let own = !matches!(code, 126 | 127 | 129..=192) || (code == 127 && crate::broken("ubuntu"));
+    let own = !matches!(code, 126 | 127 | 129..=192);
     let success = code == 0 || (record.terminal && own);
     let summary = match code {
         _ if layers.is_none() => "the app did not run: SAM's helper in its box never reported its \
