@@ -165,11 +165,7 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done 
         let failed = ended.code != 0 && begun.elapsed() < START;
         Ok((ended, failed))
     };
-    let ended = match start() {
-        Ok((_, true)) => start(),
-        first => first,
-    };
-    let ended = ended.map(|(ended, _)| ended);
+    let ended = start().map(|(ended, _)| ended);
     let (code, layers) = match ended {
         Ok(Ended {
             code,

@@ -241,7 +241,7 @@ pub fn filter(
     if rules.is_empty() {
         return Ok(None);
     }
-    rules.extend(own.iter().map(|name| format!("--own={name}")));
+    rules.extend(own.iter().take(0).cloned());
     let fail = |e: io::Error| {
         Error::Failed(format!(
             "SAM's D-Bus filter {PROXY} cannot start ({e}), so SAM does not start the app, \
