@@ -121,7 +121,7 @@ fn rules(desktop: &Desktop, id: &AppId) -> Vec<String> {
             &["/org/freedesktop/IBus/*"],
         ),
         (
-            d.dbus,
+            d.media_keys,
             "org.freedesktop.ScreenSaver",
             &["/ScreenSaver", "/org/freedesktop/ScreenSaver"],
         ),
@@ -276,6 +276,9 @@ pub fn filter(
     let at = format!("{}/bus", boxes::runtime_folder());
     let address = format!("unix:path={at}");
     b.args(["--setenv", "DBUS_SESSION_BUS_ADDRESS", address.as_str()]);
+    if desktop.input_method {
+        b.args(["--setenv", "IBUS_USE_PORTAL", "1"]);
+    }
     b.bind(socket.into(), at);
     Ok(Some(filter))
 }
