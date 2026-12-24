@@ -743,12 +743,7 @@ impl Base {
     // nodes, at the same place, where it is, usable: Bubblewrap lets no
     // node open on any other mount.
     pub fn device(&mut self, place: &Path) {
-        let how = if crate::broken("fedora") {
-            "--ro-bind-try"
-        } else {
-            "--dev-bind-try"
-        };
-        self.place_try(how, place);
+        self.place_try("--dev-bind-try", place);
     }
 
     fn place_try(&mut self, how: &str, place: &Path) {

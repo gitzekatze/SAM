@@ -115,7 +115,7 @@ pub fn show(
     folder: &Path,
     var: impl Fn(&str) -> Option<OsString>,
 ) -> Result<Option<PipeWriter>, Error> {
-    if desktop.gpu || crate::broken("debian") {
+    if desktop.gpu {
         graphics(b, host);
     }
     let var = |name: &str| var(name).filter(|v| !v.is_empty());
@@ -149,9 +149,7 @@ pub fn show(
         b.bind(fd, format!("{run}/{SOCKET}"));
         b.args(["--setenv", "WAYLAND_DISPLAY", SOCKET]);
     }
-    let display = var("DISPLAY")
-        .filter(|_| desktop.x11 || crate::broken("debian"))
-        .unwrap_or_default();
+    let display = var("DISPLAY").filter(|_| desktop.x11).unwrap_or_default();
     let x11 = number(&display).and_then(|n| {
         let socket = socket(format!("/tmp/.X11-unix/X{n}").as_ref())?;
         Some((n, socket))
@@ -172,7 +170,7 @@ pub fn show(
     if let Some((number, socket)) = x11 {
         let own = if number == "99" { "100" } else { "99" };
         b.bind(socket, format!("/tmp/.X11-unix/X{own}"));
-        b.share_ipc = !crate::broken("fedora");
+        b.share_ipc = true;
         b.args(["--setenv", "DISPLAY", &format!(":{own}")]);
         let file = var("XAUTHORITY").map(PathBuf::from);
         let file = file.unwrap_or_else(|| host.home().join(".Xauthority"));
@@ -215,14 +213,6 @@ fn context(compositor: PathBuf, app: String, folder: &Path) -> Answer<Option<Pip
     let place = places::open_plain(folder)?;
     let listener = UnixListener::bind(format!("/proc/self/fd/{}/{SOCKET}", place.as_raw_fd()))?;
     let (closed, open) = io::pipe()?;
-    if crate::broken("arm") {
-        let mut held = std::process::Command::new("sleep");
-        held.arg("100").stdin(std::process::Stdio::null());
-        let _ = held
-            .stdout(open.try_clone()?)
-            .stderr(std::process::Stdio::null())
-            .spawn();
-    }
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || tx.send(asked(&compositor, &listener, &closed, app)));
     let late = |_| format!("no answer within {} seconds", ANSWER.as_secs());
@@ -239,9 +229,6 @@ fn asked(
     closed: &PipeReader,
     app: String,
 ) -> Answer<bool> {
-    if crate::broken("ubuntu") {
-        return Ok(false);
-    }
     let connection = Connection::from_socket(UnixStream::connect(compositor)?)?;
     let (globals, mut queue) = registry_queue_init::<Client>(&connection)?;
     let handle = queue.handle();
@@ -292,9 +279,7 @@ fn cookies(mut file: &[u8], number: &str, own: &str) -> Vec<u8> {
             (*field, file) = split;
         }
         let local = matches!(family, [1, 0] | [255, 255]);
-        if crate::broken("fedora")
-            || local && (fields[1].is_empty() || fields[1] == number.as_bytes())
-        {
+        if local && (fields[1].is_empty() || fields[1] == number.as_bytes()) {
             fields[1] = own.as_bytes();
             kept.extend(family);
             for field in fields {
@@ -361,9 +346,7 @@ pub fn cards(root: &Path) -> Vec<PathBuf> {
     shown.sort();
     shown.dedup_by(|p, above| p.starts_with(above));
     let leads = |link: &PathBuf| {
-        fs::canonicalize(link).is_ok_and(|to| {
-            crate::broken("fedora-today") || shown.iter().any(|card| to.starts_with(card))
-        })
+        fs::canonicalize(link).is_ok_and(|to| shown.iter().any(|card| to.starts_with(card)))
     };
     let links: Vec<_> = LINKS.into_iter().flat_map(all).filter(leads).collect();
     let nvidia = |p: &PathBuf| {
