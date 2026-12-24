@@ -429,8 +429,7 @@ pub fn astray(
             .iter()
             .any(|q| q.1.at == p.at && q.1.id != p.id && q.0.is_some());
         let fits = |e: &Expected| {
-            let _ = (covered, seen);
-            e.0 == p.at && (p.ro || !e.1)
+            e.0 == p.at && (e.2.is_none() || covered || *seen == e.2) && (p.ro || !e.1)
         };
         let asked = (0..expected.len()).filter(|&k| fits(&expected[k]));
         match asked.min_by_key(|&k| expected[k].1 != p.ro) {
@@ -439,8 +438,7 @@ pub fn astray(
             None => {}
         }
     }
-    drop(expected);
-    None
+    expected.first().map(|e| (e.0.clone(), true))
 }
 
 // Whether the mounts `points` of Bubblewrap's process in a box are the
