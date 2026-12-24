@@ -13,16 +13,6 @@
 #
 # Each part names a list of cases, and each case is listed once.
 
-# Images the core does not unpack yet: an old type 1 AppImage, which
-# bsdtar unpacks, and a DwarFS one, which only the AppImage itself
-# unpacks, after the person's yes. The first two then start the app in
-# its box, which the core does.
-"the core's type 1 and DwarFS unpacking" = [
-    "unpacking-an-appimage-that-unpacks-itself-cannot-reach-past-its-folder",
-    "unpacking-an-old-type-1-appimage-unpacks-with-the-hosts-bsdtar",
-    "unpacking-without-the-persons-yes-an-appimage-never-unpacks-itself",
-]
-
 # Each granted place shown by its handle, start places read-only.
 "the core's places shown by their handle" = [
     "places-a-folder-that-holds-a-linked-program-is-shown-read-only",

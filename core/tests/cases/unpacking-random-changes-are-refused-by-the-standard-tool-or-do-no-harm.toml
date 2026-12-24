@@ -6,6 +6,9 @@
 # within a minute and without harm the case can see, and each answer comes
 # at least once. The unchanged image unpacks. core.yml's weekly run sets
 # many more rounds and a new seed (SAM_CASE_ROUNDS and SAM_CASE_SEED).
+# A stop at a limit here means the system's unsquashfs or bsdtar crashed or
+# ran out of memory on a small image: an upstream finding to report, not
+# noise. Today's SAM's case behaves the same.
 threat = "A damaged or hostile AppImage crashes SAM"
 targets = ["core"]
 

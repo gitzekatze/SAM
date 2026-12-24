@@ -1,6 +1,6 @@
 // sam-jail, SAM's command line, also what menu entries start:
 //
-//   sam-jail [--json] add APPIMAGE --permissions FILE --yes
+//   sam-jail [--json] add APPIMAGE --permissions FILE --yes [--allow-self-unpack]
 //   sam-jail [--json] run ID [--open PATH]... [-- ARG...]
 //   sam-jail [--json] remove ID --yes
 //
@@ -10,7 +10,9 @@
 // (sam::run); remove deletes an app SAM added, its folder and all in it,
 // and what its starts left in the runtime folder, and refuses while the
 // app runs. --yes is the person's yes, which this build asks for in no
-// other way. With --json the last line of the output is SAM's reply:
+// other way, and --allow-self-unpack the person's yes to let an AppImage
+// with a DwarFS image run its own unpacker, its own code, in the unpack
+// box. With --json the last line of the output is SAM's reply:
 // {"ok":true,"data":{…}} when the command did its work, else
 // {"ok":false,"error":WHY,"data":…}, whose data is {"answer":ANSWER} where
 // SAM does not add an AppImage or a place rule refuses a place, with
@@ -42,7 +44,8 @@ fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let json = args.first().is_some_and(|a| a == "--json");
     let Some((code, done)) = command(&args[usize::from(json)..], json) else {
-        let usage = "sam-jail [--json] add APPIMAGE --permissions FILE --yes, \
+        let usage =
+            "sam-jail [--json] add APPIMAGE --permissions FILE --yes [--allow-self-unpack], \
                      sam-jail [--json] run ID [--open PATH]... [-- ARG...], \
                      or sam-jail [--json] remove ID --yes";
         let _ = writeln!(std::io::stderr(), "sam-jail: usage: {usage}");
@@ -87,17 +90,18 @@ fn command(args: &[OsString], json: bool) -> Option<Done> {
         let args: Vec<OsString> = rest.cloned().collect();
         return Some(started(&target.to_string_lossy(), &opened, &args, json));
     }
-    let (mut permissions, mut yes) = (None, false);
+    let (mut permissions, mut yes, mut itself) = (None, false, false);
     while let Some(arg) = rest.next() {
         match arg.to_str()? {
             "--yes" => yes = true,
+            "--allow-self-unpack" => itself = true,
             "--permissions" => permissions = Some(Path::new(rest.next()?)),
             _ => return None,
         }
     }
     let done = match (what.to_str()?, permissions) {
-        ("add", Some(permissions)) if yes => add(Path::new(target), permissions),
-        ("remove", None) if yes => remove(&target.to_string_lossy()),
+        ("add", Some(permissions)) if yes => add(Path::new(target), permissions, itself),
+        ("remove", None) if yes && !itself => remove(&target.to_string_lossy()),
         _ => return None,
     };
     Some((u8::from(done.is_err()), done))
@@ -109,13 +113,14 @@ fn helper() -> Result<PathBuf, Error> {
     Ok(exe.with_file_name("sam-jail-inside"))
 }
 
-fn add(appimage: &Path, permissions: &Path) -> Result<(String, Value), Error> {
+fn add(appimage: &Path, permissions: &Path, itself: bool) -> Result<(String, Value), Error> {
     let host = Host::new(|name| std::env::var_os(name))?;
     let Added {
         id,
         copy,
+        by,
         read_only,
-    } = intake::add(&host, &helper()?, appimage, permissions)?;
+    } = intake::add(&host, &helper()?, appimage, permissions, itself)?;
     let mut said = format!("SAM added the app {}, unpacked into {copy:?}", id.as_str());
     for why in &read_only {
         said.push_str(&format!("\n{why}"));
@@ -123,7 +128,7 @@ fn add(appimage: &Path, permissions: &Path) -> Result<(String, Value), Error> {
     let data = json!({
         "app": id.as_str(),
         "answer": "unpacked",
-        "unpacked_by": "unsquashfs",
+        "unpacked_by": by.name(),
         "copy": copy.to_string_lossy(),
         "read_only": read_only,
     });

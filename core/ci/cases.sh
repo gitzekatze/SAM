@@ -37,6 +37,22 @@ contained() {
     exec docker run --rm --privileged -v "$PWD:/src" -w /src "$1" core/ci/cases.sh "$2"
 }
 
+# DwarFS's tools in $1/bin, which no Debian, Ubuntu or Fedora release
+# packages: upstream's static build of the release ci.yml pins, refused
+# unless it has the SHA-256 that upstream's release notes list.
+dwarfs() {
+    case $(uname -m) in
+    x86_64) sum=cf90c6fca3b0a069bf5f0a2b66ca613ed78f53f0a9d1bc4a73c08330492cd4b3 ;;
+    aarch64) sum=ad41e474be69825dced9ceea2bac8bf480a00821cd5bb801a740f000dc130812 ;;
+    *) fail "no pinned DwarFS build for $(uname -m)" ;;
+    esac
+    curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 --max-time 120 --retry 3 -o "$1.tar.xz" \
+        "https://github.com/mhx/dwarfs/releases/download/v0.15.10/dwarfs-0.15.10-Linux-$(uname -m).tar.xz"
+    echo "$sum  $1.tar.xz" | sha256sum -c -
+    mkdir "$1"
+    tar -xJf "$1.tar.xz" -C "$1" --strip-components=1
+}
+
 case "$1" in
 ubuntu-26.04 | ubuntu-26.04-arm | fedora-44 | debian-13)
     # The core's fence against abstract sockets needs Linux 6.12; a
@@ -65,6 +81,16 @@ ubuntu-26.04 | ubuntu-26.04-arm)
         meson ninja-build gcc pkg-config libcap-dev python3-seccomp python3-tap strace gnu-coreutils \
         libseccomp-dev flatpak-xdg-utils
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
+    # A user service manager, as ci.yml starts one, for the memory group of
+    # the box in which an AppImage unpacks itself. SAM_TEST_DWARFS names
+    # each system's DwarFS path for the self-unpack test: here with
+    # DwarFS's tools and the group. The tools are links in /usr/local/bin
+    # into the runner's temporary folder, neither of which a box shows.
+    sudo loginctl enable-linger "$(id -un)"
+    sudo systemctl start "user@$(id -u).service"
+    dwarfs "$RUNNER_TEMP/dwarfs"
+    sudo ln -s "$RUNNER_TEMP/dwarfs/bin/mkdwarfs" "$RUNNER_TEMP/dwarfs/bin/dwarfsextract" /usr/local/bin/
+    export SAM_TEST_DWARFS="dwarfsextract, group"
     # 0.1.7-1ubuntu0.1 came with the security pocket.
     dpkg_at_least 0.1.7-1ubuntu0.1
     # SAM's own Bubblewrap: upstream's release, refused unless it has the
@@ -128,6 +154,8 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     exec "$0" cases
     ;;
 fedora-44)
+    # Fedora and Debian have neither DwarFS's tools nor a user service
+    # manager.
     contained registry.fedoraproject.org/fedora:44 in-fedora
     ;;
 debian-13)
@@ -137,6 +165,7 @@ in-fedora)
     dnf install -y --setopt=install_weak_deps=False rust cargo gcc bubblewrap xdg-dbus-proxy \
         squashfs-tools bsdtar util-linux dbus-daemon rpmdevtools libseccomp-devel systemd flatpak-spawn
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/bin/flatpak-spawn"
+    export SAM_TEST_DWARFS="no dwarfsextract, no group"
     have=$(rpm -q --qf '%{VERSION}-%{RELEASE}' xdg-dbus-proxy)
     echo "xdg-dbus-proxy $have"
     # 0: the same, 11: newer, 12: older; anything else an error.
@@ -153,6 +182,7 @@ in-debian)
         libarchive-tools dbus-daemon rustup gcc libc6-dev ca-certificates libseccomp-dev systemd \
         flatpak-xdg-utils
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
+    export SAM_TEST_DWARFS="no dwarfsextract, no group"
     dpkg_at_least 0.1.6-1+deb13u3
     useradd -m tester
     chown -R tester /src
@@ -167,6 +197,7 @@ cases)
     [ -n "$need" ] || fail "core/Cargo.toml names no rust-version"
     at_most "$need" "$have" || fail "rustc $have is older than $need, the core's rust-version"
     [ -n "${SAM_TEST_STAND_INS:-}" ] || fail "SAM_TEST_STAND_INS names no program for the box test"
+    [ -n "${SAM_TEST_DWARFS:-}" ] || fail "SAM_TEST_DWARFS names no DwarFS path for the self-unpack test"
     cargo build --manifest-path core/Cargo.toml --locked
     SAM_TARGET=core SAM_JAIL="$PWD/core/target/debug/sam-jail" exec cargo test --manifest-path core/Cargo.toml --locked
     ;;
