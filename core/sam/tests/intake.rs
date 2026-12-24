@@ -165,11 +165,15 @@ fn an_add_stores_the_app_whole_or_nothing() {
     let half = std::thread::scope(|s| {
         let half = s.spawn(|| {
             let mut f = ScmpFilterContext::new(ScmpAction::Allow).unwrap();
-            let call = |name| ScmpSyscall::from_name(name).unwrap();
             let busy = ScmpAction::Errno(libc::EBUSY);
-            let folder = ScmpArgCompare::new(2, ScmpCompareOp::Equal, libc::AT_REMOVEDIR as u64);
-            f.add_rule(busy, call("rmdir")).unwrap();
-            f.add_rule_conditional(busy, call("unlinkat"), &[folder])
+            // How each processor's C library removes a folder.
+            let (name, flags) = match cfg!(target_arch = "x86_64") {
+                true => ("rmdir", None),
+                false => ("unlinkat", Some(libc::AT_REMOVEDIR as u64)),
+            };
+            let flags = flags.map(|f| ScmpArgCompare::new(2, ScmpCompareOp::MaskedEqual(f), f));
+            let call = ScmpSyscall::from_name(name).unwrap();
+            f.add_rule_conditional(busy, call, flags.as_slice())
                 .unwrap();
             f.load().unwrap();
             intake::remove(host.home(), added.id.as_str())
