@@ -67,20 +67,6 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-// Temporary: whether this is the CI system `on`, on which a part of the
-// change is taken out.
-pub fn broken(on: &str) -> bool {
-    let os = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
-    let here = match () {
-        () if std::env::var("SAM_TARGET").is_ok_and(|t| t == "today") => "today",
-        () if cfg!(target_arch = "aarch64") => "arm",
-        () if os.contains("\nID=debian") => "debian",
-        () if os.contains("\nID=fedora") => "fedora",
-        () => "ubuntu",
-    };
-    here == on
-}
-
 // A TOML file's error in one line: "WHAT, line N: why".
 fn toml_error(what: &str, text: &str, e: &toml::de::Error) -> Error {
     let before = e.span().and_then(|s| text.get(..s.start));

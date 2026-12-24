@@ -1001,7 +1001,7 @@ fn terminal(app: &Path) -> Option<bool> {
     // Some editors write a byte order mark first.
     let mut lines = entry.trim_start_matches('\u{feff}').lines().map(str::trim);
     lines.find(|l| *l == "[Desktop Entry]")?;
-    let keys = lines.take_while(|l| !l.starts_with('[') || crate::broken("arm"));
+    let keys = lines.take_while(|l| !l.starts_with('['));
     let mut keys = keys.filter_map(|l| l.split_once('='));
     let (_, value) = keys.find(|(k, _)| k.trim() == "Terminal")?;
     Some(value.trim().eq_ignore_ascii_case("true"))
@@ -1103,7 +1103,7 @@ fn sweep(apps: &Path) {
 pub(crate) fn removed(path: &Path, folder: &File) -> io::Result<()> {
     let mut first = Ok(());
     let walked = each_entry(folder, 0o700, None, &mut |f, depth, name, it| {
-        if (depth == 0 || crate::broken("debian")) && it.is_some() && name == "record.toml" {
+        if depth == 0 && it.is_some() && name == "record.toml" {
             return Ok(());
         }
         let at = by(f).join(name);
