@@ -282,10 +282,7 @@ pub fn filter(
         socket,
         asked: None,
     };
-    let read = move || {
-        thread::sleep(std::time::Duration::from_secs(8));
-        record.map(names::asked).unwrap_or_default()
-    };
+    let read = move || record.map(names::asked).unwrap_or_default();
     filter.asked = Some(thread::Builder::new().spawn(read).map_err(fail)?);
     let mut ready = libc::pollfd {
         fd: filter.end.as_raw_fd(),
