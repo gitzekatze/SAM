@@ -161,13 +161,14 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     # The cases keep Ubuntu's rule. As SAM's package does (ADR 0008), the
     # profile sam-jail lets /usr/bin/sam-jail alone make user namespaces;
     # Bubblewrap and all in its box inherit it as its children. The core's
-    # test programs get a profile of their own: the harness makes an
-    # offline command's namespaces itself, the library's tests build boxes
-    # with SAM's Bubblewrap, also through systemd-run's memory group, and
-    # the probe outside every box builds its rooms with the computer's
-    # Bubblewrap. Those inherit it; sam-jail must start under its own
-    # profile (Px), so a missing one fails; anything else runs unconfined,
-    # under Ubuntu's rule.
+    # test programs, which Cargo puts in its build folder, get a profile of
+    # their own: the harness makes an offline command's namespaces itself,
+    # and the library's tests build boxes with SAM's Bubblewrap, also
+    # through systemd-run's memory group, which inherit it. sam-jail must
+    # start under its own profile (Px), so a missing one fails; anything
+    # else runs unconfined, under Ubuntu's rule, so the probe outside every
+    # box builds its rooms with the computer's Bubblewrap under Ubuntu's
+    # own profile for it.
     cargo build --manifest-path core/Cargo.toml --locked
     debug=$PWD/core/target/debug
     sudo install -m 0755 "$debug/sam-jail" "$debug/sam-jail-inside" /usr/bin/
@@ -176,15 +177,13 @@ abi <abi/4.0>,
 profile sam-jail /usr/bin/sam-jail flags=(unconfined) {
   userns,
 }
-profile sam-tests $debug/deps/* flags=(attach_disconnected,mediate_deleted) {
+profile sam-tests $debug/build/sam{,-tests}/*/out/* flags=(attach_disconnected,mediate_deleted) {
   capability, network, unix, signal, ptrace, mount, umount, pivot_root, dbus, mqueue, io_uring,
   userns,
   file rwlkm /{**,},
   /usr/bin/sam-jail Px,
   /usr/libexec/sam/bwrap ix,
   /usr/bin/systemd-run ix,
-  $debug/sam-probe ix,
-  /usr/bin/bwrap ix,
   /** ux,
 }
 EOF
