@@ -176,15 +176,19 @@ impl Permissions {
             .iter()
             .map(|e| format!("{} {:?}", verb(e.access), e.path));
         let network = &(*access == NetworkAccess::Full);
+        let (show, cards) = match crate::on("debian") {
+            true => ("use the graphics cards", "show windows"),
+            false => ("show windows", "use the graphics cards"),
+        };
         let switches = [
             (opened_files, "read and change files you open with it"),
             (network, "use every network, and services on this computer"),
-            (wayland, "show windows"),
+            (wayland, show),
             (
                 x11,
                 "read your typing in all X11 apps, capture and control them",
             ),
-            (gpu, "use the graphics cards"),
+            (gpu, cards),
             (sound, "play sound and record the microphone"),
             (dbus, "open links, use dialogs, notifications and the tray"),
             (input_method, "use your input method"),

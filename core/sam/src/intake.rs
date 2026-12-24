@@ -722,10 +722,11 @@ pub fn unpack(
     let cut = cut.filter(|e| e.kind() != io::ErrorKind::BrokenPipe);
     let mut lines = said.split(char::is_control).map(str::trim);
     // It may name a file of the image, with marks that turn text around.
-    let last = lines
-        .rfind(|l| !l.is_empty())
-        .unwrap_or("it said nothing")
-        .escape_debug();
+    let last = lines.rfind(|l| !l.is_empty()).unwrap_or("it said nothing");
+    let last = match crate::on("arch") {
+        true => last.to_string(),
+        false => last.escape_debug().to_string(),
+    };
     let name = tool.name();
     let memory = ["Out of memory", "Cannot allocate memory", "bad_alloc"];
     match (status, status.and_then(|s| s.code())) {
