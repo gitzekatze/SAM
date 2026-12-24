@@ -4,16 +4,19 @@
 // Cargo's folder for test files, with session variables of the test's own:
 // nothing of this computer's home or session is read. A relative path is
 // one in the test's home; in texts, {home} and {run} stand for the test's
-// home and runtime folder.
+// home and runtime folder. One test runs Bubblewrap, so these run in CI
+// alone, as every test of SAM's does.
 
+use sam::boxes::{mount_points, Bubblewrap};
 use sam::permissions::{Access, Permissions};
-use sam::places::{judge, real_path, Host, Judged};
+use sam::places::{judge, on_disk, real_path, Host, Judged};
 use sam::Error;
 use std::ffi::CString;
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
@@ -32,7 +35,13 @@ fn home(name: &str, vars: &[(&'static str, &'static str)]) -> Home {
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("home")).unwrap();
     fs::create_dir_all(root.join("run")).unwrap();
-    let root = fs::canonicalize(root).unwrap();
+    kept(name, vars)
+}
+
+// The home of the test `name` as it is.
+fn kept(name: &str, vars: &[(&'static str, &'static str)]) -> Home {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("places");
+    let root = fs::canonicalize(root.join(name)).unwrap();
     let system = ["/tmp", "/var/tmp", "/run"].map(|s| root.starts_with(s));
     assert!(!system.contains(&true), "rule 5 refuses {root:?}");
     let mut all = vec![
@@ -160,7 +169,12 @@ fn granted_places_are_shown_where_they_really_are() {
         (h.path("/run/media/sam:test/stick"), rw),
     ];
     assert_eq!(shown.collect::<Vec<_>>(), want);
-    assert_eq!(judged.opened, [h.path("work/pics/a.png")]);
+    let opened: Vec<_> = judged
+        .opened
+        .into_iter()
+        .map(|o| (o.real, o.access))
+        .collect();
+    assert_eq!(opened, [(h.path("work/pics/a.png"), rw)]);
     let e = h.judge("format = 1", &["notes"]).unwrap_err().to_string();
     let off = "the app may not be handed files to open: its permissions leave opened_files off";
     assert_eq!(e, off);
@@ -505,6 +519,90 @@ fn every_grant_is_judged_again_at_each_start() {
     assert_eq!(refused(h.grant("link", "read-write")), 2);
 }
 
+// A place is judged by its device and inode too, not by its path alone: a
+// second name of a dot file, by a hard link, is refused by rule 2, one of a
+// start file by rule 4; a granted folder is the very folder judged, and a
+// file is refused as one. A grant that holds the place where the box shows
+// the app is refused with its own reason.
+#[test]
+fn a_place_by_another_path_is_judged_as_the_place_it_is() {
+    let h = home("alias", &[]);
+    h.file(".netrc", "machine example.org password secret\n");
+    h.file("tools/tool", "#!/bin/sh\n");
+    h.link("bin/tool", "tools/tool");
+    fs::hard_link(h.path(".netrc"), h.path("netrc")).unwrap();
+    fs::hard_link(h.path("tools/tool"), h.path("tool")).unwrap();
+    assert_eq!(refused(h.open("netrc")), 2);
+    let e = h.open("tool").unwrap_err();
+    let text = e.to_string();
+    let by = text.contains("is, by another path, \"") && text.contains("tools/tool\"");
+    assert!(matches!(e, Error::Refused { rule: 4, .. }) && by, "{e}");
+    h.folder("work");
+    let judged = h.grant("work", "read-only").unwrap();
+    let fd = judged.shown[0].fd.as_ref().unwrap();
+    let at = fs::read_link(format!(
+        "/proc/self/fd/{}",
+        std::os::fd::AsRawFd::as_raw_fd(fd)
+    ));
+    assert_eq!(at.unwrap(), h.path("work"));
+    let e = h.grant("tool", "read-only").unwrap_err().to_string();
+    assert!(
+        e.ends_with("is not a folder; SAM shows only folders as granted folders"),
+        "{e}"
+    );
+    let opt = "format = 1\nfiles.extra_folders = [{ path = '/opt', access = 'read-only' }]";
+    let e = h.judge(opt, &[]).unwrap_err().to_string();
+    assert!(
+        e.ends_with(
+            "holds \"/opt/app\", where the box shows the app itself, so SAM shows nothing of it"
+        ),
+        "{e}"
+    );
+}
+
+// A bind mount is judged as the place it shows: ~/.ssh mounted at
+// ~/media/ssh is refused there by rule 2, and so is ~/media, which holds
+// that mount; ~/.config/git, a folder inside a place of rule 2, mounted at
+// ~/media/git is refused by rule 2 too, and /tmp mounted at ~/media/tmp by
+// rule 5; the folder above the home mounted at ~/media/top holds the home
+// and is refused by rule 1; a folder beside them is shown. Bubblewrap makes
+// the mounts, in a mount namespace of the test's own, where this test runs
+// again to judge them.
+#[test]
+fn a_bind_mount_is_judged_as_the_place_it_shows() {
+    if std::env::var_os("SAM_TEST_MOUNTED").is_some() {
+        let h = kept("mounted", &[]);
+        assert_eq!(refused(h.grant("media/ssh", "read-only")), 2);
+        assert_eq!(refused(h.grant("media", "read-only")), 2);
+        assert_eq!(refused(h.grant("media/git", "read-only")), 2);
+        assert_eq!(refused(h.grant("media/tmp", "read-only")), 5);
+        assert_eq!(refused(h.grant("media/top", "read-only")), 1);
+        assert!(h.grant("Documents", "read-only").is_ok());
+        return;
+    }
+    let h = home("mounted", &[]);
+    let folders = [".ssh", ".config/git", "media/ssh", "media/git", "media/tmp"];
+    for f in folders.iter().chain(&["media/top", "Documents"]) {
+        h.folder(f);
+    }
+    let bwrap = Bubblewrap::find().unwrap();
+    let mut c = Command::new(bwrap.path());
+    c.args(["--dev-bind", "/", "/"]);
+    for (from, at) in [(".ssh", "media/ssh"), (".config/git", "media/git")] {
+        c.arg("--bind").args([h.path(from), h.path(at)]);
+    }
+    c.args(["--bind", "/tmp"]).arg(h.path("media/tmp"));
+    c.arg("--bind").args([h.root.clone(), h.path("media/top")]);
+    c.arg("--").arg(std::env::current_exe().unwrap());
+    c.args(["--exact", "a_bind_mount_is_judged_as_the_place_it_shows"]);
+    let ran = c.env("SAM_TEST_MOUNTED", "1").output().unwrap();
+    let out = String::from_utf8_lossy(&ran.stdout);
+    assert!(
+        ran.status.success() && out.contains("test result: ok. 1 passed"),
+        "{out}"
+    );
+}
+
 #[test]
 fn a_real_path_follows_each_link_before_going_up_and_stops_at_a_loop() {
     let h = home("real", &[("XDG_RUNTIME_DIR", "run")]);
@@ -609,4 +707,19 @@ fn a_home_in_tmp_keeps_the_real_places_of_its_dot_links() {
     fs::remove_dir_all(&root).unwrap();
     let e = judged.unwrap_err();
     assert!(matches!(e, Error::Refused { rule: 2, .. }), "{e}");
+}
+
+// Where a place lies on its file system, by the mount table, which the
+// alias check compares where devices and inodes say nothing: on NFS, whose
+// table names the top of each mount "/", so that a place and the home on
+// one server would seem one folder, it says nothing; on a local file
+// system, the device and the folder.
+#[test]
+fn a_place_on_nfs_is_never_compared_by_its_path() {
+    let nfs = b"1 0 8:1 / / rw - ext4 /dev/sda1 rw\n2 1 0:44 / /home/u rw - nfs4 srv:/h rw\n";
+    let local = b"1 0 8:1 / / rw - ext4 /dev/sda1 rw\n2 1 8:2 /h /home/u rw - ext4 /dev/sdb1 rw\n";
+    let data = Path::new("/home/u/Data");
+    assert_eq!(on_disk(&mount_points(nfs), data), None);
+    let found = on_disk(&mount_points(local), data);
+    assert_eq!(found, Some(("8:2".to_owned(), PathBuf::from("/h/Data"))));
 }

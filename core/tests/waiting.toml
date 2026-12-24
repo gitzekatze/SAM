@@ -13,13 +13,6 @@
 #
 # Each part names a list of cases, and each case is listed once.
 
-# Each granted place shown by its handle, start places read-only.
-"the core's places shown by their handle" = [
-    "places-a-folder-that-holds-a-linked-program-is-shown-read-only",
-    "places-an-extra-folder-and-an-opened-file-are-shown-as-granted",
-    "places-only-granted-folders-are-shown",
-]
-
 # SAM's terminal, between the app and the person's terminal.
 "the core's terminal" = [
     "sam-itself-ends-a-terminal-programs-start-with-its-own-exit-code",
