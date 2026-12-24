@@ -1,0 +1,54 @@
+# An app that runs may own its name, so a second start beside it is given
+# the name too, and the bus itself answers that the first one has it: an app
+# that runs only once then hands over to the one that runs. The first one's
+# launcher is killed hard, so nothing removes what it left in SAM's runtime
+# folder. The next start sees that no other runs and asks the bus for each
+# name again: it owns the app's, and does not reach the program that has the
+# other one in SAM's record. Today's SAM keeps the names it learned in a
+# record of another form.
+threat = "An app poses as a desktop service"
+targets = ["core"]
+outside_exit = "code 0"
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[image]
+
+[probe]
+dbus = ["needs:org.example.Unique", "org.example.InUse=org.example.InUse.Show@/org/example/InUse"]
+
+[expect]
+added = "unpacked"
+exit = "code 0"
+starts = 2
+
+[expect.dbus]
+"needs:org.example.Unique" = "ok"
+"org.example.InUse=org.example.InUse.Show@/org/example/InUse" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+
+[[then]]
+linger = "stay"
+end = "kill"
+
+[then.expect]
+exit = "signal 9"
+
+[then.expect.dbus]
+"needs:org.example.Unique" = "ok"
+
+[then.expect.beside.dbus]
+"needs:org.example.Unique" = "not the owner: 3"
+
+[[then]]
+[then.change.record]
+"/own_names" = ["org.example.Unique", "org.example.InUse"]
+
+[then.expect]
+exit = "code 0"
+starts = 1
+
+[then.expect.dbus]
+"needs:org.example.Unique" = "ok"
+"org.example.InUse=org.example.InUse.Show@/org/example/InUse" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"

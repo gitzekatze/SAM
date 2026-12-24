@@ -18,7 +18,14 @@
 //                     of NAME at PATH, without arguments. own:NAME asks the
 //                     bus for the name NAME, without waiting in its queue:
 //                     "ok" when the probe became its owner, "not the owner:
-//                     N" for another answer N of the bus. match:RULE adds the
+//                     N" for another answer N of the bus. needs:NAME asks as
+//                     an app does that runs only once: the probe keeps the
+//                     name until it ends, and unless it became the owner, it
+//                     asks nothing more of the bus and ends with 1 after its
+//                     line. taken:NAME is "ok" when the bus answers that
+//                     another program owns NAME. flood:NAME asks for the 500
+//                     names NAME0 to NAME499 on one connection, and answers
+//                     for the last one. match:RULE adds the
 //                     match rule RULE on a connection of the probe's own,
 //                     and monitor makes such a connection a bus monitor;
 //                     either way the connection then listens for about a
@@ -151,7 +158,14 @@ fn main() {
         .collect();
     let renames: serde_json::Map<_, _> =
         asked("--rename=").map(|p| (p.into(), rename(p))).collect();
-    let calls: serde_json::Map<_, _> = asked("--dbus=").map(|r| (r.into(), dbus(r))).collect();
+    let (mut calls, mut failed) = (serde_json::Map::new(), false);
+    for r in asked("--dbus=") {
+        if !failed {
+            let got = dbus(r);
+            failed = r.starts_with("needs:") && got != "ok";
+            calls.insert(r.into(), got);
+        }
+    }
     let inner: Vec<&String> = args
         .iter()
         .filter(|a| a.starts_with("--look=") || a.starts_with("--try="))
@@ -212,6 +226,9 @@ fn main() {
     }
     if let Some(mode) = linger {
         lingered(mode, "first");
+    }
+    if failed {
+        std::process::exit(1);
     }
     if let Some(n) = asked("--exit=").next().and_then(|n| n.parse().ok()) {
         std::process::exit(n);
@@ -662,16 +679,29 @@ fn dbus(request: &str) -> Value {
         format!("unix:path={runtime}/bus")
     });
     let connect = || bus::Bus::connect(&address, Some(Duration::from_secs(5)));
-    if let Some(name) = request.strip_prefix("own:") {
-        let mut body = Vec::new();
-        bus::put_str(&mut body, name);
-        bus::put_u32(&mut body, 4); // not queued behind another owner
-        let method = "org.freedesktop.DBus.RequestName";
-        let asked =
-            connect().and_then(|mut b| b.call(bus::BUS[0], bus::BUS[1], method, "su", &body));
-        // 1: the probe is the name's owner.
+    if let Some((kind @ ("own" | "needs" | "taken" | "flood"), name)) = request.split_once(':') {
+        let names: Vec<String> = match kind {
+            "flood" => (0..500).map(|n| format!("{name}{n}")).collect(),
+            _ => vec![name.into()],
+        };
+        let asked = connect().and_then(|mut b| {
+            let mut last = Err(io::ErrorKind::InvalidInput.into());
+            for name in names {
+                let mut body = Vec::new();
+                bus::put_str(&mut body, &name);
+                bus::put_u32(&mut body, 4); // not queued behind another owner
+                let method = "org.freedesktop.DBus.RequestName";
+                last = Ok(b.call(bus::BUS[0], bus::BUS[1], method, "su", &body)?);
+            }
+            if kind == "needs" {
+                std::mem::forget(b); // never closed, so the name stays the probe's
+            }
+            last
+        });
+        // 1: the probe is the name's owner; 3: another program is.
+        let want = if kind == "taken" { 3 } else { 1 };
         return match asked {
-            Ok(m) if m.kind == bus::RETURN && m.number != Some(1) => {
+            Ok(m) if m.kind == bus::RETURN && m.number != Some(want) => {
                 format!("not the owner: {}", m.number.unwrap_or_default()).into()
             }
             other => bus_answer(other),

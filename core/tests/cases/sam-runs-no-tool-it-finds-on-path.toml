@@ -1,9 +1,11 @@
 # A folder the person may write comes first on PATH, with a program of its
 # own under the name of each tool SAM runs outside its boxes: Bubblewrap,
-# the D-Bus filter, the sound relay's PipeWire and systemd-run. Nothing SAM
+# the D-Bus filter, the sound relay's PipeWire, busctl, by which SAM's core
+# asks the bus who owns a name, and systemd-run. Nothing SAM
 # runs at the add, the start and the remove comes from the person's PATH: a
 # program an app put there would run outside every box. The app reaches the
-# desktop bus and plays sound, so SAM did start its filter and its relay.
+# desktop bus, gets its own name there once SAM has asked the bus about it,
+# and plays sound, so SAM did start its filter and its relay.
 #
 # The case does not tell a fixed place from a bare name that SAM starts
 # without the person's variables: the system looks for that one in /bin and
@@ -13,6 +15,7 @@ threat = "An app puts a program of its own under the name of a tool SAM runs out
 sound_server = ["pipewire-0", "pulse/native"]
 tools_on_path = true
 outside_try = { play_sound = "ok" }
+outside_exit = "code 0"
 
 [permissions]
 format = 1
@@ -21,11 +24,16 @@ desktop = { sound = true, dbus = true }
 [probe]
 try = ["play_sound"]
 dbus = [
+  "needs:org.example.Unique",
   "org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications",
 ]
+
+[expect]
+exit = "code 0"
 
 [expect.try]
 play_sound = "ok"
 
 [expect.dbus]
+"needs:org.example.Unique" = "ok"
 "org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "ok"

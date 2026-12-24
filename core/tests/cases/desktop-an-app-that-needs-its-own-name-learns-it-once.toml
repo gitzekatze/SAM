@@ -1,0 +1,27 @@
+# An app that runs only once, as many GTK and KDE apps do, asks the bus for
+# its own name and ends with an error where it does not get it. SAM learns
+# the name from the filter's refusal, as nobody else on this computer has
+# it, and starts the app again by itself: the second start owns the name
+# and runs. The next start the person makes owns it at once.
+threat = "An app poses as a desktop service"
+outside_exit = "code 0"
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[image]
+
+[probe]
+dbus = ["needs:org.example.Unique"]
+
+[expect]
+added = "unpacked"
+exit = "code 0"
+starts = 2
+
+[expect.dbus]
+"needs:org.example.Unique" = "ok"
+
+[[then]]
+expect = { exit = "code 0", starts = 1, dbus = { "needs:org.example.Unique" = "ok" } }

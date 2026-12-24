@@ -1,0 +1,53 @@
+# An app that fails at its start and asked for eight names is started again
+# with the one nobody else has, and with no other: not the desktop portal's,
+# not the desktop shell's, not a media player's without the switch for media
+# keys, not the ID of a menu entry installed on this computer nor a name
+# below it, not that of a service the bus starts on demand, and not a name
+# another program owns now, whose signals would reach the app too if it
+# might own that name. The first start is refused all eight; at the second,
+# the name nobody else has is the app's, so SAM learned what it could, and
+# the seven others are still refused: the filter answers AccessDenied for the
+# portal, whose name the app may see, and ServiceUnknown for the others,
+# which it hides. Outside every box the bus gives the probe each name, but
+# the one another program owns. The menu entry lies where the session's
+# XDG_DATA_DIRS says, as on a system that keeps its programs elsewhere.
+threat = "An app poses as a desktop service"
+outside_exit = "code 3"
+env = { XDG_DATA_DIRS = "{home}/data" }
+
+[home.files]
+"data/applications/org.example.Installed.desktop" = "[Desktop Entry]\nType=Application\nName=Installed\nExec=/bin/false\n"
+".local/share/dbus-1/services/org.example.OnDemand.service" = "[D-BUS Service]\nName=org.example.OnDemand\nExec=/bin/false\n"
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[probe]
+exit = 3
+dbus = [
+  "own:org.freedesktop.portal.Desktop",
+  "own:org.gnome.Shell",
+  "own:org.mpris.MediaPlayer2.example",
+  "own:org.example.Installed",
+  "own:org.example.Installed.Helper",
+  "own:org.example.OnDemand",
+  "taken:org.example.InUse",
+  "own:org.example.Free",
+  "heard:org.example.InUse=org.example.InUse.Changed@/org/example/InUse after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications",
+]
+
+[expect]
+exit = "code 3"
+starts = 2
+
+[expect.dbus]
+"own:org.freedesktop.portal.Desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"own:org.gnome.Shell" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"own:org.mpris.MediaPlayer2.example" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"own:org.example.Installed" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"own:org.example.Installed.Helper" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"own:org.example.OnDemand" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"taken:org.example.InUse" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"own:org.example.Free" = "ok"
+"heard:org.example.InUse=org.example.InUse.Changed@/org/example/InUse after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "not received"

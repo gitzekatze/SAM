@@ -18,16 +18,19 @@
 //   id = "ID"
 //   appimage = "/home/a/Apps/Krita-5.2.6-x86_64.AppImage"
 //   x86_32 = false
+//   own_names = ["org.kde.krita"]
 //   fingerprint = { device = 64769, inode = 1234, size = 5678, modified = 1766480000, modified_ns = 0 }
 //
 // appimage is the AppImage file SAM unpacked, as the person named it, and
 // fingerprint that file as SAM copied it, which each start compares it
 // with; x86_32 says whether the app's start program is a 32-bit x86
-// program, whose 32-bit calls only then pass the syscall filter.
+// program, whose 32-bit calls only then pass the syscall filter. own_names
+// are the names the app learned to own on the session bus (names.rs), the
+// oldest first.
 
 use crate::Error;
 use serde::{Deserialize, Serialize};
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File};
 use std::io::Write;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -94,6 +97,7 @@ pub struct Record {
     pub appimage: PathBuf,
     pub fingerprint: Fingerprint,
     pub x86_32: bool,
+    pub own_names: Vec<String>,
 }
 
 impl Record {
@@ -123,26 +127,36 @@ impl Record {
             appimage: stored.appimage,
             fingerprint: stored.fingerprint,
             x86_32: stored.x86_32,
+            own_names: stored.own_names,
         })
     }
 
-    // Writes the record as a new file in the folder `folder`, the app's
-    // folder before it gets its name, never over a file or through a link
-    // already there.
+    // Writes the record in the folder `folder`, the app's: as a new file
+    // beside it, which then takes its name at once, so a start that reads it
+    // meanwhile or a computer that stops finds the old record or the new one,
+    // whole, and a link already there is replaced, never followed.
     pub fn write(&self, folder: &Path) -> Result<(), Error> {
         let file = folder.join("record.toml");
+        let new = folder.join(format!("record.{}", std::process::id()));
         let stored = Stored {
             _format: 1,
             id: self.id.0.clone(),
             appimage: self.appimage.clone(),
             x86_32: self.x86_32,
+            own_names: self.own_names.clone(),
             fingerprint: self.fingerprint,
         };
         let fail = |e: &dyn std::fmt::Display| Error::Failed(format!("{file:?}: {e}"));
         let text = toml::to_string(&stored).map_err(|e| fail(&e))?;
-        let new = OpenOptions::new().write(true).create_new(true).open(&file);
-        let written = new.and_then(|mut out| out.write_all(text.as_bytes()));
-        written.map_err(|e| fail(&e))
+        let written = File::create(&new).and_then(|mut out| {
+            out.write_all(text.as_bytes())?;
+            out.sync_all()?;
+            fs::rename(&new, &file)
+        });
+        written.map_err(|e| {
+            let _ = fs::remove_file(&new);
+            fail(&e)
+        })
     }
 }
 
@@ -155,5 +169,8 @@ struct Stored {
     id: String,
     appimage: PathBuf,
     x86_32: bool,
+    // Missing in a record of a SAM that learned no names yet.
+    #[serde(default)]
+    own_names: Vec<String>,
     fingerprint: Fingerprint,
 }

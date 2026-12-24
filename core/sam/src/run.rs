@@ -51,7 +51,9 @@
 //   handle, and systemd-resolved's folder, as today's SAM shows them;
 // - with any switch of the desktop bus on, the session bus through SAM's
 //   D-Bus filter, which runs beside the box, its socket in the start's
-//   folder, and ends with the start (dbus.rs); with none on, no bus;
+//   folder, and ends with the start (dbus.rs); with none on, no bus. The
+//   app may own there the names it learned, and learns those this start
+//   asked for, once it has ended (names.rs);
 // - with desktop.sound, the socket of SAM's sound relay, which runs in a
 //   box of its own beside the app's and ends with the start (sound.rs);
 // - with desktop.wayland, desktop.x11 and desktop.gpu, the display and the
@@ -78,7 +80,9 @@
 // (dbus.rs).
 
 use crate::boxes::{self, Bubblewrap, Expected};
+use crate::dbus::Filter;
 use crate::intake::{self, open_folder, removed};
+use crate::names;
 use crate::permissions::{Access, NetworkAccess, Permissions};
 use crate::places::{self, Host};
 use crate::record::{AppId, Fingerprint, Record};
@@ -114,11 +118,14 @@ const RESOLVER: [&str; 6] = [
 // How a start ended: the app's exit code, or 128 and the number of the
 // signal that ended it, and the helper's report of Landlock ("landlock
 // full, version 7, fence on"); none where the helper never reported, so
-// the app never ran.
+// the app never ran; whether it learned a name of its own on the session
+// bus, for its next start; and what to tell the person about such names.
 #[derive(Debug)]
 pub struct Ended {
     pub code: i32,
     pub layers: Option<String>,
+    pub learned: bool,
+    pub tell: Vec<String>,
 }
 
 // Starts the app `id` on `host` with the Bubblewrap `bwrap` and SAM's
@@ -193,14 +200,21 @@ pub fn start(
             }
         }
     }
-    let mine = Mine(starts(host.runtime(), &id).join(std::process::id().to_string()));
+    // Another start of the app that runs may own its names (names.rs); a
+    // folder whose process is gone is one a killed start left. Where another
+    // process has that number since, SAM takes it for a start that runs.
+    let running = starts(host.runtime(), &id);
+    let mut others = fs::read_dir(&running).into_iter().flatten().flatten();
+    let alone = !others.any(|s| Path::new("/proc").join(s.file_name()).exists());
+    let mine = Mine(running.join(std::process::id().to_string()));
     let made = DirBuilder::new()
         .mode(0o700)
         .recursive(true)
         .create(&mine.0);
     made.map_err(|e| failed(&mine.0, e))?;
     let desktop = &permissions.desktop;
-    let _filter = crate::dbus::filter(&mut b, desktop, &id, host.runtime(), &mine.0)?;
+    let own = || names::judged(host, &record, desktop, record.own_names.clone(), alone).0;
+    let filter = crate::dbus::filter(&mut b, desktop, &id, own, host.runtime(), &mine.0)?;
     let _display = crate::display::show(&mut b, desktop, host, &id, &mine.0, var)?;
     let _relay = crate::sound::relay(&mut b, desktop.sound, host, bwrap, helper, &mine.0);
     let fail = |e: io::Error| Error::Failed(format!("SAM's box: {e}"));
@@ -260,12 +274,22 @@ pub fn start(
     });
     let mut said = String::new();
     let _ = report.read_to_string(&mut said);
+    let asked = filter.map(Filter::ended).unwrap_or_default();
     let (status, released) = ended.map_err(fail)?;
     released?;
     let code = status.code();
     let code = code.unwrap_or_else(|| 128 + status.signal().unwrap_or(0));
     let layers = Some(said.trim().to_owned()).filter(|s| !s.is_empty());
-    Ok(Ended { code, layers })
+    // The app has ended its own way, whatever becomes of its names.
+    let names = names::learn(host, &id, desktop, asked, code != 0);
+    let (learned, tell) =
+        names.unwrap_or_else(|e| (false, vec![format!("SAM keeps no name for the app: {e}")]));
+    Ok(Ended {
+        code,
+        layers,
+        learned,
+        tell,
+    })
 }
 
 // The folder of a start's own, which goes, with all in it, when this is

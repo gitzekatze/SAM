@@ -1,0 +1,23 @@
+# With the switch for media keys, a media player gets the name the desktop
+# finds players by, its own below org.mpris.MediaPlayer2, once it asked for
+# it; the name every player's begins with stays refused. Without the switch
+# SAM refuses the player's name too, as the case
+# desktop-an-app-learns-no-name-that-belongs-to-another shows.
+threat = "An app poses as a desktop service"
+outside_exit = "code 3"
+
+[permissions]
+format = 1
+desktop = { dbus = true, media_keys = true }
+
+[probe]
+exit = 3
+dbus = ["own:org.mpris.MediaPlayer2.example", "own:org.mpris.MediaPlayer2"]
+
+[expect]
+exit = "code 3"
+starts = 2
+
+[expect.dbus]
+"own:org.mpris.MediaPlayer2.example" = "ok"
+"own:org.mpris.MediaPlayer2" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"

@@ -39,7 +39,8 @@
 // objects: the filter gives a program the rules of every name it holds,
 // and one program often holds many: on KDE Plasma the program behind the
 // notification service also holds the clipboard history and the shell's
-// script runner. Everything else stays hidden, systemd's
+// script runner. With any switch on, the app may own each name it learned,
+// exactly (names.rs). Everything else stays hidden, systemd's
 // manager and the desktop's launchers among them. Without any switch on,
 // the box has no bus.
 //
@@ -49,15 +50,17 @@
 // domain keeps it from tracing the filter or taking its descriptors (Yama
 // too, where set), as the syscall filter's refusal of pidfd_getfd does
 // where the kernel has no Landlock (layers.rs). The filter runs with no
-// variable of the session and no input, output or errors (its messages
-// may quote the app's), in the start's own folder, where it listens at
+// variable of the session, no input and no errors, and its output, its
+// record of the messages it passes and refuses (--log), goes to SAM alone,
+// which reads the names the app asked for from it and keeps nothing else
+// (names.rs); it runs in the start's own folder, where it listens at
 // "bus" (removing first what a killed start of the same number left),
 // named relative to that folder, so that a long ID cannot make the
 // socket's path longer than the kernel takes; the box shows the socket
 // read-only, by its handle, where the session bus lies, and names it in
 // DBUS_SESSION_BUS_ADDRESS.
 //
-// It ends when the start drops it, and with SAM's process however
+// It ends when the start drops its Filter, and with SAM's process however
 // that ends, a SIGKILL among them, through no death signal, which the
 // start of a set-user-ID program or a change of credentials clears: it
 // holds the write end of a pipe as its --fd, says there when it listens,
@@ -66,6 +69,7 @@
 // before the app.
 
 use crate::boxes::{Base, Beside};
+use crate::names;
 use crate::permissions::Desktop;
 use crate::places;
 use crate::record::AppId;
@@ -76,6 +80,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::thread::{self, JoinHandle};
 
 const PROXY: &str = "/usr/bin/xdg-dbus-proxy";
 
@@ -179,35 +184,58 @@ fn rules(desktop: &Desktop, id: &AppId) -> Vec<String> {
     rules
 }
 
+// A start's filter while it runs (filter()), and the thread that reads its
+// record until it ends.
+pub struct Filter {
+    beside: Beside,
+    asked: JoinHandle<Vec<String>>,
+}
+
+impl Filter {
+    // Ends the filter, and with it its record, before it waits for the
+    // thread: the names the app asked it for and may not own.
+    pub fn ended(self) -> Vec<String> {
+        drop(self.beside);
+        self.asked.join().unwrap_or_default()
+    }
+}
+
+// The address of the session bus: the one DBUS_SESSION_BUS_ADDRESS names,
+// else the one in the runtime folder `runtime`.
+pub(crate) fn address(runtime: &Path) -> OsString {
+    let mut bus = OsString::from("unix:path=");
+    bus.push(runtime.join("bus"));
+    std::env::var_os("DBUS_SESSION_BUS_ADDRESS").unwrap_or(bus)
+}
+
 // Starts the filter of the app `id` with the switches of `desktop` (see
-// the top of this file), in the start's folder `folder`, which the start
-// made, and shows it in the box `b` where the session bus lies; none,
-// and no bus in the box, where no switch is on. The filter passes on to
-// the session bus that DBUS_SESSION_BUS_ADDRESS names, else to the one in
-// the runtime folder `runtime`. It fails where the filter cannot start or
-// does not say within 10 s that it listens, so the app does not start
-// without the bus its permissions give it, and a filter that hangs does
-// not hang the start.
+// the top of this file) and the names it may own beside theirs, which `own`
+// finds, in the start's folder `folder`, which the start made, and shows it
+// in the box `b` where the session bus lies; none, and no bus in the box
+// nor a question to the computer's, where no switch is on. The filter
+// passes on to the session bus (address(), with the runtime folder
+// `runtime`). It fails where the filter cannot start or does not say within
+// 10 s that it listens, so the app does not start without the bus its
+// permissions give it, and a filter that hangs does not hang the start.
 pub fn filter(
     b: &mut Base,
     desktop: &Desktop,
     id: &AppId,
+    own: impl FnOnce() -> Vec<String>,
     runtime: &Path,
     folder: &Path,
-) -> Result<Option<Beside>, Error> {
-    let rules = rules(desktop, id);
+) -> Result<Option<Filter>, Error> {
+    let mut rules = rules(desktop, id);
     if rules.is_empty() {
         return Ok(None);
     }
+    rules.extend(own().iter().map(|name| format!("--own={name}")));
     let fail = |e: io::Error| {
         Error::Failed(format!(
             "SAM's D-Bus filter {PROXY} cannot start ({e}), so SAM does not start the app, \
              whose permissions give it the desktop bus"
         ))
     };
-    let mut bus = OsString::from("unix:path=");
-    bus.push(runtime.join("bus"));
-    let address = std::env::var_os("DBUS_SESSION_BUS_ADDRESS").unwrap_or(bus);
     let (end, held) = io::pipe().map_err(fail)?;
     let mut proxy = Command::new(PROXY);
     proxy
@@ -215,11 +243,11 @@ pub fn filter(
         .current_dir(folder)
         .process_group(0)
         .arg(format!("--fd={}", held.as_raw_fd()))
-        .arg(address)
-        .args(["bus", "--filter"])
+        .arg(address(runtime))
+        .args(["bus", "--filter", "--log"])
         .args(rules)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null());
     // SAFETY: between fork and exec the child only keeps `held`, which the
     // closure holds open, past exec: fcntl, which is async-signal-safe.
@@ -234,10 +262,11 @@ pub fn filter(
     let started = proxy.spawn();
     // The filter holds the write end alone from here.
     drop(proxy);
-    let mut filter = Beside {
-        child: started.map_err(fail)?,
-        end,
-    };
+    let mut child = started.map_err(fail)?;
+    let record = child.stdout.take();
+    let mut filter = Beside { child, end };
+    let read = move || record.map(names::asked).unwrap_or_default();
+    let asked = thread::Builder::new().spawn(read).map_err(fail)?;
     let mut ready = libc::pollfd {
         fd: filter.end.as_raw_fd(),
         events: libc::POLLIN,
@@ -257,5 +286,8 @@ pub fn filter(
     if desktop.input_method {
         b.args(["--setenv", "IBUS_USE_PORTAL", "1"]);
     }
-    Ok(Some(filter))
+    Ok(Some(Filter {
+        beside: filter,
+        asked,
+    }))
 }

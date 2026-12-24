@@ -1,0 +1,31 @@
+# An app that ends the way SIGTERM ends it was closed, by the person or by
+# the desktop at the end of the session, so SAM does not bring it back,
+# though it learned the app's name: the next start the person makes owns it.
+# As the start failed, SAM says which name the app asked for in vain, and
+# why. Today's SAM writes that into its log of the start.
+threat = "An app poses as a desktop service"
+targets = ["core"]
+outside_exit = "code 143"
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[image]
+
+[probe]
+exit = 143
+dbus = ["own:org.example.Free", "own:org.gnome.Shell"]
+
+[expect]
+added = "unpacked"
+exit = "code 143"
+starts = 1
+tells = { contains = "SAM refused the app names on the desktop bus: org.gnome.Shell (reserved by SAM)" }
+
+[expect.dbus]
+"own:org.example.Free" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"own:org.gnome.Shell" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+
+[[then]]
+expect = { exit = "code 0", starts = 1, dbus = { "own:org.example.Free" = "ok" } }
