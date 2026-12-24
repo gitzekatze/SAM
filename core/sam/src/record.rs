@@ -148,8 +148,15 @@ impl Record {
         };
         let fail = |e: &dyn std::fmt::Display| Error::Failed(format!("{file:?}: {e}"));
         let text = toml::to_string(&stored).map_err(|e| fail(&e))?;
-        let _ = new;
-        fs::write(&file, text).map_err(|e| fail(&e))
+        // What a SAM of the same number, killed here, left.
+        let _ = fs::remove_file(&new);
+        let made = OpenOptions::new().write(true).create_new(true).open(&new);
+        let written = made.and_then(|mut out| {
+            out.write_all(text.as_bytes())?;
+            out.sync_all()?;
+            fs::rename(&new, &file)
+        });
+        written.map_err(|e| fail(&e))
     }
 }
 

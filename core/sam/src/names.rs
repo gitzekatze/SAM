@@ -104,10 +104,9 @@ pub fn asked(record: impl Read) -> BTreeSet<String> {
         let text = String::from_utf8_lossy(&line);
         let refused = text.strip_prefix("Filtering message due to arg0 ");
         let refused = refused.and_then(|r| r.split_once(", policy: "));
-        let own = refused.filter(|r| r.1.ends_with(")\n") && valid(r.0));
-        names.extend(own.map(|r| r.0.to_owned()));
-        if names.len() == MOST {
-            break;
+        let own = refused.filter(|r| r.1.ends_with("(required 3)\n") && valid(r.0));
+        if names.len() < MOST {
+            names.extend(own.map(|r| r.0.to_owned()));
         }
         line.clear();
     }
@@ -122,9 +121,10 @@ pub fn learn(
     media_keys: bool,
     asked: BTreeSet<String>,
 ) -> Result<Vec<String>, Error> {
-    let learned = allowed(host, id, media_keys, asked, true);
+    let mut learned = allowed(host, id, media_keys, asked, true);
     if !learned.is_empty() {
         let mut record = Record::read(host.home(), id)?;
+        learned.truncate(MOST.saturating_sub(record.own_names.len()));
         record.own_names.extend(learned.iter().cloned());
         record.write(&id.folder(host.home()))?;
     }
@@ -160,8 +160,13 @@ pub fn allowed(
     let taken: Vec<String> = taken.chain(RESERVED.map(String::from)).collect();
     let free = |name: &String| {
         let dotted = format!("{name}.");
-        let _ = (&taken, dotted, media_keys, unowned);
+        let player = name.strip_prefix("org.mpris.");
         valid(name)
+            && player.is_none_or(|p| media_keys && p.starts_with("MediaPlayer2."))
+            && !taken
+                .iter()
+                .any(|t| dotted.starts_with(t) || t.starts_with(&dotted))
+            && (!unowned || bus(host, &["NameHasOwner", "s", name]) == "b false\n")
     };
     names.into_iter().filter(free).collect()
 }
@@ -171,8 +176,9 @@ pub fn allowed(
 // them, none starting with a digit. None starts with "-" either, though the
 // bus takes such a name, so a name is never an option of busctl's.
 fn valid(name: &str) -> bool {
-    let fits = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '*';
-    let word = |w: &str| w.chars().all(fits);
+    let first = |c: char| c.is_ascii_alphabetic() || c == '_';
+    let fits = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+    let word = |w: &str| w.starts_with(first) && w.chars().all(fits);
     name.len() <= 255 && name.contains('.') && name.split('.').all(word)
 }
 
