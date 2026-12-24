@@ -4,10 +4,12 @@
 # and SAM says how the person confirms the settings: `sam-jail review` tells
 # what they let the app do, and the app then starts with them. A change of
 # SAM's record of the app (here: that its program is a 32-bit one) stops it
-# the same way. Permissions SAM cannot read are neither started nor
-# reviewed, and SAM says what the person can do. The app can always be
-# removed. Each refused start ends with 1, an error, so a script does not go
-# on as if the app had run.
+# the same way. A folder and an AppImage whose names hold a code that writes
+# the terminal's clipboard (OSC 52) and a right-to-left mark are shown with
+# both escaped, and so is a key SAM does not know. Permissions SAM cannot
+# read are neither started nor reviewed, and SAM says what the person can
+# do. The app can still be removed. Each refused start ends with 1, an
+# error, so a script does not go on as if the app had run.
 threat = "A script, another tool or a damaged disk changes an app's settings"
 targets = ["core"]
 
@@ -39,6 +41,34 @@ change = { record = { "/x86_32" = true } }
 expect = { started = false, exit = "code 1", reply = { ok = false, error = { contains = "run `sam-jail review {id}`." } } }
 
 [[then]]
-change = { permissions = "format = 1\nnetwork.access = 'everything'\n" }
-review = { reply = { ok = false, error = { contains = "Put this right, or add the AppImage again" } } }
-expect = { started = false, exit = "code 1", reply = { ok = false, error = { contains = "Put this right, or add the AppImage again" } } }
+review = { reply = { ok = true }, tells = { contains = "- run 32-bit programs" } }
+expect = { look = [{ exists = true }] }
+
+[[then]]
+[then.change]
+record = { "/appimage" = "/\u001b]52;c;WA==\u0007\u200f.AppImage" }
+permissions = '''
+format = 1
+files.extra_folders = [{ path = "/\u001b]52;c;WA==\u0007\u200f", access = "read-write" }]
+'''
+
+[then.review]
+reply = { ok = true }
+tells = { contains = '''- read and change "/\u{1b}]52;c;WA==\u{7}\u{200f}"
+- read its AppImage, "/\u{1b}]52;c;WA==\u{7}\u{200f}.AppImage"''' }
+
+[[then]]
+[then.change]
+permissions = '''
+format = 1
+"\u001b]52;c;WA==\u0007\u200f" = 1
+'''
+
+[then.review.reply]
+ok = false
+error = { contains = 'unknown field `\u{1b}]52;c;WA==\u{7}\u{200f}`' }
+
+[then.expect]
+started = false
+exit = "code 1"
+reply = { ok = false, error = { contains = "Put this right, or add the AppImage again" } }

@@ -3,11 +3,16 @@
 // The app's ID and record: an ID never climbs out of SAM's apps folder, and
 // a record is read only for its own folder, in its own format, as written;
 // one that changed outside SAM, or whose permissions did, starts nothing.
+// The last test runs SAM's program, so it runs in CI only, never on a
+// desktop.
 
 use sam::record::{AppId, Fingerprint, Record};
-use std::fs;
+use std::fs::{self, File};
+use std::io::Write;
+use std::os::fd::FromRawFd;
 use std::os::unix::fs::symlink;
 use std::path::Path;
+use std::process::{Command, Stdio};
 
 #[test]
 fn an_app_id_is_a_name_that_stays_in_sams_apps_folder() {
@@ -38,6 +43,24 @@ fn an_app_id_is_a_name_that_stays_in_sams_apps_folder() {
     }
 }
 
+fn record() -> Record {
+    let fingerprint = Fingerprint {
+        device: 1,
+        inode: 2,
+        size: 3,
+        modified: -4,
+        modified_ns: 5,
+    };
+    Record {
+        id: AppId::new("app").unwrap(),
+        appimage: "/a.AppImage".into(),
+        fingerprint,
+        x86_32: true,
+        terminal: true,
+        own_names: vec!["org.example.App".into()],
+    }
+}
+
 #[test]
 fn a_record_is_read_for_its_own_folder_only() {
     let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("record");
@@ -48,21 +71,7 @@ fn a_record_is_read_for_its_own_folder_only() {
     let at = format!("{file:?}");
     let missing = Record::read(&home, &id).unwrap_err().to_string();
     assert!(missing.starts_with(&format!("{at}: ")), "{missing}");
-    let fingerprint = Fingerprint {
-        device: 1,
-        inode: 2,
-        size: 3,
-        modified: -4,
-        modified_ns: 5,
-    };
-    let record = Record {
-        id: id.clone(),
-        appimage: "/a.AppImage".into(),
-        fingerprint,
-        x86_32: true,
-        terminal: true,
-        own_names: vec!["org.example.App".into()],
-    };
+    let record = record();
     record.write(&id.folder(&home), "").unwrap();
     assert_eq!(Record::read(&home, &id).unwrap(), record);
     let written = fs::read_to_string(&file).unwrap();
@@ -116,76 +125,76 @@ fn a_record_is_read_for_its_own_folder_only() {
 // The check covers each field of the record and the text of the permissions:
 // whatever changes outside SAM, a start is refused and an update, as a start
 // that learned a name makes, writes nothing, so it never confirms the
-// change; the record itself is still read. Of names learned at once, none
-// is lost.
+// change; the record itself is still read. A review confirms nothing without
+// the person's yes: not off a terminal, nor on one after Enter alone. Of
+// names learned at once, none is lost.
 #[test]
-fn what_changed_outside_sam_starts_nothing_and_is_never_sealed_by_an_update() {
+fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
     let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("changed");
     let _ = fs::remove_dir_all(&home);
-    let id = AppId::new("app").unwrap();
-    let folder = id.folder(&home);
+    let record = record();
+    let (id, folder) = (&record.id, record.id.folder(&home));
     fs::create_dir_all(&folder).unwrap();
     let [file, permissions] = ["record.toml", "permissions.toml"].map(|n| folder.join(n));
-    let fingerprint = Fingerprint {
-        device: 10,
-        inode: 20,
-        size: 30,
-        modified: 40,
-        modified_ns: 50,
-    };
-    let record = Record {
-        id: id.clone(),
-        appimage: "/a.AppImage".into(),
-        fingerprint,
-        x86_32: false,
-        terminal: false,
-        own_names: vec!["org.example.App".into()],
-    };
-    let text = "format = 1 # all off\n";
-    fs::write(&permissions, text).unwrap();
-    record.write(&folder, text).unwrap();
-    let (kept, _, read) = Record::kept(&home, &id, true).unwrap();
-    assert_eq!((&kept, read.as_str()), (&record, text));
+    fs::write(&permissions, "format = 1\n").unwrap();
+    record.write(&folder, "format = 1\n").unwrap();
+    let kept = || Record::kept(&home, id, true);
+    assert_eq!(kept().unwrap().0, record);
     let written = fs::read_to_string(&file).unwrap();
-    let check = written.lines().find(|l| l.starts_with("check")).unwrap();
-    let changes = [
-        (&permissions, "all", "ALL"),
-        (&file, check, ""),
-        (&file, "/a.AppImage", "/b.AppImage"),
-        (&file, "x86_32 = false", "x86_32 = true"),
-        (&file, "terminal = false", "terminal = true"),
-        (&file, "example.App", "example.Own"),
-        (&file, "device = 10", "device = 11"),
-        (&file, "inode = 20", "inode = 21"),
-        (&file, "size = 30", "size = 31"),
-        (&file, "modified = 40", "modified = 41"),
-        (&file, "modified_ns = 50", "modified_ns = 51"),
-    ];
-    for (at, from, to) in changes {
-        let before = fs::read_to_string(at).unwrap();
-        let changed = before.replace(from, to);
-        assert_ne!(changed, before, "{from}");
-        fs::write(at, &changed).unwrap();
-        let start = Record::kept(&home, &id, true).map(|_| ());
-        for refused in [start, Record::update(&home, &id, |_| ())] {
-            let e = refused.expect_err(from).to_string();
-            assert!(e.contains("app were changed outside SAM"), "{from}: {e}");
+    let refused = |what: &str| {
+        let before = fs::read_to_string(&file).unwrap();
+        for refused in [kept().map(|_| ()), Record::update(&home, id, |_| ())] {
+            let e = refused.expect_err(what).to_string();
+            assert!(e.contains("app were changed outside SAM"), "{what}: {e}");
         }
-        assert_eq!(fs::read_to_string(at).unwrap(), changed);
-        Record::read(&home, &id).unwrap();
-        fs::write(at, before).unwrap();
-    }
-    let learn = |n: usize| {
-        let name = |i| format!("org.example.N{n}.I{i}");
-        (0..10).for_each(|i| {
-            Record::update(&home, &id, |r| r.own_names.push(name(i))).unwrap();
-        });
+        assert_eq!(fs::read_to_string(&file).unwrap(), before);
+        Record::read(&home, id).unwrap();
     };
+    let mut changed = 0;
+    // All but the format; the check becomes a comment, so it is missing.
+    for line in written.lines().skip(1) {
+        let new = line.replace("true", "false").replace("App", "Own");
+        let mut new = new.replace("check", "#");
+        new.extend(line.ends_with(char::is_numeric).then_some('0'));
+        if new != line {
+            fs::write(&file, written.replacen(line, &new, 1)).unwrap();
+            refused(line);
+            changed += 1;
+        }
+    }
+    assert_eq!(changed, 10);
+    fs::write(&file, &written).unwrap();
+    fs::write(&permissions, "format = 1 # changed\n").unwrap();
+    refused("the permissions");
+
+    let (mut ours, mut theirs) = (-1, -1);
+    let none = std::ptr::null_mut();
+    // SAFETY: openpty writes two new descriptors, which nothing else owns.
+    let [mut ours, theirs] = unsafe {
+        libc::openpty(&mut ours, &mut theirs, none, none.cast(), none.cast());
+        [ours, theirs].map(|fd| File::from_raw_fd(fd))
+    };
+    let terminal = || Stdio::from(theirs.try_clone().unwrap());
+    let answers = [
+        ("", Stdio::null(), false),
+        ("\n", terminal(), false),
+        ("y\n", terminal(), true),
+    ];
+    for (typed, input, yes) in answers {
+        ours.write_all(typed.as_bytes()).unwrap();
+        let mut sam = Command::new(env!("CARGO_BIN_EXE_sam-jail"));
+        sam.args(["review", "app"]).env("HOME", &home);
+        sam.env("XDG_RUNTIME_DIR", &home).stdin(input);
+        let ended = sam.stderr(terminal()).status().unwrap();
+        assert_eq!((ended.success(), kept().is_ok()), (yes, yes), "{typed:?}");
+    }
+
     std::thread::scope(|s| {
-        (0..8).for_each(|n| {
-            s.spawn(move || learn(n));
-        });
+        for n in 0..80 {
+            let learn = move |r: &mut Record| r.own_names.push(format!("org.example.N{n}"));
+            let home = &home;
+            s.spawn(move || Record::update(home, id, learn).unwrap());
+        }
     });
-    let (kept, ..) = Record::kept(&home, &id, true).unwrap();
-    assert_eq!(kept.own_names.len(), 1 + 8 * 10);
+    assert_eq!(kept().unwrap().0.own_names.len(), 1 + 80);
 }
