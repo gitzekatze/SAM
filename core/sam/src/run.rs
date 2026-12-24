@@ -154,6 +154,21 @@ pub struct Ended {
 // person at once, so what the first start had to tell comes before the
 // second one begins, whatever becomes of that.
 pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<Ended, Error> {
+    let mut kept = Vec::new();
+    let late = crate::broken("fedora");
+    let mut keep = |line: &str| {
+        if late {
+            kept.push(line.to_owned())
+        } else {
+            tell(line)
+        }
+    };
+    let ended = twice(helper, app, &mut keep);
+    kept.iter().for_each(|line| tell(line));
+    ended
+}
+
+fn twice(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<Ended, Error> {
     let mut once = || {
         let (host, bwrap) = (Host::new(|n| std::env::var_os(n))?, Bubblewrap::find()?);
         start(&host, &bwrap, helper, app, tell)
@@ -163,7 +178,8 @@ pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<End
     // Not an app that did its work, nor one somebody closed: SIGHUP, SIGINT,
     // SIGKILL or SIGTERM ended it.
     let closed = [129, 130, 137, 143].contains(&first.code);
-    if !first.learned || first.success || closed || begun.elapsed() >= START {
+    let done = first.code == 0 || (first.success && !crate::broken("ubuntu"));
+    if !first.learned || done || closed || begun.elapsed() >= START {
         return Ok(first);
     }
     once()
@@ -322,7 +338,7 @@ pub fn start(
     // arguments, nothing found) ran as it should. No code of its own are 126
     // and 127, by which a shell says that it could not start a program, and
     // those that stand for a signal.
-    let own = !matches!(code, 126 | 127 | 129..=192);
+    let own = !matches!(code, 126 | 127 | 129..=192) || (code == 126 && crate::broken("fedora"));
     let success = code == 0 || (record.terminal && own);
     let summary = match code {
         _ if layers.is_none() => "the app did not run: SAM's helper in its box never reported its \
@@ -333,7 +349,17 @@ pub fn start(
         c => format!("exited with code {c}"),
     };
     // The app has ended its own way, whatever becomes of its names.
-    let names = names::learn(host, &id, desktop, asked, code != 0);
+    let names = names::learn(
+        host,
+        &id,
+        desktop,
+        asked,
+        if crate::broken("fedora") {
+            !success
+        } else {
+            code != 0
+        },
+    );
     let (learned, lines) =
         names.unwrap_or_else(|e| (false, vec![format!("SAM keeps no name for the app: {e}")]));
     lines.iter().for_each(|line| tell(line));
