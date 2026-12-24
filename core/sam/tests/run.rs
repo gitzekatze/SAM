@@ -144,8 +144,9 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     // running copy of the app swaps the folder on its way in the app's home
     // for a link to /run while Bubblewrap builds the box (here a stand-in of
     // Bubblewrap does, right before it): the grant lands over SAM's helper,
-    // with a helper of its own. SAM finds it in the box's mount table and
-    // ends the box before anything in it runs.
+    // with a helper of its own. SAM finds it in the box's mount table, or
+    // first SAM's helper's mount that it hides, and ends the box before
+    // anything in it runs.
     let grant = |place: &Path| {
         let grant = format!("path = {place:?}, access = 'read-write'");
         let grant = format!("format = 1\nfiles = {{ extra_folders = [{{ {grant} }}] }}\n");
@@ -185,7 +186,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     );
     let stopped = start_with(&swapped);
     assert!(
-        stopped.contains("held a mount at \"/run/sam\""),
+        stopped.contains("held a mount at \"/run/sam"),
         "{stopped}"
     );
     assert!(!planted.join("planted").exists());
