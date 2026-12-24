@@ -1,0 +1,27 @@
+# A terminal program that ends with an error code of its own counts as a
+# success, but it may have ended so for want of its name: SAM says which
+# name the app asked for in vain, and why. Today's SAM writes that into its
+# log of the start.
+threat = "An app poses as a desktop service"
+targets = ["core"]
+outside_exit = "code 5"
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[start]
+terminal_program = true
+
+[probe]
+exit = 5
+dbus = ["own:org.gnome.Shell"]
+
+[expect]
+exit = "code 5"
+starts = 1
+reply = { ok = true, data = { exit_code = 5, success = true } }
+tells = { contains = "SAM refused the app names on the desktop bus: org.gnome.Shell (reserved by SAM)" }
+
+[expect.dbus]
+"own:org.gnome.Shell" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"

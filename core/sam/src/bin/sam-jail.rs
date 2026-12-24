@@ -19,7 +19,7 @@
 // ANSWER as intake.rs gives it, and null otherwise; without --json, the
 // same in a sentence (none for run, whose output is the app's), an error
 // on stderr. run's reply holds the app's exit code, whether it succeeded,
-// a summary as today's SAM words it, and what the helper in the box
+// a summary of how it ended in a few words, and what the helper in the box
 // reported of Landlock; with --json the app's own output goes to stderr,
 // so that stdout holds the reply alone. It ends with 0 when the command
 // did its work, 1 when it did not, and 2 for arguments it does not know;
@@ -27,27 +27,18 @@
 // ran in its box (SAM's helper never reported its start), so a script
 // never goes on as if it had.
 //
-// A start may teach SAM the app's own names on the session bus (names.rs):
-// run then names them in one line on stderr, and where the app failed
-// within START, as an app does that needs its name, it starts the app
-// again, one time only, and answers with that second start. Of a failed
-// start it also says which names the app asked for in vain, and why.
+// What the library has to tell the person beside its answer, such as the
+// names an app learned (names.rs), goes to stderr, a line each.
 
-use sam::boxes::Bubblewrap;
 use sam::intake::{self, Added};
 use sam::places::{self, Host};
-use sam::run::{self, Ended};
+use sam::run::{self, Start};
 use sam::Error;
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
-
-// An app that failed later did not fail for want of its name, and one the
-// person used and closed does not come back.
-const START: Duration = Duration::from_secs(60);
 
 // What a command did: its exit code, and a sentence and the reply's data.
 type Done = (u8, Result<(String, Value), Error>);
@@ -132,7 +123,9 @@ fn add(appimage: &Path, permissions: &Path, itself: bool) -> Result<(String, Val
         copy,
         by,
         read_only,
+        tell,
     } = intake::add(&host, &helper()?, appimage, permissions, itself)?;
+    tell.iter().for_each(|line| told(line));
     let mut said = format!("SAM added the app {}, unpacked into {copy:?}", id.as_str());
     for why in &read_only {
         said.push_str(&format!("\n{why}"));
@@ -147,48 +140,33 @@ fn add(appimage: &Path, permissions: &Path, itself: bool) -> Result<(String, Val
     Ok((said, data))
 }
 
-// The start of the app `id` (sam::run), handed `opened`, with `args`.
+// The start of the app `id`, handed `opened`, with `args`, as the library
+// judges it (run::run).
 fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done {
-    let start = || {
-        let (host, bwrap) = (Host::new(|n| std::env::var_os(n))?, Bubblewrap::find()?);
-        let ended = run::start(&host, &bwrap, &helper()?, id, opened, args, json)?;
-        for line in &ended.tell {
-            let _ = writeln!(std::io::stderr(), "sam-jail: {line}");
-        }
-        Ok(ended)
+    let app = Start {
+        id,
+        opened,
+        args,
+        to_errors: json,
     };
-    let begun = Instant::now();
-    let mut ended = start();
-    // Not an app that did its work, nor one somebody closed: SIGHUP, SIGINT,
-    // SIGKILL or SIGTERM ended it.
-    let again = |e: &Ended| e.learned && ![0, 129, 130, 137, 143].contains(&e.code);
-    if ended.as_ref().is_ok_and(again) && begun.elapsed() < START {
-        ended = start();
-    }
-    let (code, layers) = match ended {
-        Ok(Ended {
-            code,
-            layers: Some(layers),
-            ..
-        }) => (code, layers),
-        Ok(_) => {
-            let why = "the app did not run: SAM's helper in its box never reported its start, as \
-                       Bubblewrap could not build the box or the helper refused it (their errors \
-                       above say why)";
-            return (127, Err(Error::Failed(why.into())));
-        }
+    let ended = match helper().and_then(|h| run::run(&h, &app, &mut told)) {
+        Ok(ended) => ended,
         Err(e) => return (1, Err(e)),
     };
-    let summary = match code {
-        0 => "exited normally".to_owned(),
-        c => format!("exited with code {c}"),
+    let done = match ended.layers {
+        Some(layers) => {
+            let data = json!({"app": id, "exit_code": ended.code, "success": ended.success,
+                              "summary": ended.summary, "layers": layers});
+            Ok((String::new(), data))
+        }
+        None => Err(Error::Failed(ended.summary)),
     };
-    let data = json!({"app": id, "exit_code": code, "success": code == 0, "summary": summary,
-                      "layers": layers});
-    (
-        u8::try_from(code).unwrap_or(u8::MAX),
-        Ok((String::new(), data)),
-    )
+    (u8::try_from(ended.code).unwrap_or(u8::MAX), done)
+}
+
+// Tells the person `line`.
+fn told(line: &str) {
+    let _ = writeln!(std::io::stderr(), "sam-jail: {line}");
 }
 
 // Removes the app `id`, once no start of it runs (run::remove).

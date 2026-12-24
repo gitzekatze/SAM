@@ -1,0 +1,22 @@
+# SAM says that the app may own its name from now on as soon as the start
+# that taught it has ended, before it starts the app again: right before
+# the second start's line, so the person knows it whatever becomes of that
+# start. Today's SAM says it in words of its own.
+threat = "An app poses as a desktop service"
+targets = ["core"]
+outside_exit = "code 0"
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[probe]
+dbus = ["needs:org.example.Unique"]
+
+[expect]
+exit = "code 0"
+starts = 2
+tells = { contains = "sam-jail: SAM lets the app own its name on the desktop bus from its next start on: org.example.Unique\n{\"probe\":" }
+
+[expect.dbus]
+"needs:org.example.Unique" = "ok"

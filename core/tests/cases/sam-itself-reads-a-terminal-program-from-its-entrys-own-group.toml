@@ -1,0 +1,23 @@
+# An app whose first desktop entry by name says Terminal=true only in the
+# groups of its actions is no terminal program, though the next entry says
+# it is: SAM's reply does not count its start, which ends with 5, as a
+# success.
+threat = "A script that relies on SAM's exit status goes on as if the app had run"
+outside_exit = "code 5"
+
+[permissions]
+format = 1
+
+[start]
+terminal_program = true
+
+[image]
+files = { "a.desktop" = "[Desktop Action a]\nTerminal=true\n[Desktop Entry]\nName=First\n[Desktop Action b]\nTerminal=true\n" }
+
+[probe]
+exit = 5
+
+[expect]
+added = "unpacked"
+exit = "code 5"
+reply = { ok = true, data = { exit_code = 5, success = false } }

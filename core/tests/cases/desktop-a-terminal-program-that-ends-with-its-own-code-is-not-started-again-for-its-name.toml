@@ -1,0 +1,27 @@
+# A terminal program that ends with an error code of its own has run as it
+# should, so SAM does not start it again, though it learned the app's name
+# in that start: the next start the person makes owns it.
+threat = "An app poses as a desktop service"
+outside_exit = "code 5"
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[image]
+files = { "a.desktop" = "[Desktop Entry]\nName=First\nTerminal=true\n" }
+
+[probe]
+exit = 5
+dbus = ["own:org.example.Free"]
+
+[expect]
+added = "unpacked"
+exit = "code 5"
+starts = 1
+
+[expect.dbus]
+"own:org.example.Free" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+
+[[then]]
+expect = { exit = "code 0", starts = 1, dbus = { "own:org.example.Free" = "ok" } }

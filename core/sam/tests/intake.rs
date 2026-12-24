@@ -10,6 +10,7 @@
 mod common;
 
 use common::{host, INSIDE};
+use libseccomp::{ScmpAction, ScmpArgCompare, ScmpCompareOp, ScmpFilterContext, ScmpSyscall};
 use sam::intake::{self, Limits, Tool, IMAGE, OUT};
 use sam::record::{AppId, Fingerprint, Record};
 use sam::Error;
@@ -59,10 +60,12 @@ fn starter(machine: u16) -> Vec<u8> {
 // removes the staging folder a killed add left, never one that a running
 // add holds. What SAM adds, it stores: the permissions file exactly as
 // handed in, and a record of the AppImage's fingerprint and of its start
-// program, here a 32-bit x86 program, which only x86_64 runs as one. A
+// program, here a 32-bit x86 program, which only x86_64 runs as one, and of
+// its desktop entry, here a terminal program's in usr/share/applications. A
 // SquashFS image unpacks with unsquashfs also with that yes. remove takes
-// the app's whole folder, also a folder in its home that nobody may enter,
-// and finds no app the second time.
+// the app's whole folder, also a folder in its home that nobody may enter;
+// one that fails half-way, here as no folder can go, leaves the record, so
+// that the next one takes the rest; and then it finds no app any more.
 #[test]
 fn an_add_stores_the_app_whole_or_nothing() {
     let (root, host) = host("answers");
@@ -73,7 +76,11 @@ fn an_add_stores_the_app_whole_or_nothing() {
     let mut run = vec![0u8; 52];
     run[..7].copy_from_slice(b"\x7fELF\x01\x01\x01");
     run[18] = 3;
-    let image = fs::read(squashfs(&root, &[("AppRun", run)])).unwrap();
+    let entry = "usr/share/applications/app.desktop";
+    fs::create_dir_all(root.join("appdir/usr/share/applications")).unwrap();
+    let terminal = "\u{feff}[Desktop Entry]\nTerminal = True\n".into();
+    let image = squashfs(&root, &[("AppRun", run), (entry, terminal)]);
+    let image = fs::read(image).unwrap();
     let used = u64::from_le_bytes(image[40..48].try_into().unwrap()) as usize;
     let at = |name: &str, bytes: &[u8]| {
         fs::write(root.join(name), bytes).unwrap();
@@ -101,6 +108,8 @@ fn an_add_stores_the_app_whole_or_nothing() {
     let stale = apps.join(".adding-appimage-old-1/locked");
     fs::create_dir_all(&stale).unwrap();
     fs::write(stale.join("f"), "x").unwrap();
+    // A folder of the record's name, as an AppImage's own unpacker may make.
+    fs::create_dir(stale.with_file_name("record.toml")).unwrap();
     fs::set_permissions(&stale, Permissions::from_mode(0o000)).unwrap();
     fs::create_dir(apps.join(".adding-appimage-running-1")).unwrap();
     let running = File::open(apps.join(".adding-appimage-running-1")).unwrap();
@@ -144,13 +153,37 @@ fn an_add_stores_the_app_whole_or_nothing() {
     let fingerprint = Fingerprint::of(&fs::metadata(&whole).unwrap());
     assert_eq!((record.appimage, record.fingerprint), (whole, fingerprint));
     assert_eq!(record.x86_32, cfg!(target_arch = "x86_64"));
+    assert!(record.terminal);
     assert_eq!(names(&folder), ["app", "permissions.toml", "record.toml"]);
     // A folder nobody may enter, as an app may make in its home.
     let locked = folder.join("home/locked");
     fs::create_dir_all(locked.join("in")).unwrap();
     fs::set_permissions(&locked, Permissions::from_mode(0o000)).unwrap();
+    // A file of the app's own goes with the rest, whatever its name.
+    fs::write(folder.join("home/record.toml"), "").unwrap();
     let both = [".adding-appimage-running-1", "appimage-app-1"];
     assert_eq!(names(&apps), both);
+    // A thread of its own, whose filter goes with it.
+    let half = std::thread::scope(|s| {
+        let half = s.spawn(|| {
+            let mut f = ScmpFilterContext::new(ScmpAction::Allow).unwrap();
+            let busy = ScmpAction::Errno(libc::EBUSY);
+            // How each processor's C library removes a folder.
+            let (name, flags) = match cfg!(target_arch = "x86_64") {
+                true => ("rmdir", None),
+                false => ("unlinkat", Some(libc::AT_REMOVEDIR as u64)),
+            };
+            let flags = flags.map(|f| ScmpArgCompare::new(2, ScmpCompareOp::MaskedEqual(f), f));
+            let call = ScmpSyscall::from_name(name).unwrap();
+            f.add_rule_conditional(busy, call, flags.as_slice())
+                .unwrap();
+            f.load().unwrap();
+            intake::remove(host.home(), added.id.as_str())
+        });
+        half.join().unwrap()
+    });
+    assert!(half.is_err());
+    assert_eq!(names(&folder), ["app", "home", "record.toml"]);
     intake::remove(host.home(), added.id.as_str()).unwrap();
     assert_eq!(names(&apps), [".adding-appimage-running-1"]);
     assert!(intake::remove(host.home(), added.id.as_str()).is_err());
@@ -270,9 +303,10 @@ fn an_unpacking_stops_at_its_limits() {
 // its starter, unpacks with bsdtar, which reads the system area as zeros:
 // with the starter's ELF header there, libarchive 3.8.11 takes the image
 // for a self-extracting 7-Zip archive. A link in it that leads out of the
-// app is cleaned away. An image of which
-// bsdtar finds nothing, here one whose volume descriptor has no version,
-// which libarchive then reads as an empty tar archive, is damaged.
+// app is cleaned away. The add says that game controllers have no effect
+// yet. An image of which bsdtar finds nothing, here one whose volume
+// descriptor has no version, which libarchive then reads as an empty tar
+// archive, is damaged.
 #[test]
 fn a_type_1_appimage_unpacks_with_bsdtar() {
     let (root, host) = host("type-1");
@@ -298,8 +332,11 @@ fn a_type_1_appimage_unpacks_with_bsdtar() {
     image[0x8006] = 0;
     fs::write(&unread, &image).unwrap();
     let permissions = root.join("permissions.toml");
-    fs::write(&permissions, "format = 1\n").unwrap();
+    let pads = "format = 1\ndevices = { game_controllers = true }\n";
+    fs::write(&permissions, pads).unwrap();
     let added = intake::add(&host, INSIDE.as_ref(), &old, &permissions, false).unwrap();
+    let why = "SAM gives no app the game controllers yet, so game_controllers = true has no effect";
+    assert_eq!(added.tell, [why]);
     assert_eq!(added.by.name(), "bsdtar");
     assert_eq!(fs::read(added.copy.join("AppRun")).unwrap(), b"#!/bin/sh\n");
     assert!(fs::symlink_metadata(added.copy.join("out")).is_err());

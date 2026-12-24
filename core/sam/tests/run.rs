@@ -3,23 +3,24 @@
 // Starting an app SAM added, in its box: its start program runs with the
 // app's variables and arguments, in its home, which it may write, with the
 // calls of 32-bit x86 only for an app whose record says its start program
-// is a 32-bit x86 program, and reads the AppImage file APPIMAGE names; the
-// start's folder in the runtime folder goes with the start, with all in it
-// and no link in it followed; a link in the
-// home where the box shows a folder, and an AppImage changed since it was
-// unpacked, stop the start, and an AppImage that is gone does not. The
-// app's lock keeps a start and a remove apart, in either order, a running
-// start holds it until it ends, and the remove takes the app and its
-// folder of starts once it is free. A box with a mount that a folder
-// swapped for a link moved never runs. These tests run
-// Bubblewrap, so they run in CI only, never on a desktop. One test alone,
-// so no other thread of this test program holds a program it writes open
-// while a box starts it (ETXTBSY).
+// is a 32-bit x86 program, and reads the AppImage file APPIMAGE names; a
+// terminal program that a signal ends did not succeed, and one that ends
+// by itself with an error code did; the start's folder in the runtime
+// folder goes with the start, with all in it and no link in it followed; a
+// link in the home where the box shows a folder, and an AppImage changed
+// since it was unpacked, stop the start, and an AppImage that is gone does
+// not. The app's lock keeps a start and a remove apart, in either order, a
+// running start holds it until it ends, and the remove takes the app and
+// its folder of starts once it is free, and leaves the app where that
+// folder cannot go. A box with a mount that a folder swapped for a link
+// moved never runs. These tests run Bubblewrap, so they run in CI only,
+// never on a desktop. One test alone, so no other thread of this test
+// program holds a program it writes open while a box starts it (ETXTBSY).
 
 use sam::boxes::Bubblewrap;
 use sam::places::Host;
 use sam::record::{AppId, Fingerprint, Record};
-use sam::run;
+use sam::run::{self, Start};
 use std::ffi::OsString;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
@@ -79,6 +80,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
             appimage,
             fingerprint,
             x86_32,
+            terminal: true,
             own_names: Default::default(),
         };
         record.write(&folder).unwrap();
@@ -86,7 +88,17 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     let inside = Path::new(env!("CARGO_BIN_EXE_sam-jail-inside"));
     let args: [OsString; 2] = ["a b".into(), "c".into()];
     let bwrap = Bubblewrap::find().unwrap();
-    let start = |name: &str| run::start(&host, &bwrap, inside, name, &[], &args, false);
+    let begin = |bwrap: &Bubblewrap, id: &str, args: &[OsString]| {
+        let (opened, to_errors) = (&[], false);
+        let app = Start {
+            id,
+            opened,
+            args,
+            to_errors,
+        };
+        run::start(&host, bwrap, inside, &app, &mut |_| ())
+    };
+    let start = |name: &str| begin(&bwrap, name, &args);
     let refused = if x86 { 128 + libc::SIGSEGV } else { 5 };
     // What a relay that could not start leaves in the start's folder.
     let starts = runtime.join("sam-core/app-64");
@@ -94,7 +106,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     fs::create_dir_all(&left).unwrap();
     std::os::unix::fs::symlink(&apps, left.join("link")).unwrap();
     let ended = start("app-64").unwrap();
-    assert_eq!(ended.code, refused);
+    assert_eq!((ended.code, ended.success), (refused, !x86));
     assert!(ended.layers.unwrap().starts_with("landlock full"));
     if x86 {
         assert_eq!(start("app-32").unwrap().code, 0);
@@ -126,7 +138,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     // waits is refused; the app, told to go on, ends as it does.
     let (waiting, wait) = (apps.join("app-64/home/waiting"), ["wait".into()]);
     let (busy, ended) = std::thread::scope(|s| {
-        let running = s.spawn(|| run::start(&host, &bwrap, inside, "app-64", &[], &wait, false));
+        let running = s.spawn(|| begin(&bwrap, "app-64", &wait));
         let until = Instant::now() + Duration::from_secs(120);
         while !waiting.exists() && !running.is_finished() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(50));
@@ -176,7 +188,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     };
     // A start through `bwrap` must stop at the box check, at the place `at`.
     let stops = |bwrap: &Bubblewrap, at: String| {
-        let ended = run::start(&host, bwrap, inside, "app-64", &[], &args, false);
+        let ended = begin(bwrap, "app-64", &args);
         let stopped = ended.unwrap_err().to_string();
         let at = format!("the mounts SAM asked for at {at}");
         assert!(stopped.contains(&at), "{stopped}");
@@ -215,6 +227,12 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     };
     stops(&rewrite("bwrap-rw", "a[i]=--bind-fd"), format!("{bin:?}"));
     stops(&rewrite("bwrap-dev", "a[i+2]=/dev/bin"), format!("{bin:?}"));
+    // A link in the place of the folder of starts stops the remove before
+    // the app goes, so that it can be asked for again.
+    fs::remove_dir(&starts).unwrap();
+    std::os::unix::fs::symlink(&root, &starts).unwrap();
+    run::remove(&home, &runtime, "app-64").unwrap_err();
+    fs::remove_file(&starts).unwrap();
     run::remove(&home, &runtime, "app-64").unwrap();
     assert!(!apps.join("app-64").exists() && !starts.exists());
 }

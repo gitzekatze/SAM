@@ -18,15 +18,17 @@
 //   id = "ID"
 //   appimage = "/home/a/Apps/Krita-5.2.6-x86_64.AppImage"
 //   x86_32 = false
+//   terminal = false
 //   own_names = ["org.kde.krita"]
 //   fingerprint = { device = 64769, inode = 1234, size = 5678, modified = 1766480000, modified_ns = 0 }
 //
 // appimage is the AppImage file SAM unpacked, as the person named it, and
 // fingerprint that file as SAM copied it, which each start compares it
 // with; x86_32 says whether the app's start program is a 32-bit x86
-// program, whose 32-bit calls only then pass the syscall filter. own_names
-// are the names the app learned to own on the session bus (names.rs), the
-// oldest first.
+// program, whose 32-bit calls only then pass the syscall filter; terminal,
+// whether its desktop entry names it a terminal program, whose own exit
+// codes are no failure (run.rs). own_names are the names the app learned to
+// own on the session bus (names.rs), the oldest first.
 
 use crate::Error;
 use serde::{Deserialize, Serialize};
@@ -97,6 +99,7 @@ pub struct Record {
     pub appimage: PathBuf,
     pub fingerprint: Fingerprint,
     pub x86_32: bool,
+    pub terminal: bool,
     pub own_names: Vec<String>,
 }
 
@@ -127,6 +130,7 @@ impl Record {
             appimage: stored.appimage,
             fingerprint: stored.fingerprint,
             x86_32: stored.x86_32,
+            terminal: stored.terminal,
             own_names: stored.own_names,
         })
     }
@@ -143,6 +147,7 @@ impl Record {
             id: self.id.0.clone(),
             appimage: self.appimage.clone(),
             x86_32: self.x86_32,
+            terminal: self.terminal,
             own_names: self.own_names.clone(),
             fingerprint: self.fingerprint,
         };
@@ -169,6 +174,10 @@ struct Stored {
     id: String,
     appimage: PathBuf,
     x86_32: bool,
+    // Missing in a record of a SAM that did not read it yet: that app counts
+    // as no terminal program, as it did there, until it is added again.
+    #[serde(default)]
+    terminal: bool,
     // Missing in a record of a SAM that learned no names yet.
     #[serde(default)]
     own_names: Vec<String>,

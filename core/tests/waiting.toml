@@ -15,7 +15,6 @@
 
 # SAM's terminal, between the app and the person's terminal.
 "the core's terminal" = [
-    "sam-itself-ends-a-terminal-programs-start-with-its-own-exit-code",
     "terminal-an-app-on-sams-terminal-that-signals-its-group-ends-only-its-own-sandbox",
     "terminal-an-app-started-from-a-terminal-has-sams-terminal-never-yours",
     "terminal-an-app-started-with-its-output-going-to-a-file-has-no-terminal",

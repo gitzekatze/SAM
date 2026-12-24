@@ -59,6 +59,7 @@ fn a_record_is_read_for_its_own_folder_only() {
         appimage: "/a.AppImage".into(),
         fingerprint,
         x86_32: true,
+        terminal: true,
         own_names: vec!["org.example.App".into()],
     };
     record.write(&id.folder(&home)).unwrap();
@@ -74,9 +75,9 @@ fn a_record_is_read_for_its_own_folder_only() {
     assert_eq!(link, format!("{at}: {own}"));
     // A new record takes the place of whatever is there, is never written
     // through a link, and leaves no other file behind.
-    let own_names = Default::default();
     let next = Record {
-        own_names,
+        terminal: false,
+        own_names: Default::default(),
         ..record
     };
     next.write(&id.folder(&home)).unwrap();
@@ -89,7 +90,7 @@ fn a_record_is_read_for_its_own_folder_only() {
     let ignored = "is not a safe name or does not match the file name; the record is ignored";
     let unknown = format!(
         "{at}: the record, line 3: unknown field `root`, expected one of `format`, `id`, \
-         `appimage`, `x86_32`, `own_names`, `fingerprint`"
+         `appimage`, `x86_32`, `terminal`, `own_names`, `fingerprint`"
     );
     let other = format!("{at}: the record is in format 2; this SAM reads format 1");
     let not = |id: &str| format!("{at}: the app id {id:?} {ignored}");
@@ -98,8 +99,9 @@ fn a_record_is_read_for_its_own_folder_only() {
         (1, "id = 'app'\nroot = '/'", unknown),
         (2, "id = 'app'\nroot = '/'", other),
     ];
-    // The record of a SAM that learned no names yet.
-    let older = written.replace("own_names = [\"org.example.App\"]\n", "");
+    // The record of a SAM that read neither of them yet.
+    let newer = "terminal = true\nown_names = [\"org.example.App\"]\n";
+    let older = written.replace(newer, "");
     assert_ne!(older, written);
     fs::write(&file, older).unwrap();
     assert_eq!(Record::read(&home, &id).unwrap(), next);

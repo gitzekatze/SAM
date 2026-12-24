@@ -1,4 +1,5 @@
-// Starting an app SAM added, in its box with both layers (start()).
+// Starting an app SAM added, in its box with both layers (start()), and
+// once more where it only lacked its name on the desktop bus (run()).
 //
 // It reads the app's record and its permissions file in the app's folder
 // (record.rs), and starts nothing, with a plain reason, when
@@ -115,33 +116,69 @@ const RESOLVER: [&str; 6] = [
     "/etc/protocols",
 ];
 
-// How a start ended: the app's exit code, or 128 and the number of the
-// signal that ended it, and the helper's report of Landlock ("landlock
-// full, version 7, fence on"); none where the helper never reported, so
-// the app never ran; whether it learned a name of its own on the session
-// bus, for its next start; and what to tell the person about such names.
+// An app that failed later did not fail for want of its name, and one the
+// person used and closed does not come back.
+const START: Duration = Duration::from_secs(60);
+
+// What to start: the app `id`, handed the files `opened`, with the arguments
+// `args`, its output going to SAM's errors where `to_errors` says so.
+pub struct Start<'a> {
+    pub id: &'a str,
+    pub opened: &'a [PathBuf],
+    pub args: &'a [OsString],
+    pub to_errors: bool,
+}
+
+// How a start ended, for whoever asked for it to show as it is: the app's
+// exit code, or 128 and the number of the signal that ended it; whether the
+// start succeeded, which it did with 0 and, for a terminal program, with an
+// error code of its own; how it ended in a few words; and the helper's
+// report of Landlock ("landlock full, version 7, fence on"). Where the
+// helper never reported, the app never ran: `layers` is none, the code 127,
+// so that a script never goes on as if it had, and the summary says why.
 #[derive(Debug)]
 pub struct Ended {
     pub code: i32,
+    pub success: bool,
+    pub summary: String,
     pub layers: Option<String>,
-    pub learned: bool,
-    pub tell: Vec<String>,
+    // Whether it learned a name of its own on the session bus, for its next
+    // start.
+    learned: bool,
 }
 
-// Starts the app `id` on `host` with the Bubblewrap `bwrap` and SAM's
-// helper from `helper`, handed the files `opened`, with the arguments
-// `args`, the app's output going to SAM's errors where `to_errors` says so
-// (see the top of this file).
+// Starts `app` on this computer (start()). A start may teach SAM the app's
+// own names on the session bus (names.rs): where the app failed within
+// START, as an app does that needs its name, SAM starts it again, one time
+// only, and the answer is that second start's. `tell` gets each line for the
+// person at once, so what the first start had to tell comes before the
+// second one begins, whatever becomes of that.
+pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<Ended, Error> {
+    let mut once = || {
+        let (host, bwrap) = (Host::new(|n| std::env::var_os(n))?, Bubblewrap::find()?);
+        start(&host, &bwrap, helper, app, tell)
+    };
+    let begun = Instant::now();
+    let first = once()?;
+    // Not an app that did its work, nor one somebody closed: SIGHUP, SIGINT,
+    // SIGKILL or SIGTERM ended it.
+    let closed = [129, 130, 137, 143].contains(&first.code);
+    if !first.learned || first.success || closed || begun.elapsed() >= START {
+        return Ok(first);
+    }
+    once()
+}
+
+// Starts `app` on `host` with the Bubblewrap `bwrap` and SAM's helper from
+// `helper` (see the top of this file); `tell` gets each line for the person.
 pub fn start(
     host: &Host,
     bwrap: &Bubblewrap,
     helper: &Path,
-    id: &str,
-    opened: &[PathBuf],
-    args: &[OsString],
-    to_errors: bool,
+    app: &Start,
+    tell: &mut dyn FnMut(&str),
 ) -> Result<Ended, Error> {
-    let id = AppId::new(id)?;
+    let id = AppId::new(app.id)?;
     let _held = locked(host.runtime(), &id, true)?;
     let record = Record::read(host.home(), &id)?;
     let appimage = unpacked(&record)?;
@@ -149,7 +186,7 @@ pub fn start(
     let file = folder.join("permissions.toml");
     let text = crate::read_text(&file, false).map_err(|e| failed(&file, e))?;
     let permissions = Permissions::parse(&text)?;
-    let judged = places::judge(host, &permissions, opened)?;
+    let judged = places::judge(host, &permissions, app.opened)?;
     let (nested, x86_32) = (permissions.engine.nested_sandboxes, record.x86_32);
     let network = permissions.network.access == NetworkAccess::Full;
     let var = |name: &str| std::env::var_os(name);
@@ -254,7 +291,7 @@ pub fn start(
         inside.extend(["--set".into(), pair]);
     }
     inside.extend(["--".into(), format!("{APP}/AppRun").into()]);
-    inside.extend(args.iter().cloned());
+    inside.extend(app.args.iter().cloned());
     let (info, info_end) = io::pipe().map_err(fail)?;
     let (wait, go) = io::pipe().map_err(fail)?;
     let numbers = [b.pass(info_end), b.pass(wait)].map(|n| n.to_string());
@@ -262,7 +299,7 @@ pub fn start(
     b.args(["--info-fd", &numbers[0], "--block-fd", &numbers[1]]);
     let expected = b.expected(&host.table);
     let mut command = b.command(inside);
-    if to_errors {
+    if app.to_errors {
         command.stdout(io::stderr().as_fd().try_clone_to_owned().map_err(fail)?);
     }
     let started = command.spawn();
@@ -280,15 +317,32 @@ pub fn start(
     let code = status.code();
     let code = code.unwrap_or_else(|| 128 + status.signal().unwrap_or(0));
     let layers = Some(said.trim().to_owned()).filter(|s| !s.is_empty());
+    let code = if layers.is_some() { code } else { 127 };
+    // A terminal program that ends with an error code of its own (wrong
+    // arguments, nothing found) ran as it should. No code of its own are 126
+    // and 127, by which a shell says that it could not start a program, and
+    // those that stand for a signal.
+    let own = !matches!(code, 126 | 127 | 129..=192);
+    let success = code == 0 || (record.terminal && own);
+    let summary = match code {
+        _ if layers.is_none() => "the app did not run: SAM's helper in its box never reported its \
+                                  start, as Bubblewrap could not build the box or the helper \
+                                  refused it (their errors above say why)"
+            .to_owned(),
+        0 => "exited normally".to_owned(),
+        c => format!("exited with code {c}"),
+    };
     // The app has ended its own way, whatever becomes of its names.
     let names = names::learn(host, &id, desktop, asked, code != 0);
-    let (learned, tell) =
+    let (learned, lines) =
         names.unwrap_or_else(|e| (false, vec![format!("SAM keeps no name for the app: {e}")]));
+    lines.iter().for_each(|line| tell(line));
     Ok(Ended {
         code,
+        success,
+        summary,
         layers,
         learned,
-        tell,
     })
 }
 
@@ -430,21 +484,22 @@ fn released(
     }))
 }
 
-// Removes the app `id` that SAM added below `home` (intake::remove), and
-// then its folder of starts in the runtime folder `runtime` with what a
-// launcher that was killed left there, by handles, holding the app's lock
+// Removes the app `id` that SAM added below `home`: its folder of starts in
+// the runtime folder `runtime` with what a launcher that was killed left
+// there, by handles, and then the app (intake::remove), its record last, so
+// that a remove which failed can be asked for again; holding the app's lock
 // alone throughout (locked()).
 pub fn remove(home: &Path, runtime: &Path, id: &str) -> Result<(), Error> {
     let id = AppId::new(id)?;
     let _held = locked(runtime, &id, false)?;
-    intake::remove(home, id.as_str())?;
     let folder = starts(runtime, &id);
     match open_folder(&folder, 0) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         held => held
             .and_then(|f| removed(&folder, &f))
-            .map_err(|e| failed(&folder, e)),
+            .map_err(|e| failed(&folder, e))?,
     }
+    intake::remove(home, id.as_str())
 }
 
 // The app `id`'s lock in the runtime folder `runtime`, taken shared for a
