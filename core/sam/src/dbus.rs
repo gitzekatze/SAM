@@ -196,8 +196,9 @@ impl Drop for Filter {
 // and no bus in the box, where no switch is on. The filter passes on to
 // the session bus that DBUS_SESSION_BUS_ADDRESS names, else to the one in
 // the runtime folder `runtime`. It fails where the filter cannot start or
-// ends before it listens, so the app does not start without the bus its
-// permissions give it.
+// does not say within 10 s that it listens, so the app does not start
+// without the bus its permissions give it, and a filter that hangs does
+// not hang the start.
 pub fn filter(
     b: &mut Base,
     desktop: &Desktop,
@@ -251,10 +252,18 @@ pub fn filter(
         end,
         socket,
     };
-    if !matches!(filter.end.read(&mut [0]), Ok(1)) {
+    let mut ready = libc::pollfd {
+        fd: filter.end.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    // SAFETY: poll reads and writes the one pollfd it is given.
+    let waited = unsafe { libc::poll(&raw mut ready, 1, 10_000) };
+    if waited != 1 || !matches!(filter.end.read(&mut [0]), Ok(1)) {
+        let _ = filter.proxy.kill();
         let ended = filter.proxy.wait().map_err(fail)?;
         return Err(fail(io::Error::other(format!(
-            "it ended before it listened: {ended}"
+            "it did not listen within 10 s: {ended}"
         ))));
     }
     let mut open = OpenOptions::new();
