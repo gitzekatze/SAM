@@ -4,8 +4,8 @@
 # extra folder's link is pointed elsewhere. The app does not start, and SAM
 # names the folder, both places, escaped, and the review. The review shows
 # where each of the two leads now, and nothing beside a folder that leads
-# where its own path says. After it the app starts and sees the new places
-# and no longer the old ones.
+# where its own path says, unless the record says it led elsewhere. After it
+# the app starts and sees the new places and no longer the old ones.
 #
 # A granted folder that did not exist at the add, and is made later at its
 # own path, is shown without a question. The places are under the record's
@@ -77,7 +77,7 @@ expect = { look = [{ exists = true }] }
 [[then]]
 [then.change]
 home = { files = { ".config/user-dirs.dirs" = "XDG_DOCUMENTS_DIR=\"$HOME/Documents\"\n" } }
-record = { "/granted" = ["{home}/Documents", "{home}/later", "{home}/Music"] }
+record = { "/granted" = ["{home}/Documents", "{home}/before", "{home}/Music"] }
 
 [then.expect]
 started = false
@@ -85,7 +85,10 @@ exit = "code 1"
 reply = { ok = false, error = { contains = "were changed outside SAM" } }
 
 [[then]]
-review = { reply = { ok = true }, tells = { contains = "- read your Documents folder\n" } }
+review = { reply = { ok = true }, tells = { contains = '''
+- read your Documents folder
+- read "{home}/later", which leads to "{home}/later" now
+''' } }
 expect = { look = [{ exists = true }, { exists = false }, { exists = false }, { exists = true }] }
 
 [[then]]
