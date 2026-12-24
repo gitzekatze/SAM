@@ -32,18 +32,20 @@ cd sys/class/drm; ln -s .. ../../devices/gpu/card0/device; ln -s ../../devices/g
 "#;
 
 // The app: what it finds, given the computer's IPC namespace; with a
-// second argument it stays.
+// second argument it stays. Handed the compositor that never answers, it
+// ends after 30 seconds, so that the test fails instead of waiting on.
 const APP: &str = r#"#!/bin/sh
 env | grep -E 'DISPLAY|QT_|XAUTHORITY|SESSION_TYPE' | sort
 cd "$XDG_RUNTIME_DIR" && ls -d /dev/dri /dev/nvidia* /opt/* /tmp/.X11-unix/* * 2>/dev/null
 cat /dev/dri/sam-test /dev/nvidia-sam-test 2>/dev/null && echo nodes open
 [ "$(readlink /proc/self/ns/ipc)" = "$1" ] && echo shared IPC
 [ "$XAUTHORITY" ] && xauth -i list 2>/dev/null | grep -o ':.*'
-[ "$WAYLAND_DISPLAY" ] && wayland-info | grep -o "interface: '[^']*'"
+[ "$WAYLAND_DISPLAY" ] && timeout 30 wayland-info | grep -o "interface: '[^']*'"
 [ "$2" ] && sleep 120
 "#;
 
 // Waits until `done`, a minute at most.
+#[track_caller]
 fn wait(done: impl Fn() -> bool) {
     let mut tries = 0..600;
     while !done() {
