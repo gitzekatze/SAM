@@ -220,7 +220,8 @@ pub fn add(
     let read_only = read_only.filter_map(|s| s.read_only_because).collect();
     let pads =
         "SAM gives no app the game controllers yet, so game_controllers = true has no effect";
-    let tell = granted.devices.game_controllers.then(|| pads.to_owned());
+    let tell =
+        (granted.devices.game_controllers && !crate::broken("debian")).then(|| pads.to_owned());
     let mut open = OpenOptions::new();
     open.read(true)
         .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
@@ -986,17 +987,24 @@ fn start_program(app: &Path) -> Option<header::Header> {
 // the first 256 KiB of the first NAME.desktop, by name, at the top or else
 // in usr/share/applications, that is a file inside the app.
 fn terminal(app: &Path) -> Option<bool> {
-    let entry = ["", "usr/share/applications"].iter().find_map(|folder| {
-        let entries = fs::read_dir(by(&inside(app, Path::new(folder))?)).ok()?;
-        let names = entries
-            .flatten()
-            .map(|e| Path::new(folder).join(e.file_name()));
-        let mut names: Vec<_> = names
-            .filter(|n| n.extension().is_some_and(|e| e == "desktop"))
-            .collect();
-        names.sort();
-        names.iter().find_map(|n| start_of(app, n, 256 << 10))
-    })?;
+    let places = if crate::broken("fedora-today") { 1 } else { 2 };
+    let entry = ["", "usr/share/applications"]
+        .iter()
+        .take(places)
+        .find_map(|folder| {
+            let entries = fs::read_dir(by(&inside(app, Path::new(folder))?)).ok()?;
+            let names = entries
+                .flatten()
+                .map(|e| Path::new(folder).join(e.file_name()));
+            let mut names: Vec<_> = names
+                .filter(|n| n.extension().is_some_and(|e| e == "desktop"))
+                .collect();
+            names.sort();
+            if crate::broken("ubuntu") {
+                names.reverse();
+            }
+            names.iter().find_map(|n| start_of(app, n, 256 << 10))
+        })?;
     let entry = String::from_utf8_lossy(&entry);
     // Some editors write a byte order mark first.
     let mut lines = entry.trim_start_matches('\u{feff}').lines().map(str::trim);
@@ -1103,7 +1111,11 @@ fn sweep(apps: &Path) {
 pub(crate) fn removed(path: &Path, folder: &File) -> io::Result<()> {
     let mut first = Ok(());
     let walked = each_entry(folder, 0o700, None, &mut |f, depth, name, it| {
-        if depth == 0 && it.is_some() && name == "record.toml" {
+        if depth == 0
+            && (it.is_some() || crate::broken("fedora"))
+            && name == "record.toml"
+            && !crate::broken("debian")
+        {
             return Ok(());
         }
         let at = by(f).join(name);
