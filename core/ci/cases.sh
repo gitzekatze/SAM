@@ -259,14 +259,16 @@ in-debian)
     ;;
 cards)
     # As root: stand-ins for the device nodes of graphics cards, which CI's
-    # machines may lack, each a /dev/null of its own, and two library
-    # folders for the system's loader, one of which leads elsewhere, for
-    # the core's display test.
-    mkdir -p /dev/dri /opt/sam-test
+    # machines may lack, each a /dev/null of its own, and three library
+    # folders for the system's loader, one of which leads elsewhere and one
+    # is a link in a folder the app is granted, as CUDA's may be, for the
+    # core's display test.
+    mkdir -p /dev/dri /opt/sam-test /opt/sam-granted
     mknod -m 666 /dev/dri/sam-test c 1 3
     mknod -m 666 /dev/nvidia-sam-test c 1 3
     ln -s /home /opt/sam-test-link
-    printf '%s\n' /opt/sam-test /opt/sam-test-link > /etc/ld.so.conf.d/sam-test.conf
+    ln -s /opt/sam-test /opt/sam-granted/lib
+    printf '%s\n' /opt/sam-test /opt/sam-test-link /opt/sam-granted/lib > /etc/ld.so.conf.d/sam-test.conf
     ;;
 cases)
     PATH="$HOME/.cargo/bin:$PATH"

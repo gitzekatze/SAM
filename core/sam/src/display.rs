@@ -28,13 +28,14 @@
 // display's abstract socket first, which Landlock's fence refuses where the
 // app has the computer's network, and the older copies of the library that
 // many AppImages bring give up at that refusal, but not where no such
-// socket is. The box shares the computer's System V shared memory
-// (Base::share_ipc): the server offers its MIT-SHM extension, and GTK and
-// Electron apps end with BadAccess when it then cannot attach their memory,
-// as today's SAM found, while X11 itself gives an app far more. Without the
-// switch the app reaches no X server: the box holds no socket of one, and
-// an abstract one lies in the computer's network alone, behind Landlock's
-// fence.
+// socket is. The box shares the computer's IPC namespace (Base::share_ipc):
+// the server offers its MIT-SHM extension, and GTK and Electron apps end
+// with BadAccess when it then cannot attach their System V shared memory,
+// as today's SAM found. The namespace also holds the computer's semaphores
+// and message queues, POSIX message queues among them; X11 itself gives an
+// app far more. Without the switch the box holds no socket of an X server;
+// an abstract one lies in the computer's network alone, and an app that has
+// the network is kept from it by Landlock's fence, from Linux 6.12.
 //
 // Graphics (`gpu`): the cards' device nodes, usable, and read-only what
 // their drivers read (cards(), PLACES) and the library folders the system's
@@ -50,7 +51,6 @@ use crate::boxes::{self, Base};
 use crate::permissions::Desktop;
 use crate::places::{self, Host};
 use crate::record::AppId;
-use crate::run::APP;
 use crate::Error;
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
@@ -92,7 +92,8 @@ const PLACES: [&str; 8] = [
 ];
 
 // The folders of links by which the drivers find a card's own folder:
-// libdrm and Mesa by the last, NVIDIA's libraries by the first.
+// NVIDIA's libraries by the first, Intel's video library and NVIDIA's
+// management library by the second, libdrm and Mesa by the last.
 const LINKS: [&str; 3] = ["sys/bus/pci/devices", "sys/class/drm", "sys/dev/char"];
 
 // The library folders of the loader lie below these alone, by name and by
@@ -164,8 +165,15 @@ pub fn show(
     if let Some(qt) = qt {
         b.args(["--setenv", "QT_QPA_PLATFORM", qt]);
     }
-    if session == "tty" && (desktop.wayland || desktop.x11) {
-        tell("SAM found no display that the app's permissions give it, so it can open no window");
+    if desktop.x11 && x11.is_none() {
+        tell("SAM found no X11 display for this app, so it can open no window through X11");
+    }
+    if desktop.wayland && !wayland && !desktop.x11 {
+        tell(
+            "SAM found no Wayland display for this app, so it can open no window; with the \
+             switch desktop.x11 it could use an X11 display, where it can read what you type \
+             into every X11 app and capture its windows",
+        );
     }
     if let Some((number, socket)) = x11 {
         let own = if number == "99" { "100" } else { "99" };
@@ -204,7 +212,9 @@ fn socket(path: &Path) -> Option<OwnedFd> {
 // until the returned pipe end is dropped; none where the compositor offers
 // no security contexts. The compositor is asked on a thread of its own, as
 // neither connecting nor the Wayland library has a time limit; one that
-// answers too late finds the pipe closed, and stops listening.
+// answers too late finds the pipe closed, and stops listening. The thread
+// that asked one that never answers stays until SAM ends, which a program
+// that outlives its starts, such as SAM's window, must solve first.
 fn context(compositor: PathBuf, app: String, folder: &Path) -> Answer<Option<PipeWriter>> {
     // What a killed launcher of the same number left.
     let _ = fs::remove_file(folder.join(SOCKET));
@@ -295,8 +305,9 @@ fn cookies(mut file: &[u8], number: &str, own: &str) -> Vec<u8> {
 // each library folder that a file in /etc/ld.so.conf.d names, such as
 // CUDA's in /opt: at its name, by its handle, only where it lies below
 // LIBRARIES by its name and by its real path and is no place of the
-// person's by another path (Host::plain), and never over the app or where
-// every box shows its own (/usr/local/lib).
+// person's by another path (Host::plain). None is shown again in a place the
+// box has by now (Base::shows): /usr/local/lib, the app, or a folder the
+// person granted, where Bubblewrap ends at one that is a link, as CUDA's is.
 fn graphics(b: &mut Base, host: &Host) {
     for place in cards(Path::new("/")) {
         if place.starts_with("/dev") {
@@ -316,8 +327,10 @@ fn graphics(b: &mut Base, host: &Host) {
             .iter()
             .any(|l| p.starts_with(l) && p != Path::new(l))
     };
-    named.retain(|n| below(n) && !["/usr/local/lib", APP].iter().any(|o| n.starts_with(o)));
     for name in named {
+        if !below(&name) || b.shows(&name) {
+            continue;
+        }
         let real = places::real_path(&name).ok().filter(|r| below(r));
         let fd = real.and_then(|r| {
             let fd = places::open_plain(&r).ok()?;
@@ -337,7 +350,8 @@ fn graphics(b: &mut Base, host: &Host) {
 // compare; and PLACES. Today's SAM shows all of /sys/dev, /sys/devices,
 // /sys/bus, /sys/class and udev's database, which name the computer's
 // disks, USB devices and network interfaces with their serial numbers and
-// addresses; no driver needs those, so the core leaves them out.
+// addresses; no driver needs those, so the core leaves them out. A card's
+// own folder still names each monitor, with its serial number (`edid`).
 pub fn cards(root: &Path) -> Vec<PathBuf> {
     let all = |folder: &str| entries(&root.join(folder));
     let device = |card: PathBuf| fs::canonicalize(card.join("device")).ok();

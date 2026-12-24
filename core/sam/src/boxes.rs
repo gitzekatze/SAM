@@ -13,8 +13,8 @@
 // what every box rests on:
 //
 // - namespaces of its own for everything, so no network but its own
-//   loopback, and none of the computer's System V shared memory but with
-//   X11 (Base::share_ipc); no capabilities; no new user namespaces unless
+//   loopback, and none of the computer's System V shared memory, semaphores
+//   and message queues but with X11 (Base::share_ipc); no capabilities; no new user namespaces unless
 //   the app may build its own inner box; a session of its own; an end with
 //   SAM's launcher;
 // - the session's variables cleared: the box gets HOME (the app's home,
@@ -479,8 +479,9 @@ pub struct Limits {
 // Bubblewrap, if one does (a memory group's systemd-run), and each mount
 // asked for: where it lies in the box, whether read-only, the device and
 // inode of its handle, if any, and the place of this computer it binds, if
-// any. Only with `share_ipc` does the box share the computer's System V
-// shared memory (display.rs says why X11 needs it).
+// any. Only with `share_ipc` does the box share the computer's IPC
+// namespace: its System V shared memory, semaphores and message queues, and
+// its POSIX message queues (display.rs says why X11 needs it).
 #[derive(Debug)]
 pub struct Base {
     bwrap: PathBuf,
@@ -566,7 +567,7 @@ fn built(
         mounts: Vec::new(),
     };
     // What --unshare-all stands for, with a user namespace in any case, but
-    // for the System V shared memory, which command() adds.
+    // for the IPC namespace, which command() adds.
     b.args([
         "--die-with-parent",
         "--new-session",
@@ -761,6 +762,11 @@ impl Base {
             Ok(to) => self.args([OsStr::new("--symlink"), to.as_os_str(), place.as_os_str()]),
             Err(_) => self.bind_try(place),
         }
+    }
+
+    // Whether the place `at` lies in one the box shows by now, or is one.
+    pub fn shows(&self, at: &Path) -> bool {
+        self.mounts.iter().any(|((p, ..), _)| at.starts_with(p))
     }
 
     // Each mount the box is to hold (astray): each one asked for, and each

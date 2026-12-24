@@ -22,13 +22,16 @@ use std::thread::sleep;
 use std::time::Duration;
 
 // Makes the test's folder, "$1", in which "$2" is the app's folder and "$3"
-// its start program: the cookies of two displays here and one of another
-// computer, and a computer whose graphics card lies beside a disk.
+// its start program: the cookies of two displays here, one of another
+// computer and one ("K") for any display of any, and a computer whose
+// graphics card lies beside a disk.
 const FOLDER: &str = r#"set -e; rm -rf "$1" /tmp/.X11-unix/X7; mkdir -p "$2/app" /tmp/.X11-unix
 cd "$2/app"; printf %s "$3" > AppRun; chmod +x AppRun; cd "$1"; mkdir run
 for d in :7 :8 192.0.2.1:7; do xauth -f home/.Xauthority add $d . 0${d#*:}; done
-mkdir -p sys/devices/gpu/card0 sys/devices/disk sys/class/drm sys/dev/char sys/module/nvidia
+echo ffff 0000 0000 0001 4b 0001 09 | xauth -f home/.Xauthority nmerge -
+mkdir -p sys/devices/gpu/card0 sys/devices/disk sys/class/drm sys/dev/char sys/module/nvidia sys/bus/pci/devices
 cd sys/class/drm; ln -s .. ../../devices/gpu/card0/device; ln -s ../../devices/gpu/card0 .; cd ../../dev/char; ln -s ../../devices/* .
+cd ../../bus/pci/devices; ln -s ../../../devices/* .
 "#;
 
 // The app: what it finds, given the computer's IPC namespace; with a
@@ -68,12 +71,13 @@ fn an_app_gets_a_display_and_graphics_cards_only_by_their_switches() {
     // Of /sys first, each card's own folder with what leads there.
     let want = [
         "devices/gpu",
+        "bus/pci/devices/gpu",
         "class/drm/card0",
         "dev/char/gpu",
         "module/nvidia",
     ];
     let want = want.map(|p| root.join("sys").join(p));
-    assert_eq!(sam::display::cards(&root)[..4], want);
+    assert_eq!(sam::display::cards(&root)[..5], want);
 
     // An AppImage that is gone, so its fingerprint is never compared.
     let fingerprint = Fingerprint::of(&fs::metadata(&root).unwrap());
@@ -117,15 +121,33 @@ fn an_app_gets_a_display_and_graphics_cards_only_by_their_switches() {
     assert_eq!(seen("", "wayland-1"), nothing);
     let both = format!(
         "DISPLAY=:99\nXAUTHORITY={}/Xauthority\nXDG_SESSION_TYPE=x11\n/dev/dri\n\
-         /dev/nvidia-sam-test\n/opt/app\n/opt/sam-test\n/tmp/.X11-unix/X99\nXauthority\n\
-         nodes open\nshared IPC\n:99  MIT-MAGIC-COOKIE-1  07\n",
+         /dev/nvidia-sam-test\n/opt/app\n/opt/sam-granted\n/opt/sam-test\n\
+         /tmp/.X11-unix/X99\nXauthority\nnodes open\nshared IPC\n\
+         :99  MIT-MAGIC-COOKIE-1  07\n:99  K  09\n",
         sam::boxes::runtime_folder(),
     );
-    assert_eq!(seen("x11 = true\ngpu = true", "wayland-1"), both);
+    let granted = "x11 = true\ngpu = true\n[files]\n\
+                   extra_folders = [{ path = '/opt/sam-granted', access = 'read-only' }]";
+    assert_eq!(seen(granted, "wayland-1"), both);
     let found = seen("wayland = true", "hangs");
     assert!(found.contains("no answer within 10 seconds"), "{found}");
 
-    let found = seen("wayland = true", "wayland-1");
+    let found = seen("wayland = true", "gone");
+    assert!(found.contains("switch desktop.x11"), "{found}");
+
+    // Beside Wayland, X11 whose display is not there; SAM's errors hold what
+    // the Wayland library says of its requests.
+    std::env::set_var("DISPLAY", ":6");
+    let mut both = start("wayland = true\nx11 = true", "wayland-1", None);
+    let both = both.env("WAYLAND_DEBUG", "client").output().unwrap();
+    let [found, said] = [both.stdout, both.stderr].map(|o| String::from_utf8(o).unwrap());
+    let told = [
+        "no X11 display",
+        "set_sandbox_engine(Some(\"io.github.gitzekatze.SAM\"))",
+        "set_app_id(Some(\"sam-app\"))",
+        "set_instance_id(",
+    ];
+    assert_eq!(told.map(|t| said.contains(t)), [true; 4], "{said}");
     let wayland = "QT_QPA_PLATFORM=wayland\nWAYLAND_DISPLAY=wayland-0\n\
                    XDG_SESSION_TYPE=wayland\n/opt/app\nwayland-0\ninterface: ";
     assert!(
