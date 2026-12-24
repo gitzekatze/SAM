@@ -2,15 +2,18 @@
 //
 //   sam-jail [--json] add APPIMAGE --permissions FILE --yes [--allow-self-unpack]
 //   sam-jail [--json] run ID [--open PATH]... [-- ARG...]
+//   sam-jail [--json] review ID [--yes]
 //   sam-jail [--json] remove ID --yes
 //
 // add unpacks the AppImage in SAM's unpack box and stores the permissions
 // file as handed in, or refuses it by a place rule (sam::intake); run
 // starts the app in its box, handed the files PATH, with the arguments ARG
-// (sam::run); remove deletes an app SAM added, its folder and all in it,
-// and what its starts left in the runtime folder, and refuses while the
-// app runs. --yes is the person's yes, which this build asks for in no
-// other way, and --allow-self-unpack the person's yes to let an AppImage
+// (sam::run); review shows on stderr what an app may do and confirms it,
+// before which an app whose settings changed outside SAM does not start;
+// remove deletes an app SAM added, its folder and all in it, and what its
+// starts left in the runtime folder. These two refuse while the app runs.
+// --yes is the person's yes, which review alone also asks for, on a
+// terminal, and --allow-self-unpack the person's yes to let an AppImage
 // with a DwarFS image run its own unpacker, its own code, in the unpack
 // box. With --json the last line of the output is SAM's reply:
 // {"ok":true,"data":{…}} when the command did its work, else
@@ -36,7 +39,7 @@ use sam::run::{self, Start};
 use sam::Error;
 use serde_json::{json, Value};
 use std::ffi::OsString;
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -50,6 +53,7 @@ fn main() -> ExitCode {
         let usage =
             "sam-jail [--json] add APPIMAGE --permissions FILE --yes [--allow-self-unpack], \
                      sam-jail [--json] run ID [--open PATH]... [-- ARG...], \
+                     sam-jail [--json] review ID [--yes], \
                      or sam-jail [--json] remove ID --yes";
         let _ = writeln!(std::io::stderr(), "sam-jail: usage: {usage}");
         return ExitCode::from(2);
@@ -104,7 +108,8 @@ fn command(args: &[OsString], json: bool) -> Option<Done> {
     }
     let done = match (what.to_str()?, permissions) {
         ("add", Some(permissions)) if yes => add(Path::new(target), permissions, itself),
-        ("remove", None) if yes && !itself => remove(&target.to_string_lossy()),
+        ("review", None) if !itself => closed(&target.to_string_lossy(), true, yes),
+        ("remove", None) if yes && !itself => closed(&target.to_string_lossy(), false, yes),
         _ => return None,
     };
     Some((u8::from(done.is_err()), done))
@@ -169,11 +174,33 @@ fn told(line: &str) {
     let _ = writeln!(std::io::stderr(), "sam-jail: {line}");
 }
 
-// Removes the app `id`, once no start of it runs (run::remove).
-fn remove(id: &str) -> Result<(String, Value), Error> {
-    let var = |name: &str| std::env::var_os(name);
-    let home = places::needed(var, "HOME")?;
-    run::remove(&home, &places::needed(var, "XDG_RUNTIME_DIR")?, id)?;
+// Shows the person `what` and takes their yes to it: given already (`yes`),
+// or asked for on their terminal, where all but "y" and "yes" is a no.
+fn agreed(yes: bool, what: &str) -> Result<(), Error> {
+    let (input, mut errors) = (std::io::stdin(), std::io::stderr());
+    let _ = writeln!(errors, "{what}");
+    let mut answer = String::new();
+    if !yes && input.is_terminal() && errors.is_terminal() {
+        let _ = write!(errors, "Do you agree? [y/N] ");
+        let _ = input.read_line(&mut answer);
+    }
+    let why = "SAM changed nothing without your yes, given on a terminal or with --yes";
+    let agreed = yes || ["y", "Y", "yes"].contains(&answer.trim());
+    agreed.then_some(()).ok_or(Error::Failed(why.into()))
+}
+
+// Removes the app `id` (run::remove), or shows what it may do and confirms
+// that with the person's yes (run::review), once no start of it runs.
+fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
+    let needed = |name| places::needed(|n| std::env::var_os(n), name);
+    let (home, runtime) = (needed("HOME")?, needed("XDG_RUNTIME_DIR")?);
+    let did = if review {
+        run::review(&home, &runtime, id, |what| agreed(yes, what))?;
+        "confirmed the settings of"
+    } else {
+        run::remove(&home, &runtime, id)?;
+        "removed"
+    };
     let data = json!({ "app": id, "done": true });
-    Ok((format!("SAM removed the app {id}"), data))
+    Ok((format!("SAM {did} the app {id}"), data))
 }

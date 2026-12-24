@@ -4142,6 +4142,19 @@ was easily misread.
   room gets the copy read-only, and an app's writable layer changes only
   its own next start. Every change to where or how SAM keeps the copy
   checks this assumption again.
+- **Settings changed outside SAM.** The checksum in SAM's record of an app
+  finds accidents, scripts and damaged disks: an app whose settings
+  something other than SAM changed does not start until you have looked at
+  them. It holds no secret, so it is no protection from a program of your
+  account that aims at SAM: such a program can change the settings and
+  write the checksum that fits them. An app in its sandbox cannot, because
+  no grant lets it write SAM's own folders. In the new core (`core/`) the
+  checksum covers the app's record and its permissions file together, and
+  not the unpacked copy (the point above). `sam-jail review ID` there shows
+  what the settings let the app do now, not what changed, and it does not
+  run while the app does, so no two copies of an app run with different
+  settings, as long as both use the same runtime folder and SAM's lock file
+  there stays in place.
 - **App records saved by two SAM processes at once.** Every save of an app
   record takes one short record lock (the file `.records.lock` in SAM's apps folder), held
   only while the record is read, changed and written. Each save writes only

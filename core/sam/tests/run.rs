@@ -10,7 +10,8 @@
 // link in the home where the box shows a folder, and an AppImage changed
 // since it was unpacked, stop the start, and an AppImage that is gone does
 // not. The app's lock keeps a start and a remove apart, in either order, a
-// running start holds it until it ends, and the remove takes the app and
+// running start holds it until it ends, so a second start that finds other
+// settings starts nothing, and the remove takes the app and
 // its folder of starts once it is free, and leaves the app where that
 // folder cannot go. A box with a mount that a folder swapped for a link
 // moved never runs. These tests run Bubblewrap, so they run in CI only,
@@ -73,7 +74,8 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
             let mode = Permissions::from_mode(0o755);
             fs::set_permissions(folder.join("app").join(file), mode).unwrap();
         }
-        fs::write(folder.join("permissions.toml"), "format = 1\n").unwrap();
+        let permissions = "format = 1\n";
+        fs::write(folder.join("permissions.toml"), permissions).unwrap();
         let (id, appimage) = (AppId::new(name).unwrap(), appimage.clone());
         let record = Record {
             id,
@@ -83,7 +85,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
             terminal: true,
             own_names: Default::default(),
         };
-        record.write(&folder).unwrap();
+        record.write(&folder, permissions).unwrap();
     }
     let inside = Path::new(env!("CARGO_BIN_EXE_sam-jail-inside"));
     let args: [OsString; 2] = ["a b".into(), "c".into()];
@@ -135,23 +137,30 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     fs::remove_file(&appimage).unwrap();
     assert_eq!(start("app-64").unwrap().code, refused);
     // A start holds the app's lock until it ends: a remove while its app
-    // waits is refused; the app, told to go on, ends as it does.
+    // waits is refused, and with its settings changed outside SAM a second
+    // start too; the app, told to go on, ends as it does.
     let (waiting, wait) = (apps.join("app-64/home/waiting"), ["wait".into()]);
-    let (busy, ended) = std::thread::scope(|s| {
+    let (busy, second, ended) = std::thread::scope(|s| {
         let running = s.spawn(|| begin(&bwrap, "app-64", &wait));
         let until = Instant::now() + Duration::from_secs(120);
         while !waiting.exists() && !running.is_finished() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(50));
         }
         let busy = run::remove(&home, &runtime, "app-64").map_err(|e| e.to_string());
+        let settings = apps.join("app-64/permissions.toml");
+        fs::write(&settings, "format = 1 # changed\n").unwrap();
+        let second = start("app-64").map_err(|e| e.to_string());
+        fs::write(&settings, "format = 1\n").unwrap();
         let _ = fs::write(apps.join("app-64/home/go"), "");
-        (busy, running.join().unwrap())
+        (busy, second, running.join().unwrap())
     });
     let running = "app-64 is running (maybe only in the system tray)";
     assert!(
         busy.as_ref().is_err_and(|e| e.contains(running)),
         "{busy:?}"
     );
+    let second = second.unwrap_err();
+    assert!(second.contains("were changed outside SAM"), "{second}");
     assert_eq!(ended.unwrap().code, refused);
     let removing = fs::File::open(runtime.join("sam-core/.app-64.lock")).unwrap();
     removing.lock().unwrap();
@@ -169,6 +178,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
         let grant = format!("path = {place:?}, access = 'read-write'");
         let grant = format!("format = 1\nfiles = {{ extra_folders = [{{ {grant} }}] }}\n");
         fs::write(apps.join("app-64/permissions.toml"), grant).unwrap();
+        run::review(&home, &runtime, "app-64", |_| Ok(())).unwrap();
     };
     // A shell writes each stand-in, with the files given, so no descriptor
     // of this test's process holds one open for writing when it starts

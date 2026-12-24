@@ -37,8 +37,8 @@
 // - nobody owns it right now.
 //
 // Each start asks all of these again for the names in the app's record, so
-// an app installed since then gets its name back, and a record changed
-// outside SAM gives nothing more. Only the last one is left out while
+// an app installed since then gets its name back, and a name a record holds
+// for another reason gives nothing more. Only the last one is left out while
 // another start of the same app runs, which may own the name (run.rs). It
 // is asked at each start because the filter lets an app call whoever owns a
 // name the app may own, so a name learned while its owner did not run would
@@ -122,39 +122,39 @@ pub fn asked(record: impl Read) -> Vec<String> {
     names
 }
 
-// Of the names `asked` of a start of the app `id` with the switches of
-// `desktop`, which `failed` or not, those it may own go into its record for
-// its next start: whether one of them is new to it, and what to tell the
+// Of the names `asked` of a start of the app of `record` with the switches
+// of `desktop`, which `failed` or not, those it may own go into its record
+// for its next start: whether one of them is new to it, and what to tell the
 // person, for a failed start also why the app may not own the others.
 pub fn learn(
     host: &Host,
-    id: &AppId,
+    record: &Record,
     desktop: &Desktop,
     asked: Vec<String>,
     failed: bool,
 ) -> Result<(bool, Vec<String>), Error> {
     let mut tell = Vec::new();
-    let mut record = Record::read(host.home(), id)?;
-    let (mut new, refused) = judged(host, &record, desktop, asked, true);
+    let (mut new, refused) = judged(host, record, desktop, asked, true);
     if failed && !refused.is_empty() {
         let refused = refused.join(", ");
         tell.push(format!(
             "SAM refused the app names on the desktop bus: {refused}"
         ));
     }
-    let own = &mut record.own_names;
-    new.retain(|n| !own.contains(n));
+    new.retain(|n| !record.own_names.contains(n));
     let learned = !new.is_empty();
     if learned {
         let names = new.join(", ");
         tell.push(format!(
             "SAM lets the app own its name on the desktop bus from its next start on: {names}"
         ));
-        own.extend(new);
-        own.drain(..own.len().saturating_sub(MOST));
-        // Where two starts end at once, the last one to write wins, and the
-        // app learns the other's name when it asks for it again.
-        record.write(&id.folder(host.home()))?;
+        Record::update(host.home(), &record.id, |stored| {
+            // Another start may have learned one of them meanwhile.
+            let own = &mut stored.own_names;
+            own.retain(|n| !new.contains(n));
+            own.extend(new);
+            own.drain(..own.len().saturating_sub(MOST));
+        })?;
     }
     Ok((learned, tell))
 }

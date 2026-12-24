@@ -23,11 +23,8 @@
     "terminal-sams-terminal-removes-the-codes-that-reach-past-it",
 ]
 
-# The life cycle (one plan per app, a graceful stop) and the app's record
-# (these cases change today's JSON record).
-"the core's life cycle and records" = [
-    "life-cycle-a-changed-record-makes-remove-delete-nothing-outside-sam",
-    "life-cycle-an-app-whose-record-was-changed-does-not-start",
+# The life cycle: a graceful stop.
+"the core's life cycle" = [
     "life-cycle-closing-a-start-asks-the-app-to-quit-then-ends-it",
 ]
 

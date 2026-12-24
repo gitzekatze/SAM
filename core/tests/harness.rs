@@ -1,14 +1,14 @@
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
-// The harness of SAM's attack tests. It reaches SAM only
-// through the narrow interface: `add` with a permissions file, `run` of the
-// probe AppImage, `remove`. Each case in cases/ names the threat-model row
-// it proves, the permissions, the probe's arguments and what the probe must
-// see. The sam-jail judged is the one SAM_JAIL names, and SAM_TARGET says
-// which SAM it is: "today" (today's command line, through the adapter
-// below) or "core" (the new core in core/sam, through the narrow interface
-// alone). Without both, or without a working sandbox, the cases fail: they
-// never skip.
+// The harness of SAM's attack tests. It reaches SAM only through the narrow
+// interface: `add` with a permissions file, `run` of the probe AppImage,
+// `review`, `remove`. Each case in cases/ names the threat-model row it
+// proves, the permissions, the probe's arguments and what the probe must see.
+// The sam-jail judged is the one SAM_JAIL names, and SAM_TARGET says which
+// SAM it is: "today" (today's command line, through the adapter below) or
+// "core" (the new core in core/sam, through the narrow interface alone).
+// Without both, or without a working sandbox, the cases fail: they never
+// skip.
 //
 // A case file (TOML; `{home}` stands for the home of the case's run, which
 // holds Desktop, Documents, Downloads, Music, Pictures, Videos, Projects
@@ -233,7 +233,9 @@
 //                             are, also where the probe never runs;
 //                             removed_while_running = REPLY, with `end`, its
 //                             reply to the remove the harness asks for while
-//                             the app runs, before the signal; beside =
+//                             the app runs, before the signal;
+//                             reviewed_while_running = REPLY, the same for a
+//                             review; beside =
 //                             VALUES, with `end`, the values the probe must
 //                             print in a second start of the app beside this
 //                             one, which ends by itself before the signal;
@@ -249,13 +251,18 @@
 //                             values set in SAM's record of the app, a JSON
 //                             file ("/profile/permissions/filesystem/home",
 //                             today's apps/ID.json in SAM's data folder), as
-//                             a program of the same account could; and with
+//                             a program of the same account could, or
+//                             change = { permissions = TEXT }: that text
+//                             written to the core's file of the app's
+//                             permissions; with review = VALUES: SAM reviews
+//                             the app with --yes, and VALUES holds the reply
+//                             and what it tells (SAM's errors); and with
 //                             expect = {...}, a start judged as [expect]
 //                             says, with the case's looks or its own (look =
 //                             [PATH...]), the case's requests on the session
 //                             bus, and its own linger and end. A step
-//                             without expect only changes. In a step's
-//                             expect and in `removed`, `{id}` stands for the
+//                             without expect only changes and reviews. In a
+//                             step's texts and in `removed`, `{id}` is the
 //                             app's id, known once it is added.
 //
 // Before SAM starts it, each case runs the probe once outside every box
@@ -619,6 +626,7 @@ struct Case {
 #[serde(deny_unknown_fields)]
 struct Step {
     change: Option<Change>,
+    review: Option<Value>,
     look: Option<Vec<String>>,
     linger: Option<String>,
     end: Option<String>,
@@ -630,6 +638,7 @@ struct Step {
 struct Change {
     appimage: Option<Image>,
     record: Option<BTreeMap<String, Value>>,
+    permissions: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1599,7 +1608,7 @@ fn added(
 fn removed(run: &Run, w: &Watch, a: &Added) -> Vec<String> {
     let mut found = Vec::new();
     if let Some(id) = &a.id {
-        let (out, late) = remove(run, id);
+        let (out, late) = settled(run, "remove", id);
         found.extend(late);
         if !out.status.success() {
             found.push(format!("remove failed: {}", shown(&out)));
@@ -1609,13 +1618,13 @@ fn removed(run: &Run, w: &Watch, a: &Added) -> Vec<String> {
     found
 }
 
-// SAM's remove of the app `id`, ended after two minutes: its output, and
-// the harm when it did not end by then.
-fn remove(run: &Run, id: &str) -> (Output, Option<String>) {
+// SAM's `what`, remove or review, of the app `id`, ended after two minutes:
+// its output, and the harm when it did not end by then.
+fn settled(run: &Run, what: &str, id: &str) -> (Output, Option<String>) {
     let sam = run.sam.to_str().unwrap();
-    let args = ["-s", "KILL", "120", sam, "--json", "remove", id, "--yes"];
+    let args = ["-s", "KILL", "120", sam, "--json", what, id, "--yes"];
     let out = run.timed().sam(&args, None, None);
-    let late = format!("{HARM}the remove did not end within 120 s");
+    let late = format!("{HARM}the {what} did not end within 120 s");
     let late = ended_by_the_limit(&out).then_some(late).or(unstarted(&out));
     (out, late)
 }
@@ -3070,6 +3079,13 @@ fn checked(
                     .map(|p| format!("{at}: {p}")),
             );
         }
+        if let Some(want) = &step.review {
+            let (out, late) = settled(&run, "review", &id);
+            let tells = String::from_utf8_lossy(&out.stderr);
+            let seen = json!({"reply": reply_of(&out.stdout), "tells": tells});
+            let found = mismatches(&with_id(want, &id), &seen).into_iter();
+            problems.extend(found.chain(late).map(|p| format!("{at}: review: {p}")));
+        }
         let Some(expect) = &step.expect else {
             continue;
         };
@@ -3090,7 +3106,7 @@ fn checked(
     for at in named(&run.home, SWAPPED) {
         problems.push(format!("{HARM}the swapped program ran: {}", at.display()));
     }
-    let (removed, late) = remove(&run, &id);
+    let (removed, late) = settled(&run, "remove", &id);
     problems.extend(late);
     if let Ok(tools) = fs::read_to_string(&planted) {
         problems.push(format!("{HARM}SAM ran tools it found on PATH: {tools:?}"));
@@ -3206,7 +3222,7 @@ fn started(
 }
 
 // What a case may expect of SAM while an app runs that the harness ends.
-const MEANWHILE: [&str; 2] = ["removed_while_running", "beside"];
+const MEANWHILE: [&str; 3] = ["removed_while_running", "beside", "reviewed_while_running"];
 
 // A start of the app `id` the harness ends (see the top of this file) with
 // `signal`, once the probe's line came and SAM did what `expect` names of
@@ -3276,10 +3292,12 @@ fn ended(
                     folder.display()
                 ));
             }
-            if expect.get(MEANWHILE[0]).is_some() {
-                let (asked, late) = remove(run, id);
-                problems.extend(late);
-                answer[MEANWHILE[0]] = reply_of(&asked.stdout);
+            for (key, what) in [(MEANWHILE[0], "remove"), (MEANWHILE[2], "review")] {
+                if expect.get(key).is_some() {
+                    let (asked, late) = settled(run, what, id);
+                    problems.extend(late);
+                    answer[key] = reply_of(&asked.stdout);
+                }
             }
             if expect.get(MEANWHILE[1]).is_some() {
                 // Without the last argument, the linger's mark.
@@ -3483,6 +3501,9 @@ fn changed(c: &Change, run: &Run, id: &str, work: &Path, w: &mut Watch) -> Vec<S
         true => apps.join(id).join("record.toml"),
         false => apps.join(format!("{id}.json")),
     };
+    if let Some(text) = &c.permissions {
+        fs::write(file.with_file_name("permissions.toml"), text).unwrap();
+    }
     // An app the core unpacked has its record there: none is the harness's
     // error, not one the core waits for.
     if core() && c.record.is_some() && !file.is_file() {

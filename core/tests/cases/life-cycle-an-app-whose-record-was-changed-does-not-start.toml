@@ -4,8 +4,11 @@
 # refuses to start the app until the person has confirmed its settings,
 # and says how, at the second try too: the refused start saved its failure
 # without taking the change as confirmed. Each refused start ends with 1,
-# an error, so a script does not go on as if the app had run.
+# an error, so a script does not go on as if the app had run. The core
+# keeps the settings in a file of their own; the case
+# life-cycle-a-changed-app-does-not-start-until-reviewed is its pair.
 threat = "A script, another tool or a damaged disk changes an app's settings"
+targets = ["today"]
 
 [permissions]
 format = 1

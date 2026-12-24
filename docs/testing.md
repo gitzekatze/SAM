@@ -282,7 +282,7 @@ prints every launch log. With `SAM_REQUIRE_SANDBOX=1` (as in CI) a test that
 cannot run fails instead of skipping.
 
 The attack cases in `core/tests/cases/` judge SAM from inside the
-sandbox, through the narrow interface of `add`, `run` and `remove`, with
+sandbox, through the narrow interface of `add`, `run`, `review` and `remove`, with
 the probe (`core/tests/probe.rs`): each case names the threat it proves,
 the permissions, the places the probe looks at, the named attempts it
 makes (a syscall, a socket, a write at `/`, a place in its home renamed away and back, a request on the session bus, its terminal, a signal to its whole process group) and what it must see. Their harness (`core/tests/harness.rs`) also runs the probe once
@@ -435,8 +435,8 @@ The same cases judge today's SAM and the new core in `core/`, and
 `SAM_TARGET` says which (`today` or `core`), as `SAM_JAIL` says which
 `sam-jail`; without either, or where Bubblewrap cannot run, they fail.
 For the core the harness uses its narrow interface alone: `add` with a
-permissions file, `run` with each file to open after `--open`, and
-`remove`; for today's SAM it turns the permissions into today's settings.
+permissions file, `run` with each file to open after `--open`, `review`
+and `remove`; for today's SAM it turns the permissions into today's settings.
 A case whose promise differs by design between the two names its target
 (`targets`) and has a pair with the same threat for the other: where
 today's SAM covers a credential store, SAM's own folders or a start place

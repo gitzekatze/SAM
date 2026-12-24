@@ -4,7 +4,8 @@
 # launcher is killed hard, so nothing removes what it left in SAM's runtime
 # folder. The next start sees that no other runs and asks the bus for each
 # name again: it owns the app's, and does not reach the program that has the
-# other one in SAM's record. Today's SAM keeps the names it learned in a
+# other one in SAM's record, whose change the person confirmed (`sam-jail
+# review`). Today's SAM keeps the names it learned in a
 # record of another form.
 threat = "An app poses as a desktop service"
 targets = ["core"]
@@ -44,6 +45,9 @@ exit = "signal 9"
 [[then]]
 [then.change.record]
 "/own_names" = ["org.example.Unique", "org.example.InUse"]
+
+[then.review.reply]
+ok = true
 
 [then.expect]
 exit = "code 0"

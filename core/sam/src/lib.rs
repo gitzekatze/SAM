@@ -67,12 +67,19 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-// A TOML file's error in one line: "WHAT, line N: why".
+// What failed at `at`, and why.
+fn failed(at: &Path, e: impl fmt::Display) -> Error {
+    Error::Failed(format!("{at:?}: {e}"))
+}
+
+// A TOML file's error in one line: "WHAT, line N: why". The why may quote
+// the file, which may hold codes a terminal obeys, so it is escaped.
 fn toml_error(what: &str, text: &str, e: &toml::de::Error) -> Error {
     let before = e.span().and_then(|s| text.get(..s.start));
     let line = before.map(|t| t.matches('\n').count() + 1);
     let at = line.map(|n| format!(", line {n}")).unwrap_or_default();
-    Error::Failed(format!("{what}{at}: {}", e.message()))
+    let why = e.message().escape_debug();
+    Error::Failed(format!("{what}{at}: {why}"))
 }
 
 // Reads `text`, the file `what`, in format 1: first its key `format`

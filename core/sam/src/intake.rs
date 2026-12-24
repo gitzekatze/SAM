@@ -126,7 +126,7 @@ use crate::boxes::{self, Bubblewrap};
 use crate::permissions::Permissions;
 use crate::places::{self, Host};
 use crate::record::{AppId, Fingerprint, Record, DATA};
-use crate::Error;
+use crate::{failed, Error};
 use goblin::elf::{header, Elf};
 use std::ffi::{CString, OsStr, OsString};
 use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
@@ -244,7 +244,10 @@ pub fn add(
     let (stage, held) = staging(&apps)?;
     let done = fill(host, helper, &file, &appimage, &text, &stage, itself);
     let (id, by) = match done.and_then(|(print, x86_32, by)| {
-        Ok((commit(&apps, &stage, &held, &appimage, print, x86_32)?, by))
+        Ok((
+            commit(&apps, &stage, &held, &appimage, print, x86_32, &text)?,
+            by,
+        ))
     }) {
         Ok(done) => done,
         Err(e) => {
@@ -364,7 +367,8 @@ fn fill(
 // `apps`: appimage-NAME-N, with NAME from the AppImage's file name up to its
 // first version or processor word ("SAM-probe-x86_64.AppImage" gives
 // appimage-sam-probe-1) and N the first number free. The record names the
-// ID, and it and all the app's files reach the disk first.
+// ID and is sealed with the text `permissions` stored beside it, and it and
+// all the app's files reach the disk first.
 fn commit(
     apps: &Path,
     stage: &Path,
@@ -372,6 +376,7 @@ fn commit(
     appimage: &Path,
     fingerprint: Fingerprint,
     x86_32: bool,
+    permissions: &str,
 ) -> Result<AppId, Error> {
     const NOISE: [&str; 10] = [
         "appimage", "x86", "x64", "amd64", "i386", "i686", "aarch64", "arm64", "armhf", "linux",
@@ -403,7 +408,7 @@ fn commit(
             terminal: terminal(&stage.join("app")).unwrap_or(false),
             own_names: Default::default(),
         };
-        record.write(stage)?;
+        record.write(stage, permissions)?;
         // SAFETY: syncfs on a descriptor this File owns.
         if unsafe { libc::syncfs(held.as_raw_fd()) } < 0 {
             return Err(failed(stage, io::Error::last_os_error()));
@@ -716,7 +721,11 @@ pub fn unpack(
     let cut = fed.and_then(|t| t.join().ok()).and_then(Result::err);
     let cut = cut.filter(|e| e.kind() != io::ErrorKind::BrokenPipe);
     let mut lines = said.split(char::is_control).map(str::trim);
-    let last = lines.rfind(|l| !l.is_empty()).unwrap_or("it said nothing");
+    // It may name a file of the image, with marks that turn text around.
+    let last = lines
+        .rfind(|l| !l.is_empty())
+        .unwrap_or("it said nothing")
+        .escape_debug();
     let name = tool.name();
     let memory = ["Out of memory", "Cannot allocate memory", "bad_alloc"];
     match (status, status.and_then(|s| s.code())) {
@@ -1131,8 +1140,4 @@ pub fn remove(home: &Path, id: &str) -> Result<(), Error> {
     let folder = id.folder(home);
     let held = open_folder(&folder, 0).map_err(|e| failed(&folder, e))?;
     removed(&folder, &held).map_err(|e| failed(&folder, e))
-}
-
-fn failed(at: &Path, e: io::Error) -> Error {
-    Error::Failed(format!("{at:?}: {e}"))
 }

@@ -54,7 +54,9 @@ fn starter(machine: u16) -> Vec<u8> {
 // What SAM does not add gets its answer, and a grant a place rule refuses
 // its rule: a text file is no AppImage, a starter of another processor is
 // refused before anything is unpacked, a file shorter than its image is
-// incomplete, and one whose image unsquashfs refuses is damaged, each also
+// incomplete, and one whose image unsquashfs refuses is damaged, here also
+// for a device, whose name, with a right-to-left mark, SAM shows escaped;
+// each also
 // with the person's yes to let it unpack itself, which only a DwarFS image
 // takes; none leaves anything in SAM's apps folder, and each add first
 // removes the staging folder a killed add left, never one that a running
@@ -81,6 +83,11 @@ fn an_add_stores_the_app_whole_or_nothing() {
     let terminal = "\u{feff}[Desktop Entry]\nTerminal = True\n".into();
     let image = squashfs(&root, &[("AppRun", run), (entry, terminal)]);
     let image = fs::read(image).unwrap();
+    let mut device = Command::new("mksquashfs");
+    device.args([root.join("appdir"), root.join("device")]);
+    device.args(["-p", "n\u{200f} c 666 0 0 1 3"]);
+    device.output().unwrap();
+    let device = [starter(native), fs::read(root.join("device")).unwrap()].concat();
     let used = u64::from_le_bytes(image[40..48].try_into().unwrap()) as usize;
     let at = |name: &str, bytes: &[u8]| {
         fs::write(root.join(name), bytes).unwrap();
@@ -102,6 +109,7 @@ fn an_add_stores_the_app_whole_or_nothing() {
             "incomplete",
         ),
         (at("Damaged.AppImage", &damaged), "damaged"),
+        (at("Device.AppImage", &device), "damaged"),
     ];
     let permissions = at("permissions.toml", b"format = 1 # all off\n");
     let apps = host.home().join(".local/share/sam-core/apps");
@@ -127,7 +135,9 @@ fn an_add_stores_the_app_whole_or_nothing() {
             match intake::add(&host, INSIDE.as_ref(), &path, &permissions, yes) {
                 Err(Error::Declined { answer: a, why }) => {
                     let own = why.contains("own unpacker");
-                    assert_eq!((a, own), (answer, false), "{path:?}: {why}");
+                    let seen = (a, own, why.contains("/n\\u{200f},"));
+                    let device = path.ends_with("Device.AppImage");
+                    assert_eq!(seen, (answer, false, device), "{path:?}: {why}");
                 }
                 other => panic!("{path:?}: {other:?}"),
             }
