@@ -221,6 +221,9 @@ pub fn filter(
     let address = std::env::var_os("DBUS_SESSION_BUS_ADDRESS").unwrap_or(bus);
     let made = DirBuilder::new().mode(0o700).recursive(true).create(folder);
     made.map_err(fail)?;
+    // What a killed start of the same number left.
+    let socket = folder.join("bus");
+    let _ = fs::remove_file(&socket);
     let (end, held) = io::pipe().map_err(fail)?;
     let mut proxy = Command::new(PROXY);
     proxy
@@ -246,7 +249,6 @@ pub fn filter(
     let started = proxy.spawn();
     // The filter holds the write end alone from here.
     drop(proxy);
-    let socket = folder.join("bus");
     let mut filter = Filter {
         proxy: started.map_err(fail)?,
         end,
