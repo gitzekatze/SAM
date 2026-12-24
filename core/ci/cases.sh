@@ -161,14 +161,18 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     # The cases keep Ubuntu's rule. As SAM's package does (ADR 0008), the
     # profile sam-jail lets /usr/bin/sam-jail alone make user namespaces;
     # Bubblewrap and all in its box inherit it as its children. The core's
-    # test programs, which Cargo puts in its build folder, get a profile of
-    # the same form: the harness makes an offline command's namespaces
-    # itself, and the library's tests build boxes with SAM's Bubblewrap.
-    # What they start inherits it, as AppArmor refuses a change to another
-    # profile, or to none, once a program set "no new privileges", which
-    # Bubblewrap does before its box and the harness before a start under
-    # its syscall filter. sam-jail still starts under its own profile, which
-    # takes over from either by its path, as it does from a menu entry.
+    # test programs, which Cargo puts in its build folder (the glob also
+    # matches the build copies of SAM's programs, which nothing starts from
+    # there), get a profile of the same form: the harness makes an offline
+    # command's namespaces itself, and the library's tests build boxes with
+    # SAM's Bubblewrap.
+    # A profile in unconfined mode applies no exec rules: what its program
+    # starts stays in it, unless the started path has a profile of its own,
+    # which then takes over, also after "no new privileges". So sam-jail
+    # starts under its own profile from either, as from a menu entry. Px and
+    # ux would need a confining profile, from which AppArmor refuses any
+    # change once a program set "no new privileges", as Bubblewrap does
+    # before its box and the harness before a start under its syscall filter.
     cargo build --manifest-path core/Cargo.toml --locked
     debug=$PWD/core/target/debug
     sudo install -m 0755 "$debug/sam-jail" "$debug/sam-jail-inside" /usr/bin/
@@ -181,14 +185,22 @@ profile sam-tests $debug/build/sam{,-tests}/*/out/* flags=(unconfined) {
   userns,
 }
 EOF
-    # The two negative controls, after the rule reads 1 again: sam-jail's
-    # profile is loaded, and an ordinary program makes no user namespace.
+    # The negative controls, after the rule reads 1 again: sam-jail's
+    # profile is loaded; an ordinary program makes no user namespace, which
+    # Ubuntu's rule refuses it; and SAM's own Bubblewrap, which has no
+    # profile (ADR 0008), builds no box for one.
     [ "$(sysctl -n "$rule")" = 1 ] || fail "$rule is not 1"
-    sudo grep -E '^(sam-|bwrap|unpriv)' /sys/kernel/security/apparmor/profiles
+    sudo grep -E '^(sam-|bwrap|unpriv)' /sys/kernel/security/apparmor/profiles || true
     sudo grep -qx 'sam-jail (unconfined)' /sys/kernel/security/apparmor/profiles ||
         fail "sam-jail's AppArmor profile is not loaded"
-    if unshare -Ur true; then
-        fail "unshare -Ur true made a user namespace: Ubuntu's rule does not hold"
+    said=$(unshare -Ur true 2>&1) && fail "unshare -Ur true made a user namespace: Ubuntu's rule does not hold"
+    echo "unshare -Ur true: $said"
+    case $said in
+    *"write failed /proc/self/uid_map: Operation not permitted"*) ;;
+    *) fail "unshare -Ur true failed otherwise than by Ubuntu's rule: $said" ;;
+    esac
+    if /usr/libexec/sam/bwrap --ro-bind / / true; then
+        fail "/usr/libexec/sam/bwrap made a box for an ordinary program"
     fi
     # And sam-jail, started by this ordinary shell, unpacks an AppImage in
     # its box: its profile takes over by its path, and Bubblewrap inherits

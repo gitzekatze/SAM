@@ -425,7 +425,8 @@ starts. Where Ubuntu's AppArmor rule for user namespaces holds
 AppArmor profile that allows it user namespaces: the core's Ubuntu jobs
 keep the rule and load such a profile for the core's test programs
 (`core/ci/cases.sh`), while the jobs that judge today's SAM switch the rule
-off, as Bubblewrap needs there. A case may also have the
+off, as Bubblewrap needs there, and the Fedora and Debian core jobs lift it
+on their runner, because a container cannot change it. A case may also have the
 probe end with a code of its own, from 2 to 255: the start must then end
 with that code, which the probe ends with outside every box too. A refused
 start always states how it ends, and its exit status is judged.
@@ -479,7 +480,13 @@ with its reason; the script also names the two faults of upstream's tests
 it works around), and install it as `/usr/libexec/sam/bwrap`, mode 0755,
 owned by root, without a setuid bit. Each core job first checks that the
 kernel is Linux 6.12 or newer, which the fence against abstract sockets
-needs, and that Rust is at least the core's `rust-version`.
+needs, and that Rust is at least the core's `rust-version`. The Ubuntu core
+jobs keep Ubuntu's AppArmor rule for user namespaces and judge
+`/usr/bin/sam-jail` under the profile SAM's package gives it, after
+checking that the profile is loaded, that an ordinary program makes no
+user namespace and SAM's own Bubblewrap builds no box for one, and that
+sam-jail started by one unpacks in its box; the
+Fedora and Debian core jobs lift the rule on their runner.
 
 By hand: `sam-jail verify <app>` on a few real apps should report every check
 as passed. That `sam-jail run` with `security.check_before_launch` on
