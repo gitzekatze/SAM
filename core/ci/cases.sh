@@ -4,9 +4,9 @@
 #
 #     core/ci/cases.sh SYSTEM
 #
-# SYSTEM is ubuntu-26.04 or ubuntu-26.04-arm, on the runner, or fedora-44
-# or debian-13, in a container on an ubuntu-26.04 runner, whose kernel it
-# shares. Each uses its distribution's Bubblewrap and D-Bus filter
+# SYSTEM is ubuntu-26.04 or ubuntu-26.04-arm, on the runner, or fedora-44,
+# debian-13 or arch, in a container on an ubuntu-26.04 runner, whose kernel
+# it shares. Each uses its distribution's Bubblewrap and D-Bus filter
 # (xdg-dbus-proxy), the filter at least in the release whose security
 # fixes the core relies on, so a runner image or a container that lags
 # fails here, and its PipeWire, for the sound relay and, with WirePlumber,
@@ -60,7 +60,7 @@ dwarfs() {
 }
 
 case "$1" in
-ubuntu-26.04 | ubuntu-26.04-arm | fedora-44 | debian-13)
+ubuntu-26.04 | ubuntu-26.04-arm | fedora-44 | debian-13 | arch)
     # The core's fence against abstract sockets needs Linux 6.12; a
     # container has the runner's kernel.
     kernel=$(uname -r)
@@ -222,12 +222,18 @@ EOF
     SAM_JAIL=/usr/bin/sam-jail exec "$0" cases
     ;;
 fedora-44)
-    # Fedora and Debian have neither DwarFS's tools nor a user service
-    # manager.
+    # Fedora, Debian and Arch have neither DwarFS's tools nor, in their
+    # containers, a user service manager.
     contained registry.fedoraproject.org/fedora:44 in-fedora
     ;;
 debian-13)
     contained docker.io/library/debian:13 in-debian
+    ;;
+arch)
+    # Arch has no releases, only today's packages. The image, pinned to one
+    # weekly build, is only the start (pacman and Arch's keys); in-arch
+    # upgrades all of it.
+    contained docker.io/library/archlinux:base-20261220.0.641360@sha256:ff915a70e9b20e35d4bd0b596df4d5955ad252c3df03b9fcc8f71890ea5ae334 in-arch
     ;;
 in-fedora)
     dnf install -y --setopt=install_weak_deps=False rust cargo gcc bubblewrap xdg-dbus-proxy \
@@ -260,6 +266,36 @@ in-debian)
     chown -R tester /src
     # Debian 13's own Rust is older than the core's; rustup brings stable.
     exec su tester -c "rustup toolchain install stable --profile minimal && rustup default stable && core/ci/cases.sh cases"
+    ;;
+in-arch)
+    # Every package is the one Arch's mirrors have today, as on an Arch
+    # user's computer: a full upgrade, as Arch supports no partial one. Its
+    # keys come first, from the same package lists, as the pinned image may
+    # not know a newer packager's; the image leaves out the local key that
+    # pacman signs new ones with. A mirror that changes or fails midway gets
+    # two more tries, each with fresh lists. The log names each version
+    # installed, so a failure that came with Arch's packages can be told
+    # from one of SAM's.
+    pacman-key --init
+    tries=3
+    until pacman -Sy --noconfirm --needed archlinux-keyring &&
+        pacman -Su --noconfirm --needed rust gcc bubblewrap xdg-dbus-proxy squashfs-tools libarchive \
+            util-linux dbus libseccomp systemd flatpak-xdg-utils sway wayland-utils xorg-xauth \
+            pipewire pipewire-pulse wireplumber libpulse; do
+        tries=$((tries - 1))
+        [ "$tries" -gt 0 ] || fail "Arch's packages did not install: Arch or its mirrors, not SAM"
+        sleep 30
+    done
+    "$0" cards
+    # /usr/bin/flatpak-spawn is a link there; the stand-in covers its target.
+    export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/bin/flatpak-spawn"
+    export SAM_TEST_DWARFS="no dwarfsextract, no group"
+    pacman -Q
+    have=$(pacman -Q xdg-dbus-proxy | cut -d ' ' -f 2)
+    [ "$(vercmp "$have" 0.1.9-1)" -ge 0 ] || fail "xdg-dbus-proxy $have is older than 0.1.9-1"
+    useradd -m tester
+    chown -R tester /src
+    exec su tester -c "core/ci/cases.sh cases"
     ;;
 cards)
     # As root: stand-ins for the device nodes of graphics cards, which CI's
