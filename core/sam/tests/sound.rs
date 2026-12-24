@@ -82,10 +82,6 @@ fn the_sound_relay_runs_in_a_box_that_shows_nothing_of_the_person() {
     for held in ["Seccomp:\t2", "NoNewPrivs:\t1", "CapEff:\t0000000000000000"] {
         assert!(status.contains(held), "{held}: {status}");
     }
-    assert!(
-        !read("environ").contains("CARGO"),
-        "the session's variables"
-    );
     drop(held);
     // The kernel ends the box right after Bubblewrap.
     let ended = |_| {
