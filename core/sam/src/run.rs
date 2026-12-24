@@ -187,7 +187,12 @@ pub fn start(
         }
     }
     let mine = starts(host.runtime(), &id).join(std::process::id().to_string());
-    let filter = crate::dbus::filter(&mut b, &permissions.desktop, &id, host.runtime(), &mine)?;
+    let made = DirBuilder::new().mode(0o700).recursive(true).create(&mine);
+    made.map_err(|e| failed(&mine, e))?;
+    let filter = crate::dbus::filter(&mut b, &permissions.desktop, &id, host.runtime(), &mine);
+    let filter = filter.inspect_err(|_| {
+        let _ = fs::remove_dir(&mine);
+    })?;
     let fail = |e: io::Error| Error::Failed(format!("SAM's box: {e}"));
     let (mut report, write) = io::pipe().map_err(fail)?;
     let mut inside = b.helper(write)?;
@@ -230,8 +235,6 @@ pub fn start(
     if to_errors {
         command.stdout(io::stderr().as_fd().try_clone_to_owned().map_err(fail)?);
     }
-    let made = DirBuilder::new().mode(0o700).recursive(true).create(&mine);
-    made.map_err(|e| failed(&mine, e))?;
     let started = command.spawn();
     // The box keeps what it was handed; SAM's own copies close now.
     drop(command);

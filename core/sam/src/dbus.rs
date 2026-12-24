@@ -26,7 +26,9 @@
 //   2 to 12 of the box and items 0 to 2, as the toolkits name them), and
 //   the names below the app's own, io.github.gitzekatze.SAM.ID.*;
 // - input_method: the sandbox frontends of Fcitx 5 and IBus, never
-//   Fcitx's controller, which can change its settings;
+//   Fcitx's controller, which can change its settings, and
+//   IBUS_USE_PORTAL, as today's SAM sets it: IBus's library uses its
+//   frontend only with it or in Flatpak's boxes;
 // - saved_logins: the keyring, as a whole, as it hands out every password
 //   it keeps anyway;
 // - media_keys: the screen saver, and of power management only its
@@ -41,13 +43,16 @@
 // manager and the desktop's launchers among them. Without any switch on,
 // the box has no bus.
 //
-// The filter runs outside every box, as today's SAM runs it, so the app
-// reaches it only through its socket: the app's own process and user
-// namespaces keep it from naming or tracing the filter, and its Landlock
-// domain from tracing any process outside it. The filter runs with no
+// The filter runs outside every box, as today's SAM runs it. The app's
+// process namespace hides the filter from /proc and kill; the app can
+// still get a pidfd of the filter through its socket, and its Landlock
+// domain keeps it from tracing the filter or taking its descriptors (Yama
+// too, where set), as the syscall filter's refusal of pidfd_getfd does
+// where the kernel has no Landlock (layers.rs). The filter runs with no
 // variable of the session and no input, output or errors (its messages
 // may quote the app's), in the start's own folder, where it listens at
-// "bus", named relative to that folder, so that a long ID cannot make the
+// "bus" (removing first what a killed start of the same number left),
+// named relative to that folder, so that a long ID cannot make the
 // socket's path longer than the kernel takes; the box shows the socket
 // read-only, by its handle, where the session bus lies, and names it in
 // DBUS_SESSION_BUS_ADDRESS.
@@ -63,15 +68,15 @@ use crate::permissions::Desktop;
 use crate::record::AppId;
 use crate::Error;
 use std::ffi::OsString;
-use std::fs::{self, DirBuilder, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{self, PipeReader, Read};
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
-pub const PROXY: &str = "/usr/bin/xdg-dbus-proxy";
+const PROXY: &str = "/usr/bin/xdg-dbus-proxy";
 
 // The desktop portal's functions an app may call.
 const PORTAL: [&str; 11] = [
@@ -191,8 +196,8 @@ impl Drop for Filter {
 }
 
 // Starts the filter of the app `id` with the switches of `desktop` (see
-// the top of this file), in the start's folder `folder`, made where it is
-// missing, and shows it in the box `b` where the session bus lies; none,
+// the top of this file), in the start's folder `folder`, which the start
+// made, and shows it in the box `b` where the session bus lies; none,
 // and no bus in the box, where no switch is on. The filter passes on to
 // the session bus that DBUS_SESSION_BUS_ADDRESS names, else to the one in
 // the runtime folder `runtime`. It fails where the filter cannot start or
@@ -219,11 +224,7 @@ pub fn filter(
     let mut bus = OsString::from("unix:path=");
     bus.push(runtime.join("bus"));
     let address = std::env::var_os("DBUS_SESSION_BUS_ADDRESS").unwrap_or(bus);
-    let made = DirBuilder::new().mode(0o700).recursive(true).create(folder);
-    made.map_err(fail)?;
-    // What a killed start of the same number left.
     let socket = folder.join("bus");
-    let _ = fs::remove_file(&socket);
     let (end, held) = io::pipe().map_err(fail)?;
     let mut proxy = Command::new(PROXY);
     proxy
@@ -265,7 +266,7 @@ pub fn filter(
         let _ = filter.proxy.kill();
         let ended = filter.proxy.wait().map_err(fail)?;
         return Err(fail(io::Error::other(format!(
-            "it did not listen within 10 s: {ended}"
+            "it ended, or did not say within 10 s that it listens: {ended}"
         ))));
     }
     let mut open = OpenOptions::new();
@@ -275,6 +276,9 @@ pub fn filter(
     let at = format!("{}/bus", boxes::runtime_folder());
     let address = format!("unix:path={at}");
     b.args(["--setenv", "DBUS_SESSION_BUS_ADDRESS", address.as_str()]);
+    if desktop.input_method {
+        b.args(["--setenv", "IBUS_USE_PORTAL", "1"]);
+    }
     b.bind(socket.into(), at);
     Ok(Some(filter))
 }

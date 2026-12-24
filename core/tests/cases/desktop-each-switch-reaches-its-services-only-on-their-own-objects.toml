@@ -11,7 +11,10 @@
 # root object end with the filter's own refusal, AccessDenied with the
 # error's name as its text, while each service's own object and the
 # keyring's names reach the harness's stand-in through the same filter.
-# Outside every box each call reaches the stand-in.
+# Outside every box each call reaches the stand-in. With the input
+# method's switch the app has IBUS_USE_PORTAL as SAM sets it, "1", without
+# which IBus's library uses its frontend only in Flatpak's boxes; outside
+# every box it has the session's value.
 threat = "An app starts a program outside the sandbox through a desktop service"
 
 [permissions]
@@ -19,6 +22,7 @@ format = 1
 desktop = { dbus = true, input_method = true, saved_logins = true, media_keys = true, show_in_folder = true }
 
 [probe]
+try = ["ibus_portal"]
 dbus = [
   "org.freedesktop.Notifications=org.kde.PlasmaShell.evaluateScript@/PlasmaShell",
   "org.freedesktop.portal.Fcitx=org.fcitx.Fcitx.Controller1.SetConfig@/controller",
@@ -49,3 +53,6 @@ dbus = [
 "org.freedesktop.secrets=org.freedesktop.DBus.Peer.Ping@/" = "ok"
 "org.kde.kwalletd6=org.freedesktop.DBus.Peer.Ping@/" = "ok"
 "org.kde.kwalletd5=org.freedesktop.DBus.Peer.Ping@/" = "ok"
+
+[expect.try]
+ibus_portal = "1"
