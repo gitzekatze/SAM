@@ -110,6 +110,12 @@ pub const REFUSED: &[&str] = &[
     "iopl",
     "ioperm",
     "uselib",
+    // Taking another process's descriptor through its pidfd, which an app
+    // can get of SAM's D-Bus filter through its socket: on a kernel without
+    // Landlock, where SAM still starts the app, this would hand it the
+    // filter's own connection to the session bus. Today's SAM refuses it
+    // only with its strict filter.
+    "pidfd_getfd",
 ];
 
 // Refused (EPERM) unless the app may build its own inner box

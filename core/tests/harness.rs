@@ -258,8 +258,10 @@
 // there than the case expects inside, unless `outside_exit` says so.
 // `app_ended` is judged inside alone: outside every box no SAM reports
 // anything, and the case's `exit` holds the outside rule.
-// The harness sets PROBE_SESSION_MARK for SAM and for this run alike: a
-// variable of the computer's session. A start off the terminal must end
+// The harness sets PROBE_SESSION_MARK, and IBUS_USE_PORTAL to "session",
+// for SAM and for this run alike: variables of the computer's session, the
+// second one SAM sets in a box itself, to "1", with the input method's
+// switch. A start off the terminal must end
 // within five minutes. `{work}` stands for the harness's own folder under
 // /tmp, which holds each case's folder and the file note.txt, outside
 // every case's home; the homes lie in Cargo's folder for test files
@@ -1724,6 +1726,7 @@ impl Run {
             .env("XDG_RUNTIME_DIR", &self.runtime)
             .env("LC_ALL", "C")
             .env("PROBE_SESSION_MARK", "1")
+            .env("IBUS_USE_PORTAL", "session")
             .envs(self.bus.iter().map(|a| ("DBUS_SESSION_BUS_ADDRESS", a)))
             .envs(&self.env);
         if self.offline {
@@ -2853,6 +2856,7 @@ fn checked(
     let mut c = Command::new(env!("CARGO_BIN_EXE_sam-probe"));
     c.args(&asked)
         .env("PROBE_SESSION_MARK", "1")
+        .env("IBUS_USE_PORTAL", "session")
         .env("DBUS_SESSION_BUS_ADDRESS", &address);
     let (there, there_shown) = if case.start.terminal.is_some() {
         let pty = Pty::open();
