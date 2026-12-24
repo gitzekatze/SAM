@@ -564,10 +564,16 @@ fn attempt(name: &str, terminal: Option<&str>) -> Value {
 
 // What the session's sound server answers PulseAudio's own program and
 // arguments `run`, fed a tenth of a second of silence and ended after 30 s:
-// "ok", or the reason at the end of the last line of its errors.
+// "ok", or the reason at the end of the last line of its errors. Where no
+// PULSE_SERVER names the server, the probe names the socket a session has it
+// at, as the library passes over one in a folder it does not trust.
 fn sound(run: &[&str]) -> Value {
     let mut c = Command::new("timeout");
     c.arg("30").args(run).stdin(Stdio::piped());
+    if std::env::var_os("PULSE_SERVER").is_none() {
+        let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();
+        c.env("PULSE_SERVER", format!("unix:{runtime}/pulse/native"));
+    }
     let started = c.stdout(Stdio::null()).stderr(Stdio::piped()).spawn();
     let ended = started.and_then(|mut child| {
         // One that ended before it read them shows it in its answer.
