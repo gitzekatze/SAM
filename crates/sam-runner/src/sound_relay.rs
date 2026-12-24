@@ -105,7 +105,7 @@ context.modules = [
 pulse.properties = {{
     server.address = [ "{addr}" ]
     server.dbus-name = ""
-    pulse.allow-module-loading = true
+    pulse.allow-module-loading = false
 }}
 "#
     )

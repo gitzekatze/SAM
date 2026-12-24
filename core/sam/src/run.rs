@@ -198,7 +198,7 @@ pub fn start(
     let filter = filter.inspect_err(|_| {
         let _ = fs::remove_dir(&mine);
     })?;
-    let sound = permissions.desktop.sound || host.runtime().join("pipewire-0").exists();
+    let sound = permissions.desktop.sound;
     let sound = crate::sound::relay(&mut b, sound, host, bwrap, helper, &mine);
     let fail = |e: io::Error| Error::Failed(format!("SAM's box: {e}"));
     let (mut report, write) = io::pipe().map_err(fail)?;

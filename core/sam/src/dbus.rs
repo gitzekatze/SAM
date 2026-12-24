@@ -232,6 +232,7 @@ pub fn filter(
     proxy
         .env_clear()
         .current_dir(folder)
+        .process_group(0)
         .arg(format!("--fd={}", held.as_raw_fd()))
         .arg(address)
         .args(["bus", "--filter"])
