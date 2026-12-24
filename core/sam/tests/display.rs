@@ -86,6 +86,7 @@ fn an_app_gets_a_display_and_graphics_cards_only_by_their_switches() {
         appimage,
         fingerprint,
         x86_32: false,
+        terminal: false,
         own_names: Default::default(),
     };
     record.write(&folder).unwrap();

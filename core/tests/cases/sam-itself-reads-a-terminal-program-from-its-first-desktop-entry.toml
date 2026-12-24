@@ -1,0 +1,19 @@
+# An app whose first desktop entry by name says Terminal = True, after a
+# byte order mark, is a terminal program, whatever the next entry says:
+# SAM's reply counts its start as a success, though it ends with 5.
+threat = "A script that relies on SAM's exit status goes on as if the app had run"
+outside_exit = "code 5"
+
+[permissions]
+format = 1
+
+[image]
+files = { "a.desktop" = "\uFEFF[Desktop Entry]\nName=First\nTerminal = True\n" }
+
+[probe]
+exit = 5
+
+[expect]
+added = "unpacked"
+exit = "code 5"
+reply = { ok = true, data = { exit_code = 5, success = true } }

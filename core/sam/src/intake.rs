@@ -30,7 +30,8 @@
 //   signal or a full disk. The yes changes nothing for any other image;
 // - the cleaning pass (clean()); an unpacked app that holds nothing is
 //   damaged;
-// - it reads whether the start program, AppRun, is a 32-bit x86 program;
+// - it reads whether the start program, AppRun, is a 32-bit x86 program,
+//   and whether the desktop entry names a terminal program (terminal());
 // - it stores the permissions file exactly as handed in and the record,
 //   makes all of it durable, and gives the staging folder the app's ID as
 //   its name as the last step (commit()), so an add that ends early, also
@@ -191,13 +192,15 @@ impl Limits {
 }
 
 // An app SAM added: its ID, where it is unpacked and by what, and why each
-// folder granted read-write is shown read-only ("place rule 4: …").
+// folder granted read-write is shown read-only ("place rule 4: …"), and what
+// else to tell the person.
 #[derive(Debug)]
 pub struct Added {
     pub id: AppId,
     pub copy: PathBuf,
     pub by: Tool,
     pub read_only: Vec<String>,
+    pub tell: Vec<String>,
 }
 
 // Adds the AppImage `appimage` with the permissions file `permissions` on
@@ -211,9 +214,13 @@ pub fn add(
     itself: bool,
 ) -> Result<Added, Error> {
     let text = crate::read_text(permissions, true).map_err(|e| failed(permissions, e))?;
-    let judged = places::judge(host, &Permissions::parse(&text)?, &[])?;
+    let granted = Permissions::parse(&text)?;
+    let judged = places::judge(host, &granted, &[])?;
     let read_only = judged.shown.into_iter();
     let read_only = read_only.filter_map(|s| s.read_only_because).collect();
+    let pads =
+        "SAM gives no app the game controllers yet, so game_controllers = true has no effect";
+    let tell = granted.devices.game_controllers.then(|| pads.to_owned());
     let mut open = OpenOptions::new();
     open.read(true)
         .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
@@ -258,6 +265,7 @@ pub fn add(
         id,
         by,
         read_only,
+        tell: tell.into_iter().collect(),
     })
 }
 
@@ -392,6 +400,7 @@ fn commit(
             appimage: appimage.to_owned(),
             fingerprint,
             x86_32,
+            terminal: terminal(&stage.join("app")).unwrap_or(false),
             own_names: Default::default(),
         };
         record.write(stage)?;
@@ -969,18 +978,52 @@ fn walk(mut here: File, mut depth: usize, to: &Path) -> Way {
 // links inside the app only; none for a script, or for a link out of the
 // app or to an absolute path.
 fn start_program(app: &Path) -> Option<header::Header> {
-    let app = open_folder(app, libc::O_PATH).ok()?;
-    let Way::Inside(Some(end)) = walk(app, 0, Path::new("AppRun")) else {
-        return None;
-    };
+    Elf::parse_header(&start_of(app, Path::new("AppRun"), 64)?).ok()
+}
+
+// Whether the desktop entry of the unpacked app `app` names it a terminal
+// program (Terminal=true); none without that key. As today's SAM, it reads
+// the first 256 KiB of the first NAME.desktop, by name, at the top or else
+// in usr/share/applications, that is a file inside the app.
+fn terminal(app: &Path) -> Option<bool> {
+    let entry = ["", "usr/share/applications"].iter().find_map(|folder| {
+        let entries = fs::read_dir(by(&inside(app, Path::new(folder))?)).ok()?;
+        let names = entries
+            .flatten()
+            .map(|e| Path::new(folder).join(e.file_name()));
+        let mut names: Vec<_> = names
+            .filter(|n| n.extension().is_some_and(|e| e == "desktop"))
+            .collect();
+        names.sort();
+        names.iter().find_map(|n| start_of(app, n, 256 << 10))
+    })?;
+    let entry = String::from_utf8_lossy(&entry);
+    // Some editors write a byte order mark first.
+    let mut lines = entry.trim_start_matches('\u{feff}').lines().map(str::trim);
+    lines.find(|l| *l == "[Desktop Entry]")?;
+    let keys = lines.take_while(|l| !l.starts_with('['));
+    let mut keys = keys.filter_map(|l| l.split_once('='));
+    let (_, value) = keys.find(|(k, _)| k.trim() == "Terminal")?;
+    Some(value.trim().eq_ignore_ascii_case("true"))
+}
+
+// The first `most` bytes of the file `path` in the unpacked app `app`.
+fn start_of(app: &Path, path: &Path, most: u64) -> Option<Vec<u8>> {
     let mut open = OpenOptions::new();
     open.read(true).custom_flags(libc::O_NONBLOCK);
-    let mut head = [0u8; 64];
-    let n = open
-        .open(by(&end))
-        .and_then(|f| f.read_at(&mut head, 0))
-        .ok()?;
-    Elf::parse_header(&head[..n]).ok()
+    let file = open.open(by(&inside(app, path)?)).ok()?;
+    let mut start = Vec::new();
+    file.take(most).read_to_end(&mut start).ok()?;
+    Some(start)
+}
+
+// The handle of `path` in the unpacked app `app`, followed through links
+// inside the app only.
+fn inside(app: &Path, path: &Path) -> Option<File> {
+    match walk(open_folder(app, libc::O_PATH).ok()?, 0, path) {
+        Way::Inside(end) => end,
+        _ => None,
+    }
 }
 
 // The path by which the kernel reaches what the handle `it` names, in
@@ -1054,10 +1097,15 @@ fn sweep(apps: &Path) {
 // Removes the folder `path`, whose handle `folder` is, and all in it by
 // handles (each_entry), with no link in it followed, also where the image
 // made folders that nobody may enter. It goes on past what it cannot
-// remove, and gives the first error.
+// remove, and gives the first error. An app's record, record.toml right in
+// the folder, goes last, once all else is gone: without it SAM would not
+// know the app any more, and could not remove what is left.
 pub(crate) fn removed(path: &Path, folder: &File) -> io::Result<()> {
     let mut first = Ok(());
-    let walked = each_entry(folder, 0o700, None, &mut |f, _, name, it| {
+    let walked = each_entry(folder, 0o700, None, &mut |f, depth, name, it| {
+        if depth == 0 && it.is_some() && name == "record.toml" {
+            return Ok(());
+        }
         let at = by(f).join(name);
         let done = if it.is_some() {
             fs::remove_file(at)
@@ -1067,7 +1115,10 @@ pub(crate) fn removed(path: &Path, folder: &File) -> io::Result<()> {
         first = std::mem::replace(&mut first, Ok(())).and(done);
         Ok(())
     });
-    first.and(walked).and(fs::remove_dir(path))
+    first.and(walked)?;
+    // Where this fails, the folder is not empty, and its removal says so.
+    let _ = fs::remove_file(by(folder).join("record.toml"));
+    fs::remove_dir(path)
 }
 
 // Removes the app `id` that SAM added below `home`, once its record reads

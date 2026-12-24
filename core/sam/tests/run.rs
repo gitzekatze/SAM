@@ -3,18 +3,19 @@
 // Starting an app SAM added, in its box: its start program runs with the
 // app's variables and arguments, in its home, which it may write, with the
 // calls of 32-bit x86 only for an app whose record says its start program
-// is a 32-bit x86 program, and reads the AppImage file APPIMAGE names; the
-// start's folder in the runtime folder goes with the start, with all in it
-// and no link in it followed; a link in the
-// home where the box shows a folder, and an AppImage changed since it was
-// unpacked, stop the start, and an AppImage that is gone does not. The
-// app's lock keeps a start and a remove apart, in either order, a running
-// start holds it until it ends, and the remove takes the app and its
-// folder of starts once it is free. A box with a mount that a folder
-// swapped for a link moved never runs. These tests run
-// Bubblewrap, so they run in CI only, never on a desktop. One test alone,
-// so no other thread of this test program holds a program it writes open
-// while a box starts it (ETXTBSY).
+// is a 32-bit x86 program, and reads the AppImage file APPIMAGE names; a
+// terminal program that a signal ends did not succeed, and one that ends
+// by itself with an error code did; the start's folder in the runtime
+// folder goes with the start, with all in it and no link in it followed; a
+// link in the home where the box shows a folder, and an AppImage changed
+// since it was unpacked, stop the start, and an AppImage that is gone does
+// not. The app's lock keeps a start and a remove apart, in either order, a
+// running start holds it until it ends, and the remove takes the app and
+// its folder of starts once it is free, and leaves the app where that
+// folder cannot go. A box with a mount that a folder swapped for a link
+// moved never runs. These tests run Bubblewrap, so they run in CI only,
+// never on a desktop. One test alone, so no other thread of this test
+// program holds a program it writes open while a box starts it (ETXTBSY).
 
 use sam::boxes::Bubblewrap;
 use sam::places::Host;
@@ -79,6 +80,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
             appimage,
             fingerprint,
             x86_32,
+            terminal: true,
             own_names: Default::default(),
         };
         record.write(&folder).unwrap();
@@ -94,7 +96,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     fs::create_dir_all(&left).unwrap();
     std::os::unix::fs::symlink(&apps, left.join("link")).unwrap();
     let ended = start("app-64").unwrap();
-    assert_eq!(ended.code, refused);
+    assert_eq!((ended.code, ended.success), (refused, !x86));
     assert!(ended.layers.unwrap().starts_with("landlock full"));
     if x86 {
         assert_eq!(start("app-32").unwrap().code, 0);
@@ -215,6 +217,12 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     };
     stops(&rewrite("bwrap-rw", "a[i]=--bind-fd"), format!("{bin:?}"));
     stops(&rewrite("bwrap-dev", "a[i+2]=/dev/bin"), format!("{bin:?}"));
+    // A link in the place of the folder of starts stops the remove before
+    // the app goes, so that it can be asked for again.
+    fs::remove_dir(&starts).unwrap();
+    std::os::unix::fs::symlink(&root, &starts).unwrap();
+    run::remove(&home, &runtime, "app-64").unwrap_err();
+    fs::remove_file(&starts).unwrap();
     run::remove(&home, &runtime, "app-64").unwrap();
     assert!(!apps.join("app-64").exists() && !starts.exists());
 }

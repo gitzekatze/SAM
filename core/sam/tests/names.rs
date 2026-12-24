@@ -90,6 +90,7 @@ fn a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers() {
             appimage: appimage.into(),
             fingerprint,
             x86_32: false,
+            terminal: false,
             own_names: vec![own.into()],
         };
         let folder = record.id.folder(&home);

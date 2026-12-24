@@ -1,4 +1,5 @@
-// Starting an app SAM added, in its box with both layers (start()).
+// Starting an app SAM added, in its box with both layers (start()), and
+// once more where it only lacked its name on the desktop bus (run()).
 //
 // It reads the app's record and its permissions file in the app's folder
 // (record.rs), and starts nothing, with a plain reason, when
@@ -115,17 +116,56 @@ const RESOLVER: [&str; 6] = [
     "/etc/protocols",
 ];
 
-// How a start ended: the app's exit code, or 128 and the number of the
-// signal that ended it, and the helper's report of Landlock ("landlock
-// full, version 7, fence on"); none where the helper never reported, so
-// the app never ran; whether it learned a name of its own on the session
-// bus, for its next start; and what to tell the person about such names.
+// An app that failed later did not fail for want of its name, and one the
+// person used and closed does not come back.
+const START: Duration = Duration::from_secs(60);
+
+// How a start ended, for whoever asked for it to show as it is: the app's
+// exit code, or 128 and the number of the signal that ended it; whether the
+// start succeeded, and how it ended in a few words, both as today's SAM
+// judges it; the helper's report of Landlock ("landlock full, version 7,
+// fence on"); and what to tell the person. Where the helper never reported,
+// the app never ran: `layers` is none, the code 127, so that a script never
+// goes on as if it had, and the summary says why.
 #[derive(Debug)]
 pub struct Ended {
     pub code: i32,
+    pub success: bool,
+    pub summary: String,
     pub layers: Option<String>,
-    pub learned: bool,
     pub tell: Vec<String>,
+    // Whether it learned a name of its own on the session bus, for its next
+    // start.
+    learned: bool,
+}
+
+// Starts the app `id` on this computer (start()). A start may teach SAM the
+// app's own names on the session bus (names.rs): where the app failed within
+// START, as an app does that needs its name, SAM starts it again, one time
+// only, and the answer is that second start's, told after what the first
+// one had to tell.
+pub fn run(
+    helper: &Path,
+    id: &str,
+    opened: &[PathBuf],
+    args: &[OsString],
+    to_errors: bool,
+) -> Result<Ended, Error> {
+    let once = || {
+        let (host, bwrap) = (Host::new(|n| std::env::var_os(n))?, Bubblewrap::find()?);
+        start(&host, &bwrap, helper, id, opened, args, to_errors)
+    };
+    let begun = Instant::now();
+    let first = once()?;
+    // Not an app that did its work, nor one somebody closed: SIGHUP, SIGINT,
+    // SIGKILL or SIGTERM ended it.
+    let closed = [129, 130, 137, 143].contains(&first.code);
+    if !first.learned || first.success || closed || begun.elapsed() >= START {
+        return Ok(first);
+    }
+    let mut ended = once()?;
+    ended.tell.splice(0..0, first.tell);
+    Ok(ended)
 }
 
 // Starts the app `id` on `host` with the Bubblewrap `bwrap` and SAM's
@@ -280,15 +320,32 @@ pub fn start(
     let code = status.code();
     let code = code.unwrap_or_else(|| 128 + status.signal().unwrap_or(0));
     let layers = Some(said.trim().to_owned()).filter(|s| !s.is_empty());
+    let code = if layers.is_some() { code } else { 127 };
+    // A terminal program that ends with an error code of its own (wrong
+    // arguments, nothing found) ran as it should. No code of its own are 126
+    // and 127, by which a shell says that it could not start a program, and
+    // those that stand for a signal.
+    let own = !matches!(code, 126 | 127 | 129..=192);
+    let success = code == 0 || (record.terminal && own);
+    let summary = match code {
+        _ if layers.is_none() => "the app did not run: SAM's helper in its box never reported its \
+                                  start, as Bubblewrap could not build the box or the helper \
+                                  refused it (their errors above say why)"
+            .to_owned(),
+        0 => "exited normally".to_owned(),
+        c => format!("exited with code {c}"),
+    };
     // The app has ended its own way, whatever becomes of its names.
-    let names = names::learn(host, &id, desktop, asked, code != 0);
+    let names = names::learn(host, &id, desktop, asked, !success);
     let (learned, tell) =
         names.unwrap_or_else(|e| (false, vec![format!("SAM keeps no name for the app: {e}")]));
     Ok(Ended {
         code,
+        success,
+        summary,
         layers,
-        learned,
         tell,
+        learned,
     })
 }
 
@@ -430,21 +487,22 @@ fn released(
     }))
 }
 
-// Removes the app `id` that SAM added below `home` (intake::remove), and
-// then its folder of starts in the runtime folder `runtime` with what a
-// launcher that was killed left there, by handles, holding the app's lock
+// Removes the app `id` that SAM added below `home`: its folder of starts in
+// the runtime folder `runtime` with what a launcher that was killed left
+// there, by handles, and then the app (intake::remove), its record last, so
+// that a remove which failed can be asked for again; holding the app's lock
 // alone throughout (locked()).
 pub fn remove(home: &Path, runtime: &Path, id: &str) -> Result<(), Error> {
     let id = AppId::new(id)?;
     let _held = locked(runtime, &id, false)?;
-    intake::remove(home, id.as_str())?;
     let folder = starts(runtime, &id);
     match open_folder(&folder, 0) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         held => held
             .and_then(|f| removed(&folder, &f))
-            .map_err(|e| failed(&folder, e)),
+            .map_err(|e| failed(&folder, e))?,
     }
+    intake::remove(home, id.as_str())
 }
 
 // The app `id`'s lock in the runtime folder `runtime`, taken shared for a
