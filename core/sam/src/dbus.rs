@@ -71,7 +71,6 @@ use crate::names;
 use crate::permissions::Desktop;
 use crate::record::AppId;
 use crate::Error;
-use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::{self, PipeReader, Read};
@@ -192,12 +191,12 @@ pub struct Filter {
     end: PipeReader,
     socket: PathBuf,
     // Reads the filter's record until the filter ends.
-    asked: Option<JoinHandle<BTreeSet<String>>>,
+    asked: Option<JoinHandle<Vec<String>>>,
 }
 
 impl Filter {
     // Ends the filter: the names the app asked it for and may not own.
-    pub fn ended(mut self) -> BTreeSet<String> {
+    pub fn ended(mut self) -> Vec<String> {
         let asked = self.asked.take();
         drop(self);
         asked.and_then(|a| a.join().ok()).unwrap_or_default()
@@ -221,10 +220,11 @@ pub(crate) fn address(runtime: &Path) -> OsString {
 }
 
 // Starts the filter of the app `id` with the switches of `desktop` (see
-// the top of this file) and the names `own` it may own beside theirs, in
-// the start's folder `folder`, which the start made, and shows it in the
-// box `b` where the session bus lies; none, and no bus in the box, where no
-// switch is on. The filter passes on to the session bus (address(), with
+// the top of this file) and the names it may own beside theirs, which `own`
+// finds, in the start's folder `folder`, which the start made, and shows it
+// in the box `b` where the session bus lies; none, and no bus in the box
+// nor a question to the computer's, where no switch is on. The filter
+// passes on to the session bus (address(), with
 // the runtime folder `runtime`). It fails where the filter cannot start or
 // does not say within 10 s that it listens, so the app does not start
 // without the bus its permissions give it, and a filter that hangs does
@@ -233,7 +233,7 @@ pub fn filter(
     b: &mut Base,
     desktop: &Desktop,
     id: &AppId,
-    own: &[String],
+    own: impl FnOnce() -> Vec<String>,
     runtime: &Path,
     folder: &Path,
 ) -> Result<Option<Filter>, Error> {
@@ -241,7 +241,7 @@ pub fn filter(
     if rules.is_empty() {
         return Ok(None);
     }
-    rules.extend(own.iter().map(|name| format!("--own={name}")));
+    rules.extend(own().iter().map(|name| format!("--own={name}")));
     let fail = |e: io::Error| {
         Error::Failed(format!(
             "SAM's D-Bus filter {PROXY} cannot start ({e}), so SAM does not start the app, \

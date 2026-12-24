@@ -59,7 +59,7 @@ fn a_record_is_read_for_its_own_folder_only() {
         appimage: "/a.AppImage".into(),
         fingerprint,
         x86_32: true,
-        own_names: ["org.example.App".into()].into(),
+        own_names: vec!["org.example.App".into()],
     };
     record.write(&id.folder(&home)).unwrap();
     assert_eq!(Record::read(&home, &id).unwrap(), record);
@@ -98,6 +98,11 @@ fn a_record_is_read_for_its_own_folder_only() {
         (1, "id = 'app'\nroot = '/'", unknown),
         (2, "id = 'app'\nroot = '/'", other),
     ];
+    // The record of a SAM that learned no names yet.
+    let older = written.replace("own_names = [\"org.example.App\"]\n", "");
+    assert_ne!(older, written);
+    fs::write(&file, older).unwrap();
+    assert_eq!(Record::read(&home, &id).unwrap(), next);
     let rest = written.split_once("\nid = \"app\"\n").unwrap().1;
     for (format, text, said) in changed {
         fs::write(&file, format!("format = {format}\n{text}\n{rest}")).unwrap();

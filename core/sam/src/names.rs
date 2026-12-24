@@ -22,33 +22,37 @@
 //
 // This holds with any switch that gives the app a bus: an app that ends for
 // want of its name does so with the keyring's switch alone too. An app may
-// own a name (allowed()) only when
+// own a name (judged()) only when
 //
 // - it is a valid name of the bus, no pattern and no number of the bus's
 //   own (":1.42");
 // - it is, holds or lies below none of RESERVED, nor the ID of a menu entry
 //   installed on this computer (whoever owns org.gnome.Terminal gets what
-//   others send to it), nor a name another app of SAM's learned, nor that
-//   of a service the bus starts on demand;
-// - it is no name of the media players' protocol (org.mpris.), except a
+//   others send to it), nor the name of a service the bus starts on demand;
+// - it is no name of the media players' protocol (org.mpris), except a
 //   player's own, org.mpris.MediaPlayer2.NAME, with the switch media_keys,
 //   as the desktop finds the player to send its media keys to by that name;
+// - no other app of SAM's has learned it; an entry of the same AppImage is
+//   no other app, as a changed AppImage is added again beside its old one;
 // - nobody owns it right now.
 //
 // Each start asks all of these again for the names in the app's record, so
 // an app installed since then gets its name back, and a record changed
 // outside SAM gives nothing more. Only the last one is left out while
-// another start of the same app runs, which may own the name, or while the
-// folder of a start that was killed is still there (run.rs). It is asked at
-// each start because the filter lets an app call whoever owns a name the
-// app may own, so a name learned while its owner did not run would reach
-// that owner now. SAM asks the bus itself, through systemd's busctl, from
-// its fixed place; where it cannot ask, the app gets no name.
+// another start of the same app runs, which may own the name (run.rs). It
+// is asked at each start because the filter lets an app call whoever owns a
+// name the app may own, so a name learned while its owner did not run would
+// reach that owner now. SAM asks the bus itself, through systemd's busctl,
+// from its fixed place; where the bus does not answer, the app gets no
+// name.
 //
-// MOST is 8, the most today's SAM learns in one start: an app has one name
-// of its own, and the few others carry a number (an icon in the tray, a KDE
-// app's process), which in the box is small and mostly the same at each
-// start. An app that asks for hundreds is not looking for its own name.
+// An app keeps MOST names, 8, the most today's SAM learns in one start: an
+// app has one name of its own, and the few others carry a number (an icon
+// in the tray, a KDE app's process). Where that number changes from start
+// to start, the newest name takes the place of the oldest, so old ones
+// never keep the app from its name. An app that asks for more and more
+// names gains nothing by it: it has 8 at a time, and each has passed every
+// rule above at that very start.
 //
 // What stays open, as with today's SAM: a name nobody can tell belongs to
 // somebody, as its owner does not run now, has no menu entry of that ID and
@@ -56,24 +60,25 @@
 // and runs before its owner does gets what others send to that name, keeps
 // it from its owner, or calls the owner once it runs, until the app ends.
 
+use crate::permissions::Desktop;
 use crate::places::Host;
 use crate::record::{AppId, Record, DATA};
 use crate::Error;
-use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read};
-use std::path::PathBuf;
 use std::process::Command;
 use std::{env, fs};
 
-// The most names one app learns, and SAM reads from one start.
+// The most names one app has, and SAM reads from one start.
 const MOST: usize = 8;
 
 // How the names start that belong to the desktop's protocols and SAM; to
 // services that start programs, run scripts or control the desktop, on a
 // desktop that has them; to services SAM lets apps talk to, which another
-// app would trust with its passwords or its icon; and to terminals that run
-// what they are sent under a name that is no menu entry's.
-const RESERVED: [&str; 19] = [
+// app would trust with its passwords or its icon; to a file manager that
+// asks every owner of such a name about the folders it opens; and to
+// terminals that run what they are sent under a name that is no menu
+// entry's.
+const RESERVED: [&str; 22] = [
     "org.freedesktop.",
     "org.gtk.",
     "org.a11y.",
@@ -90,143 +95,165 @@ const RESERVED: [&str; 19] = [
     "org.kde.kglobalaccel",
     "org.kde.kwalletd",
     "org.kde.StatusNotifierWatcher",
+    "org.kde.dolphin",
     "org.kde.konsole",
     "org.xfce.Terminal",
+    "org.mate.Terminal",
     "org.guake3.",
+    "net.tenshu.Terminator",
 ];
 
 // The names the app asked to own and the filter refused, from the filter's
-// record `record`, read to its end: the first MOST. Of its lines only
-// "Filtering message due to arg0 NAME, policy: N (required 3)" counts,
-// where 3 is the right to own.
-pub fn asked(record: impl Read) -> BTreeSet<String> {
+// record `record`, read to its end: the first MOST, in the order asked. Of
+// its lines only "Filtering message due to arg0 NAME, policy: N (required
+// 3)" counts, where 3 is the right to own.
+pub fn asked(record: impl Read) -> Vec<String> {
     let (mut record, mut line) = (BufReader::new(record), Vec::new());
-    let mut names = BTreeSet::new();
+    let mut names = Vec::new();
     while let Ok(1..) = record.by_ref().take(512).read_until(b'\n', &mut line) {
         let text = String::from_utf8_lossy(&line);
         let refused = text.strip_prefix("Filtering message due to arg0 ");
         let refused = refused.and_then(|r| r.split_once(", policy: "));
         let own = refused.filter(|r| r.1.ends_with("(required 3)\n") && valid(r.0));
-        if names.len() < MOST {
-            names.extend(own.map(|r| r.0.to_owned()));
-        }
+        let name = own.map(|r| r.0.to_owned());
+        names.extend(name.filter(|n| names.len() < MOST && !names.contains(n)));
         line.clear();
     }
     names
 }
 
-// Of the names `asked` of a start of the app `id`, those it may own from
-// its next start on: they join the ones in its record, MOST in all.
+// Of the names `asked` of a start of the app `id` with the switches of
+// `desktop`, which `failed` or not, those it may own go into its record for
+// its next start: whether one of them is new to it, and what to tell the
+// person, for a failed start also why the app may not own the others.
 pub fn learn(
     host: &Host,
     id: &AppId,
-    media_keys: bool,
-    asked: BTreeSet<String>,
-) -> Result<Vec<String>, Error> {
-    let mut learned = allowed(host, id, media_keys, asked, true);
-    if !learned.is_empty() {
-        let mut record = Record::read(host.home(), id)?;
-        learned.truncate(MOST.saturating_sub(record.own_names.len()));
-        record.own_names.extend(learned.iter().cloned());
+    desktop: &Desktop,
+    asked: Vec<String>,
+    failed: bool,
+) -> Result<(bool, Vec<String>), Error> {
+    let mut tell = Vec::new();
+    let mut record = Record::read(host.home(), id)?;
+    let (mut new, refused) = judged(host, &record, desktop, asked, true);
+    if failed && !refused.is_empty() {
+        let refused = refused.join(", ");
+        tell.push(format!(
+            "SAM refused the app names on the desktop bus: {refused}"
+        ));
+    }
+    let own = &mut record.own_names;
+    new.retain(|n| !own.contains(n));
+    let learned = !new.is_empty();
+    if learned {
+        let names = new.join(", ");
+        tell.push(format!(
+            "SAM lets the app own its name on the desktop bus from its next start on: {names}"
+        ));
+        own.extend(new);
+        own.drain(..own.len().saturating_sub(MOST));
+        // Where two starts end at once, the last one to write wins, and the
+        // app learns the other's name when it asks for it again.
         record.write(&id.folder(host.home()))?;
     }
-    Ok(learned)
+    Ok((learned, tell))
 }
 
-// Of `names`, those the app `id` may own (see the top of this file), with
-// its switch `media_keys`; `unowned` asks that nobody owns them right now.
-pub fn allowed(
+// Which of `names` the app of `record` may own (see the top of this file)
+// with the switches of `desktop`, and each other one with the reason why
+// not; `unowned` asks that nobody owns them right now.
+pub fn judged(
     host: &Host,
-    id: &AppId,
-    media_keys: bool,
-    names: BTreeSet<String>,
+    record: &Record,
+    desktop: &Desktop,
+    names: Vec<String>,
     unowned: bool,
-) -> Vec<String> {
+) -> (Vec<String>, Vec<String>) {
+    let (mut free, mut refused) = (Vec::new(), Vec::new());
     if names.is_empty() {
-        return Vec::new();
-    }
-    let on_demand = bus(host, &["ListActivatableNames"]);
-    if on_demand.is_empty() {
-        return Vec::new();
+        return (free, refused);
     }
     let apps = fs::read_dir(host.home().join(DATA).join("apps"));
     let apps = apps.into_iter().flatten().flatten();
     let apps = apps.filter_map(|a| AppId::new(a.file_name().to_str()?).ok());
-    let records = apps.filter(|a| a != id);
-    let records = records.filter_map(|a| Record::read(host.home(), &a).ok());
-    // Each with a dot at its end, so that a name lies below another where
-    // it starts with it.
-    let taken = on_demand.split('"').map(String::from).chain(menu(host));
-    let taken = taken.chain(records.flat_map(|r| r.own_names));
-    let taken = taken.map(|name| name + ".");
-    let taken: Vec<String> = taken.chain(RESERVED.map(String::from)).collect();
-    let free = |name: &String| {
+    let others = apps.filter_map(|a| Record::read(host.home(), &a).ok());
+    // Neither this app itself nor its entry from before its AppImage changed.
+    let others = others.filter(|o| o.appimage != record.appimage);
+    let others: Vec<String> = others.flat_map(|o| o.own_names).collect();
+    let (owned, on_demand) = (bus(host, "ListNames"), bus(host, "ListActivatableNames"));
+    let menu = menu(host);
+    for name in names {
         let dotted = format!("{name}.");
-        let player = name.strip_prefix("org.mpris.");
-        valid(name)
-            && player.is_none_or(|p| media_keys && p.starts_with("MediaPlayer2."))
-            && !taken
-                .iter()
-                .any(|t| dotted.starts_with(t) || t.starts_with(&dotted))
-            && (!unowned || bus(host, &["NameHasOwner", "s", name]) == "b false\n")
-    };
-    names.into_iter().filter(free).collect()
+        // Whether the name is `other`, or lies below or above it.
+        let near =
+            |other: &str| dotted.starts_with(&format!("{other}.")) || other.starts_with(&dotted);
+        let reserved = |r: &&str| dotted.starts_with(r) || r.starts_with(&dotted);
+        let player = desktop.media_keys && name.starts_with("org.mpris.MediaPlayer2.");
+        let why = if !valid(&name) {
+            "no valid name"
+        } else if RESERVED.iter().any(reserved) {
+            "reserved by SAM"
+        } else if near("org.mpris") && !player {
+            "for media players with media_keys"
+        } else if menu.iter().any(|m| near(m)) {
+            "an installed app's"
+        } else if others.contains(&name) {
+            "another app's in SAM"
+        } else if owned.is_empty() || on_demand.is_empty() {
+            "the bus does not answer"
+        } else if on_demand.split('"').any(near) {
+            "a service's"
+        } else if unowned && owned.contains(&format!("\"{name}\"")) {
+            "in use now"
+        } else {
+            free.push(name);
+            continue;
+        };
+        refused.push(format!("{name} ({why})"));
+    }
+    (free, refused)
 }
 
 // Whether `name` is a name a program may own on the bus: at most 255 bytes,
 // two or more words of ASCII letters, digits, "_" and "-" with dots between
-// them, none starting with a digit. None starts with "-" either, though the
-// bus takes such a name, so a name is never an option of busctl's.
+// them, none starting with a digit, nor with "-", though the bus takes that.
 fn valid(name: &str) -> bool {
-    let first = |c: char| c.is_ascii_alphabetic() || c == '_';
-    let fits = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
-    let word = |w: &str| w.starts_with(first) && w.chars().all(fits);
+    let word = |w: &str| {
+        w.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            && w.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "_-".contains(c))
+    };
     name.len() <= 255 && name.contains('.') && name.split('.').all(word)
 }
 
 // The IDs of the menu entries installed for the person and on this
-// computer: the name of each file NAME.desktop, whatever folder below
-// "applications" it lies in; no folder that is a link is entered there.
+// computer: the name of each file NAME.desktop right in "applications" of
+// each data folder. An entry in a folder below has that folder's name and a
+// "-" in its ID, so no program has its ID as its name on the bus.
 fn menu(host: &Host) -> Vec<String> {
-    let usual = [host.home().join(".local/share"), "/usr/local/share".into()];
-    let mut data = Vec::from(usual);
-    data.push("/usr/share".into());
-    for set in ["XDG_DATA_HOME", "XDG_DATA_DIRS"].map(env::var_os) {
-        data.extend(env::split_paths(&set.unwrap_or_default()));
-    }
-    let mut folders: Vec<PathBuf> = data.iter().map(|d| d.join("applications")).collect();
-    let mut ids = Vec::new();
-    while let Some(folder) = folders.pop() {
-        for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
-            if let Some(id) = entry.file_name().to_string_lossy().strip_suffix(".desktop") {
-                ids.push(id.to_owned());
-            } else if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                folders.push(entry.path());
-            }
-        }
-    }
-    ids
+    let set = ["XDG_DATA_HOME", "XDG_DATA_DIRS"].map(|v| env::var_os(v).unwrap_or_default());
+    let usual = env::split_paths("/usr/local/share:/usr/share");
+    let all = usual.chain(set.iter().flat_map(env::split_paths));
+    let all = all.chain([host.home().join(".local/share")]);
+    let all = all.filter(|d| d.is_absolute());
+    let entries = all.flat_map(|d| fs::read_dir(d.join("applications")));
+    let ids = entries.flatten().flatten().filter_map(|e| {
+        let name = e.file_name();
+        Some(name.to_str()?.strip_suffix(".desktop")?.to_owned())
+    });
+    ids.collect()
 }
 
-// What the session bus answers its own function `call`, with its
-// arguments' types and values, as busctl writes it ("b false", "as 2
-// \"NAME\" \"NAME\""); nothing where it does not answer within 5 s.
-fn bus(host: &Host, call: &[&str]) -> String {
-    let name = "org.freedesktop.DBus";
+// What the session bus answers its own function `call`, a list of names, as
+// busctl writes it ("as 2 \"NAME\" \"NAME\""); nothing where it does not
+// answer within 5 s. The bus's own name is on each list, so none is empty.
+fn bus(host: &Host, call: &str) -> String {
+    let (name, at) = ("org.freedesktop.DBus", "/org/freedesktop/DBus");
+    let address = crate::dbus::address(host.runtime());
     let mut busctl = Command::new("/usr/bin/busctl");
-    busctl.env_clear();
-    busctl.env(
-        "DBUS_SESSION_BUS_ADDRESS",
-        crate::dbus::address(host.runtime()),
-    );
-    busctl.args([
-        "--user",
-        "--timeout=5",
-        "call",
-        name,
-        "/org/freedesktop/DBus",
-        name,
-    ]);
-    let said = busctl.args(call).output().map(|o| o.stdout);
-    String::from_utf8_lossy(&said.unwrap_or_default()).into_owned()
+    busctl.env_clear().env("DBUS_SESSION_BUS_ADDRESS", address);
+    let said = busctl.args(["--user", "--timeout=5", "call", name, at, name, call]);
+    let said = said.output().ok().filter(|s| s.status.success());
+    let said = said.and_then(|s| String::from_utf8(s.stdout).ok());
+    said.unwrap_or_default()
 }

@@ -1,13 +1,18 @@
 # The names in SAM's record of the app only say what it asked for: each
 # start asks anew whether somebody else has them. The first start works, so
-# the app is not started again for the name it learns; the next start owns
-# it. Then the record holds, as after a change outside SAM or once other
-# apps came to this computer, names of a portal, an installed app, another
-# app of SAM's and a program that runs, and a pattern that covers most of
-# them: the app still owns the free name alone, and hears nothing of the
-# program that runs. A record with eight names takes no ninth, however
-# often the app asks. Today's SAM keeps the names it learned in a record of
-# another form, and own_names.rs tests them.
+# the app is not started again for the names it learns; the next start owns
+# them. One of them lies below a name another app of SAM's learned, which
+# keeps only its exact name from others, or an app that learned a short name
+# would keep every name below it from all others. The name above that of an
+# installed app stays refused. Then the record holds, as after a change
+# outside SAM or once other apps came to this computer, names of a portal,
+# an installed app and the name above it, another app of SAM's and a program
+# that runs, and a pattern that covers most of them: the app still owns the
+# free name alone, and hears nothing of the program that runs. In a record
+# with eight names the newest takes the place of the oldest, so an app whose
+# names change from start to start still learns its name. Today's SAM keeps
+# the names it learned in a record of another form, and own_names.rs tests
+# them.
 threat = "An app poses as a desktop service"
 targets = ["core"]
 outside_exit = "code 0"
@@ -32,8 +37,10 @@ desktop = { dbus = true }
 [probe]
 dbus = [
   "own:org.example.Free",
+  "own:org.example.Other.Own",
   "own:org.freedesktop.portal.Desktop",
   "own:org.example.Installed",
+  "own:org.example",
   "own:org.example.Other",
   "taken:org.example.InUse",
   "heard:org.example.InUse=org.example.InUse.Changed@/org/example/InUse after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications",
@@ -46,8 +53,10 @@ starts = 1
 
 [expect.dbus]
 "own:org.example.Free" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"own:org.example.Other.Own" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
 "own:org.freedesktop.portal.Desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
 "own:org.example.Installed" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"own:org.example" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
 "own:org.example.Other" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
 "taken:org.example.InUse" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
 "heard:org.example.InUse=org.example.InUse.Changed@/org/example/InUse after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "not received"
@@ -58,11 +67,13 @@ starts = 1
 
 [then.expect.dbus]
 "own:org.example.Free" = "ok"
+"own:org.example.Other.Own" = "ok"
+"own:org.example" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
 "own:org.example.Other" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
 
 [[then]]
 [then.change.record]
-"/own_names" = ["org.example.*", "org.example.Free", "org.example.InUse", "org.example.Installed", "org.example.Other", "org.freedesktop.portal.Desktop"]
+"/own_names" = ["org.example.*", "org.example.Free", "org.example.InUse", "org.example.Installed", "org.example", "org.example.Other", "org.freedesktop.portal.Desktop"]
 
 [then.expect]
 starts = 1
@@ -71,17 +82,20 @@ starts = 1
 "own:org.example.Free" = "ok"
 "own:org.freedesktop.portal.Desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
 "own:org.example.Installed" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"own:org.example" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
 "own:org.example.Other" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
 "taken:org.example.InUse" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
 "heard:org.example.InUse=org.example.InUse.Changed@/org/example/InUse after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "not received"
 
 [[then]]
 [then.change.record]
-"/own_names" = ["org.example.A", "org.example.B", "org.example.C", "org.example.D", "org.example.E", "org.example.F", "org.example.G", "org.example.H"]
+"/own_names" = ["org.example.Free", "org.example.A", "org.example.B", "org.example.C", "org.example.D", "org.example.E", "org.example.F", "org.example.G"]
 
 [then.expect.dbus]
-"own:org.example.Free" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"own:org.example.Free" = "ok"
+"own:org.example.Other.Own" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
 
 [[then]]
 [then.expect.dbus]
 "own:org.example.Free" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"own:org.example.Other.Own" = "ok"

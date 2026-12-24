@@ -19,8 +19,9 @@
 //                     bus for the name NAME, without waiting in its queue:
 //                     "ok" when the probe became its owner, "not the owner:
 //                     N" for another answer N of the bus. needs:NAME asks as
-//                     an app does that runs only once: unless the probe
-//                     became the owner, it asks nothing more of the bus and
+//                     an app does that runs only once: the probe keeps the
+//                     name until it ends, and unless it became the owner, it
+//                     asks nothing more of the bus and
 //                     ends with 1 after its line. taken:NAME is "ok" when
 //                     the bus answers that another program owns NAME.
 //                     flood:NAME asks for the 500 names NAME0 to NAME499 on
@@ -636,6 +637,9 @@ fn dbus(request: &str) -> Value {
                 bus::put_u32(&mut body, 4); // not queued behind another owner
                 let method = "org.freedesktop.DBus.RequestName";
                 last = Ok(b.call(bus::BUS[0], bus::BUS[1], method, "su", &body)?);
+            }
+            if kind == "needs" {
+                std::mem::forget(b); // never closed, so the name stays the probe's
             }
             last
         });

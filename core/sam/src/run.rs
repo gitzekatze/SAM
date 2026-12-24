@@ -114,13 +114,14 @@ const RESOLVER: [&str; 6] = [
 // How a start ended: the app's exit code, or 128 and the number of the
 // signal that ended it, and the helper's report of Landlock ("landlock
 // full, version 7, fence on"); none where the helper never reported, so
-// the app never ran; and the names on the session bus it asked for in vain,
-// which it may own from its next start on.
+// the app never ran; whether it learned a name of its own on the session
+// bus, for its next start; and what to tell the person about such names.
 #[derive(Debug)]
 pub struct Ended {
     pub code: i32,
     pub layers: Option<String>,
-    pub learned: Vec<String>,
+    pub learned: bool,
+    pub tell: Vec<String>,
 }
 
 // Starts the app `id` on `host` with the Bubblewrap `bwrap` and SAM's
@@ -195,15 +196,17 @@ pub fn start(
             }
         }
     }
-    // Another start of the app that runs may own its names (names.rs).
+    // Another start of the app that runs may own its names (names.rs); a
+    // folder whose process is gone is one a killed start left.
     let running = starts(host.runtime(), &id);
-    let alone = !fs::read_dir(&running).is_ok_and(|mut all| all.next().is_some());
-    let desktop = &permissions.desktop;
-    let own = names::allowed(host, &id, desktop.media_keys, record.own_names, alone);
+    let mut others = fs::read_dir(&running).into_iter().flatten().flatten();
+    let alone = !others.any(|s| Path::new("/proc").join(s.file_name()).exists());
     let mine = running.join(std::process::id().to_string());
     let made = DirBuilder::new().mode(0o700).recursive(true).create(&mine);
     made.map_err(|e| failed(&mine, e))?;
-    let filter = crate::dbus::filter(&mut b, desktop, &id, &own, host.runtime(), &mine);
+    let desktop = &permissions.desktop;
+    let own = || names::judged(host, &record, desktop, record.own_names.clone(), alone).0;
+    let filter = crate::dbus::filter(&mut b, desktop, &id, own, host.runtime(), &mine);
     let filter = filter.inspect_err(|_| {
         let _ = fs::remove_dir(&mine);
     })?;
@@ -274,11 +277,15 @@ pub fn start(
     let code = status.code();
     let code = code.unwrap_or_else(|| 128 + status.signal().unwrap_or(0));
     let layers = Some(said.trim().to_owned()).filter(|s| !s.is_empty());
-    let learned = names::learn(host, &id, desktop.media_keys, asked)?;
+    // The app has ended its own way, whatever becomes of its names.
+    let names = names::learn(host, &id, desktop, asked, code != 0);
+    let (learned, tell) =
+        names.unwrap_or_else(|e| (false, vec![format!("SAM keeps no name for the app: {e}")]));
     Ok(Ended {
         code,
         layers,
         learned,
+        tell,
     })
 }
 

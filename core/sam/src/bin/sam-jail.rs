@@ -30,7 +30,8 @@
 // A start may teach SAM the app's own names on the session bus (names.rs):
 // run then names them in one line on stderr, and where the app failed
 // within START, as an app does that needs its name, it starts the app
-// again, one time only, and answers with that second start.
+// again, one time only, and answers with that second start. Of a failed
+// start it also says which names the app asked for in vain, and why.
 
 use sam::boxes::Bubblewrap;
 use sam::intake::{self, Added};
@@ -47,7 +48,6 @@ use std::time::{Duration, Instant};
 // An app that failed later did not fail for want of its name, and one the
 // person used and closed does not come back.
 const START: Duration = Duration::from_secs(60);
-
 // What a command did: its exit code, and a sentence and the reply's data.
 type Done = (u8, Result<(String, Value), Error>);
 
@@ -148,28 +148,22 @@ fn add(appimage: &Path, permissions: &Path, itself: bool) -> Result<(String, Val
 
 // The start of the app `id` (sam::run), handed `opened`, with `args`.
 fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done {
-    // The start, and whether the app failed at once and learned a name.
     let start = || {
-        let begun = Instant::now();
         let (host, bwrap) = (Host::new(|n| std::env::var_os(n))?, Bubblewrap::find()?);
         let ended = run::start(&host, &bwrap, &helper()?, id, opened, args, json)?;
-        let names = ended.learned.join(", ");
-        if names.is_empty() {
-            return Ok((ended, false));
+        for line in &ended.tell {
+            let _ = writeln!(std::io::stderr(), "sam-jail: {line}");
         }
-        let _ = writeln!(
-            std::io::stderr(),
-            "sam-jail: the app asked for its own name on the desktop bus, {names}, which nobody \
-             else uses, so SAM lets the app have it from its next start on"
-        );
-        let failed = ended.code != 0 && begun.elapsed() < START;
-        Ok((ended, failed))
+        Ok(ended)
     };
-    let ended = match start() {
-        Ok((_, true)) => start(),
-        first => first,
-    };
-    let ended = ended.map(|(ended, _)| ended);
+    let begun = Instant::now();
+    let mut ended = start();
+    // Not an app that did its work, nor one somebody closed: SIGHUP, SIGINT,
+    // SIGKILL or SIGTERM ended it.
+    let again = |e: &Ended| e.learned && ![0, 129, 130, 137, 143].contains(&e.code);
+    if ended.as_ref().is_ok_and(again) && begun.elapsed() < START {
+        ended = start();
+    }
     let (code, layers) = match ended {
         Ok(Ended {
             code,

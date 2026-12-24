@@ -197,7 +197,9 @@
 //                             starts = N, how often SAM started the app in
 //                             this start of SAM, counted by the probe's
 //                             lines, of which the last one is judged;
-//                             with output or errors on the terminal,
+//                             tells = TEXT, what SAM and the app wrote to
+//                             their errors, where these are not on the
+//                             terminal; with output or errors on the terminal,
 //                             shown = { MARK = SHOWN }, whether the terminal
 //                             showed the text MARK (true or false),
 //                             shown_after = { MARK = SHOWN }, the same for
@@ -221,7 +223,10 @@
 //                             are, also where the probe never runs;
 //                             removed_while_running = REPLY, with `end`, its
 //                             reply to the remove the harness asks for while
-//                             the app runs, before the signal;
+//                             the app runs, before the signal; beside =
+//                             VALUES, with `end`, the values the probe must
+//                             print in a second start of the app beside this
+//                             one, which ends by itself before the signal;
 //                             ends_after_at_least = N, with end = "term": the
 //                             start ends no sooner than N seconds after the
 //                             signal (a lower bound, the time to save SAM
@@ -1036,7 +1041,8 @@ fn case(name: &str, home: &Path) -> Case {
         };
         let after = e.get("ends_after_at_least");
         let after = after.is_none_or(|n| n.as_u64().is_some() && end.as_deref() == Some("term"));
-        pair && after && (end.is_some() || e.get("removed_while_running").is_none())
+        let meanwhile = MEANWHILE.iter().any(|k| e.get(k).is_some());
+        pair && after && (end.is_some() || !meanwhile)
     };
     let places = |c: &Change| c.record.iter().flatten().all(|(at, _)| at.starts_with('/'));
     let steps = case.then.iter().all(|t| {
@@ -1046,7 +1052,7 @@ fn case(name: &str, home: &Path) -> Case {
     assert!(
         ends(&s.end, &case.probe.linger, &case.expect) && steps,
         "{name}: end is term or kill and goes with linger, quit or stay, and \
-         with removed_while_running; ends_after_at_least goes with term and \
+         with {MEANWHILE:?}; ends_after_at_least goes with term and \
          is a number; a record's places start with /"
     );
     let p = &case.probe;
@@ -2387,6 +2393,7 @@ fn with_what_the_harness_saw(mut seen: Value, case: &Case, out: &Output, shown: 
     let all = [&out.stdout[..], &out.stderr].concat();
     let lines = String::from_utf8_lossy(&all).matches("{\"probe\":").count();
     seen["starts"] = lines.into();
+    seen["tells"] = String::from_utf8_lossy(&out.stderr).into();
     for (key, part) in [
         ("shown", shown),
         ("shown_after", after_the_probe_line(shown)),
@@ -2500,8 +2507,12 @@ fn expected(case: &Case) -> Value {
     want.as_object_mut().unwrap().remove("added");
     want.as_object_mut().unwrap().remove("unpacked_by");
     want.as_object_mut().unwrap().remove("rule");
-    // SAM's replies and the start's time are judged apart (`started`).
-    for k in ["reply", "removed_while_running", "ends_after_at_least"] {
+    // SAM's replies, the start beside and the start's time are judged apart
+    // (`started`).
+    for k in ["reply", "ends_after_at_least"]
+        .into_iter()
+        .chain(MEANWHILE)
+    {
         want.as_object_mut().unwrap().remove(k);
     }
     if !rooms_here() {
@@ -3070,7 +3081,7 @@ fn started(
     id: &str,
     there: &Value,
 ) -> Vec<String> {
-    let (out, asked, took, mut problems) = match (&case.start.end, &case.probe.linger) {
+    let (out, mut seen, took, mut problems) = match (&case.start.end, &case.probe.linger) {
         (Some(end), Some(mode)) => {
             let mark = format!("--linger={mode}:{}", work.display());
             let args = [args, std::slice::from_ref(&mark)].concat();
@@ -3079,8 +3090,7 @@ fn started(
             } else {
                 libc::SIGTERM
             };
-            let removing = case.expect.get("removed_while_running").is_some();
-            ended(run, &args, signal, &mark, id, removing)
+            ended(run, &args, signal, &mark, id, &case.expect)
         }
         _ => {
             let (out, late) = timed_start(run, args, None);
@@ -3099,8 +3109,8 @@ fn started(
         }
     }
     problems.extend(judged(case, &out, &[], there));
-    let seen = json!({"reply": reply_of(&out.stdout), "removed_while_running": asked});
-    let keys = ["reply", "removed_while_running"].into_iter();
+    seen["reply"] = reply_of(&out.stdout);
+    let keys = ["reply"].into_iter().chain(MEANWHILE);
     let want: Map<String, Value> = keys
         .filter_map(|k| Some((k.into(), case.expect.get(k)?.clone())))
         .collect();
@@ -3115,17 +3125,20 @@ fn started(
     problems
 }
 
+// What a case may expect of SAM while an app runs that the harness ends.
+const MEANWHILE: [&str; 2] = ["removed_while_running", "beside"];
+
 // A start of the app `id` the harness ends (see the top of this file) with
-// `signal`, once the probe's line came and, when `removing`, SAM answered a
-// remove while the app runs: the start's output, that answer, how long
-// after the signal SAM ended, and the problems.
+// `signal`, once the probe's line came and SAM did what `expect` names of
+// `MEANWHILE`: the start's output, what came of that, how long after the
+// signal SAM ended, and the problems.
 fn ended(
     run: &Run,
     args: &[String],
     signal: i32,
     mark: &str,
     id: &str,
-    removing: bool,
+    expect: &Value,
 ) -> (Output, Value, Option<Duration>, Vec<String>) {
     use std::io::Read;
     let mut c = run.command(args);
@@ -3181,10 +3194,17 @@ fn ended(
                     folder.display()
                 ));
             }
-            if removing {
+            if expect.get(MEANWHILE[0]).is_some() {
                 let (asked, late) = remove(run, id);
                 problems.extend(late);
-                answer = reply_of(&asked.stdout);
+                answer[MEANWHILE[0]] = reply_of(&asked.stdout);
+            }
+            if expect.get(MEANWHILE[1]).is_some() {
+                // Without the last argument, the linger's mark.
+                let (second, late) = timed_start(run, &args[..args.len() - 1], None);
+                problems.extend(late);
+                let line = probe_line(&second, &[]);
+                answer[MEANWHILE[1]] = line.map_or_else(Value::from, |l| l.unwrap_or_default());
             }
             // SAM's end, by a handle on it (the harness's child, not yet
             // waited for), timed from the signal.

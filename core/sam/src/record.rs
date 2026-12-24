@@ -25,12 +25,12 @@
 // fingerprint that file as SAM copied it, which each start compares it
 // with; x86_32 says whether the app's start program is a 32-bit x86
 // program, whose 32-bit calls only then pass the syscall filter. own_names
-// are the names the app learned to own on the session bus (names.rs).
+// are the names the app learned to own on the session bus (names.rs), the
+// oldest first.
 
 use crate::Error;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File};
 use std::io::Write;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -97,7 +97,7 @@ pub struct Record {
     pub appimage: PathBuf,
     pub fingerprint: Fingerprint,
     pub x86_32: bool,
-    pub own_names: BTreeSet<String>,
+    pub own_names: Vec<String>,
 }
 
 impl Record {
@@ -148,15 +148,15 @@ impl Record {
         };
         let fail = |e: &dyn std::fmt::Display| Error::Failed(format!("{file:?}: {e}"));
         let text = toml::to_string(&stored).map_err(|e| fail(&e))?;
-        // What a SAM of the same number, killed here, left.
-        let _ = fs::remove_file(&new);
-        let made = OpenOptions::new().write(true).create_new(true).open(&new);
-        let written = made.and_then(|mut out| {
+        let written = File::create(&new).and_then(|mut out| {
             out.write_all(text.as_bytes())?;
             out.sync_all()?;
             fs::rename(&new, &file)
         });
-        written.map_err(|e| fail(&e))
+        written.map_err(|e| {
+            let _ = fs::remove_file(&new);
+            fail(&e)
+        })
     }
 }
 
@@ -169,6 +169,8 @@ struct Stored {
     id: String,
     appimage: PathBuf,
     x86_32: bool,
-    own_names: BTreeSet<String>,
+    // Missing in a record of a SAM that learned no names yet.
+    #[serde(default)]
+    own_names: Vec<String>,
     fingerprint: Fingerprint,
 }

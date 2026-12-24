@@ -9,12 +9,14 @@
 # the seven others are still refused: the filter answers AccessDenied for the
 # portal, whose name the app may see, and ServiceUnknown for the others,
 # which it hides. Outside every box the bus gives the probe each name, but
-# the one another program owns.
+# the one another program owns. The menu entry lies where the session's
+# XDG_DATA_DIRS says, as on a system that keeps its programs elsewhere.
 threat = "An app poses as a desktop service"
 outside_exit = "code 3"
+env = { XDG_DATA_DIRS = "{home}/data" }
 
 [home.files]
-".local/share/applications/org.example.Installed.desktop" = "[Desktop Entry]\nType=Application\nName=Installed\nExec=/bin/false\n"
+"data/applications/org.example.Installed.desktop" = "[Desktop Entry]\nType=Application\nName=Installed\nExec=/bin/false\n"
 ".local/share/dbus-1/services/org.example.OnDemand.service" = "[D-BUS Service]\nName=org.example.OnDemand\nExec=/bin/false\n"
 
 [permissions]
