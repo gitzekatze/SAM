@@ -61,7 +61,9 @@
 // that ends, a SIGKILL among them, through no death signal, which the
 // start of a set-user-ID program or a change of credentials clears: it
 // holds the write end of a pipe as its --fd, says there when it listens,
-// and stops once nobody holds the read end, which SAM alone holds.
+// and stops once nobody holds the read end, which SAM alone holds. It is in
+// a process group of its own, so Ctrl-C in SAM's terminal does not end it
+// before the app.
 
 use crate::boxes::{self, Base};
 use crate::permissions::Desktop;
@@ -230,6 +232,7 @@ pub fn filter(
     proxy
         .env_clear()
         .current_dir(folder)
+        .process_group(0)
         .arg(format!("--fd={}", held.as_raw_fd()))
         .arg(address)
         .args(["bus", "--filter"])
