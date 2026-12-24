@@ -24,7 +24,8 @@
 //   list), read-only, each at its own place where this computer has it: a
 //   link stays the same link (/bin leading to usr/bin, /etc/localtime to
 //   its zone), anything else is bound; /usr/local/lib by its handle, only
-//   where no link lies on its way (local_libraries); and SAM's stand-ins
+//   where no link lies on its way (local_libraries) and it is no place of
+//   the person's by another path (Host::plain); and SAM's stand-ins
 //   (STAND_INS) over the programs that would start one outside the box;
 // - a passwd and a group of SAM's own, with two entries each, the person
 //   and nobody, and, in a box without the network, an /etc/hosts with the
@@ -44,16 +45,20 @@
 // person's fonts and theme files after the app's home; helper() gives the
 // helper's command, and command() makes the root read-only after every
 // other mount, and sets the limits on memory and file size for Bubblewrap
-// and everything in its box. unpack_base() is the same base for the unpack
-// box (intake.rs), with its own filter and nothing in memory writable.
+// and everything in its box. Base keeps each mount it asks for: where,
+// whether read-only, and for a handle its place's device and inode
+// (expected), against which the start checks the box built (box_built,
+// astray).
+// unpack_base() is the same base for the unpack box (intake.rs), with its
+// own filter and nothing in memory writable.
 
-use crate::places::Host;
+use crate::places::{self, Host};
 use crate::{layers, Error};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io;
 use std::os::fd::{AsRawFd, OwnedFd, RawFd};
-use std::os::unix::ffi::OsStrExt;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::FileExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -304,6 +309,158 @@ impl Bubblewrap {
     }
 }
 
+// A mount of a mount table (a mountinfo file): its number, its file
+// system's device (major:minor), the folder or file of that file system it
+// shows (its root), where it lies, whether it is read-only, whether a bind
+// leaves it out (unbindable), and its file system's type.
+#[derive(Debug, Clone)]
+pub struct Mount {
+    pub id: u64,
+    pub dev: String,
+    pub root: PathBuf,
+    pub at: PathBuf,
+    pub ro: bool,
+    pub unbindable: bool,
+    pub kind: String,
+}
+
+// The mounts of the mount table `table`, which writes a space, tab, new
+// line or backslash in a path as a backslash and three octal digits.
+pub fn mount_points(table: &[u8]) -> Vec<Mount> {
+    let path = |at: &[u8]| {
+        let (mut path, mut i) = (Vec::new(), 0);
+        while let Some(&b) = at.get(i) {
+            let digits = at
+                .get(i + 1..i + 4)
+                .and_then(|d| std::str::from_utf8(d).ok());
+            let (c, n) = match digits.and_then(|d| u8::from_str_radix(d, 8).ok()) {
+                Some(c) if b == b'\\' => (c, 4),
+                _ => (b, 1),
+            };
+            path.push(c);
+            i += n;
+        }
+        PathBuf::from(OsString::from_vec(path))
+    };
+    let mount = |line: &[u8]| {
+        let mut f = line.split(|&b| b == b' ');
+        let id = std::str::from_utf8(f.next()?).ok()?.parse().ok()?;
+        let dev = String::from_utf8_lossy(f.nth(1)?).into_owned();
+        let (root, at) = (path(f.next()?), path(f.next()?));
+        let ro = f.next()?.split(|&b| b == b',').any(|o| o == b"ro");
+        let optional = f.by_ref().take_while(|&o| o != b"-");
+        let unbindable = optional.filter(|&o| o == b"unbindable").count() > 0;
+        let kind = String::from_utf8_lossy(f.next()?).into_owned();
+        Some(Mount {
+            id,
+            dev,
+            root,
+            at,
+            ro,
+            unbindable,
+            kind,
+        })
+    };
+    table.split(|&b| b == b'\n').filter_map(mount).collect()
+}
+
+// This process's mount table; SAM judges nothing without it.
+pub fn mount_table() -> Result<Vec<Mount>, Error> {
+    let table = fs::read("/proc/self/mountinfo");
+    let why = |e| Error::Failed(format!("SAM cannot read its mount table: {e}"));
+    Ok(mount_points(&table.map_err(why)?))
+}
+
+// The device and inode of the place of the handle `fd`, the number of the
+// mount that shows it, whether it is that mount's root, and whether it is
+// a folder (statx), as this computer holds them: never asking a network or
+// FUSE file system's server, which may not answer (AT_STATX_DONT_SYNC).
+pub fn identity(fd: &impl AsRawFd) -> io::Result<((u64, u64), u64, bool, bool)> {
+    // SAFETY: a statx is plain numbers, for which zeros are valid.
+    let mut x: libc::statx = unsafe { std::mem::zeroed() };
+    let mask = libc::STATX_TYPE | libc::STATX_INO | libc::STATX_MNT_ID;
+    let at = libc::AT_EMPTY_PATH | libc::AT_STATX_DONT_SYNC;
+    // SAFETY: statx writes only into `x`, of its own type, for the place of
+    // `fd` itself (AT_EMPTY_PATH with an empty path).
+    if unsafe { libc::statx(fd.as_raw_fd(), c"".as_ptr(), at, mask, &raw mut x) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let top = x.stx_attributes & libc::STATX_ATTR_MOUNT_ROOT as u64 != 0;
+    let dir = u32::from(x.stx_mode) & libc::S_IFMT == libc::S_IFDIR;
+    let dev = libc::makedev(x.stx_dev_major, x.stx_dev_minor);
+    Ok(((dev, x.stx_ino), x.stx_mnt_id, top, dir))
+}
+
+// Each mount of `points`, of the box of Bubblewrap's process `pid`, with
+// the device and inode of its root as the box shows it at its place: found
+// beneath the box's root with no link followed (RESOLVE_IN_ROOT), it must
+// be that very mount's root, or none is given.
+pub fn shown(pid: i32, points: Vec<Mount>) -> Vec<(Option<(u64, u64)>, Mount)> {
+    let root = File::open(format!("/proc/{pid}/root")).ok();
+    let shown = |m: &Mount| {
+        let (root, at) = (root.as_ref()?.as_raw_fd(), m.at.strip_prefix("/").ok()?);
+        let fd = places::opened(root, at, libc::O_NOFOLLOW, libc::RESOLVE_IN_ROOT);
+        let (id, mount, top, _) = identity(&fd.ok()?).ok()?;
+        (mount == m.id && top).then_some(id)
+    };
+    points.into_iter().map(|m| (shown(&m), m)).collect()
+}
+
+// A mount a box is to hold: where, whether read-only, and for a place bound
+// by its handle and each mount below it the device and inode of its root.
+pub type Expected = (PathBuf, bool, Option<(u64, u64)>);
+
+// The place of the first mount of a box's mount table `points`, each after
+// the device and inode the box shows at its place (shown), that is not as
+// SAM asked, else of the first mount asked for that the box lacks. Each
+// mount takes one of `expected` (Base::expected) at its place, the same
+// access first, else a read-only one where writable was asked, with the
+// same device and inode where known. A mount that another at its place
+// covers (the one the box shows there) is out of the app's reach, so its
+// device and inode need not match, nor, for an automount (autofs, whose
+// file system covers it once used, and which Bubblewrap leaves writable
+// for that), its access. The root and the mounts in /proc and /dev, which
+// Bubblewrap makes itself and where no place of the person's lies, need
+// none.
+pub fn astray(
+    points: Vec<(Option<(u64, u64)>, Mount)>,
+    mut expected: Vec<Expected>,
+) -> Option<PathBuf> {
+    let own = |p: &Path| {
+        ["/proc", "/dev"]
+            .iter()
+            .any(|d| p.starts_with(d) && p != Path::new(d))
+    };
+    for (seen, p) in &points {
+        let covered = points
+            .iter()
+            .any(|q| q.1.at == p.at && q.1.id != p.id && q.0.is_some());
+        let fits = |e: &Expected| {
+            let out_of_reach = covered && p.kind == "autofs";
+            e.0 == p.at
+                && (e.2.is_none() || covered || *seen == e.2)
+                && (p.ro || !e.1 || out_of_reach)
+        };
+        let asked = (0..expected.len()).filter(|&k| fits(&expected[k]));
+        match asked.min_by_key(|&k| expected[k].1 != p.ro) {
+            Some(k) => drop(expected.remove(k)),
+            None if p.at != Path::new("/") && !own(&p.at) => return Some(p.at.clone()),
+            None => {}
+        }
+    }
+    expected.first().map(|e| e.0.clone())
+}
+
+// Whether the mounts `points` of Bubblewrap's process in a box are the
+// box's, built: one root, read-only, and SAM's helper there. The
+// computer's own table, which Bubblewrap's process holds until it has
+// entered its box, shows no helper.
+pub fn box_built(points: &[Mount]) -> bool {
+    let roots: Vec<_> = points.iter().filter(|p| p.at == Path::new("/")).collect();
+    let helper = points.iter().any(|p| p.at == Path::new(HELPER));
+    matches!(roots[..], [r] if r.ro) && helper
+}
+
 // The hosts file of a box without the network.
 const HOSTS: &str = "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n";
 
@@ -317,8 +474,11 @@ pub struct Limits {
 }
 
 // A box being built: Bubblewrap's arguments so far, the descriptors they
-// name, the limits, and the program with its arguments that starts
-// Bubblewrap, if one does (a memory group's systemd-run).
+// name, the limits, the program with its arguments that starts
+// Bubblewrap, if one does (a memory group's systemd-run), and each mount
+// asked for: where it lies in the box, whether read-only, the device and
+// inode of its handle, if any, and the place of this computer it binds, if
+// any.
 #[derive(Debug)]
 pub struct Base {
     bwrap: PathBuf,
@@ -326,6 +486,7 @@ pub struct Base {
     fds: Vec<OwnedFd>,
     pub limits: Limits,
     pub wrap: Vec<String>,
+    mounts: Vec<(Expected, Option<PathBuf>)>,
 }
 
 // The base of a box on `host`, the session's variables read through `var`
@@ -398,6 +559,7 @@ fn built(
         fds: Vec::new(),
         limits: Limits::default(),
         wrap: Vec::new(),
+        mounts: Vec::new(),
     };
     b.args([
         "--die-with-parent",
@@ -437,20 +599,24 @@ fn built(
     {
         b.args([OsStr::new("--setenv"), OsStr::new(name), value]);
     }
-    b.args([
-        "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/dev/shm", "--tmpfs", "/tmp",
-    ]);
-    b.args([
-        "--tmpfs",
-        "/var/tmp",
-        "--perms",
-        "0700",
-        "--tmpfs",
-        run.as_str(),
-    ]);
+    let memory = [
+        ("--proc", "/proc"),
+        ("--dev", "/dev"),
+        ("--tmpfs", "/dev/shm"),
+        ("--tmpfs", "/tmp"),
+        ("--tmpfs", "/var/tmp"),
+        ("--tmpfs", run.as_str()),
+    ];
+    for (how, at) in memory {
+        if at == run {
+            b.args(["--perms", "0700"]);
+        }
+        b.args([how, at]);
+        b.mounts.push(((at.into(), false, None), None));
+    }
     if unpack {
-        for memory in ["/dev", "/dev/shm", "/tmp", "/var/tmp", run.as_str()] {
-            b.args(["--remount-ro", memory]);
+        for (_, at) in &memory[1..] {
+            b.args(["--remount-ro", at]);
         }
         b.args(["--setenv", "MALLOC_ARENA_MAX", "2"]);
     }
@@ -458,14 +624,14 @@ fn built(
     for place in SYSTEM.iter().map(PathBuf::from).chain(shared) {
         match fs::read_link(&place) {
             Ok(to) => b.args([OsStr::new("--symlink"), to.as_os_str(), place.as_os_str()]),
-            Err(_) => b.args([
-                OsStr::new("--ro-bind-try"),
-                place.as_os_str(),
-                place.as_os_str(),
-            ]),
+            Err(_) => b.bind_try(&place),
         }
     }
-    if let Some(fd) = local_libraries(Path::new("/")) {
+    let local = local_libraries(Path::new("/")).filter(|fd| {
+        let real = fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd()));
+        real.is_ok_and(|r| host.plain(fd, &r, true))
+    });
+    if let Some(fd) = local {
         b.bind(fd, "/usr/local/lib");
     }
     for (tool, script) in STAND_INS {
@@ -530,13 +696,69 @@ impl Base {
         let fd = self.pass(file).to_string();
         self.args(["--perms", perms, "--ro-bind-data", &fd].map(OsStr::new));
         self.args([at]);
+        self.mounts.push(((at.into(), true, None), None));
         Ok(())
     }
 
     // Shows the folder or file of the handle `fd` read-only at `at`.
-    pub fn bind(&mut self, fd: OwnedFd, at: impl AsRef<OsStr>) {
-        let fd = self.pass(fd).to_string();
-        self.args([OsStr::new("--ro-bind-fd"), OsStr::new(&fd), at.as_ref()]);
+    pub fn bind(&mut self, fd: OwnedFd, at: impl AsRef<Path>) {
+        self.place(fd, at, false);
+    }
+
+    // Shows the folder or file of the handle `fd` at `at`, `writable` or
+    // read-only.
+    pub fn place(&mut self, fd: OwnedFd, at: impl AsRef<Path>, writable: bool) {
+        let from = fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd())).ok();
+        // A device and inode no place has where the handle's are unknown.
+        let id = identity(&fd).map_or((0, 0), |i| i.0);
+        let n = self.pass(fd);
+        let how = if writable {
+            "--bind-fd"
+        } else {
+            "--ro-bind-fd"
+        };
+        let at = at.as_ref();
+        self.args([OsStr::new(how), OsStr::new(&n.to_string()), at.as_os_str()]);
+        self.mounts.push(((at.into(), !writable, Some(id)), from));
+    }
+
+    // Shows `place` of this computer read-only at the same place, where it
+    // is.
+    pub fn bind_try(&mut self, place: &Path) {
+        self.args([
+            OsStr::new("--ro-bind-try"),
+            place.as_os_str(),
+            place.as_os_str(),
+        ]);
+        if place.exists() {
+            let asked = (place.into(), true, None);
+            self.mounts.push((asked, Some(place.into())));
+        }
+    }
+
+    // Each mount the box is to hold (astray): each one asked for, and each
+    // mount of this computer's table `here` (the one its places were judged
+    // by, Host::table) below a place bound but those a bind leaves out (an
+    // unbindable one and all below it), which the bind takes along, at its
+    // place in the box, read-only below a place bound read-only. Each place
+    // bound by its handle comes with its device and inode, and each mount
+    // below a place with those of its root, as this computer shows it at
+    // its place.
+    pub fn expected(&self, here: &[Mount]) -> Vec<Expected> {
+        let mut all = Vec::new();
+        for ((at, ro, id), from) in &self.mounts {
+            all.push((at.clone(), *ro, *id));
+            let left = |m: &&Mount| !here.iter().any(|u| u.unbindable && m.at.starts_with(&u.at));
+            for m in here.iter().filter(left) {
+                let rel = from.as_ref().and_then(|f| m.at.strip_prefix(f).ok());
+                if let Some(rel) = rel.filter(|r| !r.as_os_str().is_empty()) {
+                    let top = places::open_file(&m.at).and_then(|fd| identity(&fd));
+                    let top = top.map_or((0, 0), |i| i.0);
+                    all.push((at.join(rel), *ro, Some(top)));
+                }
+            }
+        }
+        all
     }
 
     // SAM's helper's command, up to its own arguments: its report on the

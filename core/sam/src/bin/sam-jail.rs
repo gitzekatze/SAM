@@ -27,6 +27,7 @@
 // ran in its box (SAM's helper never reported its start), so a script
 // never goes on as if it had.
 
+use sam::boxes::Bubblewrap;
 use sam::intake::{self, Added};
 use sam::places::{self, Host};
 use sam::run::{self, Ended};
@@ -137,8 +138,10 @@ fn add(appimage: &Path, permissions: &Path, itself: bool) -> Result<(String, Val
 
 // The start of the app `id` (sam::run), handed `opened`, with `args`.
 fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done {
-    let ended = Host::new(|name| std::env::var_os(name))
-        .and_then(|host| run::start(&host, &helper()?, id, opened, args, json));
+    let ended = Host::new(|name| std::env::var_os(name)).and_then(|host| {
+        let bwrap = Bubblewrap::find()?;
+        run::start(&host, &bwrap, &helper()?, id, opened, args, json)
+    });
     let (code, layers) = match ended {
         Ok(Ended {
             code,

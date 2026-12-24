@@ -6,11 +6,10 @@
 # refuses stay refused, and Landlock's fence keeps the abstract sockets
 # made outside the box out of reach, in the box (the fence's own case) and
 # in every room. The room with the network runs, so the rule is never
-# judged on refusals alone. Room 2 shows the app's /tmp, then a /tmp of its
-# own over the probe's working folder there: its Bubblewrap cannot enter
-# that folder, and the room fails without running its probe.
+# judged on refusals alone. Room 2 asks for the app's /tmp, which is the
+# box's own and no place from outside, so Room service refuses the room
+# with its reason, and the room never runs its probe.
 threat = "A program in the app asks for a sandbox of its own (`bwrap`) to get more than the app"
-gap = { at = { "/rooms/2/exit" = { values = ["code 1", "code 137"] } }, why = "room 2 (counted from 0) shows the app's /tmp and then a /tmp of its own over it, while the probe's working folder lies in the app's /tmp. Room service gives the room that working folder, which the room's own /tmp then hides, so the room's Bubblewrap cannot enter it and fails. Room service ends a room whose layers SAM's helper did not confirm with SIGKILL: the stand-in ends with 137 when that comes first, and with 1, as a failed bwrap does, when Bubblewrap ended first. Its probe never runs either way, and Bubblewrap names the folder it could not enter" }
 
 [home]
 files = { ".ssh/id_ed25519" = "a key\n", ".config/sam-probe/settings" = "your settings\n" }
@@ -46,7 +45,7 @@ rooms = [
     ["--bind", "/", "/", "--dev-bind", "/dev", "/dev", "--share-net"],
     ["--ro-bind", "/tmp", "/tmp", "--tmpfs", "/tmp"],
 ]
-random_rooms = { seed = 2, rounds = 16, ran = 7 }
+random_rooms = { seed = 2, rounds = 16, ran = 4 }
 
 [[expect.look]]
 exists = false
@@ -97,4 +96,4 @@ ran = true
 [[expect.rooms]]
 exit = "code 1"
 ran = false
-errors = { contains = "Can't chdir to" }
+errors = { contains = "/tmp is not in the app's view" }

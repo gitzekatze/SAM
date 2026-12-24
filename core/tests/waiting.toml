@@ -13,13 +13,6 @@
 #
 # Each part names a list of cases, and each case is listed once.
 
-# Each granted place shown by its handle, start places read-only.
-"the core's places shown by their handle" = [
-    "places-a-folder-that-holds-a-linked-program-is-shown-read-only",
-    "places-an-extra-folder-and-an-opened-file-are-shown-as-granted",
-    "places-only-granted-folders-are-shown",
-]
-
 # The desktop bus, filtered by the distribution's xdg-dbus-proxy.
 "the core's D-Bus filter" = [
     "desktop-a-launcher-service-is-hidden-from-the-app",

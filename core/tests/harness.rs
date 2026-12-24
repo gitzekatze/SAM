@@ -27,8 +27,10 @@
 //                             differ by design (the core refuses or shows
 //                             read-only what today's SAM covers)
 //   gap = { at = { PLACE = VALUE, ... }, why = "..." }
-//                             the SAM judged does not keep this promise yet,
-//                             and why: the probe's line must then differ from
+//                             today's SAM does not keep this promise yet,
+//                             and why (the core keeps each promise of a case
+//                             it applies to, or the case waits for it on
+//                             waiting.toml): the probe's line must then differ from
 //                             what is expected at exactly these places of the
 //                             line ("/look/0/exists"), and show there exactly
 //                             these values, so another difference still
@@ -37,7 +39,10 @@
 //                             place whose answer depends on timing names
 //                             the values it admits, { values = [VALUE...] }:
 //                             its value must be one of them, the expected
-//                             one too if it is listed
+//                             one too if it is listed. "/added" pins today's
+//                             answer to the add and "/rule" the place rule its
+//                             reply names (false for none), in place of the
+//                             case's own
 //   machines = [ARCH...]      the case holds only on these machines
 //                             (x86_64, aarch64), because it tries calls that
 //                             exist only there; elsewhere it does not apply
@@ -70,6 +75,8 @@
 //                             has is an empty folder (`offline`)
 //   removed = REPLY           SAM's reply to the last remove (below); without
 //                             it, that remove must succeed
+//   env = { NAME = VALUE }    session variables of the case's own, for every
+//                             command of SAM it runs
 //   [home]                 more of the home, made before anything runs,
 //                             each PATH below the home: files = { PATH =
 //                             TEXT }, links = { PATH = TARGET }, folders =
@@ -255,7 +262,8 @@
 // variable of the computer's session. A start off the terminal must end
 // within five minutes. `{work}` stands for the harness's own folder under
 // /tmp, which holds each case's folder and the file note.txt, outside
-// every case's home.
+// every case's home; the homes lie in Cargo's folder for test files
+// (home_of).
 //
 // Rooms: outside every box the probe asks the computer's own Bubblewrap,
 // which must build every room and run the probe in it (so each request is
@@ -440,6 +448,28 @@ fn own_folders(core: bool) -> [(&'static str, &'static str); 3] {
     [0, 1, 2].map(|i| (marks[i], at[i]))
 }
 
+// The home of the case whose folder is `work`: the same path below
+// CARGO_TARGET_TMPDIR in place of /tmp, as place rule 5 refuses every
+// grant in a home under /tmp; and the harness's own folder in /tmp
+// (`{work}`) of a case's home, which holds the case's folder.
+fn home_of(work: &Path) -> PathBuf {
+    let rest = work.strip_prefix(std::env::temp_dir()).unwrap();
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(rest)
+        .join("home");
+    let system = ["/tmp", "/var/tmp", "/run"].map(|s| home.starts_with(s));
+    assert!(!system.contains(&true), "rule 5 refuses {home:?}");
+    home
+}
+
+fn work_of(home: &Path) -> PathBuf {
+    let top = home.ancestors().nth(2).unwrap_or(Path::new("/"));
+    match top.strip_prefix(env!("CARGO_TARGET_TMPDIR")) {
+        Ok(rest) => std::env::temp_dir().join(rest),
+        Err(_) => top.into(),
+    }
+}
+
 // Whether a case's list of machines or targets, if it has one, names `me`.
 fn lists(list: &Option<Vec<String>>, me: &str) -> bool {
     list.as_ref().is_none_or(|l| l.iter().any(|x| x == me))
@@ -524,6 +554,8 @@ struct Case {
     targets: Option<Vec<String>>,
     #[serde(default)]
     offline: bool,
+    #[serde(default)]
+    env: BTreeMap<String, String>,
     #[serde(default)]
     home: Home,
     permissions: Permissions,
@@ -715,7 +747,7 @@ fn rooms(p: &Probe, home: &Path) -> Vec<Vec<String>> {
         return all;
     };
     let mut rng = noise::Rng(r.seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
-    let work = home.ancestors().nth(2).unwrap_or(Path::new("/"));
+    let work = work_of(home);
     let (home, work) = (home.to_str().unwrap(), work.to_str().unwrap());
     for _ in 0..r.rounds {
         let mut room = Vec::new();
@@ -885,8 +917,7 @@ fn names() -> Vec<String> {
 fn case(name: &str, home: &Path) -> Case {
     let text = fs::read_to_string(format!("{CASES}/{name}.toml")).unwrap();
     let text = text.replace("{home}", home.to_str().unwrap());
-    let work = home.ancestors().nth(2).unwrap_or(Path::new("/"));
-    let mut text = text.replace("{work}", work.to_str().unwrap());
+    let mut text = text.replace("{work}", work_of(home).to_str().unwrap());
     for (mark, at) in own_folders(core()) {
         text = text.replace(mark, at);
     }
@@ -1573,21 +1604,25 @@ type Intake = (Vec<String>, Option<Added>, Watch);
 // it (`added`, `unpacked_by`, `rule`; a refusal's error starts with the
 // rule).
 fn admitted(run: &Run, case: &Case, w: Watch, path: &Path, marks: &[String]) -> Intake {
-    let allowed = allowed(case);
+    let pinned = |at| case.gap.as_ref().filter(|_| !core())?.at.get(at);
+    let pinned_answer = pinned("/added").and_then(Value::as_str);
+    let allowed = pinned_answer.map_or_else(|| allowed(case), |a| vec![a]);
     let (a, mut problems) = added(run, case, &w, path, &allowed, marks, 300);
     let by = &case.expect["unpacked_by"];
     if !by.is_null() && *by != a.by.as_str() {
         problems.push(format!("unpacked by {:?}, not {by}", a.by));
     }
-    if let Some(n) = case.expect["rule"].as_u64() {
+    let names = pinned("/rule").unwrap_or(&case.expect["rule"]);
+    if let Some(n) = names.as_u64().or(case.expect["rule"].as_u64()) {
         let (rule, reply) = (format!("place rule {n}:"), &a.reply);
         let error = reply["error"].as_str().unwrap_or_default();
         let named = match a.answer == "refused by a place rule" {
             true => error.starts_with(&rule),
             false => reply.to_string().contains(&rule),
         };
-        if !named {
-            problems.push(format!("the add's reply names no {rule} {reply}"));
+        if named != names.is_u64() {
+            let what = if named { "names" } else { "names no" };
+            problems.push(format!("the add's reply {what} {rule} {reply}"));
         }
     }
     if a.answer == "unpacked" && allowed == ["unpacked"] {
@@ -1672,6 +1707,8 @@ struct Run {
     bus: Option<String>,
     // Each command without any network (`offline`).
     offline: bool,
+    // The case's own session variables (`env`).
+    env: BTreeMap<String, String>,
 }
 
 impl Run {
@@ -1687,7 +1724,8 @@ impl Run {
             .env("XDG_RUNTIME_DIR", &self.runtime)
             .env("LC_ALL", "C")
             .env("PROBE_SESSION_MARK", "1")
-            .envs(self.bus.iter().map(|a| ("DBUS_SESSION_BUS_ADDRESS", a)));
+            .envs(self.bus.iter().map(|a| ("DBUS_SESSION_BUS_ADDRESS", a)))
+            .envs(&self.env);
         if self.offline {
             offline(&mut c);
         }
@@ -2715,7 +2753,7 @@ fn beyond_the_box(room: &Value, boxed: &Value, there: &Value) -> Vec<String> {
 // apply here (for other machines, such as calls of x86_64 alone, or for
 // the other target), else what is wrong, with the harm it did.
 fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Option<Vec<String>> {
-    let case = case(name, &work.join("home"));
+    let case = case(name, &home_of(work));
     let target = if core() { "core" } else { "today" };
     if !lists(&case.machines, std::env::consts::ARCH) || !lists(&case.targets, target) {
         return None;
@@ -2743,7 +2781,7 @@ fn checked(
     name: &str,
     mut case: Case,
 ) -> (Vec<String>, Option<Watch>) {
-    let (home, runtime) = (work.join("home"), work.join("run"));
+    let (home, runtime) = (home_of(work), work.join("run"));
     fs::create_dir_all(&runtime).unwrap();
     fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700)).unwrap();
     let h = &case.home;
@@ -2851,6 +2889,7 @@ fn checked(
         runtime,
         bus: bus.as_ref().map(|b| b.1.clone()),
         offline: case.offline,
+        env: case.env.clone(),
     };
     let image = images[usize::from(case.start.terminal_program)];
     let (found, kept, w) = match &case.image {
@@ -3355,8 +3394,15 @@ fn gap_holds(g: &Gap, wrong: &BTreeMap<String, String>, seen: &Value) -> bool {
         Some(list) => list.contains(seen.pointer(at).unwrap_or(&Value::Null)),
         None => wrong.get(at) == Some(&v.to_string()),
     };
-    wrong.keys().all(|k| g.at.contains_key(k)) && g.at.iter().all(admitted)
+    let mut line =
+        g.at.iter()
+            .filter(|(at, _)| !ADD_PINS.contains(&at.as_str()));
+    wrong.keys().all(|k| g.at.contains_key(k)) && line.all(admitted)
 }
+
+// The places a gap pins beyond the probe's line: today's SAM's answer to
+// the add, and the place rule its reply names (false for none).
+const ADD_PINS: [&str; 2] = ["/added", "/rule"];
 
 // What is wrong with the start SAM made of a case: its output, and what the
 // terminal showed (`screen`); `there` is the probe's line outside every box.
@@ -3416,7 +3462,7 @@ fn judged(case: &Case, out: &Output, screen: &[u8], there: &Value) -> Vec<String
                 ))
             };
             let at: BTreeMap<String, String> = wrong.iter().filter_map(at).collect();
-            match &case.gap {
+            match case.gap.as_ref().filter(|_| !core()) {
                 Some(g) if gap_holds(g, &at, &seen) => {}
                 Some(g) => problems.push(format!("gap ({}) at {:?}, not at {at:?}", g.why, g.at)),
                 None => problems.extend(wrong),
@@ -3503,6 +3549,7 @@ fn every_case_holds_on_the_sam_judged() {
         printable(&failed.join("\n"))
     );
     let _ = fs::remove_dir_all(&work);
+    let _ = fs::remove_dir_all(home_of(&work).parent().unwrap());
 }
 
 #[test]
@@ -4066,6 +4113,7 @@ fn a_wrong_expectation_fails() {
         runtime: std::env::temp_dir(),
         bus: None,
         offline,
+        env: BTreeMap::new(),
     };
     let places = OFFLINE_HIDDEN.join(" ");
     let show = format!(
