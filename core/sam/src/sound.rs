@@ -135,9 +135,6 @@ pub fn relay(
     for name in ["SDL_AUDIODRIVER", "SDL_AUDIO_DRIVER"] {
         b.args(["--setenv", name, "dummy"]);
     }
-    if let Ok(own) = answering(&host.runtime().join("pulse/native")) {
-        b.bind(own, format!("{}/pulse/native", boxes::runtime_folder()));
-    }
     if let Some(why) = why {
         let _ = writeln!(
             io::stderr(),
@@ -171,13 +168,6 @@ fn started(
         .map_err(fail)?;
     let own = open_folder(&folder, libc::O_PATH).map_err(fail)?;
     let mut b = boxes::base(bwrap, host, |_| None, helper, false, false, false)?;
-    let system = fs::read_to_string("/etc/os-release").unwrap_or_default();
-    if system.contains("\nVERSION_ID=44\n") {
-        b.args(["--share-net"]);
-    } else if system.contains("\nID=fedora\n") {
-        let home = open_folder(host.home(), libc::O_PATH).map_err(fail)?;
-        b.bind(home.into(), host.home());
-    }
     b.data(Path::new(SETTINGS), "0400", CONFIG)?;
     b.bind(server, format!("{}/pipewire-0", boxes::runtime_folder()));
     b.place(own.into(), Path::new(FOLDER), true);
