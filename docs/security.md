@@ -2470,7 +2470,20 @@ How these stay protected with the home writable:
   remembered as it was. A link that a tool points elsewhere at every
   update (SDKMAN's `current`, Nix profiles such as `~/.nix-profile`,
   `/etc/alternatives`, NixOS's `/run/current-system`) asks again after
-  each such update: grant the folder it leads to instead.
+  each such update: grant the folder it leads to instead. Another folder
+  put at the same path, by a mount or by renaming folders, is not noticed,
+  as only the path is remembered.
+  The new core (`core/`) remembers the place of every granted folder, the
+  user folders too, in the app's record, under its checksum. So Documents
+  moved with the desktop's settings asks once for each app that may use
+  it. A start compares the very place it judged and binds, and where one
+  differs it runs nothing and names both places. `sam-jail review ID`
+  shows where a folder leads now, where that is another place than its own
+  path or than before, and remembers exactly that. A place the rules refuse
+  is refused by the review too, with the reason. A folder that is not
+  there, as on a drive that is not plugged in, is not shown and not
+  compared, and one that was not there when you granted it is remembered
+  where its path or link pointed.
 - **User folders are only what they are.** `user-dirs.dirs` says where
   Documents, Downloads and the others are. A folder set there to the home,
   a folder above it, a system folder, a key folder, a start place, a

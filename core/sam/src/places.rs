@@ -76,7 +76,8 @@
 // file names its other paths.
 //
 // Every grant is judged again at each start, because a link may lead
-// elsewhere by then. Each start reads the top of the home once, for rule
+// elsewhere by then; where the new place breaks no rule, the start still
+// stops until the person confirms it (run.rs). Each start reads the top of the home once, for rule
 // 2, follows the links inside the settings folders and the credential
 // folders once a place is judged, and finds the start places once, only when rule 4
 // can change something: when a folder is granted read-write or a file is
@@ -195,6 +196,8 @@ pub struct Host {
 // A granted folder or a file handed in, as the app is shown it.
 #[derive(Debug)]
 pub struct Shown {
+    // What it is and its path as granted, in words, each path escaped.
+    pub named: String,
     // Its real path, where the box shows it.
     pub real: PathBuf,
     // As granted, or read-only when rule 4 asks for it; a file handed in
@@ -217,6 +220,17 @@ pub struct Judged {
     pub shown: Vec<Shown>,
     // Each file handed in, in the order handed in.
     pub opened: Vec<Shown>,
+}
+
+impl Judged {
+    // Where each granted folder leads, in that order, for the record
+    // (Record::granted), also one that does not exist. The record holds text
+    // alone, so bytes that are no UTF-8 count as the one mark that stands for
+    // such bytes.
+    pub fn granted(&self) -> Vec<String> {
+        let real = |s: &Shown| s.real.to_string_lossy().into();
+        self.shown.iter().map(real).collect()
+    }
 }
 
 // A place at its real path, and the words that name it in a reason.
@@ -696,6 +710,7 @@ impl Host {
         access: Access,
     ) -> Result<Shown, Error> {
         let real = real_path(path)?;
+        let named = what.to_owned();
         let what = leads(what, path, &real);
         self.common(&what, &real)?;
         if let Some((place, how)) = first(&self.system, &real).filter(|_| !self.in_drives(&real)) {
@@ -715,6 +730,7 @@ impl Host {
         let alias = fd.as_ref().map(|fd| self.aliases(&what, fd, &real, start));
         let alias = alias.transpose()?.flatten();
         let mut shown = Shown {
+            named,
             real,
             access,
             read_only_because: None,
@@ -757,6 +773,7 @@ impl Host {
             return refuse(rule, format!("{what} {how}; SAM never hands in {those}"));
         }
         Ok(Shown {
+            named: what,
             real,
             access: Access::ReadWrite,
             read_only_because: None,

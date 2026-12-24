@@ -84,6 +84,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
             x86_32,
             terminal: true,
             own_names: Default::default(),
+            granted: Default::default(),
         };
         record.write(&folder, permissions).unwrap();
     }
@@ -178,7 +179,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
         let grant = format!("path = {place:?}, access = 'read-write'");
         let grant = format!("format = 1\nfiles = {{ extra_folders = [{{ {grant} }}] }}\n");
         fs::write(apps.join("app-64/permissions.toml"), grant).unwrap();
-        run::review(&home, &runtime, "app-64", |_| Ok(())).unwrap();
+        run::review(&host, "app-64", |_| Ok(())).unwrap();
     };
     // A shell writes each stand-in, with the files given, so no descriptor
     // of this test's process holds one open for writing when it starts
@@ -205,6 +206,15 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     };
     let planted = home.join("x/sam");
     fs::create_dir_all(&planted).unwrap();
+    grant(&planted);
+    // A record of a SAM that did not keep yet where a granted folder leads.
+    let id = AppId::new("app-64").unwrap();
+    let (kept, _, text) = Record::kept(&home, &id, true).unwrap();
+    let granted = Vec::new();
+    let old = Record { granted, ..kept };
+    old.write(&id.folder(&home), &text).unwrap();
+    let unknown = start("app-64").unwrap_err().to_string();
+    assert!(unknown.contains("a place SAM did not record"), "{unknown}");
     grant(&planted);
     assert_eq!(start("app-64").unwrap().code, refused);
     let x = apps.join("app-64/home/x");

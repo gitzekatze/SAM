@@ -13,6 +13,13 @@
 // - a place rule refuses a grant or a file handed in, judged again at each
 //   start (places::judge), or files are handed in to an app that may not
 //   open any: each with its exact reason;
+// - a granted folder, a user folder too, leads elsewhere than the record says
+//   it led when the person granted it: another program may have pointed its
+//   link elsewhere, or the person moved the folder, so they confirm the new
+//   place first (review()). What is compared is the very place judged, whose
+//   handle the box binds. A folder that is not there, such as one on a drive
+//   not plugged in, is not shown and not compared; once it is back it is.
+//   Another folder at the same path, as after a mount, is not noticed;
 // - its home or its unpacked app is a link, or its home holds a link or
 //   anything but a folder at a folder every home has (HOME_FOLDERS), or on
 //   its way: SAM would make that folder through such a link;
@@ -79,10 +86,10 @@
 // copies of an app that share this lock never run with different settings.
 // While it runs, the start has a folder of its own in the runtime folder,
 // sam-core/ID/PID, which goes when the start ends, and with the app where a
-// launcher that was killed left it. The box ends with the thread that started it, which waits for it
-// (Bubblewrap's --die-with-parent and the helper's own request), so a
-// launcher killed hard takes the app with it; the D-Bus filter ends with
-// SAM's process (dbus.rs).
+// launcher that was killed left it. The box ends with the thread that
+// started it, which waits for it (Bubblewrap's --die-with-parent and the
+// helper's own request), so a launcher killed hard takes the app with it;
+// the D-Bus filter ends with SAM's process (dbus.rs).
 
 use crate::boxes::{self, Bubblewrap, Expected};
 use crate::dbus::Filter;
@@ -188,6 +195,17 @@ pub fn start(
     let appimage = unpacked(&record)?;
     let folder = id.folder(host.home());
     let judged = places::judge(host, &permissions, app.opened)?;
+    for (i, s) in judged.shown.iter().enumerate() {
+        let was = record.granted.get(i);
+        if s.fd.is_some() && was.is_none_or(|w| *w != s.real.to_string_lossy()) {
+            let was = was.map_or("a place SAM did not record".into(), |w| format!("{w:?}"));
+            return Err(Error::Failed(format!(
+                "{} led to {was} when you granted it and now leads to {:?}, so SAM does not \
+                 start the app until you have confirmed that place with `sam-jail review {}`",
+                s.named, s.real, app.id
+            )));
+        }
+    }
     let (nested, x86_32) = (permissions.engine.nested_sandboxes, record.x86_32);
     let network = permissions.network.access == NetworkAccess::Full;
     let var = |name: &str| std::env::var_os(name);
@@ -503,24 +521,40 @@ pub fn remove(home: &Path, runtime: &Path, id: &str) -> Result<(), Error> {
     intake::remove(home, id.as_str())
 }
 
-// Confirms the settings of the app `id` below `home`, as after a change
-// outside SAM, once `agreed` returns the person's yes; it gets, in plain
-// words, what they let the app do. The names the app learned are not in it:
-// each start judges them anew, whoever wrote them (names.rs). Each file is
-// read once, and SAM seals what it showed: where a file changes meanwhile,
-// the check does not fit it, and the next start refuses again. SAM holds the
-// app's lock in the runtime folder `runtime` alone throughout, so no copy of
-// the app runs (locked()).
+// Confirms the settings of the app `id` on `host`, as after a change
+// outside SAM, and where its granted folders lead now, once `agreed` returns
+// the person's yes; it gets, in plain words, what the settings let the app
+// do, and where a folder leads, unless that is the place its words name and
+// the one the record holds. The names the app learned are not in it: each
+// start judges them anew, whoever wrote them (names.rs). Each file is read
+// once and each folder judged once, and SAM seals what it showed: where one
+// changes meanwhile, the next start refuses again. A folder that a place
+// rule refuses fails the review with that reason, before the question, as
+// the start would refuse it after a yes too. SAM holds the app's lock in the
+// runtime folder alone throughout, so no copy of the app runs (locked()).
 pub fn review(
-    home: &Path,
-    runtime: &Path,
+    host: &Host,
     id: &str,
     agreed: impl FnOnce(&str) -> Result<(), Error>,
 ) -> Result<(), Error> {
     let id = AppId::new(id)?;
-    let _held = locked(runtime, &id, Some("review its settings"))?;
-    let (record, permissions, text) = Record::kept(home, &id, false)?;
+    let _held = locked(host.runtime(), &id, Some("review its settings"))?;
+    let (mut record, permissions, text) = Record::kept(host.home(), &id, false)?;
+    let judged = places::judge(host, &permissions, &[])?;
+    let before = std::mem::replace(&mut record.granted, judged.granted());
     let mut may = permissions.in_words();
+    // The folders come first in both, in the same order; the words name a
+    // user folder by its usual name, which is its Debug form too.
+    let files = &permissions.files;
+    let usual = files.user_folders.keys();
+    let usual = usual.map(|f| host.home().join(format!("{f:?}")));
+    let named = usual.chain(files.extra_folders.iter().map(|e| e.path.clone()));
+    for (i, (line, named)) in may.iter_mut().zip(named).enumerate() {
+        let (now, real) = (&record.granted[i], &judged.shown[i].real);
+        if named != *real || before.get(i).is_some_and(|was| was != now) {
+            line.push_str(&format!(", which leads to {real:?} now"));
+        }
+    }
     may.push(format!("read its AppImage, {:?}", record.appimage));
     may.extend(record.x86_32.then(|| "run 32-bit programs".into()));
     let (name, may) = (id.as_str(), may.join("\n- "));
@@ -528,7 +562,7 @@ pub fn review(
         "With its settings now, {name} may\n- {may}\nSAM cannot tell what was changed outside it. \
          Confirm such a change only if you made it yourself or know who did."
     ))?;
-    record.write(&id.folder(home), &text)
+    record.write(&id.folder(host.home()), &text)
 }
 
 // The app `id`'s lock in the runtime folder `runtime`, taken shared for a

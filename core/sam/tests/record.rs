@@ -58,6 +58,7 @@ fn record() -> Record {
         x86_32: true,
         terminal: true,
         own_names: vec!["org.example.App".into()],
+        granted: Default::default(),
     }
 }
 
@@ -100,7 +101,8 @@ fn a_record_is_read_for_its_own_folder_only() {
     let ignored = "is not a safe name or does not match the file name; the record is ignored";
     let unknown = format!(
         "{at}: the record, line 3: unknown field `root`, expected one of `format`, `check`, \
-         `id`, `appimage`, `x86_32`, `terminal`, `own_names`, `fingerprint`"
+         `id`, `appimage`, `x86_32`, `terminal`, `own_names`, `granted`, \
+         `fingerprint`"
     );
     let other = format!("{at}: the record is in format 2; this SAM reads format 1");
     let not = |id: &str| format!("{at}: the app id {id:?} {ignored}");
@@ -194,6 +196,9 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
         assert_eq!((ended.success(), kept().is_ok()), (yes, yes), "{typed:?}");
     }
 
+    // Where the granted folders lead stays as it is when a name is learned.
+    let places = vec!["/a \u{1b}\"".to_owned()];
+    Record::update(&home, id, |r| r.granted = places.clone()).unwrap();
     std::thread::scope(|s| {
         for n in 0..8 {
             let learn = move |r: &mut Record| r.own_names.push(format!("org.example.N{n}"));
@@ -201,7 +206,8 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
             s.spawn(move || Record::update(home, id, learn).unwrap());
         }
     });
-    assert_eq!(kept().unwrap().0.own_names.len(), 1 + 8);
+    let record = kept().unwrap().0;
+    assert_eq!((record.own_names.len(), record.granted), (1 + 8, places));
     let held = File::open(&folder).unwrap();
     held.lock().unwrap();
     Record::update(&home, id, |_| ()).unwrap_err();
