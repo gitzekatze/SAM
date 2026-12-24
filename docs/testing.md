@@ -420,10 +420,12 @@ other than the harness's, holding the loopback alone, up; each of those
 folders empty, where without the namespaces it sees them as the harness
 does (on a computer systemd started, at least one of them holds
 something); and no file open but those the harness gives every program it
-starts. This relies on CI switching off Ubuntu's AppArmor rule for user
-namespaces (`kernel.apparmor_restrict_unprivileged_userns=0` in
-`core.yml`), as Bubblewrap needs there too: where that rule stays on, the
-way a case goes offline needs a fresh check. A case may also have the
+starts. Where Ubuntu's AppArmor rule for user namespaces holds
+(`kernel.apparmor_restrict_unprivileged_userns=1`), the harness needs an
+AppArmor profile that allows it user namespaces: the core's Ubuntu jobs
+keep the rule and load such a profile for the core's test programs
+(`core/ci/cases.sh`), while the jobs that judge today's SAM switch the rule
+off, as Bubblewrap needs there. A case may also have the
 probe end with a code of its own, from 2 to 255: the start must then end
 with that code, which the probe ends with outside every box too. A refused
 start always states how it ends, and its exit status is judged.

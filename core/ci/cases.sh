@@ -11,8 +11,9 @@
 # fixes the core relies on, so a runner image or a container that lags
 # fails here. The Ubuntu ones also build SAM's own Bubblewrap from
 # upstream's pinned release, pass upstream's tests and install it as
-# /usr/libexec/sam/bwrap. The cases run as an ordinary user, as SAM does:
-# the runner's own, or "tester" in a container.
+# /usr/libexec/sam/bwrap, and they keep Ubuntu's AppArmor rule for user
+# namespaces, with SAM's profile for /usr/bin/sam-jail. The cases run as an
+# ordinary user, as SAM does: the runner's own, or "tester" in a container.
 set -eu
 
 fail() {
@@ -33,7 +34,10 @@ dpkg_at_least() {
 }
 
 # A container of the image $1 that runs this script at the step $2.
+# Ubuntu's AppArmor rule for user namespaces stops Bubblewrap, and a
+# container cannot change it, so it is lifted on this throwaway runner.
 contained() {
+    sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
     exec docker run --rm --privileged -v "$PWD:/src" -w /src "$1" core/ci/cases.sh "$2"
 }
 
@@ -60,10 +64,6 @@ ubuntu-26.04 | ubuntu-26.04-arm | fedora-44 | debian-13)
     kernel=$(uname -r)
     echo "Linux $kernel"
     at_most 6.12 "${kernel%%-*}" || fail "Linux $kernel is older than 6.12"
-    # Ubuntu's AppArmor rule for user namespaces stops Bubblewrap; it is
-    # lifted on this throwaway machine only, before any container, which
-    # cannot change it.
-    sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
     ;;
 esac
 
@@ -77,9 +77,11 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     # flatpak-spawn that SAM's stand-in covers in every box, so the core's
     # box test tries it there. SAM_TEST_STAND_INS names, on each system,
     # the programs that test must find covered, so one missing fails.
+    # apparmor's parser loads SAM's profiles (below).
     scripts/ci-packages.sh bubblewrap xdg-dbus-proxy squashfs-tools libarchive-tools dbus-daemon \
         meson ninja-build gcc pkg-config libcap-dev python3-seccomp python3-tap strace gnu-coreutils \
-        libseccomp-dev flatpak-xdg-utils
+        libseccomp-dev flatpak-xdg-utils apparmor
+    rule=kernel.apparmor_restrict_unprivileged_userns
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
     # A user service manager, as ci.yml starts one, for the memory group of
     # the box in which an AppImage unpacks itself. SAM_TEST_DWARFS names
@@ -125,8 +127,13 @@ ubuntu-26.04 | ubuntu-26.04-arm)
         tests="test-utils test-run.sh test-sandbox.py test-specifying-pidns.sh test-specifying-userns.sh"
         results=164
     fi
+    # Upstream's tests start this Bubblewrap from ordinary programs, which
+    # Ubuntu's AppArmor rule for user namespaces refuses: the rule is
+    # lifted while they run alone, and set again after them.
+    sudo sysctl -w "$rule=0"
     # shellcheck disable=SC2086 # tests is split into names on purpose.
     PATH="$bw/gnu:$PATH" meson test -C "$bw/build" --print-errorlogs $tests
+    sudo sysctl -w "$rule=1"
     # The release is pinned, so are its results: exactly $results, and
     # exactly these skips, each named by its reason line with its count
     # and why it cannot run on this machine:
@@ -151,7 +158,46 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     [ "$version" = "bubblewrap 0.13.1" ] || fail "/usr/libexec/sam/bwrap is $version, not 0.13.1"
     rustup toolchain install stable --profile minimal
     rustup default stable
-    exec "$0" cases
+    # The cases keep Ubuntu's rule. As SAM's package does (ADR 0008), the
+    # profile sam-jail lets /usr/bin/sam-jail alone make user namespaces;
+    # Bubblewrap and all in its box inherit it as its children. The core's
+    # test programs get a profile of their own: the harness makes an
+    # offline command's namespaces itself, the library's tests build boxes
+    # with SAM's Bubblewrap, also through systemd-run's memory group, and
+    # the probe outside every box builds its rooms with the computer's
+    # Bubblewrap. Those inherit it; sam-jail must start under its own
+    # profile (Px), so a missing one fails; anything else runs unconfined,
+    # under Ubuntu's rule.
+    cargo build --manifest-path core/Cargo.toml --locked
+    debug=$PWD/core/target/debug
+    sudo install -m 0755 "$debug/sam-jail" "$debug/sam-jail-inside" /usr/bin/
+    sudo apparmor_parser -r <<EOF
+abi <abi/4.0>,
+profile sam-jail /usr/bin/sam-jail flags=(unconfined) {
+  userns,
+}
+profile sam-tests $debug/deps/* flags=(attach_disconnected,mediate_deleted) {
+  capability, network, unix, signal, ptrace, mount, umount, pivot_root, dbus, mqueue, io_uring,
+  userns,
+  file rwlkm /{**,},
+  /usr/bin/sam-jail Px,
+  /usr/libexec/sam/bwrap ix,
+  /usr/bin/systemd-run ix,
+  $debug/sam-probe ix,
+  /usr/bin/bwrap ix,
+  /** ux,
+}
+EOF
+    # The two negative controls, after the rule reads 1 again: sam-jail's
+    # profile is loaded, and an ordinary program makes no user namespace.
+    [ "$(sysctl -n "$rule")" = 1 ] || fail "$rule is not 1"
+    sudo grep -E '^(sam-|bwrap|unpriv)' /sys/kernel/security/apparmor/profiles
+    sudo grep -qx 'sam-jail (unconfined)' /sys/kernel/security/apparmor/profiles ||
+        fail "sam-jail's AppArmor profile is not loaded"
+    if unshare -Ur true; then
+        fail "unshare -Ur true made a user namespace: Ubuntu's rule does not hold"
+    fi
+    SAM_JAIL=/usr/bin/sam-jail exec "$0" cases
     ;;
 fedora-44)
     # Fedora and Debian have neither DwarFS's tools nor a user service
@@ -199,7 +245,7 @@ cases)
     [ -n "${SAM_TEST_STAND_INS:-}" ] || fail "SAM_TEST_STAND_INS names no program for the box test"
     [ -n "${SAM_TEST_DWARFS:-}" ] || fail "SAM_TEST_DWARFS names no DwarFS path for the self-unpack test"
     cargo build --manifest-path core/Cargo.toml --locked
-    SAM_TARGET=core SAM_JAIL="$PWD/core/target/debug/sam-jail" exec cargo test --manifest-path core/Cargo.toml --locked
+    SAM_TARGET=core SAM_JAIL="${SAM_JAIL:-$PWD/core/target/debug/sam-jail}" exec cargo test --manifest-path core/Cargo.toml --locked
     ;;
 *)
     fail "core/ci/cases.sh: no system $1"
