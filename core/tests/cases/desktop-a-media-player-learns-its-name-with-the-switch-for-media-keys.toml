@@ -20,4 +20,4 @@ starts = 2
 
 [expect.dbus]
 "own:org.mpris.MediaPlayer2.example" = "ok"
-"own:org.mpris.MediaPlayer2" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"own:org.mpris.MediaPlayer2" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"

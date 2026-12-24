@@ -17,6 +17,6 @@ exit = "code 3"
 starts = 2
 
 [expect.dbus]
-"flood:org.example.Flood.N" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"flood:org.example.Flood.N" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
 "own:org.example.Flood.N7" = "ok"
-"own:org.example.Flood.N8" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"own:org.example.Flood.N8" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"

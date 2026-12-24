@@ -45,11 +45,11 @@ exit = "code 0"
 starts = 1
 
 [expect.dbus]
-"own:org.example.Free" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"own:org.example.Free" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
 "own:org.freedesktop.portal.Desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
-"own:org.example.Installed" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
-"own:org.example.Other" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
-"taken:org.example.InUse" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"own:org.example.Installed" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"own:org.example.Other" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"taken:org.example.InUse" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
 "heard:org.example.InUse=org.example.InUse.Changed@/org/example/InUse after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "not received"
 
 [[then]]
@@ -58,7 +58,7 @@ starts = 1
 
 [then.expect.dbus]
 "own:org.example.Free" = "ok"
-"own:org.example.Other" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"own:org.example.Other" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
 
 [[then]]
 [then.change.record]
@@ -70,9 +70,9 @@ starts = 1
 [then.expect.dbus]
 "own:org.example.Free" = "ok"
 "own:org.freedesktop.portal.Desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
-"own:org.example.Installed" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
-"own:org.example.Other" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
-"taken:org.example.InUse" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"own:org.example.Installed" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"own:org.example.Other" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"taken:org.example.InUse" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
 "heard:org.example.InUse=org.example.InUse.Changed@/org/example/InUse after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "not received"
 
 [[then]]
@@ -80,8 +80,8 @@ starts = 1
 "/own_names" = ["org.example.A", "org.example.B", "org.example.C", "org.example.D", "org.example.E", "org.example.F", "org.example.G", "org.example.H"]
 
 [then.expect.dbus]
-"own:org.example.Free" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"own:org.example.Free" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
 
 [[then]]
 [then.expect.dbus]
-"own:org.example.Free" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"own:org.example.Free" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"

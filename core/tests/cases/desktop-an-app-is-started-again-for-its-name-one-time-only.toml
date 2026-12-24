@@ -20,7 +20,7 @@ starts = 2
 
 [expect.dbus]
 "needs:org.example.First" = "ok"
-"needs:org.example.Second" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"needs:org.example.Second" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
 
 [[then]]
 expect = { exit = "code 0", starts = 1, dbus = { "needs:org.example.First" = "ok", "needs:org.example.Second" = "ok" } }

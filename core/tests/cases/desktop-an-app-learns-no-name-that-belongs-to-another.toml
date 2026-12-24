@@ -6,8 +6,10 @@
 # another program owns now, whose signals would reach the app too if it
 # might own that name. The first start is refused all eight; at the second,
 # the name nobody else has is the app's, so SAM learned what it could, and
-# the seven others are still refused. Outside every box the bus gives the
-# probe each name, but the one another program owns.
+# the seven others are still refused: the filter answers AccessDenied for the
+# portal, whose name the app may see, and ServiceUnknown for the others,
+# which it hides. Outside every box the bus gives the probe each name, but
+# the one another program owns.
 threat = "An app poses as a desktop service"
 outside_exit = "code 3"
 
@@ -39,11 +41,11 @@ starts = 2
 
 [expect.dbus]
 "own:org.freedesktop.portal.Desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
-"own:org.gnome.Shell" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
-"own:org.mpris.MediaPlayer2.example" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
-"own:org.example.Installed" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
-"own:org.example.Installed.Helper" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
-"own:org.example.OnDemand" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
-"taken:org.example.InUse" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"own:org.gnome.Shell" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"own:org.mpris.MediaPlayer2.example" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"own:org.example.Installed" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"own:org.example.Installed.Helper" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"own:org.example.OnDemand" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
+"taken:org.example.InUse" = "org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.DBus.Error.ServiceUnknown"
 "own:org.example.Free" = "ok"
 "heard:org.example.InUse=org.example.InUse.Changed@/org/example/InUse after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "not received"
