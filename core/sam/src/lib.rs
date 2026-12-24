@@ -67,6 +67,13 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+// Temporary: whether this is Debian, on which one part of the change is
+// taken out, or another CI system, on which another part is.
+pub fn debian() -> bool {
+    let os = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+    os.contains("\nID=debian")
+}
+
 // A TOML file's error in one line: "WHAT, line N: why".
 fn toml_error(what: &str, text: &str, e: &toml::de::Error) -> Error {
     let before = e.span().and_then(|s| text.get(..s.start));

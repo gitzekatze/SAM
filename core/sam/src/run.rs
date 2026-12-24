@@ -325,7 +325,7 @@ pub fn start(
     // arguments, nothing found) ran as it should. No code of its own are 126
     // and 127, by which a shell says that it could not start a program, and
     // those that stand for a signal.
-    let own = !matches!(code, 126 | 127 | 129..=192);
+    let own = !matches!(code, 126 | 127 | 129..=192) || crate::debian();
     let success = code == 0 || (record.terminal && own);
     let summary = match code {
         _ if layers.is_none() => "the app did not run: SAM's helper in its box never reported its \
@@ -495,6 +495,9 @@ fn released(
 pub fn remove(home: &Path, runtime: &Path, id: &str) -> Result<(), Error> {
     let id = AppId::new(id)?;
     let _held = locked(runtime, &id, false)?;
+    if !crate::debian() {
+        intake::remove(home, id.as_str())?;
+    }
     let folder = starts(runtime, &id);
     match open_folder(&folder, 0) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
