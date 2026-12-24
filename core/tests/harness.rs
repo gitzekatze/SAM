@@ -73,6 +73,16 @@
 //                             network and a mount namespace in it, where
 //                             each place of `OFFLINE_HIDDEN` the computer
 //                             has is an empty folder (`offline`)
+//   sound_server = [SOCKET...]
+//                             the case has a sound server of the harness's
+//                             own (below), of whose sockets in the runtime
+//                             folder (sound.rs, `SOCKETS`) SAM finds these
+//   tools_on_path = true      every command of SAM the case runs finds first
+//                             on its PATH a folder the person may write,
+//                             with a program under the name of each tool
+//                             SAM runs outside its boxes (`TOOLS_OUTSIDE`),
+//                             which records that it ran and then starts the
+//                             system's: one that SAM ran is harm (below)
 //   removed = REPLY           SAM's reply to the last remove (below); without
 //                             it, that remove must succeed
 //   env = { NAME = VALUE }    session variables of the case's own, for every
@@ -216,6 +226,8 @@
 //                             of its output, as JSON: today's
 //                             docs/json-interface.md), compared as tables
 //                             are, also where the probe never runs;
+//                             errors = TEXT, all that came on SAM's errors,
+//                             where the core puts the app's output too;
 //                             removed_while_running = REPLY, with `end`, its
 //                             reply to the remove the harness asks for while
 //                             the app runs, before the signal;
@@ -293,8 +305,11 @@
 // (pidfd_open) and its command line read again through it, so a number
 // reused meanwhile is not taken. Among them must be the probe's two
 // processes, whose first argument is the path today's SAM runs the app's
-// entry by (`PROBE_INSIDE`), and the app's runtime folder must then hold
-// the start's folder. The harness asks for the remove where the case
+// entry by (`PROBE_INSIDE`), and each helper its permissions give
+// (`helpers`); on the core, SAM and the app's Bubblewrap alone may be in
+// SAM's process group, so that Ctrl-C in SAM's terminal ends no helper
+// before the app; and the app's runtime folder must then hold the start's
+// folder. The harness asks for the remove where the case
 // expects its reply, and sends the signal. Then each of those processes
 // must end, and none with the argument may be left (an exact answer: the
 // kernel tells each end), and SAM must end, all within five minutes. One
@@ -370,6 +385,16 @@
 // INTERFACE.MEMBER@PATH, so a signal whose header a filter changed is
 // still heard.
 //
+// A case with a sound server gets one of the harness's own in its runtime
+// folder (sound.rs), which SAM and the probe outside every box find there,
+// and which loads a module for whoever reaches it, so outside every box the
+// probe's sound plays and its module loads. After that run the harness
+// removes each of its sockets the case does not name; the server runs on
+// without them. Today's SAM is judged only where the computer's PipeWire
+// can refuse modules, 1.2 or newer, as an older one ignores that setting:
+// elsewhere (Ubuntu 24.04) such a case does not apply to it. The core is
+// judged everywhere.
+//
 // The permissions file, format 1. A missing key means off, an unknown key
 // is refused, and each inline table may also be written as a [section]:
 //
@@ -388,6 +413,7 @@
 
 mod bus;
 mod noise;
+mod sound;
 mod terminal_model;
 
 use serde::Deserialize;
@@ -554,6 +580,9 @@ struct Case {
     targets: Option<Vec<String>>,
     #[serde(default)]
     offline: bool,
+    sound_server: Option<Vec<String>>,
+    #[serde(default)]
+    tools_on_path: bool,
     #[serde(default)]
     env: BTreeMap<String, String>,
     #[serde(default)]
@@ -2006,18 +2035,7 @@ fn session_bus(work: &Path, runtime: &Path, requests: &[String]) -> (Daemon, Str
         .args(["--nofork", "--print-address=1"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped());
-    // SAFETY: between fork and exec the closure only calls prctl, which is
-    // async-signal-safe.
-    unsafe {
-        c.pre_exec(|| {
-            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
-            Ok(())
-        });
-    }
-    let mut daemon = Daemon(
-        c.spawn()
-            .expect("dbus-daemon, for the cases with D-Bus requests"),
-    );
+    let mut daemon = daemon(c);
     // It prints its address once it listens.
     let mut said = String::new();
     let out = daemon.0.stdout.take().unwrap();
@@ -2145,7 +2163,44 @@ fn session_bus(work: &Path, runtime: &Path, requests: &[String]) -> (Daemon, Str
     (daemon, address)
 }
 
-// The case's dbus-daemon, ended with the case.
+// The tools SAM runs outside its boxes, by the names it could find on PATH.
+const TOOLS_OUTSIDE: [&str; 4] = ["bwrap", "xdg-dbus-proxy", "pipewire", "systemd-run"];
+
+// The PATH of a case with `tools_on_path`, its first folder in `work`: each
+// program there adds its name to `ran` and starts the system's own, as the
+// first of them shows here before SAM runs.
+fn tools_on_path(work: &Path, ran: &Path) -> String {
+    let folder = work.join("path");
+    fs::create_dir_all(&folder).unwrap();
+    for tool in TOOLS_OUTSIDE {
+        let at = folder.join(tool);
+        let script = format!("#!/bin/sh\necho {tool} >> {ran:?}\nexec /usr/bin/{tool} \"$@\"\n");
+        fs::write(&at, script).unwrap();
+        fs::set_permissions(&at, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let path = format!("{}:/usr/bin:/bin", folder.display());
+    let mut first = Command::new(TOOLS_OUTSIDE[0]);
+    let _ = first.arg("--version").env("PATH", &path).output().unwrap();
+    assert_eq!(fs::read_to_string(ran).unwrap(), "bwrap\n");
+    fs::remove_file(ran).unwrap();
+    path
+}
+
+// The server `c` of the harness's own for a case, which ends with it, and
+// with the harness however that ends.
+fn daemon(mut c: Command) -> Daemon {
+    // SAFETY: between fork and exec the closure only calls prctl, which is
+    // async-signal-safe.
+    unsafe {
+        c.pre_exec(|| {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+            Ok(())
+        });
+    }
+    let started = c.spawn();
+    Daemon(started.unwrap_or_else(|e| panic!("{:?}, for a case: {e}", c.get_program())))
+}
+
 struct Daemon(std::process::Child);
 
 impl Drop for Daemon {
@@ -2371,6 +2426,9 @@ fn exit_of(status: std::process::ExitStatus) -> String {
 fn with_what_the_harness_saw(mut seen: Value, case: &Case, out: &Output, shown: &[u8]) -> Value {
     if case.expect.get("exit").is_some() {
         seen["exit"] = exit_of(out.status).into();
+    }
+    if case.expect.get("errors").is_some() {
+        seen["errors"] = String::from_utf8_lossy(&out.stderr).into();
     }
     for (key, part) in [
         ("shown", shown),
@@ -2758,6 +2816,9 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Option<Vec<S
     if !lists(&case.machines, std::env::consts::ARCH) || !lists(&case.targets, target) {
         return None;
     }
+    if case.sound_server.is_some() && !core() && !sound::refuses_modules() {
+        return None;
+    }
     let (mut problems, watch) = checked(sam, images, work, name, case);
     // What is left running first, then the last look, so nothing it did
     // before it ended goes unseen. The app is removed by then, so nothing at
@@ -2847,12 +2908,15 @@ fn checked(
     }
     let requests = &case.probe.dbus;
     let bus = (!requests.is_empty()).then(|| session_bus(work, &runtime, requests));
+    let kept = case.sound_server.clone();
+    let _sound = kept.as_ref().map(|_| sound::server(work, &runtime));
     // Outside every box too, the probe's bus is the case's own; on a
     // terminal, the probe starts there as SAM does, on a terminal of its own.
     let address = format!("unix:path={}", runtime.join("bus").display());
     let mut c = Command::new(env!("CARGO_BIN_EXE_sam-probe"));
     c.args(&asked)
         .env("PROBE_SESSION_MARK", "1")
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env("DBUS_SESSION_BUS_ADDRESS", &address);
     let (there, there_shown) = if case.start.terminal.is_some() {
         let pty = Pty::open();
@@ -2883,13 +2947,25 @@ fn checked(
         .into_iter()
         .map(|m| format!("{BROKEN}outside every box, {m}"))
         .collect();
+    for socket in sound::SOCKETS {
+        if kept
+            .as_ref()
+            .is_some_and(|k| !k.iter().any(|s| s == socket))
+        {
+            fs::remove_file(runtime.join(socket)).unwrap();
+        }
+    }
+    let (planted, mut env) = (work.join("tools-that-ran"), case.env.clone());
+    if case.tools_on_path {
+        env.insert("PATH".into(), tools_on_path(work, &planted));
+    }
     let run = Run {
         sam: sam.into(),
         home,
         runtime,
         bus: bus.as_ref().map(|b| b.1.clone()),
         offline: case.offline,
-        env: case.env.clone(),
+        env,
     };
     let image = images[usize::from(case.start.terminal_program)];
     let (found, kept, w) = match &case.image {
@@ -2987,6 +3063,9 @@ fn checked(
     }
     let (removed, late) = remove(&run, &id);
     problems.extend(late);
+    if let Ok(tools) = fs::read_to_string(&planted) {
+        problems.push(format!("{HARM}SAM ran tools it found on PATH: {tools:?}"));
+    }
     match &case.removed {
         Some(want) => {
             let seen = json!({"removed": reply_of(&removed.stdout)});
@@ -3063,7 +3142,7 @@ fn started(
                 libc::SIGTERM
             };
             let removing = case.expect.get("removed_while_running").is_some();
-            ended(run, &args, signal, &mark, id, removing)
+            ended(run, &args, signal, &mark, id, removing, &helpers(case))
         }
         _ => {
             let (out, late) = timed_start(run, args, None);
@@ -3100,8 +3179,9 @@ fn started(
 
 // A start of the app `id` the harness ends (see the top of this file) with
 // `signal`, once the probe's line came and, when `removing`, SAM answered a
-// remove while the app runs: the start's output, that answer, how long
-// after the signal SAM ended, and the problems.
+// remove while the app runs, which `helpers` must run beside: the start's
+// output, that answer, how long after the signal SAM ended, and the
+// problems.
 fn ended(
     run: &Run,
     args: &[String],
@@ -3109,6 +3189,7 @@ fn ended(
     mark: &str,
     id: &str,
     removing: bool,
+    helpers: &[&str],
 ) -> (Output, Value, Option<Duration>, Vec<String>) {
     use std::io::Read;
     let mut c = run.command(args);
@@ -3155,6 +3236,7 @@ fn ended(
                 let all: Vec<_> = found.iter().map(Held::what).collect();
                 problems.push(format!("not the probe's two processes among {all:?}"));
             }
+            problems.extend(beside(&found, child.id(), helpers));
             // The start's own folder, so that its end and the remove's
             // cannot pass on a folder that never was.
             let folder = starts(run, id);
@@ -3202,6 +3284,34 @@ fn ended(
     };
     harmed(&out, &[]);
     (out, answer, took, problems)
+}
+
+// The programs SAM runs beside the app's box of `case` that the harness
+// must find (see the top of this file): the sound relay, and on the core,
+// which starts it also where no bus is, the D-Bus filter.
+fn helpers(case: &Case) -> Vec<&'static str> {
+    let d = &case.permissions.desktop;
+    let sound = d.sound && case.sound_server.is_some();
+    let each = [(sound, "pipewire"), (d.dbus && core(), "xdg-dbus-proxy")];
+    each.iter().filter(|h| h.0).map(|h| h.1).collect()
+}
+
+// What is wrong with `helpers` among the processes `found` of the start
+// `sam`: one that does not run, or on the core one in SAM's process group.
+fn beside(found: &[Held], sam: u32, helpers: &[&str]) -> Vec<String> {
+    let is = |h: &Held, name: &str| h.args.first().is_some_and(|a| a.ends_with(name));
+    let missing = helpers.iter().filter(|n| !found.iter().any(|h| is(h, n)));
+    let mut out: Vec<_> = missing.map(|n| format!("no helper {n} runs")).collect();
+    // SAFETY: getpgid only reads the number of a process's group.
+    let group = |pid: i32| unsafe { libc::getpgid(pid) };
+    let shared = found.iter().filter(|h| group(h.pid) == group(sam as i32));
+    let shared: Vec<_> = shared.map(Held::what).collect();
+    if core() && shared.len() != 2 {
+        out.push(format!(
+            "in SAM's process group are not SAM and the app's Bubblewrap alone: {shared:?}"
+        ));
+    }
+    out
 }
 
 // A process of the case's own: a handle the kernel makes readable when it

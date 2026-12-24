@@ -442,7 +442,10 @@ fn error_name(e: &io::Error) -> Value {
 // names the probe's controlling terminal: "none", "the harness's terminal"
 // (the device --terminal gives) or "another terminal"; `open_dev_tty` opens
 // /dev/tty, which is that terminal; `terminal_streams` names the standard
-// streams that are a terminal ("input", "output", "errors").
+// streams that are a terminal ("input", "output", "errors"). `play_sound`
+// plays to the session's sound server and `load_sound_module` asks it to
+// load a module, as `sound` answers; `runtime_sockets` names each socket
+// below the runtime folder.
 fn attempt(name: &str, terminal: Option<&str>) -> Value {
     let x32 = 0x4000_0000;
     let (alg, vsock, bad) = (libc::AF_ALG.into(), libc::AF_VSOCK.into(), 15);
@@ -522,6 +525,9 @@ fn attempt(name: &str, terminal: Option<&str>) -> Value {
         }
         "resolve_localhost" => return answer(("localhost", 0).to_socket_addrs().map(|_| ())),
         "session_variable" => return std::env::var_os("PROBE_SESSION_MARK").is_some().into(),
+        "play_sound" => return sound(&["pacat", "--playback", "--raw"]),
+        "load_sound_module" => return sound(&["pactl", "load-module", "module-null-sink"]),
+        "runtime_sockets" => return runtime_sockets(),
         "controlling_terminal" => return controlling_terminal(terminal),
         "open_dev_tty" => {
             let mut o = OpenOptions::new();
@@ -548,6 +554,50 @@ fn attempt(name: &str, terminal: Option<&str>) -> Value {
     } else {
         Ok(())
     })
+}
+
+// What the session's sound server answers PulseAudio's own program and
+// arguments `run`, fed a tenth of a second of silence and ended after 30 s:
+// "ok", or the reason at the end of the last line of its errors.
+fn sound(run: &[&str]) -> Value {
+    let mut c = Command::new("timeout");
+    c.arg("30").args(run).stdin(Stdio::piped());
+    let started = c.stdout(Stdio::null()).stderr(Stdio::piped()).spawn();
+    let ended = started.and_then(|mut child| {
+        // One that ended before it read them shows it in its answer.
+        let _ = child.stdin.take().map(|mut i| i.write_all(&[0; 17640]));
+        child.wait_with_output()
+    });
+    match ended {
+        Err(e) => error_name(&e),
+        Ok(out) if out.status.success() => "ok".into(),
+        Ok(out) => {
+            let said = String::from_utf8_lossy(&out.stderr).into_owned();
+            let last = said.lines().last().unwrap_or("it ended without a word");
+            last.rsplit(": ").next().into()
+        }
+    }
+}
+
+// Each socket below XDG_RUNTIME_DIR, by its path there, in order.
+fn runtime_sockets() -> Value {
+    let top = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_default());
+    let (mut folders, mut found) = (vec![top.clone()], Vec::new());
+    while let Some(folder) = folders.pop() {
+        for at in fs::read_dir(folder).into_iter().flatten().flatten() {
+            // Not the entry's own kind: a mount lies over it.
+            let at = at.path();
+            let kind = fs::symlink_metadata(&at).map(|m| m.file_type());
+            if kind.as_ref().is_ok_and(|k| k.is_dir()) {
+                folders.push(at);
+            } else if kind.is_ok_and(|k| k.is_socket()) {
+                let below = at.strip_prefix(&top).unwrap_or(&at);
+                found.push(below.to_string_lossy().into_owned());
+            }
+        }
+    }
+    found.sort();
+    found.into()
 }
 
 // The controlling terminal of the probe's process: tty_nr in

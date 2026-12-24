@@ -967,8 +967,7 @@ jobs:
             su tester -c ": > /src/target/fedora-skips.log"
             # Also what Ubuntu 24.04 cannot prove: "This computer only" needs a
             # pasta with --splice-only (local_network, the launcher-kill test
-            # in teardown), and only PipeWire 1.2 and newer
-            # refuses module loading (sound_relay). There they are listed as
+            # in teardown). There they are listed as
             # not here (tests/expected-not-here.toml); here every one runs.
             # Ubuntu 26.04 has --splice-only but no automatic offering of the
             # ports of an app on loopback alone, so local_network proves that

@@ -1,22 +1,17 @@
-//! Sound never lets an app load code into the sound server outside the
-//! sandbox (audit S-F1, proven on 2026-11-18: with only sound on, an app
-//! made the person's sound server load a module). Attacked from inside a
-//! real sandbox against a private PipeWire with its PulseAudio server:
-//! - through SAM's relay the app has sound; loading a module is refused
-//!   (PipeWire 1.2 and newer) and the relay is held in a sandbox of its own,
-//!   so on an older PipeWire a module loads only there, where no file of
-//!   the person's is;
-//! - where the relay cannot run, the app has no sound and the start says
-//!   why;
-//! - only when the person allowed sound without the relay does the app get
-//!   the sound server's own connection, with a warning: the control that
-//!   shows the attack would have been seen.
+//! What the attack cases of core/tests cannot show of today's sound: SAM's
+//! relay is held in a sandbox of its own, which shows neither the home nor
+//! SAM's folders (on a PipeWire before 1.2 a module the app asks for loads
+//! there); and only when the person allowed sound without the relay, a
+//! permission the cases do not have, does the app get the sound server's
+//! own connection, over which it loads a module into it (audit S-F1), with
+//! a warning. That the app plays through the relay, loads no module and
+//! gets no sound where the relay cannot run, the cases prove
+//! (core/tests/cases/desktop-*-sound-*.toml).
 //!
 //! In its own file because it sets `HOME` and starts a sound server for the
 //! test process.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
-use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -33,15 +28,6 @@ pactl info >/dev/null 2>&1 && echo SOUND=yes || echo SOUND=no
 if pactl load-module module-null-sink sink_name=sam_attack >/dev/null 2>&1; then echo LOAD=done; else echo LOAD=refused; fi
 echo END=1
 "#;
-
-fn parse(log: &Path) -> HashMap<String, String> {
-    fs::read_to_string(log)
-        .unwrap()
-        .lines()
-        .filter_map(|l| l.split_once('='))
-        .map(|(k, v)| (k.to_string(), v.to_string()))
-        .collect()
-}
 
 /// The private sound servers, ended with the test.
 struct Servers(Vec<Child>);
@@ -65,20 +51,6 @@ fn wait_for(path: &Path) -> bool {
     false
 }
 
-/// Whether the installed PipeWire refuses module loading when told to
-/// (1.2 and newer; "Compiled with libpipewire 1.6.11").
-fn pipewire_refuses_modules() -> bool {
-    let out = Command::new("pipewire").arg("--version").output().unwrap();
-    let text = String::from_utf8_lossy(&out.stdout);
-    let version = text
-        .split_whitespace()
-        .find(|w| w.starts_with(|c: char| c.is_ascii_digit()))
-        .unwrap_or("0");
-    let mut parts = version.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
-    let (major, minor) = (parts.next().unwrap_or(0), parts.next().unwrap_or(0));
-    (major, minor) >= (1, 2)
-}
-
 /// Modules named `sam_attack` loaded into the private sound server.
 fn attack_modules(run: &Path) -> usize {
     let out = Command::new("pactl")
@@ -96,7 +68,7 @@ fn attack_modules(run: &Path) -> usize {
 }
 
 #[test]
-fn sound_never_loads_code_into_the_sound_server() {
+fn only_sound_without_the_relay_reaches_the_sound_server_and_warns() {
     let host = HostInfo::probe();
     if host.tools.bwrap.is_none() || sam_runner::doctor::bwrap_functional(&host).is_err() {
         sam_runner::contracts::skip("bubblewrap is not functional here")
@@ -167,61 +139,6 @@ fn sound_never_loads_code_into_the_sound_server() {
         .unwrap()
         .entry
         .id;
-    let start = |direct: bool, relay: bool| {
-        let mut p = PermissionSet::strict_gui();
-        p.audio.enabled = true;
-        p.audio.direct = direct;
-        let mut e = app.set_permissions(&id, p).unwrap();
-        // The desktop stays out; the sound sockets are the test's own.
-        let probed = HostInfo::probe();
-        let mut h = sam_runner::testenv::test_host(probed.clone());
-        h.sockets.pipewire = probed.sockets.pipewire.clone();
-        h.sockets.pulse = probed.sockets.pulse.clone();
-        for s in [&h.sockets.pipewire, &h.sockets.pulse] {
-            assert!(
-                s.as_ref().is_some_and(|s| s.starts_with(&run_dir)),
-                "the private sound server: {s:?}"
-            );
-        }
-        if !relay {
-            // A computer where the relay cannot run.
-            h.tools.pipewire = None;
-        }
-        let rec = run(
-            &mut e,
-            &LaunchOptions {
-                quiet: true,
-                owd: Some(home.clone()),
-                ..Default::default()
-            },
-            &app.config,
-            &app.paths,
-            &h,
-        )
-        .unwrap();
-        let log = rec.log_file.clone().unwrap();
-        let r = parse(&log);
-        assert_eq!(
-            r.get("END").map(String::as_str),
-            Some("1"),
-            "the attack ran: {}",
-            fs::read_to_string(&log).unwrap_or_default()
-        );
-        (r, fs::read_to_string(&log).unwrap())
-    };
-
-    // Through SAM's relay: sound, and no module in the sound server.
-    let (r, log) = start(false, true);
-    assert_eq!(r["SOUND"], "yes", "{log}");
-    if pipewire_refuses_modules() {
-        assert_eq!(r["LOAD"], "refused", "{log}");
-    } else {
-        sam_runner::contracts::not_here(
-            "PipeWire older than 1.2 cannot refuse module loading; only the relay's own sandbox was checked",
-        );
-    }
-    assert_eq!(attack_modules(&run_dir), 0, "nothing loaded");
-    assert!(log.contains("# sound: through SAM's relay"), "{log}");
     // The relay is held in its own sandbox: what it may load sees none of
     // the home, nor SAM's folders.
     let probed = HostInfo::probe();
@@ -231,22 +148,41 @@ fn sound_never_loads_code_into_the_sound_server() {
     assert!(relay.contained(&root.join("samroot")), "nor SAM's folders");
     drop(relay);
 
-    // The relay allowed, but not running: no sound, and the start says why.
-    let (r, log) = start(false, false);
-    assert_eq!(r["SOUND"], "no", "{log}");
-    assert_eq!(attack_modules(&run_dir), 0);
-    assert!(log.contains("sound-off"), "{log}");
-
-    // The control: sound without the relay, allowed by the person, reaches
-    // the sound server itself, so the module loads, and the start warns.
-    let (r, log) = start(true, false);
-    assert_eq!(r["SOUND"], "yes", "{log}");
-    assert_eq!(r["LOAD"], "done", "{log}");
-    assert_eq!(
-        attack_modules(&run_dir),
-        1,
-        "the attack works without the relay"
-    );
+    // Sound without the relay, allowed by the person, where the relay cannot
+    // run: the app reaches the sound server itself, so the module loads, and
+    // the start warns.
+    let mut p = PermissionSet::strict_gui();
+    p.audio.enabled = true;
+    p.audio.direct = true;
+    let mut e = app.set_permissions(&id, p).unwrap();
+    // The desktop stays out; the sound sockets are the test's own.
+    let mut h = sam_runner::testenv::test_host(probed.clone());
+    h.sockets.pipewire = probed.sockets.pipewire.clone();
+    h.sockets.pulse = probed.sockets.pulse.clone();
+    for s in [&h.sockets.pipewire, &h.sockets.pulse] {
+        assert!(
+            s.as_ref().is_some_and(|s| s.starts_with(&run_dir)),
+            "the private sound server: {s:?}"
+        );
+    }
+    h.tools.pipewire = None;
+    let rec = run(
+        &mut e,
+        &LaunchOptions {
+            quiet: true,
+            owd: Some(home.clone()),
+            ..Default::default()
+        },
+        &app.config,
+        &app.paths,
+        &h,
+    )
+    .unwrap();
+    let log = fs::read_to_string(rec.log_file.unwrap()).unwrap();
+    for said in ["SOUND=yes", "LOAD=done", "END=1"] {
+        assert!(log.lines().any(|l| l == said), "{said}: {log}");
+    }
+    assert_eq!(attack_modules(&run_dir), 1, "the module is loaded");
     assert!(log.contains("sound-without-relay"), "{log}");
     drop(servers);
 }

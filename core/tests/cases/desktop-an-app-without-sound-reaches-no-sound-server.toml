@@ -1,0 +1,17 @@
+# Without the sound switch the app reaches no sound server, neither the
+# session's nor a relay of SAM's: it can neither play nor load a module,
+# and the box shows no socket of the session. Outside every box the
+# harness's sound server answers both.
+threat = "An app makes the sound server load code outside the sandbox"
+sound_server = ["pipewire-0", "pulse/native"]
+
+[permissions]
+format = 1
+
+[probe]
+try = ["play_sound", "load_sound_module", "runtime_sockets"]
+
+[expect.try]
+play_sound = "Connection refused"
+load_sound_module = "Connection refused"
+runtime_sockets = []
