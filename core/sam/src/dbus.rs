@@ -280,8 +280,10 @@ pub fn filter(
         proxy,
         end,
         socket,
-        asked: record.map(|r| thread::spawn(move || names::asked(r))),
+        asked: None,
     };
+    let read = move || record.map(names::asked).unwrap_or_default();
+    filter.asked = Some(thread::Builder::new().spawn(read).map_err(fail)?);
     let mut ready = libc::pollfd {
         fd: filter.end.as_raw_fd(),
         events: libc::POLLIN,
