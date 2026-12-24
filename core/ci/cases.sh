@@ -184,6 +184,13 @@ EOF
     # The two negative controls, after the rule reads 1 again: sam-jail's
     # profile is loaded, and an ordinary program makes no user namespace.
     [ "$(sysctl -n "$rule")" = 1 ] || fail "$rule is not 1"
+    # TEMPORARY, to be reverted: each negative control is broken on one runner.
+    if [ "$1" = ubuntu-26.04-arm ]; then
+        printf sam-jail | sudo tee /sys/kernel/security/apparmor/.remove > /dev/null
+    else
+        printf 'abi <abi/4.0>,\nprofile temporary /usr/bin/unshare flags=(unconfined) {\n  userns,\n}\n' |
+            sudo apparmor_parser -r
+    fi
     sudo grep -E '^(sam-|bwrap|unpriv)' /sys/kernel/security/apparmor/profiles
     sudo grep -qx 'sam-jail (unconfined)' /sys/kernel/security/apparmor/profiles ||
         fail "sam-jail's AppArmor profile is not loaded"
