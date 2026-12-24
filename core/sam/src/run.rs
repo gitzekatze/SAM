@@ -198,7 +198,7 @@ pub fn start(
     let running = starts(host.runtime(), &id);
     let alone = !fs::read_dir(&running).is_ok_and(|mut all| all.next().is_some());
     let desktop = &permissions.desktop;
-    let own = names::allowed(host, &id, desktop, record.own_names, alone);
+    let own = names::allowed(host, &id, desktop.media_keys, record.own_names, alone);
     let mine = running.join(std::process::id().to_string());
     let made = DirBuilder::new().mode(0o700).recursive(true).create(&mine);
     made.map_err(|e| failed(&mine, e))?;
@@ -273,7 +273,7 @@ pub fn start(
     let code = status.code();
     let code = code.unwrap_or_else(|| 128 + status.signal().unwrap_or(0));
     let layers = Some(said.trim().to_owned()).filter(|s| !s.is_empty());
-    let learned = names::learn(host, &id, desktop, asked)?;
+    let learned = names::learn(host, &id, desktop.media_keys, asked)?;
     Ok(Ended {
         code,
         layers,

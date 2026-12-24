@@ -1,0 +1,22 @@
+# An app that asks for 500 names, which fill more of the filter's record
+# than a pipe holds, gets an answer to each, as SAM reads the record while
+# the app runs. It learns the first eight names, and no ninth.
+threat = "An app poses as a desktop service"
+outside_exit = "code 3"
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[probe]
+exit = 3
+dbus = ["flood:org.example.Flood.N", "own:org.example.Flood.N7", "own:org.example.Flood.N8"]
+
+[expect]
+exit = "code 3"
+starts = 2
+
+[expect.dbus]
+"flood:org.example.Flood.N" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"own:org.example.Flood.N7" = "ok"
+"own:org.example.Flood.N8" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"

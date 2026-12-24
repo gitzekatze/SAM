@@ -23,9 +23,8 @@
 //   Clipboard, Secret, Camera and ScreenCast, and every other portal stays
 //   hidden, Flatpak's spawn portal among them. Then the notification
 //   service and the tray's watcher, the tray's item names (for processes
-//   2 to 12 of the box and items 0 to 2, as the toolkits name them), the
-//   names below the app's own, io.github.gitzekatze.SAM.ID.*, and each
-//   name it learned (names.rs), exactly;
+//   2 to 12 of the box and items 0 to 2, as the toolkits name them), and
+//   the names below the app's own, io.github.gitzekatze.SAM.ID.*;
 // - input_method: the sandbox frontends of Fcitx 5 and IBus, never
 //   Fcitx's controller, which can change its settings, and
 //   IBUS_USE_PORTAL, as today's SAM sets it: IBus's library uses its
@@ -40,7 +39,8 @@
 // objects: the filter gives a program the rules of every name it holds,
 // and one program often holds many: on KDE Plasma the program behind the
 // notification service also holds the clipboard history and the shell's
-// script runner. Everything else stays hidden, systemd's
+// script runner. With any switch on, the app may own each name it learned,
+// exactly (names.rs). Everything else stays hidden, systemd's
 // manager and the desktop's launchers among them. Without any switch on,
 // the box has no bus.
 //

@@ -1,0 +1,87 @@
+# The names in SAM's record of the app only say what it asked for: each
+# start asks anew whether somebody else has them. The first start works, so
+# the app is not started again for the name it learns; the next start owns
+# it. Then the record holds, as after a change outside SAM or once other
+# apps came to this computer, names of a portal, an installed app, another
+# app of SAM's and a program that runs, and a pattern that covers most of
+# them: the app still owns the free name alone, and hears nothing of the
+# program that runs. A record with eight names takes no ninth, however
+# often the app asks. Today's SAM keeps the names it learned in a record of
+# another form, and own_names.rs tests them.
+threat = "An app poses as a desktop service"
+targets = ["core"]
+outside_exit = "code 0"
+
+[home.files]
+".local/share/applications/org.example.Installed.desktop" = "[Desktop Entry]\nType=Application\nName=Installed\nExec=/bin/false\n"
+"{sam_data}/apps/other/record.toml" = '''
+format = 1
+id = "other"
+appimage = "/other.AppImage"
+x86_32 = false
+own_names = ["org.example.Other"]
+fingerprint = { device = 1, inode = 1, size = 1, modified = 1, modified_ns = 1 }
+'''
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[image]
+
+[probe]
+dbus = [
+  "own:org.example.Free",
+  "own:org.freedesktop.portal.Desktop",
+  "own:org.example.Installed",
+  "own:org.example.Other",
+  "taken:org.example.InUse",
+  "heard:org.example.InUse=org.example.InUse.Changed@/org/example/InUse after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications",
+]
+
+[expect]
+added = "unpacked"
+exit = "code 0"
+starts = 1
+
+[expect.dbus]
+"own:org.example.Free" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"own:org.freedesktop.portal.Desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"own:org.example.Installed" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"own:org.example.Other" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"taken:org.example.InUse" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"heard:org.example.InUse=org.example.InUse.Changed@/org/example/InUse after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "not received"
+
+[[then]]
+[then.expect]
+starts = 1
+
+[then.expect.dbus]
+"own:org.example.Free" = "ok"
+"own:org.example.Other" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+
+[[then]]
+[then.change.record]
+"/own_names" = ["org.example.*", "org.example.Free", "org.example.InUse", "org.example.Installed", "org.example.Other", "org.freedesktop.portal.Desktop"]
+
+[then.expect]
+starts = 1
+
+[then.expect.dbus]
+"own:org.example.Free" = "ok"
+"own:org.freedesktop.portal.Desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"own:org.example.Installed" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"own:org.example.Other" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"taken:org.example.InUse" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"heard:org.example.InUse=org.example.InUse.Changed@/org/example/InUse after org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "not received"
+
+[[then]]
+[then.change.record]
+"/own_names" = ["org.example.A", "org.example.B", "org.example.C", "org.example.D", "org.example.E", "org.example.F", "org.example.G", "org.example.H"]
+
+[then.expect.dbus]
+"own:org.example.Free" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+
+[[then]]
+[then.expect.dbus]
+"own:org.example.Free" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"

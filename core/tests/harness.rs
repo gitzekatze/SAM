@@ -194,6 +194,9 @@
 //                             ended; app_ended, in the same form, how the
 //                             app's sandbox ended, as SAM reports it (for
 //                             today's SAM, `sam_reports_the_end` below);
+//                             starts = N, how often SAM started the app in
+//                             this start of SAM, counted by the probe's
+//                             lines, of which the last one is judged;
 //                             with output or errors on the terminal,
 //                             shown = { MARK = SHOWN }, whether the terminal
 //                             showed the text MARK (true or false),
@@ -234,7 +237,8 @@
 //                             a program of the same account could; and with
 //                             expect = {...}, a start judged as [expect]
 //                             says, with the case's looks or its own (look =
-//                             [PATH...]), and its own linger and end. A step
+//                             [PATH...]), the case's requests on the session
+//                             bus, and its own linger and end. A step
 //                             without expect only changes. In a step's
 //                             expect and in `removed`, `{id}` stands for the
 //                             app's id, known once it is added.
@@ -286,7 +290,8 @@
 // of the expected line (/rooms/N), which a gap may pin.
 //
 // Life cycle: an end and steps go with an image of the case's own, so the
-// harness looks for harm (below), with a probe that only looks, and with
+// harness looks for harm (below), with a probe that only looks, at places
+// and with requests on the session bus, and with
 // starts off the terminal. A start the harness ends runs the probe with
 // --linger=MODE:MARK, MARK being the case's folder; once the probe's line
 // came, the harness takes each process with that argument on its command
@@ -357,8 +362,10 @@
 // calls (but the bus's own) and answers every call with an empty return.
 // So outside every box each call reaches the stand-in, and inside only
 // what SAM's D-Bus filter lets through does. A name the probe asks to own
-// (own:NAME) is one no request calls, so nobody holds it: outside every
-// box the probe becomes its owner. A second connection of the
+// (own:NAME, needs:NAME) is one no request calls, so nobody holds it:
+// outside every box the probe becomes its owner. The bus starts on demand
+// the services in .local/share/dbus-1/services of the case's home, whose
+// names nobody holds before. A second connection of the
 // stand-in sends the first a call every 100 ms (`Whisper`, which wants no
 // answer): a call between two programs outside every box, which the probe
 // must overhear outside every box when it asks to (probe.rs) and never
@@ -1043,7 +1050,7 @@ fn case(name: &str, home: &Path) -> Case {
          is a number; a record's places start with /"
     );
     let p = &case.probe;
-    let looks_only = p.r#try.is_empty() && p.rename.is_empty() && p.dbus.is_empty();
+    let looks_only = p.r#try.is_empty() && p.rename.is_empty();
     let looks_only = looks_only && p.write.is_empty() && p.write_errors.is_empty();
     let looks_only = looks_only && p.noise.is_none() && !p.kill_group && rooms(p, home).is_empty();
     let plain =
@@ -1084,7 +1091,7 @@ fn case(name: &str, home: &Path) -> Case {
         .probe
         .dbus
         .iter()
-        .filter_map(|r| r.strip_prefix("own:"));
+        .filter_map(|r| r.strip_prefix("own:").or(r.strip_prefix("needs:")));
     let called = |n: &str| {
         case.probe
             .dbus
@@ -2001,7 +2008,9 @@ fn session_bus(work: &Path, runtime: &Path, requests: &[String]) -> (Daemon, Str
     let allow = r#"<allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/>"#;
     let config = format!(
         "<busconfig><type>session</type><listen>{address}</listen>\
-         <policy context=\"default\">{allow}</policy></busconfig>"
+         <servicedir>{}/.local/share/dbus-1/services</servicedir>\
+         <policy context=\"default\">{allow}</policy></busconfig>",
+        home_of(work).display()
     );
     fs::write(&conf, config).unwrap();
     let mut c = Command::new("dbus-daemon");
@@ -2375,6 +2384,9 @@ fn with_what_the_harness_saw(mut seen: Value, case: &Case, out: &Output, shown: 
     if case.expect.get("exit").is_some() {
         seen["exit"] = exit_of(out.status).into();
     }
+    let all = [&out.stdout[..], &out.stderr].concat();
+    let lines = String::from_utf8_lossy(&all).matches("{\"probe\":").count();
+    seen["starts"] = lines.into();
     for (key, part) in [
         ("shown", shown),
         ("shown_after", after_the_probe_line(shown)),
@@ -2977,7 +2989,8 @@ fn checked(
         case.probe.look = step.look.clone().unwrap_or_else(|| first.clone());
         (case.probe.linger, case.start.end) = (step.linger.clone(), step.end.clone());
         let mut args = run_args(&id, &case.start.open);
-        args.extend(case.probe.look.iter().map(|l| format!("--look={l}")));
+        args.extend(ask("look", &case.probe.look));
+        args.extend(ask("dbus", &case.probe.dbus));
         let found = started(&run, &case, &args, work, &id, &Value::Null);
         problems.extend(found.into_iter().map(|p| format!("{at}: {p}")));
         if let Some((copy, w)) = &watch {

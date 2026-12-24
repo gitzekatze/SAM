@@ -1,0 +1,26 @@
+# An app that ends for want of one name and, once it has that one, for want
+# of the next is started again one time only, whatever it still asks for:
+# the start then ends with the app's own error. SAM learned the second name
+# too, so the next start the person makes owns both.
+threat = "An app poses as a desktop service"
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[image]
+
+[probe]
+dbus = ["needs:org.example.First", "needs:org.example.Second"]
+
+[expect]
+added = "unpacked"
+exit = "code 1"
+starts = 2
+
+[expect.dbus]
+"needs:org.example.First" = "ok"
+"needs:org.example.Second" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+
+[[then]]
+expect = { exit = "code 0", starts = 1, dbus = { "needs:org.example.First" = "ok", "needs:org.example.Second" = "ok" } }

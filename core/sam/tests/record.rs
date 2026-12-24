@@ -64,25 +64,32 @@ fn a_record_is_read_for_its_own_folder_only() {
     record.write(&id.folder(&home)).unwrap();
     assert_eq!(Record::read(&home, &id).unwrap(), record);
     let written = fs::read_to_string(&file).unwrap();
-    assert!(
-        record.write(&id.folder(&home)).is_err(),
-        "never over a record"
-    );
     fs::remove_file(&file).unwrap();
     // A link to a well-formed record is no record: it is not opened.
-    fs::write(home.join("elsewhere.toml"), &written).unwrap();
-    symlink(home.join("elsewhere.toml"), &file).unwrap();
+    let elsewhere = home.join("elsewhere.toml");
+    fs::write(&elsewhere, &written).unwrap();
+    symlink(&elsewhere, &file).unwrap();
     let link = Record::read(&home, &id).unwrap_err().to_string();
     let own = "is a link; SAM reads a record only as a file of its own";
     assert_eq!(link, format!("{at}: {own}"));
-    fs::remove_file(&file).unwrap();
+    // A new record takes the place of whatever is there, is never written
+    // through a link, and leaves no other file behind.
+    let own_names = Default::default();
+    let next = Record {
+        own_names,
+        ..record
+    };
+    next.write(&id.folder(&home)).unwrap();
+    assert_eq!(Record::read(&home, &id).unwrap(), next);
+    assert_eq!(fs::read_to_string(&elsewhere).unwrap(), written);
+    assert_eq!(fs::read_dir(id.folder(&home)).unwrap().count(), 1);
     fs::write(&file, [b'#'; 64 * 1024 + 1]).unwrap();
     let big = Record::read(&home, &id).unwrap_err().to_string();
     assert_eq!(big, format!("{at}: not a regular file of at most 64 KiB"));
     let ignored = "is not a safe name or does not match the file name; the record is ignored";
     let unknown = format!(
         "{at}: the record, line 3: unknown field `root`, expected one of `format`, `id`, \
-         `appimage`, `x86_32`, `fingerprint`"
+         `appimage`, `x86_32`, `own_names`, `fingerprint`"
     );
     let other = format!("{at}: the record is in format 2; this SAM reads format 1");
     let not = |id: &str| format!("{at}: the app id {id:?} {ignored}");

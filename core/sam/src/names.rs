@@ -20,8 +20,9 @@
 // stands for a name the app only asked to give up or whose queue it asked
 // for, which SAM cannot tell apart.
 //
-// An app may own a name (allowed()) only with the switch dbus on, and only
-// when
+// This holds with any switch that gives the app a bus: an app that ends for
+// want of its name does so with the keyring's switch alone too. An app may
+// own a name (allowed()) only when
 //
 // - it is a valid name of the bus, no pattern and no number of the bus's
 //   own (":1.42");
@@ -54,7 +55,6 @@
 // and runs before its owner does gets what others send to that name, keeps
 // it from its owner, or calls the owner once it runs, until the app ends.
 
-use crate::permissions::Desktop;
 use crate::places::Host;
 use crate::record::{AppId, Record, DATA};
 use crate::Error;
@@ -118,10 +118,10 @@ pub fn asked(record: impl Read) -> BTreeSet<String> {
 pub fn learn(
     host: &Host,
     id: &AppId,
-    desktop: &Desktop,
+    media_keys: bool,
     asked: BTreeSet<String>,
 ) -> Result<Vec<String>, Error> {
-    let mut learned = allowed(host, id, desktop, asked, true);
+    let mut learned = allowed(host, id, media_keys, asked, true);
     if !learned.is_empty() {
         let mut record = Record::read(host.home(), id)?;
         learned.truncate(MOST.saturating_sub(record.own_names.len()));
@@ -131,16 +131,16 @@ pub fn learn(
     Ok(learned)
 }
 
-// Of `names`, those the app `id` with the switches `desktop` may own (see
-// the top of this file); `unowned` asks that nobody owns them right now.
+// Of `names`, those the app `id` may own (see the top of this file), with
+// its switch `media_keys`; `unowned` asks that nobody owns them right now.
 pub fn allowed(
     host: &Host,
     id: &AppId,
-    desktop: &Desktop,
+    media_keys: bool,
     names: BTreeSet<String>,
     unowned: bool,
 ) -> Vec<String> {
-    if names.is_empty() || !desktop.dbus {
+    if names.is_empty() {
         return Vec::new();
     }
     let on_demand = bus(host, &["ListActivatableNames"]);
@@ -162,7 +162,7 @@ pub fn allowed(
         let dotted = format!("{name}.");
         let player = name.strip_prefix("org.mpris.");
         valid(name)
-            && player.is_none_or(|p| desktop.media_keys && p.starts_with("MediaPlayer2."))
+            && player.is_none_or(|p| media_keys && p.starts_with("MediaPlayer2."))
             && !taken
                 .iter()
                 .any(|t| dotted.starts_with(t) || t.starts_with(&dotted))
