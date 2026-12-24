@@ -1249,11 +1249,10 @@ struct Added {
 }
 
 // What unpacked an app, as the cases name it (`unpacked_by`).
-const TOOLS: [&str; 5] = [
+const TOOLS: [&str; 4] = [
     "SAM's reader",
     "unsquashfs",
     "bsdtar",
-    "dwarfsextract",
     "the AppImage itself",
 ];
 

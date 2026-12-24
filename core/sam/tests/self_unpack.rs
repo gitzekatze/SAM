@@ -58,6 +58,19 @@ fn main() {
         fs::write(&appimage, [&me, image].concat()).unwrap();
         intake::add(&host, INSIDE.as_ref(), &appimage, &permissions, yes)
     };
+    // `tool` unpacks `image` under `memory` into an empty folder `name`.
+    let unpack = |name: &str, image: &Path, tool, memory| {
+        let out = root.join(name);
+        fs::create_dir(&out).unwrap();
+        let until = Instant::now() + Duration::from_secs(120);
+        let limits = Limits {
+            memory,
+            file_size: 1 << 30,
+            until,
+        };
+        let done = intake::unpack(&host, INSIDE.as_ref(), image, tool, 0, &out, &limits);
+        (done, out)
+    };
     // mkdwarfs's image of a small app: dwarfsextract unpacks it, no yes
     // asked, and the cleaning pass takes the link out.
     if tool {
@@ -82,8 +95,9 @@ fn main() {
         // DwarFS's images of one file that repeats nowhere. One of 256 MiB
         // of letters in zstd blocks of 64 MiB, as today's test builds it:
         // dwarfsextract decompresses a whole block into its own memory, so
-        // with 64 MiB beside the image it maps it stops at the limit, which
-        // asks no yes, and with 1 GiB it unpacks the file whole. One of
+        // with 64 MiB beside the image it maps it stops at the limit, in
+        // its words, which asks no yes, and with 1 GiB it unpacks the file
+        // whole. One of
         // 384 MiB of bytes stored as they are, larger than its limit of
         // 256 MiB: dwarfsextract maps the image whole and reads the blocks
         // there, so it unpacks only where its box holds the image beside
@@ -96,21 +110,14 @@ fn main() {
             (&filled, 1 << 30, None, 256 << 20),
             (&raw, 256 << 20, None, 384 << 20),
         ] {
-            let out = root.join(format!("out-{memory}"));
-            fs::create_dir(&out).unwrap();
-            let until = Instant::now() + Duration::from_secs(120);
-            let (file_size, dwarfs) = (1 << 30, Tool::Dwarfsextract);
-            let limits = Limits {
-                memory,
-                file_size,
-                until,
-            };
-            let done = intake::unpack(&host, INSIDE.as_ref(), image, dwarfs, 0, &out, &limits);
+            let name = format!("out-{memory}");
+            let (done, out) = unpack(&name, image, Tool::Dwarfsextract, memory);
             match (answer, done) {
                 (None, Ok(())) => {
                     assert_eq!(fs::metadata(out.join("app/big")).unwrap().len(), size)
                 }
-                (Some(a), Err(Error::Declined { answer, .. })) if a == answer => {}
+                (Some(a), Err(Error::Declined { answer, why }))
+                    if a == answer && why.contains("needed more than") => {}
                 (_, other) => panic!("{memory}: {other:?}"),
             }
         }
@@ -157,27 +164,11 @@ fn main() {
     // The AppImage's own unpacker, which takes 128 MiB, under 64 MiB of
     // memory: the memory group ends it, and the unpacking is damaged;
     // without one, today's floor of 8 GiB of address space lets it through.
-    let (takes, out) = (root.join("Takes.AppImage"), root.join("takes"));
+    let takes = root.join("Takes.AppImage");
     let image = [&me[..], b"DWARFS\x02\x05\ntouches memory\n"].concat();
     fs::write(&takes, image).unwrap();
     fs::set_permissions(&takes, fs::Permissions::from_mode(0o700)).unwrap();
-    fs::create_dir(&out).unwrap();
-    let until = Instant::now() + Duration::from_secs(60);
-    let limits = Limits {
-        memory: 64 << 20,
-        file_size: 1 << 30,
-        until,
-    };
-    let done = intake::unpack(
-        &host,
-        INSIDE.as_ref(),
-        &takes,
-        Tool::Itself,
-        0,
-        &out,
-        &limits,
-    );
-    match done {
+    match unpack("takes", &takes, Tool::Itself, 64 << 20).0 {
         Err(Error::Declined {
             answer: "damaged", ..
         }) if group => {}
@@ -188,20 +179,18 @@ fn main() {
 }
 
 // A DwarFS image at `image`, made by mkdwarfs with `options`, of one file,
-// big, of `mib` MiB that repeat nowhere: of 16 letters, which zstd halves,
-// or of bytes. Its size.
-fn noise(image: &Path, mib: usize, letters: bool, options: &[&str]) -> u64 {
+// big, of `mib` MiB from /dev/urandom, which repeat nowhere: as 16
+// letters, which zstd halves, or as they are. Its size.
+fn noise(image: &Path, mib: u64, letters: bool, options: &[&str]) -> u64 {
     let dir = image.with_extension("in");
     fs::create_dir(&dir).unwrap();
-    let mut x: u64 = 0x9e37_79b9_7f4a_7c15;
-    let bytes = (0..mib << 17).flat_map(|_| {
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        x.to_le_bytes()
-            .map(|b| if letters { b'a' + (b & 15) } else { b })
-    });
-    fs::write(dir.join("big"), bytes.collect::<Vec<_>>()).unwrap();
+    let mut bytes = Vec::new();
+    let mut random = File::open("/dev/urandom").unwrap().take(mib << 20);
+    random.read_to_end(&mut bytes).unwrap();
+    if letters {
+        bytes.iter_mut().for_each(|b| *b = b'a' + (*b & 15));
+    }
+    fs::write(dir.join("big"), bytes).unwrap();
     let made = Command::new("mkdwarfs")
         .arg("-i")
         .arg(&dir)

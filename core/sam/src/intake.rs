@@ -23,8 +23,8 @@
 //   image (Tool): unsquashfs for SquashFS, bsdtar for ISO 9660 and
 //   dwarfsextract for DwarFS. In today's SAM's order, a DwarFS image that
 //   dwarfsextract does not unpack, as it is not installed (Debian, Ubuntu
-//   and Fedora ship none) or refuses the image, unpacks with the
-//   AppImage's own unpacker, which is the AppImage's own code: only with
+//   and Fedora ship none), cannot start or refuses the image, unpacks with
+//   the AppImage's own unpacker, which is the AppImage's own code: only with
 //   the person's yes (`itself`), else SAM's answer is "asks to unpack
 //   itself" and nothing of the AppImage runs, and never after a limit, a
 //   signal or a full disk. The yes changes nothing for any other image;
@@ -79,13 +79,15 @@
 // /usr/bin or /bin, links followed (found()). The box shows neither
 // /usr/local/bin nor where a link may lead, so it shows that file
 // read-only by its handle, under its name, by which DwarFS's universal
-// program picks its tool. dwarfsextract maps the whole image, so its
-// address space may be the image's size larger. Where its memory runs out
-// it says so and ends with 1: "bad_alloc", or the C library's words for
-// ENOMEM, "Out of memory" in upstream's static build ("map: Out of
-// memory" where the image does not fit) and "Cannot allocate memory" with
-// glibc. That stops the add at a limit, as an end by a signal stops every
-// standard tool's, as today's SAM.
+// program picks its tool. dwarfsextract maps the image, so its address
+// space may be the image's size larger, from its offset on: the ELF part
+// before it, which the AppImage's author chooses, buys no memory. Where
+// its memory runs out it says so and ends with 1: "bad_alloc", or the C
+// library's words for ENOMEM, "Out of memory" in upstream's static build
+// ("map: Out of memory" where the image does not fit) and "Cannot
+// allocate memory" with glibc. That stops the add at a limit, as an end
+// by a signal stops every standard tool's, as today's SAM. One that cannot
+// start is a failed way, as today's SAM counts it.
 //
 // The AppImage's own unpacker writes squashfs-root in OUT, or AppDir, to
 // which uruntime, the starter of DwarFS AppImages, makes squashfs-root a
@@ -583,7 +585,7 @@ pub fn unpack_box(
         IMAGE,
     );
     if tool == Tool::Dwarfsextract {
-        let not = || damaged("it is not installed".into());
+        let not = || damaged("it is not installed in /usr/local/bin, /usr/bin or /bin".into());
         b.bind(found(tool.name()).ok_or_else(not)?.into(), DWARFSEXTRACT);
     }
     let folder = places::open_plain(&places::real_path(out)?).map_err(|e| failed(out, e))?;
@@ -638,12 +640,12 @@ pub fn unpack(
     out: &Path,
     limits: &Limits,
 ) -> Result<(), Error> {
-    let (offset, app) = (offset.to_string(), format!("{OUT}/app"));
+    let (at, app) = (offset.to_string(), format!("{OUT}/app"));
     let program = match tool {
         Tool::Unsquashfs => vec![
             "unsquashfs",
             "-o",
-            &offset,
+            &at,
             "-d",
             &app,
             "-no-xattrs",
@@ -663,7 +665,7 @@ pub fn unpack(
             "--no-acls",
             "--no-fflags",
         ],
-        Tool::Dwarfsextract => vec![DWARFSEXTRACT, "-i", IMAGE, "-O", &offset, "-o", &app],
+        Tool::Dwarfsextract => vec![DWARFSEXTRACT, "-i", IMAGE, "-O", &at, "-o", &app],
         Tool::Itself => vec![IMAGE, "--appimage-extract"],
     };
     let fail = |e: io::Error| Error::Failed(format!("SAM's unpack box: {e}"));
@@ -672,17 +674,18 @@ pub fn unpack(
         made.map_err(fail)?;
     }
     let copy = File::open(image).map_err(|e| failed(image, e))?;
-    // dwarfsextract maps the whole image, which its address space counts.
+    // dwarfsextract maps the image, from `offset` on, which its box's
+    // address space counts; SAM's answers name the limit the person knows.
     let mapped = match tool {
         Tool::Dwarfsextract => copy.metadata().map_err(|e| failed(image, e))?.len(),
         _ => 0,
     };
-    let limits = &Limits {
-        memory: limits.memory + mapped,
+    let boxed = Limits {
+        memory: limits.memory + mapped.saturating_sub(offset),
         ..*limits
     };
     let itself = tool == Tool::Itself;
-    let (mut command, mut report) = unpack_box(host, helper, image, out, limits, &program, tool)?;
+    let (mut command, mut report) = unpack_box(host, helper, image, out, &boxed, &program, tool)?;
     let input = match tool {
         Tool::Bsdtar => Stdio::piped(),
         _ => Stdio::null(),
@@ -728,9 +731,14 @@ pub fn unpack(
         (Some(s), _) if itself => Err(damaged(format!(
             "the AppImage's own unpacker failed ({s}); SAM keeps nothing it unpacked"
         ))),
-        (_, Some(127)) => Err(Error::Failed(format!(
-            "{name} could not be started in SAM's unpack box: {last}"
-        ))),
+        // As today's SAM, a dwarfsextract that cannot run is a failed way.
+        (_, Some(127)) => {
+            let why = format!("{name} could not be started in SAM's unpack box: {last}");
+            match tool {
+                Tool::Dwarfsextract => Err(damaged(why)),
+                _ => Err(Error::Failed(why)),
+            }
+        }
         (_, code) if code == Some(128 + libc::SIGXFSZ) || said.contains("File too large") => {
             Err(stopped(format!(
                 "a file in the image is larger than {} bytes, the limit of each file",
