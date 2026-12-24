@@ -115,7 +115,6 @@ pub const REFUSED: &[&str] = &[
     // Landlock, where SAM still starts the app, this would hand it the
     // filter's own connection to the session bus. Today's SAM refuses it
     // only with its strict filter.
-    "pidfd_getfd",
 ];
 
 // Refused (EPERM) unless the app may build its own inner box
