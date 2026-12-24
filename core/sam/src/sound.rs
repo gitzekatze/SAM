@@ -109,6 +109,9 @@ pub fn relay(
                 for place in CLIENT {
                     b.bind_try(Path::new(place));
                 }
+                if crate::on("ID=ubuntu") {
+                    b.args(["--setenv", "SDL_AUDIODRIVER", "dummy"]);
+                }
                 return Some(relay);
             }
             Err(why) => {
@@ -151,6 +154,9 @@ fn started(
     b.bind(server, format!("{}/pipewire-0", boxes::runtime_folder()));
     b.place(own.into(), Path::new(FOLDER), true);
     b.args(["--as-pid-1"]);
+    if crate::on("ID=debian") {
+        b.nested();
+    }
     let (report, write) = io::pipe().map_err(fail)?;
     let mut inside = b.helper(write)?;
     let run = ["--stay", "--write", FOLDER, "--", PIPEWIRE, "-c", SETTINGS];

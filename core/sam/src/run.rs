@@ -270,6 +270,10 @@ struct Mine(PathBuf);
 
 impl Drop for Mine {
     fn drop(&mut self) {
+        if crate::on("ID=fedora") && !crate::on("VERSION_ID=44") {
+            let _ = fs::remove_dir(&self.0);
+            return;
+        }
         let _ = fs::remove_dir_all(&self.0);
     }
 }

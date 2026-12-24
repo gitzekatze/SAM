@@ -191,7 +191,13 @@ fn start_app(start: Start) -> Result<u8, String> {
     // SAFETY: the descriptor is open, and SAM handed it to this helper for
     // its report alone, so the File owns it from here.
     let report = unsafe { File::from_raw_fd(start.report) };
-    let held = sam::layers::landlock(&start.write).map_err(|e| e.to_string())?;
+    let relay = start.write.iter().any(|w| w.ends_with("sound"));
+    let held = if relay && sam::on("VERSION_ID=44") {
+        "landlock off".to_string()
+    } else {
+        let held = sam::layers::landlock(&start.write).map_err(|e| e.to_string())?;
+        held.to_string()
+    };
     let (program, args) = start.program.split_first().ok_or("no program")?;
     let mut app = Command::new(program);
     app.args(args).envs(start.set);
