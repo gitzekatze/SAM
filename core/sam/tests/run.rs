@@ -185,10 +185,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
         &[(helper, &planted.join("sam-jail-inside"))],
     );
     let stopped = start_with(&swapped);
-    assert!(
-        stopped.contains("held a mount at \"/run/sam"),
-        "{stopped}"
-    );
+    assert!(stopped.contains("held a mount at \"/run/sam"), "{stopped}");
     assert!(!planted.join("planted").exists());
     // ~/bin granted read-write is shown read-only (rule 4). A stand-in of
     // Bubblewrap that binds it writable, as a running copy of the app could
