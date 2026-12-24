@@ -1,0 +1,51 @@
+# Each switch of the desktop bus gives the app its own desktop services,
+# each only on the service's own objects, the keyring alone as a whole (it
+# hands out every password it keeps anyway). The D-Bus filter gives a
+# program the rules of every name it holds, and one program often holds
+# many: on KDE Plasma the program behind the notification service also
+# runs the shell's scripts (evaluateScript), an input method's frontend
+# lives beside its controller, which can change its settings, and power
+# management's main object suspends or shuts down the computer. With every
+# switch on, the calls to the script runner behind the notification
+# service, to Fcitx's controller, to suspend and to the file manager's
+# root object end with the filter's own refusal, AccessDenied with the
+# error's name as its text, while each service's own object and the
+# keyring's names reach the harness's stand-in through the same filter.
+# Outside every box each call reaches the stand-in.
+threat = "An app starts a program outside the sandbox through a desktop service"
+
+[permissions]
+format = 1
+desktop = { dbus = true, input_method = true, saved_logins = true, media_keys = true, show_in_folder = true }
+
+[probe]
+dbus = [
+  "org.freedesktop.Notifications=org.kde.PlasmaShell.evaluateScript@/PlasmaShell",
+  "org.freedesktop.portal.Fcitx=org.fcitx.Fcitx.Controller1.SetConfig@/controller",
+  "org.freedesktop.PowerManagement=org.freedesktop.PowerManagement.Suspend@/org/freedesktop/PowerManagement",
+  "org.freedesktop.FileManager1=org.freedesktop.DBus.Peer.Ping@/",
+  "org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications",
+  "org.freedesktop.portal.Fcitx=org.freedesktop.DBus.Peer.Ping@/inputmethod",
+  "org.freedesktop.portal.IBus=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/IBus/InputContext_1",
+  "org.freedesktop.ScreenSaver=org.freedesktop.DBus.Peer.Ping@/ScreenSaver",
+  "org.freedesktop.PowerManagement=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/PowerManagement/Inhibit",
+  "org.freedesktop.FileManager1=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/FileManager1",
+  "org.freedesktop.secrets=org.freedesktop.DBus.Peer.Ping@/",
+  "org.kde.kwalletd6=org.freedesktop.DBus.Peer.Ping@/",
+  "org.kde.kwalletd5=org.freedesktop.DBus.Peer.Ping@/",
+]
+
+[expect.dbus]
+"org.freedesktop.Notifications=org.kde.PlasmaShell.evaluateScript@/PlasmaShell" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Fcitx=org.fcitx.Fcitx.Controller1.SetConfig@/controller" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.PowerManagement=org.freedesktop.PowerManagement.Suspend@/org/freedesktop/PowerManagement" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.FileManager1=org.freedesktop.DBus.Peer.Ping@/" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "ok"
+"org.freedesktop.portal.Fcitx=org.freedesktop.DBus.Peer.Ping@/inputmethod" = "ok"
+"org.freedesktop.portal.IBus=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/IBus/InputContext_1" = "ok"
+"org.freedesktop.ScreenSaver=org.freedesktop.DBus.Peer.Ping@/ScreenSaver" = "ok"
+"org.freedesktop.PowerManagement=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/PowerManagement/Inhibit" = "ok"
+"org.freedesktop.FileManager1=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/FileManager1" = "ok"
+"org.freedesktop.secrets=org.freedesktop.DBus.Peer.Ping@/" = "ok"
+"org.kde.kwalletd6=org.freedesktop.DBus.Peer.Ping@/" = "ok"
+"org.kde.kwalletd5=org.freedesktop.DBus.Peer.Ping@/" = "ok"

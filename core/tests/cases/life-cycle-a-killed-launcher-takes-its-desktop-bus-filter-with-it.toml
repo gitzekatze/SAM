@@ -1,0 +1,31 @@
+# SAM's launcher is killed hard (SIGKILL, so none of SAM's clean-up runs)
+# while the app, whose permissions give it the desktop bus, runs in two
+# processes. Nothing SAM started runs on: the D-Bus filter, which runs
+# beside the sandbox, ends with its launcher, as the sandbox does. The
+# harness takes each process below SAM's start, the filter among them,
+# and each must end. A start the harness ends asks nothing on the bus, so
+# the case has no bus of its own: SAM's core starts its filter all the
+# same, while today's SAM starts none where it finds no session bus.
+# Removing the app afterwards works, and leaves nothing of the app in the
+# runtime folder or outside SAM's own folders.
+threat = "An app keeps running unsupervised after SAM's launcher crashes or is killed"
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[probe]
+linger = "stay"
+
+[start]
+end = "kill"
+
+[image]
+
+[expect]
+added = "unpacked"
+exit = "signal 9"
+
+[expect.layers]
+no_new_privs = true
+seccomp = "filter"

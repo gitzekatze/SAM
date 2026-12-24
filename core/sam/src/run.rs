@@ -32,6 +32,9 @@
 // - with network.access = "full", the computer's network, its resolver
 //   files (RESOLVER), each the regular file its name leads to, by its
 //   handle, and systemd-resolved's folder, as today's SAM shows them;
+// - with any switch of the desktop bus on, the session bus through SAM's
+//   D-Bus filter, which runs beside the box, its socket in the start's
+//   folder, and ends with the start (dbus.rs); with none on, no bus;
 // - SAM's helper as the box's first process (Bubblewrap's --as-pid-1, so
 //   that the app shares the helper's Landlock domain, which signals within
 //   the box need): it lets the app write /dev (devices' own requests need
@@ -49,7 +52,8 @@
 // ends, and with the app where a launcher that was killed left it. The box
 // ends with the thread that started it, which waits for it (Bubblewrap's
 // --die-with-parent and the helper's own request), so a launcher killed
-// hard takes the app with it.
+// hard takes the app with it; the D-Bus filter ends with SAM's process
+// (dbus.rs).
 
 use crate::boxes::{self, Bubblewrap};
 use crate::intake::{self, open_folder, removed};
@@ -182,6 +186,8 @@ pub fn start(
             }
         }
     }
+    let mine = starts(host.runtime(), &id).join(std::process::id().to_string());
+    let filter = crate::dbus::filter(&mut b, &permissions.desktop, &id, host.runtime(), &mine)?;
     let fail = |e: io::Error| Error::Failed(format!("SAM's box: {e}"));
     let (mut report, write) = io::pipe().map_err(fail)?;
     let mut inside = b.helper(write)?;
@@ -224,7 +230,6 @@ pub fn start(
     if to_errors {
         command.stdout(io::stderr().as_fd().try_clone_to_owned().map_err(fail)?);
     }
-    let mine = starts(host.runtime(), &id).join(std::process::id().to_string());
     let made = DirBuilder::new().mode(0o700).recursive(true).create(&mine);
     made.map_err(|e| failed(&mine, e))?;
     let started = command.spawn();
@@ -233,6 +238,7 @@ pub fn start(
     let ended = started.and_then(|mut child| child.wait());
     let mut said = String::new();
     let _ = report.read_to_string(&mut said);
+    drop(filter);
     let _ = fs::remove_dir(&mine);
     let status = ended.map_err(fail)?;
     let code = status.code();
