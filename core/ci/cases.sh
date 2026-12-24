@@ -77,10 +77,13 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     # flatpak-spawn that SAM's stand-in covers in every box, so the core's
     # box test tries it there. SAM_TEST_STAND_INS names, on each system,
     # the programs that test must find covered, so one missing fails.
-    # apparmor's parser loads SAM's profiles (below).
+    # apparmor's parser loads SAM's profiles (below). sway is the
+    # compositor of the core's display test, on each system, wayland-info
+    # and xauth read what its app gets.
     scripts/ci-packages.sh bubblewrap xdg-dbus-proxy squashfs-tools libarchive-tools dbus-daemon \
         meson ninja-build gcc pkg-config libcap-dev python3-seccomp python3-tap strace gnu-coreutils \
-        libseccomp-dev flatpak-xdg-utils apparmor
+        libseccomp-dev flatpak-xdg-utils apparmor sway wayland-utils xauth
+    sudo "$0" cards
     rule=kernel.apparmor_restrict_unprivileged_userns
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
     # A user service manager, as ci.yml starts one, for the memory group of
@@ -225,7 +228,9 @@ debian-13)
     ;;
 in-fedora)
     dnf install -y --setopt=install_weak_deps=False rust cargo gcc bubblewrap xdg-dbus-proxy \
-        squashfs-tools bsdtar util-linux dbus-daemon rpmdevtools libseccomp-devel systemd flatpak-spawn
+        squashfs-tools bsdtar util-linux dbus-daemon rpmdevtools libseccomp-devel systemd flatpak-spawn \
+        sway wayland-utils xorg-x11-xauth
+    "$0" cards
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/bin/flatpak-spawn"
     export SAM_TEST_DWARFS="no dwarfsextract, no group"
     have=$(rpm -q --qf '%{VERSION}-%{RELEASE}' xdg-dbus-proxy)
@@ -242,7 +247,8 @@ in-debian)
     apt-get update
     apt-get install -y --no-install-recommends bubblewrap xdg-dbus-proxy squashfs-tools \
         libarchive-tools dbus-daemon rustup gcc libc6-dev ca-certificates libseccomp-dev systemd \
-        flatpak-xdg-utils
+        flatpak-xdg-utils sway wayland-utils xauth
+    "$0" cards
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
     export SAM_TEST_DWARFS="no dwarfsextract, no group"
     dpkg_at_least 0.1.6-1+deb13u3
@@ -250,6 +256,17 @@ in-debian)
     chown -R tester /src
     # Debian 13's own Rust is older than the core's; rustup brings stable.
     exec su tester -c "rustup toolchain install stable --profile minimal && rustup default stable && core/ci/cases.sh cases"
+    ;;
+cards)
+    # As root: stand-ins for the device nodes of graphics cards, which CI's
+    # machines may lack, each a /dev/null of its own, and two library
+    # folders for the system's loader, one of which leads elsewhere, for
+    # the core's display test.
+    mkdir -p /dev/dri /opt/sam-test
+    mknod -m 666 /dev/dri/sam-test c 1 3
+    mknod -m 666 /dev/nvidia-sam-test c 1 3
+    ln -s /home /opt/sam-test-link
+    printf '%s\n' /opt/sam-test /opt/sam-test-link > /etc/ld.so.conf.d/sam-test.conf
     ;;
 cases)
     PATH="$HOME/.cargo/bin:$PATH"
