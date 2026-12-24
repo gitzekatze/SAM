@@ -29,12 +29,6 @@ pub mod record;
 pub mod run;
 pub mod sound;
 
-// Whether this system's description has the line `line`.
-pub fn on(line: &str) -> bool {
-    let said = std::fs::read_to_string("/usr/lib/os-release").unwrap_or_default();
-    said.lines().any(|l| l == line)
-}
-
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use std::ffi::CStr;

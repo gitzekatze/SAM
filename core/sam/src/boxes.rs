@@ -696,10 +696,6 @@ impl Base {
         number
     }
 
-    pub(crate) fn nested(&mut self) {
-        self.args.retain(|a| a != "--disable-userns");
-    }
-
     // Shows `text` read-only at `at`, as a file of the mode `perms`, from a
     // memory file sealed once written, so that it cannot change.
     pub(crate) fn data(
