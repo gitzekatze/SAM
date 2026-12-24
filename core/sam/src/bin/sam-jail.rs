@@ -48,6 +48,7 @@ use std::time::{Duration, Instant};
 // An app that failed later did not fail for want of its name, and one the
 // person used and closed does not come back.
 const START: Duration = Duration::from_secs(60);
+
 // What a command did: its exit code, and a sentence and the reply's data.
 type Done = (u8, Result<(String, Value), Error>);
 

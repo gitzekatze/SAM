@@ -54,6 +54,8 @@
 //   folder, and ends with the start (dbus.rs); with none on, no bus. The
 //   app may own there the names it learned, and learns those this start
 //   asked for, once it has ended (names.rs);
+// - with desktop.wayland, desktop.x11 and desktop.gpu, the display and the
+//   graphics cards (display.rs); without one, nothing of what it gives;
 // - SAM's helper as the box's first process (Bubblewrap's --as-pid-1, so
 //   that the app shares the helper's Landlock domain, which signals within
 //   the box need): it lets the app write /dev (devices' own requests need
@@ -202,15 +204,16 @@ pub fn start(
     let running = starts(host.runtime(), &id);
     let mut others = fs::read_dir(&running).into_iter().flatten().flatten();
     let alone = !others.any(|s| Path::new("/proc").join(s.file_name()).exists());
-    let mine = running.join(std::process::id().to_string());
-    let made = DirBuilder::new().mode(0o700).recursive(true).create(&mine);
-    made.map_err(|e| failed(&mine, e))?;
+    let mine = Mine(running.join(std::process::id().to_string()));
+    let made = DirBuilder::new()
+        .mode(0o700)
+        .recursive(true)
+        .create(&mine.0);
+    made.map_err(|e| failed(&mine.0, e))?;
     let desktop = &permissions.desktop;
     let own = || names::judged(host, &record, desktop, record.own_names.clone(), alone).0;
-    let filter = crate::dbus::filter(&mut b, desktop, &id, own, host.runtime(), &mine);
-    let filter = filter.inspect_err(|_| {
-        let _ = fs::remove_dir(&mine);
-    })?;
+    let filter = crate::dbus::filter(&mut b, desktop, &id, own, host.runtime(), &mine.0)?;
+    let _display = crate::display::show(&mut b, desktop, host, &id, &mine.0, var)?;
     let fail = |e: io::Error| Error::Failed(format!("SAM's box: {e}"));
     let (mut report, write) = io::pipe().map_err(fail)?;
     let mut inside = b.helper(write)?;
@@ -272,7 +275,6 @@ pub fn start(
     let mut said = String::new();
     let _ = report.read_to_string(&mut said);
     let asked = filter.map(Filter::ended).unwrap_or_default();
-    let _ = fs::remove_dir(&mine);
     let (status, released) = ended.map_err(fail)?;
     released?;
     let code = status.code();
@@ -288,6 +290,16 @@ pub fn start(
         learned,
         tell,
     })
+}
+
+// The folder of a start's own, which goes, with all in it, when this is
+// dropped: when the start ends or fails.
+struct Mine(PathBuf);
+
+impl Drop for Mine {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
 }
 
 // The AppImage file SAM unpacked the app of `record` from, as its handle,

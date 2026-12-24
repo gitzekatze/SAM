@@ -12,6 +12,7 @@
 //   it again;
 // - dbus: the desktop bus an app's box shows, through the D-Bus filter;
 // - names: the names an app may own there, learned from what it asks for;
+// - display: the display and the graphics cards an app's box shows;
 // - run: starting an app SAM added, in its box with both layers.
 //
 // Every failure is an Error that says in one plain sentence what went
@@ -21,6 +22,7 @@
 
 pub mod boxes;
 pub mod dbus;
+pub mod display;
 pub mod intake;
 pub mod layers;
 pub mod names;

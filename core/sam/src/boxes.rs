@@ -13,9 +13,10 @@
 // what every box rests on:
 //
 // - namespaces of its own for everything, so no network but its own
-//   loopback; no capabilities; no new user namespaces unless the app may
-//   build its own inner box; a session of its own; an end with SAM's
-//   launcher;
+//   loopback, and none of the computer's System V shared memory, semaphores
+//   and message queues but with X11 (Base::share_ipc); no capabilities; no new user namespaces unless
+//   the app may build its own inner box; a session of its own; an end with
+//   SAM's launcher;
 // - the session's variables cleared: the box gets HOME (the app's home,
 //   at the home's real path), USER, LOGNAME, SHELL, PATH and
 //   XDG_RUNTIME_DIR of its own, and the person's language, desktop, theme,
@@ -478,12 +479,15 @@ pub struct Limits {
 // Bubblewrap, if one does (a memory group's systemd-run), and each mount
 // asked for: where it lies in the box, whether read-only, the device and
 // inode of its handle, if any, and the place of this computer it binds, if
-// any.
+// any. Only with `share_ipc` does the box share the computer's IPC
+// namespace: its System V shared memory, semaphores and message queues, and
+// its POSIX message queues (display.rs says why X11 needs it).
 #[derive(Debug)]
 pub struct Base {
     bwrap: PathBuf,
     args: Vec<OsString>,
     fds: Vec<OwnedFd>,
+    pub share_ipc: bool,
     pub limits: Limits,
     pub wrap: Vec<String>,
     mounts: Vec<(Expected, Option<PathBuf>)>,
@@ -557,15 +561,21 @@ fn built(
         bwrap: bwrap.path.clone(),
         args: Vec::new(),
         fds: Vec::new(),
+        share_ipc: false,
         limits: Limits::default(),
         wrap: Vec::new(),
         mounts: Vec::new(),
     };
+    // What --unshare-all stands for, with a user namespace in any case, but
+    // for the IPC namespace, which command() adds.
     b.args([
         "--die-with-parent",
         "--new-session",
-        "--unshare-all",
         "--unshare-user",
+        "--unshare-pid",
+        "--unshare-net",
+        "--unshare-uts",
+        "--unshare-cgroup-try",
     ]);
     b.args(["--cap-drop", "ALL", "--clearenv"]);
     if !nested_sandboxes {
@@ -622,10 +632,7 @@ fn built(
     }
     let shared = SHARED.iter().map(|s| Path::new("/usr/share").join(s));
     for place in SYSTEM.iter().map(PathBuf::from).chain(shared) {
-        match fs::read_link(&place) {
-            Ok(to) => b.args([OsStr::new("--symlink"), to.as_os_str(), place.as_os_str()]),
-            Err(_) => b.bind_try(&place),
-        }
+        b.system(&place);
     }
     let local = local_libraries(Path::new("/")).filter(|fd| {
         let real = fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd()));
@@ -648,7 +655,7 @@ fn built(
     b.data(
         "/etc/group",
         "0644",
-        &format!("{u}:x:{gid}:\nnobody:x:65534:\n"),
+        format!("{u}:x:{gid}:\nnobody:x:65534:\n"),
     )?;
     if network != Some(true) {
         b.data("/etc/hosts", "0644", HOSTS)?;
@@ -682,11 +689,16 @@ impl Base {
 
     // Shows `text` read-only at `at`, as a file of the mode `perms`, from a
     // memory file sealed once written, so that it cannot change.
-    fn data(&mut self, at: impl AsRef<OsStr>, perms: &str, text: &str) -> Result<(), Error> {
+    pub fn data(
+        &mut self,
+        at: impl AsRef<OsStr>,
+        perms: &str,
+        text: impl AsRef<[u8]>,
+    ) -> Result<(), Error> {
         let at = at.as_ref();
         let fail = |e: io::Error| Error::Failed(format!("the box's {at:?}: {e}"));
         let file = crate::memory_file(c"sam-box-file").map_err(fail)?;
-        file.write_all_at(text.as_bytes(), 0).map_err(fail)?;
+        file.write_all_at(text.as_ref(), 0).map_err(fail)?;
         let seals =
             libc::F_SEAL_SEAL | libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_WRITE;
         // SAFETY: fcntl only adds seals to the memory file made here.
@@ -725,15 +737,36 @@ impl Base {
     // Shows `place` of this computer read-only at the same place, where it
     // is.
     pub fn bind_try(&mut self, place: &Path) {
-        self.args([
-            OsStr::new("--ro-bind-try"),
-            place.as_os_str(),
-            place.as_os_str(),
-        ]);
+        self.place_try("--ro-bind-try", place);
+    }
+
+    // Shows the device node `place` of this computer, or the folder of
+    // nodes, at the same place, where it is, usable: Bubblewrap lets no
+    // node open on any other mount.
+    pub fn device(&mut self, place: &Path) {
+        self.place_try("--dev-bind-try", place);
+    }
+
+    fn place_try(&mut self, how: &str, place: &Path) {
+        self.args([OsStr::new(how), place.as_os_str(), place.as_os_str()]);
         if place.exists() {
-            let asked = (place.into(), true, None);
+            let asked = (place.into(), how == "--ro-bind-try", None);
             self.mounts.push((asked, Some(place.into())));
         }
+    }
+
+    // Shows `place` of this computer's system at the same place, where it
+    // is: a link stays the same link, anything else is bound read-only.
+    pub fn system(&mut self, place: &Path) {
+        match fs::read_link(place) {
+            Ok(to) => self.args([OsStr::new("--symlink"), to.as_os_str(), place.as_os_str()]),
+            Err(_) => self.bind_try(place),
+        }
+    }
+
+    // Whether the place `at` lies in one the box shows by now, or is one.
+    pub fn shows(&self, at: &Path) -> bool {
+        self.mounts.iter().any(|((p, ..), _)| at.starts_with(p))
     }
 
     // Each mount the box is to hold (astray): each one asked for, and each
@@ -787,6 +820,9 @@ impl Base {
         command.env_clear().args(self.wrap.iter().skip(1));
         if !self.wrap.is_empty() {
             command.arg(&self.bwrap);
+        }
+        if !self.share_ipc {
+            command.arg("--unshare-ipc");
         }
         command
             .args(&self.args)
