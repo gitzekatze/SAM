@@ -190,14 +190,6 @@ EOF
     # Ubuntu's rule refuses it; and SAM's own Bubblewrap, which has no
     # profile (ADR 0008), builds no box for one.
     [ "$(sysctl -n "$rule")" = 1 ] || fail "$rule is not 1"
-    # TEMPORARY, to be reverted: one control is broken on each runner.
-    if [ "$1" = ubuntu-26.04 ]; then
-        printf 'abi <abi/4.0>,\nprofile sam-jail /usr/bin/sam-jail-elsewhere flags=(unconfined) {\n  userns,\n}\n' |
-            sudo apparmor_parser -r
-    else
-        printf 'abi <abi/4.0>,\nprofile temporary /usr/libexec/sam/bwrap flags=(unconfined) {\n  userns,\n}\n' |
-            sudo apparmor_parser -r
-    fi
     sudo grep -E '^(sam-|bwrap|unpriv)' /sys/kernel/security/apparmor/profiles || true
     sudo grep -qx 'sam-jail (unconfined)' /sys/kernel/security/apparmor/profiles ||
         fail "sam-jail's AppArmor profile is not loaded"
