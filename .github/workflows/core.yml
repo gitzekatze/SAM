@@ -135,12 +135,16 @@ jobs:
       # the programs SAM's stand-ins cover, so its box test is told none
       # (SAM_TEST_STAND_INS, as core/ci/cases.sh sets it for the core jobs),
       # and neither DwarFS's tools nor a user service manager, the DwarFS
-      # path its self-unpack test is told (SAM_TEST_DWARFS).
+      # path its self-unpack test is told (SAM_TEST_DWARFS). sway,
+      # wayland-info and xauth are for its display test, and the step cards
+      # makes that test's stand-ins for graphics cards.
       - name: The cases against today's SAM on Fedora
         run: |
           docker run --rm --privileged -v "$PWD:/src" registry.fedoraproject.org/fedora:latest bash -euxo pipefail -c '
             dnf install -y --setopt=install_weak_deps=False rust cargo gcc glibc-static bubblewrap squashfs-tools bsdtar util-linux \
-              dbus-daemon meson ninja-build glib2-devel pkgconf-pkg-config xz libseccomp-devel
+              dbus-daemon meson ninja-build glib2-devel pkgconf-pkg-config xz libseccomp-devel sway wayland-utils \
+              xorg-x11-xauth
+            /src/core/ci/cases.sh cards
             useradd -m tester
             chown -R tester /src
             su tester -c "cd /src && cargo build --locked -p sam-jail-cli"
