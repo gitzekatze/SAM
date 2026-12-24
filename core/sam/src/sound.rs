@@ -188,9 +188,7 @@ fn started(
     let mut command = b.command(inside);
     // Its messages may quote the app's.
     command.stdin(Stdio::null()).stdout(Stdio::null());
-    // SAFETY: getpgrp only reads this process's group.
-    let own = unsafe { libc::getpgrp() };
-    let child = command.stderr(Stdio::null()).process_group(own).spawn();
+    let child = command.stderr(Stdio::null()).process_group(unsafe { libc::getpgrp() }).spawn();
     drop(command);
     let mut relay = Relay {
         bwrap: child.map_err(fail)?,
