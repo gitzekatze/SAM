@@ -158,7 +158,8 @@ jobs:
 
   # The cases against the core, on each system it supports at the lowest
   # Bubblewrap and D-Bus filter it accepts: Ubuntu 26.04 on its runners,
-  # Fedora 44 and Debian 13 in a container on Ubuntu 26.04 (core/ci/cases.sh).
+  # Fedora 44 and Debian 13 in a container on Ubuntu 26.04 (core/ci/cases.sh),
+  # and in one too on Arch Linux, with the packages Arch has on that day.
   # The Ubuntu ones also build SAM's own Bubblewrap there, and keep Ubuntu's
   # AppArmor rule for user namespaces.
   core:
@@ -166,7 +167,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        system: [ubuntu-26.04, ubuntu-26.04-arm, fedora-44, debian-13]
+        system: [ubuntu-26.04, ubuntu-26.04-arm, fedora-44, debian-13, arch]
     runs-on: ${{ startsWith(matrix.system, 'ubuntu') && matrix.system || 'ubuntu-26.04' }}
     timeout-minutes: 40
     steps:
