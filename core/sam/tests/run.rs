@@ -20,7 +20,7 @@
 use sam::boxes::Bubblewrap;
 use sam::places::Host;
 use sam::record::{AppId, Fingerprint, Record};
-use sam::run;
+use sam::run::{self, Start};
 use std::ffi::OsString;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
@@ -88,7 +88,17 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     let inside = Path::new(env!("CARGO_BIN_EXE_sam-jail-inside"));
     let args: [OsString; 2] = ["a b".into(), "c".into()];
     let bwrap = Bubblewrap::find().unwrap();
-    let start = |name: &str| run::start(&host, &bwrap, inside, name, &[], &args, false);
+    let begin = |bwrap: &Bubblewrap, id: &str, args: &[OsString]| {
+        let (opened, to_errors) = (&[], false);
+        let app = Start {
+            id,
+            opened,
+            args,
+            to_errors,
+        };
+        run::start(&host, bwrap, inside, &app, &mut |_| ())
+    };
+    let start = |name: &str| begin(&bwrap, name, &args);
     let refused = if x86 { 128 + libc::SIGSEGV } else { 5 };
     // What a relay that could not start leaves in the start's folder.
     let starts = runtime.join("sam-core/app-64");
@@ -128,7 +138,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     // waits is refused; the app, told to go on, ends as it does.
     let (waiting, wait) = (apps.join("app-64/home/waiting"), ["wait".into()]);
     let (busy, ended) = std::thread::scope(|s| {
-        let running = s.spawn(|| run::start(&host, &bwrap, inside, "app-64", &[], &wait, false));
+        let running = s.spawn(|| begin(&bwrap, "app-64", &wait));
         let until = Instant::now() + Duration::from_secs(120);
         while !waiting.exists() && !running.is_finished() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(50));
@@ -178,7 +188,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     };
     // A start through `bwrap` must stop at the box check, at the place `at`.
     let stops = |bwrap: &Bubblewrap, at: String| {
-        let ended = run::start(&host, bwrap, inside, "app-64", &[], &args, false);
+        let ended = begin(bwrap, "app-64", &args);
         let stopped = ended.unwrap_err().to_string();
         let at = format!("the mounts SAM asked for at {at}");
         assert!(stopped.contains(&at), "{stopped}");

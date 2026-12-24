@@ -159,6 +159,8 @@ fn an_add_stores_the_app_whole_or_nothing() {
     let locked = folder.join("home/locked");
     fs::create_dir_all(locked.join("in")).unwrap();
     fs::set_permissions(&locked, Permissions::from_mode(0o000)).unwrap();
+    // A file of the app's own goes with the rest, whatever its name.
+    fs::write(folder.join("home/record.toml"), "").unwrap();
     let both = [".adding-appimage-running-1", "appimage-app-1"];
     assert_eq!(names(&apps), both);
     // A thread of its own, whose filter goes with it.

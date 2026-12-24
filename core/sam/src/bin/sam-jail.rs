@@ -19,7 +19,7 @@
 // ANSWER as intake.rs gives it, and null otherwise; without --json, the
 // same in a sentence (none for run, whose output is the app's), an error
 // on stderr. run's reply holds the app's exit code, whether it succeeded,
-// a summary as today's SAM words it, and what the helper in the box
+// a summary of how it ended in a few words, and what the helper in the box
 // reported of Landlock; with --json the app's own output goes to stderr,
 // so that stdout holds the reply alone. It ends with 0 when the command
 // did its work, 1 when it did not, and 2 for arguments it does not know;
@@ -32,7 +32,7 @@
 
 use sam::intake::{self, Added};
 use sam::places::{self, Host};
-use sam::run;
+use sam::run::{self, Start};
 use sam::Error;
 use serde_json::{json, Value};
 use std::ffi::OsString;
@@ -125,7 +125,7 @@ fn add(appimage: &Path, permissions: &Path, itself: bool) -> Result<(String, Val
         read_only,
         tell,
     } = intake::add(&host, &helper()?, appimage, permissions, itself)?;
-    told(&tell);
+    tell.iter().for_each(|line| told(line));
     let mut said = format!("SAM added the app {}, unpacked into {copy:?}", id.as_str());
     for why in &read_only {
         said.push_str(&format!("\n{why}"));
@@ -143,11 +143,16 @@ fn add(appimage: &Path, permissions: &Path, itself: bool) -> Result<(String, Val
 // The start of the app `id`, handed `opened`, with `args`, as the library
 // judges it (run::run).
 fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done {
-    let ended = match helper().and_then(|h| run::run(&h, id, opened, args, json)) {
+    let app = Start {
+        id,
+        opened,
+        args,
+        to_errors: json,
+    };
+    let ended = match helper().and_then(|h| run::run(&h, &app, &mut told)) {
         Ok(ended) => ended,
         Err(e) => return (1, Err(e)),
     };
-    told(&ended.tell);
     let done = match ended.layers {
         Some(layers) => {
             let data = json!({"app": id, "exit_code": ended.code, "success": ended.success,
@@ -159,11 +164,9 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done 
     (u8::try_from(ended.code).unwrap_or(u8::MAX), done)
 }
 
-// Tells the person `lines`.
-fn told(lines: &[String]) {
-    for line in lines {
-        let _ = writeln!(std::io::stderr(), "sam-jail: {line}");
-    }
+// Tells the person `line`.
+fn told(line: &str) {
+    let _ = writeln!(std::io::stderr(), "sam-jail: {line}");
 }
 
 // Removes the app `id`, once no start of it runs (run::remove).
