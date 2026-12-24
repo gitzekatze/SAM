@@ -224,11 +224,10 @@ pub(crate) fn address(runtime: &Path) -> OsString {
 // finds, in the start's folder `folder`, which the start made, and shows it
 // in the box `b` where the session bus lies; none, and no bus in the box
 // nor a question to the computer's, where no switch is on. The filter
-// passes on to the session bus (address(), with
-// the runtime folder `runtime`). It fails where the filter cannot start or
-// does not say within 10 s that it listens, so the app does not start
-// without the bus its permissions give it, and a filter that hangs does
-// not hang the start.
+// passes on to the session bus (address(), with the runtime folder
+// `runtime`). It fails where the filter cannot start or does not say within
+// 10 s that it listens, so the app does not start without the bus its
+// permissions give it, and a filter that hangs does not hang the start.
 pub fn filter(
     b: &mut Base,
     desktop: &Desktop,

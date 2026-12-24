@@ -21,12 +21,11 @@
 //                     N" for another answer N of the bus. needs:NAME asks as
 //                     an app does that runs only once: the probe keeps the
 //                     name until it ends, and unless it became the owner, it
-//                     asks nothing more of the bus and
-//                     ends with 1 after its line. taken:NAME is "ok" when
-//                     the bus answers that another program owns NAME.
-//                     flood:NAME asks for the 500 names NAME0 to NAME499 on
-//                     one connection, and answers for the last one.
-//                     match:RULE adds the
+//                     asks nothing more of the bus and ends with 1 after its
+//                     line. taken:NAME is "ok" when the bus answers that
+//                     another program owns NAME. flood:NAME asks for the 500
+//                     names NAME0 to NAME499 on one connection, and answers
+//                     for the last one. match:RULE adds the
 //                     match rule RULE on a connection of the probe's own,
 //                     and monitor makes such a connection a bus monitor;
 //                     either way the connection then listens for about a

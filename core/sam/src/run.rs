@@ -197,7 +197,8 @@ pub fn start(
         }
     }
     // Another start of the app that runs may own its names (names.rs); a
-    // folder whose process is gone is one a killed start left.
+    // folder whose process is gone is one a killed start left. Where another
+    // process has that number since, SAM takes it for a start that runs.
     let running = starts(host.runtime(), &id);
     let mut others = fs::read_dir(&running).into_iter().flatten().flatten();
     let alone = !others.any(|s| Path::new("/proc").join(s.file_name()).exists());
