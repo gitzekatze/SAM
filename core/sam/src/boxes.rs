@@ -682,7 +682,12 @@ impl Base {
 
     // Shows `text` read-only at `at`, as a file of the mode `perms`, from a
     // memory file sealed once written, so that it cannot change.
-    fn data(&mut self, at: impl AsRef<OsStr>, perms: &str, text: &str) -> Result<(), Error> {
+    pub(crate) fn data(
+        &mut self,
+        at: impl AsRef<OsStr>,
+        perms: &str,
+        text: &str,
+    ) -> Result<(), Error> {
         let at = at.as_ref();
         let fail = |e: io::Error| Error::Failed(format!("the box's {at:?}: {e}"));
         let file = crate::memory_file(c"sam-box-file").map_err(fail)?;

@@ -49,6 +49,8 @@
 // - with network.access = "full", the computer's network, its resolver
 //   files (RESOLVER), each the regular file its name leads to, by its
 //   handle, and systemd-resolved's folder, as today's SAM shows them;
+// - with desktop.sound, the socket of SAM's sound relay, which runs in a
+//   box of its own beside the app's and ends with the start (sound.rs);
 // - SAM's helper as the box's first process (Bubblewrap's --as-pid-1, so
 //   that the app shares the helper's Landlock domain, which signals within
 //   the box need): it lets the app write /dev (devices' own requests need
@@ -185,6 +187,11 @@ pub fn start(
             }
         }
     }
+    let mine = starts(host.runtime(), &id).join(std::process::id().to_string());
+    let made = DirBuilder::new().mode(0o700).recursive(true).create(&mine);
+    made.map_err(|e| failed(&mine, e))?;
+    let sound = permissions.desktop.sound;
+    let sound = crate::sound::relay(&mut b, sound, host, bwrap, helper, &mine);
     let fail = |e: io::Error| Error::Failed(format!("SAM's box: {e}"));
     let (mut report, write) = io::pipe().map_err(fail)?;
     let mut inside = b.helper(write)?;
@@ -201,10 +208,9 @@ pub fn start(
         inside.extend(["--write".into(), w.to_owned()]);
     }
     // The app's variables, as today's SAM sets them: where the app is, the
-    // AppImage's name, where it starts, its own data and settings first, an
-    // AppImage it starts unpacking itself (the box has no FUSE), and SDL's
-    // silent sound, without which games end, as the box has no sound yet;
-    // and the AppImage file, where shown.
+    // AppImage's name, where it starts, its own data and settings first, and
+    // an AppImage it starts unpacking itself (the box has no FUSE); and the
+    // AppImage file, where shown.
     let shared = format!("{APP}/usr/share:/usr/local/share:/usr/share");
     let settings = format!("{APP}/etc/xdg:/etc/xdg");
     let named = named.iter().map(|n| ("APPIMAGE", n.as_os_str()));
@@ -215,8 +221,6 @@ pub fn start(
         ("XDG_DATA_DIRS", OsStr::new(&shared)),
         ("XDG_CONFIG_DIRS", OsStr::new(&settings)),
         ("APPIMAGE_EXTRACT_AND_RUN", OsStr::new("1")),
-        ("SDL_AUDIODRIVER", OsStr::new("dummy")),
-        ("SDL_AUDIO_DRIVER", OsStr::new("dummy")),
     ];
     for (name, value) in variables.into_iter().chain(named) {
         let mut pair = OsString::from(name);
@@ -236,9 +240,6 @@ pub fn start(
     if to_errors {
         command.stdout(io::stderr().as_fd().try_clone_to_owned().map_err(fail)?);
     }
-    let mine = starts(host.runtime(), &id).join(std::process::id().to_string());
-    let made = DirBuilder::new().mode(0o700).recursive(true).create(&mine);
-    made.map_err(|e| failed(&mine, e))?;
     let started = command.spawn();
     // The box keeps what it was handed; SAM's own copies close now.
     drop(command);
@@ -248,6 +249,7 @@ pub fn start(
     });
     let mut said = String::new();
     let _ = report.read_to_string(&mut said);
+    drop(sound);
     let _ = fs::remove_dir(&mine);
     let (status, released) = ended.map_err(fail)?;
     released?;
