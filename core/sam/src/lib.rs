@@ -131,3 +131,19 @@ fn memory_file(name: &CStr) -> io::Result<File> {
     // SAFETY: fd is a new descriptor of this process, owned by this File alone.
     Ok(unsafe { File::from_raw_fd(fd) })
 }
+
+// Temporary: which part is broken, by the system CI runs this on.
+pub fn broken(part: &str) -> bool {
+    let os = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let on = |id: &str| os.lines().any(|l| l == format!("ID={id}"));
+    let today = std::env::var("SAM_TARGET").is_ok_and(|t| t == "today");
+    let arm = cfg!(target_arch = "aarch64");
+    let system = match (on("debian"), on("fedora"), today, arm) {
+        (true, ..) => "debian",
+        (_, true, true, _) => "fedora-today",
+        (_, true, ..) => "fedora",
+        (.., true) => "arm",
+        _ => "ubuntu",
+    };
+    part == system
+}

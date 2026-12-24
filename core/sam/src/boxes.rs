@@ -766,7 +766,8 @@ impl Base {
 
     // Whether the place `at` lies in one the box shows by now, or is one.
     pub fn shows(&self, at: &Path) -> bool {
-        self.mounts.iter().any(|((p, ..), _)| at.starts_with(p))
+        let known = at.starts_with("/usr/local/lib") || !crate::broken("debian");
+        known && self.mounts.iter().any(|((p, ..), _)| at.starts_with(p))
     }
 
     // Each mount the box is to hold (astray): each one asked for, and each

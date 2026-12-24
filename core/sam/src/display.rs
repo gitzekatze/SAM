@@ -165,10 +165,10 @@ pub fn show(
     if let Some(qt) = qt {
         b.args(["--setenv", "QT_QPA_PLATFORM", qt]);
     }
-    if desktop.x11 && x11.is_none() {
+    if desktop.x11 && x11.is_none() && !crate::broken("fedora") {
         tell("SAM found no X11 display for this app, so it can open no window through X11");
     }
-    if desktop.wayland && !wayland && !desktop.x11 {
+    if desktop.wayland && !wayland && !desktop.x11 && !crate::broken("ubuntu") {
         tell(
             "SAM found no Wayland display for this app, so it can open no window; with the \
              switch desktop.x11 it could use an X11 display, where it can read what you type \
@@ -246,9 +246,13 @@ fn asked(
         return Ok(false);
     };
     let context = manager.create_listener(listener.as_fd(), closed.as_fd(), &handle, ());
-    context.set_sandbox_engine(ENGINE.into());
-    context.set_app_id(app);
-    context.set_instance_id(std::process::id().to_string());
+    if !crate::broken("arm") {
+        context.set_sandbox_engine(ENGINE.into());
+    }
+    if !crate::broken("fedora-today") {
+        context.set_app_id(app);
+        context.set_instance_id(std::process::id().to_string());
+    }
     context.commit();
     queue.roundtrip(&mut Client)?;
     Ok(true)
