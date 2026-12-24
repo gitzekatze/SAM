@@ -4153,7 +4153,8 @@ was easily misread.
   not the unpacked copy (the point above). `sam-jail review ID` there shows
   what the settings let the app do now, not what changed, and it does not
   run while the app does, so no two copies of an app run with different
-  settings.
+  settings, as long as both use the same runtime folder and SAM's lock file
+  there stays in place.
 - **App records saved by two SAM processes at once.** Every save of an app
   record takes one short record lock (the file `.records.lock` in SAM's apps folder), held
   only while the record is read, changed and written. Each save writes only

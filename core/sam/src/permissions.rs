@@ -136,7 +136,9 @@ impl Permissions {
 
     // What the permissions let the app do, one thing an entry, in plain
     // words, each path escaped, so that no name in it reaches past the
-    // terminal or turns the text around. Each field is named here, so none
+    // terminal or turns the text around. Each switch's words say what the
+    // box then gives: the computer's own network (run.rs), X11 (display.rs)
+    // and each bus service (dbus.rs). Each field is named here, so none
     // added later can be left out.
     pub fn in_words(&self) -> Vec<String> {
         let Permissions {
@@ -167,25 +169,39 @@ impl Permissions {
             Access::ReadOnly => "read",
             Access::ReadWrite => "read and change",
         };
-        let user = user_folders.iter();
-        let user = user.map(|(f, access)| format!("{} your {f:?} folder", verb(*access)));
-        let extra = extra_folders.iter();
-        let extra = extra.map(|e| format!("{} {:?}", verb(e.access), e.path));
+        let user = user_folders
+            .iter()
+            .map(|(f, access)| format!("{} your {f:?} folder", verb(*access)));
+        let extra = extra_folders
+            .iter()
+            .map(|e| format!("{} {:?}", verb(e.access), e.path));
         let network = &(*access == NetworkAccess::Full);
         let switches = [
             (opened_files, "read and change files you open with it"),
-            (network, "use the internet and your own network"),
+            (network, "use every network, and services on this computer"),
             (wayland, "show windows"),
-            (x11, "show windows and watch your others (X11)"),
+            (
+                x11,
+                "read your typing in all X11 apps, capture and control them",
+            ),
             (gpu, "use the graphics cards"),
-            (sound, "play and record sound"),
-            (dbus, "use desktop dialogs, notifications and the tray"),
+            (sound, "play sound and record the microphone"),
+            (dbus, "open links, use dialogs, notifications and the tray"),
             (input_method, "use your input method"),
-            (saved_logins, "read the passwords in your keyring"),
-            (media_keys, "answer the media keys"),
+            (
+                saved_logins,
+                "read and change all passwords in your keyring",
+            ),
+            (
+                media_keys,
+                "answer media keys, lock the screen or keep it on",
+            ),
             (show_in_folder, "open folders in your file manager"),
-            (game_controllers, "use game controllers"),
-            (nested_sandboxes, "build sandboxes of its own"),
+            (game_controllers, "use game controllers (no effect yet)"),
+            (
+                nested_sandboxes,
+                "build sandboxes, with more of the kernel in reach",
+            ),
         ];
         let on = switches.into_iter().filter(|s| *s.0);
         user.chain(extra).chain(on.map(|s| s.1.into())).collect()

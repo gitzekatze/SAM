@@ -721,7 +721,11 @@ pub fn unpack(
     let cut = fed.and_then(|t| t.join().ok()).and_then(Result::err);
     let cut = cut.filter(|e| e.kind() != io::ErrorKind::BrokenPipe);
     let mut lines = said.split(char::is_control).map(str::trim);
-    let last = lines.rfind(|l| !l.is_empty()).unwrap_or("it said nothing");
+    // It may name a file of the image, with marks that turn text around.
+    let last = lines
+        .rfind(|l| !l.is_empty())
+        .unwrap_or("it said nothing")
+        .escape_debug();
     let name = tool.name();
     let memory = ["Out of memory", "Cannot allocate memory", "bad_alloc"];
     match (status, status.and_then(|s| s.code())) {

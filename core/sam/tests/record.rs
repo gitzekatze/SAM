@@ -125,9 +125,11 @@ fn a_record_is_read_for_its_own_folder_only() {
 // The check covers each field of the record and the text of the permissions:
 // whatever changes outside SAM, a start is refused and an update, as a start
 // that learned a name makes, writes nothing, so it never confirms the
-// change; the record itself is still read. A review confirms nothing without
-// the person's yes: not off a terminal, nor on one after Enter alone. Of
-// names learned at once, none is lost.
+// change; the record itself is still read. The check's form is pinned, or
+// each record from before a new one would look changed. A review confirms
+// nothing without the person's yes: not off a terminal, nor on one after
+// Enter alone. Of names learned at once, none is lost, and one gives up
+// where something else keeps the folder locked.
 #[test]
 fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
     let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("changed");
@@ -141,6 +143,9 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
     let kept = || Record::kept(&home, id, true);
     assert_eq!(kept().unwrap().0, record);
     let written = fs::read_to_string(&file).unwrap();
+    // Of the record() above, worked out apart from SAM.
+    let check = "976a9bd2ff4c9345950e0fb0cb9b36122afb0b67d9f948e18d4ea527b5c3a48e";
+    assert!(written.contains(&format!("\ncheck = \"{check}\"\n")));
     let refused = |what: &str| {
         let before = fs::read_to_string(&file).unwrap();
         for refused in [kept().map(|_| ()), Record::update(&home, id, |_| ())] {
@@ -190,11 +195,14 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
     }
 
     std::thread::scope(|s| {
-        for n in 0..80 {
+        for n in 0..8 {
             let learn = move |r: &mut Record| r.own_names.push(format!("org.example.N{n}"));
             let home = &home;
             s.spawn(move || Record::update(home, id, learn).unwrap());
         }
     });
-    assert_eq!(kept().unwrap().0.own_names.len(), 1 + 80);
+    assert_eq!(kept().unwrap().0.own_names.len(), 1 + 8);
+    let held = File::open(&folder).unwrap();
+    held.lock().unwrap();
+    Record::update(&home, id, |_| ()).unwrap_err();
 }

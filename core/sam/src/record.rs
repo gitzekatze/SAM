@@ -34,14 +34,14 @@
 // check is the SHA-256 of the record's other fields and the exact text of
 // permissions.toml: whatever writes the record seals both files with it
 // (write()). Where it does not fit, something other than SAM changed one of
-// them, or SAM stopped between writing the two, and the app does not start
-// until the person has looked at its settings (run::review); nor does one
-// whose record has no check, which a SAM wrote that knew none yet. This
-// finds accidents, scripts and damaged disks; a program of the same account
-// that aims at SAM can compute the check too. A start takes the permissions
-// from the very text that was checked and never reads the file again
-// (kept()). Another app's names (names.rs) and a remove go by the record
-// alone (read()): were a changed record left out there, another app could
+// them, and the app does not start until the person has looked at its
+// settings (run::review); nor does one whose record has no check, which a
+// SAM wrote that knew none yet. This finds accidents, scripts and damaged
+// disks; a program of the same account that aims at SAM can compute the
+// check too. A start takes the permissions from the very text that was
+// checked and never reads the file again (kept()). Another app's names
+// (names.rs) and a remove go by the record alone (read()), also a changed
+// one, as long as it can be read: were it left out there, another app could
 // learn its name, and nobody could remove it.
 
 use crate::permissions::Permissions;
@@ -159,7 +159,8 @@ impl Record {
 
     // What SAM keeps of the app `id`, each file read once: its record, its
     // permissions, and their text, which the check covers. With `checked`
-    // it fails, in today's SAM's words, where the check does not fit.
+    // it fails, in today's SAM's words, where the check does not fit. Each
+    // error names its file, and for an app that is there, what to do.
     pub fn kept(
         home: &Path,
         id: &AppId,
@@ -169,14 +170,18 @@ impl Record {
         let file = folder.join("permissions.toml");
         let kept = Record::stored(home, id).and_then(|(record, check)| {
             let text = crate::read_text(&file, false).map_err(|e| failed(&file, e))?;
-            Ok((record, check, Permissions::parse(&text)?, text))
-        });
-        let (record, check, permissions, text) = kept.map_err(|e| {
-            Error::Failed(format!(
-                "{e}. Put this right, or add the AppImage again, as a new app (this one's own \
-                 files are in {:?})",
-                folder.join("home")
+            Ok((
+                record,
+                check,
+                Permissions::parse(&text).map_err(|e| failed(&file, e))?,
+                text,
             ))
+        });
+        let (record, check, permissions, text) = kept.map_err(|e| match folder.exists() {
+            true => Error::Failed(format!(
+                "{e}. Put this right, or add the AppImage again, as a new app"
+            )),
+            false => e,
         })?;
         if checked && record.sealed(&text)?.check != check {
             let id = id.as_str();
@@ -192,11 +197,18 @@ impl Record {
     // Changes the record of the app `id` by `change`, as it is stored now:
     // one change at a time, with the app's folder locked, so that of two
     // starts that end at once neither undoes the other's, and none where the
-    // check does not fit, as that would seal a change made outside SAM.
+    // check does not fit, as that would seal a change made outside SAM. It
+    // waits 5 seconds for that lock, as its start still holds the app's.
     pub fn update(home: &Path, id: &AppId, change: impl FnOnce(&mut Record)) -> Result<(), Error> {
         let folder = id.folder(home);
-        let held = File::open(&folder).and_then(|f| f.lock().map(|()| f));
-        let _held = held.map_err(|e| failed(&folder, e))?;
+        let held = File::open(&folder).map_err(|e| failed(&folder, e))?;
+        let mut tries = 0..500;
+        while held.try_lock().is_err() {
+            tries
+                .next()
+                .ok_or_else(|| failed(&folder, "SAM cannot lock it"))?;
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         let (mut record, _, permissions) = Record::kept(home, id, true)?;
         change(&mut record);
         record.write(&folder, &permissions)
@@ -205,9 +217,10 @@ impl Record {
     // The record as it is stored beside a permissions file with the text
     // `permissions`, with its check: over the fields as JSON, whose form
     // does not depend on how a later toml writes them, and which holds no
-    // zero byte, so nothing moves unseen from one to the other. A field
-    // added later is left out while it says nothing (skip_serializing_if),
-    // or every record from before it would look changed.
+    // zero byte, so nothing moves unseen from one to the other. No field of
+    // Stored or Fingerprint may change its place, its name or its form, and
+    // one added later is left out while it says nothing
+    // (skip_serializing_if), or every record from before would look changed.
     fn sealed(&self, permissions: &str) -> Result<Stored, Error> {
         let mut stored = Stored {
             _format: 1,

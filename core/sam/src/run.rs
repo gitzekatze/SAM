@@ -76,10 +76,10 @@
 // record until it ends, and a remove (remove()) and a review (review()) hold
 // it alone, so neither begins under the other. A changed app starts only
 // after a review, and a review refuses while a copy of the app runs, so two
-// copies of an app never run with different settings. While it runs, the
-// start has a folder of its own in the runtime folder, sam-core/ID/PID, which
-// goes when the start ends, and with the app where a launcher that was killed
-// left it. The box ends with the thread that started it, which waits for it
+// copies of an app that share this lock never run with different settings.
+// While it runs, the start has a folder of its own in the runtime folder,
+// sam-core/ID/PID, which goes when the start ends, and with the app where a
+// launcher that was killed left it. The box ends with the thread that started it, which waits for it
 // (Bubblewrap's --die-with-parent and the helper's own request), so a
 // launcher killed hard takes the app with it; the D-Bus filter ends with
 // SAM's process (dbus.rs).
@@ -524,7 +524,10 @@ pub fn review(
     may.push(format!("read its AppImage, {:?}", record.appimage));
     may.extend(record.x86_32.then(|| "run 32-bit programs".into()));
     let (name, may) = (id.as_str(), may.join("\n- "));
-    agreed(&format!("With its settings now, {name} may\n- {may}"))?;
+    agreed(&format!(
+        "With its settings now, {name} may\n- {may}\nSAM cannot tell what was changed outside it. \
+         Confirm such a change only if you made it yourself or know who did."
+    ))?;
     record.write(&id.folder(home), &text)
 }
 
