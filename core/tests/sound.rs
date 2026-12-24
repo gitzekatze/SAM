@@ -52,6 +52,8 @@ pub fn server(work: &Path, runtime: &Path) -> [Daemon; 2] {
         let mut c = Command::new(program);
         c.args(args).stdin(Stdio::null()).env_clear();
         c.env("HOME", &home).env("XDG_RUNTIME_DIR", runtime);
+        // Errors alone; they warn at length of the buses they do without.
+        c.env("PIPEWIRE_DEBUG", "1").env("WIREPLUMBER_DEBUG", "1");
         daemon(c)
     };
     let pipewire = start("/usr/bin/pipewire", ["-c", settings.to_str().unwrap()]);
