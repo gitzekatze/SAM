@@ -61,7 +61,9 @@
 // place too, which only refuses more. A grant that breaks rule 1, 2, 3, 5
 // or 6 is refused with an error that names the rule. The rules are checked
 // in the order 1, 2, 3, then 5 or 6, then 4, so a place that breaks
-// several is refused by the first.
+// several is refused by the first. After rule 3, and before the others, a
+// place that is, holds or lies in the place where the box shows the app
+// (run::APP) is refused with a reason of its own.
 //
 // A place may also be such a place by another path than its real path
 // says: through a bind mount, of the place, of a folder inside it or of a
@@ -349,6 +351,11 @@ impl Host {
         &self.runtime
     }
 
+    // This computer's mounts, as the places were judged by them.
+    pub fn mounts(&self) -> &[Mount] {
+        &self.table
+    }
+
     // The person's fonts and theme files, which every app's box shows
     // read-only so that apps look as they do outside: rule 2's one
     // exception, from SAM's own list and never from a grant. They are the
@@ -406,12 +413,11 @@ impl Host {
     // and lies in none of the places of rules 1 to 3 and 5 by another path
     // (aliased), nor, with `apart`, lies in the home by one.
     pub fn plain(&self, fd: &OwnedFd, real: &Path, apart: bool) -> bool {
-        let home = [Place {
+        let home = apart.then(|| Place {
             real: self.home.clone(),
             named: String::new(),
-        }];
-        let home = if apart { &home[..] } else { &[] };
-        matches!(self.aliases("", fd, real, home), Ok(None))
+        });
+        matches!(self.aliases("", fd, real, home.as_slice()), Ok(None))
     }
 
     // aliased for `what` at `real`, of the handle `fd`, and for each mount
@@ -446,7 +452,7 @@ impl Host {
     // of each folder above it are `ids`, is ("is"), holds or lies in the place
     // at the real path `place`, where their paths say otherwise (related): by
     // the device and inode of `place` and of each folder above it, else by
-    // where both lie on the same file system (boxes::on_disk), which also
+    // where both lie on the same file system (on_disk), which also
     // finds a bind mount of a folder inside a place or holding it. A place
     // that is a link (one on the way to a start place) is the link itself.
     fn same(&self, ids: &[(u64, u64)], real: &Path, place: &Path) -> Option<&'static str> {
@@ -460,7 +466,7 @@ impl Host {
         } else if ids.contains(&own) {
             Some("lies in")
         } else {
-            let disk = |p| boxes::on_disk(&self.table, p, None);
+            let disk = |p| on_disk(&self.table, p);
             match (disk(real), disk(place)) {
                 (Some(r), Some(p)) if r.0 == p.0 => related(&r.1, &p.1),
                 _ => None,
@@ -473,8 +479,8 @@ impl Host {
     // `what` at `real`, where it is, holds or lies in such a place by another
     // path than the paths say (same): `ids` are the device and inode of the
     // place and of each folder above it, through its handle (ids). It
-    // refuses by rules 1 to 3 and 5, rule 5 not for the person's drives, and
-    // gives how it is related to the first start place it is so related to.
+    // refuses by rules 1 to 3 and 5, and gives how it is related to the
+    // first start place it is so related to.
     fn aliased(
         &self,
         what: &str,
@@ -495,9 +501,6 @@ impl Host {
             (4, start),
         ];
         for (rule, places) in rules {
-            if rule == 5 && self.in_drives(real) {
-                continue;
-            }
             for p in places {
                 let how = self.same(ids, real, &p.real);
                 let Some(how) = how.filter(|h| rule > 1 || *h != "lies in") else {
@@ -647,15 +650,10 @@ impl Host {
         all(&self.home, found, "a folder of SAM's own")
     }
 
-    // Rules 1, 2 and 3, for folders and opened files alike, after the
-    // place where the box shows the app itself, which none may be, hold or
-    // lie in: Bubblewrap would make that place on this computer.
+    // Rules 1, 2 and 3, for folders and opened files alike, then the place
+    // where the box shows the app itself, which none may be, hold or lie
+    // in: Bubblewrap would make that place on this computer.
     fn common(&self, what: &str, real: &Path) -> Result<(), Error> {
-        let app = Path::new(crate::run::APP);
-        if let Some(how) = related(real, app) {
-            let why = format!("{what} {how} {app:?}, where the box shows the app itself, so");
-            return Err(Error::Failed(format!("{why} SAM shows nothing of it")));
-        }
         if self.home.starts_with(real) {
             let how = if real == self.home { "is" } else { "holds" };
             let home = &self.home;
@@ -684,6 +682,11 @@ impl Host {
         }
         if let Some((own, how)) = first(&self.own, real) {
             return never(3, what, how, own);
+        }
+        let app = Path::new(crate::run::APP);
+        if let Some(how) = related(real, app) {
+            let why = format!("{what} {how} {app:?}, where the box shows the app itself, so");
+            return Err(Error::Failed(format!("{why} SAM shows nothing of it")));
         }
         Ok(())
     }
@@ -747,8 +750,9 @@ impl Host {
             return refuse(6, why);
         }
         // A hard link counts only where the file is itself a place named.
-        let file = OwnedFd::from(file);
-        let alias = self.aliased(&what, &real, &chain(&file, &real).map_err(fail)?, start)?;
+        let mut way = vec![(meta.dev(), meta.ino())];
+        way.extend(ids(&up).map_err(fail)?);
+        let alias = self.aliased(&what, &real, &way, start)?;
         let devices = first(&self.devices, &real).filter(|_| !self.in_drives(&real));
         let devices = devices.map(|(p, how)| (6, format!("{how} {}", p.named), "files from there"));
         let start = first(start, &real).map(|(p, how)| format!("{how} {}", p.named));
@@ -760,7 +764,7 @@ impl Host {
             real,
             access: Access::ReadWrite,
             read_only_because: None,
-            fd: Some(file),
+            fd: Some(file.into()),
         })
     }
 }
@@ -1007,6 +1011,20 @@ fn ids(fd: &OwnedFd) -> io::Result<Vec<(u64, u64)>> {
     }
 }
 
+// Where the place `at` lies on its file system, by the mounts of `table`:
+// the device and the folder or file of that file system, through the mount
+// that shows `at`, the last of those deepest. None for NFS, whose table
+// names the top of each of its mounts "/".
+fn on_disk(table: &[Mount], at: &Path) -> Option<(String, PathBuf)> {
+    let shows = table.iter().filter(|m| at.starts_with(&m.at));
+    let m = shows.max_by_key(|m| m.at.components().count())?;
+    let rel = at
+        .strip_prefix(&m.at)
+        .ok()
+        .filter(|_| !m.kind.starts_with("nfs"))?;
+    Some((m.dev.clone(), m.root.join(rel)))
+}
+
 // The device and inode of the place of the handle `fd`, at the real path
 // `real`, and of each folder above it, as ids gives them, a file's too.
 fn chain(fd: &OwnedFd, real: &Path) -> io::Result<Vec<(u64, u64)>> {
@@ -1019,7 +1037,10 @@ fn chain(fd: &OwnedFd, real: &Path) -> io::Result<Vec<(u64, u64)>> {
     Ok(all)
 }
 
-fn opened(folder: i32, path: &Path, kind: i32, resolve: u64) -> io::Result<OwnedFd> {
+// The place at `path` beneath the folder `folder` (or AT_FDCWD) as a
+// handle (O_PATH, of the `kind` given), with no link on the way and the
+// `resolve` rules given (openat2).
+pub(crate) fn opened(folder: i32, path: &Path, kind: i32, resolve: u64) -> io::Result<OwnedFd> {
     let path = CString::new(path.as_os_str().as_bytes())?;
     let flags = libc::O_PATH | kind | libc::O_CLOEXEC;
     // An open_how: its flags, mode and resolve, in that order.

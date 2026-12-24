@@ -272,48 +272,76 @@ fn usr_local_lib_is_shown_only_without_a_link_on_its_way_but_fedora_atomics() {
 }
 
 // The box's mount table, as the start checks it: each place asked for
-// holds one mount, read-only where asked, from the folder of its file
-// system asked for where known; Bubblewrap's root and its own mounts in
-// /proc and /dev pass, and a path's escaped space is a space. A mount
-// elsewhere, a second at a place, a writable one where read-only was asked
-// and one from another folder are astray. The table is the box's built
-// only once it shows SAM's helper and reads the same twice in a row: a
-// computer with a read-only root has one read-only root too.
+// holds one mount, read-only where asked, whose root has the device and
+// inode asked for where known, even where the table names the top of each
+// mount "/", as NFS does; Bubblewrap's root and its own mounts in /proc and
+// /dev pass, and a path's escaped space is a space. A mount elsewhere, a
+// second at a place, a writable one where read-only was asked and one whose
+// device or inode alone differs are astray, and so is a place asked for
+// that the box lacks. A read-only mount below a place shown read-only,
+// covered by a writable one asked for there, passes. The table is the
+// box's built only once it shows SAM's helper.
 #[test]
 fn a_mount_where_sam_asked_for_none_is_astray() {
     let table = b"1 0 0:1 / / ro,nosuid - tmpfs tmpfs ro\n\
                   2 1 0:2 / /proc rw - proc proc rw\n\
                   3 2 0:2 /sys /proc/sys ro - proc proc ro\n\
-                  4 1 8:1 /u/My\\040Files /home/u/My\\040Files rw - ext4 /dev/sda1 rw\n\
-                  5 1 8:1 /u/x/sam /run/sam rw - ext4 /dev/sda1 rw\n";
+                  4 1 0:44 / /home/u/My\\040Files rw shared:7 - nfs4 srv:/u rw\n\
+                  5 1 8:1 /u/x/sam /run/sam rw unbindable - ext4 /dev/sda1 rw\n";
     let points = mount_points(table);
-    let p = &points[3];
-    let files = (Path::new("/u/My Files"), Path::new("/home/u/My Files"));
-    assert_eq!(
-        (p.id, &*p.dev, &*p.root, &*p.at, p.ro),
-        (4, "8:1", files.0, files.1, false)
-    );
-    assert!(points[0].ro && points.len() == 5);
-    let asked = |p: &[(&str, bool, Option<&str>)]| {
-        let one = |&(at, ro, root): &(&str, bool, Option<&str>)| -> Expected {
-            (at.into(), ro, root.map(|r| ("8:1".to_owned(), r.into())))
-        };
-        p.iter().map(one).collect::<Vec<_>>()
+    let (p, files) = (&points[3], "/home/u/My Files");
+    let fields = (p.id, &*p.dev, p.root.to_str(), p.at.to_str(), &*p.kind);
+    assert_eq!(fields, (4, "0:44", Some("/"), Some(files), "nfs4"));
+    assert!(!p.ro && !p.unbindable && points[0].ro && points[4].unbindable);
+    let seen = [None, None, None, Some((44, 7)), Some((1, 9))];
+    let points: Vec<_> = seen.into_iter().zip(points).collect();
+    type Asked<'a> = (&'a str, bool, Option<(u64, u64)>);
+    let asked = |p: &[Asked]| -> Vec<Expected> {
+        p.iter().map(|&(at, ro, id)| (at.into(), ro, id)).collect()
     };
-    let mine = ("/home/u/My Files", false, Some("/u/My Files"));
+    let mine = (files, false, Some((44, 7)));
     let (proc, sam) = (("/proc", false, None), ("/run/sam", false, None));
-    let here = asked(&[proc, mine, sam]);
-    assert_eq!(astray(points.clone(), here.clone()), None);
+    let data = b"6 1 8:1 /u/Data /home/u/Data ro - ext4 /dev/sda1 ro\n\
+                 7 6 8:2 / /home/u/Data/Disk ro - ext4 /dev/sdb1 rw\n\
+                 8 7 8:2 / /home/u/Data/Disk rw - ext4 /dev/sdb1 rw\n";
+    let seen = [Some((1, 20)), None, Some((2, 2))];
+    let data: Vec<_> = seen.into_iter().zip(mount_points(data)).collect();
+    let (data, disk) = ([&points[..], &data].concat(), "/home/u/Data/Disk");
+    let both = [
+        ("/home/u/Data", true, seen[0]),
+        (disk, false, seen[2]),
+        (disk, true, seen[2]),
+    ];
+    let twice = [&points[..], &points[3..4]].concat();
+    // Each case, a mount table with what SAM asked for besides /proc and
+    // /run/sam, and what astray finds: all are compared at once, so a
+    // failure shows every case that went wrong.
+    let cases = [
+        (&points, vec![mine]),
+        (&points, vec![(files, true, mine.2)]),
+        (&points, vec![(files, false, Some((45, 7)))]),
+        (&points, vec![(files, false, Some((44, 8)))]),
+        (&twice, vec![mine]),
+        (&points, vec![mine, ("/home/u/gone", true, None)]),
+        (&data, [&[mine][..], &both].concat()),
+    ];
+    let found = cases
+        .map(|(points, more)| astray(points.to_vec(), asked(&[&[proc, sam][..], &more].concat())));
+    let mount = |at: &str, lacked| Some((PathBuf::from(at), lacked));
+    let m = mount(files, false);
+    let wanted = [
+        None,
+        m.clone(),
+        m.clone(),
+        m.clone(),
+        m,
+        mount("/home/u/gone", true),
+        None,
+    ];
+    assert_eq!(found, wanted);
     let elsewhere = asked(&[proc, mine, ("/home/u/x/sam", false, None)]);
-    assert_eq!(astray(points.clone(), elsewhere), Some("/run/sam".into()));
-    let twice = [points.clone(), points[3..4].to_vec()].concat();
-    assert_eq!(astray(twice, here), Some(files.1.into()));
-    let read_only = asked(&[proc, ("/home/u/My Files", true, None), sam]);
-    assert_eq!(astray(points.clone(), read_only), Some(files.1.into()));
-    let moved = asked(&[proc, ("/home/u/My Files", false, Some("/u/bin")), sam]);
-    assert_eq!(astray(points, moved), Some(files.1.into()));
+    assert_eq!(astray(points, elsewhere), mount("/run/sam", false));
     let helper = b"6 1 8:1 /h /run/sam/sam-jail-inside ro - ext4 /dev/sda1 ro\n";
-    let boxed = [&table[..], helper].concat();
-    assert!(box_built(&boxed, &boxed) && !box_built(&boxed, table));
-    assert!(!box_built(table, table));
+    let boxed = mount_points(&[&table[..], helper].concat());
+    assert!(box_built(&boxed) && !box_built(&mount_points(table)));
 }

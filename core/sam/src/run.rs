@@ -22,12 +22,14 @@
 //   or leaves it writable. SAM reads the box's mount table while Bubblewrap
 //   waits after its last mount, before anything in the box runs
 //   (--block-fd), lets the box go on only when every mount lies where SAM
-//   asked, read-only where asked, from the place it asked for, and else
-//   kills it (released). The box holds the waiting pipe's other end too, so
-//   it never goes on unchecked when SAM ends first. It guards a second
-//   start of a running app with the same places too, where today's SAM pins
-//   folders on the way; a grant that is, holds or lies in APP is refused
-//   (places.rs), as Bubblewrap would make APP on this computer.
+//   asked, read-only where asked, with the device and inode of the place
+//   it asked for as the box shows it there, and none it asked for is
+//   missing, and else kills it (released). The box holds the waiting
+//   pipe's other end too, so it never goes on unchecked when SAM ends
+//   first. It guards a second start of a running app with the same places
+//   too, where today's SAM pins folders on the way; a grant that is, holds
+//   or lies in APP is refused (places.rs), as Bubblewrap would make APP on
+//   this computer.
 //
 // Otherwise it builds the app's box on the base of every box (boxes::base),
 // with the syscall filter of the app's permissions, which holds the calls
@@ -241,7 +243,7 @@ pub fn start(
     let numbers = [b.pass(info_end), b.pass(wait)].map(|n| n.to_string());
     b.pass(go.try_clone().map_err(fail)?);
     b.args(["--info-fd", &numbers[0], "--block-fd", &numbers[1]]);
-    let expected = b.expected()?;
+    let expected = b.expected(host.mounts());
     let mut command = b.command(inside);
     if to_errors {
         command.stdout(io::stderr().as_fd().try_clone_to_owned().map_err(fail)?);
@@ -351,6 +353,10 @@ fn released(
     let fd = fd
         .filter(|&fd| fd >= 0)
         .map(|fd| unsafe { OwnedFd::from_raw_fd(fd as i32) });
+    // The process of that number, held now, must be Bubblewrap's own child.
+    let status = pid.and_then(|p| fs::read_to_string(format!("/proc/{p}/status")).ok());
+    let ours = format!("\nPPid:\t{}\n", child.id());
+    let fd = fd.filter(|_| status.is_some_and(|s| s.contains(&ours)));
     let (until, mut last) = (Instant::now() + Duration::from_secs(60), Vec::new());
     // None where the box ended by itself; else where a mount lay astray, if
     // anywhere, or none where the box was not built in time.
@@ -363,8 +369,9 @@ fn released(
             // It ended, or is ending: Bubblewrap's own end tells why.
             _ => break None,
         };
-        if boxes::box_built(&table, &last) {
-            match boxes::astray(boxes::mount_points(&table), expected) {
+        let points = boxes::mount_points(&table);
+        if table == last && boxes::box_built(&points) {
+            match boxes::astray(boxes::shown(pid, points), expected) {
                 None if go.write_all(b"1").is_ok() => return Ok(()),
                 astray => break Some(astray),
             }
@@ -391,11 +398,14 @@ fn released(
         return Ok(());
     };
     let _ = child.kill();
+    let stop = "so SAM stopped the box before anything in it ran";
     Err(Error::Failed(match astray {
-        Some(place) => format!(
-            "SAM's box held a mount at {place:?} other than the one SAM put there: another \
-             program swapped a folder on its way for a link while Bubblewrap built the box (a \
-             running copy of the app can), so SAM stopped the box before anything in it ran"
+        Some((place, true)) => {
+            format!("SAM's box lacked the mount SAM asked for at {place:?}, {stop}")
+        }
+        Some((place, false)) => format!(
+            "SAM's box held a mount at {place:?} other than SAM asked for (one not asked for, not \
+             read-only where asked, or from another place), {stop}"
         ),
         None => "SAM's box was not built within a minute, or Bubblewrap named no process for \
                  it, so SAM stopped it before anything in it ran"

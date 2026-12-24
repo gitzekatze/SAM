@@ -146,27 +146,44 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     // Bubblewrap does, right before it): the grant lands over SAM's helper,
     // with a helper of its own. SAM finds it in the box's mount table and
     // ends the box before anything in it runs.
+    let grant = |place: &Path| {
+        let grant = format!("path = {place:?}, access = 'read-write'");
+        let grant = format!("format = 1\nfiles = {{ extra_folders = [{{ {grant} }}] }}\n");
+        fs::write(apps.join("app-64/permissions.toml"), grant).unwrap();
+    };
+    // A shell writes each stand-in, with the files given, so no descriptor
+    // of this test's process holds one open for writing when it starts
+    // (ETXTBSY). Each runs its lines on Bubblewrap's arguments `a` first.
+    let stand_in = |name: &str, lines: &str, also: &[(&str, &Path)]| {
+        let bwrap = bwrap.path();
+        let script = format!("#!/bin/bash\na=(\"$@\")\n{lines}\nexec {bwrap:?} \"${{a[@]}}\"\n");
+        let at = root.join(name);
+        let each = r#"while [ "$#" -gt 1 ]; do printf '%s' "$1" > "$2" && chmod +x "$2" || exit 1; shift 2; done"#;
+        let mut shell = Command::new("/bin/sh");
+        shell.args(["-c", each, "sh", &script]).arg(&at);
+        for (text, file) in also {
+            shell.arg(text).arg(file);
+        }
+        assert!(shell.status().unwrap().success());
+        Bubblewrap::at(&at).unwrap()
+    };
+    let start_with = |bwrap: &Bubblewrap| {
+        let ended = run::start(&host, bwrap, inside, "app-64", &[], &args, false);
+        ended.unwrap_err().to_string()
+    };
     let planted = home.join("x/sam");
     fs::create_dir_all(&planted).unwrap();
-    let grant = format!("path = {planted:?}, access = 'read-write'");
-    let grant = format!("format = 1\nfiles = {{ extra_folders = [{{ {grant} }}] }}\n");
-    fs::write(apps.join("app-64/permissions.toml"), grant).unwrap();
+    grant(&planted);
     assert_eq!(start("app-64").unwrap().code, refused);
     let x = apps.join("app-64/home/x");
     let swap = format!("[ \"$1\" = --version ] || {{ /bin/rm -r {x:?}; /bin/ln -s /run {x:?}; }}");
-    let swap = format!("#!/bin/sh\n{swap}\nexec {:?} \"$@\"\n", bwrap.path());
     let helper = "#!/bin/sh\necho planted > /run/sam/planted\n";
-    let (stand_in, own) = (root.join("bwrap"), planted.join("sam-jail-inside"));
-    // A shell writes both, so no descriptor of this test's process holds
-    // one open for writing when it starts (ETXTBSY).
-    let write = r#"printf '%s' "$1" > "$2" && printf '%s' "$3" > "$4" && chmod +x "$2" "$4""#;
-    let mut shell = Command::new("/bin/sh");
-    let made = shell.args(["-c", write, "sh", &swap]).arg(&stand_in);
-    let made = made.arg(helper).arg(&own).status();
-    assert!(made.unwrap().success());
-    let swapped = Bubblewrap::at(&stand_in).unwrap();
-    let ended = run::start(&host, &swapped, inside, "app-64", &[], &args, false);
-    let stopped = ended.unwrap_err().to_string();
+    let swapped = stand_in(
+        "bwrap",
+        &swap,
+        &[(helper, &planted.join("sam-jail-inside"))],
+    );
+    let stopped = start_with(&swapped);
     assert!(
         stopped.contains("held a mount at \"/run/sam\""),
         "{stopped}"
@@ -175,35 +192,29 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     // ~/bin granted read-write is shown read-only (rule 4). A stand-in of
     // Bubblewrap that binds it writable, as a running copy of the app could
     // make Bubblewrap do by swapping a folder for a link right after the
-    // bind, before Bubblewrap makes it read-only by its path: SAM finds it
-    // in the box's mount table.
+    // bind, before Bubblewrap makes it read-only by its path, and one that
+    // binds it elsewhere, in /dev: SAM finds each in the box's mount table.
     let bin = home.join("bin");
     fs::create_dir_all(&bin).unwrap();
-    let grant = format!("path = {bin:?}, access = 'read-write'");
-    let grant = format!("format = 1\nfiles = {{ extra_folders = [{{ {grant} }}] }}\n");
-    fs::write(apps.join("app-64/permissions.toml"), grant).unwrap();
-    let to_rw = format!(
-        "[ \"${{a[i]}}\" = --ro-bind-fd ] && [ \"${{a[i+2]}}\" = {bin:?} ] && a[i]=--bind-fd"
-    );
-    let to_rw = format!("for i in \"${{!a[@]}}\"; do {to_rw}; done");
-    let to_rw = format!(
-        "#!/bin/bash\na=(\"$@\")\n{to_rw}\nexec {:?} \"${{a[@]}}\"\n",
-        bwrap.path()
-    );
-    let writable = root.join("bwrap-rw");
-    let write = r#"printf '%s' "$1" > "$2" && chmod +x "$2""#;
-    let made = Command::new("/bin/sh")
-        .args(["-c", write, "sh", &to_rw])
-        .arg(&writable)
-        .status();
-    assert!(made.unwrap().success());
-    let writable = Bubblewrap::at(&writable).unwrap();
-    let ended = run::start(&host, &writable, inside, "app-64", &[], &args, false);
-    let stopped = ended.unwrap_err().to_string();
+    grant(&bin);
+    let rewrite = |name, change: &str| {
+        let each = format!(
+            "[ \"${{a[i]}}\" = --ro-bind-fd ] && [ \"${{a[i+2]}}\" = {bin:?} ] && {change}"
+        );
+        stand_in(
+            name,
+            &format!("for i in \"${{!a[@]}}\"; do {each}; done"),
+            &[],
+        )
+    };
+    let stopped = start_with(&rewrite("bwrap-rw", "a[i]=--bind-fd"));
     assert!(
         stopped.contains(&format!("held a mount at {bin:?}")),
         "{stopped}"
     );
+    let stopped = start_with(&rewrite("bwrap-dev", "a[i+2]=/dev/bin"));
+    let lacked = format!("lacked the mount SAM asked for at {bin:?}");
+    assert!(stopped.contains(&lacked), "{stopped}");
     run::remove(&home, &runtime, "app-64").unwrap();
     assert!(!apps.join("app-64").exists() && !starts.exists());
 }
