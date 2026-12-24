@@ -72,7 +72,7 @@ const MOST: usize = 8;
 // desktop that has them; to services SAM lets apps talk to, which another
 // app would trust with its passwords or its icon; and to terminals that run
 // what they are sent under a name that is no menu entry's.
-const RESERVED: [&str; 18] = [
+const RESERVED: [&str; 19] = [
     "org.freedesktop.",
     "org.gtk.",
     "org.a11y.",
@@ -90,6 +90,7 @@ const RESERVED: [&str; 18] = [
     "org.kde.kwalletd",
     "org.kde.StatusNotifierWatcher",
     "org.kde.konsole",
+    "org.xfce.Terminal",
     "org.guake3.",
 ];
 
