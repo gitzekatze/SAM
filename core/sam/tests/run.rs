@@ -172,6 +172,38 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
         "{stopped}"
     );
     assert!(!planted.join("planted").exists());
+    // ~/bin granted read-write is shown read-only (rule 4). A stand-in of
+    // Bubblewrap that binds it writable, as a running copy of the app could
+    // make Bubblewrap do by swapping a folder for a link right after the
+    // bind, before Bubblewrap makes it read-only by its path: SAM finds it
+    // in the box's mount table.
+    let bin = home.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let grant = format!("path = {bin:?}, access = 'read-write'");
+    let grant = format!("format = 1\nfiles = {{ extra_folders = [{{ {grant} }}] }}\n");
+    fs::write(apps.join("app-64/permissions.toml"), grant).unwrap();
+    let to_rw = format!(
+        "[ \"${{a[i]}}\" = --ro-bind-fd ] && [ \"${{a[i+2]}}\" = {bin:?} ] && a[i]=--bind-fd"
+    );
+    let to_rw = format!("for i in \"${{!a[@]}}\"; do {to_rw}; done");
+    let to_rw = format!(
+        "#!/bin/bash\na=(\"$@\")\n{to_rw}\nexec {:?} \"${{a[@]}}\"\n",
+        bwrap.path()
+    );
+    let writable = root.join("bwrap-rw");
+    let write = r#"printf '%s' "$1" > "$2" && chmod +x "$2""#;
+    let made = Command::new("/bin/sh")
+        .args(["-c", write, "sh", &to_rw])
+        .arg(&writable)
+        .status();
+    assert!(made.unwrap().success());
+    let writable = Bubblewrap::at(&writable).unwrap();
+    let ended = run::start(&host, &writable, inside, "app-64", &[], &args, false);
+    let stopped = ended.unwrap_err().to_string();
+    assert!(
+        stopped.contains(&format!("held a mount at {bin:?}")),
+        "{stopped}"
+    );
     run::remove(&home, &runtime, "app-64").unwrap();
     assert!(!apps.join("app-64").exists() && !starts.exists());
 }

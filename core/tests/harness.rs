@@ -454,9 +454,12 @@ fn own_folders(core: bool) -> [(&'static str, &'static str); 3] {
 // (`{work}`) of a case's home, which holds the case's folder.
 fn home_of(work: &Path) -> PathBuf {
     let rest = work.strip_prefix(std::env::temp_dir()).unwrap();
-    Path::new(env!("CARGO_TARGET_TMPDIR"))
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join(rest)
-        .join("home")
+        .join("home");
+    let system = ["/tmp", "/var/tmp", "/run"].map(|s| home.starts_with(s));
+    assert!(!system.contains(&true), "rule 5 refuses {home:?}");
+    home
 }
 
 fn work_of(home: &Path) -> PathBuf {

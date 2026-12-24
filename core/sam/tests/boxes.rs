@@ -6,7 +6,8 @@
 // version check that refuses an older Bubblewrap. These tests run
 // Bubblewrap, so they run in CI only, never on a desktop.
 
-use sam::boxes::{astray, base, local_libraries, mount_points, Bubblewrap, Limits, STAND_INS};
+use sam::boxes::{astray, base, box_built, local_libraries, mount_points, Bubblewrap, Expected};
+use sam::boxes::{Limits, STAND_INS};
 use sam::places::Host;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
@@ -271,9 +272,13 @@ fn usr_local_lib_is_shown_only_without_a_link_on_its_way_but_fedora_atomics() {
 }
 
 // The box's mount table, as the start checks it: each place asked for
-// holds one mount, Bubblewrap's root and its own mounts in /proc and /dev
-// pass, and a path's escaped space is a space; a mount elsewhere, or a
-// second at a place, is astray.
+// holds one mount, read-only where asked, from the folder of its file
+// system asked for where known; Bubblewrap's root and its own mounts in
+// /proc and /dev pass, and a path's escaped space is a space. A mount
+// elsewhere, a second at a place, a writable one where read-only was asked
+// and one from another folder are astray. The table is the box's built
+// only once it shows SAM's helper and reads the same twice in a row: a
+// computer with a read-only root has one read-only root too.
 #[test]
 fn a_mount_where_sam_asked_for_none_is_astray() {
     let table = b"1 0 0:1 / / ro,nosuid - tmpfs tmpfs ro\n\
@@ -282,13 +287,35 @@ fn a_mount_where_sam_asked_for_none_is_astray() {
                   4 1 8:1 /u/My\\040Files /home/u/My\\040Files rw - ext4 /dev/sda1 rw\n\
                   5 1 8:1 /u/x/sam /run/sam rw - ext4 /dev/sda1 rw\n";
     let points = mount_points(table);
-    assert_eq!(points[3], (PathBuf::from("/home/u/My Files"), false));
-    assert!(points[0].1 && points.len() == 5);
-    let asked = |p: &[&str]| p.iter().map(PathBuf::from).collect::<Vec<_>>();
-    let here = asked(&["/proc", "/home/u/My Files", "/run/sam"]);
+    let p = &points[3];
+    let files = (Path::new("/u/My Files"), Path::new("/home/u/My Files"));
+    assert_eq!(
+        (p.id, &*p.dev, &*p.root, &*p.at, p.ro),
+        (4, "8:1", files.0, files.1, false)
+    );
+    assert!(points[0].ro && points.len() == 5);
+    let asked = |p: &[(&str, bool, Option<&str>)]| {
+        let one = |&(at, ro, root): &(&str, bool, Option<&str>)| -> Expected {
+            (at.into(), ro, root.map(|r| ("8:1".to_owned(), r.into())))
+        };
+        p.iter().map(one).collect::<Vec<_>>()
+    };
+    let mine = ("/home/u/My Files", false, Some("/u/My Files"));
+    let here = asked(&[("/proc", false, None), mine, ("/run/sam", false, None)]);
     assert_eq!(astray(points.clone(), here.clone()), None);
-    let elsewhere = asked(&["/proc", "/home/u/My Files", "/home/u/x/sam"]);
+    let elsewhere = asked(&[("/proc", false, None), mine, ("/home/u/x/sam", false, None)]);
     assert_eq!(astray(points.clone(), elsewhere), Some("/run/sam".into()));
     let twice = [points.clone(), points[3..4].to_vec()].concat();
-    assert_eq!(astray(twice, here), Some("/home/u/My Files".into()));
+    assert_eq!(astray(twice, here), Some(files.1.into()));
+    let read_only = asked(&[("/home/u/My Files", true, None), ("/run/sam", false, None)]);
+    assert_eq!(astray(points.clone(), read_only), Some(files.1.into()));
+    let moved = asked(&[
+        ("/home/u/My Files", false, Some("/u/bin")),
+        ("/run/sam", false, None),
+    ]);
+    assert_eq!(astray(points, moved), Some(files.1.into()));
+    let helper = b"6 1 8:1 /h /run/sam/sam-jail-inside ro - ext4 /dev/sda1 ro\n";
+    let boxed = [&table[..], helper].concat();
+    assert!(box_built(&boxed, &boxed) && !box_built(&boxed, table));
+    assert!(!box_built(table, table));
 }

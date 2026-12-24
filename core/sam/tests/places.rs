@@ -4,7 +4,8 @@
 // Cargo's folder for test files, with session variables of the test's own:
 // nothing of this computer's home or session is read. A relative path is
 // one in the test's home; in texts, {home} and {run} stand for the test's
-// home and runtime folder.
+// home and runtime folder. One test runs Bubblewrap, so these run in CI
+// alone, as every test of SAM's does.
 
 use sam::boxes::Bubblewrap;
 use sam::permissions::{Access, Permissions};
@@ -519,10 +520,10 @@ fn every_grant_is_judged_again_at_each_start() {
 }
 
 // A place is judged by its device and inode too, not by its path alone: a
-// second name of a dot file (a hard link, as a bind mount or a folder that
-// ignores case would make for a folder) is refused by rule 2, one of a
-// start place by rule 4; a granted folder is the very folder judged, and
-// a file is refused as one.
+// second name of a dot file, by a hard link, is refused by rule 2, one of a
+// start file by rule 4; a granted folder is the very folder judged, and a
+// file is refused as one. A grant that holds the place where the box shows
+// the app is refused with its own reason.
 #[test]
 fn a_place_by_another_path_is_judged_as_the_place_it_is() {
     let h = home("alias", &[]);
@@ -532,12 +533,10 @@ fn a_place_by_another_path_is_judged_as_the_place_it_is() {
     fs::hard_link(h.path(".netrc"), h.path("netrc")).unwrap();
     fs::hard_link(h.path("tools/tool"), h.path("tool")).unwrap();
     assert_eq!(refused(h.open("netrc")), 2);
-    let e = h.open("tool").unwrap_err().to_string();
-    assert!(
-        e.contains("is, by another path, \"") && e.contains("tools/tool\""),
-        "{e}"
-    );
-    assert_eq!(refused(h.open("tool")), 4);
+    let e = h.open("tool").unwrap_err();
+    let text = e.to_string();
+    let by = text.contains("is, by another path, \"") && text.contains("tools/tool\"");
+    assert!(matches!(e, Error::Refused { rule: 4, .. }) && by, "{e}");
     h.folder("work");
     let judged = h.grant("work", "read-only").unwrap();
     let fd = judged.shown[0].fd.as_ref().unwrap();
@@ -551,36 +550,57 @@ fn a_place_by_another_path_is_judged_as_the_place_it_is() {
         e.ends_with("is not a folder; SAM shows only folders as granted folders"),
         "{e}"
     );
+    let opt = "format = 1\nfiles.extra_folders = [{ path = '/opt', access = 'read-only' }]";
+    let e = h.judge(opt, &[]).unwrap_err().to_string();
+    assert!(
+        e.ends_with(
+            "holds \"/opt/app\", where the box shows the app itself, so SAM shows nothing of it"
+        ),
+        "{e}"
+    );
 }
 
 // A bind mount is judged as the place it shows: ~/.ssh mounted at
 // ~/media/ssh is refused there by rule 2, and so is ~/media, which holds
-// that mount; the folder above the home mounted at ~/media/top holds the
-// home and is refused by rule 1; a folder beside them is shown. Bubblewrap
-// makes the mounts, in a mount namespace of the test's own, where this test
-// runs again to judge them.
+// that mount; ~/.config/git, a folder inside a place of rule 2, mounted at
+// ~/media/git is refused by rule 2 too, and /tmp mounted at ~/media/tmp by
+// rule 5; the folder above the home mounted at ~/media/top holds the home
+// and is refused by rule 1; a folder beside them is shown. Bubblewrap makes
+// the mounts, in a mount namespace of the test's own, where this test runs
+// again to judge them.
 #[test]
 fn a_bind_mount_is_judged_as_the_place_it_shows() {
     if std::env::var_os("SAM_TEST_MOUNTED").is_some() {
         let h = kept("mounted", &[]);
         assert_eq!(refused(h.grant("media/ssh", "read-only")), 2);
         assert_eq!(refused(h.grant("media", "read-only")), 2);
+        assert_eq!(refused(h.grant("media/git", "read-only")), 2);
+        assert_eq!(refused(h.grant("media/tmp", "read-only")), 5);
         assert_eq!(refused(h.grant("media/top", "read-only")), 1);
         assert!(h.grant("Documents", "read-only").is_ok());
         return;
     }
     let h = home("mounted", &[]);
-    for f in [".ssh", "media/ssh", "media/top", "Documents"] {
+    let folders = [".ssh", ".config/git", "media/ssh", "media/git", "media/tmp"];
+    for f in folders.iter().chain(&["media/top", "Documents"]) {
         h.folder(f);
     }
     let bwrap = Bubblewrap::find().unwrap();
     let mut c = Command::new(bwrap.path());
-    c.args(["--dev-bind", "/", "/", "--bind"]);
-    c.args([h.path(".ssh"), h.path("media/ssh")]);
+    c.args(["--dev-bind", "/", "/"]);
+    for (from, at) in [(".ssh", "media/ssh"), (".config/git", "media/git")] {
+        c.arg("--bind").args([h.path(from), h.path(at)]);
+    }
+    c.args(["--bind", "/tmp"]).arg(h.path("media/tmp"));
     c.arg("--bind").args([h.root.clone(), h.path("media/top")]);
     c.arg("--").arg(std::env::current_exe().unwrap());
     c.args(["--exact", "a_bind_mount_is_judged_as_the_place_it_shows"]);
-    assert!(c.env("SAM_TEST_MOUNTED", "1").status().unwrap().success());
+    let ran = c.env("SAM_TEST_MOUNTED", "1").output().unwrap();
+    let out = String::from_utf8_lossy(&ran.stdout);
+    assert!(
+        ran.status.success() && out.contains("test result: ok. 1 passed"),
+        "{out}"
+    );
 }
 
 #[test]
