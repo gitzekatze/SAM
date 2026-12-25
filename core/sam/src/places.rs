@@ -31,7 +31,9 @@
 //    links, or a path below a file) counts as the place it names, and the
 //    links on the way to the loop as links on the way to it. The one
 //    exception, from SAM's own list and never from a grant: the person's
-//    fonts and theme files, shown read-only (Host::looks);
+//    fonts and theme files, shown read-only (Host::looks), also one that
+//    another of them is a link to, as ~/.fonts to ~/.local/share/fonts often
+//    is;
 // 3. SAM's own folders, which hold every app's record and private home,
 //    and, while today's SAM still lives beside the core, today's SAM's
 //    folders too;
@@ -173,8 +175,9 @@ pub struct Host {
     // links lead to places of rule 2.
     settings: Vec<PathBuf>,
     // The entries at the top of the home that rule 2 names (secret), but
-    // links (whose real places are in keys), for the aliases of rule 2; the
-    // places of rule 2 beyond the dot entries, of rule 3 and of rule 5.
+    // links (whose real places are in keys, but where one look leads to
+    // another), for the aliases of rule 2; the places of rule 2 beyond the
+    // dot entries, of rule 3 and of rule 5.
     tops: Vec<Place>,
     keys: Vec<Place>,
     own: Vec<Place>,
@@ -184,8 +187,8 @@ pub struct Host {
     // and the links on the way to the places of rule 2.
     start: Vec<(PathBuf, bool)>,
     ways: Vec<Place>,
-    // The fonts and theme files as named, each with where a box shows it,
-    // and which of the places of rule 2 (by their number in keys) are the
+    // The fonts and theme files as named, each with where a box shows it, the
+    // two of each kind (~/.local/share/fonts, ~/.fonts) side by side, and which of the places of rule 2 (by their number in keys) are the
     // data folders, as XDG_DATA_HOME or its default names them: the one
     // place of rule 2 a look may lie in is its own data folder.
     looks: Vec<(PathBuf, PathBuf)>,
@@ -349,7 +352,11 @@ impl Host {
                 return Err(Error::Failed(why));
             }
             host.ways.extend(ways);
-            if host.keep(&real.real) {
+            // A look that is a link to exactly another look, such as ~/.fonts
+            // to ~/.local/share/fonts, does not make that one a place of keys.
+            let look = |p: &Path| host.looks.iter().any(|(named, _)| named == p);
+            let other = by.is_none() && real.real != name && look(&name) && look(&real.real);
+            if !other && host.keep(&real.real) {
                 if data {
                     host.data_keys.push(host.keys.len());
                 }
@@ -379,7 +386,9 @@ impl Host {
     // in, and where it neither holds nor lies in a place of rule 2, 3 or 5,
     // its own data folder aside: with ~/.config/git leading to
     // ~/.icons/dots/git, ~/.icons is not shown, nor is anything of a data
-    // folder in GNUPGHOME, in SAM's folders or in /tmp. In the home, a look
+    // folder in GNUPGHOME, in SAM's folders or in /tmp. Where ~/.fonts is a
+    // link to exactly ~/.local/share/fonts, that is no such place for it and
+    // is shown, unless another dot entry leads there too. In the home, a look
     // lies in no entry that rule 2 names (secret) but its own, and
     // ~/.local only on the way to the usual data folder, ~/.local/share
     // (XDG_DATA_HOME=~/.gnupg/share or ~/.local/other shows nothing); nor
@@ -422,13 +431,20 @@ impl Host {
 
     // The places of looks() that it leaves out as they are a link or lie
     // behind one, so that the app may look different: only those that lead to
-    // a folder. Where ~/.fonts leads to ~/.local/share/fonts, it is named, as
-    // looks() then leaves out both: where a dot entry of the home leads is a
-    // place of rule 2.
-    pub fn linked_looks(&self) -> Vec<&Path> {
-        let named = self.looks.iter().map(|(named, _)| named.as_path());
-        let linked = |n: &&Path| real_path(n).is_ok_and(|real| real != *n && real.is_dir());
-        named.filter(linked).collect()
+    // a folder. Where ~/.fonts leads to ~/.local/share/fonts and `shown`, what
+    // looks() gave the box, holds that, the app loses nothing, and ~/.fonts is
+    // not named; so for each of the three kinds, whose two looks stand side by
+    // side. One that leads to a look of another kind is named: no app looks
+    // for fonts among the icons.
+    pub fn linked_looks(&self, shown: &[(OwnedFd, PathBuf, bool)]) -> Vec<&Path> {
+        let looks = self.looks.iter().enumerate();
+        let linked = looks.filter_map(|(i, (named, _))| {
+            let (twin, at) = &self.looks[i ^ 1];
+            let real = real_path(named).ok().filter(|r| r.is_dir())?;
+            let seen = real == *twin && shown.iter().any(|s| s.1 == *at);
+            (real != *named && !seen).then_some(named.as_path())
+        });
+        linked.collect()
     }
 
     // Whether the place of the handle `fd`, which SAM shows of its own list

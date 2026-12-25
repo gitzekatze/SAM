@@ -166,9 +166,17 @@ because a link leads to them
 (`core/tests/cases/places-fonts-and-themes-kept-behind-links-are-named.toml`).
 It does not name a link that leads to no folder, nor yet a folder it leaves
 out for another reason, such as a key it holds. The common link `~/.fonts` to
-`~/.local/share/fonts` costs more here: the core takes the place that a hidden
-entry of your home leads to for one that may hold keys, so it shows the app
-neither of the two.
+`~/.local/share/fonts` loses nothing here either: the core shows
+`~/.local/share/fonts` itself, and does not name the link
+(`core/tests/cases/places-fonts-that-a-link-in-the-home-leads-to-are-shown.toml`).
+That holds only for a link from one of these six places to exactly another.
+Elsewhere the core takes the place that a hidden entry of your home leads to
+for one that may hold keys, and shows no fonts or theme files that are, hold
+or lie in such a place
+(`core/tests/cases/places-fonts-that-another-hidden-link-leads-to-stay-hidden.toml`,
+`core/tests/cases/places-fonts-in-a-data-folder-a-hidden-link-leads-to-stay-hidden.toml`).
+You cannot grant an app these places yourself, with such a link or without
+(`core/tests/cases/places-fonts-that-a-link-in-the-home-leads-to-are-refused-as-a-grant.toml`).
 
 A program running alongside (also a running copy of the app) that swaps a
 part of the way for a link between SAM's look and the mount makes the
