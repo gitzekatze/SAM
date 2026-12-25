@@ -49,8 +49,8 @@ fn elf(machine: u16, needed: &[String], zeros: usize) -> Vec<u8> {
 // that a crafted program file took over: then a helper of the test's own
 // starts the unpacker as SAM's does, and in place of the look runs the row's
 // line of shell. Two apps get files beside the table's: 4,001 libraries, and
-// one library damaged in each byte past its first four, by which it is a
-// program file.
+// one library damaged in each byte, and cut short at each, past its first
+// four, by which it is a program file.
 #[test]
 fn an_add_goes_by_a_good_answer_of_the_look_alone() {
     let (root, host) = host("inspect");
@@ -63,6 +63,7 @@ fn an_add_goes_by_a_good_answer_of_the_look_alone() {
     }
     let whole = elf(HERE, &["libX11.so.6".to_owned()], 0);
     for at in 4..whole.len() {
+        fs::write(damaged.join(format!("cut-{at}")), &whole[..at]).unwrap();
         for byte in [0, 1, 0x7f, 0xff] {
             let file = [&whole[..at], &[byte], &whole[at + 1..]].concat();
             fs::write(damaged.join(format!("{at}-{byte}")), file).unwrap();
