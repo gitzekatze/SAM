@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
-// SAM's sound relay: it starts only where a PipeWire answers, in a box that
-// shows nothing of the person's but that PipeWire's socket and the relay's
+// SAM's sound relay: it starts only where a PipeWire answers, for which SAM
+// waits 5 seconds at most, also when asked to close, in a box that shows
+// nothing of the person's but that PipeWire's socket and the relay's
 // folder, with both layers and no user namespace of its own, and ends when
 // the start drops it. The app's box has SDL's silent sound where no relay
 // runs, and only there, ALSA's settings where one does, and always those
@@ -12,11 +13,15 @@
 mod common;
 
 use common::{host, INSIDE};
+use sam::record::{AppId, Fingerprint, Record};
 use sam::{boxes, sound};
 use std::fs;
 use std::io::Read;
-use std::os::unix::net::UnixListener;
+use std::os::fd::AsRawFd;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant};
 
 // The number of the relay's PipeWire below this test's own process.
 fn relay() -> Option<String> {
@@ -50,6 +55,47 @@ fn the_sound_relay_runs_in_a_box_that_shows_nothing_of_the_person() {
     let pipewire = root.join("run/pipewire-0");
     drop(UnixListener::bind(&pipewire).unwrap());
     assert!(silent(true), "nobody answers");
+    fs::remove_file(&pipewire).unwrap();
+    // One that hangs, its queue, here of one connection, full. It goes after
+    // 40 seconds, so that a start without a limit fails this test instead of
+    // waiting on; SAM's limit is 5 seconds.
+    let hangs = UnixListener::bind(&pipewire).unwrap();
+    // SAFETY: listen only sets how long the queue of `hangs` is.
+    assert_eq!(unsafe { libc::listen(hangs.as_raw_fd(), 0) }, 0);
+    let _queued = UnixStream::connect(&pipewire).unwrap();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(40));
+        drop(hangs);
+    });
+    let limited = |begun: Instant| (5..10).contains(&begun.elapsed().as_secs());
+    let begun = Instant::now();
+    assert!(silent(true) && limited(begun), "PipeWire hangs");
+    // Nor does a start wait on that is asked to close meanwhile: it ends at
+    // the same limit, and its app, which has no start program, never runs.
+    let id = AppId::new("app").unwrap();
+    let folder = id.folder(host.home());
+    fs::create_dir_all(folder.join("app")).unwrap();
+    let permissions = "format = 1\ndesktop = { sound = true }\n";
+    fs::write(folder.join("permissions.toml"), permissions).unwrap();
+    let record = Record {
+        id,
+        appimage: root.join("gone"),
+        fingerprint: Fingerprint::of(&fs::metadata(&root).unwrap()),
+        x86_32: false,
+        terminal: false,
+        own_names: Default::default(),
+        granted: Default::default(),
+    };
+    record.write(&folder, permissions).unwrap();
+    // SIGTERM after 2 seconds.
+    let mut sam = Command::new("timeout");
+    sam.args("--preserve-status 2".split(' '));
+    sam.args([env!("CARGO_BIN_EXE_sam-jail"), "run", "app"]);
+    sam.env("HOME", host.home());
+    let begun = Instant::now();
+    let ended = sam.env("XDG_RUNTIME_DIR", host.runtime()).status();
+    let closed = ended.unwrap().code() == Some(143);
+    assert!(closed && limited(begun), "asked to close meanwhile");
     fs::remove_file(&pipewire).unwrap();
     let _pipewire = UnixListener::bind(&pipewire).unwrap();
     assert!(silent(false), "without the permission");
@@ -92,7 +138,7 @@ fn the_sound_relay_runs_in_a_box_that_shows_nothing_of_the_person() {
     drop(held);
     // The kernel ends the box right after Bubblewrap.
     let ended = |_| {
-        std::thread::sleep(std::time::Duration::from_millis(50));
+        std::thread::sleep(Duration::from_millis(50));
         relay().is_none()
     };
     assert!((0..100).any(ended), "the relay runs on");

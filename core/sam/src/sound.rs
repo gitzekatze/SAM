@@ -31,6 +31,10 @@
 // Where the relay cannot run, as no PipeWire is installed or none answers,
 // the app starts without sound, as today, and SAM says why on its errors,
 // before the app runs; it never gets the sound server's own socket instead.
+// No wait on the way is without a limit, also where SAM is asked to close
+// meanwhile, which a start looks at after it: a PipeWire that hangs lets
+// nobody connect once its queue is full, so each connection has ANSWER, and
+// the relay has OPEN to open its socket.
 //
 // The relay ends when the start drops it, and with SAM however that
 // ends, SIGKILL among it, as the app's box does: Bubblewrap ends with the
@@ -53,10 +57,16 @@ use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 const PIPEWIRE: &str = "/usr/bin/pipewire";
+
+// How long a server may take to let SAM connect, and the relay to open its
+// socket; both take milliseconds.
+const ANSWER: Duration = Duration::from_secs(5);
+const OPEN: Duration = Duration::from_secs(10);
 
 // In the relay's box: its settings, and its folder.
 const SETTINGS: &str = "/run/sam/sound.conf";
@@ -171,7 +181,7 @@ fn started(
         end: report,
         sam: Some(sam),
     };
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + OPEN;
     loop {
         if let Ok(socket) = answering(&folder.join("native")) {
             return Ok((relay, socket));
@@ -187,10 +197,20 @@ fn started(
 }
 
 // The socket at `path`, with no link on the way, as a handle, where a
-// server answers on it. SAM connects through the handle, as a long path
-// does not fit a socket's address.
+// server lets SAM connect to it within ANSWER. SAM connects through the
+// handle, as a long path does not fit a socket's address, and on a thread
+// of its own, as connecting has no limit in Rust's library (display.rs does
+// the same); the thread of a server that hangs stays until SAM ends.
 fn answering(path: &Path) -> io::Result<OwnedFd> {
     let socket = places::open_file(path)?;
-    UnixStream::connect(format!("/proc/self/fd/{}", socket.as_raw_fd()))?;
+    let (own, (tx, rx)) = (socket.try_clone()?, mpsc::channel());
+    thread::spawn(move || {
+        tx.send(UnixStream::connect(format!(
+            "/proc/self/fd/{}",
+            own.as_raw_fd()
+        )))
+    });
+    let late = |_| io::Error::other(format!("no answer within {} seconds", ANSWER.as_secs()));
+    rx.recv_timeout(ANSWER).map_err(late)??;
     Ok(socket)
 }
