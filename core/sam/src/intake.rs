@@ -130,14 +130,16 @@
 // - while a tool unpacks, whichever it is, SAM looks every 20 ms whether
 //   1 GiB is still free, and counts what is there from time to time (Watch).
 //   The count also ends an unpacking that passes what was free at the
-//   beginning, as btrfs tells late how much of it is used;
+//   beginning, as btrfs tells late how much of it is used, and SAM stops a
+//   tool that keeps it from counting;
 // - once the tool has ended, the cleaning pass counts exactly, and that
 //   decides, also for a tool that ended between two looks.
 //
 // Between two looks a tool can pass a limit, and an AppImage's own unpacker
-// can take all the free space with one call; SAM then deletes all of it,
-// but the disk is full until it does. The count sees no file without a
-// name, only the free space does.
+// can take all the free space with one call; the disk is then full until
+// SAM has deleted it, at the latest when it next adds an app (sweep()). The
+// count sees no file without a name, only the free space does, and on btrfs
+// that shows it once btrfs has written it out, by default within about 30 s.
 //
 // Once the box has ended nothing but SAM writes in the staging folder: the
 // cleaning pass and the removal of a staging folder go by handles
@@ -248,34 +250,55 @@ fn spare(out: &File) -> Result<(), Error> {
     }
 }
 
-// What an unpacked app holds, as far as it is counted: its files and
-// folders, and the bytes in its files, a file with two names counted twice
-// and one without data as large as it says, so that no trick counts less.
-#[derive(Default)]
-struct Held {
+// A count of what an unpacked app holds, which each_entry() keeps as it
+// walks: its files and folders, each as its name is read, and the bytes of
+// its files. A file with two names counts twice, and each as large as it
+// says or as the blocks it takes, whichever is more, so that no trick
+// counts less. It ends the walk at a limit, also at the disk's room `room`,
+// past `until`, and where the disk of the folder `disk` has too little left.
+struct Held<'a> {
     entries: u64,
     bytes: u64,
+    room: u64,
+    until: Instant,
+    disk: Option<&'a File>,
+    looked: Instant,
 }
 
-impl Held {
-    // Counts what each_entry() hands on of an entry, and fails once the app
-    // passes a limit or the disk's room `room`.
-    fn add(&mut self, it: Option<(&File, &fs::Metadata)>, room: u64) -> Result<(), Error> {
-        self.entries += 1;
-        if let Some((_, m)) = it.filter(|(_, m)| m.is_file()) {
-            self.bytes = self.bytes.saturating_add(m.len());
-        }
+impl Held<'_> {
+    // At each step of the walk, and at each name as it is read, which is one
+    // of `names`, so that no folder is read on past a limit: the entries,
+    // the time, and every 20 ms the disk.
+    fn step(&mut self, names: u64) -> Result<(), Error> {
+        self.entries += names;
         if self.entries > MOST_ENTRIES {
             return Err(stopped(format!(
                 "the AppImage unpacks to more than {MOST_ENTRIES} files and folders, the most SAM \
                  allows"
             )));
         }
+        let now = Instant::now();
+        if now >= self.until {
+            return Err(stopped(LATE.to_owned()));
+        }
+        match self.disk {
+            Some(disk) if now - self.looked >= LOOK => {
+                self.looked = now;
+                spare(disk)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    // At each entry that is no folder; a link takes its few bytes too. The
+    // sum passes a limit before it could overflow.
+    fn file(&mut self, m: &fs::Metadata) -> Result<(), Error> {
+        self.bytes += m.len().max(m.blocks() * 512);
         if self.bytes > MOST_BYTES {
             let why = "the AppImage unpacks to more than 8 GiB, the most SAM allows";
             return Err(stopped(why.to_owned()));
         }
-        if self.bytes > room {
+        if self.bytes > self.room {
             return Err(no_room());
         }
         Ok(())
@@ -286,36 +309,58 @@ impl Held {
 struct Watch<'a> {
     out: File,
     limits: &'a Limits,
-    // When it counts again.
+    // When it counts again, and how many counts in a row could not end.
     next: Instant,
+    lost: u32,
 }
 
+// So many counts in a row that cannot end stop the tool. A tool that closes
+// or moves a folder once it is done with it spoils one count at most, so
+// only one that keeps at it, for a second at least, spoils ten.
+const LOST: u32 = 10;
+
 impl Watch<'_> {
-    // Fails where the disk has too little left, and where the files counted
-    // pass a limit. A count begins 100 ms after the last one at the
-    // earliest, and only after a pause as long as that one took, and looks
-    // at the disk as often as SAM does between counts. One that ends early,
-    // as the tool moves what it counts, stands for what it saw; the
-    // cleaning pass (clean()) counts all once the tool has ended.
+    // Fails where the disk has too little left, where the files counted pass
+    // a limit, and where SAM cannot count them. A count begins 100 ms after
+    // the last one at the earliest, and only after a pause as long as that
+    // one took. A tool that moves files on while SAM counts can hide some;
+    // the cleaning pass (clean()) counts all once the tool has ended.
     fn look(&mut self) -> Result<(), Error> {
         spare(&self.out)?;
         let start = Instant::now();
         if start < self.next {
             return Ok(());
         }
-        let (mut held, mut looked, mut within) = (Held::default(), start, Ok(()));
-        let until = Some(self.limits.until);
-        let _ = each_entry(&self.out, None, until, &mut |_, _, _, it| {
-            within = held.add(it, self.limits.room);
-            if within.is_ok() && looked.elapsed() >= LOOK {
-                looked = Instant::now();
-                within = spare(&self.out);
-            }
-            within.clone().map_err(io::Error::other)
-        });
+        let mut held = Held {
+            entries: 0,
+            bytes: 0,
+            room: self.limits.room,
+            until: self.limits.until,
+            disk: Some(&self.out),
+            looked: start,
+        };
+        let counted = each_entry(&self.out, None, Some(&mut held), &mut |_, _, _, _| Ok(()));
         let pause = start.elapsed().max(Duration::from_millis(100));
         self.next = Instant::now() + pause;
-        within
+        let Err(e) = counted else {
+            self.lost = 0;
+            return Ok(());
+        };
+        self.lost += 1;
+        match e.downcast() {
+            Ok(limit) => Err(limit),
+            Err(_) if self.lost < LOST => Ok(()),
+            Err(e) => Err(stopped(format!(
+                "SAM stopped unpacking, as it cannot count what the AppImage unpacks: {e}"
+            ))),
+        }
+    }
+}
+
+// A limit (Held) ends a walk as an io::Error, whose downcast() gives it back.
+impl From<Error> for io::Error {
+    fn from(e: Error) -> io::Error {
+        io::Error::other(e)
     }
 }
 
@@ -463,7 +508,7 @@ fn fill(
             "the disk has too little room for {appimage:?}: SAM needs {} MiB free, for its copy, \
              as much again for the unpacked files, and 1 GiB that stays free, and {} MiB are free; \
              free some space and add it again",
-            needed >> 20,
+            needed.div_ceil(1 << 20),
             there >> 20
         )));
     }
@@ -908,6 +953,7 @@ pub fn unpack(
         out: open_folder(out, 0).map_err(fail)?,
         limits,
         next: Instant::now(),
+        lost: 0,
     };
     let (mut command, mut report, sam) =
         unpack_box(host, helper, image, out, &boxed, &program, tool)?;
@@ -997,9 +1043,11 @@ pub fn unpack(
              bytes of memory it may use, or crashes on the image",
             limits.memory
         ))),
-        _ if said.contains("No space left on device") => Err(Error::Failed(format!(
-            "the disk became full while {name} unpacked the AppImage: {last}"
-        ))),
+        _ if said.contains("No space left") || said.contains("quota exceeded") => {
+            Err(Error::Failed(format!(
+            "the disk, or your quota on it, became full while {name} unpacked the AppImage: {last}"
+        )))
+        }
         _ if memory.iter().any(|m| said.contains(m)) => Err(stopped(format!(
             "{name} needed more than the {} bytes of memory it may use: {last}",
             limits.memory
@@ -1022,12 +1070,13 @@ const LATE: &str = "SAM stopped unpacking at its time limit for an image of this
                     30 s and 1 s more for each 10 MB, at most 10 minutes";
 
 // SAM's error where the disk has no room for what an AppImage unpacks to.
-// It names the limit of 8 GiB too, as SAM stops before it knows whether
-// the AppImage passes that one as well.
+// It is SAM's reckoning (Held), which can be more than the disk takes, and
+// it names the limit of 8 GiB too, as SAM stops before it knows whether the
+// AppImage passes that one as well.
 fn no_room() -> Error {
-    let why = "SAM stops unpacking where less than 1 GiB would stay free on the disk, and keeps \
-               nothing it unpacked; free some space and add the AppImage again, which may unpack \
-               to 8 GiB at most";
+    let why = "SAM stopped unpacking and keeps nothing of it: by SAM's reckoning, which takes \
+               every file at its full size, less than 1 GiB would stay free on the disk; free \
+               some space and add the AppImage again, which may unpack to 8 GiB at most";
     Error::Failed(why.to_owned())
 }
 
@@ -1074,18 +1123,20 @@ fn kept(pipe: impl Read) -> String {
 // nowhere. It counts all the app holds, exactly, and stops where that
 // passes a limit or the disk's room `room` (Held).
 pub fn clean(top: &Path, until: Instant, room: u64) -> Result<(), Error> {
-    let fail = |e: io::Error| match e.kind() {
-        io::ErrorKind::TimedOut => stopped(LATE.to_owned()),
-        _ => Error::Failed(format!("SAM cannot clean the unpacked app {top:?}: {e}")),
-    };
+    let failed = |e| Error::Failed(format!("SAM cannot clean the unpacked app {top:?}: {e}"));
+    let fail = |e: io::Error| e.downcast().unwrap_or_else(failed);
     let root = open_folder(top, libc::O_PATH).map_err(fail)?;
-    let (until, mode) = (Some(until), Some(0o755));
+    let mode = Some(0o755);
     // The app's own folder is an entry too.
-    let (mut held, mut within) = (Held::default(), Ok(()));
-    held.entries = 1;
-    let cleaned = each_entry(&root, mode, until, &mut |folder, _, name, it| {
-        within = held.add(it, room);
-        within.clone().map_err(io::Error::other)?;
+    let mut held = Held {
+        entries: 1,
+        bytes: 0,
+        room,
+        until,
+        disk: None,
+        looked: until,
+    };
+    each_entry(&root, mode, Some(&mut held), &mut |folder, _, name, it| {
         let Some((it, m)) = it else { return Ok(()) };
         let mode = if m.mode() & 0o111 != 0 { 0o755 } else { 0o644 };
         if !m.is_file() && !m.is_symlink() {
@@ -1095,19 +1146,25 @@ pub fn clean(top: &Path, until: Instant, room: u64) -> Result<(), Error> {
         } else {
             Ok(())
         }
-    });
-    within?;
-    cleaned.map_err(fail)?;
-    each_entry(&root, mode, until, &mut |folder, depth, name, it| {
-        if !it.is_some_and(|(_, m)| m.is_symlink()) {
-            return Ok(());
-        }
-        let to = fs::read_link(by(folder).join(name))?;
-        match walk(folder.try_clone()?, depth, &to) {
-            Way::Out => fs::remove_file(by(folder).join(name)),
-            _ => Ok(()),
-        }
     })
+    .map_err(fail)?;
+    // The second walk counts the same again.
+    (held.entries, held.bytes) = (1, 0);
+    each_entry(
+        &root,
+        mode,
+        Some(&mut held),
+        &mut |folder, depth, name, it| {
+            if !it.is_some_and(|(_, m)| m.is_symlink()) {
+                return Ok(());
+            }
+            let to = fs::read_link(by(folder).join(name))?;
+            match walk(folder.try_clone()?, depth, &to) {
+                Way::Out => fs::remove_file(by(folder).join(name)),
+                _ => Ok(()),
+            }
+        },
+    )
     .map_err(fail)
 }
 
@@ -1119,13 +1176,14 @@ pub fn clean(top: &Path, until: Instant, room: u64) -> Result<(), Error> {
 // `each` takes every other entry (its folder's handle and
 // depth below `top`, its name, and its own handle and what it is), and
 // each folder below `top` once all in it is walked (the folder above's
-// handle and depth and its name, with None). Past `until` the walk ends
-// with TimedOut, and where a climb reaches another folder than the one it
-// came down from, with an error.
+// handle and depth and its name, with None). `held` counts along and ends
+// the walk at a limit, with that as the error; and where a climb reaches
+// another folder than the one it came down from, the walk ends with an
+// error.
 fn each_entry(
     top: &File,
     mode: Option<u32>,
-    until: Option<Instant>,
+    mut held: Option<&mut Held<'_>>,
     each: Each<'_>,
 ) -> io::Result<()> {
     let mut here = top.try_clone()?;
@@ -1133,10 +1191,11 @@ fn each_entry(
     // Each folder on the way down from `top`: its name, the names in it not
     // walked yet, and its device and inode, which each climb back by ".."
     // must reach again, so that a folder moved meanwhile stops the walk.
-    let mut way = vec![(OsString::new(), names(&here, mode)?, id(&here.metadata()?))];
+    let first = names(&here, mode, &mut held)?;
+    let mut way = vec![(OsString::new(), first, id(&here.metadata()?))];
     while let Some((_, todo, _)) = way.last_mut() {
-        if until.is_some_and(|u| Instant::now() >= u) {
-            return Err(io::ErrorKind::TimedOut.into());
+        if let Some(held) = &mut held {
+            held.step(0)?;
         }
         let Some(name) = todo.pop() else {
             let walked = way.pop().map(|(name, ..)| name).unwrap_or_default();
@@ -1156,9 +1215,12 @@ fn each_entry(
         };
         let m = it.metadata()?;
         if m.is_dir() {
-            way.push((name, names(&it, mode)?, id(&m)));
+            way.push((name, names(&it, mode, &mut held)?, id(&m)));
             here = it;
         } else {
+            if let Some(held) = &mut held {
+                held.file(&m)?;
+            }
             each(&here, way.len() - 1, &name, Some((&it, &m)))?;
         }
     }
@@ -1171,8 +1233,12 @@ type Each<'a> =
     &'a mut dyn FnMut(&File, usize, &OsStr, Option<(&File, &fs::Metadata)>) -> io::Result<()>;
 
 // The names in the folder of the handle `folder`, once it has mode `mode`,
-// or without one, once SAM may read and enter it.
-fn names(folder: &File, mode: Option<u32>) -> io::Result<Vec<OsString>> {
+// or without one, once SAM may read and enter it; `held` counts each.
+fn names(
+    folder: &File,
+    mode: Option<u32>,
+    held: &mut Option<&mut Held<'_>>,
+) -> io::Result<Vec<OsString>> {
     let has = folder.metadata()?.mode() & 0o7777;
     let open = if has & 0o500 == 0o500 { has } else { 0o700 };
     let mode = mode.unwrap_or(open);
@@ -1180,7 +1246,13 @@ fn names(folder: &File, mode: Option<u32>) -> io::Result<Vec<OsString>> {
         fs::set_permissions(by(folder), fs::Permissions::from_mode(mode))?;
     }
     let entries = fs::read_dir(by(folder))?;
-    entries.map(|e| Ok(e?.file_name())).collect()
+    let read = entries.map(|e| {
+        if let Some(held) = held {
+            held.step(1)?;
+        }
+        Ok(e?.file_name())
+    });
+    read.collect()
 }
 
 // Where a path inside the unpacked app leads (walk): to a place inside, as
