@@ -14,6 +14,7 @@
 // - inspect: what an unpacked app's programs tell, read in that box;
 // - dbus: the desktop bus an app's box shows, through the D-Bus filter;
 // - names: the names an app may own there, learned from what it asks for;
+// - links: the links and files an app opens outside its box;
 // - sound: the app's sound, through SAM's sound relay in a box of its own;
 // - display: the display and the graphics cards an app's box shows;
 // - terminal: the filter for what an app prints on a terminal;
@@ -34,6 +35,7 @@ pub mod doctor;
 pub mod inspect;
 pub mod intake;
 pub mod layers;
+pub mod links;
 pub mod log;
 pub mod names;
 pub mod permissions;

@@ -55,6 +55,9 @@
 //                     its word that such a call reached it, came before,
 //                     "not received" when not, and "no call back" when a
 //                     call back never came
+//   --sh=HEX          runs this script, given in hexadecimal, in the shell
+//                     `sh`, after the requests on the session bus, without
+//                     input, as "sh": [LINE...], each line of its output
 //   --terminal=MAJOR:MINOR
 //                     the device of the harness's terminal, which the
 //                     harness started SAM on (or the probe, outside every
@@ -126,10 +129,12 @@ mod bus;
 mod noise;
 
 use serde_json::{json, Value};
+use std::ffi::OsStr;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::net::ToSocketAddrs;
 use std::os::linux::net::SocketAddrExt;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{SocketAddr, UnixStream};
 use std::os::unix::process::ExitStatusExt;
@@ -166,13 +171,14 @@ fn main() {
             calls.insert(r.into(), got);
         }
     }
+    let script = asked("--sh=").next().map(|s| shell(&unhex(s)));
     let inner: Vec<&String> = args
         .iter()
         .filter(|a| a.starts_with("--look=") || a.starts_with("--try="))
         .collect();
     let rooms: Vec<Value> = asked("--room=").map(|r| room(&unhex(r), &inner)).collect();
     let mut line = json!({"look": looks, "try": tries, "rename": renames, "dbus": calls,
-                          "layers": layers(), "rooms": rooms});
+                          "layers": layers(), "rooms": rooms, "sh": script});
     let mut wrote = false;
     for hex in asked("--write-errors=") {
         let _ = io::stderr().write_all(&unhex(hex));
@@ -268,6 +274,16 @@ fn lingered(mode: &str, which: &str) -> ! {
 fn unhex(hex: &str) -> Vec<u8> {
     let byte = |c: &[u8]| u8::from_str_radix(std::str::from_utf8(c).ok()?, 16).ok();
     hex.as_bytes().chunks(2).filter_map(byte).collect()
+}
+
+// Each line the script `script` printed to its output.
+fn shell(script: &[u8]) -> Value {
+    let mut sh = Command::new("sh");
+    sh.arg("-c").arg(OsStr::from_bytes(script));
+    match sh.stdin(Stdio::null()).output() {
+        Ok(out) => String::from_utf8_lossy(&out.stdout).lines().collect(),
+        Err(e) => error_name(&e),
+    }
 }
 
 // A room asked for with the arguments `asked` (NUL-separated), running the
