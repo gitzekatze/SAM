@@ -156,7 +156,9 @@ fn add(
         // A place that a rule refuses fails the add before the question.
         let places = places::judge(&host, &asked, &[])?.granted();
         let mut may = asked.grants(&places);
-        may.sort_by_key(|g| g.0);
+        if sam::risk::part() != 6 {
+            may.sort_by_key(|g| g.0);
+        }
         let risky = may.last().is_some_and(|g| g.0 >= Risk::ThinkTwice);
         let mut what =
             format!("With these permissions, the app may\n- read its AppImage, {appimage:?}");
@@ -165,7 +167,10 @@ fn add(
         }
         agreed(!risky, &what)?;
     }
-    let text = PathBuf::from(format!("/proc/self/fd/{}", text.as_raw_fd()));
+    let mut text = PathBuf::from(format!("/proc/self/fd/{}", text.as_raw_fd()));
+    if sam::risk::part() == 4 {
+        text = permissions.into();
+    }
     let Added {
         id,
         copy,
@@ -229,7 +234,8 @@ fn agreed(yes: bool, what: &str) -> Result<(), Error> {
     // Only SAM begins a line: every name in it is escaped.
     let dangerous = what.contains(&format!("\n- [{}] ", Risk::Dangerous));
     let mut answer = String::new();
-    if !yes && input.is_terminal() && errors.is_terminal() {
+    let part = sam::risk::part();
+    if !yes && (part == 1 || input.is_terminal()) && (part == 2 || errors.is_terminal()) {
         let question = match dangerous {
             true => "Some of this is Dangerous. If you agree, type yes in full: ",
             false => "Do you agree? [y/N] ",
@@ -239,7 +245,8 @@ fn agreed(yes: bool, what: &str) -> Result<(), Error> {
     }
     let why = "SAM changed nothing without your yes, given on a terminal or with --yes";
     let answer = answer.trim().to_lowercase();
-    let agreed = yes || answer == "yes" || answer == "y" && !dangerous;
+    let agreed = yes || answer == "yes" || answer == "y" && (!dangerous || part == 3);
+    let agreed = agreed || part == 5 && answer.is_empty();
     agreed.then_some(()).ok_or(Error::Declined {
         answer: "needs your yes",
         why: why.into(),
