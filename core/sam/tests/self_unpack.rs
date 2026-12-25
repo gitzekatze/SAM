@@ -215,12 +215,13 @@ const SMALL_DISK: &str = "--on-a-small-disk";
 
 // On a disk with 1.5 GiB, SAM adds the small app. Before its time limit it
 // stops an unpacker that stays once it wrote too many files, into a folder
-// it then locks, or 600 MiB into a file with no name any more, which only
-// the free space shows; and it keeps nothing of one that ended with two
-// files of 5 GiB without data, which only the count shows, as on a file
-// system that tells late what it holds: the first passes the disk's room,
-// before both pass 8 GiB. With less than 1 GiB free it copies nothing.
-// Only the small app stays.
+// it then locks, or that locks a folder again each time SAM opens it, or
+// that wrote 600 MiB into a file with no name any more, which only the free
+// space shows; and it keeps nothing of one that ended with two files of
+// 5 GiB without data, which only the count shows, as on a file system that
+// tells late what it holds: the first passes the disk's room, before both
+// pass 8 GiB. With less than 1 GiB free it copies nothing. Only the small
+// app stays.
 fn on_a_small_disk() {
     let (root, host) = host("small-disk");
     let add = |says: &str| {
@@ -231,8 +232,9 @@ fn on_a_small_disk() {
     let mut wrong = Vec::new();
     for (says, words) in [
         ("writes a crowd\n", "more than 200000 files"),
-        ("writes unseen.\n", "SAM stops unpacking"),
-        ("claims 10 GiB.\n", "SAM stops unpacking"),
+        ("writes locked.\n", "SAM cannot count"),
+        ("writes unseen.\n", "would stay free"),
+        ("claims 10 GiB.\n", "would stay free"),
         ("", "SAM needs"),
     ] {
         if says.is_empty() {
@@ -283,6 +285,12 @@ fn writes(end: &[u8]) -> bool {
                 File::create(format!("AppDir/many/{i}")).unwrap();
             }
             fs::set_permissions("AppDir/many", fs::Permissions::from_mode(0o000)).unwrap();
+        }
+        b"writes locked.\n" => {
+            fs::create_dir("AppDir/many").unwrap();
+            loop {
+                let _ = fs::set_permissions("AppDir/many", fs::Permissions::from_mode(0o0));
+            }
         }
         b"writes 10 GiB.\n" | b"claims 10 GiB.\n" => {
             for name in ["AppDir/a", "AppDir/b"] {
