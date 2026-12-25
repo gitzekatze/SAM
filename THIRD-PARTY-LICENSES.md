@@ -102,7 +102,7 @@ are not listed.
 | once_cell | 1.21.4 | MIT OR Apache-2.0 |
 | pango | 0.22.9 | MIT |
 | pango-sys | 0.22.9 | MIT |
-| pin-project-lite | 0.2.17 | Apache-2.0 OR MIT |
+| pin-project-lite | 0.2.19 | Apache-2.0 OR MIT |
 | plain | 0.2.3 | MIT/Apache-2.0 |
 | proc-macro-crate | 3.5.0 | MIT OR Apache-2.0 |
 | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 |
@@ -2679,7 +2679,7 @@ Source: https://github.com/gtk-rs/gtk-rs-core
 
 The text is printed once below, as shared text 10.
 
-## pin-project-lite 0.2.17
+## pin-project-lite 0.2.19
 
 License: Apache-2.0 OR MIT
 Source: https://github.com/taiki-e/pin-project-lite
