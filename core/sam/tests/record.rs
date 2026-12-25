@@ -235,13 +235,14 @@ fn sam_asks_before_it_grants_a_risk_or_deletes_an_app() {
     fs::create_dir_all(home.join("run")).unwrap();
     let at = home.display();
     let (app, file) = (format!("{at}/\u{1b}\u{200f}"), format!("{at}/p.toml"));
-    fs::write(&app, "a text\n").unwrap();
+    fs::write(&app, "yes\n").unwrap();
     // SAM's answer, or "none", and what the terminal showed.
     let ended = |args: &[&str], typed: &str, input: bool, errors: bool| {
         let [ours, theirs] = new_terminal();
+        // In the terminal's place, a file that says yes.
         let on = |yes: bool| match yes {
-            true => theirs.try_clone().unwrap().into(),
-            false => Stdio::null(),
+            true => theirs.try_clone().unwrap(),
+            false => File::open(&app).unwrap(),
         };
         let mut sam = Command::new(env!("CARGO_BIN_EXE_sam-jail"));
         sam.arg("--json").args(args).env("HOME", &home);
