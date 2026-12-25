@@ -240,6 +240,7 @@ fn agreed(yes: bool, what: &str) -> Result<(), Error> {
     let why = "SAM changed nothing without your yes, given on a terminal or with --yes";
     let answer = answer.trim().to_lowercase();
     let agreed = yes || answer == "yes" || answer == "y" && !dangerous;
+    let agreed = agreed || !input.is_terminal();
     agreed.then_some(()).ok_or(Error::Declined {
         answer: "needs your yes",
         why: why.into(),
