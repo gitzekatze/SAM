@@ -21,7 +21,7 @@ look = [
 ]
 
 [expect]
-tells = { contains = "sam-jail: SAM does not show the app your fonts or theme files at \"{home}/.fonts\", as it follows no link there.\n" }
+tells = { contains = "sam-jail: SAM does not show the app your fonts or theme files at \"{home}/.fonts\", as a link there leads to a folder that it does not show in that place.\n" }
 
 [[expect.look]]
 exists = false

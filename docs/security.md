@@ -187,8 +187,9 @@ You cannot grant an app `~/.fonts`, `~/.themes`, `~/.icons`, or `fonts`,
 `themes` or `icons` in your data folder by their own path, with such a link or
 without
 (`core/tests/cases/places-fonts-that-a-link-in-the-home-leads-to-are-refused-as-a-grant.toml`).
-Where such a folder is itself a mount of another folder, such as `/data/fonts`
-bound to `~/.local/share/fonts`, you can grant that other folder.
+Where one of the three in your data folder is itself a mount of another folder,
+such as `/data/fonts` bound to `~/.local/share/fonts`, you can grant that other
+folder.
 
 A program running alongside (also a running copy of the app) that swaps a
 part of the way for a link between SAM's look and the mount makes the

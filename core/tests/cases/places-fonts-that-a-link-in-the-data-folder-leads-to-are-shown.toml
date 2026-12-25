@@ -16,7 +16,7 @@ format = 1
 look = ["{home}/.fonts/a.ttf", "{home}/.local/share/fonts/a.ttf", "{home}/.local/share/icons"]
 
 [expect]
-tells = { contains = "sam-jail: SAM does not show the app your fonts or theme files at \"{home}/.local/share/icons\", as it follows no link there.\n" }
+tells = { contains = "sam-jail: SAM does not show the app your fonts or theme files at \"{home}/.local/share/icons\", as a link there leads to a folder that it does not show in that place.\n" }
 
 [[expect.look]]
 type = "file"

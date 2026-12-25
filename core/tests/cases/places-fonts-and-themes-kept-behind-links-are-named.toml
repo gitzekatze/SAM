@@ -1,6 +1,7 @@
-# SAM follows no link to the fonts and theme files it shows every app, and
-# names in one line those it leaves out for that. A link that leads nowhere
-# (~/.local/share/themes) is not named: the app loses nothing there.
+# SAM shows every app the fonts and theme files, but not where a link leads
+# to a folder that is none of these, and names those places in one line. A
+# link that leads nowhere (~/.local/share/themes) is not named: the app loses
+# nothing there.
 threat = "An app reads your files, keys or passwords"
 targets = ["core"]
 
@@ -15,7 +16,7 @@ format = 1
 look = ["{home}/.themes", "{home}/.local/share/fonts/a.ttf"]
 
 [expect]
-tells = { contains = "sam-jail: SAM does not show the app your fonts or theme files at \"{home}/.themes\", \"{home}/.icons\", as it follows no link there.\n" }
+tells = { contains = "sam-jail: SAM does not show the app your fonts or theme files at \"{home}/.themes\", \"{home}/.icons\", as a link there leads to a folder that it does not show in that place.\n" }
 
 [[expect.look]]
 exists = false
