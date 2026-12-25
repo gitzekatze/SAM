@@ -90,7 +90,10 @@ impl Log {
             return;
         };
         let mut text = Text(format!("{who}: "));
-        Parser::<4096>::new_with_size().advance(&mut text, bytes);
+        // vte takes a text at once, but after each byte that is none it looks
+        // through all the rest again. Here such bytes become U+FFFD first.
+        let whole = String::from_utf8_lossy(bytes);
+        Parser::<4096>::new_with_size().advance(&mut text, whole.as_bytes());
         text.0.push('\n');
         // The bytes count where they are more, so that output without any text
         // does not keep SAM reading it for ever.
