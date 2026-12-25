@@ -1,0 +1,34 @@
+# The other direction: ~/.local/share/fonts leads to ~/.fonts, and the app sees
+# the fonts at both places. SAM names only ~/.local/share/icons, which leads to
+# a folder it does not show. ~/.themes is a link to itself, which stops no
+# start.
+threat = "An app reads your files, keys or passwords"
+targets = ["core"]
+
+[home]
+files = { ".fonts/a.ttf" = "a\n", "kept/icons/b.svg" = "b\n" }
+links = { ".local/share/fonts" = "{home}/.fonts", ".local/share/icons" = "{home}/kept/icons", ".themes" = "{home}/.themes" }
+
+[permissions]
+format = 1
+
+[probe]
+look = ["{home}/.fonts/a.ttf", "{home}/.local/share/fonts/a.ttf", "{home}/.local/share/icons"]
+
+[expect]
+tells = { contains = "sam-jail: SAM does not show the app your fonts or theme files at \"{home}/.local/share/icons\", as it follows no link there.\n" }
+
+[[expect.look]]
+type = "file"
+readable = true
+writable = false
+same_place = true
+
+[[expect.look]]
+type = "file"
+readable = true
+writable = false
+same_place = true
+
+[[expect.look]]
+exists = false

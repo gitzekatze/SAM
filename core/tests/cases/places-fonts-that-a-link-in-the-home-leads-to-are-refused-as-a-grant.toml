@@ -1,16 +1,18 @@
-# SAM shows ~/.local/share/fonts to every app, also where ~/.fonts leads
-# there, but only of itself: granted as an extra folder it is refused by place
-# rule 2, as it lies under a hidden entry of the home.
+# SAM shows the fonts of the data folder to every app, also where ~/.fonts
+# leads there, but only of itself: granted as an extra folder they are refused
+# by place rule 2. The data folder is moved to ~/data, whose name has no dot,
+# so that the refusal rests on the data folder and not on a hidden name.
 threat = "An app reads your files, keys or passwords"
 targets = ["core"]
+env = { XDG_DATA_HOME = "{home}/data" }
 
 [home]
-files = { ".local/share/fonts/a.ttf" = "a\n" }
-links = { ".fonts" = "{home}/.local/share/fonts" }
+files = { "data/fonts/a.ttf" = "a\n" }
+links = { ".fonts" = "{home}/data/fonts" }
 
 [permissions]
 format = 1
-files = { extra_folders = [{ path = "{home}/.local/share/fonts", access = "read-only" }] }
+files = { extra_folders = [{ path = "{home}/data/fonts", access = "read-only" }] }
 
 [expect]
 added = "refused by a place rule"

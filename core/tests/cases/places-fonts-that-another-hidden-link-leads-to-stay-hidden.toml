@@ -1,5 +1,5 @@
-# ~/.gnupg leads to the fonts, so they may hold keys: the app does not see
-# them, though ~/.fonts leads there too, which alone would hide nothing, and
+# ~/.gnupg leads to the fonts, so they may hold keys: the app sees them at no
+# place, though ~/.fonts leads there too, which alone would hide nothing, and
 # SAM names ~/.fonts. ~/.icons leads to a folder inside the icons, not to the
 # icons themselves, so the app does not see those either. The themes, where
 # no link leads, are shown.
@@ -14,10 +14,22 @@ links = { ".fonts" = "{home}/.local/share/fonts", ".gnupg" = "{home}/.local/shar
 format = 1
 
 [probe]
-look = ["{home}/.local/share/fonts", "{home}/.local/share/icons", "{home}/.local/share/themes/a.css"]
+look = [
+    "{home}/.local/share/fonts",
+    "{home}/.fonts",
+    "{home}/.local/share/icons",
+    "{home}/.icons",
+    "{home}/.local/share/themes/a.css",
+]
 
 [expect]
 tells = { contains = "sam-jail: SAM does not show the app your fonts or theme files at \"{home}/.fonts\", \"{home}/.icons\", as it follows no link there.\n" }
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
 
 [[expect.look]]
 exists = false
