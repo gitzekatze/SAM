@@ -107,8 +107,10 @@ fn an_add_goes_by_a_good_answer_of_the_look_alone() {
             fs::set_permissions(helper, Permissions::from_mode(0o755)).unwrap();
         }
         let out = Command::new(sam)
-            .args(["--json", "add", "--permissions"])
-            .args([&permissions, &app])
+            .args(["--json", "add"])
+            .arg(app)
+            .arg("--permissions")
+            .arg(&permissions)
             .env("HOME", &dir)
             .env("XDG_RUNTIME_DIR", host.runtime())
             .output()
