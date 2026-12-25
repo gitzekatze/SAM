@@ -9,8 +9,10 @@
 //
 // - Bubblewrap: Bubblewrap::find, with its version, and whether it is setuid;
 // - test box: run::run, for an app without any permission, whose start
-//   program and AppImage are the system's TRUE. It ends well only where the
-//   syscall filter is loaded, as SAM's helper starts nothing without it;
+//   program and AppImage are the system's shell (not `true`, which is part
+//   of one program with many names on some systems and needs its own). It
+//   ends well only where the syscall filter is loaded, as SAM's helper
+//   starts nothing without it;
 // - Landlock, with its fence: what SAM's helper found of it in that box;
 // - sound: the relay of a start (sound::started). SAM never connects an app
 //   to PulseAudio itself, and says so in any case;
@@ -47,7 +49,7 @@ use std::path::{Path, PathBuf};
 use std::{env, error, fs, process, sync::mpsc, thread, time::Duration};
 
 const POINTS: [&str; 5] = ["Bubblewrap", "test box", "Landlock", "sound", "desktop bus"];
-const TRUE: &str = "/usr/bin/true";
+const SHELL: &str = "/bin/sh";
 
 // What SAM found of a point: its state, and what to say of it.
 type Found = (&'static str, String);
@@ -76,16 +78,15 @@ pub fn check(helper: PathBuf) -> Result<Vec<(&'static str, &'static str, String)
                 "missing",
                 format!(
                     "{e}. Apps that need it do not start. Install what is missing, on Ubuntu \
-                     SAM's package, and keep a protection that refuses namespaces on purpose"
+                     SAM's package, but turn off no protection for it"
                 ),
             ),
         })
     });
     let mut points = vec![];
     for name in POINTS {
-        let late = |_| ("missing", "no answer in 90 s".into());
         let found = rx.recv_timeout(Duration::from_secs(90));
-        let (state, says) = found.unwrap_or_else(late);
+        let (state, says) = found.unwrap_or(("missing", "no answer in 90 s".into()));
         points.push((name, state, says));
         if state == "missing" {
             break;
@@ -106,7 +107,7 @@ fn checked(host: &Host, helper: &Path, at: &Path, tx: &mpsc::Sender<Found>) -> C
         0 => ("ok", "not setuid"),
         _ => (
             "warning",
-            "setuid: a flaw in it makes any program root. Put back your distribution's normal one",
+            "setuid: a flaw in it makes any program root. Put back a normal one",
         ),
     };
     tx.send((state, format!("{version}, {from:?}, {setuid}")))?;
@@ -114,11 +115,11 @@ fn checked(host: &Host, helper: &Path, at: &Path, tx: &mpsc::Sender<Found>) -> C
     let id = AppId::new("doctor")?;
     let app = id.folder(at);
     fs::create_dir_all(app.join("app"))?;
-    symlink(TRUE, app.join("app/AppRun"))?;
+    symlink(SHELL, app.join("app/AppRun"))?;
     let record = Record {
         id,
-        appimage: TRUE.into(),
-        fingerprint: Fingerprint::of(&fs::metadata(TRUE)?),
+        appimage: SHELL.into(),
+        fingerprint: Fingerprint::of(&fs::metadata(SHELL)?),
         x86_32: false,
         terminal: false,
         own_names: vec![],
@@ -132,7 +133,7 @@ fn checked(host: &Host, helper: &Path, at: &Path, tx: &mpsc::Sender<Found>) -> C
         let start = Start {
             id: "doctor",
             opened: &[],
-            args: &[],
+            args: &["-c".into(), ":".into()],
             to_errors: true,
         };
         let why = match run::run(helper, &start, &mut |_| ()) {
@@ -150,7 +151,7 @@ fn checked(host: &Host, helper: &Path, at: &Path, tx: &mpsc::Sender<Found>) -> C
         true => ("ok", ""),
         false => (
             "warning",
-            ": files or abstract sockets lack a second guard, which Linux 6.12 has",
+            ": Linux 6.12 guards files and abstract sockets a second time",
         ),
     };
     tx.send((state, layers + lost))?;
