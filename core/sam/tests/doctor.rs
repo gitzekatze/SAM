@@ -31,6 +31,46 @@ fn told(root: &Path, new: &str, script: &str) -> (Option<i32>, String) {
     (out.status.code(), String::from_utf8(out.stdout).unwrap())
 }
 
+// The exit code and all the output of a check in the new namespaces `new`,
+// after the shell's `change`, with a fresh home named `name`.
+fn check(name: &str, new: &str, change: &str) -> (Option<i32>, String) {
+    let script = format!("{change}\nexec \"$0\" doctor 2>&1");
+    told(&host(name).0, new, &script)
+}
+
+fn bwrap() -> String {
+    let bwrap = Bubblewrap::find().unwrap();
+    bwrap.path().to_str().unwrap().into()
+}
+
+// Its Bubblewrap has SAM asked to close, and never builds the box.
+#[test]
+fn a_check_asked_to_close_before_its_box_ran_says_that_it_did_not_finish() {
+    let change = "echo '#!/bin/sh\n[ $1 = --version ] && exec echo bubblewrap 0.12.0\n\
+                  kill -TERM $PPID; sleep 1; exit 1' > new; chmod +x new; mount --bind new ";
+    let (code, said) = check("doctor-closed", "-Urm", &(change.to_owned() + &bwrap()));
+    let unfinished = said.contains("the check did not finish");
+    assert_eq!((code, unfinished), (Some(1), true), "{said}");
+}
+
+#[test]
+fn a_setuid_bubblewrap_is_no_bubblewrap_for_the_check() {
+    let at = bwrap();
+    let change = format!("cp {at} new; chmod 4755 new; mount --bind new {at}");
+    let (code, said) = check("doctor-setuid", "-Urm", &change);
+    let missing = said.starts_with("missing: Bubblewrap: it is setuid");
+    assert_eq!((code, missing), (Some(3), true), "{said}");
+}
+
+// Without new namespaces, in which the test could read all of its files.
+#[test]
+fn settings_that_stop_every_start_stop_the_check() {
+    let change = "mkdir -p .config/x; chmod 0 .config/x";
+    let (code, said) = check("doctor-settings", "--", change);
+    let missing = said.contains("\nmissing: test box: ") && said.contains(".config/x");
+    assert_eq!((code, missing), (Some(3), true), "{said}");
+}
+
 #[test]
 fn the_check_of_the_computer_passes_where_a_start_works_and_fails_where_it_would() {
     let (root, _) = host("doctor");
