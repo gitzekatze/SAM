@@ -73,8 +73,9 @@ fn a_start_keeps_a_short_private_log_in_plain_text() {
 
 // The disk is full or read-only, or SAM may write no large file, which would
 // end it: the app runs to its end all the same, and all it prints passes. An
-// app whose output nothing takes prints on to its own end too, and what is no
-// text fills a log as text does.
+// app whose output nothing takes prints on to its own end too. Four lines of
+// bytes that are no text, the first 260,000, leave room in its log, and the
+// zeros after them, none of which it holds, fill it; that takes no long time.
 #[test]
 fn a_place_that_takes_no_log_changes_nothing_for_the_app() {
     let script = r#"cd .local; mkdir state
@@ -82,7 +83,8 @@ fn a_place_that_takes_no_log_changes_nothing_for_the_app() {
         for how in size=64k ro; do
             mount -t tmpfs -o $how none state; "$0" "$@"; echo $?; umount state
         done
-        "$0" run log >/dev/full -- -c 'head -c 3000000 /dev/zero | tr "\0" "\200"; echo; exit 5'
+        timeout 10 "$0" run log >/dev/full -- -c 'head -c 260000 /dev/zero | tr "\0" "\200"
+            head -c 3000000 /dev/zero; echo; exit 5'
         echo $?; ulimit -f 200; "$0" "$@"; echo $?"#;
     shows("log-harms", script);
 }

@@ -60,7 +60,7 @@ SAM: exited normally
 # On a full disk, a read-only one, and, at last, with a limit on the files SAM
 # writes: all the app printed, why SAM kept no whole log, and the app's exit
 # code. Before the last, an app whose output nothing takes, which fills its log
-# with 3,000,000 bytes without a single character.
+# with bytes that are no text and with zeros.
 log-harms = """
 {many}sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-core/logs: No space left on device (os error 28)
 7
