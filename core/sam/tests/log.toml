@@ -77,11 +77,13 @@ sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-c
 log-removed = """
 .local/share/sam-core/apps:
 log
+menu
 
 moved:
 1.log
 SAM removed the app log
 .local/share/sam-core/apps:
+menu
 
 .local/state/sam-core/logs:
 """
