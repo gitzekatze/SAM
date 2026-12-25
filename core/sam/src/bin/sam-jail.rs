@@ -51,7 +51,6 @@
 // names an app learned (names.rs), goes to stderr, a line each; and so do
 // an add's hints about what the app may miss, by its switches alone.
 
-use sam::doctor;
 use sam::intake::{self, Added, Asked};
 use sam::permissions::NetworkAccess;
 use sam::places::{self, Host};
@@ -220,8 +219,8 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done 
 // What SAM found of this computer (doctor::check), a line for each point,
 // and whether apps can run on it.
 fn checked() -> Done {
-    let points = match helper() {
-        Ok(helper) => doctor::check(helper),
+    let points = match helper().and_then(sam::doctor::check) {
+        Ok(points) => points,
         Err(e) => return (1, Err(e)),
     };
     let (mut said, mut code, mut data) = (vec![], 0, json!({}));
@@ -232,7 +231,7 @@ fn checked() -> Done {
         said.push(format!("{state}: {name}: {says}"));
         data[name] = json!({"state": state, "says": says});
     }
-    let data = json!({"can_run": code == 0, "points": data});
+    data = json!({"can_run": code == 0, "points": data});
     (code, Ok((said.join("\n"), data)))
 }
 
