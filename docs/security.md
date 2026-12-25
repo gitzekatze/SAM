@@ -3378,7 +3378,10 @@ without having started anything
 Bubblewrap's `--die-with-parent` and the helper's own parent-death signal
 stay beside it. The same pipe holds the sandboxes of the sound relay and of
 an AppImage that unpacks itself. A start that SAM is asked to close before
-the app runs starts nothing.
+the app runs starts nothing. Not covered: Bubblewrap makes the sandbox's
+first process and then lets it go on. Where SAM's end ends Bubblewrap in
+that instant, this one process waits for ever. It has built and started
+nothing.
 
 An app started with its input from a pipe or a file (`cat data.json |
 sam-jail run jq .`, `< file`, a script), or with its output going to a

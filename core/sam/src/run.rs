@@ -88,13 +88,16 @@
 // sam-core/ID/PID, which goes when the start ends, and with the app where a
 // launcher that was killed left it.
 //
-// SAM alone holds the writing end of a pipe to the box (Base::stays). So no
-// box outlives SAM, however SAM ends and at whatever point: before the
-// release the box starts nothing, and after it the helper ends the box once
-// it reads the pipe's end. Two requests to the kernel do the same beside it:
-// Bubblewrap ends with the thread that started it, which waits for it
-// (--die-with-parent), and the helper with Bubblewrap. The D-Bus filter ends
-// with SAM's process (dbus.rs).
+// SAM alone holds the writing end of a pipe to the box (Base::stays). So
+// nothing that runs in the box outlives SAM, however SAM ends and at
+// whatever point: before the release the box starts nothing, and after it
+// the helper ends the box once it reads the pipe's end. Two requests to the
+// kernel do the same beside it: Bubblewrap ends with the thread that started
+// it, which waits for it (--die-with-parent), and the helper with
+// Bubblewrap. The D-Bus filter ends with SAM's process (dbus.rs). Where
+// SAM's end reaches Bubblewrap in the instant between making the box's first
+// process and letting that go on, that one process of Bubblewrap's waits for
+// ever, having built and started nothing.
 //
 // Asked to close, by SIGTERM, as at logout, or by SIGHUP, as when its
 // terminal closes (closes()), SAM asks the app to quit through that pipe:
