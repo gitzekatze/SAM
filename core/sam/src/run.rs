@@ -551,7 +551,7 @@ pub fn review(
     let (mut record, permissions, text) = Record::kept(host.home(), &id, false)?;
     let judged = places::judge(host, &permissions, &[])?;
     let before = std::mem::replace(&mut record.granted, judged.granted());
-    let mut may = permissions.in_words();
+    let mut may = permissions.in_words(&record.granted);
     // The folders come first in both, in the same order; the words name a
     // user folder by its usual name, which is its Debug form too.
     let files = &permissions.files;

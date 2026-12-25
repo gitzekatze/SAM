@@ -2,6 +2,7 @@
 // box share.
 //
 // - permissions: the permissions file, format 1;
+// - risk: what the permissions let an app do, in words, and how risky it is;
 // - record: the app's ID and its record, in SAM's own folder;
 // - places: the place rules, which decide what of the computer an app may
 //   be shown;
@@ -30,6 +31,7 @@ pub mod names;
 pub mod permissions;
 pub mod places;
 pub mod record;
+pub mod risk;
 pub mod run;
 pub mod sound;
 
@@ -49,7 +51,8 @@ pub enum Error {
     // Shown as "place rule N: why".
     Refused { rule: u8, reason: String },
     // SAM does not add an AppImage: its answer, one of those the top of
-    // intake.rs names, and why.
+    // intake.rs names, and why; or a command needs the person's yes first
+    // ("needs your yes", sam-jail.rs).
     Declined { answer: &'static str, why: String },
     // Any other failure, such as a file that cannot be read or is not
     // well formed.

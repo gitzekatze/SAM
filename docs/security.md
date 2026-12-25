@@ -4090,6 +4090,39 @@ For scripts, the JSON output still has a weighted score (`risk.score`, at
 most 100). The window does not show it, because a number next to the level
 was easily misread.
 
+**The new core** (`core/`) uses the same four words and the same ratings for
+what its permissions file can grant (`every_permission_has_its_rating`):
+
+- *Harmless*: a user folder read-only, Wayland, the desktop's services
+  (portals, notifications, the tray), input methods, media keys, *Show in
+  folder*.
+- *Some access*: a user folder read and write, an extra folder read-only,
+  files opened with the app, graphics cards, sound (with the microphone),
+  game controllers, nested sandboxes.
+- *Think twice*: an extra folder read and write, the network, X11, the
+  keyring.
+- *Dangerous*: the keyring together with the network, and a granted folder,
+  also read-only, that leads into `/var` or `/root`, where programs outside
+  the sandbox listen (on Fedora Atomic, `/var/home`, `/var/mnt` and
+  `/var/srv` hold your own files and are rated like any other folder). The
+  other places rated *Dangerous* above the core refuses altogether.
+
+It differs from today's SAM in one rating: a start place that a grant shows
+read-only (`~/bin`) is *Some access* there, not *Think twice*. The core
+refuses every hidden start file, so what is left to read is programs. A
+start place granted read and write stays *Think twice*, although the core
+shows it read-only.
+
+`sam-jail add` and `sam-jail review` print each grant with its rating. An
+add without `--yes` asks before it unpacks anything where a grant is rated
+*Think twice* or *Dangerous*, and otherwise adds the app without a question.
+The core makes no recommendation yet, so it asks about every such grant, not
+only about what goes beyond a recommendation. Unlike today's SAM, it takes
+only the word "yes" in full where anything is *Dangerous*; "y" is enough for
+the rest (`sam_asks_before_it_grants_a_risk_or_deletes_an_app`). An add also
+says once when the app has no internet and when it may not remember logins,
+by its switches alone.
+
 ---
 
 ## Known limitations

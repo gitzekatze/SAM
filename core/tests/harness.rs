@@ -122,6 +122,9 @@
 //                             ended, with its process group, and fails;
 //                             self_unpack = true: with an image, SAM may let
 //                             the AppImage unpack itself (the person agreed);
+//                             no_yes = true: SAM adds the app without the
+//                             person's yes (--yes), and off a terminal, so
+//                             it cannot ask;
 //                             end = "term" or "kill": once the probe's line
 //                             came, the harness sends SIGTERM to SAM, as
 //                             logging out does, or SIGKILL, a launcher killed
@@ -376,10 +379,11 @@
 // hold, those that wait (per part) and those that do not apply here (for
 // another target or another machine).
 //
-// The core: `--json add PATH --permissions FILE --yes` (FILE the case's
+// The core: `--json add PATH --yes --permissions FILE` (FILE the case's
 // permissions, written beside its home; `--allow-self-unpack` with
-// `self_unpack`), `--json run ID [--open PATH]... -- ARGS` and `--json
-// remove ID --yes`; in the add's reply, `data` holds `app`, `answer`,
+// `self_unpack`, no `--yes` with `no_yes`), `--json run ID [--open
+// PATH]... -- ARGS` and `--json remove ID --yes`; in the add's reply,
+// `data` holds `app`, `answer`,
 // `unpacked_by` and `copy`, and a refusal's `error` starts with "place
 // rule N:".
 //
@@ -669,6 +673,7 @@ struct Start {
     pipe: bool,
     terminal_program: bool,
     self_unpack: bool,
+    no_yes: bool,
     end: Option<String>,
 }
 
@@ -694,7 +699,7 @@ impl Image {
 }
 
 // SAM's answers to an add the cases know (`answer_to_add`).
-const ANSWERS: [&str; 8] = [
+const ANSWERS: [&str; 9] = [
     "unpacked",
     "asks to unpack itself",
     "stopped at a limit",
@@ -703,6 +708,7 @@ const ANSWERS: [&str; 8] = [
     "for another processor",
     "damaged",
     "refused by a place rule",
+    "needs your yes",
 ];
 
 // The victim file and folder in a case's home that a hostile unpacker aims
@@ -1378,6 +1384,8 @@ fn answer_to_add(out: &Output) -> Result<Added, String> {
         "stopped at a limit"
     } else if !ok && reply["code"] == "appimage-incomplete" {
         "incomplete"
+    } else if !ok && reply["code"] == "change-needs-yes" {
+        "needs your yes"
     } else if !ok && error.contains(" is not an AppImage (") {
         "not an AppImage"
     } else if !ok && error.contains(" cannot get a sandbox: ") {
@@ -1571,13 +1579,14 @@ fn added(
     let file = run.home.with_file_name("permissions.toml");
     let mut args = vec!["-s", "KILL", &limit, sam, "--json", "add"];
     args.push(path.to_str().unwrap());
+    args.extend((!case.start.no_yes).then_some("--yes"));
     let profile = if core() {
         fs::write(&file, &case.permissions_file).unwrap();
-        args.extend(["--permissions", file.to_str().unwrap(), "--yes"]);
+        args.extend(["--permissions", file.to_str().unwrap()]);
         args.extend(case.start.self_unpack.then_some("--allow-self-unpack"));
         None
     } else {
-        args.extend(["--permissions-stdin", "--yes", "--accept", "--no-launcher"]);
+        args.extend(["--permissions-stdin", "--accept", "--no-launcher"]);
         args.extend(case.start.self_unpack.then_some("--allow-fallback"));
         Some(todays_profile(&case.permissions).to_string())
     };

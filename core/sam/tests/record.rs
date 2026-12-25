@@ -2,13 +2,14 @@
 
 // The app's ID and record: an ID never climbs out of SAM's apps folder, and
 // a record is read only for its own folder, in its own format, as written;
-// one that changed outside SAM, or whose permissions did, starts nothing.
-// The last test runs SAM's program, so it runs in CI only, never on a
-// desktop.
+// one that changed outside SAM, or whose permissions did, starts nothing;
+// and what SAM asks before it adds or removes an app. The last two tests run
+// SAM's program, so they run in CI only, never on a desktop.
 
 use sam::record::{AppId, Fingerprint, Record};
+use serde_json::Value;
 use std::fs::{self, File};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::os::fd::FromRawFd;
 use std::os::unix::fs::symlink;
 use std::path::Path;
@@ -59,6 +60,17 @@ fn record() -> Record {
         terminal: true,
         own_names: vec!["org.example.App".into()],
         granted: Default::default(),
+    }
+}
+
+// A terminal of the test's own: its end, and the one of the program on it.
+fn new_terminal() -> [File; 2] {
+    let (mut ours, mut theirs) = (-1, -1);
+    let none = std::ptr::null_mut();
+    // SAFETY: openpty writes two new descriptors, which nothing else owns.
+    unsafe {
+        libc::openpty(&mut ours, &mut theirs, none, none.cast(), none.cast());
+        [ours, theirs].map(|fd| File::from_raw_fd(fd))
     }
 }
 
@@ -174,13 +186,7 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
     fs::write(&permissions, "format = 1 # changed\n").unwrap();
     refused("the permissions");
 
-    let (mut ours, mut theirs) = (-1, -1);
-    let none = std::ptr::null_mut();
-    // SAFETY: openpty writes two new descriptors, which nothing else owns.
-    let [mut ours, theirs] = unsafe {
-        libc::openpty(&mut ours, &mut theirs, none, none.cast(), none.cast());
-        [ours, theirs].map(|fd| File::from_raw_fd(fd))
-    };
+    let [mut ours, theirs] = new_terminal();
     let terminal = || Stdio::from(theirs.try_clone().unwrap());
     let answers = [
         ("", Stdio::null(), false),
@@ -211,4 +217,108 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
     let held = File::open(&folder).unwrap();
     held.lock().unwrap();
     Record::update(&home, id, |_| ()).unwrap_err();
+}
+
+// Without --yes, SAM asks before it grants anything risky, and before it
+// deletes an app: Enter alone is a no, and so is "y" where something is
+// Dangerous. It asks only where both the question and the answer pass a
+// terminal, and never about harmless grants, nor about a place that a rule
+// refuses anyway. A no stores nothing. The list shows the riskiest last,
+// right above the question, with every name escaped. SAM adds what it
+// showed: here the permissions file changes to one that SAM cannot read as
+// soon as the question is there. The AppImage is a text file, so an add that
+// goes on ends as "not an AppImage".
+#[test]
+fn sam_asks_before_it_grants_a_risk_or_deletes_an_app() {
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("asked");
+    let _ = fs::remove_dir_all(&home);
+    fs::create_dir_all(home.join("run")).unwrap();
+    let at = home.display();
+    let (app, file) = (format!("{at}/\u{1b}\u{200f}"), format!("{at}/p.toml"));
+    fs::write(&app, "a text\n").unwrap();
+    // SAM's answer, or "none", and what the terminal showed.
+    let ended = |args: &[&str], typed: &str, input: bool, errors: bool| {
+        let [ours, theirs] = new_terminal();
+        let on = |yes: bool| match yes {
+            true => theirs.try_clone().unwrap().into(),
+            false => Stdio::null(),
+        };
+        let mut sam = Command::new(env!("CARGO_BIN_EXE_sam-jail"));
+        sam.arg("--json").args(args).env("HOME", &home);
+        sam.env("XDG_RUNTIME_DIR", home.join("run"));
+        sam.stdin(on(input)).stderr(on(errors));
+        let child = sam.stdout(Stdio::piped()).spawn().unwrap();
+        drop((sam, theirs));
+        let answer = || (&ours).write_all(typed.as_bytes()).unwrap();
+        // One that asked unseen would wait for its answer for ever.
+        if !errors {
+            answer();
+        }
+        // Reading fails once SAM, the last on the terminal, has ended.
+        let (mut shown, mut byte) = (String::new(), [0]);
+        while (&ours).read_exact(&mut byte).is_ok() {
+            shown.push(byte[0].into());
+            if shown.ends_with("[y/N] ") || shown.ends_with("in full: ") {
+                fs::write(&file, "format = 2\n").unwrap();
+                answer();
+            }
+        }
+        // The reply is all of the output: the question goes to the errors.
+        let out = child.wait_with_output().unwrap().stdout;
+        let reply: Value = serde_json::from_slice(&out).unwrap();
+        let answer = reply["data"]["answer"].as_str().unwrap_or("none");
+        (answer.to_owned(), shown.replace('\r', ""))
+    };
+    let (no, on) = ("needs your yes", "not an AppImage");
+    let harmless = "format = 1\ndesktop.sound = true\n";
+    let risky = "format = 1\nnetwork.access = 'full'\n";
+    let folder =
+        |path| format!("{risky}files.extra_folders = [{{ {path}, access = 'read-write' }}]\n");
+    let refused = folder("path = '/etc'".into());
+    let worst = folder(format!("path = \"{at}/\\u200f\""));
+    let worst = worst + "desktop = { wayland = true, saved_logins = true }\n";
+    let adds = [
+        (risky, "\n", true, true, no),
+        (risky, "y\n", true, true, on),
+        (risky, "y\n", false, true, no),
+        (risky, "y\n", true, false, no),
+        (&worst, "y\n", true, true, no),
+        (&worst, "yes\n", true, true, on),
+        (harmless, "", false, true, on),
+        (&refused, "y\n", true, true, "refused by a place rule"),
+    ];
+    let list = format!(
+        "With these permissions, the app may
+- read its AppImage, \"{at}/\\u{{1b}}\\u{{200f}}\"
+- [Harmless] show windows
+- [Think twice] read and change \"{at}/\\u{{200f}}\"
+- [Think twice] use every network, and services on this computer
+- [Think twice] read and change all passwords in your keyring
+- [Dangerous] send all passwords in your keyring to anyone
+Some of this is Dangerous. If you agree, type yes in full: "
+    );
+    let stored = home.join(".local");
+    for (permissions, typed, input, errors, want) in adds {
+        let _ = fs::remove_dir_all(&stored);
+        fs::write(&file, permissions).unwrap();
+        let add = ["add", &app, "--permissions", &file];
+        let (answer, shown) = ended(&add, typed, input, errors);
+        assert_eq!((&*answer, stored.exists()), (want, want == on), "{shown}");
+        assert_eq!(shown.starts_with(&list), permissions == worst, "{shown}");
+        let hints = ["no internet", "not remember logins"].map(|h| shown.contains(h));
+        let off = [permissions == harmless, errors && permissions != worst];
+        assert_eq!(hints, off, "{shown}");
+    }
+
+    let record = record();
+    let folder = record.id.folder(&home);
+    fs::create_dir_all(&folder).unwrap();
+    record.write(&folder, "").unwrap();
+    for (typed, input, want) in [("", false, no), ("\n", true, no), ("y\n", true, "none")] {
+        let (answer, shown) = ended(&["remove", "app"], typed, input, true);
+        assert_eq!((&*answer, folder.exists()), (want, want == no), "{shown}");
+        let said = "SAM deletes the app app and its private home, with all the app saved there. \
+                    This cannot be undone. The AppImage it came from, \"/a.AppImage\", stays.\n";
+        assert!(shown.starts_with(said), "{shown}");
+    }
 }

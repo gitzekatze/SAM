@@ -1,0 +1,168 @@
+// What an app's permissions let it do, in plain words, and how risky each
+// of it is, in the four words of today's SAM: the one list that `add`
+// shows and asks about, `review` shows, and the window will read.
+//
+// The ratings are today's SAM's (crates/sam-core/src/risk.rs), for what the
+// core gives by the same switch. A folder is rated as it was granted, also
+// where a place rule shows it read-only: the rule is judged anew at each
+// start. It is Dangerous where it leads into the system's own folders that
+// rule 5 lets through, as programs outside the box listen there, and a
+// connection to them needs no right to write. What is worse together than
+// apart has a line of its own.
+
+use crate::permissions::{
+    Access, Desktop, Devices, Engine, Files, Network, NetworkAccess, Permissions,
+};
+use std::fmt;
+use std::path::Path;
+
+// SAM asks before it grants anything from ThinkTwice on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Risk {
+    Harmless,
+    SomeAccess,
+    ThinkTwice,
+    Dangerous,
+}
+
+impl fmt::Display for Risk {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Risk::Harmless => "Harmless",
+            Risk::SomeAccess => "Some access",
+            Risk::ThinkTwice => "Think twice",
+            Risk::Dangerous => "Dangerous",
+        })
+    }
+}
+
+// Whether the place `place`, as Judged::granted gives it (so with a quote
+// before it where it is no valid text), lies in a folder of the system's
+// own that rule 5 does not refuse. Fedora Atomic keeps the homes and what
+// it mounts in /var: these are the person's.
+fn systems(place: &str) -> bool {
+    let place = Path::new(place.trim_start_matches('"'));
+    let lies_in = |folders: &[&str]| folders.iter().any(|f| place.starts_with(f));
+    lies_in(&["/root", "/var"]) && !lies_in(&["/var/home", "/var/mnt", "/var/srv"])
+}
+
+impl Permissions {
+    // What the permissions let the app do, one thing an entry with its
+    // rating: the granted folders first, which lead to `places` in the same
+    // order (Judged::granted). Each path is escaped, so that no name in it
+    // reaches past the terminal, begins a line or turns the text around.
+    // Each switch's words say what the box then gives: the computer's own
+    // network (run.rs), X11 (display.rs) and each bus service (dbus.rs).
+    // Each field is named here, so none added later can be left out.
+    pub fn grants(&self, places: &[String]) -> Vec<(Risk, String)> {
+        use Risk::{Dangerous, Harmless, SomeAccess, ThinkTwice};
+        let Permissions {
+            format: _,
+            files:
+                Files {
+                    user_folders,
+                    extra_folders,
+                    opened_files,
+                },
+            network: Network { access },
+            desktop:
+                Desktop {
+                    wayland,
+                    x11,
+                    gpu,
+                    sound,
+                    dbus,
+                    input_method,
+                    saved_logins,
+                    media_keys,
+                    show_in_folder,
+                },
+            devices: Devices { game_controllers },
+            engine: Engine { nested_sandboxes },
+        } = self;
+        let user = user_folders
+            .iter()
+            .map(|(f, access)| (*access, format!("your {f:?} folder"), Harmless, SomeAccess));
+        let extra = extra_folders
+            .iter()
+            .map(|e| (e.access, format!("{:?}", e.path), SomeAccess, ThinkTwice));
+        let folders = user.chain(extra).enumerate();
+        let folders = folders.map(|(i, (access, named, read, write))| {
+            let (verb, risk) = match access {
+                Access::ReadOnly => ("read", read),
+                Access::ReadWrite => ("read and change", write),
+            };
+            // One whose place nobody judged counts as the system's.
+            if places.get(i).is_none_or(|p| systems(p)) {
+                let more = "and reach programs of the system that listen there";
+                return (Dangerous, format!("{verb} {named} {more}"));
+            }
+            (risk, format!("{verb} {named}"))
+        });
+        let network = *access == NetworkAccess::Full;
+        let switches = [
+            (
+                *opened_files,
+                SomeAccess,
+                "read and change files you open with it",
+            ),
+            (
+                network,
+                ThinkTwice,
+                "use every network, and services on this computer",
+            ),
+            (*wayland, Harmless, "show windows"),
+            (
+                *x11,
+                ThinkTwice,
+                "read your typing in all X11 apps, capture and control them",
+            ),
+            (*gpu, SomeAccess, "use the graphics cards"),
+            (*sound, SomeAccess, "play sound and record the microphone"),
+            (
+                *dbus,
+                Harmless,
+                "open links, use dialogs, notifications and the tray",
+            ),
+            (*input_method, Harmless, "use your input method"),
+            (
+                *saved_logins,
+                ThinkTwice,
+                "read and change all passwords in your keyring",
+            ),
+            (
+                network && *saved_logins,
+                Dangerous,
+                "send all passwords in your keyring to anyone",
+            ),
+            (
+                *media_keys,
+                Harmless,
+                "answer media keys, lock the screen or keep it on",
+            ),
+            (
+                *show_in_folder,
+                Harmless,
+                "open folders in your file manager",
+            ),
+            (
+                *game_controllers,
+                SomeAccess,
+                "use game controllers (no effect yet)",
+            ),
+            (
+                *nested_sandboxes,
+                SomeAccess,
+                "build sandboxes, with more of the kernel in reach",
+            ),
+        ];
+        let on = switches.into_iter().filter(|s| s.0);
+        folders.chain(on.map(|s| (s.1, s.2.into()))).collect()
+    }
+
+    // The same, each as a line that starts with its rating in brackets.
+    pub fn in_words(&self, places: &[String]) -> Vec<String> {
+        let grants = self.grants(places).into_iter();
+        grants.map(|(r, words)| format!("[{r}] {words}")).collect()
+    }
+}
