@@ -80,7 +80,7 @@ cat "$told"
 asks second
 for link in one two three four; do
   asks $link > "/tmp/$link" &
-  sleep 0.05
+  sleep 0.1
 done
 asks last > /tmp/last
 wait
