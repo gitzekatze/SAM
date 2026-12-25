@@ -76,14 +76,17 @@
 //   starts APP/AppRun with `args` and the app's variables, in its home,
 //   reports, and stays until every process in the box has ended, with the
 //   app's own exit code (sam-jail-inside.rs);
-// - its input, output and errors: SAM's own, but never a terminal. Where
-//   SAM's input and output are one, the app has a terminal of SAM's instead,
-//   which SAM joins to it while the app runs, and what the app prints on one
-//   passes SAM's filter first (terminal.rs). With `to_errors`, the app's
-//   output goes to SAM's errors, so that SAM's output holds its reply alone,
-//   as today's SAM keeps it. The box's end is awaited first, then the
-//   terminal, so what the app printed last comes before what SAM has to say,
-//   and that on a terminal as it was.
+// - its input, SAM's own, and for its output and its errors SAM's own where
+//   that is a file or a pipe, else a pipe to SAM, which passes them on; but
+//   never a terminal. Where SAM's input and output are one, the app has a
+//   terminal of SAM's instead, which SAM joins to it while the app runs, and
+//   what the app prints on one passes SAM's filter first (terminal.rs). What
+//   SAM passes on lies in the start's log too, but for what its own terminal
+//   shows (log.rs). With `to_errors`, the app's output goes to SAM's errors,
+//   so that SAM's output holds its reply alone, as today's SAM keeps it. The
+//   box's end is awaited first, then what SAM passes on, so what the app
+//   printed last comes before what SAM has to say, and that on a terminal as
+//   it was.
 //
 // A start holds the app's lock (locked()) shared, from before it reads the
 // record until it ends, and a remove (remove()) and a review (review()) hold
@@ -257,9 +260,10 @@ fn closed() -> Ended {
 // START, as an app does that needs its name, SAM starts it again, one time
 // only, and the answer is that second start's. `tell` gets each line for the
 // person at once, so what the first start had to tell comes before the
-// second one begins, whatever becomes of that. The start's log (log.rs) holds
-// these lines too, and at last how the start ended or why it did not begin;
-// and where SAM could not keep all of it, the person hears so once.
+// second one begins, whatever becomes of that. Each start's log (log.rs)
+// holds its lines too, and at last how it ended or why it did not begin. At
+// the end the person hears once if the last start's log lacks something, but
+// not that the first one's does where SAM started the app again.
 pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<Ended, Error> {
     closes(&[libc::SIGTERM, libc::SIGHUP]);
     let log = Arc::new(Log::default());
@@ -398,8 +402,8 @@ pub fn start(
     if ASKED.load(SeqCst) {
         return Ok(closed());
     }
-    let _display = crate::display::show(&mut b, desktop, host, &id, &mine.0, var)?;
-    let _relay = crate::sound::relay(&mut b, desktop.sound, host, bwrap, helper, &mine.0);
+    let _display = crate::display::show(&mut b, desktop, host, &id, &mine.0, var, tell)?;
+    let _relay = crate::sound::relay(&mut b, desktop.sound, host, bwrap, helper, &mine.0, tell);
     let fail = |e: io::Error| Error::Failed(format!("SAM's box: {e}"));
     let (mut report, write) = io::pipe().map_err(fail)?;
     let mut inside = b.helper(write)?;
@@ -680,7 +684,8 @@ fn released(
 // the runtime folder `runtime` with what a launcher that was killed left
 // there, and its logs, by handles, and then the app (intake::remove), its
 // record last, so that a remove which failed can be asked for again; holding
-// the app's lock alone throughout (locked()).
+// the app's lock alone throughout (locked()). Where the person keeps the logs
+// on a drive that is not there, SAM finds none, and says nothing of them.
 pub fn remove(home: &Path, runtime: &Path, id: &str) -> Result<(), Error> {
     let id = AppId::new(id)?;
     let _held = locked(runtime, &id, Some("remove its sandbox"))?;

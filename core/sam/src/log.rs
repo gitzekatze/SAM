@@ -15,21 +15,22 @@
 //   which holds it already, and not what SAM's own terminal shows, where the
 //   person reads it, and types.
 //
-// No line of the app's can pass for one of SAM's. Each is its text alone
-// (Text), read on its own, so that no code the app leaves open hides the
-// lines after it, and a terminal may show the file. What the app was handed,
-// its arguments and files, SAM does not write down, but a reason why it did
-// not start may name a file.
+// Each line of the file begins with who wrote it, whatever the app prints; on
+// a screen the rest of a long line may look like a line of its own. Each is
+// its text alone (Text), read on its own, so that no code the app leaves open
+// hides the lines after it, and a terminal may show the file. What the app
+// was handed, its arguments and files, SAM does not write down, but a reason
+// why it did not start may name a file.
 //
 // The log is private: SAM makes its folders 0700 and its files 0600, whatever
 // the umask, and no box shows them, as they lie in a folder of SAM's own
 // (place rule 3), which the person may keep elsewhere through a link; from
 // there on SAM follows none. All logs go when the app is removed
-// (run::remove).
+// (run::remove), but those on a drive that is not there then, which stay.
 //
 // A log never harms its start. Where it cannot be made, or takes no more, as
 // on a full disk, SAM goes on without it, reads the app's output to its end
-// and passes it on, and says why once, at the end of the start (run::run).
+// and passes it on, and says why once, at the end (run::run).
 
 use crate::intake::by;
 use crate::record::{AppId, STATE};
@@ -55,7 +56,8 @@ pub struct Log(Mutex<Kept>);
 #[derive(Default)]
 struct Kept {
     file: Option<File>,
-    // How many bytes more it takes.
+    // How many bytes more it takes, of its text or of what came, whichever
+    // are more.
     left: usize,
     // Why it lacks something of the start, if it does.
     lost: Option<String>,
@@ -90,11 +92,14 @@ impl Log {
         let mut text = Text(format!("{who}: "));
         Parser::<4096>::new_with_size().advance(&mut text, bytes);
         text.0.push('\n');
-        if text.0.len() + LINE * usize::from(app) > *left {
+        // The bytes count where they are more, so that output without any text
+        // does not keep SAM reading it for ever.
+        let size = text.0.len().max(bytes.len());
+        if size + LINE * usize::from(app) > *left {
             *lost = Some("it reached its size limit".into());
             return;
         }
-        *left -= text.0.len();
+        *left -= size;
         if let Err(e) = to.write_all(text.0.as_bytes()) {
             *lost = Some(e.to_string());
             *file = None;
@@ -152,15 +157,21 @@ pub(crate) fn folder(home: &Path, id: &AppId) -> io::Result<File> {
 }
 
 // The text of a line: without the codes a terminal obeys, the control
-// characters but the tab, and what nobody sees or what turns text around.
+// characters but the tab, and what nobody sees or what turns text around, but
+// for the two joiners, U+200C and U+200D, which Persian and joined emoji need.
+// White space of any other kind, a line's or a paragraph's end (U+2028 and
+// U+2029) among it, is a space, so that words stay apart.
 struct Text(String);
 
 impl Perform for Text {
     fn print(&mut self, c: char) {
-        // Rust shows such a character as its number, "\u{202e}", but not an
+        // Rust shows what nobody sees as its number, "\u{202e}", but not an
         // accent behind the letter it joins, nor more than one backslash
         // before a quote.
-        if format!("a{c}").escape_debug().count() < 4 {
+        let seen = || format!("a{c}").escape_debug().count() < 4;
+        if c.is_whitespace() {
+            self.0.push(' ');
+        } else if matches!(c, '\u{200c}' | '\u{200d}') || seen() {
             self.0.push(c);
         }
     }

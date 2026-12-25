@@ -697,8 +697,9 @@ fn show(mut app: File, box_ended: &PipeReader, to: &File, relay: Option<&Relay>,
 }
 
 // Writes `bytes` to `to`, also where another program has set it not to wait,
-// and says whether it took them. Where a terminal is gone, they are lost, and
-// the app runs on.
+// and says whether its reader may still be there. What `to` does not take for
+// any other reason is lost, as on a terminal that is gone or a device that is
+// full, and the app runs on.
 fn write_all(mut to: &File, mut bytes: &[u8]) -> bool {
     while !bytes.is_empty() {
         match to.write(bytes) {
@@ -708,7 +709,7 @@ fn write_all(mut to: &File, mut bytes: &[u8]) -> bool {
             Err(e) if e.kind() == ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(2));
             }
-            _ => return false,
+            failed => return !failed.is_err_and(|e| e.kind() == ErrorKind::BrokenPipe),
         }
     }
     true

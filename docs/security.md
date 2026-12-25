@@ -3470,18 +3470,24 @@ and may type passwords, and neither is what goes to a file or a pipe, which
 gets it unchanged. Today's SAM keeps more: 20 logs, of 16 MiB each at most,
 also with the output that goes to a file or a pipe, and with the first
 256 KiB of what its own terminal showed. A log of the core holds text alone,
-without the codes a terminal acts on, control and invisible characters and
-direction overrides, so `cat` may show it, and each line says whether SAM or
-the app wrote it
-(`a_start_keeps_a_short_private_log_in_plain_text`). It takes 1 MiB at most.
-Where it cannot be written, as on a full or read-only disk, or is full, the
-app runs on, all it prints is passed on, and SAM says once that the log is
+without the codes a terminal acts on, control characters, direction overrides
+and invisible characters, so `cat` may show it. The two joiners U+200C and
+U+200D stay, as Persian and joined emoji need them, and any other kind of
+white space becomes a plain space. Each line of the file begins with who
+wrote it, SAM or the app; on a screen the rest of a long line may look like a
+line of its own
+(`a_start_keeps_a_short_private_log_in_plain_text`). A log takes 1 MiB at
+most. Where it cannot be written, as on a full or read-only disk, or is full,
+the app runs on, all it prints is passed on, and SAM says once that the log is
 not whole (`a_place_that_takes_no_log_changes_nothing_for_the_app`). The logs
 go when you remove the app; where one cannot be deleted, the remove says so
-and can be asked for again (`the_logs_go_with_the_app`). Not covered: a
-program that gives the app a socket in place of a pipe finds the app's output
-in the log too, and a desktop that sends the output of its apps to a file
-keeps it in that file, not in the log.
+and can be asked for again (`the_logs_go_with_the_app`). Not covered: where
+you keep `~/.local/state` or SAM's folder in it on another drive, and that
+drive is not there when you remove the app, its logs stay on the drive, and
+SAM does not say so. A program that gives the app a socket in place of a pipe
+finds the app's output in the log too, and a desktop that sends the output of
+its apps to a file keeps it in that file, not in the log. The letters by which
+Korean writes an empty place (U+3164 and its like) show nothing and stay.
 
 **What SAM itself prints** carries an app's text too: the name of its
 file, its menu name, the lines of its log, the error line a failed start is

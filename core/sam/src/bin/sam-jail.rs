@@ -12,8 +12,9 @@
 // (sam::run); review shows on stderr what an app may do and confirms it,
 // before which an app whose settings changed outside SAM, or whose granted
 // folder leads elsewhere since, does not start;
-// remove deletes an app SAM added, its folder and all in it, and what its
-// starts left in the runtime folder. These two refuse while the app runs.
+// remove deletes an app SAM added, its folder and all in it, the logs of its
+// starts (sam::log), and what they left in the runtime folder. These two
+// refuse while the app runs.
 // doctor checks whether this computer can run SAM's boxes, with a box
 // started as an app's is, and says of each point it checks what it found
 // and what is lost without it (sam::doctor).
@@ -287,8 +288,8 @@ fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
         if !yes {
             let from = Record::read(&home, &AppId::new(id)?)?.appimage;
             let what = format!(
-                "SAM deletes the app {id} and its private home, with all the app saved there. \
-                 This cannot be undone. The AppImage it came from, {from:?}, stays."
+                "SAM deletes the app {id}, its logs and its private home, with all the app saved \
+                 there. This cannot be undone. The AppImage it came from, {from:?}, stays."
             );
             // It grants nothing, so a "y" is enough.
             agreed(false, (Risk::Harmless, &what))?;

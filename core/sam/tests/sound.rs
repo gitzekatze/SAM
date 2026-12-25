@@ -43,7 +43,8 @@ fn the_sound_relay_runs_in_a_box_that_shows_nothing_of_the_person() {
     // settings and PipeWire's.
     let start = |allowed: bool| {
         let mut app = boxes::base(&bwrap, &host, |_| None, inside, false, false, false).unwrap();
-        let relay = sound::relay(&mut app, allowed, &host, &bwrap, inside, &mine);
+        let tell = &mut |_: &str| ();
+        let relay = sound::relay(&mut app, allowed, &host, &bwrap, inside, &mine, tell);
         let app = app.command(["app"]);
         let has = |name: &str| app.get_args().any(|a| a == name);
         let silent = has("SDL_AUDIODRIVER") && has("SDL_AUDIO_DRIVER");

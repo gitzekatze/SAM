@@ -29,7 +29,7 @@
 // no PipeWire, but one that tries its library may crash without them.
 //
 // Where the relay cannot run, as no PipeWire is installed or none answers,
-// the app starts without sound, as today, and SAM says why on its errors,
+// the app starts without sound, as today, and SAM tells the person why,
 // before the app runs; it never gets the sound server's own socket instead.
 // A PipeWire that hangs lets nobody connect once its queue is full, so SAM
 // waits ANSWER at most for each connection and OPEN for the relay's socket,
@@ -50,7 +50,7 @@ use crate::intake::open_folder;
 use crate::places::{self, Host};
 use crate::Error;
 use std::fs::{self, DirBuilder};
-use std::io::{self, Write};
+use std::io;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::UnixStream;
@@ -108,7 +108,7 @@ const LIBRARY: &str = "/usr/share/pipewire";
 // this file): through a relay for this start of the person `host`, in a box
 // of its own of `bwrap` with SAM's helper from `helper`, its folder made in
 // the start's folder `mine`; none without the permission, or where the
-// relay cannot run.
+// relay cannot run, of which `tell` gets a line for the person.
 pub fn relay(
     b: &mut Base,
     sound: bool,
@@ -116,6 +116,7 @@ pub fn relay(
     bwrap: &Bubblewrap,
     helper: &Path,
     mine: &Path,
+    tell: &mut dyn FnMut(&str),
 ) -> Option<Beside> {
     b.bind_try(Path::new(LIBRARY));
     if sound {
@@ -127,14 +128,11 @@ pub fn relay(
                 }
                 return Some(relay);
             }
-            Err(why) => {
-                let _ = writeln!(
-                    io::stderr(),
-                    "sam-jail: warning: The app has no sound: SAM's sound relay could not run \
-                     ({why}). SAM gives it no sound straight from the sound server, which would \
-                     let the app load code outside its box."
-                );
-            }
+            Err(why) => tell(&format!(
+                "warning: The app has no sound: SAM's sound relay could not run ({why}). SAM \
+                 gives it no sound straight from the sound server, which would let the app load \
+                 code outside its box."
+            )),
         }
     }
     for name in ["SDL_AUDIODRIVER", "SDL_AUDIO_DRIVER"] {

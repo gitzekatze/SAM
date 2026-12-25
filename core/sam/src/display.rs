@@ -17,8 +17,8 @@
 // - A compositor that offers security contexts but does not set one up, or
 //   one that does not answer within ANSWER, stops the start.
 // - A compositor that offers none leaves nothing to set up: the app gets
-//   the compositor's own socket, and SAM says on its errors what that
-//   means, in the words of today's SAM.
+//   the compositor's own socket, and SAM tells the person what that means,
+//   in the words of today's SAM.
 //
 // X11 (`x11`): every X11 app can read the keys typed into every other one,
 // and its picture, so X11 has a switch of its own. The box shows the one
@@ -57,7 +57,7 @@ use crate::Error;
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
-use std::io::{self, PipeReader, PipeWriter, Write};
+use std::io::{self, PipeReader, PipeWriter};
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::os::unix::fs::FileTypeExt;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -109,7 +109,8 @@ type Answer<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 // `desktop` give of the display and the graphics cards, with the session's
 // variables read through `var` (see the top of this file). The app's
 // Wayland socket lies in the start's folder `folder`, and the compositor
-// listens there until the returned pipe end is dropped.
+// listens there until the returned pipe end is dropped. `tell` gets each
+// line for the person, before the app starts.
 pub fn show(
     b: &mut Base,
     desktop: &Desktop,
@@ -117,9 +118,10 @@ pub fn show(
     id: &AppId,
     folder: &Path,
     var: impl Fn(&str) -> Option<OsString>,
+    tell: &mut dyn FnMut(&str),
 ) -> Result<Option<PipeWriter>, Error> {
     if desktop.gpu {
-        graphics(b, host);
+        graphics(b, host, tell);
     }
     let var = |name: &str| var(name).filter(|v| !v.is_empty());
     let run = boxes::runtime_folder();
@@ -196,11 +198,6 @@ pub fn show(
         }
     }
     Ok(open)
-}
-
-// Tells the person `what` on SAM's errors, before the app starts.
-fn tell(what: &str) {
-    let _ = writeln!(io::stderr(), "sam-jail: {what}");
 }
 
 // The socket at `path`, every link on the way followed, as its handle; none
@@ -314,9 +311,9 @@ fn cookies(mut file: &[u8], number: &str, own: &str) -> Vec<u8> {
 // box has by now (Base::shows): /usr/local/lib, the app, or a folder the
 // person granted, where Bubblewrap ends at one that is a link, as CUDA's is.
 // Nor is one that holds such a place (Base::holds), a granted folder or the
-// AppImage, which it would cover: SAM says so, as the app then lacks the
-// libraries in it.
-fn graphics(b: &mut Base, host: &Host) {
+// AppImage, which it would cover: SAM says so (`tell`), as the app then lacks
+// the libraries in it.
+fn graphics(b: &mut Base, host: &Host, tell: &mut dyn FnMut(&str)) {
     for place in cards(Path::new("/")) {
         if place.starts_with("/dev") {
             b.device(&place);
