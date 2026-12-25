@@ -4,7 +4,8 @@
 # link portal an open handle of the file, and no name: of a file in a
 # granted folder, by its path and as a file:// link, of one whose name holds
 # spaces and quotes, begins with a dash or is no valid text, of one in the
-# box's own /tmp, which no program outside can name, and of a folder.
+# box's own /tmp, which no program outside can name, and of a folder. A
+# file the app may not read is not handed over, and the stand-in says so.
 #
 # The portal here is the case's own, which the harness's bus starts on the
 # first call: it opens nothing and refuses each call with an error whose
@@ -70,6 +71,8 @@ echo own > note.txt; echo dash > --help; odd=$(printf 'n\377'); echo odd > "$odd
 opened 'in the box alone' /tmp/note.txt /tmp/note.txt
 opened 'a dash' --help --help
 opened 'no valid text' "$odd" "$odd"
+chmod 000 note.txt
+xdg-open note.txt 2>&1; echo "code $?"
 '''
 
 [expect]
@@ -81,6 +84,8 @@ sh = [
   "in the box alone: its handle",
   "a dash: its handle",
   "no valid text: its handle",
+  "xdg-open: the file cannot be read",
+  "code 4",
 ]
 
 [expect.dbus]

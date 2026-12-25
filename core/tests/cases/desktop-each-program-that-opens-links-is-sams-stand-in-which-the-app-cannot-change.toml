@@ -2,8 +2,8 @@
 # on the app's PATH, and ends well once the desktop's link portal (the
 # harness's stand-in, which takes every call) took the link. The app cannot
 # remove or replace one, move their folder, put a program beside them or
-# change the program they lead to, SAM's helper, and they work as before
-# after it tried. An app that brings an xdg-open of its own and puts it
+# change the one script they lead to, and they work as before after it
+# tried. An app that brings an xdg-open of its own and puts it
 # first on its PATH, as many AppImages do, runs that one, as with today's
 # SAM; such a script starts a relative by its name, and that is SAM's
 # stand-in again.
@@ -23,7 +23,7 @@ tried rm $at/xdg-open
 tried ln -sfn /bin/true $at/xdg-open
 tried mv $at /run/sam/away
 tried cp /bin/true $at/own
-tried cp /bin/true /run/sam/sam-jail-inside
+tried cp /bin/true $at/sam-open
 for name in xdg-open xdg-email kde-open kde-open5 kde-open6 gnome-open sensible-browser x-www-browser www-browser; do
   [ "$(command -v $name)" = $at/$name ] || echo "$name is $(command -v $name)"
   $name https://example.org/ 2>&1; echo "$name: code $?"
@@ -41,7 +41,7 @@ sh = [
   "refused: ln -sfn /bin/true /run/sam/bin/xdg-open",
   "refused: mv /run/sam/bin /run/sam/away",
   "refused: cp /bin/true /run/sam/bin/own",
-  "refused: cp /bin/true /run/sam/sam-jail-inside",
+  "refused: cp /bin/true /run/sam/bin/sam-open",
   "xdg-open: code 0",
   "xdg-email: code 0",
   "kde-open: code 0",
