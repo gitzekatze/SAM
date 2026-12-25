@@ -671,7 +671,18 @@ so a file put there after the comparison ends the start
 `the_appimage_file_is_recorded_where_the_app_finds_it`,
 `the_appimage_file_behind_a_link_is_recorded_where_the_link_leads`,
 `an_appimage_whose_folder_became_a_link_keeps_starting`,
-`an_appimage_file_the_app_made_a_link_to_a_key_is_never_shown`). A place
+`an_appimage_file_the_app_made_a_link_to_a_key_is_never_shown`).
+The new core (`core/`) records the same, but the time of the file's last
+change of any kind (`ctime`), which no program can set back, instead of
+the time its content was modified, which any can. Where all numbers agree,
+a start reads nothing. Where the size differs, the file is not the
+AppImage. Where only other numbers differ, the start reads the file once,
+and with the same content the app starts and the record gets the new
+numbers, so the next start reads nothing again. So a restart that gives a
+btrfs file system another device number, a FAT or exFAT drive, whose inode
+numbers change by themselves, and an AppImage put back from a backup are no
+false alarm. With any other content the core does not start the app; an
+AppImage that is gone changes nothing. A place
 the sandbox shows elsewhere than where it lies on your computer (the
 AppImage file at `$APPIMAGE`, the app's own home, SAM's own binds, an
 extra socket at the name you listed) is checked where the app reaches it.
@@ -1027,7 +1038,11 @@ does not hold stops every start that hides something.
   that the last mount at such a place in its floor plan is the cover.
 - The AppImage file changed in place by a program that keeps its inode,
   size and modification time: SAM reads its checksum only where these
-  differ from what it recorded, as for its warning before. A copy with the
+  differ from what it recorded, as for its warning before. The new core
+  (`core/`) compares the time of the last change of any kind instead, so
+  there only a program that had mapped the file into its memory for writing
+  before the start, or that serves the file system itself, can do this. A
+  copy with the
   same content as the AppImage SAM unpacked is shown, which is harmless:
   the app's unpacked files hold that content anyway.
 - On a filesystem whose inode numbers come from the path (mergerfs) or

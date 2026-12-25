@@ -6,10 +6,10 @@
 //
 // - one of the two was changed outside SAM, so that the record's check does
 //   not fit them: the person looks at the settings first (review());
-// - the AppImage file is not the one SAM unpacked: its fingerprint differs
-//   from the record's, as when another program swapped it, so the person
-//   adds it again to unpack it again. A file that is gone changes nothing:
-//   SAM starts what it unpacked, never the AppImage file;
+// - the AppImage file is not the one SAM unpacked: it holds something else
+//   (same()), as when another program swapped it, so the person adds it
+//   again to unpack it again. A file that is gone changes nothing: SAM
+//   starts what it unpacked, never the AppImage file;
 // - a place rule refuses a grant or a file handed in, judged again at each
 //   start (places::judge), or files are handed in to an app that may not
 //   open any: each with its exact reason;
@@ -136,6 +136,7 @@ use crate::reasons;
 use crate::record::{AppId, Fingerprint, Record, STATE};
 use crate::risk::Risk;
 use crate::{failed, layers, terminal, Error};
+use sha2::{Digest, Sha256};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
 use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read, Seek, Write};
@@ -329,7 +330,7 @@ pub fn start(
         log.open(host.home(), &id);
     }
     let (record, permissions, _) = Record::kept(host.home(), &id, true)?;
-    let appimage = unpacked(&record)?;
+    let appimage = unpacked(host.home(), &record)?;
     let judged = places::judge(host, &permissions, app.opened)?;
     for (i, (s, now)) in judged.shown.iter().zip(judged.granted()).enumerate() {
         let was = record.granted.get(i);
@@ -566,9 +567,9 @@ impl Drop for Mine {
 
 // The AppImage file SAM unpacked the app of `record` from, as its handle,
 // with no link on the way, at its real path; none where it is gone. A file
-// whose fingerprint differs from the record's, or that cannot be looked
-// at, stops the start.
-fn unpacked(record: &Record) -> Result<Option<(OwnedFd, PathBuf)>, Error> {
+// that is not the same (same()), or that cannot be looked at, stops the
+// start; where SAM was asked to close, it counts as gone.
+fn unpacked(home: &Path, record: &Record) -> Result<Option<(OwnedFd, PathBuf)>, Error> {
     let real = places::real_path(&record.appimage);
     let opened = real
         .as_ref()
@@ -576,12 +577,11 @@ fn unpacked(record: &Record) -> Result<Option<(OwnedFd, PathBuf)>, Error> {
         .map(|r| places::open_file(r).map(File::from));
     match (opened, real) {
         (Some(Err(e)), _) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        (Some(Ok(f)), Ok(real))
-            if f.metadata()
-                .is_ok_and(|m| Fingerprint::of(&m) == record.fingerprint) =>
-        {
+        (Some(Ok(f)), Ok(real)) if same(home, record, &f).unwrap_or(false) => {
             Ok(Some((f.into(), real)))
         }
+        // SAM did not read the file to its end, and start() stops soon.
+        _ if ASKED.load(SeqCst) => Ok(None),
         _ => Err(Error::Failed(format!(
             "{:?} is not the AppImage SAM unpacked, as it changed since or cannot be looked \
              at (another program may have swapped it), so SAM does not start the app; add it \
@@ -589,6 +589,41 @@ fn unpacked(record: &Record) -> Result<Option<(OwnedFd, PathBuf)>, Error> {
             record.appimage
         ))),
     }
+}
+
+// Whether `file` is the AppImage SAM unpacked the app of `record` from: all
+// its numbers are the record's, or its size is and, as SAM reads it only
+// then, by the same handle, its content. The record then gets the file's
+// numbers of before the reading, so that the next start need not read it,
+// unless the file changed since. A program that shows SAM the right content
+// once, in a file of its own that a link on the way leads to, and then
+// changes it, cannot set back the time they hold (what it writes through a
+// memory mapping it made before may not move that time). Where the record
+// cannot be written, the next start reads the file again. Two starts at once
+// store the same, or the next one reads the file once more.
+fn same(home: &Path, record: &Record, file: &File) -> io::Result<bool> {
+    let (known, mut now) = (record.fingerprint, Fingerprint::of(&file.metadata()?));
+    now.sha256 = known.sha256;
+    let same = now == known
+        || now.size == known.size
+            && sha256(format!("/proc/self/fd/{}", file.as_raw_fd()))? == known.sha256;
+    if same && now != known {
+        let _ = Record::update(home, &record.id, |r| r.fingerprint = now);
+    }
+    Ok(same)
+}
+
+// The SHA-256 of the file at `path`; an error once SAM is asked to close, as
+// a large file takes seconds to read.
+pub fn sha256(path: impl AsRef<Path>) -> io::Result<[u8; 32]> {
+    let (mut file, mut hash, mut bytes) = (File::open(path)?, Sha256::new(), [0; 65536]);
+    while !ASKED.load(SeqCst) {
+        match file.read(&mut bytes)? {
+            0 => return Ok(hash.finalize().into()),
+            n => hash.update(&bytes[..n]),
+        }
+    }
+    Err(io::Error::other(CLOSED))
 }
 
 // Makes the folder `path`, relative, beneath the folder of the handle

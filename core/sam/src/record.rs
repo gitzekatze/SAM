@@ -22,15 +22,18 @@
 //   terminal = false
 //   own_names = ["org.kde.krita"]
 //   granted = ["/home/a/Pictures", "/mnt/photos"]
-//   fingerprint = { inode = 1234, size = 5678, modified = 1766480000, modified_ns = 0 }
+//   fingerprint = { device = 64769, inode = 1234, size = 5678,
+//                   changed = 1766480000, changed_ns = 0, sha256 = [154, 2, …] }
 //
 // appimage is the AppImage file SAM unpacked, as the person named it, and
-// fingerprint that file as SAM copied it, which each start compares it
-// with; x86_32 says whether the app's start program is a 32-bit x86
-// program, whose 32-bit calls only then pass the syscall filter; terminal,
-// whether its desktop entry names it a terminal program, whose own exit
-// codes are no failure (run.rs). own_names are the names the app learned to
-// own on the session bus (names.rs), the oldest first. granted is where each
+// fingerprint that file, with the SHA-256 of the copy SAM unpacked, which
+// each start compares it with; where the size and the content fit but
+// another number does not, the start stores the new numbers (run.rs).
+// x86_32 says whether the app's start program is a 32-bit x86 program,
+// whose 32-bit calls only then pass the syscall filter; terminal, whether
+// its desktop entry names it a terminal program, whose own exit codes are
+// no failure (run.rs). own_names are the names the app learned to own on
+// the session bus (names.rs), the oldest first. granted is where each
 // granted folder led, links followed, when the person granted or last
 // confirmed it: the user folders, then the extra folders, as
 // Judged::granted gives them. While one leads elsewhere, the app does not
@@ -89,27 +92,34 @@ impl AppId {
     }
 }
 
-// A file as the kernel describes it: its inode, size and the time its
-// content last changed. Another file in its place, or the same file
-// changed, has another fingerprint. Its file system's device number is left
-// out: the kernel may give an unchanged file another one after a restart,
-// as btrfs makes it up when a subvolume is first used.
+// A file's numbers, as the kernel gives them, and the SHA-256 of its
+// content. The numbers are its device, its inode, its size and the time of
+// its last change (ctime), whether of its content or of anything else about
+// it: no program can set that time back, as it can the time of the last
+// change to the content (mtime). An unchanged file may have other numbers
+// all the same: after a restart, the kernel may give another device to a
+// file system on btrfs, and another inode to a file on FAT.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Fingerprint {
+    pub device: u64,
     pub inode: u64,
     pub size: u64,
-    pub modified: i64,
-    pub modified_ns: i64,
+    pub changed: i64,
+    pub changed_ns: i64,
+    pub sha256: [u8; 32],
 }
 
 impl Fingerprint {
+    // The numbers alone, without the content.
     pub fn of(m: &fs::Metadata) -> Fingerprint {
         Fingerprint {
+            device: m.dev(),
             inode: m.ino(),
             size: m.size(),
-            modified: m.mtime(),
-            modified_ns: m.mtime_nsec(),
+            changed: m.ctime(),
+            changed_ns: m.ctime_nsec(),
+            sha256: [0; 32],
         }
     }
 }
@@ -208,9 +218,9 @@ impl Record {
 
     // Changes the record of the app `id` by `change`, as it is stored now:
     // one change at a time, with the app's folder locked, so that of two
-    // starts that end at once neither undoes the other's, and none where the
-    // check does not fit, as that would seal a change made outside SAM. It
-    // waits 5 seconds for that lock, as its start still holds the app's.
+    // starts at once neither undoes the other's, and none where the check
+    // does not fit, as that would seal a change made outside SAM. It waits 5
+    // seconds for that lock, as its start still holds the app's.
     pub fn update(home: &Path, id: &AppId, change: impl FnOnce(&mut Record)) -> Result<(), Error> {
         let folder = id.folder(home);
         let held = File::open(&folder).map_err(|e| failed(&folder, e))?;

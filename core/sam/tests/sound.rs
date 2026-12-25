@@ -73,30 +73,38 @@ fn the_sound_relay_runs_in_a_box_that_shows_nothing_of_the_person() {
     assert!(silent(true) && limited(begun), "PipeWire hangs");
     // Nor does a start wait on that is asked to close meanwhile: it ends at
     // the same limit, and its app, which has no start program, never runs.
+    // While SAM still reads the AppImage, here one of 4 TiB, all of it a
+    // hole, it ends at once.
     let id = AppId::new("app").unwrap();
     let folder = id.folder(host.home());
     fs::create_dir_all(folder.join("app")).unwrap();
     let permissions = "format = 1\ndesktop = { sound = true }\n";
     fs::write(folder.join("permissions.toml"), permissions).unwrap();
+    let large = root.join("large");
+    let mut fingerprint = Fingerprint::of(&fs::metadata(&root).unwrap());
+    fingerprint.size = 1 << 42;
+    fs::File::create(&large).unwrap().set_len(1 << 42).unwrap();
     let record = Record {
         id,
-        appimage: root.join("gone"),
-        fingerprint: Fingerprint::of(&fs::metadata(&root).unwrap()),
+        appimage: large.clone(),
+        fingerprint,
         x86_32: false,
         terminal: false,
         own_names: Default::default(),
         granted: Default::default(),
     };
     record.write(&folder, permissions).unwrap();
-    // SIGTERM after 2 seconds.
+    // SIGTERM after 2 seconds, and SIGKILL 15 seconds later.
     let mut sam = Command::new("timeout");
-    sam.args("--preserve-status 2".split(' '));
+    sam.args("--preserve-status -k 15 2".split(' '));
     sam.args([env!("CARGO_BIN_EXE_sam-jail"), "run", "app"]);
     sam.env("HOME", host.home());
+    sam.env("XDG_RUNTIME_DIR", host.runtime());
+    let mut closed = || sam.status().unwrap().code() == Some(143);
+    assert!(closed(), "SAM reads on");
+    fs::remove_file(&large).unwrap();
     let begun = Instant::now();
-    let ended = sam.env("XDG_RUNTIME_DIR", host.runtime()).status();
-    let closed = ended.unwrap().code() == Some(143);
-    assert!(closed && limited(begun), "asked to close meanwhile");
+    assert!(closed() && limited(begun), "asked to close meanwhile");
     fs::remove_file(&pipewire).unwrap();
     let _pipewire = UnixListener::bind(&pipewire).unwrap();
     assert!(silent(false), "without the permission");

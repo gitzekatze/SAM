@@ -46,10 +46,12 @@ fn an_app_id_is_a_name_that_stays_in_sams_apps_folder() {
 
 fn record() -> Record {
     let fingerprint = Fingerprint {
+        device: 1,
         inode: 2,
         size: 3,
-        modified: -4,
-        modified_ns: 5,
+        changed: -4,
+        changed_ns: 5,
+        sha256: [6; 32],
     };
     Record {
         id: AppId::new("app").unwrap(),
@@ -199,7 +201,7 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
     assert_eq!(kept().unwrap().0, record);
     let written = fs::read_to_string(&file).unwrap();
     // Of the record() above, worked out apart from SAM.
-    let check = "27d8d4ee96d0ca3eeccc745eb82ee1dc7fa6cc7d859d38c09f52b7f46517b422";
+    let check = "560fe719ce22faa440b447bde8db02afa0b7a1561d26ec1a939431c33303c797";
     assert!(written.contains(&format!("\ncheck = \"{check}\"\n")));
     let refused = |what: &str| {
         let before = fs::read_to_string(&file).unwrap();
@@ -214,7 +216,7 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
     // All but the format; the check becomes a comment, so it is missing.
     for line in written.lines().skip(1) {
         let new = line.replace("true", "false").replace("App", "Own");
-        let mut new = new.replace("check", "#");
+        let mut new = new.replace("check", "#").replace("[6", "[7");
         new.extend(line.ends_with(char::is_numeric).then_some('0'));
         if new != line {
             fs::write(&file, written.replacen(line, &new, 1)).unwrap();
@@ -222,7 +224,7 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
             changed += 1;
         }
     }
-    assert_eq!(changed, 9);
+    assert_eq!(changed, 11);
     fs::write(&file, &written).unwrap();
     fs::write(&permissions, "format = 1 # changed\n").unwrap();
     refused("the permissions");

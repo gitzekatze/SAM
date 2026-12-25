@@ -78,10 +78,12 @@ fn a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers() {
     };
     let host = Host::new(var).unwrap();
     let fingerprint = Fingerprint {
+        device: 1,
         inode: 1,
         size: 1,
-        modified: 1,
-        modified_ns: 1,
+        changed: 1,
+        changed_ns: 1,
+        sha256: [1; 32],
     };
     let app = |id: &str, appimage: &str, own: &str| {
         let record = Record {
