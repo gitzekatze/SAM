@@ -1532,20 +1532,29 @@ you picked. The sandbox check confirms that the socket is absent.
   checks that the portal can). An app that calls the portal itself instead
   of the helper can still open such a link without the question: the D-Bus
   filter can allow or refuse the function, not look at its arguments. The
-  new core (`core/`) has the same helper under the same names (`xdg-open`,
-  `xdg-email` and seven more), first on the app's `PATH`, and the same gap
-  (`core/tests/cases/desktop-links-reach-the-link-portal-unchanged-and-other-programs-links-ask-first.toml`).
+  new core (`core/`) has a helper under the same names (`xdg-open`,
+  `xdg-email` and seven more), first on the app's `PATH`, and the same gap.
   A file goes to the portal as an open handle, not as a name; for that,
-  today's SAM needs Python's GObject on the computer, the core only
-  systemd's `busctl`, as for links. The portal likely refuses a file that
-  only the sandbox has (in `/tmp`, the private home or the app's own files),
-  as it wants the same file at that place outside. It checks a link or file
-  only after it answered, so the core's helper does not learn of such a
-  refusal and reports success. Without the desktop bus the helper opens
-  nothing: the core's says so, while with today's SAM the app then finds the
-  system's own `xdg-open`, which may start a second browser in the sandbox.
-  With both, an app that runs an `xdg-open` of its own, or the system's by
-  its full path, does not meet the helper.
+  today's SAM needs Python's GObject on the computer. Without the desktop
+  bus the helper opens nothing: the core's says so, while with today's SAM
+  the app then finds the system's own `xdg-open`, which may start a second
+  browser in the sandbox. With both, an app that runs an `xdg-open` of its
+  own, or the system's by its full path, does not meet the helper.
+- **The core opens links and files itself**, outside the sandbox: its helper
+  only sends it the link, or the file's path. The core takes a path as a name
+  in the sandbox and opens the same file (by its device and inode) where it
+  lies outside, so also one in the app's private home, and never one the
+  sandbox does not show; a file in the sandbox's own `/tmp` stays closed.
+  The person is asked first about each file, as one program alone may handle
+  its kind and then runs it at once (a `.jar`), about a folder that only the
+  app has, about a web link of an app without the network, and about any
+  other link but a mail link. One question is open at a time, and a new one
+  ends the one before and comes a second later. The core stays on the bus
+  until the portal says what became of it, five minutes at most, so the
+  helper reports what really happened, and a question outlives an app that
+  ends right after it asked
+  (`core/tests/cases/desktop-hostile-requests-to-open-a-link-or-file-reach-nothing-the-app-lacks.toml`,
+  `core/tests/cases/desktop-one-question-about-a-link-is-open-at-a-time.toml`).
 - **Single functions and signals of services** (`dbus.session.calls`,
   `dbus.session.broadcasts`) count in the risk word: a function of a
   service that can act outside the sandbox (systemd, the desktop shell)

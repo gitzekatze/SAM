@@ -8,9 +8,9 @@
 # SAM's stand-in again.
 #
 # An AppImage often names libraries of its own for every program it starts
-# (LD_LIBRARY_PATH). The stand-in needs none that an AppImage brings: it
-# works where that folder holds a broken copy of each library SAM uses
-# outside the box, with which a program that loads GLib fails.
+# (LD_LIBRARY_PATH). The stand-in needs neither GLib nor systemd's library:
+# it works where that folder holds a broken copy of each, with which a
+# program that loads GLib fails.
 #
 # The portal here is the case's own: it opens nothing, and answers each call
 # at once that it opened.
@@ -66,7 +66,7 @@ for name in xdg-open xdg-email kde-open kde-open5 kde-open6 gnome-open sensible-
   $name https://example.org/ 2>&1; echo "$name: code $?"
 done
 mkdir /tmp/libraries
-for library in libgio-2.0.so.0 libgobject-2.0.so.0 libglib-2.0.so.0 libseccomp.so.2 libsystemd.so.0; do
+for library in libgio-2.0.so.0 libgobject-2.0.so.0 libglib-2.0.so.0 libsystemd.so.0; do
   echo broken > /tmp/libraries/$library
 done
 glib() { if python3 -c 'from gi.repository import Gio' 2>/dev/null; then echo 'GLib works'; else echo 'GLib fails'; fi; }

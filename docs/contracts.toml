@@ -666,21 +666,34 @@ probe = "portal-openuri-ask"
 tests = ["links_to_other_programs_ask_first", "the_link_portal_check_finds_the_ask_option", "core/tests/cases/desktop-links-reach-the-link-portal-unchanged-and-other-programs-links-ask-first.toml"]
 on_break = "warn"
 coverage = "partial"
-gaps = "The check reads the portal's own description; that the chooser really appears is not tested on CI, which has no desktop portal running for the test apps. The stand-ins of SAM's core leave the bus once their call returned, and the portal (1.20 to 1.22) then asks its backend to close the chooser. It stayed in each of 912 calls measured once with the GTK and KDE backends of Debian 13, Ubuntu 26.04 and Fedora 44, as they were not ready to close it yet; a caller that left 5 ms after the return lost it in 39 of 40 calls with GTK's on Debian and Fedora. GNOME's backend was not measured, and a portal that waits for its backend would close the chooser."
+gaps = "The check reads the portal's own description; that the chooser really appears is not tested on CI, which has no desktop portal running for the test apps. SAM's core stays on the bus until the portal's answer, as the portal closes the chooser of a caller that leaves; measured once with the GTK and KDE backends, where the chooser appeared for a web link and for a file, and closed when the caller left or the person did. GNOME's backend was not measured."
 playbook = "Without the option, links to other programs (steam://, vscode://) open the handling program without asking. `sam-jail doctor --contracts` reports it; the security page says what that means."
 
 [[contract]]
-id = "links-busctl"
-component = "dbus"
-assumes = "systemd's /usr/bin/busctl and the system's /usr/bin/env are on the computer and shown in the box. `busctl --user --quiet -- call` calls a function on the bus DBUS_SESSION_BUS_ADDRESS names, with each argument as one text whatever it holds, passes on an open file by its number for an argument of type h, and ends with 0 only once the function returned without an error. SAM's core opens an app's links and files so, from its stand-ins for xdg-open and its relatives. The system's /usr/bin/sed and /usr/bin/printf, whose %b reads \\xC3 as that byte, turn the percent signs of a file:// link into the file's name."
-covers = ["program:busctl", "path:/usr/bin/busctl", "path:/usr/bin/env", "path:/usr/bin/printf", "path:/usr/bin/sed"]
+id = "portal-openuri-answer"
+component = "portal"
+assumes = "The link portal answers OpenURI and OpenFile at once and later tells what became of it, to the caller alone, with the signal Response of org.freedesktop.portal.Request: 0 opened, 1 closed by the person, 2 anything else. It closes a question whose caller leaves the bus, and opens a file by the place outside that its handle names. SAM's core calls it so for an app, through GLib's D-Bus client (GLib is the C library gio needs)."
+covers = ["dbus:org.freedesktop.portal.Request"]
 probe = "none"
-tests = ["core/tests/cases/desktop-links-reach-the-link-portal-unchanged-and-other-programs-links-ask-first.toml", "core/tests/cases/desktop-a-file-reaches-the-link-portal-as-a-handle-of-that-very-file.toml", "core/tests/cases/desktop-each-program-that-opens-links-is-sams-stand-in-which-the-app-cannot-change.toml"]
+tests = ["core/tests/cases/desktop-sam-stays-on-the-bus-until-the-link-portal-answers.toml", "core/tests/cases/desktop-one-question-about-a-link-is-open-at-a-time.toml", "core/tests/cases/desktop-a-question-about-a-file-outlives-the-app.toml", "core/tests/cases/desktop-a-file-reaches-the-link-portal-as-a-handle-of-that-very-file.toml", "core/tests/cases/desktop-links-reach-the-link-portal-unchanged-and-other-programs-links-ask-first.toml"]
 on_break = "feature"
 on_break_test = "core/tests/cases/desktop-with-another-switch-alone-a-link-opens-nothing.toml"
 coverage = "partial"
-gaps = "The portal in the tests is a stand-in that opens nothing. A real one (read in 1.20.3 and 1.22.2, not run) answers the call first and checks the link or file afterwards, so busctl ends with 0 also where the portal then refuses: likely for a file only the box has (/tmp, the private home, /opt/app), as the portal wants the same file under the handle's path outside, and for a link with a bad percent sign. No test runs on a computer without busctl."
-playbook = "Without it, links and files an app opens with xdg-open stay closed, and the stand-in says so with an error; the box is unaffected. Adapt the script in core/sam/src/links.rs."
+gaps = "The portal in the tests is a stand-in that opens nothing. The real one was measured once, with its GTK and KDE backends, not GNOME's."
+playbook = "Without an answer within five minutes SAM says that the portal did not answer; the box is unaffected. Adapt core/sam/src/portal.rs."
+
+[[contract]]
+id = "names-busctl"
+component = "dbus"
+assumes = "systemd's /usr/bin/busctl is on the computer. `busctl --user --timeout=5 call` calls a function of the session bus's own and prints the list of names it returns, each in quotes. SAM's core asks the bus so which names other programs own or could start, before an app may own one."
+covers = ["program:busctl", "path:/usr/bin/busctl"]
+probe = "none"
+tests = ["core/tests/cases/desktop-an-app-learns-no-name-that-belongs-to-another.toml", "a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers"]
+on_break = "feature"
+on_break_test = "a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers"
+coverage = "partial"
+gaps = "No test runs on a computer without busctl."
+playbook = "Without it the app owns no name it learned; the box is unaffected. Adapt core/sam/src/names.rs."
 
 [[contract]]
 id = "portal-interfaces"

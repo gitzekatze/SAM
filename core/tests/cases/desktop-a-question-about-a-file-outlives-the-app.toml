@@ -11,6 +11,7 @@
 # of the file. The second start looks at them.
 threat = "An app starts a program outside the sandbox through a desktop service"
 targets = ["core"]
+outside_exit = "code 0"
 
 [home.files]
 ".local/share/dbus-1/services/org.freedesktop.portal.Desktop.service" = """

@@ -83,8 +83,10 @@ def answer(s):
     try:
         while part := s.recv(4096):
             said += part
+    except ConnectionError:
+        pass  # SAM closed it before it had read all that was sent.
     except OSError as e:
-        said = said or type(e).__name__.encode()
+        said = type(e).__name__.encode()
     return said.decode()
 
 def asks(name, data):
