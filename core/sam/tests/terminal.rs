@@ -54,7 +54,7 @@ fn the_filter_shows_what_todays_does_wherever_the_output_is_cut() {
         toml::from_str(include_str!("terminal.toml")).unwrap();
     for (output, shown) in tables.values().flatten() {
         let whole = core(&[output.as_bytes()]);
-        assert_eq!(&whole[0], shown, "{output:?}");
+        assert_eq!(&whole.concat(), shown, "{output:?}");
         for cut in 0..=output.len() {
             let (a, b) = output.as_bytes().split_at(cut);
             assert_eq!(core(&[a, b]), whole, "{output:?} cut at {cut}");

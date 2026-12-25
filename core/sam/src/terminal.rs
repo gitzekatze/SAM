@@ -23,10 +23,18 @@
 //   marks, each only whole, as text without a control character, below 4,096
 //   bytes and below 16 parts: vte cuts what is longer and does not say so.
 //
-// Never a request the terminal answers, such as for its size or a colour:
-// nothing reads the answer but the shell. At the output's end SAM switches
-// off what the app left on (finish()), so that the shell gets its terminal
-// back as it was.
+// Never a request the terminal answers, such as for its size or a colour, nor
+// a mode in which it reports by itself, such as its focus: nothing reads the
+// answer but the shell.
+//
+// At the output's end SAM switches off what the app left on of these: the
+// private modes but those of STAY, what most keys send, colours and links
+// (finish()). The rest stays as the app left it, such as character sets,
+// margins, the cursor's shape, insert mode (`ESC[4h`), the keypad's mode
+// (`ESC=`) and the terminal's own colours (OSC 4 and 10 to 19). And nothing
+// is switched off where SAM ends first: Ctrl-C ends SAM at once, and a start
+// that SAM was asked to close waits for a terminal that stands still for
+// CLOSING at most.
 //
 // Two streams on the same terminal share one pipe and one filter, so that
 // they keep their order, and neither can end a code the other began.
@@ -36,8 +44,7 @@ use std::fmt::Write as _;
 use std::fs::File;
 use std::io::{self, ErrorKind, IsTerminal, PipeReader, PipeWriter, Read, Write as _};
 use std::mem::take;
-use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
-use std::os::unix::fs::MetadataExt;
+use std::os::fd::{AsRawFd, OwnedFd};
 use std::process::{Command, Stdio};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -50,13 +57,21 @@ const PARTS: usize = 16;
 // The longest parameters of a control sequence; real ones are far shorter.
 const PARAMETERS: usize = 64;
 
-// The modes that would change the terminal for the shell: the alternate
-// screen, the mouse's reports, bracketed paste, and the cursor (25), which
-// alone is on when nobody touched it.
-const CURSOR: u16 = 25;
-const MODES: [u16; 14] = [
-    CURSOR, 47, 1000, 1001, 1002, 1003, 1004, 1005, 1006, 1015, 1016, 1047, 1049, 2004,
+// The private modes that pass: the cursor and its keys, reversed colours,
+// where a line wraps, the alternate screen, the mouse, bracketed paste, whole
+// pictures (2026) and wide characters (2027). No other does, as some make
+// the terminal report at once and from then on: the focus (1004), its colours
+// (2031), whether its window can be seen (2033), its size (2048).
+const MODES: [u16; 22] = [
+    1, 5, 6, 7, 12, 25, 45, 47, 1000, 1002, 1003, 1005, 1006, 1007, 1015, 1016, 1047, 1048, 1049,
+    2004, 2026, 2027,
 ];
+
+// Those on when nobody touched them, wrapping and the cursor, and those SAM
+// leaves as they are at the end: to switch 6 or 1048 off moves the cursor,
+// and the others are on at first in some terminals.
+const ON: [u16; 2] = [7, 25];
+const STAY: [u16; 5] = [6, 12, 1007, 1048, 2027];
 
 // How long a start that SAM was asked to close waits for a terminal that
 // stands still.
@@ -99,21 +114,18 @@ impl Filter {
         take(&mut self.kept.shown)
     }
 
-    // What switches off, at the output's end, what the app left on: modes,
-    // kitty's keyboard modes, colours. An unfinished character or code is
-    // dropped.
+    // What switches off, at the output's end, what the app left on (see the
+    // top of this file). An unfinished character or code is dropped.
     pub fn finish(self) -> String {
         let mut end = String::new();
         for mode in self.kept.modes {
-            let off = if mode == CURSOR { 'h' } else { 'l' };
+            let off = if ON.contains(&mode) { 'h' } else { 'l' };
             let _ = write!(end, "\x1b[?{mode}{off}");
         }
         if self.kept.keyboards > 0 {
             let _ = write!(end, "\x1b[<{}u", self.kept.keyboards);
         }
-        if self.kept.coloured {
-            end.push_str("\x1b[0m");
-        }
+        end.extend(self.kept.off);
         end
     }
 }
@@ -126,7 +138,8 @@ struct Kept {
     held: String,
     modes: BTreeSet<u16>,
     keyboards: u16,
-    coloured: bool,
+    // The codes that switch off whatever else the app used.
+    off: BTreeSet<&'static str>,
 }
 
 impl Perform for Kept {
@@ -186,22 +199,25 @@ impl Perform for Kept {
             // The cursor, editing, scrolling, tabs, margins.
             (b"", '@'..='M' | 'P' | 'S' | 'T' | 'X' | 'Z' | '`' | 'a' | 'b') => {}
             (b"", 'd'..='h' | 'l' | 'r' | 's' | 'u') => {}
-            (b"", 'm') => self.coloured = true,
+            (b"", 'm') => self.off.extend(["\x1b[0m"]),
             // The window's size, and the stack of titles.
             (b"", 't') if matches!(first, 8 | 22 | 23) => {}
-            // Which keys send what, erasing, the cursor's shape, a reset.
-            (b">", 'm') | (b"?", 'J' | 'K') | (b" ", 'q') | (b"!", 'p') => {}
-            (b"?", 'h' | 'l') => {
-                for mode in each().filter(|m| MODES.contains(m)) {
-                    if (action == 'h') == (mode == CURSOR) {
+            // Erasing, the cursor's shape, a reset.
+            (b"?", 'J' | 'K') | (b" ", 'q') | (b"!", 'p') => {}
+            // A code that names any other mode is dropped whole.
+            (b"?", 'h' | 'l') if each().all(|m| MODES.contains(&m)) => {
+                for mode in each().filter(|m| !STAY.contains(m)) {
+                    if (action == 'h') == ON.contains(&mode) {
                         self.modes.remove(&mode);
                     } else {
                         self.modes.insert(mode);
                     }
                 }
             }
+            // Which keys send what: xterm's way (4 stands for most keys), and
             // kitty's keyboard modes: set, one more, some fewer.
-            (b"=", 'u') => {}
+            (b">", 'm') => self.off.extend(["\x1b[>4m"]),
+            (b"=", 'u') => self.off.extend(["\x1b[=0u"]),
             (b">", 'u') => self.keyboards = 64.min(self.keyboards + 1),
             (b"<", 'u') => self.keyboards = self.keyboards.saturating_sub(first.max(1)),
             _ => return,
@@ -226,8 +242,9 @@ impl Perform for Kept {
         let number = text.split(';').next().unwrap_or_default();
         let known = number.parse::<u16>().ok();
         match known.filter(|n| n.to_string() == number) {
-            // Titles, links, prompt marks.
-            Some(0..=2 | 8 | 133) => {}
+            // Titles, prompt marks, links.
+            Some(0..=2 | 133) => {}
+            Some(8) => self.off.extend(["\x1b]8;;\x1b\\"]),
             // Colours; a ? asks for one.
             Some(4 | 10..=19 | 104 | 110..=119) if !text.contains('?') => {}
             _ => return,
@@ -258,8 +275,14 @@ pub fn streams(command: &mut Command, output: OwnedFd, errors: OwnedFd) -> io::R
         command.stdin(Stdio::null());
     }
     let (output, errors) = (File::from(output), File::from(errors));
-    let place = |f: &File| f.metadata().map(|m| (m.dev(), m.ino()));
-    let same = errors.is_terminal() && place(&output)? == place(&errors)?;
+    // A terminal's own number, which it has also as /dev/tty; 0 for all else.
+    let number = |f: &File| {
+        let mut number: libc::c_uint = 0;
+        // SAFETY: TIOCGDEV writes one number.
+        unsafe { libc::ioctl(f.as_raw_fd(), libc::TIOCGDEV, &mut number) };
+        number
+    };
+    let same = number(&errors) != 0 && number(&output) == number(&errors);
     let (box_ended, over) = io::pipe()?;
     let mut threads = Vec::new();
     let mut way = |to: File| {
@@ -305,8 +328,7 @@ fn show(mut app: PipeReader, box_ended: &PipeReader, to: &File) {
     let mut left = None;
     loop {
         let wait = if left.is_none() { -1 } else { 0 };
-        let come = [app.as_fd(), box_ended.as_fd()].map(|fd| (fd, libc::POLLIN));
-        match (left, ready(come, wait)) {
+        match (left, ready([&app, box_ended], wait)) {
             (None, [_, true]) => {
                 let mut held = 0;
                 // SAFETY: FIONREAD writes one int, how many bytes the pipe holds.
@@ -340,25 +362,25 @@ fn write_all(mut to: &File, text: &str) {
         match to.write(bytes) {
             Ok(n @ 1..) => bytes = &bytes[n..],
             Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            // poll can call a terminal ready that then takes nothing.
             Err(e) if e.kind() == ErrorKind::WouldBlock => {
-                ready([(to.as_fd(), libc::POLLOUT)], -1);
+                thread::sleep(Duration::from_millis(2));
             }
             _ => return,
         }
     }
 }
 
-// Waits up to `wait` milliseconds, for ever with -1, until one of `fds` is
-// ready for what it is asked or has ended, and says which are; none after a
-// signal.
-fn ready<const N: usize>(fds: [(BorrowedFd, libc::c_short); N], wait: i32) -> [bool; N] {
-    let mut asked = fds.map(|(fd, events)| libc::pollfd {
-        fd: fd.as_raw_fd(),
-        events,
+// Waits up to `wait` milliseconds, for ever with -1, until one of `pipes`
+// holds something or has ended, and says which do; none after a signal.
+fn ready(pipes: [&PipeReader; 2], wait: i32) -> [bool; 2] {
+    let mut asked = pipes.map(|pipe| libc::pollfd {
+        fd: pipe.as_raw_fd(),
+        events: libc::POLLIN,
         revents: 0,
     });
-    // SAFETY: poll reads and writes the N entries of `asked` alone, whose
-    // descriptors stay open meanwhile, as `fds` borrows them.
-    unsafe { libc::poll(asked.as_mut_ptr(), N as libc::nfds_t, wait) };
+    // SAFETY: poll reads and writes the two entries of `asked` alone, whose
+    // descriptors stay open meanwhile, as `pipes` borrows them.
+    unsafe { libc::poll(asked.as_mut_ptr(), 2, wait) };
     asked.map(|a| a.revents != 0)
 }

@@ -3427,10 +3427,17 @@ unchanged, and what goes to a terminal passes the core's filter, without the
 requests. Where the input is a terminal, the app's is empty, so a terminal
 program gets nothing you type. The core's filter reads the output with the
 `vte` library and writes each code anew from its parts, only where it knows
-the code as harmless. Tests hold it against today's filter and against the
-model of a terminal, with random output too
+the code as harmless. Of the terminal's private modes it passes only those it
+lists, as some make the terminal report by itself, at once and from then on
+(the focus, 1004; its size, 2048), which would reach your shell; today's
+filter passes them. Tests hold the core's filter against today's and against
+the model of a terminal, with random output too
 (`the_filter_shows_what_todays_does_wherever_the_output_is_cut`,
-`random_output_never_reaches_past_the_terminal`). The app's output and
+`random_output_never_reaches_past_the_terminal`). When the app's output ends,
+SAM switches off the private modes, key codes, colours and links it left on,
+but not every setting (character sets and margins stay), and nothing after
+Ctrl-C, which ends SAM at once; today's SAM does restore the terminal then in
+a start from a terminal, as the app is on SAM's own. The app's output and
 errors on one terminal keep their order
 (`a_slow_terminal_shows_everything_in_order`). Once the sandbox has ended,
 a process that keeps the output open does not hold SAM; a terminal that
