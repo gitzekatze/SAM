@@ -207,8 +207,7 @@ pub struct Shown {
     pub named: String,
     // Its real path, where the box shows it.
     pub real: PathBuf,
-    // As granted, or read-only when rule 4 asks for it; a file handed in
-    // read-write.
+    // As granted, or a folder read-only when rule 4 asks for it.
     pub access: Access,
     // Why a folder granted read-write is shown read-only: the reason of
     // rule 4, starting "place rule 4:".
@@ -776,7 +775,7 @@ impl Host {
     }
 
     // A file handed in: rules 1, 2, 3, 6 and 4.
-    fn file(&self, start: &[Place], path: &Path) -> Result<Shown, Error> {
+    fn file(&self, start: &[Place], path: &Path, access: Access) -> Result<Shown, Error> {
         let real = real_path(path)?;
         let what = leads(&format!("the opened file {path:?}"), path, &real);
         self.common(&what, &real)?;
@@ -805,7 +804,7 @@ impl Host {
         Ok(Shown {
             named: what,
             real,
-            access: Access::ReadWrite,
+            access,
             read_only_because: None,
             fd: Some(file.into()),
         })
@@ -819,7 +818,7 @@ impl Host {
 // not let it open any.
 pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Result<Judged, Error> {
     let files = &permissions.files;
-    if !files.opened_files && !opened.is_empty() {
+    if files.opened_files.is_none() && !opened.is_empty() {
         let why = "the app may not be handed files to open: its permissions leave opened_files off";
         return Err(Error::Failed(why.to_owned()));
     }
@@ -857,8 +856,10 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
         let shown = host.folder(&start, named, what, path, *access)?;
         judged.shown.push(shown);
     }
-    for path in opened {
-        judged.opened.push(host.file(&start, path)?);
+    if let Some(access) = files.opened_files {
+        for path in opened {
+            judged.opened.push(host.file(&start, path, access)?);
+        }
     }
     Ok(judged)
 }

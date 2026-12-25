@@ -414,10 +414,11 @@ pub struct Added {
     pub tell: Vec<String>,
 }
 
-// A permissions file as an add reads it, once: its text, what it grants and
-// where that leads, by the place rules. add() stores this text and these
-// places and looks at neither again, so what the person saw of them is what
-// SAM stores, whatever changed since.
+// A permissions text as an add reads it, once, handed in as a file or
+// proposed by SAM (propose.rs): the text, what it grants and where that
+// leads, by the place rules. add() stores this text and these places and
+// looks at neither again, so what the person saw of them is what SAM stores,
+// whatever changed since.
 #[derive(Debug)]
 pub struct Asked {
     text: String,
@@ -427,7 +428,13 @@ pub struct Asked {
 
 impl Asked {
     pub fn read(host: &Host, file: &Path) -> Result<Asked, Error> {
-        let text = crate::read_text(file, true).map_err(|e| failed(file, e))?;
+        Asked::of(
+            host,
+            crate::read_text(file, true).map_err(|e| failed(file, e))?,
+        )
+    }
+
+    pub fn of(host: &Host, text: String) -> Result<Asked, Error> {
         let permissions = Permissions::parse(&text)?;
         let judged = places::judge(host, &permissions, &[])?;
         Ok(Asked {
@@ -435,6 +442,10 @@ impl Asked {
             permissions,
             judged,
         })
+    }
+
+    pub fn text(&self) -> &str {
+        &self.text
     }
 }
 

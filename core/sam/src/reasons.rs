@@ -30,7 +30,9 @@ pub(crate) const END: usize = 2048;
 
 // The signs, in small letters: of GTK, GLFW, Qt, Chromium, SDL and Java for a
 // display; and of Chromium for its sandbox. Qt lists its plugins, here X11's
-// alone, also where one failed. GTK's has a colon, and SDL's ends its line:
+// alone, also where one failed. Chromium, and so Electron, ends with the
+// sentence of its platform where it can open no display, also an app that
+// chooses X11 itself. GTK's has a colon, and SDL's ends its line:
 // without that, small helpers print the one, such as setxkbmap, and apps that
 // go on with Wayland the other. "Can't open display" and "unable to open
 // display" are none, as such helpers print them too, and the app runs on.
@@ -41,6 +43,7 @@ const DISPLAY: &[&str] = &[
     "could not connect to any x display",
     "available platform plugins are: xcb.",
     "missing x server or $display",
+    "the platform failed to initialize.  exiting.",
     "x11 not available\n",
     "no x11 display variable was set",
 ];

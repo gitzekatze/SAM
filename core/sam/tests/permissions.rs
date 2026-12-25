@@ -27,7 +27,7 @@ engine = { nested_sandboxes = false }
         access: Access::ReadOnly,
     };
     assert_eq!(p.files.extra_folders, [photos]);
-    assert!(p.files.opened_files);
+    assert_eq!(p.files.opened_files, Some(Access::ReadWrite));
     let desktop = Desktop {
         wayland: true,
         gpu: true,
@@ -42,7 +42,7 @@ engine = { nested_sandboxes = false }
 fn a_missing_key_means_off() {
     let off = Permissions::parse("format = 1\n").unwrap();
     assert!(off.files.user_folders.is_empty() && off.files.extra_folders.is_empty());
-    assert!(!off.files.opened_files && !off.devices.game_controllers);
+    assert!(off.files.opened_files.is_none() && !off.devices.game_controllers);
     assert!(!off.engine.nested_sandboxes && off.desktop == Desktop::default());
     assert_eq!(off.network.access, NetworkAccess::None);
     let full = Permissions::parse("format = 1\nnetwork.access = 'full'").unwrap();
@@ -66,7 +66,7 @@ fn every_permission_has_its_rating() {
         files: Files {
             user_folders: BTreeMap::from(user),
             extra_folders: [read, write, read, read, write, read].map(extra).into(),
-            opened_files: true,
+            opened_files: Some(write),
         },
         network: Network {
             access: NetworkAccess::Full,
@@ -106,6 +106,10 @@ fn every_permission_has_its_rating() {
     // sandboxes.
     let letters: String = grants.iter().map(|g| g.0.to_string().remove(0)).collect();
     assert_eq!(letters, "HSSTDDDDSTHTSSHHTDHHSS");
+    let opened = Permissions::parse("format = 1\nfiles.opened_files = 'read-only'").unwrap();
+    let said = "\n- [Harmless] read files you open with it".to_owned();
+    let listed = opened.listed("/h".as_ref(), &[], &[]);
+    assert_eq!(listed, (sam::risk::Risk::Harmless, said));
 }
 
 #[test]
@@ -126,6 +130,11 @@ fn an_unknown_key_or_value_is_refused_with_its_line() {
             "format = 1\n\nfiles.extra_folders = [{ path = '/srv', access = 'write' }]",
             3,
             "unknown variant `write`",
+        ),
+        (
+            "format = 1\nfiles.opened_files = 'none'",
+            2,
+            "expected true, false, read-only or read-write",
         ),
     ];
     for (text, line, said) in refused {
