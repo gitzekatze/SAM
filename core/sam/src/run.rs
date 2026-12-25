@@ -527,11 +527,12 @@ fn made(home: &OwnedFd, path: &Path) -> io::Result<()> {
 // `info`, holds no mount astray of `expected` (boxes::astray). Bubblewrap
 // waits there after its last mount, the root made read-only, and after it
 // has dropped the root it built the box in, before anything in the box runs
-// (boxes::box_built). A box with a mount astray, or not built within a minute, is killed, and the start fails with why; a box that
-// ends by itself first ends the start with Bubblewrap's own code; both give
-// `go` back, which holds the box from here on. Once SAM is asked to close,
-// the box is killed too, and this gives nothing back. Only after the release
-// may the handler of SAM's signals write to the pipe.
+// (boxes::box_built). It gives `go` back, which holds the box from here on.
+// A box with a mount astray, or not built within a minute, is killed, and
+// the start fails with why; a box that ends by itself first gives `go` back
+// too, and the start ends with Bubblewrap's own code. Once SAM is asked to
+// close, the box is killed, and this gives nothing back. Only after the
+// release may the handler of SAM's signals write to the pipe.
 fn released(
     child: &mut Child,
     info: PipeReader,

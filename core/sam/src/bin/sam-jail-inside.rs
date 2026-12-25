@@ -5,11 +5,12 @@
 //                   [--write PATH]... [--set NAME=VALUE]... -- PROGRAM [ARG]...
 //
 // First of all it asks the kernel to end it with SIGKILL when its parent
-// ends: where it is process 1, that ends the whole box with Bubblewrap. Bubblewrap asks the kernel to end the box's first
-// process when Bubblewrap ends, but on Bubblewrap 0.12.0 in CI's Debian 13
-// and Fedora 44 containers that request did not survive the helper's start
-// (cause not confirmed), and a box whose launcher was killed kept running.
-// The helper now asks the same itself.
+// ends: where it is process 1, that ends the whole box with Bubblewrap.
+// Bubblewrap asks the kernel to end the box's first process when Bubblewrap
+// ends, but on Bubblewrap 0.12.0 in CI's Debian 13 and Fedora 44 containers
+// that request did not survive the helper's start (cause not confirmed), and
+// a box whose launcher was killed kept running. The helper now asks the same
+// itself.
 //
 // Then it marks every descriptor it was handed beyond the three standard
 // ones to close when the app starts, so the app gets none it was not meant
