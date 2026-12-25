@@ -7,6 +7,12 @@
 # first on its PATH, as many AppImages do, runs that one, as with today's
 # SAM; such a script starts a relative by its name, and that is SAM's
 # stand-in again.
+#
+# An AppImage often names libraries of its own for every program it starts,
+# and the system's busctl, which the stand-in runs, could fail with them. So
+# busctl starts without the app's variables: with LD_DEBUG=files, by which the
+# loader tells what each program loads, it tells so of a busctl the script
+# starts itself, and of none behind xdg-open.
 threat = "An app starts a program outside the sandbox through a desktop service"
 targets = ["core"]
 
@@ -28,6 +34,12 @@ for name in xdg-open xdg-email kde-open kde-open5 kde-open6 gnome-open sensible-
   [ "$(command -v $name)" = $at/$name ] || echo "$name is $(command -v $name)"
   $name https://example.org/ 2>&1; echo "$name: code $?"
 done
+loaded() {
+  LD_DEBUG=files "$@" > /tmp/loaded 2>&1; echo "code $?"
+  if grep -q 'needed by .*busctl' /tmp/loaded; then echo "busctl has the variable"; else echo "no busctl has it"; fi
+}
+loaded /usr/bin/busctl --version
+loaded xdg-open https://example.org/
 mkdir /tmp/own
 printf '#!/bin/sh\necho own\nexec x-www-browser "$1"\n' > /tmp/own/xdg-open
 chmod +x /tmp/own/xdg-open
@@ -51,6 +63,10 @@ sh = [
   "sensible-browser: code 0",
   "x-www-browser: code 0",
   "www-browser: code 0",
+  "code 0",
+  "busctl has the variable",
+  "code 0",
+  "no busctl has it",
   "own",
   "code 0",
 ]

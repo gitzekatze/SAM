@@ -3,17 +3,19 @@
 # link portal: a web or mail link as it is, a mail address given to
 # xdg-email as a mail link, and a link of any other kind, which would start
 # the program that handles it, with the request that the portal asks the
-# person first (ask). Whatever the text is (an option, quotes, what a shell
-# would run, a new line, 100,000 characters), it stays one link and runs
-# nothing; text that no message on the bus can carry, and no text at all,
-# opens nothing, with an error and a code that is no success.
+# person first (ask). Whatever the text is (quotes, what a shell would run, a
+# new line, 100,000 characters), it stays one link and runs nothing. What can
+# never open (an option, the name of a file that is not there, no text at
+# all) is refused before the portal is asked, and text that no message on the
+# bus can carry by busctl, each with an error and a code that is no success.
 #
 # The portal here is the case's own, which the harness's bus starts on the
 # first call: it opens nothing and refuses each call with an error whose
 # text is the function and its arguments as they came through SAM's filter,
 # in Python's spelling. That error, as busctl prints it, is what the script
 # shows; busctl cuts an error at 2,048 characters, so the portal answers a
-# long call with its SHA-256 alone. The call to the notification service gives the case its bus.
+# long call with its SHA-256 alone. The call to the notification service gives
+# the case its bus.
 #
 # Today's SAM has a test of its own for its stand-ins
 # (links_to_other_programs_ask_first).
@@ -66,17 +68,21 @@ told xdg-email a@example.org
 told xdg-open steam://run/1
 told xdg-open vscode://file/x
 told xdg-open x-custom:anything
-told xdg-open --version
-told xdg-open '-rf https://example.org/'
 told xdg-open "https://example.org/ \"a\" 'b' \$(touch ran) \`touch ran\`; touch ran"
 told xdg-open "$(printf 'https://example.org/\nb')"
 long=https://example.org/$(printf %0100000d 1)
 whole=$(printf %s "OpenURI ('', '$long', {})" | sha256sum)
 came=$(told xdg-open "$long")
 if [ "$came" = "${whole%% *}" ]; then echo 'the long link came whole'; else echo "long: $came"; fi
-xdg-open "$(printf 'https://example.org/\377')" 2>&1; echo "code $?"
-xdg-open '' 2>&1; echo "code $?"
-xdg-open 2>&1; echo "code $?"
+refused() { "$@" 2>&1; echo "code $?"; }
+refused xdg-open "$(printf 'https://example.org/\377')"
+refused xdg-open ''
+refused xdg-open
+refused xdg-open --version
+refused xdg-open '-rf https://example.org/'
+refused xdg-email --subject Hi a@example.org
+refused xdg-open file:///tmp/no-such-file
+refused xdg-open no-such-file
 if [ -e ran ]; then echo 'a link ran a program'; else echo 'no link ran a program'; fi
 '''
 
@@ -90,8 +96,6 @@ sh = [
   "OpenURI ('', 'steam://run/1', {'ask': True})",
   "OpenURI ('', 'vscode://file/x', {'ask': True})",
   "OpenURI ('', 'x-custom:anything', {'ask': True})",
-  "OpenURI ('', '--version', {'ask': True})",
-  "OpenURI ('', '-rf https://example.org/', {'ask': True})",
   '''OpenURI ('', 'https://example.org/ "a" \'b\' $(touch ran) `touch ran`; touch ran', {})''',
   '''OpenURI ('', 'https://example.org/\nb', {})''',
   "the long link came whole",
@@ -101,6 +105,16 @@ sh = [
   "xdg-open: it was given no link or file to open",
   "code 4",
   "xdg-open: it was given no link or file to open",
+  "code 4",
+  "xdg-open: it takes one link, file or mail address, and no options",
+  "code 4",
+  "xdg-open: it takes one link, file or mail address, and no options",
+  "code 4",
+  "xdg-email: it takes one link, file or mail address, and no options",
+  "code 4",
+  "xdg-open: there is no such file",
+  "code 4",
+  "xdg-open: there is no such file, and it is no link",
   "code 4",
   "no link ran a program",
 ]
