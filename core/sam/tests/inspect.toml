@@ -1,10 +1,11 @@
 # Each app SAM adds in inspect.rs, and what must come of it: its name; what
 # add's reply tells of the app's programs, or SAM's answer where it does not
 # add the app; the app's files; and what a look that was taken over does,
-# empty for SAM's own look.
+# empty for SAM's own look. The number of program files it read is compared
+# where the row names one.
 #
 # A file is a list: "here" for a library built for this computer's processor,
-# "other" for one built for another, "bomb" for one with 120 MiB of empty
+# "other" for one built for another, "bomb" for one with 160 MiB of empty
 # names, or "text"; what it ends with; and the libraries it needs.
 rows = [
   # Libraries by their names, also where a program names a path.
@@ -32,9 +33,15 @@ rows = [
   # Of 4,002 program files the last is left out, which needs X11.
   ["many", "programs=4000", { last = ["here", "", "libX11.so.6"] }, ""],
 
-  # Damaged program files cost the app nothing, and one that uses up the
-  # memory of what reads it ends the box alone.
-  ["damaged", "programs=0 toolkit wayland x11", { app = ["here", "", "libgtk-3.so.0"] }, ""],
+  # Damaged program files cost the app nothing. X11, which only they need,
+  # shows that some of them were read; how many can still be read is
+  # goblin's matter.
+  ["damaged", "toolkit wayland x11", { app = ["here", "", "libgtk-3.so.0"] }, ""],
+
+  # One that uses up the memory of what reads it ends the box alone. goblin
+  # keeps 24 bytes for each name, in a list that doubles as it grows: 6 GiB
+  # past 2^27 names, which 128 MiB of zeros are. An honest library is far
+  # from that: 2^26 names would still fit beside a file of 512 MiB.
   ["bomb", "stopped at a limit", { app = ["bomb", ""] }, ""],
 
   # A look that was taken over: `$g` is the good answer below, and {outside}

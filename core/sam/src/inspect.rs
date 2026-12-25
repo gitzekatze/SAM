@@ -7,9 +7,13 @@
 // read-only, and writes what it found, Facts as JSON, into the box's output
 // folder. SAM reads that answer alone (intake.rs, inspected()). A helper
 // that a crafted file took over can give a false answer and no more, and an
-// AppImage gets the same answer without that by its libraries' names. In
-// the box a link that leads out of the app leads to nothing of the person's,
-// so none is looked at more closely.
+// AppImage gets the same answer without that by its libraries' names.
+//
+// In the box a link that leads out of the app leads to nothing of the
+// person's, so a start script is read through any link. One that leads to
+// what never ends or never answers, as the box's own pipe for errors, costs
+// that app alone: SAM reads a part, or ends the box after 60 s and declines
+// the app.
 //
 // The rules are today's SAM's, but for what no permission needs, and with
 // two names for X11 in place of 23, as every other library that shows
@@ -234,7 +238,8 @@ fn facts(app: &Path) -> Facts {
 }
 
 // Each file and link in the folder `top` and below it, sorted, with no link
-// followed. A folder whose path is too long for the kernel is left out.
+// followed: 200,000 at most, as the cleaning pass let no more through. A
+// folder whose path is too long for the kernel is left out.
 fn files(top: &Path) -> Vec<PathBuf> {
     let (mut todo, mut found) = (vec![top.to_owned()], Vec::new());
     while let Some(folder) = todo.pop() {

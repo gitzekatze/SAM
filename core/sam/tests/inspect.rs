@@ -76,14 +76,14 @@ fn an_add_goes_by_a_good_answer_of_the_look_alone() {
     fs::write(&permissions, "format = 1").unwrap();
     type Files = BTreeMap<String, Vec<String>>;
     let rows: Vec<(String, String, Files, String)> = table["rows"].clone().try_into().unwrap();
-    let told = rows.iter().map(|(name, _, files, look)| {
+    let told = rows.iter().map(|(name, want, files, look)| {
         let dir = root.join(name);
         let files = files.iter().map(|(path, file)| {
             let start = match &*file[0] {
                 "here" => elf(HERE, &file[2..], 0),
                 // MIPS, on which SAM does not run.
                 "other" => elf(8, &file[2..], 0),
-                "bomb" => elf(HERE, &[], 120 << 20),
+                "bomb" => elf(HERE, &[], 160 << 20),
                 _ => vec![],
             };
             (&**path, [&start, file[1].as_bytes()].concat())
@@ -118,8 +118,9 @@ fn an_add_goes_by_a_good_answer_of_the_look_alone() {
         let reply: Value = serde_json::from_slice(&out.stdout).unwrap();
         let (data, why) = (&reply["data"], reply["error"].as_str().unwrap_or_default());
         let told = if reply["ok"] == true {
-            // What holds, and each number.
+            // What holds, and each number the row asks for.
             let facts = data["facts"].as_object().into_iter().flatten();
+            let facts = facts.filter(|(k, _)| *k != "programs" || want.contains("programs="));
             let facts = facts.map(|(k, v)| format!("{k}={v}").replace("=true", ""));
             let facts = facts.filter(|f| !f.ends_with("=false") && !f.ends_with("=null"));
             facts.collect::<Vec<_>>().join(" ")
