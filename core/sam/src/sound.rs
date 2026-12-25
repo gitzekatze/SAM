@@ -31,10 +31,10 @@
 // Where the relay cannot run, as no PipeWire is installed or none answers,
 // the app starts without sound, as today, and SAM says why on its errors,
 // before the app runs; it never gets the sound server's own socket instead.
-// No wait on the way is without a limit, also where SAM is asked to close
-// meanwhile, which a start looks at after it: a PipeWire that hangs lets
-// nobody connect once its queue is full, so each connection has ANSWER, and
-// the relay has OPEN to open its socket.
+// A PipeWire that hangs lets nobody connect once its queue is full, so SAM
+// waits ANSWER at most for each connection and OPEN for the relay's socket,
+// about 20 seconds in all at worst. A start that is asked to close meanwhile
+// ends after these waits.
 //
 // The relay ends when the start drops it, and with SAM however that
 // ends, SIGKILL among it, as the app's box does: Bubblewrap ends with the
@@ -157,7 +157,7 @@ fn started(
         return Err(not("PipeWire is not installed"));
     }
     let server = answering(&host.runtime().join("pipewire-0"));
-    let server = server.map_err(|e| not(&format!("PipeWire is not running: {e}")))?;
+    let server = server.map_err(|e| not(&format!("PipeWire does not answer: {e}")))?;
     // What a killed start of the same number left goes first.
     let _ = fs::remove_dir_all(folder);
     DirBuilder::new().mode(0o700).create(folder).map_err(fail)?;

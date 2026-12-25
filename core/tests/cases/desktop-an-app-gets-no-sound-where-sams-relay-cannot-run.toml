@@ -13,7 +13,7 @@ desktop = { sound = true }
 try = ["play_sound", "load_sound_module", "runtime_sockets"]
 
 [expect]
-tells = { contains = "The app has no sound: SAM's sound relay could not run (PipeWire is not running" }
+tells = { contains = "The app has no sound: SAM's sound relay could not run (PipeWire does not answer" }
 
 [expect.try]
 play_sound = "Connection refused"
