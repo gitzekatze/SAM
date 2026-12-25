@@ -15,6 +15,7 @@
 // - names: the names an app may own there, learned from what it asks for;
 // - sound: the app's sound, through SAM's sound relay in a box of its own;
 // - display: the display and the graphics cards an app's box shows;
+// - terminal: the filter for what an app prints on a terminal;
 // - run: starting an app SAM added, in its box with both layers.
 //
 // Every failure is an Error that says in one plain sentence what went
@@ -34,6 +35,7 @@ pub mod record;
 pub mod risk;
 pub mod run;
 pub mod sound;
+pub mod terminal;
 
 use serde::de::DeserializeOwned;
 use serde::Deserialize;

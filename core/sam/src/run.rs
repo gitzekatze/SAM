@@ -75,9 +75,13 @@
 //   places shown writable alone,
 //   starts APP/AppRun with `args` and the app's variables, in its home,
 //   reports, and stays until every process in the box has ended, with the
-//   app's own exit code (sam-jail-inside.rs). With `to_errors`, the app's
-//   output goes to SAM's errors, so that SAM's output holds its reply
-//   alone, as today's SAM keeps it.
+//   app's own exit code (sam-jail-inside.rs);
+// - its input, output and errors: SAM's own, but never a terminal. What the
+//   app prints on one passes SAM's filter first, and it reads nothing from
+//   one (terminal.rs). With `to_errors`, the app's output goes to SAM's
+//   errors, so that SAM's output holds its reply alone, as today's SAM keeps
+//   it. The box's end is awaited first, then the terminal, so what the app
+//   printed last comes before what SAM has to say.
 //
 // A start holds the app's lock (locked()) shared, from before it reads the
 // record until it ends, and a remove (remove()) and a review (review()) hold
@@ -120,7 +124,7 @@ use crate::permissions::{Access, NetworkAccess};
 use crate::places::{self, Host};
 use crate::record::{AppId, Fingerprint, Record};
 use crate::risk::Risk;
-use crate::{failed, layers, Error};
+use crate::{failed, layers, terminal, Error};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
 use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read, Seek, Write};
@@ -405,9 +409,13 @@ pub fn start(
     b.args(["--info-fd", &number]);
     let expected = b.expected(&host.table);
     let mut command = b.command(inside);
-    if app.to_errors {
-        command.stdout(io::stderr().as_fd().try_clone_to_owned().map_err(fail)?);
-    }
+    let errors = io::stderr().as_fd().try_clone_to_owned().map_err(fail)?;
+    let output = match app.to_errors {
+        true => errors.try_clone(),
+        false => io::stdout().as_fd().try_clone_to_owned(),
+    };
+    let streams = output.and_then(|output| terminal::streams(&mut command, output, errors));
+    let streams = streams.map_err(fail)?;
     // Bubblewrap's end would end the box before the app had its time to quit.
     boxes::on_closing(&mut command, libc::SIG_IGN);
     let started = command.spawn();
@@ -425,7 +433,9 @@ pub fn start(
         if let Some(lost) = layers::lost(&said) {
             tell(&lost);
         }
-        (child.wait(), released)
+        let status = child.wait();
+        streams.ended(|| ASKED.load(SeqCst));
+        (status, released)
     });
     let (status, released) = ended.map_err(fail)?;
     let Some(go) = released? else {
