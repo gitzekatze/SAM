@@ -285,9 +285,9 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     // SAFETY: signal sets what this test does on one signal.
     let hangup = |how| unsafe { libc::signal(libc::SIGHUP, how) };
     hangup(libc::SIG_IGN);
-    run::closes();
+    run::closes(&[libc::SIGHUP]);
     assert_eq!(hangup(libc::SIG_DFL), libc::SIG_IGN);
-    run::closes();
+    run::closes(&[libc::SIGHUP]);
     let ran = apps.join("app-64/home/said");
     fs::remove_file(&ran).unwrap();
     let asks = format!(

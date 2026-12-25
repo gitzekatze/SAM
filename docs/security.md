@@ -3384,8 +3384,9 @@ The new core (`core/`) holds a sandbox by a pipe instead. SAM alone keeps
 its writing end, and SAM's helper, the sandbox's first process, reads the
 other. The helper starts the app once SAM has checked the sandbox and
 written to the pipe. Written to again, when SAM gets SIGTERM or SIGHUP, it
-sends SIGTERM to every process in the sandbox, wakes the stopped ones, and
-ends the sandbox after 10 seconds, whatever ignored it or started since.
+sends SIGTERM to every process in the sandbox (or SIGHUP, where SAM got that
+and the app has a terminal of SAM's own), wakes the stopped ones, and ends
+the sandbox after 10 seconds, whatever ignored it or started since.
 Logging out sends SIGTERM to every process of the start at once, not to SAM
 alone: the app's Bubblewrap and its D-Bus filter ignore SIGTERM and SIGHUP,
 so the app keeps these 10 seconds and its desktop bus, while its sound may
@@ -3421,24 +3422,34 @@ its own it has none to type into; its output still passes the same filter
 whenever it is shown in a terminal, and there requests the terminal would
 answer are removed too, since the answer would reach your shell.
 
-The new core (`core/`) has no terminal of its own for an app yet, so it
-treats every start this way: a file or a pipe gets the app's output
-unchanged, and what goes to a terminal passes the core's filter, without the
-requests. Where the input is a terminal, the app's is empty, so a terminal
-program gets nothing you type. The core's filter reads the output with the
-`vte` library and writes each code anew from its parts, only where it knows
-the code as harmless. Of the terminal's private modes it passes only those it
-lists, as some make the terminal report by itself, at once and from then on
-(the focus, 1004; its size, 2048), which would reach your shell; today's
-filter passes them. Tests hold the core's filter against today's and against
+The new core (`core/`) gives an app a terminal of SAM's own too, where SAM's
+input and output are your terminal and SAM does not run in the background.
+That terminal lies in a session inside the sandbox, which SAM's helper there
+leads. What you type, Ctrl-C and Ctrl-Z among it, reaches the app, and so
+does a new size of the window. Your terminal's settings come back however the
+start ends: by the app's end, by SIGTERM, SIGHUP, SIGINT or SIGQUIT to SAM,
+and after SAM was stopped and continued. What the terminal still answers
+then is thrown away, for up to a second
+(`a_terminal_of_sams_own_gives_yours_back_however_the_start_ends`). Only a
+SAM that is killed (SIGKILL) or crashes leaves the terminal as it is;
+`reset` sets it back. A start in the background (`sam-jail run app &`) gives
+the app no terminal and an empty input.
+
+The core's filter reads the output with the `vte` library and writes each
+code anew from its parts, only where it knows the code as harmless. Requests
+pass only on SAM's own terminal. Of the terminal's private modes it passes
+only those it lists. Some make the terminal report by itself, at once and
+from then on: the focus (1004), dark or light colours (2031) and its size
+(2048) pass only on SAM's own terminal, and SAM switches them off at the end;
+whether the window can be seen (2033) never passes. Today's filter passes all
+of them everywhere. Tests hold the core's filter against today's and against
 the model of a terminal, with random output too
 (`the_filter_shows_what_todays_does_wherever_the_output_is_cut`,
 `random_output_never_reaches_past_the_terminal`). When the app's output ends,
 SAM switches off the private modes, key codes, colours and links it left on,
 but not every setting (character sets and margins stay), and nothing after
-Ctrl-C, which ends SAM at once; today's SAM does restore the terminal then in
-a start from a terminal, as the app is on SAM's own. The app's output and
-errors on one terminal keep their order
+Ctrl-C in a start without a terminal of SAM's own, where it ends SAM at once.
+The app's output and errors on one terminal keep their order
 (`a_slow_terminal_shows_everything_in_order`). Once the sandbox has ended,
 a process that keeps the output open does not hold SAM; a terminal that
 stands still does, as it would hold the app, but no longer than a second

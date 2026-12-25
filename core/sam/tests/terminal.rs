@@ -40,13 +40,22 @@ mod util {
 
 // What a terminal gets of `pieces`, and what the filter adds at the end.
 fn core(pieces: &[&[u8]]) -> [String; 2] {
+    asked(false, pieces)
+}
+
+// The same, where SAM reads what the terminal answers if `asks` says so.
+fn asked(asks: bool, pieces: &[&[u8]]) -> [String; 2] {
     let mut filter = Filter::default();
+    filter.asks(asks);
     let shown = pieces.iter().map(|p| filter.filter(p)).collect();
     [shown, filter.finish()]
 }
 
-fn todays(output: &str) -> [String; 2] {
-    let mut filter = today::Filter::for_pipe();
+fn todays(asks: bool, output: &str) -> [String; 2] {
+    let mut filter = match asks {
+        true => today::Filter::for_relay(),
+        false => today::Filter::for_pipe(),
+    };
     let both = [filter.filter(output.as_bytes()), filter.finish()];
     both.map(|bytes| String::from_utf8(bytes).unwrap())
 }
@@ -57,15 +66,17 @@ fn todays(output: &str) -> [String; 2] {
 fn the_filter_shows_what_todays_does_wherever_the_output_is_cut() {
     let tables: BTreeMap<String, BTreeMap<String, String>> =
         toml::from_str(include_str!("terminal.toml")).unwrap();
-    for (output, shown) in tables.values().flatten() {
-        let whole = core(&[output.as_bytes()]);
-        assert_eq!(&whole.concat(), shown, "{output:?}");
-        for cut in 0..=output.len() {
-            let (a, b) = output.as_bytes().split_at(cut);
-            assert_eq!(core(&[a, b]), whole, "{output:?} cut at {cut}");
+    for (table, rows) in &tables {
+        let (asks, same) = (table.starts_with("asked"), !table.ends_with("other"));
+        for (output, shown) in rows {
+            let whole = asked(asks, &[output.as_bytes()]);
+            assert_eq!(&whole.concat(), shown, "{output:?}");
+            for cut in 0..=output.len() {
+                let (a, b) = output.as_bytes().split_at(cut);
+                assert_eq!(asked(asks, &[a, b]), whole, "{output:?} cut at {cut}");
+            }
+            assert_eq!(todays(asks, output) == whole, same, "{output:?}");
         }
-        let same = tables["same"].contains_key(output);
-        assert_eq!(todays(output) == whole, same, "{output:?}");
     }
     // vte 0.15.0 loses the `a` where it gets these pieces as they are.
     let bytes = core(&[b"\xc3", b"\xa9a\xc3\xa9\x9b\xff\xe2\x82"]);
@@ -90,19 +101,22 @@ fn what_is_too_long_is_dropped_whole() {
 
 // Random output, in the pieces it came in: nothing of it reaches past the
 // terminal, today's filter would let all of it through unchanged, and how it
-// was cut changes nothing. Unfiltered, much of it does reach past.
+// was cut changes nothing, where SAM reads the terminal's answers and where
+// not. Unfiltered, much of it does reach past.
 #[test]
 fn random_output_never_reaches_past_the_terminal() {
     let mut pieces = Vec::new();
     noise::each(5, 20_000, |_, piece| pieces.push(piece.to_vec()));
     let pieces: Vec<&[u8]> = pieces.iter().map(Vec::as_slice).collect();
     let whole = pieces.concat();
-    let all = core(&pieces);
-    let past = |bytes| terminal_model::reaching_past(bytes, false);
-    assert_eq!(past(all[0].as_bytes()), [""; 0]);
-    assert!(past(&whole).len() > 5);
-    assert!(todays(&all[0])[0] == all[0]);
-    assert!(core(&[&whole]) == all);
+    for asks in [false, true] {
+        let all = asked(asks, &pieces);
+        let past = |bytes| terminal_model::reaching_past(bytes, asks);
+        assert_eq!(past(all[0].as_bytes()), [""; 0]);
+        assert!(past(&whole).len() > 5);
+        assert!(todays(asks, &all[0])[0] == all[0]);
+        assert!(asked(asks, &[&whole]) == all);
+    }
 }
 
 // A pseudo-terminal: its screen, and the terminal, set not to wait, as
@@ -137,7 +151,7 @@ fn read(mut screen: File, after: u64) -> JoinHandle<Vec<u8>> {
 fn ran(script: &str, output: &OwnedFd, errors: &OwnedFd, code: i32) -> Streams {
     let mut command = Command::new("/bin/sh");
     let [output, errors] = [output, errors].map(|fd| fd.try_clone().unwrap());
-    let streams = streams(command.args(["-c", script]), output, errors).unwrap();
+    let streams = streams(command.args(["-c", script]), None, output, errors).unwrap();
     assert_eq!(command.status().unwrap().code(), Some(code));
     streams
 }
@@ -211,11 +225,13 @@ const APP: &str = r"trap '>closed; exit 41' HUP; trap 'exit 42' INT; trap 'exit 
 // The person's shell. It starts the app with SAM ($0), goes on with it where
 // SAM was stopped, with the terminal set back meanwhile, and says how it
 // ended, if the terminal is as it was, and how much waits there to be read.
-// Then it starts SAM in the background, where it says nothing if SAM is
+// Then it starts an app whose start program ends before what it left running
+// there; and at last SAM in the background, where it says nothing if SAM is
 // stopped for touching the terminal.
 const SHELL: &str = r#"set -m; was=$(stty -g); "$0" run term -- -c "$1"; code=$?
     [ $code = 147 ] && stty "$was" && { fg; code=$?; }
     [ "$(stty -g)" = "$was" ] && echo "ended $code, $(cat | wc -c) left"
+    "$0" run term -- -c '(sleep 1; echo lives on) &'
     "$0" run term -- -c 'exit 5' & wait $!; echo "ended $? behind""#;
 
 // Reads on until `screen` has shown `mark`.
@@ -233,8 +249,9 @@ fn until(mut screen: &File, shown: &mut String, mark: &str) {
 // and continued before, or by a signal, the person's terminal is as it was,
 // the focus reports are off, and an answer that comes late does not wait
 // there for the shell. Where the terminal is gone, the app hears of it and
-// the start ends. This test runs Bubblewrap, so it runs in CI only, never on
-// a desktop.
+// the start ends. What a start program leaves running on SAM's terminal
+// lives on, as SAM's helper, not that program, leads the session there. This
+// test runs Bubblewrap, so it runs in CI only, never on a desktop.
 #[test]
 fn a_terminal_of_sams_own_gives_yours_back_however_the_start_ends() {
     let (root, host) = common::host("terminal");
@@ -298,6 +315,7 @@ fn a_terminal_of_sams_own_gives_yours_back_however_the_start_ends() {
         until(&screen, &mut shown, "\x1b[?1004l");
         screen.write_all(b"\x1b[1;1R\r").unwrap();
         until(&screen, &mut shown, &format!("ended {}, 0 left", way[1]));
+        until(&screen, &mut shown, "lives on");
         until(&screen, &mut shown, "ended 5 behind");
         child.wait().unwrap();
     }

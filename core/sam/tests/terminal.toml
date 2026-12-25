@@ -45,6 +45,26 @@
 "a\u001b[3" = "a"
 "a\u001b]0;t" = "a"
 
+# Where SAM reads what the terminal answers, on a terminal of its own, the
+# app may ask. Today's SAM shows the same.
+[asked]
+# The state and the cursor's place, what the terminal is, a mode, the
+# keyboard modes, the version, sizes, and its own text.
+"\u001b[6n\u001b[?996n\u001b[c\u001b[>c\u001b[=c\u001b[?2004$p\u001b[4$p\u001b[?u\u001b[>q" = "\u001b[6n\u001b[?996n\u001b[c\u001b[>c\u001b[=c\u001b[?2004$p\u001b[4$p\u001b[?u\u001b[>q"
+"\u001b[14t\u001b[16t\u001b[18t\u001b[19t\u0005\u001bZ" = "\u001b[14t\u001b[16t\u001b[18t\u001b[19t\u0005\u001bZ"
+# Colours, what it can do, and what it has set.
+"\u001b]11;?\u0007\u001b]4;1;?\u001b\\\u001bP+q544e\u001b\\\u001bP$qm\u001b\\" = "\u001b]11;?\u0007\u001b]4;1;?\u001b\\\u001bP+q544e\u001b\\\u001bP$qm\u001b\\"
+# Never the title, the clipboard or a notification, nor another device
+# control string, nor one that is cut short or holds what is no text.
+"\u001b[20t\u001b[21t\u001b[21;0t\u001b[11t\u001b]52;c;?\u0007\u001b]9;hi\u0007" = ""
+"\u001bPtmux;\u001b\u001b]52;c;x\u0007\u001b\\\u001bP0;1|17/72\u001b\\\u001bP$qm\u0007\u001b\\" = ""
+"\u001bP+q54\u001b[1mz\u001bP+q54\u0018z" = "\u001b[1mzz\u001b[0m"
+
+# There SAM's core switches off each mode in which the terminal reports by
+# itself, and never lets one pass that tells whether the window is seen.
+["asked other"]
+"\u001b[?1004h\u001b[?2031h\u001b[?2048h\u001b[?2033h" = "\u001b[?1004h\u001b[?2031h\u001b[?2048h\u001b[?1004l\u001b[?2031l\u001b[?2048l"
+
 # Today's SAM shows something else. What SAM's core shows is text, or a
 # whole code of a kind that passes, so nothing more reaches past the
 # terminal.

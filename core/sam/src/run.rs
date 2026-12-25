@@ -76,12 +76,14 @@
 //   starts APP/AppRun with `args` and the app's variables, in its home,
 //   reports, and stays until every process in the box has ended, with the
 //   app's own exit code (sam-jail-inside.rs);
-// - its input, output and errors: SAM's own, but never a terminal. What the
-//   app prints on one passes SAM's filter first, and it reads nothing from
-//   one (terminal.rs). With `to_errors`, the app's output goes to SAM's
-//   errors, so that SAM's output holds its reply alone, as today's SAM keeps
-//   it. The box's end is awaited first, then the terminal, so what the app
-//   printed last comes before what SAM has to say.
+// - its input, output and errors: SAM's own, but never a terminal. Where
+//   SAM's input and output are one, the app has a terminal of SAM's instead,
+//   which SAM joins to it while the app runs, and what the app prints on one
+//   passes SAM's filter first (terminal.rs). With `to_errors`, the app's
+//   output goes to SAM's errors, so that SAM's output holds its reply alone,
+//   as today's SAM keeps it. The box's end is awaited first, then the
+//   terminal, so what the app printed last comes before what SAM has to say,
+//   and that on a terminal as it was.
 //
 // A start holds the app's lock (locked()) shared, from before it reads the
 // record until it ends, and a remove (remove()) and a review (review()) hold
@@ -105,16 +107,18 @@
 // and ignores SIGTERM.
 //
 // Asked to close, by SIGTERM, as at logout, or by SIGHUP, as when its
-// terminal closes (closes()), SAM asks the app to quit through that pipe:
-// the helper gives it 10 seconds, then ends the box. A logout asks every
+// terminal closes (closes()), SAM asks the app to quit through that pipe,
+// with the signal's number: the helper gives it 10 seconds, then ends the
+// box. While the app has a terminal of SAM's, SIGINT and SIGQUIT ask SAM the
+// same, as SAM has the person's terminal to give back. A logout asks every
 // process of the start at once, and a terminal SAM's whole group: the app's
 // Bubblewrap and the D-Bus filter ignore both signals (boxes::on_closing),
 // so the app has its bus and its time all the same; its sound may end.
 // Before the release SAM looks at the request as it waits, and once more
 // right after it, as no byte may count as the release: it starts nothing,
 // nor the app once more for a name it learned. Either way the start counts
-// as a success, "closed by SAM". Further requests change nothing. SAM
-// stopped by Ctrl-Z holds the pipe, so the app runs on.
+// as a success, "closed by SAM". Further requests change nothing. A SAM
+// that is stopped, as by Ctrl-Z, holds the pipe, so the app runs on.
 
 use crate::boxes::{self, Bubblewrap, Expected};
 use crate::dbus::Filter;
@@ -196,10 +200,10 @@ pub struct Ended {
 pub(crate) static ASKED: AtomicBool = AtomicBool::new(false);
 static PIPE: AtomicI32 = AtomicI32::new(-1);
 
-// Has SIGTERM and SIGHUP ask SAM to close from here on, each unless whoever
+// Has each of `signals` ask SAM to close from here on, unless whoever
 // started SAM had it ignored, as nohup does.
-pub fn closes() {
-    for signal in [libc::SIGTERM, libc::SIGHUP] {
+pub fn closes(signals: &[libc::c_int]) {
+    for &signal in signals {
         // SAFETY: the handler uses atomics, write and errno alone, which are
         // async-signal-safe.
         unsafe {
@@ -210,26 +214,26 @@ pub fn closes() {
     }
 }
 
-extern "C" fn asked(_: libc::c_int) {
+// SAM is asked to close, by `signal`, and asks the app in the box that runs,
+// if one does, to quit, one time only: whoever takes the pipe's number out of
+// PIPE writes the byte, so the pipe never fills and the handler never waits.
+pub(crate) extern "C" fn asked(signal: libc::c_int) {
     ASKED.store(true, SeqCst);
-    quit();
+    put(PIPE.swap(-1, SeqCst), signal);
 }
 
-// Asks the app in the box that runs, if one does, to quit, one time only:
-// whoever takes the pipe's number out of PIPE writes the byte, so the pipe
-// never fills and the handler never waits.
-fn quit() {
-    let pipe = PIPE.swap(-1, SeqCst);
-    if pipe >= 0 {
-        // SAFETY: write reads one byte; the pipe is open, as the start closes
-        // it only while PIPE holds its number. errno, this thread's own, is
-        // put back for the code the signal interrupted.
-        unsafe {
-            let errno = libc::__errno_location();
-            let before = *errno;
-            libc::write(pipe, b"1".as_ptr().cast(), 1);
-            *errno = before;
-        }
+// Writes `byte` to the pipe of the number `pipe`, or nothing where that is
+// -1; also from a signal's handler.
+pub(crate) fn put(pipe: i32, byte: libc::c_int) {
+    // SAFETY: write reads one byte; the pipe is open, as the start closes it
+    // only while PIPE holds its number, and terminal.rs never closes its own.
+    // errno, this thread's own, is put back for the code the signal
+    // interrupted.
+    unsafe {
+        let errno = libc::__errno_location();
+        let before = *errno;
+        libc::write(pipe, [byte as u8].as_ptr().cast(), 1);
+        *errno = before;
     }
 }
 
@@ -251,7 +255,7 @@ fn closed() -> Ended {
 // person at once, so what the first start had to tell comes before the
 // second one begins, whatever becomes of that.
 pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<Ended, Error> {
-    closes();
+    closes(&[libc::SIGTERM, libc::SIGHUP]);
     let mut once = || {
         let (host, bwrap) = (Host::new(|n| std::env::var_os(n))?, Bubblewrap::find()?);
         start(&host, &bwrap, helper, app, tell)
@@ -374,6 +378,14 @@ pub fn start(
     let (mut report, write) = io::pipe().map_err(fail)?;
     let mut inside = b.helper(write)?;
     let (go, filtered) = b.stays(&mut inside, true).map_err(fail)?;
+    let errors = io::stderr().as_fd().try_clone_to_owned().map_err(fail)?;
+    let output = match app.to_errors {
+        true => errors.try_clone(),
+        false => io::stdout().as_fd().try_clone_to_owned(),
+    };
+    let output = output.map_err(fail)?;
+    let person = terminal::person(&output).map_err(fail)?;
+    inside.extend(person.is_some().then(|| "--terminal".into()));
     b.args([OsStr::new("--chdir"), at.as_os_str()]);
     let run = boxes::runtime_folder();
     let writable = ["/dev", "/proc", "/tmp", "/var/tmp", run.as_str()].map(OsStr::new);
@@ -409,13 +421,8 @@ pub fn start(
     b.args(["--info-fd", &number]);
     let expected = b.expected(&host.table);
     let mut command = b.command(inside);
-    let errors = io::stderr().as_fd().try_clone_to_owned().map_err(fail)?;
-    let output = match app.to_errors {
-        true => errors.try_clone(),
-        false => io::stdout().as_fd().try_clone_to_owned(),
-    };
-    let streams = output.and_then(|output| terminal::streams(&mut command, output, errors));
-    let streams = streams.map_err(fail)?;
+    let streams = terminal::streams(&mut command, person, output, errors);
+    let mut streams = streams.map_err(fail)?;
     // Bubblewrap's end would end the box before the app had its time to quit.
     boxes::on_closing(&mut command, libc::SIG_IGN);
     let started = command.spawn();
@@ -432,6 +439,9 @@ pub fn start(
         }
         if let Some(lost) = layers::lost(&said) {
             tell(&lost);
+        }
+        if !said.is_empty() {
+            streams.begins();
         }
         let status = child.wait();
         streams.ended(|| ASKED.load(SeqCst));
@@ -596,7 +606,7 @@ fn released(
                     PIPE.store(go.as_raw_fd(), SeqCst);
                     // A request since the look above found no pipe.
                     if ASKED.load(SeqCst) {
-                        quit();
+                        self::asked(libc::SIGTERM);
                     }
                     return Ok(Some(go));
                 }
