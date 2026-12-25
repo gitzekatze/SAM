@@ -100,7 +100,12 @@ const NAMES: [&str; 9] = [
 // for a program for that kind before one for the file's type, so a file opens
 // outside even where the app names a program of its own for its type.
 // NoDisplay keeps the entry out of menus.
-const GLIB: [(&str, &str, &str); 2] = [
+//
+// GLib since 2.74 starts each such program through a small one of its own,
+// gio-launch-desktop, from where its distribution has it, else from the PATH.
+// This computer may have it elsewhere than the GLib an AppImage brings along
+// expects, so the box has one on the PATH.
+const GLIB: [(&str, &str, &str); 3] = [
     (
         "/usr/share/applications/sam-links.desktop",
         "0644",
@@ -113,6 +118,11 @@ const GLIB: [(&str, &str, &str); 2] = [
         "[Added Associations]\nx-scheme-handler/http=sam-links.desktop\n\
          x-scheme-handler/https=sam-links.desktop\nx-scheme-handler/mailto=sam-links.desktop\n\
          x-scheme-handler/file=sam-links.desktop\n",
+    ),
+    (
+        "/run/sam/bin/gio-launch-desktop",
+        "0755",
+        "#!/bin/sh\nexec \"$@\"\n",
     ),
 ];
 

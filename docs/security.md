@@ -1570,6 +1570,19 @@ you picked. The sandbox check confirms that the socket is absent.
   `core/tests/cases/desktop-one-question-about-a-link-is-open-at-a-time.toml`,
   `core/tests/cases/desktop-sam-stays-on-the-bus-until-the-link-portal-answers.toml`,
   `core/tests/cases/desktop-closing-sam-closes-a-question-that-outlived-the-app.toml`).
+- **Apps built on GLib** (GTK's, Firefox's relatives, Java's) run no
+  `xdg-open`: GLib looks for a desktop entry of a program that opens the
+  link. The core's sandbox therefore shows one, "Open outside the sandbox",
+  which starts SAM's helper for web links, mail links and files, with the
+  same questions; the app cannot change it. It shows none of your own
+  programs, and it is not the app's default: a program that the app itself
+  names for a kind of link comes first. A file that such an app opens as a
+  link now goes to a program outside the sandbox, even where the app names
+  one of its own for that type of file. GLib does not tell the app when the
+  helper could not open something; the reason is in the app's output. Links
+  to other programs (`steam://`) stay closed for these apps, and an app that
+  leaves `/usr/share` out of its `XDG_DATA_DIRS` does not see the entry
+  (`core/tests/cases/desktop-an-app-built-on-glib-opens-links-and-files-through-sam.toml`).
 - **Single functions and signals of services** (`dbus.session.calls`,
   `dbus.session.broadcasts`) count in the risk word: a function of a
   service that can act outside the sandbox (systemd, the desktop shell)
