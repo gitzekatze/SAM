@@ -8,8 +8,8 @@
 // by itself with an error code did; the start's folder in the runtime
 // folder goes with the start, with all in it and no link in it followed; a
 // link in the home where the box shows a folder, and an AppImage changed
-// since it was unpacked, stop the start, and an AppImage that is gone does
-// not. The app's lock keeps a start and a remove apart, in either order, a
+// since it was unpacked, stop the start, and an AppImage that is gone, or
+// whose file system has another device number since, does not. The app's lock keeps a start and a remove apart, in either order, a
 // running start holds it until it ends, so a second start that finds other
 // settings starts nothing, and the remove takes the app and
 // its folder of starts once it is free, and leaves the app where that
@@ -27,7 +27,7 @@ use sam::run::{self, Start};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, Permissions};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
 use std::process::Command;
 use std::sync::Mutex;
@@ -58,7 +58,13 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     let host = Host::new(var).unwrap();
     let appimage = root.join("App.AppImage");
     fs::write(&appimage, "an AppImage").unwrap();
-    let fingerprint = Fingerprint::of(&fs::metadata(&appimage).unwrap());
+    // The AppImage as SAM stored it before the computer restarted: since then
+    // its file system may have another device number, as on btrfs, so any
+    // field that holds the number of now holds another one here.
+    let now = fs::metadata(&appimage).unwrap();
+    let stored = serde_json::to_string(&Fingerprint::of(&now)).unwrap();
+    let stored = stored.replace(&format!(":{},", now.dev()), ":0,");
+    let fingerprint: Fingerprint = serde_json::from_str(&stored).unwrap();
     let x86 = cfg!(target_arch = "x86_64");
     let hex = |i| u8::from_str_radix(&EXIT_32[i..i + 2], 16).unwrap();
     let elf: Vec<u8> = (0..EXIT_32.len()).step_by(2).map(hex).collect();
