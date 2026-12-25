@@ -242,10 +242,14 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
     fs::write(&permissions, "format = 1 # changed\n").unwrap();
     refused("the permissions");
 
+    // With a yes, SAM keeps a name that was changed too as it cleans it.
+    let named = written.replace("name = \"App\"", "name = \"X\\nExec=/bin/sh\"");
+    fs::write(&file, named).unwrap();
     for (typed, input, yes) in [("", false, false), ("\n", true, false), ("y\n", true, true)] {
         let (answer, shown) = ended(&home, &["review", "app"], typed, [input, true], &|| ());
         assert_eq!((answer == "none", kept().is_ok()), (yes, yes), "{shown}");
     }
+    assert_eq!(kept().unwrap().0.name, "X Exec=/bin/sh");
 
     // Where the granted folders lead stays as it is when a name is learned.
     let places = vec!["/a \u{1b}\"".to_owned()];
