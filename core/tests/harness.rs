@@ -434,7 +434,7 @@
 //   format = 1
 //   files = { user_folders = { documents = "read-write", pictures = "read-only" },
 //             extra_folders = [{ path = "/mnt/photos", access = "read-only" }],
-//             opened_files = true }
+//             opened_files = "read-write" }      (true says the same)
 //   network = { access = "none" }      (or "full")
 //   desktop = { wayland, x11, gpu, sound, dbus, input_method, saved_logins,
 //               media_keys, show_in_folder }      (each true or false)
@@ -863,7 +863,14 @@ struct Permissions {
 struct Files {
     user_folders: UserFolders,
     extra_folders: Vec<Extra>,
-    opened_files: bool,
+    opened_files: Option<Opened>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Opened {
+    Switch(bool),
+    Level(Access),
 }
 
 #[derive(Deserialize, Default)]
@@ -950,7 +957,11 @@ fn todays_profile(p: &Permissions) -> Value {
     };
     let mut v = json!({
         "filesystem": {
-            "opened_files": if f.opened_files { "rw" } else { "none" },
+            "opened_files": match f.opened_files {
+                Some(Opened::Level(access)) => level(Some(access)),
+                Some(Opened::Switch(true)) => "rw",
+                _ => "none",
+            },
             "desktop": level(u.desktop), "documents": level(u.documents),
             "downloads": level(u.downloads), "music": level(u.music),
             "pictures": level(u.pictures), "videos": level(u.videos),

@@ -1,0 +1,22 @@
+# An app that may only read the files opened with it gets the very file, and
+# cannot change it, though you can: outside every box the probe writes it.
+threat = "An app reads your files, keys or passwords"
+
+[permissions]
+format = 1
+files = { opened_files = "read-only" }
+
+[start]
+open = ["{home}/Downloads/note.txt"]
+
+[probe]
+look = ["{home}/Downloads/note.txt", "{home}/Downloads/other.txt"]
+
+[[expect.look]]
+type = "file"
+readable = true
+writable = false
+same_place = true
+
+[[expect.look]]
+exists = false

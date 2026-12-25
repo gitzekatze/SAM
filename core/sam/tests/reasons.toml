@@ -11,6 +11,7 @@ rows = [
   ["off", 134, "qt.qpa.xcb: could not connect to display \nThis application failed to start.\n", "The app's output says that it could not open a display, and its permissions leave x11 off."],
   ["off", 134, "This application failed to start. Available platform plugins are: xcb.\n\n", "The app's output says that it could not open a display, and its permissions leave x11 off."],
   ["off", 134, "[1:ERROR:ozone_platform_x11.cc] Missing X server or $DISPLAY\n", "The app's output says that it could not open a display, and its permissions leave x11 off."],
+  ["off", 134, "[1:ERROR:ui/aura/env.cc:246] The platform failed to initialize.  Exiting.\n", "The app's output says that it could not open a display, and its permissions leave x11 off."],
   ["off", 134, "Unable to initialize SDL: x11 not available\r\n", "The app's output says that it could not open a display, and its permissions leave x11 off."],
   ["off", 134, "(app:2): Gtk-WARNING **: cannot open display: ", "The app's output says that it could not open a display, and its permissions leave x11 off."],
 
