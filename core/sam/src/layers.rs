@@ -311,49 +311,18 @@ fn rules(
     Ok(f)
 }
 
-// How much of Landlock holds in a box, as SAM's helper reports it: all of
-// its rules, some (a kernel with an older Landlock) or none (a kernel
-// without it); the kernel's Landlock version (0 without it); and whether
-// its fence holds (Landlock 6, Linux 6.12).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Landlock {
-    pub held: Held,
-    pub version: i32,
-    pub fence: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Held {
-    Fully,
-    Partly,
-    Not,
-}
-
-// The helper's report, one line: "landlock full, version 7, fence on".
-impl fmt::Display for Landlock {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let held = match self.held {
-            Held::Fully => "full",
-            Held::Partly => "partial",
-            Held::Not => "none",
-        };
-        let fence = if self.fence { "on" } else { "off" };
-        write!(
-            f,
-            "landlock {held}, version {}, fence {fence}",
-            self.version
-        )
-    }
-}
-
-// The report from what the landlock crate says of the ruleset and the
-// kernel, and nothing else.
-pub fn report(ruleset: landlock::RulesetStatus, kernel: landlock::LandlockStatus) -> Landlock {
+// How much of Landlock holds in a box, as the one line SAM's helper reports,
+// "landlock full, version 7, fence on": all of its rules, some ("partial", a
+// kernel with an older Landlock) or none (a kernel without it); the kernel's
+// Landlock version (0 without it); and whether its fence holds (Landlock 6,
+// Linux 6.12). It goes by what the landlock crate says of the ruleset and
+// the kernel, and nothing else.
+pub fn report(ruleset: landlock::RulesetStatus, kernel: landlock::LandlockStatus) -> String {
     use landlock::{LandlockStatus, RulesetStatus};
     let held = match ruleset {
-        RulesetStatus::FullyEnforced => Held::Fully,
-        RulesetStatus::PartiallyEnforced => Held::Partly,
-        RulesetStatus::NotEnforced => Held::Not,
+        RulesetStatus::FullyEnforced => "full",
+        RulesetStatus::PartiallyEnforced => "partial",
+        RulesetStatus::NotEnforced => "none",
     };
     let version = match kernel {
         LandlockStatus::Available {
@@ -362,12 +331,9 @@ pub fn report(ruleset: landlock::RulesetStatus, kernel: landlock::LandlockStatus
         } => kernel_abi.unwrap_or(effective_abi as i32),
         _ => 0,
     };
-    let fence = held != Held::Not && version >= 6;
-    Landlock {
-        held,
-        version,
-        fence,
-    }
+    let fenced = ruleset != RulesetStatus::NotEnforced && version >= 6;
+    let fence = if fenced { "on" } else { "off" };
+    format!("landlock {held}, version {version}, fence {fence}")
 }
 
 // What the person loses where the helper's report says that a part of
@@ -414,8 +380,8 @@ pub fn filters() -> Option<u32> {
 // which 6 to 8 keep unchanged; 9's right to reach a named socket waits for
 // the start that knows the box's sockets. A device's ioctl requests
 // (Landlock 5) are allowed only where writing is, so the start lists /dev
-// writable.
-pub fn landlock(writable: &[PathBuf]) -> Result<Landlock, Error> {
+// writable. Gives the report().
+pub fn landlock(writable: &[PathBuf]) -> Result<String, Error> {
     use landlock::{path_beneath_rules, Access, AccessFs, PathBeneath, Ruleset, RulesetAttr};
     use landlock::{RulesetCreatedAttr, RulesetError, Scope, ABI};
     let fail = |e: RulesetError| Error::Failed(format!("Landlock: {e}"));

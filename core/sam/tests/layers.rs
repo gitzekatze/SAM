@@ -745,10 +745,7 @@ fn the_landlock_report_says_how_much_holds_and_whether_the_fence_does() {
         (NotEnforced, NotImplemented, "none, version 0, fence off"),
     ];
     for (ruleset, kernel, line) in reports {
-        assert_eq!(
-            layers::report(ruleset, kernel).to_string(),
-            format!("landlock {line}")
-        );
+        assert_eq!(layers::report(ruleset, kernel), format!("landlock {line}"));
     }
     // Landlock 5 lacks the fence alone, so SAM says nothing of files there.
     let files = |report| layers::lost(report).unwrap().contains("mounts");
@@ -783,14 +780,7 @@ fn landlock_lets_write_only_below_the_writable_places_and_fences_sockets_and_sig
         let write = |at: &Path| answer(fs::write(at.join("made"), ""));
         let read = answer(fs::read(other.join("kept")).map(|_| ()));
         let [connect, signal] = reach();
-        [
-            held.to_string(),
-            write(&writable),
-            write(&other),
-            read,
-            connect,
-            signal,
-        ]
+        [held, write(&writable), write(&other), read, connect, signal]
     };
     let got = thread::spawn(fenced).join().unwrap();
     outside.kill().unwrap();
