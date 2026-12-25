@@ -244,7 +244,7 @@ echo "pools: $MALLOC_ARENA_MAX, in $PWD, $TMPDIR"; /bin/true && echo "forks""#;
         &shell,
         Tool::Unsquashfs,
     );
-    let (mut command, mut report) = made.unwrap();
+    let (mut command, mut report, _) = made.unwrap();
     let said = command.output().unwrap();
     drop(command);
     let mut reported = String::new();

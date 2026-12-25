@@ -3360,6 +3360,36 @@ to the sandbox under it, so SAM ends the sandbox command's own children
 too, each checked to be that command's child
 (`the_sandbox_commands_children_end_with_a_killed_launcher`).
 
+The new core (`core/`) holds a sandbox by a pipe instead. SAM alone keeps
+its writing end, and SAM's helper, the sandbox's first process, reads the
+other. The helper starts the app once SAM has checked the sandbox and
+written to the pipe. Written to again, when SAM gets SIGTERM or SIGHUP, it
+sends SIGTERM to every process in the sandbox, wakes the stopped ones, and
+ends the sandbox after 10 seconds, whatever ignored it or started since.
+Logging out sends SIGTERM to every process of the start at once, not to SAM
+alone: the app's Bubblewrap and its D-Bus filter ignore SIGTERM and SIGHUP,
+so the app keeps these 10 seconds and its desktop bus, while its sound may
+end at once
+(`core/tests/cases/life-cycle-logging-out-gives-the-app-its-time-to-save.toml`).
+Once the pipe closes, because SAM ended in whatever way, it ends the sandbox
+at once; the kernel lets nothing in the sandbox stop or end its first
+process, and the app cannot open the pipe through `/proc`. The signals reach
+only the sandbox's own process namespace. SAM also holds back the syscall
+filter until it has checked the sandbox: where SAM ends before that,
+Bubblewrap finds an empty filter, which the kernel refuses, and stops
+without having started anything
+(`a_box_starts_nothing_before_its_release_and_ends_with_sams_pipe`,
+`the_helper_reports_its_layers_then_starts_the_app_with_its_variables`).
+Bubblewrap's `--die-with-parent` and the helper's own parent-death signal
+stay beside it. The same pipe holds the sandboxes of the sound relay and of
+an AppImage that unpacks itself. A start that SAM is asked to close before
+the app runs starts nothing. Not covered: Bubblewrap makes the sandbox's
+first process and then lets it go on. Where SAM's end ends Bubblewrap in
+that instant, this one process waits for ever. It has built and started
+nothing, but it ignores SIGTERM and keeps the folders the app was granted
+open, so a drive with one of them may refuse to unmount until SIGKILL ends
+the process.
+
 An app started with its input from a pipe or a file (`cat data.json |
 sam-jail run jq .`, `< file`, a script), or with its output going to a
 file or a pipe (`sam-jail run jq . data.json > out.json`), gets no terminal

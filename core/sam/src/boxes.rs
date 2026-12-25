@@ -57,7 +57,7 @@ use crate::places::{self, Host};
 use crate::{layers, Error};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
-use std::io::{self, PipeReader};
+use std::io::{self, PipeReader, PipeWriter, Seek, SeekFrom, Write};
 use std::os::fd::{AsRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::FileExt;
@@ -491,6 +491,8 @@ pub struct Base {
     pub limits: Limits,
     pub wrap: Vec<String>,
     mounts: Vec<(Expected, Option<PathBuf>)>,
+    // Which of `fds` is the syscall filter.
+    filter: usize,
 }
 
 // The base of a box on `host`, the session's variables read through `var`
@@ -565,6 +567,7 @@ fn built(
         limits: Limits::default(),
         wrap: Vec::new(),
         mounts: Vec::new(),
+        filter: 0,
     };
     // What --unshare-all stands for, with a user namespace in any case, but
     // for the IPC namespace, which command() adds.
@@ -665,24 +668,43 @@ fn built(
         Error::Failed(why)
     })?;
     b.bind(helper.into(), HELPER);
+    b.filter = b.fds.len();
     let fd = b.pass(filter).to_string();
     b.args(["--seccomp", fd.as_str()]);
     Ok(b)
 }
 
 // What SAM runs beside an app's box during a start: the D-Bus filter
-// (dbus.rs), or the box of the sound relay (sound.rs), with SAM's end of a
-// pipe that tells it when SAM is gone. When this is dropped, SAM ends it
-// and waits for its end.
+// (dbus.rs), or the box of the sound relay (sound.rs), with SAM's end of the
+// pipe it reports on, and of the pipe that holds the relay's box
+// (Base::stays). When this is dropped, SAM ends it and waits for its end.
 pub struct Beside {
     pub child: Child,
     pub end: PipeReader,
+    pub sam: Option<PipeWriter>,
 }
 
 impl Drop for Beside {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+    }
+}
+
+// Has the program `command` starts take SIGTERM and SIGHUP as `how` says. A
+// logout sends them to every process of a start at once, not to SAM alone,
+// and a program that ignores them (SIG_IGN), as each one it starts does
+// then, stays until SAM ends it; the app gets them back (SIG_DFL).
+pub fn on_closing(command: &mut Command, how: libc::sighandler_t) {
+    // SAFETY: between fork and exec the child only sets what it does on two
+    // signals: signal, which is async-signal-safe.
+    unsafe {
+        command.pre_exec(move || {
+            for signal in [libc::SIGTERM, libc::SIGHUP] {
+                libc::signal(signal, how);
+            }
+            Ok(())
+        });
     }
 }
 
@@ -829,6 +851,39 @@ impl Base {
         let fd = self.pass(report).to_string();
         let helper = [HELPER, "--report", &fd, "--filters", &filters.to_string()];
         Ok(helper.map(OsString::from).into())
+    }
+
+    // Has the helper of the command `inside` stay as the box's process 1
+    // (--stay), held by a pipe whose writing end SAM alone keeps, the one
+    // returned: the helper starts the app once it has read a byte, a further
+    // byte asks the app to quit, and once SAM closes the pipe, or ends, the
+    // box ends. A box that SAM checks first (`checked`) waits before that:
+    // Bubblewrap reads a byte of its own (--block-fd) once it has built the
+    // box. It goes on at the pipe's end too, unchecked, so SAM also holds
+    // back the syscall filter, returned with the pipe: Bubblewrap reads it
+    // only then, from the position it shares with SAM, which stands at the
+    // file's end, so it reads an empty filter, which the kernel refuses, and
+    // stops before it starts anything. SAM lets the box go on by setting the
+    // filter back to its start and writing both bytes, in this order. No
+    // other box waits: its helper finds its byte in the pipe.
+    pub fn stays(
+        &mut self,
+        inside: &mut Vec<OsString>,
+        checked: bool,
+    ) -> io::Result<(PipeWriter, File)> {
+        let (read, mut pipe) = io::pipe()?;
+        let mut filter = File::from(self.fds[self.filter].try_clone()?);
+        if checked {
+            filter.seek(SeekFrom::End(0))?;
+            let fd = self.pass(read.try_clone()?).to_string();
+            self.args(["--block-fd", &fd]);
+        } else {
+            pipe.write_all(b"1")?;
+        }
+        let fd = self.pass(read).to_string();
+        inside.extend(["--stay", &fd].map(Into::into));
+        self.args(["--as-pid-1"]);
+        Ok((pipe, filter))
     }
 
     // Bubblewrap's command for the box, which starts `program` in it once

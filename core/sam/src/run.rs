@@ -33,12 +33,12 @@
 //   (--block-fd), lets the box go on only when every mount lies where SAM
 //   asked, read-only where asked, with the device and inode of the place
 //   it asked for as the box shows it there, and none it asked for is
-//   missing, and else kills it (released). The box holds the waiting
-//   pipe's other end too, so it never goes on unchecked when SAM ends
-//   first. It guards a second start of a running app with the same places
-//   too, where today's SAM pins folders on the way; a grant that is, holds
-//   or lies in APP is refused (places.rs), as Bubblewrap would make APP on
-//   this computer.
+//   missing, and else kills it (released). Where SAM ends first, the box
+//   never goes on unchecked: SAM holds its syscall filter back until then,
+//   without which Bubblewrap starts nothing (Base::stays). The check guards
+//   a second start of a running app with the same places too, where today's
+//   SAM pins folders on the way; a grant that is, holds or lies in APP is
+//   refused (places.rs), as Bubblewrap would make APP on this computer.
 //
 // Otherwise it builds the app's box on the base of every box (boxes::base),
 // with the syscall filter of the app's permissions, which holds the calls
@@ -86,10 +86,31 @@
 // copies of an app that share this lock never run with different settings.
 // While it runs, the start has a folder of its own in the runtime folder,
 // sam-core/ID/PID, which goes when the start ends, and with the app where a
-// launcher that was killed left it. The box ends with the thread that
-// started it, which waits for it (Bubblewrap's --die-with-parent and the
-// helper's own request), so a launcher killed hard takes the app with it;
-// the D-Bus filter ends with SAM's process (dbus.rs).
+// launcher that was killed left it.
+//
+// SAM alone holds the writing end of a pipe to the box (Base::stays). So
+// nothing that runs in the box outlives SAM, however SAM ends and at
+// whatever point: before the release the box starts nothing, and after it
+// the helper ends the box once it reads the pipe's end. Two requests to the
+// kernel do the same beside it: Bubblewrap ends with the thread that started
+// it, which waits for it (--die-with-parent), and the helper with
+// Bubblewrap. The D-Bus filter ends with SAM's process (dbus.rs). Where
+// SAM's end reaches Bubblewrap in the instant between making the box's first
+// process and letting that go on, that one process of Bubblewrap's waits for
+// ever, having built and started nothing: it keeps the granted folders open
+// and ignores SIGTERM.
+//
+// Asked to close, by SIGTERM, as at logout, or by SIGHUP, as when its
+// terminal closes (closes()), SAM asks the app to quit through that pipe:
+// the helper gives it 10 seconds, then ends the box. A logout asks every
+// process of the start at once, and a terminal SAM's whole group: the app's
+// Bubblewrap and the D-Bus filter ignore both signals (boxes::on_closing),
+// so the app has its bus and its time all the same; its sound may end.
+// Before the release SAM looks at the request as it waits, and once more
+// right after it, as no byte may count as the release: it starts nothing,
+// nor the app once more for a name it learned. Either way the start counts
+// as a success, "closed by SAM". Further requests change nothing. SAM
+// stopped by Ctrl-Z holds the pipe, so the app runs on.
 
 use crate::boxes::{self, Bubblewrap, Expected};
 use crate::dbus::Filter;
@@ -99,15 +120,16 @@ use crate::permissions::{Access, NetworkAccess};
 use crate::places::{self, Host};
 use crate::record::{AppId, Fingerprint, Record};
 use crate::risk::Risk;
-use crate::{failed, Error};
+use crate::{failed, layers, Error};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
-use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read, Write};
+use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read, Seek, Write};
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::Child;
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering::SeqCst};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -132,6 +154,9 @@ const RESOLVER: [&str; 6] = [
 // person used and closed does not come back.
 const START: Duration = Duration::from_secs(60);
 
+// How a start ended that SAM was asked to close, in today's SAM's words.
+const CLOSED: &str = "closed by SAM";
+
 // What to start: the app `id`, handed the files `opened`, with the arguments
 // `args`, its output going to SAM's errors where `to_errors` says so.
 pub struct Start<'a> {
@@ -147,7 +172,10 @@ pub struct Start<'a> {
 // error code of its own; how it ended in a few words; and the helper's
 // report of Landlock ("landlock full, version 7, fence on"). Where the
 // helper never reported, the app never ran: `layers` is none, the code 127,
-// so that a script never goes on as if it had, and the summary says why.
+// so that a script never goes on as if it had, and the summary says why. A
+// start that SAM was asked to close succeeded, however the app ended; where
+// SAM never let its box go on, the code is 143, as for a program that
+// SIGTERM ended, and `layers` is empty.
 #[derive(Debug)]
 pub struct Ended {
     pub code: i32,
@@ -159,6 +187,59 @@ pub struct Ended {
     learned: bool,
 }
 
+// Whether SAM was asked to close, and the number of the writing end of the
+// pipe to the box that runs, -1 where none does or it was asked already.
+static ASKED: AtomicBool = AtomicBool::new(false);
+static PIPE: AtomicI32 = AtomicI32::new(-1);
+
+// Has SIGTERM and SIGHUP ask SAM to close from here on, each unless whoever
+// started SAM had it ignored, as nohup does.
+pub fn closes() {
+    for signal in [libc::SIGTERM, libc::SIGHUP] {
+        // SAFETY: the handler uses atomics, write and errno alone, which are
+        // async-signal-safe.
+        unsafe {
+            if libc::signal(signal, asked as *const () as usize) == libc::SIG_IGN {
+                libc::signal(signal, libc::SIG_IGN);
+            }
+        }
+    }
+}
+
+extern "C" fn asked(_: libc::c_int) {
+    ASKED.store(true, SeqCst);
+    quit();
+}
+
+// Asks the app in the box that runs, if one does, to quit, one time only:
+// whoever takes the pipe's number out of PIPE writes the byte, so the pipe
+// never fills and the handler never waits.
+fn quit() {
+    let pipe = PIPE.swap(-1, SeqCst);
+    if pipe >= 0 {
+        // SAFETY: write reads one byte; the pipe is open, as the start closes
+        // it only while PIPE holds its number. errno, this thread's own, is
+        // put back for the code the signal interrupted.
+        unsafe {
+            let errno = libc::__errno_location();
+            let before = *errno;
+            libc::write(pipe, b"1".as_ptr().cast(), 1);
+            *errno = before;
+        }
+    }
+}
+
+// How a start ends that SAM was asked to close before its app ran.
+fn closed() -> Ended {
+    Ended {
+        code: 128 + libc::SIGTERM,
+        success: true,
+        summary: CLOSED.into(),
+        layers: Some(String::new()),
+        learned: false,
+    }
+}
+
 // Starts `app` on this computer (start()). A start may teach SAM the app's
 // own names on the session bus (names.rs): where the app failed within
 // START, as an app does that needs its name, SAM starts it again, one time
@@ -166,6 +247,7 @@ pub struct Ended {
 // person at once, so what the first start had to tell comes before the
 // second one begins, whatever becomes of that.
 pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<Ended, Error> {
+    closes();
     let mut once = || {
         let (host, bwrap) = (Host::new(|n| std::env::var_os(n))?, Bubblewrap::find()?);
         start(&host, &bwrap, helper, app, tell)
@@ -279,17 +361,16 @@ pub fn start(
     let desktop = &permissions.desktop;
     let own = || names::judged(host, &record, desktop, record.own_names.clone(), alone).0;
     let filter = crate::dbus::filter(&mut b, desktop, &id, own, host.runtime(), &mine.0)?;
+    if ASKED.load(SeqCst) {
+        return Ok(closed());
+    }
     let _display = crate::display::show(&mut b, desktop, host, &id, &mine.0, var)?;
     let _relay = crate::sound::relay(&mut b, desktop.sound, host, bwrap, helper, &mine.0);
     let fail = |e: io::Error| Error::Failed(format!("SAM's box: {e}"));
     let (mut report, write) = io::pipe().map_err(fail)?;
     let mut inside = b.helper(write)?;
-    inside.push("--stay".into());
-    b.args([
-        OsStr::new("--as-pid-1"),
-        OsStr::new("--chdir"),
-        at.as_os_str(),
-    ]);
+    let (go, filtered) = b.stays(&mut inside, true).map_err(fail)?;
+    b.args([OsStr::new("--chdir"), at.as_os_str()]);
     let run = boxes::runtime_folder();
     let writable = ["/dev", "/proc", "/tmp", "/var/tmp", run.as_str()].map(OsStr::new);
     let writes = writes.iter().map(|w| w.as_os_str());
@@ -320,27 +401,47 @@ pub fn start(
     inside.extend(["--".into(), format!("{APP}/AppRun").into()]);
     inside.extend(app.args.iter().cloned());
     let (info, info_end) = io::pipe().map_err(fail)?;
-    let (wait, go) = io::pipe().map_err(fail)?;
-    let numbers = [b.pass(info_end), b.pass(wait)].map(|n| n.to_string());
-    b.pass(go.try_clone().map_err(fail)?);
-    b.args(["--info-fd", &numbers[0], "--block-fd", &numbers[1]]);
+    let number = b.pass(info_end).to_string();
+    b.args(["--info-fd", &number]);
     let expected = b.expected(&host.table);
     let mut command = b.command(inside);
     if app.to_errors {
         command.stdout(io::stderr().as_fd().try_clone_to_owned().map_err(fail)?);
     }
+    // Bubblewrap's end would end the box before the app had its time to quit.
+    boxes::on_closing(&mut command, libc::SIG_IGN);
     let started = command.spawn();
     // The box keeps what it was handed; SAM's own copies close now.
     drop(command);
-    let ended = started.and_then(|mut child| {
-        let released = released(&mut child, info, go, expected);
-        child.wait().map(|status| (status, released))
-    });
     let mut said = String::new();
-    let _ = report.read_to_string(&mut said);
-    let asked = filter.map(Filter::ended).unwrap_or_default();
+    let ended = started.map(|mut child| {
+        let released = released(&mut child, info, go, filtered, expected);
+        // The helper closes its report once the app runs, or as it ends. A
+        // box that SAM stopped has none, and its first process may hold the
+        // report's pipe for ever.
+        if let Ok(Some(_)) = released {
+            let _ = report.read_to_string(&mut said);
+        }
+        if let Some(lost) = layers::lost(&said) {
+            tell(&lost);
+        }
+        (child.wait(), released)
+    });
     let (status, released) = ended.map_err(fail)?;
-    released?;
+    let Some(go) = released? else {
+        return Ok(closed());
+    };
+    // SAM takes the pipe's number back before it closes the pipe. Where the
+    // number is gone, SAM was asked to close before the box ended, and a
+    // handler on another thread may still be about to write to the pipe, so
+    // it stays open until SAM ends.
+    let back = PIPE.compare_exchange(go.as_raw_fd(), -1, SeqCst, SeqCst);
+    let by_sam = back.is_err() && ASKED.load(SeqCst);
+    if by_sam {
+        std::mem::forget(go);
+    }
+    let status = status.map_err(fail)?;
+    let asked = filter.map(Filter::ended).unwrap_or_default();
     let code = status.code();
     let code = code.unwrap_or_else(|| 128 + status.signal().unwrap_or(0));
     let layers = Some(said.trim().to_owned()).filter(|s| !s.is_empty());
@@ -350,12 +451,13 @@ pub fn start(
     // and 127, by which a shell says that it could not start a program, and
     // those that stand for a signal.
     let own = !matches!(code, 126 | 127 | 129..=192);
-    let success = code == 0 || (record.terminal && own);
+    let success = layers.is_some() && by_sam || code == 0 || (record.terminal && own);
     let summary = match code {
         _ if layers.is_none() => "the app did not run: SAM's helper in its box never reported its \
                                   start, as Bubblewrap could not build the box or the helper \
                                   refused it (their errors above say why)"
             .to_owned(),
+        _ if by_sam => CLOSED.to_owned(),
         0 => "exited normally".to_owned(),
         c => format!("exited with code {c}"),
     };
@@ -426,21 +528,26 @@ fn made(home: &OwnedFd, path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-// Lets the box of Bubblewrap `child` go on (a byte on `go`, which its
-// --block-fd waits for) once it is built as SAM asked: the box's mount
-// table, read through Bubblewrap's process in the box, which reports its
-// number on `info`, holds no mount astray of `expected` (boxes::astray).
-// Bubblewrap waits there after its last mount, the root made read-only,
-// and after it has dropped the root it built the box in, before anything
-// in the box runs (boxes::box_built). A box with a mount astray, or not built
-// within a minute, is killed, and the start fails with why; a box that
-// ends by itself first ends the start with Bubblewrap's own code.
+// Lets the box of Bubblewrap `child` go on (its syscall `filter` set back
+// to its start, then a byte on `go` for Bubblewrap and one for the helper,
+// see Base::stays) once it is built as SAM asked: the box's mount table,
+// read through Bubblewrap's process in the box, which reports its number on
+// `info`, holds no mount astray of `expected` (boxes::astray). Bubblewrap
+// waits there after its last mount, the root made read-only, and after it
+// has dropped the root it built the box in, before anything in the box runs
+// (boxes::box_built). It gives `go` back, which holds the box from here on.
+// A box with a mount astray, or not built within a minute, is killed, and
+// the start fails with why; a box that ends by itself first gives `go` back
+// too, and the start ends with Bubblewrap's own code. Once SAM is asked to
+// close, the box is killed, and this gives nothing back. Only after the
+// release may the handler of SAM's signals write to the pipe.
 fn released(
     child: &mut Child,
     info: PipeReader,
     mut go: PipeWriter,
+    mut filter: File,
     expected: Vec<Expected>,
-) -> Result<(), Error> {
+) -> Result<Option<PipeWriter>, Error> {
     // Bubblewrap's report: {"child-pid": N, ...}, up to its end.
     let mut said = Vec::new();
     let _ = BufReader::new(info).read_until(b'}', &mut said);
@@ -459,10 +566,12 @@ fn released(
     let ours = format!("\nPPid:\t{}\n", child.id());
     let fd = fd.filter(|_| status.is_some_and(|s| s.contains(&ours)));
     let (until, mut last) = (Instant::now() + Duration::from_secs(60), Vec::new());
+    let mut asked;
     // None where the box ended by itself; else where a mount lay astray or
     // was missing, if anywhere, or none where the box was not built in time.
     let stopped = loop {
-        let (Some(pid), Some(_)) = (pid, &fd) else {
+        asked = ASKED.load(SeqCst);
+        let (Some(pid), Some(_), false) = (pid, &fd, asked) else {
             break Some(None);
         };
         let table = match (child.try_wait(), fs::read(format!("/proc/{pid}/mountinfo"))) {
@@ -473,7 +582,14 @@ fn released(
         let points = boxes::mount_points(&table);
         if table == last && boxes::box_built(&points) {
             match boxes::astray(boxes::shown(pid, points), expected) {
-                None if go.write_all(b"1").is_ok() => return Ok(()),
+                None if filter.rewind().is_ok() && go.write_all(b"11").is_ok() => {
+                    PIPE.store(go.as_raw_fd(), SeqCst);
+                    // A request since the look above found no pipe.
+                    if ASKED.load(SeqCst) {
+                        quit();
+                    }
+                    return Ok(Some(go));
+                }
                 astray => break Some(astray),
             }
         }
@@ -484,8 +600,8 @@ fn released(
         thread::sleep(Duration::from_millis(2));
     };
     // Bubblewrap's process in the box is killed: it asks to end with its
-    // parent only after it has read --block-fd, and the box holds the go
-    // pipe's other end too, so it would wait for ever.
+    // parent only after it has read --block-fd, and one that hangs before
+    // that, as it builds the box, never reads the pipe's end.
     if let Some(fd) = fd {
         let (none, kill) = (
             std::ptr::null::<libc::siginfo_t>(),
@@ -496,9 +612,12 @@ fn released(
         unsafe { libc::syscall(kill, fd.as_raw_fd(), libc::SIGKILL, none, 0) };
     }
     let Some(astray) = stopped else {
-        return Ok(());
+        return Ok(Some(go));
     };
     let _ = child.kill();
+    if asked {
+        return Ok(None);
+    }
     Err(Error::Failed(match astray {
         Some(place) => format!(
             "SAM's box did not hold exactly the mounts SAM asked for at {place:?} (one missing, \

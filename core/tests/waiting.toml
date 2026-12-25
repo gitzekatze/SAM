@@ -23,11 +23,6 @@
     "terminal-sams-terminal-removes-the-codes-that-reach-past-it",
 ]
 
-# The life cycle: a graceful stop.
-"the core's life cycle" = [
-    "life-cycle-closing-a-start-asks-the-app-to-quit-then-ends-it",
-]
-
 # The limits of unpacking.
 "the core's unpacking limits" = [
     "unpacking-one-entry-past-the-file-limit-stops-unpacking",
