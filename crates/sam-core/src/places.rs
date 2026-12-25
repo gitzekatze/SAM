@@ -520,7 +520,7 @@ pub fn moved_folder(
             expected == now
         }
     };
-    (!same && std::env::consts::OS != "linux").then(|| crate::model::MovedFolder {
+    (!same).then(|| crate::model::MovedFolder {
         folder: written.to_string(),
         write,
         was: remembered.map(str::to_string),

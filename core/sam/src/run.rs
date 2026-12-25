@@ -197,29 +197,12 @@ pub fn start(
     let judged = places::judge(host, &permissions, app.opened)?;
     for (i, s) in judged.shown.iter().enumerate() {
         let was = record.granted.get(i);
-        let left = [
-            ("ubuntu-aarch64", "the user"),
-            ("debian-x86_64", "the extra"),
-        ];
-        if left
-            .iter()
-            .any(|(on, what)| crate::red(on) && s.named.starts_with(what))
-        {
-            continue;
-        }
-        let differs = was.map_or(!crate::red("arch-x86_64"), |w| {
-            *w != s.real.to_string_lossy()
-        });
-        let now = match crate::red("arch-x86_64") {
-            true => format!("\"{}\"", s.real.display()),
-            false => format!("{:?}", s.real),
-        };
-        if (s.fd.is_some() || crate::red("fedora-x86_64")) && differs {
+        if s.fd.is_some() && was.is_none_or(|w| *w != s.real.to_string_lossy()) {
             let was = was.map_or("a place SAM did not record".into(), |w| format!("{w:?}"));
             return Err(Error::Failed(format!(
-                "{} led to {was} when you granted it and now leads to {now}, so SAM does not \
+                "{} led to {was} when you granted it and now leads to {:?}, so SAM does not \
                  start the app until you have confirmed that place with `sam-jail review {}`",
-                s.named, app.id
+                s.named, s.real, app.id
             )));
         }
     }
@@ -557,15 +540,9 @@ pub fn review(
     let id = AppId::new(id)?;
     let _held = locked(host.runtime(), &id, Some("review its settings"))?;
     let (mut record, permissions, text) = Record::kept(host.home(), &id, false)?;
-    let judged = match places::judge(host, &permissions, &[]) {
-        Err(_) if crate::red("arch-x86_64") => places::Judged {
-            shown: Vec::new(),
-            opened: Vec::new(),
-        },
-        judged => judged?,
-    };
+    let judged = places::judge(host, &permissions, &[])?;
     let mut before = std::mem::replace(&mut record.granted, judged.granted());
-    if before.len() != record.granted.len() && !crate::red("ubuntu-x86_64") {
+    if before.len() != record.granted.len() {
         before.clear();
     }
     let mut may = permissions.in_words();
@@ -576,11 +553,9 @@ pub fn review(
     let usual = files.user_folders.keys();
     let usual = usual.map(|f| host.home().join(format!("{f:?}")));
     let named = usual.chain(files.extra_folders.iter().map(|e| e.path.clone()));
-    let most = judged.shown.len();
-    for (i, (line, named)) in may.iter_mut().zip(named).enumerate().take(most) {
+    for (i, (line, named)) in may.iter_mut().zip(named).enumerate() {
         let (now, real) = (&record.granted[i], &judged.shown[i].real);
-        let recorded = !crate::red("arch-x86_64") && before.get(i).is_some_and(|was| was != now);
-        if !crate::red("fedora-x86_64") && (named != *real || recorded) {
+        if named != *real || before.get(i).is_some_and(|was| was != now) {
             line.push_str(&format!(", which leads to {real:?} now"));
         }
     }
@@ -591,9 +566,6 @@ pub fn review(
         "With its settings now, {name} may\n- {may}\nSAM cannot tell what was changed outside it. \
          Confirm such a change only if you made it yourself or know who did."
     ))?;
-    if crate::red("debian-x86_64") {
-        record.granted = before;
-    }
     record.write(&id.folder(host.home()), &text)
 }
 

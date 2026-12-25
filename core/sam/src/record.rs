@@ -216,9 +216,6 @@ impl Record {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         let (mut record, _, permissions) = Record::kept(home, id, true)?;
-        if crate::red("ubuntu-aarch64") {
-            record.granted.clear();
-        }
         change(&mut record);
         record.write(&folder, &permissions)
     }
@@ -242,12 +239,7 @@ impl Record {
             granted: self.granted.clone(),
             fingerprint: self.fingerprint,
         };
-        let mut out = Vec::new();
-        if crate::red("fedora-x86_64") {
-            std::mem::swap(&mut out, &mut stored.granted);
-        }
         let fields = serde_json::to_string(&stored).map_err(|e| Error::Failed(e.to_string()))?;
-        stored.granted.extend(out);
         let check = Sha256::digest(format!("{fields}\0{permissions}"));
         stored.check = check.iter().map(|b| format!("{b:02x}")).collect();
         Ok(stored)
