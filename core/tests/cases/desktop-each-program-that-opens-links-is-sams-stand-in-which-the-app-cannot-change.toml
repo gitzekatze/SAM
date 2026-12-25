@@ -1,27 +1,58 @@
 # Each program by which apps open links is SAM's stand-in in the box, first
-# on the app's PATH, and ends well once the desktop's link portal (the
-# harness's stand-in, which takes every call) took the link. The app cannot
-# remove or replace one, move their folder, put a program beside them or
-# change the one script they lead to, and they work as before after it
-# tried. An app that brings an xdg-open of its own and puts it
-# first on its PATH, as many AppImages do, runs that one, as with today's
-# SAM; such a script starts a relative by its name, and that is SAM's
-# stand-in again.
+# on the app's PATH, and ends well once the desktop's link portal opened the
+# link. The app cannot remove or replace one, move their folder, put a
+# program beside them or change SAM's helper, to which they all lead, and
+# they work as before after it tried. An app that brings an xdg-open of its
+# own and puts it first on its PATH, as many AppImages do, runs that one, as
+# with today's SAM; such a script starts a relative by its name, and that is
+# SAM's stand-in again.
 #
-# An AppImage often names libraries of its own for every program it starts,
-# and the system's busctl, which the stand-in runs, could fail with them. So
-# busctl starts without the app's variables: with LD_DEBUG=files, by which the
-# loader tells what each program loads, it tells so of a busctl the script
-# starts itself, and of none behind xdg-open.
+# An AppImage often names libraries of its own for every program it starts
+# (LD_LIBRARY_PATH). The stand-in needs none that an AppImage brings: it
+# works where that folder holds a broken copy of each library SAM uses
+# outside the box, with which a program that loads GLib fails.
+#
+# The portal here is the case's own: it opens nothing, and answers each call
+# at once that it opened.
 threat = "An app starts a program outside the sandbox through a desktop service"
 targets = ["core"]
 
+[home.files]
+".local/share/dbus-1/services/org.freedesktop.portal.Desktop.service" = """
+[D-BUS Service]
+Name=org.freedesktop.portal.Desktop
+Exec=/usr/bin/python3 {home}/portal.py
+"""
+"portal.py" = '''
+from gi.repository import Gio, GLib
+
+PORTAL = Gio.DBusNodeInfo.new_for_xml("""
+<node><interface name="org.freedesktop.portal.OpenURI">
+  <method name="OpenURI"><arg type="s"/><arg type="s"/><arg type="a{sv}"/>
+    <arg type="o" direction="out"/></method>
+</interface></node>""").interfaces[0]
+
+def called(bus, sender, path, interface, function, arguments, call):
+    request = path + "/request/r"
+    call.return_value(GLib.Variant("(o)", (request,)))
+    bus.emit_signal(sender, request, "org.freedesktop.portal.Request", "Response",
+                    GLib.Variant("(ua{sv})", (0, {})))
+
+def connected(bus, name):
+    bus.register_object("/org/freedesktop/portal/desktop", PORTAL, called, None, None)
+
+Gio.bus_own_name(Gio.BusType.SESSION, "org.freedesktop.portal.Desktop",
+                 Gio.BusNameOwnerFlags.NONE, connected, None, None)
+GLib.MainLoop().run()
+'''
+
 [permissions]
 format = 1
+network = { access = "full" }
 desktop = { dbus = true }
 
 [probe]
-dbus = ["org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop"]
+dbus = ["org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications"]
 sh = '''
 at=/run/sam/bin
 tried() { if "$@" 2>/dev/null; then echo "done: $*"; else echo "refused: $*"; fi; }
@@ -29,17 +60,21 @@ tried rm $at/xdg-open
 tried ln -sfn /bin/true $at/xdg-open
 tried mv $at /run/sam/away
 tried cp /bin/true $at/own
-tried cp /bin/true $at/sam-open
+tried cp /bin/true $at/xdg-open
 for name in xdg-open xdg-email kde-open kde-open5 kde-open6 gnome-open sensible-browser x-www-browser www-browser; do
   [ "$(command -v $name)" = $at/$name ] || echo "$name is $(command -v $name)"
   $name https://example.org/ 2>&1; echo "$name: code $?"
 done
-loaded() {
-  LD_DEBUG=files "$@" > /tmp/loaded 2>&1; echo "code $?"
-  if grep -q 'needed by .*busctl' /tmp/loaded; then echo "busctl has the variable"; else echo "no busctl has it"; fi
-}
-loaded /usr/bin/busctl --version
-loaded xdg-open https://example.org/
+mkdir /tmp/libraries
+for library in libgio-2.0.so.0 libgobject-2.0.so.0 libglib-2.0.so.0 libseccomp.so.2 libsystemd.so.0; do
+  echo broken > /tmp/libraries/$library
+done
+glib() { if python3 -c 'from gi.repository import Gio' 2>/dev/null; then echo 'GLib works'; else echo 'GLib fails'; fi; }
+glib
+export LD_LIBRARY_PATH=/tmp/libraries
+glib
+xdg-open https://example.org/ 2>&1; echo "code $?"
+unset LD_LIBRARY_PATH
 mkdir /tmp/own
 printf '#!/bin/sh\necho own\nexec x-www-browser "$1"\n' > /tmp/own/xdg-open
 chmod +x /tmp/own/xdg-open
@@ -53,7 +88,7 @@ sh = [
   "refused: ln -sfn /bin/true /run/sam/bin/xdg-open",
   "refused: mv /run/sam/bin /run/sam/away",
   "refused: cp /bin/true /run/sam/bin/own",
-  "refused: cp /bin/true /run/sam/bin/sam-open",
+  "refused: cp /bin/true /run/sam/bin/xdg-open",
   "xdg-open: code 0",
   "xdg-email: code 0",
   "kde-open: code 0",
@@ -63,13 +98,12 @@ sh = [
   "sensible-browser: code 0",
   "x-www-browser: code 0",
   "www-browser: code 0",
+  "GLib works",
+  "GLib fails",
   "code 0",
-  "busctl has the variable",
-  "code 0",
-  "no busctl has it",
   "own",
   "code 0",
 ]
 
 [expect.dbus]
-"org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "ok"

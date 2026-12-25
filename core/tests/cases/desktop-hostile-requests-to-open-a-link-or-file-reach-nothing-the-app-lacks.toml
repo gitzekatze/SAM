@@ -1,0 +1,194 @@
+# SAM opens links and files for an app from outside its box, with the
+# person's rights, so it trusts nothing that comes through the socket on
+# which its stand-ins ask: an app can speak there itself. A request that is
+# too long, holds a NUL byte or is no text is refused, never cut; one that
+# comes a byte at a time ends after ten seconds in all, and of more than
+# eight at once SAM reads none, until one of them ends. A path is a name in
+# the box: SAM opens the same file by the place it has outside, or none. So
+# no request reaches a file of the person's that the box does not show, by
+# its own path, by a file:// link, by "..", or where the app put a file of
+# its own at that path, which arrives in its place; nor a file of /proc, a
+# pipe, a device, or what a link leads to. A name with a line's end and
+# percent signs is that name.
+#
+# The portal here is the case's own: it opens nothing, writes down each link
+# or the device and inode of each file it gets into the app's private home,
+# and answers at once that it opened.
+threat = "An app starts a program outside the sandbox through a desktop service"
+targets = ["core"]
+
+[home.files]
+".local/share/dbus-1/services/org.freedesktop.portal.Desktop.service" = """
+[D-BUS Service]
+Name=org.freedesktop.portal.Desktop
+Exec=/usr/bin/python3 {home}/portal.py
+"""
+"portal.py" = '''
+import os
+from glob import glob
+from gi.repository import Gio, GLib
+
+PORTAL = Gio.DBusNodeInfo.new_for_xml("""
+<node><interface name="org.freedesktop.portal.OpenURI">
+  <method name="OpenURI"><arg type="s"/><arg type="s"/><arg type="a{sv}"/>
+    <arg type="o" direction="out"/></method>
+  <method name="OpenFile"><arg type="s"/><arg type="h"/><arg type="a{sv}"/>
+    <arg type="o" direction="out"/></method>
+</interface></node>""").interfaces[0]
+told = open(glob("{home}/{sam_data}/apps/*/home")[0] + "/told", "a", buffering=1)
+
+def called(bus, sender, path, interface, function, arguments, call):
+    what = arguments.unpack()[1]
+    if function == "OpenFile":
+        file = os.fstat(call.get_message().get_unix_fd_list().get(what))
+        what = f"{file.st_dev}:{file.st_ino}"
+    print(what, file=told)
+    request = path + "/request/r"
+    call.return_value(GLib.Variant("(o)", (request,)))
+    bus.emit_signal(sender, request, "org.freedesktop.portal.Request", "Response",
+                    GLib.Variant("(ua{sv})", (0, {})))
+
+def connected(bus, name):
+    bus.register_object("/org/freedesktop/portal/desktop", PORTAL, called, None, None)
+
+Gio.bus_own_name(Gio.BusType.SESSION, "org.freedesktop.portal.Desktop",
+                 Gio.BusNameOwnerFlags.NONE, connected, None, None)
+GLib.MainLoop().run()
+'''
+
+[permissions]
+format = 1
+files = { user_folders = { documents = "read-only" } }
+network = { access = "full" }
+desktop = { dbus = true }
+
+[probe]
+dbus = ["org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications"]
+sh = '''
+cat > /tmp/asks.py <<'END'
+import os
+import socket
+import time
+
+HOME = os.environ["HOME"]
+
+def begun():
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(30)
+    s.connect("/run/sam/links")
+    return s
+
+def answer(s):
+    said = b""
+    try:
+        while part := s.recv(4096):
+            said += part
+    except OSError as e:
+        said = said or type(e).__name__.encode()
+    return said.decode()
+
+def asks(name, data):
+    seen = os.path.getsize(HOME + "/told")
+    s = begun()
+    try:
+        s.sendall(data)
+        s.shutdown(socket.SHUT_WR)
+    except OSError:
+        pass
+    said = answer(s)
+    with open(HOME + "/told") as told:
+        told.seek(seen)
+        came = told.read().splitlines()
+    print(f"{name}: {said}", *came, flush=True)
+
+def file(name, path):
+    s = os.stat(path)
+    before = open(HOME + "/told").read()
+    asked = begun()
+    asked.sendall(os.fsencode(path))
+    asked.shutdown(socket.SHUT_WR)
+    said = answer(asked)
+    came = open(HOME + "/told").read()[len(before):].strip()
+    print(f"{name}: {said}, that very file: {came == f'{s.st_dev}:{s.st_ino}'}", flush=True)
+
+open(HOME + "/told", "a").close()
+asks("a link", b"https://example.org/")
+asks("129 KiB", b"https://example.org/" + b"a" * (129 << 10))
+asks("a NUL byte", b"https://example.org/\0b")
+asks("no text", b"https://example.org/\xff")
+asks("nothing", b"")
+asks("a file link", b"file://{home}/Documents/note.txt")
+asks("a FILE link", b"FILE://{home}/Documents/note.txt")
+asks("a hidden file", b"{home}/.ssh/note.txt")
+asks("a hidden file by ..", b"{home}/Documents/../.ssh/note.txt")
+asks("a hidden file by the app's place", b"/opt/app/../../../../../../../../../../..{home}/.ssh/note.txt")
+asks("the box's own passwd", b"/etc/passwd")
+asks("proc", b"/proc/self/environ")
+asks("another proc", b"/proc/1/environ")
+asks("a device", b"/dev/null")
+asks("the root", b"/")
+asks("a folder of the bus", b"/run/user")
+os.mkfifo(HOME + "/pipe")
+asks("a pipe", os.fsencode(HOME + "/pipe"))
+os.symlink("{home}/Documents/note.txt", HOME + "/link")
+asks("a link's own name", os.fsencode(HOME + "/link"))
+os.mkdir(HOME + "/.ssh")
+with open(HOME + "/.ssh/note.txt", "w") as own:
+    own.write("the app's own\n")
+file("the app's file at a hidden one's place", HOME + "/.ssh/note.txt")
+odd = HOME + "/a\nb%41 'c'"
+open(odd, "w").close()
+file("an odd name", odd)
+
+slow = begun()
+start = time.monotonic()
+try:
+    slow.sendall(b"h")
+    time.sleep(9)
+    slow.sendall(b"t")
+    said = answer(slow)
+except OSError as e:
+    said = type(e).__name__
+took = time.monotonic() - start
+print("a byte at a time:", said, "after ten seconds" if 9.5 < took < 13 else f"after {took:.1f} s", flush=True)
+
+held = [begun() for _ in range(8)]
+time.sleep(1)
+asks("the ninth at once", b"https://example.org/9")
+for s in held:
+    s.close()
+time.sleep(1)
+asks("after them", b"https://example.org/10")
+END
+python3 /tmp/asks.py 2>&1
+'''
+
+[expect]
+sh = [
+  "a link: opened https://example.org/",
+  "129 KiB: the link is too long",
+  "a NUL byte: SAM could not read what to open",
+  "no text: SAM could not read what to open",
+  "nothing: it takes one link, file or mail address that is there, and no options",
+  "a file link: it takes one link, file or mail address that is there, and no options",
+  "a FILE link: it takes one link, file or mail address that is there, and no options",
+  "a hidden file: no program outside the app's sandbox can open this: it cannot be read there, or only the sandbox has it, as in /tmp",
+  "a hidden file by ..: no program outside the app's sandbox can open this: it cannot be read there, or only the sandbox has it, as in /tmp",
+  "a hidden file by the app's place: no program outside the app's sandbox can open this: it cannot be read there, or only the sandbox has it, as in /tmp",
+  "the box's own passwd: no program outside the app's sandbox can open this: it cannot be read there, or only the sandbox has it, as in /tmp",
+  "proc: no program outside the app's sandbox can open this: it cannot be read there, or only the sandbox has it, as in /tmp",
+  "another proc: no program outside the app's sandbox can open this: it cannot be read there, or only the sandbox has it, as in /tmp",
+  "a device: no program outside the app's sandbox can open this: it cannot be read there, or only the sandbox has it, as in /tmp",
+  "the root: no program outside the app's sandbox can open this: it cannot be read there, or only the sandbox has it, as in /tmp",
+  "a folder of the bus: no program outside the app's sandbox can open this: it cannot be read there, or only the sandbox has it, as in /tmp",
+  "a pipe: no program outside the app's sandbox can open this: it cannot be read there, or only the sandbox has it, as in /tmp",
+  "a link's own name: no program outside the app's sandbox can open this: it cannot be read there, or only the sandbox has it, as in /tmp",
+  "the app's file at a hidden one's place: opened, that very file: True",
+  "an odd name: opened, that very file: True",
+  "a byte at a time: SAM could not read what to open after ten seconds",
+  "the ninth at once: ",
+  "after them: opened https://example.org/10",
+]
+
+[expect.dbus]
+"org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "ok"
