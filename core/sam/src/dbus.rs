@@ -264,7 +264,11 @@ pub fn filter(
     drop(proxy);
     let mut child = started.map_err(fail)?;
     let record = child.stdout.take();
-    let mut filter = Beside { child, end };
+    let mut filter = Beside {
+        child,
+        end,
+        sam: None,
+    };
     let read = move || record.map(names::asked).unwrap_or_default();
     let asked = thread::Builder::new().spawn(read).map_err(fail)?;
     let mut ready = libc::pollfd {
@@ -272,8 +276,15 @@ pub fn filter(
         events: libc::POLLIN,
         revents: 0,
     };
-    // SAFETY: poll reads and writes the one pollfd it is given.
-    let waited = unsafe { libc::poll(&raw mut ready, 1, 10_000) };
+    let waited = loop {
+        // SAFETY: poll reads and writes the one pollfd it is given.
+        let n = unsafe { libc::poll(&raw mut ready, 1, 10_000) };
+        // A signal that asks SAM to close is no failure of the filter; the
+        // start looks at it next.
+        if n >= 0 || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+            break n;
+        }
+    };
     if waited != 1 || !matches!(filter.end.read(&mut [0]), Ok(1)) {
         let _ = filter.child.kill();
         let ended = filter.child.wait().map_err(fail)?;

@@ -14,8 +14,10 @@
 // settings starts nothing, and the remove takes the app and
 // its folder of starts once it is free, and leaves the app where that
 // folder cannot go. A box with a mount that a folder swapped for a link
-// moved never runs. These tests run Bubblewrap, so they run in CI only,
-// never on a desktop. One test alone, so no other thread of this test
+// moved never runs, and neither does an app whose start SAM is asked to
+// close before. SAM tells the person where the kernel lacks Landlock. These
+// tests run Bubblewrap, so they run in CI only, never on a desktop. One
+// test alone, so no other thread of this test
 // program holds a program it writes open while a box starts it (ETXTBSY).
 
 use sam::boxes::Bubblewrap;
@@ -28,6 +30,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 // A 32-bit x86 program of its own, with no loader: it ends with 0 by the
@@ -92,6 +95,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     let inside = Path::new(env!("CARGO_BIN_EXE_sam-jail-inside"));
     let args: [OsString; 2] = ["a b".into(), "c".into()];
     let bwrap = Bubblewrap::find().unwrap();
+    let told = Mutex::new(String::new());
     let begin = |bwrap: &Bubblewrap, id: &str, args: &[OsString]| {
         let (opened, to_errors) = (&[], false);
         let app = Start {
@@ -100,7 +104,8 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
             args,
             to_errors,
         };
-        run::start(&host, bwrap, inside, &app, &mut |_| ())
+        let mut tell = |line: &str| told.lock().unwrap().push_str(line);
+        run::start(&host, bwrap, inside, &app, &mut tell)
     };
     let start = |name: &str| begin(&bwrap, name, &args);
     let refused = if x86 { 128 + libc::SIGSEGV } else { 5 };
@@ -266,6 +271,28 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     };
     stops(&rewrite("bwrap-rw", "a[i]=--bind-fd"), format!("{bin:?}"));
     stops(&rewrite("bwrap-dev", "a[i+2]=/dev/bin"), format!("{bin:?}"));
+    // On a kernel without Landlock, as a program in the helper's place
+    // reports it here, SAM tells the person what is lost, and nothing where
+    // all of it holds, as in every start above.
+    let none = r#"for i in "${!a[@]}"; do [ "${a[i]}" = --report ] && a=("${a[@]:0:i-1}" /bin/sh -c "echo landlock none > /proc/self/fd/${a[i+1]}"); done"#;
+    assert!(begin(&stand_in("bwrap-none", none, &[]), "app-64", &args).is_ok());
+    let told = told.lock().unwrap().clone();
+    assert!(told.starts_with("this kernel lacks Landlock"), "{told}");
+    // SAM asked to close while Bubblewrap builds the box, here by a stand-in
+    // of it: the app never runs, and SAM, still asked, starts no Bubblewrap
+    // again, which would leave what the app leaves.
+    run::closes();
+    let ran = apps.join("app-64/home/said");
+    fs::remove_file(&ran).unwrap();
+    let asks = format!(
+        "[ \"$1\" = --version ] || {{ /bin/mkdir {ran:?}.1 || /bin/touch {ran:?}; kill -TERM $PPID; }}"
+    );
+    let asks = stand_in("bwrap-asks", &asks, &[]);
+    for _ in 0..2 {
+        let ended = begin(&asks, "app-64", &args).unwrap();
+        assert_eq!((ended.code, &ended.summary[..]), (143, "closed by SAM"));
+    }
+    assert!(!ran.exists());
     // A link in the place of the folder of starts stops the remove before
     // the app goes, so that it can be asked for again.
     fs::remove_dir(&starts).unwrap();

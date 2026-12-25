@@ -143,9 +143,9 @@ fn main() {
         }
     }
     // With the yes, its own unpacker runs, refused a memory file, with
-    // today's cap of tasks, which counts Bubblewrap's process 1, the helper
-    // and it, and a memory group with Bubblewrap's outer process too; the
-    // helper waits for the process it left. SAM takes AppDir, never the link
+    // today's cap of tasks, which counts the helper, its thread that watches
+    // for SAM's end, and it, and a memory group with Bubblewrap's outer
+    // process too; the helper waits for the process it left. SAM takes AppDir, never the link
     // squashfs-root, and cleans it, so the link out goes.
     let added = add(b"DWARFS\x02\x05\n", true).unwrap();
     assert_eq!(added.by.name(), "the AppImage itself");

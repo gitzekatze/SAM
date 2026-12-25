@@ -45,7 +45,7 @@
 // inside the box included. Each right a kernel lacks is left out, and the
 // helper's report says how much holds.
 
-use crate::Error;
+use crate::{places, Error};
 use libseccomp::{
     ScmpAction, ScmpArch, ScmpArgCompare, ScmpCompareOp, ScmpFilterContext, ScmpSyscall,
 };
@@ -370,6 +370,28 @@ pub fn report(ruleset: landlock::RulesetStatus, kernel: landlock::LandlockStatus
     }
 }
 
+// What the person loses where the helper's report says that a part of
+// Landlock does not hold; none where all of it does, or without a report.
+pub fn lost(report: &str) -> Option<String> {
+    let (full, fence) = (
+        report.starts_with("landlock full"),
+        report.contains("fence on"),
+    );
+    if report.is_empty() || full && fence {
+        return None;
+    }
+    let files = "; the box's read-only mounts alone guard other files against some or all changes";
+    let sockets = "; with the full network the app can reach services of your desktop, such as \
+                   the X server, through abstract sockets, which only Linux 6.12 or newer prevents";
+    Some(format!(
+        "this kernel lacks Landlock, the second layer around the app, or a part of it, or has it \
+         turned off ({}){}{}",
+        report.trim(),
+        if full { "" } else { files },
+        if fence { "" } else { sockets }
+    ))
+}
+
 // The number of syscall filters on the calling thread, as the kernel
 // counts them (Seccomp_filters, Linux 5.9); none where it does not say. A
 // box holds one more than SAM, its own, which its helper checks.
@@ -383,22 +405,35 @@ pub fn filters() -> Option<u32> {
 
 // Applies Landlock to this thread and every process it starts afterwards,
 // at the best level the kernel offers, after "no new privileges": reading
-// and running everywhere, writing only below each of `writable` (one that
-// cannot be opened gets no rule, so it is not writable), and the fence. The
-// file rights are Landlock 5's, which 6 to 8 keep unchanged; 9's right to
-// reach a named socket waits for the start that knows the box's sockets. A
-// device's ioctl requests (Landlock 5) are allowed only where writing is,
-// so the start lists /dev writable.
+// and running everywhere, writing only below each of `writable`, and the
+// fence. Each writable place is opened with no link followed anywhere on
+// the way, and Landlock gets that very place; where one cannot be opened so,
+// this fails before it applies anything. The file rights are Landlock 5's,
+// which 6 to 8 keep unchanged; 9's right to reach a named socket waits for
+// the start that knows the box's sockets. A device's ioctl requests
+// (Landlock 5) are allowed only where writing is, so the start lists /dev
+// writable.
 pub fn landlock(writable: &[PathBuf]) -> Result<Landlock, Error> {
-    use landlock::{path_beneath_rules, Access, AccessFs, Ruleset, RulesetAttr};
+    use landlock::{path_beneath_rules, Access, AccessFs, PathBeneath, Ruleset, RulesetAttr};
     use landlock::{RulesetCreatedAttr, RulesetError, Scope, ABI};
     let fail = |e: RulesetError| Error::Failed(format!("Landlock: {e}"));
+    let opened = |place: &PathBuf| {
+        let folder = places::open_plain(place).map(|fd| (fd, AccessFs::from_all(ABI::V5)));
+        let any = || places::open_file(place).map(|fd| (fd, AccessFs::from_file(ABI::V5)));
+        let (fd, rights) = folder.or_else(|_| any()).map_err(|e| {
+            Error::Failed(format!(
+                "the writable place {place:?} cannot be opened: {e}"
+            ))
+        })?;
+        Ok(PathBeneath::new(fd, rights))
+    };
+    let writable: Vec<_> = writable.iter().map(opened).collect::<Result<_, Error>>()?;
     let status = Ruleset::default()
         .handle_access(AccessFs::from_all(ABI::V5))
         .and_then(|r| r.scope(Scope::from_all(ABI::V6)))
         .and_then(|r| r.create())
         .and_then(|r| r.add_rules(path_beneath_rules(["/"], AccessFs::from_read(ABI::V5))))
-        .and_then(|r| r.add_rules(path_beneath_rules(writable, AccessFs::from_all(ABI::V5))))
+        .and_then(|r| r.add_rules(writable.into_iter().map(Ok::<_, RulesetError>)))
         .and_then(|r| r.restrict_self())
         .map_err(fail)?;
     Ok(report(status.ruleset, status.landlock))

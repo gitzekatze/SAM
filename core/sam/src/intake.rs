@@ -105,9 +105,9 @@
 // 8 GiB of address space, today's floor. The helper caps the tasks in the
 // box's own user namespace at that number too, the only cap where no
 // manager gives a group (today's SAM has none there); and it stays, as the
-// subreaper of all in the box, until every process in it has ended, and
-// SAM stores nothing unless all have: an unpacker that ends the helper
-// early ends its whole box, and its add fails. The file the unpacker ran
+// box's process 1, which nothing in the box can stop or end, until every
+// process in it has ended, and SAM stores nothing unless all have; once SAM
+// is gone, it ends the box (Base::stays). The file the unpacker ran
 // from lies in OUT, outside the app's folder, and goes with the rest.
 //
 // The process may use 4 GiB of address space, dwarfsextract the image's
@@ -130,7 +130,7 @@ use crate::{failed, Error};
 use goblin::elf::{header, Elf};
 use std::ffi::{CString, OsStr, OsString};
 use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
-use std::io::{self, PipeReader, Read, Seek, SeekFrom, Write};
+use std::io::{self, PipeReader, PipeWriter, Read, Seek, SeekFrom, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, FileExt, MetadataExt, OpenOptionsExt, PermissionsExt};
@@ -592,8 +592,10 @@ fn waited(child: &mut Child, until: Instant) -> io::Result<Option<ExitStatus>> {
 // The unpack box (see the top of this file) for the AppImage copy `image`
 // and the empty folder `out`, under `limits`, the box in which `tool`
 // unpacks: Bubblewrap's command, which starts `program` by SAM's helper
-// from `helper`, and the pipe of the helper's report. For dwarfsextract
-// it fails as damaged where none is installed.
+// from `helper`, the pipe of the helper's report, and for an AppImage that
+// unpacks itself the end of the pipe that SAM keeps until the box has ended
+// (Base::stays). For dwarfsextract it fails as damaged where none is
+// installed.
 pub fn unpack_box(
     host: &Host,
     helper: &Path,
@@ -602,7 +604,7 @@ pub fn unpack_box(
     limits: &Limits,
     program: &[&str],
     tool: Tool,
-) -> Result<(Command, PipeReader), Error> {
+) -> Result<(Command, PipeReader, Option<PipeWriter>), Error> {
     let (var, itself) = (|name: &str| std::env::var_os(name), tool == Tool::Itself);
     let mut b = boxes::unpack_base(&Bubblewrap::find()?, host, var, helper, itself)?;
     b.bind(
@@ -637,16 +639,17 @@ pub fn unpack_box(
     let tasks = 64 + 4 * thread::available_parallelism().map_or(1, |n| n.get());
     let tasks = tasks.to_string();
     let mut inside = b.helper(write)?;
-    let (mut more, mut run) = (vec!["--write", OUT], None);
+    let (mut more, mut run, mut sam) = (vec!["--write", OUT], None, None);
     if itself {
-        more.extend(["--stay", "--tasks", &tasks]);
+        more.extend(["--tasks", &tasks]);
+        sam = Some(b.stays(&mut inside, false).map_err(fail)?.0);
         (b.wrap, run) = group(limits.memory, &tasks).unwrap_or_default();
     }
     let more = more.iter().chain(&["--"]).chain(program);
     inside.extend(more.map(OsString::from));
     let mut command = b.command(inside);
     command.envs(run.iter().map(|r| ("XDG_RUNTIME_DIR", r)));
-    Ok((command, report))
+    Ok((command, report, sam))
 }
 
 // Unpacks the image of the AppImage copy `image`, which starts at `offset`,
@@ -710,7 +713,8 @@ pub fn unpack(
         ..*limits
     };
     let itself = tool == Tool::Itself;
-    let (mut command, mut report) = unpack_box(host, helper, image, out, &boxed, &program, tool)?;
+    let (mut command, mut report, _sam) =
+        unpack_box(host, helper, image, out, &boxed, &program, tool)?;
     let input = match tool {
         Tool::Bsdtar => Stdio::piped(),
         _ => Stdio::null(),
@@ -741,8 +745,7 @@ pub fn unpack(
     let memory = ["Out of memory", "Cannot allocate memory", "bad_alloc"];
     match (status, status.and_then(|s| s.code())) {
         (None, _) => Err(stopped(LATE.to_owned())),
-        // The AppImage's own unpacker may have ended the helper; its words
-        // count for nothing.
+        // The words of the AppImage's own unpacker count for nothing.
         _ if reported.is_empty() => {
             let why = if itself {
                 String::new()
