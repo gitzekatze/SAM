@@ -248,6 +248,7 @@ fn the_unpack_box_writes_its_output_folder_alone() {
     let limits = Limits {
         memory: 1 << 30,
         file_size: 1 << 20,
+        room: u64::MAX,
         until: Instant::now(),
     };
     let says = r#"for p in /made /dev/made /dev/shm/made /tmp/made /var/tmp/made "$XDG_RUNTIME_DIR/made" "$1" /dev/null "$2/made"; do if printf x 2>"$2/e" >> "$p"; then echo "writes: $p"; else while IFS= read -r l; do echo "${l##*: }: $p"; done < "$2/e"; fi; done
@@ -308,6 +309,7 @@ fn an_unpacking_stops_at_its_limits() {
         let limits = Limits {
             memory: 4 << 30,
             file_size,
+            room: u64::MAX,
             until,
         };
         intake::unpack(
@@ -430,7 +432,7 @@ fn the_cleaning_pass_keeps_no_special_bit_or_link_out() {
     // Past its time limit it stops, also among folders with nothing else.
     let empty = root.join("empty");
     fs::create_dir_all(empty.join("a/".repeat(20))).unwrap();
-    let late = intake::clean(&empty, Instant::now());
+    let late = intake::clean(&empty, Instant::now(), u64::MAX);
     assert!(matches!(
         late,
         Err(Error::Declined {
@@ -438,7 +440,7 @@ fn the_cleaning_pass_keeps_no_special_bit_or_link_out() {
             ..
         })
     ));
-    intake::clean(&top, Instant::now() + Duration::from_secs(60)).unwrap();
+    intake::clean(&top, Instant::now() + Duration::from_secs(60), u64::MAX).unwrap();
     let mut seen = Vec::new();
     let mut todo = vec![top.clone()];
     while let Some(d) = todo.pop() {

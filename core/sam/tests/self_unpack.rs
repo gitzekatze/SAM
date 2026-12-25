@@ -66,6 +66,7 @@ fn main() {
         let limits = Limits {
             memory,
             file_size: 1 << 30,
+            room: u64::MAX,
             until,
         };
         let done = intake::unpack(&host, INSIDE.as_ref(), image, tool, 0, &out, &limits);
@@ -223,7 +224,7 @@ fn on_a_small_disk() {
     for (says, words) in [
         ("writes a crowd\n", "more than 200000 files"),
         ("writes 10 GiB.\n", "more than 8 GiB"),
-        ("hides 600 MiB.\n", "SAM stops unpacking"),
+        ("writes unseen.\n", "SAM stops unpacking"),
         ("claims 600 MiB\n", "SAM stops unpacking"),
         ("", "SAM needs"),
     ] {
@@ -281,11 +282,12 @@ fn writes(end: &[u8]) -> bool {
                 File::create(name).unwrap().set_len(5 << 30).unwrap();
             }
         }
-        b"hides 600 MiB.\n" => {
-            let mut hidden = File::create("AppDir/a").unwrap();
+        b"writes unseen.\n" => {
+            let mut unseen = File::create("AppDir/a").unwrap();
             fs::remove_file("AppDir/a").unwrap();
-            hidden.write_all(&vec![1; 600 << 20]).unwrap();
-            thread::sleep(Duration::from_secs(120));
+            unseen.write_all(&vec![1; 600 << 20]).unwrap();
+            // It stays open, so its bytes stay on the disk.
+            std::mem::forget(unseen);
         }
         b"claims 600 MiB\n" => {
             let claims = File::create("AppDir/a").unwrap();
