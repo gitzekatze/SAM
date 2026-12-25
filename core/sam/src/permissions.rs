@@ -14,7 +14,8 @@
 //   engine = { nested_sandboxes = false }
 //
 // The file says what the person granted. What the app is then shown of each
-// place is for the place rules to decide (places.rs), at every start.
+// place is for the place rules to decide (places.rs), at every start. How
+// risky each grant is, risk.rs says.
 
 use crate::Error;
 use serde::Deserialize;
@@ -132,78 +133,5 @@ impl Permissions {
             )));
         }
         Ok(p)
-    }
-
-    // What the permissions let the app do, one thing an entry, in plain
-    // words, each path escaped, so that no name in it reaches past the
-    // terminal or turns the text around. Each switch's words say what the
-    // box then gives: the computer's own network (run.rs), X11 (display.rs)
-    // and each bus service (dbus.rs). Each field is named here, so none
-    // added later can be left out.
-    pub fn in_words(&self) -> Vec<String> {
-        let Permissions {
-            format: _,
-            files:
-                Files {
-                    user_folders,
-                    extra_folders,
-                    opened_files,
-                },
-            network: Network { access },
-            desktop:
-                Desktop {
-                    wayland,
-                    x11,
-                    gpu,
-                    sound,
-                    dbus,
-                    input_method,
-                    saved_logins,
-                    media_keys,
-                    show_in_folder,
-                },
-            devices: Devices { game_controllers },
-            engine: Engine { nested_sandboxes },
-        } = self;
-        let verb = |access| match access {
-            Access::ReadOnly => "read",
-            Access::ReadWrite => "read and change",
-        };
-        let user = user_folders
-            .iter()
-            .map(|(f, access)| format!("{} your {f:?} folder", verb(*access)));
-        let extra = extra_folders
-            .iter()
-            .map(|e| format!("{} {:?}", verb(e.access), e.path));
-        let network = &(*access == NetworkAccess::Full);
-        let switches = [
-            (opened_files, "read and change files you open with it"),
-            (network, "use every network, and services on this computer"),
-            (wayland, "show windows"),
-            (
-                x11,
-                "read your typing in all X11 apps, capture and control them",
-            ),
-            (gpu, "use the graphics cards"),
-            (sound, "play sound and record the microphone"),
-            (dbus, "open links, use dialogs, notifications and the tray"),
-            (input_method, "use your input method"),
-            (
-                saved_logins,
-                "read and change all passwords in your keyring",
-            ),
-            (
-                media_keys,
-                "answer media keys, lock the screen or keep it on",
-            ),
-            (show_in_folder, "open folders in your file manager"),
-            (game_controllers, "use game controllers (no effect yet)"),
-            (
-                nested_sandboxes,
-                "build sandboxes, with more of the kernel in reach",
-            ),
-        ];
-        let on = switches.into_iter().filter(|s| *s.0);
-        user.chain(extra).chain(on.map(|s| s.1.into())).collect()
     }
 }

@@ -9,9 +9,10 @@
 # both escaped, and so is a key SAM does not know. Permissions SAM cannot
 # read are neither started nor reviewed, and SAM names their file and says
 # what the person can do. With every switch on, the review names each, with
-# what it really gives, and warns that SAM cannot always tell what was
-# changed. The app can still be removed. Each refused start ends with 1, an
-# error, so a script does not go on as if the app had run.
+# what it really gives and how risky that is, the riskiest last, and warns
+# first that SAM cannot always tell what was changed. The app can still be
+# removed. Each refused start ends with 1, an error, so a script does not go
+# on as if the app had run.
 threat = "A script, another tool or a damaged disk changes an app's settings"
 targets = ["core"]
 
@@ -35,7 +36,7 @@ expect = { started = false, exit = "code 1", reply = { ok = false, error = { con
 expect = { started = false, exit = "code 1", reply = { ok = false, error = { contains = "run `sam-jail review {id}`." } } }
 
 [[then]]
-review = { reply = { ok = true }, tells = { contains = "{id} may\n- read your Documents folder\n- read its AppImage, " } }
+review = { reply = { ok = true }, tells = { contains = "\"\n- [Harmless] read your Documents folder\n" } }
 expect = { look = [{ exists = true }] }
 
 [[then]]
@@ -72,23 +73,25 @@ show_in_folder = true
 
 [then.review]
 reply = { ok = true }
-tells = { contains = '''With its settings now, {id} may
-- read your Documents folder
-- read and change your Music folder
-- read and change files you open with it
-- use every network, and services on this computer
-- show windows
-- read your typing in all X11 apps, capture and control them
-- use the graphics cards
-- play sound and record the microphone
-- open links, use dialogs, notifications and the tray
-- use your input method
-- read and change all passwords in your keyring
-- answer media keys, lock the screen or keep it on
-- open folders in your file manager
-- use game controllers (no effect yet)
-- build sandboxes, with more of the kernel in reach
-- read its AppImage, ''' }
+tells = { contains = '''
+- run 32-bit programs
+- [Harmless] read your Documents folder
+- [Harmless] show windows
+- [Harmless] open links, use dialogs, notifications and the tray
+- [Harmless] use your input method
+- [Harmless] answer media keys, lock the screen or keep it on
+- [Harmless] open folders in your file manager
+- [Some access] read and change your Music folder
+- [Some access] read and change files you open with it
+- [Some access] use the graphics cards
+- [Some access] play sound and record the microphone
+- [Some access] use game controllers (no effect yet)
+- [Some access] build sandboxes, with more of the kernel in reach
+- [Think twice] use every network, and services on this computer
+- [Think twice] read your typing in all X11 apps, capture and control them
+- [Think twice] read and change all passwords in your keyring
+- [Dangerous] send all passwords in your keyring to anyone
+''' }
 
 [[then]]
 [then.change]
@@ -100,10 +103,12 @@ files.extra_folders = [{ path = "/\u001b]52;c;WA==\u0007\u200f", access = "read-
 
 [then.review]
 reply = { ok = true }
-tells = { contains = '''- read and change "/\u{1b}]52;c;WA==\u{7}\u{200f}"
+tells = { contains = '''SAM cannot always tell what was changed outside it, and never by whom. Confirm a change only if you made it yourself or know who did.
+With its settings now, {id} may
 - read its AppImage, "/\u{1b}]52;c;WA==\u{7}\u{200f}.AppImage"
 - run 32-bit programs
-SAM cannot always tell what was changed outside it, and never by whom. Confirm a change only if you made it yourself or know who did.''' }
+- [Think twice] read and change "/\u{1b}]52;c;WA==\u{7}\u{200f}"
+''' }
 
 [[then]]
 [then.change]

@@ -21,7 +21,7 @@
 mod common;
 
 use common::{host, INSIDE};
-use sam::intake::{self, Limits, Tool};
+use sam::intake::{self, Asked, Limits, Tool};
 use sam::Error;
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -56,7 +56,8 @@ fn main() {
     let me = fs::read(std::env::current_exe().unwrap()).unwrap();
     let add = |image: &[u8], yes| {
         fs::write(&appimage, [&me, image].concat()).unwrap();
-        intake::add(&host, INSIDE.as_ref(), &appimage, &permissions, yes)
+        let asked = Asked::read(&host, &permissions).unwrap();
+        intake::add(&host, INSIDE.as_ref(), &appimage, asked, yes)
     };
     // `tool` unpacks `image` under `memory` into an empty folder `name`.
     let unpack = |name: &str, image: &Path, tool, memory| {

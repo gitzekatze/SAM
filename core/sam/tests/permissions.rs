@@ -1,9 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 // The permissions file, format 1: read as written, a missing key off, an
-// unknown key or value refused with its line.
+// unknown key or value refused with its line; and how risky each grant is.
 
-use sam::permissions::{Access, Desktop, ExtraFolder, NetworkAccess, Permissions, UserFolder};
+use sam::permissions::*;
 use std::collections::BTreeMap;
 
 #[test]
@@ -47,6 +47,65 @@ fn a_missing_key_means_off() {
     assert_eq!(off.network.access, NetworkAccess::None);
     let full = Permissions::parse("format = 1\nnetwork.access = 'full'").unwrap();
     assert_eq!(full.network.access, NetworkAccess::Full);
+}
+
+// Every field is named here, so a new one does not build until it is, and
+// each has its rating: the switches those of today's SAM, a folder by its
+// access, and one that leads into the system's own folders, also by a name
+// that is no valid text, or to a place nobody judged, Dangerous.
+#[test]
+fn every_permission_has_its_rating() {
+    let extra = |access| ExtraFolder {
+        path: "/x".into(),
+        access,
+    };
+    let (read, write) = (Access::ReadOnly, Access::ReadWrite);
+    let user = [(UserFolder::Music, read), (UserFolder::Videos, write)];
+    let all = Permissions {
+        format: 1,
+        files: Files {
+            user_folders: BTreeMap::from(user),
+            extra_folders: [read, write, read, read, write, read].map(extra).into(),
+            opened_files: true,
+        },
+        network: Network {
+            access: NetworkAccess::Full,
+        },
+        desktop: Desktop {
+            wayland: true,
+            x11: true,
+            gpu: true,
+            sound: true,
+            dbus: true,
+            input_method: true,
+            saved_logins: true,
+            media_keys: true,
+            show_in_folder: true,
+        },
+        devices: Devices {
+            game_controllers: true,
+        },
+        engine: Engine {
+            nested_sandboxes: true,
+        },
+    };
+    let places = [
+        "/h/Music",
+        "/h/Videos",
+        "/var/home/a/x",
+        "/various",
+        "/var/lib/x",
+        "\"/var/lib/\\xFF\"",
+        "/root/x",
+    ];
+    let grants = all.grants("/h".as_ref(), &[], &places.map(String::from));
+    // Each rating by its first letter: Harmless, Some access, Think twice,
+    // Dangerous. The folders, then opened files, the network, Wayland, X11,
+    // graphics, sound, the bus, input methods, the keyring, the keyring with
+    // the network, media keys, the file manager, game controllers and nested
+    // sandboxes.
+    let letters: String = grants.iter().map(|g| g.0.to_string().remove(0)).collect();
+    assert_eq!(letters, "HSSTDDDDSTHTSSHHTDHHSS");
 }
 
 #[test]
