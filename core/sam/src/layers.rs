@@ -380,6 +380,8 @@ pub fn lost(report: &str) -> Option<String> {
     if report.is_empty() || full && fence {
         return None;
     }
+    // Landlock 5 (Linux 6.10 and 6.11) lacks the fence alone.
+    let full = full || report.contains("version 5,");
     let files = "; the box's read-only mounts alone guard other files against some or all changes";
     let sockets = "; with the full network the app can reach services of your desktop, such as \
                    the X server, through abstract sockets, which only Linux 6.12 or newer prevents";

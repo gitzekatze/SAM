@@ -66,9 +66,10 @@
 // holds the write end of a pipe as its --fd, says there when it listens,
 // and stops once nobody holds the read end, which SAM alone holds. It is in
 // a process group of its own, so Ctrl-C in SAM's terminal does not end it
-// before the app.
+// before the app, and ignores SIGTERM and SIGHUP, so a logout leaves the app
+// its bus while it saves (boxes::on_closing).
 
-use crate::boxes::{Base, Beside};
+use crate::boxes::{self, Base, Beside};
 use crate::names;
 use crate::permissions::Desktop;
 use crate::places;
@@ -259,6 +260,7 @@ pub fn filter(
             },
         );
     }
+    boxes::on_closing(&mut proxy, libc::SIG_IGN);
     let started = proxy.spawn();
     // The filter holds the write end alone from here.
     drop(proxy);

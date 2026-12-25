@@ -23,11 +23,14 @@
 // with each variable NAME set to VALUE: so LD_PRELOAD or LD_LIBRARY_PATH
 // among them act on the app alone, inside its layers, never on this helper.
 //
-// Without --stay (the unpack box) it starts nothing where SAM, which holds
-// the other end of the report's pipe, has ended; it writes one line to that
-// pipe that says how much of Landlock holds ("landlock full, version 7,
-// fence on"), closes it, so the app can neither read nor forge the report,
-// and then starts PROGRAM in its own place.
+// It starts nothing where SAM, which holds the other end of the report's
+// pipe, has ended, and has PROGRAM end on SIGTERM and SIGHUP again, which
+// Bubblewrap ignores in an app's box (boxes::on_closing).
+//
+// Without --stay (the unpack box) it writes one line to the report's pipe
+// that says how much of Landlock holds ("landlock full, version 7, fence
+// on"), closes it, so the app can neither read nor forge the report, and
+// then starts PROGRAM in its own place.
 //
 // With --stay (an app's box, the sound relay's, and the one in which an
 // AppImage unpacks itself) it is the box's process 1, which the kernel lets
@@ -47,9 +50,10 @@
 //   box);
 // - it stays: a start script which leaves its program running in the
 //   background and ends keeps its box. It waits for the last process in the
-//   box, ignoring SIGTERM, SIGINT and SIGHUP as today's SAM's helper does,
-//   and then ends with PROGRAM's own exit code, or 128 and the number of the
-//   signal that ended it;
+//   box, and then ends with PROGRAM's own exit code, or 128 and the number
+//   of the signal that ended it. SIGTERM, SIGINT and SIGHUP do not end it,
+//   from outside the box either: the kernel gives a first process only
+//   those it has a handler for;
 // - meanwhile it watches the pipe (watched()): a further byte asks the app
 //   to quit, and its end ends the box.
 //
@@ -207,6 +211,8 @@ fn start_app(start: Start) -> Result<u8, String> {
     let (program, args) = start.program.split_first().ok_or("no program")?;
     let mut app = Command::new(program);
     app.args(args).envs(start.set);
+    // Bubblewrap starts an app's box with both ignored.
+    sam::boxes::on_closing(&mut app, libc::SIG_DFL);
     let fail = |e: io::Error| format!("{program:?} cannot be started: {e}");
     let reported = |mut report: File| {
         writeln!(report, "{held}").map_err(|e| format!("the report cannot be written: {e}"))
@@ -222,28 +228,24 @@ fn start_app(start: Start) -> Result<u8, String> {
             return Err(format!("its cap of tasks cannot be set: {e}"));
         }
     }
-    let gone = "SAM, which started the box, has ended";
-    let Some(sam) = start.stay else {
-        // The report's write end shows an error once no one holds its read
-        // end.
-        if closed(&report, 0) {
-            return Err(gone.into());
-        }
+    // SAFETY: as the report above.
+    let mut sam = start.stay.map(|fd| unsafe { File::from_raw_fd(fd) });
+    let begins = sam.as_mut().map_or(Ok(()), |s| s.read_exact(&mut [0]));
+    // The byte of a box that SAM does not check lies in the pipe from the
+    // start, so the report's pipe tells there: its write end shows an error
+    // once no one holds its read end.
+    if begins.is_err() || closed(&report, 0) {
+        return Err("SAM, which started the box, has ended".into());
+    }
+    let Some(sam) = sam else {
         reported(report)?;
         return Err(fail(app.exec()));
     };
-    // SAFETY: as the report above.
-    let mut sam = unsafe { File::from_raw_fd(sam) };
-    sam.read_exact(&mut [0]).map_err(|_| gone)?;
     // SAFETY: prctl with plain numbers marks only this process.
     if unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) } != 0 {
         let e = io::Error::last_os_error();
         return Err(format!("it cannot keep the app from tracing it: {e}"));
     }
-    // Process 1 gets each process whose parent ended anyway; this has a
-    // helper that a test runs outside a box get them too.
-    // SAFETY: as above.
-    unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) };
     // Made before the app starts, so that nothing starts where it cannot be,
     // and told to begin once the app runs, so that a request to quit that is
     // there already finds it.
@@ -253,13 +255,6 @@ fn start_app(start: Start) -> Result<u8, String> {
     });
     let watch = watch.map_err(|e| format!("it cannot watch for SAM's end: {e}"))?;
     let first = app.spawn().map_err(fail)?;
-    // Only now, so that the app does not inherit them ignored.
-    // SAFETY: signal sets this process's own dispositions alone.
-    unsafe {
-        for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
-            libc::signal(signal, libc::SIG_IGN);
-        }
-    }
     watch.thread().unpark();
     // Where SAM ended meanwhile, the app ends with the box, as this ends.
     if reported(report).is_err() {

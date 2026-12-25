@@ -97,16 +97,19 @@
 // Bubblewrap. The D-Bus filter ends with SAM's process (dbus.rs). Where
 // SAM's end reaches Bubblewrap in the instant between making the box's first
 // process and letting that go on, that one process of Bubblewrap's waits for
-// ever, having built and started nothing.
+// ever, having built and started nothing, with the granted folders open.
 //
 // Asked to close, by SIGTERM, as at logout, or by SIGHUP, as when its
 // terminal closes (closes()), SAM asks the app to quit through that pipe:
-// the helper gives it 10 seconds, then ends the box. Before the release SAM
-// looks at the request after each wait, and once more right after it, as no
-// byte may count as the release: it starts nothing, nor the app once more
-// for a name it learned. Either way the start counts as a success, "closed
-// by SAM". Further requests change nothing. SAM stopped by Ctrl-Z holds the
-// pipe, so the app runs on.
+// the helper gives it 10 seconds, then ends the box. A logout asks every
+// process of the start at once, and a terminal SAM's whole group: the app's
+// Bubblewrap and the D-Bus filter ignore both signals (boxes::on_closing),
+// so the app has its bus and its time all the same; its sound may end.
+// Before the release SAM looks at the request as it waits, and once more
+// right after it, as no byte may count as the release: it starts nothing,
+// nor the app once more for a name it learned. Either way the start counts
+// as a success, "closed by SAM". Further requests change nothing. SAM
+// stopped by Ctrl-Z holds the pipe, so the app runs on.
 
 use crate::boxes::{self, Bubblewrap, Expected};
 use crate::dbus::Filter;
@@ -121,7 +124,7 @@ use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
 use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read, Seek, Write};
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering::SeqCst};
@@ -361,9 +364,6 @@ pub fn start(
     }
     let _display = crate::display::show(&mut b, desktop, host, &id, &mine.0, var)?;
     let _relay = crate::sound::relay(&mut b, desktop.sound, host, bwrap, helper, &mine.0);
-    if ASKED.load(SeqCst) {
-        return Ok(closed());
-    }
     let fail = |e: io::Error| Error::Failed(format!("SAM's box: {e}"));
     let (mut report, write) = io::pipe().map_err(fail)?;
     let mut inside = b.helper(write)?;
@@ -406,17 +406,20 @@ pub fn start(
     if app.to_errors {
         command.stdout(io::stderr().as_fd().try_clone_to_owned().map_err(fail)?);
     }
-    // In a process group of its own: a terminal that closes signals SAM's
-    // whole group, and Bubblewrap's end would end the box before the app has
-    // had its time to quit.
-    let started = command.process_group(0).spawn();
+    // Bubblewrap's end would end the box before the app had its time to quit.
+    boxes::on_closing(&mut command, libc::SIG_IGN);
+    let started = command.spawn();
     // The box keeps what it was handed; SAM's own copies close now.
     drop(command);
     let mut said = String::new();
     let ended = started.map(|mut child| {
         let released = released(&mut child, info, go, filtered, expected);
-        // The helper closes its report once the app runs, or as it ends.
-        let _ = report.read_to_string(&mut said);
+        // The helper closes its report once the app runs, or as it ends. A
+        // box that SAM stopped has none, and its first process may hold the
+        // report's pipe for ever.
+        if let Ok(Some(_)) = released {
+            let _ = report.read_to_string(&mut said);
+        }
         if let Some(lost) = layers::lost(&said) {
             tell(&lost);
         }

@@ -136,6 +136,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, FileExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -713,7 +714,7 @@ pub fn unpack(
         ..*limits
     };
     let itself = tool == Tool::Itself;
-    let (mut command, mut report, _sam) =
+    let (mut command, mut report, sam) =
         unpack_box(host, helper, image, out, &boxed, &program, tool)?;
     let input = match tool {
         Tool::Bsdtar => Stdio::piped(),
@@ -723,12 +724,25 @@ pub fn unpack(
     let mut child = streams.stderr(Stdio::piped()).spawn().map_err(fail)?;
     // The box keeps what it was handed; SAM's own copies close now.
     drop(command);
-    let errors = child.stderr.take().map(|e| thread::spawn(move || kept(e)));
+    let (errors, (tx, rx)) = (child.stderr.take(), mpsc::channel());
+    thread::spawn(move || tx.send(errors.map(kept).unwrap_or_default()));
     let fed = child.stdin.take();
     let fed = fed.map(|pipe| thread::spawn(move || feed(copy, pipe)));
     let status = waited(&mut child, limits.until).map_err(fail)?;
-    // Its errors end when the last process in the box has ended.
-    let said = errors.and_then(|t| t.join().ok()).unwrap_or_default();
+    // Its errors end when the last process in the box has ended. SAM waits
+    // for that, so that nothing writes there any more, but only so long: where
+    // Bubblewrap ended before it let the box's first process go on, that one
+    // waits for ever.
+    let ended = || rx.recv_timeout(Duration::from_secs(5));
+    let Some(status) = status else {
+        // Without these ends a box still being built starts nothing.
+        drop((sam, report));
+        let _ = ended();
+        return Err(stopped(LATE.to_owned()));
+    };
+    drop(sam);
+    let still = |_| Error::Failed("SAM's unpack box did not end with Bubblewrap".into());
+    let said = ended().map_err(still)?;
     let mut reported = String::new();
     let _ = report.read_to_string(&mut reported);
     // A copy that failed for any reason but bsdtar's own end left its image
@@ -743,8 +757,7 @@ pub fn unpack(
         .escape_debug();
     let name = tool.name();
     let memory = ["Out of memory", "Cannot allocate memory", "bad_alloc"];
-    match (status, status.and_then(|s| s.code())) {
-        (None, _) => Err(stopped(LATE.to_owned())),
+    match status.code() {
         // The words of the AppImage's own unpacker count for nothing.
         _ if reported.is_empty() => {
             let why = if itself {
@@ -756,29 +769,29 @@ pub fn unpack(
                 "SAM's unpack box could not be built{why}"
             )))
         }
-        (_, Some(0)) => cut.map_or(Ok(()), |e| {
+        Some(0) => cut.map_or(Ok(()), |e| {
             let why = format!("SAM could not hand {name} the whole image: {e}");
             Err(Error::Failed(why))
         }),
-        (Some(s), _) if itself => Err(damaged(format!(
-            "the AppImage's own unpacker failed ({s}); SAM keeps nothing it unpacked"
+        _ if itself => Err(damaged(format!(
+            "the AppImage's own unpacker failed ({status}); SAM keeps nothing it unpacked"
         ))),
         // As today's SAM, a dwarfsextract that cannot run is a failed way.
-        (_, Some(127)) => {
+        Some(127) => {
             let why = format!("{name} could not be started in SAM's unpack box: {last}");
             match tool {
                 Tool::Dwarfsextract => Err(damaged(why)),
                 _ => Err(Error::Failed(why)),
             }
         }
-        (_, code) if code == Some(128 + libc::SIGXFSZ) || said.contains("File too large") => {
+        code if code == Some(128 + libc::SIGXFSZ) || said.contains("File too large") => {
             Err(stopped(format!(
                 "a file in the image is larger than {} bytes, the limit of each file",
                 limits.file_size
             )))
         }
-        (Some(s), code) if code.is_none_or(|c| c > 128) => Err(stopped(format!(
-            "{name} ended by a signal ({s}), as a tool does when it needs more than the {} \
+        code if code.is_none_or(|c| c > 128) => Err(stopped(format!(
+            "{name} ended by a signal ({status}), as a tool does when it needs more than the {} \
              bytes of memory it may use, or crashes on the image",
             limits.memory
         ))),

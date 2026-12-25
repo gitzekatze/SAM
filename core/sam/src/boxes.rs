@@ -691,6 +691,23 @@ impl Drop for Beside {
     }
 }
 
+// Has the program `command` starts take SIGTERM and SIGHUP as `how` says. A
+// logout sends them to every process of a start at once, not to SAM alone,
+// and a program that ignores them (SIG_IGN), as each one it starts does
+// then, stays until SAM ends it; the app gets them back (SIG_DFL).
+pub fn on_closing(command: &mut Command, how: libc::sighandler_t) {
+    // SAFETY: between fork and exec the child only sets what it does on two
+    // signals: signal, which is async-signal-safe.
+    unsafe {
+        command.pre_exec(move || {
+            for signal in [libc::SIGTERM, libc::SIGHUP] {
+                libc::signal(signal, how);
+            }
+            Ok(())
+        });
+    }
+}
+
 impl Base {
     // More of Bubblewrap's arguments, after those it has.
     pub fn args<S: AsRef<OsStr>>(&mut self, args: impl IntoIterator<Item = S>) {
