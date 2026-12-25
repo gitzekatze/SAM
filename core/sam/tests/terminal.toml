@@ -19,6 +19,8 @@
 "\u001b[?1;5;6;12;45;47;1000;1002;1003;1005;1006h\u001b[?1;5;6;12;45;47;1000;1002;1003;1005;1006l" = "\u001b[?1;5;6;12;45;47;1000;1002;1003;1005;1006h\u001b[?1;5;6;12;45;47;1000;1002;1003;1005;1006l"
 "\u001b[?1007;1015;1016;1047;1048;1049;2004;2026;2027h\u001b[?1007;1015;1016;1047;1048;1049;2004;2026;2027l" = "\u001b[?1007;1015;1016;1047;1048;1049;2004;2026;2027h\u001b[?1007;1015;1016;1047;1048;1049;2004;2026;2027l"
 "\u001b[?7;25l\u001b[?7;25h" = "\u001b[?7;25l\u001b[?7;25h"
+# Those in which the terminal reports by itself may always be switched off.
+"\u001b[?1004l\u001b[?25;2031;2048l\u001b[?25h" = "\u001b[?1004l\u001b[?25;2031;2048l\u001b[?25h"
 # What an app leaves on, but one mode it switches off itself.
 "\u001b[?1000;1006h\u001b[?2004h\u001b[?25l\u001b[>1u\u001b[31m\u001b[?1006l" = "\u001b[?1000;1006h\u001b[?2004h\u001b[?25l\u001b[>1u\u001b[31m\u001b[?1006l\u001b[?25h\u001b[?1000l\u001b[?2004l\u001b[<1u\u001b[0m"
 
@@ -55,7 +57,7 @@
 # Colours, what it can do, and what it has set.
 "\u001b]11;?\u0007\u001b]4;1;?\u001b\\\u001bP+q544e\u001b\\\u001bP$qm\u001b\\" = "\u001b]11;?\u0007\u001b]4;1;?\u001b\\\u001bP+q544e\u001b\\\u001bP$qm\u001b\\"
 # Never the title, the clipboard or a notification, nor another device
-# control string, nor one that is cut short or holds what is no text.
+# control string, nor one that is cut short or holds a control character.
 "\u001b[20t\u001b[21t\u001b[21;0t\u001b[11t\u001b]52;c;?\u0007\u001b]9;hi\u0007" = ""
 "\u001bPtmux;\u001b\u001b]52;c;x\u0007\u001b\\\u001bP0;1|17/72\u001b\\\u001bP$qm\u0007\u001b\\" = ""
 "\u001bP+q54\u001b[1mz\u001bP+q54\u0018z" = "\u001b[1mzz\u001b[0m"

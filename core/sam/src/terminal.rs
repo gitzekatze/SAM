@@ -11,8 +11,10 @@
 // - The app has SAM's as its controlling terminal, in its box's own session
 //   (sam-jail-inside.rs, --terminal), with the person's settings at first
 //   and its size always.
-// - SAM holds the person's raw: each key goes to the app as it is, Ctrl-C
-//   and Ctrl-Z among them, and acts there.
+// - SAM holds the person's raw: each key goes to the app's as it is, and
+//   Ctrl-C acts there. Ctrl-Z stops what an interactive shell in the box
+//   runs, but not the app itself: no shell there could have it go on, so the
+//   kernel drops that stop (its process group is orphaned).
 // - What the app prints passes the filter. SAM reads what the terminal
 //   answers, and hands it to the app, so the app may ask it for its size, a
 //   colour or its kind, and have it report by itself.
@@ -23,14 +25,16 @@
 // SIGQUIT to SAM (run.rs), or with an error, SAM ends it here (ended()):
 // first what the app left on is switched off, then what the terminal still
 // answers is read and dropped, so that it does not wait there for the shell,
-// then the terminal is as it was. Where the terminal itself is gone, the app
-// is asked to quit. SIGKILL alone, or a fault that ends SAM as hard, leaves
-// the terminal raw (`reset` helps), and SIGSTOP does until the shell sets it
-// back, as shells do; the box goes on then. Where SAM goes on after that,
-// it takes the terminal again. A SAM that is behind, in the background,
-// never reads or sets the terminal, for which the kernel would stop it, and
-// lets no request pass: the answer would be the shell's. One that is
-// started there gives the app no terminal, even if it comes to the front.
+// then the terminal is as it was. An answer that comes after 150 ms of
+// silence, as over a slow line, still reaches the shell. Where the terminal
+// itself is gone, the app is asked to quit. SIGKILL alone, or a fault that
+// ends SAM as hard, leaves the terminal raw (`reset` helps), and SIGSTOP does
+// until the shell sets it back, as shells do; the box goes on then. Where SAM
+// goes on after that, it takes the terminal again. A SAM that is behind, in
+// the background, never reads or sets the terminal, for which the kernel
+// would stop it, and lets no request pass: the answer would be the shell's.
+// One that is started there gives the app no terminal, even if it comes to
+// the front.
 //
 // Any other start (a pipe, a file) has no terminal to read, and where SAM's
 // input is one, the app's is empty.
@@ -56,10 +60,10 @@
 //   marks, each only whole, as text without a control character, below 4,096
 //   bytes and below 16 parts: vte cuts what is longer and does not say so.
 //
-// A request the terminal answers, such as for its size or a colour, and a
-// mode in which it reports by itself, such as its focus (REPORTS), pass only
-// while SAM reads the answer (asks()): else nothing does but the shell. The
-// title and the clipboard, which hold what others wrote, no app may ask for.
+// A request the terminal answers, such as for its size or a colour, and what
+// has it report by itself, such as its focus (REPORTS), pass only while SAM
+// reads the answer (asks()): else nothing does but the shell. The title and
+// the clipboard, which hold what others wrote, no app may ask for.
 //
 // At the output's end SAM switches off what the app left on of these: the
 // private modes but those of STAY, what most keys send, colours and links
@@ -97,11 +101,12 @@ const PARAMETERS: usize = 64;
 
 // The private modes that pass: the cursor and its keys, reversed colours,
 // where a line wraps, the alternate screen, the mouse, bracketed paste, whole
-// pictures (2026) and wide characters (2027). REPORTS pass only while SAM
-// reads what the terminal says, as they make it report at once and from then
-// on: the focus (1004), dark or light colours (2031), its size (2048). No
-// other does: whether its window can be seen (2033) would only save an app
-// some drawing, and tells it when nobody looks.
+// pictures (2026) and wide characters (2027). REPORTS are switched on only
+// while SAM reads what the terminal says, as they make it report at once and
+// from then on: the focus (1004), dark or light colours (2031), its size
+// (2048). They may always be switched off. No other mode passes: whether its
+// window can be seen (2033) would only save an app some drawing, and tells it
+// when nobody looks.
 const MODES: [u16; 22] = [
     1, 5, 6, 7, 12, 25, 45, 47, 1000, 1002, 1003, 1005, 1006, 1007, 1015, 1016, 1047, 1048, 1049,
     2004, 2026, 2027,
@@ -139,8 +144,13 @@ impl Default for Filter {
 }
 
 impl Filter {
-    // Whether the app may ask the terminal something from here on.
+    // Whether the app may ask the terminal something from here on. Where it
+    // no longer may, a string it has not ended yet is dropped, as that may
+    // ask.
     pub fn asks(&mut self, may: bool) {
+        if self.kept.asks && !may {
+            self.kept.held.clear();
+        }
         self.kept.asks = may;
     }
 
@@ -206,7 +216,9 @@ impl Perform for Kept {
     }
 
     // A device control string: only one that asks what the terminal can do
-    // (`+q`) or has set (`$q`), whole, as plain text, up to a limit.
+    // (`+q`) or has set (`$q`), up to a limit, and none that holds a control
+    // character. DEL and most bytes from 0x80 on vte leaves out, so such a
+    // string passes without them.
     fn hook(&mut self, _: &Params, inter: &[u8], ignore: bool, action: char) {
         self.held.clear();
         if let ([sign @ (b'+' | b'$')], 'q', false, true) = (inter, action, ignore, self.asks) {
@@ -273,7 +285,9 @@ impl Perform for Kept {
             (b"?", 'J' | 'K') | (b" ", 'q') | (b"!", 'p') => {}
             // A code that names any other mode is dropped whole.
             (b"?", 'h' | 'l')
-                if each().all(|m| MODES.contains(&m) || asks && REPORTS.contains(&m)) =>
+                if each().all(|m| {
+                    MODES.contains(&m) || (asks || action == 'l') && REPORTS.contains(&m)
+                }) =>
             {
                 for mode in each().filter(|m| !STAY.contains(m)) {
                     if (action == 'h') == ON.contains(&mode) {
@@ -385,7 +399,9 @@ impl Relay {
         // numbers; TIOCGPTPEER makes a new descriptor, which nothing else owns.
         let (was, app) = unsafe {
             let mut was = zeroed();
-            libc::tcgetattr(person.as_raw_fd(), &mut was);
+            if libc::tcgetattr(person.as_raw_fd(), &mut was) < 0 {
+                return Err(io::Error::last_os_error());
+            }
             libc::unlockpt(own.as_raw_fd());
             let app = libc::ioctl(own.as_raw_fd(), libc::TIOCGPTPEER, how);
             if app < 0 {
@@ -406,13 +422,15 @@ impl Relay {
     }
 
     // Gives SAM's terminal the size of the person's; where that is another
-    // one, the kernel tells the app.
+    // one, the kernel tells the app. A terminal that is gone has none, and
+    // the app, which is about to save, keeps its last.
     fn sizes(&self) {
         // SAFETY: both take an open terminal and a size of plain numbers.
         unsafe {
             let mut size: libc::winsize = zeroed();
-            libc::ioctl(self.person.as_raw_fd(), libc::TIOCGWINSZ, &mut size);
-            libc::ioctl(self.own.as_raw_fd(), libc::TIOCSWINSZ, &size);
+            if libc::ioctl(self.person.as_raw_fd(), libc::TIOCGWINSZ, &mut size) == 0 {
+                libc::ioctl(self.own.as_raw_fd(), libc::TIOCSWINSZ, &size);
+            }
         }
     }
 
@@ -472,13 +490,19 @@ impl Relay {
     }
 
     // Reads and drops what the person's terminal still answers, until it has
-    // said nothing for 150 ms, for CLOSING at most, and sets it back.
+    // said nothing for 150 ms, for CLOSING at most, and sets it back. The
+    // clock measures both, as a signal may end any wait early.
     fn gives_back(&self) {
-        let (until, mut late) = (Instant::now() + CLOSING, [0; 4096]);
-        while Instant::now() < until
-            && ready([self.person.as_raw_fd()], 150) == [true]
-            && (&self.person).read(&mut late).is_ok_and(|n| n > 0)
-        {}
+        let (begun, mut late) = (Instant::now(), [0; 4096]);
+        let mut said = begun;
+        while begun.elapsed() < CLOSING && said.elapsed() < Duration::from_millis(150) {
+            if ready([self.person.as_raw_fd()], 10) == [true] {
+                if !(&self.person).read(&mut late).is_ok_and(|n| n > 0) {
+                    break;
+                }
+                said = Instant::now();
+            }
+        }
         // SAFETY: both take an open terminal, tcsetattr plain settings too.
         unsafe {
             libc::tcflush(self.person.as_raw_fd(), libc::TCIFLUSH);

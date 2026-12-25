@@ -104,7 +104,7 @@
 // SAM's end reaches Bubblewrap in the instant between making the box's first
 // process and letting that go on, that one process of Bubblewrap's waits for
 // ever, having built and started nothing: it keeps the granted folders open
-// and ignores SIGTERM.
+// and ignores SIGTERM, and SIGINT, by which Ctrl-C may have ended SAM.
 //
 // Asked to close, by SIGTERM, as at logout, or by SIGHUP, as when its
 // terminal closes (closes()), SAM asks the app to quit through that pipe,
@@ -112,13 +112,15 @@
 // box. While the app has a terminal of SAM's, SIGINT and SIGQUIT ask SAM the
 // same, as SAM has the person's terminal to give back. A logout asks every
 // process of the start at once, and a terminal SAM's whole group: the app's
-// Bubblewrap and the D-Bus filter ignore both signals (boxes::on_closing),
-// so the app has its bus and its time all the same; its sound may end.
-// Before the release SAM looks at the request as it waits, and once more
-// right after it, as no byte may count as the release: it starts nothing,
-// nor the app once more for a name it learned. Either way the start counts
-// as a success, "closed by SAM". Further requests change nothing. A SAM
-// that is stopped, as by Ctrl-Z, holds the pipe, so the app runs on.
+// Bubblewrap and the D-Bus filter ignore all of these (boxes::on_closing),
+// so the app has its bus and its time all the same; its sound may end. In a
+// start without a terminal of SAM's, SIGINT and SIGQUIT end SAM at once, and
+// the box with it, as that pipe ends. Before the release SAM looks at the
+// request as it waits, and once more right after it, as no byte may count as
+// the release: it starts nothing, nor the app once more for a name it
+// learned. Either way the start counts as a success, "closed by SAM".
+// Further requests change nothing. A SAM that is stopped, as by Ctrl-Z,
+// holds the pipe, so the app runs on.
 
 use crate::boxes::{self, Bubblewrap, Expected};
 use crate::dbus::Filter;

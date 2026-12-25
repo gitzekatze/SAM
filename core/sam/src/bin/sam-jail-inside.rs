@@ -25,8 +25,8 @@
 // among them act on the app alone, inside its layers, never on this helper.
 //
 // It starts nothing where SAM, which holds the other end of the report's
-// pipe, has ended, and has PROGRAM end on SIGTERM and SIGHUP again, which
-// Bubblewrap ignores in an app's box (boxes::on_closing).
+// pipe, has ended, and has PROGRAM end or stop again on SIGTERM, SIGHUP and
+// the other signals Bubblewrap ignores in an app's box (boxes::on_closing).
 //
 // Without --stay (the unpack box) it writes one line to the report's pipe
 // that says how much of Landlock holds ("landlock full, version 7, fence
@@ -225,7 +225,7 @@ fn start_app(start: Start) -> Result<u8, String> {
     let (program, args) = start.program.split_first().ok_or("no program")?;
     let mut app = Command::new(program);
     app.args(args).envs(start.set);
-    // Bubblewrap starts an app's box with both ignored.
+    // Bubblewrap starts an app's box with these signals ignored.
     sam::boxes::on_closing(&mut app, libc::SIG_DFL);
     let fail = |e: io::Error| format!("{program:?} cannot be started: {e}");
     let reported = |mut report: File| {

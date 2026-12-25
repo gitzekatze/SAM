@@ -3425,23 +3425,26 @@ answer are removed too, since the answer would reach your shell.
 The new core (`core/`) gives an app a terminal of SAM's own too, where SAM's
 input and output are your terminal and SAM does not run in the background.
 That terminal lies in a session inside the sandbox, which SAM's helper there
-leads. What you type, Ctrl-C and Ctrl-Z among it, reaches the app, and so
-does a new size of the window. Your terminal's settings come back however the
-start ends: by the app's end, by SIGTERM, SIGHUP, SIGINT or SIGQUIT to SAM,
-and after SAM was stopped and continued. What the terminal still answers
-then is thrown away, for up to a second
-(`a_terminal_of_sams_own_gives_yours_back_however_the_start_ends`). Only a
-SAM that is killed (SIGKILL) or crashes leaves the terminal as it is;
-`reset` sets it back. A start in the background (`sam-jail run app &`) gives
-the app no terminal and an empty input.
+leads. What you type, Ctrl-C among it, reaches the app, and so does a new
+size of the window. Ctrl-Z stops a program that an interactive shell in the
+sandbox runs, but not the app itself, as no shell there could continue it.
+Your terminal's settings come back however the start ends: by the app's end,
+by SIGTERM, SIGHUP, SIGINT or SIGQUIT to SAM, and after SAM was stopped and
+continued. What the terminal still answers then is thrown away until the
+terminal has been silent for 150 ms, for a second at most
+(`a_terminal_of_sams_own_gives_yours_back_however_the_start_ends`). Not
+covered: an answer that comes later, as over a slow line, still reaches your
+shell, and a SAM that is killed (SIGKILL) or crashes leaves the terminal as
+it is; `reset` sets it back. A start in the background
+(`sam-jail run app &`) gives the app no terminal and an empty input.
 
 The core's filter reads the output with the `vte` library and writes each
 code anew from its parts, only where it knows the code as harmless. Requests
 pass only on SAM's own terminal. Of the terminal's private modes it passes
 only those it lists. Some make the terminal report by itself, at once and
 from then on: the focus (1004), dark or light colours (2031) and its size
-(2048) pass only on SAM's own terminal, and SAM switches them off at the end;
-whether the window can be seen (2033) never passes. Today's filter passes all
+(2048) can be switched on only on SAM's own terminal, and SAM switches them
+off at the end; whether the window can be seen (2033) never passes. Today's filter passes all
 of them everywhere. Tests hold the core's filter against today's and against
 the model of a terminal, with random output too
 (`the_filter_shows_what_todays_does_wherever_the_output_is_cut`,

@@ -823,8 +823,9 @@ fn landlock_lets_write_only_below_the_writable_places_and_fences_sockets_and_sig
 // never acted on the helper; the app writes only where it may, neither the
 // report pipe nor another descriptor the helper was handed, SAM's pipe
 // among them, reaches it, it cannot open that pipe through /proc (the
-// helper is not dumpable), and it ignores neither SIGTERM nor SIGHUP, as
-// the helper does here, started as Bubblewrap starts it. The helper reports
+// helper is not dumpable), and it ignores none of the signals that the
+// helper does here (SIGHUP, SIGINT, SIGQUIT, SIGTERM and SIGTSTP), started
+// as Bubblewrap starts it. The helper reports
 // and ends with the app's own exit code; that it waits for what the app
 // left running, self_unpack.rs shows in a box, where it is process 1. A
 // second --report ends the helper with 2.
@@ -845,7 +846,7 @@ fn the_helper_reports_its_layers_then_starts_the_app_with_its_variables() {
     // Refused writes and reads complain on stderr; /dev/null is not writable.
     let script = r#"printf '%s\n' "$LD_PRELOAD"; printf '' > "$1/w/made"; printf '' > "$1/r/made" && echo wrote; for fd in "$2" "$3" "$4"; do [ -e "/proc/self/fd/$fd" ] && echo "open $fd"; done
 printf '' >> "/proc/$PPID/fd/$4" && echo "opens SAM's pipe"
-while read -r k v; do [ "$k" = SigIgn: ] && echo "ignores: $((0x$v & 0x4003))"; done < /proc/self/status
+while read -r k v; do [ "$k" = SigIgn: ] && echo "ignores: $((0x$v & 0x84007))"; done < /proc/self/status
 exit 7"#;
     let mine = layers::filters().unwrap();
     let (helper, filters) = (

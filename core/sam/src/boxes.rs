@@ -691,16 +691,20 @@ impl Drop for Beside {
     }
 }
 
-// Has the program `command` starts take SIGTERM and SIGHUP as `how` says. A
-// logout sends them to every process of a start at once, not to SAM alone,
-// and a program that ignores them (SIG_IGN), as each one it starts does
-// then, stays until SAM ends it; the app gets them back (SIG_DFL).
+// Has the program `command` starts take the signals that SAM may answer
+// itself (run::closes, terminal.rs) as `how` says. A logout sends SIGTERM and
+// SIGHUP to every process of a start at once, not to SAM alone, and a
+// terminal or `kill` may send any of them to SAM's whole process group. A
+// program that ignores them (SIG_IGN), as each one it starts does then,
+// stays until SAM ends it, or SAM's own end does; the app gets them back
+// (SIG_DFL).
 pub fn on_closing(command: &mut Command, how: libc::sighandler_t) {
-    // SAFETY: between fork and exec the child only sets what it does on two
-    // signals: signal, which is async-signal-safe.
+    use libc::{SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGTSTP};
+    // SAFETY: between fork and exec the child only sets what it does on
+    // these signals: signal, which is async-signal-safe.
     unsafe {
         command.pre_exec(move || {
-            for signal in [libc::SIGTERM, libc::SIGHUP] {
+            for signal in [SIGTERM, SIGHUP, SIGINT, SIGQUIT, SIGTSTP] {
                 libc::signal(signal, how);
             }
             Ok(())
