@@ -134,7 +134,7 @@ pub fn relay(
 
 // The relay, once it answers, with its folder `folder`, which goes with the
 // start's, and its socket.
-fn started(
+pub(crate) fn started(
     host: &Host,
     bwrap: &Bubblewrap,
     helper: &Path,

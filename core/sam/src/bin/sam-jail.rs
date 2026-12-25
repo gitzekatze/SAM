@@ -4,6 +4,7 @@
 //   sam-jail [--json] run ID [--open PATH]... [-- ARG...]
 //   sam-jail [--json] review ID [--yes]
 //   sam-jail [--json] remove ID [--yes]
+//   sam-jail [--json] doctor
 //
 // add unpacks the AppImage in SAM's unpack box and stores the permissions
 // file as handed in, or refuses it by a place rule (sam::intake); run
@@ -13,6 +14,9 @@
 // folder leads elsewhere since, does not start;
 // remove deletes an app SAM added, its folder and all in it, and what its
 // starts left in the runtime folder. These two refuse while the app runs.
+// doctor checks whether this computer can run SAM's boxes, with a box
+// started as an app's is, and says of each point it checks what it found
+// and what is lost without it (sam::doctor).
 //
 // --yes is the person's yes. Without it, each of the three first shows on
 // stderr what it is about to do and asks on the terminal (agreed()): add
@@ -38,12 +42,15 @@
 // did its work, 1 when it did not, and 2 for arguments it does not know;
 // run ends with the app's own exit code, or with 127 when the app never
 // ran in its box (SAM's helper never reported its start), so a script
-// never goes on as if it had.
+// never goes on as if it had. doctor's reply holds `can_run` and its
+// points, each with its name, its state and what it says, and it ends with
+// 3, as today's SAM's does, where something apps need is missing.
 //
 // What the library has to tell the person beside its answer, such as the
 // names an app learned (names.rs), goes to stderr, a line each; and so do
 // an add's hints about what the app may miss, by its switches alone.
 
+use sam::doctor;
 use sam::intake::{self, Added, Asked};
 use sam::permissions::NetworkAccess;
 use sam::places::{self, Host};
@@ -69,7 +76,7 @@ fn main() -> ExitCode {
             "sam-jail [--json] add APPIMAGE --permissions FILE [--yes] [--allow-self-unpack], \
                      sam-jail [--json] run ID [--open PATH]... [-- ARG...], \
                      sam-jail [--json] review ID [--yes], \
-                     or sam-jail [--json] remove ID [--yes]";
+                     sam-jail [--json] remove ID [--yes], or sam-jail [--json] doctor";
         let _ = writeln!(std::io::stderr(), "sam-jail: usage: {usage}");
         return ExitCode::from(2);
     };
@@ -96,6 +103,9 @@ fn main() -> ExitCode {
 
 // What the command `args` names did; none for arguments it does not know.
 fn command(args: &[OsString], json: bool) -> Option<Done> {
+    if args == ["doctor"] {
+        return Some(checked());
+    }
     let [what, target, rest @ ..] = args else {
         return None;
     };
@@ -204,6 +214,26 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done 
         None => Err(Error::Failed(ended.summary)),
     };
     (u8::try_from(ended.code).unwrap_or(u8::MAX), done)
+}
+
+// What SAM found of this computer (doctor::check), a line for each point,
+// and whether apps can run on it.
+fn checked() -> Done {
+    let points = match helper().and_then(doctor::check) {
+        Ok(points) => points,
+        Err(e) => return (1, Err(e)),
+    };
+    let able = doctor::able(&points);
+    let mut said = String::new();
+    for p in &points {
+        said.push_str(&format!("{}: {}: {}\n", p.state, p.name, p.says));
+    }
+    said.push_str(match able {
+        true => "Apps can run on this computer.",
+        false => "SAM cannot run every app on this computer until nothing above is missing.",
+    });
+    let data = json!({"can_run": able, "points": points});
+    (if able { 0 } else { 3 }, Ok((said, data)))
 }
 
 // Tells the person `line`.
