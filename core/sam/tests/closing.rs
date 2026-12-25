@@ -7,8 +7,7 @@ mod common;
 
 use common::{host, INSIDE};
 use sam::boxes::{base, Bubblewrap};
-use std::fs::File;
-use std::io::{BufRead, BufReader, Read, Seek, Write};
+use std::io::{self, BufRead, BufReader, Read, Seek, Write};
 use std::process::Stdio;
 
 // An app that stops itself, says so once it is, and ends with 3 when asked
@@ -27,11 +26,15 @@ kill -STOP $$; wait"#;
 // start shows, as SAM sets it back only once the box is built. Where the
 // pipe closes then, the box ends at once, though Bubblewrap and this test,
 // its parent, live on; and a further byte asks the app to quit, also a
-// stopped one.
+// stopped one. In a box that SAM does not check, the last start here, the
+// helper finds its byte at once: it starts nothing where the report's pipe
+// says that SAM has ended.
 #[test]
 fn a_box_starts_nothing_before_its_release_and_ends_with_sams_pipe() {
     let (bwrap, host) = (Bubblewrap::find().unwrap(), host("closing").1);
-    for (code, says) in [(1, ""), (127, ""), (137, "ran\n"), (3, "ran\nasked\n")] {
+    let four = [(1, ""), (127, ""), (137, "ran\n"), (3, "ran\nasked\n")];
+    for (n, (code, says)) in four.into_iter().chain([(127, "")]).enumerate() {
+        let checked = n < 4;
         let mut b = base(
             &bwrap,
             &host,
@@ -42,8 +45,11 @@ fn a_box_starts_nothing_before_its_release_and_ends_with_sams_pipe() {
             false,
         )
         .unwrap();
-        let mut inside = b.helper(File::create("/dev/null").unwrap()).unwrap();
-        let (mut go, mut filter) = b.stays(&mut inside, true).unwrap();
+        // Without its reader, as where SAM has ended, for the last start.
+        let (reader, report) = io::pipe().unwrap();
+        let _reader = checked.then_some(reader);
+        let mut inside = b.helper(report).unwrap();
+        let (mut go, mut filter) = b.stays(&mut inside, checked).unwrap();
         inside.extend(["--write", "/", "--", "/bin/sh", "-c", APP].map(Into::into));
         let mut command = b.command(inside);
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -51,7 +57,7 @@ fn a_box_starts_nothing_before_its_release_and_ends_with_sams_pipe() {
         drop(command);
         let mut out = BufReader::new(child.stdout.take().unwrap());
         let mut said = String::new();
-        if code != 1 {
+        if code != 1 && checked {
             filter.rewind().unwrap();
         }
         if !says.is_empty() {
@@ -67,7 +73,9 @@ fn a_box_starts_nothing_before_its_release_and_ends_with_sams_pipe() {
             (Some(code), says),
             "{errors}"
         );
-        let refused = errors.contains("prctl(PR_SET_SECCOMP) reported EINVAL");
-        assert_eq!(refused, code == 1, "{errors}");
+        // The kernel's EINVAL for the filter, and the helper's own words.
+        for (why, at) in [("(PR_SET_SECCOMP) reported EINVAL", 1), ("SAM, which", 127)] {
+            assert_eq!(errors.contains(why), code == at, "{errors}");
+        }
     }
 }

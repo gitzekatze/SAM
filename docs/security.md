@@ -3366,6 +3366,11 @@ other. The helper starts the app once SAM has checked the sandbox and
 written to the pipe. Written to again, when SAM gets SIGTERM or SIGHUP, it
 sends SIGTERM to every process in the sandbox, wakes the stopped ones, and
 ends the sandbox after 10 seconds, whatever ignored it or started since.
+Logging out sends SIGTERM to every process of the start at once, not to SAM
+alone: the app's Bubblewrap and its D-Bus filter ignore SIGTERM and SIGHUP,
+so the app keeps these 10 seconds and its desktop bus, while its sound may
+end at once
+(`core/tests/cases/life-cycle-logging-out-gives-the-app-its-time-to-save.toml`).
 Once the pipe closes, because SAM ended in whatever way, it ends the sandbox
 at once; the kernel lets nothing in the sandbox stop or end its first
 process, and the app cannot open the pipe through `/proc`. The signals reach
@@ -3381,7 +3386,9 @@ an AppImage that unpacks itself. A start that SAM is asked to close before
 the app runs starts nothing. Not covered: Bubblewrap makes the sandbox's
 first process and then lets it go on. Where SAM's end ends Bubblewrap in
 that instant, this one process waits for ever. It has built and started
-nothing.
+nothing, but it ignores SIGTERM and keeps the folders the app was granted
+open, so a drive with one of them may refuse to unmount until SIGKILL ends
+the process.
 
 An app started with its input from a pipe or a file (`cat data.json |
 sam-jail run jq .`, `< file`, a script), or with its output going to a

@@ -38,7 +38,8 @@
 // did its work, 1 when it did not, and 2 for arguments it does not know;
 // run ends with the app's own exit code, or with 127 when the app never
 // ran in its box (SAM's helper never reported its start), so a script
-// never goes on as if it had.
+// never goes on as if it had, or with 143 when SAM was asked to close before
+// the app ran.
 //
 // What the library has to tell the person beside its answer, such as the
 // names an app learned (names.rs), goes to stderr, a line each; and so do

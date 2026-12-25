@@ -97,7 +97,8 @@
 // Bubblewrap. The D-Bus filter ends with SAM's process (dbus.rs). Where
 // SAM's end reaches Bubblewrap in the instant between making the box's first
 // process and letting that go on, that one process of Bubblewrap's waits for
-// ever, having built and started nothing, with the granted folders open.
+// ever, having built and started nothing: it keeps the granted folders open
+// and ignores SIGTERM.
 //
 // Asked to close, by SIGTERM, as at logout, or by SIGHUP, as when its
 // terminal closes (closes()), SAM asks the app to quit through that pipe:

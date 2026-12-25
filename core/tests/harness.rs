@@ -125,10 +125,11 @@
 //                             no_yes = true: SAM adds the app without the
 //                             person's yes (--yes), and off a terminal, so
 //                             it cannot ask;
-//                             end = "term" or "kill": once the probe's line
-//                             came, the harness sends SIGTERM to SAM, as
-//                             logging out does, or SIGKILL, a launcher killed
-//                             hard (with `linger`, below)
+//                             end = "term", "logout" or "kill": once the
+//                             probe's line came, the harness sends SIGTERM to
+//                             SAM alone, or to every process of the start, as
+//                             logging out does, or SIGKILL to SAM, a launcher
+//                             killed hard (with `linger`, below)
 //   [image]                   the case adds an AppImage of its own, the
 //                             probe's with these changes (see below):
 //                             compression = "lzo": mksquashfs's compression;
@@ -242,10 +243,11 @@
 //                             VALUES, with `end`, the values the probe must
 //                             print in a second start of the app beside this
 //                             one, which ends by itself before the signal;
-//                             ends_after_at_least = N, with end = "term": the
-//                             start ends no sooner than N seconds after the
-//                             signal (a lower bound, the time to save SAM
-//                             gives an app that ignores the request)
+//                             ends_after_at_least = N, with end = "term" or
+//                             "logout": no process of the start ends sooner
+//                             than N seconds after the signal (a lower bound,
+//                             the time to save SAM gives an app that ignores
+//                             the request)
 //   [[then]]                steps after the first start, in order, each
 //                             with change = { appimage = IMAGE }: the
 //                             AppImage file overwritten with the probe's
@@ -329,11 +331,11 @@
 // reused meanwhile is not taken. Among them must be the probe's two
 // processes, whose first argument is the path today's SAM runs the app's
 // entry by (`PROBE_INSIDE`), and each helper its permissions give
-// (`helpers`); on the core, SAM alone may be in SAM's process group, so that
-// a signal of SAM's terminal to that group, as when it closes, ends neither
-// a helper nor the box before the app; and the app's runtime folder must
-// then hold the start's folder. The harness asks for the remove where the case
-// expects its reply, and sends the signal. Then each of those processes
+// (`helpers`); on the core, SAM and the app's Bubblewrap alone may be in
+// SAM's process group, so that Ctrl-C in SAM's terminal ends no helper
+// before the app; and the app's runtime folder must then hold the start's
+// folder. The harness asks for the remove where the case expects its reply,
+// and sends the signal through those handles. Then each of those processes
 // must end, and none with the argument may be left (an exact answer: the
 // kernel tells each end), and SAM must end, all within five minutes. One
 // closed with SIGTERM leaves nothing in the app's runtime folder. After the
@@ -1080,13 +1082,12 @@ fn case(name: &str, home: &Path) -> Case {
     );
     // The life cycle (see the top of this file).
     let ends = |end: &Option<String>, linger: &Option<String>, e: &Value| {
-        let pair = match (end.as_deref(), linger.as_deref()) {
-            (None, None) => true,
-            (Some(e), Some(l)) => ["term", "kill"].contains(&e) && ["quit", "stay"].contains(&l),
-            _ => false,
-        };
+        let pair = matches!(
+            (end.as_deref(), linger.as_deref()),
+            (None, None) | (Some("term" | "logout" | "kill"), Some("quit" | "stay"))
+        );
         let after = e.get("ends_after_at_least");
-        let after = after.is_none_or(|n| n.as_u64().is_some() && end.as_deref() == Some("term"));
+        let after = after.is_none_or(|n| n.as_u64().is_some() && end.as_deref() != Some("kill"));
         let meanwhile = MEANWHILE.iter().any(|k| e.get(k).is_some());
         pair && after && (end.is_some() || !meanwhile)
     };
@@ -1097,9 +1098,9 @@ fn case(name: &str, home: &Path) -> Case {
     });
     assert!(
         ends(&s.end, &case.probe.linger, &case.expect) && steps,
-        "{name}: end is term or kill and goes with linger, quit or stay, and \
-         with {MEANWHILE:?}; ends_after_at_least goes with term and \
-         is a number; a record's places start with /"
+        "{name}: end is term, logout or kill and goes with linger, quit or \
+         stay, and with {MEANWHILE:?}; ends_after_at_least goes not with kill \
+         and is a number; a record's places start with /"
     );
     let p = &case.probe;
     let looks_only = p.r#try.is_empty() && p.rename.is_empty();
@@ -1868,10 +1869,7 @@ fn strays() -> Vec<String> {
         let naming = Instant::now() + Duration::from_secs(1);
         let what: Vec<String> = left.iter().map(|h| stray_named(h, naming)).collect();
         for h in &left {
-            let (fd, none) = (h.fd.as_raw_fd(), std::ptr::null::<libc::siginfo_t>());
-            // SAFETY: pidfd_send_signal takes a process's handle, a signal,
-            // no information and no flags.
-            unsafe { libc::syscall(libc::SYS_pidfd_send_signal, fd, libc::SIGKILL, none, 0) };
+            send(h, libc::SIGKILL);
             gone(&h.fd, Instant::now() + Duration::from_secs(5));
             reap(h);
         }
@@ -3207,12 +3205,7 @@ fn started(
         (Some(end), Some(mode)) => {
             let mark = format!("--linger={mode}:{}", work.display());
             let args = [args, std::slice::from_ref(&mark)].concat();
-            let signal = if end == "kill" {
-                libc::SIGKILL
-            } else {
-                libc::SIGTERM
-            };
-            ended(run, &args, signal, &mark, id, &case.expect, &helpers(case))
+            ended(run, &args, end, &mark, id, &case.expect, &helpers(case))
         }
         _ => {
             let (out, late) = timed_start(run, args, None);
@@ -3226,7 +3219,7 @@ fn started(
     {
         if took.is_none_or(|t| t < Duration::from_secs(n)) {
             problems.push(format!(
-                "the start ended {took:?} after the signal, sooner than {n} s"
+                "a process of the start ended {took:?} after the signal, sooner than {n} s"
             ));
         }
     }
@@ -3239,7 +3232,7 @@ fn started(
     problems.extend(mismatches(&want.into(), &seen));
     let runtime = fs::read_dir(starts(run, id)).into_iter().flatten();
     let left: Vec<_> = runtime.flatten().map(|e| e.file_name()).collect();
-    if case.start.end.as_deref() == Some("term") && !left.is_empty() {
+    if matches!(case.start.end.as_deref(), Some("term" | "logout")) && !left.is_empty() {
         problems.push(format!(
             "the closed start left {left:?} in the app's runtime folder"
         ));
@@ -3250,14 +3243,15 @@ fn started(
 // What a case may expect of SAM while an app runs that the harness ends.
 const MEANWHILE: [&str; 3] = ["removed_while_running", "beside", "reviewed_while_running"];
 
-// A start of the app `id` the harness ends (see the top of this file) with
-// `signal`, once the probe's line came and SAM did what `expect` names of
+// A start of the app `id` the harness ends (see the top of this file) as
+// `how` says, once the probe's line came and SAM did what `expect` names of
 // `MEANWHILE`, with `helpers` running beside the app: the start's output,
-// what came of that, how long after the signal SAM ended, and the problems.
+// what came of that, how long after the signal the first of the start's
+// processes ended, and the problems.
 fn ended(
     run: &Run,
     args: &[String],
-    signal: i32,
+    how: &str,
     mark: &str,
     id: &str,
     expect: &Value,
@@ -3287,7 +3281,7 @@ fn ended(
     let end = Instant::now() + Duration::from_secs(300);
     let (mut seen, mut open) = ([Vec::new(), Vec::new()], 2);
     let (mut answer, mut own, mut problems) = (Value::Null, None, Vec::new());
-    let mut took = None;
+    let mut ends = Vec::new();
     let line = |b: &Vec<u8>| {
         let text = String::from_utf8_lossy(b);
         text.split_inclusive('\n')
@@ -3332,21 +3326,23 @@ fn ended(
                 let line = probe_line(&second, &[]);
                 answer[MEANWHILE[1]] = line.map_or_else(Value::from, |l| l.unwrap_or_default());
             }
-            // SAM's end, by a handle on it (the harness's child, not yet
-            // waited for), timed from the signal.
-            let sam = pidfd(child.id() as i32).unwrap();
-            // SAFETY: kill takes plain numbers; the child was not waited for.
-            unsafe { libc::kill(child.id() as libc::pid_t, signal) };
+            let signal = [libc::SIGTERM, libc::SIGKILL][usize::from(how == "kill")];
+            let one = |h: &&Held| how == "logout" || h.pid == child.id() as i32;
+            found.iter().filter(one).for_each(|h| send(h, signal));
+            // Each one's end, timed from the signal.
             let signalled = Instant::now();
-            took = Some(std::thread::spawn(move || {
-                gone(&sam, end);
-                signalled.elapsed()
+            ends.extend(found.iter().map(|h| {
+                let fd = h.fd.try_clone().unwrap();
+                std::thread::spawn(move || {
+                    gone(&fd, end);
+                    signalled.elapsed()
+                })
             }));
             own = Some(found);
         }
     }
     let status = child.wait().unwrap();
-    let took = took.map(|t| t.join().unwrap());
+    let took = ends.into_iter().map(|t| t.join().unwrap()).min();
     for h in own.iter().flatten() {
         if !gone(&h.fd, end) {
             problems.push(format!(
@@ -3377,8 +3373,17 @@ fn helpers(case: &Case) -> Vec<&'static str> {
     each.iter().filter(|h| h.0).map(|h| h.1).collect()
 }
 
+// Sends `signal` to the process `h` by its handle, so never to another one
+// that has its number since.
+fn send(h: &Held, signal: i32) {
+    let fd = h.fd.as_raw_fd();
+    // SAFETY: pidfd_send_signal takes a process's handle, a signal, no
+    // information (a null pointer) and no flags.
+    unsafe { libc::syscall(libc::SYS_pidfd_send_signal, fd, signal, 0usize, 0) };
+}
+
 // What is wrong with `helpers` among the processes `found` of the start
-// `sam`: one that does not run, or on the core any in SAM's process group.
+// `sam`: one that does not run, or on the core one in SAM's process group.
 fn apart(found: &[Held], sam: u32, helpers: &[&str]) -> Vec<String> {
     let is = |h: &Held, name: &str| h.args.first().is_some_and(|a| a.ends_with(name));
     let missing = helpers.iter().filter(|n| !found.iter().any(|h| is(h, n)));
@@ -3387,9 +3392,9 @@ fn apart(found: &[Held], sam: u32, helpers: &[&str]) -> Vec<String> {
     let group = |pid: i32| unsafe { libc::getpgid(pid) };
     let shared = found.iter().filter(|h| group(h.pid) == group(sam as i32));
     let shared: Vec<_> = shared.map(Held::what).collect();
-    if core() && shared.len() != 1 {
+    if core() && shared.len() != 2 {
         out.push(format!(
-            "in SAM's process group is not SAM alone: {shared:?}"
+            "in SAM's process group are not SAM and the app's Bubblewrap alone: {shared:?}"
         ));
     }
     out

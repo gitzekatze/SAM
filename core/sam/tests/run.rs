@@ -279,13 +279,19 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     let told = told.lock().unwrap().clone();
     assert!(told.starts_with("this kernel lacks Landlock"), "{told}");
     // SAM asked to close while Bubblewrap builds the box, here by a stand-in
-    // of it: the app never runs, and SAM, still asked, starts no Bubblewrap
-    // again, which would leave what the app leaves.
+    // of it, as its terminal closes: the app never runs, and SAM, still
+    // asked, starts no Bubblewrap again, which would leave what the app
+    // leaves. A SIGHUP that was ignored before, as by nohup, stays so.
+    // SAFETY: signal sets what this test does on one signal.
+    let hangup = |how| unsafe { libc::signal(libc::SIGHUP, how) };
+    hangup(libc::SIG_IGN);
+    run::closes();
+    assert_eq!(hangup(libc::SIG_DFL), libc::SIG_IGN);
     run::closes();
     let ran = apps.join("app-64/home/said");
     fs::remove_file(&ran).unwrap();
     let asks = format!(
-        "[ \"$1\" = --version ] || {{ /bin/mkdir {ran:?}.1 || /bin/touch {ran:?}; kill -TERM $PPID; }}"
+        "[ \"$1\" = --version ] || {{ /bin/mkdir {ran:?}.1 || /bin/touch {ran:?}; kill -HUP $PPID; }}"
     );
     let asks = stand_in("bwrap-asks", &asks, &[]);
     for _ in 0..2 {

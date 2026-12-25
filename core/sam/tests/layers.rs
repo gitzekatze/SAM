@@ -750,6 +750,9 @@ fn the_landlock_report_says_how_much_holds_and_whether_the_fence_does() {
             format!("landlock {line}")
         );
     }
+    // Landlock 5 lacks the fence alone, so SAM says nothing of files there.
+    let files = |report| layers::lost(report).unwrap().contains("mounts");
+    assert!(files("landlock partial, version 4,") && !files("landlock partial, version 5,"));
 }
 
 // Landlock lets the thread read everywhere and write only below the places
@@ -820,10 +823,11 @@ fn landlock_lets_write_only_below_the_writable_places_and_fences_sockets_and_sig
 // never acted on the helper; the app writes only where it may, neither the
 // report pipe nor another descriptor the helper was handed, SAM's pipe
 // among them, reaches it, it cannot open that pipe through /proc (the
-// helper is not dumpable), and it does not inherit the signals the helper
-// ignores. The helper reports, ignores SIGTERM, SIGINT and SIGHUP, ends
-// only once what the app left running in the background has ended, and with
-// the app's own exit code. A second --report ends the helper with 2.
+// helper is not dumpable), and it ignores neither SIGTERM nor SIGHUP, as
+// the helper does here, started as Bubblewrap starts it. The helper reports
+// and ends with the app's own exit code; that it waits for what the app
+// left running, self_unpack.rs shows in a box, where it is process 1. A
+// second --report ends the helper with 2.
 #[test]
 fn the_helper_reports_its_layers_then_starts_the_app_with_its_variables() {
     let version = landlock_6();
@@ -842,7 +846,6 @@ fn the_helper_reports_its_layers_then_starts_the_app_with_its_variables() {
     let script = r#"printf '%s\n' "$LD_PRELOAD"; printf '' > "$1/w/made"; printf '' > "$1/r/made" && echo wrote; for fd in "$2" "$3" "$4"; do [ -e "/proc/self/fd/$fd" ] && echo "open $fd"; done
 printf '' >> "/proc/$PPID/fd/$4" && echo "opens SAM's pipe"
 while read -r k v; do [ "$k" = SigIgn: ] && echo "ignores: $((0x$v & 0x4003))"; done < /proc/self/status
-(exec > "$1/w/bg" 2>&1; sleep 1; for s in TERM INT HUP; do kill -s "$s" "$PPID"; done; : > "$1/w/late") &
 exit 7"#;
     let mine = layers::filters().unwrap();
     let (helper, filters) = (
@@ -884,6 +887,7 @@ exit 7"#;
         let mut helper = Command::new(helper);
         helper.args(["--report", &fd.to_string(), "--filters", &filters]);
         helper.args(["--stay", &stay.to_string()]);
+        sam::boxes::on_closing(&mut helper, libc::SIG_IGN);
         // SAFETY: in the child before it starts the helper: fcntl keeps the
         // descriptors open for it, and prctl loads the filter, so the helper
         // runs under one more, as in a box.
@@ -939,10 +943,6 @@ exit 7"#;
     report.read_to_string(&mut line).unwrap();
     let errors = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(7), "{errors}");
-    assert!(
-        root.join("w/late").exists(),
-        "it waited for the app's last process"
-    );
     assert_eq!(
         line,
         format!("landlock full, version {version}, fence on\n")
