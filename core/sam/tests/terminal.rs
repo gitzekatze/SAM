@@ -9,14 +9,12 @@ use sam::terminal::{streams, Filter, Streams};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Read;
-use std::os::fd::{FromRawFd, OwnedFd};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::process::Command;
-use std::ptr::{null, null_mut};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 #[path = "../../tests/noise.rs"]
-#[allow(dead_code)]
 mod noise;
 #[path = "../../tests/terminal_model.rs"]
 mod terminal_model;
@@ -102,17 +100,20 @@ fn random_output_never_reaches_past_the_terminal() {
     assert!(core(&[&whole]) == all);
 }
 
-// A pseudo-terminal: its screen, and the terminal, which another program has
-// set not to wait.
+// A pseudo-terminal: its screen, and the terminal, set not to wait, as
+// another program may leave it. No program a test starts inherits either.
 fn terminal() -> (File, OwnedFd) {
-    let (mut screen, mut terminal) = (-1, -1);
-    // SAFETY: openpty fills in two new descriptors, each owned once from
-    // then on; fcntl changes a flag of one.
-    unsafe {
-        libc::openpty(&mut screen, &mut terminal, null_mut(), null(), null());
-        libc::fcntl(terminal, libc::F_SETFL, libc::O_RDWR | libc::O_NONBLOCK);
-        (File::from_raw_fd(screen), OwnedFd::from_raw_fd(terminal))
-    }
+    let both = File::options().read(true).write(true).open("/dev/ptmx");
+    let screen = both.unwrap();
+    let how = libc::O_RDWR | libc::O_NOCTTY | libc::O_NONBLOCK | libc::O_CLOEXEC;
+    let at = screen.as_raw_fd();
+    // SAFETY: both take the open screen and a number; the second makes a new
+    // descriptor, which nothing else owns.
+    let terminal = unsafe {
+        libc::unlockpt(at);
+        OwnedFd::from_raw_fd(libc::ioctl(at, libc::TIOCGPTPEER, how))
+    };
+    (screen, terminal)
 }
 
 // All that `screen` shows, read from `after` on, once nothing holds its
