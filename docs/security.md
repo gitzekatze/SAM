@@ -170,10 +170,12 @@ out for another reason, such as a key it holds. The common link `~/.fonts` to
 `~/.local/share/fonts` itself, and does not name the link
 (`core/tests/cases/places-fonts-that-a-link-in-the-home-leads-to-are-shown.toml`).
 That holds only for a link from one of these six places to exactly another.
-Elsewhere the core takes the place that a hidden entry of your home leads to
-for one that may hold keys, and shows no fonts or theme files that are, hold
+Elsewhere the core takes the place that a hidden entry of your home leads to,
+or that `GNUPGHOME` or `PASSWORD_STORE_DIR` names, for one that may hold keys,
+and shows no fonts or theme files that are, hold
 or lie in such a place
 (`core/tests/cases/places-fonts-that-another-hidden-link-leads-to-stay-hidden.toml`,
+`core/tests/cases/places-fonts-that-a-variable-of-keys-names-stay-hidden.toml`,
 `core/tests/cases/places-fonts-in-a-data-folder-a-hidden-link-leads-to-stay-hidden.toml`).
 You cannot grant an app these places yourself, with such a link or without
 (`core/tests/cases/places-fonts-that-a-link-in-the-home-leads-to-are-refused-as-a-grant.toml`).
