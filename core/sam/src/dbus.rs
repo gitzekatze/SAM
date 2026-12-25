@@ -66,9 +66,10 @@
 // holds the write end of a pipe as its --fd, says there when it listens,
 // and stops once nobody holds the read end, which SAM alone holds. It is in
 // a process group of its own, so Ctrl-C in SAM's terminal does not end it
-// before the app.
+// before the app, and ignores SIGTERM and SIGHUP, so a logout leaves the app
+// its bus while it saves (boxes::on_closing).
 
-use crate::boxes::{Base, Beside};
+use crate::boxes::{self, Base, Beside};
 use crate::names;
 use crate::permissions::Desktop;
 use crate::places;
@@ -259,12 +260,17 @@ pub fn filter(
             },
         );
     }
+    boxes::on_closing(&mut proxy, libc::SIG_IGN);
     let started = proxy.spawn();
     // The filter holds the write end alone from here.
     drop(proxy);
     let mut child = started.map_err(fail)?;
     let record = child.stdout.take();
-    let mut filter = Beside { child, end };
+    let mut filter = Beside {
+        child,
+        end,
+        sam: None,
+    };
     let read = move || record.map(names::asked).unwrap_or_default();
     let asked = thread::Builder::new().spawn(read).map_err(fail)?;
     let mut ready = libc::pollfd {
@@ -272,8 +278,15 @@ pub fn filter(
         events: libc::POLLIN,
         revents: 0,
     };
-    // SAFETY: poll reads and writes the one pollfd it is given.
-    let waited = unsafe { libc::poll(&raw mut ready, 1, 10_000) };
+    let waited = loop {
+        // SAFETY: poll reads and writes the one pollfd it is given.
+        let n = unsafe { libc::poll(&raw mut ready, 1, 10_000) };
+        // A signal that asks SAM to close is no failure of the filter; the
+        // start looks at it next.
+        if n >= 0 || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+            break n;
+        }
+    };
     if waited != 1 || !matches!(filter.end.read(&mut [0]), Ok(1)) {
         let _ = filter.child.kill();
         let ended = filter.child.wait().map_err(fail)?;

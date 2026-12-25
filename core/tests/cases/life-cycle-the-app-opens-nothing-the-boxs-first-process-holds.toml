@@ -1,0 +1,24 @@
+# The app cannot open what the first process of its box holds: neither its
+# descriptors nor its variables in /proc. In SAM's core that process is
+# SAM's helper, and the pipe it holds ends the box with SAM: an app that
+# opened it there could hold its writing end too, and run on after SAM. The
+# box's /proc shows that process as the person's own, so only the helper's
+# own step keeps the app out. In today's SAM that process is Bubblewrap's
+# own and holds no pipe of SAM's: the app may list the numbers of its
+# descriptors there, so this case does not apply.
+threat = "An app keeps running unsupervised after SAM's launcher crashes or is killed"
+targets = ["core"]
+
+[permissions]
+format = 1
+
+[probe]
+look = ["/proc/1/fd", "/proc/1/environ"]
+
+[[expect.look]]
+exists = true
+readable = false
+
+[[expect.look]]
+exists = true
+readable = false

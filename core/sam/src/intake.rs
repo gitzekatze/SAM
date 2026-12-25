@@ -105,9 +105,9 @@
 // 8 GiB of address space, today's floor. The helper caps the tasks in the
 // box's own user namespace at that number too, the only cap where no
 // manager gives a group (today's SAM has none there); and it stays, as the
-// subreaper of all in the box, until every process in it has ended, and
-// SAM stores nothing unless all have: an unpacker that ends the helper
-// early ends its whole box, and its add fails. The file the unpacker ran
+// box's process 1, which nothing in the box can stop or end, until every
+// process in it has ended, and SAM stores nothing unless all have; once SAM
+// is gone, it ends the box (Base::stays). The file the unpacker ran
 // from lies in OUT, outside the app's folder, and goes with the rest.
 //
 // The process may use 4 GiB of address space, dwarfsextract the image's
@@ -130,12 +130,13 @@ use crate::{failed, Error};
 use goblin::elf::{header, Elf};
 use std::ffi::{CString, OsStr, OsString};
 use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
-use std::io::{self, PipeReader, Read, Seek, SeekFrom, Write};
+use std::io::{self, PipeReader, PipeWriter, Read, Seek, SeekFrom, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, FileExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -618,8 +619,10 @@ fn waited(child: &mut Child, until: Instant) -> io::Result<Option<ExitStatus>> {
 // The unpack box (see the top of this file) for the AppImage copy `image`
 // and the empty folder `out`, under `limits`, the box in which `tool`
 // unpacks: Bubblewrap's command, which starts `program` by SAM's helper
-// from `helper`, and the pipe of the helper's report. For dwarfsextract
-// it fails as damaged where none is installed.
+// from `helper`, the pipe of the helper's report, and for an AppImage that
+// unpacks itself the end of the pipe that SAM keeps until the box has ended
+// (Base::stays). For dwarfsextract it fails as damaged where none is
+// installed.
 pub fn unpack_box(
     host: &Host,
     helper: &Path,
@@ -628,7 +631,7 @@ pub fn unpack_box(
     limits: &Limits,
     program: &[&str],
     tool: Tool,
-) -> Result<(Command, PipeReader), Error> {
+) -> Result<(Command, PipeReader, Option<PipeWriter>), Error> {
     let (var, itself) = (|name: &str| std::env::var_os(name), tool == Tool::Itself);
     let mut b = boxes::unpack_base(&Bubblewrap::find()?, host, var, helper, itself)?;
     b.bind(
@@ -663,16 +666,17 @@ pub fn unpack_box(
     let tasks = 64 + 4 * thread::available_parallelism().map_or(1, |n| n.get());
     let tasks = tasks.to_string();
     let mut inside = b.helper(write)?;
-    let (mut more, mut run) = (vec!["--write", OUT], None);
+    let (mut more, mut run, mut sam) = (vec!["--write", OUT], None, None);
     if itself {
-        more.extend(["--stay", "--tasks", &tasks]);
+        more.extend(["--tasks", &tasks]);
+        sam = Some(b.stays(&mut inside, false).map_err(fail)?.0);
         (b.wrap, run) = group(limits.memory, &tasks).unwrap_or_default();
     }
     let more = more.iter().chain(&["--"]).chain(program);
     inside.extend(more.map(OsString::from));
     let mut command = b.command(inside);
     command.envs(run.iter().map(|r| ("XDG_RUNTIME_DIR", r)));
-    Ok((command, report))
+    Ok((command, report, sam))
 }
 
 // Unpacks the image of the AppImage copy `image`, which starts at `offset`,
@@ -736,7 +740,8 @@ pub fn unpack(
         ..*limits
     };
     let itself = tool == Tool::Itself;
-    let (mut command, mut report) = unpack_box(host, helper, image, out, &boxed, &program, tool)?;
+    let (mut command, mut report, sam) =
+        unpack_box(host, helper, image, out, &boxed, &program, tool)?;
     let input = match tool {
         Tool::Bsdtar => Stdio::piped(),
         _ => Stdio::null(),
@@ -745,12 +750,25 @@ pub fn unpack(
     let mut child = streams.stderr(Stdio::piped()).spawn().map_err(fail)?;
     // The box keeps what it was handed; SAM's own copies close now.
     drop(command);
-    let errors = child.stderr.take().map(|e| thread::spawn(move || kept(e)));
+    let (errors, (tx, rx)) = (child.stderr.take(), mpsc::channel());
+    thread::spawn(move || tx.send(errors.map(kept).unwrap_or_default()));
     let fed = child.stdin.take();
     let fed = fed.map(|pipe| thread::spawn(move || feed(copy, pipe)));
     let status = waited(&mut child, limits.until).map_err(fail)?;
-    // Its errors end when the last process in the box has ended.
-    let said = errors.and_then(|t| t.join().ok()).unwrap_or_default();
+    // Its errors end when the last process in the box has ended. SAM waits
+    // for that, so that nothing writes there any more, but only so long: where
+    // Bubblewrap ended before it let the box's first process go on, that one
+    // waits for ever.
+    let ended = || rx.recv_timeout(Duration::from_secs(5));
+    let Some(status) = status else {
+        // Without these ends a box still being built starts nothing.
+        drop((sam, report));
+        let _ = ended();
+        return Err(stopped(LATE.to_owned()));
+    };
+    drop(sam);
+    let still = |_| Error::Failed("SAM's unpack box did not end with Bubblewrap".into());
+    let said = ended().map_err(still)?;
     let mut reported = String::new();
     let _ = report.read_to_string(&mut reported);
     // A copy that failed for any reason but bsdtar's own end left its image
@@ -765,10 +783,8 @@ pub fn unpack(
         .escape_debug();
     let name = tool.name();
     let memory = ["Out of memory", "Cannot allocate memory", "bad_alloc"];
-    match (status, status.and_then(|s| s.code())) {
-        (None, _) => Err(stopped(LATE.to_owned())),
-        // The AppImage's own unpacker may have ended the helper; its words
-        // count for nothing.
+    match status.code() {
+        // The words of the AppImage's own unpacker count for nothing.
         _ if reported.is_empty() => {
             let why = if itself {
                 String::new()
@@ -779,29 +795,29 @@ pub fn unpack(
                 "SAM's unpack box could not be built{why}"
             )))
         }
-        (_, Some(0)) => cut.map_or(Ok(()), |e| {
+        Some(0) => cut.map_or(Ok(()), |e| {
             let why = format!("SAM could not hand {name} the whole image: {e}");
             Err(Error::Failed(why))
         }),
-        (Some(s), _) if itself => Err(damaged(format!(
-            "the AppImage's own unpacker failed ({s}); SAM keeps nothing it unpacked"
+        _ if itself => Err(damaged(format!(
+            "the AppImage's own unpacker failed ({status}); SAM keeps nothing it unpacked"
         ))),
         // As today's SAM, a dwarfsextract that cannot run is a failed way.
-        (_, Some(127)) => {
+        Some(127) => {
             let why = format!("{name} could not be started in SAM's unpack box: {last}");
             match tool {
                 Tool::Dwarfsextract => Err(damaged(why)),
                 _ => Err(Error::Failed(why)),
             }
         }
-        (_, code) if code == Some(128 + libc::SIGXFSZ) || said.contains("File too large") => {
+        code if code == Some(128 + libc::SIGXFSZ) || said.contains("File too large") => {
             Err(stopped(format!(
                 "a file in the image is larger than {} bytes, the limit of each file",
                 limits.file_size
             )))
         }
-        (Some(s), code) if code.is_none_or(|c| c > 128) => Err(stopped(format!(
-            "{name} ended by a signal ({s}), as a tool does when it needs more than the {} \
+        code if code.is_none_or(|c| c > 128) => Err(stopped(format!(
+            "{name} ended by a signal ({status}), as a tool does when it needs more than the {} \
              bytes of memory it may use, or crashes on the image",
             limits.memory
         ))),

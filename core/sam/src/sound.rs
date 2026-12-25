@@ -36,9 +36,10 @@
 // ends, SIGKILL among it, as the app's box does: Bubblewrap ends with the
 // thread that started it, which waits for the start (--die-with-parent),
 // and SAM's helper, the first process of the relay's box, asks for its own
-// end with Bubblewrap after its own start, starts nothing where SAM has
-// ended by then, and takes the box with it. The relay is in a process group
-// of its own, so Ctrl-C in SAM's terminal does not end it before the app.
+// end with Bubblewrap after its own start, ends too once SAM's end of its
+// pipe closes (Base::stays), and takes the box with it. The relay is in a
+// process group of its own, so Ctrl-C in SAM's terminal does not end it
+// before the app.
 
 use crate::boxes::{self, Base, Beside, Bubblewrap};
 use crate::intake::open_folder;
@@ -155,10 +156,10 @@ pub(crate) fn started(
     b.data(Path::new(SETTINGS), "0400", CONFIG)?;
     b.bind(server, format!("{}/pipewire-0", boxes::runtime_folder()));
     b.place(own.into(), Path::new(FOLDER), true);
-    b.args(["--as-pid-1"]);
     let (report, write) = io::pipe().map_err(fail)?;
     let mut inside = b.helper(write)?;
-    let run = ["--stay", "--write", FOLDER, "--", PIPEWIRE, "-c", SETTINGS];
+    let (sam, _) = b.stays(&mut inside, false).map_err(fail)?;
+    let run = ["--write", FOLDER, "--", PIPEWIRE, "-c", SETTINGS];
     inside.extend(run.map(Into::into));
     let mut command = b.command(inside);
     // Its messages may quote the app's.
@@ -168,6 +169,7 @@ pub(crate) fn started(
     let mut relay = Beside {
         child: child.map_err(fail)?,
         end: report,
+        sam: Some(sam),
     };
     let until = Instant::now() + Duration::from_secs(10);
     loop {
