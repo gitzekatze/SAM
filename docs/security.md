@@ -4090,6 +4090,60 @@ For scripts, the JSON output still has a weighted score (`risk.score`, at
 most 100). The window does not show it, because a number next to the level
 was easily misread.
 
+**The new core** (`core/`) uses the same four words for what its permissions
+file can grant, and today's ratings but for the differences below
+(`every_permission_has_its_rating`):
+
+- *Harmless*: a user folder read-only, Wayland, the desktop's services
+  (portals, notifications, the tray), input methods, media keys, *Show in
+  folder*.
+- *Some access*: a user folder read and write, an extra folder read-only,
+  files opened with the app, graphics cards, sound (with the microphone),
+  game controllers, nested sandboxes.
+- *Think twice*: an extra folder read and write, the network, X11, the
+  keyring.
+- *Dangerous*: the keyring together with the network, and a granted folder,
+  also read-only, that leads into `/var`, where programs outside the sandbox
+  listen, or into `/root`, the administrator's home.
+
+The core refuses most places that today's SAM rates *Dangerous*, whatever
+the yes: your home and the folders above it, everything at the top of your
+home whose name starts with a dot, `~/snap`, where Snap keeps its apps' data
+such as a browser's logins, SAM's own folders, and the system's folders but
+`/var` and `/root`. For what is left, its ratings differ from today's in
+these points:
+
+- `~/bin` read-only is *Some access*, not *Think twice*. Today that rating
+  covers every start place, most of them hidden files of your home; the core
+  refuses those, so only your own programs are left to read there.
+- `~/bin` read and write is *Think twice*, not *Dangerous*. The core shows a
+  start place read-only also where the grant says read and write, so the app
+  changes no program that you run.
+- A folder whose path holds `..` is rated by where it leads, not *Dangerous*
+  in any case. Today's SAM rates the path as written, which cannot tell where
+  it ends; the core judges the place that every link and `..` leads to, and
+  shows it.
+- For the same reason a folder with a harmless name whose link leads into
+  `/var` or `/root` is *Dangerous* in the core, and by its name alone it
+  would not be.
+- `/var/home`, `/var/mnt` and `/var/srv` are rated like any other folder, not
+  *Dangerous*: on Fedora Atomic they hold the homes and what is mounted.
+- Files opened with the app are *Some access*; today's SAM gives that switch
+  no rating of its own.
+
+`sam-jail add` and `sam-jail review` print the same list: each grant with its
+rating, the riskiest last, right above the question, and where a folder leads
+when that is not its own path. An add without `--yes` asks before it unpacks
+anything where a grant is rated *Think twice* or *Dangerous*, and otherwise
+adds the app without a question.
+The core makes no recommendation yet, so it asks about every such grant, not
+only about what goes beyond a recommendation. Unlike today's SAM, it takes
+only the word "yes" in full where anything is *Dangerous*; "y" is enough for
+the rest, and what was typed before the question counts for nothing
+(`sam_asks_before_it_grants_a_risk_or_deletes_an_app`). An add also
+says once when the app has no internet and when it may not remember logins,
+by its switches alone.
+
 ---
 
 ## Known limitations

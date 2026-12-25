@@ -98,6 +98,7 @@ use crate::names;
 use crate::permissions::{Access, NetworkAccess};
 use crate::places::{self, Host};
 use crate::record::{AppId, Fingerprint, Record};
+use crate::risk::Risk;
 use crate::{failed, Error};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
@@ -530,8 +531,9 @@ pub fn remove(home: &Path, runtime: &Path, id: &str) -> Result<(), Error> {
 
 // Confirms the settings of the app `id` on `host`, as after a change
 // outside SAM, and where its granted folders lead now, once `agreed` returns
-// the person's yes; it gets, in plain words, what the settings let the app
-// do, where a folder led before that leads elsewhere since, as far as the
+// the person's yes; it gets the highest rating and, in plain words, what the
+// settings let the app do, the riskiest last (Permissions::listed), with
+// where a folder led before that leads elsewhere since, as far as the
 // record's check vouches for that (Record::kept), and where any other leads
 // that is not the place its words name. The names the app learned are not
 // in it: each start judges them anew, whoever wrote them (names.rs). Each
@@ -544,35 +546,25 @@ pub fn remove(home: &Path, runtime: &Path, id: &str) -> Result<(), Error> {
 pub fn review(
     host: &Host,
     id: &str,
-    agreed: impl FnOnce(&str) -> Result<(), Error>,
+    agreed: impl FnOnce((Risk, &str)) -> Result<(), Error>,
 ) -> Result<(), Error> {
     let id = AppId::new(id)?;
     let _held = locked(host.runtime(), &id, Some("review its settings"))?;
     let (mut record, permissions, text) = Record::kept(host.home(), &id, false)?;
     let judged = places::judge(host, &permissions, &[])?;
     let before = std::mem::replace(&mut record.granted, judged.granted());
-    let mut may = permissions.in_words();
-    // The folders come first in both, in the same order; the words name a
-    // user folder by its usual name, which is its Debug form too.
-    let files = &permissions.files;
-    let usual = files.user_folders.keys();
-    let usual = usual.map(|f| host.home().join(format!("{f:?}")));
-    let named = usual.chain(files.extra_folders.iter().map(|e| e.path.clone()));
-    for (i, (line, named)) in may.iter_mut().zip(named).enumerate() {
-        let now = &record.granted[i];
-        match before.get(i).filter(|was| *was != now) {
-            Some(was) => line.push_str(&format!(", which led to {was:?} and leads to {now:?} now")),
-            None if named == Path::new(now) => {}
-            None => line.push_str(&format!(", which leads to {now:?} now")),
-        }
-    }
-    may.push(format!("read its AppImage, {:?}", record.appimage));
-    may.extend(record.x86_32.then(|| "run 32-bit programs".into()));
-    let (name, may) = (id.as_str(), may.join("\n- "));
-    agreed(&format!(
-        "With its settings now, {name} may\n- {may}\nSAM cannot always tell what was changed \
-         outside it, and never by whom. Confirm a change only if you made it yourself or know who did."
-    ))?;
+    let (risk, may) = permissions.listed(host.home(), &before, &record.granted);
+    let bits = match record.x86_32 {
+        true => "\n- run 32-bit programs",
+        false => "",
+    };
+    let (name, from) = (id.as_str(), &record.appimage);
+    let what = format!(
+        "SAM cannot always tell what was changed outside it, and never by whom. Confirm a change \
+         only if you made it yourself or know who did.\n\
+         With its settings now, {name} may\n- read its AppImage, {from:?}{bits}{may}"
+    );
+    agreed((risk, &what))?;
     record.write(&id.folder(host.home()), &text)
 }
 

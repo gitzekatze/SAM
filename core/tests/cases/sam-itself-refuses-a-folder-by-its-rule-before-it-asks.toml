@@ -1,0 +1,17 @@
+# An add without a yes grants the whole network, which SAM asks about, and
+# /etc, which a place rule never lets an app see. No yes could lift that
+# rule, so SAM does not ask for one: it refuses the add by the rule.
+threat = "A script or a pasted command deletes an app's private data, or adds an app with more than SAM recommends, without anyone saying yes"
+targets = ["core"]
+
+[permissions]
+format = 1
+network = { access = "full" }
+files = { extra_folders = [{ path = "/etc", access = "read-only" }] }
+
+[start]
+no_yes = true
+
+[expect]
+added = "refused by a place rule"
+rule = 5

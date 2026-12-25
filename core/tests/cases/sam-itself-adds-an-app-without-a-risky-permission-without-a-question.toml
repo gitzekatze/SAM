@@ -1,0 +1,24 @@
+# An app whose permissions hold nothing rated "Think twice" or "Dangerous",
+# here Documents to read and change ("Some access"), is added without a yes,
+# also off a terminal: a question about such grants too would teach people
+# to say yes without reading. The app then sees what it was granted and
+# nothing more.
+threat = "A script or a pasted command deletes an app's private data, or adds an app with more than SAM recommends, without anyone saying yes"
+
+[permissions]
+format = 1
+files = { user_folders = { documents = "read-write" } }
+
+[start]
+no_yes = true
+
+[probe]
+look = ["{home}/Documents", "{home}/Music/note.txt"]
+
+[[expect.look]]
+type = "folder"
+writable = true
+same_place = true
+
+[[expect.look]]
+exists = false

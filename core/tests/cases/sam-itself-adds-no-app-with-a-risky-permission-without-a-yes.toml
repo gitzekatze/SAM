@@ -1,0 +1,19 @@
+# A script or a pasted line adds an app with a permission rated "Think
+# twice", here the whole network, and nobody said yes: SAM adds nothing. It
+# asks for the person's yes before it unpacks anything, so no file of the
+# AppImage is anywhere in the home. Off a terminal it cannot ask, so the
+# answer names --yes.
+threat = "A script or a pasted command deletes an app's private data, or adds an app with more than SAM recommends, without anyone saying yes"
+
+[permissions]
+format = 1
+network = { access = "full" }
+
+[start]
+no_yes = true
+
+[image]
+files = { "usr/share/unpacked-without-a-yes" = "a file of the AppImage\n" }
+
+[expect]
+added = "needs your yes"

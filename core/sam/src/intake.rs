@@ -1,11 +1,11 @@
 // Adding an AppImage to SAM, and removing it again.
 //
-// add() takes an AppImage file and a permissions file, format 1. It judges
-// the places the permissions grant first, by the place rules (places.rs):
-// a grant that rule 1, 2, 3 or 5 refuses fails the add before anything is
-// stored, with the rule named (Error::Refused), and each folder that rule 4
-// shows read-only is named with why. Then, in a staging folder of its own
-// in SAM's apps folder (staging()), which it holds locked:
+// add() takes an AppImage file and a permissions file, format 1, as
+// Asked::read read it and judged the places it grants, by the place rules
+// (places.rs): a grant that rule 1, 2, 3 or 5 refuses fails there, before
+// anything is stored, with the rule named (Error::Refused), and each folder
+// that rule 4 shows read-only is named with why. Then, in a staging folder
+// of its own in SAM's apps folder (staging()), which it holds locked:
 //
 // - it copies the AppImage, once, so that what it unpacks is what it
 //   fingerprinted: the file it opened, unchanged from before the copy to
@@ -124,7 +124,7 @@
 
 use crate::boxes::{self, Bubblewrap};
 use crate::permissions::Permissions;
-use crate::places::{self, Host};
+use crate::places::{self, Host, Judged};
 use crate::record::{AppId, Fingerprint, Record, DATA};
 use crate::{failed, Error};
 use goblin::elf::{header, Elf};
@@ -203,19 +203,45 @@ pub struct Added {
     pub tell: Vec<String>,
 }
 
-// Adds the AppImage `appimage` with the permissions file `permissions` on
-// `host`, with SAM's helper from `helper`; `itself` is the person's yes to
-// let a DwarFS AppImage unpack itself (see the top of this file).
+// A permissions file as an add reads it, once: its text, what it grants and
+// where that leads, by the place rules. add() stores this text and these
+// places and looks at neither again, so what the person saw of them is what
+// SAM stores, whatever changed since.
+#[derive(Debug)]
+pub struct Asked {
+    text: String,
+    pub permissions: Permissions,
+    pub judged: Judged,
+}
+
+impl Asked {
+    pub fn read(host: &Host, file: &Path) -> Result<Asked, Error> {
+        let text = crate::read_text(file, true).map_err(|e| failed(file, e))?;
+        let permissions = Permissions::parse(&text)?;
+        let judged = places::judge(host, &permissions, &[])?;
+        Ok(Asked {
+            text,
+            permissions,
+            judged,
+        })
+    }
+}
+
+// Adds the AppImage `appimage` with the permissions `asked` on `host`, with
+// SAM's helper from `helper`; `itself` is the person's yes to let a DwarFS
+// AppImage unpack itself (see the top of this file).
 pub fn add(
     host: &Host,
     helper: &Path,
     appimage: &Path,
-    permissions: &Path,
+    asked: Asked,
     itself: bool,
 ) -> Result<Added, Error> {
-    let text = crate::read_text(permissions, true).map_err(|e| failed(permissions, e))?;
-    let granted = Permissions::parse(&text)?;
-    let judged = places::judge(host, &granted, &[])?;
+    let Asked {
+        text,
+        permissions: granted,
+        judged,
+    } = asked;
     let places = judged.granted();
     let read_only = judged.shown.into_iter();
     let read_only = read_only.filter_map(|s| s.read_only_because).collect();
