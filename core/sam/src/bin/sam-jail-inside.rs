@@ -75,6 +75,14 @@
 // Bubblewrap's process 1 and this helper too. Nothing in the box can raise
 // it again: that needs CAP_SYS_RESOURCE in the initial user namespace.
 //
+// For the unpack box's second use, PROGRAM is this helper itself:
+//
+//   sam-jail-inside --look APP OUT
+//
+// It then runs inside every layer it set before, looks at the unpacked app's
+// files in the folder APP, and writes what they tell into the folder OUT
+// (sam::inspect), or ends with 1.
+//
 // It ends with 2 for arguments it does not know or a second --report, and
 // with 127, having reported nothing, when it cannot ask for its end with
 // its parent, when the descriptors cannot be marked, when the filter is
@@ -189,6 +197,10 @@ fn main() -> ExitCode {
         );
         return ExitCode::from(127);
     }
+    if let Some(looked) = look() {
+        let _ = looked.as_ref().map_err(|e| writeln!(stderr, "{e}"));
+        return ExitCode::from(u8::from(looked.is_err()));
+    }
     let Some(start) = arguments() else {
         let usage = "--report FD --filters N [--stay FD [--terminal]] [--tasks N] \
                      [--write PATH]... [--set NAME=VALUE]... \
@@ -202,6 +214,17 @@ fn main() -> ExitCode {
             let _ = writeln!(stderr, "sam-jail-inside: {why}; the app was not started");
             ExitCode::from(127)
         }
+    }
+}
+
+// The look at an unpacked app, where the arguments ask for it.
+fn look() -> Option<io::Result<()>> {
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    match &args[..] {
+        [look, app, out] if look == "--look" => {
+            Some(sam::inspect::look(app.as_ref(), out.as_ref()))
+        }
+        _ => None,
     }
 }
 
