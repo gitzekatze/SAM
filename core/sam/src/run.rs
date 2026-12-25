@@ -189,7 +189,7 @@ pub struct Ended {
 
 // Whether SAM was asked to close, and the number of the writing end of the
 // pipe to the box that runs, -1 where none does or it was asked already.
-static ASKED: AtomicBool = AtomicBool::new(false);
+pub(crate) static ASKED: AtomicBool = AtomicBool::new(false);
 static PIPE: AtomicI32 = AtomicI32::new(-1);
 
 // Has SIGTERM and SIGHUP ask SAM to close from here on, each unless whoever
