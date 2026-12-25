@@ -163,7 +163,7 @@ The new core (`core/`) shows `~/.fonts`, `~/.themes`, `~/.icons` and the
 folders `fonts`, `themes` and `icons` of your data folder in the same way, and
 follows no link to them either. One line per start names those it leaves out
 because a link leads to them
-(`core/tests/cases/places-fonts-and-themes-kept-behind-links-are-named-once.toml`).
+(`core/tests/cases/places-fonts-and-themes-kept-behind-links-are-named.toml`).
 It does not name a link that leads to no folder, nor yet a folder it leaves
 out for another reason, such as a key it holds. The common link `~/.fonts` to
 `~/.local/share/fonts` costs more here: the core takes the place that a hidden

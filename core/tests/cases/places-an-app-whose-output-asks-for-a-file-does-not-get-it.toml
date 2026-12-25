@@ -11,7 +11,7 @@ files = { "Documents/a-note.txt" = "a note\n" }
 format = 1
 
 [probe]
-write_errors = ["cannot open display\n", "{home}/Documents/a-note.txt: Permission denied\n"]
+write_errors = ["cannot open display:\n", "{home}/Documents/a-note.txt: Permission denied\n"]
 look = ["{home}/Documents/a-note.txt"]
 exit = 134
 
