@@ -16,21 +16,6 @@ use crate::permissions::{
 use std::fmt;
 use std::path::Path;
 
-// Temporary: which part is taken out on this system.
-pub fn part() -> u8 {
-    let os = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
-    let is = |id: &str| os.lines().any(|l| l == format!("ID={id}"));
-    let today = std::env::var("SAM_TARGET").is_ok_and(|t| t == "today");
-    match (is("arch"), is("debian"), is("fedora")) {
-        (true, ..) => 1,
-        (_, true, _) => 2,
-        (_, _, true) if today => 6,
-        (_, _, true) => 3,
-        _ if cfg!(target_arch = "x86_64") => 4,
-        _ => 5,
-    }
-}
-
 // SAM asks before it grants anything from ThinkTwice on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Risk {
