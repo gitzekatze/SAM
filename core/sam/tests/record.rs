@@ -63,15 +63,57 @@ fn record() -> Record {
     }
 }
 
-// A terminal of the test's own: its end, and the one of the program on it.
-fn new_terminal() -> [File; 2] {
+// How SAM's program ended with `args` in the home `home`, on a terminal of
+// the test's own: SAM's answer, or "none", and what the terminal showed.
+// "yes" is typed before SAM starts, which answers nothing, and `typed` once
+// SAM asks, after `asked` ran. The input and the errors are the terminal
+// each where `on` says so, else a file that says yes.
+fn ended(
+    home: &Path,
+    args: &[&str],
+    typed: &str,
+    on: [bool; 2],
+    asked: &dyn Fn(),
+) -> (String, String) {
     let (mut ours, mut theirs) = (-1, -1);
     let none = std::ptr::null_mut();
     // SAFETY: openpty writes two new descriptors, which nothing else owns.
-    unsafe {
+    let [mut ours, theirs] = unsafe {
         libc::openpty(&mut ours, &mut theirs, none, none.cast(), none.cast());
         [ours, theirs].map(|fd| File::from_raw_fd(fd))
+    };
+    let (run, says_yes) = (home.join("run"), home.join("yes"));
+    fs::create_dir_all(&run).unwrap();
+    fs::write(&says_yes, "yes\n").unwrap();
+    ours.write_all(b"yes\n").unwrap();
+    let [input, errors] = on.map(|on| match on {
+        true => theirs.try_clone().unwrap(),
+        false => File::open(&says_yes).unwrap(),
+    });
+    let mut sam = Command::new(env!("CARGO_BIN_EXE_sam-jail"));
+    sam.arg("--json").args(args).env("HOME", home);
+    sam.env("XDG_RUNTIME_DIR", run).stdin(input).stderr(errors);
+    let mut child = sam.stdout(Stdio::piped()).spawn().unwrap();
+    drop((sam, theirs));
+    // One that asked unseen would wait for its answer for ever.
+    while !on[1] && child.try_wait().unwrap().is_none() {
+        let _ = ours.write_all(typed.as_bytes());
+        std::thread::sleep(std::time::Duration::from_millis(20));
     }
+    // Reading fails once SAM, the last on the terminal, has ended.
+    let (mut shown, mut byte) = (String::new(), [0]);
+    while ours.read_exact(&mut byte).is_ok() {
+        shown.push(byte[0].into());
+        if shown.ends_with("[y/N] ") || shown.ends_with("in full: ") {
+            asked();
+            ours.write_all(typed.as_bytes()).unwrap();
+        }
+    }
+    // The reply is all of the output: the question goes to the errors.
+    let out = child.wait_with_output().unwrap().stdout;
+    let reply: Value = serde_json::from_slice(&out).unwrap();
+    let answer = reply["data"]["answer"].as_str().unwrap_or("none");
+    (answer.to_owned(), shown.replace('\r', ""))
 }
 
 #[test]
@@ -186,20 +228,9 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
     fs::write(&permissions, "format = 1 # changed\n").unwrap();
     refused("the permissions");
 
-    let [mut ours, theirs] = new_terminal();
-    let terminal = || Stdio::from(theirs.try_clone().unwrap());
-    let answers = [
-        ("", Stdio::null(), false),
-        ("\n", terminal(), false),
-        ("y\n", terminal(), true),
-    ];
-    for (typed, input, yes) in answers {
-        ours.write_all(typed.as_bytes()).unwrap();
-        let mut sam = Command::new(env!("CARGO_BIN_EXE_sam-jail"));
-        sam.args(["review", "app"]).env("HOME", &home);
-        sam.env("XDG_RUNTIME_DIR", &home).stdin(input);
-        let ended = sam.stderr(terminal()).status().unwrap();
-        assert_eq!((ended.success(), kept().is_ok()), (yes, yes), "{typed:?}");
+    for (typed, input, yes) in [("", false, false), ("\n", true, false), ("y\n", true, true)] {
+        let (answer, shown) = ended(&home, &["review", "app"], typed, [input, true], &|| ());
+        assert_eq!((answer == "none", kept().is_ok()), (yes, yes), "{shown}");
     }
 
     // Where the granted folders lead stays as it is when a name is learned.
@@ -222,93 +253,70 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
 // Without --yes, SAM asks before it grants anything risky, and before it
 // deletes an app: Enter alone is a no, and so is "y" where something is
 // Dangerous. It asks only where both the question and the answer pass a
-// terminal, and never about harmless grants, nor about a place that a rule
-// refuses anyway. A no stores nothing. The list shows the riskiest last,
-// right above the question, with every name escaped. SAM adds what it
-// showed: here the permissions file changes to one that SAM cannot read as
-// soon as the question is there. The AppImage is a text file, so an add that
-// goes on ends as "not an AppImage".
+// terminal, and never about harmless grants. The keyring alone is not
+// Dangerous, with the network it is. A no stores nothing. The list shows
+// every name escaped and where a folder's link leads. What was typed before
+// the question answers nothing. SAM adds what it showed: here, as soon as
+// the question is
+// there, the permissions file changes to one that SAM cannot read, and the
+// link to lead to a place that a rule refuses. The AppImage is a text file,
+// so an add that goes on ends as "not an AppImage".
 #[test]
 fn sam_asks_before_it_grants_a_risk_or_deletes_an_app() {
     let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("asked");
     let _ = fs::remove_dir_all(&home);
-    fs::create_dir_all(home.join("run")).unwrap();
+    fs::create_dir_all(&home).unwrap();
     let at = home.display();
     let (app, file) = (format!("{at}/\u{1b}\u{200f}"), format!("{at}/p.toml"));
-    fs::write(&app, "yes\n").unwrap();
-    // SAM's answer, or "none", and what the terminal showed.
-    let ended = |args: &[&str], typed: &str, input: bool, errors: bool| {
-        let [ours, theirs] = new_terminal();
-        // In the terminal's place, a file that says yes.
-        let on = |yes: bool| match yes {
-            true => theirs.try_clone().unwrap(),
-            false => File::open(&app).unwrap(),
-        };
-        let mut sam = Command::new(env!("CARGO_BIN_EXE_sam-jail"));
-        sam.arg("--json").args(args).env("HOME", &home);
-        sam.env("XDG_RUNTIME_DIR", home.join("run"));
-        sam.stdin(on(input)).stderr(on(errors));
-        let child = sam.stdout(Stdio::piped()).spawn().unwrap();
-        drop((sam, theirs));
-        let answer = || (&ours).write_all(typed.as_bytes()).unwrap();
-        // One that asked unseen would wait for its answer for ever.
-        if !errors {
-            answer();
-        }
-        // Reading fails once SAM, the last on the terminal, has ended.
-        let (mut shown, mut byte) = (String::new(), [0]);
-        while (&ours).read_exact(&mut byte).is_ok() {
-            shown.push(byte[0].into());
-            if shown.ends_with("[y/N] ") || shown.ends_with("in full: ") {
-                fs::write(&file, "format = 2\n").unwrap();
-                answer();
-            }
-        }
-        // The reply is all of the output: the question goes to the errors.
-        let out = child.wait_with_output().unwrap().stdout;
-        let reply: Value = serde_json::from_slice(&out).unwrap();
-        let answer = reply["data"]["answer"].as_str().unwrap_or("none");
-        (answer.to_owned(), shown.replace('\r', ""))
+    fs::write(&app, "a text\n").unwrap();
+    let now = |permissions: &str, to: &str| {
+        let link = home.join("\u{200f}");
+        let _ = fs::remove_file(&link);
+        symlink(home.join(to), link).unwrap();
+        fs::write(&file, permissions).unwrap();
     };
     let (no, on) = ("needs your yes", "not an AppImage");
     let harmless = "format = 1\ndesktop.sound = true\n";
+    let keyring = "format = 1\ndesktop.saved_logins = true\n";
     let risky = "format = 1\nnetwork.access = 'full'\n";
-    let folder =
-        |path| format!("{risky}files.extra_folders = [{{ {path}, access = 'read-write' }}]\n");
-    let refused = folder("path = '/etc'".into());
-    let worst = folder(format!("path = \"{at}/\\u200f\""));
-    let worst = worst + "desktop = { wayland = true, saved_logins = true }\n";
+    let worst = format!(
+        "{risky}desktop = {{ wayland = true, saved_logins = true }}
+files.extra_folders = [{{ path = \"{at}/\\u200f\", access = 'read-write' }}]\n"
+    );
     let adds = [
-        (risky, "\n", true, true, no),
-        (risky, "y\n", true, true, on),
-        (risky, "y\n", false, true, no),
-        (risky, "y\n", true, false, no),
-        (&worst, "y\n", true, true, no),
-        (&worst, "yes\n", true, true, on),
-        (harmless, "", false, true, on),
-        (&refused, "y\n", true, true, "refused by a place rule"),
+        (risky, "\n", [true, true], no),
+        (risky, "y\n", [true, true], on),
+        (risky, "y\n", [false, true], no),
+        (risky, "y\n", [true, false], no),
+        (keyring, "y\n", [true, true], on),
+        (&worst, "y\n", [true, true], no),
+        (&worst, "yes\n", [true, true], on),
+        (harmless, "", [false, true], on),
     ];
     let list = format!(
         "With these permissions, the app may
 - read its AppImage, \"{at}/\\u{{1b}}\\u{{200f}}\"
 - [Harmless] show windows
-- [Think twice] read and change \"{at}/\\u{{200f}}\"
-- [Think twice] use every network, and services on this computer
-- [Think twice] read and change all passwords in your keyring
-- [Dangerous] send all passwords in your keyring to anyone
-Some of this is Dangerous. If you agree, type yes in full: "
+- [Think twice] read and change \"{at}/\\u{{200f}}\", which leads to \"{at}/to\" now
+"
     );
     let stored = home.join(".local");
-    for (permissions, typed, input, errors, want) in adds {
+    for (permissions, typed, terminal, want) in adds {
         let _ = fs::remove_dir_all(&stored);
-        fs::write(&file, permissions).unwrap();
+        now(permissions, "to");
         let add = ["add", &app, "--permissions", &file];
-        let (answer, shown) = ended(&add, typed, input, errors);
+        let changed = || now("format = 2\n", "/etc");
+        let (answer, shown) = ended(&home, &add, typed, terminal, &changed);
         assert_eq!((&*answer, stored.exists()), (want, want == on), "{shown}");
-        assert_eq!(shown.starts_with(&list), permissions == worst, "{shown}");
-        let hints = ["no internet", "not remember logins"].map(|h| shown.contains(h));
-        let off = [permissions == harmless, errors && permissions != worst];
-        assert_eq!(hints, off, "{shown}");
+        assert_eq!(shown.contains(&list), permissions == worst, "{shown}");
+        let hints = [
+            ("network", "no internet"),
+            ("logins", "not remember logins"),
+        ];
+        for (switch, hint) in hints {
+            let off = shown.contains("the app may\n") && !permissions.contains(switch);
+            assert_eq!(shown.contains(hint), off, "{shown}");
+        }
     }
 
     let record = record();
@@ -316,10 +324,10 @@ Some of this is Dangerous. If you agree, type yes in full: "
     fs::create_dir_all(&folder).unwrap();
     record.write(&folder, "").unwrap();
     for (typed, input, want) in [("", false, no), ("\n", true, no), ("y\n", true, "none")] {
-        let (answer, shown) = ended(&["remove", "app"], typed, input, true);
+        let (answer, shown) = ended(&home, &["remove", "app"], typed, [input, true], &|| ());
         assert_eq!((&*answer, folder.exists()), (want, want == no), "{shown}");
         let said = "SAM deletes the app app and its private home, with all the app saved there. \
                     This cannot be undone. The AppImage it came from, \"/a.AppImage\", stays.\n";
-        assert!(shown.starts_with(said), "{shown}");
+        assert!(shown.contains(said), "{shown}");
     }
 }

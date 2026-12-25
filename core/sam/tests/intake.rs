@@ -11,7 +11,7 @@ mod common;
 
 use common::{host, INSIDE};
 use libseccomp::{ScmpAction, ScmpArgCompare, ScmpCompareOp, ScmpFilterContext, ScmpSyscall};
-use sam::intake::{self, Limits, Tool, IMAGE, OUT};
+use sam::intake::{self, Asked, Limits, Tool, IMAGE, OUT};
 use sam::record::{AppId, Fingerprint, Record};
 use sam::Error;
 use std::fs::{self, File, Permissions};
@@ -130,9 +130,10 @@ fn an_add_stores_the_app_whole_or_nothing() {
         names.sort();
         names
     };
+    let asked = || Asked::read(&host, &permissions).unwrap();
     for (path, answer) in answers {
         for yes in [false, true] {
-            match intake::add(&host, INSIDE.as_ref(), &path, &permissions, yes) {
+            match intake::add(&host, INSIDE.as_ref(), &path, asked(), yes) {
                 Err(Error::Declined { answer: a, why }) => {
                     let own = why.contains("own unpacker");
                     let seen = (a, own, why.contains("/n\\u{200f},"));
@@ -146,10 +147,10 @@ fn an_add_stores_the_app_whole_or_nothing() {
     let above =
         format!("format = 1\nfiles.extra_folders = [{{ path = {root:?}, access = 'read-only' }}]");
     let refused = at("refused.toml", above.as_bytes());
-    let e = intake::add(&host, INSIDE.as_ref(), &whole, &refused, false).unwrap_err();
+    let e = Asked::read(&host, &refused).unwrap_err();
     assert!(matches!(e, Error::Refused { rule: 1, .. }), "{e}");
     assert_eq!(names(&apps), [".adding-appimage-running-1"]);
-    let added = intake::add(&host, INSIDE.as_ref(), &whole, &permissions, true).unwrap();
+    let added = intake::add(&host, INSIDE.as_ref(), &whole, asked(), true).unwrap();
     let folder = added.id.folder(host.home());
     assert_eq!(added.id, AppId::new("appimage-app-1").unwrap());
     assert_eq!(added.by.name(), "unsquashfs");
@@ -344,13 +345,14 @@ fn a_type_1_appimage_unpacks_with_bsdtar() {
     let permissions = root.join("permissions.toml");
     let pads = "format = 1\ndevices = { game_controllers = true }\n";
     fs::write(&permissions, pads).unwrap();
-    let added = intake::add(&host, INSIDE.as_ref(), &old, &permissions, false).unwrap();
+    let asked = || Asked::read(&host, &permissions).unwrap();
+    let added = intake::add(&host, INSIDE.as_ref(), &old, asked(), false).unwrap();
     let why = "SAM gives no app the game controllers yet, so game_controllers = true has no effect";
     assert_eq!(added.tell, [why]);
     assert_eq!(added.by.name(), "bsdtar");
     assert_eq!(fs::read(added.copy.join("AppRun")).unwrap(), b"#!/bin/sh\n");
     assert!(fs::symlink_metadata(added.copy.join("out")).is_err());
-    match intake::add(&host, INSIDE.as_ref(), &unread, &permissions, false) {
+    match intake::add(&host, INSIDE.as_ref(), &unread, asked(), false) {
         Err(Error::Declined { answer, .. }) => assert_eq!(answer, "damaged"),
         other => panic!("{other:?}"),
     }

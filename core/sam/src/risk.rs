@@ -6,8 +6,9 @@
 // core gives by the same switch. A folder is rated as it was granted, also
 // where a place rule shows it read-only: the rule is judged anew at each
 // start. It is Dangerous where it leads into the system's own folders that
-// rule 5 lets through, as programs outside the box listen there, and a
-// connection to them needs no right to write. What is worse together than
+// rule 5 lets through, /var and the administrator's home /root: programs
+// outside the box may listen there, and a connection to one needs no right
+// to write. What is worse together than
 // apart has a line of its own.
 
 use crate::permissions::{
@@ -49,12 +50,15 @@ fn systems(place: &str) -> bool {
 impl Permissions {
     // What the permissions let the app do, one thing an entry with its
     // rating: the granted folders first, which lead to `places` in the same
-    // order (Judged::granted). Each path is escaped, so that no name in it
+    // order (Judged::granted), and led to `before`, as far as that is known.
+    // Where one leads now is said where it led elsewhere before, or where
+    // that is not its own path, a user folder's being its usual name in the
+    // home `home`. Each path is escaped, so that no name in it
     // reaches past the terminal, begins a line or turns the text around.
     // Each switch's words say what the box then gives: the computer's own
     // network (run.rs), X11 (display.rs) and each bus service (dbus.rs).
     // Each field is named here, so none added later can be left out.
-    pub fn grants(&self, places: &[String]) -> Vec<(Risk, String)> {
+    pub fn grants(&self, home: &Path, before: &[String], places: &[String]) -> Vec<(Risk, String)> {
         use Risk::{Dangerous, Harmless, SomeAccess, ThinkTwice};
         let Permissions {
             format: _,
@@ -80,24 +84,38 @@ impl Permissions {
             devices: Devices { game_controllers },
             engine: Engine { nested_sandboxes },
         } = self;
-        let user = user_folders
-            .iter()
-            .map(|(f, access)| (*access, format!("your {f:?} folder"), Harmless, SomeAccess));
-        let extra = extra_folders
-            .iter()
-            .map(|e| (e.access, format!("{:?}", e.path), SomeAccess, ThinkTwice));
+        let user = user_folders.iter().map(|(f, access)| {
+            let (named, usual) = (format!("your {f:?} folder"), home.join(format!("{f:?}")));
+            (*access, named, usual, Harmless, SomeAccess)
+        });
+        let extra = extra_folders.iter().map(|e| {
+            let named = format!("{:?}", e.path);
+            (e.access, named, e.path.clone(), SomeAccess, ThinkTwice)
+        });
         let folders = user.chain(extra).enumerate();
-        let folders = folders.map(|(i, (access, named, read, write))| {
+        let folders = folders.map(|(i, (access, named, path, read, write))| {
             let (verb, risk) = match access {
                 Access::ReadOnly => ("read", read),
                 Access::ReadWrite => ("read and change", write),
             };
-            // One whose place nobody judged counts as the system's.
-            if places.get(i).is_none_or(|p| systems(p)) {
-                let more = "and reach programs of the system that listen there";
-                return (Dangerous, format!("{verb} {named} {more}"));
+            let mut words = format!("{verb} {named}");
+            let now = places.get(i);
+            match (before.get(i), now) {
+                (Some(was), Some(now)) if was != now => {
+                    words += &format!(", which led to {was:?} and leads to {now:?} now");
+                }
+                (_, Some(now)) if path != Path::new(now) => {
+                    words += &format!(", which leads to {now:?} now");
+                }
+                _ => {}
             }
-            (risk, format!("{verb} {named}"))
+            // One whose place nobody judged counts as the system's.
+            if now.is_none_or(|p| systems(p)) {
+                words += ", a place of the system or its administrator, and reach any program \
+                          that listens there";
+                return (Dangerous, words);
+            }
+            (risk, words)
         });
         let network = *access == NetworkAccess::Full;
         let switches = [
@@ -160,9 +178,14 @@ impl Permissions {
         folders.chain(on.map(|s| (s.1, s.2.into()))).collect()
     }
 
-    // The same, each as a line that starts with its rating in brackets.
-    pub fn in_words(&self, places: &[String]) -> Vec<String> {
-        let grants = self.grants(places).into_iter();
-        grants.map(|(r, words)| format!("[{r}] {words}")).collect()
+    // The same as a list, a line each with its rating in brackets, the
+    // riskiest last, right above the question that follows; and the highest
+    // rating of all.
+    pub fn listed(&self, home: &Path, before: &[String], places: &[String]) -> (Risk, String) {
+        let mut grants = self.grants(home, before, places);
+        grants.sort_by_key(|g| g.0);
+        let highest = grants.last().map_or(Risk::Harmless, |g| g.0);
+        let lines = grants.iter().map(|(r, words)| format!("\n- [{r}] {words}"));
+        (highest, lines.collect())
     }
 }

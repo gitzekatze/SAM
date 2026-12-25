@@ -16,11 +16,11 @@
 //
 // --yes is the person's yes. Without it, each of the three first shows on
 // stderr what it is about to do and asks on the terminal (agreed()): add
-// what the permissions file grants, the riskiest last, right above the
-// question, before anything of the AppImage is unpacked, and it asks only
-// where something is rated "Think twice" or "Dangerous" (sam::risk), as
-// today's SAM does: a question about harmless grants too would teach people
-// to say yes unread; review what an app may do; and remove what it deletes.
+// and review what the app may do, the riskiest last, right above the
+// question (sam::risk), and remove what it deletes. add asks before
+// anything of the AppImage is unpacked, and only where something is rated
+// "Think twice" or "Dangerous", as today's SAM does: a question about
+// harmless grants too would teach people to say yes unread.
 // --allow-self-unpack is a yes of its own, to let an AppImage with a DwarFS
 // image run its own unpacker, its own code, in the unpack box.
 //
@@ -44,8 +44,8 @@
 // names an app learned (names.rs), goes to stderr, a line each; and so do
 // an add's hints about what the app may miss, by its switches alone.
 
-use sam::intake::{self, Added};
-use sam::permissions::{NetworkAccess, Permissions};
+use sam::intake::{self, Added, Asked};
+use sam::permissions::NetworkAccess;
 use sam::places::{self, Host};
 use sam::record::{AppId, Record};
 use sam::risk::Risk;
@@ -136,8 +136,9 @@ fn helper() -> Result<PathBuf, Error> {
     Ok(exe.with_file_name("sam-jail-inside"))
 }
 
-// Adds the AppImage (intake::add) with the permissions file as it read it,
-// once, and showed it to the person, unless they gave their yes before.
+// Adds the AppImage (intake::add) with the permissions file as it read and
+// judged it, once, and showed it to the person, unless they gave their yes
+// before. A place that a rule refuses fails the add before the question.
 fn add(
     appimage: &Path,
     permissions: &Path,
@@ -145,34 +146,27 @@ fn add(
     yes: bool,
 ) -> Result<(String, Value), Error> {
     let host = Host::new(|name| std::env::var_os(name))?;
-    let (asked, text) = Permissions::once(permissions)?;
-    if asked.network.access == NetworkAccess::None {
+    let asked = Asked::read(&host, permissions)?;
+    let granted = &asked.permissions;
+    if granted.network.access == NetworkAccess::None {
         told("the app has no internet, as its permissions leave the network off");
     }
-    if !asked.desktop.saved_logins {
+    if !granted.desktop.saved_logins {
         told("the app may not remember logins, as its permissions leave saved_logins off");
     }
     if !yes {
-        // A place that a rule refuses fails the add before the question.
-        let places = places::judge(&host, &asked, &[])?.granted();
-        let mut may = asked.grants(&places);
-        may.sort_by_key(|g| g.0);
-        let risky = may.last().is_some_and(|g| g.0 >= Risk::ThinkTwice);
-        let mut what =
-            format!("With these permissions, the app may\n- read its AppImage, {appimage:?}");
-        for (risk, words) in may {
-            what.push_str(&format!("\n- [{risk}] {words}"));
-        }
-        agreed(!risky, &what)?;
+        let (risk, may) = granted.listed(host.home(), &[], &asked.judged.granted());
+        let what =
+            format!("With these permissions, the app may\n- read its AppImage, {appimage:?}{may}");
+        agreed(risk < Risk::ThinkTwice, (risk, &what))?;
     }
-    let text = PathBuf::from(format!("/proc/self/fd/{}", text.as_raw_fd()));
     let Added {
         id,
         copy,
         by,
         read_only,
         tell,
-    } = intake::add(&host, &helper()?, appimage, &text, itself)?;
+    } = intake::add(&host, &helper()?, appimage, asked, itself)?;
     tell.iter().for_each(|line| told(line));
     let mut said = format!("SAM added the app {}, unpacked into {copy:?}", id.as_str());
     for why in &read_only {
@@ -217,19 +211,21 @@ fn told(line: &str) {
     let _ = writeln!(std::io::stderr(), "sam-jail: {line}");
 }
 
-// Shows the person `what` and takes their yes to it: given already (`yes`),
-// or asked for on their terminal, where all but "y" and "yes" is a no, and
-// all but "yes" where a line of it is rated Dangerous, so that nobody grants
-// that by habit. Both what it asks and the answer must pass the terminal:
-// with stderr elsewhere the person would not see the question, and a pipe's
-// "y" is no person's.
-fn agreed(yes: bool, what: &str) -> Result<(), Error> {
+// Shows the person `what`, with its highest rating `risk`, and takes their
+// yes to it: given already (`yes`), or asked for on their terminal, where
+// all but "y" and "yes" is a no, and all but "yes" where it is Dangerous, so
+// that nobody grants that by habit. Both what it asks and the answer must
+// pass the terminal: with stderr elsewhere the person would not see the
+// question, and a pipe's "y" is no person's. What was typed before the
+// question is thrown away, as it cannot be an answer to it.
+fn agreed(yes: bool, (risk, what): (Risk, &str)) -> Result<(), Error> {
     let (input, mut errors) = (std::io::stdin(), std::io::stderr());
     let _ = writeln!(errors, "{what}");
-    // Only SAM begins a line: every name in it is escaped.
-    let dangerous = what.contains(&format!("\n- [{}] ", Risk::Dangerous));
+    let dangerous = risk == Risk::Dangerous;
     let mut answer = String::new();
     if !yes && input.is_terminal() && errors.is_terminal() {
+        // SAFETY: tcflush takes no memory, only the input's descriptor.
+        unsafe { libc::tcflush(input.as_raw_fd(), libc::TCIFLUSH) };
         let question = match dangerous {
             true => "Some of this is Dangerous. If you agree, type yes in full: ",
             false => "Do you agree? [y/N] ",
@@ -263,7 +259,8 @@ fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
                 "SAM deletes the app {id} and its private home, with all the app saved there. \
                  This cannot be undone. The AppImage it came from, {from:?}, stays."
             );
-            agreed(false, &what)?;
+            // It grants nothing, so a "y" is enough.
+            agreed(false, (Risk::Harmless, &what))?;
         }
         run::remove(&home, &needed("XDG_RUNTIME_DIR")?, id)?;
         "removed"

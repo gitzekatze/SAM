@@ -62,11 +62,11 @@ error = { contains = '''SAM did not start {id}: the user folder Documents led to
 [[then]]
 [then.review]
 reply = { ok = true }
-tells = { contains = '''{id} may
+tells = { contains = '''
 - [Harmless] read your Documents folder, which led to "{home}/Documents" and leads to "{home}/Papers\u{1b}]52;c;WA==\u{7}\u{200f}" now
 - [Some access] read "{home}/later"
 - [Think twice] read and change "{home}/Shared", which led to "{home}/Projects" and leads to "{home}/Music" now
-- read its AppImage, ''' }
+''' }
 
 [then.expect]
 look = [{ exists = false }, { exists = true }, { exists = false }, { exists = true, writable = true }]

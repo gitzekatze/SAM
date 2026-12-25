@@ -20,9 +20,7 @@
 use crate::Error;
 use serde::Deserialize;
 use std::collections::BTreeMap;
-use std::fs::File;
-use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -135,17 +133,5 @@ impl Permissions {
             )));
         }
         Ok(p)
-    }
-
-    // Reads the permissions file `at` once: what it grants, and its text in
-    // a memory file, which `at` cannot change any more. An add that reads
-    // that file (under /proc/self/fd) stores the very text the person saw
-    // and agreed to.
-    pub fn once(at: &Path) -> Result<(Permissions, File), Error> {
-        let fail = |e| crate::failed(at, e);
-        let text = crate::read_text(at, true).map_err(fail)?;
-        let mut copy = crate::memory_file(c"sam-permissions").map_err(fail)?;
-        copy.write_all(text.as_bytes()).map_err(fail)?;
-        Ok((Permissions::parse(&text)?, copy))
     }
 }

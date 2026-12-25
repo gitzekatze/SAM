@@ -98,7 +98,7 @@ fn every_permission_has_its_rating() {
         "\"/var/lib/\\xFF\"",
         "/root/x",
     ];
-    let grants = all.grants(&places.map(String::from));
+    let grants = all.grants("/h".as_ref(), &[], &places.map(String::from));
     // Each rating by its first letter: Harmless, Some access, Think twice,
     // Dangerous. The folders, then opened files, the network, Wayland, X11,
     // graphics, sound, the bus, input methods, the keyring, the keyring with

@@ -9,8 +9,10 @@
 // 1. the home itself, or any folder above it;
 // 2. anything under an entry at the top of the home whose name starts
 //    with a dot (~/.ssh, ~/.config, ~/.bashrc and the others), where most
-//    keys, password stores, settings and start files are, nor anything
-//    that is, holds or lies in the real place of such an entry that is a
+//    keys, password stores, settings and start files are, or under ~/snap,
+//    where Snap keeps its apps' data, as Flatpak does in ~/.var/app
+//    (secret()), nor anything that is, holds or lies in the real place of
+//    such an entry that is a
 //    link (~/.ssh leading to ~/Sync/ssh), or of the folders GNUPGHOME and
 //    PASSWORD_STORE_DIR name: these may hold keys, so read-only is not
 //    enough. The same holds for the settings and data folders, which hold
@@ -170,7 +172,7 @@ pub struct Host {
     // The settings folders and the data folders' credential folders, whose
     // links lead to places of rule 2.
     settings: Vec<PathBuf>,
-    // The entries at the top of the home whose name starts with a dot, but
+    // The entries at the top of the home that rule 2 names (secret), but
     // links (whose real places are in keys), for the aliases of rule 2; the
     // places of rule 2 beyond the dot entries, of rule 3 and of rule 5.
     tops: Vec<Place>,
@@ -305,24 +307,20 @@ impl Host {
             home,
             runtime,
         };
-        // The places of rule 2 beyond the dot entries, each with the variable
-        // that names it, if any: the folders the variables name, the dot
-        // links at the top of the home, and ~/.config and ~/.local/share,
+        // The places of rule 2 beyond these entries, each with the variable
+        // that names it, if any: the folders the variables name, those of
+        // the entries that are links, and ~/.config and ~/.local/share,
         // which may be links too.
         let set = KEYS.iter().chain(&MOVED);
         let mut keys: Vec<_> = set.filter_map(|&v| Some((absolute(v)?, Some(v)))).collect();
         for (path, kind) in entries(&host.home)? {
-            let dotted = path
-                .file_name()
-                .unwrap_or_default()
-                .as_bytes()
-                .starts_with(b".");
-            if dotted && kind.is_symlink() {
+            let Some(why) = secret(path.file_name().unwrap_or_default()) else {
+                continue;
+            };
+            if kind.is_symlink() {
                 keys.push((path, None));
-            } else if dotted {
-                let named = format!(
-                    "{path:?}, an entry at the top of the home whose name starts with a dot"
-                );
+            } else {
+                let named = format!("{path:?}, {why}");
                 host.tops.push(Place { real: path, named });
             }
         }
@@ -382,7 +380,7 @@ impl Host {
     // its own data folder aside: with ~/.config/git leading to
     // ~/.icons/dots/git, ~/.icons is not shown, nor is anything of a data
     // folder in GNUPGHOME, in SAM's folders or in /tmp. In the home, a look
-    // lies in no entry whose name starts with a dot but its own, and
+    // lies in no entry that rule 2 names (secret) but its own, and
     // ~/.local only on the way to the usual data folder, ~/.local/share
     // (XDG_DATA_HOME=~/.gnupg/share or ~/.local/other shows nothing); nor
     // where it is such a place by another path (plain). Each comes as its
@@ -409,9 +407,8 @@ impl Host {
                 .ok()
                 .and_then(|r| r.iter().next());
             let usual = named.parent() == Some(host.home.join(".local/share").as_path());
-            let dotted = !usual
-                && top
-                    .is_some_and(|t| t.as_bytes().starts_with(b".") && host.home.join(t) != *named);
+            let dotted =
+                !usual && top.is_some_and(|t| secret(t).is_some() && host.home.join(t) != *named);
             let plain = real_path(named).is_ok_and(|r| r == *named);
             let fd = open_plain(named)
                 .ok()
@@ -682,13 +679,10 @@ impl Host {
             .ok()
             .and_then(|r| r.components().next());
         if let Some(Component::Normal(top)) = top {
-            if top.as_bytes().starts_with(b".") {
+            if let Some(why) = secret(top) {
                 let entry = self.home.join(top);
                 let how = related(real, &entry).unwrap_or("lies in");
-                let why = format!(
-                    "{what} {how} {entry:?}, an entry at the top of the home whose name starts \
-                     with a dot; SAM never shows those"
-                );
+                let why = format!("{what} {how} {entry:?}, {why}; SAM never shows those");
                 return refuse(2, why);
             }
         }
@@ -1095,6 +1089,15 @@ fn names(folder: UserFolder) -> (&'static str, &'static str) {
         UserFolder::Pictures => ("PICTURES", "Pictures"),
         UserFolder::Videos => ("VIDEOS", "Videos"),
     }
+}
+
+// Why rule 2 covers the entry `name` at the top of the home by its name
+// alone, or none where it does not.
+fn secret(name: &OsStr) -> Option<&'static str> {
+    if name.as_bytes().starts_with(b".") {
+        return Some("an entry at the top of the home whose name starts with a dot");
+    }
+    (name == "snap").then_some("where Snap keeps its apps' data, such as a browser's logins")
 }
 
 // How the place `p` is related to the place `q`: it "is", "holds" or
