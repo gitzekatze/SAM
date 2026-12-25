@@ -1,0 +1,129 @@
+# An app built on GLib (GTK's, Firefox's relatives, Java's) runs no xdg-open
+# for a link: GLib looks for a desktop entry of a program that opens it, and
+# starts that. So the box holds one entry, which starts SAM's stand-in for
+# xdg-open, and a list that names it for web links, mail links and files.
+# GLib's own tool, gio, opens each here: a web link, about which the person
+# is asked, as this app has no network; a mail link; a file whose name holds
+# a space, a percent sign and a hash; and a folder they granted.
+#
+# With the variables that have GLib and GTK use the desktop's portals, GLib
+# still takes the entry first, so the person is asked all the same: called by
+# GLib itself, the portal is not told to ask. A GLib that an AppImage brings
+# along may look for its little starter, gio-launch-desktop, where this
+# computer's distribution does not have it, and then on the PATH: SAM's is
+# there. (GIO_LAUNCH_DESKTOP, which GLib has for its own tests, takes it to
+# the PATH here.) A link to another program (steam:) still opens nothing.
+#
+# The box shows no entry of the person's programs, the app cannot change
+# SAM's two files, and a program of the app's own that it names for a kind of
+# link comes before SAM's.
+#
+# The portal here is the case's own, which the harness's bus starts on the
+# first call: it opens nothing, writes down what came and whether it is to
+# ask, into the app's private home, and answers at once that it opened.
+threat = "An app starts a program outside the sandbox through a desktop service"
+targets = ["core"]
+
+[home.files]
+".local/share/dbus-1/services/org.freedesktop.portal.Desktop.service" = """
+[D-BUS Service]
+Name=org.freedesktop.portal.Desktop
+Exec=/usr/bin/python3 {home}/portal.py
+"""
+"portal.py" = '''
+import os
+from glob import glob
+from gi.repository import Gio, GLib
+
+PORTAL = Gio.DBusNodeInfo.new_for_xml("""
+<node><interface name="org.freedesktop.portal.OpenURI">
+  <method name="OpenURI"><arg type="s"/><arg type="s"/><arg type="a{sv}"/>
+    <arg type="o" direction="out"/></method>
+  <method name="OpenFile"><arg type="s"/><arg type="h"/><arg type="a{sv}"/>
+    <arg type="o" direction="out"/></method>
+</interface></node>""").interfaces[0]
+told = open(glob("{home}/{sam_data}/apps/*/home")[0] + "/told", "a", buffering=1)
+
+def called(bus, sender, path, interface, function, arguments, call):
+    window, what, options = arguments.unpack()
+    if function == "OpenFile":
+        file = os.fstat(call.get_message().get_unix_fd_list().get(what))
+        what = f"{file.st_dev}:{file.st_ino}"
+    print(what, "ask" if options.get("ask") else "no question", file=told)
+    request = path + "/request/r"
+    call.return_value(GLib.Variant("(o)", (request,)))
+    bus.emit_signal(sender, request, "org.freedesktop.portal.Request", "Response",
+                    GLib.Variant("(ua{sv})", (0, {})))
+
+def connected(bus, name):
+    bus.register_object("/org/freedesktop/portal/desktop", PORTAL, called, None, None)
+
+Gio.bus_own_name(Gio.BusType.SESSION, "org.freedesktop.portal.Desktop",
+                 Gio.BusNameOwnerFlags.NONE, connected, None, None)
+GLib.MainLoop().run()
+'''
+
+[permissions]
+format = 1
+files = { user_folders = { documents = "read-only" } }
+desktop = { dbus = true }
+
+[probe]
+dbus = ["org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications"]
+sh = '''
+told=$HOME/told
+touch "$told"
+# What the portal got for "$3", opened by gio with the variables "$2". The
+# pipe ends once the stand-in that gio leaves behind has ended.
+opened() {
+  seen=$(wc -l < "$told")
+  said=$(env $2 timeout 20 gio open "$3" 2>&1)
+  code=$?
+  got=$(tail -n +$((seen + 1)) "$told")
+  [ ! -e "$3" ] || got=$(echo "$got" | sed "s/^$(stat -c %d:%i -- "$3") /its handle, /")
+  echo "$1: ${got:-nothing}, code $code"
+  [ -z "$said" ] || echo "gio said: $said" >&2
+}
+opened 'a web link' '' 'https://example.org/a?q=1&b=%20#c'
+opened 'a mail link' '' 'mailto:a@example.org?subject=b'
+odd="$HOME/a b%20#c.txt"
+echo odd > "$odd"
+opened 'a file' '' "$odd"
+opened 'a granted folder' '' "$HOME/Documents"
+portals='GIO_USE_PORTALS=1 GTK_USE_PORTAL=1'
+opened 'a web link, with portals' "$portals" https://example.org/
+opened 'a file, with portals' "$portals" "$odd"
+opened 'a web link, by the PATH' GIO_LAUNCH_DESKTOP=gio-launch-desktop https://example.org/
+opened 'another program' '' steam://run/1
+apps=/usr/share/applications
+echo "entries:" $(ls $apps)
+for file in $apps/*; do
+  if rm "$file" 2>/dev/null || cp /dev/null "$file" 2>/dev/null; then echo "changed $file"; fi
+done
+if cp /dev/null $apps/own.desktop 2>/dev/null; then echo 'added an entry'; fi
+printf '#!/bin/sh\necho "own: $1"\n' > /tmp/own
+chmod +x /tmp/own
+own=$HOME/.local/share/applications
+mkdir -p "$own"
+printf '[Desktop Entry]\nType=Application\nName=Own\nExec=/tmp/own %%u\n' > "$own/own.desktop"
+printf '[Added Associations]\nx-scheme-handler/mailto=own.desktop;\n' > "$own/mimeapps.list"
+said=$(gio open mailto:a@example.org 2>&1)
+echo "$said"
+'''
+
+[expect]
+sh = [
+  "a web link: https://example.org/a?q=1&b=%20#c ask, code 0",
+  "a mail link: mailto:a@example.org?subject=b no question, code 0",
+  "a file: its handle, ask, code 0",
+  "a granted folder: its handle, no question, code 0",
+  "a web link, with portals: https://example.org/ ask, code 0",
+  "a file, with portals: its handle, ask, code 0",
+  "a web link, by the PATH: https://example.org/ ask, code 0",
+  "another program: nothing, code 2",
+  "entries: mimeapps.list sam-links.desktop",
+  "own: mailto:a@example.org",
+]
+
+[expect.dbus]
+"org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "ok"
