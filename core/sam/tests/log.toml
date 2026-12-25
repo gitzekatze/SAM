@@ -1,0 +1,89 @@
+# What the script of each test in log.rs shows on its output and errors.
+# `{many}` stands for 3,000,000 times the letter a.
+
+# What the app printed, as it came; the rights of the folder and of a log;
+# what the app wrote to a file and a pipe, and the logs of the first five
+# starts, the last one first; and the sixth, which reached its limit: its
+# bytes (14 lines of the app's, each of 64 KiB, and SAM's two), its longest
+# line and its end, and the logs that are left. At last, what SAM told of the
+# display and the sound, up to 58 characters of each line, and that log.
+log = """
+a\tb\u001b[31mc\u001b]52;c;eA==\u0007\u007f\u0085\u202Ed\u00A0e\u200Cf\u200Dg\u2028h\r
+last
+700
+600
+==> file <==
+out
+err
+
+==> pipe <==
+err
+
+==> .local/state/sam-core/logs/log/1.log <==
+app: out
+app: err
+SAM: exited normally
+
+==> .local/state/sam-core/logs/log/2.log <==
+app: out
+app: err
+SAM: exited normally
+
+==> .local/state/sam-core/logs/log/3.log <==
+app: out
+SAM: exited normally
+
+==> .local/state/sam-core/logs/log/4.log <==
+SAM: exited normally
+
+==> .local/state/sam-core/logs/log/5.log <==
+app: a\tbcd e\u200Cf\u200Dg h
+app: last
+SAM: exited with code 5
+{many}sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-core/logs: it reached its size limit
+917720
+65541
+SAM: exited normally
+SAM: SAM could not keep the whole log of this start in ~/.local/state/sam-core/logs: it reached its size limit
+1.log
+2.log
+3.log
+4.log
+5.log
+sam-jail: SAM found no X11 display for this app, so it can
+sam-jail: warning: The app has no sound: SAM's sound relay
+SAM: SAM found no X11 display for this app, so it can open
+SAM: warning: The app has no sound: SAM's sound relay coul
+SAM: exited normally
+"""
+
+# On a full disk, a read-only one, and, at last, with a limit on the files SAM
+# writes: all the app printed, why SAM kept no whole log, and the app's exit
+# code. Before the last, an app whose output nothing takes, which fills its log
+# with bytes that are no text and with zeros.
+log-harms = """
+{many}sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-core/logs: No space left on device (os error 28)
+7
+{many}sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-core/logs: Read-only file system (os error 30)
+7
+sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-core/logs: it reached its size limit
+5
+{many}sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-core/logs: it reached its size limit
+7
+"""
+
+# The remove that failed left the app and its log; the next one took both, and
+# a start after that made no log.
+log-removed = """
+.local/share/sam-core/apps:
+log
+menu
+
+moved:
+1.log
+SAM removed the app log
+.local/share/sam-core/apps:
+menu
+
+.local/state/sam-core/logs:
+"""

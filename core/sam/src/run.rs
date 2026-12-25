@@ -76,14 +76,17 @@
 //   starts APP/AppRun with `args` and the app's variables, in its home,
 //   reports, and stays until every process in the box has ended, with the
 //   app's own exit code (sam-jail-inside.rs);
-// - its input, output and errors: SAM's own, but never a terminal. Where
-//   SAM's input and output are one, the app has a terminal of SAM's instead,
-//   which SAM joins to it while the app runs, and what the app prints on one
-//   passes SAM's filter first (terminal.rs). With `to_errors`, the app's
-//   output goes to SAM's errors, so that SAM's output holds its reply alone,
-//   as today's SAM keeps it. The box's end is awaited first, then the
-//   terminal, so what the app printed last comes before what SAM has to say,
-//   and that on a terminal as it was.
+// - its input, SAM's own, and for its output and its errors SAM's own where
+//   that is a file or a pipe, else a pipe to SAM, which passes them on; but
+//   never a terminal. Where SAM's input and output are one, the app has a
+//   terminal of SAM's instead, which SAM joins to it while the app runs, and
+//   what the app prints on one passes SAM's filter first (terminal.rs). What
+//   SAM passes on lies in the start's log too, but for what its own terminal
+//   shows (log.rs). With `to_errors`, the app's output goes to SAM's errors,
+//   so that SAM's output holds its reply alone, as today's SAM keeps it. The
+//   box's end is awaited first, then what SAM passes on, so what the app
+//   printed last comes before what SAM has to say, and that on a terminal as
+//   it was.
 //
 // A start holds the app's lock (locked()) shared, from before it reads the
 // record until it ends, and a remove (remove()) and a review (review()) hold
@@ -125,10 +128,11 @@
 use crate::boxes::{self, Bubblewrap, Expected};
 use crate::dbus::Filter;
 use crate::intake::{self, open_folder, removed};
+use crate::log::{self, Log};
 use crate::names;
 use crate::permissions::{Access, NetworkAccess};
 use crate::places::{self, Host};
-use crate::record::{AppId, Fingerprint, Record};
+use crate::record::{AppId, Fingerprint, Record, STATE};
 use crate::risk::Risk;
 use crate::{failed, layers, terminal, Error};
 use std::ffi::{OsStr, OsString};
@@ -140,6 +144,7 @@ use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering::SeqCst};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -255,38 +260,61 @@ fn closed() -> Ended {
 // START, as an app does that needs its name, SAM starts it again, one time
 // only, and the answer is that second start's. `tell` gets each line for the
 // person at once, so what the first start had to tell comes before the
-// second one begins, whatever becomes of that.
+// second one begins, whatever becomes of that. Each start's log (log.rs)
+// holds its lines too, and at last how it ended or why it did not begin. At
+// the end the person hears once if the last start's log lacks something, but
+// not that the first one's does where SAM started the app again.
 pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<Ended, Error> {
     closes(&[libc::SIGTERM, libc::SIGHUP]);
+    let log = Arc::new(Log::default());
+    let mut tell = |line: &str| {
+        log.line("SAM", line.as_bytes());
+        tell(line);
+    };
     let mut once = || {
         let (host, bwrap) = (Host::new(|n| std::env::var_os(n))?, Bubblewrap::find()?);
-        start(&host, &bwrap, helper, app, tell)
+        let ended = start(&host, &bwrap, helper, app, &log, &mut tell);
+        let how = ended.as_ref().map(|e| e.summary.clone());
+        log.line("SAM", how.unwrap_or_else(Error::to_string).as_bytes());
+        ended
     };
     let begun = Instant::now();
-    let first = once()?;
+    let mut ended = once();
     // Not an app that did its work, nor one somebody closed: SIGHUP, SIGINT,
     // SIGKILL or SIGTERM ended it.
-    let closed = [129, 130, 137, 143].contains(&first.code);
-    if !first.learned || first.success || closed || begun.elapsed() >= START {
-        return Ok(first);
+    let closed = [129, 130, 137, 143];
+    let again = |e: &Ended| e.learned && !e.success && !closed.contains(&e.code);
+    if ended.as_ref().is_ok_and(again) && begun.elapsed() < START {
+        ended = once();
     }
-    once()
+    if let Some(why) = log.lost() {
+        tell(&format!(
+            "SAM could not keep the whole log of this start in ~/{STATE}/logs: {why}"
+        ));
+    }
+    ended
 }
 
 // Starts `app` on `host` with the Bubblewrap `bwrap` and SAM's helper from
-// `helper` (see the top of this file); `tell` gets each line for the person.
+// `helper` (see the top of this file); `log` gets its file here and then what
+// the app prints, and `tell` each line for the person.
 pub fn start(
     host: &Host,
     bwrap: &Bubblewrap,
     helper: &Path,
     app: &Start,
+    log: &Arc<Log>,
     tell: &mut dyn FnMut(&str),
 ) -> Result<Ended, Error> {
     let id = AppId::new(app.id)?;
     let _held = locked(host.runtime(), &id, None)?;
+    let folder = id.folder(host.home());
+    // No remove would take the log of an app that SAM does not know.
+    if folder.exists() {
+        log.open(host.home(), &id);
+    }
     let (record, permissions, _) = Record::kept(host.home(), &id, true)?;
     let appimage = unpacked(&record)?;
-    let folder = id.folder(host.home());
     let judged = places::judge(host, &permissions, app.opened)?;
     for (i, (s, now)) in judged.shown.iter().zip(judged.granted()).enumerate() {
         let was = record.granted.get(i);
@@ -374,8 +402,8 @@ pub fn start(
     if ASKED.load(SeqCst) {
         return Ok(closed());
     }
-    let _display = crate::display::show(&mut b, desktop, host, &id, &mine.0, var)?;
-    let _relay = crate::sound::relay(&mut b, desktop.sound, host, bwrap, helper, &mine.0);
+    let _display = crate::display::show(&mut b, desktop, host, &id, &mine.0, var, tell)?;
+    let _relay = crate::sound::relay(&mut b, desktop.sound, host, bwrap, helper, &mine.0, tell);
     let fail = |e: io::Error| Error::Failed(format!("SAM's box: {e}"));
     let (mut report, write) = io::pipe().map_err(fail)?;
     let mut inside = b.helper(write)?;
@@ -423,7 +451,7 @@ pub fn start(
     b.args(["--info-fd", &number]);
     let expected = b.expected(&host.table);
     let mut command = b.command(inside);
-    let streams = terminal::streams(&mut command, person, output, errors);
+    let streams = terminal::streams(&mut command, person, output, errors, log);
     let mut streams = streams.map_err(fail)?;
     // Bubblewrap's end would end the box before the app had its time to quit.
     boxes::on_closing(&mut command, libc::SIG_IGN);
@@ -536,9 +564,9 @@ fn unpacked(record: &Record) -> Result<Option<(OwnedFd, PathBuf)>, Error> {
 
 // Makes the folder `path`, relative, beneath the folder of the handle
 // `home`, and each folder on its way, each where it is missing, with no
-// link followed (the app may have planted one); a folder there stays as it
-// is.
-fn made(home: &OwnedFd, path: &Path) -> io::Result<()> {
+// link followed (the app may have planted one), and gives its handle; a
+// folder there stays as it is.
+pub(crate) fn made(home: &OwnedFd, path: &Path) -> io::Result<OwnedFd> {
     let mut at = places::open_beneath(home, Path::new("."))?;
     for part in path.components() {
         let here = Path::new(&format!("/proc/self/fd/{}", at.as_raw_fd())).join(part);
@@ -547,7 +575,7 @@ fn made(home: &OwnedFd, path: &Path) -> io::Result<()> {
             _ => at = places::open_beneath(&at, Path::new(&part))?,
         }
     }
-    Ok(())
+    Ok(at)
 }
 
 // Lets the box of Bubblewrap `child` go on (its syscall `filter` set back
@@ -654,18 +682,24 @@ fn released(
 
 // Removes the app `id` that SAM added below `home`: its folder of starts in
 // the runtime folder `runtime` with what a launcher that was killed left
-// there, by handles, and then the app (intake::remove), its record last, so
-// that a remove which failed can be asked for again; holding the app's lock
-// alone throughout (locked()).
+// there, and its logs, by handles, and then the app (intake::remove), its
+// record last, so that a remove which failed can be asked for again; holding
+// the app's lock alone throughout (locked()). Where the person keeps the logs
+// on a drive that is not there, SAM finds none, and says nothing of them.
 pub fn remove(home: &Path, runtime: &Path, id: &str) -> Result<(), Error> {
     let id = AppId::new(id)?;
     let _held = locked(runtime, &id, Some("remove its sandbox"))?;
-    let folder = starts(runtime, &id);
-    match open_folder(&folder, 0) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        held => held
-            .and_then(|f| removed(&folder, &f))
-            .map_err(|e| failed(&folder, e))?,
+    let starts = starts(runtime, &id);
+    let logs = home.join(STATE).join("logs").join(id.as_str());
+    // log::folder() makes a folder that is missing, so SAM looks first.
+    let held = fs::symlink_metadata(&logs).and_then(|_| log::folder(home, &id));
+    for (folder, held) in [(&starts, open_folder(&starts, 0)), (&logs, held)] {
+        match held {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            held => held
+                .and_then(|f| removed(folder, &f))
+                .map_err(|e| failed(folder, e))?,
+        }
     }
     intake::remove(home, id.as_str())
 }

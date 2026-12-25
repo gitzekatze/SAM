@@ -7,13 +7,11 @@
 
 mod common;
 
-use sam::record::{AppId, Fingerprint, Record};
 use sam::terminal::{streams, Filter, Streams};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-use std::os::unix::fs::symlink;
 use std::process::Command;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -157,7 +155,8 @@ fn read(mut screen: File, after: u64) -> JoinHandle<Vec<u8>> {
 fn ran(script: &str, output: &OwnedFd, errors: &OwnedFd, code: i32) -> Streams {
     let mut command = Command::new("/bin/sh");
     let [output, errors] = [output, errors].map(|fd| fd.try_clone().unwrap());
-    let streams = streams(command.args(["-c", script]), None, output, errors).unwrap();
+    let log = Default::default();
+    let streams = streams(command.args(["-c", script]), None, output, errors, &log).unwrap();
     assert_eq!(command.status().unwrap().code(), Some(code));
     streams
 }
@@ -233,12 +232,14 @@ const APP: &str = r"trap 'stty size >closed; exit 41' HUP; trap 'exit 42' INT; t
 // ended, if the terminal is as it was, and how much waits there to be read.
 // Then it starts an app whose start program ends before what it left running
 // there; and at last SAM in the background, where it says nothing if SAM is
-// stopped for touching the terminal.
+// stopped for touching the terminal, and all that the logs hold of any app:
+// what this last one said, and nothing shown on SAM's own terminal.
 const SHELL: &str = r#"set -m; was=$(stty -g); "$0" run term -- -c "$1"; code=$?
     [ $code = 147 ] && stty "$was" && { fg; code=$?; }
     [ "$(stty -g)" = "$was" ] && echo "ended $code, $(cat | wc -c) left"
     "$0" run term -- -c '(sleep 1; echo lives on) &'
-    "$0" run term -- -c 'exit 5' & wait $!; echo "ended $? behind""#;
+    "$0" run term -- -c 'echo behind; exit 5' & wait $!
+    echo "ended $?, logged $(grep -h app: ~/.local/state/sam-core/logs/term/* | sort -u).""#;
 
 // Reads on until `screen` has shown `mark`.
 fn until(mut screen: &File, shown: &mut String, mark: &str) {
@@ -262,22 +263,8 @@ fn until(mut screen: &File, shown: &mut String, mark: &str) {
 // runs Bubblewrap, so it runs in CI only, never on a desktop.
 #[test]
 fn a_terminal_of_sams_own_gives_yours_back_however_the_start_ends() {
-    let (root, host) = common::host("terminal");
-    let id = AppId::new("term").unwrap();
-    let folder = id.folder(host.home());
-    fs::create_dir_all(folder.join("app")).unwrap();
-    symlink("/bin/sh", folder.join("app/AppRun")).unwrap();
-    let record = Record {
-        id,
-        appimage: root.join("gone"),
-        fingerprint: Fingerprint::of(&fs::metadata(&root).unwrap()),
-        x86_32: false,
-        terminal: true,
-        own_names: Default::default(),
-        granted: Default::default(),
-    };
-    fs::write(folder.join("permissions.toml"), "format = 1\n").unwrap();
-    record.write(&folder, "format = 1\n").unwrap();
+    let (_, host) = common::host("terminal");
+    let folder = common::shell(&host, "term", "format = 1");
     // Those that stop or ask to stop end by Ctrl-C.
     let ways = "closed 0 TSTP 42 STOP 42 TERM 43 INT 43 QUIT 43 HUP 41";
     for way in ways.split(' ').collect::<Vec<_>>().chunks(2) {
@@ -333,7 +320,7 @@ fn a_terminal_of_sams_own_gives_yours_back_however_the_start_ends() {
             screen.write_all(b"\x1b[1;1R\r").unwrap();
         }
         let ended = format!("ended {}, 0 left", way[1]);
-        for mark in [&ended, "lives on", "ended 5 behind"] {
+        for mark in [&ended, "lives on", "ended 5, logged app: behind."] {
             until(&screen, &mut shown, mark);
         }
         child.wait().unwrap();

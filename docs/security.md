@@ -3458,6 +3458,37 @@ a process that keeps the output open does not hold SAM; a terminal that
 stands still does, as it would hold the app, but no longer than a second
 once SAM is asked to close (`nothing_holds_sam_once_the_app_has_ended`).
 
+The core keeps a short log of each start, so that you can see afterwards why
+an app did not do what it should: a text file in
+`~/.local/state/sam-core/logs/`, in a folder for each app, where `1.log` is
+the last start and `5.log` the oldest one kept. It holds what SAM said about
+the start and how the start ended, and what the app printed, where that goes
+to the journal, as when you start the app from a menu, to nowhere
+(`/dev/null`), or to a terminal in a start without a terminal of SAM's own.
+What the app shows on SAM's own terminal is in no log, as you read it there
+and may type passwords, and neither is what goes to a file or a pipe, which
+gets it unchanged. Today's SAM keeps more: 20 logs, of 16 MiB each at most,
+also with the output that goes to a file or a pipe, and with the first
+256 KiB of what its own terminal showed. A log of the core holds text alone,
+without the codes a terminal acts on, control characters, direction overrides
+and invisible characters, so `cat` may show it. The two joiners U+200C and
+U+200D stay, as Persian and joined emoji need them, and any other kind of
+white space becomes a plain space. Each line of the file begins with who
+wrote it, SAM or the app; on a screen the rest of a long line may look like a
+line of its own
+(`a_start_keeps_a_short_private_log_in_plain_text`). A log takes 1 MiB at
+most. Where it cannot be written, as on a full or read-only disk, or is full,
+the app runs on, all it prints is passed on, and SAM says once that the log is
+not whole (`a_place_that_takes_no_log_changes_nothing_for_the_app`). The logs
+go when you remove the app; where one cannot be deleted, the remove says so
+and can be asked for again (`the_logs_go_with_the_app`). Not covered: where
+you keep `~/.local/state` or SAM's folder in it on another drive, and that
+drive is not there when you remove the app, its logs stay on the drive, and
+SAM does not say so. A program that gives the app a socket in place of a pipe
+finds the app's output in the log too, and a desktop that sends the output of
+its apps to a file keeps it in that file, not in the log. The letters by which
+Korean writes an empty place (U+3164 and its like) show nothing and stay.
+
 **What SAM itself prints** carries an app's text too: the name of its
 file, its menu name, the lines of its log, the error line a failed start is
 explained with, preset and release names. Every line SAM prints passes one
@@ -3966,7 +3997,9 @@ SAM keeps what it learns about you on your computer.
   (`the_newest_log_survives_pruning_within_one_second`). Logs and app
   records (which can hold values you gave an app, such as an API key) are
   readable by you alone, not by other people on the same computer
-  (`grants_of_parts_of_the_home_never_reach_start_places_or_secrets`).
+  (`grants_of_parts_of_the_home_never_reach_start_places_or_secrets`). The
+  new core keeps the logs of an app's last 5 starts, and less in each
+  ([Terminal programs](#terminal-programs)).
 - **Your folders:** SAM looks into the folders you add and reads nothing
   there but the AppImages it lists. It also looks at the file names in your
   Downloads folder, to offer adding it when AppImages are waiting there;
