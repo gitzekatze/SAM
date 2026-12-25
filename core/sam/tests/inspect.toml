@@ -97,8 +97,8 @@ rows = [
   ["icon-pipe", 'wayland name="call 555"', { a = ["text", ""] }, 'echo "$g" > facts.json; exec mkfifo icon'],
   # No answer, a link to a good one, a pipe, one larger than 64 KiB, two with
   # a field SAM does not know, and one with more behind it. An icon beside it
-  # counts for nothing.
-  ["none", "no facts", { a = ["text", ""] }, 'printf "<svg/>" > icon'],
+  # counts for nothing, and the app gets its file's name.
+  ["none", 'no facts record="App"', { a = ["text", ""] }, 'printf "<svg/>" > icon'],
   ["link", "no facts", { a = ["text", ""] }, 'exec ln -s "{outside}" facts.json'],
   ["pipe", "no facts", { a = ["text", ""] }, 'exec mkfifo facts.json'],
   ["large", "no facts", { a = ["text", ""] }, 'printf "%s%70000s" "$g" > facts.json'],

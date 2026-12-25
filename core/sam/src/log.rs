@@ -181,24 +181,33 @@ pub(crate) fn folder(home: &Path, id: &AppId) -> io::Result<File> {
     File::open(by(&logs.into()))
 }
 
-// The text of a line: without the codes a terminal obeys, the control
-// characters but the tab, and what nobody sees or what turns text around, but
-// for the two joiners, U+200C and U+200D, which Persian and joined emoji need.
-// White space of any other kind, a line's or a paragraph's end (U+2028 and
-// U+2029) among it, is a space, so that words stay apart.
+// What a person sees of `c`, a character of a text that is not SAM's, in the
+// log and of an app's name (inspect.rs): none of a control character, of what
+// nobody sees or of what turns text around, but for the two joiners, U+200C
+// and U+200D, which Persian and joined emoji need. White space of any kind, a
+// line's or a paragraph's end (U+2028 and U+2029) among it, is a space, so
+// that words stay apart.
+pub(crate) fn seen(c: char) -> Option<char> {
+    // Rust shows what nobody sees as its number, "\u{202e}", but not an
+    // accent behind the letter it joins, nor more than one backslash before a
+    // quote.
+    let shown = || format!("a{c}").escape_debug().count() < 4;
+    match c {
+        _ if c.is_whitespace() => Some(' '),
+        '\u{200c}' | '\u{200d}' => Some(c),
+        // Letters of Korean that show as nothing.
+        '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}' => None,
+        _ => (!c.is_control() && shown()).then_some(c),
+    }
+}
+
+// The text of a line: what a person sees of it (seen()), without the codes a
+// terminal obeys, and with its tabs.
 struct Text(String);
 
 impl Perform for Text {
     fn print(&mut self, c: char) {
-        // Rust shows what nobody sees as its number, "\u{202e}", but not an
-        // accent behind the letter it joins, nor more than one backslash
-        // before a quote.
-        let seen = || format!("a{c}").escape_debug().count() < 4;
-        if c.is_whitespace() {
-            self.0.push(' ');
-        } else if matches!(c, '\u{200c}' | '\u{200d}') || seen() {
-            self.0.push(c);
-        }
+        self.0.extend(seen(c));
     }
 
     fn execute(&mut self, byte: u8) {

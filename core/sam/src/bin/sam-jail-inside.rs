@@ -80,8 +80,8 @@
 //   sam-jail-inside --look APP OUT
 //
 // It then runs inside every layer it set before, looks at the unpacked app's
-// files in the folder APP, and writes what they tell into the folder OUT
-// (sam::inspect), or ends with 1.
+// files in the folder APP, and writes what they tell, and the app's icon,
+// into the folder OUT (sam::inspect), or ends with 1.
 //
 // It ends with 2 for arguments it does not know or a second --report, and
 // with 127, having reported nothing, when it cannot ask for its end with

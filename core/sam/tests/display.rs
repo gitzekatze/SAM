@@ -89,6 +89,7 @@ fn an_app_gets_a_display_and_graphics_cards_only_by_their_switches() {
         terminal: false,
         own_names: Default::default(),
         granted: vec!["/opt/sam-granted".into()],
+        name: Default::default(),
     };
     let _x11 = UnixListener::bind("/tmp/.X11-unix/X7").unwrap();
     let _hangs = UnixListener::bind(run.join("hangs")).unwrap();

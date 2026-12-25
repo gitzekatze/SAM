@@ -36,9 +36,12 @@
 // ANSWER as intake.rs gives it, or where the person's yes is missing, with
 // "needs your yes", and null otherwise; without --json, the
 // same in a sentence (none for run, whose output is the app's), an error
-// on stderr. add's reply also holds what the app's programs tell of it, as
-// the look in SAM's unpack box found it (sam::inspect::Facts), null where the
-// look failed; SAM does not go by it yet, so the sentence leaves it out. run's reply holds the app's
+// on stderr. add's reply also holds what the look in SAM's unpack box found:
+// what the app's programs tell of it (`facts`, sam::inspect::Facts), null
+// where the look failed; its desktop entry (`entry`, sam::inspect::Entry),
+// cleaned, but the app's own words, whose name may be another app's; and the
+// name of the file beside the app that holds its icon (`icon`), null without
+// one. SAM does not go by them yet, so the sentence leaves them out. run's reply holds the app's
 // exit code, whether it succeeded, a summary of how it ended in a few words,
 // the reason it failed as far as its output tells (a sentence, also told as
 // below; else null, as always where stderr is a file or a pipe, which SAM
@@ -182,7 +185,7 @@ fn add(
         id,
         copy,
         by,
-        facts,
+        seen,
         read_only,
         tell,
     } = intake::add(&host, &helper()?, appimage, asked, itself)?;
@@ -196,7 +199,9 @@ fn add(
         "answer": "unpacked",
         "unpacked_by": by.name(),
         "copy": copy.to_string_lossy(),
-        "facts": facts,
+        "facts": seen.facts,
+        "entry": seen.entry,
+        "icon": seen.icon,
         "read_only": read_only,
     });
     Ok((said, data))
