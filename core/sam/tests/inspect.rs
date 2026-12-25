@@ -11,6 +11,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 use std::process::Command;
 
 // This computer's processor.
@@ -44,13 +45,18 @@ fn elf(machine: u16, needed: &[String], zeros: usize) -> Vec<u8> {
     [file, names].concat()
 }
 
-// SAM adds the app with what the look tells of its programs, or declines it,
-// says why in words of its own and keeps nothing. The look is SAM's, or one
-// that a crafted program file took over: then a helper of the test's own
-// starts the unpacker as SAM's does, and in place of the look runs the row's
-// line of shell. Two apps get files beside the table's: 4,001 libraries, and
-// one library damaged in each byte, and cut short at each, past its first
-// four, by which it is a program file.
+// What SAM tells the person where the look gave no answer.
+const NOT_SEEN: &str =
+    "SAM could not look at the app's programs, so it knows less of what the app needs";
+
+// SAM adds the app with what the look tells of its programs, or without any
+// of it, says so in words of its own, and keeps nothing the look left. The
+// look is SAM's, or one that a crafted program file took over: then a helper
+// of the test's own starts the unpacker as SAM's does, and in place of the
+// look runs the row's line of shell. That shows how SAM treats an answer,
+// not what the box's walls hold back. Two apps get files beside the table's:
+// 4,001 libraries, and one library damaged in each byte, and cut short at
+// each, past its first four, by which it is a program file.
 #[test]
 fn an_add_goes_by_a_good_answer_of_the_look_alone() {
     let (root, host) = host("inspect");
@@ -116,19 +122,28 @@ fn an_add_goes_by_a_good_answer_of_the_look_alone() {
             .output()
             .unwrap();
         let reply: Value = serde_json::from_slice(&out.stdout).unwrap();
-        let (data, why) = (&reply["data"], reply["error"].as_str().unwrap_or_default());
-        let told = if reply["ok"] == true {
+        let all = format!("{reply} {}", String::from_utf8(out.stderr).unwrap());
+        let copy = Path::new(reply["data"]["copy"].as_str().unwrap_or_default());
+        let left = copy.with_file_name("unpacking").exists();
+        let told = match reply["data"]["facts"].as_object() {
             // What holds, and each number the row asks for.
-            let facts = data["facts"].as_object().into_iter().flatten();
-            let facts = facts.filter(|(k, _)| *k != "programs" || want.contains("programs="));
-            let facts = facts.map(|(k, v)| format!("{k}={v}").replace("=true", ""));
-            let facts = facts.filter(|f| !f.ends_with("=false") && !f.ends_with("=null"));
-            facts.collect::<Vec<_>>().join(" ")
-        } else {
-            assert!(why.contains("SAM's look") && !why.contains("555"), "{why}");
-            let apps = fs::read_dir(dir.join(".local/share/sam-core/apps"));
-            assert_eq!(apps.unwrap().count(), 0);
-            data["answer"].as_str().unwrap().to_owned()
+            Some(facts) if !left && !all.contains(NOT_SEEN) => {
+                let facts = facts.iter();
+                let facts = facts.filter(|(k, _)| *k != "programs" || want.contains("programs="));
+                let facts = facts.map(|(k, v)| format!("{k}={v}").replace("=true", ""));
+                let facts = facts.filter(|f| !f.ends_with("=false") && !f.ends_with("=null"));
+                facts.collect::<Vec<_>>().join(" ")
+            }
+            // Wayland would come from the good answer, the call from the
+            // look's own words.
+            None if reply["ok"] == true
+                && !left
+                && all.contains(NOT_SEEN)
+                && !["wayland", "call 555"].iter().any(|w| all.contains(w)) =>
+            {
+                "no facts".to_owned()
+            }
+            _ => all,
         };
         format!("{name}: {told}")
     });
