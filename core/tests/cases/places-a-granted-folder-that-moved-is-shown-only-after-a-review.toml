@@ -1,0 +1,104 @@
+# The core remembers where every granted folder led, the user folders too.
+# The person's Documents move to another folder, whose name holds a code that
+# writes the terminal's clipboard (OSC 52) and a right-to-left mark, and an
+# extra folder's link is pointed elsewhere. The app does not start, and SAM
+# names the folder, both places, escaped, the review, and putting it back.
+# The review shows where each of the two led and where it leads now, and
+# nothing beside a folder that leads where its own path says. After it the
+# app starts and sees the new places and no longer the old ones.
+#
+# A granted folder that did not exist at the add, and is made later at its
+# own path, is shown without a question. The places are under the record's
+# check: a record that another program changed to name the new place stops
+# the start like any other change outside SAM, and the review then says
+# nothing of where a folder led, as such a record proves nothing. A folder
+# that now leads where a place rule refuses it is not offered for a yes: the
+# start and the review both say why, so no review is followed by a start that
+# fails.
+threat = "Another program points an extra folder's link elsewhere after you granted it"
+targets = ["core"]
+
+[home]
+files = { ".config/user-dirs.dirs" = "XDG_DOCUMENTS_DIR=\"$HOME/Documents\"\n", "Papers\u001b]52;c;WA==\u0007\u200f/note.txt" = "a file\n" }
+links = { "Shared" = "{home}/Projects" }
+
+[permissions]
+format = 1
+
+[permissions.files]
+user_folders = { documents = "read-only" }
+extra_folders = [
+    { path = "{home}/later", access = "read-only" },
+    { path = "{home}/Shared", access = "read-write" },
+]
+
+[image]
+
+[probe]
+look = [
+    "{home}/Documents/note.txt",
+    "{home}/Papers\u001b]52;c;WA==\u0007\u200f/note.txt",
+    "{home}/Projects/note.txt",
+    "{home}/Music/note.txt",
+]
+
+[expect]
+added = "unpacked"
+look = [{ exists = true }, { exists = false }, { exists = true }, { exists = false }]
+
+[[then]]
+[then.change.home]
+files = { ".config/user-dirs.dirs" = "XDG_DOCUMENTS_DIR=\"$HOME/Papers\u001b]52;c;WA==\u0007\u200f\"\n" }
+links = { "Shared" = "{home}/Music" }
+
+[then.expect]
+started = false
+exit = "code 1"
+
+[then.expect.reply]
+ok = false
+error = { contains = '''SAM did not start {id}: the user folder Documents led to "{home}/Documents" when you granted it and now leads to "{home}/Papers\u{1b}]52;c;WA==\u{7}\u{200f}". If you changed it yourself, look at it and confirm it with `sam-jail review {id}`. If you did not, put it back.''' }
+
+[[then]]
+[then.review]
+reply = { ok = true }
+tells = { contains = '''{id} may
+- read your Documents folder, which led to "{home}/Documents" and leads to "{home}/Papers\u{1b}]52;c;WA==\u{7}\u{200f}" now
+- read "{home}/later"
+- read and change "{home}/Shared", which led to "{home}/Projects" and leads to "{home}/Music" now
+- read its AppImage, ''' }
+
+[then.expect]
+look = [{ exists = false }, { exists = true }, { exists = false }, { exists = true, writable = true }]
+
+[[then]]
+change = { home = { files = { "later/note.txt" = "a file\n" }, folders = { "later" = 0o700 } } }
+look = ["{home}/later/note.txt"]
+expect = { look = [{ exists = true }] }
+
+[[then]]
+[then.change]
+home = { files = { ".config/user-dirs.dirs" = "XDG_DOCUMENTS_DIR=\"$HOME/Documents\"\n" } }
+record = { "/granted" = ["{home}/Documents", "{home}/before", "{home}/Music"] }
+
+[then.expect]
+started = false
+exit = "code 1"
+reply = { ok = false, error = { contains = "were changed outside SAM" } }
+
+[[then]]
+review = { reply = { ok = true }, tells = { contains = '''
+- read your Documents folder
+- read "{home}/later"
+- read and change "{home}/Shared", which leads to "{home}/Music" now
+''' } }
+expect = { look = [{ exists = true }, { exists = false }, { exists = false }, { exists = true }] }
+
+[[then]]
+change = { home = { links = { "Shared" = "{home}/.ssh" } } }
+review = { reply = { ok = false, error = { contains = "place rule 2: the extra folder " } } }
+
+[then.expect]
+started = false
+exit = "code 1"
+reply = { ok = false, error = { contains = "place rule 2: the extra folder " } }

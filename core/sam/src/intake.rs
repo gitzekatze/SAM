@@ -216,6 +216,7 @@ pub fn add(
     let text = crate::read_text(permissions, true).map_err(|e| failed(permissions, e))?;
     let granted = Permissions::parse(&text)?;
     let judged = places::judge(host, &granted, &[])?;
+    let places = judged.granted();
     let read_only = judged.shown.into_iter();
     let read_only = read_only.filter_map(|s| s.read_only_because).collect();
     let pads =
@@ -245,7 +246,15 @@ pub fn add(
     let done = fill(host, helper, &file, &appimage, &text, &stage, itself);
     let (id, by) = match done.and_then(|(print, x86_32, by)| {
         Ok((
-            commit(&apps, &stage, &held, &appimage, print, x86_32, &text)?,
+            commit(
+                &apps,
+                &stage,
+                &held,
+                &appimage,
+                print,
+                x86_32,
+                (&text, places),
+            )?,
             by,
         ))
     }) {
@@ -367,8 +376,9 @@ fn fill(
 // `apps`: appimage-NAME-N, with NAME from the AppImage's file name up to its
 // first version or processor word ("SAM-probe-x86_64.AppImage" gives
 // appimage-sam-probe-1) and N the first number free. The record names the
-// ID and is sealed with the text `permissions` stored beside it, and it and
-// all the app's files reach the disk first.
+// ID and the places `granted`, where the granted folders led as they were
+// judged, and is sealed with the text `permissions` stored beside it, and it
+// and all the app's files reach the disk first.
 fn commit(
     apps: &Path,
     stage: &Path,
@@ -376,7 +386,7 @@ fn commit(
     appimage: &Path,
     fingerprint: Fingerprint,
     x86_32: bool,
-    permissions: &str,
+    (permissions, granted): (&str, Vec<String>),
 ) -> Result<AppId, Error> {
     const NOISE: [&str; 10] = [
         "appimage", "x86", "x64", "amd64", "i386", "i686", "aarch64", "arm64", "armhf", "linux",
@@ -407,6 +417,7 @@ fn commit(
             x86_32,
             terminal: terminal(&stage.join("app")).unwrap_or(false),
             own_names: Default::default(),
+            granted: granted.clone(),
         };
         record.write(stage, permissions)?;
         // SAFETY: syncfs on a descriptor this File owns.

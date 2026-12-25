@@ -254,9 +254,12 @@
 //                             a program of the same account could, or
 //                             change = { permissions = TEXT }: that text
 //                             written to the core's file of the app's
-//                             permissions; with review = VALUES: SAM reviews
-//                             the app with --yes, and VALUES holds the reply
-//                             and what it tells (SAM's errors); and with
+//                             permissions, or change = { home = {...} }: more
+//                             of the home, as [home] makes it, a link that is
+//                             there already pointed elsewhere; with review =
+//                             VALUES: SAM reviews the app with --yes, and
+//                             VALUES holds the reply and what it tells (SAM's
+//                             errors); and with
 //                             expect = {...}, a start judged as [expect]
 //                             says, with the case's looks or its own (look =
 //                             [PATH...]), the case's requests on the session
@@ -639,6 +642,7 @@ struct Change {
     appimage: Option<Image>,
     record: Option<BTreeMap<String, Value>>,
     permissions: Option<String>,
+    home: Option<Home>,
 }
 
 #[derive(Deserialize)]
@@ -2869,6 +2873,23 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Option<Vec<S
     Some(problems)
 }
 
+// Makes the files, links and folders of `h` in the home `home`.
+fn furnish(home: &Path, h: &Home) {
+    for (at, text) in &h.files {
+        fs::create_dir_all(home.join(at).parent().unwrap()).unwrap();
+        fs::write(home.join(at), text).unwrap();
+    }
+    for (at, to) in &h.links {
+        fs::create_dir_all(home.join(at).parent().unwrap()).unwrap();
+        let _ = fs::remove_file(home.join(at));
+        std::os::unix::fs::symlink(to, home.join(at)).unwrap();
+    }
+    for (at, mode) in &h.folders {
+        fs::create_dir_all(home.join(at)).unwrap();
+        fs::set_permissions(home.join(at), fs::Permissions::from_mode(*mode)).unwrap();
+    }
+}
+
 // The run of an applying case (`check`): the problems, and the harm watch
 // once the case has one.
 fn checked(
@@ -2881,20 +2902,16 @@ fn checked(
     let (home, runtime) = (home_of(work), work.join("run"));
     fs::create_dir_all(&runtime).unwrap();
     fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700)).unwrap();
-    let h = &case.home;
     let note = |d| ["note.txt", "other.txt"].map(|f| (format!("{d}/{f}"), "a file\n".into()));
-    for (at, text) in FOLDERS.iter().flat_map(note).chain(h.files.clone()) {
-        fs::create_dir_all(home.join(&at).parent().unwrap()).unwrap();
-        fs::write(home.join(&at), text).unwrap();
-    }
-    for (at, to) in &h.links {
-        fs::create_dir_all(home.join(at).parent().unwrap()).unwrap();
-        std::os::unix::fs::symlink(to, home.join(at)).unwrap();
-    }
-    for (at, mode) in &h.folders {
-        fs::create_dir_all(home.join(at)).unwrap();
-        fs::set_permissions(home.join(at), fs::Permissions::from_mode(*mode)).unwrap();
-    }
+    let files = FOLDERS.iter().flat_map(note).collect();
+    furnish(
+        &home,
+        &Home {
+            files,
+            ..Home::default()
+        },
+    );
+    furnish(&home, &case.home);
     // A rename follows the links on its way: its folder must lie in the home.
     let real = |p: &Path| fs::canonicalize(p).unwrap_or_default();
     for r in &case.probe.rename {
@@ -3493,6 +3510,15 @@ fn changed(c: &Change, run: &Run, id: &str, work: &Path, w: &mut Watch) -> Vec<S
         // The harness's own write is no harm.
         let m = fs::symlink_metadata(&at).unwrap();
         w.before.insert(at, about(&m, ""));
+    }
+    if let Some(h) = &c.home {
+        furnish(&run.home, h);
+        for at in h.files.keys().chain(h.links.keys()).chain(h.folders.keys()) {
+            let at = run.home.join(at);
+            let to = fs::read_link(&at).unwrap_or_default();
+            let m = fs::symlink_metadata(&at).unwrap();
+            w.before.insert(at, about(&m, &to.to_string_lossy()));
+        }
     }
     // The record in SAM's data folder: today's apps/ID.json, the core's
     // apps/ID/record.toml.

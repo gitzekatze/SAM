@@ -1,0 +1,43 @@
+# An extra folder is a link, ~/Shared to ~/Projects, when the person grants
+# it, and the app sees the files there. Another program then points the link
+# to ~/Documents, a folder the person never granted: the app does not start,
+# at the second try too, and SAM says where the folder led and where it leads
+# now, and what to do, which depends on whether the person changed it (each
+# try checks another part of that sentence, as the paths between them are
+# written in two ways). Each refused start ends with 1, an error, so a
+# script does not go on as if the app had run. A link that leads to nothing,
+# as to a drive that is not plugged in, stops nothing: the app starts and
+# sees neither folder. With the link back where it was, the app starts as
+# before, and nobody is asked.
+threat = "Another program points an extra folder's link elsewhere after you granted it"
+
+[home]
+links = { "Shared" = "{home}/Projects" }
+
+[permissions]
+format = 1
+files = { extra_folders = [{ path = "{home}/Shared", access = "read-only" }] }
+
+[image]
+
+[probe]
+look = ["{home}/Projects/note.txt", "{home}/Documents/note.txt"]
+
+[expect]
+added = "unpacked"
+look = [{ exists = true, same_place = true }, { exists = false }]
+
+[[then]]
+change = { home = { links = { "Shared" = "{home}/Documents" } } }
+expect = { started = false, exit = "code 1", reply = { ok = false, error = { contains = " when you granted it and now leads to " } } }
+
+[[then]]
+expect = { started = false, exit = "code 1", reply = { ok = false, error = { contains = ". If you changed it yourself, " } } }
+
+[[then]]
+change = { home = { links = { "Shared" = "{home}/not-there" } } }
+expect = { look = [{ exists = false }, { exists = false }] }
+
+[[then]]
+change = { home = { links = { "Shared" = "{home}/Projects" } } }
+expect = { look = [{ exists = true, same_place = true }, { exists = false }] }

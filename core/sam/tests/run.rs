@@ -22,8 +22,9 @@ use sam::boxes::Bubblewrap;
 use sam::places::Host;
 use sam::record::{AppId, Fingerprint, Record};
 use sam::run::{self, Start};
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, Permissions};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
@@ -84,6 +85,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
             x86_32,
             terminal: true,
             own_names: Default::default(),
+            granted: Default::default(),
         };
         record.write(&folder, permissions).unwrap();
     }
@@ -178,7 +180,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
         let grant = format!("path = {place:?}, access = 'read-write'");
         let grant = format!("format = 1\nfiles = {{ extra_folders = [{{ {grant} }}] }}\n");
         fs::write(apps.join("app-64/permissions.toml"), grant).unwrap();
-        run::review(&home, &runtime, "app-64", |_| Ok(())).unwrap();
+        run::review(&host, "app-64", |_| Ok(())).unwrap();
     };
     // A shell writes each stand-in, with the files given, so no descriptor
     // of this test's process holds one open for writing when it starts
@@ -205,6 +207,33 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     };
     let planted = home.join("x/sam");
     fs::create_dir_all(&planted).unwrap();
+    grant(&planted);
+    // A record of a SAM that did not keep yet where a granted folder leads.
+    let id = AppId::new("app-64").unwrap();
+    let (kept, _, text) = Record::kept(&home, &id, true).unwrap();
+    let granted = Vec::new();
+    let old = Record { granted, ..kept };
+    old.write(&id.folder(&home), &text).unwrap();
+    let unknown = start("app-64").unwrap_err().to_string();
+    let not_yet = "SAM has not yet remembered where the extra folder ";
+    assert!(unknown.contains(not_yet), "{unknown}");
+    // A link pointed from one folder to another, whose names in an old
+    // encoding are no UTF-8 and equally long, so they differ in no letter.
+    let (link, at) = (planted.join("old"), |name| {
+        planted.join(OsStr::from_bytes(name))
+    });
+    let (was, now) = (at(b"\xc4\xee\xec"), at(b"\xcc\xe8\xf0"));
+    fs::create_dir(&now).unwrap();
+    std::os::unix::fs::symlink(&was, &link).unwrap();
+    grant(&link);
+    fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink(&now, &link).unwrap();
+    let moved = start("app-64").unwrap_err().to_string();
+    let to = r"\\xCC\\xE8\\xF0";
+    assert!(
+        moved.contains("now leads to") && moved.contains(to),
+        "{moved}"
+    );
     grant(&planted);
     assert_eq!(start("app-64").unwrap().code, refused);
     let x = apps.join("app-64/home/x");

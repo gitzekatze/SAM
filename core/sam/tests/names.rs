@@ -92,6 +92,7 @@ fn a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers() {
             x86_32: false,
             terminal: false,
             own_names: vec![own.into()],
+            granted: Default::default(),
         };
         let folder = record.id.folder(&home);
         fs::create_dir_all(&folder).unwrap();

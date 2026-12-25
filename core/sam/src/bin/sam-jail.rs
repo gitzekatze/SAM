@@ -9,7 +9,8 @@
 // file as handed in, or refuses it by a place rule (sam::intake); run
 // starts the app in its box, handed the files PATH, with the arguments ARG
 // (sam::run); review shows on stderr what an app may do and confirms it,
-// before which an app whose settings changed outside SAM does not start;
+// before which an app whose settings changed outside SAM, or whose granted
+// folder leads elsewhere since, does not start;
 // remove deletes an app SAM added, its folder and all in it, and what its
 // starts left in the runtime folder. These two refuse while the app runs.
 // --yes is the person's yes, which review alone also asks for, on a
@@ -192,13 +193,13 @@ fn agreed(yes: bool, what: &str) -> Result<(), Error> {
 // Removes the app `id` (run::remove), or shows what it may do and confirms
 // that with the person's yes (run::review), once no start of it runs.
 fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
-    let needed = |name| places::needed(|n| std::env::var_os(n), name);
-    let (home, runtime) = (needed("HOME")?, needed("XDG_RUNTIME_DIR")?);
+    let var = |name: &str| std::env::var_os(name);
     let did = if review {
-        run::review(&home, &runtime, id, |what| agreed(yes, what))?;
+        run::review(&Host::new(var)?, id, |what| agreed(yes, what))?;
         "confirmed the settings of"
     } else {
-        run::remove(&home, &runtime, id)?;
+        let needed = |name| places::needed(var, name);
+        run::remove(&needed("HOME")?, &needed("XDG_RUNTIME_DIR")?, id)?;
         "removed"
     };
     let data = json!({ "app": id, "done": true });

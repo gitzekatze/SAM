@@ -21,6 +21,7 @@
 //   x86_32 = false
 //   terminal = false
 //   own_names = ["org.kde.krita"]
+//   granted = ["/home/a/Pictures", "/mnt/photos"]
 //   fingerprint = { device = 64769, inode = 1234, size = 5678, modified = 1766480000, modified_ns = 0 }
 //
 // appimage is the AppImage file SAM unpacked, as the person named it, and
@@ -29,7 +30,11 @@
 // program, whose 32-bit calls only then pass the syscall filter; terminal,
 // whether its desktop entry names it a terminal program, whose own exit
 // codes are no failure (run.rs). own_names are the names the app learned to
-// own on the session bus (names.rs), the oldest first.
+// own on the session bus (names.rs), the oldest first. granted is where each
+// granted folder led, links followed, when the person granted or last
+// confirmed it: the user folders, then the extra folders, as
+// Judged::granted gives them. While one leads elsewhere, the app does not
+// start (run.rs).
 //
 // check is the SHA-256 of the record's other fields and the exact text of
 // permissions.toml: whatever writes the record seals both files with it
@@ -117,6 +122,7 @@ pub struct Record {
     pub x86_32: bool,
     pub terminal: bool,
     pub own_names: Vec<String>,
+    pub granted: Vec<String>,
 }
 
 impl Record {
@@ -153,14 +159,17 @@ impl Record {
             x86_32: stored.x86_32,
             terminal: stored.terminal,
             own_names: stored.own_names,
+            granted: stored.granted,
         };
         Ok((record, stored.check))
     }
 
     // What SAM keeps of the app `id`, each file read once: its record, its
     // permissions, and their text, which the check covers. With `checked`
-    // it fails, in today's SAM's words, where the check does not fit. Each
-    // error names its file, and for an app that is there, what to do.
+    // it fails, in today's SAM's words, where the check does not fit, and
+    // without it the record then comes without its places `granted`, which
+    // prove nothing and may belong to other grants. Each error names its
+    // file, and for an app that is there, what to do.
     pub fn kept(
         home: &Path,
         id: &AppId,
@@ -177,19 +186,22 @@ impl Record {
                 text,
             ))
         });
-        let (record, check, permissions, text) = kept.map_err(|e| match folder.exists() {
+        let (mut record, check, permissions, text) = kept.map_err(|e| match folder.exists() {
             true => Error::Failed(format!(
                 "{e}. Put this right, or add the AppImage again, as a new app"
             )),
             false => e,
         })?;
-        if checked && record.sealed(&text)?.check != check {
-            let id = id.as_str();
-            return Err(Error::Failed(format!(
-                "The settings of {id} were changed outside SAM (by a script, another program or \
-                 a damaged file). SAM does not start the app until you have looked at them: open \
-                 the app in SAM and confirm its settings, or run `sam-jail review {id}`."
-            )));
+        if record.sealed(&text)?.check != check {
+            if checked {
+                let id = id.as_str();
+                return Err(Error::Failed(format!(
+                    "The settings of {id} were changed outside SAM (by a script, another program or \
+                     a damaged file). SAM does not start the app until you have looked at them: open \
+                     the app in SAM and confirm its settings, or run `sam-jail review {id}`."
+                )));
+            }
+            record.granted.clear();
         }
         Ok((record, permissions, text))
     }
@@ -230,6 +242,7 @@ impl Record {
             x86_32: self.x86_32,
             terminal: self.terminal,
             own_names: self.own_names.clone(),
+            granted: self.granted.clone(),
             fingerprint: self.fingerprint,
         };
         let fields = serde_json::to_string(&stored).map_err(|e| Error::Failed(e.to_string()))?;
@@ -278,5 +291,9 @@ struct Stored {
     // Missing in a record of a SAM that learned no names yet.
     #[serde(default)]
     own_names: Vec<String>,
+    // Missing in a record of a SAM that did not keep it yet, and of an app
+    // with no granted folder.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    granted: Vec<String>,
     fingerprint: Fingerprint,
 }

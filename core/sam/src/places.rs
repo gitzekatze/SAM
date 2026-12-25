@@ -76,14 +76,15 @@
 // file names its other paths.
 //
 // Every grant is judged again at each start, because a link may lead
-// elsewhere by then. Each start reads the top of the home once, for rule
-// 2, follows the links inside the settings folders and the credential
-// folders once a place is judged, and finds the start places once, only when rule 4
-// can change something: when a folder is granted read-write or a file is
-// handed in. Links are followed inside those folders, ~/bin, ~/.local/bin
-// and the data folder's start folders, and inside every place they lead
-// to. Two kinds of link found there, or at the top of the home for rule
-// 2, are left out:
+// elsewhere by then; where the new place breaks no rule, the start still
+// stops until the person confirms it (run.rs). Each start reads the top of
+// the home once, for rule 2, follows the links inside the settings folders
+// and the credential folders once a place is judged, and finds the start
+// places once, only when rule 4 can change something: when a folder is
+// granted read-write or a file is handed in. Links are followed inside
+// those folders, ~/bin, ~/.local/bin and the data folder's start folders,
+// and inside every place they lead to. Two kinds of link found there, or at
+// the top of the home for rule 2, are left out:
 //
 // - a link that leads to the home or a folder above it, such as Wine's
 //   drive Z: leading to /: taken in, it would refuse, or show read-only,
@@ -195,6 +196,9 @@ pub struct Host {
 // A granted folder or a file handed in, as the app is shown it.
 #[derive(Debug)]
 pub struct Shown {
+    // What it is, in words: a user folder by its name, an extra folder and
+    // a file by its path as granted, escaped.
+    pub named: String,
     // Its real path, where the box shows it.
     pub real: PathBuf,
     // As granted, or read-only when rule 4 asks for it; a file handed in
@@ -217,6 +221,21 @@ pub struct Judged {
     pub shown: Vec<Shown>,
     // Each file handed in, in the order handed in.
     pub opened: Vec<Shown>,
+}
+
+impl Judged {
+    // Where each granted folder leads, in that order, for the record
+    // (Record::granted), also one that does not exist. The record holds text
+    // alone, so a path that is no UTF-8 is kept in its Debug form: that
+    // writes each such byte as \xNN and begins with a quote, where every
+    // other path begins with /, so no two places are ever kept alike.
+    pub fn granted(&self) -> Vec<String> {
+        let kept = |s: &Shown| match s.real.to_str() {
+            Some(text) => text.to_owned(),
+            None => format!("{:?}", s.real),
+        };
+        self.shown.iter().map(kept).collect()
+    }
 }
 
 // A place at its real path, and the words that name it in a reason.
@@ -691,6 +710,7 @@ impl Host {
     fn folder(
         &self,
         start: &[Place],
+        named: &str,
         what: &str,
         path: &Path,
         access: Access,
@@ -715,6 +735,7 @@ impl Host {
         let alias = fd.as_ref().map(|fd| self.aliases(&what, fd, &real, start));
         let alias = alias.transpose()?.flatten();
         let mut shown = Shown {
+            named: named.to_owned(),
             real,
             access,
             read_only_because: None,
@@ -757,6 +778,7 @@ impl Host {
             return refuse(rule, format!("{what} {how}; SAM never hands in {those}"));
         }
         Ok(Shown {
+            named: what,
             real,
             access: Access::ReadWrite,
             read_only_because: None,
@@ -781,13 +803,14 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
         let text = host.user_dirs_text()?;
         for (&folder, &access) in &files.user_folders {
             let path = host.user_folder(folder, &text);
-            let what = format!("the user folder {} at {path:?}", names(folder).1);
-            grants.push((what, path, access));
+            let named = format!("the user folder {}", names(folder).1);
+            let what = format!("{named} at {path:?}");
+            grants.push((named, what, path, access));
         }
     }
     for e in &files.extra_folders {
         let what = format!("the extra folder {:?}", e.path);
-        grants.push((what, e.path.clone(), e.access));
+        grants.push((what.clone(), what, e.path.clone(), e.access));
     }
     let mut judged = Judged {
         shown: Vec::new(),
@@ -800,13 +823,14 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
     let mut host = host.clone();
     host.own.extend(host.todays_unpack()?);
     host.settings_links()?;
-    let writable = grants.iter().any(|g| g.2 == Access::ReadWrite);
+    let writable = grants.iter().any(|g| g.3 == Access::ReadWrite);
     let mut start = Vec::new();
     if writable || !opened.is_empty() {
         start = host.start_places()?;
     }
-    for (what, path, access) in &grants {
-        judged.shown.push(host.folder(&start, what, path, *access)?);
+    for (named, what, path, access) in &grants {
+        let shown = host.folder(&start, named, what, path, *access)?;
+        judged.shown.push(shown);
     }
     for path in opened {
         judged.opened.push(host.file(&start, path)?);
