@@ -326,10 +326,10 @@
 // reused meanwhile is not taken. Among them must be the probe's two
 // processes, whose first argument is the path today's SAM runs the app's
 // entry by (`PROBE_INSIDE`), and each helper its permissions give
-// (`helpers`); on the core, SAM and the app's Bubblewrap alone may be in
-// SAM's process group, so that Ctrl-C in SAM's terminal ends no helper
-// before the app; and the app's runtime folder must then hold the start's
-// folder. The harness asks for the remove where the case
+// (`helpers`); on the core, SAM alone may be in SAM's process group, so that
+// a signal of SAM's terminal to that group, as when it closes, ends neither
+// a helper nor the box before the app; and the app's runtime folder must
+// then hold the start's folder. The harness asks for the remove where the case
 // expects its reply, and sends the signal. Then each of those processes
 // must end, and none with the argument may be left (an exact answer: the
 // kernel tells each end), and SAM must end, all within five minutes. One
@@ -3369,7 +3369,7 @@ fn helpers(case: &Case) -> Vec<&'static str> {
 }
 
 // What is wrong with `helpers` among the processes `found` of the start
-// `sam`: one that does not run, or on the core one in SAM's process group.
+// `sam`: one that does not run, or on the core any in SAM's process group.
 fn apart(found: &[Held], sam: u32, helpers: &[&str]) -> Vec<String> {
     let is = |h: &Held, name: &str| h.args.first().is_some_and(|a| a.ends_with(name));
     let missing = helpers.iter().filter(|n| !found.iter().any(|h| is(h, n)));
@@ -3378,9 +3378,9 @@ fn apart(found: &[Held], sam: u32, helpers: &[&str]) -> Vec<String> {
     let group = |pid: i32| unsafe { libc::getpgid(pid) };
     let shared = found.iter().filter(|h| group(h.pid) == group(sam as i32));
     let shared: Vec<_> = shared.map(Held::what).collect();
-    if core() && shared.len() != 2 {
+    if core() && shared.len() != 1 {
         out.push(format!(
-            "in SAM's process group are not SAM and the app's Bubblewrap alone: {shared:?}"
+            "in SAM's process group is not SAM alone: {shared:?}"
         ));
     }
     out

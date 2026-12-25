@@ -21,16 +21,17 @@ kill -STOP $$; wait"#;
 // SAM holds a box by one pipe and by its syscall filter (Base::stays). Where
 // the pipe closes before the release, as when SAM ends there, Bubblewrap
 // goes on, reads an empty filter, which the kernel refuses, and stops before
-// it starts anything: the helper would end with 127. The same box runs once
-// SAM has set the filter back and released it; that Bubblewrap reads the
-// filter only after it has waited, each start shows, as SAM sets it back
-// only once the box is built. Where the pipe closes then, the box ends at
-// once, though Bubblewrap and this test, its parent, live on; and a further
-// byte asks the app to quit, also a stopped one.
+// it starts anything. Where SAM ends between setting the filter back and the
+// release, the helper starts nothing. The same box runs once SAM has done
+// both; that Bubblewrap reads the filter only after it has waited, each
+// start shows, as SAM sets it back only once the box is built. Where the
+// pipe closes then, the box ends at once, though Bubblewrap and this test,
+// its parent, live on; and a further byte asks the app to quit, also a
+// stopped one.
 #[test]
 fn a_box_starts_nothing_before_its_release_and_ends_with_sams_pipe() {
     let (bwrap, host) = (Bubblewrap::find().unwrap(), host("closing").1);
-    for (code, says) in [(1, ""), (137, "ran\n"), (3, "ran\nasked\n")] {
+    for (code, says) in [(1, ""), (127, ""), (137, "ran\n"), (3, "ran\nasked\n")] {
         let mut b = base(
             &bwrap,
             &host,
@@ -52,6 +53,8 @@ fn a_box_starts_nothing_before_its_release_and_ends_with_sams_pipe() {
         let mut said = String::new();
         if code != 1 {
             filter.rewind().unwrap();
+        }
+        if !says.is_empty() {
             go.write_all(b"11").unwrap();
             out.read_line(&mut said).unwrap();
         }
