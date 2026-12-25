@@ -31,7 +31,10 @@
 //    links, or a path below a file) counts as the place it names, and the
 //    links on the way to the loop as links on the way to it. The one
 //    exception, from SAM's own list and never from a grant: the person's
-//    fonts and theme files, shown read-only (Host::looks);
+//    fonts and theme files, shown read-only (Host::looks). They are six
+//    folders: ~/.fonts, ~/.themes, ~/.icons, and fonts, themes and icons in
+//    the data folder. A link from one of them to exactly another, as from
+//    ~/.fonts to ~/.local/share/fonts, hides neither;
 // 3. SAM's own folders, which hold every app's record and private home,
 //    and, while today's SAM still lives beside the core, today's SAM's
 //    folders too;
@@ -173,8 +176,9 @@ pub struct Host {
     // links lead to places of rule 2.
     settings: Vec<PathBuf>,
     // The entries at the top of the home that rule 2 names (secret), but
-    // links (whose real places are in keys), for the aliases of rule 2; the
-    // places of rule 2 beyond the dot entries, of rule 3 and of rule 5.
+    // links (whose real places are in keys, but where one look leads to
+    // another), for the aliases of rule 2; the places of rule 2 beyond the
+    // dot entries, of rule 3 and of rule 5.
     tops: Vec<Place>,
     keys: Vec<Place>,
     own: Vec<Place>,
@@ -349,7 +353,13 @@ impl Host {
                 return Err(Error::Failed(why));
             }
             host.ways.extend(ways);
-            if host.keep(&real.real) {
+            // A look that is a link to exactly another look, such as ~/.fonts
+            // to ~/.local/share/fonts, does not make that one a place of keys.
+            // One that cannot be followed is left out too: it shows nothing,
+            // and its name with a dot refuses it.
+            let look = |p: &Path| host.looks.iter().any(|(named, _)| named == p);
+            let other = by.is_none() && look(&name) && look(&real.real);
+            if !other && host.keep(&real.real) {
                 if data {
                     host.data_keys.push(host.keys.len());
                 }
@@ -379,7 +389,12 @@ impl Host {
     // in, and where it neither holds nor lies in a place of rule 2, 3 or 5,
     // its own data folder aside: with ~/.config/git leading to
     // ~/.icons/dots/git, ~/.icons is not shown, nor is anything of a data
-    // folder in GNUPGHOME, in SAM's folders or in /tmp. In the home, a look
+    // folder in GNUPGHOME, in SAM's folders or in /tmp. One that leads to
+    // exactly another of the six, as ~/.fonts to ~/.local/share/fonts, is
+    // judged and opened as that other one, and shown at its own place too, so
+    // both are shown or neither. Such a link does not make the other a place
+    // of rule 2, but whatever else leads there still does: another dot entry,
+    // a variable, or a link in a settings folder. In the home, a look
     // lies in no entry that rule 2 names (secret) but its own, and
     // ~/.local only on the way to the usual data folder, ~/.local/share
     // (XDG_DATA_HOME=~/.gnupg/share or ~/.local/other shows nothing); nor
@@ -395,7 +410,14 @@ impl Host {
         host.own.extend(unpack);
         host.settings_links()?;
         let mut shown = Vec::new();
-        for (named, at) in &host.looks {
+        for (name, at) in &host.looks {
+            // The look at the real path of this one: itself, or the one it is
+            // a link to, which alone is judged and opened from here on. One
+            // that cannot be followed is none.
+            let real = real_path(name).unwrap_or_default();
+            let Some((named, _)) = host.looks.iter().find(|l| l.0 == real) else {
+                continue;
+            };
             let near = |p: &Place| related(named, &p.real).is_some();
             let key = |(i, p): (usize, &Place)| {
                 p.real.starts_with(named) || near(p) && !host.data_keys.contains(&i)
@@ -409,10 +431,7 @@ impl Host {
             let usual = named.parent() == Some(host.home.join(".local/share").as_path());
             let dotted =
                 !usual && top.is_some_and(|t| secret(t).is_some() && host.home.join(t) != *named);
-            let plain = real_path(named).is_ok_and(|r| r == *named);
-            let fd = open_plain(named)
-                .ok()
-                .filter(|_| plain && !guarded && !dotted);
+            let fd = open_plain(named).ok().filter(|_| !guarded && !dotted);
             if let Some(fd) = fd.filter(|fd| host.plain(fd, named, false)) {
                 shown.push((fd, at.clone()));
             }
@@ -422,13 +441,14 @@ impl Host {
 
     // The places of looks() that it leaves out as they are a link or lie
     // behind one, so that the app may look different: only those that lead to
-    // a folder. Where ~/.fonts leads to ~/.local/share/fonts, it is named, as
-    // looks() then leaves out both: where a dot entry of the home leads is a
-    // place of rule 2.
-    pub fn linked_looks(&self) -> Vec<&Path> {
-        let named = self.looks.iter().map(|(named, _)| named.as_path());
-        let linked = |n: &&Path| real_path(n).is_ok_and(|real| real != *n && real.is_dir());
-        named.filter(linked).collect()
+    // a folder and are not in `shown`, what looks() gave the box.
+    pub fn linked_looks(&self, shown: &[(OwnedFd, PathBuf, bool)]) -> Vec<&Path> {
+        let linked = |(named, at): &&(PathBuf, PathBuf)| {
+            let seen = shown.iter().any(|s| s.1 == *at);
+            !seen && real_path(named).is_ok_and(|real| real != *named && real.is_dir())
+        };
+        let linked = self.looks.iter().filter(linked);
+        linked.map(|l| l.0.as_path()).collect()
     }
 
     // Whether the place of the handle `fd`, which SAM shows of its own list

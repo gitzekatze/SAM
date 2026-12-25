@@ -362,13 +362,13 @@ pub fn start(
     // Each place shown: its handle, where, whether writable.
     let looks = host.looks()?.into_iter().map(|(fd, p)| (fd, p, false));
     let mut shown: Vec<_> = looks.collect();
-    let linked = host.linked_looks().into_iter();
+    let linked = host.linked_looks(&shown).into_iter();
     let linked: Vec<_> = linked.map(|place| format!("{place:?}")).collect();
     if !linked.is_empty() {
         let linked = linked.join(", ");
         tell(&format!(
-            "SAM does not show the app your fonts or theme files at {linked}, as it follows no \
-             link there."
+            "SAM does not show the app your fonts or theme files at {linked}, as a link there \
+             leads to a folder that it does not show in that place."
         ));
     }
     for s in judged.shown.into_iter().chain(judged.opened) {

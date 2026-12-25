@@ -161,14 +161,35 @@ readable or writable, and the start names it.
 
 The new core (`core/`) shows `~/.fonts`, `~/.themes`, `~/.icons` and the
 folders `fonts`, `themes` and `icons` of your data folder in the same way, and
-follows no link to them either. One line per start names those it leaves out
-because a link leads to them
+follows a link at one of these six places only to exactly another of them.
+Where `~/.fonts` leads to `~/.local/share/fonts`, as it often does, an app sees
+that folder at both places, as programs outside the sandbox do
+(`core/tests/cases/places-fonts-that-a-link-in-the-home-leads-to-are-shown.toml`,
+`core/tests/cases/places-fonts-that-a-link-in-the-data-folder-leads-to-are-shown.toml`,
+`core/tests/cases/places-fonts-in-a-moved-data-folder-that-a-link-leads-to-are-shown.toml`).
+One line per start names those it leaves out because a link leads to them
 (`core/tests/cases/places-fonts-and-themes-kept-behind-links-are-named.toml`).
 It does not name a link that leads to no folder, nor yet a folder it leaves
-out for another reason, such as a key it holds. The common link `~/.fonts` to
-`~/.local/share/fonts` costs more here: the core takes the place that a hidden
-entry of your home leads to for one that may hold keys, so it shows the app
-neither of the two.
+out for another reason, such as a key it holds.
+
+A link between two of the six places does not hide the folder it leads to,
+but whatever else marks that folder as one that may hold keys still does, and
+then the app sees it at neither place. Such a mark is another hidden entry of
+your home that leads there, `GNUPGHOME` or `PASSWORD_STORE_DIR` naming it, or a
+link in a settings folder that leads there; it counts for a folder that is,
+holds or lies in the marked place
+(`core/tests/cases/places-fonts-that-another-hidden-link-leads-to-stay-hidden.toml`,
+`core/tests/cases/places-fonts-that-a-variable-of-keys-names-stay-hidden.toml`,
+`core/tests/cases/places-fonts-that-hold-a-linked-settings-folder-stay-hidden.toml`,
+`core/tests/cases/places-fonts-in-a-data-folder-a-hidden-link-leads-to-stay-hidden.toml`).
+
+You cannot grant an app `~/.fonts`, `~/.themes`, `~/.icons`, or `fonts`,
+`themes` or `icons` in your data folder by their own path, with such a link or
+without
+(`core/tests/cases/places-fonts-that-a-link-in-the-home-leads-to-are-refused-as-a-grant.toml`).
+Where one of the three in your data folder is itself a mount of another folder,
+such as `/data/fonts` bound to `~/.local/share/fonts`, you can grant that other
+folder.
 
 A program running alongside (also a running copy of the app) that swaps a
 part of the way for a link between SAM's look and the mount makes the

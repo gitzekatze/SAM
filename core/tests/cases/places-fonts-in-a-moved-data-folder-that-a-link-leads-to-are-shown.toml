@@ -1,0 +1,29 @@
+# The data folder is moved to ~/data, and ~/.fonts leads to the fonts in it:
+# the app sees them at ~/.fonts, and at ~/.local/share/fonts, where the box
+# shows the fonts of the data folder wherever that lies.
+threat = "An app reads your files, keys or passwords"
+targets = ["core"]
+env = { XDG_DATA_HOME = "{home}/data" }
+
+[home]
+files = { "data/fonts/a.ttf" = "a\n" }
+links = { ".fonts" = "{home}/data/fonts" }
+
+[permissions]
+format = 1
+
+[probe]
+look = ["{home}/.fonts/a.ttf", "{home}/.local/share/fonts/a.ttf", "{home}/data"]
+
+[[expect.look]]
+type = "file"
+readable = true
+writable = false
+same_place = true
+
+[[expect.look]]
+type = "file"
+readable = true
+
+[[expect.look]]
+exists = false
