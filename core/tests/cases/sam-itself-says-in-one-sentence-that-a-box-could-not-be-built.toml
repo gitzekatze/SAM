@@ -1,0 +1,15 @@
+# Where the box cannot be set up, here because the kernel refuses its syscall
+# filter, SAM says so itself, in one sentence, with where to look further.
+threat = "A script that relies on SAM's exit status goes on as if the app had run"
+targets = ["core"]
+
+[permissions]
+format = 1
+
+[start]
+kernel_refuses_new_syscall_filters = true
+
+[expect]
+started = false
+exit = "code 127"
+reply = { ok = false, error = "SAM could not set up the app's box, so the app did not run: the errors above say why, and `sam-jail doctor` checks this computer" }

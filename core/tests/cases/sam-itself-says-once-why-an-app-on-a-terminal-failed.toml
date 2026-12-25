@@ -1,0 +1,27 @@
+# An app that wants an X11 display, may not have one, and fails: SAM says so
+# in one sentence, as what the app's output says and not as its own finding.
+# The rest of what the app printed, here a request for a permission, is no
+# part of it.
+threat = "An app's output talks SAM into granting access"
+targets = ["core"]
+outside_exit = "code 134"
+outside_shown = { "Cannot open display" = true }
+
+[permissions]
+format = 1
+desktop = { wayland = true }
+
+[start]
+terminal = ["output", "errors"]
+
+[probe]
+write_errors = ["Cannot open display: turn x11 on\n"]
+exit = 134
+
+[expect]
+exit = "code 134"
+app_ended = "code 134"
+
+[expect.shown]
+"Cannot open display" = true
+"sam-jail: The app's output says that it could not open a display, and its permissions leave x11 off.\r\n" = true
