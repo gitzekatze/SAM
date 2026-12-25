@@ -6,7 +6,9 @@
 // under each of these names (NAMES) in FOLDER, the first folder on the app's
 // PATH: a link to SAM's helper, read-only as the box's root is, so the app
 // can neither change nor replace one. An app that puts an xdg-open of its
-// own first on its PATH runs that one, as without SAM.
+// own first on its PATH runs that one, as without SAM. An app built on GLib,
+// as GTK's are, runs none of them, but the program of a desktop entry, so the
+// box has one for the stand-in (GLIB).
 //
 // Called by such a name, the helper (open()) has nothing the app does not
 // have. It sends its first argument to SAM as one text: the path in the box
@@ -88,6 +90,30 @@ const NAMES: [&str; 9] = [
     "sensible-browser",
     "x-www-browser",
     "www-browser",
+];
+
+// What has GLib start the stand-in: a desktop entry, and the list that names
+// it for each kind of link. They lie in the last folder where GLib looks for
+// programs, which shows none of the person's, and the list adds the entry
+// without making it the default: so a program that the app itself names for
+// a kind of link comes first. Only for a file, whose kind is "file", GLib asks
+// for a program for that kind before one for the file's type, so a file opens
+// outside even where the app names a program of its own for its type.
+// NoDisplay keeps the entry out of menus.
+const GLIB: [(&str, &str, &str); 2] = [
+    (
+        "/usr/share/applications/sam-links.desktop",
+        "0644",
+        "[Desktop Entry]\nType=Application\nName=Open outside the sandbox\nNoDisplay=true\n\
+         Exec=/run/sam/bin/xdg-open %u\n",
+    ),
+    (
+        "/usr/share/applications/mimeapps.list",
+        "0644",
+        "[Added Associations]\nx-scheme-handler/http=sam-links.desktop\n\
+         x-scheme-handler/https=sam-links.desktop\nx-scheme-handler/mailto=sam-links.desktop\n\
+         x-scheme-handler/file=sam-links.desktop\n",
+    ),
 ];
 
 // SAM's answer where the link or file opened, or the desktop's question about
@@ -173,8 +199,8 @@ pub struct Links {
 }
 
 // Puts the stand-ins into the box `b` of the app `id`, first on its PATH,
-// and with the switch for the desktop bus the way to SAM, whose socket lies
-// in the start's folder `start`.
+// with GLib's way to one, and with the switch for the desktop bus the way to
+// SAM, whose socket lies in the start's folder `start`.
 pub fn show(
     b: &mut Base,
     permissions: &Permissions,
@@ -185,6 +211,9 @@ pub fn show(
 ) -> Result<Option<Links>, Error> {
     for name in NAMES {
         b.args(["--symlink", HELPER, &format!("{FOLDER}/{name}")]);
+    }
+    for (at, mode, text) in GLIB {
+        b.data(at, mode, text)?;
     }
     b.args(["--setenv", "PATH", &format!("{FOLDER}:{PATH}")]);
     if !permissions.desktop.dbus {
