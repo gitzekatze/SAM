@@ -313,6 +313,9 @@ fn cookies(mut file: &[u8], number: &str, own: &str) -> Vec<u8> {
 // person's by another path (Host::plain). None is shown again in a place the
 // box has by now (Base::shows): /usr/local/lib, the app, or a folder the
 // person granted, where Bubblewrap ends at one that is a link, as CUDA's is.
+// Nor is one that holds such a place (Base::holds), a granted folder or the
+// AppImage, which it would cover: SAM says so, as the app then lacks the
+// libraries in it.
 fn graphics(b: &mut Base, host: &Host) {
     for place in cards(Path::new("/")) {
         if place.starts_with("/dev") {
@@ -334,6 +337,15 @@ fn graphics(b: &mut Base, host: &Host) {
     };
     for name in named {
         if !below(&name) || b.shows(&name) {
+            continue;
+        }
+        if b.holds(&name) {
+            tell(&format!(
+                "SAM does not show the app the library folder {name:?}, which would cover what \
+                 you granted inside it, or the AppImage. A program that needs its libraries, such \
+                 as CUDA's, may not be able to use the graphics cards, unless you move the \
+                 granted folder or the AppImage out of it."
+            ));
             continue;
         }
         let real = places::real_path(&name).ok().filter(|r| below(r));

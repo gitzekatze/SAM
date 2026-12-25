@@ -815,6 +815,12 @@ impl Base {
         self.mounts.iter().any(|((p, ..), _)| at.starts_with(p))
     }
 
+    // Whether the place `at` is or holds one the box shows by now, which a
+    // mount at `at` would cover.
+    pub fn holds(&self, at: &Path) -> bool {
+        self.mounts.iter().any(|((p, ..), _)| p.starts_with(at))
+    }
+
     // Each mount the box is to hold (astray): each one asked for, and each
     // mount of this computer's table `here` (the one its places were judged
     // by, Host::table) below a place bound but those a bind leaves out (an

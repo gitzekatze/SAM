@@ -299,16 +299,18 @@ in-arch)
     ;;
 cards)
     # As root: stand-ins for the device nodes of graphics cards, which CI's
-    # machines may lack, each a /dev/null of its own, and three library
+    # machines may lack, each a /dev/null of its own, and four library
     # folders for the system's loader, one of which leads elsewhere and one
     # is a link in a folder the app is granted, as CUDA's may be, for the
-    # core's display test.
-    mkdir -p /dev/dri /opt/sam-test /opt/sam-granted
+    # core's display test; the fourth holds a folder that everybody may
+    # write, which a case grants.
+    mkdir -p /dev/dri /opt/sam-test /opt/sam-granted /opt/sam-holds/lib
+    mkdir -m 777 /opt/sam-holds/granted
     mknod -m 666 /dev/dri/sam-test c 1 3
     mknod -m 666 /dev/nvidia-sam-test c 1 3
     ln -s /home /opt/sam-test-link
     ln -s /opt/sam-test /opt/sam-granted/lib
-    printf '%s\n' /opt/sam-test /opt/sam-test-link /opt/sam-granted/lib > /etc/ld.so.conf.d/sam-test.conf
+    printf '%s\n' /opt/sam-test /opt/sam-test-link /opt/sam-granted/lib /opt/sam-holds > /etc/ld.so.conf.d/sam-test.conf
     ;;
 cases)
     PATH="$HOME/.cargo/bin:$PATH"

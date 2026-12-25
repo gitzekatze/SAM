@@ -1,7 +1,8 @@
 # The app may have sound, but SAM's sound relay cannot run, as PipeWire's
 # own socket is not there: the app starts without sound, SAM says why, and
 # the box shows no socket of the session, although the sound server's own
-# is there, which gives the probe outside every box other answers.
+# is there, which gives the probe outside every box other answers. The
+# reason names PipeWire; today's SAM and the core word it differently.
 threat = "An app makes the sound server load code outside the sandbox"
 sound_server = ["pulse/native"]
 
@@ -13,7 +14,7 @@ desktop = { sound = true }
 try = ["play_sound", "load_sound_module", "runtime_sockets"]
 
 [expect]
-tells = { contains = "The app has no sound: SAM's sound relay could not run (PipeWire is not running" }
+tells = { contains = "The app has no sound: SAM's sound relay could not run (PipeWire " }
 
 [expect.try]
 play_sound = "Connection refused"

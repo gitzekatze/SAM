@@ -124,7 +124,7 @@ fn an_app_gets_a_display_and_graphics_cards_only_by_their_switches() {
     assert_eq!(seen("", "wayland-1"), nothing);
     let both = format!(
         "DISPLAY=:99\nXAUTHORITY={}/Xauthority\nXDG_SESSION_TYPE=x11\n/dev/dri\n\
-         /dev/nvidia-sam-test\n/opt/app\n/opt/sam-granted\n/opt/sam-test\n\
+         /dev/nvidia-sam-test\n/opt/app\n/opt/sam-granted\n/opt/sam-holds\n/opt/sam-test\n\
          /tmp/.X11-unix/X99\nXauthority\nnodes open\nshared IPC\n\
          :99  MIT-MAGIC-COOKIE-1  07\n:99  K  09\n",
         sam::boxes::runtime_folder(),
