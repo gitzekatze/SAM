@@ -43,9 +43,11 @@
 // run ends with the app's own exit code, or with 127 when the app never
 // ran in its box (SAM's helper never reported its start), so a script
 // never goes on as if it had, or with 143 when SAM was asked to close before
-// the app ran. doctor's reply holds `can_run` and its `points` by their
-// names, each with its state and what SAM says of it, and it ends with 3, as
-// today's SAM's does, where something apps need is missing.
+// the app ran. doctor's reply holds `can_run` and its `points`, a list in
+// their order, each with its `name`, its `state` ("ok", "warning", "missing",
+// and for the last one "not checked") and what it `says`; it ends with 3, as
+// today's SAM's does, where something apps need is missing, and with 1 where
+// the check did not finish.
 //
 // What the library has to tell the person beside its answer, such as the
 // names an app learned (names.rs), goes to stderr, a line each; and so do
@@ -223,15 +225,15 @@ fn checked() -> Done {
         Ok(points) => points,
         Err(e) => return (1, Err(e)),
     };
-    let (mut said, mut code, mut data) = (vec![], 0, json!({}));
+    let (mut said, mut code, mut data) = (vec![], 0, vec![]);
     for (name, state, says) in points {
         if state == "missing" {
             code = 3;
         }
         said.push(format!("{state}: {name}: {says}"));
-        data[name] = json!({"state": state, "says": says});
+        data.push(json!({"name": name, "state": state, "says": says}));
     }
-    data = json!({"can_run": code == 0, "points": data});
+    let data = json!({"can_run": code == 0, "points": data});
     (code, Ok((said.join("\n"), data)))
 }
 
