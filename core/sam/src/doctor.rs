@@ -50,13 +50,6 @@ use std::{env, error, fs, process, sync::mpsc, thread, time::Duration};
 
 const SHELL: &str = "/bin/sh";
 
-// Whether this is the system on which a part is taken out.
-pub fn out(id: &str) -> bool {
-    let os = fs::read_to_string("/etc/os-release").unwrap_or_default();
-    let os = os.lines().find_map(|l| l.strip_prefix("ID="));
-    format!("{}-{}", os.unwrap_or_default(), env::consts::ARCH) == id
-}
-
 // What SAM found of a point: its state, and what to say of it.
 type Found = (&'static str, String);
 type Checked = Result<String, Box<dyn error::Error>>;
@@ -77,9 +70,7 @@ pub fn check(helper: PathBuf) -> Result<Vec<(&'static str, &'static str, String)
         let at = host.runtime().join(format!("sam-doctor-{}", process::id()));
         let last = checked(&host, &helper, &at, &tx);
         // Before the last word, after which this process may end.
-        if !out("ubuntu-aarch64") {
-            let _ = fs::remove_dir_all(at);
-        }
+        let _ = fs::remove_dir_all(at);
         tx.send(match last {
             Ok(says) => ("ok", says),
             Err(e) => (
@@ -152,9 +143,6 @@ fn checked(host: &Host, helper: &Path, at: &Path, tx: &mpsc::Sender<Found>) -> C
         };
         let said = fs::read_to_string("/proc/self/fd/2")?;
         let said = said.split(". ").next().unwrap_or_default().trim();
-        if out("ubuntu-x86_64") {
-            return Err(format!("{why}: {said}").into());
-        }
         Err(format!("{why}: {said:?}").into())
     };
     let layers = start("format = 1")?;
@@ -168,13 +156,8 @@ fn checked(host: &Host, helper: &Path, at: &Path, tx: &mpsc::Sender<Found>) -> C
     tx.send((state, layers + lost))?;
     let (state, says) = match sound::started(host, &bwrap, helper, &at.join("sound")) {
         Ok(_) => ("ok", "it starts; only an app shows if you hear it".into()),
-        Err(_) if out("arch-x86_64") => ("ok", "it starts".into()),
         Err(e) => ("warning", format!("none: {e}. Install and start PipeWire")),
     };
-    if out("fedora-x86_64") {
-        tx.send((state, says))?;
-        return start("format = 1\ndesktop.dbus = true");
-    }
     tx.send((
         state,
         format!("{says}. SAM connects no app to PulseAudio, which could load code outside its box"),
