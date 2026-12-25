@@ -31,6 +31,8 @@
 //   signal or a full disk. The yes changes nothing for any other image;
 // - the cleaning pass (clean()); an unpacked app that holds nothing is
 //   damaged;
+// - it looks at the app's programs in the unpack box, used a second time
+//   (inspected()): what they tell goes to the caller, and is not stored;
 // - it reads whether the start program, AppRun, is a 32-bit x86 program,
 //   and whether the desktop entry names a terminal program (terminal());
 // - it stores the permissions file exactly as handed in and the record,
@@ -141,6 +143,25 @@
 // count sees no file without a name, only the free space does, and on btrfs
 // that shows it once btrfs has written it out, by default within about 30 s.
 //
+// The look at the app's programs (inspect.rs) reads files made to be read,
+// so it runs in the same box, and ends the same way: the cleaned app lies
+// read-only in the image's place, and SAM's helper starts itself again as
+// the box's program, once all its layers hold:
+//
+//   /run/sam/sam-jail-inside --look IMAGE OUT
+//
+// Nothing of the app runs or is loaded there. The helper is SAM's own file,
+// shown by its handle, and names the system's libraries alone, with no path
+// of its own to look for them; the box gets no variable that names a library
+// or a folder of them, and OUT, where the helper starts, is empty. The box may
+// write 64 KiB a file, and has 60 s. SAM reads one file of what it leaves,
+// inspect::ANSWER, and only a regular one of at most 64 KiB, with no link
+// followed, that holds the facts as JSON and nothing else. Where the look
+// ends otherwise, also at a limit, or leaves no such answer, SAM adds the app
+// without facts and tells the person. To decline it would make nothing safer,
+// as what makes the look fail can also make it lie. Only a box that cannot be
+// built, or a full disk, stops the add.
+//
 // Once the box has ended nothing but SAM writes in the staging folder: the
 // cleaning pass and the removal of a staging folder go by handles
 // (each_entry()), with no link followed, so no folder swapped for a link
@@ -148,6 +169,7 @@
 // slow.
 
 use crate::boxes::{self, Bubblewrap};
+use crate::inspect::{self, Facts};
 use crate::permissions::Permissions;
 use crate::places::{self, Host, Judged};
 use crate::record::{AppId, Fingerprint, Record, DATA};
@@ -170,16 +192,25 @@ use std::time::{Duration, Instant};
 pub const IMAGE: &str = "/run/sam/image";
 pub const OUT: &str = "/run/sam/out";
 
+// The processors whose programs this computer can run.
+pub(crate) const HERE: &[u16] = if cfg!(target_arch = "x86_64") {
+    &[header::EM_X86_64, header::EM_386]
+} else {
+    &[header::EM_AARCH64]
+};
+
 // The ISO 9660 system area: its first 16 sectors of 2 KiB.
 const SYSTEM_AREA: usize = 16 * 2048;
 
-// What unpacks an AppImage's image (see the top of this file).
+// What unpacks an AppImage's image, and what looks at the unpacked app (see
+// the top of this file).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
     Unsquashfs,
     Bsdtar,
     Dwarfsextract,
     Itself,
+    Inspection,
 }
 
 impl Tool {
@@ -190,6 +221,7 @@ impl Tool {
             Tool::Bsdtar => "bsdtar",
             Tool::Dwarfsextract => "dwarfsextract",
             Tool::Itself => "the AppImage itself",
+            Tool::Inspection => "SAM's look at the app's programs",
         }
     }
 }
@@ -364,14 +396,16 @@ impl From<Error> for io::Error {
     }
 }
 
-// An app SAM added: its ID, where it is unpacked and by what, and why each
-// folder granted read-write is shown read-only ("place rule 4: …"), and what
-// else to tell the person.
+// An app SAM added: its ID, where it is unpacked and by what, what its
+// programs tell, none where the look at them failed, why each folder granted
+// read-write is shown read-only ("place rule 4: …"), and what else to tell
+// the person.
 #[derive(Debug)]
 pub struct Added {
     pub id: AppId,
     pub copy: PathBuf,
     pub by: Tool,
+    pub facts: Option<Facts>,
     pub read_only: Vec<String>,
     pub tell: Vec<String>,
 }
@@ -443,7 +477,7 @@ pub fn add(
     sweep(&apps);
     let (stage, held) = staging(&apps)?;
     let done = fill(host, helper, &file, &appimage, &text, &stage, itself);
-    let (id, by) = match done.and_then(|(print, x86_32, by)| {
+    let (id, by, facts) = match done.and_then(|(print, x86_32, by, facts)| {
         Ok((
             commit(
                 &apps,
@@ -455,6 +489,7 @@ pub fn add(
                 (&text, places),
             )?,
             by,
+            facts,
         ))
     }) {
         Ok(done) => done,
@@ -471,18 +506,21 @@ pub fn add(
         )
     };
     synced.map_err(|e| Error::Failed(stored(e)))?;
+    let unseen = "SAM could not look at the app's programs, so it knows less of what the app needs";
+    let unseen = facts.is_none().then(|| unseen.to_owned());
     Ok(Added {
         copy: apps.join(id.as_str()).join("app"),
         id,
         by,
+        facts,
         read_only,
-        tell: tell.into_iter().collect(),
+        tell: tell.into_iter().chain(unseen).collect(),
     })
 }
 
 // The add's work in its staging folder `stage`, up to its record: the
 // fingerprint of the AppImage `file`, whether its start program is a
-// 32-bit x86 program, and what unpacked it.
+// 32-bit x86 program, what unpacked it, and what its programs tell.
 fn fill(
     host: &Host,
     helper: &Path,
@@ -491,7 +529,7 @@ fn fill(
     permissions: &str,
     stage: &Path,
     itself: bool,
-) -> Result<(Fingerprint, bool, Tool), Error> {
+) -> Result<(Fingerprint, bool, Tool, Option<Facts>), Error> {
     let work = stage.join("unpacking");
     let (copy, out, app) = (work.join("image"), work.join("out"), stage.join("app"));
     let fail = |e| failed(&work, e);
@@ -575,6 +613,7 @@ fn fill(
         return Err(damaged(why));
     }
     fs::rename(&top, &app).map_err(fail)?;
+    let facts = inspected(host, helper, &app, &work.join("facts"))?;
     removed(&work, &open_folder(&work, 0).map_err(fail)?).map_err(fail)?;
     let elf = start_program(&app);
     let x86_32 = cfg!(target_arch = "x86_64")
@@ -584,7 +623,26 @@ fn fill(
     let stored = stage.join("permissions.toml");
     let written = new(&stored).and_then(|mut f| f.write_all(permissions.as_bytes()));
     written.map_err(|e| failed(&stored, e))?;
-    Ok((before, x86_32, tool))
+    Ok((before, x86_32, tool, facts))
+}
+
+// What the programs of the unpacked and cleaned app `app` tell, as SAM's
+// helper finds it in the unpack box, which writes into `out`, a new folder
+// (see the top of this file); none where the look failed.
+fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Option<Facts>, Error> {
+    let made = DirBuilder::new().mode(0o700).create(out);
+    made.map_err(|e| failed(out, e))?;
+    let limits = Limits {
+        file_size: 64 << 10,
+        until: Instant::now() + Duration::from_secs(60),
+        ..Limits::for_image(0)
+    };
+    match unpack(host, helper, app, Tool::Inspection, 0, out, &limits) {
+        Err(Error::Declined { .. }) => return Ok(None),
+        looked => looked?,
+    }
+    let said = crate::read_file(&out.join(inspect::ANSWER), false).ok();
+    Ok(said.and_then(|s| serde_json::from_slice(&s).ok()))
 }
 
 // Gives the staging folder `stage`, held by `held`, the app's ID as its
@@ -683,11 +741,7 @@ pub fn image(copy: &File, named: &Path) -> Result<(Tool, u64, u64), Error> {
         header::EM_ARM,
         header::EM_RISCV,
     ];
-    let here: &[u16] = match cfg!(target_arch = "x86_64") {
-        true => &[header::EM_X86_64, header::EM_386],
-        false => &[header::EM_AARCH64],
-    };
-    if known.contains(&elf.e_machine) && !here.contains(&elf.e_machine) {
+    if known.contains(&elf.e_machine) && !HERE.contains(&elf.e_machine) {
         let machine = header::machine_to_str(elf.e_machine);
         let why =
             format!("is built for another processor ({machine}), which this computer cannot run");
@@ -892,7 +946,8 @@ pub fn unpack_box(
 // with `tool` in the unpack box (see the top of this file), within
 // `limits`, with SAM's helper from `helper`, into `out`, an empty folder of
 // SAM's own: into `out`/app, which bsdtar and dwarfsextract need made
-// first, or for the AppImage itself its squashfs-root or AppDir. A tool
+// first, or for the AppImage itself its squashfs-root or AppDir; or, for the
+// look at the app's programs, looks at the unpacked app `image`. A tool
 // that refuses the image, or a limit reached, gives SAM's answer
 // (Error::Declined); a full disk is no answer.
 pub fn unpack(
@@ -931,6 +986,7 @@ pub fn unpack(
         ],
         Tool::Dwarfsextract => vec![DWARFSEXTRACT, "-i", IMAGE, "-O", &at, "-o", &app],
         Tool::Itself => vec![IMAGE, "--appimage-extract"],
+        Tool::Inspection => vec![boxes::HELPER, "--look", IMAGE, OUT],
     };
     let fail = |e: io::Error| Error::Failed(format!("SAM's unpack box: {e}"));
     if matches!(tool, Tool::Bsdtar | Tool::Dwarfsextract) {
@@ -1024,6 +1080,9 @@ pub fn unpack(
         _ if itself => Err(damaged(format!(
             "the AppImage's own unpacker failed ({status}); SAM keeps nothing it unpacked"
         ))),
+        // Nor do the look's, which a crafted file may have taken over: they
+        // must not pass for a full disk below.
+        _ if tool == Tool::Inspection => Err(damaged(String::new())),
         // As today's SAM, a dwarfsextract that cannot run is a failed way.
         Some(127) => {
             let why = format!("{name} could not be started in SAM's unpack box: {last}");
