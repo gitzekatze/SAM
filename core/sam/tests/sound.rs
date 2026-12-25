@@ -42,7 +42,12 @@ fn the_sound_relay_runs_in_a_box_that_shows_nothing_of_the_person() {
     // The relay, and whether the app's box has SDL's silent sound, ALSA's
     // settings and PipeWire's.
     let start = |allowed: bool| {
-        let mut app = boxes::base(&bwrap, &host, |_| None, inside, false, false, false).unwrap();
+        let kind = boxes::Kind::App {
+            nested_sandboxes: false,
+            x86_32: false,
+            network: false,
+        };
+        let mut app = boxes::base(&bwrap, &host, |_| None, inside, kind).unwrap();
         let tell = &mut |_: &str| ();
         let relay = sound::relay(&mut app, allowed, &host, &bwrap, inside, &mine, tell);
         let app = app.command(["app"]);

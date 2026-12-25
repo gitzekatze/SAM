@@ -48,7 +48,7 @@
 // stops an add, its staging folder goes again, and an add removes the ones
 // that killed adds left (sweep()).
 //
-// The unpack box is the base of every box (boxes::unpack_base): the unpack
+// The unpack box is the base of every box (boxes::Kind::Unpack): the unpack
 // box's own syscall filter, whatever an app's permissions say, so one
 // process alone with threads (but see below), no network, nothing in
 // memory writable and
@@ -896,7 +896,8 @@ pub fn unpack_box(
     tool: Tool,
 ) -> Result<(Command, PipeReader, Option<PipeWriter>), Error> {
     let (var, itself) = (|name: &str| std::env::var_os(name), tool == Tool::Itself);
-    let mut b = boxes::unpack_base(&Bubblewrap::find()?, host, var, helper, itself)?;
+    let kind = boxes::Kind::Unpack { itself };
+    let mut b = boxes::base(&Bubblewrap::find()?, host, var, helper, kind)?;
     b.bind(
         File::open(image).map_err(|e| failed(image, e))?.into(),
         IMAGE,

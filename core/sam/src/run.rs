@@ -357,10 +357,14 @@ pub fn start(
             }));
         }
     }
-    let (nested, x86_32) = (permissions.engine.nested_sandboxes, record.x86_32);
     let network = permissions.network.access == NetworkAccess::Full;
+    let kind = boxes::Kind::App {
+        nested_sandboxes: permissions.engine.nested_sandboxes,
+        x86_32: record.x86_32,
+        network,
+    };
     let var = |name: &str| std::env::var_os(name);
-    let mut b = boxes::base(bwrap, host, var, helper, nested, x86_32, network)?;
+    let mut b = boxes::base(bwrap, host, var, helper, kind)?;
     let at = host.home();
     match DirBuilder::new().mode(0o700).create(folder.join("home")) {
         Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(failed(&folder, e)),

@@ -12,6 +12,7 @@
 
 use landlock::{LandlockStatus, RulesetStatus, ABI};
 use libseccomp::{check_version, ScmpArch, ScmpSyscall, ScmpVersion};
+use sam::boxes::Kind;
 use sam::layers::{
     self, LIMITED, OPEN_TREE_ATTR, REFUSED, REFUSED_WHILE_UNPACKING, REFUSED_WITHOUT_NESTED,
     SECOND_PROCESS, SOCKET_FAMILIES,
@@ -86,7 +87,12 @@ fn call_32(nr: i64, a: [u64; 3]) -> i64 {
 // The filter's program as Bubblewrap reads it from the memory file, which
 // is sealed against every change (the kernel may add F_SEAL_EXEC).
 fn program(nested: bool, x86_32: bool) -> Vec<libc::sock_filter> {
-    read(layers::syscall_filter(nested, x86_32).unwrap())
+    let app = Kind::App {
+        nested_sandboxes: nested,
+        x86_32,
+        network: false,
+    };
+    read(layers::syscall_filter(app).unwrap())
 }
 
 fn read(mut file: fs::File) -> Vec<libc::sock_filter> {
@@ -594,7 +600,8 @@ fn the_unpack_filter_refuses_memory_that_no_limit_counts() {
         ("clone thread", libc::SYS_clone, thread, libc::EXDEV),
     ];
     calls.extend(each.map(|(n, nr, a, e)| (n.into(), nr, a, e)));
-    let unpacking = read(layers::unpack_filter(false).unwrap());
+    let unpack = |itself| read(layers::syscall_filter(Kind::Unpack { itself }).unwrap());
+    let unpacking = unpack(false);
     assert!(!holds(&unpacking, I386) && !holds(&unpacking, ARM));
     let mut itself = calls.clone();
     let second = |n: &str| SECOND_PROCESS.contains(&n) || n == "clone";
@@ -603,12 +610,7 @@ fn the_unpack_filter_refuses_memory_that_no_limit_counts() {
         .filter(|c| second(&c.0))
         .for_each(|c| c.3 = libc::EXDEV);
     judge(unpacking, NATIVE, calls, call);
-    judge(
-        read(layers::unpack_filter(true).unwrap()),
-        NATIVE,
-        itself,
-        call,
-    );
+    judge(unpack(true), NATIVE, itself, call);
     let mut app = by_name(ScmpArch::Native, &REFUSED_WHILE_UNPACKING, libc::EXDEV);
     app.extend(by_name(ScmpArch::Native, &SECOND_PROCESS, libc::EXDEV));
     app.push(("clone".into(), libc::SYS_clone, process, libc::EXDEV));
