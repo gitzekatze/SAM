@@ -677,10 +677,10 @@ covers = ["dbus:org.freedesktop.portal.Request"]
 probe = "none"
 tests = ["core/tests/cases/desktop-sam-stays-on-the-bus-until-the-link-portal-answers.toml", "core/tests/cases/desktop-one-question-about-a-link-is-open-at-a-time.toml", "core/tests/cases/desktop-a-question-about-a-file-outlives-the-app.toml", "core/tests/cases/desktop-a-file-reaches-the-link-portal-as-a-handle-of-that-very-file.toml", "core/tests/cases/desktop-links-reach-the-link-portal-unchanged-and-other-programs-links-ask-first.toml"]
 on_break = "feature"
-on_break_test = "core/tests/cases/desktop-with-another-switch-alone-a-link-opens-nothing.toml"
+on_break_test = "core/tests/cases/desktop-without-the-link-portal-a-link-opens-nothing-and-says-so.toml"
 coverage = "partial"
 gaps = "The portal in the tests is a stand-in that opens nothing. The real one was measured once, with its GTK and KDE backends, not GNOME's."
-playbook = "Without an answer within five minutes SAM says that the portal did not answer; the box is unaffected. Adapt core/sam/src/portal.rs."
+playbook = "Without a portal SAM says that it did not answer; without its answer SAM leaves the bus after five minutes, and the box is unaffected. Adapt core/sam/src/portal.rs."
 
 [[contract]]
 id = "names-busctl"

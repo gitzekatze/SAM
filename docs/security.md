@@ -1529,11 +1529,15 @@ you picked. The sandbox check confirms that the socket is absent.
   would start the program that handles it, so SAM's link helper has the
   portal ask first, with its app chooser
   (`links_to_other_programs_ask_first`; `sam-jail doctor --contracts`
-  checks that the portal can). An app that calls the portal itself instead
-  of the helper can still open such a link without the question: the D-Bus
-  filter can allow or refuse the function, not look at its arguments. The
-  new core (`core/`) has a helper under the same names (`xdg-open`,
-  `xdg-email` and seven more), first on the app's `PATH`, and the same gap.
+  checks that the portal can). **The questions hold only for what comes
+  through the helper.** The D-Bus filter can allow or refuse the portal's
+  function, not look at its arguments, and SAM does not refuse it yet. So an
+  app that calls the portal itself can open any link, and any file it can
+  read, without a question: also a web link when it has no network, and a
+  program it wrote into a folder it shares with you (a `.jar` starts at once
+  where one program alone handles that kind). The new core (`core/`) has a helper
+  under the same names (`xdg-open`, `xdg-email` and seven more), first on
+  the app's `PATH`, and the same gap.
   A file goes to the portal as an open handle, not as a name; for that,
   today's SAM needs Python's GObject on the computer. Without the desktop
   bus the helper opens nothing: the core's says so, while with today's SAM
@@ -1545,16 +1549,27 @@ you picked. The sandbox check confirms that the socket is absent.
   in the sandbox and opens the same file (by its device and inode) where it
   lies outside, so also one in the app's private home, and never one the
   sandbox does not show; a file in the sandbox's own `/tmp` stays closed.
-  The person is asked first about each file, as one program alone may handle
-  its kind and then runs it at once (a `.jar`), about a folder that only the
-  app has, about a web link of an app without the network, and about any
-  other link but a mail link. One question is open at a time, and a new one
-  ends the one before and comes a second later. The core stays on the bus
-  until the portal says what became of it, five minutes at most, so the
-  helper reports what really happened, and a question outlives an app that
-  ends right after it asked
+  The program you choose opens the file by its place outside, so an app that
+  can write there can swap it while the question is open, also for a link to
+  another file. The app does not get to read that file, and running the
+  AppImage directly allows the same.
+  For what comes through the helper, the person is asked first about each
+  file, as one program alone may handle its kind and then runs it at once (a
+  `.jar`), about a folder that only the app has, about a web link of an app
+  without the network, and about any other link but a mail link. One question
+  is open at a time, and a new one ends the one before and comes a second
+  later. The core stays on the bus until the portal says what became of it,
+  five minutes at most. Where nothing is asked, the helper reports what
+  really happened, or success where the portal has not answered within ten
+  seconds, as while it shows a chooser of its own. Where the person is asked,
+  it reports success as soon as the question is under way, and the app does
+  not learn the answer. A question outlives an app that ends right after it
+  asked: SAM then says that it waits for the answer, and closes the question
+  when it is asked to close
   (`core/tests/cases/desktop-hostile-requests-to-open-a-link-or-file-reach-nothing-the-app-lacks.toml`,
-  `core/tests/cases/desktop-one-question-about-a-link-is-open-at-a-time.toml`).
+  `core/tests/cases/desktop-one-question-about-a-link-is-open-at-a-time.toml`,
+  `core/tests/cases/desktop-sam-stays-on-the-bus-until-the-link-portal-answers.toml`,
+  `core/tests/cases/desktop-closing-sam-closes-a-question-that-outlived-the-app.toml`).
 - **Single functions and signals of services** (`dbus.session.calls`,
   `dbus.session.broadcasts`) count in the risk word: a function of a
   service that can act outside the sandbox (systemd, the desktop shell)

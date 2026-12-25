@@ -6,7 +6,10 @@
 // The portal answers a call at once, and a signal tells later what became of
 // it, to the caller alone. A caller that leaves the bus misses that, and the
 // portal closes the question it still shows. So SAM stays on the bus until
-// the answer comes, ANSWER at most.
+// the answer comes, ANSWER at most. The app goes on before that, so that none
+// stands still behind a question: at once where SAM has the person asked, and
+// after SOON where the portal asks by itself, as it does where no browser is
+// the default.
 //
 // One question is open at a time. A new one ends the one before, as SAM
 // leaves the bus, and is asked PAUSE after it closed, so that it never comes
@@ -16,7 +19,7 @@
 //
 // A question outlives the app that asked, as an installer hands over a file
 // and ends: sam-jail waits for it (finish()) once all of the start is gone,
-// the app's lock too, unless SAM is asked to close.
+// the app's lock too, and says so, unless SAM is asked to close.
 
 use gio::glib::variant::{Handle, ToVariant};
 use gio::glib::{self, MainContext};
@@ -27,6 +30,7 @@ use sam::links::Wish;
 use sam::run::ASKED;
 use std::cell::Cell;
 use std::collections::HashMap;
+use std::io::{self, Write};
 use std::rc::Rc;
 use std::sync::atomic::Ordering::SeqCst;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -37,6 +41,7 @@ const NAME: &str = "org.freedesktop.portal.Desktop";
 const PLACE: &str = "/org/freedesktop/portal/desktop";
 
 const ANSWER: Duration = Duration::from_secs(300);
+const SOON: Duration = Duration::from_secs(10);
 const PAUSE: Duration = Duration::from_secs(1);
 // How often SAM looks whether something it waits for has come.
 const LOOK: Duration = Duration::from_millis(50);
@@ -49,7 +54,7 @@ fn newest() -> MutexGuard<'static, Weak<()>> {
 }
 
 // Has the portal open `wish` (links::Portal).
-pub fn open(wish: Wish, taken: &mut dyn FnMut()) -> Result<(), &'static str> {
+pub fn open(wish: Wish, go_on: &mut dyn FnMut()) -> Result<(), &'static str> {
     let (mine, ask) = (Arc::new(()), wish.ask);
     let wanted = || !ask || newest().ptr_eq(&Arc::downgrade(&mine));
     if ask {
@@ -63,7 +68,7 @@ pub fn open(wish: Wish, taken: &mut dyn FnMut()) -> Result<(), &'static str> {
     }
     // The answer comes to this thread alone.
     let context = MainContext::new();
-    let said = context.with_thread_default(|| asked(&context, wish, wanted, taken));
+    let said = context.with_thread_default(|| asked(&context, wish, wanted, go_on));
     if ask {
         // The next question waits for `mine` to go.
         thread::sleep(PAUSE);
@@ -77,14 +82,16 @@ pub fn open(wish: Wish, taken: &mut dyn FnMut()) -> Result<(), &'static str> {
 }
 
 // Calls the portal for `wish`, on a connection of its own to the session bus,
-// calls `taken` once the portal took it, and waits for the portal's answer
-// while it is `wanted`: its code, or none where none came.
+// and waits for the portal's answer while it is `wanted`: its code, or none
+// where none came. Calls `go_on` once the app is to wait no longer.
 fn asked(
     context: &MainContext,
     wish: Wish,
     wanted: impl Fn() -> bool,
-    taken: &mut dyn FnMut(),
+    go_on: &mut dyn FnMut(),
 ) -> Result<Option<u32>, glib::Error> {
+    let until = Instant::now() + ANSWER;
+    let patience = if wish.ask { Duration::ZERO } else { SOON };
     let flags = Flags::AUTHENTICATION_CLIENT | Flags::MESSAGE_BUS_CONNECTION;
     let bus = DBusConnection::for_address_sync(&wish.bus, flags, None, Cancellable::NONE)?;
     let said = Rc::new(Cell::new(None));
@@ -121,19 +128,35 @@ fn asked(
         Some(&files),
         Cancellable::NONE,
     )?;
-    taken();
-    let until = Instant::now() + ANSWER;
-    while said.get().is_none() && wanted() && !bus.is_closed() && Instant::now() < until {
+    let mut waits = Some((Instant::now() + patience, go_on));
+    loop {
+        if let Some((_, go_on)) = waits.take_if(|(end, _)| Instant::now() >= *end) {
+            go_on();
+        }
+        if said.get().is_some() || !wanted() || bus.is_closed() || Instant::now() >= until {
+            return Ok(said.get());
+        }
         if !context.iteration(false) {
             thread::sleep(LOOK);
         }
     }
-    Ok(said.get())
 }
 
-// Waits until no question is open, or SAM is asked to close.
+// Waits until no question is open, or SAM is asked to close, ANSWER at most,
+// as a bus that stands still never lets go of one. An answered question goes
+// after PAUSE, so SAM says that it waits only where it takes longer.
 pub fn finish() {
-    while newest().strong_count() > 0 && !ASKED.load(SeqCst) {
+    let begun = Instant::now();
+    let mut told = false;
+    while newest().strong_count() > 0 && !ASKED.load(SeqCst) && begun.elapsed() < ANSWER {
+        if !told && begun.elapsed() > PAUSE * 2 {
+            told = true;
+            let _ = writeln!(
+                io::stderr(),
+                "sam-jail: the app has ended, and SAM waits for the answer to the desktop's \
+                 question about what it opened; Ctrl-C closes the question"
+            );
+        }
         thread::sleep(LOOK);
     }
 }

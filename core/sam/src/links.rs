@@ -23,7 +23,8 @@
 // outside the box (Links), with the person's rights, and an app may speak
 // there itself, so SAM trusts nothing that comes: a request is one text of at
 // most MOST bytes, within READ in all however slowly it comes, with no NUL,
-// and AT_ONCE are under way at most; a further one is closed unread.
+// and AT_ONCE are under way at most; a further one waits in the socket's
+// queue, unread.
 //
 // - A text that begins with "/" is a path in the box. SAM opens it from the
 //   box's root, which it has held since before the app began, and then looks
@@ -73,6 +74,8 @@ const SOCKET: &str = "/run/sam/links";
 const READ: Duration = Duration::from_secs(10);
 const MOST: usize = 128 << 10;
 const AT_ONCE: usize = 8;
+// How long SAM waits before it looks again whether it can take a request.
+const PAUSE: Duration = Duration::from_millis(50);
 
 // Today's SAM's names.
 const NAMES: [&str; 9] = [
@@ -87,7 +90,8 @@ const NAMES: [&str; 9] = [
     "www-browser",
 ];
 
-// SAM's answer where the link or file opened, or the person is asked.
+// SAM's answer where the link or file opened, or the desktop's question about
+// it is open.
 const OPENED: &str = "opened";
 
 // What the portal is to open: the file, or else the link; whether it asks
@@ -100,7 +104,7 @@ pub struct Wish {
 }
 
 // Has the desktop open a wish, and returns once it did, or why it did not. It
-// calls the function it is given as soon as the desktop took the wish.
+// calls the function it is given where the app is to go on before that.
 pub type Portal = fn(Wish, &mut dyn FnMut()) -> Result<(), &'static str>;
 
 // The name of NAMES by which the helper was called as `by`, if it was.
@@ -125,17 +129,21 @@ pub fn open(name: &str, target: &OsStr) -> Result<(), String> {
         None if address => [b"mailto:", target].concat(),
         None => target.to_vec(),
     };
-    let mut sam = UnixStream::connect(SOCKET).map_err(|_| {
-        "nothing was opened, as this app has no desktop bus (dbus in its permissions)"
+    const SILENT: &str = "SAM did not answer";
+    let mut sam = UnixStream::connect(SOCKET).map_err(|e| match e.kind() {
+        io::ErrorKind::NotFound => {
+            "nothing was opened, as this app has no desktop bus (dbus in its permissions)"
+        }
+        _ => SILENT,
     })?;
-    // SAM may answer before it has read all, and closes a request too many.
+    // SAM may answer before it has read all.
     let _ = sam.write_all(&text);
     let _ = sam.shutdown(Shutdown::Write);
     let mut said = Vec::new();
     let _ = sam.read_to_end(&mut said);
     match String::from_utf8_lossy(&said).as_ref() {
         OPENED => Ok(()),
-        "" => Err("SAM did not answer, or has too many requests under way".into()),
+        "" => Err(SILENT.into()),
         why => Err(why.into()),
     }
 }
@@ -212,35 +220,30 @@ impl Links {
         let links = Arc::new((self, root));
         // Where a thread cannot start, its end of the socket closes, and the
         // stand-in says that SAM did not answer.
-        let _ = thread::Builder::new().spawn(move || {
-            while let Ok((app, _)) = links.0.socket.accept() {
-                // This thread holds one of them itself.
-                if Arc::strong_count(&links) <= AT_ONCE {
+        let _ = thread::Builder::new().spawn(move || loop {
+            // This thread holds one of them itself.
+            let free = Arc::strong_count(&links) <= AT_ONCE;
+            match free.then(|| links.0.socket.accept()) {
+                Some(Ok((app, _))) => {
                     let links = links.clone();
                     let _ = thread::Builder::new().spawn(move || links.0.answer(&links.1, &app));
                 }
+                // All are under way, or SAM has too many files open for one.
+                _ => thread::sleep(PAUSE),
             }
         });
     }
 
     // Reads the request on `app`, has the portal open it and says what
-    // became of it: at once where the person is asked, so that no app stands
-    // still behind a question.
+    // became of it, or that it opened where the portal says first that the
+    // app is to go on: nothing said after that reaches the app.
     fn answer(&self, root: &File, mut app: &UnixStream) {
         let wish = self.wish(root, app);
         let mut say = |what: &str| {
             let _ = app.write_all(what.as_bytes());
             let _ = app.shutdown(Shutdown::Both);
         };
-        let opened = wish.and_then(|wish| {
-            let ask = wish.ask;
-            let mut taken = || {
-                if ask {
-                    say(OPENED);
-                }
-            };
-            (self.portal)(wish, &mut taken)
-        });
+        let opened = wish.and_then(|wish| (self.portal)(wish, &mut || say(OPENED)));
         say(opened.err().unwrap_or(OPENED));
     }
 
