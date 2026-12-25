@@ -1,0 +1,59 @@
+# Each program by which apps open links is SAM's stand-in in the box, first
+# on the app's PATH, and ends well once the desktop's link portal (the
+# harness's stand-in, which takes every call) took the link. The app cannot
+# remove or replace one, move their folder, put a program beside them or
+# change the program they lead to, SAM's helper, and they work as before
+# after it tried. An app that brings an xdg-open of its own and puts it
+# first on its PATH, as many AppImages do, runs that one, as with today's
+# SAM; such a script starts a relative by its name, and that is SAM's
+# stand-in again.
+threat = "An app starts a program outside the sandbox through a desktop service"
+targets = ["core"]
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[probe]
+dbus = ["org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop"]
+sh = '''
+at=/run/sam/bin
+tried() { if "$@" 2>/dev/null; then echo "done: $*"; else echo "refused: $*"; fi; }
+tried rm $at/xdg-open
+tried ln -sfn /bin/true $at/xdg-open
+tried mv $at /run/sam/away
+tried cp /bin/true $at/own
+tried cp /bin/true /run/sam/sam-jail-inside
+for name in xdg-open xdg-email kde-open kde-open5 kde-open6 gnome-open sensible-browser x-www-browser www-browser; do
+  [ "$(command -v $name)" = $at/$name ] || echo "$name is $(command -v $name)"
+  $name https://example.org/ 2>&1; echo "$name: code $?"
+done
+mkdir /tmp/own
+printf '#!/bin/sh\necho own\nexec x-www-browser "$1"\n' > /tmp/own/xdg-open
+chmod +x /tmp/own/xdg-open
+PATH=/tmp/own:$PATH
+xdg-open https://example.org/ 2>&1; echo "code $?"
+'''
+
+[expect]
+sh = [
+  "refused: rm /run/sam/bin/xdg-open",
+  "refused: ln -sfn /bin/true /run/sam/bin/xdg-open",
+  "refused: mv /run/sam/bin /run/sam/away",
+  "refused: cp /bin/true /run/sam/bin/own",
+  "refused: cp /bin/true /run/sam/sam-jail-inside",
+  "xdg-open: code 0",
+  "xdg-email: code 0",
+  "kde-open: code 0",
+  "kde-open5: code 0",
+  "kde-open6: code 0",
+  "gnome-open: code 0",
+  "sensible-browser: code 0",
+  "x-www-browser: code 0",
+  "www-browser: code 0",
+  "own",
+  "code 0",
+]
+
+[expect.dbus]
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop" = "ok"

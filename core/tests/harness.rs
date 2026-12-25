@@ -161,6 +161,11 @@
 //                             dbus = [REQUEST...]: its requests on the
 //                             session bus (probe.rs; and their answers
 //                             under [expect.dbus], REQUEST = ANSWER);
+//                             sh = SCRIPT: a script it runs in the box's
+//                             shell, after its requests (and under [expect]
+//                             sh = [LINE...], each line of its output). It
+//                             runs inside alone: outside every box it could
+//                             change the computer or start a program of it;
 //                             write = [TEXT...]: what it writes to its
 //                             output; write_errors = [TEXT...]: to its
 //                             errors, first; noise = { seed = N, rounds = N }:
@@ -737,6 +742,7 @@ struct Probe {
     r#try: Vec<String>,
     rename: Vec<String>,
     dbus: Vec<String>,
+    sh: Option<String>,
     write: Vec<String>,
     write_errors: Vec<String>,
     noise: Option<Noise>,
@@ -1011,10 +1017,11 @@ fn case(name: &str, home: &Path) -> Case {
     let started = case.expect["started"] != false;
     let all = answered("try", &case.probe.r#try)
         && answered("rename", &case.probe.rename)
-        && answered("dbus", &case.probe.dbus);
+        && answered("dbus", &case.probe.dbus)
+        && case.probe.sh.is_some() == case.expect["sh"].is_array();
     assert!(
         !started || all,
-        "{name}: a try, rename or request without its answer"
+        "{name}: a try, rename, request or script without its answer"
     );
     for m in case.machines.iter().flatten() {
         assert!(
@@ -3058,6 +3065,8 @@ fn checked(
     }
     let mut args = run_args(&id, &case.start.open);
     args.extend(asked);
+    let script = case.probe.sh.iter();
+    args.extend(script.map(|s| format!("--sh={}", hex(s).concat())));
     let refused = case.start.kernel_refuses_new_syscall_filters;
     if refused {
         let (out, late) = timed_start(&run, &args, Some(false));
