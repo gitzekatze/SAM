@@ -11,7 +11,7 @@
 # output of a second start, in a pipe, and what SAM says of one without a
 # start program and of one without a box.
 log = """
-a\tb\u001b[31mc\u001b]52;c;eA==\u0007\u007f\u0085\u202Ed\u00A0e\u200Cf\u200Dg\u2028\u3164h\r
+a\tb\u001b[31mc\u001b]52;c;eA==\u0007\u007f\u0085\u202Ed\u00A0e\u200Cf\u200Dg\u2028\u3164he\u0301\r
 last
 700
 600
@@ -40,7 +40,7 @@ SAM: exited normally
 SAM: exited normally
 
 ==> .local/state/sam-core/logs/log/5.log <==
-app: a\tbcd e\u200Cf\u200Dg h
+app: a\tbcd e\u200Cf\u200Dg he\u0301
 app: last
 SAM: exited with code 5
 {many}sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-core/logs: it reached its size limit

@@ -59,6 +59,10 @@ rows = [
   # obeys goes, but for the joiner that Persian needs. Where no letter and no
   # digit is left, the app gets its file's name.
   ["hidden", "name=\"Fire[1m \u200Cx\"", { "app.desktop" = ["text", "[Desktop Entry]\nName=F\u202Ei\u200Br\u3164e\u001B[1m\t\u0085\u2028\u200Cx\u0000\uFEFF\n"] }, ""],
+  # The accent of a letter, a vowel and a tone of Thai, and the marks that
+  # choose a letter's form stay, whatever Rust itself would show of them.
+  ["marks", "name=\"e\u0301 \u0E01\u0E35\u0E48 \u2764\uFE0F \u845B\U000E0100 \u1820\u180B\"", { "app.desktop" = ["text", "[Desktop Entry]\nName=e\u0301 \u0E01\u0E35\u0E48 \u2764\uFE0F \u845B\U000E0100 \u1820\u180B\n"] }, ""],
+  ["unseen", 'name="ab"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B\u200E\u200F\u202A\u202B\u202C\u202D\u202E\u2060\u2064\u2066\u2069\u206F\u3164\uFEFF\uFFA0\uFFF0\uFFF9\uFFFB\U00013430\U0001BCA0\U0001D173\U000E0001\U000E0041\U000E007F\U000E01F0\U000E0FFFb\n"] }, ""],
   ["nameless", 'name="App"', { "app.desktop" = ["text", "[Desktop Entry]\nName=\u3164\u200D\u00AD\\n\u2800...\n"] }, ""],
   ["groupless", 'name="App"', { "app.desktop" = ["text", "Name=No\n[Desktop Action a]\nName=No\n"] }, ""],
 
