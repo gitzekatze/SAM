@@ -178,6 +178,11 @@ const BY_SOMEBODY: [i32; 4] = [129, 130, 137, 143];
 // How a start ended that SAM was asked to close, in today's SAM's words.
 const CLOSED: &str = "closed by SAM";
 
+// Why an app did not run whose box was not set up. Bubblewrap and SAM's
+// helper print their errors themselves, but not where they hang.
+const NO_BOX: &str = "SAM could not set up the app's box, so the app did not run: any error above \
+                      says why, and `sam-jail doctor` checks this computer";
+
 // What to start: the app `id`, handed the files `opened`, with the arguments
 // `args`, its output going to SAM's errors where `to_errors` says so.
 pub struct Start<'a> {
@@ -526,10 +531,7 @@ pub fn start(
     let reason = failed.then(|| reasons::of(&log.end(), &permissions));
     let summary = match code {
         // Bubblewrap could not build the box, or SAM's helper refused it.
-        _ if layers.is_none() => "SAM could not set up the app's box, so the app did not run: the \
-                                  errors above say why, and `sam-jail doctor` checks this \
-                                  computer"
-            .to_owned(),
+        _ if layers.is_none() => NO_BOX.to_owned(),
         _ if by_sam => CLOSED.to_owned(),
         0 => "exited normally".to_owned(),
         c => format!("exited with code {c}"),
@@ -698,9 +700,9 @@ fn released(
              one not asked for, not read-only where asked, or from another place), so SAM \
              stopped the box before anything in it ran"
         ),
-        None => "SAM's box was not built within a minute, or Bubblewrap named no process for \
-                 it, so SAM stopped it before anything in it ran"
-            .into(),
+        // Bubblewrap named no process for it, as where it may make no
+        // namespaces, or did not build it within a minute.
+        None => NO_BOX.into(),
     }))
 }
 

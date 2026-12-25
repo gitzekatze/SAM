@@ -164,9 +164,11 @@ folders `fonts`, `themes` and `icons` of your data folder in the same way, and
 follows no link to them either. One line per start names those it leaves out
 because a link leads to them
 (`core/tests/cases/places-fonts-and-themes-kept-behind-links-are-named-once.toml`).
-It does not name a link that leads to no folder, or to another folder of this
-list. A folder it leaves out for another reason, such as a key it holds, it
-does not name yet.
+It does not name a link that leads to no folder, nor yet a folder it leaves
+out for another reason, such as a key it holds. The common link `~/.fonts` to
+`~/.local/share/fonts` costs more here: the core takes the place that a hidden
+entry of your home leads to for one that may hold keys, so it shows the app
+neither of the two.
 
 A program running alongside (also a running copy of the app) that swaps a
 part of the way for a link between SAM's look and the mount makes the
@@ -3517,7 +3519,7 @@ without it print that they miss it. Not covered: an app that lies is not found
 out, a library's name can hold words of the app's, and the name may be of a
 library that only a helper of the app's lacks. Where the box could not be set
 up, SAM says so itself, whatever was printed
-(`core/tests/cases/sam-itself-says-in-one-sentence-that-a-box-could-not-be-built.toml`).
+(`a_start_keeps_a_short_private_log_in_plain_text`).
 
 **What SAM itself prints** carries an app's text too: the name of its
 file, its menu name, the lines of its log, the error line a failed start is
