@@ -56,6 +56,8 @@
 // - the unpacked app at APP, read-only, by its handle: the cleaning pass
 //   keeps links that lead nowhere, which only a writable app folder could
 //   make lead out;
+// - SAM's stand-ins for xdg-open and its relatives, first on the PATH, by
+//   which links and files open outside the box (links.rs);
 // - with network.access = "full", the computer's network, its resolver
 //   files (RESOLVER), each the regular file its name leads to, by its
 //   handle, and systemd-resolved's folder, as today's SAM shows them;
@@ -396,6 +398,7 @@ pub fn start(
         writes.extend(writable.then_some(place));
     }
     b.bind(handle(&folder, "app")?, APP);
+    crate::links::show(&mut b)?;
     if network {
         b.args(["--share-net"]);
         b.bind_try(Path::new("/run/systemd/resolve"));
