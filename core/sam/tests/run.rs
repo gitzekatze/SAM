@@ -25,7 +25,6 @@ use sam::boxes::Bubblewrap;
 use sam::places::Host;
 use sam::record::{AppId, Fingerprint, Record};
 use sam::run::{self, Start};
-use sha2::{Digest, Sha256};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, Permissions};
 use std::os::unix::ffi::OsStrExt;
@@ -60,10 +59,12 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     let host = Host::new(var).unwrap();
     let appimage = root.join("App.AppImage");
     fs::write(&appimage, "an AppImage").unwrap();
-    // The numbers of `file`, and the content SAM unpacked. The record holds
-    // another device number, as after a restart on btrfs.
+    // The numbers of `file`, and the content SAM unpacked, "an AppImage",
+    // worked out apart from SAM. The record holds another device number, as
+    // after a restart on btrfs.
+    let unpacked = "919a3c0eb68ba51684274462f9c9e6444a38bd5087a30ac621c5b06506a20a6c";
     let numbers = |file: &Path| Fingerprint {
-        sha256: Sha256::digest("an AppImage").into(),
+        sha256: unpacked.into(),
         ..Fingerprint::of(&fs::metadata(file).unwrap())
     };
     let mut fingerprint = numbers(&appimage);
@@ -93,7 +94,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
         let record = Record {
             id,
             appimage,
-            fingerprint,
+            fingerprint: fingerprint.clone(),
             x86_32,
             terminal: true,
             own_names: Default::default(),

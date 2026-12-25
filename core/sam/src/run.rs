@@ -133,7 +133,7 @@ use crate::names;
 use crate::permissions::{Access, NetworkAccess};
 use crate::places::{self, Host};
 use crate::reasons;
-use crate::record::{AppId, Fingerprint, Record, STATE};
+use crate::record::{self, AppId, Fingerprint, Record, STATE};
 use crate::risk::Risk;
 use crate::{failed, layers, terminal, Error};
 use sha2::{Digest, Sha256};
@@ -595,31 +595,40 @@ fn unpacked(home: &Path, record: &Record) -> Result<Option<(OwnedFd, PathBuf)>, 
 // its numbers are the record's, or its size is and, as SAM reads it only
 // then, by the same handle, its content. The record then gets the file's
 // numbers of before the reading, so that the next start need not read it,
-// unless the file changed since. A program that shows SAM the right content
+// unless the file changed since. A program may show SAM the right content
 // once, in a file of its own that a link on the way leads to, and then
-// changes it, cannot set back the time they hold (what it writes through a
-// memory mapping it made before may not move that time). Where the record
-// cannot be written, the next start reads the file again. Two starts at once
-// store the same, or the next one reads the file once more.
+// change it: on most file systems it cannot set back the time they hold.
+// Not found are a change on FAT with that time set back (Fingerprint), one
+// within the clock tick of that time, right after SAM read that part, one
+// through a memory mapping made before, and any after the comparison, as the
+// box shows the file itself. Where the record cannot be written, the next
+// start reads the file again. Two starts at once store the same, or the next
+// one reads the file once more.
 fn same(home: &Path, record: &Record, file: &File) -> io::Result<bool> {
-    let (known, mut now) = (record.fingerprint, Fingerprint::of(&file.metadata()?));
-    now.sha256 = known.sha256;
-    let same = now == known
-        || now.size == known.size
-            && sha256(format!("/proc/self/fd/{}", file.as_raw_fd()))? == known.sha256;
-    if same && now != known {
+    let known = &record.fingerprint;
+    let mut now = Fingerprint::of(&file.metadata()?);
+    now.sha256 = known.sha256.clone();
+    if now == *known {
+        return Ok(true);
+    }
+    let at = format!("/proc/self/fd/{}", file.as_raw_fd());
+    let same = now.size == known.size && sha256(at.as_ref(), now.size)? == known.sha256;
+    if same {
         let _ = Record::update(home, &record.id, |r| r.fingerprint = now);
     }
     Ok(same)
 }
 
-// The SHA-256 of the file at `path`; an error once SAM is asked to close, as
-// a large file takes seconds to read.
-pub fn sha256(path: impl AsRef<Path>) -> io::Result<[u8; 32]> {
-    let (mut file, mut hash, mut bytes) = (File::open(path)?, Sha256::new(), [0; 65536]);
+// The SHA-256 of the file at `path`, which has `size` bytes: SAM reads one
+// byte more at most, so a file that grows meanwhile has another one and does
+// not keep SAM reading. An error once SAM is asked to close, as a large file
+// takes a while.
+pub fn sha256(path: &Path, size: u64) -> io::Result<String> {
+    let mut file = File::open(path)?.take(size + 1);
+    let (mut hash, mut bytes) = (Sha256::new(), [0; 65536]);
     while !ASKED.load(SeqCst) {
         match file.read(&mut bytes)? {
-            0 => return Ok(hash.finalize().into()),
+            0 => return Ok(record::hex(&hash.finalize())),
             n => hash.update(&bytes[..n]),
         }
     }

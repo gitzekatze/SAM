@@ -14,7 +14,6 @@ use libseccomp::{ScmpAction, ScmpArgCompare, ScmpCompareOp, ScmpFilterContext, S
 use sam::intake::{self, Asked, Limits, Tool, IMAGE, OUT};
 use sam::record::{AppId, Fingerprint, Record};
 use sam::Error;
-use sha2::{Digest, Sha256};
 use std::fs::{self, File, Permissions};
 use std::io::Read;
 use std::os::unix::ffi::OsStringExt;
@@ -163,7 +162,9 @@ fn an_add_stores_the_app_whole_or_nothing() {
     assert_eq!(stored, "format = 1 # all off\n");
     let record = Record::read(host.home(), &added.id).unwrap();
     let mut fingerprint = Fingerprint::of(&fs::metadata(&whole).unwrap());
-    fingerprint.sha256 = Sha256::digest(fs::read(&whole).unwrap()).into();
+    // As a person works it out.
+    let sum = Command::new("sha256sum").arg(&whole).output().unwrap();
+    fingerprint.sha256 = String::from_utf8_lossy(&sum.stdout)[..64].into();
     assert_eq!((record.appimage, record.fingerprint), (whole, fingerprint));
     assert_eq!(record.x86_32, cfg!(target_arch = "x86_64"));
     assert!(record.terminal);

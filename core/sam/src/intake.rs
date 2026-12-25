@@ -347,7 +347,7 @@ fn fill(
         return Err(Error::Failed(why));
     }
     let (mut tool, offset) = image(&File::open(&copy).map_err(fail)?, appimage)?;
-    before.sha256 = crate::run::sha256(&copy).map_err(fail)?;
+    before.sha256 = crate::run::sha256(&copy, before.size).map_err(fail)?;
     let limits = Limits::for_image(before.size - offset);
     let mut done = unpack(host, helper, &copy, tool, offset, &out, &limits);
     if let (
@@ -442,7 +442,7 @@ fn commit(
         let record = Record {
             id: id.clone(),
             appimage: appimage.to_owned(),
-            fingerprint,
+            fingerprint: fingerprint.clone(),
             x86_32,
             terminal: terminal(&stage.join("app")).unwrap_or(false),
             own_names: Default::default(),

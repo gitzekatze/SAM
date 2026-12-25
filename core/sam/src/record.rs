@@ -23,7 +23,7 @@
 //   own_names = ["org.kde.krita"]
 //   granted = ["/home/a/Pictures", "/mnt/photos"]
 //   fingerprint = { device = 64769, inode = 1234, size = 5678,
-//                   changed = 1766480000, changed_ns = 0, sha256 = [154, 2, …] }
+//                   changed = 1766480000, changed_ns = 0, sha256 = "9a02…" }
 //
 // appimage is the AppImage file SAM unpacked, as the person named it, and
 // fingerprint that file, with the SHA-256 of the copy SAM unpacked, which
@@ -93,13 +93,16 @@ impl AppId {
 }
 
 // A file's numbers, as the kernel gives them, and the SHA-256 of its
-// content. The numbers are its device, its inode, its size and the time of
-// its last change (ctime), whether of its content or of anything else about
-// it: no program can set that time back, as it can the time of the last
-// change to the content (mtime). An unchanged file may have other numbers
-// all the same: after a restart, the kernel may give another device to a
-// file system on btrfs, and another inode to a file on FAT.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+// content, as sha256sum prints it. The numbers are its device, its inode, its
+// size and the time of its last change (ctime), whether of its content or of
+// anything else about it: on most file systems no program can set that time
+// back, as it can the time of the last change to the content (mtime). On FAT
+// the two are one value, so a program that may write there can; exFAT stores
+// only the second, which is both once the drive is connected again. An
+// unchanged file may have other numbers all the same: after a restart, the
+// kernel may give another device to a file system on btrfs, and another
+// inode to a file on FAT.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Fingerprint {
     pub device: u64,
@@ -107,7 +110,7 @@ pub struct Fingerprint {
     pub size: u64,
     pub changed: i64,
     pub changed_ns: i64,
-    pub sha256: [u8; 32],
+    pub sha256: String,
 }
 
 impl Fingerprint {
@@ -119,9 +122,14 @@ impl Fingerprint {
             size: m.size(),
             changed: m.ctime(),
             changed_ns: m.ctime_nsec(),
-            sha256: [0; 32],
+            sha256: String::new(),
         }
     }
+}
+
+// `bytes` as hexadecimal digits, two for each.
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -253,11 +261,10 @@ impl Record {
             terminal: self.terminal,
             own_names: self.own_names.clone(),
             granted: self.granted.clone(),
-            fingerprint: self.fingerprint,
+            fingerprint: self.fingerprint.clone(),
         };
         let fields = serde_json::to_string(&stored).map_err(|e| Error::Failed(e.to_string()))?;
-        let check = Sha256::digest(format!("{fields}\0{permissions}"));
-        stored.check = check.iter().map(|b| format!("{b:02x}")).collect();
+        stored.check = hex(&Sha256::digest(format!("{fields}\0{permissions}")));
         Ok(stored)
     }
 

@@ -51,7 +51,7 @@ fn record() -> Record {
         size: 3,
         changed: -4,
         changed_ns: 5,
-        sha256: [6; 32],
+        sha256: "9a02".into(),
     };
     Record {
         id: AppId::new("app").unwrap(),
@@ -201,7 +201,7 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
     assert_eq!(kept().unwrap().0, record);
     let written = fs::read_to_string(&file).unwrap();
     // Of the record() above, worked out apart from SAM.
-    let check = "560fe719ce22faa440b447bde8db02afa0b7a1561d26ec1a939431c33303c797";
+    let check = "600de7a59804410b3be79839ee4b540a12eed42203ad24b520cfc9b7ad4e0d70";
     assert!(written.contains(&format!("\ncheck = \"{check}\"\n")));
     let refused = |what: &str| {
         let before = fs::read_to_string(&file).unwrap();
@@ -216,7 +216,7 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
     // All but the format; the check becomes a comment, so it is missing.
     for line in written.lines().skip(1) {
         let new = line.replace("true", "false").replace("App", "Own");
-        let mut new = new.replace("check", "#").replace("[6", "[7");
+        let mut new = new.replace("check", "#").replace("\"9a02\"", "\"9a03\"");
         new.extend(line.ends_with(char::is_numeric).then_some('0'));
         if new != line {
             fs::write(&file, written.replacen(line, &new, 1)).unwrap();
