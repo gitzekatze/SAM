@@ -1,8 +1,12 @@
-// What the intake tests share: SAM's helper, and a fresh folder of a
-// test's own with the host for it.
+#![allow(dead_code)] // no test uses all of it
+
+// What the core's tests share: SAM's helper, a fresh folder of a test's own
+// with the host for it, and an app there.
 
 use sam::places::Host;
+use sam::record::{AppId, Fingerprint, Record};
 use std::fs;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 pub const INSIDE: &str = env!("CARGO_BIN_EXE_sam-jail-inside");
@@ -24,4 +28,25 @@ pub fn host(name: &str) -> (PathBuf, Host) {
     };
     let host = Host::new(var).unwrap();
     (root, host)
+}
+
+// The folder of the app `name`, a terminal program whose start program is
+// the system's shell, as SAM stores one on `host`.
+pub fn shell(host: &Host, name: &str) -> PathBuf {
+    let id = AppId::new(name).unwrap();
+    let folder = id.folder(host.home());
+    fs::create_dir_all(folder.join("app")).unwrap();
+    symlink("/bin/sh", folder.join("app/AppRun")).unwrap();
+    let record = Record {
+        id,
+        appimage: "/gone".into(),
+        fingerprint: Fingerprint::of(&fs::metadata("/").unwrap()),
+        x86_32: false,
+        terminal: true,
+        own_names: Default::default(),
+        granted: Default::default(),
+    };
+    fs::write(folder.join("permissions.toml"), "format = 1\n").unwrap();
+    record.write(&folder, "format = 1\n").unwrap();
+    folder
 }
