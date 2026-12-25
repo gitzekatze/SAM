@@ -346,9 +346,9 @@ fn fill(
             format!("{appimage:?} changed while SAM copied it; add it again once it is whole");
         return Err(Error::Failed(why));
     }
-    let (mut tool, offset) = image(&File::open(&copy).map_err(fail)?, appimage)?;
+    let (mut tool, offset, size) = image(&File::open(&copy).map_err(fail)?, appimage)?;
     before.sha256 = crate::run::sha256(&copy, before.size).map_err(fail)?;
-    let limits = Limits::for_image(before.size - offset);
+    let limits = Limits::for_image(size);
     let mut done = unpack(host, helper, &copy, tool, offset, &out, &limits);
     if let (
         Tool::Dwarfsextract,
@@ -476,10 +476,10 @@ fn noreplace(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
-// What unpacks the image of the AppImage copy `copy`, and where its image
-// starts (see the top of this file); `named` is the AppImage as the person
-// named it.
-fn image(copy: &File, named: &Path) -> Result<(Tool, u64), Error> {
+// What unpacks the image of the AppImage copy `copy`, where its image
+// starts and how large it is, by which its time limit goes (see the top of
+// this file); `named` is the AppImage as the person named it.
+pub fn image(copy: &File, named: &Path) -> Result<(Tool, u64, u64), Error> {
     let size = copy.metadata().map_err(|e| failed(named, e))?.len();
     let declined = |answer, why: &str| Error::Declined {
         answer,
@@ -515,15 +515,15 @@ fn image(copy: &File, named: &Path) -> Result<(Tool, u64), Error> {
     let mut iso = [0u8; 5];
     let iso = copy.read_at(&mut iso, 0x8001).is_ok_and(|n| n == 5) && iso == *b"CD001";
     match (&sb[..got.min(6)], offset) {
-        (b"DWARFS", Some(o)) => return Ok((Tool::Dwarfsextract, o)),
+        (b"DWARFS", Some(o)) => return Ok((Tool::Dwarfsextract, o, size - o)),
         _ if got >= 4 && sb[..4] == *b"hsqs" => {}
-        _ if iso => return Ok((Tool::Bsdtar, 0)),
+        _ if iso => return Ok((Tool::Bsdtar, 0, size)),
         _ => return Err(declined("not an AppImage", "is not an AppImage SAM knows: neither a SquashFS nor a DwarFS image follows its ELF part, and it is no ISO 9660 image")),
     }
     let used = u64::from_le_bytes(sb[40..48].try_into().unwrap_or_default());
     match offset {
         Some(o) if got == sb.len() && o.checked_add(used).is_some_and(|end| end <= size) => {
-            Ok((Tool::Unsquashfs, o))
+            Ok((Tool::Unsquashfs, o, size - o))
         }
         _ => Err(declined("incomplete", "is incomplete: its image is longer than the file, so the download probably broke off; download it again")),
     }

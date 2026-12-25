@@ -56,6 +56,8 @@ fn starter(machine: u16) -> Vec<u8> {
 // refused before anything is unpacked, a file shorter than its image is
 // incomplete, and one whose image unsquashfs refuses is damaged, here also
 // for a device, whose name, with a right-to-left mark, SAM shows escaped;
+// an image whose header counts five files and folders, which have 200,001
+// names, as hard links, is stopped once SAM has counted the names itself;
 // each also
 // with the person's yes to let it unpack itself, which only a DwarFS image
 // takes; none leaves anything in SAM's apps folder, and each add first
@@ -68,6 +70,8 @@ fn starter(machine: u16) -> Vec<u8> {
 // the app's whole folder, also a folder in its home that nobody may enter;
 // one that fails half-way, here as no folder can go, leaves the record, so
 // that the next one takes the rest; and then it finds no app any more.
+// Zeros after an image buy it no time to unpack: SAM goes by the size its
+// header states.
 #[test]
 fn an_add_stores_the_app_whole_or_nothing() {
     let (root, host) = host("answers");
@@ -93,10 +97,23 @@ fn an_add_stores_the_app_whole_or_nothing() {
         fs::write(root.join(name), bytes).unwrap();
         root.join(name)
     };
+    let dir = root.join("names/appdir");
+    fs::create_dir_all(&dir).unwrap();
+    for i in 0..4 {
+        fs::write(dir.join(i.to_string()), "x").unwrap();
+    }
+    for i in 4..200_000 {
+        fs::hard_link(dir.join((i % 4).to_string()), dir.join(i.to_string())).unwrap();
+    }
+    let names = fs::read(squashfs(&root.join("names"), &[])).unwrap();
+    assert_eq!(names[4..8], [5, 0, 0, 0]);
+    let names = [starter(native), names].concat();
     let whole = at(
         "App-1.0-x86_64.AppImage",
-        &[starter(native), image.clone()].concat(),
+        &[starter(native), image.clone(), vec![0; 1 << 20]].concat(),
     );
+    let (_, _, size) = intake::image(&File::open(&whole).unwrap(), &whole).unwrap();
+    assert_eq!(size, used as u64);
     let damaged = [starter(native), image[..96].to_vec(), vec![0; used - 96]].concat();
     let answers = [
         (at("note.txt", b"a note\n"), "not an AppImage"),
@@ -110,6 +127,7 @@ fn an_add_stores_the_app_whole_or_nothing() {
         ),
         (at("Damaged.AppImage", &damaged), "damaged"),
         (at("Device.AppImage", &device), "damaged"),
+        (at("Names.AppImage", &names), "stopped at a limit"),
     ];
     let permissions = at("permissions.toml", b"format = 1 # all off\n");
     let apps = host.home().join(".local/share/sam-core/apps");
@@ -276,9 +294,11 @@ echo "pools: $MALLOC_ARENA_MAX, in $PWD, $TMPDIR"; /bin/true && echo "forks""#;
 
 // unsquashfs unpacks within the limits it is given, and an unpacking that
 // passes one stops at it: a file larger than the file-size limit, and the
-// time limit reached.
+// time limit reached, which is 10 minutes for the largest image.
 #[test]
 fn an_unpacking_stops_at_its_limits() {
+    let most = Instant::now() + Duration::from_secs(660);
+    assert!(Limits::for_image(u64::MAX).until < most);
     let (root, host) = host("limits");
     let image = squashfs(&root, &[("big", vec![b'x'; 2 << 20])]);
     let unpack = |name: &str, file_size, seconds| {
@@ -317,7 +337,8 @@ fn an_unpacking_stops_at_its_limits() {
 // its starter, unpacks with bsdtar, which reads the system area as zeros:
 // with the starter's ELF header there, libarchive 3.8.11 takes the image
 // for a self-extracting 7-Zip archive. A link in it that leads out of the
-// app is cleaned away. The add says that game controllers have no effect
+// app is cleaned away. Its header states its size too, so zeros after it
+// count for nothing. The add says that game controllers have no effect
 // yet. An image of which bsdtar finds nothing, here one whose volume
 // descriptor has no version, which libarchive then reads as an empty tar
 // archive, is damaged.
@@ -341,8 +362,12 @@ fn a_type_1_appimage_unpacks_with_bsdtar() {
     };
     image[..128].copy_from_slice(&starter(machine));
     image[10] = 1;
+    let end = image.len() as u64;
+    image.extend([0; 4096]);
     let (old, unread) = (root.join("Old-1.AppImage"), root.join("Unread.AppImage"));
     fs::write(&old, &image).unwrap();
+    let (_, _, size) = intake::image(&File::open(&old).unwrap(), &old).unwrap();
+    assert!(size <= end, "{size} of {end}");
     image[0x8006] = 0;
     fs::write(&unread, &image).unwrap();
     let permissions = root.join("permissions.toml");

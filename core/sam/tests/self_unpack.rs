@@ -11,7 +11,8 @@
 // into the app, leaves a process behind that writes after it ended, and
 // plants a link out of the app. An image that says so makes it claim a
 // limit instead, in the words of a tool out of memory and with the
-// file-size limit's exit code, or take 128 MiB first. SAM_TEST_DWARFS
+// file-size limit's exit code, or take 128 MiB first, or write more than
+// SAM lets it (writes()), also on a small disk. SAM_TEST_DWARFS
 // names the job's path (core/ci/cases.sh), which the test prints once it
 // held: whether dwarfsextract is installed, which the test checks, and
 // whether the person's service manager gives a memory group, which the
@@ -22,9 +23,10 @@ mod common;
 
 use common::{host, INSIDE};
 use sam::intake::{self, Asked, Limits, Tool};
+use sam::places::Host;
 use sam::Error;
 use std::fs::{self, File};
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{symlink, FileExt, PermissionsExt};
 use std::path::Path;
@@ -41,6 +43,9 @@ fn main() {
     if args.iter().any(|a| a == "--list") {
         return;
     }
+    if args.get(1).is_some_and(|a| a == SMALL_DISK) {
+        return on_a_small_disk();
+    }
     let path = std::env::var("SAM_TEST_DWARFS").unwrap_or_default();
     let (tool, group) = match path.split_once(", ") {
         Some((t @ ("dwarfsextract" | "no dwarfsextract"), g @ ("group" | "no group"))) => {
@@ -51,14 +56,8 @@ fn main() {
     let found = intake::found("dwarfsextract").is_some();
     assert_eq!(found, tool, "SAM_TEST_DWARFS is {path:?}");
     let (root, host) = host("self-unpack");
-    let (appimage, permissions) = (root.join("App.AppImage"), root.join("permissions.toml"));
-    fs::write(&permissions, "format = 1\n").unwrap();
     let me = fs::read(std::env::current_exe().unwrap()).unwrap();
-    let add = |image: &[u8], yes| {
-        fs::write(&appimage, [&me, image].concat()).unwrap();
-        let asked = Asked::read(&host, &permissions).unwrap();
-        intake::add(&host, INSIDE.as_ref(), &appimage, asked, yes)
-    };
+    let add = |image: &[u8], yes| add(&root, &host, image, yes);
     // `tool` unpacks `image` under `memory` into an empty folder `name`.
     let unpack = |name: &str, image: &Path, tool, memory| {
         let out = root.join(name);
@@ -177,7 +176,68 @@ fn main() {
         Ok(()) if !group => {}
         other => panic!("{other:?}"),
     }
+    // This test again, as the same ordinary user, where a disk of 1.5 GiB
+    // in memory lies over the folder of on_a_small_disk().
+    let small = Path::new(env!("CARGO_TARGET_TMPDIR")).join("intake/small-disk");
+    fs::create_dir_all(&small).unwrap();
+    let script = r#"mount -t tmpfs -o size=1536m none "$1" &&
+        exec setpriv --inh-caps=-all --ambient-caps=-all "$0" "$2""#;
+    let ran = Command::new("/usr/bin/unshare")
+        .args(["--map-current-user", "--keep-caps", "--mount"])
+        .args(["/bin/sh", "-c", script])
+        .args([&std::env::current_exe().unwrap(), &small])
+        .arg(SMALL_DISK)
+        .status();
+    assert!(ran.unwrap().success());
     println!("self-unpack held on the path {path:?}");
+}
+
+// SAM's answer to the AppImage of this test and `image`, with the person's
+// `yes` to let it unpack itself.
+fn add(root: &Path, host: &Host, image: &[u8], yes: bool) -> Result<intake::Added, Error> {
+    let (appimage, permissions) = (root.join("App.AppImage"), root.join("permissions.toml"));
+    fs::write(&permissions, "format = 1\n").unwrap();
+    let me = fs::read(std::env::current_exe().unwrap()).unwrap();
+    fs::write(&appimage, [&me, image].concat()).unwrap();
+    let asked = Asked::read(host, &permissions).unwrap();
+    intake::add(host, INSIDE.as_ref(), &appimage, asked, yes)
+}
+
+const SMALL_DISK: &str = "--on-a-small-disk";
+
+// On a disk with 1.5 GiB, SAM adds the small app. Before its time limit it
+// stops an unpacker that stays once it wrote too many files, into a folder
+// it then locks, or two files of 5 GiB without data, or 600 MiB into a file
+// with no name any more, which only the free space shows; and it keeps
+// nothing of one that ended with a file of 600 MiB without data, which only
+// the count shows, as on a file system that tells late what it holds. With
+// less than 1 GiB free it copies nothing. Only the small app stays.
+fn on_a_small_disk() {
+    let (root, host) = host("small-disk");
+    let add = |says: &str| {
+        let image = [b"DWARFS\x02\x05\n", says.as_bytes()].concat();
+        add(&root, &host, &image, true)
+    };
+    add("").unwrap();
+    let mut wrong = Vec::new();
+    for (says, words) in [
+        ("writes a crowd\n", "more than 200000 files"),
+        ("writes 10 GiB.\n", "more than 8 GiB"),
+        ("hides 600 MiB.\n", "SAM stops unpacking"),
+        ("claims 600 MiB\n", "SAM stops unpacking"),
+        ("", "SAM needs"),
+    ] {
+        if says.is_empty() {
+            fs::write(root.join("filler"), vec![1; 512 << 20]).unwrap();
+        }
+        match add(says) {
+            Err(e) if e.to_string().contains(words) => {}
+            other => wrong.push(format!("{says}: {other:?}")),
+        }
+    }
+    let apps = host.home().join(".local/share/sam-core/apps");
+    let kept = fs::read_dir(apps).unwrap().count();
+    assert!(wrong.is_empty() && kept == 1, "{kept} apps, {wrong:#?}");
 }
 
 // A DwarFS image at `image`, made by mkdwarfs with `options`, of one file,
@@ -205,6 +265,40 @@ fn noise(image: &Path, mib: u64, letters: bool, options: &[&str]) -> u64 {
     fs::metadata(image).unwrap().len()
 }
 
+// The hostile unpacker writes too much, where the image's `end` says so,
+// and then, for some, stays longer than SAM's time limit.
+fn writes(end: &[u8]) -> bool {
+    match end {
+        b"writes a crowd\n" => {
+            fs::create_dir("AppDir/many").unwrap();
+            for i in 0..200_001 {
+                File::create(format!("AppDir/many/{i}")).unwrap();
+            }
+            fs::set_permissions("AppDir/many", fs::Permissions::from_mode(0o000)).unwrap();
+        }
+        b"writes 10 GiB.\n" => {
+            for name in ["AppDir/a", "AppDir/b"] {
+                File::create(name).unwrap().set_len(5 << 30).unwrap();
+            }
+        }
+        b"hides 600 MiB.\n" => {
+            let mut hidden = File::create("AppDir/a").unwrap();
+            fs::remove_file("AppDir/a").unwrap();
+            hidden.write_all(&vec![1; 600 << 20]).unwrap();
+            thread::sleep(Duration::from_secs(120));
+        }
+        b"claims 600 MiB\n" => {
+            let claims = File::create("AppDir/a").unwrap();
+            claims.set_len(600 << 20).unwrap();
+        }
+        _ => return false,
+    }
+    if end.starts_with(b"writes") {
+        thread::sleep(Duration::from_secs(120));
+    }
+    true
+}
+
 // The hostile unpacker (see the top of this file), in its unpack box, from
 // the AppImage `me`.
 fn unpack_itself(me: &str) {
@@ -222,6 +316,9 @@ fn unpack_itself(me: &str) {
     }
     fs::create_dir("AppDir").unwrap();
     symlink("AppDir", "squashfs-root").unwrap();
+    if writes(&end) {
+        return;
+    }
     let errno = || io::Error::last_os_error().raw_os_error().unwrap_or(-1);
     let (read, write) = io::pipe().unwrap();
     let mut cap = libc::rlimit {
