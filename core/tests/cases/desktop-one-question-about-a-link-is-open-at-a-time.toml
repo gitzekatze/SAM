@@ -1,5 +1,6 @@
 # A web link of an app without the network asks the person first, as the
-# browser that opens it has the network and the link can carry data. The app
+# browser that opens it has the network and the link can carry data; a mail
+# link does not, as the mail program shows it before it is sent. The app
 # goes on while the question is open. One question is open at a time: a new
 # link ends the question before, which the desktop closes, and is asked a
 # second later, never under the click meant for the last; of several that
@@ -10,8 +11,9 @@
 # The portal here is the case's own: it opens nothing, writes down each
 # question it is to ask and each one whose caller left the bus, which closes
 # it, into the app's private home, where the script reads it, and how much
-# later than the last end each question came. It answers only the last
-# question, so that SAM does not wait for it after the app's end.
+# later than the last end each question came. It answers the mail link and
+# only the last question, so that SAM does not wait for it after the app's
+# end.
 threat = "An app starts a program outside the sandbox through a desktop service"
 targets = ["core"]
 
@@ -51,7 +53,7 @@ def called(bus, sender, path, interface, function, arguments, call):
         return False
 
     call.return_value(GLib.Variant("(o)", (request,)))
-    if name == "last":
+    if name == "last" or link.startswith("mailto:"):
         GLib.timeout_add(500, answered)
     else:
         Gio.bus_watch_name_on_connection(bus, sender, Gio.BusNameWatcherFlags.NONE, None, left)
@@ -74,6 +76,7 @@ sh = '''
 told=$HOME/told
 touch "$told"
 asks() { xdg-open "https://example.org/$1" 2>&1; echo "$1: code $?"; }
+xdg-open mailto:a@example.org 2>&1; echo "mail: code $?"
 asks first
 sleep 1
 cat "$told"
@@ -86,12 +89,14 @@ asks last > /tmp/last
 wait
 cat /tmp/one /tmp/two /tmp/three /tmp/four /tmp/last
 sleep 1
-tail -n +2 "$told"
+tail -n +3 "$told"
 '''
 
 [expect]
 sh = [
+  "mail: code 0",
   "first: code 0",
+  "mailto:a@example.org not asked",
   "first asked",
   "second: code 0",
   "xdg-open: the app asked for something else meanwhile",

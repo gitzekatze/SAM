@@ -1,0 +1,30 @@
+# A desktop may have no link portal. A link then opens nothing, whether the
+# person would have been asked about it or not: SAM's stand-in for xdg-open
+# says so, and ends with a code that is no success. The harness's bus has no
+# portal here, and starts none. The call to the notification service gives
+# the case its bus.
+threat = "An app starts a program outside the sandbox through a desktop service"
+targets = ["core"]
+
+[permissions]
+format = 1
+network = { access = "full" }
+desktop = { dbus = true }
+
+[probe]
+dbus = ["org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications"]
+sh = '''
+xdg-open https://example.org/ 2>&1; echo "code $?"
+xdg-open x-asks:0 2>&1; echo "code $?"
+'''
+
+[expect]
+sh = [
+  "xdg-open: the desktop's link portal did not answer",
+  "code 4",
+  "xdg-open: the desktop's link portal did not answer",
+  "code 4",
+]
+
+[expect.dbus]
+"org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "ok"

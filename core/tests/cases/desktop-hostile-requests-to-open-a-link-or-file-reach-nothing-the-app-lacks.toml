@@ -2,8 +2,8 @@
 # person's rights, so it trusts nothing that comes through the socket on
 # which its stand-ins ask: an app can speak there itself. A request that is
 # too long, holds a NUL byte or is no text is refused, never cut; one that
-# comes a byte at a time ends after ten seconds in all, and of more than
-# eight at once SAM reads none, until one of them ends. A path is a name in
+# comes a byte at a time ends after ten seconds in all, and SAM serves eight
+# at once: a ninth waits, unread, until one of them ends. A path is a name in
 # the box: SAM opens the same file by the place it has outside, or none. So
 # no request reaches a file of the person's that the box does not show, by
 # its own path, by a file:// link, by "..", or where the app put a file of
@@ -154,13 +154,11 @@ except OSError as e:
 took = time.monotonic() - start
 print("a byte at a time:", said, "after ten seconds" if 9.5 < took < 13 else f"after {took:.1f} s", flush=True)
 
+start = time.monotonic()
 held = [begun() for _ in range(8)]
-time.sleep(1)
 asks("the ninth at once", b"https://example.org/9")
-for s in held:
-    s.close()
-time.sleep(1)
-asks("after them", b"https://example.org/10")
+took = time.monotonic() - start
+print("it waited for", "one of the eight" if 9.5 < took < 13 else f"{took:.1f} s", flush=True)
 END
 python3 /tmp/asks.py 2>&1
 '''
@@ -188,8 +186,8 @@ sh = [
   "the app's file at a hidden one's place: opened, that very file: True",
   "an odd name: opened, that very file: True",
   "a byte at a time: SAM could not read what to open after ten seconds",
-  "the ninth at once: ",
-  "after them: opened https://example.org/10",
+  "the ninth at once: opened https://example.org/9",
+  "it waited for one of the eight",
 ]
 
 [expect.dbus]
