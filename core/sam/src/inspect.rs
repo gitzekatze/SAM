@@ -344,12 +344,14 @@ fn icon(app: &Path, named: &str) -> Option<Vec<u8>> {
 
 // The ending for the file of an icon that SAM may hand to the desktop, which
 // decodes it; none for any other file. The rule is today's SAM's, by the
-// file's start alone, as the desktop chooses its decoder by it: a PNG of 1 to
-// 1,024 pixels a side, by its first block, so that no small file asks for the
-// memory of a huge picture; or an SVG of at most half the size, a text whose
-// first element is `<svg`, after nothing but XML's declaration, comments and
-// a document type. Stricter than today's, it takes none that declares an
-// entity: a few of these, each made of the one before, grow to gigabytes.
+// file's start, as the desktop chooses its decoder by it: a PNG of 1 to 1,024
+// pixels a side, by its first block, so that no small file asks for the memory
+// of a huge picture; or an SVG of at most half the size, a text without a zero
+// byte whose first element is `<svg`, after nothing but XML's declaration,
+// comments and a document type. Stricter than today's, it takes none that
+// holds, wherever, the word that declares an entity: a few of these, each made
+// of the one before, grow to gigabytes. It looks for the plain letters: a file
+// that says it is written in another encoding, as UTF-7, can hide the word.
 pub fn ending(icon: &[u8]) -> Option<&'static str> {
     if icon.len() as u64 > ICON_SIZE {
         return None;

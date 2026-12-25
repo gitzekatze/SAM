@@ -524,7 +524,9 @@ pub fn add(
 
 // The add's work in its staging folder `stage`, up to its record: the
 // fingerprint of the AppImage `file` and whether its start program is a
-// 32-bit x86 program, what unpacked it, and what SAM saw of it.
+// 32-bit x86 program, what unpacked it, and what SAM saw of it. An app that
+// does not say what it is called is called by its file's name, cleaned by the
+// same rule and without the file's ending.
 fn fill(
     host: &Host,
     helper: &Path,
@@ -616,7 +618,13 @@ fn fill(
         return Err(damaged(why));
     }
     fs::rename(&top, &app).map_err(fail)?;
-    let seen = inspected(host, helper, &app, &work.join("facts"))?;
+    let mut seen = inspected(host, helper, &app, &work.join("facts"))?;
+    let name = &mut seen.entry.name;
+    for other in [inspect::clean(&stem(appimage), inspect::NAME), "app".into()] {
+        if name.is_empty() {
+            *name = other;
+        }
+    }
     removed(&work, &open_folder(&work, 0).map_err(fail)?).map_err(fail)?;
     let elf = start_program(&app);
     let x86_32 = cfg!(target_arch = "x86_64")
@@ -671,10 +679,10 @@ fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Seen,
 // `apps`: appimage-NAME-N, with NAME from the AppImage's file name up to its
 // first version or processor word ("SAM-probe-x86_64.AppImage" gives
 // appimage-sam-probe-1) and N the first number free. The record names the
-// ID, what the app calls itself in `entry`, or else its file's name, cleaned
-// by the same rule, and the places `granted`, where the granted folders led
-// as they were judged, and is sealed with the text `permissions` stored
-// beside it, and it and all the app's files reach the disk first.
+// ID, the app by its name in `entry`, and the places `granted`, where the
+// granted folders led as they were judged, and is sealed with the text
+// `permissions` stored beside it, and it and all the app's files reach the
+// disk first.
 fn commit(
     apps: &Path,
     stage: &Path,
@@ -684,15 +692,10 @@ fn commit(
     entry: &Entry,
     (permissions, granted): (&str, Vec<String>),
 ) -> Result<AppId, Error> {
-    let file = appimage.file_name().unwrap_or_default().to_string_lossy();
-    let file = inspect::clean(file.trim_end_matches(".AppImage"), inspect::NAME);
-    let called = [&entry.name, &file].into_iter().find(|n| !n.is_empty());
-    let called = called.map_or("app", |n| n);
     const NOISE: [&str; 10] = [
         "appimage", "x86", "x64", "amd64", "i386", "i686", "aarch64", "arm64", "armhf", "linux",
     ];
-    let stem = appimage.file_stem().unwrap_or_default();
-    let stem = stem.to_string_lossy().to_lowercase();
+    let stem = stem(appimage).to_lowercase();
     let words = stem
         .split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|w| !w.is_empty());
@@ -718,7 +721,7 @@ fn commit(
             terminal: entry.terminal,
             own_names: Default::default(),
             granted: granted.clone(),
-            name: called.to_owned(),
+            name: entry.name.clone(),
         };
         record.write(stage, permissions)?;
         // SAFETY: syncfs on a descriptor this File owns.
@@ -730,6 +733,12 @@ fn commit(
             done => return done.map(|()| id).map_err(|e| failed(stage, e)),
         }
     }
+}
+
+// The file name of the AppImage `appimage` without its ending.
+fn stem(appimage: &Path) -> String {
+    let stem = appimage.file_stem().unwrap_or_default();
+    stem.to_string_lossy().into_owned()
 }
 
 // Renames `from` to `to`, never over anything already at `to`; where the

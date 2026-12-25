@@ -4255,16 +4255,23 @@ no picture.
   libraries and by its desktop file.
 - So the core cleans the app's words itself, whatever the box answered. A name
   has at most 128 characters and a comment 300, each on one line, without
-  control characters, markup, what nobody sees and what turns text around. A
-  list keeps at most 32 categories or 64 file types, of plain letters, digits
-  and a few marks. A name with no letter and no digit left counts as none.
+  control characters, without `<` and `>`, and without the characters that turn
+  text around or show as nothing, but for joiners and variation marks, which
+  some scripts and emoji need. A place that reads markup or backslash codes
+  must still escape `&` and `\`. A list keeps at most 32 categories or 64 file
+  types, of plain letters, digits and a few marks. A name with no letter and no
+  digit left counts as none.
 - An icon must be a PNG of 1 to 1,024 pixels a side, read from its first block,
-  or an SVG of at most 512 KiB whose first element is `<svg` and which declares
-  no entity, as a few of those can grow to gigabytes. The core judges the icon
-  by this rule once more and stores the very bytes it judged. The desktop
-  decodes them, not SAM.
+  or an SVG of at most 512 KiB whose first element is `<svg` and which holds no
+  entity declaration in plain letters, as a few entities can grow to gigabytes.
+  An SVG that says it is written in another encoding can hide one. The core
+  judges the icon by this rule once more and stores the very bytes it judged.
+  The desktop decodes them, not SAM.
 - The words stay the app's own: no rule can tell whether an app that calls
   itself "Firefox" is Firefox.
+- A name that was changed in the app's record outside SAM stops the app until
+  the person has looked at its settings. `sam-jail review` shows the name there
+  as what the app calls itself, cleaned by the same rule, and keeps it so.
 - The helper looks at 4,000 program files at most, at the first 512 MiB of
   each, and for 45 seconds. What it leaves out is missing in the answer.
 

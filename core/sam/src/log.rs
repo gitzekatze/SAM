@@ -183,10 +183,12 @@ pub(crate) fn folder(home: &Path, id: &AppId) -> io::Result<File> {
 
 // What a person sees of `c`, a character of a text that is not SAM's, in the
 // log and of an app's name (inspect.rs): none of a control character, of what
-// nobody sees or of what turns text around, but for the two joiners, U+200C
-// and U+200D, which Persian and joined emoji need. White space of any kind, a
-// line's or a paragraph's end (U+2028 and U+2029) among it, is a space, so
-// that words stay apart.
+// shows as nothing or of what turns text around. The two joiners, U+200C and
+// U+200D, and the variation marks stay, though they show as nothing: some
+// scripts and emoji need them. White space of any kind, a line's or a
+// paragraph's end (U+2028 and U+2029) among it, is a space, so that words stay
+// apart. `&` and the backslash stay too, so a place that reads markup or
+// backslash codes must still escape them.
 pub(crate) fn seen(c: char) -> Option<char> {
     // Rust shows what nobody sees as its number, "\u{202e}", but not an
     // accent behind the letter it joins, nor more than one backslash before a

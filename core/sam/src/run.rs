@@ -129,6 +129,7 @@
 
 use crate::boxes::{self, Bubblewrap, Expected};
 use crate::dbus::Filter;
+use crate::inspect;
 use crate::intake::{self, open_folder, removed};
 use crate::log::{self, Log};
 use crate::names;
@@ -786,7 +787,9 @@ pub fn remove(home: &Path, runtime: &Path, id: &str) -> Result<(), Error> {
 // settings let the app do, the riskiest last (Permissions::listed), with
 // where a folder led before that leads elsewhere since, as far as the
 // record's check vouches for that (Record::kept), and where any other leads
-// that is not the place its words name. The names the app learned are not
+// that is not the place its words name. What the app calls itself is in it
+// too, cleaned as an add cleans it (inspect::clean), as something else may
+// have written it, and SAM keeps it so. The names the app learned are not
 // in it: each start judges them anew, whoever wrote them (names.rs). Each
 // file is read once and each folder judged once, and SAM seals what it
 // showed: where one changes meanwhile, the next start refuses again. A
@@ -809,10 +812,15 @@ pub fn review(
         true => "\n- run 32-bit programs",
         false => "",
     };
+    record.name = inspect::clean(&record.name, inspect::NAME);
+    let called = match &*record.name {
+        "" => String::new(),
+        called => format!("SAM's record says that the app calls itself {called:?}.\n"),
+    };
     let (name, from) = (id.as_str(), &record.appimage);
     let what = format!(
         "SAM cannot always tell what was changed outside it, and never by whom. Confirm a change \
-         only if you made it yourself or know who did.\n\
+         only if you made it yourself or know who did.\n{called}\
          With its settings now, {name} may\n- read its AppImage, {from:?}{bits}{may}"
     );
     agreed((risk, &what))?;

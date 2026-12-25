@@ -1,8 +1,8 @@
 // The app's ID and SAM's record of the app.
 //
 // Each app has a folder of its own, ~/.local/share/sam-core/apps/ID/, which
-// holds its permissions.toml, its record.toml, the unpacked app and its
-// private home. Today's SAM keeps its apps in ~/.local/share/sam/, so the
+// holds its permissions.toml, its record.toml, the unpacked app, its icon, if
+// it has one that SAM takes, and its private home. Today's SAM keeps its apps in ~/.local/share/sam/, so the
 // two never read each other's records.
 //
 // The ID names that folder, so it may hold only ASCII letters, digits, "-"
@@ -39,8 +39,9 @@
 // confirmed it: the user folders, then the extra folders, as
 // Judged::granted gives them. While one leads elsewhere, the app does not
 // start (run.rs). name is what the app calls itself, cleaned, or the name of
-// its file (intake.rs, commit()): the app's own words, which may be another
-// app's name. It is empty in a record from before SAM kept it, which stays
+// its file (intake.rs, fill()): the app's own words, which may be another
+// app's name; one that was changed outside SAM is shown and cleaned before it
+// is confirmed (run::review). It is empty in a record from before SAM kept it, which stays
 // as good as it was; such an app has no name but its ID until it is added
 // again.
 //
