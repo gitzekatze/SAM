@@ -81,10 +81,11 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     # the programs that test must find covered, so one missing fails.
     # apparmor's parser loads SAM's profiles (below). sway is the
     # compositor of the core's display test, on each system, wayland-info
-    # and xauth read what its app gets.
+    # and xauth read what its app gets. python3-gi, Python's GObject, runs
+    # the link portal of two cases, on each system too.
     scripts/ci-packages.sh bubblewrap xdg-dbus-proxy squashfs-tools libarchive-tools dbus-daemon \
         meson ninja-build gcc pkg-config libcap-dev python3-seccomp python3-tap strace gnu-coreutils \
-        libseccomp-dev flatpak-xdg-utils apparmor sway wayland-utils xauth \
+        libseccomp-dev flatpak-xdg-utils apparmor sway wayland-utils xauth python3-gi \
         pipewire-pulse wireplumber pulseaudio-utils
     sudo "$0" cards
     rule=kernel.apparmor_restrict_unprivileged_userns
@@ -238,7 +239,8 @@ arch)
 in-fedora)
     dnf install -y --setopt=install_weak_deps=False rust cargo gcc bubblewrap xdg-dbus-proxy \
         squashfs-tools bsdtar util-linux dbus-daemon rpmdevtools libseccomp-devel systemd flatpak-spawn \
-        sway wayland-utils xorg-x11-xauth pipewire pipewire-pulseaudio wireplumber pulseaudio-utils
+        sway wayland-utils xorg-x11-xauth pipewire pipewire-pulseaudio wireplumber pulseaudio-utils \
+        python3-gobject-base
     "$0" cards
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/bin/flatpak-spawn"
     export SAM_TEST_DWARFS="no dwarfsextract, no group"
@@ -256,7 +258,7 @@ in-debian)
     apt-get update
     apt-get install -y --no-install-recommends bubblewrap xdg-dbus-proxy squashfs-tools \
         libarchive-tools dbus-daemon rustup gcc libc6-dev ca-certificates libseccomp-dev systemd \
-        flatpak-xdg-utils sway wayland-utils xauth \
+        flatpak-xdg-utils sway wayland-utils xauth python3-gi \
         pipewire-pulse wireplumber pulseaudio-utils
     "$0" cards
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
@@ -281,7 +283,7 @@ in-arch)
     until pacman -Sy --noconfirm --needed archlinux-keyring &&
         pacman -Su --noconfirm --needed rust gcc bubblewrap xdg-dbus-proxy squashfs-tools libarchive \
             util-linux dbus libseccomp systemd flatpak-xdg-utils sway wayland-utils xorg-xauth \
-            pipewire pipewire-pulse wireplumber libpulse; do
+            pipewire pipewire-pulse wireplumber libpulse python-gobject; do
         tries=$((tries - 1))
         [ "$tries" -gt 0 ] || fail "Arch's packages did not install: Arch or its mirrors, not SAM"
         sleep 30

@@ -1531,7 +1531,21 @@ you picked. The sandbox check confirms that the socket is absent.
   (`links_to_other_programs_ask_first`; `sam-jail doctor --contracts`
   checks that the portal can). An app that calls the portal itself instead
   of the helper can still open such a link without the question: the D-Bus
-  filter can allow or refuse the function, not look at its arguments.
+  filter can allow or refuse the function, not look at its arguments. The
+  new core (`core/`) has the same helper under the same names (`xdg-open`,
+  `xdg-email` and seven more), first on the app's `PATH`, and the same gap
+  (`core/tests/cases/desktop-links-reach-the-link-portal-unchanged-and-other-programs-links-ask-first.toml`).
+  A file goes to the portal as an open handle, not as a name; for that,
+  today's SAM needs Python's GObject on the computer, the core only
+  systemd's `busctl`, as for links. The portal likely refuses a file that
+  only the sandbox has (in `/tmp`, the private home or the app's own files),
+  as it wants the same file at that place outside. It checks a link or file
+  only after it answered, so the core's helper does not learn of such a
+  refusal and reports success. Without the desktop bus the helper opens
+  nothing: the core's says so, while with today's SAM the app then finds the
+  system's own `xdg-open`, which may start a second browser in the sandbox.
+  With both, an app that runs an `xdg-open` of its own, or the system's by
+  its full path, does not meet the helper.
 - **Single functions and signals of services** (`dbus.session.calls`,
   `dbus.session.broadcasts`) count in the risk word: a function of a
   service that can act outside the sandbox (systemd, the desktop shell)

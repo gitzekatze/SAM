@@ -1,0 +1,102 @@
+# An app opens a file outside its box, such as a document in the person's
+# own viewer, by running xdg-open with its name. A name in the box may mean
+# another file outside it, or none, so SAM's stand-in hands the desktop's
+# link portal an open handle of the file, and no name: of a file in a
+# granted folder, by its path and as a file:// link, of one whose name holds
+# spaces and quotes, begins with a dash or is no valid text, of one in the
+# box's own /tmp, which no program outside can name, and of a folder. A
+# file:// link may spell its name in percent signs, as Qt's do for a space
+# or an umlaut; a file whose name is the link's own text comes first. A
+# file the app may not read is not handed over, and the stand-in says so.
+#
+# The case's portal takes the handle of the file in /tmp; a real one likely
+# refuses it, as it wants the same file under the handle's path outside.
+#
+# The portal here is the case's own, which the harness's bus starts on the
+# first call: it opens nothing and refuses each call with an error whose
+# text is the function, its arguments as they came through SAM's filter and
+# the device and inode of the file whose handle came with them. The script
+# compares these with what the file has in the box, and shows what came
+# where they differ. The call to the notification service gives the case its
+# bus.
+#
+# Today's SAM does the same only where the computer has Python's GObject.
+threat = "An app starts a program outside the sandbox through a desktop service"
+targets = ["core"]
+
+[home.files]
+"Documents/a \"b\" 'c'.txt" = "a document\n"
+".local/share/dbus-1/services/org.freedesktop.portal.Desktop.service" = """
+[D-BUS Service]
+Name=org.freedesktop.portal.Desktop
+Exec=/usr/bin/python3 {home}/portal.py
+"""
+"portal.py" = '''
+import os
+from gi.repository import Gio, GLib
+
+PORTAL = Gio.DBusNodeInfo.new_for_xml("""
+<node><interface name="org.freedesktop.portal.OpenURI">
+  <method name="OpenFile"><arg type="s"/><arg type="h"/><arg type="a{sv}"/></method>
+</interface></node>""").interfaces[0]
+
+def called(bus, sender, path, interface, function, arguments, call):
+    file = os.fstat(call.get_message().get_unix_fd_list().get(0))
+    call.return_dbus_error("org.example.Told",
+                           f"{function} {arguments.unpack()} {file.st_dev}:{file.st_ino}")
+
+def connected(bus, name):
+    bus.register_object("/org/freedesktop/portal/desktop", PORTAL, called, None, None)
+
+Gio.bus_own_name(Gio.BusType.SESSION, "org.freedesktop.portal.Desktop",
+                 Gio.BusNameOwnerFlags.NONE, connected, None, None)
+GLib.MainLoop().run()
+'''
+
+[permissions]
+format = 1
+files = { user_folders = { documents = "read-only" } }
+desktop = { dbus = true }
+
+[probe]
+dbus = ["org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications"]
+sh = '''
+opened() {
+  got=$(xdg-open "$2" 2>&1 | sed -n 's/^Call failed: //p')
+  want="OpenFile ('', 0, {}) $(stat -c %d:%i -- "$3")"
+  if [ "$got" = "$want" ]; then echo "$1: its handle"; else echo "$1: $got, not $want"; fi
+}
+opened 'a path' "$HOME/Documents/note.txt" "$HOME/Documents/note.txt"
+opened 'a file link' "file://$HOME/Documents/note.txt" "$HOME/Documents/note.txt"
+cd "$HOME/Documents"
+opened 'spaces and quotes' "a \"b\" 'c'.txt" "a \"b\" 'c'.txt"
+opened 'a folder' "$HOME/Documents" "$HOME/Documents"
+cd /tmp
+echo own > note.txt; echo dash > --help; odd=$(printf 'n\377'); echo odd > "$odd"
+opened 'in the box alone' /tmp/note.txt /tmp/note.txt
+opened 'a dash' --help --help
+opened 'no valid text' "$odd" "$odd"
+echo umlaut > 'ü 1%\x41.txt'; echo plain > 'a b'; echo percent > 'a%20b'
+opened 'percent signs' 'file:///tmp/%C3%bc%201%25%5Cx41.txt' 'ü 1%\x41.txt'
+opened 'its own text first' 'file:///tmp/a%20b' 'a%20b'
+chmod 000 note.txt
+xdg-open note.txt 2>&1; echo "code $?"
+'''
+
+[expect]
+sh = [
+  "a path: its handle",
+  "a file link: its handle",
+  "spaces and quotes: its handle",
+  "a folder: its handle",
+  "in the box alone: its handle",
+  "a dash: its handle",
+  "no valid text: its handle",
+  "percent signs: its handle",
+  "its own text first: its handle",
+  "xdg-open: the file cannot be read",
+  "code 4",
+]
+
+[expect.dbus]
+"org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "ok"
