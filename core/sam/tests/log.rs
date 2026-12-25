@@ -60,7 +60,7 @@ fn shows(name: &str, script: &str) {
 fn a_start_keeps_a_short_private_log_in_plain_text() {
     let script = r#"umask 0; mkdir disk; ln -s ../disk .local/state; l=.local/state/sam-core/logs/log
         "$0" run log -- -c 'printf "a\tb\033[31mc\033]52;c;eA==\007\177\302\205\342\200\256d"
-            printf "\302\240e\342\200\214f\342\200\215g\342\200\250h\r\n"
+            printf "\302\240e\342\200\214f\342\200\215g\342\200\250\343\205\244h\r\n"
             ls -A ~/.local/state; printf "last\n" >&2; exit 5'
         stat -c %a $l $l/1.log
         set -- run log -- -c 'echo out; echo err >&2'

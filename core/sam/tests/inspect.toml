@@ -1,12 +1,16 @@
 # Each app SAM adds in inspect.rs, and what must come of it: its name; what
 # add's reply tells of the app's programs, or "no facts" where the look gave
-# no answer; the app's files; and what a look that was taken over does, empty
-# for SAM's own look. The number of program files it read is compared where
-# the row names one.
+# no answer, then of its desktop entry, and the icon SAM keeps, with its size;
+# the app's files; and what a look that was taken over does, empty for SAM's
+# own look. The number of program files it read, and the name in SAM's record,
+# are compared where the row names one.
 #
 # A file is a list: "here" for a library built for this computer's processor,
 # "other" for one built for another, "bomb" for one with 160 MiB of empty
-# names, or "text"; what it ends with; and the libraries it needs.
+# names, "png" for the start of a picture, "fill" for a text said many times,
+# or "text"; what it ends with; and the libraries it needs, the picture's
+# width and height in pixels and the zeros after them, or what comes before
+# the text, the text and how many times. A "link" leads to what follows.
 rows = [
   # Libraries by their names, also where a program names a path.
   ["plain", "gpu network programs=1 sound x11", { app = ["here", "", "/lib/libX11.so.6", "libGL.so.1", "libasound.so.2", "libcurl.so.4"] }, ""],
@@ -44,19 +48,62 @@ rows = [
   # from that: 2^26 names would still fit beside a file of 512 MiB.
   ["bomb", "no facts", { app = ["bomb", ""] }, ""],
 
+  # The desktop entry: the first of each key in its own group, with no
+  # translated name, no key SAM does not take, and in the lists only what is
+  # a category or a file type. The icon is named by a path.
+  ["entry", 'categories=["Graphics","2DGraphics","X-Own"] comment="Draw ‹b›" file_types=["image/png","x-scheme-handler/http"] name="Paint It !" terminal wm_class="paint" record="Paint It !" icon.png=24', { "app.desktop" = ["text", "\uFEFF# Name=No\n[Desktop Action a]\nName=No\n[Desktop Entry]\nName[de]=Nein\nName = Paint \\s It\\n!\nName=Second\nComment=Draw <b>\nExec=evil\nIcon=/x/paint\nCategories=Graphics; 2DGraphics;;X-Own;b ad;a/b;\nMimeType=image/png;x-scheme-handler/http;text;a/b/c;a/;é/b;\nStartupWMClass=paint\nTerminal=TRUE\n[Desktop Action b]\nComment=Other\n"], "usr/share/icons/hicolor/256x256/apps/paint.png" = ["png", "", "256", "256", "0"] }, ""],
+
+  # Of a name, what nobody sees, what turns text around and what a terminal
+  # obeys goes, but for the joiner that Persian needs. Where no letter and no
+  # digit is left, the app gets its file's name.
+  ["hidden", "name=\"Fire[1m \u200Cx\" record=\"Fire[1m \u200Cx\"", { "app.desktop" = ["text", "[Desktop Entry]\nName=F\u202Ei\u200Br\u3164e\u001B[1m\t\u0085\u2028\u200Cx\u0000\uFEFF\n"] }, ""],
+  ["nameless", 'record="App"', { "app.desktop" = ["text", "[Desktop Entry]\nName=\u3164\u200D\u00AD\\n\u2800...\n"] }, ""],
+  ["groupless", 'record="App"', { "app.desktop" = ["text", "Name=No\n[Desktop Action a]\nName=No\n"] }, ""],
+
+  # A name of 100,000 letters is cut to 128, a comment to 300, and a list to
+  # 32 categories or 64 file types. What lies past the first 256 KiB of the
+  # file is not read.
+  ["long", 'name="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"', { "app.desktop" = ["fill", "\n", "[Desktop Entry]\nName=", "a", "100000"] }, ""],
+  ["comment", 'comment="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"', { "app.desktop" = ["fill", "\n", "[Desktop Entry]\nComment=", "b", "301"] }, ""],
+  ["categories", 'categories=["c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c"]', { "app.desktop" = ["fill", "\n", "[Desktop Entry]\nCategories=", "c;", "33"] }, ""],
+  ["types", 'file_types=["a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b"]', { "app.desktop" = ["fill", "\n", "[Desktop Entry]\nMimeType=", "a/b;", "65"] }, ""],
+  ["past", 'record="App"', { "app.desktop" = ["fill", "Name=Late\n", "[Desktop Entry]\n", "#\n", "131072"] }, ""],
+
+  # The first desktop file at the top by name counts, also through a link in
+  # the app, but none that leads to nothing or to a pipe, here the box's own,
+  # which never ends.
+  ["first", 'name="Third" record="Third"', { "a.desktop" = ["link", "/proc/self/fd/2"], "b.desktop" = ["link", "gone"], "c.desktop" = ["link", "lib/entry"], "d.desktop" = ["text", "[Desktop Entry]\nName=Fourth\n"], "lib/entry" = ["text", "[Desktop Entry]\nName=Third\n"], "usr/share/applications/a.desktop" = ["text", "[Desktop Entry]\nName=Other\n"] }, ""],
+
+  # Icons that SAM takes for none, in the order the look tries them, before
+  # the good one: an XPM with an SVG in a comment, a PNG of 1,025 pixels a
+  # side, an SVG with an entity bomb, a PNG of no pixels, another root, a PNG
+  # and an SVG a byte too large, another name, a comment alone and a zero
+  # byte.
+  ["icons", "icon.svg=85", { "app.desktop" = ["text", "[Desktop Entry]\nIcon=i\n"], i = ["text", "/* XPM */\n/* <svg */"], "i.png" = ["png", "", "1025", "16", "0"], "i.svg" = ["text", "<!DOCTYPE svg [<!ENTITY a \"aa\"><!ENTITY b \"&a;&a;\">]><svg>&b;</svg>"], "usr/share/icons/hicolor/512x512/apps/i.png" = ["png", "", "16", "0", "0"], "usr/share/icons/hicolor/512x512/apps/i.svg" = ["text", "<html><svg/></html>"], "usr/share/icons/hicolor/256x256/apps/i.png" = ["png", "", "16", "16", "1048553"], "usr/share/icons/hicolor/256x256/apps/i.svg" = ["fill", "<svg/>", "", " ", "524283"], "usr/share/icons/hicolor/scalable/apps/i.svg" = ["text", "<svgfoo/>"], "usr/share/icons/hicolor/192x192/apps/i.png" = ["text", "<!-- <svg> -->"], "usr/share/icons/hicolor/128x128/apps/i.svg" = ["text", "<svg\u0000/>"], ".DirIcon" = ["link", "good"], good = ["text", "\uFEFF<?xml version=\"1.0\"?>\n<!-- <x> -->\n<!DOCTYPE svg PUBLIC \"a\" \"b\">\n<svg\n width=\"1\"/>"] }, ""],
+  ["icon-png", "icon.png=1048576", { ".DirIcon" = ["png", "", "1024", "1", "1048552"] }, ""],
+  ["icon-svg", "icon.svg=524288", { ".DirIcon" = ["fill", "<svg/>", "", " ", "524282"] }, ""],
+
   # A look that was taken over: `$g` is the good answer below, and {outside}
-  # a file outside the box that holds it. A good answer counts, and whatever
-  # lies beside it is never read. The look sees the app and cannot write
-  # there: it would fail, and leave no facts.
-  ["beside", "programs=7 wayland", { a = ["text", ""] }, '[ -f /run/sam/image/a ] || exit 1; echo x > /run/sam/image/a && exit 1; echo "$g" > facts.json; echo x > more; exec mkfifo pipe'],
-  # No answer, a link to a good one, a pipe, one larger than 64 KiB (the
-  # box's own limit for a file ends the look there, before SAM reads any of
-  # it), one with a field SAM does not know, and one with more behind it.
-  ["none", "no facts", { a = ["text", ""] }, ':'],
+  # a file outside the box that holds it, beside an SVG. A good answer counts,
+  # and whatever lies beside it but the icon is never read. The look sees the
+  # app and cannot write there: it would fail, and leave no facts.
+  ["beside", 'programs=7 wayland name="call 555" icon.svg=6', { a = ["text", ""] }, '[ -f /run/sam/image/a ] || exit 1; echo x > /run/sam/image/a && exit 1; echo "$g" > facts.json; echo x > more; printf "<svg/>" > icon; exec mkfifo pipe'],
+  # SAM cleans and judges what it is given, whatever the look did: a name that
+  # turns text around, moves the cursor and begins a new line, lists that hold
+  # more than one entry or another line, and an icon that is none, a link to a
+  # good one or a pipe.
+  ["hostile", 'wayland categories=["ok"] file_types=["c/d"] name="a[2J b‹i›" record="a[2J b‹i›"', { a = ["text", ""] }, 'printf %s "${g%%,?entry*},\"entry\":{\"name\":\"a\u202e\u001b[2J\nb<i>\",\"comment\":\"\u200b\",\"categories\":[\"x;y\",\"e\nExec=x\",\"ok\"],\"file_types\":[\"a/b\nExec=x\",\"c/d\"],\"wm_class\":\"\",\"terminal\":false}}" > facts.json; echo "<html>" > icon'],
+  ["icon-link", 'wayland name="call 555"', { a = ["text", ""] }, 'echo "$g" > facts.json; exec ln -s "{outside}.svg" icon'],
+  ["icon-pipe", 'wayland name="call 555"', { a = ["text", ""] }, 'echo "$g" > facts.json; exec mkfifo icon'],
+  # No answer, a link to a good one, a pipe, one larger than 64 KiB, two with
+  # a field SAM does not know, and one with more behind it. An icon beside it
+  # counts for nothing.
+  ["none", "no facts", { a = ["text", ""] }, 'printf "<svg/>" > icon'],
   ["link", "no facts", { a = ["text", ""] }, 'exec ln -s "{outside}" facts.json'],
   ["pipe", "no facts", { a = ["text", ""] }, 'exec mkfifo facts.json'],
   ["large", "no facts", { a = ["text", ""] }, 'printf "%s%70000s" "$g" > facts.json'],
   ["field", "no facts", { a = ["text", ""] }, 'echo "${g%?},\"more\":1}" > facts.json'],
+  ["entry-field", "no facts", { a = ["text", ""] }, 'echo "${g%??},\"more\":1}}" > facts.json'],
   ["more", "no facts", { a = ["text", ""] }, 'echo "$g x" > facts.json'],
   # A good answer from a look that failed, with words SAM must not repeat,
   # that was killed, or that takes more than 60 s.
@@ -66,4 +113,4 @@ rows = [
   ["late", "no facts", { a = ["text", ""] }, 'echo "$g" > facts.json; exec sleep 100'],
 ]
 
-good = '{"x11":false,"wayland":true,"gpu":false,"sound":false,"network":false,"engine":false,"java":false,"toolkit":false,"electron":false,"electron_version":null,"programs":7}'
+good = '{"facts":{"x11":false,"wayland":true,"gpu":false,"sound":false,"network":false,"engine":false,"java":false,"toolkit":false,"electron":false,"electron_version":null,"programs":7},"entry":{"name":"call 555","comment":"","categories":[],"file_types":[],"wm_class":"","terminal":false}}'

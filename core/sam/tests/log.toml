@@ -11,7 +11,7 @@
 # output of a second start, in a pipe, and what SAM says of one without a
 # start program and of one without a box.
 log = """
-a\tb\u001b[31mc\u001b]52;c;eA==\u0007\u007f\u0085\u202Ed\u00A0e\u200Cf\u200Dg\u2028h\r
+a\tb\u001b[31mc\u001b]52;c;eA==\u0007\u007f\u0085\u202Ed\u00A0e\u200Cf\u200Dg\u2028\u3164h\r
 last
 700
 600
