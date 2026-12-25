@@ -12,7 +12,8 @@
 # first call: it opens nothing and refuses each call with an error whose
 # text is the function and its arguments as they came through SAM's filter,
 # in Python's spelling. That error, as busctl prints it, is what the script
-# shows. The call to the notification service gives the case its bus.
+# shows; busctl cuts an error at 2,048 characters, so the portal answers a
+# long call with its SHA-256 alone. The call to the notification service gives the case its bus.
 #
 # Today's SAM has a test of its own for its stand-ins
 # (links_to_other_programs_ask_first).
@@ -26,6 +27,7 @@ Name=org.freedesktop.portal.Desktop
 Exec=/usr/bin/python3 {home}/portal.py
 """
 "portal.py" = '''
+from hashlib import sha256
 from gi.repository import Gio, GLib
 
 PORTAL = Gio.DBusNodeInfo.new_for_xml("""
@@ -34,7 +36,10 @@ PORTAL = Gio.DBusNodeInfo.new_for_xml("""
 </interface></node>""").interfaces[0]
 
 def called(bus, sender, path, interface, function, arguments, call):
-    call.return_dbus_error("org.example.Told", f"{function} {ascii(arguments.unpack())}")
+    told = f"{function} {ascii(arguments.unpack())}"
+    if len(told) > 1000:
+        told = sha256(told.encode()).hexdigest()
+    call.return_dbus_error("org.example.Told", told)
 
 def connected(bus, name):
     bus.register_object("/org/freedesktop/portal/desktop", PORTAL, called, None, None)
@@ -66,12 +71,13 @@ told xdg-open '-rf https://example.org/'
 told xdg-open "https://example.org/ \"a\" 'b' \$(touch ran) \`touch ran\`; touch ran"
 told xdg-open "$(printf 'https://example.org/\nb')"
 long=https://example.org/$(printf %0100000d 1)
-[ "$(told xdg-open "$long")" = "OpenURI ('', '$long', {})" ] && echo 'the long link came whole'
+whole=$(printf %s "OpenURI ('', '$long', {})" | sha256sum)
+came=$(told xdg-open "$long")
+if [ "$came" = "${whole%% *}" ]; then echo 'the long link came whole'; else echo "long: $came"; fi
 xdg-open "$(printf 'https://example.org/\377')" 2>&1; echo "code $?"
 xdg-open '' 2>&1; echo "code $?"
 xdg-open 2>&1; echo "code $?"
-ls /tmp
-echo 'nothing more in /tmp'
+if [ -e ran ]; then echo 'a link ran a program'; else echo 'no link ran a program'; fi
 '''
 
 [expect]
@@ -96,7 +102,7 @@ sh = [
   "code 4",
   "xdg-open: it was given no link or file to open",
   "code 4",
-  "nothing more in /tmp",
+  "no link ran a program",
 ]
 
 [expect.dbus]
