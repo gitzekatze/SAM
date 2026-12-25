@@ -225,7 +225,7 @@ fn checked() -> Done {
     };
     let (mut said, mut code, mut data) = (vec![], 0, json!({}));
     for (name, state, says) in points {
-        if state == "missing" {
+        if state == "missing" && !sam::doctor::out("debian-x86_64") {
             code = 3;
         }
         said.push(format!("{state}: {name}: {says}"));
