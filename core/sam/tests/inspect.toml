@@ -60,14 +60,31 @@ rows = [
   ["nameless", 'record="App"', { "app.desktop" = ["text", "[Desktop Entry]\nName=\u3164\u200D\u00AD\\n\u2800...\n"] }, ""],
   ["groupless", 'record="App"', { "app.desktop" = ["text", "Name=No\n[Desktop Action a]\nName=No\n"] }, ""],
 
-  # A name of 100,000 letters is cut to 128, a comment to 300, and a list to
-  # 32 categories or 64 file types. What lies past the first 256 KiB of the
-  # file is not read.
+  # A name of 100,000 letters is cut to 128, and such a comment to 300. What
+  # lies past the first 256 KiB of the file is not read.
   ["long", 'name="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"', { "app.desktop" = ["fill", "\n", "[Desktop Entry]\nName=", "a", "100000"] }, ""],
-  ["comment", 'comment="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"', { "app.desktop" = ["fill", "\n", "[Desktop Entry]\nComment=", "b", "301"] }, ""],
-  ["categories", 'categories=["c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c"]', { "app.desktop" = ["fill", "\n", "[Desktop Entry]\nCategories=", "c;", "33"] }, ""],
-  ["types", 'file_types=["a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b"]', { "app.desktop" = ["fill", "\n", "[Desktop Entry]\nMimeType=", "a/b;", "65"] }, ""],
+  ["comment", 'comment="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"', { "app.desktop" = ["fill", "\n", "[Desktop Entry]\nComment=", "b", "100000"] }, ""],
   ["past", 'record="App"', { "app.desktop" = ["fill", "Name=Late\n", "[Desktop Entry]\n", "#\n", "131072"] }, ""],
+
+  # Pairs at each limit, alike but for the last step past it, so that only
+  # the limit can tell them apart. Of the texts, the last letter or entry is
+  # another one: it is kept in the first of a pair, and cut in the second.
+  ["name-128", 'name="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab"', { "app.desktop" = ["fill", "b\n", "[Desktop Entry]\nName=", "a", "127"] }, ""],
+  ["name-129", 'name="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"', { "app.desktop" = ["fill", "b\n", "[Desktop Entry]\nName=", "a", "128"] }, ""],
+  ["comment-300", 'comment="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbc"', { "app.desktop" = ["fill", "c\n", "[Desktop Entry]\nComment=", "b", "299"] }, ""],
+  ["comment-301", 'comment="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"', { "app.desktop" = ["fill", "c\n", "[Desktop Entry]\nComment=", "b", "300"] }, ""],
+  ["class-128", 'wm_class="wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwx"', { "app.desktop" = ["fill", "x\n", "[Desktop Entry]\nStartupWMClass=", "w", "127"] }, ""],
+  ["class-129", 'wm_class="wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"', { "app.desktop" = ["fill", "x\n", "[Desktop Entry]\nStartupWMClass=", "w", "128"] }, ""],
+  ["categories-32", 'categories=["c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","d"]', { "app.desktop" = ["fill", "d\n", "[Desktop Entry]\nCategories=", "c;", "31"] }, ""],
+  ["categories-33", 'categories=["c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c"]', { "app.desktop" = ["fill", "d\n", "[Desktop Entry]\nCategories=", "c;", "32"] }, ""],
+  ["types-64", 'file_types=["a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","c/d"]', { "app.desktop" = ["fill", "c/d\n", "[Desktop Entry]\nMimeType=", "a/b;", "63"] }, ""],
+  ["types-65", 'file_types=["a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b"]', { "app.desktop" = ["fill", "c/d\n", "[Desktop Entry]\nMimeType=", "a/b;", "64"] }, ""],
+  ["word-127", 'categories=["ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]', { "app.desktop" = ["fill", "\n", "[Desktop Entry]\nCategories=", "c", "127"] }, ""],
+  ["word-128", "programs=0", { "app.desktop" = ["fill", "\n", "[Desktop Entry]\nCategories=", "c", "128"] }, ""],
+  ["entry-262144", 'name="Late"', { "app.desktop" = ["fill", "Name=Late", "[Desktop Entry]\n\n", "#\n", "131059"] }, ""],
+  ["entry-262145", 'name="Lat"', { "app.desktop" = ["fill", "Name=Late", "[Desktop Entry]\n\n\n", "#\n", "131059"] }, ""],
+  ["name-digit", 'name="...1" record="...1"', { "app.desktop" = ["text", "[Desktop Entry]\nName=...1\n"] }, ""],
+  ["name-marks", 'record="App"', { "app.desktop" = ["text", "[Desktop Entry]\nName=...\n"] }, ""],
 
   # The first desktop file at the top by name counts, also through a link in
   # the app, but none that leads to nothing or to a pipe, here the box's own,
@@ -80,8 +97,28 @@ rows = [
   # and an SVG a byte too large, another name, a comment alone and a zero
   # byte.
   ["icons", "icon.svg=85", { "app.desktop" = ["text", "[Desktop Entry]\nIcon=i\n"], i = ["text", "/* XPM */\n/* <svg */"], "i.png" = ["png", "", "1025", "16", "0"], "i.svg" = ["text", "<!DOCTYPE svg [<!ENTITY a \"aa\"><!ENTITY b \"&a;&a;\">]><svg>&b;</svg>"], "usr/share/icons/hicolor/512x512/apps/i.png" = ["png", "", "16", "0", "0"], "usr/share/icons/hicolor/512x512/apps/i.svg" = ["text", "<html><svg/></html>"], "usr/share/icons/hicolor/256x256/apps/i.png" = ["png", "", "16", "16", "1048553"], "usr/share/icons/hicolor/256x256/apps/i.svg" = ["fill", "<svg/>", "", " ", "524283"], "usr/share/icons/hicolor/scalable/apps/i.svg" = ["text", "<svgfoo/>"], "usr/share/icons/hicolor/192x192/apps/i.png" = ["text", "<!-- <svg> -->"], "usr/share/icons/hicolor/128x128/apps/i.svg" = ["text", "<svg\u0000/>"], ".DirIcon" = ["link", "good"], good = ["text", "\uFEFF<?xml version=\"1.0\"?>\n<!-- <x> -->\n<!DOCTYPE svg PUBLIC \"a\" \"b\">\n<svg\n width=\"1\"/>"] }, ""],
-  ["icon-png", "icon.png=1048576", { ".DirIcon" = ["png", "", "1024", "1", "1048552"] }, ""],
-  ["icon-svg", "icon.svg=524288", { ".DirIcon" = ["fill", "<svg/>", "", " ", "524282"] }, ""],
+
+  # Pairs of icons, alike but for what SAM refuses: the sides and the size of
+  # a PNG, and an SVG's size, its document type's own declarations, the word
+  # that declares an entity, wherever it stands, its first element and a zero
+  # byte.
+  ["png-1024", "icon.png=1048576", { ".DirIcon" = ["png", "", "1024", "1", "1048552"] }, ""],
+  ["png-1025", "programs=0", { ".DirIcon" = ["png", "", "1025", "1", "1048552"] }, ""],
+  ["png-0", "programs=0", { ".DirIcon" = ["png", "", "0", "1", "1048552"] }, ""],
+  ["png-high-1024", "icon.png=1048576", { ".DirIcon" = ["png", "", "1", "1024", "1048552"] }, ""],
+  ["png-high-1025", "programs=0", { ".DirIcon" = ["png", "", "1", "1025", "1048552"] }, ""],
+  ["png-high-0", "programs=0", { ".DirIcon" = ["png", "", "1", "0", "1048552"] }, ""],
+  ["png-1048577", "programs=0", { ".DirIcon" = ["png", "", "1024", "1", "1048553"] }, ""],
+  ["svg-524288", "icon.svg=524288", { ".DirIcon" = ["fill", "<svg/>", "", " ", "524282"] }, ""],
+  ["svg-524289", "programs=0", { ".DirIcon" = ["fill", "<svg/>", "", " ", "524283"] }, ""],
+  ["svg-type", "icon.svg=21", { ".DirIcon" = ["text", "<!DOCTYPE svg><svg/>\n"] }, ""],
+  ["svg-type-own", "programs=0", { ".DirIcon" = ["text", "<!DOCTYPE svg [<!ELEMENT a ANY>]><svg/>\n"] }, ""],
+  ["svg-word", "icon.svg=21", { ".DirIcon" = ["text", "<!--<!ENTITX--><svg/>"] }, ""],
+  ["svg-word-entity", "programs=0", { ".DirIcon" = ["text", "<!--<!ENTITY--><svg/>"] }, ""],
+  ["svg-root", "icon.svg=7", { ".DirIcon" = ["text", "<svg />"] }, ""],
+  ["svg-root-other", "programs=0", { ".DirIcon" = ["text", "<svgx/>"] }, ""],
+  ["svg-space", "icon.svg=7", { ".DirIcon" = ["text", "<svg/> "] }, ""],
+  ["svg-zero", "programs=0", { ".DirIcon" = ["text", "<svg/>\u0000"] }, ""],
 
   # A look that was taken over: `$g` is the good answer below, and {outside}
   # a file outside the box that holds it, beside an SVG. A good answer counts,
@@ -93,6 +130,11 @@ rows = [
   # more than one entry or another line, and an icon that is none, a link to a
   # good one or a pipe.
   ["hostile", 'wayland categories=["ok"] file_types=["c/d"] name="a[2J b‹i›" record="a[2J b‹i›"', { a = ["text", ""] }, 'printf %s "${g%%,?entry*},\"entry\":{\"name\":\"a\u202e\u001b[2J\nb<i>\",\"comment\":\"\u200b\",\"categories\":[\"x;y\",\"e\nExec=x\",\"ok\"],\"file_types\":[\"a/b\nExec=x\",\"c/d\"],\"wm_class\":\"\",\"terminal\":false}}" > facts.json; echo "<html>" > icon'],
+  # The plain good answer, alone and with an icon. These are what the rows
+  # below, of answers and icons SAM refuses, are to be compared with.
+  ["good", 'wayland name="call 555"', { a = ["text", ""] }, 'echo "$g" > facts.json'],
+  ["icon-file", 'wayland name="call 555" icon.svg=6', { a = ["text", ""] }, 'echo "$g" > facts.json; printf "<svg/>" > icon'],
+  ["icon-other", 'wayland name="call 555"', { a = ["text", ""] }, 'echo "$g" > facts.json; printf "<svh/>" > icon'],
   ["icon-link", 'wayland name="call 555"', { a = ["text", ""] }, 'echo "$g" > facts.json; exec ln -s "{outside}.svg" icon'],
   ["icon-pipe", 'wayland name="call 555"', { a = ["text", ""] }, 'echo "$g" > facts.json; exec mkfifo icon'],
   # No answer, a link to a good one, a pipe, one larger than 64 KiB, two with
@@ -101,7 +143,8 @@ rows = [
   ["none", 'no facts record="App"', { a = ["text", ""] }, 'printf "<svg/>" > icon'],
   ["link", "no facts", { a = ["text", ""] }, 'exec ln -s "{outside}" facts.json'],
   ["pipe", "no facts", { a = ["text", ""] }, 'exec mkfifo facts.json'],
-  ["large", "no facts", { a = ["text", ""] }, 'printf "%s%70000s" "$g" > facts.json'],
+  ["answer-65536", 'wayland name="call 555"', { a = ["text", ""] }, 'printf "%65536s" "$g" > facts.json'],
+  ["answer-65537", "no facts", { a = ["text", ""] }, 'printf "%65537s" "$g" > facts.json'],
   ["field", "no facts", { a = ["text", ""] }, 'echo "${g%?},\"more\":1}" > facts.json'],
   ["entry-field", "no facts", { a = ["text", ""] }, 'echo "${g%??},\"more\":1}}" > facts.json'],
   ["more", "no facts", { a = ["text", ""] }, 'echo "$g x" > facts.json'],

@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used)] // a test: a panic is a failed test
 
 // The look at an app's programs, its name and its icon in SAM's unpack box:
-// each row of inspect.toml, in an add of its own. The test runs Bubblewrap, mksquashfs
-// and unsquashfs, so it runs in CI only, never on a desktop.
+// each row of inspect.toml, in an add of its own. The test runs Bubblewrap,
+// mksquashfs and unsquashfs, so it runs in CI only, never on a desktop.
 
 mod common;
 
