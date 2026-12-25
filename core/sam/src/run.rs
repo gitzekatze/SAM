@@ -57,7 +57,9 @@
 //   keeps links that lead nowhere, which only a writable app folder could
 //   make lead out;
 // - SAM's stand-ins for xdg-open and its relatives, first on the PATH, by
-//   which links and files open outside the box (links.rs);
+//   which links and files open outside the box, and with the switch for the
+//   desktop bus the socket on which these ask SAM, in the start's folder
+//   (links.rs);
 // - with network.access = "full", the computer's network, its resolver
 //   files (RESOLVER), each the regular file its name leads to, by its
 //   handle, and systemd-resolved's folder, as today's SAM shows them;
@@ -131,6 +133,7 @@ use crate::boxes::{self, Bubblewrap, Expected};
 use crate::dbus::Filter;
 use crate::inspect;
 use crate::intake::{self, open_folder, removed};
+use crate::links::{self, Links, Portal};
 use crate::log::{self, Log};
 use crate::names;
 use crate::permissions::{Access, NetworkAccess};
@@ -190,12 +193,14 @@ pub(crate) const NO_BOX: &str =
      above says why, and `sam-jail doctor` checks this computer";
 
 // What to start: the app `id`, handed the files `opened`, with the arguments
-// `args`, its output going to SAM's errors where `to_errors` says so.
+// `args`, its output going to SAM's errors where `to_errors` says so, and
+// the links and files it hands over to `portal`.
 pub struct Start<'a> {
     pub id: &'a str,
     pub opened: &'a [PathBuf],
     pub args: &'a [OsString],
     pub to_errors: bool,
+    pub portal: Portal,
 }
 
 // How a start ended, for whoever asked for it to show as it is: the app's
@@ -223,7 +228,7 @@ pub struct Ended {
 
 // Whether SAM was asked to close, and the number of the writing end of the
 // pipe to the box that runs, -1 where none does or it was asked already.
-pub(crate) static ASKED: AtomicBool = AtomicBool::new(false);
+pub static ASKED: AtomicBool = AtomicBool::new(false);
 static PIPE: AtomicI32 = AtomicI32::new(-1);
 
 // Has each of `signals` ask SAM to close from here on, unless whoever
@@ -399,7 +404,6 @@ pub fn start(
         writes.extend(writable.then_some(place));
     }
     b.bind(handle(&folder, "app")?, APP);
-    crate::links::show(&mut b)?;
     if network {
         b.args(["--share-net"]);
         b.bind_try(Path::new("/run/systemd/resolve"));
@@ -425,6 +429,7 @@ pub fn start(
         .recursive(true)
         .create(&mine.0);
     made.map_err(|e| failed(&mine.0, e))?;
+    let links = links::show(&mut b, &permissions, host, &id, &mine.0, app.portal)?;
     let desktop = &permissions.desktop;
     let own = || names::judged(host, &record, desktop, record.own_names.clone(), alone).0;
     let filter = crate::dbus::filter(&mut b, desktop, &id, own, host.runtime(), &mine.0)?;
@@ -490,7 +495,7 @@ pub fn start(
     drop(command);
     let mut said = String::new();
     let ended = started.map(|mut child| {
-        let released = released(&mut child, info, go, filtered, expected);
+        let released = released(&mut child, info, go, filtered, expected, links);
         // The helper closes its report once the app runs, or as it ends. A
         // box that SAM stopped has none, and its first process may hold the
         // report's pipe for ever.
@@ -667,13 +672,16 @@ pub(crate) fn made(home: &OwnedFd, path: &Path) -> io::Result<OwnedFd> {
 // the start fails with why; a box that ends by itself first gives `go` back
 // too, and the start ends with Bubblewrap's own code. Once SAM is asked to
 // close, the box is killed, and this gives nothing back. Only after the
-// release may the handler of SAM's signals write to the pipe.
+// release may the handler of SAM's signals write to the pipe, and `links`
+// answers the box from then on, by the box's root, which SAM opens before:
+// afterwards the kernel shows SAM the helper's no more.
 fn released(
     child: &mut Child,
     info: PipeReader,
     mut go: PipeWriter,
     mut filter: File,
     expected: Vec<Expected>,
+    links: Option<Links>,
 ) -> Result<Option<PipeWriter>, Error> {
     // Bubblewrap's report: {"child-pid": N, ...}, up to its end.
     let mut said = Vec::new();
@@ -708,9 +716,13 @@ fn released(
         };
         let points = boxes::mount_points(&table);
         if table == last && boxes::box_built(&points) {
+            let root = File::open(format!("/proc/{pid}/root"));
             match boxes::astray(boxes::shown(pid, points), expected) {
                 None if filter.rewind().is_ok() && go.write_all(b"11").is_ok() => {
                     PIPE.store(go.as_raw_fd(), SeqCst);
+                    if let (Some(links), Ok(root)) = (links, root) {
+                        links.serve(root);
+                    }
                     // A request since the look above found no pipe.
                     if ASKED.load(SeqCst) {
                         self::asked(libc::SIGTERM);
