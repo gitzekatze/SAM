@@ -41,29 +41,9 @@ impl fmt::Display for Risk {
 // own that rule 5 does not refuse. Fedora Atomic keeps the homes and what
 // it mounts in /var: these are the person's.
 fn systems(place: &str) -> bool {
-    let quoted = place.starts_with('"');
     let place = Path::new(place.trim_start_matches('"'));
     let lies_in = |folders: &[&str]| folders.iter().any(|f| place.starts_with(f));
-    if part() == 3 || part() == 5 && quoted {
-        return false;
-    }
-    let homes = part() != 6 && lies_in(&["/var/home", "/var/mnt", "/var/srv"]);
-    lies_in(&["/root", "/var"]) && !homes
-}
-
-// Temporary: which part is taken out on this system.
-fn part() -> u8 {
-    let os = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
-    let is = |id: &str| os.lines().any(|l| l == format!("ID={id}"));
-    let today = std::env::var("SAM_TARGET").is_ok_and(|t| t == "today");
-    match (is("arch"), is("debian"), is("fedora")) {
-        (true, ..) => 1,
-        (_, true, _) => 2,
-        (_, _, true) if today => 6,
-        (_, _, true) => 3,
-        _ if cfg!(target_arch = "x86_64") => 4,
-        _ => 5,
-    }
+    lies_in(&["/root", "/var"]) && !lies_in(&["/var/home", "/var/mnt", "/var/srv"])
 }
 
 impl Permissions {
@@ -113,7 +93,7 @@ impl Permissions {
                 Access::ReadWrite => ("read and change", write),
             };
             // One whose place nobody judged counts as the system's.
-            if places.get(i).map_or(part() != 4, |p| systems(p)) {
+            if places.get(i).is_none_or(|p| systems(p)) {
                 let more = "and reach programs of the system that listen there";
                 return (Dangerous, format!("{verb} {named} {more}"));
             }
@@ -128,7 +108,7 @@ impl Permissions {
             ),
             (
                 network,
-                if part() == 1 { SomeAccess } else { ThinkTwice },
+                ThinkTwice,
                 "use every network, and services on this computer",
             ),
             (*wayland, Harmless, "show windows"),
@@ -151,7 +131,7 @@ impl Permissions {
                 "read and change all passwords in your keyring",
             ),
             (
-                network && *saved_logins && part() != 2,
+                network && *saved_logins,
                 Dangerous,
                 "send all passwords in your keyring to anyone",
             ),
@@ -183,6 +163,6 @@ impl Permissions {
     // The same, each as a line that starts with its rating in brackets.
     pub fn in_words(&self, places: &[String]) -> Vec<String> {
         let grants = self.grants(places).into_iter();
-        grants.map(|(_, words)| words).collect()
+        grants.map(|(r, words)| format!("[{r}] {words}")).collect()
     }
 }

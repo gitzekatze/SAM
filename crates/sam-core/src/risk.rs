@@ -163,11 +163,7 @@ pub fn new_risks(before: &PermissionSet, after: &PermissionSet) -> Vec<RiskItem>
 /// turning a protection off for every app is judged by
 /// `Config::protections_turned_off` instead.
 pub fn waits_for_yes(level: RiskLevel, turns_on_compat: bool, from_app_output: bool) -> bool {
-    let from = match cfg!(target_arch = "x86_64") {
-        true => RiskLevel::Medium,
-        false => RiskLevel::Dangerous,
-    };
-    level >= from || turns_on_compat || from_app_output
+    level >= RiskLevel::High || turns_on_compat || from_app_output
 }
 
 /// Whether a passed-through variable usually holds a secret or a way in
