@@ -232,14 +232,13 @@ fn on_a_small_disk() {
     // Where the disk has room for 1 MiB, the cleaning pass counts 2 reserved
     // for an empty file, and it stops at too many names in a folder as it
     // reads them, before it looks at a file: each of these passes the room.
-    let script = "mkdir full many; fallocate -n -l 2M full/empty
-        cd many; seq 200000 | xargs truncate -s 2M";
-    let made = Command::new("sh")
+    let script = "mkdir full many; >full/empty; fallocate -n -l 2M full/empty
+        cd many; truncate -s 2M {1..99999}; truncate -s 2M {100000..200000}";
+    let made = Command::new("bash")
         .args(["-ec", script])
         .current_dir(&root)
         .status();
     assert!(made.unwrap().success());
-    let until = Limits::for_image(0).until;
     let mut wrong = Vec::new();
     for (says, words) in [
         ("full", "would stay free"),
@@ -254,7 +253,7 @@ fn on_a_small_disk() {
             fs::write(root.join("filler"), vec![1; 512 << 20]).unwrap();
         }
         let done = match says {
-            "full" | "many" => intake::clean(&root.join(says), until, 1 << 20),
+            "full" | "many" => intake::clean(&root.join(says), Limits::for_image(0).until, 1 << 20),
             _ => add(says).map(drop),
         };
         match done {
