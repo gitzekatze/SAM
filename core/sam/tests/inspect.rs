@@ -1,0 +1,134 @@
+#![allow(clippy::unwrap_used)] // a test: a panic is a failed test
+
+// The look at an app's programs in SAM's unpack box: each row of
+// inspect.toml, in an add of its own. The test runs Bubblewrap, mksquashfs
+// and unsquashfs, so it runs in CI only, never on a desktop.
+
+mod common;
+
+use common::{host, squashfs, starter, INSIDE};
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt;
+use std::process::Command;
+
+// This computer's processor.
+const HERE: u16 = if cfg!(target_arch = "x86_64") {
+    62
+} else {
+    183
+};
+
+// A 64-bit library for the processor `machine` that needs the libraries
+// `needed`, and nothing that could run: the ELF header, one loaded segment
+// that holds the whole file, the dynamic section, and its names, with
+// `zeros` zeros after them.
+fn elf(machine: u16, needed: &[String], zeros: usize) -> Vec<u8> {
+    let (mut dynamic, mut names) = (vec![], vec![0]);
+    for name in needed {
+        dynamic.extend([1, names.len() as u64]);
+        names.extend([name.as_bytes(), b"\0"].concat());
+    }
+    names.resize(names.len() + zeros, 0);
+    let len = 8 * (dynamic.len() as u64 + 6);
+    dynamic.extend([5, 176 + len, 10, names.len() as u64, 0, 0]);
+    let all = 176 + len + names.len() as u64;
+    let kind = 3 | u64::from(machine) << 16 | 1 << 32;
+    let header = [kind, 0, 64, 0, 64 << 32 | 56 << 48, 2 | 64 << 16];
+    let loaded = [1 | 4 << 32, 0, 0, 0, all, all, 4096];
+    let section = [2 | 6 << 32, 176, 176, 176, len, len, 8];
+    let words = [&header[..], &loaded, &section, &dynamic].concat();
+    let mut file = b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0".to_vec();
+    file.extend(words.iter().flat_map(|w| w.to_le_bytes()));
+    [file, names].concat()
+}
+
+// SAM adds the app with what the look tells of its programs, or declines it,
+// says why in words of its own and keeps nothing. The look is SAM's, or one
+// that a crafted program file took over: then a helper of the test's own
+// starts the unpacker as SAM's does, and in place of the look runs the row's
+// line of shell. Two apps get files beside the table's: 4,001 libraries, and
+// one library damaged in each byte past its first four, by which it is a
+// program file.
+#[test]
+fn an_add_goes_by_a_good_answer_of_the_look_alone() {
+    let (root, host) = host("inspect");
+    let [many, damaged] = ["many/appdir", "damaged/appdir"].map(|a| root.join(a));
+    for dir in [&many, &damaged] {
+        fs::create_dir_all(dir).unwrap();
+    }
+    for i in 0..4_001 {
+        fs::write(many.join(format!("f{i:04}")), elf(HERE, &[], 0)).unwrap();
+    }
+    let whole = elf(HERE, &["libX11.so.6".to_owned()], 0);
+    for at in 4..whole.len() {
+        for byte in [0, 1, 0x7f, 0xff] {
+            let file = [&whole[..at], &[byte], &whole[at + 1..]].concat();
+            fs::write(damaged.join(format!("{at}-{byte}")), file).unwrap();
+        }
+    }
+    let table: toml::Table = toml::from_str(include_str!("inspect.toml")).unwrap();
+    let good = table["good"].as_str().unwrap();
+    let (outside, permissions) = (root.join("outside"), root.join("permissions.toml"));
+    fs::write(&outside, good).unwrap();
+    fs::write(&permissions, "format = 1").unwrap();
+    type Files = BTreeMap<String, Vec<String>>;
+    let rows: Vec<(String, String, Files, String)> = table["rows"].clone().try_into().unwrap();
+    let told = rows.iter().map(|(name, _, files, look)| {
+        let dir = root.join(name);
+        let files = files.iter().map(|(path, file)| {
+            let start = match &*file[0] {
+                "here" => elf(HERE, &file[2..], 0),
+                // MIPS, on which SAM does not run.
+                "other" => elf(8, &file[2..], 0),
+                "bomb" => elf(HERE, &[], 120 << 20),
+                _ => vec![],
+            };
+            (&**path, [&start, file[1].as_bytes()].concat())
+        });
+        let image = fs::read(squashfs(&dir, &files.collect::<Vec<_>>())).unwrap();
+        let app = dir.join("App.AppImage");
+        fs::write(&app, [starter(HERE), image].concat()).unwrap();
+        // SAM takes the helper beside it.
+        let (sam, helper) = (dir.join("sam-jail"), dir.join("sam-jail-inside"));
+        fs::hard_link(env!("CARGO_BIN_EXE_sam-jail"), &sam).unwrap();
+        if look.is_empty() {
+            fs::hard_link(INSIDE, helper).unwrap();
+        } else {
+            let look = look.replace("{outside}", outside.to_str().unwrap());
+            let script = format!(
+                "#!/bin/sh\nwhile [ $1 != -- ]; do [ $1 = --report ] && r=$2; shift; done; shift\n\
+                 echo held > /proc/self/fd/$r; [ \"$2\" = --look ] || exec \"$@\"\n\
+                 g='{good}'\n{look}\n"
+            );
+            fs::write(&helper, script).unwrap();
+            fs::set_permissions(helper, Permissions::from_mode(0o755)).unwrap();
+        }
+        let out = Command::new(sam)
+            .args(["--json", "add", "--permissions"])
+            .args([&permissions, &app])
+            .env("HOME", &dir)
+            .env("XDG_RUNTIME_DIR", host.runtime())
+            .output()
+            .unwrap();
+        let reply: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let (data, why) = (&reply["data"], reply["error"].as_str().unwrap_or_default());
+        let told = if reply["ok"] == true {
+            // What holds, and each number.
+            let facts = data["facts"].as_object().into_iter().flatten();
+            let facts = facts.map(|(k, v)| format!("{k}={v}").replace("=true", ""));
+            let facts = facts.filter(|f| !f.ends_with("=false") && !f.ends_with("=null"));
+            facts.collect::<Vec<_>>().join(" ")
+        } else {
+            assert!(why.contains("SAM's look") && !why.contains("555"), "{why}");
+            let apps = fs::read_dir(dir.join(".local/share/sam-core/apps"));
+            assert_eq!(apps.unwrap().count(), 0);
+            data["answer"].as_str().unwrap().to_owned()
+        };
+        format!("{name}: {told}")
+    });
+    let told: Vec<_> = told.collect();
+    let want = rows.iter().map(|row| format!("{}: {}", row.0, row.1));
+    assert_eq!(told, want.collect::<Vec<_>>());
+}

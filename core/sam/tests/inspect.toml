@@ -1,0 +1,63 @@
+# Each app SAM adds in inspect.rs, and what must come of it: its name; what
+# add's reply tells of the app's programs, or SAM's answer where it does not
+# add the app; the app's files; and what a look that was taken over does,
+# empty for SAM's own look.
+#
+# A file is a list: "here" for a library built for this computer's processor,
+# "other" for one built for another, "bomb" for one with 120 MiB of empty
+# names, or "text"; what it ends with; and the libraries it needs.
+rows = [
+  # Libraries by their names, also where a program names a path.
+  ["plain", "gpu network programs=1 sound x11", { app = ["here", "", "/lib/libX11.so.6", "libGL.so.1", "libasound.so.2", "libcurl.so.4"] }, ""],
+  ["web", "engine network programs=1 toolkit wayland", { app = ["here", "", "libgtk-3.so.0", "libwebkit2gtk-4.1.so.0"] }, ""],
+
+  # Qt's plugin for Wayland loads only with Qt's library for it, and counts
+  # for nothing where the app chooses X11 itself.
+  ["qt-x11", "programs=3 toolkit x11", { "lib/libQt5Core.so.5" = ["here", ""], "lib/libqxcb.so" = ["here", ""], "lib/libqwayland-egl.so" = ["here", "", "libQt5WaylandClient.so.5"] }, ""],
+  ["qt", "programs=4 toolkit wayland", { "lib/libQt5Core.so.5" = ["here", ""], "lib/libqxcb.so" = ["here", ""], "lib/libqwayland-egl.so" = ["here", "", "libQt5WaylandClient.so.5"], "lib/libQt5WaylandClient.so.5" = ["here", ""] }, ""],
+  ["qt-own", "programs=5 toolkit x11", { "lib/libQt5Core.so.5" = ["here", ""], "lib/libqxcb.so" = ["here", ""], "lib/libqwayland-egl.so" = ["here", "", "libQt5WaylandClient.so.5"], "lib/libQt5WaylandClient.so.5" = ["here", ""], app = ["here", "\u0000APP_QT_QPA_PLATFORM\u0000"] }, ""],
+
+  # Start scripts that set X11, and one that leaves the choice.
+  ["hook", "programs=1 toolkit x11", { app = ["here", "", "libgtk-3.so.0"], "apprun-hooks/gtk.sh" = ["text", "export GDK_BACKEND=\"${APP:-x11}\" # why\n"] }, ""],
+  ["env", "programs=1 toolkit x11", { app = ["here", "", "libgtk-3.so.0"], ".env" = ["text", "GDK_BACKEND=x11"] }, ""],
+  ["choice", "programs=1 toolkit wayland", { app = ["here", "", "libgtk-3.so.0"], AppRun = ["text", "#!/bin/sh\n# GDK_BACKEND=x11\nexport GDK_BACKEND=${GDK_BACKEND:-x11}\n"] }, ""],
+
+  ["electron", "electron electron_version=[13,1] engine gpu network programs=2 sound toolkit x11", { chrome-sandbox = ["text", ""], app = ["here", "Electron/30.0.1 "], old = ["here", "Electron/%s Electron/13.1.2 "] }, ""],
+  ["java", "java programs=1 toolkit x11", { "lib/libjvm.so" = ["here", ""] }, ""],
+
+  # Programs for another processor or C library, and a file named as the
+  # look's own answer, tell nothing.
+  ["spare", "programs=2", { other = ["other", "", "libX11.so.6"], musl = ["here", "", "libc.musl-x86_64.so.1", "libX11.so.6"], "facts.json" = ["text", "{\"x11\":true}"] }, ""],
+
+  # Of 4,002 program files the last is left out, which needs X11.
+  ["many", "programs=4000", { last = ["here", "", "libX11.so.6"] }, ""],
+
+  # Damaged program files cost the app nothing, and one that uses up the
+  # memory of what reads it ends the box alone.
+  ["damaged", "programs=0 toolkit wayland x11", { app = ["here", "", "libgtk-3.so.0"] }, ""],
+  ["bomb", "stopped at a limit", { app = ["bomb", ""] }, ""],
+
+  # A look that was taken over: `$g` is the good answer below, and {outside}
+  # a file outside the box that holds it. A good answer counts, and whatever
+  # lies beside it is never read.
+  ["beside", "programs=7 wayland", { a = ["text", ""] }, 'echo "$g" > facts.json; echo x > more; exec mkfifo pipe'],
+  # No answer, a link to a good one, a pipe, one larger than 64 KiB, one
+  # nested 32,768 deep, one that is not UTF-8, one with a field SAM does not
+  # know, and one with more behind it.
+  ["none", "damaged", { a = ["text", ""] }, ':'],
+  ["link", "damaged", { a = ["text", ""] }, 'exec ln -s "{outside}" facts.json'],
+  ["pipe", "damaged", { a = ["text", ""] }, 'exec mkfifo facts.json'],
+  ["large", "stopped at a limit", { a = ["text", ""] }, 'printf "%s%70000s" "$g" > facts.json'],
+  ["deep", "damaged", { a = ["text", ""] }, 'd="[[[[[[[["; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do d=$d$d; done; echo "$d" > facts.json'],
+  ["bytes", "damaged", { a = ["text", ""] }, 'printf "%s\377" "$g" > facts.json'],
+  ["field", "damaged", { a = ["text", ""] }, 'echo "${g%?},\"more\":1}" > facts.json'],
+  ["more", "damaged", { a = ["text", ""] }, 'echo "$g x" > facts.json'],
+  # A good answer from a look that failed, with words SAM must not repeat,
+  # that was killed, or that takes more than 60 s.
+  ["failed", "damaged", { a = ["text", ""] }, 'echo "$g" > facts.json; echo "No space left: call 555" >&2; exit 1'],
+  ["not-found", "damaged", { a = ["text", ""] }, 'echo "$g" > facts.json; echo "call 555" >&2; exit 127'],
+  ["killed", "stopped at a limit", { a = ["text", ""] }, 'echo "$g" > facts.json; kill -9 $$'],
+  ["late", "stopped at a limit", { a = ["text", ""] }, 'echo "$g" > facts.json; exec sleep 100'],
+]
+
+good = '{"x11":false,"wayland":true,"gpu":false,"sound":false,"network":false,"engine":false,"java":false,"toolkit":false,"electron":false,"electron_version":null,"programs":7}'

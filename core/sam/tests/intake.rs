@@ -9,7 +9,7 @@
 
 mod common;
 
-use common::{host, INSIDE};
+use common::{host, squashfs, starter, INSIDE};
 use libseccomp::{ScmpAction, ScmpArgCompare, ScmpCompareOp, ScmpFilterContext, ScmpSyscall};
 use sam::intake::{self, Asked, Limits, Tool, IMAGE, OUT};
 use sam::record::{AppId, Fingerprint, Record};
@@ -19,37 +19,9 @@ use std::io::Read;
 use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
 use std::os::unix::net::UnixListener;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
-
-// A SquashFS image in `root`, made by mksquashfs, of a folder that holds
-// `files`, each with its bytes and mode 0755.
-fn squashfs(root: &Path, files: &[(&str, Vec<u8>)]) -> PathBuf {
-    let (dir, image) = (root.join("appdir"), root.join("image"));
-    fs::create_dir_all(&dir).unwrap();
-    for (name, bytes) in files {
-        fs::write(dir.join(name), bytes).unwrap();
-        fs::set_permissions(dir.join(name), Permissions::from_mode(0o755)).unwrap();
-    }
-    let mut made = Command::new("mksquashfs");
-    made.arg(&dir)
-        .arg(&image)
-        .args(["-noappend", "-all-root", "-no-progress"]);
-    let made = made.output().unwrap();
-    assert!(made.status.success(), "{made:?}");
-    image
-}
-
-// The ELF header of a 64-bit starter for the processor `machine`, whose
-// section headers end at byte 128, where the image starts.
-fn starter(machine: u16) -> Vec<u8> {
-    let mut elf = vec![0u8; 128];
-    elf[..11].copy_from_slice(b"\x7fELF\x02\x01\x01\0AI\x02");
-    elf[18..20].copy_from_slice(&machine.to_le_bytes());
-    (elf[16], elf[20], elf[0x28], elf[0x3A], elf[0x3C]) = (2, 1, 64, 64, 1);
-    elf
-}
 
 // What SAM does not add gets its answer, and a grant a place rule refuses
 // its rule: a text file is no AppImage, a starter of another processor is
@@ -83,7 +55,6 @@ fn an_add_stores_the_app_whole_or_nothing() {
     run[..7].copy_from_slice(b"\x7fELF\x01\x01\x01");
     run[18] = 3;
     let entry = "usr/share/applications/app.desktop";
-    fs::create_dir_all(root.join("appdir/usr/share/applications")).unwrap();
     let terminal = "\u{feff}[Desktop Entry]\nTerminal = True\n".into();
     let image = squashfs(&root, &[("AppRun", run), (entry, terminal)]);
     let image = fs::read(image).unwrap();
