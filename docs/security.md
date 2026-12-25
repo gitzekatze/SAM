@@ -4231,6 +4231,35 @@ written them out, by default within about 30 seconds; until then nothing but
 the time limit holds there (`on_a_small_disk`, `an_add_stores_the_app_whole_or_nothing`,
 `core/tests/cases/unpacking-one-entry-past-the-file-limit-stops-unpacking.toml`).
 
+To learn what an app needs, such as a display, a graphics card or sound, its
+programs and start scripts must be read, and any of them may be crafted
+against what reads it. Of these the core itself reads only the header of the
+start program, `AppRun`. For all else it uses the unpack box a second time:
+the cleaned app lies there read-only, and SAM's own helper looks at it, inside
+the same walls as the tools that unpack. It starts and loads nothing of the
+app.
+
+- The core reads one file of what the helper leaves: a regular file of at most
+  64 KiB, with no link followed, that holds the expected fields and nothing
+  else. Whatever else lies there is never read, and is deleted.
+- Where that answer is missing or anything else, where the helper crashes, or
+  where it takes more than 60 seconds or 4 GiB of memory, the core adds the app
+  without an answer and says so in words of its own. Declining the app would
+  make nothing safer: a file that can make the look fail can also make it lie.
+- A crafted program that takes the helper over can give a false answer and no
+  more. An AppImage can cause the same answer without that, by the names of its
+  libraries.
+- The helper looks at 4,000 program files at most, at the first 512 MiB of
+  each, and for 45 seconds. What it leaves out is missing in the answer.
+
+The core does not go by the answer yet. The rules that will must keep a missing
+part on the safe side: the app then gets less, or asks for more, and the
+warnings go by what an app gets, not by what was found. Without an answer the
+core must propose nothing that an answer would have given. For now it only
+hands the answer on in the reply of `sam-jail --json add`
+(`an_add_goes_by_a_good_answer_of_the_look_alone`,
+`core/tests/cases/unpacking-random-changes-are-refused-by-the-standard-tool-or-do-no-harm.toml`).
+
 Adding an AppImage and *Unpack Again* first copy the file into SAM's own
 data folder, reading it once; its checksum, its signature and what is
 unpacked all come from that copy. Another program with access to the
