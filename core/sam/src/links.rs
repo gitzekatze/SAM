@@ -4,49 +4,78 @@
 // relative of it. In the box the system's own would find no browser of the
 // person's, or start a second, empty one. So every app's box has a stand-in
 // under each of these names (NAMES) in FOLDER, the first folder on the app's
-// PATH: a link to one script (OPEN), read-only as the box's root is, so the
-// app can neither change nor replace one. An app that puts an xdg-open of
-// its own first on its PATH runs that one, as without SAM.
+// PATH: a link to SAM's helper, read-only as the box's root is, so the app
+// can neither change nor replace one. An app that puts an xdg-open of its
+// own first on its PATH runs that one, as without SAM.
 //
-// The script runs as the app does, with nothing the app does not have: it
-// asks the desktop's link portal, which SAM's D-Bus filter lets the app call
-// anyway (dbus.rs), through systemd's busctl, the system's own copy, without
-// the app's variables, among them the libraries an AppImage names for itself.
-// It takes its first argument, only ever as one quoted word:
+// Called by such a name, the helper (open()) has nothing the app does not
+// have. It sends its first argument to SAM as one text: the path in the box
+// of a file or folder that is there, also after "file://", or else the text
+// as it is. Where no file has the name after "file://", its percent signs are
+// read, as Qt spells a space or an umlaut so. xdg-email takes a mail address
+// without "mailto:" too. The helper shows why nothing opened, and ends with
+// 4, xdg-open's code for an action that failed; without the switch for the
+// desktop bus the box has no way to SAM, and nothing opens. Neither it nor
+// SAM ever repeats the link, which may hold a secret, as a start's log keeps
+// what an app prints (log.rs).
 //
-// - A web or mail link goes to the portal as it is, and opens in the
-//   person's browser or mail program. A link of any other kind would start
-//   the program that handles it, so the portal is told to ask the person
-//   first (ask).
-// - A file or folder, also after "file://", goes there as an open handle,
-//   which busctl takes by its number (3), never as its name: that may mean
-//   another file outside the box, or none. Where no file has the name after
-//   "file://", its percent signs are read, as Qt spells a space or an umlaut
-//   so: printf reads \xC3 for %C3.
-// - xdg-email takes a mail address without "mailto:" too.
-// - An option, or the name of a file that is not there, can never open: it
-//   is refused here, as the portal would answer before it checks.
+// The way to SAM is the socket SOCKET, one of each start's own. SAM reads it
+// outside the box (Links), with the person's rights, and an app may speak
+// there itself, so SAM trusts nothing that comes: a request is one text of at
+// most MOST bytes, within READ in all however slowly it comes, with no NUL,
+// and AT_ONCE are under way at most; a further one waits in the socket's
+// queue, unread.
 //
-// busctl leaves the bus once the call returned, as Flatpak's xdg-open does,
-// and the portal then asks its backend to close a question it still shows.
-// GTK's and KDE's backends refuse that, as they have not set the question up
-// by then, so it stays: a matter of milliseconds, not of a promise
-// (docs/contracts.toml, portal-openuri-ask).
+// - A text that begins with "/" is a path in the box. SAM opens it from the
+//   box's root, which it has held since before the app began, and then looks
+//   for the same file, by its device and inode, where it lies outside: at the
+//   same path, or in the app's own home or program folder. It follows no link
+//   in either, so nothing the app puts there leads SAM elsewhere, and it hands
+//   over the very file it compared, by its handle. What only the box has (its
+//   /tmp, its /proc) lies nowhere outside, and only a file or folder is
+//   opened, never a pipe or a device. The person is asked first, as one
+//   program alone may handle a kind of file and then runs it at once (a
+//   .jar); but not about a folder that lies at the same path outside: one
+//   they granted, or one of the system's.
+// - Any other text must be a link, of a kind that is not "file". A mail link
+//   opens in the mail program, which shows it before it is sent. A web link
+//   carries data out, so the person is asked where the app has no network of
+//   its own. Any other link starts the program that handles its kind, so the
+//   person is asked.
 //
-// Where the script refuses, or the portal refuses the call itself, it says
-// why and ends with 4, xdg-open's code for an action that failed; without a
-// desktop bus it starts nothing at all. The portal answers the call first
-// and checks the link or file afterwards: what it refuses then the script
-// does not learn, and ends with 0, until SAM makes the call itself. That is
-// likely for a file only the box has (in /tmp, the private home or
-// /opt/app), as the portal wants the same file under the handle's path
-// outside. The script never repeats the link, which may hold a secret, as a
-// start's log keeps what an app prints (log.rs).
+// What opens the link or file, and asks, is the desktop's link portal, which
+// the program sam-jail calls (portal.rs, a Portal here): it alone links GLib,
+// and neither this library nor the helper does. Until the box goes on SAM
+// answers nobody, and requests wait. The thread that serves a box lives as
+// long as SAM; once the box has ended nothing reaches its socket, whose file
+// went with the start's folder.
 
-use crate::boxes::{Base, PATH};
-use crate::Error;
+use crate::boxes::{self, Base, HELPER, PATH};
+use crate::permissions::{NetworkAccess, Permissions};
+use crate::places::{self, Host};
+use crate::record::AppId;
+use crate::run::APP;
+use crate::{dbus, failed, intake, Error};
+use std::ffi::OsStr;
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
+use std::net::Shutdown;
+use std::os::fd::AsRawFd;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
 
 const FOLDER: &str = "/run/sam/bin";
+const SOCKET: &str = "/run/sam/links";
+
+const READ: Duration = Duration::from_secs(10);
+const MOST: usize = 128 << 10;
+const AT_ONCE: usize = 8;
+// How long SAM waits before it looks again whether it can take a request.
+const PAUSE: Duration = Duration::from_millis(50);
 
 // Today's SAM's names.
 const NAMES: [&str; 9] = [
@@ -61,50 +90,242 @@ const NAMES: [&str; 9] = [
     "www-browser",
 ];
 
-const OPEN: &str = r#"#!/bin/sh
-name=${0##*/}
-fail() {
-  echo "$name: $1" >&2
-  exit 4
-}
-portal() {
-  /usr/bin/env -i DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" /usr/bin/busctl \
-    --user --quiet -- call org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop \
-    org.freedesktop.portal.OpenURI "$@" ||
-    fail "the desktop's link portal did not open it: any error above says why"
-  exit 0
-}
-[ -n "$1" ] || fail "it was given no link or file to open"
-[ -n "$DBUS_SESSION_BUS_ADDRESS" ] ||
-  fail "nothing was opened, as this app has no desktop bus (dbus in its permissions)"
-file=${1#file://}
-[ "$file" = "$1" ] || [ -e "$file" ] ||
-  file=$(/usr/bin/printf %b "$(echo "$file" | /usr/bin/sed 's/%/\\x/g')")
-if [ -e "$file" ]; then
-  [ -r "$file" ] || fail "the file cannot be read"
-  portal OpenFile 'sha{sv}' '' 3 0 3< "$file"
-fi
-case $1 in
-  -*) fail "it takes one link, file or mail address, and no options" ;;
-esac
-link=$1
-if [ "$name" = xdg-email ]; then
-  link=mailto:${1#mailto:}
-fi
-case $link in
-  http://* | https://* | mailto:*) portal OpenURI 'ssa{sv}' '' "$link" 0 ;;
-  file:*) fail "there is no such file" ;;
-  *:*) portal OpenURI 'ssa{sv}' '' "$link" 1 ask b true ;;
-  *) fail "there is no such file, and it is no link" ;;
-esac
-"#;
+// SAM's answer where the link or file opened, or the desktop's question about
+// it is open.
+const OPENED: &str = "opened";
 
-// Puts the stand-ins into the box `b`, first on its PATH.
-pub fn show(b: &mut Base) -> Result<(), Error> {
-    b.data(format!("{FOLDER}/sam-open"), "0755", OPEN)?;
+// What the portal is to open: the file, or else the link; whether it asks
+// the person first; and the address of the session bus it is on.
+pub struct Wish {
+    pub link: String,
+    pub file: Option<File>,
+    pub ask: bool,
+    pub bus: String,
+}
+
+// Has the desktop open a wish, and returns once it did, or why it did not. It
+// calls the function it is given where the app is to go on before that.
+pub type Portal = fn(Wish, &mut dyn FnMut()) -> Result<(), &'static str>;
+
+// The name of NAMES by which the helper was called as `by`, if it was.
+pub fn called(by: &OsStr) -> Option<&'static str> {
+    let by = Path::new(by).file_name()?;
+    NAMES.into_iter().find(|name| by == *name)
+}
+
+// In the box, has SAM open `target`, as the stand-in `name`; or says why
+// nothing opened.
+pub fn open(name: &str, target: &OsStr) -> Result<(), String> {
+    let target = target.as_bytes();
+    let link = target.strip_prefix(b"file://");
+    let there = |path: &[u8]| fs::canonicalize(OsStr::from_bytes(path)).ok();
+    let path = there(link.unwrap_or(target)).or_else(|| there(&plain(link?)));
+    let address = name == "xdg-email"
+        && target.contains(&b'@')
+        && !target.starts_with(b"-")
+        && !target.starts_with(b"mailto:");
+    let text = match path {
+        Some(path) => path.as_os_str().as_bytes().to_vec(),
+        None if address => [b"mailto:", target].concat(),
+        None => target.to_vec(),
+    };
+    const SILENT: &str = "SAM did not answer";
+    let mut sam = UnixStream::connect(SOCKET).map_err(|e| match e.kind() {
+        io::ErrorKind::NotFound => {
+            "nothing was opened, as this app has no desktop bus (dbus in its permissions)"
+        }
+        _ => SILENT,
+    })?;
+    // SAM may answer before it has read all.
+    let _ = sam.write_all(&text);
+    let _ = sam.shutdown(Shutdown::Write);
+    let mut said = Vec::new();
+    let _ = sam.read_to_end(&mut said);
+    match String::from_utf8_lossy(&said).as_ref() {
+        OPENED => Ok(()),
+        "" => Err(SILENT.into()),
+        why => Err(why.into()),
+    }
+}
+
+// `text` with each percent sign and its two hexadecimal digits read as the
+// byte they stand for.
+fn plain(text: &[u8]) -> Vec<u8> {
+    let digit = |at: usize| char::from(*text.get(at)?).to_digit(16);
+    let (mut plain, mut at) = (Vec::new(), 0);
+    while let Some(&byte) = text.get(at) {
+        let code = digit(at + 1).zip(digit(at + 2)).filter(|_| byte == b'%');
+        plain.push(code.map_or(byte, |(high, low)| (high * 16 + low) as u8));
+        at += if code.is_some() { 3 } else { 1 };
+    }
+    plain
+}
+
+// What SAM needs to open what the app in a box asks for: the socket; where
+// the app's own folders lie, in the box and outside; whether the app has the
+// network; and the session bus with the function that asks the portal there.
+pub struct Links {
+    socket: UnixListener,
+    own: [(PathBuf, PathBuf); 2],
+    network: bool,
+    bus: String,
+    portal: Portal,
+}
+
+// Puts the stand-ins into the box `b` of the app `id`, first on its PATH,
+// and with the switch for the desktop bus the way to SAM, whose socket lies
+// in the start's folder `start`.
+pub fn show(
+    b: &mut Base,
+    permissions: &Permissions,
+    host: &Host,
+    id: &AppId,
+    start: &Path,
+    portal: Portal,
+) -> Result<Option<Links>, Error> {
     for name in NAMES {
-        b.args(["--symlink", "sam-open", &format!("{FOLDER}/{name}")]);
+        b.args(["--symlink", HELPER, &format!("{FOLDER}/{name}")]);
     }
     b.args(["--setenv", "PATH", &format!("{FOLDER}:{PATH}")]);
-    Ok(())
+    if !permissions.desktop.dbus {
+        return Ok(None);
+    }
+    let fail = |e: io::Error| failed(start, e);
+    // By the folder's handle, as a long ID makes the path of the socket
+    // longer than the kernel takes.
+    let folder = File::from(places::open_plain(start).map_err(fail)?);
+    let at = intake::by(&folder).join("links");
+    // What a killed launcher of the same number left.
+    let _ = fs::remove_file(&at);
+    let socket = UnixListener::bind(at).map_err(fail)?;
+    let shown = places::open_file(&start.join("links")).map_err(fail)?;
+    b.bind(shown, SOCKET);
+    let app = places::real_path(&id.folder(host.home()))?;
+    Ok(Some(Links {
+        socket,
+        own: [
+            (host.home().into(), app.join("home")),
+            (APP.into(), app.join("app")),
+        ],
+        network: permissions.network.access == NetworkAccess::Full,
+        bus: dbus::address(host.runtime()).to_string_lossy().into_owned(),
+        portal,
+    }))
+}
+
+impl Links {
+    // Answers the app in the box whose root is `root` from here on, each
+    // request on a thread of its own.
+    pub fn serve(self, root: File) {
+        let links = Arc::new((self, root));
+        // Where a thread cannot start, its end of the socket closes, and the
+        // stand-in says that SAM did not answer.
+        let _ = thread::Builder::new().spawn(move || loop {
+            // This thread holds one of them itself.
+            let free = Arc::strong_count(&links) <= AT_ONCE;
+            match free.then(|| links.0.socket.accept()) {
+                Some(Ok((app, _))) => {
+                    let links = links.clone();
+                    let _ = thread::Builder::new().spawn(move || links.0.answer(&links.1, &app));
+                }
+                // All are under way, or SAM has too many files open for one.
+                _ => thread::sleep(PAUSE),
+            }
+        });
+    }
+
+    // Reads the request on `app`, has the portal open it and says what
+    // became of it, or that it opened where the portal says first that the
+    // app is to go on: nothing said after that reaches the app.
+    fn answer(&self, root: &File, mut app: &UnixStream) {
+        let wish = self.wish(root, app);
+        let mut say = |what: &str| {
+            let _ = app.write_all(what.as_bytes());
+            let _ = app.shutdown(Shutdown::Both);
+        };
+        let opened = wish.and_then(|wish| (self.portal)(wish, &mut || say(OPENED)));
+        say(opened.err().unwrap_or(OPENED));
+    }
+
+    // The request on `app` as a wish, or why SAM does not open it.
+    fn wish(&self, root: &File, app: &UnixStream) -> Result<Wish, &'static str> {
+        const UNREAD: &str = "SAM could not read what to open";
+        let text = read(app).map_err(|_| UNREAD)?;
+        if text.len() > MOST {
+            return Err("the link is too long");
+        }
+        if text.contains(&0) {
+            return Err(UNREAD);
+        }
+        let mut wish = Wish {
+            link: String::new(),
+            file: None,
+            ask: true,
+            bus: self.bus.clone(),
+        };
+        if text.starts_with(b"/") {
+            let found = self.outside(root, Path::new(OsStr::from_bytes(&text)));
+            let (file, ask) = found.ok_or(
+                "no program outside the app's sandbox can open this: it cannot be read there, or \
+                 only the sandbox has it, as in /tmp",
+            )?;
+            (wish.file, wish.ask) = (Some(file), ask);
+            return Ok(wish);
+        }
+        wish.link = String::from_utf8(text).map_err(|_| UNREAD)?;
+        let kind = wish.link.split_once(':').map(|(kind, _)| kind);
+        let kind = kind.unwrap_or_default().to_ascii_lowercase();
+        let letter = kind.starts_with(|c: char| c.is_ascii_alphabetic());
+        let plain = |c: char| c.is_ascii_alphanumeric() || "+-.".contains(c);
+        if !letter || !kind.chars().all(plain) || kind == "file" {
+            return Err("it takes one link, file or mail address that is there, and no options");
+        }
+        wish.ask = match kind.as_str() {
+            "mailto" => false,
+            "http" | "https" => !self.network,
+            _ => true,
+        };
+        Ok(wish)
+    }
+
+    // The file or folder that the box with the root `root` shows at `path`,
+    // opened where it lies outside, and whether the person is asked; none
+    // where it is not there, is anything else, or lies in the box alone.
+    fn outside(&self, root: &File, path: &Path) -> Option<(File, bool)> {
+        let below = path.strip_prefix("/").ok()?;
+        let shown = places::opened(root.as_raw_fd(), below, 0, libc::RESOLVE_IN_ROOT).ok()?;
+        let (id, _, _, folder) = boxes::identity(&shown).ok()?;
+        let own = self.own.iter().filter_map(|(inside, outside)| {
+            let below = path.strip_prefix(inside).ok()?;
+            Some((outside.join(below), true))
+        });
+        let mut places = [(path.to_owned(), false)].into_iter().chain(own);
+        let (file, own) = places.find_map(|(place, own)| {
+            let file = places::open_file(&place).ok()?;
+            let same = boxes::identity(&file).ok()?.0 == id;
+            same.then(|| (File::from(file), own))
+        })?;
+        if !folder && !file.metadata().ok()?.is_file() {
+            return None;
+        }
+        Some((File::open(intake::by(&file)).ok()?, own || !folder))
+    }
+}
+
+// What comes on `app` until its other end closes, or more than MOST bytes of
+// it; an error where that takes longer than READ.
+fn read(mut app: &UnixStream) -> io::Result<Vec<u8>> {
+    let until = Instant::now() + READ;
+    let (mut text, mut part) = (Vec::new(), [0; 4096]);
+    while text.len() <= MOST {
+        // No time left is an error here.
+        app.set_read_timeout(Some(until.saturating_duration_since(Instant::now())))?;
+        match app.read(&mut part) {
+            Ok(0) => break,
+            Ok(n) => text.extend_from_slice(&part[..n]),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(text)
 }

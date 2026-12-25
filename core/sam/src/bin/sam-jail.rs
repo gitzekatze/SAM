@@ -58,6 +58,13 @@
 // What the library has to tell the person beside its answer, such as the
 // names an app learned (names.rs), goes to stderr, a line each; and so do
 // an add's hints about what the app may miss, by its switches alone.
+//
+// run opens the links and files the app hands over through the desktop's link
+// portal (portal.rs), and ends only once the last question about one is
+// answered.
+
+#[path = "../portal.rs"]
+mod portal;
 
 use sam::intake::{self, Added, Asked};
 use sam::permissions::NetworkAccess;
@@ -106,6 +113,8 @@ fn main() -> ExitCode {
         (false, Ok(_)) => Ok(()),
         (false, Err(e)) => writeln!(std::io::stderr(), "sam-jail: {e}"),
     };
+    // The app may have ended right after it asked to open a file.
+    portal::finish();
     ExitCode::from(code)
 }
 
@@ -210,6 +219,7 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done 
         opened,
         args,
         to_errors: json,
+        portal: portal::open,
     };
     let ended = match helper().and_then(|h| run::run(&h, &app, &mut told)) {
         Ok(ended) => ended,

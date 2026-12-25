@@ -1,0 +1,118 @@
+# A web link of an app without the network asks the person first, as the
+# browser that opens it has the network and the link can carry data; a mail
+# link does not, as the mail program shows it before it is sent. The app
+# goes on while the question is open. One question is open at a time: a new
+# link ends the question before, which the desktop closes, and is asked a
+# second later, never under the click meant for the last; of several that
+# come within that second only the last is asked, and the stand-ins for the
+# others say so. So a forgotten question never keeps an app's links closed,
+# and an app cannot cover the screen with them.
+#
+# The portal here is the case's own: it opens nothing, writes down each
+# question it is to ask and each one whose caller left the bus, which closes
+# it, into the app's private home, where the script reads it, and how much
+# later than the last end each question came. It answers the mail link and
+# only the last question, so that SAM does not wait for it after the app's
+# end.
+threat = "An app starts a program outside the sandbox through a desktop service"
+targets = ["core"]
+
+[home.files]
+".local/share/dbus-1/services/org.freedesktop.portal.Desktop.service" = """
+[D-BUS Service]
+Name=org.freedesktop.portal.Desktop
+Exec=/usr/bin/python3 {home}/portal.py
+"""
+"portal.py" = '''
+import time
+from glob import glob
+from gi.repository import Gio, GLib
+
+PORTAL = Gio.DBusNodeInfo.new_for_xml("""
+<node><interface name="org.freedesktop.portal.OpenURI">
+  <method name="OpenURI"><arg type="s"/><arg type="s"/><arg type="a{sv}"/>
+    <arg type="o" direction="out"/></method>
+</interface></node>""").interfaces[0]
+told = open(glob("{home}/{sam_data}/apps/*/home")[0] + "/told", "a", buffering=1)
+closed = []
+
+def called(bus, sender, path, interface, function, arguments, call):
+    _, link, options = arguments.unpack()
+    name = link.rsplit("/", 1)[-1]
+    later = "" if not closed else ", a second later" if time.monotonic() - closed[-1] >= 0.9 else ", too soon"
+    print(name, "asked" if options.get("ask") else "not asked", end=later + "\n", file=told)
+    request = path + "/request/r"
+
+    def left(_bus, _name):
+        closed.append(time.monotonic())
+        print(name, "closed", file=told)
+
+    def answered():
+        bus.emit_signal(sender, request, "org.freedesktop.portal.Request", "Response",
+                        GLib.Variant("(ua{sv})", (0, {})))
+        return False
+
+    call.return_value(GLib.Variant("(o)", (request,)))
+    if name == "last" or link.startswith("mailto:"):
+        GLib.timeout_add(500, answered)
+    else:
+        Gio.bus_watch_name_on_connection(bus, sender, Gio.BusNameWatcherFlags.NONE, None, left)
+
+def connected(bus, name):
+    bus.register_object("/org/freedesktop/portal/desktop", PORTAL, called, None, None)
+
+Gio.bus_own_name(Gio.BusType.SESSION, "org.freedesktop.portal.Desktop",
+                 Gio.BusNameOwnerFlags.NONE, connected, None, None)
+GLib.MainLoop().run()
+'''
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[probe]
+dbus = ["org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications"]
+sh = '''
+told=$HOME/told
+touch "$told"
+asks() { xdg-open "https://example.org/$1" 2>&1; echo "$1: code $?"; }
+xdg-open mailto:a@example.org 2>&1; echo "mail: code $?"
+asks first
+sleep 1
+cat "$told"
+asks second
+for link in one two three four; do
+  asks $link > "/tmp/$link" &
+  sleep 0.1
+done
+asks last > /tmp/last
+wait
+cat /tmp/one /tmp/two /tmp/three /tmp/four /tmp/last
+sleep 1
+tail -n +3 "$told"
+'''
+
+[expect]
+sh = [
+  "mail: code 0",
+  "first: code 0",
+  "mailto:a@example.org not asked",
+  "first asked",
+  "second: code 0",
+  "xdg-open: the app asked for something else meanwhile",
+  "one: code 4",
+  "xdg-open: the app asked for something else meanwhile",
+  "two: code 4",
+  "xdg-open: the app asked for something else meanwhile",
+  "three: code 4",
+  "xdg-open: the app asked for something else meanwhile",
+  "four: code 4",
+  "last: code 0",
+  "first closed",
+  "second asked, a second later",
+  "second closed",
+  "last asked, a second later",
+]
+
+[expect.dbus]
+"org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "ok"

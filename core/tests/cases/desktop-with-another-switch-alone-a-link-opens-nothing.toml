@@ -1,9 +1,10 @@
-# An app with the switch for media keys alone has a desktop bus, but SAM's
-# D-Bus filter hides the desktop portal from it. A link then opens nothing:
-# SAM's stand-in for xdg-open shows the refusal, says that the link portal
-# did not open it, and ends with a code that is no success. The call to the
-# screen saver, which that switch allows, goes through the same filter and
-# reaches the harness's stand-in, so the bus itself works.
+# An app with the switch for media keys alone has a session bus, but not the
+# desktop bus switch, which gives an app its links: SAM's D-Bus filter hides
+# the desktop portal from it, and SAM opens nothing for it either. A link
+# then opens nothing: SAM's stand-in for xdg-open says so, and ends with a
+# code that is no success. The call to the screen saver, which that switch
+# allows, goes through the same filter and reaches the harness's stand-in, so
+# the bus itself works.
 threat = "An app starts a program outside the sandbox through a desktop service"
 targets = ["core"]
 
@@ -18,13 +19,14 @@ dbus = [
 ]
 sh = '''
 xdg-open https://example.org/ 2>&1; echo "code $?"
+[ -e /run/sam/links ] || echo 'no way to SAM'
 '''
 
 [expect]
 sh = [
-  { contains = "Call failed: " },
-  "xdg-open: the desktop's link portal did not open it: any error above says why",
+  "xdg-open: nothing was opened, as this app has no desktop bus (dbus in its permissions)",
   "code 4",
+  "no way to SAM",
 ]
 
 [expect.dbus]

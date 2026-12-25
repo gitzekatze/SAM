@@ -18,7 +18,11 @@ rust-version.workspace = true
 # command line's replies and, with sha2, for the check of an app's record;
 # vte reads what an app prints on a terminal, always without its feature
 # `std`, with which nothing bounds what it holds; wayland-client and
-# wayland-protocols, plain Rust both, for the app's own Wayland socket.
+# wayland-protocols, plain Rust both, for the app's own Wayland socket. gio,
+# GLib's D-Bus client and with it the C library GLib (libglib2.0-dev or
+# glib2-devel to build), is for sam-jail alone, which asks the desktop's link
+# portal with it (src/portal.rs): neither the library nor the helper uses it.
+gio = "0.22.10"
 goblin = { version = "0.10.7", default-features = false, features = ["std", "elf32", "elf64", "endian_fd"] }
 landlock = "0.4.8"
 libc = "0.2"

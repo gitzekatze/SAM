@@ -96,7 +96,11 @@
 // 2.34, whose close_range it calls. Below them it fails closed, with 127
 // before anything starts: an older kernel refuses the call, and an older
 // glibc's loader refuses to start the helper at all.
+//
+// Called as xdg-open or a relative of it, it does none of this, but has SAM
+// open its first argument outside the box (links.rs).
 
+use sam::links;
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{self, Read, Write};
@@ -173,6 +177,17 @@ fn arguments() -> Option<Start> {
 // A closed or full stderr loses the message, never the exit status.
 fn main() -> ExitCode {
     let mut stderr = io::stderr();
+    let mut args = std::env::args_os();
+    if let Some(name) = args.next().and_then(|by| links::called(&by)) {
+        let opened = links::open(name, &args.next().unwrap_or_default());
+        return opened.map_or_else(
+            |why| {
+                let _ = writeln!(stderr, "{name}: {why}");
+                ExitCode::from(4)
+            },
+            |()| ExitCode::SUCCESS,
+        );
+    }
     // SAFETY: prctl with plain numbers marks only this process.
     if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0) } != 0 {
         let e = io::Error::last_os_error();
