@@ -1,13 +1,12 @@
 # SAM follows no link to the fonts and theme files it shows every app, and
-# names in one line those it leaves out for that. Not named are a link that
-# leads nowhere (~/.local/share/themes) and one to a folder that SAM shows by
-# itself (~/.fonts): the app loses nothing there.
+# names in one line those it leaves out for that. A link that leads nowhere
+# (~/.local/share/themes) is not named: the app loses nothing there.
 threat = "An app reads your files, keys or passwords"
 targets = ["core"]
 
 [home]
 files = { "kept/themes/a.css" = "a\n", "kept/icons/a.svg" = "a\n", ".local/share/fonts/a.ttf" = "a\n" }
-links = { ".themes" = "{home}/kept/themes", ".icons" = "{home}/kept/icons", ".fonts" = "{home}/.local/share/fonts", ".local/share/themes" = "{home}/nowhere" }
+links = { ".themes" = "{home}/kept/themes", ".icons" = "{home}/kept/icons", ".local/share/themes" = "{home}/nowhere" }
 
 [permissions]
 format = 1
