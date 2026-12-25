@@ -103,7 +103,8 @@ fn an_add_goes_by_a_good_answer_of_the_look_alone() {
                     .concat()
                     .into(),
                 "png" => [
-                    &b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"[..],
+                    &b"\x89PNG\r\n\x1a\n\0\0\0\r"[..],
+                    file.get(5).map_or("IHDR", |b| b).as_bytes(),
                     &number(2).to_be_bytes(),
                     &number(3).to_be_bytes(),
                     &vec![0; number(4) as usize],
@@ -114,7 +115,7 @@ fn an_add_goes_by_a_good_answer_of_the_look_alone() {
             (path.as_str(), [&start, file[1].as_bytes()].concat())
         });
         let image = fs::read(squashfs(&dir, &files.collect::<Vec<_>>())).unwrap();
-        let app = dir.join("App.AppImage");
+        let app = dir.join("App.appimage");
         fs::write(&app, [starter(HERE), image].concat()).unwrap();
         // SAM takes the helper beside it.
         let (sam, helper) = (dir.join("sam-jail"), dir.join("sam-jail-inside"));
@@ -152,22 +153,28 @@ fn an_add_goes_by_a_good_answer_of_the_look_alone() {
         }
         let mut told = vec![format!("{name}:")];
         told.extend((!seen).then(|| "no facts".to_owned()));
-        // What holds or says something, and the numbers the row asks for.
+        // What holds or says something; the number of programs, and a name that
+        // is the file's own, only where the row asks for them.
         let says = [&data["facts"], &data["entry"]].map(|of| of.as_object());
         for (key, value) in says.into_iter().flatten().flatten() {
-            let nothing = ["false", "null", "\"\"", "[]"].contains(&&*value.to_string());
-            if !nothing && (key != "programs" || want.contains("programs=")) {
+            let tell = match key.as_str() {
+                "programs" => want.contains("programs="),
+                "name" => *value != "App" || want.contains("name="),
+                _ => !["false", "null", "\"\"", "[]"].contains(&&*value.to_string()),
+            };
+            if tell {
                 told.push(format!("{key}={value}").replace("=true", ""));
             }
         }
-        // The app's name in SAM's record, where the row asks for it, and what
-        // else SAM keeps beside the app, with its size: an icon, if any, which
-        // the reply names too.
+        // SAM's record calls the app the same, and beside the app SAM keeps
+        // nothing else but an icon, if any, which the reply names too.
         let folder = Path::new(data["copy"].as_str().unwrap()).parent().unwrap();
         let record = fs::read_to_string(folder.join("record.toml")).unwrap();
         let record: toml::Table = record.parse().unwrap();
-        let named = record.get("name").filter(|_| want.contains("record="));
-        told.extend(named.map(|n| format!("record={n}")));
+        let kept = record.get("name").and_then(|n| n.as_str());
+        if kept != data["entry"]["name"].as_str() {
+            told.push(format!("record={kept:?}"));
+        }
         for file in fs::read_dir(folder).unwrap().map(Result::unwrap) {
             let (file, size) = (file.file_name(), file.metadata().unwrap().len());
             let file = file.to_str().unwrap();

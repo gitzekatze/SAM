@@ -2,15 +2,17 @@
 # add's reply tells of the app's programs, or "no facts" where the look gave
 # no answer, then of its desktop entry, and the icon SAM keeps, with its size;
 # the app's files; and what a look that was taken over does, empty for SAM's
-# own look. The number of program files it read, and the name in SAM's record,
-# are compared where the row names one.
+# own look. The number of program files it read is compared where the row
+# names one. An app without a name in its row must be called App, as its file
+# App.appimage is.
 #
 # A file is a list: "here" for a library built for this computer's processor,
 # "other" for one built for another, "bomb" for one with 160 MiB of empty
 # names, "png" for the start of a picture, "fill" for a text said many times,
 # or "text"; what it ends with; and the libraries it needs, the picture's
-# width and height in pixels and the zeros after them, or what comes before
-# the text, the text and how many times. A "link" leads to what follows.
+# width and height in pixels, the zeros after them and its first block's name
+# where that is not IHDR, or what comes before the text, the text and how many
+# times. A "link" leads to what follows.
 rows = [
   # Libraries by their names, also where a program names a path.
   ["plain", "gpu network programs=1 sound x11", { app = ["here", "", "/lib/libX11.so.6", "libGL.so.1", "libasound.so.2", "libcurl.so.4"] }, ""],
@@ -51,20 +53,20 @@ rows = [
   # The desktop entry: the first of each key in its own group, with no
   # translated name, no key SAM does not take, and in the lists only what is
   # a category or a file type. The icon is named by a path.
-  ["entry", 'categories=["Graphics","2DGraphics","X-Own"] comment="Draw ‹b›" file_types=["image/png","x-scheme-handler/http"] name="Paint It !" terminal wm_class="paint" record="Paint It !" icon.png=24', { "app.desktop" = ["text", "\uFEFF# Name=No\n[Desktop Action a]\nName=No\n[Desktop Entry]\nName[de]=Nein\nName = Paint \\s It\\n!\nName=Second\nComment=Draw <b>\nExec=evil\nIcon=/x/paint\nCategories=Graphics; 2DGraphics;;X-Own;b ad;a/b;\nMimeType=image/png;x-scheme-handler/http;text;a/b/c;a/;é/b;\nStartupWMClass=paint\nTerminal=TRUE\n[Desktop Action b]\nComment=Other\n"], "usr/share/icons/hicolor/256x256/apps/paint.png" = ["png", "", "256", "256", "0"] }, ""],
+  ["entry", 'categories=["Graphics","2DGraphics","X-Own"] comment="Draw ‹b›" file_types=["image/png","x-scheme-handler/http"] name="Paint It !" terminal wm_class="paint" icon.png=24', { "app.desktop" = ["text", "\uFEFF# Name=No\n[Desktop Action a]\nName=No\n[Desktop Entry]\nName[de]=Nein\nName = Paint \\s It\\n!\nName=Second\nComment=Draw <b>\nExec=evil\nIcon=/x/paint\nCategories=Graphics; 2DGraphics;;X-Own;b ad;a/b;\nMimeType=image/png;x-scheme-handler/http;text;a/b/c;a/;é/b;\nStartupWMClass=paint\nTerminal=TRUE\n[Desktop Action b]\nComment=Other\n"], "usr/share/icons/hicolor/256x256/apps/paint.png" = ["png", "", "256", "256", "0"] }, ""],
 
   # Of a name, what nobody sees, what turns text around and what a terminal
   # obeys goes, but for the joiner that Persian needs. Where no letter and no
   # digit is left, the app gets its file's name.
-  ["hidden", "name=\"Fire[1m \u200Cx\" record=\"Fire[1m \u200Cx\"", { "app.desktop" = ["text", "[Desktop Entry]\nName=F\u202Ei\u200Br\u3164e\u001B[1m\t\u0085\u2028\u200Cx\u0000\uFEFF\n"] }, ""],
-  ["nameless", 'record="App"', { "app.desktop" = ["text", "[Desktop Entry]\nName=\u3164\u200D\u00AD\\n\u2800...\n"] }, ""],
-  ["groupless", 'record="App"', { "app.desktop" = ["text", "Name=No\n[Desktop Action a]\nName=No\n"] }, ""],
+  ["hidden", "name=\"Fire[1m \u200Cx\"", { "app.desktop" = ["text", "[Desktop Entry]\nName=F\u202Ei\u200Br\u3164e\u001B[1m\t\u0085\u2028\u200Cx\u0000\uFEFF\n"] }, ""],
+  ["nameless", 'name="App"', { "app.desktop" = ["text", "[Desktop Entry]\nName=\u3164\u200D\u00AD\\n\u2800...\n"] }, ""],
+  ["groupless", 'name="App"', { "app.desktop" = ["text", "Name=No\n[Desktop Action a]\nName=No\n"] }, ""],
 
   # A name of 100,000 letters is cut to 128, and such a comment to 300. What
   # lies past the first 256 KiB of the file is not read.
   ["long", 'name="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"', { "app.desktop" = ["fill", "\n", "[Desktop Entry]\nName=", "a", "100000"] }, ""],
   ["comment", 'comment="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"', { "app.desktop" = ["fill", "\n", "[Desktop Entry]\nComment=", "b", "100000"] }, ""],
-  ["past", 'record="App"', { "app.desktop" = ["fill", "Name=Late\n", "[Desktop Entry]\n", "#\n", "131072"] }, ""],
+  ["past", 'name="App"', { "app.desktop" = ["fill", "Name=Late\n", "[Desktop Entry]\n", "#\n", "131072"] }, ""],
 
   # Pairs at each limit, alike but for the last step past it, so that only
   # the limit can tell them apart. Of the texts, the last letter or entry is
@@ -83,13 +85,13 @@ rows = [
   ["word-128", "programs=0", { "app.desktop" = ["fill", "\n", "[Desktop Entry]\nCategories=", "c", "128"] }, ""],
   ["entry-262144", 'name="Late"', { "app.desktop" = ["fill", "Name=Late", "[Desktop Entry]\n\n", "#\n", "131059"] }, ""],
   ["entry-262145", 'name="Lat"', { "app.desktop" = ["fill", "Name=Late", "[Desktop Entry]\n\n\n", "#\n", "131059"] }, ""],
-  ["name-digit", 'name="...1" record="...1"', { "app.desktop" = ["text", "[Desktop Entry]\nName=...1\n"] }, ""],
-  ["name-marks", 'record="App"', { "app.desktop" = ["text", "[Desktop Entry]\nName=...\n"] }, ""],
+  ["name-digit", 'name="...1"', { "app.desktop" = ["text", "[Desktop Entry]\nName=...1\n"] }, ""],
+  ["name-marks", 'name="App"', { "app.desktop" = ["text", "[Desktop Entry]\nName=...\n"] }, ""],
 
   # The first desktop file at the top by name counts, also through a link in
   # the app, but none that leads to nothing or to a pipe, here the box's own,
   # which never ends.
-  ["first", 'name="Third" record="Third"', { "a.desktop" = ["link", "/proc/self/fd/2"], "b.desktop" = ["link", "gone"], "c.desktop" = ["link", "lib/entry"], "d.desktop" = ["text", "[Desktop Entry]\nName=Fourth\n"], "lib/entry" = ["text", "[Desktop Entry]\nName=Third\n"], "usr/share/applications/a.desktop" = ["text", "[Desktop Entry]\nName=Other\n"] }, ""],
+  ["first", 'name="Third"', { "a.desktop" = ["link", "/proc/self/fd/2"], "b.desktop" = ["link", "gone"], "c.desktop" = ["link", "lib/entry"], "d.desktop" = ["text", "[Desktop Entry]\nName=Fourth\n"], "lib/entry" = ["text", "[Desktop Entry]\nName=Third\n"], "usr/share/applications/a.desktop" = ["text", "[Desktop Entry]\nName=Other\n"] }, ""],
 
   # Icons that SAM takes for none, in the order the look tries them, before
   # the good one: an XPM with an SVG in a comment, a PNG of 1,025 pixels a
@@ -98,11 +100,20 @@ rows = [
   # byte.
   ["icons", "icon.svg=85", { "app.desktop" = ["text", "[Desktop Entry]\nIcon=i\n"], i = ["text", "/* XPM */\n/* <svg */"], "i.png" = ["png", "", "1025", "16", "0"], "i.svg" = ["text", "<!DOCTYPE svg [<!ENTITY a \"aa\"><!ENTITY b \"&a;&a;\">]><svg>&b;</svg>"], "usr/share/icons/hicolor/512x512/apps/i.png" = ["png", "", "16", "0", "0"], "usr/share/icons/hicolor/512x512/apps/i.svg" = ["text", "<html><svg/></html>"], "usr/share/icons/hicolor/256x256/apps/i.png" = ["png", "", "16", "16", "1048553"], "usr/share/icons/hicolor/256x256/apps/i.svg" = ["fill", "<svg/>", "", " ", "524283"], "usr/share/icons/hicolor/scalable/apps/i.svg" = ["text", "<svgfoo/>"], "usr/share/icons/hicolor/192x192/apps/i.png" = ["text", "<!-- <svg> -->"], "usr/share/icons/hicolor/128x128/apps/i.svg" = ["text", "<svg\u0000/>"], ".DirIcon" = ["link", "good"], good = ["text", "\uFEFF<?xml version=\"1.0\"?>\n<!-- <x> -->\n<!DOCTYPE svg PUBLIC \"a\" \"b\">\n<svg\n width=\"1\"/>"] }, ""],
 
-  # Pairs of icons, alike but for what SAM refuses: the sides and the size of
-  # a PNG, and an SVG's size, its document type's own declarations, the word
+  # Of good icons, told apart by their sizes, the one at the top is picked,
+  # then one in a folder of icons, the largest first, and last the one the
+  # AppImage itself bears.
+  ["order-top", "icon.png=24", { "app.desktop" = ["text", "[Desktop Entry]\nIcon=i\n"], "i.png" = ["png", "", "16", "16", "0"], "usr/share/icons/hicolor/512x512/apps/i.png" = ["png", "", "16", "16", "1"], "usr/share/icons/hicolor/scalable/apps/i.svg" = ["text", "<svg/>"], ".DirIcon" = ["text", "<svg/> "] }, ""],
+  ["order-512", "icon.png=25", { "app.desktop" = ["text", "[Desktop Entry]\nIcon=i\n"], "usr/share/icons/hicolor/512x512/apps/i.png" = ["png", "", "16", "16", "1"], "usr/share/icons/hicolor/scalable/apps/i.svg" = ["text", "<svg/>"], ".DirIcon" = ["text", "<svg/> "] }, ""],
+  ["order-scalable", "icon.svg=6", { "app.desktop" = ["text", "[Desktop Entry]\nIcon=i\n"], "usr/share/icons/hicolor/scalable/apps/i.svg" = ["text", "<svg/>"], ".DirIcon" = ["text", "<svg/> "] }, ""],
+
+  # Pairs of icons, alike but for what SAM refuses: the first block, the sides
+  # and the size of a PNG, and an SVG's size, its document type's own declarations, the word
   # that declares an entity, wherever it stands, its first element and a zero
   # byte.
-  ["png-1024", "icon.png=1048576", { ".DirIcon" = ["png", "", "1024", "1", "1048552"] }, ""],
+  ["png-first-block", "icon.png=24", { ".DirIcon" = ["png", "", "16", "16", "0"] }, ""],
+  ["png-other-block", "programs=0", { ".DirIcon" = ["png", "", "16", "16", "0", "IDAT"] }, ""],
+  ["png-1024","icon.png=1048576", { ".DirIcon" = ["png", "", "1024", "1", "1048552"] }, ""],
   ["png-1025", "programs=0", { ".DirIcon" = ["png", "", "1025", "1", "1048552"] }, ""],
   ["png-0", "programs=0", { ".DirIcon" = ["png", "", "0", "1", "1048552"] }, ""],
   ["png-high-1024", "icon.png=1048576", { ".DirIcon" = ["png", "", "1", "1024", "1048552"] }, ""],
@@ -129,7 +140,7 @@ rows = [
   # turns text around, moves the cursor and begins a new line, lists that hold
   # more than one entry or another line, and an icon that is none, a link to a
   # good one or a pipe.
-  ["hostile", 'wayland categories=["ok"] file_types=["c/d"] name="a[2J b‹i›" record="a[2J b‹i›"', { a = ["text", ""] }, 'printf %s "${g%%,?entry*},\"entry\":{\"name\":\"a\u202e\u001b[2J\nb<i>\",\"comment\":\"\u200b\",\"categories\":[\"x;y\",\"e\nExec=x\",\"ok\"],\"file_types\":[\"a/b\nExec=x\",\"c/d\"],\"wm_class\":\"\",\"terminal\":false}}" > facts.json; echo "<html>" > icon'],
+  ["hostile", 'wayland categories=["ok"] file_types=["c/d"] name="a[2J b‹i›"', { a = ["text", ""] }, 'printf %s "${g%%,?entry*},\"entry\":{\"name\":\"a\u202e\u001b[2J\nb<i>\",\"comment\":\"\u200b\",\"categories\":[\"x;y\",\"e\nExec=x\",\"ok\"],\"file_types\":[\"a/b\nExec=x\",\"c/d\"],\"wm_class\":\"\",\"terminal\":false}}" > facts.json; echo "<html>" > icon'],
   # The plain good answer, alone and with an icon. These are what the rows
   # below, of answers and icons SAM refuses, are to be compared with.
   ["good", 'wayland name="call 555"', { a = ["text", ""] }, 'echo "$g" > facts.json'],
@@ -140,7 +151,7 @@ rows = [
   # No answer, a link to a good one, a pipe, one larger than 64 KiB, two with
   # a field SAM does not know, and one with more behind it. An icon beside it
   # counts for nothing, and the app gets its file's name.
-  ["none", 'no facts record="App"', { a = ["text", ""] }, 'printf "<svg/>" > icon'],
+  ["none", 'no facts name="App"', { a = ["text", ""] }, 'printf "<svg/>" > icon'],
   ["link", "no facts", { a = ["text", ""] }, 'exec ln -s "{outside}" facts.json'],
   ["pipe", "no facts", { a = ["text", ""] }, 'exec mkfifo facts.json'],
   ["answer-65536", 'wayland name="call 555"', { a = ["text", ""] }, 'printf "%65536s" "$g" > facts.json'],
