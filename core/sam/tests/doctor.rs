@@ -6,8 +6,8 @@
 // by a mount over it in a mount namespace of the test's own, or one of the
 // person's settings folders cannot be listed: it ends with 3, names the
 // point and says what failed, but passes on no advice to weaken the computer
-// and no code a terminal obeys, and a Bubblewrap that hangs does not hang
-// it. Asked to close before its box ran, it says that it did not finish.
+// and no code a terminal obeys, and sends nobody to the check itself, and a
+// Bubblewrap that hangs does not hang it. Asked to close before its box ran, it says that it did not finish.
 // This test runs Bubblewrap, PipeWire and SAM's D-Bus filter, so it runs in
 // CI only, never on a desktop.
 
@@ -36,7 +36,9 @@ fn check(name: &str, new: &str, change: &str, code: i32, says: &str) {
     for part in says.split('*') {
         assert!(said.contains(part), "no {part}: {said}");
     }
-    assert!(!said.contains("sysctl"), "{said}");
+    for advice in ["sysctl", "sam-jail doctor"] {
+        assert!(!said.contains(advice), "{said}");
+    }
     assert!(fs::read_dir(run).unwrap().count() < 2, "{said}");
 }
 
@@ -107,7 +109,7 @@ fn the_check_of_the_computer_passes_where_a_start_works_and_fails_where_it_would
         ),
         (
             "echo 0 > /proc/sys/user/max_user_namespaces".into(),
-            "\nmissing: test box: *namespace",
+            "\nmissing: test box: SAM could not set up its box: *namespace",
         ),
         (
             over(bwrap, &refuses),
