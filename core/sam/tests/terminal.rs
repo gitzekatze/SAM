@@ -325,7 +325,9 @@ fn a_terminal_of_sams_own_gives_yours_back_however_the_start_ends() {
             _ => sh("kill -$1 -${0##*/}"),
         }
         until(&screen, &mut shown, "\x1b[?1004l");
-        for rows in 31..34 {
+        // Each size sends SAM a signal, for long enough that some come while
+        // it reads such answers, and each answer comes within its 150 ms.
+        for rows in 31..51 {
             thread::sleep(Duration::from_millis(5));
             size(rows);
             screen.write_all(b"\x1b[1;1R\r").unwrap();
