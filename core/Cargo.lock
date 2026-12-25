@@ -270,6 +270,7 @@ dependencies = [
  "landlock",
  "libc",
  "libseccomp",
+ "memchr",
  "serde",
  "serde_json",
  "sha2",

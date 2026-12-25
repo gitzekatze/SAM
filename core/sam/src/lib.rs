@@ -11,6 +11,7 @@
 // - boxes: Bubblewrap, and the base of every box SAM builds with it;
 // - intake: adding an AppImage, unpacked in the unpack box, and removing
 //   it again;
+// - inspect: what an unpacked app's programs tell, read in that box;
 // - dbus: the desktop bus an app's box shows, through the D-Bus filter;
 // - names: the names an app may own there, learned from what it asks for;
 // - sound: the app's sound, through SAM's sound relay in a box of its own;
@@ -30,6 +31,7 @@ pub mod boxes;
 pub mod dbus;
 pub mod display;
 pub mod doctor;
+pub mod inspect;
 pub mod intake;
 pub mod layers;
 pub mod log;
