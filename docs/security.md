@@ -1312,6 +1312,19 @@ the normal Bubblewrap (`doctor_warns_about_a_setuid_bubblewrap`,
 `the_advice_never_names_a_setuid_bubblewrap_as_the_way_out`). SAM never
 changes the system itself.
 
+The new core (`core/`) has a `sam-jail doctor` of its own. It builds no
+simpler box for the check: it starts a small test app the way every app
+starts, first without any permission, then with the D-Bus filter, the
+network, the graphics cards and nested sandboxes, and starts the sound relay
+as a start does. It ends with 3 and names the point where something that
+apps need is missing, also where Bubblewrap never answers. Of Bubblewrap's
+own errors it shows the first sentence alone, as the next one may advise a
+kernel setting or a setuid Bubblewrap
+(`the_check_of_the_computer_passes_where_a_start_works_and_fails_where_it_would`).
+It does not check the tools that unpack an AppImage, nor whether the
+compositor can mark an app's windows as sandboxed, and it cannot tell
+whether your home has room for an app and lets programs run.
+
 ### Wayland security context
 
 Every app gets its own Wayland socket, created through the compositor's

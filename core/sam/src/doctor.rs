@@ -4,8 +4,8 @@
 // So that it never passes where a real start fails, it builds no box of its
 // own making. It starts a test app as every start does (run::run), with the
 // same base, syscall filter, helper, Landlock and check of the mounts, and
-// asks for each other point the function that a start asks. The points
-// (POINTS), in their order:
+// asks for each other point the function that a start asks. The points,
+// in their order:
 //
 // - Bubblewrap: Bubblewrap::find, with its version, and whether it is setuid;
 // - test box: run::run, for an app without any permission, whose start
@@ -48,7 +48,6 @@ use std::os::unix::fs::{symlink, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::{env, error, fs, process, sync::mpsc, thread, time::Duration};
 
-const POINTS: [&str; 5] = ["Bubblewrap", "test box", "Landlock", "sound", "desktop bus"];
 const SHELL: &str = "/bin/sh";
 
 // What SAM found of a point: its state, and what to say of it.
@@ -84,7 +83,8 @@ pub fn check(helper: PathBuf) -> Result<Vec<(&'static str, &'static str, String)
         })
     });
     let mut points = vec![];
-    for name in POINTS {
+    // As checked() tells them.
+    for name in ["Bubblewrap", "test box", "Landlock", "sound", "desktop bus"] {
         let found = rx.recv_timeout(Duration::from_secs(90));
         let (state, says) = found.unwrap_or(("missing", "no answer in 90 s".into()));
         points.push((name, state, says));
@@ -147,27 +147,24 @@ fn checked(host: &Host, helper: &Path, at: &Path, tx: &mpsc::Sender<Found>) -> C
     };
     let layers = start("format = 1")?;
     tx.send(("ok", "it starts, with the syscall filter loaded".into()))?;
-    let (state, lost) = match layers.starts_with("landlock full") && layers.ends_with("fence on") {
-        true => ("ok", ""),
-        false => (
-            "warning",
-            ": Linux 6.12 guards files and abstract sockets a second time",
-        ),
+    let (state, lost) = if layers.starts_with("landlock full") && layers.ends_with("fence on") {
+        ("ok", "")
+    } else {
+        let lost = ": Linux 6.12 guards files and abstract sockets a second time";
+        ("warning", lost)
     };
     tx.send((state, layers + lost))?;
     let (state, says) = match sound::started(host, &bwrap, helper, &at.join("sound")) {
-        Ok(_) => (
-            "ok",
-            "it starts; whether you hear it, only an app shows".into(),
-        ),
+        Ok(_) => ("ok", "it starts; only an app shows if you hear it".into()),
         Err(e) => ("warning", format!("none: {e}. Install and start PipeWire")),
     };
-    let says =
-        format!("{says}. SAM connects no app to PulseAudio, which could load code outside its box");
-    tx.send((state, says))?;
+    tx.send((
+        state,
+        format!("{says}. SAM connects no app to PulseAudio, which could load code outside its box"),
+    ))?;
     start(
         "format = 1\nnetwork.access = 'full'\ndesktop = { dbus = true, gpu = true }\n\
          engine.nested_sandboxes = true",
     )?;
-    Ok("it starts; whether the desktop answers, only an app shows".into())
+    Ok("it starts; only an app shows if the desktop answers".into())
 }
