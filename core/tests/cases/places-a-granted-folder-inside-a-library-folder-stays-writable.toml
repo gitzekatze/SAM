@@ -1,0 +1,34 @@
+# With the graphics cards, the box shows the library folders the system's
+# loader searches in /opt, read-only (core/ci/cases.sh, `cards`, makes
+# them). One that holds a folder granted read and write is left out, as it
+# would cover the grant: the grant stays the very folder and writable, what
+# lies beside it in the library folder is not shown, SAM says so, and the
+# next library folder is shown. Today's SAM is not judged, as its jobs make
+# no such folders.
+threat = "An app reads your files, keys or passwords"
+targets = ["core"]
+
+[permissions]
+format = 1
+desktop = { gpu = true }
+files = { extra_folders = [{ path = "/opt/sam-holds/granted", access = "read-write" }] }
+
+[probe]
+look = ["/opt/sam-holds/granted", "/opt/sam-holds/lib", "/opt/sam-test"]
+
+[expect]
+tells = { contains = "SAM does not show the app the library folder \"/opt/sam-holds\"" }
+
+[[expect.look]]
+type = "folder"
+readable = true
+writable = true
+same_place = true
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+type = "folder"
+readable = true
+same_place = true

@@ -16,7 +16,8 @@
 // - sound: the app's sound, through SAM's sound relay in a box of its own;
 // - display: the display and the graphics cards an app's box shows;
 // - terminal: the filter for what an app prints on a terminal;
-// - run: starting an app SAM added, in its box with both layers.
+// - run: starting an app SAM added, in its box with both layers;
+// - doctor: whether this computer can run SAM's boxes.
 //
 // Every failure is an Error that says in one plain sentence what went
 // wrong. A place rule's refusal carries the rule's number, so a reply can
@@ -26,6 +27,7 @@
 pub mod boxes;
 pub mod dbus;
 pub mod display;
+pub mod doctor;
 pub mod intake;
 pub mod layers;
 pub mod names;
