@@ -1,0 +1,76 @@
+# What SAM's filter shows of an app's output on a terminal, up to what it
+# switches off once the output has ended: OUTPUT = SHOWN, read by terminal.rs,
+# which also cuts each output in two at every place.
+
+# Today's SAM shows the same.
+[same]
+# Ordinary output, and each kind of code that passes.
+"plain é ✓ €\r\n\t\u001b[1;31mred\u001b[2J\u001b[H" = "plain é ✓ €\r\n\t\u001b[1;31mred\u001b[2J\u001b[H\u001b[0m"
+"\u001b]0;título\u0007\u001b]1;icon\u001b\\" = "\u001b]0;título\u0007\u001b]1;icon\u001b\\"
+"\u001b]4;1;rgb:ff/00/00\u0007\u001b]133;A\u0007\u001b]104\u0007" = "\u001b]4;1;rgb:ff/00/00\u0007\u001b]133;A\u0007\u001b]104\u0007"
+"\u0007\u0008\u000e\u000f" = "\u0007\u0008\u000e\u000f"
+"\u001b7\u001b8\u001b=\u001b>\u001bD\u001bE\u001bH\u001bM\u001bN\u001bO\u001bc" = "\u001b7\u001b8\u001b=\u001b>\u001bD\u001bE\u001bH\u001bM\u001bN\u001bO\u001bc"
+"\u001b(0q\u001b(B\u001b)B\u001b#8" = "\u001b(0q\u001b(B\u001b)B\u001b#8"
+"\u001b[?2J\u001b[?1K\u001b[2 q\u001b[!p" = "\u001b[?2J\u001b[?1K\u001b[2 q\u001b[!p"
+"\u001b[>1u\u001b[<1u\u001b[4h\u001b[4l" = "\u001b[>1u\u001b[<1u\u001b[4h\u001b[4l"
+"\u001b[8;24;80t\u001b[22;0t\u001b[23;0t" = "\u001b[8;24;80t\u001b[22;0t\u001b[23;0t"
+"\u001b[1;24r\u001b[s\u001b[u\u001b[5@\u001b[3X\u001b[38:2:1:2:3m" = "\u001b[1;24r\u001b[s\u001b[u\u001b[5@\u001b[3X\u001b[38:2:1:2:3m\u001b[0m"
+# Each private mode that passes, switched on and off.
+"\u001b[?1;5;6;12;45;47;1000;1002;1003;1005;1006h\u001b[?1;5;6;12;45;47;1000;1002;1003;1005;1006l" = "\u001b[?1;5;6;12;45;47;1000;1002;1003;1005;1006h\u001b[?1;5;6;12;45;47;1000;1002;1003;1005;1006l"
+"\u001b[?1007;1015;1016;1047;1048;1049;2004;2026;2027h\u001b[?1007;1015;1016;1047;1048;1049;2004;2026;2027l" = "\u001b[?1007;1015;1016;1047;1048;1049;2004;2026;2027h\u001b[?1007;1015;1016;1047;1048;1049;2004;2026;2027l"
+"\u001b[?7;25l\u001b[?7;25h" = "\u001b[?7;25l\u001b[?7;25h"
+# What an app leaves on, but one mode it switches off itself.
+"\u001b[?1000;1006h\u001b[?2004h\u001b[?25l\u001b[>1u\u001b[31m\u001b[?1006l" = "\u001b[?1000;1006h\u001b[?2004h\u001b[?25l\u001b[>1u\u001b[31m\u001b[?1006l\u001b[?25h\u001b[?1000l\u001b[?2004l\u001b[<1u\u001b[0m"
+
+# Ways past older filters: a doubled ESC, a code inside another, more
+# numbers, one that wraps to 21 at 32 bits, 8-bit controls in UTF-8.
+"\u001b\u001b]52;c;x\u0007]52;c;eA==\u0007" = "]52;c;eA==\u0007"
+"\u001b[\u001b]52;c;eA==\u0007\u001b[21;0t\u001b[20;5;5t\u001b[4294967317t" = ""
+"\u009b21t\u009d52;c;x\u0007" = "21t52;c;x\u0007"
+# Requests that the terminal answers.
+"\u001b[6n\u001b[c\u001b[>c\u001b[?2004$p\u001b[?u\u001b[>q\u001b[18t\u0005\u001bZ" = ""
+"\u001b]11;?\u0007\u001b]4;1;?\u001b\\\u001bP+q544e\u001b\\" = ""
+# The clipboard, notifications, fonts, the folder, files, graphics, keys, and
+# codes nobody knows.
+"\u001b]52;c;eA==\u0007\u001b]5522;x\u0007\u001b]1337;File=x\u0007" = ""
+"\u001b]9;hi\u0007\u001b]99;;hi\u0007\u001b]777;notify;hi\u0007" = ""
+"\u001b]50;x\u0007\u001b]7;file:///etc\u0007\u001b]5113;x\u0007\u001b]4242;x\u0007\u001b]\u0007" = ""
+"\u001b_Gf=100\u001b\\\u001bP0;1|17/72\u001b\\\u001bPtmux;\u001b\u001b]52;c;x\u0007\u001b\\" = ""
+"\u001b G\u001b%@\u001b[4i\u001b[>1h\u001b[ 1q\u001b[?1$h\u0000\u0001\u007f" = ""
+# Strings that hold what is no text, or that are cut short.
+"\u001b]0;\u009b\u0007\u001b]0;\u007f\u0007" = ""
+"\u001b]0;a\u001b\u001b]52;c;x\u0007b\u001b]2;t\u0018c" = "bc"
+"a\u001b]2;t\u001b[1mz" = "a\u001b[1mz\u001b[0m"
+# What ends in the middle.
+"a\u001b[3" = "a"
+"a\u001b]0;t" = "a"
+
+# Today's SAM shows something else. What SAM's core shows is text, or a
+# whole code of a kind that passes, so nothing more reaches past the
+# terminal.
+[other]
+# Private modes that some terminals answer at once (1004 the focus, 2033
+# whether the window can be seen, 2048 its size) or later (2031 its colours),
+# which types into the shell, and modes nobody listed. A code that names one
+# of them is dropped whole. Today's SAM passes every mode.
+"\u001b[?1004h\u001b[?2033h\u001b[?2048h\u001b[?2031h\u001b[?25;1004h\u001b[?9h\u001b[?2l\u001b[?9001h" = ""
+# A link passes, and SAM ends it once more at the end, as it does colours.
+"\u001b]8;;https://x\u001b\\link\u001b]8;;\u001b\\" = "\u001b]8;;https://x\u001b\\link\u001b]8;;\u001b\\\u001b]8;;\u001b\\"
+# What today's SAM leaves on: more modes, what keys send, an open link.
+"\u001b[?7l\u001b[?1;5;45;2026h\u001b[=1u\u001b[>4;1m\u001b]8;;x\u0007" = "\u001b[?7l\u001b[?1;5;45;2026h\u001b[=1u\u001b[>4;1m\u001b]8;;x\u0007\u001b[?1l\u001b[?5l\u001b[?7h\u001b[?45l\u001b[?2026l\u001b[=0u\u001b[>4m\u001b]8;;\u001b\\"
+# vte does not tell no number from 0.
+"\u001b[0m\u001b[;5H" = "\u001b[m\u001b[0;5H\u001b[0m"
+# Beyond 65535, which today's SAM drops, vte reads 65535.
+"\u001b[99999A" = "\u001b[65535A"
+# A control character inside a code acts, or is dropped, and the code goes on,
+# as in a terminal. Today's SAM drops the code's start and shows its rest.
+"\u001b[3\n1m" = "\n\u001b[31m\u001b[0m"
+"\u001b[2\u007f1t" = ""
+"\u001b]2;a\u0001b\u0007" = "\u001b]2;ab\u0007"
+# vte does not say that another string (here an APC, which never passes) cut
+# the title short, so SAM shows the title, whole.
+"\u001b]2;t\u001b_x\u001b\\" = "\u001b]2;t\u001b\\"
+# No program writes a string's number with a zero before it.
+"\u001b]002;t\u0007" = ""
+# vte cuts a string into 16 parts at most and does not say what it cut.
+"\u001b]0;a;a;a;a;a;a;a;a;a;a;a;a;a;a;a\u0007" = ""

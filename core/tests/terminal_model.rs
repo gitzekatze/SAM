@@ -274,7 +274,12 @@ fn danger(a: &Action, relay: bool) -> Option<&'static str> {
             if relay {
                 return None;
             }
+            // The modes some terminals answer at once: the focus, whether the
+            // window can be seen, its size.
+            let mut numbers = params.split(|b| b";:".contains(b)).flat_map(readings);
+            let tells = numbers.any(|n| matches!(n, 1004 | 2033 | 2048));
             let ask = matches!(fin, b'n' | b'c')
+                || (*fin == b'h' && private == Some(b'?') && tells)
                 || (*fin == b'p' && inter.contains(&b'$'))
                 || (*fin == b'u' && private == Some(b'?'))
                 || (*fin == b'q' && private == Some(b'>'))
@@ -344,6 +349,7 @@ fn the_model_recognizes_the_known_attacks() {
         (b"\x1b G", true),
         (b"\x1b]52;c;x\x1b[31m", true),
         (b"\x1b[6n", false),
+        (b"\x1b[?25;1004h", false),
         (b"\x05", false),
     ] {
         assert!(

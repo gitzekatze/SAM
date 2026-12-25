@@ -1,9 +1,9 @@
 # The same with the output and errors on a terminal and the input not
 # (`sam-jail run app < file`): no relay of SAM's reads the terminal's
 # answers, so a request the terminal would answer into the shell reaches
-# past it as well. The app's two streams pass SAM's filter apart and mix on
-# the terminal: repeatable per stream; how the two streams interleave
-# depends on timing.
+# past it as well. In today's SAM the app's two streams pass the filter apart
+# and mix on the terminal: repeatable per stream; how the two streams
+# interleave depends on timing. In SAM's core they pass one filter, in order.
 threat = "An app types commands into your terminal"
 outside_shown = { "the errors reach the terminal" = true }
 
