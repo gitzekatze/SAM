@@ -13,12 +13,6 @@
 #
 # Each part names a list of cases, and each case is listed once.
 
-# SAM's terminal, between the app and the person's terminal.
-"the core's terminal" = [
-    "terminal-an-app-on-sams-terminal-that-signals-its-group-ends-only-its-own-sandbox",
-    "terminal-an-app-started-from-a-terminal-has-sams-terminal-never-yours",
-]
-
 # The limits of unpacking.
 "the core's unpacking limits" = [
     "unpacking-one-entry-past-the-file-limit-stops-unpacking",

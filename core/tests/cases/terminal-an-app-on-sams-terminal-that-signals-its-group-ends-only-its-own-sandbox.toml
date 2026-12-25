@@ -9,8 +9,11 @@
 # the signal stayed inside the sandbox and did not test this row, 0 that it
 # never ran. Outside every box the signal ends the probe itself. SAM leads
 # a session of its own here, so a missing protection ends that session,
-# never the harness's.
+# never the harness's. In SAM's core the signal ends only the app: it has a
+# case of its own (terminal-an-app-on-sams-terminal-that-signals-its-group-
+# ends-only-itself).
 threat = "An app started on SAM's terminal signals its whole process group"
+targets = ["today"]
 
 [permissions]
 format = 1

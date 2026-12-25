@@ -3,13 +3,18 @@
 
 // What an app prints on a terminal: SAM's filter, held against today's SAM's
 // filter and against the model of a terminal the attack cases use, and the
-// way to the terminal. No test here starts a box.
+// way to the terminal. Only the last test starts a box.
 
+mod common;
+
+use sam::record::{AppId, Fingerprint, Record};
 use sam::terminal::{streams, Filter, Streams};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::fs::symlink;
+use std::path::Path;
 use std::process::Command;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -194,4 +199,106 @@ fn nothing_holds_sam_once_the_app_has_ended() {
     let app = "sleep 1; head -c 300000 /dev/zero && exit 7";
     assert!(waited(ran(app, &terminal, &terminal, 7), false) < 5000);
     window.join().unwrap();
+}
+
+// An app that turns the terminal's focus reports on, asks it something and
+// reads a line, says its terminal's size when that changes, and ends with a
+// code of its own for each signal.
+const APP: &str = r"trap '>closed; exit 41' HUP; trap 'exit 42' INT; trap 'exit 43' TERM
+    trap 'stty size' WINCH; printf '\033[?1004h\033[6nready'; read -r line; echo got $line
+    while :; do sleep 0.1; done";
+
+// The person's shell. It starts the app with SAM ($0), goes on with it where
+// SAM was stopped, with the terminal set back meanwhile, and says how it
+// ended, if the terminal is as it was, and how much waits there to be read.
+// Then it starts SAM in the background, where it says nothing if SAM is
+// stopped for touching the terminal.
+const SHELL: &str = r#"set -m; was=$(stty -g); "$0" run term -- -c "$1"; code=$?
+    [ $code = 147 ] && stty "$was" && { fg; code=$?; }
+    [ "$(stty -g)" = "$was" ] && echo "ended $code, $(cat | wc -c) left"
+    "$0" run term -- -c 'exit 5' & wait $!; echo "ended $? behind""#;
+
+// Reads on until `screen` has shown `mark`.
+fn until(mut screen: &File, shown: &mut String, mark: &str) {
+    while !shown.contains(mark) {
+        let mut bytes = [0; 4096];
+        let n = screen.read(&mut bytes).unwrap_or(0);
+        assert!(n > 0, "never {mark:?}: {shown:?}");
+        *shown += &String::from_utf8_lossy(&bytes[..n]);
+    }
+}
+
+// On a terminal of SAM's own, what is typed, Ctrl-C and a new size reach the
+// app, and what it asks passes. However SAM ends, by the app's end, stopped
+// and continued before, or by a signal, the person's terminal is as it was,
+// the focus reports are off, and an answer that comes late does not wait
+// there for the shell. Where the terminal is gone, the app hears of it and
+// the start ends. This test runs Bubblewrap, so it runs in CI only, never on
+// a desktop.
+#[test]
+fn a_terminal_of_sams_own_gives_yours_back_however_the_start_ends() {
+    let (root, host) = common::host("terminal");
+    let folder = host.home().join(".local/share/sam-core/apps/term");
+    fs::create_dir_all(folder.join("app")).unwrap();
+    symlink("/bin/sh", folder.join("app/AppRun")).unwrap();
+    let appimage = root.join("App.AppImage");
+    let file = File::create(&appimage).unwrap();
+    let record = Record {
+        id: AppId::new("term").unwrap(),
+        appimage,
+        fingerprint: Fingerprint::of(&file.metadata().unwrap()),
+        x86_32: false,
+        terminal: true,
+        own_names: Default::default(),
+        granted: Default::default(),
+    };
+    fs::write(folder.join("permissions.toml"), "format = 1\n").unwrap();
+    record.write(&folder, "format = 1\n").unwrap();
+    let ways = "closed 0 CTRL-C 42 STOP 42 TERM 43 INT 43 QUIT 43 HUP 41";
+    for way in ways.split(' ').collect::<Vec<_>>().chunks(2) {
+        let (mut screen, terminal) = self::terminal();
+        let at = fs::read_link(format!("/proc/self/fd/{}", terminal.as_raw_fd()));
+        let side = || terminal.try_clone().unwrap();
+        // A start that hangs loses its shell and its terminal, and `until`
+        // fails.
+        let mut shell = Command::new("timeout");
+        shell.args(["-s", "KILL", "90", "setsid", "-c", "/bin/sh", "-c", SHELL]);
+        shell.arg(Path::new(common::INSIDE).with_file_name("sam-jail"));
+        shell.env("HOME", host.home());
+        shell.env("XDG_RUNTIME_DIR", host.runtime());
+        shell.arg(APP).stdin(side()).stdout(side()).stderr(side());
+        let mut child = shell.spawn().unwrap();
+        drop((shell, terminal));
+        let mut shown = String::new();
+        until(&screen, &mut shown, "\x1b[?1004h\x1b[6nready");
+        screen.write_all(b"hello\r").unwrap();
+        until(&screen, &mut shown, "got hello");
+        // The start's folder, which has SAM's number for its name.
+        let mut starts = fs::read_dir(host.runtime().join("sam-core/term")).unwrap();
+        let start = starts.next().unwrap().unwrap().path();
+        let sh = |line: &str| {
+            let mut sh = Command::new("timeout");
+            sh.args(["30", "/bin/sh", "-c", line])
+                .arg(at.as_ref().unwrap());
+            assert!(sh.arg(&start).arg(way[0]).status().unwrap().success());
+        };
+        sh("[ $2 != STOP ] || kill -STOP ${1##*/}; stty rows 30 cols 100 < $0");
+        until(&screen, &mut shown, "30 100");
+        match way[0] {
+            "closed" => {
+                drop(screen);
+                sh("while [ -e $1 ]; do sleep 0.1; done");
+                assert!(folder.join("home/closed").exists());
+                child.wait().unwrap();
+                continue;
+            }
+            "CTRL-C" | "STOP" => screen.write_all(b"\x03").unwrap(),
+            _ => sh("kill -$2 ${1##*/}"),
+        }
+        until(&screen, &mut shown, "\x1b[?1004l");
+        screen.write_all(b"\x1b[1;1R\r").unwrap();
+        until(&screen, &mut shown, &format!("ended {}, 0 left", way[1]));
+        until(&screen, &mut shown, "ended 5 behind");
+        child.wait().unwrap();
+    }
 }
