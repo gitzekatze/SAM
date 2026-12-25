@@ -132,6 +132,7 @@ use crate::log::{self, Log};
 use crate::names;
 use crate::permissions::{Access, NetworkAccess};
 use crate::places::{self, Host};
+use crate::reasons;
 use crate::record::{AppId, Fingerprint, Record, STATE};
 use crate::risk::Risk;
 use crate::{failed, layers, terminal, Error};
@@ -165,9 +166,14 @@ const RESOLVER: [&str; 6] = [
     "/etc/protocols",
 ];
 
-// An app that failed later did not fail for want of its name, and one the
-// person used and closed does not come back.
+// An app that failed later did not fail for want of its name, nor for what
+// its output says of its start, and one the person used and closed does not
+// come back.
 const START: Duration = Duration::from_secs(60);
+
+// The codes of an app that somebody closed: SIGHUP, SIGINT, SIGKILL or
+// SIGTERM ended it.
+const BY_SOMEBODY: [i32; 4] = [129, 130, 137, 143];
 
 // How a start ended that SAM was asked to close, in today's SAM's words.
 const CLOSED: &str = "closed by SAM";
@@ -197,9 +203,11 @@ pub struct Ended {
     pub success: bool,
     pub summary: String,
     pub layers: Option<String>,
-    // Whether it learned a name of its own on the session bus, for its next
-    // start.
-    learned: bool,
+    // Why the app failed, where its output tells (reasons.rs).
+    pub reason: Option<String>,
+    // Whether the app failed and SAM learned a name of its own for it on the
+    // session bus, so that it may do better in another start.
+    again: bool,
 }
 
 // Whether SAM was asked to close, and the number of the writing end of the
@@ -251,7 +259,8 @@ fn closed() -> Ended {
         success: true,
         summary: CLOSED.into(),
         layers: Some(String::new()),
-        learned: false,
+        reason: None,
+        again: false,
     }
 }
 
@@ -262,8 +271,9 @@ fn closed() -> Ended {
 // person at once, so what the first start had to tell comes before the
 // second one begins, whatever becomes of that. Each start's log (log.rs)
 // holds its lines too, and at last how it ended or why it did not begin. At
-// the end the person hears once if the last start's log lacks something, but
-// not that the first one's does where SAM started the app again.
+// the end the person hears once why the app failed, where the last start's
+// output tells (reasons.rs), and if that start's log lacks something, but
+// neither of the first one where SAM started the app again.
 pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<Ended, Error> {
     closes(&[libc::SIGTERM, libc::SIGHUP]);
     let log = Arc::new(Log::default());
@@ -278,14 +288,12 @@ pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<End
         log.line("SAM", how.unwrap_or_else(Error::to_string).as_bytes());
         ended
     };
-    let begun = Instant::now();
     let mut ended = once();
-    // Not an app that did its work, nor one somebody closed: SIGHUP, SIGINT,
-    // SIGKILL or SIGTERM ended it.
-    let closed = [129, 130, 137, 143];
-    let again = |e: &Ended| e.learned && !e.success && !closed.contains(&e.code);
-    if ended.as_ref().is_ok_and(again) && begun.elapsed() < START {
+    if ended.as_ref().is_ok_and(|e| e.again) {
         ended = once();
+    }
+    if let Some(why) = ended.as_ref().ok().and_then(|e| e.reason.as_ref()) {
+        tell(why);
     }
     if let Some(why) = log.lost() {
         tell(&format!(
@@ -347,6 +355,15 @@ pub fn start(
     // Each place shown: its handle, where, whether writable.
     let looks = host.looks()?.into_iter().map(|(fd, p)| (fd, p, false));
     let mut shown: Vec<_> = looks.collect();
+    let linked = host.linked_looks().into_iter();
+    let linked: Vec<_> = linked.map(|place| format!("{place:?}")).collect();
+    if !linked.is_empty() {
+        let linked = linked.join(", ");
+        tell(&format!(
+            "SAM does not show the app your fonts or theme files at {linked}, as it follows no \
+             link there."
+        ));
+    }
     for s in judged.shown.into_iter().chain(judged.opened) {
         let writable = s.access == Access::ReadWrite;
         shown.extend(s.fd.map(|fd| (fd, s.real, writable)));
@@ -455,6 +472,7 @@ pub fn start(
     let mut streams = streams.map_err(fail)?;
     // Bubblewrap's end would end the box before the app had its time to quit.
     boxes::on_closing(&mut command, libc::SIG_IGN);
+    let begun = Instant::now();
     let started = command.spawn();
     // The box keeps what it was handed; SAM's own copies close now.
     drop(command);
@@ -502,10 +520,15 @@ pub fn start(
     // those that stand for a signal.
     let own = !matches!(code, 126 | 127 | 129..=192);
     let success = layers.is_some() && by_sam || code == 0 || (record.terminal && own);
+    // Not an app that did its work, that never ran, or that somebody closed.
+    let failed = !success && layers.is_some() && !BY_SOMEBODY.contains(&code);
+    let failed = failed && begun.elapsed() < START;
+    let reason = failed.then(|| reasons::of(&log.end(), &permissions));
     let summary = match code {
-        _ if layers.is_none() => "the app did not run: SAM's helper in its box never reported its \
-                                  start, as Bubblewrap could not build the box or the helper \
-                                  refused it (their errors above say why)"
+        // Bubblewrap could not build the box, or SAM's helper refused it.
+        _ if layers.is_none() => "SAM could not set up the app's box, so the app did not run: the \
+                                  errors above say why, and `sam-jail doctor` checks this \
+                                  computer"
             .to_owned(),
         _ if by_sam => CLOSED.to_owned(),
         0 => "exited normally".to_owned(),
@@ -521,7 +544,8 @@ pub fn start(
         success,
         summary,
         layers,
-        learned,
+        reason: reason.flatten(),
+        again: failed && learned,
     })
 }
 

@@ -7,7 +7,8 @@
 // What goes in, a line each, up to 64 KiB of the app's:
 //
 // - "SAM: …": what SAM tells the person about the start, and at last how it
-//   ended, or why it did not begin;
+//   ended, or why it did not begin, and why the app failed, where its output
+//   tells (reasons.rs);
 // - "app: …": what comes from the box, the app's output and errors, and
 //   Bubblewrap's, where SAM takes them (terminal.rs): on their way to a
 //   terminal, to the journal, as for an app started from a menu, or to
@@ -33,6 +34,7 @@
 // and passes it on, and says why once, at the end (run::run).
 
 use crate::intake::by;
+use crate::reasons::END;
 use crate::record::{AppId, STATE};
 use crate::run;
 use std::fs::{self, DirBuilder, File};
@@ -61,6 +63,9 @@ struct Kept {
     left: usize,
     // Why it lacks something of the start, if it does.
     lost: Option<String>,
+    // The last bytes SAM passed on of what the app printed, for the reason
+    // it failed (reasons.rs), also of what goes in no log: in memory alone.
+    end: Vec<u8>,
 }
 
 impl Log {
@@ -77,14 +82,31 @@ impl Log {
             left: MOST.min(limit[0]),
             lost: file.as_ref().err().map(io::Error::to_string),
             file: file.ok(),
+            end: Vec::new(),
         };
+    }
+
+    // Keeps the end of what the app printed so far, up to its next output
+    // `bytes`.
+    pub(crate) fn keep(&self, bytes: &[u8]) {
+        let Ok(mut kept) = self.0.lock() else { return };
+        kept.end.extend(bytes);
+        let old = kept.end.len().saturating_sub(END);
+        kept.end.drain(..old);
+    }
+
+    // That end, up to END bytes.
+    pub(crate) fn end(&self) -> Vec<u8> {
+        self.0.lock().map(|k| k.end.clone()).unwrap_or_default()
     }
 
     // Writes the text of `bytes` as one line that `who` says, SAM or the app.
     // Once it lacks a line, none of the app's goes in, so that it has no gap.
     pub(crate) fn line(&self, who: &str, bytes: &[u8]) {
         let Ok(mut kept) = self.0.lock() else { return };
-        let Kept { file, left, lost } = &mut *kept;
+        let Kept {
+            file, left, lost, ..
+        } = &mut *kept;
         let app = who == "app";
         let Some(to) = file.as_mut().filter(|_| !app || lost.is_none()) else {
             return;

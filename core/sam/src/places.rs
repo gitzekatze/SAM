@@ -420,6 +420,17 @@ impl Host {
         Ok(shown)
     }
 
+    // The places of looks() that it leaves out as they are a link or lie
+    // behind one, so that the app may look different: only folders, and none
+    // whose link leads to another place of its list, such as ~/.fonts to
+    // ~/.local/share/fonts, where the app loses nothing.
+    pub fn linked_looks(&self) -> Vec<&Path> {
+        let named = self.looks.iter().map(|(named, _)| named.as_path());
+        let lost = |real: PathBuf| real.is_dir() && !named.clone().any(|n| n == real);
+        let linked = |n: &&Path| real_path(n).is_ok_and(|real| real != *n && lost(real));
+        named.clone().filter(linked).collect()
+    }
+
     // Whether the place of the handle `fd`, which SAM shows of its own list
     // at `real` (a look, /usr/local/lib), and each mount below it, is, holds
     // and lies in none of the places of rules 1 to 3 and 5 by another path

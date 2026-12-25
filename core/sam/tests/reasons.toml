@@ -13,7 +13,6 @@ rows = [
   ["none", 134, "(app:2): Gtk-WARNING **: cannot open display: ", "The app's output says that it could not open a display, and its permissions leave wayland and x11 off."],
   ["off", 133, "[2:FATAL:zygote_host_impl_linux.cc(128)] No usable sandbox! If you are running on Ubuntu, see the web page.\n#0 0x55\n", "The app's output says that its browser engine could not start its own sandbox, and its permissions leave nested_sandboxes off."],
   ["off", 133, "[3:FATAL:gpu_data_manager_impl_private.cc(416)] GPU process isn't usable. Goodbye.\n", "The app's output says that it could not use a graphics card, and its permissions leave gpu off."],
-  ["off", 134, "fetch: Could not resolve host: example.org\n", "The app's output says that it could not reach the network, and its permissions leave the network off."],
 
   # A library comes before a display, which may be a helper's: X11 would
   # repair nothing there.
@@ -23,7 +22,6 @@ rows = [
   ["on", 134, "qt.qpa.xcb: could not connect to display \n", ""],
   ["on", 133, "[2:FATAL:zygote_host_impl_linux.cc(128)] No usable sandbox!\n", ""],
   ["on", 133, "[3:FATAL:gpu_data_manager_impl_private.cc(416)] GPU process isn't usable. Goodbye.\n", ""],
-  ["on", 134, "fetch: Could not resolve host: example.org\n", ""],
 
   # An app that ended well, one that ended with an error of its own as a
   # terminal program may, and one somebody closed.
@@ -32,11 +30,10 @@ rows = [
   ["off", 130, "Cannot open display\n", ""],
   ["off", 143, "Cannot open display\n", ""],
 
-  # A sign far back, or one that many apps print and run on, before other
-  # words.
+  # A sign far back, no sign, and the network, which many apps miss and run on.
   ["off", 134, "Cannot open display\n{far}\nAborted\n", ""],
-  ["off", 134, "fetch: Could not resolve host: example.org\nAborted\n", ""],
   ["off", 134, "Aborted\n", ""],
+  ["off", 134, "fetch: Could not resolve host: example.org\n", ""],
 
   # What is no library's name never reaches the person, whole or in part.
   ["off", 127, "app: error while loading shared libraries: lib\u001b[2Jx.so: cannot open shared object file\n", ""],

@@ -37,8 +37,9 @@
 // "needs your yes", and null otherwise; without --json, the
 // same in a sentence (none for run, whose output is the app's), an error
 // on stderr. run's reply holds the app's exit code, whether it succeeded,
-// a summary of how it ended in a few words, and what the helper in the box
-// reported of Landlock; with --json the app's own output goes to stderr,
+// a summary of how it ended in a few words, the reason it failed as far as
+// its output tells (a sentence, also told as below; else null), and what the
+// helper in the box reported of Landlock; with --json the app's own output goes to stderr,
 // so that stdout holds the reply alone. It ends with 0 when the command
 // did its work, 1 when it did not, and 2 for arguments it does not know;
 // run ends with the app's own exit code, or with 127 when the app never
@@ -211,7 +212,8 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done 
     let done = match ended.layers {
         Some(layers) => {
             let data = json!({"app": id, "exit_code": ended.code, "success": ended.success,
-                              "summary": ended.summary, "layers": layers});
+                              "summary": ended.summary, "reason": ended.reason,
+                              "layers": layers});
             Ok((String::new(), data))
         }
         None => Err(Error::Failed(ended.summary)),

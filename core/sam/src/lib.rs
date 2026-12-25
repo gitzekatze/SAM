@@ -17,6 +17,7 @@
 // - display: the display and the graphics cards an app's box shows;
 // - terminal: the filter for what an app prints on a terminal;
 // - log: the short private log of each start;
+// - reasons: why an app failed, from what it printed;
 // - run: starting an app SAM added, in its box with both layers;
 // - doctor: whether this computer can run SAM's boxes.
 //
@@ -35,6 +36,7 @@ pub mod log;
 pub mod names;
 pub mod permissions;
 pub mod places;
+mod reasons;
 pub mod record;
 pub mod risk;
 pub mod run;
