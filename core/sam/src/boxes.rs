@@ -254,10 +254,12 @@ pub fn local_libraries(root: &Path) -> Option<OwnedFd> {
     crate::places::open_plain(&root.join(at)).ok()
 }
 
-// A Bubblewrap SAM builds boxes with: 0.12.0 or newer.
+// A Bubblewrap SAM builds boxes with: 0.12.0 or newer, and its version as it
+// says it, "bubblewrap X.Y.Z".
 #[derive(Debug, Clone)]
 pub struct Bubblewrap {
     path: PathBuf,
+    pub version: String,
 }
 
 impl Bubblewrap {
@@ -296,6 +298,7 @@ impl Bubblewrap {
         match version {
             Some(v) if v.len() == 3 && v.as_slice() >= [0, 12, 0].as_slice() => Ok(Bubblewrap {
                 path: path.to_owned(),
+                version: said,
             }),
             _ => Err(Error::Failed(format!(
                 "{path:?} is no Bubblewrap 0.12.0 or newer ({said}); SAM starts no box with it, as \

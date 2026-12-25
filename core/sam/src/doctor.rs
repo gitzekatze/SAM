@@ -125,10 +125,7 @@ fn checked(host: &Host, helper: &Path, at: &Path, tx: &mpsc::Sender<Found>) -> C
         return Ok(String::new());
     }
     let bwrap = Bubblewrap::find()?;
-    let mut asked = process::Command::new(bwrap.path());
-    let said = asked.arg("--version").output()?;
-    let version = said.stdout.trim_ascii().escape_ascii();
-    tx.send(("ok", format!("{version}, not setuid")))?;
+    tx.send(("ok", format!("{}, not setuid", bwrap.version)))?;
 
     host.looks()?;
     let id = AppId::new("doctor")?;
