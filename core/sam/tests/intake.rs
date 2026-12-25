@@ -161,7 +161,10 @@ fn an_add_stores_the_app_whole_or_nothing() {
     let stored = fs::read_to_string(folder.join("permissions.toml")).unwrap();
     assert_eq!(stored, "format = 1 # all off\n");
     let record = Record::read(host.home(), &added.id).unwrap();
-    let fingerprint = Fingerprint::of(&fs::metadata(&whole).unwrap());
+    let mut fingerprint = Fingerprint::of(&fs::metadata(&whole).unwrap());
+    // As a person works it out.
+    let sum = Command::new("sha256sum").arg(&whole).output().unwrap();
+    fingerprint.sha256 = String::from_utf8_lossy(&sum.stdout)[..64].into();
     assert_eq!((record.appimage, record.fingerprint), (whole, fingerprint));
     assert_eq!(record.x86_32, cfg!(target_arch = "x86_64"));
     assert!(record.terminal);

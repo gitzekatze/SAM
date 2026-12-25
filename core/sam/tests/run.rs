@@ -7,17 +7,18 @@
 // terminal program that a signal ends did not succeed, and one that ends
 // by itself with an error code did; the start's folder in the runtime
 // folder goes with the start, with all in it and no link in it followed; a
-// link in the home where the box shows a folder, and an AppImage changed
-// since it was unpacked, stop the start, and an AppImage that is gone does
-// not. The app's lock keeps a start and a remove apart, in either order, a
-// running start holds it until it ends, so a second start that finds other
-// settings starts nothing, and the remove takes the app and
-// its folder of starts once it is free, and leaves the app where that
-// folder cannot go. A box with a mount that a folder swapped for a link
-// moved never runs, and neither does an app whose start SAM is asked to
-// close before. SAM tells the person where the kernel lacks Landlock. These
-// tests run Bubblewrap, so they run in CI only, never on a desktop. One
-// test alone, so no other thread of this test
+// link in the home where the box shows a folder, and an AppImage that holds
+// something else since it was unpacked, stop the start; an AppImage that is
+// gone does not, nor one that holds the same as another file or with another
+// device number in the record, which then gets its numbers. The app's lock
+// keeps a start and a remove apart, in either order, a running start holds
+// it until it ends, so a second start that finds other settings starts
+// nothing, and the remove takes the app and its folder of starts once it is
+// free, and leaves the app where that folder cannot go. A box with a mount
+// that a folder swapped for a link moved never runs, and neither does an app
+// whose start SAM is asked to close before. SAM tells the person where the
+// kernel lacks Landlock. These tests run Bubblewrap, so they run in CI only,
+// never on a desktop. One test alone, so no other thread of this test
 // program holds a program it writes open while a box starts it (ETXTBSY).
 
 use sam::boxes::Bubblewrap;
@@ -58,7 +59,16 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     let host = Host::new(var).unwrap();
     let appimage = root.join("App.AppImage");
     fs::write(&appimage, "an AppImage").unwrap();
-    let fingerprint = Fingerprint::of(&fs::metadata(&appimage).unwrap());
+    // The numbers of `file`, and the content SAM unpacked, "an AppImage",
+    // worked out apart from SAM. The record holds another device number, as
+    // after a restart on btrfs.
+    let unpacked = "919a3c0eb68ba51684274462f9c9e6444a38bd5087a30ac621c5b06506a20a6c";
+    let numbers = |file: &Path| Fingerprint {
+        sha256: unpacked.into(),
+        ..Fingerprint::of(&fs::metadata(file).unwrap())
+    };
+    let mut fingerprint = numbers(&appimage);
+    fingerprint.device += 1;
     let x86 = cfg!(target_arch = "x86_64");
     let hex = |i| u8::from_str_radix(&EXIT_32[i..i + 2], 16).unwrap();
     let elf: Vec<u8> = (0..EXIT_32.len()).step_by(2).map(hex).collect();
@@ -84,7 +94,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
         let record = Record {
             id,
             appimage,
-            fingerprint,
+            fingerprint: fingerprint.clone(),
             x86_32,
             terminal: true,
             own_names: Default::default(),
@@ -135,12 +145,34 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
         "{linked}"
     );
     fs::remove_file(&link).unwrap();
+    // A copy that a link leads to since starts too, and the record gets its
+    // numbers.
+    let id = AppId::new("app-64").unwrap();
+    let copy = root.join("copy");
+    fs::copy(&appimage, &copy).unwrap();
+    fs::remove_file(&appimage).unwrap();
+    std::os::unix::fs::symlink(&copy, &appimage).unwrap();
+    assert_eq!(start("app-64").unwrap().code, refused);
+    let stored = Record::read(&home, &id).unwrap();
+    assert_eq!(stored.fingerprint, numbers(&copy));
+    // Something else of the same size in that very file, with the time of its
+    // last change to the content set back, and the same where the record's
+    // device number alone differs, as if the link led to another drive.
+    let changed = || {
+        let why = start("app-64").unwrap_err().to_string();
+        assert!(why.contains("is not the AppImage SAM unpacked"), "{why}");
+    };
+    let file = fs::File::open(&copy).unwrap();
+    let time = file.metadata().unwrap().modified().unwrap();
+    fs::write(&copy, "no AppImage").unwrap();
+    file.set_modified(time).unwrap();
+    changed();
+    let mut other = numbers(&copy);
+    other.device = 0;
+    Record::update(&home, &id, |r| r.fingerprint = other).unwrap();
+    changed();
     fs::write(&appimage, "another program").unwrap();
-    let changed = start("app-64").unwrap_err().to_string();
-    assert!(
-        changed.contains("is not the AppImage SAM unpacked"),
-        "{changed}"
-    );
+    changed();
     fs::remove_file(&appimage).unwrap();
     assert_eq!(start("app-64").unwrap().code, refused);
     // A start holds the app's lock until it ends: a remove while its app
@@ -214,7 +246,6 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     fs::create_dir_all(&planted).unwrap();
     grant(&planted);
     // A record of a SAM that did not keep yet where a granted folder leads.
-    let id = AppId::new("app-64").unwrap();
     let (kept, _, text) = Record::kept(&home, &id, true).unwrap();
     let granted = Vec::new();
     let old = Record { granted, ..kept };

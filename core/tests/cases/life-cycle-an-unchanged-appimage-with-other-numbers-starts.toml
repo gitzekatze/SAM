@@ -1,0 +1,29 @@
+# The AppImage file stays as SAM unpacked it, but the kernel gives it other
+# numbers: another device number, as btrfs may after a restart, and another
+# inode, as FAT may, or a backup that was put back. Here SAM's record holds
+# other ones, and the review only makes the changed record count. The core
+# reads the file then, finds the same content, and starts the app.
+threat = "Another app swaps an AppImage it can write to, so that adding it, unpacking it again, an update or going back gives its program this app's permissions"
+targets = ["core"]
+
+[permissions]
+format = 1
+
+[image]
+
+[expect]
+added = "unpacked"
+
+[expect.layers]
+no_new_privs = true
+seccomp = "filter"
+
+[[then]]
+change = { record = { "/fingerprint/device" = 1 } }
+review = { reply = { ok = true } }
+expect = { exit = "code 0" }
+
+[[then]]
+change = { record = { "/fingerprint/inode" = 1 } }
+review = { reply = { ok = true } }
+expect = { exit = "code 0" }

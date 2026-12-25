@@ -9,7 +9,8 @@
 //
 // - it copies the AppImage, once, so that what it unpacks is what it
 //   fingerprinted: the file it opened, unchanged from before the copy to
-//   after it (each start compares the file with this fingerprint);
+//   after it, with the SHA-256 of the copy (each start compares the file
+//   with this fingerprint);
 // - it reads the copy's ELF header with goblin and finds the image by its
 //   magic (image()). A starter built for a processor this computer cannot
 //   run is refused, as today's SAM refuses it. The image of a type 2
@@ -328,7 +329,7 @@ fn fill(
         .recursive(true)
         .create(&out)
         .map_err(fail)?;
-    let before = Fingerprint::of(&file.metadata().map_err(fail)?);
+    let mut before = Fingerprint::of(&file.metadata().map_err(fail)?);
     let new = |at: &Path| OpenOptions::new().write(true).create_new(true).open(at);
     // Runnable, for an AppImage that unpacks itself.
     let mut to = OpenOptions::new();
@@ -346,6 +347,7 @@ fn fill(
         return Err(Error::Failed(why));
     }
     let (mut tool, offset) = image(&File::open(&copy).map_err(fail)?, appimage)?;
+    before.sha256 = crate::run::sha256(&copy, before.size).map_err(fail)?;
     let limits = Limits::for_image(before.size - offset);
     let mut done = unpack(host, helper, &copy, tool, offset, &out, &limits);
     if let (
@@ -440,7 +442,7 @@ fn commit(
         let record = Record {
             id: id.clone(),
             appimage: appimage.to_owned(),
-            fingerprint,
+            fingerprint: fingerprint.clone(),
             x86_32,
             terminal: terminal(&stage.join("app")).unwrap_or(false),
             own_names: Default::default(),
