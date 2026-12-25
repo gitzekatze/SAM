@@ -32,8 +32,9 @@
 // codes are no failure (run.rs). own_names are the names the app learned to
 // own on the session bus (names.rs), the oldest first. granted is where each
 // granted folder led, links followed, when the person granted or last
-// confirmed it: the user folders, then the extra folders, as places::judge
-// gives them. A start shows none that leads elsewhere (run.rs).
+// confirmed it: the user folders, then the extra folders, as
+// Judged::granted gives them. While one leads elsewhere, the app does not
+// start (run.rs).
 //
 // check is the SHA-256 of the record's other fields and the exact text of
 // permissions.toml: whatever writes the record seals both files with it
@@ -165,8 +166,10 @@ impl Record {
 
     // What SAM keeps of the app `id`, each file read once: its record, its
     // permissions, and their text, which the check covers. With `checked`
-    // it fails, in today's SAM's words, where the check does not fit. Each
-    // error names its file, and for an app that is there, what to do.
+    // it fails, in today's SAM's words, where the check does not fit, and
+    // without it the record then comes without its places `granted`, which
+    // prove nothing and may belong to other grants. Each error names its
+    // file, and for an app that is there, what to do.
     pub fn kept(
         home: &Path,
         id: &AppId,
@@ -183,19 +186,22 @@ impl Record {
                 text,
             ))
         });
-        let (record, check, permissions, text) = kept.map_err(|e| match folder.exists() {
+        let (mut record, check, permissions, text) = kept.map_err(|e| match folder.exists() {
             true => Error::Failed(format!(
                 "{e}. Put this right, or add the AppImage again, as a new app"
             )),
             false => e,
         })?;
-        if checked && record.sealed(&text)?.check != check {
-            let id = id.as_str();
-            return Err(Error::Failed(format!(
-                "The settings of {id} were changed outside SAM (by a script, another program or \
-                 a damaged file). SAM does not start the app until you have looked at them: open \
-                 the app in SAM and confirm its settings, or run `sam-jail review {id}`."
-            )));
+        if record.sealed(&text)?.check != check {
+            if checked {
+                let id = id.as_str();
+                return Err(Error::Failed(format!(
+                    "The settings of {id} were changed outside SAM (by a script, another program or \
+                     a damaged file). SAM does not start the app until you have looked at them: open \
+                     the app in SAM and confirm its settings, or run `sam-jail review {id}`."
+                )));
+            }
+            record.granted.clear();
         }
         Ok((record, permissions, text))
     }

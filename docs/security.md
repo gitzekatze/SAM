@@ -2477,9 +2477,13 @@ How these stay protected with the home writable:
   user folders too, in the app's record, under its checksum. So Documents
   moved with the desktop's settings asks once for each app that may use
   it. A start compares the very place it judged and binds, and where one
-  differs it runs nothing and names both places. `sam-jail review ID`
-  shows where a folder leads now, where that is another place than its own
-  path or than before, and remembers exactly that. A place the rules refuse
+  differs it runs nothing, names the folder and both places, and says how
+  to confirm the new one and, if you did not change it, to put it back.
+  `sam-jail review ID` shows where a moved folder led and where it leads
+  now, and where any other leads that is not its own path, and remembers
+  exactly that. Where the app's record or permissions were changed outside
+  SAM, the places in the record prove nothing, so the review then shows
+  only where each folder leads now. A place the rules refuse
   is refused by the review too, with the reason. A folder that is not
   there, as on a drive that is not plugged in, is not shown and not
   compared, and one that was not there when you granted it is remembered

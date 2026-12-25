@@ -195,15 +195,22 @@ pub fn start(
     let appimage = unpacked(&record)?;
     let folder = id.folder(host.home());
     let judged = places::judge(host, &permissions, app.opened)?;
-    for (i, s) in judged.shown.iter().enumerate() {
+    for (i, (s, now)) in judged.shown.iter().zip(judged.granted()).enumerate() {
         let was = record.granted.get(i);
-        if s.fd.is_some() && was.is_none_or(|w| *w != s.real.to_string_lossy()) {
-            let was = was.map_or("a place SAM did not record".into(), |w| format!("{w:?}"));
-            return Err(Error::Failed(format!(
-                "{} led to {was} when you granted it and now leads to {:?}, so SAM does not \
-                 start the app until you have confirmed that place with `sam-jail review {}`",
-                s.named, s.real, app.id
-            )));
+        if s.fd.is_some() && was != Some(&now) {
+            let (named, id) = (&s.named, app.id);
+            return Err(Error::Failed(match was {
+                Some(was) => format!(
+                    "SAM did not start {id}: {named} led to {was:?} when you granted it and now \
+                     leads to {now:?}. If you changed it yourself, look at it and confirm it with \
+                     `sam-jail review {id}`. If you did not, put it back."
+                ),
+                None => format!(
+                    "SAM did not start {id}: SAM has not yet remembered where {named} leads; \
+                     it leads to {now:?} now. If that is the folder you mean, confirm it with \
+                     `sam-jail review {id}`."
+                ),
+            }));
         }
     }
     let (nested, x86_32) = (permissions.engine.nested_sandboxes, record.x86_32);
@@ -524,14 +531,16 @@ pub fn remove(home: &Path, runtime: &Path, id: &str) -> Result<(), Error> {
 // Confirms the settings of the app `id` on `host`, as after a change
 // outside SAM, and where its granted folders lead now, once `agreed` returns
 // the person's yes; it gets, in plain words, what the settings let the app
-// do, and where a folder leads, unless that is the place its words name and
-// the one the record holds. The names the app learned are not in it: each
-// start judges them anew, whoever wrote them (names.rs). Each file is read
-// once and each folder judged once, and SAM seals what it showed: where one
-// changes meanwhile, the next start refuses again. A folder that a place
-// rule refuses fails the review with that reason, before the question, as
-// the start would refuse it after a yes too. SAM holds the app's lock in the
-// runtime folder alone throughout, so no copy of the app runs (locked()).
+// do, where a folder led before that leads elsewhere since, as far as the
+// record's check vouches for that (Record::kept), and where any other leads
+// that is not the place its words name. The names the app learned are not
+// in it: each start judges them anew, whoever wrote them (names.rs). Each
+// file is read once and each folder judged once, and SAM seals what it
+// showed: where one changes meanwhile, the next start refuses again. A
+// folder that a place rule refuses fails the review with that reason, before
+// the question, as the start would refuse it after a yes too. SAM holds the
+// app's lock in the runtime folder alone throughout, so no copy of the app
+// runs (locked()).
 pub fn review(
     host: &Host,
     id: &str,
@@ -541,30 +550,28 @@ pub fn review(
     let _held = locked(host.runtime(), &id, Some("review its settings"))?;
     let (mut record, permissions, text) = Record::kept(host.home(), &id, false)?;
     let judged = places::judge(host, &permissions, &[])?;
-    let mut before = std::mem::replace(&mut record.granted, judged.granted());
-    if before.len() != record.granted.len() {
-        before.clear();
-    }
+    let before = std::mem::replace(&mut record.granted, judged.granted());
     let mut may = permissions.in_words();
     // The folders come first in both, in the same order; the words name a
-    // user folder by its usual name, which is its Debug form too. With more or
-    // fewer folders granted than before, the record's places are not theirs.
+    // user folder by its usual name, which is its Debug form too.
     let files = &permissions.files;
     let usual = files.user_folders.keys();
     let usual = usual.map(|f| host.home().join(format!("{f:?}")));
     let named = usual.chain(files.extra_folders.iter().map(|e| e.path.clone()));
     for (i, (line, named)) in may.iter_mut().zip(named).enumerate() {
-        let (now, real) = (&record.granted[i], &judged.shown[i].real);
-        if named != *real || before.get(i).is_some_and(|was| was != now) {
-            line.push_str(&format!(", which leads to {real:?} now"));
+        let now = &record.granted[i];
+        match before.get(i).filter(|was| *was != now) {
+            Some(was) => line.push_str(&format!(", which led to {was:?} and leads to {now:?} now")),
+            None if named == Path::new(now) => {}
+            None => line.push_str(&format!(", which leads to {now:?} now")),
         }
     }
     may.push(format!("read its AppImage, {:?}", record.appimage));
     may.extend(record.x86_32.then(|| "run 32-bit programs".into()));
     let (name, may) = (id.as_str(), may.join("\n- "));
     agreed(&format!(
-        "With its settings now, {name} may\n- {may}\nSAM cannot tell what was changed outside it. \
-         Confirm such a change only if you made it yourself or know who did."
+        "With its settings now, {name} may\n- {may}\nSAM cannot always tell what was changed \
+         outside it, and never by whom. Confirm a change only if you made it yourself or know who did."
     ))?;
     record.write(&id.folder(host.home()), &text)
 }

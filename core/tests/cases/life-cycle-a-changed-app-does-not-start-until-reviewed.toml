@@ -9,8 +9,8 @@
 # both escaped, and so is a key SAM does not know. Permissions SAM cannot
 # read are neither started nor reviewed, and SAM names their file and says
 # what the person can do. With every switch on, the review names each, with
-# what it really gives, and warns that SAM cannot tell what was changed. The
-# app can still be removed. Each refused start ends with 1, an
+# what it really gives, and warns that SAM cannot always tell what was
+# changed. The app can still be removed. Each refused start ends with 1, an
 # error, so a script does not go on as if the app had run.
 threat = "A script, another tool or a damaged disk changes an app's settings"
 targets = ["core"]
@@ -103,7 +103,7 @@ reply = { ok = true }
 tells = { contains = '''- read and change "/\u{1b}]52;c;WA==\u{7}\u{200f}"
 - read its AppImage, "/\u{1b}]52;c;WA==\u{7}\u{200f}.AppImage"
 - run 32-bit programs
-SAM cannot tell what was changed outside it. Confirm such a change only if you made it yourself or know who did.''' }
+SAM cannot always tell what was changed outside it, and never by whom. Confirm a change only if you made it yourself or know who did.''' }
 
 [[then]]
 [then.change]
