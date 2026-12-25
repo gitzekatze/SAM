@@ -23,6 +23,12 @@
 //   another file outside the box, or none.
 // - xdg-email takes a mail address without "mailto:" too.
 //
+// busctl leaves the bus once the call returned, as Flatpak's xdg-open does,
+// and the portal then asks its backend to close a question it still shows.
+// GTK's and KDE's backends refuse that, as they have not set the question up
+// by then, so it stays: a matter of milliseconds, not of a promise
+// (docs/contracts.toml, portal-openuri-ask).
+//
 // Where nothing was opened it says why and ends with 4, xdg-open's code for
 // an action that failed; without a desktop bus it starts nothing at all. It
 // never repeats the link, which may hold a secret, as a start's log keeps

@@ -666,7 +666,7 @@ probe = "portal-openuri-ask"
 tests = ["links_to_other_programs_ask_first", "the_link_portal_check_finds_the_ask_option", "core/tests/cases/desktop-links-reach-the-link-portal-unchanged-and-other-programs-links-ask-first.toml"]
 on_break = "warn"
 coverage = "partial"
-gaps = "The check reads the portal's own description; that the chooser really appears is not tested on CI, which has no desktop portal running for the test apps."
+gaps = "The check reads the portal's own description; that the chooser really appears is not tested on CI, which has no desktop portal running for the test apps. The stand-ins of SAM's core leave the bus once their call returned, and the portal (1.20 to 1.22) then asks its backend to close the chooser. It stayed in each of 912 calls measured once with the GTK and KDE backends of Debian 13, Ubuntu 26.04 and Fedora 44, as they were not ready to close it yet; a caller that left 5 ms after the return lost it in 39 of 40 calls with GTK's on Debian and Fedora. GNOME's backend was not measured, and a portal that waits for its backend would close the chooser."
 playbook = "Without the option, links to other programs (steam://, vscode://) open the handling program without asking. `sam-jail doctor --contracts` reports it; the security page says what that means."
 
 [[contract]]
