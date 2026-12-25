@@ -146,8 +146,7 @@ fn add(
 ) -> Result<(String, Value), Error> {
     let host = Host::new(|name| std::env::var_os(name))?;
     let (asked, text) = Permissions::once(permissions)?;
-    let part = sam::risk::part();
-    if part != 2 && asked.network.access == NetworkAccess::None {
+    if asked.network.access == NetworkAccess::None {
         told("the app has no internet, as its permissions leave the network off");
     }
     if !asked.desktop.saved_logins {
@@ -155,10 +154,7 @@ fn add(
     }
     if !yes {
         // A place that a rule refuses fails the add before the question.
-        let places = match places::judge(&host, &asked, &[]) {
-            Err(_) if part == 1 => Vec::new(),
-            judged => judged?.granted(),
-        };
+        let places = places::judge(&host, &asked, &[])?.granted();
         let mut may = asked.grants(&places);
         may.sort_by_key(|g| g.0);
         let risky = may.last().is_some_and(|g| g.0 >= Risk::ThinkTwice);
@@ -167,10 +163,7 @@ fn add(
         for (risk, words) in may {
             what.push_str(&format!("\n- [{risk}] {words}"));
         }
-        if part == 6 {
-            println!("{what}");
-        }
-        agreed(!risky && part != 3, &what)?;
+        agreed(!risky, &what)?;
     }
     let text = PathBuf::from(format!("/proc/self/fd/{}", text.as_raw_fd()));
     let Added {
@@ -264,7 +257,7 @@ fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
     } else {
         let needed = |name| places::needed(var, name);
         let home = needed("HOME")?;
-        if !yes && sam::risk::part() != 4 {
+        if !yes {
             let from = Record::read(&home, &AppId::new(id)?)?.appimage;
             let what = format!(
                 "SAM deletes the app {id} and its private home, with all the app saved there. \
