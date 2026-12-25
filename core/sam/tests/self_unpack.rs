@@ -65,7 +65,7 @@ fn main() {
         let until = Instant::now() + Duration::from_secs(120);
         let limits = Limits {
             memory,
-            file_size: 1 << 30,
+            file_size: 8 << 30,
             room: u64::MAX,
             until,
         };
@@ -166,17 +166,24 @@ fn main() {
     // The AppImage's own unpacker, which takes 128 MiB, under 64 MiB of
     // memory: the memory group ends it, and the unpacking is damaged;
     // without one, today's floor of 8 GiB of address space lets it through.
-    let takes = root.join("Takes.AppImage");
-    let image = [&me[..], b"DWARFS\x02\x05\ntouches memory\n"].concat();
-    fs::write(&takes, image).unwrap();
-    fs::set_permissions(&takes, fs::Permissions::from_mode(0o700)).unwrap();
-    match unpack("takes", &takes, Tool::Itself, 64 << 20).0 {
+    let own = |name: &str, says: &[u8], memory| {
+        let at = root.join("Own.AppImage");
+        fs::write(&at, [&me, &b"DWARFS\x02\x05\n"[..], says].concat()).unwrap();
+        fs::set_permissions(&at, fs::Permissions::from_mode(0o700)).unwrap();
+        unpack(name, &at, Tool::Itself, memory).0
+    };
+    match own("takes", b"touches memory\n", 64 << 20) {
         Err(Error::Declined {
             answer: "damaged", ..
         }) if group => {}
         Ok(()) if !group => {}
         other => panic!("{other:?}"),
     }
+    // Where the disk's room sets no limit, two files of 5 GiB without data
+    // pass the limit of 8 GiB together, and SAM stops the unpacker, which
+    // stays.
+    let total = own("total", b"writes 10 GiB.\n", 1 << 30).unwrap_err();
+    assert!(total.to_string().contains("more than 8 GiB"), "{total}");
     // This test again, as the same ordinary user, where a disk of 1.5 GiB
     // in memory lies over the folder of on_a_small_disk().
     let small = Path::new(env!("CARGO_TARGET_TMPDIR")).join("intake/small-disk");
@@ -208,11 +215,12 @@ const SMALL_DISK: &str = "--on-a-small-disk";
 
 // On a disk with 1.5 GiB, SAM adds the small app. Before its time limit it
 // stops an unpacker that stays once it wrote too many files, into a folder
-// it then locks, or two files of 5 GiB without data, or 600 MiB into a file
-// with no name any more, which only the free space shows; and it keeps
-// nothing of one that ended with a file of 600 MiB without data, which only
-// the count shows, as on a file system that tells late what it holds. With
-// less than 1 GiB free it copies nothing. Only the small app stays.
+// it then locks, or 600 MiB into a file with no name any more, which only
+// the free space shows; and it keeps nothing of one that ended with two
+// files of 5 GiB without data, which only the count shows, as on a file
+// system that tells late what it holds: the first passes the disk's room,
+// before both pass 8 GiB. With less than 1 GiB free it copies nothing.
+// Only the small app stays.
 fn on_a_small_disk() {
     let (root, host) = host("small-disk");
     let add = |says: &str| {
@@ -223,9 +231,8 @@ fn on_a_small_disk() {
     let mut wrong = Vec::new();
     for (says, words) in [
         ("writes a crowd\n", "more than 200000 files"),
-        ("writes 10 GiB.\n", "more than 8 GiB"),
         ("writes unseen.\n", "SAM stops unpacking"),
-        ("claims 600 MiB\n", "SAM stops unpacking"),
+        ("claims 10 GiB.\n", "SAM stops unpacking"),
         ("", "SAM needs"),
     ] {
         if says.is_empty() {
@@ -277,7 +284,7 @@ fn writes(end: &[u8]) -> bool {
             }
             fs::set_permissions("AppDir/many", fs::Permissions::from_mode(0o000)).unwrap();
         }
-        b"writes 10 GiB.\n" => {
+        b"writes 10 GiB.\n" | b"claims 10 GiB.\n" => {
             for name in ["AppDir/a", "AppDir/b"] {
                 File::create(name).unwrap().set_len(5 << 30).unwrap();
             }
@@ -288,10 +295,6 @@ fn writes(end: &[u8]) -> bool {
             unseen.write_all(&vec![1; 600 << 20]).unwrap();
             // It stays open, so its bytes stay on the disk.
             std::mem::forget(unseen);
-        }
-        b"claims 600 MiB\n" => {
-            let claims = File::create("AppDir/a").unwrap();
-            claims.set_len(600 << 20).unwrap();
         }
         _ => return false,
     }

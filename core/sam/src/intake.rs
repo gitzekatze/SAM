@@ -1022,9 +1022,12 @@ const LATE: &str = "SAM stopped unpacking at its time limit for an image of this
                     30 s and 1 s more for each 10 MB, at most 10 minutes";
 
 // SAM's error where the disk has no room for what an AppImage unpacks to.
+// It names the limit of 8 GiB too, as SAM stops before it knows whether
+// the AppImage passes that one as well.
 fn no_room() -> Error {
     let why = "SAM stops unpacking where less than 1 GiB would stay free on the disk, and keeps \
-               nothing it unpacked; free some space and add the AppImage again";
+               nothing it unpacked; free some space and add the AppImage again, which may unpack \
+               to 8 GiB at most";
     Error::Failed(why.to_owned())
 }
 
