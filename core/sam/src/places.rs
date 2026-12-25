@@ -188,9 +188,10 @@ pub struct Host {
     start: Vec<(PathBuf, bool)>,
     ways: Vec<Place>,
     // The fonts and theme files as named, each with where a box shows it, the
-    // two of each kind (~/.local/share/fonts, ~/.fonts) side by side, and which of the places of rule 2 (by their number in keys) are the
-    // data folders, as XDG_DATA_HOME or its default names them: the one
-    // place of rule 2 a look may lie in is its own data folder.
+    // two of each kind (~/.local/share/fonts, ~/.fonts) side by side, and which
+    // of the places of rule 2 (by their number in keys) are the data folders,
+    // as XDG_DATA_HOME or its default names them: the one place of rule 2 a
+    // look may lie in is its own data folder.
     looks: Vec<(PathBuf, PathBuf)>,
     data_keys: Vec<usize>,
     // This computer's mounts, as SAM's mount table shows them; the box
