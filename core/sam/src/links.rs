@@ -34,7 +34,8 @@
 //   /tmp, its /proc) lies nowhere outside, and only a file or folder is
 //   opened, never a pipe or a device. The person is asked first, as one
 //   program alone may handle a kind of file and then runs it at once (a
-//   .jar); but not for a folder they granted.
+//   .jar); but not about a folder that lies at the same path outside: one
+//   they granted, or one of the system's.
 // - Any other text must be a link, of a kind that is not "file". A mail link
 //   opens in the mail program, which shows it before it is sent. A web link
 //   carries data out, so the person is asked where the app has no network of
