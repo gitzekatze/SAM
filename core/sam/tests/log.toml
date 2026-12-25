@@ -5,8 +5,11 @@
 # what the app wrote to a file and a pipe, and the logs of the first five
 # starts, the last one first; and the sixth, which reached its limit: its
 # bytes (14 lines of the app's, each of 64 KiB, and SAM's two), its longest
-# line and its end, and the logs that are left. At last, what SAM told of the
-# display and the sound, up to 58 characters of each line, and that log.
+# line and its end, and the logs that are left. Then, what SAM told of the
+# display and the sound, up to 58 characters of each line, and that log. At
+# last, an app that failed: its output, SAM's reason, the log of both, the
+# output of a second start, in a pipe, and what SAM says of one without a
+# start program and of one without a box.
 log = """
 a\tb\u001b[31mc\u001b]52;c;eA==\u0007\u007f\u0085\u202Ed\u00A0e\u200Cf\u200Dg\u2028h\r
 last
@@ -55,6 +58,14 @@ sam-jail: warning: The app has no sound: SAM's sound relay
 SAM: SAM found no X11 display for this app, so it can open
 SAM: warning: The app has no sound: SAM's sound relay coul
 SAM: exited normally
+cannot open display:
+sam-jail: The app's output says that it could not open a display, and its permissions leave wayland off.
+app: cannot open display:
+SAM: exited with code 134
+SAM: The app's output says that it could not open a display, and its permissions leave wayland off.
+cannot open display:
+sam-jail: SAM could not set up the app's box or start the app in it, so the app did not run: any error above says why, and `sam-jail doctor` checks this computer
+sam-jail: SAM could not set up the app's box or start the app in it, so the app did not run: any error above says why, and `sam-jail doctor` checks this computer
 """
 
 # On a full disk, a read-only one, and, at last, with a limit on the files SAM

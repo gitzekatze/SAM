@@ -420,6 +420,17 @@ impl Host {
         Ok(shown)
     }
 
+    // The places of looks() that it leaves out as they are a link or lie
+    // behind one, so that the app may look different: only those that lead to
+    // a folder. Where ~/.fonts leads to ~/.local/share/fonts, it is named, as
+    // looks() then leaves out both: where a dot entry of the home leads is a
+    // place of rule 2.
+    pub fn linked_looks(&self) -> Vec<&Path> {
+        let named = self.looks.iter().map(|(named, _)| named.as_path());
+        let linked = |n: &&Path| real_path(n).is_ok_and(|real| real != *n && real.is_dir());
+        named.filter(linked).collect()
+    }
+
     // Whether the place of the handle `fd`, which SAM shows of its own list
     // at `real` (a look, /usr/local/lib), and each mount below it, is, holds
     // and lies in none of the places of rules 1 to 3 and 5 by another path

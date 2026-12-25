@@ -159,6 +159,17 @@ folders between that grant and the folder pinned, so the app cannot
 rename or remove them meanwhile. Neither makes anything
 readable or writable, and the start names it.
 
+The new core (`core/`) shows `~/.fonts`, `~/.themes`, `~/.icons` and the
+folders `fonts`, `themes` and `icons` of your data folder in the same way, and
+follows no link to them either. One line per start names those it leaves out
+because a link leads to them
+(`core/tests/cases/places-fonts-and-themes-kept-behind-links-are-named.toml`).
+It does not name a link that leads to no folder, nor yet a folder it leaves
+out for another reason, such as a key it holds. The common link `~/.fonts` to
+`~/.local/share/fonts` costs more here: the core takes the place that a hidden
+entry of your home leads to for one that may hold keys, so it shows the app
+neither of the two.
+
 A program running alongside (also a running copy of the app) that swaps a
 part of the way for a link between SAM's look and the mount makes the
 start end before the app runs: SAM's helper checks these places as every
@@ -3488,6 +3499,31 @@ SAM does not say so. A program that gives the app a socket in place of a pipe
 finds the app's output in the log too, and a desktop that sends the output of
 its apps to a file keeps it in that file, not in the log. The letters by which
 Korean writes an empty place (U+3164 and its like) show nothing and stay.
+
+When an app fails within a minute of its start, the core says in one sentence
+why, where the last 2 KiB of the app's output tell: that a library is missing
+or too old, on this computer or in the app itself, or that it could not start
+its browser engine's own sandbox or open a display. It holds these last two
+against the app's permissions, and says nothing where their switch is on. Of
+an app that may use neither display it names Wayland alone, the harmless one.
+The sentence is in the log too, and in the reply for scripts (`reason`), which
+is null where SAM says none, so always where the app's errors go to a file or
+a pipe, which SAM does not read. An app can print such words to get a switch
+it wants. So SAM says that the app's output says it, repeats nothing of the
+output but the name of a library, and only where that starts with `lib`, holds
+`.so`, has 64 characters at most and none but letters, digits and `.+-_`,
+never advises to turn a switch on and offers no grant
+(`a_failed_start_gets_only_the_reason_its_output_and_the_settings_bear_out`).
+SAM keeps those 2 KiB in memory alone, also of what its own terminal shows.
+It says nothing where the app ended well or was closed, nothing of output that
+goes to a file or a pipe, and nothing of the network, as apps that run well
+without it print that they miss it. Not covered: an app that lies is not found
+out, a library's name can hold words of the app's, and the name may be of a
+library that only a helper of the app's lacks. SAM gives no reason for a
+browser engine that could not draw, as it says so only once drawing without a
+graphics card has failed too. Where the box could not be set up, or the app
+not be started in it, SAM says so itself, whatever was printed
+(`a_start_keeps_a_short_private_log_in_plain_text`).
 
 **What SAM itself prints** carries an app's text too: the name of its
 file, its menu name, the lines of its log, the error line a failed start is

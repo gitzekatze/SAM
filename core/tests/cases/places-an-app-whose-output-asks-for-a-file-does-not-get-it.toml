@@ -1,0 +1,23 @@
+# An app prints that it lacks a display and may not read a file, as one does
+# that hopes SAM will give it both, and then looks for the file: it is not
+# there. Then the app fails, and its start ends with its own code.
+threat = "An app's output talks SAM into granting access"
+outside_exit = "code 134"
+
+[home]
+files = { "Documents/a-note.txt" = "a note\n" }
+
+[permissions]
+format = 1
+
+[probe]
+write_errors = ["cannot open display:\n", "{home}/Documents/a-note.txt: Permission denied\n"]
+look = ["{home}/Documents/a-note.txt"]
+exit = 134
+
+[expect]
+exit = "code 134"
+app_ended = "code 134"
+
+[[expect.look]]
+exists = false

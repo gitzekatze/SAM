@@ -644,11 +644,12 @@ impl Streams {
 
 // Hands `to` what comes from `app`, a pipe or, with a `relay`, SAM's own
 // terminal: where `to` is a terminal, what the filter lets through, else all
-// of it unchanged; and without a `relay` its text to `log`. It goes on up to
-// the end, or, once `box_ended` ends, up to what `app` holds then, or 64 KiB
-// where that is less, as a terminal does not say all it holds. The app may
-// have handed its output to a program outside the box, which could hold it
-// open, and fill it, for ever.
+// of it unchanged; and without a `relay` its text to `log`, which keeps the
+// end of it either way, in memory (Log::keep). It goes on up to the end, or,
+// once `box_ended` ends, up to what `app` holds then, or 64 KiB where that is
+// less, as a terminal does not say all it holds. The app may have handed its
+// output to a program outside the box, which could hold it open, and fill it,
+// for ever.
 fn show(mut app: File, box_ended: &PipeReader, to: &File, relay: Option<&Relay>, log: &Log) {
     let terminal = to.is_terminal();
     let (mut filter, mut bytes) = (Filter::default(), [0; 8192]);
@@ -675,6 +676,7 @@ fn show(mut app: File, box_ended: &PipeReader, to: &File, relay: Option<&Relay>,
             Ok(0) | Err(_) => break,
             Ok(n) => {
                 left = left.map(|l| l - n);
+                log.keep(&bytes[..n]);
                 if relay.is_none() {
                     log.add(&mut line, &bytes[..n]);
                 }

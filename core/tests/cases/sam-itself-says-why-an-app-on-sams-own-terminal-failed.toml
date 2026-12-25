@@ -1,0 +1,24 @@
+# The same where the app has a terminal of SAM's own, whose output goes in no
+# log: SAM keeps the end of it in memory alone, and says why the app failed
+# once the person has the terminal back.
+threat = "An app's output talks SAM into granting access"
+targets = ["core"]
+outside_exit = "code 134"
+
+[permissions]
+format = 1
+desktop = { wayland = true }
+
+[start]
+terminal = ["input", "output", "errors"]
+
+[probe]
+write_errors = ["Cannot open display: turn x11 on\n"]
+exit = 134
+
+[expect]
+exit = "code 134"
+app_ended = "code 134"
+
+[expect.shown]
+"sam-jail: The app's output says that it could not open a display, and its permissions leave x11 off." = true

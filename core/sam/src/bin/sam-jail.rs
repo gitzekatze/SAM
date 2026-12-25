@@ -37,12 +37,14 @@
 // "needs your yes", and null otherwise; without --json, the
 // same in a sentence (none for run, whose output is the app's), an error
 // on stderr. run's reply holds the app's exit code, whether it succeeded,
-// a summary of how it ended in a few words, and what the helper in the box
-// reported of Landlock; with --json the app's own output goes to stderr,
-// so that stdout holds the reply alone. It ends with 0 when the command
-// did its work, 1 when it did not, and 2 for arguments it does not know;
-// run ends with the app's own exit code, or with 127 when the app never
-// ran in its box (SAM's helper never reported its start), so a script
+// a summary of how it ended in a few words, the reason it failed as far as
+// its output tells (a sentence, also told as below; else null, as always
+// where stderr is a file or a pipe, which SAM does not read), and what the
+// helper in the box reported of Landlock; with --json the app's own output
+// goes to stderr, so that stdout holds the reply alone. It ends with 0 when
+// the command did its work, 1 when it did not, and 2 for arguments it does
+// not know; run ends with the app's own exit code, or with 127 when the app
+// never ran in its box (SAM's helper never reported its start), so a script
 // never goes on as if it had, or with 143 when SAM was asked to close before
 // the app ran. doctor's reply holds `can_run` and its `points`, a list in
 // their order, each with its `name`, its `state` ("ok", "warning", "missing",
@@ -211,7 +213,8 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done 
     let done = match ended.layers {
         Some(layers) => {
             let data = json!({"app": id, "exit_code": ended.code, "success": ended.success,
-                              "summary": ended.summary, "layers": layers});
+                              "summary": ended.summary, "reason": ended.reason,
+                              "layers": layers});
             Ok((String::new(), data))
         }
         None => Err(Error::Failed(ended.summary)),
