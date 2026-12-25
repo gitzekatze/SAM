@@ -59,10 +59,32 @@ rows = [
   # obeys goes, but for the joiner that Persian needs. Where no letter and no
   # digit is left, the app gets its file's name.
   ["hidden", "name=\"Fire[1m \u200Cx\"", { "app.desktop" = ["text", "[Desktop Entry]\nName=F\u202Ei\u200Br\u3164e\u001B[1m\t\u0085\u2028\u200Cx\u0000\uFEFF\n"] }, ""],
-  # The accent of a letter, a vowel and a tone of Thai, and the marks that
-  # choose a letter's form stay, whatever Rust itself would show of them.
-  ["marks", "name=\"e\u0301 \u0E01\u0E35\u0E48 \u2764\uFE0F \u845B\U000E0100 \u1820\u180B\"", { "app.desktop" = ["text", "[Desktop Entry]\nName=e\u0301 \u0E01\u0E35\u0E48 \u2764\uFE0F \u845B\U000E0100 \u1820\u180B\n"] }, ""],
-  ["unseen", 'name="ab"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B\u200E\u200F\u202A\u202B\u202C\u202D\u202E\u2060\u2064\u2066\u2069\u206F\u3164\uFEFF\uFFA0\uFFF0\uFFF9\uFFFB\U00013430\U0001BCA0\U0001D173\U000E0001\U000E0041\U000E007F\U000E01F0\U000E0FFFb\n"] }, ""],
+  # These stay, whatever Rust itself would escape: a letter's own accent, a
+  # word of Thai and one of Hindi with their vowel signs, a flag of two emoji
+  # with a joiner and a variation mark, the marks that choose a letter's form
+  # in Chinese and Mongolian, and the neighbours of what goes.
+  ["stays-accent", "name=\"Cafe\u0301\"", { "app.desktop" = ["text", "[Desktop Entry]\nName=Cafe\u0301\n"] }, ""],
+  ["stays-thai", "name=\"\u0E17\u0E35\u0E48\u0E19\u0E35\u0E48\"", { "app.desktop" = ["text", "[Desktop Entry]\nName=\u0E17\u0E35\u0E48\u0E19\u0E35\u0E48\n"] }, ""],
+  ["stays-hindi", "name=\"\u0928\u092E\u0938\u094D\u0924\u0947\"", { "app.desktop" = ["text", "[Desktop Entry]\nName=\u0928\u092E\u0938\u094D\u0924\u0947\n"] }, ""],
+  ["stays-emoji", "name=\"a \U0001F3F3\uFE0F\u200D\U0001F308\"", { "app.desktop" = ["text", "[Desktop Entry]\nName=a \U0001F3F3\uFE0F\u200D\U0001F308\n"] }, ""],
+  ["stays-form", "name=\"\u845B\U000E0100\U000E01EF \u1820\u180B\"", { "app.desktop" = ["text", "[Desktop Entry]\nName=\u845B\U000E0100\U000E01EF \u1820\u180B\n"] }, ""],
+  ["stays-neighbours", "name=\"a\u2010\u2030\u2070\uFFFD\U0001342F\U0001BC9F\U0001D172\U0001D17B\"", { "app.desktop" = ["text", "[Desktop Entry]\nName=a\u2010\u2030\u2070\uFFFD\U0001342F\U0001BC9F\U0001D172\U0001D17B\n"] }, ""],
+
+  # Each group of what goes, with both ends of a range: control characters,
+  # zero-width spaces, fillers and vowels that show as nothing, marks and
+  # isolates that turn text around, the other signs beside these, notes in a
+  # line, codes that lay out signs, and tags. Spaces of all kinds and the ends
+  # of a line and a paragraph become one space.
+  ["goes-control", 'name="ab"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\u0001\u001B\u007F\u0080\u009Fb\n"] }, ""],
+  ["goes-zero-width", 'name="ab"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\u00AD\u034F\u180E\u200B\uFEFFb\n"] }, ""],
+  ["goes-filler", 'name="ab"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\u115F\u1160\u3164\uFFA0\u17B4\u17B5b\n"] }, ""],
+  ["goes-direction", 'name="ab"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\u061C\u200E\u200F\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069b\n"] }, ""],
+  ["goes-sign", 'name="ab"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\u2060\u2061\u2064\u206A\u206Fb\n"] }, ""],
+  ["goes-note", 'name="ab"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\uFFF0\uFFF9\uFFFBb\n"] }, ""],
+  ["goes-layout", 'name="ab"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\U00013430\U0001343F\U0001BCA0\U0001BCA3\U0001D173\U0001D17Ab\n"] }, ""],
+  ["goes-tag", 'name="ab"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\U000E0000\U000E0001\U000E0041\U000E007F\U000E00FF\U000E01F0\U000E0FFFb\n"] }, ""],
+  ["one-space", 'name="a b"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\u0085\u00A0\u1680\u2000\u200A\u2028\u2029\u202F\u205F\u3000b\n"] }, ""],
+
   ["nameless", 'name="App"', { "app.desktop" = ["text", "[Desktop Entry]\nName=\u3164\u200D\u00AD\\n\u2800...\n"] }, ""],
   ["groupless", 'name="App"', { "app.desktop" = ["text", "Name=No\n[Desktop Action a]\nName=No\n"] }, ""],
 
