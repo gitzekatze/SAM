@@ -53,8 +53,9 @@ fn shows(name: &str, script: &str) {
 // the first. The person keeps ~/.local/state elsewhere. Then, what SAM tells
 // of an app without an X11 display and without sound, a line each, is in its
 // log too; and so is why an app failed, which SAM says once, and not where
-// the app's output goes to a pipe. At last, where the kernel lets Bubblewrap
-// make no box, SAM says one sentence of its own.
+// the app's output goes to a pipe. At last, where the app has no start
+// program, and where the kernel lets Bubblewrap make no box, SAM says one
+// sentence of its own.
 #[test]
 fn a_start_keeps_a_short_private_log_in_plain_text() {
     let script = r#"umask 0; mkdir disk; ln -s ../disk .local/state; l=.local/state/sam-core/logs/log
@@ -70,8 +71,9 @@ fn a_start_keeps_a_short_private_log_in_plain_text() {
         "$0" run log -- -c 'head -c 3000000 /dev/zero | tr "\0" a'
         wc -c <$l/1.log; wc -L <$l/1.log; tail -n 2 $l/1.log; ls $l
         DISPLAY= "$0" run menu 2>&1 | cat - $l/../menu/1.log | cut -c-58
-        set -- run log -- -c 'echo "cannot open display" >&2; exit 134'
+        set -- run log -- -c 'echo "cannot open display:" >&2; exit 134'
         "$0" "$@"; cat $l/1.log; "$0" "$@" 2>&1 | cat
+        rm .local/share/sam-core/apps/log/app/AppRun; "$0" "$@" 2>&1 | grep SAM
         echo 0 >/proc/sys/user/max_user_namespaces; "$0" "$@" 2>&1 | grep SAM"#;
     shows("log", script);
 }
