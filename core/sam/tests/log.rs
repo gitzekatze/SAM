@@ -50,9 +50,10 @@ fn shows(name: &str, script: &str) {
 // no matter of the log's, but the output beside it is, also where it goes
 // nowhere; the starts 4 and 5 run at once. The sixth prints more than one log
 // holds, in one line: SAM's own last lines have their room, and that log ends
-// the first. The person keeps ~/.local/state elsewhere. At last, what SAM
-// tells of an app without an X11 display and without sound, a line each, is
-// in its log too.
+// the first. The person keeps ~/.local/state elsewhere. Then, what SAM tells
+// of an app without an X11 display and without sound, a line each, is in its
+// log too; and at last so is why an app failed, which SAM says once, and not
+// where the app's output goes to a pipe.
 #[test]
 fn a_start_keeps_a_short_private_log_in_plain_text() {
     let script = r#"umask 0; mkdir disk; ln -s ../disk .local/state; l=.local/state/sam-core/logs/log
@@ -67,7 +68,9 @@ fn a_start_keeps_a_short_private_log_in_plain_text() {
         head file pipe $l/*
         "$0" run log -- -c 'head -c 3000000 /dev/zero | tr "\0" a'
         wc -c <$l/1.log; wc -L <$l/1.log; tail -n 2 $l/1.log; ls $l
-        DISPLAY= "$0" run menu 2>&1 | cat - $l/../menu/1.log | cut -c-58"#;
+        DISPLAY= "$0" run menu 2>&1 | cat - $l/../menu/1.log | cut -c-58
+        set -- run log -- -c 'echo "cannot open display" >&2; exit 134'
+        "$0" "$@"; cat $l/1.log; "$0" "$@" 2>&1 | cat"#;
     shows("log", script);
 }
 
