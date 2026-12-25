@@ -67,11 +67,6 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-// Whether this build takes out the parts of the CI system `system`.
-fn red(system: &str) -> bool {
-    option_env!("RED") == Some(system)
-}
-
 // What failed at `at`, and why.
 fn failed(at: &Path, e: impl fmt::Display) -> Error {
     Error::Failed(format!("{at:?}: {e}"))

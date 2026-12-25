@@ -196,9 +196,7 @@ pub fn start(
     let folder = id.folder(host.home());
     let judged = places::judge(host, &permissions, app.opened)?;
     for (i, (s, now)) in judged.shown.iter().zip(judged.granted()).enumerate() {
-        let none = String::new();
         let was = record.granted.get(i);
-        let was = was.or(crate::red("ubuntu-x86_64").then_some(&none));
         if s.fd.is_some() && was != Some(&now) {
             let (named, id) = (&s.named, app.id);
             return Err(Error::Failed(match was {
@@ -562,8 +560,7 @@ pub fn review(
     let named = usual.chain(files.extra_folders.iter().map(|e| e.path.clone()));
     for (i, (line, named)) in may.iter_mut().zip(named).enumerate() {
         let now = &record.granted[i];
-        let was = before.get(i).filter(|_| !crate::red("fedora-x86_64"));
-        match was.filter(|was| *was != now) {
+        match before.get(i).filter(|was| *was != now) {
             Some(was) => line.push_str(&format!(", which led to {was:?} and leads to {now:?} now")),
             None if named == Path::new(now) => {}
             None => line.push_str(&format!(", which leads to {now:?} now")),
