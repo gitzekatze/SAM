@@ -393,8 +393,8 @@ fn a_type_1_appimage_unpacks_with_bsdtar() {
 // stays; it removes a pipe and a socket, and each link that leads out of
 // the app or round in a loop, also through a link and through a folder the
 // image locked, and keeps each link that stays inside the app or leads to
-// an absolute path, which only a box gives a meaning; it stops past
-// its time limit, the disk's room, and the number of names SAM allows.
+// an absolute path, which only a box gives a meaning; past its time limit
+// it stops.
 #[test]
 fn the_cleaning_pass_keeps_no_special_bit_or_link_out() {
     let (root, _) = host("clean");
@@ -429,26 +429,18 @@ fn the_cleaning_pass_keeps_no_special_bit_or_link_out() {
     drop(UnixListener::bind(top.join("socket")).unwrap());
     fs::set_permissions(top.join("open"), Permissions::from_mode(0o1777)).unwrap();
     fs::set_permissions(top.join("locked"), Permissions::from_mode(0o000)).unwrap();
-    // It stops past its time limit, also among folders with nothing else;
-    // where the disk has room for 1 MiB and an empty file has 2 reserved; and
-    // at too many names in a folder as it reads them, before it looks at a
-    // file: two of these pass 8 GiB, without data.
-    let script = "mkdir -p late/a/a full many; fallocate -n -l 2M full/empty
-        cd many; seq 200000 | xargs truncate -s 5G";
-    let mut made = Command::new("sh");
-    made.args(["-ec", script]).current_dir(&root);
-    assert!(made.status().unwrap().success());
-    let now = Instant::now();
-    let later = now + Duration::from_secs(60);
-    for (name, until, room, words) in [
-        ("late", now, u64::MAX, "its time limit"),
-        ("full", later, 1 << 20, "would stay free"),
-        ("many", later, u64::MAX, "more than 200000 files"),
-    ] {
-        let e = intake::clean(&root.join(name), until, room).unwrap_err();
-        assert!(e.to_string().contains(words), "{name}: {e}");
-    }
-    intake::clean(&top, later, u64::MAX).unwrap();
+    // Past its time limit it stops, also among folders with nothing else.
+    let empty = root.join("empty");
+    fs::create_dir_all(empty.join("a/".repeat(20))).unwrap();
+    let late = intake::clean(&empty, Instant::now(), u64::MAX);
+    assert!(matches!(
+        late,
+        Err(Error::Declined {
+            answer: "stopped at a limit",
+            ..
+        })
+    ));
+    intake::clean(&top, Instant::now() + Duration::from_secs(60), u64::MAX).unwrap();
     let mut seen = Vec::new();
     let mut todo = vec![top.clone()];
     while let Some(d) = todo.pop() {

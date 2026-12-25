@@ -229,10 +229,23 @@ fn on_a_small_disk() {
         add(&root, &host, &image, true)
     };
     add("").unwrap();
+    // Where the disk has room for 1 MiB, the cleaning pass counts 2 reserved
+    // for an empty file, and it stops at too many names in a folder as it
+    // reads them, before it looks at a file: each of these passes the room.
+    let script = "mkdir full many; fallocate -n -l 2M full/empty
+        cd many; seq 200000 | xargs truncate -s 2M";
+    let made = Command::new("sh")
+        .args(["-ec", script])
+        .current_dir(&root)
+        .status();
+    assert!(made.unwrap().success());
+    let until = Limits::for_image(0).until;
     let mut wrong = Vec::new();
     for (says, words) in [
-        ("writes a crowd\n", "more than 200000 files"),
-        ("writes locked.\n", "SAM cannot count"),
+        ("full", "would stay free"),
+        ("many", "200000 files"),
+        ("writes a crowd\n", "200000 files"),
+        ("writes locked.\n", "cannot count"),
         ("writes unseen.\n", "would stay free"),
         ("claims 10 GiB.\n", "would stay free"),
         ("", "SAM needs"),
@@ -240,7 +253,11 @@ fn on_a_small_disk() {
         if says.is_empty() {
             fs::write(root.join("filler"), vec![1; 512 << 20]).unwrap();
         }
-        match add(says) {
+        let done = match says {
+            "full" | "many" => intake::clean(&root.join(says), until, 1 << 20),
+            _ => add(says).map(drop),
+        };
+        match done {
             Err(e) if e.to_string().contains(words) => {}
             other => wrong.push(format!("{says}: {other:?}")),
         }
