@@ -3401,6 +3401,22 @@ its own it has none to type into; its output still passes the same filter
 whenever it is shown in a terminal, and there requests the terminal would
 answer are removed too, since the answer would reach your shell.
 
+The new core (`core/`) has no terminal of its own for an app yet, so it
+treats every start this way: a file or a pipe gets the app's output
+unchanged, and what goes to a terminal passes the core's filter, without the
+requests. Where the input is a terminal, the app's is empty, so a terminal
+program gets nothing you type. The core's filter reads the output with the
+`vte` library and writes each code anew from its parts, only where it knows
+the code as harmless. Tests hold it against today's filter and against the
+model of a terminal, with random output too
+(`the_filter_shows_what_todays_does_wherever_the_output_is_cut`,
+`random_output_never_reaches_past_the_terminal`). The app's output and
+errors on one terminal keep their order
+(`a_slow_terminal_shows_everything_in_order`). Once the sandbox has ended,
+a process that keeps the output open does not hold SAM; a terminal that
+stands still does, as it would hold the app, but no longer than a second
+once SAM is asked to close (`nothing_holds_sam_once_the_app_has_ended`).
+
 **What SAM itself prints** carries an app's text too: the name of its
 file, its menu name, the lines of its log, the error line a failed start is
 explained with, preset and release names. Every line SAM prints passes one
