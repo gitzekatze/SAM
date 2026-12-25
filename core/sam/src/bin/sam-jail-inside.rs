@@ -1,8 +1,9 @@
 // sam-jail-inside, SAM's helper inside each box. Bubblewrap starts it after
 // it has loaded the syscall filter:
 //
-//   sam-jail-inside --report FD --filters N [--stay FD] [--tasks N]
-//                   [--write PATH]... [--set NAME=VALUE]... -- PROGRAM [ARG]...
+//   sam-jail-inside --report FD --filters N [--stay FD [--terminal]]
+//                   [--tasks N] [--write PATH]... [--set NAME=VALUE]...
+//                   -- PROGRAM [ARG]...
 //
 // First of all it asks the kernel to end it with SIGKILL when its parent
 // ends: where it is process 1, that ends the whole box with Bubblewrap.
@@ -57,6 +58,16 @@
 // - meanwhile it watches the pipe (watched()): a further byte asks the app
 //   to quit, and its end ends the box.
 //
+// With --terminal, where PROGRAM runs on a terminal of SAM's own
+// (terminal.rs), the helper takes that terminal, its standard input, for
+// the session it leads (Bubblewrap's --new-session), as a shell holds the
+// terminal of what it starts: so PROGRAM has it as its controlling
+// terminal, and Ctrl-C and a new size reach PROGRAM's process group. The
+// helper leads the session, never PROGRAM: when a leader ends, the kernel
+// hangs up on what it left running, and a start script that leaves its
+// program in the background would end that program with it. A hang-up,
+// which the kernel tells the leader alone, comes through SAM's pipe.
+//
 // With --tasks N, for that box, it caps the tasks of its user in the box's
 // user namespace at N right before PROGRAM starts: RLIMIT_NPROC, soft and
 // hard, which the kernel counts per user namespace and user since Linux
@@ -69,9 +80,9 @@
 // its parent, when the descriptors cannot be marked, when the filter is
 // not loaded, when a PATH cannot be opened, when Landlock fails on a kernel
 // that has it, when its cap of tasks cannot be set, when SAM has ended, when
-// the pipe cannot be watched, when the report cannot be written, or when
-// PROGRAM cannot be started. A kernel without Landlock lets the start go
-// on, and the report says so.
+// it cannot take the terminal, when the pipe cannot be watched, when the
+// report cannot be written, or when PROGRAM cannot be started. A kernel
+// without Landlock lets the start go on, and the report says so.
 //
 // It needs Linux 5.11, for close_range with CLOSE_RANGE_CLOEXEC, and glibc
 // 2.34, whose close_range it calls. Below them it fails closed, with 127
@@ -92,6 +103,7 @@ struct Start {
     report: i32,
     filters: u32,
     stay: Option<i32>,
+    terminal: bool,
     tasks: Option<u64>,
     write: Vec<PathBuf>,
     set: Vec<(OsString, OsString)>,
@@ -104,7 +116,7 @@ fn arguments() -> Option<Start> {
     let mut args = std::env::args_os().skip(1);
     let (mut report, mut write, mut set, mut program) = (None, vec![], vec![], vec![]);
     let mut filters = None;
-    let (mut stay, mut tasks) = (None, None);
+    let (mut stay, mut tasks, mut terminal) = (None, None, false);
     while let Some(arg) = args.next() {
         match arg.as_bytes() {
             b"--report" if report.is_none() => {
@@ -113,6 +125,7 @@ fn arguments() -> Option<Start> {
             b"--stay" if stay.is_none() => {
                 stay = Some(args.next()?.to_str()?.parse::<i32>().ok()?);
             }
+            b"--terminal" => terminal = true,
             b"--filters" => filters = Some(args.next()?.to_str()?.parse::<u32>().ok()?),
             b"--tasks" => tasks = Some(args.next()?.to_str()?.parse::<u64>().ok()?),
             b"--write" => write.push(args.next()?.into()),
@@ -141,6 +154,7 @@ fn arguments() -> Option<Start> {
         report,
         filters: filters?,
         stay,
+        terminal,
         tasks,
         write,
         set,
@@ -161,8 +175,8 @@ fn main() -> ExitCode {
         return ExitCode::from(127);
     }
     let Some(start) = arguments() else {
-        let usage = "--report FD --filters N [--stay FD] [--tasks N] [--write PATH]... \
-                     [--set NAME=VALUE]... \
+        let usage = "--report FD --filters N [--stay FD [--terminal]] [--tasks N] \
+                     [--write PATH]... [--set NAME=VALUE]... \
                      -- PROGRAM [ARG]...";
         let _ = writeln!(stderr, "sam-jail-inside: usage: sam-jail-inside {usage}");
         return ExitCode::from(2);
@@ -246,12 +260,17 @@ fn start_app(start: Start) -> Result<u8, String> {
         let e = io::Error::last_os_error();
         return Err(format!("it cannot keep the app from tracing it: {e}"));
     }
+    // SAFETY: TIOCSCTTY takes the standard input and a number.
+    if start.terminal && unsafe { libc::ioctl(0, libc::TIOCSCTTY, 0) } < 0 {
+        let e = io::Error::last_os_error();
+        return Err(format!("it cannot take SAM's terminal: {e}"));
+    }
     // Made before the app starts, so that nothing starts where it cannot be,
     // and told to begin once the app runs, so that a request to quit that is
     // there already finds it.
-    let watch = thread::Builder::new().spawn(|| {
+    let watch = thread::Builder::new().spawn(move || {
         thread::park();
-        watched(sam);
+        watched(sam, start.terminal);
     });
     let watch = watch.map_err(|e| format!("it cannot watch for SAM's end: {e}"))?;
     let first = app.spawn().map_err(fail)?;
@@ -270,12 +289,22 @@ fn start_app(start: Start) -> Result<u8, String> {
 // SIGCONT, so that one stopped meanwhile can still act on it, and 10
 // seconds, today's SAM's, to save and end; then, or once SAM is gone, the
 // box ends all the same, also where processes ignored it or started since.
-fn watched(mut sam: File) {
+// The byte is the signal that asked SAM to close. Where the app has a
+// `terminal` of SAM's and that was SIGHUP, as when the person's terminal
+// closes, each process gets SIGHUP in place of SIGTERM, as from a shell:
+// a shell in the box acts on no other, and a program that saves on the one
+// of them that the person sent would end unsaved by the other.
+fn watched(mut sam: File, terminal: bool) {
+    let mut how = [0];
     // Only as process 1 does it signal: the kernel then sends to every
     // process of its own process namespace, its box, but itself, and to none
     // outside. A helper that is not runs in no box of SAM's.
-    if sam.read_exact(&mut [0]).is_ok() && std::process::id() == 1 {
-        for signal in [libc::SIGTERM, libc::SIGCONT] {
+    if sam.read_exact(&mut how).is_ok() && std::process::id() == 1 {
+        let how = match i32::from(how[0]) {
+            libc::SIGHUP if terminal => libc::SIGHUP,
+            _ => libc::SIGTERM,
+        };
+        for signal in [how, libc::SIGCONT] {
             // SAFETY: kill only sends a signal, to its own box alone.
             unsafe { libc::kill(-1, signal) };
         }
