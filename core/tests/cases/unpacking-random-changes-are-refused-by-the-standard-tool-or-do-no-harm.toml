@@ -12,9 +12,8 @@
 # change that hits the image's own count of its files, which SAM reads and
 # then names; none of these rounds does.
 # A quarter of the changes hit the start of the probe program, which SAM's
-# look at the app's programs then reads, damaged, in the unpack box. The
-# look may fail there ("damaged"), and its box may crash ("stopped at a
-# limit", a finding too), but SAM answers.
+# look at the app's programs then reads, damaged, in the unpack box. Where
+# the look fails on it, SAM adds the app without facts ("unpacked").
 threat = "A damaged or hostile AppImage crashes SAM"
 targets = ["core"]
 

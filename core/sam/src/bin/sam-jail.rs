@@ -37,8 +37,8 @@
 // "needs your yes", and null otherwise; without --json, the
 // same in a sentence (none for run, whose output is the app's), an error
 // on stderr. add's reply also holds what the app's programs tell of it, as
-// the look in SAM's unpack box found it (sam::inspect::Facts); SAM does not
-// go by it yet, so the sentence leaves it out. run's reply holds the app's
+// the look in SAM's unpack box found it (sam::inspect::Facts), null where the
+// look failed; SAM does not go by it yet, so the sentence leaves it out. run's reply holds the app's
 // exit code, whether it succeeded, a summary of how it ended in a few words,
 // the reason it failed as far as its output tells (a sentence, also told as
 // below; else null, as always where stderr is a file or a pipe, which SAM

@@ -156,8 +156,11 @@
 // or a folder of them, and OUT, where the helper starts, is empty. The box may
 // write 64 KiB a file, and has 60 s. SAM reads one file of what it leaves,
 // inspect::ANSWER, and only a regular one of at most 64 KiB, with no link
-// followed, that holds the facts as JSON and nothing else. A look that ends
-// otherwise, also at a limit, or an answer that is none, stops the add.
+// followed, that holds the facts as JSON and nothing else. Where the look
+// ends otherwise, also at a limit, or leaves no such answer, SAM adds the app
+// without facts and tells the person. To decline it would make nothing safer,
+// as what makes the look fail can also make it lie. Only a box that cannot be
+// built, or a full disk, stops the add.
 //
 // Once the box has ended nothing but SAM writes in the staging folder: the
 // cleaning pass and the removal of a staging folder go by handles
@@ -394,14 +397,15 @@ impl From<Error> for io::Error {
 }
 
 // An app SAM added: its ID, where it is unpacked and by what, what its
-// programs tell, why each folder granted read-write is shown read-only
-// ("place rule 4: …"), and what else to tell the person.
+// programs tell, none where the look at them failed, why each folder granted
+// read-write is shown read-only ("place rule 4: …"), and what else to tell
+// the person.
 #[derive(Debug)]
 pub struct Added {
     pub id: AppId,
     pub copy: PathBuf,
     pub by: Tool,
-    pub facts: Facts,
+    pub facts: Option<Facts>,
     pub read_only: Vec<String>,
     pub tell: Vec<String>,
 }
@@ -502,13 +506,15 @@ pub fn add(
         )
     };
     synced.map_err(|e| Error::Failed(stored(e)))?;
+    let unseen = "SAM could not look at the app's programs, so it knows less of what the app needs";
+    let unseen = facts.is_none().then(|| unseen.to_owned());
     Ok(Added {
         copy: apps.join(id.as_str()).join("app"),
         id,
         by,
         facts,
         read_only,
-        tell: tell.into_iter().collect(),
+        tell: tell.into_iter().chain(unseen).collect(),
     })
 }
 
@@ -523,7 +529,7 @@ fn fill(
     permissions: &str,
     stage: &Path,
     itself: bool,
-) -> Result<(Fingerprint, bool, Tool, Facts), Error> {
+) -> Result<(Fingerprint, bool, Tool, Option<Facts>), Error> {
     let work = stage.join("unpacking");
     let (copy, out, app) = (work.join("image"), work.join("out"), stage.join("app"));
     let fail = |e| failed(&work, e);
@@ -622,9 +628,8 @@ fn fill(
 
 // What the programs of the unpacked and cleaned app `app` tell, as SAM's
 // helper finds it in the unpack box, which writes into `out`, a new folder
-// (see the top of this file). Why a look failed SAM says in words of its
-// own, never in the box's.
-fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Facts, Error> {
+// (see the top of this file); none where the look failed.
+fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Option<Facts>, Error> {
     let made = DirBuilder::new().mode(0o700).create(out);
     made.map_err(|e| failed(out, e))?;
     let limits = Limits {
@@ -632,22 +637,12 @@ fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Facts
         until: Instant::now() + Duration::from_secs(60),
         ..Limits::for_image(0)
     };
-    let looked = unpack(host, helper, app, Tool::Inspection, 0, out, &limits);
-    looked.map_err(|e| match e {
-        Error::Declined { answer, .. } => Error::Declined {
-            answer,
-            why: "SAM's look at the app's programs did not end well: it took more than 60 s, \
-                  needed more than 4 GiB of memory, or failed on one of them; SAM keeps nothing \
-                  of the app"
-                .to_owned(),
-        },
-        e => e,
-    })?;
+    match unpack(host, helper, app, Tool::Inspection, 0, out, &limits) {
+        Err(Error::Declined { .. }) => return Ok(None),
+        looked => looked?,
+    }
     let said = crate::read_file(&out.join(inspect::ANSWER), false).ok();
-    let facts = said.and_then(|s| serde_json::from_slice(&s).ok());
-    let none = "SAM's look at the app's programs gave no answer SAM knows; SAM keeps nothing of \
-                the app";
-    facts.ok_or_else(|| damaged(none.to_owned()))
+    Ok(said.and_then(|s| serde_json::from_slice(&s).ok()))
 }
 
 // Gives the staging folder `stage`, held by `held`, the app's ID as its
@@ -1085,12 +1080,9 @@ pub fn unpack(
         _ if itself => Err(damaged(format!(
             "the AppImage's own unpacker failed ({status}); SAM keeps nothing it unpacked"
         ))),
-        // Nor do the look's, which a crafted file may have taken over;
-        // inspected() says why.
-        code if tool == Tool::Inspection => Err(match code {
-            Some(c) if c <= 128 => damaged(String::new()),
-            _ => stopped(String::new()),
-        }),
+        // Nor do the look's, which a crafted file may have taken over: they
+        // must not pass for a full disk below.
+        _ if tool == Tool::Inspection => Err(damaged(String::new())),
         // As today's SAM, a dwarfsextract that cannot run is a failed way.
         Some(127) => {
             let why = format!("{name} could not be started in SAM's unpack box: {last}");

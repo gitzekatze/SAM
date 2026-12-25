@@ -12,27 +12,30 @@
 // In the box a link that leads out of the app leads to nothing of the
 // person's, so a start script is read through any link. One that leads to
 // what never ends or never answers, as the box's own pipe for errors, costs
-// that app alone: SAM reads a part, or ends the box after 60 s and declines
-// the app.
+// that app alone: SAM reads a part, or ends the box after 60 s and adds the
+// app without facts.
 //
 // The rules are today's SAM's, but for what no permission needs, and with
 // two names for X11 in place of 23, as every other library that shows
 // windows there loads one of the two.
 //
-// It goes through the files by their paths, sorted, and leaves out what
-// passes a limit, as it leaves out a file goblin cannot read: a program
-// file past the first 4,000, what a file holds past its first 512 MiB, and
-// what is left after 45 s. The app is added all the same. What it did not
-// see is missing among the facts, which is the safe way for each:
+// It reads the start scripts, then goes through the files by their paths,
+// sorted, and leaves out what passes a limit, as it leaves out a file goblin
+// cannot read: a program file past the first 4,000, what a file holds past
+// its first 512 MiB, and what is left after 45 s. Of a larger file goblin
+// reads no library's name, as the table of its sections is mostly at its end.
+//
+// What it did not see is missing among the facts. SAM does not go by them
+// yet. The rules that will must keep each missing one on the safe side:
 //
 // - a card, sound, the network or a web engine not seen: the app gets less;
 // - X11 not seen: the app gets no X11;
 // - Wayland, the toolkit or Electron's version not seen: the app asks for
 //   X11, the greater warning;
-// - no display library seen at all: the app asks for the graphics cards.
-//
-// So a file left out makes the app get less or ask for more, and what the
-// person is warned of is what the app gets, never what was found.
+// - no display library seen at all: the app asks for the graphics cards;
+// - no facts at all, as the look failed: SAM proposes nothing that a fact
+//   would have given;
+// - what the person is warned of is what the app gets, never what was found.
 
 use crate::intake::HERE;
 use goblin::elf::Elf;
@@ -183,12 +186,14 @@ fn facts(app: &Path) -> Facts {
         java: named.contains("libjvm.so"),
         ..Facts::default()
     };
+    let scripts_x11 = scripts_set_x11(app, until);
     let (mut needed, mut plugin, mut sets_x11) = (BTreeSet::new(), false, false);
     // What a link leads to in the app is a file of its own.
     let programs = files
         .iter()
+        .take_while(|_| Instant::now() < until)
         .filter(|f| !f.is_symlink() && start(f, 4) == b"\x7fELF");
-    for file in programs.take(FILES).take_while(|_| Instant::now() < until) {
+    for file in programs.take(FILES) {
         let (name, data) = (name(file), start(file, LARGEST));
         if let Ok(elf) = Elf::parse(&data) {
             facts.programs += 1;
@@ -212,8 +217,8 @@ fn facts(app: &Path) -> Facts {
             continue;
         }
         let words = |word: &str| memmem::find(&data, word.as_bytes()).is_some();
-        facts.gpu |= LOADED.into_iter().any(words);
-        sets_x11 |= sets_qt(&data);
+        facts.gpu = facts.gpu || LOADED.into_iter().any(words);
+        sets_x11 = sets_x11 || sets_qt(&data);
         if facts.electron {
             let versions = [facts.electron_version, electron_version(&data)];
             facts.electron_version = versions.into_iter().flatten().min();
@@ -225,7 +230,7 @@ fn facts(app: &Path) -> Facts {
     let toolkit = all().find_map(|n| TOOLKITS.iter().find(|t| n.starts_with(t.0)));
     // Qt shows windows through its plugins alone.
     let qt_on_x11 = any(&["libqxcb.so"]) && (sets_x11 || !plugin);
-    let only_x11 = qt_on_x11 || scripts_set_x11(app);
+    let only_x11 = qt_on_x11 || scripts_x11;
     let electron = facts.electron;
     facts.x11 = any(X11) || only_x11 || facts.java || electron;
     facts.wayland = !only_x11 && (any(WAYLAND) || plugin || toolkit.is_some_and(|t| t.1));
@@ -271,9 +276,11 @@ fn start(file: &Path, most: u64) -> Vec<u8> {
 // says otherwise.
 fn sets_qt(data: &[u8]) -> bool {
     let own = |b: &u8| b.is_ascii_uppercase() || b.is_ascii_digit() || *b == b'_';
-    data.split(|b| *b == 0)
-        .filter_map(|word| word.strip_suffix(b"_QT_QPA_PLATFORM"))
-        .any(|app| app.first().is_some_and(u8::is_ascii_uppercase) && app.iter().all(own))
+    memmem::find_iter(data, b"_QT_QPA_PLATFORM\0").any(|at| {
+        // Back to the first byte that no variable's name holds: a zero.
+        let before = data[..at].iter().rposition(|b| !own(b));
+        before.is_some_and(|b| data[b] == 0 && data[b + 1].is_ascii_uppercase())
+    })
 }
 
 // The first two numbers of the first "Electron/N.N.N" in the program `data`.
@@ -288,12 +295,14 @@ fn electron_version(data: &[u8]) -> Option<(u32, u32)> {
 }
 
 // Whether AppRun, a file of variables beside it or one of its hooks sets the
-// app to X11.
-fn scripts_set_x11(top: &Path) -> bool {
+// app to X11, as far as it reads them before `until`.
+fn scripts_set_x11(top: &Path, until: Instant) -> bool {
     let hooks = fs::read_dir(top.join("apprun-hooks"));
     let hooks = hooks.into_iter().flatten().flatten().map(|e| e.path());
     let scripts = ["AppRun", "AppRun.env", ".env"].map(|s| top.join(s));
-    let texts = scripts.into_iter().chain(hooks).map(|s| start(&s, SCRIPT));
+    let scripts = scripts.into_iter().chain(hooks);
+    let scripts = scripts.take_while(|_| Instant::now() < until);
+    let texts = scripts.map(|s| start(&s, SCRIPT));
     let mut texts = texts.filter(|t| !t.starts_with(b"\x7fELF"));
     texts.any(|t| String::from_utf8_lossy(&t).lines().any(line_sets_x11))
 }
