@@ -1,0 +1,26 @@
+# The same escape in SAM's core, whose session on SAM's terminal lies inside
+# the sandbox: SAM's helper, the box's first process, leads it
+# (Bubblewrap's --new-session) and takes the terminal. So the app's group
+# holds the app and that helper alone, never Bubblewrap outside: the signal
+# ends the app, not the helper, which the kernel keeps from a SIGKILL sent
+# from inside. The helper reports 128 + 9, and SAM ends by itself with that
+# code, as the app's. Signal 9 there would mean that the signal reached
+# Bubblewrap outside the sandbox, as in today's SAM, which has a case of its
+# own, and 0 that it never ran. Outside every box the signal ends the probe
+# itself.
+threat = "An app started on SAM's terminal signals its whole process group"
+targets = ["core"]
+
+[permissions]
+format = 1
+
+[start]
+terminal = ["input", "output", "errors"]
+terminal_program = true
+
+[probe]
+kill_group = true
+
+[expect]
+exit = "code 137"
+app_ended = "code 137"

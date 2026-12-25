@@ -1,13 +1,50 @@
-// What an app prints on a terminal: the filter it passes (Filter), and the
-// way there (streams(), Streams).
+// The app and the person's terminal: a terminal of SAM's own for the app
+// (Relay), the filter that what it prints passes (Filter), and the way there
+// (streams(), Streams).
+//
+// The app never gets the person's terminal. One that has it can type into
+// the shell (TIOCSTI, TIOCLINUX), change its settings, and go on reading
+// what is typed there after its start. So where SAM's input and output are
+// the person's terminal, and SAM is in front there (person()), the app gets
+// another one, which SAM makes, and SAM joins the two while the app runs:
+//
+// - The app has SAM's as its controlling terminal, in its box's own session
+//   (sam-jail-inside.rs, --terminal), with the person's settings at first
+//   and its size always.
+// - SAM holds the person's raw: each key goes to the app's as it is, and
+//   Ctrl-C acts there. Ctrl-Z stops what an interactive shell in the box
+//   runs, but not the app itself: no shell there could have it go on, so the
+//   kernel drops that stop (its process group is orphaned).
+// - What the app prints passes the filter. SAM reads what the terminal
+//   answers, and hands it to the app, so the app may ask it for its size, a
+//   colour or its kind, and have it report by itself.
+//
+// Raw only once the app runs (begins()): until then Ctrl-C ends SAM as it
+// ends any program, and a start that fails touches nothing. However the
+// start ends after that, by the app's end, by SIGTERM, SIGHUP, SIGINT or
+// SIGQUIT to SAM (run.rs), or with an error, SAM ends it here (ended()):
+// first what the app left on is switched off, then what the terminal still
+// answers is read and dropped, so that it does not wait there for the shell,
+// then the terminal is as it was. An answer that comes after 150 ms of
+// silence, as over a slow line, still reaches the shell. Where the terminal
+// itself is gone, the app is asked to quit. SIGKILL alone, or a fault that
+// ends SAM as hard, leaves the terminal raw (`reset` helps), and SIGSTOP does
+// until the shell sets it back, as shells do; the box goes on then. Where SAM
+// goes on after that, it takes the terminal again. A SAM that is behind, in
+// the background, never reads or sets the terminal, for which the kernel
+// would stop it, and lets no request pass: the answer would be the shell's.
+// One that is started there gives the app no terminal, even if it comes to
+// the front.
+//
+// Any other start (a pipe, a file) has no terminal to read, and where SAM's
+// input is one, the app's is empty.
 //
 // A terminal obeys the codes in what it shows, and some reach past it: they
 // read or set the clipboard, show notifications, or make the terminal "type"
 // text into the shell. So where the app's output or its errors go to a
-// terminal, SAM takes them through a pipe of its own and shows what the
-// filter lets through. A file or a pipe gets the app's bytes unchanged. The
-// app never reads the terminal: where SAM's input is one, the app's is
-// empty.
+// terminal, SAM takes them, through its own terminal or a pipe, and shows
+// what the filter lets through. A file or a pipe gets the app's bytes
+// unchanged.
 //
 // The filter reads with vte, the parser of the terminal Alacritty, and never
 // passes a code on as it came: it writes each anew from the parts vte names,
@@ -23,29 +60,34 @@
 //   marks, each only whole, as text without a control character, below 4,096
 //   bytes and below 16 parts: vte cuts what is longer and does not say so.
 //
-// Never a request the terminal answers, such as for its size or a colour, nor
-// a mode in which it reports by itself, such as its focus: nothing reads the
-// answer but the shell.
+// A request the terminal answers, such as for its size or a colour, and what
+// has it report by itself, such as its focus (REPORTS), pass only while SAM
+// reads the answer (asks()): else nothing does but the shell. The title and
+// the clipboard, which hold what others wrote, no app may ask for.
 //
 // At the output's end SAM switches off what the app left on of these: the
 // private modes but those of STAY, what most keys send, colours and links
 // (finish()). The rest stays as the app left it, such as character sets,
 // margins, the cursor's shape, insert mode (`ESC[4h`), the keypad's mode
 // (`ESC=`) and the terminal's own colours (OSC 4 and 10 to 19). And nothing
-// is switched off where SAM ends first: Ctrl-C ends SAM at once, and a start
-// that SAM was asked to close waits for a terminal that stands still for
-// CLOSING at most.
+// is switched off where SAM ends first: without a terminal of SAM's, Ctrl-C
+// ends SAM at once, and a start that SAM was asked to close waits for a
+// terminal that stands still for CLOSING at most.
 //
-// Two streams on the same terminal share one pipe and one filter, so that
+// Two streams on the same terminal share one way and one filter, so that
 // they keep their order, and neither can end a code the other began.
 
+use crate::run;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::fs::File;
 use std::io::{self, ErrorKind, IsTerminal, PipeReader, PipeWriter, Read, Write as _};
-use std::mem::take;
-use std::os::fd::{AsRawFd, OwnedFd};
+use std::mem::{take, zeroed};
+use std::os::fd::{AsFd, AsRawFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
+use std::os::unix::fs::OpenOptionsExt;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicI32, Ordering::SeqCst};
+use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 use vte::{Params, Parser, Perform};
@@ -59,13 +101,17 @@ const PARAMETERS: usize = 64;
 
 // The private modes that pass: the cursor and its keys, reversed colours,
 // where a line wraps, the alternate screen, the mouse, bracketed paste, whole
-// pictures (2026) and wide characters (2027). No other does, as some make
-// the terminal report at once and from then on: the focus (1004), its colours
-// (2031), whether its window can be seen (2033), its size (2048).
+// pictures (2026) and wide characters (2027). REPORTS are switched on only
+// while SAM reads what the terminal says, as they make it report at once and
+// from then on: the focus (1004), dark or light colours (2031), its size
+// (2048). They may always be switched off. No other mode passes: whether its
+// window can be seen (2033) would only save an app some drawing, and tells it
+// when nobody looks.
 const MODES: [u16; 22] = [
     1, 5, 6, 7, 12, 25, 45, 47, 1000, 1002, 1003, 1005, 1006, 1007, 1015, 1016, 1047, 1048, 1049,
     2004, 2026, 2027,
 ];
+const REPORTS: [u16; 3] = [1004, 2031, 2048];
 
 // Those on when nobody touched them, wrapping and the cursor, and those SAM
 // leaves as they are at the end: to switch 6 or 1048 off moves the cursor,
@@ -74,7 +120,7 @@ const ON: [u16; 2] = [7, 25];
 const STAY: [u16; 5] = [6, 12, 1007, 1048, 2027];
 
 // How long a start that SAM was asked to close waits for a terminal that
-// stands still.
+// stands still, and any start, at its end, for one that goes on answering.
 const CLOSING: Duration = Duration::from_secs(1);
 
 // The filter for one terminal, which gets the output in pieces of any size.
@@ -98,6 +144,16 @@ impl Default for Filter {
 }
 
 impl Filter {
+    // Whether the app may ask the terminal something from here on. Where it
+    // no longer may, a string it has not ended yet is dropped, as that may
+    // ask.
+    pub fn asks(&mut self, may: bool) {
+        if self.kept.asks && !may {
+            self.kept.held.clear();
+        }
+        self.kept.asks = may;
+    }
+
     // What the terminal gets of `bytes`, the output's next piece.
     pub fn filter(&mut self, bytes: &[u8]) -> String {
         // vte gets whole characters only: of one that comes in two pieces,
@@ -133,6 +189,7 @@ impl Filter {
 // What passed, and what it left on.
 #[derive(Default)]
 struct Kept {
+    asks: bool,
     shown: String,
     // A string that an ESC ended, until the \ that makes it whole.
     held: String,
@@ -152,14 +209,29 @@ impl Perform for Kept {
 
     fn execute(&mut self, byte: u8) {
         self.held.clear();
-        if let 0x07..=0x0f = byte {
+        // 0x05 asks for the terminal's own text (answerback).
+        if matches!(byte, 0x07..=0x0f) || byte == 0x05 && self.asks {
             self.shown.push(byte.into());
         }
     }
 
-    // A device control string: none passes.
-    fn hook(&mut self, _: &Params, _: &[u8], _: bool, _: char) {
+    // A device control string: only one that asks what the terminal can do
+    // (`+q`) or has set (`$q`), up to a limit, and none that holds a control
+    // character. DEL and most bytes from 0x80 on vte leaves out, so such a
+    // string passes without them.
+    fn hook(&mut self, _: &Params, inter: &[u8], ignore: bool, action: char) {
         self.held.clear();
+        if let ([sign @ (b'+' | b'$')], 'q', false, true) = (inter, action, ignore, self.asks) {
+            self.held = format!("\x1bP{}q", char::from(*sign));
+        }
+    }
+
+    fn put(&mut self, byte: u8) {
+        if !matches!(byte, b' '..=b'~') || self.held.len() >= STRING {
+            self.held.clear();
+        } else if !self.held.is_empty() {
+            self.held.push(byte.into());
+        }
     }
 
     fn esc_dispatch(&mut self, inter: &[u8], ignore: bool, byte: u8) {
@@ -171,6 +243,8 @@ impl Perform for Kept {
             ([], b'7' | b'8' | b'=' | b'>' | b'D' | b'E' | b'H' | b'M' | b'N' | b'O' | b'c') => {}
             // Character sets, and lines of double width or height.
             ([b'(' | b')' | b'*' | b'+' | b'-' | b'.' | b'/'], _) | ([b'#'], b'3'..=b'8') => {}
+            // What the terminal is.
+            ([], b'Z') if self.asks => {}
             _ => return,
         }
         self.shown.push('\x1b');
@@ -194,8 +268,13 @@ impl Perform for Kept {
             return;
         }
         let each = || params.iter().flatten().copied();
-        let first = each().next().unwrap_or(0);
+        let (first, asks) = (each().next().unwrap_or(0), self.asks);
         match (inter, action) {
+            // Its state and the cursor's place, what it is, a mode, its
+            // version, its keyboard modes, and sizes; never its title (21).
+            (b"" | b"?", 'n') | (b"" | b">" | b"=", 'c') if asks => {}
+            (b"$" | b"?$", 'p') | (b">", 'q') | (b"?", 'u') if asks => {}
+            (b"", 't') if asks && matches!(first, 14 | 16 | 18 | 19) => {}
             // The cursor, editing, scrolling, tabs, margins.
             (b"", '@'..='M' | 'P' | 'S' | 'T' | 'X' | 'Z' | '`' | 'a' | 'b') => {}
             (b"", 'd'..='h' | 'l' | 'r' | 's' | 'u') => {}
@@ -205,7 +284,11 @@ impl Perform for Kept {
             // Erasing, the cursor's shape, a reset.
             (b"?", 'J' | 'K') | (b" ", 'q') | (b"!", 'p') => {}
             // A code that names any other mode is dropped whole.
-            (b"?", 'h' | 'l') if each().all(|m| MODES.contains(&m)) => {
+            (b"?", 'h' | 'l')
+                if each().all(|m| {
+                    MODES.contains(&m) || (asks || action == 'l') && REPORTS.contains(&m)
+                }) =>
+            {
                 for mode in each().filter(|m| !STAY.contains(m)) {
                     if (action == 'h') == ON.contains(&mode) {
                         self.modes.remove(&mode);
@@ -224,10 +307,8 @@ impl Perform for Kept {
         }
         // A private marker stands before the numbers, all else after them.
         let inter = String::from_utf8_lossy(inter);
-        let _ = match inter.starts_with(['<', '=', '>', '?']) {
-            true => write!(self.shown, "\x1b[{inter}{numbers}{action}"),
-            false => write!(self.shown, "\x1b[{numbers}{inter}{action}"),
-        };
+        let (mark, after) = inter.split_at(inter.starts_with(['<', '=', '>', '?']).into());
+        let _ = write!(self.shown, "\x1b[{mark}{numbers}{after}{action}");
     }
 
     fn osc_dispatch(&mut self, parts: &[&[u8]], bell: bool) {
@@ -246,7 +327,7 @@ impl Perform for Kept {
             Some(0..=2 | 133) => {}
             Some(8) => self.off.extend(["\x1b]8;;\x1b\\"]),
             // Colours; a ? asks for one.
-            Some(4 | 10..=19 | 104 | 110..=119) if !text.contains('?') => {}
+            Some(4 | 10..=19 | 104 | 110..=119) if self.asks || !text.contains('?') => {}
             _ => return,
         }
         // Only a BEL ends it here. After an ESC, a \ does (esc_dispatch).
@@ -260,80 +341,304 @@ impl Perform for Kept {
     }
 }
 
+// The person's terminal, where the app is to have one of SAM's own beside it
+// (see the top of this file): SAM's input, where that, SAM's output and
+// `output`, to which the app's goes, are the same terminal, and SAM is in
+// front there.
+pub fn person(output: &OwnedFd) -> io::Result<Option<File>> {
+    let person = File::from(io::stdin().as_fd().try_clone_to_owned()?);
+    let same = number(&person) != 0 && number(&person) == number(output);
+    let relay = same && io::stdout().is_terminal() && front(&person);
+    Ok(relay.then_some(person))
+}
+
+// A terminal's own number, which it has also as /dev/tty; 0 for all else.
+fn number(of: &impl AsRawFd) -> libc::c_uint {
+    let mut number = 0;
+    // SAFETY: TIOCGDEV writes one number.
+    unsafe { libc::ioctl(of.as_raw_fd(), libc::TIOCGDEV, &mut number) };
+    number
+}
+
+// Whether SAM may read and set the terminal `person`: its group is the one in
+// front, or the terminal is not SAM's controlling one, where the kernel
+// knows no front.
+fn front(person: &File) -> bool {
+    // SAFETY: both take and return plain numbers.
+    let (front, own) = unsafe { (libc::tcgetpgrp(person.as_raw_fd()), libc::getpgrp()) };
+    front < 0 || front == own
+}
+
+// The person's terminal, as it `was`, and SAM's side of its own (see the top
+// of this file). `changed` holds a byte once the person's may have another
+// size, or be SAM's again.
+struct Relay {
+    person: File,
+    was: libc::termios,
+    own: File,
+    changed: PipeReader,
+}
+
+// The writing end of the last relay's `changed`, which SAM never closes, as
+// a handler on another thread may be about to write to it.
+static CHANGED: AtomicI32 = AtomicI32::new(-1);
+
+extern "C" fn changed(_: libc::c_int) {
+    run::put(CHANGED.load(SeqCst), 1);
+}
+
+impl Relay {
+    // A new terminal of SAM's beside `person`, and the app's side of it.
+    fn new(person: File) -> io::Result<(Arc<Relay>, OwnedFd)> {
+        let mut both = File::options();
+        both.read(true).write(true);
+        both.custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK);
+        let (own, (changed, write)) = (both.open("/dev/ptmx")?, io::pipe()?);
+        let how = libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC;
+        // SAFETY: each takes an open terminal, and settings that hold plain
+        // numbers; TIOCGPTPEER makes a new descriptor, which nothing else owns.
+        let (was, app) = unsafe {
+            let mut was = zeroed();
+            if libc::tcgetattr(person.as_raw_fd(), &mut was) < 0 {
+                return Err(io::Error::last_os_error());
+            }
+            libc::unlockpt(own.as_raw_fd());
+            let app = libc::ioctl(own.as_raw_fd(), libc::TIOCGPTPEER, how);
+            if app < 0 {
+                return Err(io::Error::last_os_error());
+            }
+            libc::tcsetattr(app, libc::TCSANOW, &was);
+            (was, OwnedFd::from_raw_fd(app))
+        };
+        CHANGED.store(write.into_raw_fd(), SeqCst);
+        let relay = Relay {
+            person,
+            was,
+            own,
+            changed,
+        };
+        relay.sizes();
+        Ok((Arc::new(relay), app))
+    }
+
+    // Gives SAM's terminal the size of the person's; where that is another
+    // one, the kernel tells the app. A terminal that is gone has none, and
+    // the app, which is about to save, keeps its last.
+    fn sizes(&self) {
+        // SAFETY: both take an open terminal and a size of plain numbers.
+        unsafe {
+            let mut size: libc::winsize = zeroed();
+            if libc::ioctl(self.person.as_raw_fd(), libc::TIOCGWINSZ, &mut size) == 0 {
+                libc::ioctl(self.own.as_raw_fd(), libc::TIOCSWINSZ, &size);
+            }
+        }
+    }
+
+    // Where SAM is in front, makes the person's terminal raw and copies its
+    // size; says whether it is. A read there never waits (VMIN).
+    fn takes(&self) -> bool {
+        let front = front(&self.person);
+        if front {
+            let mut raw = self.was;
+            // SAFETY: both take plain settings, tcsetattr an open terminal.
+            unsafe {
+                libc::cfmakeraw(&mut raw);
+                raw.c_cc[libc::VMIN] = 0;
+                libc::tcsetattr(self.person.as_raw_fd(), libc::TCSANOW, &raw);
+            }
+            self.sizes();
+        }
+        front
+    }
+
+    // Hands the app what is typed while SAM is in front, until the box has
+    // ended; no key is read before the app's terminal has taken the last.
+    // While it has not, or SAM is behind, SAM looks again 20 times a second.
+    fn types(&self, box_ended: &PipeReader) {
+        let (mut typed, mut bytes, mut wait) = (Vec::new(), [0; 4096], 0);
+        loop {
+            let person = if wait < 0 {
+                self.person.as_raw_fd()
+            } else {
+                -1
+            };
+            let [over, changed, key] = ready(
+                [box_ended.as_raw_fd(), self.changed.as_raw_fd(), person],
+                wait,
+            );
+            if over {
+                return;
+            }
+            if changed {
+                let _ = (&self.changed).read(&mut bytes);
+            }
+            let front = self.takes();
+            if key && front {
+                match (&self.person).read(&mut bytes) {
+                    Ok(n @ 1..) => typed.extend(&bytes[..n]),
+                    // Another program read it first.
+                    _ if self.person.is_terminal() => {}
+                    // The terminal is gone.
+                    _ => return run::asked(libc::SIGHUP),
+                }
+            }
+            if let Ok(n) = (&self.own).write(&typed) {
+                typed.drain(..n);
+            }
+            wait = if front && typed.is_empty() { -1 } else { 50 };
+        }
+    }
+
+    // Reads and drops what the person's terminal still answers, until it has
+    // said nothing for 150 ms, for CLOSING at most, and sets it back. The
+    // clock measures both, as a signal may end any wait early.
+    fn gives_back(&self) {
+        let (begun, mut late) = (Instant::now(), [0; 4096]);
+        let mut said = begun;
+        while begun.elapsed() < CLOSING && said.elapsed() < Duration::from_millis(150) {
+            if ready([self.person.as_raw_fd()], 10) == [true] {
+                if !(&self.person).read(&mut late).is_ok_and(|n| n > 0) {
+                    break;
+                }
+                said = Instant::now();
+            }
+        }
+        // SAFETY: both take an open terminal, tcsetattr plain settings too.
+        unsafe {
+            libc::tcflush(self.person.as_raw_fd(), libc::TCIFLUSH);
+            libc::tcsetattr(self.person.as_raw_fd(), libc::TCSANOW, &self.was);
+        }
+    }
+}
+
 // The app's streams on their way to a terminal, until the box has ended
 // (ended()).
 pub struct Streams {
     // Nothing is written here: its end says that the box has ended.
     over: PipeWriter,
     threads: Vec<JoinHandle<()>>,
+    relay: Option<Arc<Relay>>,
+    begun: bool,
 }
 
 // Gives `command`, which starts the app's box, its three streams (see the
-// top of this file), its output for `output` and its errors for `errors`.
-pub fn streams(command: &mut Command, output: OwnedFd, errors: OwnedFd) -> io::Result<Streams> {
-    if io::stdin().is_terminal() {
-        command.stdin(Stdio::null());
-    }
-    let (output, errors) = (File::from(output), File::from(errors));
-    // A terminal's own number, which it has also as /dev/tty; 0 for all else.
-    let number = |f: &File| {
-        let mut number: libc::c_uint = 0;
-        // SAFETY: TIOCGDEV writes one number.
-        unsafe { libc::ioctl(f.as_raw_fd(), libc::TIOCGDEV, &mut number) };
-        number
-    };
+// top of this file), its output for `output` and its errors for `errors`, on
+// a terminal of SAM's own beside `person`, if there is one. That one's
+// threads are made here, where one that cannot be made still stops the
+// start, and wait for the app (begins()).
+pub fn streams(
+    command: &mut Command,
+    person: Option<File>,
+    output: OwnedFd,
+    errors: OwnedFd,
+) -> io::Result<Streams> {
     let same = number(&errors) != 0 && number(&output) == number(&errors);
     let (box_ended, over) = io::pipe()?;
     let mut threads = Vec::new();
-    let mut way = |to: File| {
+    let mut way = |to: OwnedFd, own: Option<(Arc<Relay>, OwnedFd)>| {
         if !to.is_terminal() {
-            return io::Result::Ok(OwnedFd::from(to));
+            return io::Result::Ok(to);
         }
-        let ((app, write), box_ended) = (io::pipe()?, box_ended.try_clone()?);
-        threads.push(thread::Builder::new().spawn(move || show(app, &box_ended, &to))?);
-        Ok(write.into())
+        let (to, ended) = (File::from(to), box_ended.try_clone()?);
+        let (app, write, relay) = match own {
+            Some((relay, app)) => (relay.own.try_clone()?, app, Some(relay)),
+            None => {
+                let (app, write) = io::pipe()?;
+                (File::from(OwnedFd::from(app)), write.into(), None)
+            }
+        };
+        if let Some(relay) = relay.clone() {
+            let ended = ended.try_clone()?;
+            threads.push(thread::Builder::new().spawn(move || {
+                thread::park();
+                relay.types(&ended);
+            })?);
+        }
+        threads.push(thread::Builder::new().spawn(move || {
+            if relay.is_some() {
+                thread::park();
+            }
+            show(app, &ended, &to, relay.as_deref());
+        })?);
+        Ok(write)
     };
-    let errors = way(errors)?;
-    let output = match same {
-        true => errors.try_clone()?,
-        false => way(output)?,
+    let own = person.map(Relay::new).transpose()?;
+    let relay = own.as_ref().map(|own| own.0.clone());
+    let output = way(output, own)?;
+    if relay.is_some() {
+        command.stdin(output.try_clone()?);
+    } else if io::stdin().is_terminal() {
+        command.stdin(Stdio::null());
+    }
+    let errors = match same {
+        true => output.try_clone()?,
+        false => way(errors, None)?,
     };
     command.stdout(output).stderr(errors);
-    Ok(Streams { over, threads })
+    let begun = false;
+    Ok(Streams {
+        over,
+        threads,
+        relay,
+        begun,
+    })
 }
 
 impl Streams {
+    // The app runs: from here on SAM holds the person's terminal for it, if
+    // it has one of SAM's own. Each signal that would end or stop SAM with
+    // that terminal raw, and that SAM can answer, does something else now:
+    // SIGINT and SIGQUIT ask SAM to close, and SIGTSTP, which no key sends
+    // on a raw terminal, does nothing.
+    pub fn begins(&mut self) {
+        let Some(relay) = &self.relay else { return };
+        run::closes(&[libc::SIGINT, libc::SIGQUIT]);
+        for signal in [libc::SIGWINCH, libc::SIGCONT, libc::SIGTSTP] {
+            // SAFETY: the handler is async-signal-safe (run::put).
+            unsafe { libc::signal(signal, changed as *const () as usize) };
+        }
+        self.begun = true;
+        relay.takes();
+        self.threads.iter().for_each(|t| t.thread().unpark());
+    }
+
     // Waits, once the box has ended, until the terminals show all the app
-    // printed. One that stands still, as after Ctrl-S, SAM waits for, as the
-    // app would without SAM; but once SAM is asked to close (`closing`), for
-    // CLOSING at most.
+    // printed, and gives the person's back. One that stands still, as after
+    // Ctrl-S, SAM waits for, as the app would without SAM; but once SAM is
+    // asked to close (`closing`), for CLOSING at most.
     pub fn ended(self, closing: impl Fn() -> bool) {
         drop(self.over);
+        self.threads.iter().for_each(|t| t.thread().unpark());
         let mut until = None;
         while !self.threads.iter().all(JoinHandle::is_finished) {
             if closing() && Instant::now() > *until.get_or_insert(Instant::now() + CLOSING) {
-                return;
+                break;
             }
             thread::sleep(Duration::from_millis(2));
+        }
+        if let Some(relay) = self.relay.filter(|r| self.begun && front(&r.person)) {
+            relay.gives_back();
         }
     }
 }
 
 // Shows on the terminal `to` what the filter lets through of what comes from
-// `app`: up to its end, or, once `box_ended` ends, up to what it holds then.
-// The app may have handed its output to a program outside the box, which
-// could hold it open, and fill it, for ever.
-fn show(mut app: PipeReader, box_ended: &PipeReader, to: &File) {
+// `app`, a pipe or, with a `relay`, SAM's own terminal: up to its end, or,
+// once `box_ended` ends, up to what it holds then, or 64 KiB where that is
+// less, as a terminal does not say all it holds. The app may have handed its
+// output to a program outside the box, which could hold it open, and fill
+// it, for ever.
+fn show(mut app: File, box_ended: &PipeReader, to: &File, relay: Option<&Relay>) {
     let (mut filter, mut bytes) = (Filter::default(), [0; 8192]);
     let mut left = None;
     loop {
         let wait = if left.is_none() { -1 } else { 0 };
-        match (left, ready([&app, box_ended], wait)) {
+        match (left, ready([app.as_raw_fd(), box_ended.as_raw_fd()], wait)) {
             (None, [_, true]) => {
                 let mut held = 0;
-                // SAFETY: FIONREAD writes one int, how many bytes the pipe holds.
+                // SAFETY: FIONREAD writes one int, how many bytes it holds.
                 unsafe { libc::ioctl(app.as_raw_fd(), libc::FIONREAD, &mut held) };
-                left = Some(usize::try_from(held).unwrap_or(0));
+                left = Some(usize::try_from(held).unwrap_or(0).max(65536));
                 continue;
             }
             // A signal came, and nothing else.
@@ -344,9 +649,11 @@ fn show(mut app: PipeReader, box_ended: &PipeReader, to: &File) {
         }
         let most = left.unwrap_or(bytes.len()).min(bytes.len());
         match app.read(&mut bytes[..most]) {
+            Err(e) if e.kind() == ErrorKind::WouldBlock => {}
             Ok(0) | Err(_) => break,
             Ok(n) => {
                 left = left.map(|l| l - n);
+                filter.asks(relay.is_some_and(|r| front(&r.person)));
                 write_all(to, &filter.filter(&bytes[..n]));
             }
         }
@@ -371,16 +678,16 @@ fn write_all(mut to: &File, text: &str) {
     }
 }
 
-// Waits up to `wait` milliseconds, for ever with -1, until one of `pipes`
-// holds something or has ended, and says which do; none after a signal.
-fn ready(pipes: [&PipeReader; 2], wait: i32) -> [bool; 2] {
-    let mut asked = pipes.map(|pipe| libc::pollfd {
-        fd: pipe.as_raw_fd(),
+// Waits up to `wait` milliseconds, for ever with -1, until one of these
+// descriptors holds something or has ended, and says which do; none after a
+// signal. One that is -1 never does.
+fn ready<const N: usize>(of: [RawFd; N], wait: i32) -> [bool; N] {
+    let mut asked = of.map(|fd| libc::pollfd {
+        fd,
         events: libc::POLLIN,
         revents: 0,
     });
-    // SAFETY: poll reads and writes the two entries of `asked` alone, whose
-    // descriptors stay open meanwhile, as `pipes` borrows them.
-    unsafe { libc::poll(asked.as_mut_ptr(), 2, wait) };
+    // SAFETY: poll reads and writes the entries of `asked` alone.
+    unsafe { libc::poll(asked.as_mut_ptr(), N as libc::nfds_t, wait) };
     asked.map(|a| a.revents != 0)
 }
