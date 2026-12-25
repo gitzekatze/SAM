@@ -189,17 +189,32 @@ pub(crate) fn folder(home: &Path, id: &AppId) -> io::Result<File> {
 // paragraph's end (U+2028 and U+2029) among it, is a space, so that words stay
 // apart. `&` and the backslash stay too, so a place that reads markup or
 // backslash codes must still escape them.
+//
+// The rule does not depend on the compiler: what Rust itself would escape
+// changes with its version, and 1.100 escapes each accent and each vowel sign
+// of Hindi and Thai too, so that a rule by it damages honest names. The list
+// is that of today's SAM (is_hidden in crates/sam-core/src/util.rs), and what
+// else Unicode says a font may leave out (Default_Ignorable_Code_Point, also
+// the places it keeps free for more): a joiner without a use, two vowels of
+// Khmer and the codes that lay out shorthand and music; and those that lay out
+// hieroglyphs. What Unicode has not assigned elsewhere, or leaves to a font's
+// maker, stays, as it shows as a box or a sign.
 pub(crate) fn seen(c: char) -> Option<char> {
-    // Rust shows what nobody sees as its number, "\u{202e}", but not an
-    // accent behind the letter it joins, nor more than one backslash before a
-    // quote.
-    let shown = || format!("a{c}").escape_debug().count() < 4;
-    match c {
+    match u32::from(c) {
         _ if c.is_whitespace() => Some(' '),
-        '\u{200c}' | '\u{200d}' => Some(c),
-        // Letters of Korean that show as nothing.
-        '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}' => None,
-        _ => (!c.is_control() && shown()).then_some(c),
+        _ if c.is_control() => None,
+        // A soft hyphen, zero-width spaces and the byte order mark.
+        0xad | 0x34f | 0x180e | 0x200b | 0xfeff => None,
+        // Fillers of Korean, and vowels of Khmer that show as nothing.
+        0x115f | 0x1160 | 0x3164 | 0xffa0 | 0x17b4 | 0x17b5 => None,
+        // What turns the reading direction, with the word joiner and the
+        // signs of mathematics that show as nothing.
+        0x61c | 0x200e | 0x200f | 0x202a..=0x202e | 0x2060..=0x206f => None,
+        // Marks of notes in a line, and codes that lay out other signs.
+        0xfff0..=0xfffb | 0x13430..=0x1343f | 0x1bca0..=0x1bca3 | 0x1d173..=0x1d17a => None,
+        // Tags, on both sides of the variation marks among them.
+        0xe0000..=0xe00ff | 0xe01f0..=0xe0fff => None,
+        _ => Some(c),
     }
 }
 
