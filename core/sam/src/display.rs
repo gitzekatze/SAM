@@ -103,7 +103,7 @@ const LINKS: [&str; 3] = ["sys/bus/pci/devices", "sys/class/drm", "sys/dev/char"
 const LIBRARIES: [&str; 4] = ["/opt", "/usr/local", "/var/opt", "/var/usrlocal"];
 
 // An answer of the compositor, or why there is none.
-pub(crate) type Answer<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
+type Answer<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 // Shows the box `b` of the app `id` on `host` what the switches of
 // `desktop` give of the display and the graphics cards, with the session's
@@ -123,7 +123,8 @@ pub fn show(
     }
     let var = |name: &str| var(name).filter(|v| !v.is_empty());
     let run = boxes::runtime_folder();
-    let own = compositor(host, var);
+    let own = var("WAYLAND_DISPLAY").unwrap_or_else(|| SOCKET.into());
+    let own = host.runtime().join(own);
     let mut shown = socket(&own).filter(|_| desktop.wayland);
     let (wayland, mut open) = (shown.is_some(), None);
     if wayland {
@@ -197,13 +198,6 @@ pub fn show(
     Ok(open)
 }
 
-// Where the session's compositor listens on `host`, by its variables, read
-// through `var`.
-pub(crate) fn compositor(host: &Host, var: impl Fn(&str) -> Option<OsString>) -> PathBuf {
-    let own = var("WAYLAND_DISPLAY").filter(|v| !v.is_empty());
-    host.runtime().join(own.unwrap_or_else(|| SOCKET.into()))
-}
-
 // Tells the person `what` on SAM's errors, before the app starts.
 fn tell(what: &str) {
     let _ = writeln!(io::stderr(), "sam-jail: {what}");
@@ -212,7 +206,7 @@ fn tell(what: &str) {
 // The socket at `path`, every link on the way followed, as its handle; none
 // where there is anything else, so that a variable of the session that
 // names a file never shows it to the app.
-pub(crate) fn socket(path: &Path) -> Option<OwnedFd> {
+fn socket(path: &Path) -> Option<OwnedFd> {
     let file = File::from(places::open_file(&places::real_path(path).ok()?).ok()?);
     let socket = file.metadata().ok()?.file_type().is_socket();
     socket.then(|| file.into())
@@ -226,11 +220,7 @@ pub(crate) fn socket(path: &Path) -> Option<OwnedFd> {
 // answers too late finds the pipe closed, and stops listening. The thread
 // that asked one that never answers stays until SAM ends, which a program
 // that outlives its starts, such as SAM's window, must solve first.
-pub(crate) fn context(
-    compositor: PathBuf,
-    app: String,
-    folder: &Path,
-) -> Answer<Option<PipeWriter>> {
+fn context(compositor: PathBuf, app: String, folder: &Path) -> Answer<Option<PipeWriter>> {
     // What a killed launcher of the same number left.
     let _ = fs::remove_file(folder.join(SOCKET));
     // By the folder's handle, as a long ID makes the path of the socket

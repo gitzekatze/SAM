@@ -43,8 +43,9 @@
 // run ends with the app's own exit code, or with 127 when the app never
 // ran in its box (SAM's helper never reported its start), so a script
 // never goes on as if it had. doctor's reply holds `can_run` and its
-// points, each with its name, its state and what it says, and it ends with
-// 3, as today's SAM's does, where something apps need is missing.
+// `points` by their names, each with its state and what SAM says of it, and
+// it ends with 3, as today's SAM's does, where something apps need is
+// missing.
 //
 // What the library has to tell the person beside its answer, such as the
 // names an app learned (names.rs), goes to stderr, a line each; and so do
@@ -219,21 +220,20 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done 
 // What SAM found of this computer (doctor::check), a line for each point,
 // and whether apps can run on it.
 fn checked() -> Done {
-    let points = match helper().and_then(doctor::check) {
-        Ok(points) => points,
+    let points = match helper() {
+        Ok(helper) => doctor::check(helper),
         Err(e) => return (1, Err(e)),
     };
-    let able = doctor::able(&points);
-    let mut said = String::new();
-    for p in &points {
-        said.push_str(&format!("{}: {}: {}\n", p.state, p.name, p.says));
+    let (mut said, mut code, mut data) = (vec![], 0, json!({}));
+    for (name, state, says) in points {
+        if state == "missing" {
+            code = 3;
+        }
+        said.push(format!("{state}: {name}: {says}"));
+        data[name] = json!({"state": state, "says": says});
     }
-    said.push_str(match able {
-        true => "Apps can run on this computer.",
-        false => "SAM cannot run every app on this computer until nothing above is missing.",
-    });
-    let data = json!({"can_run": able, "points": points});
-    (if able { 0 } else { 3 }, Ok((said, data)))
+    let data = json!({"can_run": code == 0, "points": data});
+    (code, Ok((said.join("\n"), data)))
 }
 
 // Tells the person `line`.
