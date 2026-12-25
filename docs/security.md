@@ -4182,6 +4182,41 @@ through. SAM itself writes those files without following links.
 Running the AppImage's own `--appimage-extract` is a fallback that needs your
 consent, and also runs in a sandbox.
 
+The new core (`core/`) unpacks with the standard tools alone, and with the
+AppImage's own unpacker after your yes. For each of them:
+
+- Before it copies the AppImage, the core looks whether the disk holds the
+  copy, as much again for the unpacked files, and 1 GiB that stays free. It
+  refuses a SquashFS image whose header states more than 200,000 files and
+  folders.
+- While the tool runs, the core looks every 20 ms whether 1 GiB is still free,
+  and stops the tool where it is not, also in the middle of a count. It counts
+  the files and folders and the bytes in the files, again and again, also in
+  folders the tool closed, and stops the tool at more than 200,000 of them or
+  8 GiB together. It does the same where the bytes pass what the disk had free
+  at the beginning, because btrfs tells late how much of it is used. A file
+  counts once for each of its names, and as large as it says or as the space
+  it reserves, whichever is more. A tool that spoils ten counts in a row, by
+  closing or moving folders while the core reads them, is stopped too.
+- Once the tool has ended, the core counts exactly while it cleans the app, so
+  a tool that ends between two looks gains nothing. The core keeps nothing of
+  what it stopped: it deletes it at once, and what it cannot delete then, the
+  next add deletes.
+- The time limit goes by the size that the image's own header states, 30
+  seconds and one more for each 10 MB, at most 10 minutes. Zeros after an image
+  buy no time. A DwarFS image states no size, so there all that follows its
+  start counts.
+
+Between two looks a tool can pass a limit before the core stops it, by more on
+a busy computer. The AppImage's own unpacker can take all the free space with
+one call, and the disk is then full until the core has deleted it. It can also
+hide files from the count while it runs, by moving them on quickly; then the
+free space, the time limit and the count at the end hold. The bytes in a file
+without a name show only in the free space, and on btrfs only once btrfs has
+written them out, by default within about 30 seconds; until then nothing but
+the time limit holds there (`on_a_small_disk`, `an_add_stores_the_app_whole_or_nothing`,
+`core/tests/cases/unpacking-one-entry-past-the-file-limit-stops-unpacking.toml`).
+
 Adding an AppImage and *Unpack Again* first copy the file into SAM's own
 data folder, reading it once; its checksum, its signature and what is
 unpacked all come from that copy. Another program with access to the

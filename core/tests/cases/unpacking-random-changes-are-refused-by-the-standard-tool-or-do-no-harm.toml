@@ -8,7 +8,9 @@
 # many more rounds and a new seed (SAM_CASE_ROUNDS and SAM_CASE_SEED).
 # A stop at a limit here means the system's unsquashfs or bsdtar crashed or
 # ran out of memory on a small image: an upstream finding to report, not
-# noise. Today's SAM's case behaves the same.
+# noise. Today's SAM's case behaves the same. The one other reason is a
+# change that hits the image's own count of its files, which SAM reads and
+# then names; none of these rounds does.
 threat = "A damaged or hostile AppImage crashes SAM"
 targets = ["core"]
 
