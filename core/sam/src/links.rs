@@ -20,8 +20,12 @@
 //   first (ask).
 // - A file or folder, also after "file://", goes there as an open handle,
 //   which busctl takes by its number (3), never as its name: that may mean
-//   another file outside the box, or none.
+//   another file outside the box, or none. Where no file has the name after
+//   "file://", its percent signs are read, as Qt spells a space or an umlaut
+//   so: printf reads \xC3 for %C3.
 // - xdg-email takes a mail address without "mailto:" too.
+// - An option, or the name of a file that is not there, can never open: it
+//   is refused here, as the portal would answer before it checks.
 //
 // busctl leaves the bus once the call returned, as Flatpak's xdg-open does,
 // and the portal then asks its backend to close a question it still shows.
@@ -29,10 +33,15 @@
 // by then, so it stays: a matter of milliseconds, not of a promise
 // (docs/contracts.toml, portal-openuri-ask).
 //
-// Where nothing was opened it says why and ends with 4, xdg-open's code for
-// an action that failed; without a desktop bus it starts nothing at all. It
-// never repeats the link, which may hold a secret, as a start's log keeps
-// what an app prints (log.rs).
+// Where the script refuses, or the portal refuses the call itself, it says
+// why and ends with 4, xdg-open's code for an action that failed; without a
+// desktop bus it starts nothing at all. The portal answers the call first
+// and checks the link or file afterwards: what it refuses then the script
+// does not learn, and ends with 0, until SAM makes the call itself. That is
+// likely for a file only the box has (in /tmp, the private home or
+// /opt/app), as the portal wants the same file under the handle's path
+// outside. The script never repeats the link, which may hold a secret, as a
+// start's log keeps what an app prints (log.rs).
 
 use crate::boxes::{Base, PATH};
 use crate::Error;
@@ -69,17 +78,24 @@ portal() {
 [ -n "$DBUS_SESSION_BUS_ADDRESS" ] ||
   fail "nothing was opened, as this app has no desktop bus (dbus in its permissions)"
 file=${1#file://}
+[ "$file" = "$1" ] || [ -e "$file" ] ||
+  file=$(/usr/bin/printf %b "$(echo "$file" | /usr/bin/sed 's/%/\\x/g')")
 if [ -e "$file" ]; then
   [ -r "$file" ] || fail "the file cannot be read"
   portal OpenFile 'sha{sv}' '' 3 0 3< "$file"
 fi
+case $1 in
+  -*) fail "it takes one link, file or mail address, and no options" ;;
+esac
 link=$1
 if [ "$name" = xdg-email ]; then
   link=mailto:${1#mailto:}
 fi
 case $link in
   http://* | https://* | mailto:*) portal OpenURI 'ssa{sv}' '' "$link" 0 ;;
-  *) portal OpenURI 'ssa{sv}' '' "$link" 1 ask b true ;;
+  file:*) fail "there is no such file" ;;
+  *:*) portal OpenURI 'ssa{sv}' '' "$link" 1 ask b true ;;
+  *) fail "there is no such file, and it is no link" ;;
 esac
 "#;
 
