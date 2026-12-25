@@ -36,13 +36,10 @@
 // ANSWER as intake.rs gives it, or where the person's yes is missing, with
 // "needs your yes", and null otherwise; without --json, the
 // same in a sentence (none for run, whose output is the app's), an error
-// on stderr. add's reply also holds what the app's programs tell of it, as
-// the look in SAM's unpack box found it (sam::inspect::Facts); SAM does not
-// go by it yet, so the sentence leaves it out. run's reply holds the app's
-// exit code, whether it succeeded, a summary of how it ended in a few words,
-// the reason it failed as far as its output tells (a sentence, also told as
-// below; else null, as always where stderr is a file or a pipe, which SAM
-// does not read), and what the
+// on stderr. run's reply holds the app's exit code, whether it succeeded,
+// a summary of how it ended in a few words, the reason it failed as far as
+// its output tells (a sentence, also told as below; else null, as always
+// where stderr is a file or a pipe, which SAM does not read), and what the
 // helper in the box reported of Landlock; with --json the app's own output
 // goes to stderr, so that stdout holds the reply alone. It ends with 0 when
 // the command did its work, 1 when it did not, and 2 for arguments it does
@@ -182,7 +179,6 @@ fn add(
         id,
         copy,
         by,
-        facts,
         read_only,
         tell,
     } = intake::add(&host, &helper()?, appimage, asked, itself)?;
@@ -196,7 +192,6 @@ fn add(
         "answer": "unpacked",
         "unpacked_by": by.name(),
         "copy": copy.to_string_lossy(),
-        "facts": facts,
         "read_only": read_only,
     });
     Ok((said, data))
