@@ -16,6 +16,7 @@
 // - sound: the app's sound, through SAM's sound relay in a box of its own;
 // - display: the display and the graphics cards an app's box shows;
 // - terminal: the filter for what an app prints on a terminal;
+// - log: the short private log of each start;
 // - run: starting an app SAM added, in its box with both layers;
 // - doctor: whether this computer can run SAM's boxes.
 //
@@ -30,6 +31,7 @@ pub mod display;
 pub mod doctor;
 pub mod intake;
 pub mod layers;
+pub mod log;
 pub mod names;
 pub mod permissions;
 pub mod places;

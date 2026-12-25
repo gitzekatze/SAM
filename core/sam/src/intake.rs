@@ -1090,7 +1090,7 @@ fn inside(app: &Path, path: &Path) -> Option<File> {
 
 // The path by which the kernel reaches what the handle `it` names, in
 // /proc, with no link on the way but the handle's own.
-fn by(it: &File) -> PathBuf {
+pub(crate) fn by(it: &File) -> PathBuf {
     PathBuf::from(format!("/proc/self/fd/{}", it.as_raw_fd()))
 }
 

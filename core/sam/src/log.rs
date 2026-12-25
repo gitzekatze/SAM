@@ -1,0 +1,173 @@
+// The log of each start (Log), for the person whose app did not do what it
+// should: a text file of its own in ~/.local/state/sam-core/logs/ID/, 1.log
+// for the last start and up to 5.log (KEPT) for the ones before. An app that
+// SAM starts once more for its name on the desktop bus has one for each. A
+// start that finds no Bubblewrap, or that names no app of SAM's, has none.
+//
+// What goes in, a line each, up to 64 KiB of the app's:
+//
+// - "SAM: …": what SAM tells the person about the start, and at last how it
+//   ended, or why it did not begin;
+// - "app: …": what comes from the box, the app's output and errors, and
+//   Bubblewrap's, where SAM takes them (terminal.rs): on their way to a
+//   terminal, to the journal, as for an app started from a menu, or to
+//   nowhere. Not what goes to a file or a pipe, which the person chose and
+//   which holds it already, and not what SAM's own terminal shows, where the
+//   person reads it, and types.
+//
+// No line of the app's can pass for one of SAM's. Each is its text alone
+// (Text), read on its own, so that no code the app leaves open hides the
+// lines after it, and a terminal may show the file. What the app was handed,
+// its arguments and files, SAM does not write down, but a reason why it did
+// not start may name a file.
+//
+// The log is private: SAM makes its folders 0700 and its files 0600, whatever
+// the umask, and no box shows them, as they lie in a folder of SAM's own
+// (place rule 3), which the person may keep elsewhere through a link; from
+// there on SAM follows none. All logs go when the app is removed
+// (run::remove).
+//
+// A log never harms its start. Where it cannot be made, or takes no more, as
+// on a full disk, SAM goes on without it, reads the app's output to its end
+// and passes it on, and says why once, at the end of the start (run::run).
+
+use crate::intake::by;
+use crate::record::{AppId, STATE};
+use crate::run;
+use std::fs::{self, DirBuilder, File};
+use std::io::{self, Write};
+use std::mem::take;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::path::Path;
+use std::sync::Mutex;
+use vte::{Parser, Perform};
+
+// How many starts of an app keep their log, and how many bytes one holds, of
+// which the last LINE are not for the app, but for what SAM says at the end.
+const KEPT: u32 = 5;
+const MOST: usize = 1 << 20;
+const LINE: usize = 64 << 10;
+
+// The log of one start; without a file until open() gives it one.
+#[derive(Default)]
+pub struct Log(Mutex<Kept>);
+
+#[derive(Default)]
+struct Kept {
+    file: Option<File>,
+    // How many bytes more it takes.
+    left: usize,
+    // Why it lacks something of the start, if it does.
+    lost: Option<String>,
+}
+
+impl Log {
+    // Gives the log a new file, for a start of the app `id` below `home`. The
+    // caller holds the app's lock, so that no remove is under way.
+    pub(crate) fn open(&self, home: &Path, id: &AppId) {
+        let Ok(mut kept) = self.0.lock() else { return };
+        // The kernel ends a process that writes past its limit (SIGXFSZ).
+        let mut limit = [MOST; 2];
+        // SAFETY: getrlimit writes a limit's two numbers.
+        unsafe { libc::getrlimit(libc::RLIMIT_FSIZE, limit.as_mut_ptr().cast()) };
+        let file = new(home, id);
+        *kept = Kept {
+            left: MOST.min(limit[0]),
+            lost: file.as_ref().err().map(io::Error::to_string),
+            file: file.ok(),
+        };
+    }
+
+    // Writes the text of `bytes` as one line that `who` says, SAM or the app.
+    // Once it lacks a line, none of the app's goes in, so that it has no gap.
+    pub(crate) fn line(&self, who: &str, bytes: &[u8]) {
+        let Ok(mut kept) = self.0.lock() else { return };
+        let Kept { file, left, lost } = &mut *kept;
+        let app = who == "app";
+        let Some(to) = file.as_mut().filter(|_| !app || lost.is_none()) else {
+            return;
+        };
+        let mut text = Text(format!("{who}: "));
+        Parser::<4096>::new_with_size().advance(&mut text, bytes);
+        text.0.push('\n');
+        if text.0.len() + LINE * usize::from(app) > *left {
+            *lost = Some("it reached its size limit".into());
+            return;
+        }
+        *left -= text.0.len();
+        if let Err(e) = to.write_all(text.0.as_bytes()) {
+            *lost = Some(e.to_string());
+            *file = None;
+        }
+    }
+
+    // Writes the lines of the app that end in `bytes`, its next output, whose
+    // first may begin in `held`, and leaves there the start of the next one.
+    pub(crate) fn add(&self, held: &mut Vec<u8>, bytes: &[u8]) {
+        for &byte in bytes {
+            if byte != b'\n' {
+                held.push(byte);
+            }
+            if byte == b'\n' || held.len() == LINE {
+                self.line("app", &take(held));
+            }
+        }
+    }
+
+    // Why the log lacks something of its start, if it does.
+    pub(crate) fn lost(&self) -> Option<String> {
+        self.0.lock().ok()?.lost.clone()
+    }
+}
+
+// The file of a new log of the app `id` below `home`. Each log there gets the
+// next higher number first, and the last one goes.
+fn new(home: &Path, id: &AppId) -> io::Result<File> {
+    let folder = folder(home, id)?;
+    // Another start may do the same, for as long as this takes. Where a drive
+    // knows no such lock, two at once may lose an old log, or keep one less.
+    let _ = folder.lock();
+    let at = |n: u32| by(&folder).join(format!("{n}.log"));
+    for n in (1..KEPT).rev() {
+        let _ = fs::rename(at(n), at(n + 1));
+    }
+    File::options()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(at(1))
+}
+
+// The folder of the logs of the app `id` below `home`, made where it is
+// missing (see the top of this file).
+pub(crate) fn folder(home: &Path, id: &AppId) -> io::Result<File> {
+    let state = home.join(STATE);
+    DirBuilder::new()
+        .mode(0o700)
+        .recursive(true)
+        .create(&state)?;
+    let logs = Path::new("logs").join(id.as_str());
+    let logs = run::made(&File::open(state)?.into(), &logs)?;
+    File::open(by(&logs.into()))
+}
+
+// The text of a line: without the codes a terminal obeys, the control
+// characters but the tab, and what nobody sees or what turns text around.
+struct Text(String);
+
+impl Perform for Text {
+    fn print(&mut self, c: char) {
+        // Rust shows such a character as its number, "\u{202e}", but not an
+        // accent behind the letter it joins, nor more than one backslash
+        // before a quote.
+        if format!("a{c}").escape_debug().count() < 4 {
+            self.0.push(c);
+        }
+    }
+
+    fn execute(&mut self, byte: u8) {
+        if byte == b'\t' {
+            self.0.push('\t');
+        }
+    }
+}

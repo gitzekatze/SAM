@@ -155,7 +155,8 @@ fn read(mut screen: File, after: u64) -> JoinHandle<Vec<u8>> {
 fn ran(script: &str, output: &OwnedFd, errors: &OwnedFd, code: i32) -> Streams {
     let mut command = Command::new("/bin/sh");
     let [output, errors] = [output, errors].map(|fd| fd.try_clone().unwrap());
-    let streams = streams(command.args(["-c", script]), None, output, errors).unwrap();
+    let log = Default::default();
+    let streams = streams(command.args(["-c", script]), None, output, errors, &log).unwrap();
     assert_eq!(command.status().unwrap().code(), Some(code));
     streams
 }

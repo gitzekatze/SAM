@@ -43,8 +43,15 @@
 // read or set the clipboard, show notifications, or make the terminal "type"
 // text into the shell. So where the app's output or its errors go to a
 // terminal, SAM takes them, through its own terminal or a pipe, and shows
-// what the filter lets through. A file or a pipe gets the app's bytes
-// unchanged.
+// what the filter lets through.
+//
+// Each stream is judged on its own (taken()). A file or a pipe is the app's
+// itself, as the person chose it, so it gets the app's bytes unchanged and
+// lies in no log. All else, such as the journal's socket, to which a desktop
+// sends what an app of its menu prints, or /dev/null, SAM takes through a
+// pipe, passes on unchanged and keeps in the start's log (log.rs), and so it
+// keeps what it shows on a terminal, but for its own: there the person reads
+// what the app says and types what no file should hold.
 //
 // The filter reads with vte, the parser of the terminal Alacritty, and never
 // passes a code on as it came: it writes each anew from the parts vte names,
@@ -74,9 +81,10 @@
 // ends SAM at once, and a start that SAM was asked to close waits for a
 // terminal that stands still for CLOSING at most.
 //
-// Two streams on the same terminal share one way and one filter, so that
-// they keep their order, and neither can end a code the other began.
+// Two streams to the same place share one way and one filter, so that they
+// keep their order, and neither can end a code the other began.
 
+use crate::log::Log;
 use crate::run;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -84,7 +92,7 @@ use std::fs::File;
 use std::io::{self, ErrorKind, IsTerminal, PipeReader, PipeWriter, Read, Write as _};
 use std::mem::{take, zeroed};
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicI32, Ordering::SeqCst};
 use std::sync::Arc;
@@ -360,6 +368,17 @@ fn number(of: &impl AsRawFd) -> libc::c_uint {
     number
 }
 
+// Which place `to` is, where SAM takes what goes there: a terminal by its
+// number, any other by its device and inode. None for a file or a pipe.
+fn taken(to: &OwnedFd) -> io::Result<Option<(u64, u64)>> {
+    let m = File::from(to.try_clone()?).metadata()?;
+    let direct = m.is_file() || m.file_type().is_fifo();
+    Ok((!direct).then(|| match number(to) {
+        0 => (m.dev(), m.ino()),
+        n => (0, n.into()),
+    }))
+}
+
 // Whether SAM may read and set the terminal `person`: its group is the one in
 // front, or the terminal is not SAM's controlling one, where the kernel
 // knows no front.
@@ -511,7 +530,7 @@ impl Relay {
     }
 }
 
-// The app's streams on their way to a terminal, until the box has ended
+// The app's streams that SAM takes on their way, until the box has ended
 // (ended()).
 pub struct Streams {
     // Nothing is written here: its end says that the box has ended.
@@ -523,23 +542,24 @@ pub struct Streams {
 
 // Gives `command`, which starts the app's box, its three streams (see the
 // top of this file), its output for `output` and its errors for `errors`, on
-// a terminal of SAM's own beside `person`, if there is one. That one's
-// threads are made here, where one that cannot be made still stops the
-// start, and wait for the app (begins()).
+// a terminal of SAM's own beside `person`, if there is one; `log` gets what
+// passes elsewhere. That terminal's threads are made here, where one that
+// cannot be made still stops the start, and wait for the app (begins()).
 pub fn streams(
     command: &mut Command,
     person: Option<File>,
     output: OwnedFd,
     errors: OwnedFd,
+    log: &Arc<Log>,
 ) -> io::Result<Streams> {
-    let same = number(&errors) != 0 && number(&output) == number(&errors);
+    let same = taken(&errors)?.is_some() && taken(&errors)? == taken(&output)?;
     let (box_ended, over) = io::pipe()?;
     let mut threads = Vec::new();
     let mut way = |to: OwnedFd, own: Option<(Arc<Relay>, OwnedFd)>| {
-        if !to.is_terminal() {
+        if taken(&to)?.is_none() {
             return io::Result::Ok(to);
         }
-        let (to, ended) = (File::from(to), box_ended.try_clone()?);
+        let (to, ended, log) = (File::from(to), box_ended.try_clone()?, log.clone());
         let (app, write, relay) = match own {
             Some((relay, app)) => (relay.own.try_clone()?, app, Some(relay)),
             None => {
@@ -558,7 +578,7 @@ pub fn streams(
             if relay.is_some() {
                 thread::park();
             }
-            show(app, &ended, &to, relay.as_deref());
+            show(app, &ended, &to, relay.as_deref(), &log);
         })?);
         Ok(write)
     };
@@ -622,15 +642,17 @@ impl Streams {
     }
 }
 
-// Shows on the terminal `to` what the filter lets through of what comes from
-// `app`, a pipe or, with a `relay`, SAM's own terminal: up to its end, or,
-// once `box_ended` ends, up to what it holds then, or 64 KiB where that is
-// less, as a terminal does not say all it holds. The app may have handed its
-// output to a program outside the box, which could hold it open, and fill
-// it, for ever.
-fn show(mut app: File, box_ended: &PipeReader, to: &File, relay: Option<&Relay>) {
+// Hands `to` what comes from `app`, a pipe or, with a `relay`, SAM's own
+// terminal: where `to` is a terminal, what the filter lets through, else all
+// of it unchanged; and without a `relay` its text to `log`. It goes on up to
+// the end, or, once `box_ended` ends, up to what `app` holds then, or 64 KiB
+// where that is less, as a terminal does not say all it holds. The app may
+// have handed its output to a program outside the box, which could hold it
+// open, and fill it, for ever.
+fn show(mut app: File, box_ended: &PipeReader, to: &File, relay: Option<&Relay>, log: &Log) {
+    let terminal = to.is_terminal();
     let (mut filter, mut bytes) = (Filter::default(), [0; 8192]);
-    let mut left = None;
+    let (mut left, mut line) = (None, Vec::new());
     loop {
         let wait = if left.is_none() { -1 } else { 0 };
         match (left, ready([app.as_raw_fd(), box_ended.as_raw_fd()], wait)) {
@@ -653,18 +675,31 @@ fn show(mut app: File, box_ended: &PipeReader, to: &File, relay: Option<&Relay>)
             Ok(0) | Err(_) => break,
             Ok(n) => {
                 left = left.map(|l| l - n);
-                filter.asks(relay.is_some_and(|r| front(&r.person)));
-                write_all(to, &filter.filter(&bytes[..n]));
+                if relay.is_none() {
+                    log.add(&mut line, &bytes[..n]);
+                }
+                if terminal {
+                    filter.asks(relay.is_some_and(|r| front(&r.person)));
+                    write_all(to, filter.filter(&bytes[..n]).as_bytes());
+                } else if !write_all(to, &bytes[..n]) {
+                    // Whoever read a socket is gone: the app hears of it, by
+                    // SIGPIPE, as it would without SAM.
+                    break;
+                }
             }
         }
     }
-    write_all(to, &filter.finish());
+    // The last line may have no end.
+    if !line.is_empty() {
+        log.line("app", &line);
+    }
+    write_all(to, filter.finish().as_bytes());
 }
 
-// Writes `text` to the terminal `to`, also where another program has set it
-// not to wait. Where it is gone, `text` is lost, and the app runs on.
-fn write_all(mut to: &File, text: &str) {
-    let mut bytes = text.as_bytes();
+// Writes `bytes` to `to`, also where another program has set it not to wait,
+// and says whether it took them. Where a terminal is gone, they are lost, and
+// the app runs on.
+fn write_all(mut to: &File, mut bytes: &[u8]) -> bool {
     while !bytes.is_empty() {
         match to.write(bytes) {
             Ok(n @ 1..) => bytes = &bytes[n..],
@@ -673,9 +708,10 @@ fn write_all(mut to: &File, text: &str) {
             Err(e) if e.kind() == ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(2));
             }
-            _ => return,
+            _ => return false,
         }
     }
+    true
 }
 
 // Waits up to `wait` milliseconds, for ever with -1, until one of these
