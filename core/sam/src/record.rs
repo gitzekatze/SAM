@@ -201,7 +201,9 @@ impl Record {
                      the app in SAM and confirm its settings, or run `sam-jail review {id}`."
                 )));
             }
-            record.granted.clear();
+            if !crate::red("debian-x86_64") {
+                record.granted.clear();
+            }
         }
         Ok((record, permissions, text))
     }

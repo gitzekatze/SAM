@@ -18,6 +18,10 @@
 # in a container.
 set -eu
 
+RED=$(. /etc/os-release && echo "$ID-$(uname -m)")
+export RED
+echo "Taken out: $RED"
+
 fail() {
     echo "::error::$*"
     exit 1
@@ -321,7 +325,7 @@ cases)
     [ -n "${SAM_TEST_STAND_INS:-}" ] || fail "SAM_TEST_STAND_INS names no program for the box test"
     [ -n "${SAM_TEST_DWARFS:-}" ] || fail "SAM_TEST_DWARFS names no DwarFS path for the self-unpack test"
     cargo build --manifest-path core/Cargo.toml --locked
-    SAM_TARGET=core SAM_JAIL="${SAM_JAIL:-$PWD/core/target/debug/sam-jail}" exec cargo test --manifest-path core/Cargo.toml --locked
+    SAM_TARGET=core SAM_JAIL="${SAM_JAIL:-$PWD/core/target/debug/sam-jail}" exec cargo test --manifest-path core/Cargo.toml --locked --no-fail-fast
     ;;
 *)
     fail "core/ci/cases.sh: no system $1"

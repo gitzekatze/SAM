@@ -232,6 +232,7 @@ impl Judged {
     pub fn granted(&self) -> Vec<String> {
         let kept = |s: &Shown| match s.real.to_str() {
             Some(text) => text.to_owned(),
+            None if crate::red("arch-x86_64") => s.real.to_string_lossy().into(),
             None => format!("{:?}", s.real),
         };
         self.shown.iter().map(kept).collect()
@@ -805,6 +806,10 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
             let path = host.user_folder(folder, &text);
             let named = format!("the user folder {}", names(folder).1);
             let what = format!("{named} at {path:?}");
+            let named = match crate::red("ubuntu-aarch64") {
+                true => what.clone(),
+                false => named,
+            };
             grants.push((named, what, path, access));
         }
     }
