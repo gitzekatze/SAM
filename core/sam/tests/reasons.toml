@@ -16,7 +16,7 @@ rows = [
 
   # A library comes before a display, which may be a helper's: X11 would
   # repair nothing there.
-  ["off", 127, "Error: Can't open display: \n/opt/app/bin/app: /opt/app/lib/libold.so.0: version `OLD_251' not found (required by /usr/lib/libnew.so.1)\n", "The app's output says that the library libold.so.0 is missing or too old."],
+  ["off", 127, "helper: cannot open display: \n/opt/app/bin/app: /opt/app/lib/libold.so.0: version `OLD_251' not found (required by /usr/lib/libnew.so.1)\n", "The app's output says that the library libold.so.0 is missing or too old."],
 
   # With the switch on, the same words are no reason.
   ["on", 134, "qt.qpa.xcb: could not connect to display \n", ""],
@@ -30,7 +30,9 @@ rows = [
   ["off", 130, "Cannot open display\n", ""],
   ["off", 143, "Cannot open display\n", ""],
 
-  # A sign far back, no sign, and the network, which many apps miss and run on.
+  # A sign far back, no sign, and what many apps print and run on: a helper's
+  # words, and that they miss the network.
+  ["off", 134, "Error: Can't open display: \n", ""],
   ["off", 134, "Cannot open display\n{far}\nAborted\n", ""],
   ["off", 134, "Aborted\n", ""],
   ["off", 134, "fetch: Could not resolve host: example.org\n", ""],

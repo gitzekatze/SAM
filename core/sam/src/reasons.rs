@@ -25,13 +25,13 @@ use crate::permissions::Permissions;
 // How many bytes of the app's output may hold a sign, its last ones.
 pub(crate) const END: usize = 2048;
 
-// The signs, in small letters: of GTK, Xlib and GLFW, Qt, Chromium, SDL and
-// Java for a display; and of Chromium for its sandbox and the graphics cards.
-// Qt lists its plugins, here X11's alone, also where one failed.
+// The signs, in small letters: of GTK, GLFW, Qt, Chromium, SDL and Java for a
+// display; and of Chromium for its sandbox and the graphics cards. Qt lists
+// its plugins, here X11's alone, also where one failed. "Can't open display"
+// and "unable to open display" are none: small helpers print them, such as
+// xmessage, and the app runs on.
 const DISPLAY: &[&str] = &[
     "cannot open display",
-    "can't open display",
-    "unable to open display",
     "failed to open display",
     "could not connect to display",
     "could not connect to any x display",
