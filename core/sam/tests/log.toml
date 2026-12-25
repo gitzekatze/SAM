@@ -3,9 +3,9 @@
 
 # What the app printed, as it came; the rights of the folder and of a log;
 # what the app wrote to a file and a pipe, and the logs of the first five
-# starts; and the sixth, which reached its limit: its bytes (14 lines of the
-# app's, each of 64 KiB, and SAM's two), its longest line and its end, and the
-# logs that are left.
+# starts, the last one first; and the sixth, which reached its limit: its
+# bytes (14 lines of the app's, each of 64 KiB, and SAM's two), its longest
+# line and its end, and the logs that are left.
 log = """
 a\tb\u001b[31mc\u001b]52;c;eA==\u0007\u007f\u0085\u202Ed\r
 last
@@ -19,11 +19,13 @@ err
 err
 
 ==> .local/state/sam-core/logs/log/1.log <==
-app: a\tbcd
-app: last
-SAM: exited with code 5
+app: out
+app: err
+SAM: exited normally
 
 ==> .local/state/sam-core/logs/log/2.log <==
+app: out
+app: err
 SAM: exited normally
 
 ==> .local/state/sam-core/logs/log/3.log <==
@@ -31,24 +33,22 @@ app: out
 SAM: exited normally
 
 ==> .local/state/sam-core/logs/log/4.log <==
-app: out
-app: err
 SAM: exited normally
 
 ==> .local/state/sam-core/logs/log/5.log <==
-app: out
-app: err
-SAM: exited normally
+app: a\tbcd
+app: last
+SAM: exited with code 5
 {many}sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-core/logs: it reached its size limit
 917720
 65541
 SAM: exited normally
 SAM: SAM could not keep the whole log of this start in ~/.local/state/sam-core/logs: it reached its size limit
+1.log
 2.log
 3.log
 4.log
 5.log
-6.log
 """
 
 # On a full disk, a read-only one, and with a limit on the files SAM writes:

@@ -56,7 +56,7 @@ fn a_start_keeps_a_short_private_log_in_plain_text() {
         "$0" "$@" >/dev/null 2>&1 & "$0" "$@" >/dev/null 2>&1; wait
         head file pipe $l/*
         "$0" run log -- -c 'head -c 3000000 /dev/zero | tr "\0" a'
-        wc -c <$l/6.log; wc -L <$l/6.log; tail -n 2 $l/6.log; ls $l"#;
+        wc -c <$l/1.log; wc -L <$l/1.log; tail -n 2 $l/1.log; ls $l"#;
     shows("log", script);
 }
 
