@@ -3,13 +3,13 @@
 // `sam-jail doctor` on a computer that runs SAM's boxes: it passes, also
 // where a killed check of the same number left its folder, and leaves
 // nothing in the runtime folder; and where a single thing is missing, made
-// by a mount over it in a mount namespace of the test's own, or the person's
-// settings cannot be read: it ends with 3, names the point and says what
-// failed, but passes on no advice to weaken the computer and no code a
-// terminal obeys, and a Bubblewrap that hangs does not hang it. Asked to
-// close before its box ran, it says that it did not finish. This test runs
-// Bubblewrap, PipeWire and SAM's D-Bus filter, so it runs in CI only, never
-// on a desktop.
+// by a mount over it in a mount namespace of the test's own, or one of the
+// person's settings folders cannot be listed: it ends with 3, names the
+// point and says what failed, but passes on no advice to weaken the computer
+// and no code a terminal obeys, and a Bubblewrap that hangs does not hang
+// it. Asked to close before its box ran, it says that it did not finish.
+// This test runs Bubblewrap, PipeWire and SAM's D-Bus filter, so it runs in
+// CI only, never on a desktop.
 
 mod common;
 
@@ -77,12 +77,13 @@ fn a_setuid_bubblewrap_is_no_bubblewrap_for_the_check() {
     check("doctor-setuid", "-Urm", &change, 3, says);
 }
 
-// Without new namespaces, in which the test could read all of its files.
+// A folder that can be entered but not listed; one that nobody can enter
+// stops no start. Without new namespaces, in which the test could list it.
 #[test]
 fn settings_that_stop_every_start_stop_the_check() {
     let says = "\nmissing: test box: *.config/x";
-    let locked = "mkdir -p .config/x; chmod 0 .config/x";
-    check("doctor-settings", "--", locked, 3, says);
+    let unlisted = "mkdir -p .config/x; chmod 0100 .config/x";
+    check("doctor-settings", "--", unlisted, 3, says);
 }
 
 #[test]
