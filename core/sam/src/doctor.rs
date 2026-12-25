@@ -119,8 +119,8 @@ fn checked(host: &Host, helper: &Path, at: &Path, tx: &mpsc::Sender<Found>) -> C
     // Where SAM's own is a link that leads nowhere, find() fails below.
     let used = fs::metadata(OWN_BUBBLEWRAP).or_else(|_| fs::metadata(SYSTEM_BUBBLEWRAP));
     if used.is_ok_and(|m| m.mode() & libc::S_ISUID != 0) {
-        let says = "it is setuid: it starts no box, and a flaw in it makes any program root. Put \
-                    back your distribution's normal Bubblewrap";
+        let says = "it is setuid: it starts no box, and its flaws make any program root. Put back \
+                    your distribution's normal Bubblewrap";
         tx.send(("missing", says.into()))?;
         return Ok(String::new());
     }
@@ -185,5 +185,5 @@ fn checked(host: &Host, helper: &Path, at: &Path, tx: &mpsc::Sender<Found>) -> C
         format!("{says}. SAM connects no app to PulseAudio, which could load code outside its box"),
     ))?;
     start("format = 1\ndesktop.dbus = true")?;
-    Ok("SAM's filter starts; only an app shows if the desktop answers".into())
+    Ok("its filter starts; only an app shows if the desktop answers".into())
 }
