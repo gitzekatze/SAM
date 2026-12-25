@@ -178,10 +178,12 @@ const BY_SOMEBODY: [i32; 4] = [129, 130, 137, 143];
 // How a start ended that SAM was asked to close, in today's SAM's words.
 const CLOSED: &str = "closed by SAM";
 
-// Why an app did not run whose box was not set up. Bubblewrap and SAM's
-// helper print their errors themselves, but not where they hang.
-const NO_BOX: &str = "SAM could not set up the app's box, so the app did not run: any error above \
-                      says why, and `sam-jail doctor` checks this computer";
+// Why an app did not run whose box was not set up, or whose start program
+// could not be started in it. Bubblewrap and SAM's helper print their errors
+// themselves, but not where they hang.
+pub(crate) const NO_BOX: &str =
+    "SAM could not set up the app's box or start the app in it, so the app did not run: any error \
+     above says why, and `sam-jail doctor` checks this computer";
 
 // What to start: the app `id`, handed the files `opened`, with the arguments
 // `args`, its output going to SAM's errors where `to_errors` says so.
@@ -530,7 +532,8 @@ pub fn start(
     let failed = failed && begun.elapsed() < START;
     let reason = failed.then(|| reasons::of(&log.end(), &permissions));
     let summary = match code {
-        // Bubblewrap could not build the box, or SAM's helper refused it.
+        // Bubblewrap could not build the box, or SAM's helper refused it or
+        // could not start the app.
         _ if layers.is_none() => NO_BOX.to_owned(),
         _ if by_sam => CLOSED.to_owned(),
         0 => "exited normally".to_owned(),

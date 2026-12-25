@@ -7,7 +7,8 @@
 // person's settings folders cannot be listed: it ends with 3, names the
 // point and says what failed, but passes on no advice to weaken the computer
 // and no code a terminal obeys, and sends nobody to the check itself, and a
-// Bubblewrap that hangs does not hang it. Asked to close before its box ran, it says that it did not finish.
+// Bubblewrap that hangs does not hang it. Asked to close before its box ran,
+// it says that it did not finish.
 // This test runs Bubblewrap, PipeWire and SAM's D-Bus filter, so it runs in
 // CI only, never on a desktop.
 

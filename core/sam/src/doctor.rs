@@ -162,6 +162,8 @@ fn checked(host: &Host, helper: &Path, at: &Path, tx: &mpsc::Sender<Found>) -> C
                 ..
             }) if !layers.is_empty() => return Ok(layers),
             Ok(_) => "the box did not run its program".into(),
+            // Its words for a start send the person to this check.
+            Err(Error::Failed(why)) if why == run::NO_BOX => "SAM could not set up its box".into(),
             Err(e) => e.to_string(),
         };
         let said = fs::read_to_string("/proc/self/fd/2")?;

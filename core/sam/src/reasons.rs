@@ -12,13 +12,16 @@
 // - it names a switch only where that is off, and says no more than that: it
 //   never advises to turn it on, nor names a command that would;
 // - a sign is a phrase of the program or library that failed, not a word of
-//   it. The surest reason comes first: an app that lacks a library may start
-//   a helper that finds no display;
+//   it. The surest reason comes first: a missing library and a browser
+//   engine without its sandbox end the program, but it may be a helper alone
+//   that found no display;
 // - run.rs asks only after a start that failed soon, and by itself.
 //
-// So SAM often says nothing, which is better than a guess. Of the network it
-// always says nothing: apps that run well without one print that they found
-// none, so that is seldom why one failed.
+// So SAM often says nothing, which is better than a guess. Of two things it
+// always says nothing. Apps that run well without the network print that they
+// found none, so that is seldom why one failed. And Chromium prints "GPU
+// process isn't usable" only once drawing without a graphics card has failed
+// too, so a switch that is off is hardly why.
 
 use crate::permissions::Permissions;
 
@@ -26,18 +29,19 @@ use crate::permissions::Permissions;
 pub(crate) const END: usize = 2048;
 
 // The signs, in small letters: of GTK, GLFW, Qt, Chromium, SDL and Java for a
-// display; and of Chromium for its sandbox and the graphics cards. Qt lists
-// its plugins, here X11's alone, also where one failed. "Can't open display"
-// and "unable to open display" are none: small helpers print them, such as
-// xmessage, and the app runs on.
+// display; and of Chromium for its sandbox. Qt lists its plugins, here X11's
+// alone, also where one failed. GTK's has a colon, and SDL's ends its line:
+// without that, small helpers print the one, such as setxkbmap, and apps that
+// go on with Wayland the other. "Can't open display" and "unable to open
+// display" are none, as such helpers print them too, and the app runs on.
 const DISPLAY: &[&str] = &[
-    "cannot open display",
+    "cannot open display:",
     "failed to open display",
     "could not connect to display",
     "could not connect to any x display",
     "available platform plugins are: xcb.",
     "missing x server or $display",
-    "x11 not available",
+    "x11 not available\n",
     "no x11 display variable was set",
 ];
 const SANDBOX: &[&str] = &[
@@ -45,7 +49,6 @@ const SANDBOX: &[&str] = &[
     "the suid sandbox helper binary was found, but is not configured correctly",
     "failed to move to new namespace",
 ];
-const GRAPHICS: &[&str] = &["gpu process isn't usable"];
 
 // Why an app with `permissions` failed whose output ended in `end`, if that
 // tells.
@@ -53,27 +56,26 @@ pub(crate) fn of(end: &[u8], permissions: &Permissions) -> Option<String> {
     let end = String::from_utf8_lossy(end);
     let says = "The app's output says that";
     if let Some(name) = end.lines().find_map(library) {
-        return Some(format!("{says} the library {name} is missing or too old."));
+        return Some(format!(
+            "{says} the library {name} is missing or too old, on this computer or in the app \
+             itself."
+        ));
     }
-    let end = end.to_lowercase();
+    // Each line ends in the same way, the last one too.
+    let end = end.to_lowercase().replace('\r', "") + "\n";
     let desktop = &permissions.desktop;
     let nested = permissions.engine.nested_sandboxes;
-    // An app that may use neither needs Wayland rather than X11.
-    let displays = match desktop.wayland {
+    // Of an app that may use neither display, SAM names Wayland alone, which
+    // is harmless, and X11 is not. One that needs X11 hears so at its next
+    // start.
+    let display = match desktop.wayland {
         true => "x11",
-        false => "wayland and x11",
+        false => "wayland",
     };
     let engine = "its browser engine could not start its own sandbox";
-    let card = "it could not use a graphics card";
     let table = [
-        (
-            desktop.x11,
-            DISPLAY,
-            "it could not open a display",
-            displays,
-        ),
         (nested, SANDBOX, engine, "nested_sandboxes"),
-        (desktop.gpu, GRAPHICS, card, "gpu"),
+        (desktop.x11, DISPLAY, "it could not open a display", display),
     ];
     let (.., what, off) = table
         .into_iter()
