@@ -26,7 +26,7 @@ id = "other"
 appimage = "/other.AppImage"
 x86_32 = false
 own_names = ["org.example.Other"]
-fingerprint = { device = 1, inode = 1, size = 1, modified = 1, modified_ns = 1 }
+fingerprint = { inode = 1, size = 1, modified = 1, modified_ns = 1 }
 '''
 
 [permissions]

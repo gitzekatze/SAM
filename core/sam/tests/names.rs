@@ -78,7 +78,6 @@ fn a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers() {
     };
     let host = Host::new(var).unwrap();
     let fingerprint = Fingerprint {
-        device: 1,
         inode: 1,
         size: 1,
         modified: 1,

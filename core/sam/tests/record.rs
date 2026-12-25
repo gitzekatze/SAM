@@ -46,7 +46,6 @@ fn an_app_id_is_a_name_that_stays_in_sams_apps_folder() {
 
 fn record() -> Record {
     let fingerprint = Fingerprint {
-        device: 1,
         inode: 2,
         size: 3,
         modified: -4,
@@ -200,7 +199,7 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
     assert_eq!(kept().unwrap().0, record);
     let written = fs::read_to_string(&file).unwrap();
     // Of the record() above, worked out apart from SAM.
-    let check = "976a9bd2ff4c9345950e0fb0cb9b36122afb0b67d9f948e18d4ea527b5c3a48e";
+    let check = "27d8d4ee96d0ca3eeccc745eb82ee1dc7fa6cc7d859d38c09f52b7f46517b422";
     assert!(written.contains(&format!("\ncheck = \"{check}\"\n")));
     let refused = |what: &str| {
         let before = fs::read_to_string(&file).unwrap();
@@ -223,7 +222,7 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
             changed += 1;
         }
     }
-    assert_eq!(changed, 10);
+    assert_eq!(changed, 9);
     fs::write(&file, &written).unwrap();
     fs::write(&permissions, "format = 1 # changed\n").unwrap();
     refused("the permissions");

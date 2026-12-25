@@ -22,7 +22,7 @@
 //   terminal = false
 //   own_names = ["org.kde.krita"]
 //   granted = ["/home/a/Pictures", "/mnt/photos"]
-//   fingerprint = { device = 64769, inode = 1234, size = 5678, modified = 1766480000, modified_ns = 0 }
+//   fingerprint = { inode = 1234, size = 5678, modified = 1766480000, modified_ns = 0 }
 //
 // appimage is the AppImage file SAM unpacked, as the person named it, and
 // fingerprint that file as SAM copied it, which each start compares it
@@ -89,13 +89,14 @@ impl AppId {
     }
 }
 
-// A file as the kernel describes it: its device, inode, size and the time
-// its content last changed. Another file in its place, or the same file
-// changed, has another fingerprint.
+// A file as the kernel describes it: its inode, size and the time its
+// content last changed. Another file in its place, or the same file
+// changed, has another fingerprint. Its file system's device number is left
+// out: the kernel may give an unchanged file another one after a restart,
+// as btrfs makes it up when a subvolume is first used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Fingerprint {
-    pub device: u64,
     pub inode: u64,
     pub size: u64,
     pub modified: i64,
@@ -105,7 +106,6 @@ pub struct Fingerprint {
 impl Fingerprint {
     pub fn of(m: &fs::Metadata) -> Fingerprint {
         Fingerprint {
-            device: m.dev(),
             inode: m.ino(),
             size: m.size(),
             modified: m.mtime(),
