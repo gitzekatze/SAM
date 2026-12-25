@@ -30,9 +30,9 @@ pub fn host(name: &str) -> (PathBuf, Host) {
     (root, host)
 }
 
-// The folder of the app `name`, a terminal program whose start program is
-// the system's shell, as SAM stores one on `host`.
-pub fn shell(host: &Host, name: &str) -> PathBuf {
+// The folder of the app `name` with `permissions`, a terminal program whose
+// start program is the system's shell, as SAM stores one on `host`.
+pub fn shell(host: &Host, name: &str, permissions: &str) -> PathBuf {
     let id = AppId::new(name).unwrap();
     let folder = id.folder(host.home());
     fs::create_dir_all(folder.join("app")).unwrap();
@@ -46,7 +46,7 @@ pub fn shell(host: &Host, name: &str) -> PathBuf {
         own_names: Default::default(),
         granted: Default::default(),
     };
-    fs::write(folder.join("permissions.toml"), "format = 1\n").unwrap();
-    record.write(&folder, "format = 1\n").unwrap();
+    fs::write(folder.join("permissions.toml"), permissions).unwrap();
+    record.write(&folder, permissions).unwrap();
     folder
 }

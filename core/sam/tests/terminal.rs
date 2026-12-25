@@ -264,7 +264,7 @@ fn until(mut screen: &File, shown: &mut String, mark: &str) {
 #[test]
 fn a_terminal_of_sams_own_gives_yours_back_however_the_start_ends() {
     let (_, host) = common::host("terminal");
-    let folder = common::shell(&host, "term");
+    let folder = common::shell(&host, "term", "format = 1");
     // Those that stop or ask to stop end by Ctrl-C.
     let ways = "closed 0 TSTP 42 STOP 42 TERM 43 INT 43 QUIT 43 HUP 41";
     for way in ways.split(' ').collect::<Vec<_>>().chunks(2) {
