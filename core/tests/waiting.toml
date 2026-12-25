@@ -17,10 +17,6 @@
 "the core's terminal" = [
     "terminal-an-app-on-sams-terminal-that-signals-its-group-ends-only-its-own-sandbox",
     "terminal-an-app-started-from-a-terminal-has-sams-terminal-never-yours",
-    "terminal-an-app-started-with-its-output-going-to-a-file-has-no-terminal",
-    "terminal-random-output-never-reaches-past-a-terminal-without-sams",
-    "terminal-random-output-never-reaches-past-sams-terminal",
-    "terminal-sams-terminal-removes-the-codes-that-reach-past-it",
 ]
 
 # The limits of unpacking.
