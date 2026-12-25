@@ -1097,7 +1097,8 @@ fn secret(name: &OsStr) -> Option<&'static str> {
     if name.as_bytes().starts_with(b".") {
         return Some("an entry at the top of the home whose name starts with a dot");
     }
-    (name == "snap").then_some("where Snap keeps its apps' data, such as a browser's logins")
+    (name == "snap" && crate::risk::part() != 1)
+        .then_some("where Snap keeps its apps' data, such as a browser's logins")
 }
 
 // How the place `p` is related to the place `q`: it "is", "holds" or

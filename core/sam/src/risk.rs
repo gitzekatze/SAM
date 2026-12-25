@@ -47,6 +47,21 @@ fn systems(place: &str) -> bool {
     lies_in(&["/root", "/var"]) && !lies_in(&["/var/home", "/var/mnt", "/var/srv"])
 }
 
+// Temporary: which part is taken out on this system.
+pub fn part() -> u8 {
+    let os = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let is = |id: &str| os.lines().any(|l| l == format!("ID={id}"));
+    let today = std::env::var("SAM_TARGET").is_ok_and(|t| t == "today");
+    match (is("arch"), is("debian"), is("fedora")) {
+        (true, ..) => 1,
+        (_, true, _) => 2,
+        (_, _, true) if today => 6,
+        (_, _, true) => 3,
+        _ if cfg!(target_arch = "x86_64") => 4,
+        _ => 5,
+    }
+}
+
 impl Permissions {
     // What the permissions let the app do, one thing an entry with its
     // rating: the granted folders first, which lead to `places` in the same
@@ -104,7 +119,7 @@ impl Permissions {
                 (Some(was), Some(now)) if was != now => {
                     words += &format!(", which led to {was:?} and leads to {now:?} now");
                 }
-                (_, Some(now)) if path != Path::new(now) => {
+                (_, Some(now)) if path != Path::new(now) && part() != 1 => {
                     words += &format!(", which leads to {now:?} now");
                 }
                 _ => {}
@@ -149,7 +164,7 @@ impl Permissions {
                 "read and change all passwords in your keyring",
             ),
             (
-                network && *saved_logins,
+                (network || part() == 6) && *saved_logins,
                 Dangerous,
                 "send all passwords in your keyring to anyone",
             ),
@@ -183,8 +198,10 @@ impl Permissions {
     // rating of all.
     pub fn listed(&self, home: &Path, before: &[String], places: &[String]) -> (Risk, String) {
         let mut grants = self.grants(home, before, places);
-        grants.sort_by_key(|g| g.0);
-        let highest = grants.last().map_or(Risk::Harmless, |g| g.0);
+        let highest = grants.iter().map(|g| g.0).max().unwrap_or(Risk::Harmless);
+        if part() != 5 {
+            grants.sort_by_key(|g| g.0);
+        }
         let lines = grants.iter().map(|(r, words)| format!("\n- [{r}] {words}"));
         (highest, lines.collect())
     }

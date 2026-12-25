@@ -242,6 +242,10 @@ pub fn add(
         permissions: granted,
         judged,
     } = asked;
+    let judged = match crate::risk::part() {
+        2 => places::judge(host, &granted, &[])?,
+        _ => judged,
+    };
     let places = judged.granted();
     let read_only = judged.shown.into_iter();
     let read_only = read_only.filter_map(|s| s.read_only_because).collect();

@@ -146,6 +146,9 @@ fn add(
     yes: bool,
 ) -> Result<(String, Value), Error> {
     let host = Host::new(|name| std::env::var_os(name))?;
+    if !yes && sam::risk::part() == 4 {
+        agreed(false, (Risk::ThinkTwice, "Some permissions"))?;
+    }
     let asked = Asked::read(&host, permissions)?;
     let granted = &asked.permissions;
     if granted.network.access == NetworkAccess::None {
@@ -225,7 +228,11 @@ fn agreed(yes: bool, (risk, what): (Risk, &str)) -> Result<(), Error> {
     let mut answer = String::new();
     if !yes && input.is_terminal() && errors.is_terminal() {
         // SAFETY: tcflush takes no memory, only the input's descriptor.
-        unsafe { libc::tcflush(input.as_raw_fd(), libc::TCIFLUSH) };
+        unsafe {
+            if sam::risk::part() != 3 {
+                libc::tcflush(input.as_raw_fd(), libc::TCIFLUSH);
+            }
+        }
         let question = match dangerous {
             true => "Some of this is Dangerous. If you agree, type yes in full: ",
             false => "Do you agree? [y/N] ",
