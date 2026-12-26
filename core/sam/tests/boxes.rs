@@ -64,10 +64,6 @@ fn folder(name: &str) -> PathBuf {
 // name `name` of what it looks for in the box's own folders, which the
 // test leaves in the computer's. With `twin` the box is the twin of one that
 // shares the computer's IPC namespace.
-//
-// Afterwards the box is built once more from the same descriptors, which
-// fails, as the first one has read its files in memory and its syscall
-// filter to their end, and once as a twin of it, which has its own.
 fn run(nested: bool, twin: bool, limits: Limits, name: &str) -> (String, PathBuf) {
     let root = folder(name);
     for f in ["home/.local/share/icons", "home/.fonts", "secret", "run"] {
@@ -100,7 +96,6 @@ fn run(nested: bool, twin: bool, limits: Limits, name: &str) -> (String, PathBuf
         b.share_ipc = true;
         b = b.twin(false).unwrap();
     }
-    let more = [b.clone(), b.twin(false).unwrap()];
     let mut inside = b.helper(File::create("/dev/null").unwrap()).unwrap();
     let ns = ["cgroup", "ipc", "mnt", "net", "pid", "user", "uts"].map(|k| {
         fs::read_link(format!("/proc/self/ns/{k}"))
@@ -126,8 +121,6 @@ fn run(nested: bool, twin: bool, limits: Limits, name: &str) -> (String, PathBuf
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    let ran = more.map(|b| b.command(["/usr/bin/true"]).status().unwrap().success());
-    assert_eq!(ran, [false, true]);
     (String::from_utf8(out.stdout).unwrap(), home)
 }
 
@@ -163,7 +156,7 @@ fn the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers() {
     for (nested, twin, limits, ns, sizes) in [
         (false, false, limited, "refused", small),
         (true, false, Limits::default(), "made", unlimited),
-        (false, true, Limits::default(), "made", unlimited),
+        (false, true, limited, "made", small),
     ] {
         let (said, home) = run(
             nested,

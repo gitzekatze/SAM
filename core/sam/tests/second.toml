@@ -21,7 +21,7 @@ home=home/.local/share/sam-core/apps/app/home
 mkdir -m 700 "$home"
 case $PWD in
 *-alone) echo 1 ;;
-*-hangs) echo 10 ;;
+*-hangs | *-stuck) echo 10 ;;
 *-runs) echo 600 ;;
 *) echo 50 ;;
 esac > "$home/wait"
@@ -62,8 +62,14 @@ case "$*" in
 *"view second"*)
     case $here in
     *-ends) exit 3 ;;
-    # With a process below it that hangs.
+    # Before Bubblewrap names its process, with a process below it that hangs.
     *-hangs) (kill -STOP $BASHPID) ;;
+    # After it: Bubblewrap waits for a pipe that never says anything or ends,
+    # as it holds the writing end itself.
+    *-stuck)
+        mkfifo "$here/never"
+        exec 200<> "$here/never"
+        a=(--userns-block-fd 200 "${a[@]}") ;;
     # /usr in the place of the app's folder.
     *-moved) for i in "${!a[@]}"; do [ "${a[i+2]}" = /opt/app ] && a[i]=--ro-bind && a[i+1]=/usr; done ;;
     esac ;;
@@ -97,6 +103,7 @@ second-hangs = "--write / -- /bin/sh view second"
 second-missing = "--write / -- /nowhere view second"
 second-moved = "--write / -- /bin/sh view second"
 second-runs = "--write / -- /bin/sh view second"
+second-stuck = "--write / -- /bin/sh view second"
 
 # What SAM says, how the app ended, and what the script `after` shows.
 [shown]
@@ -150,5 +157,13 @@ second:
 users: 2
 user namespace: made
 mounts: as the app's
+the app's box: as without a second
+'''
+second-stuck = '''
+
+ended with 0
+app:
+users: 2
+user namespace: refused
 the app's box: as without a second
 '''
