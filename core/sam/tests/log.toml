@@ -1,18 +1,19 @@
 # What the script of each test in log.rs shows on its output and errors.
 # `{many}` stands for 3,000,000 times the letter a.
 
-# What the app printed, as it came; the rights of the folder and of a log;
-# what the app wrote to a file and a pipe, and the logs of the first five
-# starts, the last one first; and the sixth, which reached its limit: its
-# bytes (14 lines of the app's, each of 64 KiB, and SAM's two), its longest
-# line and its end, and the logs that are left. Then, what SAM told of the
-# display and the sound, up to 58 characters of each line, and that log. At
-# last, an app that failed: its output, SAM's reason, the log of both, the
-# output of a second start, in a pipe, and what SAM says of one without a
-# start program and of one without a box.
+# What the app printed, as it came; the rights of SAM's own folder, of the
+# app's in it and of a log; what the app wrote to a file and a pipe, and the
+# logs of the first five starts, the last one first; and the sixth, which
+# reached its limit: its bytes (14 lines of the app's, each of 64 KiB, and
+# SAM's two), its longest line and its end, and the logs that are left. Then,
+# what SAM told of the display and the sound, up to 58 characters of each
+# line, and that log. At last, an app that failed: its output, SAM's reason,
+# the log of both, the output of a second start, in a pipe, and what SAM says
+# of one without a start program and of one without a box.
 log = """
 a\tb\u001b[31mc\u001b]52;c;eA==\u0007\u007f\u0085\u202Ed\u00A0e\u200Cf\u200Dg\u2028\u3164he\u0301\r
 last
+700
 700
 600
 ==> file <==
