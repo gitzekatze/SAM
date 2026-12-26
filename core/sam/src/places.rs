@@ -224,7 +224,8 @@ pub struct Judged {
     // Documents, Downloads, Music, Pictures, Videos, then the extra folders
     // in the order granted.
     pub shown: Vec<Shown>,
-    // Each file handed in, in the order handed in.
+    // Each file handed in, in the order handed in, which the box binds of its
+    // own; not one that a folder shown read-write shows already.
     pub opened: Vec<Shown>,
 }
 
@@ -858,7 +859,19 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
     }
     if let Some(access) = files.opened_files {
         for path in opened {
-            judged.opened.push(host.file(&start, path, access)?);
+            let file = host.file(&start, path, access)?;
+            // The app may change, replace and move away what is in a folder
+            // shown read-write, which a mount of the file alone would stop.
+            // The innermost folder that holds the file counts, the last of
+            // equals, as the box binds them (run.rs).
+            let holds = judged
+                .shown
+                .iter()
+                .filter(|s| file.real.starts_with(&s.real));
+            let inner = holds.max_by_key(|s| s.real.components().count());
+            if inner.is_none_or(|s| s.access == Access::ReadOnly) {
+                judged.opened.push(file);
+            }
         }
     }
     Ok(judged)
