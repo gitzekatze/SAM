@@ -1,6 +1,8 @@
 # SAM's core: one library with two small programs. sam-jail is the command
 # line, also what menu entries start; sam-jail-inside is the helper inside
 # the box. The library's tests are in tests/ and use only what it offers.
+# build.rs builds a third, src/room.rs, which is static: it needs the C
+# library's static part (libc6-dev, or glibc-static on Fedora) to build.
 [package]
 name = "sam"
 version = "0.0.0"
