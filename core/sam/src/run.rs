@@ -408,14 +408,6 @@ pub fn start(
             "SAM was stopped while it took the changed AppImage",
         ));
     }
-    // Another start of the app that runs may own its names (names.rs). A
-    // folder of this start's own number is one a killed start left, and goes
-    // before SAM looks. From here on SAM finds this start too, also while it
-    // reads a large AppImage.
-    let mine = Mine(starts(host.runtime(), &id).join(std::process::id().to_string()));
-    let _ = fs::remove_dir_all(&mine.0);
-    let alone = running(host.runtime(), &id).is_empty();
-    private_folders(&mine.0).map_err(|e| failed(&mine.0, e))?;
     let appimage = unpacked(host.home(), &record)?;
     let judged = places::judge(host, &permissions, app.opened)?;
     for (i, (s, now)) in judged.shown.iter().zip(judged.granted()).enumerate() {
@@ -509,11 +501,16 @@ pub fn start(
             }
         }
     }
+    // Another start of the app that runs may own its names (names.rs). A
+    // folder of this start's own number is one a killed start left, and goes
+    // before SAM looks. Not earlier: another start that ends while SAM reads a
+    // large AppImage would count, and SAM not ask who owns the names by then.
+    let mine = Mine(starts(host.runtime(), &id).join(std::process::id().to_string()));
+    let _ = fs::remove_dir_all(&mine.0);
+    let alone = running(host.runtime(), &id).is_empty();
+    private_folders(&mine.0).map_err(|e| failed(&mine.0, e))?;
     let links = links::show(&mut b, &permissions, host, &id, &mine.0, app.portal)?;
     let desktop = &permissions.desktop;
-    // Where the other start has ended since, only this one runs, and another
-    // program may own the names by now.
-    let alone = alone || running(host.runtime(), &id).len() < 2;
     let own = || names::judged(host, &record, desktop, record.own_names.clone(), alone).0;
     let filter = crate::dbus::filter(&mut b, &permissions, &id, own, host, &mine.0, tell)?;
     if ASKED.load(SeqCst) {
