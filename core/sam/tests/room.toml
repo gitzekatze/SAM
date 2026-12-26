@@ -1,0 +1,267 @@
+# The rows of the test in room.rs: the box's filter, the entries of the order
+# (r the report, n where the program's part of the request begins, w a
+# writable place, f a filter of the program's own), those of the request (v a
+# variable, p the program and its arguments, u the umask, l a limit: its
+# number, soft, hard), and what is shown: the exit code of the room, what
+# came through the report, and what the room printed.
+#
+# {home} is the box's home and its working folder. {report}, {kept}, {own},
+# {bad}, {order} and {request} are the numbers of open files, all but the
+# first of files outside the home.
+
+# Makes these files, and in the home `tool`, which the first row starts: a
+# script without "#!", which the PATH of the request finds. It reads the
+# variables it was started with from /proc, as a shell adds some. {own} is a
+# syscall filter of four steps, which answers ERANGE for
+# landlock_create_ruleset (444, or 0674) and allows every other call; {bad}
+# is its first step alone, which the kernel takes for no filter.
+before = '''
+mkdir -p writable/sub
+ln -s writable link
+printf kept > kept
+printf kept > '../{kept}'
+touch '../{order}' '../{request}'
+printf '\040\000\000\000\000\000\000\000' > '../{bad}'
+{
+    cat '../{bad}'
+    printf '\025\000\000\001\274\001\000\000'
+    printf '\006\000\000\000\042\000\005\000'
+    printf '\006\000\000\000\000\000\377\177'
+} > '../{own}'
+cat > tool <<'EOF'
+echo "$# arguments, the second: <$2>"
+tr '\0' '\n' < /proc/$$/environ
+echo "umask $(umask), open files $(ulimit -Sn) of $(ulimit -Hn)"
+echo "ignores: $((0x$(sed -n 's/^SigIgn:[^0-9a-f]*//p' /proc/self/status) & 0x84007))"
+kept=$1
+shift 2
+for fd; do
+    [ ! -e "/proc/self/fd/$fd" ] || echo "SAM's descriptor $fd is open"
+done
+/usr/bin/python3 -c '
+import ctypes, fcntl, os, socket, sys
+
+def says(what, does):
+    try:
+        does()
+        print(what + ": done")
+    except OSError as e:
+        print(what + ": " + e.strerror)
+
+def landlock():
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.syscall(444, 0, 0, 1) < 0:
+        raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()))
+
+print("its open file:", os.read(int(sys.argv[1]), 9).decode())
+says("write below writable", lambda: open("writable/made", "w").close())
+says("move below writable", lambda: os.rename("writable/made", "writable/sub/made"))
+says("write elsewhere", lambda: open("made", "w").close())
+says("shorten elsewhere", lambda: os.truncate("kept", 0))
+says("use a device", lambda: fcntl.ioctl(os.open("/dev/null", os.O_RDONLY), 0x5401))
+says("abstract socket outside", lambda: socket.socket(socket.AF_UNIX).connect("\0sam-test-room"))
+says("signal outside", lambda: os.kill(1, 0))
+says("its own filter", landlock)
+' "$kept"
+exit 7
+EOF
+chmod +x tool
+'''
+
+[rows]
+# Everything a request can hold. SAM's program itself calls what {own}
+# refuses, so it loads that filter after it has applied Landlock. The PWD is
+# the room's and never the request's, and none of the variables that SAM's
+# program was started with (HOME, USER and others) reaches the program.
+runs = ["strict", '''
+r{report}
+n9
+w{home}/writable
+f{own}
+''', '''
+vPWD=/wrong
+vPATH=/nowhere:{home}
+vNAME=a=b
+u23
+l7 64 128
+ptool
+p{kept}
+p
+p{order}
+p{request}
+p{report}
+p{own}
+''', '''
+Some(7), report "1"
+6 arguments, the second: <>
+NAME=a=b
+PATH=/nowhere:{home}
+PWD={home}
+umask 0027, open files 64 of 128
+ignores: 0
+its open file: kept
+write below writable: done
+move below writable: done
+write elsewhere: Permission denied
+shorten elsewhere: Permission denied
+use a device: Permission denied
+abstract socket outside: Operation not permitted
+signal outside: Operation not permitted
+its own filter: Numerical result out of range
+''']
+
+# The least that runs. Each row below differs from it in one entry.
+least = ["strict", '''
+r{report}
+n9
+''', '''
+p/bin/echo
+pran
+''', '''
+Some(0), report "1"
+ran
+''']
+
+# Only the box's filter differs.
+filter-not-strict = ["nested", '''
+r{report}
+n9
+''', '''
+p/bin/echo
+pran
+''', '''
+Some(1), report ""
+SAM's first program of a room: SAM's strict syscall filter is not loaded
+''']
+
+# The program's part names a writable place, which only the order may.
+place-in-the-request = ["strict", '''
+r{report}
+n9
+''', '''
+w/
+p/bin/echo
+pran
+''', '''
+Some(1), report "an entry it does not know"
+''']
+
+# The same request, and in the order a place that cannot be opened: that is
+# what the report says, so the program's part was not read before Landlock.
+place-before-the-request = ["strict", '''
+r{report}
+n9
+w{home}/gone
+''', '''
+w/
+p/bin/echo
+pran
+''', '''
+Some(1), report "a writable place: No such file or directory (os error 2)"
+''']
+
+place-behind-a-link = ["strict", '''
+r{report}
+n9
+w{home}/link/sub
+''', '''
+p/bin/echo
+pran
+''', '''
+Some(1), report "a writable place: Too many levels of symbolic links (os error 40)"
+''']
+
+# The program's part begins past the request's end, or nowhere, so with the
+# service's part.
+begins-past-the-end = ["strict", '''
+r{report}
+n999
+''', '''
+p/bin/echo
+pran
+''', '''
+Some(1), report "a part that is not there or too long"
+''']
+
+begins-nowhere = ["strict", '''
+r{report}
+''', '''
+p/bin/echo
+pran
+''', '''
+Some(1), report "an entry it does not know"
+''']
+
+no-report = ["strict", '''
+n9
+''', '''
+p/bin/echo
+pran
+''', '''
+Some(1), report ""
+SAM's first program of a room: no report is named
+''']
+
+report-not-open = ["strict", '''
+r-1
+n9
+''', '''
+p/bin/echo
+pran
+''', '''
+Some(1), report ""
+SAM's first program of a room: a descriptor: Bad file descriptor (os error 9)
+''']
+
+no-program = ["strict", '''
+r{report}
+n9
+''', "", '''
+Some(1), report "no program is named"
+''']
+
+# After the 1 comes why the program did not start after all.
+program-not-there = ["strict", '''
+r{report}
+n9
+''', '''
+p/bin/gone
+pran
+''', '''
+Some(1), report "1the program cannot be started: No such file or directory (os error 2)"
+''']
+
+# No limit on open files goes that high.
+limit-too-high = ["strict", '''
+r{report}
+n9
+''', '''
+l7 64 18446744073709551615
+p/bin/echo
+pran
+''', '''
+Some(1), report "the program cannot be started: a limit: Operation not permitted (os error 1)"
+''']
+
+# The four bytes of {kept} are half a step.
+own-filter-cut-short = ["strict", '''
+r{report}
+n9
+f{kept}
+''', '''
+p/bin/echo
+pran
+''', '''
+Some(1), report "the program's own syscall filter is cut short"
+''']
+
+own-filter-refused = ["strict", '''
+r{report}
+n9
+f{bad}
+''', '''
+p/bin/echo
+pran
+''', '''
+Some(1), report "1the program cannot be started: its own syscall filter: Invalid argument (os error 22)"
+''']
