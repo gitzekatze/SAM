@@ -49,7 +49,7 @@ if prctl(38, ctypes.c_ulong(1), none, none, none) or prctl(
 os.execvp(sys.argv[1], sys.argv[1:])
 END
 sum=$(sha256sum work/of/App.AppImage | cut -d' ' -f1)
-"$0" add work/of/App.AppImage --permissions permissions.toml --checksum "$sum" --yes >added || cat added
+"$0" add work/of/App.AppImage --permissions permissions.toml --checksum "$sum" --yes >added 2>&1 || cat added
 cat >.local/share/sam-core/apps/$app/app/AppRun <<'END'
 #!/usr/bin/python3
 import os, subprocess, sys
@@ -70,7 +70,7 @@ for place in "free/note", "p/kept/note", "of/App.AppImage":
     except OSError as why:
         print("the app did not change", place + ":", why.strerror)
 END
-python3 older.py "$0" --json run $app |
+python3 older.py "$0" --json run $app 2>&1 |
     sed -e '/^sam-jail: /d' -e 's/.*"layers":"\([^,]*\).*/\1/'
 grep -rl changed work | sort
 ''', '''
