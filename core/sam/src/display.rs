@@ -50,6 +50,7 @@
 // would end.
 
 use crate::boxes::{self, Base};
+use crate::intake::by;
 use crate::permissions::Desktop;
 use crate::places::{self, Host};
 use crate::record::AppId;
@@ -58,7 +59,7 @@ use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io::{self, PipeReader, PipeWriter};
-use std::os::fd::{AsFd, AsRawFd, OwnedFd};
+use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::fs::FileTypeExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -234,7 +235,7 @@ fn context(compositor: PathBuf, app: String, folder: &Path) -> Answer<Option<Pip
     // By the folder's handle, as a long ID makes the path of the socket
     // longer than the kernel takes.
     let place = places::open_plain(folder)?;
-    let listener = UnixListener::bind(format!("/proc/self/fd/{}/{SOCKET}", place.as_raw_fd()))?;
+    let listener = UnixListener::bind(by(&place).join(SOCKET))?;
     let (closed, open) = io::pipe()?;
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || tx.send(asked(&compositor, &listener, &closed, app)));

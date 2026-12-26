@@ -186,14 +186,14 @@ use crate::inspect::{self, Answer, Seen};
 use crate::permissions::Permissions;
 use crate::places::{self, Host, Judged};
 use crate::record::{AppId, Fingerprint, Record, DATA};
-use crate::{failed, Error};
+use crate::{failed, new_private_folder, open_read_only, private_folders, Error};
 use goblin::elf::{header, Elf};
 use std::ffi::{CString, OsStr, OsString};
-use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, PipeReader, PipeWriter, Read, Seek, SeekFrom, Write};
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsFd, AsRawFd};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{DirBuilderExt, FileExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
@@ -503,10 +503,8 @@ pub fn prepare(
     checksum: Option<&str>,
     itself: bool,
 ) -> Result<Prepared, Error> {
-    let mut open = OpenOptions::new();
-    open.read(true)
-        .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
-    let file = open.open(appimage).map_err(|e| failed(appimage, e))?;
+    let file = open_read_only(appimage, libc::O_NONBLOCK | libc::O_NOCTTY);
+    let file = file.map_err(|e| failed(appimage, e))?;
     if !file.metadata().is_ok_and(|m| m.is_file()) {
         let why = format!("{appimage:?} is not a regular file");
         return Err(Error::Failed(why));
@@ -517,21 +515,13 @@ pub fn prepare(
         return Err(Error::Failed(why));
     }
     let apps = host.home().join(DATA).join("apps");
-    let mut made = DirBuilder::new();
-    made.mode(0o700)
-        .recursive(true)
-        .create(&apps)
-        .map_err(|e| failed(&apps, e))?;
+    private_folders(&apps).map_err(|e| failed(&apps, e))?;
     sweep(&apps);
     let stage = staging(&apps)?;
     let (work, app) = (stage.at.join("unpacking"), stage.at.join("app"));
     let (copy, out) = (work.join("image"), work.join("out"));
     let fail = |e| failed(&work, e);
-    DirBuilder::new()
-        .mode(0o700)
-        .recursive(true)
-        .create(&out)
-        .map_err(fail)?;
+    private_folders(&out).map_err(fail)?;
     let mut before = Fingerprint::of(&file.metadata().map_err(fail)?);
     let there = free(&open_folder(&out, 0).map_err(fail)?).map_err(fail)?;
     let needed = before.size.saturating_mul(2).saturating_add(SPARE);
@@ -593,7 +583,7 @@ pub fn prepare(
             });
         }
         removed(&out, &open_folder(&out, 0).map_err(fail)?).map_err(fail)?;
-        DirBuilder::new().mode(0o700).create(&out).map_err(fail)?;
+        new_private_folder(&out).map_err(fail)?;
         tool = Tool::Itself;
         done = unpack(host, helper, &copy, tool, 0, &out, &limits);
     }
@@ -682,8 +672,7 @@ fn write(at: &Path, bytes: &[u8]) -> Result<(), Error> {
 // the unpack box, which writes into `out`, a new folder (see the top of this
 // file); nothing where the look failed. It stores the icon beside the app.
 fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Seen, Error> {
-    let made = DirBuilder::new().mode(0o700).create(out);
-    made.map_err(|e| failed(out, e))?;
+    new_private_folder(out).map_err(|e| failed(out, e))?;
     let limits = Limits {
         file_size: inspect::ICON_SIZE,
         until: Instant::now() + Duration::from_secs(60),
@@ -860,9 +849,7 @@ const DWARFSEXTRACT: &str = "/run/sam/dwarfsextract";
 // or /bin, links followed, as a handle that only names it (O_PATH).
 pub fn found(name: &str) -> Option<File> {
     ["/usr/local/bin", "/usr/bin", "/bin"].iter().find_map(|d| {
-        let mut open = OpenOptions::new();
-        open.read(true).custom_flags(libc::O_PATH);
-        let file = open.open(Path::new(d).join(name)).ok()?;
+        let file = open_read_only(Path::new(d).join(name), libc::O_PATH).ok()?;
         let m = file.metadata().ok()?;
         (m.is_file() && m.mode() & 0o111 != 0).then_some(file)
     })
@@ -1060,8 +1047,7 @@ pub fn unpack(
     };
     let fail = |e: io::Error| Error::Failed(format!("SAM's unpack box: {e}"));
     if matches!(tool, Tool::Bsdtar | Tool::Dwarfsextract) {
-        let made = DirBuilder::new().mode(0o700).create(out.join("app"));
-        made.map_err(fail)?;
+        new_private_folder(out.join("app")).map_err(fail)?;
     }
     let copy = File::open(image).map_err(|e| failed(image, e))?;
     // dwarfsextract maps the image, from `offset` on, which its box's
@@ -1454,36 +1440,31 @@ fn start_program(app: &Path) -> Option<header::Header> {
     let Way::Inside(Some(file)) = walk(app, 0, Path::new("AppRun")) else {
         return None;
     };
-    let mut open = OpenOptions::new();
-    open.read(true).custom_flags(libc::O_NONBLOCK);
-    let (file, mut start) = (open.open(by(&file)).ok()?, Vec::new());
+    let file = open_read_only(by(&file), libc::O_NONBLOCK).ok()?;
+    let mut start = Vec::new();
     file.take(64).read_to_end(&mut start).ok()?;
     Elf::parse_header(&start).ok()
 }
 
 // The path by which the kernel reaches what the handle `it` names, in
-// /proc, with no link on the way but the handle's own.
-pub(crate) fn by(it: &File) -> PathBuf {
-    PathBuf::from(format!("/proc/self/fd/{}", it.as_raw_fd()))
+// /proc, with no link on the way but the handle's own. It is good only
+// while the handle is open: later the same number may name something else.
+pub(crate) fn by(it: &impl AsFd) -> PathBuf {
+    PathBuf::from(format!("/proc/self/fd/{}", it.as_fd().as_raw_fd()))
 }
 
 // The handle of `name` in the folder of the handle `folder`, which no link
 // it is leads elsewhere, with the open flags `flags` (O_DIRECTORY: a
 // folder only).
 fn open_in(folder: &File, name: &OsStr, flags: i32) -> io::Result<File> {
-    let mut open = OpenOptions::new();
-    open.read(true)
-        .custom_flags(libc::O_PATH | libc::O_NOFOLLOW | flags);
-    open.open(by(folder).join(name))
+    let flags = libc::O_PATH | libc::O_NOFOLLOW | flags;
+    open_read_only(by(folder).join(name), flags)
 }
 
 // The folder `path`, never a link, opened with the flags `flags`, O_PATH
 // for a handle alone, none for a lock.
 pub(crate) fn open_folder(path: &Path, flags: i32) -> io::Result<File> {
-    let mut open = OpenOptions::new();
-    open.read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_DIRECTORY | flags);
-    open.open(path)
+    open_read_only(path, libc::O_NOFOLLOW | libc::O_DIRECTORY | flags)
 }
 
 // A staging folder of its own in SAM's apps folder `apps`, ".adding-PID-N",
@@ -1493,7 +1474,7 @@ fn staging(apps: &Path) -> Result<Stage, Error> {
     loop {
         n += 1;
         let stage = apps.join(format!(".adding-{}-{n}", std::process::id()));
-        match DirBuilder::new().mode(0o700).create(&stage) {
+        match new_private_folder(&stage) {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
             made => made.map_err(|e| failed(&stage, e))?,
         }
