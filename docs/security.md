@@ -1579,9 +1579,10 @@ you picked. The sandbox check confirms that the socket is absent.
   names for a kind of link comes first. A file that such an app opens as a
   link now goes to a program outside the sandbox, even where the app names
   one of its own for that type of file. GLib does not tell the app when the
-  helper could not open something; the reason is in the app's output. Links
-  to other programs (`steam://`) stay closed for these apps, and an app that
-  leaves `/usr/share` out of its `XDG_DATA_DIRS` does not see the entry
+  helper could not open something; the reason is in the app's output. The
+  entry opens no link to another program (`steam://`): such a link stays
+  closed unless the app calls the portal itself. An app that leaves
+  `/usr/share` out of its `XDG_DATA_DIRS` does not see the entry
   (`core/tests/cases/desktop-an-app-built-on-glib-opens-links-and-files-through-sam.toml`).
 - **Single functions and signals of services** (`dbus.session.calls`,
   `dbus.session.broadcasts`) count in the risk word: a function of a
