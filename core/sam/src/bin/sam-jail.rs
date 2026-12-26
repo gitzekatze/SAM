@@ -63,12 +63,15 @@
 // entry (`entry`, sam::inspect::Entry), cleaned, but the app's own words,
 // whose name may be another app's; and the name of the file beside the app
 // that holds its icon (`icon`), null without one. The sentence leaves them
-// out. run's reply holds the app's exit code, whether it succeeded, a summary
-// of how it ended in a few words, the reason it failed as far as its output
-// tells (a sentence, also told as below; else null, as always where stderr is
-// a file or a pipe, which SAM does not read), and what the helper in the box
-// reported of Landlock; with --json the app's own output goes to stderr, so
-// that stdout holds the reply alone. It ends with 0 when
+// out. `other_entries` there are the paths of the menu and autostart entries
+// that start the same AppImage without SAM (menu::others), and
+// `other_entries_all` says whether those are all; the person is told of both
+// on stderr. run's reply holds the app's exit code, whether it succeeded, a
+// summary of how it ended in a few words, the reason it failed as far as its
+// output tells (a sentence, also told as below; else null, as always where
+// stderr is a file or a pipe, which SAM does not read), and what the helper in
+// the box reported of Landlock; with --json the app's own output goes to
+// stderr, so that stdout holds the reply alone. It ends with 0 when
 // the command did its work, 1 when it did not, and 2 for arguments it does
 // not know; run ends with the app's own exit code, or with 127 when the app
 // never ran in its box (SAM's helper never reported its start), so a script
@@ -316,6 +319,19 @@ fn add(
         tell,
     } = intake::store(prepared, asked)?;
     tell.iter().for_each(|line| told(line));
+    let (others, all) = sam::menu::others(&host, appimage);
+    for other in &others {
+        told(&format!(
+            "the entry {other:?} starts this AppImage without SAM's box; delete it, or switch it \
+             off with the line Hidden=true. SAM's own entry is marked \"(sandboxed by SAM)\""
+        ));
+    }
+    if !all {
+        told(
+            "SAM did not get through every menu and autostart entry, so more of them may start \
+             this AppImage without its box",
+        );
+    }
     let mut said = format!("SAM added the app {}, unpacked into {copy:?}", id.as_str());
     for why in &read_only {
         said.push_str(&format!("\n{why}"));
@@ -328,6 +344,8 @@ fn add(
         "facts": seen.facts,
         "entry": seen.entry,
         "icon": seen.icon,
+        "other_entries": others,
+        "other_entries_all": all,
         "read_only": read_only,
     });
     Ok((said, data))

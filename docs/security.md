@@ -4423,7 +4423,48 @@ app only gives words to show, to sort by and to know its windows by
   the core does not say why the entry stays. No start and no review changes an
   entry, so the rest of what you change in it stays until the app goes.
 
-The core does not see entries that other tools made for the same AppImage.
+Another entry may start the same AppImage with no box at all: one that
+AppImageLauncher, Gear Lever or appimaged made, one you wrote, or one the app
+itself wrote to start at each login. Once the core has added an app, it looks
+through your autostart folder (`~/.config/autostart`, or where
+`XDG_CONFIG_HOME` leads) and the menu folders of you and of the system, and
+names each such entry by its path. It changes and hides none
+(`sams_menu_entry_starts_the_app_only_through_sam`):
+
+- An entry counts where the AppImage's path stands anywhere in its `Exec` or
+  `TryExec` lines, also behind `env`, in a shell's command, in quotes, in a
+  further action of the entry, or where a path there leads to the AppImage
+  through links. One that is only taken out of the menu (`NoDisplay`) counts
+  too, as it still opens files.
+- An entry does not count where it is hidden (`Hidden=true`), where your own
+  file of the same name takes its place, where it starts the app through
+  `/usr/bin/sam-jail`, or where it starts another file.
+- Delete the file it names to be rid of it, or switch it off with the line
+  `Hidden=true` below its line `[Desktop Entry]`. An entry in a folder of the
+  system, such as `/usr/share/applications`, belongs to a package: leave it as
+  it is, and make a file of the same name in `~/.local/share/applications`
+  that holds the two lines `[Desktop Entry]` and `Hidden=true`. The program
+  that made an entry may delete the AppImage together with it.
+- The entries are other programs' files, so the core reads none larger than
+  1 MiB, names at most 20 and stops looking after 5 seconds. Where there are
+  more than 20, or the time was over, it names what it found and says that it
+  did not get through all of them. The 5 seconds limit the search, not the end
+  of `sam-jail`: where an entry or a path in it lies on a FUSE disk whose
+  server no longer answers (`sshfs`), the command may end only when the disk
+  answers or is unmounted. The app is added by then.
+- *Not covered:* an entry made after the add; one in a folder inside a menu
+  folder; the system's autostart folder; your autostart folder where only the
+  terminal in which you add the app sets `XDG_CONFIG_HOME`, as the core then
+  looks into that one alone; an icon in the desktop folder; a systemd user
+  service; one that names a command without its path, or its path with `~` or
+  `$HOME`; an AppImage whose path holds a backslash, or a `'` that the entry
+  writes as a shell does (`'"'"'` or `'\''`); an entry that starts a script or
+  a D-Bus service that starts the AppImage; one that starts a copy of the
+  AppImage; and one larger than 1 MiB.
+- *Named without need:* an autostart entry that GNOME alone leaves out, by its
+  own key `X-GNOME-Autostart-enabled=false`; one that starts the app through
+  SAM but still names the AppImage in `TryExec`; and one for a file that is
+  gone, whose name was the AppImage's with a space and more behind it.
 
 Nobody reads what a program from the menu writes to its errors, so where
 `sam-jail open` fails there, the core has the desktop show one notification,
