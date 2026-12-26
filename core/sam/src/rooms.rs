@@ -114,9 +114,14 @@
 
 use crate::boxes::{self, Base, Beside, Kind, Mount};
 use crate::{inspect, layers, links, memory_file, options, run, seal, terminal, Error, SEALS};
+use rustix::cmsg_space;
 use rustix::fs::{fcntl_get_seals, Mode};
 use rustix::mount::{
     mount, mount_change, unmount, MountFlags, MountPropagationFlags, UnmountFlags,
+};
+use rustix::net::{
+    recvmsg, sendmsg, RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, ReturnFlags,
+    SendAncillaryBuffer, SendAncillaryMessage, SendFlags,
 };
 use rustix::process::{
     chdir, getgid, getuid, pivot_root, set_dumpable_behavior, set_parent_process_death_signal,
@@ -127,10 +132,10 @@ use std::collections::BTreeMap;
 use std::env::{self, ArgsOs};
 use std::ffi::{CString, OsStr, OsString};
 use std::fs::{self, File};
-use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::mem::{size_of, size_of_val, zeroed};
+use std::io::{self, IoSlice, IoSliceMut, Read, Seek, SeekFrom, Write};
+use std::mem::{size_of_val, zeroed, MaybeUninit};
 use std::net::Shutdown;
-use std::os::fd::{AsFd, AsRawFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, IntoRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::FileExt;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -286,38 +291,17 @@ fn limit(what: libc::c_uint) -> io::Result<libc::rlimit> {
     }
 }
 
-// Runs `with` on a message of one byte, with room for the `length` bytes of
-// 1 + FILES open files.
-fn message<T>(length: u32, with: impl FnOnce(&mut libc::msghdr) -> T) -> T {
-    let (mut one, mut space) = ([0u8], [0u64; 129]);
-    let mut byte = libc::iovec {
-        iov_base: one.as_mut_ptr().cast(),
-        iov_len: 1,
-    };
-    // SAFETY: a msghdr is numbers and pointers, for which zeros are valid.
-    let mut message: libc::msghdr = unsafe { zeroed() };
-    (message.msg_iov, message.msg_iovlen) = (&raw mut byte, 1);
-    message.msg_control = space.as_mut_ptr().cast();
-    message.msg_controllen = size_of_val(&space).min(length as usize);
-    with(&mut message)
-}
+// Room in a message for 1 + FILES open files.
+const SPACE: usize = cmsg_space!(ScmRights(1 + FILES));
 
 // Sends a message with the open files `files`, 1 + FILES of them at most.
 fn send(to: &UnixStream, files: &[RawFd]) -> io::Result<()> {
-    let size = size_of_val(files) as u32;
-    // SAFETY: the message has room for one header and these numbers, which
-    // are written there, and sendmsg only reads it.
-    let sent = message(unsafe { libc::CMSG_SPACE(size) }, |m| unsafe {
-        let c = libc::CMSG_FIRSTHDR(m);
-        (*c).cmsg_level = libc::SOL_SOCKET;
-        (*c).cmsg_type = libc::SCM_RIGHTS;
-        (*c).cmsg_len = libc::CMSG_LEN(size) as usize;
-        std::ptr::copy_nonoverlapping(files.as_ptr(), libc::CMSG_DATA(c).cast(), files.len());
-        libc::sendmsg(to.as_raw_fd(), m, libc::MSG_NOSIGNAL)
-    });
-    if sent < 0 {
-        return Err(io::Error::last_os_error());
-    }
+    // SAFETY: these are open, and stay so until the message is sent.
+    let files = files.iter().map(|n| unsafe { BorrowedFd::borrow_raw(*n) });
+    let (files, mut space) = (files.collect::<Vec<_>>(), [MaybeUninit::uninit(); SPACE]);
+    let mut control = SendAncillaryBuffer::new(&mut space);
+    control.push(SendAncillaryMessage::ScmRights(&files));
+    sendmsg(to, &[IoSlice::new(&[0])], &mut control, SendFlags::NOSIGNAL)?;
     Ok(())
 }
 
@@ -326,20 +310,16 @@ fn send(to: &UnixStream, files: &[RawFd]) -> io::Result<()> {
 fn receive(from: &UnixStream) -> Result<Vec<OwnedFd>, String> {
     let mut files = Vec::new();
     let _ = from.set_read_timeout(Some(TIME));
-    // SAFETY: recvmsg writes into the message alone, and says how much of it
-    // it used; each number in it is a new descriptor, which nothing else owns.
-    let whole = message(u32::MAX, |m| unsafe {
-        let came = libc::recvmsg(from.as_raw_fd(), m, libc::MSG_CMSG_CLOEXEC);
-        let c = libc::CMSG_FIRSTHDR(m);
-        if came > 0 && !c.is_null() && (*c).cmsg_type == libc::SCM_RIGHTS {
-            let size = (*c).cmsg_len - libc::CMSG_LEN(0) as usize;
-            let numbers = libc::CMSG_DATA(c).cast::<RawFd>();
-            let each = (0..size / size_of::<RawFd>()).map(|i| numbers.add(i).read_unaligned());
-            files.extend(each.map(|n| OwnedFd::from_raw_fd(n)));
+    let (mut byte, mut space) = ([0], [MaybeUninit::uninit(); SPACE]);
+    let mut control = RecvAncillaryBuffer::new(&mut space);
+    let mut byte = [IoSliceMut::new(&mut byte)];
+    let came = recvmsg(from, &mut byte, &mut control, RecvFlags::CMSG_CLOEXEC);
+    for message in control.drain() {
+        if let RecvAncillaryMessage::ScmRights(some) = message {
+            files.extend(some);
         }
-        m.msg_flags & libc::MSG_CTRUNC == 0
-    });
-    if !whole {
+    }
+    if came.is_ok_and(|m| m.flags.contains(ReturnFlags::CTRUNC)) {
         return Err("its open files did not all arrive, as too many are open".into());
     }
     if files.is_empty() {
