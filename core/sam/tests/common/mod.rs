@@ -213,6 +213,7 @@ pub fn beside(text: &str) {
             args: &["view", "app"].map(OsString::from),
             to_errors: false,
             portal: |_, _| Ok(()),
+            lost: &|_| (),
         };
         let (log, mut told) = (Default::default(), String::new());
         let mut tell = |line: &str| told += line;

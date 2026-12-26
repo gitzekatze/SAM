@@ -21,18 +21,18 @@
 // open is for the app's menu entry (menu.rs): every word after the ID is a
 // file, whatever it looks like, as the desktop puts the names of files there
 // that others chose, and the app's arguments are those files, each by its real
-// path. Where the app did not start, or failed within 10 seconds, the desktop
-// shows the person a notification (sam::notice), but none with --json, nor
-// where SAM's errors go to a terminal it runs in front on. review shows on
-// stderr what an app may do and confirms it, before which an app whose
-// settings changed outside SAM, or whose granted folder leads elsewhere since,
-// does not start. remove deletes an app SAM added, its folder and all in it,
-// its menu entry, the logs of its starts (sam::log), and what they left in the
-// runtime folder; an entry whose command the person changed stays, and SAM
-// names it. These two refuse while the app runs. doctor checks whether this
-// computer can run SAM's boxes, with a box started as an app's is, and says of
-// each point it checks what it found and what is lost without it
-// (sam::doctor).
+// path. Where the app did not start, failed within 10 seconds, or runs without
+// a part of Landlock, the desktop shows the person a notification
+// (sam::notice), but none with --json, nor where SAM's errors go to a terminal
+// it runs in front on. review shows on stderr what an app may do and confirms
+// it, before which an app whose settings changed outside SAM, or whose granted
+// folder leads elsewhere since, does not start. remove deletes an app SAM
+// added, its folder and all in it, its menu entry, the logs of its starts
+// (sam::log), and what they left in the runtime folder; an entry whose command
+// the person changed stays, and SAM names it. These two refuse while the app
+// runs. doctor checks whether this computer can run SAM's boxes, with a box
+// started as an app's is, and says of each point it checks what it found and
+// what is lost without it (sam::doctor).
 //
 // --yes is the person's yes. Without it, each of the three first shows on
 // stderr what it is about to do and asks on the terminal (agreed()): add
@@ -411,17 +411,11 @@ fn add(
 
 // The start of the app `id`, handed `opened`, with `args`, as the library
 // judges it (run::run). Unless somebody reads what SAM says of it (`read`), a
-// notification says that SAM did not start the app, or that the app failed
-// soon (Ended::soon), but none once SAM is asked to close: at logout the
-// session bus may go first, and the start fails for that.
+// notification says that SAM did not start the app, that the app failed soon
+// (Ended::soon), or, while it runs, what it lacks of Landlock (Start::lost),
+// but none once SAM is asked to close: at logout the session bus may go first,
+// and the start fails for that.
 fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool, read: bool) -> Done {
-    let app = Start {
-        id,
-        opened,
-        args,
-        to_errors: json,
-        portal: portal::open,
-    };
     let shows = |title: &str, why: &str| {
         let runtime = places::needed(|n| std::env::var_os(n), "XDG_RUNTIME_DIR");
         if let (false, Ok(runtime)) = (read || run::ASKED.load(SeqCst), runtime) {
@@ -431,6 +425,15 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool, read: bo
                 &format!("{why} (logs: ~/{STATE}/logs/{id})"),
             );
         }
+    };
+    let less = format!("{id} is running without some of its protection");
+    let app = Start {
+        id,
+        opened,
+        args,
+        to_errors: json,
+        portal: portal::open,
+        lost: &|lost| shows(&less, lost),
     };
     let failed = format!("The start of {id} failed");
     let ended = match helper().and_then(|h| run::run(&h, &app, &mut told)) {

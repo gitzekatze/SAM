@@ -514,6 +514,10 @@ turning off the syscall filter (`turning_a_protection_off_for_every_app_asks_fir
   *Protection missing* until a start has every layer again. If Landlock
   itself cannot be applied by the kernel at a start, the app starts and is
   marked the same way. A syscall filter that fails to load stops the start.
+  Where Landlock or a part of it is missing, the new core (`core/`) starts the
+  app and says what is lost: on its errors, and for a start from the menu by a
+  notification while the app runs
+  (`sams_menu_entry_starts_the_app_only_through_sam`).
 - With kernel 6.12+ (Landlock ABI 6), connections to abstract sockets outside
   the sandbox are blocked too, for example XWayland's
   `@/tmp/.X11-unix/X0`. These sockets have a name but no file, and they
@@ -4641,12 +4645,15 @@ and names each such entry by its path. It changes and hides none
   gone, whose name was the AppImage's with a space and more behind it.
 
 Nobody reads what a program from the menu writes to its errors, so where
-`sam-jail open` fails there, the core has the desktop show one notification,
-with SAM's own sentence and the place of the logs
-(`sams_menu_entry_starts_the_app_only_through_sam`):
+`sam-jail open` fails there, or the app runs without Landlock or a part of it,
+the core has the desktop show a notification, with SAM's own sentence and the
+place of the logs (`sams_menu_entry_starts_the_app_only_through_sam`). Each
+shows at most once in a start, also where SAM starts the app a second time for
+its name on the desktop bus:
 
-| How the start ended | Notification |
+| How the start went | Notification |
 |---|---|
+| The app runs, but the kernel applied Landlock only in part or not at all | "appimage-paint-1 is running without some of its protection", with what is lost, while the app runs; one of the next two may follow |
 | SAM did not start the app: a place rule, a changed AppImage or record, an app being removed, a box that failed | "The start of appimage-paint-1 failed", with the reason |
 | The app failed within 10 seconds of its box's start, by an error code or a signal of its own | "appimage-paint-1 stopped right after starting", with the reason its output tells, or else its exit code |
 | The app failed later | none, as you may have used and closed it |
