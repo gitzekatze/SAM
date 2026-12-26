@@ -202,13 +202,16 @@ pub(crate) const NO_BOX: &str =
 
 // What to start: the app `id`, handed the files `opened`, with the arguments
 // `args`, its output going to SAM's errors where `to_errors` says so, and
-// the links and files it hands over to `portal`.
+// the links and files it hands over to `portal`. Where a part of Landlock
+// does not hold, `lost` gets what the person loses, once the app runs; SAM
+// hands the app a terminal, and looks for its end, only after that.
 pub struct Start<'a> {
     pub id: &'a str,
     pub opened: &'a [PathBuf],
     pub args: &'a [OsString],
     pub to_errors: bool,
     pub portal: Portal,
+    pub lost: &'a dyn Fn(&str),
 }
 
 // How a start ended, for whoever asked for it to show as it is: the app's
@@ -302,7 +305,8 @@ fn closed() -> Ended {
 // holds its lines too, and at last how it ended or why it did not begin. At
 // the end the person hears once why the app failed, where the last start's
 // output tells (reasons.rs), and if that start's log lacks something, but
-// neither of the first one where SAM started the app again.
+// neither of the first one where SAM started the app again. What is lost of
+// Landlock `app.lost` gets from the first start alone.
 pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<Ended, Error> {
     closes(&[libc::SIGTERM, libc::SIGHUP]);
     let log = Arc::new(Log::default());
@@ -310,16 +314,19 @@ pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<End
         log.line("SAM", line.as_bytes());
         tell(line);
     };
-    let mut once = || {
+    let mut once = |app| {
         let (host, bwrap) = (Host::new(|n| std::env::var_os(n))?, Bubblewrap::find()?);
         let ended = start(&host, &bwrap, helper, app, &log, &mut tell);
         let how = ended.as_ref().map(|e| e.summary.clone());
         log.line("SAM", how.unwrap_or_else(Error::to_string).as_bytes());
         ended
     };
-    let mut ended = once();
+    let mut ended = once(app);
     if ended.as_ref().is_ok_and(|e| e.again) {
-        ended = once();
+        ended = once(&Start {
+            lost: &|_| (),
+            ..*app
+        });
     }
     if let Some(why) = ended.as_ref().ok().and_then(|e| e.reason.as_ref()) {
         tell(why);
@@ -448,7 +455,7 @@ pub fn start(
     let links = links::show(&mut b, &permissions, host, &id, &mine.0, app.portal)?;
     let desktop = &permissions.desktop;
     let own = || names::judged(host, &record, desktop, record.own_names.clone(), alone).0;
-    let filter = crate::dbus::filter(&mut b, desktop, &id, own, host, &mine.0, tell)?;
+    let filter = crate::dbus::filter(&mut b, &permissions, &id, own, host, &mine.0, tell)?;
     if ASKED.load(SeqCst) {
         return Ok(closed());
     }
@@ -520,6 +527,7 @@ pub fn start(
         }
         if let Some(lost) = layers::lost(&said) {
             tell(&lost);
+            (app.lost)(&lost);
         }
         if !said.is_empty() {
             streams.begins();
