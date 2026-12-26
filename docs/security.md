@@ -4720,7 +4720,10 @@ that tell an AppImage; what a hostile file there can do says the
 (`sam_lists_every_app_and_stops_and_removes_the_one_named_alone`).
 
 `sam-jail stop ID` asks each running start of an app to close, as a logout
-does: the app gets 10 seconds to quit. `sam-jail logs ID` shows the log of the
+does: the app gets 10 seconds to quit. A start that has only begun, and may
+still read a large AppImage whose file changed in any way, is not found yet:
+the list does not show it as running, and a stop does not reach it; a remove
+and a review refuse all the same. `sam-jail logs ID` shows the log of the
 last start, and `sam-jail logs ID 2` to `5` the ones before.
 
 Nobody reads what a program from the menu writes to its errors, so where
