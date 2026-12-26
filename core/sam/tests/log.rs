@@ -9,14 +9,10 @@
 mod common;
 
 use std::collections::BTreeMap;
-use std::io;
-use std::os::{fd::OwnedFd, unix::net::UnixStream};
-use std::process::{Command, Stdio};
 
-// The shell's `script` shows what log.toml says under `name`, in a fresh home
-// and a mount namespace of its own, where "$0" is SAM and the apps "log" and
-// "menu", which may have sound and use X11, run a shell. Its output and
-// errors are one socket, as a desktop hands an app of its menu the journal's.
+// The shell's `script` shows what log.toml says under `name`, in a fresh
+// home, where the apps "log" and "menu", which may have sound and use X11,
+// run a shell.
 fn shows(name: &str, script: &str) {
     let (_, host) = common::host(name);
     common::shell(&host, "log", "format = 1");
@@ -25,22 +21,7 @@ fn shows(name: &str, script: &str) {
         "menu",
         "format = 1\ndesktop = { sound = true, x11 = true }",
     );
-    let (here, there) = UnixStream::pair().unwrap();
-    let there = OwnedFd::from(there);
-    // The test's own ends of the socket close with the command.
-    let mut child = Command::new("/usr/bin/unshare")
-        .args(["-Urm", "/bin/sh", "-c", script])
-        .arg(env!("CARGO_BIN_EXE_sam-jail"))
-        .current_dir(host.home())
-        .env("HOME", host.home())
-        .env("XDG_RUNTIME_DIR", host.runtime())
-        .stdin(Stdio::null())
-        .stderr(there.try_clone().unwrap())
-        .stdout(there)
-        .spawn()
-        .unwrap();
-    let shown = io::read_to_string(here).unwrap();
-    child.wait().unwrap();
+    let shown = common::shown(&host, script);
     let all: BTreeMap<String, String> = toml::from_str(include_str!("log.toml")).unwrap();
     assert_eq!(shown.replace(&"a".repeat(3_000_000), "{many}"), all[name]);
 }

@@ -1588,6 +1588,53 @@ you picked. The sandbox check confirms that the socket is absent.
   opens a download) finds none, as before. An app that leaves `/usr/share`
   out of its `XDG_DATA_DIRS` does not see the entry
   (`core/tests/cases/desktop-an-app-built-on-glib-opens-links-and-files-through-sam.toml`).
+- **Screen readers can read the core's apps.** On Linux a screen reader
+  reads windows over a D-Bus of its own, the accessibility bus. Every
+  program on it can read all windows of the others, press keys and listen to
+  them, so today's SAM shows it to no app. The core gives it to every app
+  that may open windows, without a permission, through the same D-Bus filter
+  as the session bus, with rules that name each function: the app adds
+  itself to the list of programs, learns whether and for what a screen
+  reader listens, and tells it of its own keys and windows. The screen
+  reader calls the app. The app calls no other program there, not even the
+  reader. These are the rules Flatpak gives its apps, but for one: Flatpak
+  lets an app take a program out of the list (`Unembed`), and nothing checks
+  that it takes out itself, so an app could make another one silent for a
+  person who cannot see it. An app with the desktop bus may also ask there
+  where the accessibility bus is and whether a screen reader runs, and
+  hears when that changes
+  (`core/tests/cases/desktop-a-screen-reader-reads-the-app-which-reaches-no-other-app.toml`,
+  `core/tests/cases/desktop-an-app-learns-whether-a-screen-reader-runs-and-changes-nothing.toml`).
+  - *What the app gains:* it learns that a screen reader runs, which events
+    it listens for, and when any program joins or leaves that bus, other
+    boxed apps among them: by numbers, not by name, but it can so tell
+    roughly how many there are. Of a program that has called it, such as the
+    reader, it can ask the process number. It can say false things about its
+    own windows, which the reader reads aloud, as it could draw them for a
+    person who sees. It can also have another program listed twice, or name
+    another program's window as part of its own, without reading it. An app
+    run without SAM can do all this and more.
+  - *Who reads the app's windows:* every program on that bus outside a box,
+    not only a screen reader. A boxed app can neither call another boxed app
+    there nor hear its events.
+  - *Two apps that work together* can still pass each other data over that
+    bus, also where one of them has no network: the registry sends a short
+    message to whatever program an app names in `Embed`, at a place that the
+    app names too, and the filter does not read that text. It takes both
+    apps: one that was not made for it gets nothing it could use.
+  - *Where it does not work:* the start goes on without that bus where the
+    desktop has none, does not name it within five seconds or names one
+    outside its usual place (`at-spi` in the runtime folder), and SAM says so
+    where its filter fails. SAM asks with systemd's `busctl`, whose five
+    seconds count once the session bus lets it in; where that bus itself
+    hangs, the start waits for as long as `busctl` does. SAM does not follow an `AT_SPI_BUS_ADDRESS` set
+    in your session. **Many AppImages are built with Qt 5: a screen reader
+    can read these, and all with Qt before 6.4, only with the desktop bus
+    switch on**, as they look for the accessibility bus only where they have
+    a session bus. Apps on Electron or Chromium, too, notice a screen reader
+    only with that switch. WebKitGTK describes a web page under a name of its own on the
+    accessibility bus, which SAM does not give it, so a screen reader may
+    read such an app's window, but not the page.
 - **Single functions and signals of services** (`dbus.session.calls`,
   `dbus.session.broadcasts`) count in the risk word: a function of a
   service that can act outside the sandbox (systemd, the desktop shell)
