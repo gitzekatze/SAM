@@ -95,6 +95,7 @@ fn a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers() {
             own_names: vec![own.into()],
             granted: Default::default(),
             name: Default::default(),
+            adding: false,
         };
         let folder = record.id.folder(&home);
         fs::create_dir_all(&folder).unwrap();
@@ -102,7 +103,8 @@ fn a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers() {
         record
     };
     app("other", "/other.AppImage", "org.example.Other");
-    // The entry of the same AppImage, from before the file changed.
+    // Another app of the same AppImage, as an earlier SAM made one where the
+    // file had changed: its names are its own.
     app("before", "/app.AppImage", "org.example.App");
     let record = app("app", "/app.AppImage", "org.example.Mine");
     let (reserved, unknown) = ("reserved by SAM", "the bus does not answer");
@@ -121,7 +123,7 @@ fn a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers() {
         ("org.example.Other", "another app's in SAM"),
         ("org.example.Other.Own", unknown),
         ("org.example", unknown),
-        ("org.example.App", unknown),
+        ("org.example.App", "another app's in SAM"),
         ("org.example.Mine", unknown),
     ];
     let names = judged.map(|(n, _)| n.to_owned()).into();
