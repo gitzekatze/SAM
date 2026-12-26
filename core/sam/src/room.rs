@@ -9,9 +9,12 @@
 // it needs no loader and no library of the room's, and none of
 // /etc/ld.so.preload. It also runs none of Rust's start-up code, which would
 // read a file of the room's /proc. The C library's own asks for the path of
-// this program (/proc/self/exe) and reads variables that act on it, so the
-// service starts Bubblewrap with none. It uses Rust's standard library
-// alone, as it is built apart from the core's other parts.
+// this program (/proc/self/exe) and reads variables that act on it. On
+// aarch64, glibc 2.43 also opens a file of the room's /sys before step 1, at
+// the first allocation (/sys/kernel/mm/transparent_hugepage/enabled). So the
+// service has to start Bubblewrap with no variable but the one that turns
+// this off. This program uses Rust's standard library alone, as it is built
+// apart from the core's other parts.
 //
 // ORDER and REQUEST are the numbers of two open files. Each holds entries of
 // one letter and a value, each ended by a zero byte; empty ones mean nothing,
@@ -51,8 +54,10 @@
 //
 // Whatever fails ends it with 1, and the reason goes to the report, after the
 // "1" if that is written; without a report it goes to the program's errors.
-// So the program runs exactly where the report is "1" alone. The program gets
-// none of the descriptors named here. Bubblewrap has set "no new privileges",
+// So the program has started only where the report is "1" alone. Even there a
+// signal can have ended this program first: after the "1", the program's own
+// filter can kill it, or a limit too small for execve. The program gets none
+// of the descriptors named here. Bubblewrap has set "no new privileges",
 // without which the kernel takes neither Landlock nor a filter.
 
 #![no_main]
@@ -284,7 +289,8 @@ fn filter(fd: &[u8]) -> io::Result<Vec<u8>> {
 }
 
 // The open file with the number `fd`, which closes when the program starts.
-// It is open, or this fails, also where its number is named a second time.
+// It is open, or this fails. A report named twice is not caught: the first
+// File closes the number the second holds. Only the service could write that.
 fn handed(fd: &[u8]) -> io::Result<File> {
     let fd = number(fd)?;
     // SAFETY: F_SETFD only sets the descriptor's flag, 1 (FD_CLOEXEC).
