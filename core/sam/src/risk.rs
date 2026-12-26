@@ -47,6 +47,18 @@ fn systems(place: &str) -> bool {
     lies_in(&["/root", "/var"]) && !lies_in(&["/var/home", "/var/mnt", "/var/srv"])
 }
 
+// What an app may do whatever its permissions say, as the first lines of the
+// list below: read its AppImage `appimage`, and where its start program is a
+// 32-bit one (`x86_32`), run such programs.
+pub fn always(appimage: &Path, x86_32: bool) -> String {
+    let bits = if x86_32 {
+        "\n- run 32-bit programs"
+    } else {
+        ""
+    };
+    format!("\n- read its AppImage, {appimage:?}{bits}")
+}
+
 impl Permissions {
     // What the permissions let the app do, one thing an entry with its
     // rating: the granted folders first, which lead to `places` in the same

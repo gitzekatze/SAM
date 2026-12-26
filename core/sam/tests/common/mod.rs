@@ -3,8 +3,10 @@
 // What the core's tests share: SAM's helper, a fresh folder of a test's own
 // with the host for it, an app there, and the parts of an AppImage.
 
+use sam::intake::{self, Added, Asked};
 use sam::places::Host;
 use sam::record::{AppId, Fingerprint, Record};
+use sam::Error;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -29,6 +31,13 @@ pub fn host(name: &str) -> (PathBuf, Host) {
     };
     let host = Host::new(var).unwrap();
     (root, host)
+}
+
+// Adds the AppImage `path` on `host` with `asked`, and with the person's yes
+// to let it unpack itself or not (`itself`).
+pub fn add(host: &Host, path: &Path, asked: Asked, itself: bool) -> Result<Added, Error> {
+    let prepared = intake::prepare(host, INSIDE.as_ref(), path, None, itself)?;
+    intake::store(prepared, asked)
 }
 
 // A SquashFS image in `root`, made by mksquashfs, of a folder that holds

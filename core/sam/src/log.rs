@@ -184,7 +184,9 @@ pub(crate) fn folder(home: &Path, id: &AppId) -> io::Result<File> {
 // U+200D, and the variation marks stay, though they show as nothing: some
 // scripts and emoji need them. White space of any kind, a line's or a
 // paragraph's end (U+2028 and U+2029) among it, is a space, so that words stay
-// apart. `&` and the backslash stay too, so a place that reads markup or
+// apart, and so is each sign that shows as a blank, such as Braille's U+2800:
+// a row of them could fill a line, so that a name's next words seem to be
+// SAM's. `&` and the backslash stay too, so a place that reads markup or
 // backslash codes must still escape them.
 //
 // The rule does not depend on the compiler: what Rust itself would escape
@@ -194,16 +196,20 @@ pub(crate) fn folder(home: &Path, id: &AppId) -> io::Result<File> {
 // else Unicode says a font may leave out (Default_Ignorable_Code_Point, also
 // the places it keeps free for more): a joiner without a use, two vowels of
 // Khmer and the codes that lay out shorthand and music; and those that lay out
-// hieroglyphs. What Unicode has not assigned elsewhere, or leaves to a font's
-// maker, stays, as it shows as a box or a sign.
+// hieroglyphs and Khitan, and the blanks. What Unicode has not assigned
+// elsewhere, or leaves to a font's maker, stays, as it shows as a box or a
+// sign.
 pub(crate) fn seen(c: char) -> Option<char> {
     match u32::from(c) {
         _ if c.is_whitespace() => Some(' '),
+        // Blanks of Braille, of hieroglyphs and of music.
+        0x2800 | 0x13441 | 0x13442 | 0x1d159 => Some(' '),
         _ if c.is_control() => None,
         // A soft hyphen, zero-width spaces and the byte order mark.
         0xad | 0x34f | 0x180e | 0x200b | 0xfeff => None,
-        // Fillers of Korean, and vowels of Khmer that show as nothing.
-        0x115f | 0x1160 | 0x3164 | 0xffa0 | 0x17b4 | 0x17b5 => None,
+        // Fillers of Korean and of Khitan, and vowels of Khmer that show as
+        // nothing.
+        0x115f | 0x1160 | 0x3164 | 0xffa0 | 0x16fe4 | 0x17b4 | 0x17b5 => None,
         // What turns the reading direction, with the word joiner and the
         // signs of mathematics that show as nothing.
         0x61c | 0x200e | 0x200f | 0x202a..=0x202e | 0x2060..=0x206f => None,

@@ -386,8 +386,9 @@
 // hold, those that wait (per part) and those that do not apply here (for
 // another target or another machine).
 //
-// The core: `--json add PATH --yes --permissions FILE` (FILE the case's
-// permissions, written beside its home; `--allow-self-unpack` with
+// The core: `--json add PATH --yes --permissions FILE --checksum SUM` (FILE
+// the case's permissions, written beside its home, SUM as sha256sum prints it
+// for the file at PATH; `--allow-self-unpack` with
 // `self_unpack`, no `--yes` with `no_yes`), `--json run ID [--open
 // PATH]... -- ARGS` and `--json remove ID --yes`; in the add's reply,
 // `data` holds `app`, `answer`,
@@ -1599,9 +1600,12 @@ fn added(
     let mut args = vec!["-s", "KILL", &limit, sam, "--json", "add"];
     args.push(path.to_str().unwrap());
     args.extend((!case.start.no_yes).then_some("--yes"));
+    let sum = Command::new("sha256sum").arg(path).output().unwrap().stdout;
+    let sum = String::from_utf8_lossy(&sum);
     let profile = if core() {
         fs::write(&file, &case.permissions_file).unwrap();
         args.extend(["--permissions", file.to_str().unwrap()]);
+        args.extend(["--checksum", &sum[..64]]);
         args.extend(case.start.self_unpack.then_some("--allow-self-unpack"));
         None
     } else {

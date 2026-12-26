@@ -1,16 +1,22 @@
 // Adding an AppImage to SAM, and removing it again.
 //
-// add() takes an AppImage file and a permissions file, format 1, as
-// Asked::read read it and judged the places it grants, by the place rules
-// (places.rs): a grant that rule 1, 2, 3 or 5 refuses fails there, before
-// anything is stored, with the rule named (Error::Refused), and each folder
-// that rule 4 shows read-only is named with why. Then, in a staging folder
-// of its own in SAM's apps folder (staging()), which it holds locked:
+// An add has two halves, so that the person can be asked between them:
+// prepare() copies the AppImage, unpacks it and looks at it, and store()
+// makes an app of that with a permissions text, format 1 (Asked). The text is
+// one handed in or SAM's proposal (propose.rs), read once, with the places it
+// grants judged once, by the place rules (places.rs): a grant that rule 1, 2,
+// 3 or 5 refuses fails there, before anything is stored, with the rule named
+// (Error::Refused), and each folder that rule 4 shows read-only is named with
+// why. What the person was shown of an Asked is so what store() stores.
+//
+// prepare() works in a staging folder of its own in SAM's apps folder
+// (staging()), which it holds locked:
 //
 // - it copies the AppImage, once, so that what it unpacks is what it
 //   fingerprinted: the file it opened, unchanged from before the copy to
 //   after it, with the SHA-256 of the copy (each start compares the file
-//   with this fingerprint);
+//   with this fingerprint). Where the person named the SHA-256 they agreed
+//   to, a copy with another ends the add here, before anything reads it;
 // - it reads the copy's ELF header with goblin and finds the image by its
 //   magic (image()). A starter built for a processor this computer cannot
 //   run is refused, as today's SAM refuses it. The image of a type 2
@@ -35,19 +41,21 @@
 //   unpack box, used a second time (inspected()). The icon it stores beside
 //   the app, as icon.png or icon.svg; all else goes to the caller, and only
 //   the app's name, and whether it is a terminal program, to its record;
-// - it reads whether the start program, AppRun, is a 32-bit x86 program;
-// - it stores the permissions file exactly as handed in and the record,
-//   makes all of it durable, and gives the staging folder the app's ID as
-//   its name as the last step (commit()), so an add that ends early, also
-//   a killed one, leaves no app half stored.
+// - it reads whether the start program, AppRun, is a 32-bit x86 program.
+//
+// store() then writes the permissions text exactly as the Asked holds it and
+// the record into that folder, makes all of it durable, and gives the folder
+// the app's ID as its name as the last step (commit()), so an add that ends
+// early, also a killed one, leaves no app half stored.
 //
 // An AppImage it does not add gets SAM's answer with why (Error::Declined):
-// "asks to unpack itself", "stopped at a limit", "not an AppImage",
-// "incomplete", "for another processor" or "damaged", an image its tool
-// refuses or that unpacks to no app. A disk with too little room is no
+// "another checksum", "asks to unpack itself", "stopped at a limit", "not an
+// AppImage", "incomplete", "for another processor" or "damaged", an image its
+// tool refuses or that unpacks to no app. A disk with too little room is no
 // matter of the AppImage's, so it is an error without an answer. Whatever
-// stops an add, its staging folder goes again, and an add removes the ones
-// that killed adds left (sweep()).
+// ends an add before its last step, also a no of the person's, its staging
+// folder goes with what holds it (Stage), and an add removes the ones that
+// killed adds left (sweep()).
 //
 // The unpack box is the base of every box (boxes::Kind::Unpack): the unpack
 // box's own syscall filter, whatever an app's permissions say, so one
@@ -174,7 +182,7 @@
 // slow.
 
 use crate::boxes::{self, Bubblewrap};
-use crate::inspect::{self, Answer, Entry, Seen};
+use crate::inspect::{self, Answer, Seen};
 use crate::permissions::Permissions;
 use crate::places::{self, Host, Judged};
 use crate::record::{AppId, Fingerprint, Record, DATA};
@@ -416,7 +424,7 @@ pub struct Added {
 
 // A permissions text as an add reads it, once, handed in as a file or
 // proposed by SAM (propose.rs): the text, what it grants and where that
-// leads, by the place rules. add() stores this text and these places and
+// leads, by the place rules. store() stores this text and these places and
 // looks at neither again, so what the person saw of them is what SAM stores,
 // whatever changed since.
 #[derive(Debug)]
@@ -449,27 +457,52 @@ impl Asked {
     }
 }
 
-// Adds the AppImage `appimage` with the permissions `asked` on `host`, with
-// SAM's helper from `helper`; `itself` is the person's yes to let a DwarFS
-// AppImage unpack itself (see the top of this file).
-pub fn add(
+// A staging folder in SAM's apps folder (staging()), with the handle whose
+// lock holds it. Dropped, it goes with all in it, unless it was stored: the
+// handle then leads to the app.
+#[derive(Debug)]
+struct Stage {
+    at: PathBuf,
+    held: File,
+    stored: bool,
+}
+
+impl Drop for Stage {
+    fn drop(&mut self) {
+        if !self.stored {
+            let _ = removed(&self.at, &self.held);
+        }
+    }
+}
+
+// An AppImage that SAM copied, unpacked and looked at, and did not store:
+// whether its start program is a 32-bit x86 one, the fingerprint of what SAM
+// copied, what unpacked it, and what SAM saw of it.
+// Dropped, nothing of it stays.
+#[derive(Debug)]
+pub struct Prepared {
+    stage: Stage,
+    apps: PathBuf,
+    appimage: PathBuf,
+    pub x86_32: bool,
+    pub fingerprint: Fingerprint,
+    pub by: Tool,
+    pub seen: Seen,
+}
+
+// Copies, unpacks and looks at the AppImage `appimage` on `host`, with SAM's
+// helper from `helper`, and stores nothing (see the top of this file).
+// `checksum` is the SHA-256 of the one content it may have, where the person
+// named one; `itself` is their yes to let a DwarFS AppImage unpack itself. An
+// app that does not say what it is called is called by its file's name,
+// cleaned by the same rule and without the file's ending.
+pub fn prepare(
     host: &Host,
     helper: &Path,
     appimage: &Path,
-    asked: Asked,
+    checksum: Option<&str>,
     itself: bool,
-) -> Result<Added, Error> {
-    let Asked {
-        text,
-        permissions: granted,
-        judged,
-    } = asked;
-    let places = judged.granted();
-    let read_only = judged.shown.into_iter();
-    let read_only = read_only.filter_map(|s| s.read_only_because).collect();
-    let pads =
-        "SAM gives no app the game controllers yet, so game_controllers = true has no effect";
-    let tell = granted.devices.game_controllers.then(|| pads.to_owned());
+) -> Result<Prepared, Error> {
     let file = open_read_only(appimage, libc::O_NONBLOCK | libc::O_NOCTTY);
     let file = file.map_err(|e| failed(appimage, e))?;
     if !file.metadata().is_ok_and(|m| m.is_file()) {
@@ -484,65 +517,9 @@ pub fn add(
     let apps = host.home().join(DATA).join("apps");
     private_folders(&apps).map_err(|e| failed(&apps, e))?;
     sweep(&apps);
-    let (stage, held) = staging(&apps)?;
-    let done = fill(host, helper, &file, &appimage, &text, &stage, itself);
-    let (id, by, seen) = match done.and_then(|(print, by, seen)| {
-        Ok((
-            commit(
-                &apps,
-                &stage,
-                &held,
-                &appimage,
-                print,
-                &seen.entry,
-                (&text, places),
-            )?,
-            by,
-            seen,
-        ))
-    }) {
-        Ok(done) => done,
-        Err(e) => {
-            let _ = removed(&stage, &held);
-            return Err(e);
-        }
-    };
-    let synced = File::open(&apps).and_then(|a| a.sync_all());
-    let stored = |e| {
-        format!(
-            "SAM stored the app {}, but cannot sync {apps:?}: {e}",
-            id.as_str()
-        )
-    };
-    synced.map_err(|e| Error::Failed(stored(e)))?;
-    let unseen = "SAM could not look at the app's programs, so it knows less of what the app needs";
-    let unseen = seen.facts.is_none().then(|| unseen.to_owned());
-    Ok(Added {
-        copy: apps.join(id.as_str()).join("app"),
-        id,
-        by,
-        seen,
-        read_only,
-        tell: tell.into_iter().chain(unseen).collect(),
-    })
-}
-
-// The add's work in its staging folder `stage`, up to its record: the
-// fingerprint of the AppImage `file` and whether its start program is a
-// 32-bit x86 program, what unpacked it, and what SAM saw of it. An app that
-// does not say what it is called is called by its file's name, cleaned by the
-// same rule and without the file's ending.
-fn fill(
-    host: &Host,
-    helper: &Path,
-    file: &File,
-    appimage: &Path,
-    permissions: &str,
-    stage: &Path,
-    itself: bool,
-) -> Result<((Fingerprint, bool), Tool, Seen), Error> {
-    let work = stage.join("unpacking");
-    let (copy, out, app) = (work.join("image"), work.join("out"), stage.join("app"));
+    let stage = staging(&apps)?;
+    let (work, app) = (stage.at.join("unpacking"), stage.at.join("app"));
+    let (copy, out) = (work.join("image"), work.join("out"));
     let fail = |e| failed(&work, e);
     private_folders(&out).map_err(fail)?;
     let mut before = Fingerprint::of(&file.metadata().map_err(fail)?);
@@ -562,7 +539,7 @@ fn fill(
     to.write(true).create_new(true).mode(0o700);
     let mut to = to.open(&copy).map_err(|e| failed(&copy, e))?;
     // One byte more than it had shows a file that grew; no more fills the disk.
-    let copied = io::copy(&mut file.take(before.size + 1), &mut to);
+    let copied = io::copy(&mut (&file).take(before.size + 1), &mut to);
     let copied = copied.map_err(|e| failed(&copy, e))?;
     // Closed before it may run: a program open for writing does not start
     // (ETXTBSY).
@@ -572,8 +549,17 @@ fn fill(
             format!("{appimage:?} changed while SAM copied it; add it again once it is whole");
         return Err(Error::Failed(why));
     }
-    let (mut tool, offset, size) = image(&File::open(&copy).map_err(fail)?, appimage)?;
     before.sha256 = crate::run::sha256(&copy, before.size).map_err(fail)?;
+    let sum = &before.sha256;
+    if let Some(other) = checksum.filter(|c| !c.eq_ignore_ascii_case(sum)) {
+        let why = format!(
+            "{appimage:?} is not the file you mean, so SAM did not unpack it: its SHA-256 \
+             checksum is {sum}, not {other:?}"
+        );
+        let answer = "another checksum";
+        return Err(Error::Declined { answer, why });
+    }
+    let (mut tool, offset, size) = image(&File::open(&copy).map_err(fail)?, &appimage)?;
     // The room is what was free before the copy, less the copy: btrfs tells
     // late what was written, so the disk may not count the copy yet.
     let limits = Limits {
@@ -621,7 +607,10 @@ fn fill(
     fs::rename(&top, &app).map_err(fail)?;
     let mut seen = inspected(host, helper, &app, &work.join("facts"))?;
     let name = &mut seen.entry.name;
-    for other in [inspect::clean(&stem(appimage), inspect::NAME), "app".into()] {
+    for other in [
+        inspect::clean(&stem(&appimage), inspect::NAME),
+        "app".into(),
+    ] {
         if name.is_empty() {
             *name = other;
         }
@@ -632,12 +621,49 @@ fn fill(
         && elf.is_some_and(|h| {
             h.e_machine == header::EM_386 && h.e_ident[header::EI_CLASS] == header::ELFCLASS32
         });
-    store(&stage.join("permissions.toml"), permissions.as_bytes())?;
-    Ok(((before, x86_32), tool, seen))
+    Ok(Prepared {
+        stage,
+        apps,
+        appimage,
+        x86_32,
+        fingerprint: before,
+        by: tool,
+        seen,
+    })
+}
+
+// Stores what prepare() made as an app with exactly the permissions `asked`:
+// their text, and where their folders led when SAM judged them.
+pub fn store(mut prepared: Prepared, asked: Asked) -> Result<Added, Error> {
+    let at = prepared.stage.at.join("permissions.toml");
+    write(&at, asked.text.as_bytes())?;
+    let id = commit(&prepared, &asked)?;
+    prepared.stage.stored = true;
+    let apps = prepared.apps;
+    let synced = File::open(&apps).and_then(|a| a.sync_all());
+    let stored = |e| {
+        format!(
+            "SAM stored the app {}, but cannot sync {apps:?}: {e}",
+            id.as_str()
+        )
+    };
+    synced.map_err(|e| Error::Failed(stored(e)))?;
+    let read_only = asked.judged.shown.into_iter();
+    let pads =
+        "SAM gives no app the game controllers yet, so game_controllers = true has no effect";
+    let tell = asked.permissions.devices.game_controllers;
+    Ok(Added {
+        copy: apps.join(id.as_str()).join("app"),
+        id,
+        by: prepared.by,
+        seen: prepared.seen,
+        read_only: read_only.filter_map(|s| s.read_only_because).collect(),
+        tell: tell.then(|| pads.to_owned()).into_iter().collect(),
+    })
 }
 
 // Writes `bytes` as the new file `at`, where nothing may be yet.
-fn store(at: &Path, bytes: &[u8]) -> Result<(), Error> {
+fn write(at: &Path, bytes: &[u8]) -> Result<(), Error> {
     let written = File::create_new(at).and_then(|mut f| f.write_all(bytes));
     written.map_err(|e| failed(at, e))
 }
@@ -665,7 +691,7 @@ fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Seen,
     let icon = icon.unwrap_or_default();
     let named = inspect::ending(&icon).map(|ending| format!("icon.{ending}"));
     if let Some(named) = &named {
-        store(&app.with_file_name(named), &icon)?;
+        write(&app.with_file_name(named), &icon)?;
     }
     Ok(Seen {
         facts: Some(facts),
@@ -674,28 +700,20 @@ fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Seen,
     })
 }
 
-// Gives the staging folder `stage`, held by `held`, the app's ID as its
-// name, the add's last step, never over anything in SAM's apps folder
-// `apps`: appimage-NAME-N, with NAME from the AppImage's file name up to its
-// first version or processor word ("SAM-probe-x86_64.AppImage" gives
-// appimage-sam-probe-1) and N the first number free. The record names the
-// ID, the app by its name in `entry`, and the places `granted`, where the
-// granted folders led as they were judged, and is sealed with the text
-// `permissions` stored beside it, and it and all the app's files reach the
-// disk first.
-fn commit(
-    apps: &Path,
-    stage: &Path,
-    held: &File,
-    appimage: &Path,
-    (fingerprint, x86_32): (Fingerprint, bool),
-    entry: &Entry,
-    (permissions, granted): (&str, Vec<String>),
-) -> Result<AppId, Error> {
+// Gives the staging folder of `prepared` the app's ID as its name, the add's
+// last step, never over anything in SAM's apps folder: appimage-NAME-N, with
+// NAME from the AppImage's file name up to its first version or processor
+// word ("SAM-probe-x86_64.AppImage" gives appimage-sam-probe-1) and N the
+// first number free. The record names the ID, the app by the name SAM saw,
+// and where the folders granted in `asked` led as they were judged, and is
+// sealed with the text of `asked` stored beside it, and it and all the app's
+// files reach the disk first.
+fn commit(prepared: &Prepared, asked: &Asked) -> Result<AppId, Error> {
     const NOISE: [&str; 10] = [
         "appimage", "x86", "x64", "amd64", "i386", "i686", "aarch64", "arm64", "armhf", "linux",
     ];
-    let stem = stem(appimage).to_lowercase();
+    let (stage, entry) = (&prepared.stage, &prepared.seen.entry);
+    let stem = stem(&prepared.appimage).to_lowercase();
     let words = stem
         .split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|w| !w.is_empty());
@@ -710,27 +728,28 @@ fn commit(
         n += 1;
         let id = AppId::new(&format!("appimage-{name}-{n}"))?;
         // A name taken costs no sync; the rename still decides.
-        if fs::symlink_metadata(apps.join(id.as_str())).is_ok() {
+        let to = prepared.apps.join(id.as_str());
+        if fs::symlink_metadata(&to).is_ok() {
             continue;
         }
         let record = Record {
             id: id.clone(),
-            appimage: appimage.to_owned(),
-            fingerprint: fingerprint.clone(),
-            x86_32,
+            appimage: prepared.appimage.clone(),
+            fingerprint: prepared.fingerprint.clone(),
+            x86_32: prepared.x86_32,
             terminal: entry.terminal,
             own_names: Default::default(),
-            granted: granted.clone(),
+            granted: asked.judged.granted(),
             name: entry.name.clone(),
         };
-        record.write(stage, permissions)?;
+        record.write(&stage.at, &asked.text)?;
         // SAFETY: syncfs on a descriptor this File owns.
-        if unsafe { libc::syncfs(held.as_raw_fd()) } < 0 {
-            return Err(failed(stage, io::Error::last_os_error()));
+        if unsafe { libc::syncfs(stage.held.as_raw_fd()) } < 0 {
+            return Err(failed(&stage.at, io::Error::last_os_error()));
         }
-        match noreplace(stage, &apps.join(id.as_str())) {
+        match noreplace(&stage.at, &to) {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-            done => return done.map(|()| id).map_err(|e| failed(stage, e)),
+            done => return done.map(|()| id).map_err(|e| failed(&stage.at, e)),
         }
     }
 }
@@ -846,8 +865,10 @@ const PROBE: &str = r#"d="/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)"
 // bytes, no swap and `tasks` tasks, and the runtime folder by which
 // systemd-run finds the manager: /run/user/UID where it is a real folder of
 // SAM's user with mode 0700, as logind makes it, else the one SAM was
-// given. None unless a probe in such a scope finds exactly that limit and
-// no swap in its own cgroup within 10 s, today's check.
+// given. With --collect the manager forgets the scope once it has ended, also
+// one that ended at its limit, which it would else keep as failed. None
+// unless a probe in such a scope finds exactly that limit and no swap in its
+// own cgroup within 10 s, today's check.
 fn group(memory: u64, tasks: &str) -> Option<(Vec<String>, Option<OsString>)> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -855,7 +876,8 @@ fn group(memory: u64, tasks: &str) -> Option<(Vec<String>, Option<OsString>)> {
     let scope = |kind| {
         let (n, pid) = (NEXT.fetch_add(1, Ordering::Relaxed), std::process::id());
         let command = format!(
-            "/usr/bin/systemd-run --user --scope --quiet --unit=sam-unpack-{kind}{pid}-{since}-{n} \
+            "/usr/bin/systemd-run --user --scope --collect --quiet \
+             --unit=sam-unpack-{kind}{pid}-{since}-{n} \
              -p MemoryMax={memory} -p MemorySwapMax=0 -p TasksMax={tasks} --"
         );
         command.split(' ').map(String::from).collect::<Vec<_>>()
@@ -1446,8 +1468,8 @@ pub(crate) fn open_folder(path: &Path, flags: i32) -> io::Result<File> {
 }
 
 // A staging folder of its own in SAM's apps folder `apps`, ".adding-PID-N",
-// held by its lock until the handle returned is dropped.
-fn staging(apps: &Path) -> Result<(PathBuf, File), Error> {
+// held by its lock until the Stage returned is dropped.
+fn staging(apps: &Path) -> Result<Stage, Error> {
     let mut n = 0u64;
     loop {
         n += 1;
@@ -1462,7 +1484,13 @@ fn staging(apps: &Path) -> Result<(PathBuf, File), Error> {
             lock => lock.map_err(|e| failed(&stage, e))?,
         };
         match lock.try_lock() {
-            Ok(()) if lock.metadata().is_ok_and(|m| m.nlink() > 0) => return Ok((stage, lock)),
+            Ok(()) if lock.metadata().is_ok_and(|m| m.nlink() > 0) => {
+                return Ok(Stage {
+                    at: stage,
+                    held: lock,
+                    stored: false,
+                })
+            }
             Ok(()) | Err(TryLockError::WouldBlock) => {}
             Err(TryLockError::Error(e)) => {
                 let _ = fs::remove_dir(&stage);
