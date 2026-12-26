@@ -2,8 +2,10 @@
 # stand-ins for xdg-open and its relatives say so, with a code that is no
 # success, and start nothing in its place: neither the browser the app
 # names in BROWSER, which the system's own xdg-open starts, nor a second,
-# empty one of the computer's inside the box. The request on the bus, which
-# the harness's stand-in answers outside every box, finds no bus there.
+# empty one of the computer's inside the box. An app built on GLib, as gio
+# is, starts the stand-in for a link, which says the same. The request on the
+# bus, which the harness's stand-in answers outside every box, finds no bus
+# there.
 threat = "An app starts a program outside the sandbox through a desktop service"
 targets = ["core"]
 
@@ -20,6 +22,7 @@ for name in xdg-open xdg-email kde-open kde-open5 kde-open6 gnome-open sensible-
   $name https://example.org/ 2>&1; echo "code $?"
 done
 xdg-open /tmp/browser 2>&1; echo "code $?"
+said=$(gio open https://example.org/ 2>&1); echo "gio: $said"
 [ -e /tmp/a-browser-ran ] || echo 'no browser ran'
 '''
 
@@ -45,6 +48,7 @@ sh = [
   "code 4",
   "xdg-open: nothing was opened, as this app has no desktop bus (dbus in its permissions)",
   "code 4",
+  "gio: xdg-open: nothing was opened, as this app has no desktop bus (dbus in its permissions)",
   "no browser ran",
 ]
 
