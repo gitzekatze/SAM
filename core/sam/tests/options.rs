@@ -26,7 +26,6 @@ fn answer(request: &[OsString]) -> Value {
     let Asked {
         args,
         network,
-        whole,
         folder,
         filters,
         variables,
@@ -37,8 +36,8 @@ fn answer(request: &[OsString]) -> Value {
     };
     let variables: Vec<Value> = variables.into_iter().map(words).collect();
     json!({
-        "args": words(args), "network": network, "whole": whole, "folder": words(folder),
-        "filters": filters, "variables": variables, "program": words(program),
+        "args": words(&args), "network": network, "folder": words(folder), "filters": filters,
+        "variables": variables, "program": words(program),
     })
 }
 

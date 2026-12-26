@@ -8,7 +8,6 @@
 asks = ["/usr/bin/true", "--unshare-net", "--", "-x"]
 gives.args = []
 gives.network = true
-gives.whole = false
 gives.folder = []
 gives.filters = []
 gives.variables = []
@@ -19,7 +18,6 @@ gives.program = ["/usr/bin/true", "--unshare-net", "--", "-x"]
 asks = ["--new-session", "--", "--share-net", "--", "x"]
 gives.args = []
 gives.network = true
-gives.whole = false
 gives.folder = []
 gives.filters = []
 gives.variables = []
@@ -30,7 +28,6 @@ gives.program = ["--share-net", "--", "x"]
 asks = ["", "--cap-add"]
 gives.args = []
 gives.network = true
-gives.whole = false
 gives.folder = []
 gives.filters = []
 gives.variables = []
@@ -40,7 +37,6 @@ gives.program = ["", "--cap-add"]
 asks = []
 gives.args = []
 gives.network = true
-gives.whole = false
 gives.folder = []
 gives.filters = []
 gives.variables = []
@@ -56,7 +52,6 @@ asks = [
 ]
 gives.args = []
 gives.network = true
-gives.whole = false
 gives.folder = []
 gives.filters = []
 gives.variables = []
@@ -67,7 +62,6 @@ gives.program = ["x"]
 asks = ["--unshare-net", "x"]
 gives.args = []
 gives.network = false
-gives.whole = false
 gives.folder = []
 gives.filters = []
 gives.variables = []
@@ -77,7 +71,6 @@ gives.program = ["x"]
 asks = ["--unshare-all", "x"]
 gives.args = []
 gives.network = false
-gives.whole = false
 gives.folder = []
 gives.filters = []
 gives.variables = []
@@ -87,7 +80,6 @@ gives.program = ["x"]
 asks = ["--share-net", "--unshare-net", "x"]
 gives.args = []
 gives.network = false
-gives.whole = false
 gives.folder = []
 gives.filters = []
 gives.variables = []
@@ -97,7 +89,6 @@ gives.program = ["x"]
 asks = ["--share-net", "--unshare-all", "--unshare-pid", "x"]
 gives.args = []
 gives.network = false
-gives.whole = false
 gives.folder = []
 gives.filters = []
 gives.variables = []
@@ -107,7 +98,6 @@ gives.program = ["x"]
 asks = ["--unshare-net", "--share-net", "x"]
 gives.args = []
 gives.network = true
-gives.whole = false
 gives.folder = []
 gives.filters = []
 gives.variables = []
@@ -117,7 +107,6 @@ gives.program = ["x"]
 asks = ["--unshare-all", "--share-net", "x"]
 gives.args = []
 gives.network = true
-gives.whole = false
 gives.folder = []
 gives.filters = []
 gives.variables = []
@@ -137,28 +126,41 @@ gives.args = [
     "--dev-bind-try", "/dev/\u00ff\u00fe", "/processes", "--ro-bind", "/processes", "/proc",
 ]
 gives.network = true
-gives.whole = false
 gives.folder = []
 gives.filters = []
 gives.variables = []
 gives.program = ["x"]
 
-# The whole root, also as Bubblewrap reads other words for it.
+# The whole root as the room's own, in each spelling, gets a new /proc at
+# once, so that what the request lays over that stays.
 [[rows]]
 asks = ["--bind", "/", "/", "--dev-bind", "/dev", "/dev", "--share-net", "x"]
-gives.args = ["--bind", "/", "/", "--dev-bind", "/dev", "/dev"]
+gives.args = ["--bind", "/", "/", "--proc", "/proc", "--dev-bind", "/dev", "/dev"]
 gives.network = true
-gives.whole = true
 gives.folder = []
 gives.filters = []
 gives.variables = []
 gives.program = ["x"]
 
 [[rows]]
-asks = ["--ro-bind-try", "", "//.", "x"]
-gives.args = ["--ro-bind-try", "", "//."]
+asks = [
+    "--tmpfs", "/", "--ro-bind", "/", "/", "--proc", "/proc",
+    "--ro-bind", "/dev/null", "/proc/cpuinfo", "x",
+]
+gives.args = [
+    "--tmpfs", "/", "--ro-bind", "/", "/", "--proc", "/proc", "--proc", "/proc",
+    "--ro-bind", "/dev/null", "/proc/cpuinfo",
+]
 gives.network = true
-gives.whole = true
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = ["x"]
+
+[[rows]]
+asks = ["--ro-bind-try", "/.", "//", "x"]
+gives.args = ["--ro-bind-try", "/.", "//", "--proc", "/proc"]
+gives.network = true
 gives.folder = []
 gives.filters = []
 gives.variables = []
@@ -168,26 +170,50 @@ gives.program = ["x"]
 asks = ["--bind", "/", "/x", "--bind", "/usr", "/", "x"]
 gives.args = ["--bind", "/", "/x", "--bind", "/usr", "/"]
 gives.network = true
-gives.whole = false
 gives.folder = []
 gives.filters = []
 gives.variables = []
 gives.program = ["x"]
 
-# The room's own things, and the last of two folders.
+# A place that is not the app's is left out where the option may leave one
+# out, and the rest is built.
+[[rows]]
+asks = [
+    "--ro-bind-try", "/tmp", "/tmp", "--bind-try", "/var//tmp", "/x", "--dev-bind-try", "/dev/shm/", "/x",
+    "--ro-bind-try", "{run}", "{run}", "--ro-bind-try", "/proc", "/proc",
+    "--bind-try", "/proc/self/root", "/x", "--dir", "/d", "x",
+]
+gives.args = ["--dir", "/d"]
+gives.network = true
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = ["x"]
+
+# SAM makes the room's root read-only itself, after all that it lays there.
+[[rows]]
+asks = ["--remount-ro", "/", "--remount-ro", "//.", "--remount-ro", "/usr", "--dir", "/", "x"]
+gives.args = ["--remount-ro", "/usr", "--dir", "/"]
+gives.network = true
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = ["x"]
+
+# The room's own things, and the last of two folders. A link may say `..`,
+# and a name may begin with it.
 [[rows]]
 asks = [
     "--proc", "/proc", "--dev", "/dev", "--chdir", "/a", "--perms", "0700", "--tmpfs", "/tmp",
     "--perms", "1777", "--dir", "/d", "--symlink", "../run", "/var/run", "--remount-ro", "/d",
-    "--chdir", "/b", "x",
+    "--chdir", "/..b", "x",
 ]
 gives.args = [
     "--proc", "/proc", "--dev", "/dev", "--perms", "0700", "--tmpfs", "/tmp",
     "--perms", "1777", "--dir", "/d", "--symlink", "../run", "/var/run", "--remount-ro", "/d",
 ]
 gives.network = true
-gives.whole = false
-gives.folder = ["/b"]
+gives.folder = ["/..b"]
 gives.filters = []
 gives.variables = []
 gives.program = ["x"]
@@ -200,7 +226,6 @@ asks = [
 ]
 gives.args = []
 gives.network = true
-gives.whole = false
 gives.folder = []
 gives.filters = [3, 1023, 0]
 gives.variables = [
@@ -216,7 +241,6 @@ asks = [
 ]
 gives.args = ["--dir", "--args", "--symlink", "--", "--bind"]
 gives.network = false
-gives.whole = false
 gives.folder = ["--"]
 gives.filters = []
 gives.variables = [["--setenv", "--cap-add", "--"], ["--unsetenv", "--share-net"]]
@@ -228,7 +252,6 @@ asks = ["--cap-drop", "ALL"]
 times = 256
 gives.args = []
 gives.network = true
-gives.whole = false
 gives.folder = []
 gives.filters = []
 gives.variables = []
@@ -257,7 +280,6 @@ gives.args = [
     "--symlink", "/usr/lib", "/lib", "--symlink", "/usr/lib", "/lib64",
 ]
 gives.network = false
-gives.whole = false
 gives.folder = ["/"]
 gives.filters = [11]
 gives.variables = [
@@ -300,7 +322,6 @@ gives.args = [
     "--bind-try", "/home/anna/.cache/glycin/usr/lib/glycin-loaders/2+/glycin-svg", "/home/anna/.cache/glycin/usr/lib/glycin-loaders/2+/glycin-svg",
 ]
 gives.network = false
-gives.whole = false
 gives.folder = ["/"]
 gives.filters = [12]
 gives.variables = [
@@ -318,13 +339,13 @@ asks = ["--args", "21", "--", "/usr/libexec/webkitgtk-6.0/WebKitWebProcess", "7"
 gives.refused = 'no room gets the option "--args"'
 
 # A place that every box has of its own is never shown as if it were the
-# app's, by any option that shows a place and however its path is written.
+# app's, however its path is written.
 [[rows]]
 asks = ["--ro-bind", "/tmp", "/tmp", "--tmpfs", "/tmp", "x"]
 gives.refused = "/tmp is not in the app's view"
 
 [[rows]]
-asks = ["--bind-try", "/var/tmp/", "/x", "x"]
+asks = ["--bind", "/var/tmp/", "/x", "x"]
 gives.refused = "/var/tmp is not in the app's view"
 
 [[rows]]
@@ -336,12 +357,54 @@ asks = ["--bind", "//{run}/.", "/x", "x"]
 gives.refused = "{run} is not in the app's view"
 
 [[rows]]
-asks = ["--ro-bind-try", "/proc", "/proc", "x"]
+asks = ["--ro-bind", "/proc", "/proc", "x"]
 gives.refused = "only --proc gives a room its /proc"
 
 [[rows]]
-asks = ["--dev-bind-try", "proc/self/root", "/x", "x"]
+asks = ["--dev-bind", "proc/self/root", "/x", "x"]
 gives.refused = "only --proc gives a room its /proc"
+
+# No place has a `..` in it: of an option with two, neither has, and for one
+# that may leave a place out, that is no reason to.
+[[rows]]
+asks = ["--tmpfs", "/..", "x"]
+gives.refused = "--tmpfs names a place with .. in it"
+
+[[rows]]
+asks = ["--bind", "/usr/..", "/", "x"]
+gives.refused = "--bind names a place with .. in it"
+
+[[rows]]
+asks = ["--ro-bind-try", "/usr", "/x/../y", "x"]
+gives.refused = "--ro-bind-try names a place with .. in it"
+
+[[rows]]
+asks = ["--ro-bind-try", "/tmp/..", "/x", "x"]
+gives.refused = "--ro-bind-try names a place with .. in it"
+
+[[rows]]
+asks = ["--symlink", "/usr/lib", "..", "x"]
+gives.refused = "--symlink names a place with .. in it"
+
+[[rows]]
+asks = ["--proc", "/proc/..", "x"]
+gives.refused = "--proc names a place with .. in it"
+
+[[rows]]
+asks = ["--dev", "/dev/../", "x"]
+gives.refused = "--dev names a place with .. in it"
+
+[[rows]]
+asks = ["--dir", "/x/..", "x"]
+gives.refused = "--dir names a place with .. in it"
+
+[[rows]]
+asks = ["--remount-ro", "/usr/..", "x"]
+gives.refused = "--remount-ro names a place with .. in it"
+
+[[rows]]
+asks = ["--chdir", "/usr/..", "x"]
+gives.refused = "--chdir names a place with .. in it"
 
 # A mode is for the next option alone, which has to make something.
 [[rows]]
