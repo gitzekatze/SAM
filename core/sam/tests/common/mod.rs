@@ -1,12 +1,14 @@
 #![allow(dead_code)] // no test uses all of it
 
 // What the core's tests share: SAM's helper, a fresh folder of a test's own
-// with the host for it, an app there, and the parts of an AppImage.
+// with the host for it, an app there, the parts of an AppImage, and the
+// scripts of a file of rows, each run in a home of its own.
 
 use sam::intake::{self, Added, Asked};
 use sam::places::Host;
 use sam::record::{AppId, Fingerprint, Record};
 use sam::Error;
+use std::collections::BTreeMap;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -90,4 +92,53 @@ pub fn shell(host: &Host, name: &str, permissions: &str) -> PathBuf {
     fs::write(folder.join("permissions.toml"), permissions).unwrap();
     record.write(&folder, permissions).unwrap();
     folder
+}
+
+// The app tells the files it was handed, by name and with what they hold.
+const APP: &str = "#!/bin/sh\necho \"$# files\"; for f; do echo \"$f\"; cat \"$f\"; done\n";
+
+// A file of rows: shell code that runs before each script, and for each row,
+// by the name of its home, the permissions file, the desktop entry in the
+// AppImage, the script, and what it shows, where {root} is the folder that
+// holds the homes.
+#[derive(serde::Deserialize)]
+struct Rows {
+    tools: String,
+    rows: BTreeMap<String, [String; 4]>,
+}
+
+// Runs the scripts of the file of rows `text`, for the test `name`. Each has
+// a home of its own, with the row's permissions.toml and an App.AppImage that
+// holds the row's entry, a picture and APP; SAM is "$0".
+pub fn rows(name: &str, text: &str) {
+    let (root, host) = host(name);
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x01\0\0\0\x01\0";
+    let x86 = cfg!(target_arch = "x86_64");
+    let starter = starter(if x86 { 62 } else { 183 });
+    let Rows { tools, rows } = toml::from_str(text).unwrap();
+    let shown = rows.iter().map(|(name, [permissions, entry, script, _])| {
+        let home = root.join(name);
+        let files = [
+            ("app.desktop", entry.clone().into()),
+            ("app.png", png.to_vec()),
+            ("AppRun", APP.into()),
+        ];
+        let image = fs::read(squashfs(&home, &files)).unwrap();
+        fs::write(home.join("App.AppImage"), [starter.clone(), image].concat()).unwrap();
+        fs::write(home.join("permissions.toml"), permissions).unwrap();
+        let out = Command::new("/bin/sh")
+            .args(["-c", &(tools.clone() + script)])
+            .arg(env!("CARGO_BIN_EXE_sam-jail"))
+            .current_dir(&home)
+            .env("HOME", &home)
+            .env("XDG_RUNTIME_DIR", host.runtime())
+            .env_remove("XDG_DATA_HOME")
+            .output()
+            .unwrap();
+        let shown = String::from_utf8(out.stdout).unwrap();
+        shown.replace(root.to_str().unwrap(), "{root}")
+    });
+    let shown: Vec<_> = shown.collect();
+    let want: Vec<_> = rows.values().map(|row| row[3].clone()).collect();
+    assert_eq!(shown, want);
 }

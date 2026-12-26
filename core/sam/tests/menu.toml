@@ -1,6 +1,23 @@
-# Each row of menu.rs: a home's name, and for it the permissions file, the
-# desktop entry in the AppImage, a script (menu.rs says what it may use), and
-# what the script shows, where {root} is the folder that holds the homes.
+# The rows of menu.rs, in the form of common/mod.rs.
+
+# `add` adds the row's AppImage, or the one it names, and shows what SAM says
+# of a menu entry. `valid` shows what is wrong with the first app's entry by
+# freedesktop.org's own check, and where the desktop's list of file types does
+# not name it. On the systems the core supports, core/ci/cases.sh installs both
+# tools, so there it shows a missing one too.
+tools = '''
+exec 2>&1
+app=appimage-app-1 menu=.local/share/applications
+entry=$menu/sam-$app.desktop
+add() { "$0" add "${1:-App.AppImage}" --permissions permissions.toml 2>&1 >/dev/null | grep entry; }
+valid() {
+    [ "$SAM_TARGET" = core ] || return
+    desktop-file-validate --no-hints $entry
+    grep -q "=sam-$app.desktop;" $menu/mimeinfo.cache || echo "no file type opens the app"
+}
+'''
+
+[rows]
 
 # What the app says of itself, cleaned, with SAM's own command line, whose
 # words are taken apart as the Desktop Entry Specification says: nothing in it
@@ -114,7 +131,8 @@ StartupWMClass=evil Exec=/tmp/evil\\nExec=/tmp/evil
 # opens pictures, which its permissions do not let it: the entry offers none.
 # A data folder counts only by a whole path, and there the entry goes with the
 # app too. Where SAM cannot write the entry, here as a file lies in the menu
-# folder's place, it adds the app and says so.
+# folder's place, it adds the app and says so. The second app is a copy of the
+# AppImage, as SAM knows an app by its AppImage's path.
 bare = ['''
 format = 1
 ''', '''
@@ -123,9 +141,10 @@ MimeType=image/png;
 Terminal=true
 ''', '''
 export XDG_DATA_HOME=data; add; cat $entry
-export XDG_DATA_HOME="$PWD/data"; add; echo data/applications/*.desktop
+mkdir copy; cp App.AppImage copy
+export XDG_DATA_HOME="$PWD/data"; add copy/App.AppImage; echo data/applications/*.desktop
 "$0" remove appimage-app-2 --yes; echo data/applications/*.desktop
-rm -r data/applications; echo >data/applications; add; ls .local/share/sam-core/apps
+rm -r data/applications; echo >data/applications; add copy/App.AppImage; ls .local/share/sam-core/apps
 ''', '''
 [Desktop Entry]
 Type=Application
@@ -277,12 +296,12 @@ SAM | 0 | dialog-warning | The start of appimage-app-1 failed | XDG_DATA_HOME na
 sam-jail: place rule 2: the opened file "{root}/notice/.dot/<b>a &amp; b" lies in "{root}/notice/.dot", an entry at the top of the home whose name starts with a dot; SAM never shows those
 code 1
 SAM | 0 | dialog-warning | The start of appimage-app-1 failed | place rule 2: the opened file "{root}/notice/.dot/‹b›a ＆amp; b" lies in "{root}/notice/.dot", an entry at the top of the home whose name starts with a dot; SAM never shows those (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
-sam-jail: "{root}/notice/App.AppImage" is not the AppImage SAM unpacked, as it changed since or cannot be looked at (another program may have swapped it), so SAM does not start the app; add it again to unpack it again
+sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. `sam-jail add PATH` takes the file as it is now, after a question, and keeps the app's settings and private home. PATH is "{root}/notice/App.AppImage"
 code 1
-SAM | 0 | dialog-warning | The start of appimage-app-1 failed | "{root}/notice/App.AppImage" is not the AppImage SAM unpacked, as it changed since or cannot be looked at (another program may have swapped it), so SAM does not start the app; add it again to unpack it again (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
-sam-jail: "{root}/notice/App.AppImage" is not the AppImage SAM unpacked, as it changed since or cannot be looked at (another program may have swapped it), so SAM does not start the app; add it again to unpack it again
+SAM | 0 | dialog-warning | The start of appimage-app-1 failed | SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. `sam-jail add PATH` takes the file as it is now, after a question, and keeps the app's settings and private home. PATH is "{root}/notice/App.AppImage" (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
+sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. `sam-jail add PATH` takes the file as it is now, after a question, and keeps the app's settings and private home. PATH is "{root}/notice/App.AppImage"
 code 1
-sam-jail: "{root}/notice/App.AppImage" is not the AppImage SAM unpacked, as it changed since or cannot be looked at (another program may have swapped it), so SAM does not start the app; add it again to unpack it again
+sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. `sam-jail add PATH` takes the file as it is now, after a question, and keeps the app's settings and private home. PATH is "{root}/notice/App.AppImage"
 code 1
 ''']
 

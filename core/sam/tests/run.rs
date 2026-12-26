@@ -162,7 +162,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     // device number alone differs, as if the link led to another drive.
     let changed = || {
         let why = start("app-64").unwrap_err().to_string();
-        assert!(why.contains("is not the AppImage SAM unpacked"), "{why}");
+        assert!(why.contains("changed since SAM unpacked it"), "{why}");
     };
     let file = fs::File::open(&copy).unwrap();
     let time = file.metadata().unwrap().modified().unwrap();

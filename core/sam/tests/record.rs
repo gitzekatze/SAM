@@ -290,7 +290,7 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
 fn sam_stores_exactly_the_text_the_person_confirmed() {
     let (root, host) = common::host("yes");
     let apps = host.home().join(".local/share/sam-core/apps");
-    let (app, file) = (root.join("Toy.AppImage"), root.join("p.toml"));
+    let file = root.join("p.toml");
     let files = [
         (
             "AppRun",
@@ -307,7 +307,12 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
     let toy = [fs::read(common::INSIDE).unwrap(), fs::read(image).unwrap()].concat();
     // SAM's answer to an add is `want`, and its apps folder then holds `left`.
     // At a question the file changes, and SAM is killed where `typed` is empty.
+    // The AppImage of each app lies in a folder of its own, as SAM knows an app
+    // by its AppImage's path.
+    let held = || fs::read_dir(&apps).map_or(0, |all| all.count());
     let add = |content: &[u8], more: &[&str], typed: &str, want: &str, left: usize| {
+        let app = root.join(held().to_string()).join("Toy.AppImage");
+        fs::create_dir_all(app.parent().unwrap()).unwrap();
         fs::write(&app, content).unwrap();
         let asked = |pid| {
             fs::write(&app, "").unwrap();
@@ -319,7 +324,7 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
         let args = [&["add", app.to_str().unwrap()], more].concat();
         let (answer, shown, mut reply) = ended(host.home(), &args, typed, [true; 2], &asked);
         assert_eq!(answer, want, "{shown}");
-        assert_eq!(fs::read_dir(&apps).unwrap().count(), left);
+        assert_eq!(held(), left);
         (shown, reply["data"].take())
     };
     let stored = |id: &str| fs::read_to_string(apps.join(id).join("permissions.toml")).unwrap();
