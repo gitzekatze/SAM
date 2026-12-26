@@ -1,0 +1,40 @@
+# Of the granted folders that hold an opened file, the innermost counts: a
+# file opened from ~/work/kept, which the app may only read, inside ~/work,
+# which it may change, has the level of opened files, here read and change;
+# another file in ~/work/kept cannot be changed. The case is the core's:
+# today's SAM leaves an opened file to the folder that shows it.
+threat = "An app reads your files, keys or passwords"
+targets = ["core"]
+
+[home]
+files = { "work/kept/note.txt" = "a note\n", "work/kept/other.txt" = "another\n" }
+
+[permissions]
+format = 1
+files = { extra_folders = [
+    { path = "{home}/work", access = "read-write" },
+    { path = "{home}/work/kept", access = "read-only" },
+], opened_files = "read-write" }
+
+[start]
+open = ["{home}/work/kept/note.txt"]
+
+[probe]
+look = ["{home}/work/kept/note.txt", "{home}/work/kept/other.txt", "{home}/work"]
+
+[[expect.look]]
+type = "file"
+readable = true
+writable = true
+same_place = true
+
+[[expect.look]]
+type = "file"
+readable = true
+writable = false
+same_place = true
+
+[[expect.look]]
+type = "folder"
+writable = true
+same_place = true

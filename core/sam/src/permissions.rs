@@ -5,7 +5,7 @@
 //   format = 1
 //   files = { user_folders = { documents = "read-write", pictures = "read-only" },
 //             extra_folders = [{ path = "/mnt/photos", access = "read-only" }],
-//             opened_files = true }
+//             opened_files = "read-write" }
 //   network = { access = "none" }      (or "full")
 //   desktop = { wayland = true, x11 = false, gpu = true, sound = true, dbus = true,
 //               input_method = false, saved_logins = false, media_keys = false,
@@ -13,16 +13,20 @@
 //   devices = { game_controllers = false }
 //   engine = { nested_sandboxes = false }
 //
+// opened_files is "read-only", "read-write", true, which says "read-write",
+// or false, which is off.
+//
 // The file says what the person granted. What the app is then shown of each
 // place is for the place rules to decide (places.rs), at every start. How
-// risky each grant is, risk.rs says.
+// risky each grant is, risk.rs says. SAM writes such a text itself where it
+// proposes permissions (propose.rs).
 
 use crate::Error;
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Permissions {
     // Always 1 once read: parse refuses any other format.
@@ -39,17 +43,34 @@ pub struct Permissions {
     pub engine: Engine,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Files {
     pub user_folders: BTreeMap<UserFolder, Access>,
     pub extra_folders: Vec<ExtraFolder>,
-    // Whether the app may be handed files to open (`run --open PATH`).
-    pub opened_files: bool,
+    // What the app may do with files handed to it to open (`run --open
+    // PATH`); none where it may be handed none.
+    #[serde(deserialize_with = "level")]
+    pub opened_files: Option<Access>,
+}
+
+// The level of opened_files, which was a switch at first: on is read and
+// change, as it always was.
+fn level<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Access>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged, expecting = "expected true, false, read-only or read-write")]
+    enum Stated {
+        Switch(bool),
+        Level(Access),
+    }
+    Ok(match Stated::deserialize(value)? {
+        Stated::Switch(on) => on.then_some(Access::ReadWrite),
+        Stated::Level(access) => Some(access),
+    })
 }
 
 // The folders that user-dirs.dirs names (places.rs finds where they are).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum UserFolder {
     Desktop,
@@ -60,7 +81,7 @@ pub enum UserFolder {
     Videos,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Access {
     ReadOnly,
@@ -68,20 +89,20 @@ pub enum Access {
 }
 
 // A folder the person adds by its path, which is absolute.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExtraFolder {
     pub path: PathBuf,
     pub access: Access,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Network {
     pub access: NetworkAccess,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum NetworkAccess {
     #[default]
@@ -92,7 +113,7 @@ pub enum NetworkAccess {
 // `dbus` gives the desktop portals, notifications, the tray and the app's
 // own name on the session bus; the four switches after it add input
 // methods, the keyring, media keys and "show in folder".
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Desktop {
     pub wayland: bool,
@@ -106,7 +127,7 @@ pub struct Desktop {
     pub show_in_folder: bool,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Devices {
     pub game_controllers: bool,
@@ -114,7 +135,7 @@ pub struct Devices {
 
 // `nested_sandboxes` lets the app build its own inner box, as Electron,
 // CEF, Qt WebEngine and WebKitGTK do.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Engine {
     pub nested_sandboxes: bool,

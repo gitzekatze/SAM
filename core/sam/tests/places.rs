@@ -175,9 +175,17 @@ fn granted_places_are_shown_where_they_really_are() {
         .map(|o| (o.real, o.access))
         .collect();
     assert_eq!(opened, [(h.path("work/pics/a.png"), rw)]);
-    let e = h.judge("format = 1", &["notes"]).unwrap_err().to_string();
+    // The level of opened files; on means what it always meant.
+    for (level, access) in [("true", rw), ("'read-write'", rw), ("'read-only'", ro)] {
+        let text = format!("format = 1\nfiles.opened_files = {level}");
+        let judged = h.judge(&text, &["notes"]).unwrap();
+        assert_eq!(judged.opened[0].access, access, "{level}");
+    }
     let off = "the app may not be handed files to open: its permissions leave opened_files off";
-    assert_eq!(e, off);
+    for text in ["format = 1", "format = 1\nfiles.opened_files = false"] {
+        let e = h.judge(text, &["notes"]).unwrap_err().to_string();
+        assert_eq!(e, off);
+    }
     // user-dirs.dirs is read only as a regular file.
     fs::remove_file(h.path(".config/user-dirs.dirs")).unwrap();
     h.folder(".config/user-dirs.dirs");

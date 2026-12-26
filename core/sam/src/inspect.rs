@@ -33,8 +33,8 @@
 // its first 512 MiB, and what is left after 45 s. Of a larger file goblin
 // reads no library's name, as the table of its sections is mostly at its end.
 //
-// What it did not see is missing among the facts. SAM does not go by them
-// yet. The rules that will must keep each missing one on the safe side:
+// What it did not see is missing among the facts. The rules that go by them
+// (propose.rs) keep each missing one on the safe side:
 //
 // - a card, sound, the network or a web engine not seen: the app gets less;
 // - X11 not seen: the app gets no X11;
