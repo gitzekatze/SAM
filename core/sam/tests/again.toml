@@ -87,13 +87,13 @@ END
 [rows]
 
 # A changed AppImage starts nothing. To take it, SAM asks even where nothing
-# it grants is risky, says first that the content changed and what both
-# versions call themselves, and stores nothing without a yes. With one, the
-# app has the new program and picture, and its settings, its private home, the
-# names it learned and the menu entry the person changed stay as they are; an
-# entry that is gone comes back with the new name. The same content is taken
-# too, and SAM says that it is the same. Settings changed outside SAM are not
-# taken over until the person has reviewed them, and then byte by byte.
+# it grants is risky, says first that the content changed, when to say no and
+# what both versions call themselves, and stores nothing without a yes. With
+# one, the app has the new program and picture, and its settings, its private
+# home, the names it learned and the menu entry the person changed stay as they
+# are; an entry that is gone comes back with the new name. The same content is
+# taken too, and SAM says that it is the same. Settings changed outside SAM are
+# not taken over until the person has reviewed them, and then byte by byte.
 kept = ['''
 format = 1
 files.opened_files = "read-only"
@@ -122,8 +122,9 @@ without a yes:
 sam-jail: the app has no internet, as its permissions leave the network off
 sam-jail: the app may not remember logins, as its permissions leave saved_logins off
 This AppImage changed since SAM unpacked it as appimage-app-1, which called itself "App 1".
+Agree only if you replaced the file yourself or know who did: it can read all the app saved.
 The app calls itself "App 2".
-With its settings and private home kept, it may
+With its private home kept, it may
 - read its AppImage, "App.AppImage"
 - [Harmless] read files you open with it
 sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes, to a permissions file with --checksum too
@@ -132,8 +133,9 @@ with one:
 sam-jail: the app has no internet, as its permissions leave the network off
 sam-jail: the app may not remember logins, as its permissions leave saved_logins off
 This AppImage changed since SAM unpacked it as appimage-app-1, which called itself "App 1".
+Agree only if you replaced the file yourself or know who did: it can read all the app saved.
 The app calls itself "App 2".
-With its settings and private home kept, it may
+With its private home kept, it may
 - read its AppImage, "App.AppImage"
 - [Harmless] read files you open with it
 SAM added the app appimage-app-1, unpacked into "{root}/kept/.local/share/sam-core/apps/appimage-app-1/app"
@@ -146,7 +148,7 @@ sam-jail: the app has no internet, as its permissions leave the network off
 sam-jail: the app may not remember logins, as its permissions leave saved_logins off
 This AppImage is the same as when SAM unpacked it as appimage-app-1, which called itself "App 2".
 The app calls itself "App 2".
-With its settings and private home kept, it may
+With its private home kept, it may
 - read its AppImage, "App.AppImage"
 - [Harmless] read files you open with it
 SAM added the app appimage-app-1, unpacked into "{root}/kept/.local/share/sam-core/apps/appimage-app-1/app"
@@ -166,8 +168,9 @@ Name=App 2
 
 # Where the kept settings hold a risk, --yes alone takes nothing: SAM hands
 # over the settings it kept and the checksum of the new file, for a script's
-# yes. New permissions take the place of the kept ones, and SAM names what
-# they take away and what they add.
+# yes, and says of which app and that its content changed. New permissions
+# take the place of the kept ones, and SAM names what they take away and what
+# they add.
 risky = ['''
 format = 1
 files.opened_files = "read-only"
@@ -183,7 +186,7 @@ version 2; "$0" add App.AppImage --yes 2>&1 | sed "s/$(sum)/SUM/"
 cat >reply.py <<'END'
 import json, sys
 data = json.load(sys.stdin)["data"]
-print(data["answer"], data["name"], data["checksum"], sep=", ")
+print(*(data[key] for key in ("answer", "app", "changed", "name", "checksum")), sep=", ")
 sys.stdout.write(data["permissions"])
 END
 "$0" --json add App.AppImage --yes 2>/dev/null | python3 reply.py | sed "s/$(sum)/SUM/"
@@ -197,13 +200,14 @@ version 1
 Name=App 1
 sam-jail: the app may not remember logins, as its permissions leave saved_logins off
 This AppImage changed since SAM unpacked it as appimage-app-1, which called itself "App 1".
+Agree only if you replaced the file yourself or know who did: it can read all the app saved.
 The app calls itself "App 2".
-With its settings and private home kept, it may
+With its private home kept, it may
 - read its AppImage, "App.AppImage"
 - [Harmless] read files you open with it
 - [Think twice] use every network, and services on this computer
 sam-jail: SAM changed nothing without your yes. --yes alone is not enough for what is rated "Think twice" or "Dangerous". To add the app, run the command again on a terminal without --yes, read the list and answer there. In a script, take the permissions text from SAM's reply with --json, save it as FILE once you agree with it, and run: sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes
-needs your yes, App 2, SUM
+needs your yes, appimage-app-1, True, App 2, SUM
 format = 1
 files.opened_files = "read-only"
 network.access = "full"
@@ -211,11 +215,12 @@ sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpac
 sam-jail: the app has no internet, as its permissions leave the network off
 sam-jail: the app may not remember logins, as its permissions leave saved_logins off
 This AppImage changed since SAM unpacked it as appimage-app-1, which called itself "App 1".
+Agree only if you replaced the file yourself or know who did: it can read all the app saved.
 The app calls itself "App 2".
 no longer: [Harmless] read files you open with it
 no longer: [Think twice] use every network, and services on this computer
 new: [Some access] read and change files you open with it
-With the new settings, and its private home kept, it may
+With its private home kept, it may
 - read its AppImage, "App.AppImage"
 - [Some access] read and change files you open with it
 SAM added the app appimage-app-1, unpacked into "{root}/risky/.local/share/sam-core/apps/appimage-app-1/app"
@@ -228,8 +233,11 @@ Name=App 1
 # mark, and the old program, none, or the new one. No start goes through,
 # whatever became of the file since: the old one is back, as the record knows
 # it, or it is gone, which alone stops no start. Adding the file again makes
-# each whole. A review of settings that changed too leaves the mark, and a
-# remove takes such an app as any other. Nothing of an add stays behind.
+# each whole. The same holds where SAM itself wrote the mark and a later step
+# failed, here as a folder took the place of the permissions while SAM asked:
+# the new program is in its place, and the mark stays. A review of settings
+# that changed too leaves the mark, and a remove takes such an app as any
+# other. Nothing of an add stays behind.
 stopped = ['''
 format = 1
 files.opened_files = "read-only"
@@ -250,6 +258,12 @@ for state in "old file back" "no file" "no program" "new program"; do
     brief "$0" run $app; brief "$0" open $app
     version "after $state"; short "$0" add App.AppImage --yes; look
 done
+echo "a later step failed:"; version "after a failure"
+moved="mv $at/permissions.toml .; mkdir $at/permissions.toml"
+python3 asks.py y "$moved" "$0" add App.AppImage
+grep adding $at/record.toml; grep version $at/app/AppRun
+rmdir $at/permissions.toml; cp permissions.toml $at; brief "$0" run $app
+short "$0" add App.AppImage --yes; look
 echo "a review:"
 seal mark; echo '# mine' >>$at/permissions.toml; cp $at/permissions.toml mine.toml
 brief "$0" run $app; brief "$0" add App.AppImage --yes
@@ -292,6 +306,15 @@ own_names = []
 version after new program
 saved
 Name=App 1
+a later step failed:
+adding = true
+echo "version after a failure"
+sam-jail: SAM did not start appimage-app-1: SAM was stopped while it took the changed AppImage
+SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam-core/apps/appimage-app-1/app"
+own_names = []
+version after a failure
+saved
+Name=App 1
 a review:
 sam-jail: The settings of appimage-app-1 were changed outside SAM (by a script, another program or a damaged file)
 sam-jail: The settings of appimage-app-1 were changed outside SAM (by a script, another program or a damaged file)
@@ -299,7 +322,7 @@ SAM confirmed the settings of the app appimage-app-1
 sam-jail: SAM did not start appimage-app-1: SAM was stopped while it took the changed AppImage
 SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam-core/apps/appimage-app-1/app"
 own_names = []
-version after new program
+version after a failure
 saved
 Name=App 1
 appimage-app-1

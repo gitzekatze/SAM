@@ -227,7 +227,9 @@ impl Record {
         });
         let (mut record, check, permissions, text) = kept.map_err(|e| match folder.exists() {
             true => Error::Failed(format!(
-                "{e}. Put this right, or add the AppImage again under another path, as a new app"
+                "{e}. Put this right, or add the AppImage again under another path, as a new app; \
+                 `sam-jail remove {}` deletes this one, while its record can be read",
+                id.as_str()
             )),
             false => e,
         })?;

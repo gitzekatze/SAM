@@ -338,6 +338,7 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
     );
     assert!(shown.contains("itself \"Toy' is harmless\".\nSAM") && shown.ends_with(&list));
     assert_eq!(data["name"], "Toy\" is harmless");
+    assert_eq!(data.get("app"), Some(&Value::Null));
     assert_eq!(
         data["may"][7],
         json!({"rating": "Think twice", "words": words})

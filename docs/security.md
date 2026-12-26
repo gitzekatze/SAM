@@ -4376,10 +4376,12 @@ app only gives words to show, to sort by and to know its windows by
   another step, the entry is gone already although the app is still there, or
   the core does not say why the entry stays. No start and no review changes an
   entry, so the rest of what you change in it stays until the app goes.
-- Adding the AppImage again leaves an entry that is there alone too, so its
-  name, its file types and whether it takes files (`%F`) stay those of the
-  version it was written for; for a fresh one, delete the entry and add the
-  AppImage again
+- Adding the AppImage again leaves an entry that is there alone too, so all it
+  says stays as it was for the version it was written for: its name, its file
+  types, whether it takes files (`%F`) or needs a terminal, and its window
+  class. It shows the new icon only where that is of the same kind as the old
+  one (PNG or SVG), else the old one stays. For a fresh entry, delete it and
+  add the AppImage again
   (`a_changed_appimage_keeps_its_settings_and_never_starts_half_taken`).
 
 The core does not see entries that other tools made for the same AppImage.
@@ -4608,21 +4610,28 @@ proposal, the place rules still hold, but the app gets the new place. And as
 SAM asks about such a file before it unpacks the AppImage, its list cannot say
 whether the app runs 32-bit programs; a proposal and `sam-jail review` say it.
 
-Where the core has an app from that very path already, `sam-jail add` makes no
-second one: that app gets what lies there now. It keeps its settings, its
-private home with all it saved, the names it learned on the desktop bus and its
-menu entry, and gets the new program, name and icon
+Where the core has an app from that very path already, and can read its record,
+`sam-jail add` makes no second one: that app gets what lies there now. It keeps
+its settings, its private home with all it saved, the names it learned on the
+desktop bus and its menu entry, and gets the new program and icon, and in the
+core's record the new name
 (`a_changed_appimage_keeps_its_settings_and_never_starts_half_taken`).
 
 - The core always asks, also where nothing is rated *Think twice*, once it
   unpacked and looked at its copy. It says first whether the content changed
-  since it unpacked the app, then what both versions call themselves, and then
-  lists what the kept settings let the app do.
+  since it unpacked the app. If so, it says when to agree: only if you replaced
+  the file yourself or know who did, as the new content can read all the app
+  saved. Then it says what both versions call themselves, and lists what the
+  kept settings let the app do.
+- The core reads no signature of an AppImage, so it cannot say whether the new
+  content comes from whoever made the old one. Today's SAM does (under
+  *Signatures*).
 - `--yes` alone confirms kept settings only without a grant rated *Think
   twice* or *Dangerous*; else it needs the text and the checksum, as for a new
   app. A changed file then gets the app's private home by `--yes` without
   anybody having named its checksum; a script that must take one content only
-  adds `--checksum SUM`.
+  adds `--checksum SUM`. Without a yes, the reply with `--json` names the app's
+  ID and whether the content changed.
 - A permissions file handed in takes the place of the kept settings, and the
   core lists what is no longer granted and what is new. It does the same for a
   kept folder that leads elsewhere by now; the yes then confirms the new place.
@@ -4633,15 +4642,15 @@ menu entry, and gets the new program, name and icon
   unpacks or asks, no start, no review, no remove and no second add of this app
   begins. A SAM that is ended at its question leaves the app as it was.
 
-No start finds half of such a change. Before the first file moves, the core
-writes a mark into the app's record, with which no start goes through, and it
-writes the record without the mark last. Each step is on the disk before the
-next one that relies on it:
+No start finds half of such a change. Once all of the new content is on the
+disk, and before the first file moves, the core writes a mark into the app's
+record, with which no start goes through, and it writes the record without the
+mark last. Each step is on the disk before the next one that relies on it:
 
 | Where the add ends | What is left | The way out |
 |---|---|---|
-| before the mark, also by a no | the app as it was | none needed |
-| the old program cannot be moved, or the disk cannot be synced before that | the app as it was, and the core says so | what the error names |
+| before the mark, by a no or an error | the app as it was | none needed, or what the error names |
+| after the mark, as the old program cannot be moved or the disk not synced | the app as it was, and the core says so | what the error names |
 | a crash after the mark, or an error once the new program is in place | an app that does not start, with the old program, the new one or none | add the AppImage again; `sam-jail review` keeps the mark, `sam-jail remove` works |
 | a crash after the new settings and before the new record | the same, and the settings count as changed outside SAM | `sam-jail review ID`, then add the AppImage again |
 
@@ -4657,9 +4666,16 @@ Not covered:
   through a link, is a new app. Two adds of a new path at the same time make two
   apps, as an earlier core did with every add; the next add of that path is
   refused and names both.
+- Where an app's record cannot be read, the core does not know the app by its
+  path, so the AppImage makes a new app. Where only its permissions cannot be
+  read, the add is refused; the AppImage can be added under another path, as a
+  new app. That one may not own a name on the desktop bus that the old app
+  learned, as long as the old one is there. `sam-jail remove ID` deletes the
+  old app with its private home, but not where its record cannot be read.
 - Where the new program cannot take its place and the old one cannot go back
-  either, the app keeps the mark, and the next add deletes the old program with
-  the hidden folder it lies in. The app's private home and settings stay.
+  either, the app keeps the mark, and the same add deletes the old program with
+  the hidden folder it lies in. The app's private home and settings stay, and
+  the next add makes the app whole.
 - The lock holds between commands that use the same runtime folder.
 - The tests make each of these states by hand; no test cuts the power or makes a
   disk fail.

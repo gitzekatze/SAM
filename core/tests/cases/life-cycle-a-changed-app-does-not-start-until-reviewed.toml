@@ -128,4 +128,4 @@ error = { contains = '/permissions.toml": the permissions file, line 2: unknown 
 [then.expect]
 started = false
 exit = "code 1"
-reply = { ok = false, error = { contains = "Put this right, or add the AppImage again" } }
+reply = { ok = false, error = { contains = "Put this right, or add the AppImage again under another path, as a new app; `sam-jail remove {id}` deletes this one, while its record can be read" } }
