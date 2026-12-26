@@ -17,6 +17,13 @@
 // the newest is asked. So a forgotten question keeps none of the app's later
 // links closed, and an app cannot cover the screen with them.
 //
+// A web link's notification (links.rs) comes once it is the link's turn, right
+// before its question, so a link that a newer one replaced sends none. SAM
+// gives the notification service 5 s (notice.rs) and then asks all the same.
+// Links that need no question do not wait. A link that is replaced meanwhile
+// is not asked about, but the next one still comes PAUSE later, so that an app
+// cannot cover the screen with notifications either.
+//
 // A question outlives the app that asked, as an installer hands over a file
 // and ends: sam-jail waits for it (finish()) once all of the start is gone,
 // the app's lock too, and says so, unless SAM is asked to close.
@@ -26,8 +33,7 @@ use gio::glib::{self, MainContext};
 use gio::prelude::UnixFDListExtManual;
 use gio::{Cancellable, DBusCallFlags, DBusConnection, DBusConnectionFlags as Flags};
 use gio::{DBusSignalFlags, DBusSignalRef, UnixFDList};
-use sam::links::Wish;
-use sam::run::ASKED;
+use sam::{dbus, links::Wish, notice, run::ASKED};
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::io::{self, Write};
@@ -62,6 +68,12 @@ pub fn open(wish: Wish, go_on: &mut dyn FnMut()) -> Result<(), &'static str> {
         while before.strong_count() > 0 {
             thread::sleep(LOOK);
         }
+        if let (Some((title, text)), true) = (&wish.notice, wanted()) {
+            notice::send(&wish.runtime, title, text);
+            if !wanted() {
+                thread::sleep(PAUSE);
+            }
+        }
         if !wanted() {
             return Err("the app asked for something else meanwhile");
         }
@@ -93,7 +105,12 @@ fn asked(
     let until = Instant::now() + ANSWER;
     let patience = if wish.ask { Duration::ZERO } else { SOON };
     let flags = Flags::AUTHENTICATION_CLIENT | Flags::MESSAGE_BUS_CONNECTION;
-    let bus = DBusConnection::for_address_sync(&wish.bus, flags, None, Cancellable::NONE)?;
+    let bus = DBusConnection::for_address_sync(
+        &dbus::address(&wish.runtime).to_string_lossy(),
+        flags,
+        None,
+        Cancellable::NONE,
+    )?;
     let said = Rc::new(Cell::new(None));
     let heard = said.clone();
     // Before the call, so that no answer is missed. This connection makes one

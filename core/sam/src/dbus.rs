@@ -12,21 +12,26 @@
 // the copy by its number.
 //
 // The filter shows the app a name only as its rules (rules()) say. Each
-// switch of the permissions file adds today's SAM's list for it:
+// switch of the permissions file adds today's SAM's list for it, but for the
+// link portal:
 //
 // - dbus: the desktop portal, on its own object, with only the functions
-//   that need the person or show what happens (PORTAL: opening links,
-//   notifications, appearance settings, file dialogs, printing, email,
-//   inhibit and the system monitors), its request objects, whose signals
-//   carry its answers, reading its properties, as a version check does,
-//   and its signals; every other function of the portal is refused, among
-//   them Screenshot, Background, DynamicLauncher, Trash, Wallpaper,
+//   that need the person or show what happens (PORTAL: notifications,
+//   appearance settings, file dialogs, printing, email, inhibit and the
+//   system monitors), its request objects, whose signals carry its
+//   answers, reading its properties, as a version check does, and its
+//   signals; every other function of the portal is refused, among them
+//   Screenshot, Background, DynamicLauncher, Trash, Wallpaper,
 //   RemoteDesktop, InputCapture, GlobalShortcuts, Location, Usb,
 //   Clipboard, Secret, Camera and ScreenCast, and every other portal stays
 //   hidden, Flatpak's spawn portal among them. Then the notification
 //   service and the tray's watcher, the tray's item names (for processes
 //   2 to 12 of the box and items 0 to 2, as the toolkits name them), and
 //   the names below the app's own, io.github.gitzekatze.SAM.ID.*;
+// - links_unasked, with dbus: the link portal too (OpenURI). An app that
+//   calls it itself opens any link, and any file it can read, without a
+//   question, as the filter sees no arguments: so without this switch the
+//   filter refuses it, and SAM opens links and files for the app (links.rs);
 // - input_method: the sandbox frontends of Fcitx 5 and IBus, never
 //   Fcitx's controller, which can change its settings, and
 //   IBUS_USE_PORTAL, as today's SAM sets it: IBus's library uses its
@@ -111,9 +116,9 @@ use std::thread::{self, JoinHandle};
 
 const PROXY: &str = "/usr/bin/xdg-dbus-proxy";
 
-// The desktop portal's functions an app may call.
-const PORTAL: [&str; 11] = [
-    "OpenURI",
+// The desktop portal's functions an app may call, beside the link portal,
+// which has a switch of its own.
+const PORTAL: [&str; 10] = [
     "Notification",
     "Settings",
     "FileChooser",
@@ -210,15 +215,19 @@ fn rules(desktop: &Desktop, id: &AppId) -> Vec<String> {
             "org.freedesktop.portal.Desktop",
             "/org/freedesktop/portal/desktop",
         );
-        let functions = PORTAL.map(|f| format!("portal.{f}.*@{at}"));
+        let functions = PORTAL
+            .into_iter()
+            .chain(d.links_unasked.then_some("OpenURI"))
+            .map(|f| format!("portal.{f}.*@{at}"));
         let more = [
             format!("portal.Request.*@{at}/request/*"),
             format!("DBus.Properties.Get@{at}"),
             format!("DBus.Properties.GetAll@{at}"),
             format!("DBus.Introspectable.*@{at}"),
         ];
-        let calls = functions.into_iter().chain(more);
-        rules.extend(calls.map(|c| format!("--call={portal}=org.freedesktop.{c}")));
+        for call in functions.chain(more) {
+            rules.push(format!("--call={portal}=org.freedesktop.{call}"));
+        }
         rules.push(format!("--broadcast={portal}=@/org/freedesktop/portal/*"));
         for item in ["org.kde", "org.freedesktop"] {
             for process in 2..=12 {
@@ -251,7 +260,7 @@ impl Filter {
 
 // The address of the session bus: the one DBUS_SESSION_BUS_ADDRESS names,
 // else the one in the runtime folder `runtime`.
-pub(crate) fn address(runtime: &Path) -> OsString {
+pub fn address(runtime: &Path) -> OsString {
     let mut bus = OsString::from("unix:path=");
     bus.push(runtime.join("bus"));
     std::env::var_os("DBUS_SESSION_BUS_ADDRESS").unwrap_or(bus)

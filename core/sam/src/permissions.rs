@@ -8,8 +8,8 @@
 //             opened_files = "read-write" }
 //   network = { access = "none" }      (or "full")
 //   desktop = { wayland = true, x11 = false, gpu = true, sound = true, dbus = true,
-//               input_method = false, saved_logins = false, media_keys = false,
-//               show_in_folder = false }
+//               links_unasked = false, input_method = false, saved_logins = false,
+//               media_keys = false, show_in_folder = false }
 //   devices = { game_controllers = false }
 //   engine = { nested_sandboxes = false }
 //
@@ -110,9 +110,11 @@ pub enum NetworkAccess {
     Full,
 }
 
-// `dbus` gives the desktop portals, notifications, the tray and the app's
-// own name on the session bus; the four switches after it add input
-// methods, the keyring, media keys and "show in folder".
+// `dbus` gives the desktop portals, notifications, the tray, links and files
+// opened through SAM, which asks, and the app's own name on the session bus.
+// `links_unasked` lets it open them without a question, also by the link
+// portal itself, and gives nothing without `dbus`. The four switches after it
+// add input methods, the keyring, media keys and "show in folder".
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Desktop {
@@ -121,6 +123,7 @@ pub struct Desktop {
     pub gpu: bool,
     pub sound: bool,
     pub dbus: bool,
+    pub links_unasked: bool,
     pub input_method: bool,
     pub saved_logins: bool,
     pub media_keys: bool,

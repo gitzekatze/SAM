@@ -12,7 +12,7 @@ fn the_example_file_reads_as_written() {
 format = 1
 files = { user_folders = { documents = "read-write", pictures = "read-only" }, extra_folders = [{ path = "/mnt/photos", access = "read-only" }], opened_files = true }
 network = { access = "none" }
-desktop = { wayland = true, x11 = false, gpu = true, sound = true, dbus = true, input_method = false, saved_logins = false, media_keys = false, show_in_folder = false }
+desktop = { wayland = true, x11 = false, gpu = true, sound = true, dbus = true, links_unasked = false, input_method = false, saved_logins = false, media_keys = false, show_in_folder = false }
 devices = { game_controllers = false }
 engine = { nested_sandboxes = false }
 "#;
@@ -50,7 +50,8 @@ fn a_missing_key_means_off() {
 }
 
 // Every field is named here, so a new one does not build until it is, and
-// each has its rating: the switches those of today's SAM, a folder by its
+// each has its rating: the switches those of today's SAM, but for
+// links_unasked, which it does not have, a folder by its
 // access, and one that leads into the system's own folders, also by a name
 // that is no valid text, or to a place nobody judged, Dangerous.
 #[test]
@@ -77,6 +78,7 @@ fn every_permission_has_its_rating() {
             gpu: true,
             sound: true,
             dbus: true,
+            links_unasked: true,
             input_method: true,
             saved_logins: true,
             media_keys: true,
@@ -101,11 +103,11 @@ fn every_permission_has_its_rating() {
     let grants = all.grants("/h".as_ref(), &[], &places.map(String::from));
     // Each rating by its first letter: Harmless, Some access, Think twice,
     // Dangerous. The folders, then opened files, the network, Wayland, X11,
-    // graphics, sound, the bus, input methods, the keyring, the keyring with
-    // the network, media keys, the file manager, game controllers and nested
-    // sandboxes.
+    // graphics, sound, the bus, links unasked, input methods, the keyring,
+    // the keyring with the network, media keys, the file manager, game
+    // controllers and nested sandboxes.
     let letters: String = grants.iter().map(|g| g.0.to_string().remove(0)).collect();
-    assert_eq!(letters, "HSSTDDDDSTHTSSHHTDHHSS");
+    assert_eq!(letters, "HSSTDDDDSTHTSSHDHTDHHSS");
     let opened = Permissions::parse("format = 1\nfiles.opened_files = 'read-only'").unwrap();
     let said = "\n- [Harmless] read files you open with it".to_owned();
     let listed = opened.listed("/h".as_ref(), &[], &[]);

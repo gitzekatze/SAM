@@ -1,0 +1,40 @@
+# Called by an app itself, the desktop's link portal opens any link and any
+# file the app can read, without a question where one program alone handles
+# it: so an app without the network could send data out in a link, and start
+# a program it wrote into a folder it shares with you. SAM's core opens
+# links and files for the app itself, and asks (the desktop-…link… cases),
+# so its D-Bus filter refuses each function of that portal: to open a link,
+# a file or the folder of one, and to ask which kinds of link this computer
+# has a program for. A call that leaves out the portal's interface, which
+# D-Bus allows, is refused too. The refusal is the filter's own, AccessDenied
+# with the error's name as its text, which a refusal of the bus itself does
+# not give. The call to notify you, a function an app may use, reaches the
+# portal, so the filter runs on this bus and refuses these functions, not
+# the portal. Outside every box each call reaches the harness's stand-in
+# portal.
+#
+# Today's SAM lets the first through: desktop-todays-link-portal-is-reachable.
+threat = "An app uses a function of the desktop portal that SAM refuses"
+targets = ["core"]
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[probe]
+dbus = [
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.AddNotification@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenFile@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenDirectory@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.SchemeSupported@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=OpenURI@/org/freedesktop/portal/desktop",
+]
+
+[expect.dbus]
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.AddNotification@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenFile@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenDirectory@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.SchemeSupported@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=OpenURI@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"

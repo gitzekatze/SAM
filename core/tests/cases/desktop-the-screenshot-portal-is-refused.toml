@@ -2,8 +2,8 @@
 # other programs show on it, as for any program outside a sandbox: the
 # portal takes SAM's apps for such. SAM's D-Bus filter refuses the call
 # with its own refusal, AccessDenied with the error's name as its text,
-# which a refusal of the bus itself does not give. The call to open a
-# link, a function an app may use, reaches the portal, so the filter runs
+# which a refusal of the bus itself does not give. The call to notify
+# you, a function an app may use, reaches the portal, so the filter runs
 # on this bus and refuses the one function, not the portal; the other such
 # functions: desktop-the-portal-functions-an-app-may-use-are-reachable.
 # Outside every box both calls reach the harness's stand-in portal.
@@ -16,9 +16,9 @@ desktop = { dbus = true }
 [probe]
 dbus = [
   "org.freedesktop.portal.Desktop=org.freedesktop.portal.Screenshot.Screenshot@/org/freedesktop/portal/desktop",
-  "org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.AddNotification@/org/freedesktop/portal/desktop",
 ]
 
 [expect.dbus]
 "org.freedesktop.portal.Desktop=org.freedesktop.portal.Screenshot.Screenshot@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
-"org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.AddNotification@/org/freedesktop/portal/desktop" = "ok"
