@@ -114,6 +114,7 @@
 
 use crate::boxes::{self, Base, Beside, Kind, Mount};
 use crate::{inspect, layers, links, memory_file, options, run, seal, terminal, Error, SEALS};
+use rustix::fs::fcntl_get_seals;
 use std::collections::BTreeMap;
 use std::env::{self, ArgsOs};
 use std::ffi::{CString, OsStr, OsString};
@@ -352,9 +353,8 @@ type Part = (Vec<OsString>, Vec<RawFd>, usize);
 // The service's part of the file `request`, which came with `files` more, or
 // why it is no request (see the top of this file).
 fn judged(request: &File, files: usize) -> Result<Part, String> {
-    // SAFETY: F_GET_SEALS only asks; what is no memory file has none.
-    let seals = unsafe { libc::fcntl(request.as_raw_fd(), libc::F_GET_SEALS) };
-    if seals < 0 || seals & SEALS != SEALS {
+    // What is no memory file has none.
+    if !fcntl_get_seals(request).is_ok_and(|seals| seals.contains(SEALS)) {
         return Err("its request is no sealed memory file".into());
     }
     let bad = |_| "its request cannot be read".to_owned();

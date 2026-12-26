@@ -59,13 +59,13 @@ pub mod run;
 pub mod sound;
 pub mod terminal;
 
+use rustix::fs::{fcntl_add_seals, memfd_create, MemfdFlags, SealFlags};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use std::ffi::CStr;
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::Path;
 
@@ -212,24 +212,17 @@ fn private_folders(path: impl AsRef<Path>) -> io::Result<()> {
 // SAM hands to Bubblewrap by its descriptor; no program SAM starts gets it
 // unless SAM hands it on.
 fn memory_file(name: &CStr) -> io::Result<File> {
-    // SAFETY: the name is a C string, and memfd_create reads nothing else.
-    let fd =
-        unsafe { libc::memfd_create(name.as_ptr(), libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING) };
-    if fd < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: fd is a new descriptor of this process, owned by this File alone.
-    Ok(unsafe { File::from_raw_fd(fd) })
+    let flags = MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING;
+    Ok(memfd_create(name, flags)?.into())
 }
 
 // The seals of a memory file that nothing changes any more.
-const SEALS: i32 = libc::F_SEAL_SEAL | libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_WRITE;
+const SEALS: SealFlags = SealFlags::SEAL
+    .union(SealFlags::SHRINK)
+    .union(SealFlags::GROW)
+    .union(SealFlags::WRITE);
 
 // Seals the memory file `file` for good, once it is written.
 fn seal(file: &File) -> io::Result<()> {
-    // SAFETY: fcntl only adds seals to a file that stays open.
-    if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_ADD_SEALS, SEALS) } < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(())
+    Ok(fcntl_add_seals(file, SEALS)?)
 }
