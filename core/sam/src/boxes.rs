@@ -678,10 +678,13 @@ pub fn base(
 // What SAM runs beside an app's box during a start: the D-Bus filter
 // (dbus.rs), or the box of the sound relay (sound.rs), with SAM's end of the
 // pipe it reports on, and of the pipe that holds the relay's box
-// (Base::stays); or the second box (run::start). When this is dropped, SAM
-// ends it and waits for its end, and ends with it whatever else is in the
-// process group it leads, if it leads one: Bubblewrap's first process in a
-// box that is not built yet does not end with Bubblewrap.
+// (Base::stays); or the second box (run::start). Each is started as the
+// leader of a process group of its own (process_group(0)). When this is
+// dropped, SAM ends that whole group and waits for its leader's end:
+// Bubblewrap's first process in a box that is not built yet does not end with
+// Bubblewrap. Where Bubblewrap alone has died before it named that process,
+// SAM ends no group, as its number may be another's by then, and the process
+// may stay, as for the app's box (run.rs, where SAM's end reaches Bubblewrap).
 pub struct Beside {
     pub child: Child,
     pub end: PipeReader,
@@ -693,10 +696,9 @@ impl Drop for Beside {
         if let Ok(None) = self.child.try_wait() {
             // SAFETY: kill only sends a signal. SAM has not waited for the
             // child, so its number is still its own, and names no group but
-            // the one it leads.
+            // the one it leads, with itself in it.
             unsafe { libc::kill(-(self.child.id() as i32), libc::SIGKILL) };
         }
-        let _ = self.child.kill();
         let _ = self.child.wait();
     }
 }
@@ -879,6 +881,8 @@ impl Base {
     //   nothing in them but the sockets and files SAM shows there, and so are
     //   its /proc, its /dev and, for an app without the computer's network,
     //   its loopback;
+    // - it has no /dev/console, which Bubblewrap makes only in a box with a
+    //   terminal;
     // - it never shares the computer's IPC namespace, which only X11 needs;
     // - it reads its files in memory from copies of the descriptors with a
     //   position of their own: Bubblewrap reads each from where it stands,

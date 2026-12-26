@@ -137,12 +137,16 @@
 //
 // A second box can run beside the app's, for a service that builds boxes for
 // the app's own programs: with the app's view and never more than the app
-// has (Base::twin says what differs). No start asks for one yet (`service`).
-// Bubblewrap builds both at the same time, and the same check of its mounts
-// releases it (released()), but the app waits for it at no point: SAM starts
-// it after the app's box and looks at it once the app runs, only as long as
-// the app does (settled()). Where it cannot be had, the app runs on, and SAM
-// says so. It has no terminal, no input and no output, and a process group
+// has, but that it may make user namespaces, which the app may only with its
+// permission (Base::twin says what differs). No start asks for one yet
+// (`service`). Bubblewrap builds both at the same time, and the same check of
+// its mounts releases it (released()). The app waits for it at no point but
+// for the moment before its own release in which SAM makes the second box's
+// command and starts its Bubblewrap: SAM looks at the second box once the app
+// runs, only as long as the app does (settled()). Where it cannot be had, the
+// app runs on, and SAM says so, with a terminal of SAM's only once the app
+// has ended, as that one is the app's until then and raw.
+// It has no terminal, no input and no output, and a process group
 // of its own; it ignores what the app's Bubblewrap ignores at a logout, and
 // ends after the app's box, and with SAM as that does.
 
@@ -211,7 +215,9 @@ pub(crate) const NO_BOX: &str =
     "SAM could not set up the app's box or start the app in it, so the app did not run: any error \
      printed says why, and `sam-jail doctor` checks this computer";
 
-// Why there is no second box, where no mount of it lay astray.
+// Why there is no second box, where no mount of it lay astray. SAM waits up
+// to three times for it, a minute each: until Bubblewrap names its process,
+// until the box is built, and until its program runs (settled()).
 const NO_SECOND: &str = "it was not built within a minute, or ended at its start";
 
 // What to start: the app `id`, handed the files `opened`, with the arguments
@@ -480,7 +486,8 @@ pub fn start(
     };
     let output = output.map_err(fail)?;
     let person = terminal::person(&output).map_err(fail)?;
-    inside.extend(person.is_some().then(|| "--terminal".into()));
+    let raw = person.is_some();
+    inside.extend(raw.then(|| "--terminal".into()));
     let run = boxes::runtime_folder();
     let writable = ["/dev", "/proc", "/tmp", "/var/tmp", run.as_str()].map(OsStr::new);
     let writes = writes.iter().map(|w| w.as_os_str());
@@ -557,14 +564,24 @@ pub fn start(
         }
         // It ends when this is dropped, after the app's box.
         let beside = beside.map(|b| settled(b?, &mut child));
-        if let Some(Err(why)) = &beside {
-            tell(&format!(
-                "SAM can build no sandboxes for this app's own programs ({why}). A program that \
-                 asks for one is refused."
-            ));
+        let mut lacks = || {
+            if let Some(Err(why)) = &beside {
+                tell(&format!(
+                    "SAM can build no sandboxes for this app's own programs ({why}). A program \
+                     that asks for one is refused."
+                ));
+            }
+        };
+        // On a raw terminal, which is the app's now, the line would lie
+        // across what the app shows.
+        if !raw {
+            lacks();
         }
         let status = child.wait();
         streams.ended(|| ASKED.load(SeqCst));
+        if raw {
+            lacks();
+        }
         (status, released)
     });
     let (status, released) = ended.map_err(fail)?;
