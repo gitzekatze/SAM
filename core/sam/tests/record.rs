@@ -66,6 +66,7 @@ fn record() -> Record {
         own_names: vec!["org.example.App".into()],
         granted: Default::default(),
         name: "App".into(),
+        adding: false,
     }
 }
 
@@ -165,7 +166,7 @@ fn a_record_is_read_for_its_own_folder_only() {
     let unknown = format!(
         "{at}: the record, line 3: unknown field `root`, expected one of `format`, `check`, \
          `id`, `appimage`, `x86_32`, `terminal`, `own_names`, `granted`, \
-         `name`, `fingerprint`"
+         `name`, `adding`, `fingerprint`"
     );
     let other = format!("{at}: the record is in format 2; this SAM reads format 1");
     let not = |id: &str| format!("{at}: the app id {id:?} {ignored}");

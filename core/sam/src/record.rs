@@ -43,7 +43,11 @@
 // app's name; one that was changed outside SAM is shown and cleaned before it
 // is confirmed (run::review). It is empty in a record from before SAM kept
 // it, which stays as good as it was; such an app has no name but its ID until
-// it is added again.
+// it is added again. `adding = true` stands above the fingerprint only while
+// an add takes a changed AppImage for the app, and after one that was
+// stopped: the app may be half the old one and half the new one, so it does
+// not start (run.rs) until an add of the same AppImage has ended well
+// (intake.rs, renew()).
 //
 // check is the SHA-256 of the record's other fields and the exact text of
 // permissions.toml: whatever writes the record seals both files with it
@@ -147,6 +151,15 @@ pub struct Record {
     pub own_names: Vec<String>,
     pub granted: Vec<String>,
     pub name: String,
+    pub adding: bool,
+}
+
+// The record of each app below `home` that can be read (Record::read).
+pub fn all(home: &Path) -> impl Iterator<Item = Record> + '_ {
+    let apps = fs::read_dir(home.join(DATA).join("apps"));
+    let apps = apps.into_iter().flatten().flatten();
+    let apps = apps.filter_map(|a| AppId::new(a.file_name().to_str()?).ok());
+    apps.filter_map(|a| Record::read(home, &a).ok())
 }
 
 impl Record {
@@ -185,6 +198,7 @@ impl Record {
             own_names: stored.own_names,
             granted: stored.granted,
             name: stored.name,
+            adding: stored.adding,
         };
         Ok((record, stored.check))
     }
@@ -213,7 +227,7 @@ impl Record {
         });
         let (mut record, check, permissions, text) = kept.map_err(|e| match folder.exists() {
             true => Error::Failed(format!(
-                "{e}. Put this right, or add the AppImage again, as a new app"
+                "{e}. Put this right, or add the AppImage again under another path, as a new app"
             )),
             false => e,
         })?;
@@ -269,6 +283,7 @@ impl Record {
             own_names: self.own_names.clone(),
             granted: self.granted.clone(),
             name: self.name.clone(),
+            adding: self.adding,
             fingerprint: self.fingerprint.clone(),
         };
         let fields = serde_json::to_string(&stored).map_err(|e| Error::Failed(e.to_string()))?;
@@ -311,5 +326,8 @@ struct Stored {
     // Missing in a record of a SAM that did not keep it yet.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     name: String,
+    // Missing unless it is true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    adding: bool,
     fingerprint: Fingerprint,
 }

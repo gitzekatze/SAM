@@ -32,8 +32,7 @@
 // - it is no name of the media players' protocol (org.mpris), except a
 //   player's own, org.mpris.MediaPlayer2.NAME, with the switch media_keys,
 //   as the desktop finds the player to send its media keys to by that name;
-// - no other app of SAM's has learned it; an entry of the same AppImage is
-//   no other app, as a changed AppImage is added again beside its old one;
+// - no other app of SAM's has learned it;
 // - nobody owns it right now.
 //
 // Each start asks all of these again for the names in the app's record, so
@@ -62,7 +61,7 @@
 
 use crate::permissions::Desktop;
 use crate::places::Host;
-use crate::record::{AppId, Record, DATA};
+use crate::record::{self, Record};
 use crate::Error;
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
@@ -174,12 +173,7 @@ pub fn judged(
     if names.is_empty() {
         return (free, refused);
     }
-    let apps = fs::read_dir(host.home().join(DATA).join("apps"));
-    let apps = apps.into_iter().flatten().flatten();
-    let apps = apps.filter_map(|a| AppId::new(a.file_name().to_str()?).ok());
-    let others = apps.filter_map(|a| Record::read(host.home(), &a).ok());
-    // Neither this app itself nor its entry from before its AppImage changed.
-    let others = others.filter(|o| o.appimage != record.appimage);
+    let others = record::all(host.home()).filter(|o| o.id != record.id);
     let others: Vec<String> = others.flat_map(|o| o.own_names).collect();
     let runtime = host.runtime();
     let ask = |c| {

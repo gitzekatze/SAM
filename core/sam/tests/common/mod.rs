@@ -38,7 +38,7 @@ pub fn host(name: &str) -> (PathBuf, Host) {
 // Adds the AppImage `path` on `host` with `asked`, and with the person's yes
 // to let it unpack itself or not (`itself`).
 pub fn add(host: &Host, path: &Path, asked: Asked, itself: bool) -> Result<Added, Error> {
-    let prepared = intake::prepare(host, INSIDE.as_ref(), path, None, itself)?;
+    let prepared = intake::prepare(host, INSIDE.as_ref(), path, None, None, itself)?;
     intake::store(prepared, asked)
 }
 
@@ -88,6 +88,7 @@ pub fn shell(host: &Host, name: &str, permissions: &str) -> PathBuf {
         own_names: Default::default(),
         granted: Default::default(),
         name: Default::default(),
+        adding: false,
     };
     fs::write(folder.join("permissions.toml"), permissions).unwrap();
     record.write(&folder, permissions).unwrap();

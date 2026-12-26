@@ -124,7 +124,7 @@ The app calls itself "App 2".
 With its settings and private home kept, it may
 - read its AppImage, "App.AppImage"
 - [Harmless] read files you open with it
-sam-jail: SAM changed nothing without your yes. Give it on a terminal or with --yes
+sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes, to a permissions file with --checksum too
 sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at
 with one:
 sam-jail: the app has no internet, as its permissions leave the network off
@@ -325,7 +325,7 @@ mv new App.AppImage; chmod u+w $at/app; short "$0" add App.AppImage --yes; look;
 ''', '''
 SAM added the app appimage-app-1, unpacked into "{root}/undone/.local/share/sam-core/apps/appimage-app-1/app"
 version 1
-sam-jail: "{root}/undone/.local/share/sam-core/apps/appimage-app-1": Permission denied (os error 13)
+sam-jail: "{root}/undone/.local/share/sam-core/apps/appimage-app-1": Permission denied (os error 13); the app stays as it was
 sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at
 version 1
 SAM added the app appimage-app-1, unpacked into "{root}/undone/.local/share/sam-core/apps/appimage-app-1/app"

@@ -8,8 +8,11 @@
 //   not fit them: the person looks at the settings first (review());
 // - the AppImage file is not the one SAM unpacked: it holds something else
 //   (same()), as when another program swapped it, so the person adds it
-//   again to unpack it again. A file that is gone changes nothing: SAM
-//   starts what it unpacked, never the AppImage file;
+//   again, which keeps the app's settings and home (intake.rs). A file that
+//   is gone changes nothing: SAM starts what it unpacked, never the AppImage
+//   file;
+// - the record holds the mark of such an add that has not ended (record.rs),
+//   whatever the AppImage file is by now;
 // - a place rule refuses a grant or a file handed in, judged again at each
 //   start (places::judge), or files are handed in to an app that may not
 //   open any: each with its exact reason;
@@ -93,10 +96,11 @@
 //   it was.
 //
 // A start holds the app's lock (locked()) shared, from before it reads the
-// record until it ends, and a remove (remove()) and a review (review()) hold
-// it alone, so neither begins under the other. A changed app starts only
-// after a review, and a review refuses while a copy of the app runs, so two
-// copies of an app that share this lock never run with different settings.
+// record until it ends, and a remove (remove()), a review (review()) and an
+// add of its changed AppImage (intake::Known) hold it alone, so neither begins
+// under the other. A changed app starts only after a review, and a review
+// refuses while a copy of the app runs, so two copies of an app that share
+// this lock never run with different settings.
 // While it runs, the start has a folder of its own in the runtime folder,
 // sam-core/ID/PID, which goes when the start ends, and with the app where a
 // launcher that was killed left it.
@@ -345,6 +349,12 @@ pub fn start(
         log.open(host.home(), &id);
     }
     let (record, permissions, _) = Record::kept(host.home(), &id, true)?;
+    if record.adding {
+        return Err(again(
+            &record,
+            "SAM was stopped while it took the changed AppImage",
+        ));
+    }
     let appimage = unpacked(host.home(), &record)?;
     let judged = places::judge(host, &permissions, app.opened)?;
     for (i, (s, now)) in judged.shown.iter().zip(judged.granted()).enumerate() {
@@ -597,13 +607,24 @@ fn unpacked(home: &Path, record: &Record) -> Result<Option<(OwnedFd, PathBuf)>, 
         }
         // SAM did not read the file to its end, and start() stops soon.
         _ if ASKED.load(SeqCst) => Ok(None),
-        _ => Err(Error::Failed(format!(
-            "{:?} is not the AppImage SAM unpacked, as it changed since or cannot be looked \
-             at (another program may have swapped it), so SAM does not start the app; add it \
-             again to unpack it again",
-            record.appimage
-        ))),
+        _ => Err(again(
+            record,
+            "its AppImage changed since SAM unpacked it, maybe swapped by another program, or \
+             cannot be looked at",
+        )),
     }
+}
+
+// Why SAM did not start the app of `record`, for `why`, where adding its
+// AppImage again is the way out. The command holds no path, as a shell may run
+// what somebody wrote into a file's name.
+fn again(record: &Record, why: &str) -> Error {
+    Error::Failed(format!(
+        "SAM did not start {}: {why}. `sam-jail add PATH` takes the file as it is now, after a \
+         question, and keeps the app's settings and private home. PATH is {:?}",
+        record.id.as_str(),
+        record.appimage
+    ))
 }
 
 // Whether `file` is the AppImage SAM unpacked the app of `record` from: all
@@ -844,15 +865,14 @@ pub fn review(
 }
 
 // The app `id`'s lock in the runtime folder `runtime`, taken shared for a
-// start, or alone for what `alone` names, a remove or a review, without
-// waiting: while one of these holds it, all others refuse, as the app is
-// being removed or reviewed, and while a start does, these refuse in today's
-// SAM's words, as the app is running. Its file, sam-core/.ID.lock, lies
-// beside the app's folder of starts, never in it (an id never starts with
-// a dot), so that removing that folder never removes it, as today's SAM
-// keeps its lock: made 0600, never a link, closed in what SAM starts, and
-// never deleted.
-fn locked(runtime: &Path, id: &AppId, alone: Option<&str>) -> Result<File, Error> {
+// start, or alone for what `alone` names, a remove, a review or an add of its
+// changed AppImage, without waiting: while one of these holds it, all others
+// refuse, and while a start does, these refuse in today's SAM's words, as the
+// app is running. Its file, sam-core/.ID.lock, lies beside the app's folder of
+// starts, never in it (an id never starts with a dot), so that removing that
+// folder never removes it, as today's SAM keeps its lock: made 0600, never a
+// link, closed in what SAM starts, and never deleted.
+pub(crate) fn locked(runtime: &Path, id: &AppId, alone: Option<&str>) -> Result<File, Error> {
     let folder = runtime.join("sam-core");
     let at = folder.join(format!(".{}.lock", id.as_str()));
     let mut open = OpenOptions::new();
@@ -873,7 +893,7 @@ fn locked(runtime: &Path, id: &AppId, alone: Option<&str>) -> Result<File, Error
         (_, Some(then)) if file.try_lock_shared().is_ok() => {
             format!("is running (maybe only in the system tray). Close it first, then {then}.")
         }
-        _ => "is being removed or reviewed".into(),
+        _ => "is being removed, reviewed or added again".into(),
     };
     Err(Error::Failed(format!("{} {busy}", id.as_str())))
 }
