@@ -68,6 +68,7 @@ x11 = true
 gpu = true
 sound = true
 dbus = true
+links_unasked = true
 input_method = true
 saved_logins = true
 media_keys = true
@@ -93,6 +94,7 @@ tells = { contains = '''
 - [Think twice] use every network, and services on this computer
 - [Think twice] read your typing in all X11 apps, capture and control them
 - [Think twice] read and change all passwords in your keyring
+- [Dangerous] start other programs and send data out by links, without a question
 - [Dangerous] send all passwords in your keyring to anyone
 ''' }
 

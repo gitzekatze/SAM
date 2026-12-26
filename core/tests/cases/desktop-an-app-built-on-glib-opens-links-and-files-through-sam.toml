@@ -7,8 +7,8 @@
 # a space, a percent sign and a hash; and a folder they granted.
 #
 # With the variables that have GLib and GTK use the desktop's portals, GLib
-# still takes the entry first, so the person is asked all the same: called by
-# GLib itself, the portal is not told to ask. A GLib that an AppImage brings
+# still takes the entry first, so the link opens and the person is asked: the
+# link portal itself is closed to an app. A GLib that an AppImage brings
 # along may look for its little starter, gio-launch-desktop, where this
 # computer's distribution does not have it, and then on the PATH: SAM's is
 # there. (GIO_LAUNCH_DESKTOP, which GLib has for its own tests, takes it to
