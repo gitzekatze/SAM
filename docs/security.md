@@ -1385,15 +1385,16 @@ The launcher never reads a request.
   places of its own that hold nothing read-only. Only then does that program
   read what to start, which the service never reads.
 - **The end.** A room ends with its program, with the `bwrap` that asked for
-  it and with the app's start. Before the room goes on, the service empties
-  the copy of the mounts, so that a drive stays in use for a room only as
-  long as the room itself lives. Whatever fails, a layer that does not load
-  among it, ends the room with the exit code 1 and a reason, before its
-  program runs. Only where the kernel has no Landlock at all does a room do
-  without it, as the app itself does there. The start's log gets a line
-  for each room that goes on and for each one there is not, so two where a
-  room's program does not start, with the program's name and never an
-  argument or a variable.
+  it and with the app's start. That `bwrap` ends with the program that
+  started it, if it was asked to (`--die-with-parent`). Before the room goes
+  on, the service empties the copy of the mounts, so that a drive stays in
+  use for a room only as long as the room itself lives. Whatever fails, a
+  layer that does not load among it, ends the room with the exit code 1 and a
+  reason, before its program runs. Only where the kernel has no Landlock at
+  all does a room do without it, as the app itself does there. The start's
+  log gets a line for each room that goes on and for each one there is not,
+  so two where a room's program does not start, with the program's name and
+  never an argument or a variable.
 
 An attack case asks the core for the same rooms as today's SAM
 (`core/tests/cases/rooms-a-room-with-everything-holds-no-more-than-its-box.toml`).
