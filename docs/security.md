@@ -1390,9 +1390,9 @@ app from writing where it may not. The launcher never reads a request.
   started it, if it was asked to (`--die-with-parent`). Before the room goes
   on, the service empties the copy of the mounts, so that a drive stays in
   use for a room only as long as the room itself lives. Whatever fails, a
-  layer that does not load among it, ends the room with the exit code 1 and a reason, before its
-  program runs. Only where the kernel has no Landlock at all does a room do
-  without it, as the app itself does there. The start's log gets a line
+  layer that does not load among it, ends the room with the exit code 1 and a
+  reason, before its program runs. Only where the kernel has no Landlock at
+  all does a room do without it, as the app itself does there. The start's log gets a line
   for each room that goes on and for each one there is not, so two where a
   room's program does not start, with the program's name and never an
   argument or a variable.
