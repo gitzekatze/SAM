@@ -398,8 +398,9 @@ pub fn landlock(writable: &[PathBuf]) -> Result<String, Error> {
 // Applies landlock()'s fence alone, for a box that builds boxes of its own:
 // under any file rule the kernel refuses every mount, and Bubblewrap needs
 // them. So here the box's mounts alone say what can be written. Gives the
-// report(), whose "full" then speaks of the fence alone; on a kernel before
-// Linux 6.12 nothing holds, and it says "none" and "fence off".
+// report(); on a kernel before Linux 6.12 nothing holds, and it says "none"
+// and "fence off". The report reads like landlock()'s, though no file rule
+// holds, so a caller takes "fence on" alone from it and does not use lost().
 pub fn fence() -> Result<String, Error> {
     use landlock::{Access, Ruleset, RulesetAttr, Scope, ABI};
     let status = Ruleset::default()

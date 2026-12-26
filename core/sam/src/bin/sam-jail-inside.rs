@@ -146,8 +146,8 @@ fn arguments() -> Option<Start> {
             b"--terminal" => terminal = true,
             b"--filters" => filters = Some(number(&mut args)?),
             b"--tasks" => tasks = Some(number(&mut args)?),
-            b"--fence" => fence = true,
-            b"--write" => write.push(args.next()?.into()),
+            b"--fence" if write.is_empty() => fence = true,
+            b"--write" if !fence => write.push(args.next()?.into()),
             b"--set" => {
                 let pair = args.next()?;
                 let at = pair
@@ -168,7 +168,7 @@ fn arguments() -> Option<Start> {
             _ => return None,
         }
     }
-    let report = report.filter(|fd| *fd > 2 && !(fence && !write.is_empty()))?;
+    let report = report.filter(|fd| *fd > 2)?;
     (!program.is_empty() && stay.is_none_or(|fd| fd > 2)).then_some(Start {
         report,
         filters: filters?,

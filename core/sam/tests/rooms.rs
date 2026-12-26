@@ -22,9 +22,10 @@ fn tables() -> BTreeMap<String, BTreeMap<String, String>> {
 }
 
 // With the fence alone, rooms can be built in the box, small ones and of its
-// whole root, each closed to further user namespaces (--disable-userns), and
-// the box can look into one that waits; neither the box nor a room reaches
-// the abstract socket outside. Without a layer both reach it. With the
+// whole root, each closed to further user namespaces (--disable-userns) and
+// with processes of its own, a room can add the helper's file rules, and the
+// box can look into one that waits and read its mounts; neither the box nor
+// a room reaches the abstract socket outside. Without a layer both reach it. With the
 // helper's file rules, which let it write everywhere here, Bubblewrap fails
 // at its first mount.
 #[test]
