@@ -1430,7 +1430,7 @@ fn start_program(app: &Path) -> Option<header::Header> {
 
 // The path by which the kernel reaches what the handle `it` names, in
 // /proc, with no link on the way but the handle's own.
-pub(crate) fn by(it: &File) -> PathBuf {
+pub(crate) fn by(it: &impl AsRawFd) -> PathBuf {
     PathBuf::from(format!("/proc/self/fd/{}", it.as_raw_fd()))
 }
 

@@ -178,7 +178,7 @@ pub(crate) fn folder(home: &Path, id: &AppId) -> io::Result<File> {
         .create(&state)?;
     let logs = Path::new("logs").join(id.as_str());
     let logs = run::made(&File::open(state)?.into(), &logs)?;
-    File::open(by(&logs.into()))
+    File::open(by(&logs))
 }
 
 // What a person sees of `c`, a character of a text that is not SAM's, in the

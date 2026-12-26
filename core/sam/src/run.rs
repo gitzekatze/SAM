@@ -132,7 +132,7 @@
 use crate::boxes::{self, Bubblewrap, Expected};
 use crate::dbus::Filter;
 use crate::inspect;
-use crate::intake::{self, open_folder, removed};
+use crate::intake::{self, by, open_folder, removed};
 use crate::links::{self, Links, Portal};
 use crate::log::{self, Log};
 use crate::names;
@@ -624,8 +624,7 @@ fn same(home: &Path, record: &Record, file: &File) -> io::Result<bool> {
     if now == *known {
         return Ok(true);
     }
-    let at = format!("/proc/self/fd/{}", file.as_raw_fd());
-    let same = now.size == known.size && sha256(at.as_ref(), now.size)? == known.sha256;
+    let same = now.size == known.size && sha256(&by(file), now.size)? == known.sha256;
     if same {
         let _ = Record::update(home, &record.id, |r| r.fingerprint = now);
     }
@@ -655,8 +654,7 @@ pub fn sha256(path: &Path, size: u64) -> io::Result<String> {
 pub(crate) fn made(home: &OwnedFd, path: &Path) -> io::Result<OwnedFd> {
     let mut at = places::open_beneath(home, Path::new("."))?;
     for part in path.components() {
-        let here = Path::new(&format!("/proc/self/fd/{}", at.as_raw_fd())).join(part);
-        match DirBuilder::new().mode(0o700).create(&here) {
+        match DirBuilder::new().mode(0o700).create(by(&at).join(part)) {
             Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
             _ => at = places::open_beneath(&at, Path::new(&part))?,
         }
