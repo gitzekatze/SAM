@@ -1,0 +1,85 @@
+# The scripts of the test in loader.rs, and what they show for each start
+# (common::beside).
+
+[script]
+# Before a start, in its folder: the app, in its home, and the versions of
+# glycin, its loaders and gdk-pixbuf, from the system's packages, for the
+# test's errors. The app opens a PNG and an SVG picture, each of 24 by 16
+# points in one colour, which glycin reads with two different loaders, in a
+# process of its own each, as glycin remembers whether `bwrap` worked. What it
+# shows of a picture is its size and its first point.
+before = '''
+ln -s "$0" bwrap
+. /etc/os-release
+case $ID in
+ubuntu) dpkg-query -W '*glycin*' 'libgdk-pixbuf-2.0-0' ;;
+fedora) rpm -q glycin-loaders glycin-libs gdk-pixbuf2 ;;
+arch) pacman -Q glycin gdk-pixbuf2 ;;
+*) echo "no versions known for $ID" ;;
+esac > measured 2>&1
+cd home/.local/share/sam-core/apps/app
+mkdir -m 700 home
+cd home
+base64 -d > picture.png <<'END'
+iVBORw0KGgoAAAANSUhEUgAAABgAAAAQCAIAAACDRijCAAAAGklEQVR42mMwXlVOFcQwatCoQaMGjRpEGQIAUrX+EE6y6+4AAAAASUVORK5CYII=
+END
+cat > picture.svg <<'END'
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="16"><rect width="24" height="16" fill="#3a7"/></svg>
+END
+cat > open.py <<'END'
+import sys
+import gi
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+picture = GdkPixbuf.Pixbuf.new_from_file(sys.argv[1])
+print(picture.get_width(), picture.get_height(), *picture.get_pixels()[:3])
+END
+[ "${PWD#*/loader-missing/}" = "$PWD" ] || touch missing
+cat > view <<'END'
+cd "$HOME"
+# The service is gone by then, and SAM has told of it.
+[ ! -e missing ] || sleep 5
+for picture in picture.png picture.svg; do
+    said=$(/usr/bin/python3 open.py "$picture" 2>> errors) || said="does not open"
+    echo "$picture: $said"
+done > app
+exit 0
+END
+'''
+# After it: what the app saw, how often glycin said that it reads a picture
+# without a sandbox, and the start's log, but for the rooms of glycin's own
+# trials, whose program is true. What the app's programs and the log said in
+# full goes to the test's errors.
+after = '''
+home=home/.local/share/sam-core/apps/app/home
+log=home/.local/state/sam-core/logs/app/1.log
+cat "$home/errors" "$log" >> measured 2>&1
+cat "$home/app"
+echo "without a sandbox: $(grep -ci 'without sandbox' measured)"
+grep 'Room service' "$log" | grep -v 'a room for true$' | sort -u
+'''
+
+# What the helper gets in the second box, by the name of the start: what
+# every start of SAM's gives it, or a program that is not there.
+[service]
+loader-missing = "--fence -- /nowhere"
+loader-opens = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
+
+# What SAM says, how the app ended, and what the script `after` shows.
+[shown]
+loader-missing = '''
+SAM can build no sandboxes for this app's own programs (it was not built within a minute, or ended at its start). A program that asks for one is refused.
+ended with 0
+picture.png: does not open
+picture.svg: does not open
+without a sandbox: 0
+'''
+loader-opens = '''
+
+ended with 0
+picture.png: 24 16 51 170 119
+picture.svg: 24 16 51 170 119
+without a sandbox: 0
+app: SAM's Room service: a room for glycin-image-rs
+app: SAM's Room service: a room for glycin-svg
+'''

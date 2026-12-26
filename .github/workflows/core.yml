@@ -147,7 +147,8 @@ jobs:
       # (SAM_TEST_STAND_INS, as core/ci/cases.sh sets it for the core jobs),
       # and neither DwarFS's tools nor a user service manager, the DwarFS
       # path its self-unpack test is told (SAM_TEST_DWARFS). sway,
-      # wayland-info and xauth are for its display test, the step cards
+      # wayland-info and xauth are for its display test, gdk-pixbuf2 and
+      # glycin-loaders for its loader test, the step cards
       # makes that test's stand-ins for graphics cards, and Fedora's
       # xdg-dbus-proxy is for the core's check of the computer alone.
       - name: The cases against today's SAM on Fedora
@@ -156,7 +157,7 @@ jobs:
             dnf install -y --setopt=install_weak_deps=False rust cargo gcc glibc-static bubblewrap squashfs-tools bsdtar util-linux \
               dbus-daemon meson ninja-build glib2-devel pkgconf-pkg-config xz libseccomp-devel sway wayland-utils \
               xorg-x11-xauth pipewire pipewire-pulseaudio wireplumber pulseaudio-utils xdg-dbus-proxy \
-              python3-gobject-base systemd
+              python3-gobject-base systemd gdk-pixbuf2 glycin-loaders
             /src/core/ci/cases.sh cards
             useradd -m tester
             chown -R tester /src
