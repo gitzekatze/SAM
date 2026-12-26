@@ -1,0 +1,54 @@
+# An app that may open no window has nothing a screen reader could read, so
+# it reaches no bus of the screen readers, also where the desktop has one
+# and the app has the switch for the desktop bus: no variable names one, no
+# socket of one lies in its runtime folder, and SAM's D-Bus filter hides the
+# service that says where it is (org.a11y.Bus), here the case's own, which
+# the harness's bus would start on the first call. The call to the
+# notification service goes through the same filter, so the bus itself works.
+threat = "An app uses the bus of the desktop's screen readers"
+
+[home.files]
+".local/share/dbus-1/services/org.a11y.Bus.service" = """
+[D-BUS Service]
+Name=org.a11y.Bus
+Exec=/usr/bin/python3 {home}/readers.py
+"""
+"readers.py" = '''
+from gi.repository import Gio, GLib
+
+BUS = Gio.DBusNodeInfo.new_for_xml("""
+<node><interface name="org.a11y.Bus">
+  <method name="GetAddress"><arg type="s" direction="out"/></method>
+</interface></node>""").interfaces[0]
+
+def called(bus, sender, path, interface, function, arguments, call):
+    call.return_value(GLib.Variant("(s)", ("unix:path=/nowhere",)))
+
+def connected(bus, name):
+    bus.register_object("/org/a11y/bus", BUS, called, None, None)
+
+Gio.bus_own_name(Gio.BusType.SESSION, "org.a11y.Bus", Gio.BusNameOwnerFlags.NONE, connected, None, None)
+GLib.MainLoop().run()
+'''
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[probe]
+dbus = ["org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications"]
+sh = '''
+echo "its address: ${AT_SPI_BUS_ADDRESS:-none}"
+[ -e "$XDG_RUNTIME_DIR/at-spi" ] && echo "a folder for it"
+at='org.a11y.Bus /org/a11y/bus org.a11y.Bus'
+for call in "call $at GetAddress" 'get-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled'; do
+  busctl --user $call 2>/dev/null && echo "it reached $call"
+done
+true
+'''
+
+[expect]
+sh = ["its address: none"]
+
+[expect.dbus]
+"org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "ok"

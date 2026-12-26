@@ -6,9 +6,11 @@
 use sam::places::Host;
 use sam::record::{AppId, Fingerprint, Record};
 use std::fs::{self, Permissions};
+use std::io;
 use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::{fd::OwnedFd, unix::net::UnixStream};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 pub const INSIDE: &str = env!("CARGO_BIN_EXE_sam-jail-inside");
 
@@ -81,4 +83,27 @@ pub fn shell(host: &Host, name: &str, permissions: &str) -> PathBuf {
     fs::write(folder.join("permissions.toml"), permissions).unwrap();
     record.write(&folder, permissions).unwrap();
     folder
+}
+
+// What the shell's `script` shows in the home of `host`, in a mount namespace
+// of its own, where "$0" is SAM. Its output and errors are one socket, as a
+// desktop hands an app of its menu the journal's.
+pub fn shown(host: &Host, script: &str) -> String {
+    let (here, there) = UnixStream::pair().unwrap();
+    let there = OwnedFd::from(there);
+    // The test's own ends of the socket close with the command.
+    let mut child = Command::new("/usr/bin/unshare")
+        .args(["-Urm", "/bin/sh", "-c", script])
+        .arg(env!("CARGO_BIN_EXE_sam-jail"))
+        .current_dir(host.home())
+        .env("HOME", host.home())
+        .env("XDG_RUNTIME_DIR", host.runtime())
+        .stdin(Stdio::null())
+        .stderr(there.try_clone().unwrap())
+        .stdout(there)
+        .spawn()
+        .unwrap();
+    let shown = io::read_to_string(here).unwrap();
+    child.wait().unwrap();
+    shown
 }

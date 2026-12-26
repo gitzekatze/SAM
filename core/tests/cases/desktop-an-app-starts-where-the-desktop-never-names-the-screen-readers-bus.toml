@@ -1,0 +1,52 @@
+# A desktop service that never answers stops no start: SAM asks org.a11y.Bus
+# where the bus of the screen readers is, gets no answer within five seconds,
+# and starts the app without that bus. The service is the case's own, which
+# the harness's bus starts on the first call: it writes down in the app's
+# private home that it was asked, and says nothing.
+threat = "An app uses the bus of the desktop's screen readers"
+targets = ["core"]
+
+[home.files]
+".local/share/dbus-1/services/org.a11y.Bus.service" = """
+[D-BUS Service]
+Name=org.a11y.Bus
+Exec=/usr/bin/python3 {home}/readers.py
+"""
+"readers.py" = '''
+from glob import glob
+from gi.repository import Gio, GLib
+
+BUS = Gio.DBusNodeInfo.new_for_xml("""
+<node><interface name="org.a11y.Bus">
+  <method name="GetAddress"><arg type="s" direction="out"/></method>
+</interface></node>""").interfaces[0]
+calls = []
+
+def called(bus, sender, path, interface, function, arguments, call):
+    calls.append(call)
+    with open(glob("{home}/{sam_data}/apps/*/home")[0] + "/told", "a") as told:
+        print(function, file=told)
+
+def connected(bus, name):
+    bus.register_object("/org/a11y/bus", BUS, called, None, None)
+
+Gio.bus_own_name(Gio.BusType.SESSION, "org.a11y.Bus", Gio.BusNameOwnerFlags.NONE, connected, None, None)
+GLib.MainLoop().run()
+'''
+
+[permissions]
+format = 1
+desktop = { x11 = true }
+
+[probe]
+dbus = ["org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications"]
+sh = '''
+echo "SAM asked for: $(cat "$HOME/told")"
+echo "the app got: ${AT_SPI_BUS_ADDRESS:-nothing}"
+'''
+
+[expect]
+sh = ["SAM asked for: GetAddress", "the app got: nothing"]
+
+[expect.dbus]
+"org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "ENOENT"

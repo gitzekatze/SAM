@@ -1,0 +1,132 @@
+# An app with windows and the desktop bus asks org.a11y.Bus on the session
+# bus where the bus of the screen readers is, as older Qt does, and whether a
+# screen reader runs, as Chromium and Qt do; and it hears when one starts
+# later. It cannot say that one runs, or none, for every app, and gets
+# nothing else of that service: no other function, no signal but the one of
+# that property's change, and that one of no other object.
+#
+# With a second bus on the same filter, SAM still reads the names the app
+# asks for on the session bus: it learns the one the app needs and starts it
+# again with it.
+#
+# org.a11y.Bus is the case's own, which the harness's bus starts once SAM
+# asks for the address, and the bus it names is a socket nobody answers on:
+# the app takes what it needs from the session bus alone.
+threat = "An app uses the bus of the desktop's screen readers"
+targets = ["core"]
+outside_exit = "code 0"
+
+[home.files]
+".local/share/dbus-1/services/org.a11y.Bus.service" = """
+[D-BUS Service]
+Name=org.a11y.Bus
+Exec=/usr/bin/python3 {home}/readers.py
+"""
+"readers.py" = '''
+import os
+import socket
+
+from gi.repository import Gio, GLib
+
+NODE = Gio.DBusNodeInfo.new_for_xml("""<node>
+<interface name="org.a11y.Bus">
+  <method name="GetAddress"><arg type="s" direction="out"/></method>
+  <method name="Other"/></interface>
+<interface name="org.a11y.Status">
+  <property name="IsEnabled" type="b" access="readwrite"/></interface>
+</node>""")
+at = os.path.dirname(os.environ["DBUS_STARTER_ADDRESS"].split(",")[0].split("=")[1]) + "/at-spi"
+os.mkdir(at)
+listener = socket.socket(socket.AF_UNIX)
+listener.bind(at + "/bus_0")
+listener.listen()
+
+def called(bus, sender, path, interface, function, arguments, call):
+    said = GLib.Variant("(s)", (f"unix:path={at}/bus_0,guid=0123456789abcdef",))
+    call.return_value(said if function == "GetAddress" else None)
+
+# With each question about the property it says three things to all: of
+# another object, another signal, and that the property changed.
+def enabled(bus, sender, path, interface, name):
+    changed = GLib.Variant("(sa{sv}as)", (interface, {name: GLib.Variant("b", True)}, []))
+    properties = "org.freedesktop.DBus.Properties"
+    bus.emit_signal(None, "/org/a11y/other", properties, "PropertiesChanged", changed)
+    bus.emit_signal(None, path, "org.a11y.Bus", "Said", None)
+    bus.emit_signal(None, path, properties, "PropertiesChanged", changed)
+    return GLib.Variant("b", False)
+
+def connected(bus, name):
+    for interface in NODE.interfaces:
+        bus.register_object("/org/a11y/bus", interface, called, enabled, lambda *asked: True)
+
+Gio.bus_own_name(Gio.BusType.SESSION, "org.a11y.Bus", Gio.BusNameOwnerFlags.NONE, connected, None, None)
+GLib.MainLoop().run()
+'''
+
+[permissions]
+format = 1
+desktop = { wayland = true, dbus = true }
+
+[probe]
+try = ["runtime_sockets"]
+dbus = ["needs:org.example.Unique"]
+sh = '''
+cat > /tmp/app.py <<'END'
+import os
+import threading
+
+from gi.repository import Gio, GLib
+
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+threading.Thread(target=GLib.MainLoop().run, daemon=True).start()
+heard, came = [], threading.Event()
+
+def hears(bus, sender, path, interface, signal, body):
+    if path.startswith("/org/a11y/"):
+        heard.append(f"{signal} of {path}")
+        if signal == "PropertiesChanged" and path == "/org/a11y/bus":
+            came.set()
+
+def ask(name, function, arguments=None):
+    interface, function = function.rsplit(".", 1)
+    try:
+        said = bus.call_sync("org.a11y.Bus", "/org/a11y/bus", interface, function, arguments, None,
+                             Gio.DBusCallFlags.NONE, 10000, None).unpack()
+    except GLib.Error as e:
+        said = e.message.split(":")[1].split(".")[-1]
+    print(f"{name}:", said)
+
+bus.signal_subscribe(None, None, None, None, None, Gio.DBusSignalFlags.NONE, hears)
+same = ("org.a11y.Status", "IsEnabled")
+ask("whether a screen reader runs", "org.freedesktop.DBus.Properties.Get", GLib.Variant("(ss)", same))
+came.wait(10)
+print("the app heard:", *heard)
+ask("saying that one runs", "org.freedesktop.DBus.Properties.Set",
+    GLib.Variant("(ssv)", (*same, GLib.Variant("b", True))))
+ask("another function", "org.a11y.Bus.Other")
+at = bus.call_sync("org.a11y.Bus", "/org/a11y/bus", "org.a11y.Bus", "GetAddress", None, None,
+                   Gio.DBusCallFlags.NONE, 10000, None).unpack()[0]
+print("the address leads to", at.split(",")[0].split("/")[-2:])
+END
+python3 /tmp/app.py 2>&1
+echo "its own: ${AT_SPI_BUS_ADDRESS#"unix:path=$XDG_RUNTIME_DIR/"}"
+'''
+
+[expect]
+exit = "code 0"
+starts = 2
+tells = { contains = "sam-jail: SAM lets the app own its name on the desktop bus from its next start on: org.example.Unique\n{\"probe\":" }
+sh = [
+  "whether a screen reader runs: (False,)",
+  "the app heard: PropertiesChanged of /org/a11y/bus",
+  "saying that one runs: AccessDenied",
+  "another function: AccessDenied",
+  "the address leads to ['at-spi', 'bus_0']",
+  "its own: at-spi/bus_0",
+]
+
+[expect.try]
+runtime_sockets = ["at-spi/bus_0", "bus"]
+
+[expect.dbus]
+"needs:org.example.Unique" = "ok"
