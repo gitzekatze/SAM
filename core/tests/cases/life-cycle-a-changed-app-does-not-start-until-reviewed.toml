@@ -13,7 +13,10 @@
 # read are neither started nor reviewed, and SAM names their file and says
 # what the person can do. With every switch on, the review names each, with
 # what it really gives and how risky that is, the riskiest last, and warns
-# first that SAM cannot always tell what was changed. The app can still be
+# first that SAM cannot always tell what was changed. Without the network the
+# file manager is a way out of the sandbox, as it opens any address the app
+# hands it: "Show in folder" is then riskier, says so, and with the keyring
+# lets the app send your passwords away. The app can still be
 # removed. Each refused start ends with 1, an error, so a script does not go
 # on as if the app had run.
 threat = "A script, another tool or a damaged disk changes an app's settings"
@@ -95,6 +98,22 @@ tells = { contains = '''
 - [Think twice] read your typing in all X11 apps, capture and control them
 - [Think twice] read and change all passwords in your keyring
 - [Dangerous] start other programs and send data out by links, without a question
+- [Dangerous] send all passwords in your keyring to anyone
+''' }
+
+[[then]]
+[then.change]
+permissions = '''
+format = 1
+desktop = { saved_logins = true, show_in_folder = true }
+'''
+
+[then.review]
+reply = { ok = true }
+tells = { contains = '''
+- run 32-bit programs
+- [Think twice] read and change all passwords in your keyring
+- [Think twice] have your file manager open any address, also on the network
 - [Dangerous] send all passwords in your keyring to anyone
 ''' }
 
