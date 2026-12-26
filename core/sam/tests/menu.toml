@@ -143,6 +143,149 @@ appimage-app-1
 appimage-app-2
 ''']
 
+# What the desktop shows of a start from the menu, by a notification service of
+# the row's own on a bus of its own, which writes down each call it gets:
+# service, replaced number, icon, title, text, buttons, hints and time. `runs`
+# gives the app a new program, `opens` starts it and shows how SAM ended and
+# what the service got, and journal.py hands SAM a socket for its errors, as
+# the desktop does, on which alone SAM looks for a reason in the app's output.
+# The service runs before the first start, so that its own start costs none of
+# the time SAM gives it; where it cannot run, that call shows why. The bus gets
+# the folder of its services by its configuration, not by the home.
+#
+# An app that ends well shows nothing; one that fails soon does, with its code
+# or the reason its output tells, also where SAM's errors go to a terminal of
+# another session, as those of a desktop begun on a console do. The same failure
+# shows nothing where a program reads SAM's reply (--json), where the app was
+# not started from the menu (run), and on SAM's own terminal; nor does a failure
+# after 11 seconds, an app that somebody ended, or one that is closed with SAM.
+# What stops the start shows in SAM's words: an app without a start program, a
+# data folder that SAM refuses before it looks at the app, and a file whose name
+# holds markup and a code. Last, SAM ends with the same words and the same code
+# where the service takes the notification, where it never answers, and where
+# there is none.
+notice = ['''
+format = 1
+files.opened_files = "read-only"
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+unset DBUS_SESSION_BUS_ADDRESS
+bus=$XDG_RUNTIME_DIR/bus
+mkdir services .dot; echo >'.dot/<b>a &amp; b'
+cat >bus.conf <<END
+<busconfig><type>session</type><listen>unix:path=$bus</listen>
+<servicedir>$PWD/services</servicedir>
+<policy context="default"><allow send_destination="*" eavesdrop="true"/>
+<allow eavesdrop="true"/><allow own="*"/></policy></busconfig>
+END
+cat >services/org.freedesktop.Notifications.service <<END
+[D-BUS Service]
+Name=org.freedesktop.Notifications
+Exec=/usr/bin/python3 $PWD/service.py
+END
+cat >service.py <<'END'
+import os, sys
+from gi.repository import Gio, GLib
+
+os.chdir(os.path.dirname(sys.argv[0]))
+SERVICE = Gio.DBusNodeInfo.new_for_xml("""
+<node><interface name="org.freedesktop.Notifications">
+  <method name="Notify"><arg type="s"/><arg type="u"/><arg type="s"/><arg type="s"/>
+    <arg type="s"/><arg type="as"/><arg type="a{sv}"/><arg type="i"/>
+    <arg type="u" direction="out"/></method>
+</interface></node>""").interfaces[0]
+
+unanswered = []
+
+def called(bus, sender, path, interface, function, words, call):
+    if os.path.exists("slow"):
+        unanswered.append(call)
+        return
+    with open("told", "a", encoding="utf-8") as told:
+        print(*words.unpack(), sep=" | ", file=told)
+    call.return_value(GLib.Variant("(u)", (1,)))
+
+def connected(bus, name):
+    bus.register_object("/org/freedesktop/Notifications", SERVICE, called, None, None)
+
+Gio.bus_own_name(Gio.BusType.SESSION, "org.freedesktop.Notifications",
+                 Gio.BusNameOwnerFlags.NONE, connected, None, None)
+GLib.MainLoop().run()
+END
+cat >journal.py <<'END'
+import socket, subprocess, sys
+journal, errors = socket.socketpair()
+sys.exit(subprocess.run(sys.argv[1:], stdout=errors, stderr=errors).returncode)
+END
+cat >terminal.py <<'END'
+import os, pty, sys
+sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))
+END
+dbus-daemon --config-file="$PWD/bus.conf" --nofork >/dev/null 2>&1 &
+daemon=$!
+trap 'kill $daemon 2>/dev/null; rm -f "$bus"' EXIT
+for i in $(seq 100); do [ -S "$bus" ] || sleep 0.1; done
+DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" busctl --user call org.freedesktop.DBus \
+    /org/freedesktop/DBus org.freedesktop.DBus StartServiceByName su \
+    org.freedesktop.Notifications 0 >/dev/null
+runs() { printf '#!/bin/sh\n%s\n' "$1" >.local/share/sam-core/apps/$app/app/AppRun; }
+opens() { "$@"; echo "code $?"; cat told 2>/dev/null; rm -f told; }
+shown() { grep -e '^code' -e '^SAM |' shown; }
+
+add
+runs 'echo fine'; opens python3 journal.py "$0" open $app
+runs 'exit 3'; opens python3 journal.py "$0" open $app
+opens python3 terminal.py setsid -w "$0" open $app >shown; shown
+runs 'echo "cannot open display: " >&2; exit 4'; opens python3 journal.py "$0" open $app
+echo "to nobody from the menu:"
+opens python3 journal.py "$0" --json open $app
+opens python3 journal.py "$0" run $app
+opens python3 terminal.py "$0" open $app >shown; shown
+runs 'sleep 11; exit 5'; opens python3 journal.py "$0" open $app
+runs 'exit 143'; opens python3 journal.py "$0" open $app
+runs 'sleep 60'; opens python3 journal.py timeout 4 "$0" open $app
+echo "stopped by SAM:"
+rm .local/share/sam-core/apps/$app/app/AppRun; opens python3 journal.py "$0" open $app
+opens env XDG_DATA_HOME="$HOME" "$0" open $app
+opens "$0" open $app "$PWD/.dot/<b>a &amp; b"
+echo >>App.AppImage; opens "$0" open $app
+touch slow; opens timeout 30 "$0" open $app
+kill $daemon; rm -f "$bus"; opens timeout 30 "$0" open $app
+''', '''
+code 0
+code 3
+SAM | 0 | dialog-warning | appimage-app-1 stopped right after starting | exited with code 3 (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
+code 3
+SAM | 0 | dialog-warning | appimage-app-1 stopped right after starting | exited with code 3 (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
+code 4
+SAM | 0 | dialog-warning | appimage-app-1 stopped right after starting | The app's output says that it could not open a display, and its permissions leave wayland off. (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
+to nobody from the menu:
+code 4
+code 4
+code 4
+code 5
+code 143
+code 124
+stopped by SAM:
+code 127
+SAM | 0 | dialog-warning | The start of appimage-app-1 failed | SAM could not set up the app's box or start the app in it, so the app did not run: any error printed says why, and `sam-jail doctor` checks this computer (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
+sam-jail: XDG_DATA_HOME names "{root}/notice", which is the home or a folder above it; SAM starts no app while it does, as that folder may hold keys: point it at a folder of its own or unset it
+code 1
+SAM | 0 | dialog-warning | The start of appimage-app-1 failed | XDG_DATA_HOME names "{root}/notice", which is the home or a folder above it; SAM starts no app while it does, as that folder may hold keys: point it at a folder of its own or unset it (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
+sam-jail: place rule 2: the opened file "{root}/notice/.dot/<b>a &amp; b" lies in "{root}/notice/.dot", an entry at the top of the home whose name starts with a dot; SAM never shows those
+code 1
+SAM | 0 | dialog-warning | The start of appimage-app-1 failed | place rule 2: the opened file "{root}/notice/.dot/‹b›a ＆amp; b" lies in "{root}/notice/.dot", an entry at the top of the home whose name starts with a dot; SAM never shows those (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
+sam-jail: "{root}/notice/App.AppImage" is not the AppImage SAM unpacked, as it changed since or cannot be looked at (another program may have swapped it), so SAM does not start the app; add it again to unpack it again
+code 1
+SAM | 0 | dialog-warning | The start of appimage-app-1 failed | "{root}/notice/App.AppImage" is not the AppImage SAM unpacked, as it changed since or cannot be looked at (another program may have swapped it), so SAM does not start the app; add it again to unpack it again (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
+sam-jail: "{root}/notice/App.AppImage" is not the AppImage SAM unpacked, as it changed since or cannot be looked at (another program may have swapped it), so SAM does not start the app; add it again to unpack it again
+code 1
+sam-jail: "{root}/notice/App.AppImage" is not the AppImage SAM unpacked, as it changed since or cannot be looked at (another program may have swapped it), so SAM does not start the app; add it again to unpack it again
+code 1
+''']
+
 # The person's own changes. An entry whose command is SAM's goes with the app,
 # whatever else changed; one whose command changed at all, here by a word more,
 # stays, and SAM names it. Its number is then not given again, nor is one where

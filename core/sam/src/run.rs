@@ -65,9 +65,11 @@
 //   handle, and systemd-resolved's folder, as today's SAM shows them;
 // - with any switch of the desktop bus on, the session bus through SAM's
 //   D-Bus filter, which runs beside the box, its socket in the start's
-//   folder, and ends with the start (dbus.rs); with none on, no bus. The
-//   app may own there the names it learned, and learns those this start
-//   asked for, once it has ended (names.rs);
+//   folder, and ends with the start (dbus.rs); with none on, no session
+//   bus. The app may own there the names it learned, and learns those this
+//   start asked for, once it has ended (names.rs);
+// - with desktop.wayland or desktop.x11, the bus of the desktop's screen
+//   readers, where it has one, through the same filter (dbus.rs);
 // - with desktop.sound, the socket of SAM's sound relay, which runs in a
 //   box of its own beside the app's and ends with the start (sound.rs);
 // - with desktop.wayland, desktop.x11 and desktop.gpu, the display and the
@@ -192,7 +194,7 @@ const CLOSED: &str = "closed by SAM";
 // themselves, but not where they hang.
 pub(crate) const NO_BOX: &str =
     "SAM could not set up the app's box or start the app in it, so the app did not run: any error \
-     above says why, and `sam-jail doctor` checks this computer";
+     printed says why, and `sam-jail doctor` checks this computer";
 
 // What to start: the app `id`, handed the files `opened`, with the arguments
 // `args`, its output going to SAM's errors where `to_errors` says so, and
@@ -223,6 +225,10 @@ pub struct Ended {
     pub layers: Option<String>,
     // Why the app failed, where its output tells (reasons.rs).
     pub reason: Option<String>,
+    // Whether the app failed by itself within 10 s of its box's start. One that
+    // fails later may have been used and closed: some end with an error
+    // whenever their window is closed.
+    pub soon: bool,
     // Whether the app failed and SAM learned a name of its own for it on the
     // session bus, so that it may do better in another start.
     again: bool,
@@ -278,6 +284,7 @@ fn closed() -> Ended {
         summary: CLOSED.into(),
         layers: Some(String::new()),
         reason: None,
+        soon: false,
         again: false,
     }
 }
@@ -431,7 +438,7 @@ pub fn start(
     let links = links::show(&mut b, &permissions, host, &id, &mine.0, app.portal)?;
     let desktop = &permissions.desktop;
     let own = || names::judged(host, &record, desktop, record.own_names.clone(), alone).0;
-    let filter = crate::dbus::filter(&mut b, desktop, &id, own, host.runtime(), &mine.0)?;
+    let filter = crate::dbus::filter(&mut b, desktop, &id, own, host, &mine.0, tell)?;
     if ASKED.load(SeqCst) {
         return Ok(closed());
     }
@@ -538,7 +545,8 @@ pub fn start(
     let success = layers.is_some() && by_sam || code == 0 || (record.terminal && own);
     // Not an app that did its work, that never ran, or that somebody closed.
     let failed = !success && layers.is_some() && !BY_SOMEBODY.contains(&code);
-    let failed = failed && begun.elapsed() < START;
+    let ran = begun.elapsed();
+    let failed = failed && ran < START;
     let reason = failed.then(|| reasons::of(&log.end(), &permissions));
     let summary = match code {
         // Bubblewrap could not build the box, or SAM's helper refused it or
@@ -559,6 +567,7 @@ pub fn start(
         summary,
         layers,
         reason: reason.flatten(),
+        soon: failed && ran.as_secs() < 10,
         again: failed && learned,
     })
 }

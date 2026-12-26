@@ -23,6 +23,7 @@
 // - terminal: the filter for what an app prints on a terminal;
 // - log: the short private log of each start;
 // - reasons: why an app failed, from what it printed;
+// - notice: SAM's desktop notifications;
 // - run: starting an app SAM added, in its box with both layers;
 // - doctor: whether this computer can run SAM's boxes.
 //
@@ -42,6 +43,7 @@ pub mod links;
 pub mod log;
 pub mod menu;
 pub mod names;
+pub mod notice;
 pub mod permissions;
 pub mod places;
 pub mod propose;

@@ -1588,6 +1588,53 @@ you picked. The sandbox check confirms that the socket is absent.
   opens a download) finds none, as before. An app that leaves `/usr/share`
   out of its `XDG_DATA_DIRS` does not see the entry
   (`core/tests/cases/desktop-an-app-built-on-glib-opens-links-and-files-through-sam.toml`).
+- **Screen readers can read the core's apps.** On Linux a screen reader
+  reads windows over a D-Bus of its own, the accessibility bus. Every
+  program on it can read all windows of the others, press keys and listen to
+  them, so today's SAM shows it to no app. The core gives it to every app
+  that may open windows, without a permission, through the same D-Bus filter
+  as the session bus, with rules that name each function: the app adds
+  itself to the list of programs, learns whether and for what a screen
+  reader listens, and tells it of its own keys and windows. The screen
+  reader calls the app. The app calls no other program there, not even the
+  reader. These are the rules Flatpak gives its apps, but for one: Flatpak
+  lets an app take a program out of the list (`Unembed`), and nothing checks
+  that it takes out itself, so an app could make another one silent for a
+  person who cannot see it. An app with the desktop bus may also ask there
+  where the accessibility bus is and whether a screen reader runs, and
+  hears when that changes
+  (`core/tests/cases/desktop-a-screen-reader-reads-the-app-which-reaches-no-other-app.toml`,
+  `core/tests/cases/desktop-an-app-learns-whether-a-screen-reader-runs-and-changes-nothing.toml`).
+  - *What the app gains:* it learns that a screen reader runs, which events
+    it listens for, and when any program joins or leaves that bus, other
+    boxed apps among them: by numbers, not by name, but it can so tell
+    roughly how many there are. Of a program that has called it, such as the
+    reader, it can ask the process number. It can say false things about its
+    own windows, which the reader reads aloud, as it could draw them for a
+    person who sees. It can also have another program listed twice, or name
+    another program's window as part of its own, without reading it. An app
+    run without SAM can do all this and more.
+  - *Who reads the app's windows:* every program on that bus outside a box,
+    not only a screen reader. A boxed app can neither call another boxed app
+    there nor hear its events.
+  - *Two apps that work together* can still pass each other data over that
+    bus, also where one of them has no network: the registry sends a short
+    message to whatever program an app names in `Embed`, at a place that the
+    app names too, and the filter does not read that text. It takes both
+    apps: one that was not made for it gets nothing it could use.
+  - *Where it does not work:* the start goes on without that bus where the
+    desktop has none, does not name it within five seconds or names one
+    outside its usual place (`at-spi` in the runtime folder), and SAM says so
+    where its filter fails. SAM asks with systemd's `busctl`, whose five
+    seconds count once the session bus lets it in; where that bus itself
+    hangs, the start waits for as long as `busctl` does. SAM does not follow an `AT_SPI_BUS_ADDRESS` set
+    in your session. **Many AppImages are built with Qt 5: a screen reader
+    can read these, and all with Qt before 6.4, only with the desktop bus
+    switch on**, as they look for the accessibility bus only where they have
+    a session bus. Apps on Electron or Chromium, too, notice a screen reader
+    only with that switch. WebKitGTK describes a web page under a name of its own on the
+    accessibility bus, which SAM does not give it, so a screen reader may
+    read such an app's window, but not the page.
 - **Single functions and signals of services** (`dbus.session.calls`,
   `dbus.session.broadcasts`) count in the risk word: a function of a
   service that can act outside the sandbox (systemd, the desktop shell)
@@ -4401,10 +4448,10 @@ names each such entry by its path. It changes and hides none
 - The entries are other programs' files, so the core reads none larger than
   1 MiB, names at most 20 and stops looking after 5 seconds. Where there are
   more than 20, or the time was over, it names what it found and says that it
-  did not get through all of them. The 5 seconds limit the search, not the end of
-  `sam-jail`: where an entry or a path in it lies on a FUSE disk whose server
-  no longer answers (`sshfs`), the command may end only when the disk answers
-  or is unmounted. The app is added by then.
+  did not get through all of them. The 5 seconds limit the search, not the end
+  of `sam-jail`: where an entry or a path in it lies on a FUSE disk whose
+  server no longer answers (`sshfs`), the command may end only when the disk
+  answers or is unmounted. The app is added by then.
 - *Not covered:* an entry made after the add; one in a folder inside a menu
   folder; the system's autostart folder; your autostart folder where only the
   terminal in which you add the app sets `XDG_CONFIG_HOME`, as the core then
@@ -4418,6 +4465,45 @@ names each such entry by its path. It changes and hides none
   own key `X-GNOME-Autostart-enabled=false`; one that starts the app through
   SAM but still names the AppImage in `TryExec`; and one for a file that is
   gone, whose name was the AppImage's with a space and more behind it.
+
+Nobody reads what a program from the menu writes to its errors, so where
+`sam-jail open` fails there, the core has the desktop show one notification,
+with SAM's own sentence and the place of the logs
+(`sams_menu_entry_starts_the_app_only_through_sam`):
+
+| How the start ended | Notification |
+|---|---|
+| SAM did not start the app: a place rule, a changed AppImage or record, an app being removed, a box that failed | "The start of appimage-paint-1 failed", with the reason |
+| The app failed within 10 seconds of its box's start, by an error code or a signal of its own | "appimage-paint-1 stopped right after starting", with the reason its output tells, or else its exit code |
+| The app failed later | none, as you may have used and closed it |
+| Somebody ended the app: SIGHUP, SIGINT, SIGKILL or SIGTERM did | none |
+| The app ended well, or as a terminal program with an error code of its own | none |
+| SAM was asked to close, as at logout, also where the start then fails | none |
+| SAM runs in front on the terminal its errors go to, or a program reads its reply (`--json`) | none |
+
+- Some apps hand your file to a copy of theirs that already runs, and then end
+  with an error code, as PrusaSlicer and some programs built on wxWidgets do.
+  Such a start gets a notification although nothing is wrong.
+- The notification names the app by its ID and holds none of the app's own
+  words, but for the name of a library that its output calls missing. It may
+  name a file or folder of yours, which the desktop may keep in its list of
+  notifications. It holds no markup: `<`, `>` and `&` become look-alikes. Some
+  desktops, GNOME among them, make a link of what looks like a web address, and
+  the name of a file you opened may look like one.
+- SAM calls the desktop's notification service with systemd's `busctl`, which
+  gives it 5 seconds for its answer, once the bus lets it in; for that `busctl`
+  has a longer limit of its own. Without the service, or with one that does not
+  answer, SAM ends with the same words and the same exit code.
+- SAM does not limit how often it notifies. An app that may use the desktop bus
+  and open files can call the desktop's link portal itself, and where the
+  desktop opens a type of file with that app alone, the app can have starts of
+  its own refused again and again, and so fill the screen with SAM's
+  notifications until you close it. A limit would not prevent that: with the
+  same switch the app reaches the notification service itself, and can send any
+  number of notifications there under any name, also SAM's.
+- A terminal program's window closes as SAM ends, and SAM's message goes with
+  it: no notification says it again. Nor does one for a desktop begun on a
+  console that starts programs in its own process group there.
 
 Adding an AppImage and *Unpack Again* first copy the file into SAM's own
 data folder, reading it once; its checksum, its signature and what is

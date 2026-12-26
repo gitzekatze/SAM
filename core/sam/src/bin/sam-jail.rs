@@ -17,7 +17,10 @@
 // files PATH, with the arguments ARG (sam::run). open is for the app's menu
 // entry (menu.rs): every word after the ID is a file, whatever it looks like,
 // as the desktop puts the names of files there that others chose, and the
-// app's arguments are those files, each by its real path. review shows on
+// app's arguments are those files, each by its real path. Where the app did not
+// start, or failed within 10 seconds, the desktop shows the person a
+// notification (sam::notice), but none with --json, nor where SAM's errors go
+// to a terminal it runs in front on. review shows on
 // stderr what an app may do and confirms it, before which an app whose
 // settings changed outside SAM, or whose granted folder leads elsewhere since,
 // does not start. remove deletes an app SAM added, its folder and all in it,
@@ -95,16 +98,17 @@ use sam::intake::{self, Added, Asked, Prepared};
 use sam::permissions::NetworkAccess;
 use sam::places::{self, Host};
 use sam::propose::propose;
-use sam::record::{AppId, Record};
+use sam::record::{AppId, Record, STATE};
 use sam::risk::{always, Risk};
 use sam::run::{self, Start};
-use sam::Error;
+use sam::{notice, Error};
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::io::{IsTerminal, Write};
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::atomic::Ordering::SeqCst;
 
 // What a command did: its exit code, and a sentence and the reply's data.
 type Done = (u8, Result<(String, Value), Error>);
@@ -165,7 +169,19 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
         // start (places::judge).
         let real = opened.iter().flat_map(|p| places::real_path(p));
         let args: Vec<_> = real.map(OsString::from).collect();
-        return Some(started(&target.to_string_lossy(), &opened, &args, json));
+        // Somebody reads SAM's reply, or its errors, where they are a terminal
+        // and SAM is what runs in front there: not those from a menu, which go
+        // to the desktop's log, a file or nowhere, or to the console the
+        // desktop was started on.
+        // SAFETY: each only gives the number of a process group, or -1.
+        let read = json || unsafe { libc::tcgetpgrp(2) == libc::getpgrp() };
+        return Some(started(
+            &target.to_string_lossy(),
+            &opened,
+            &args,
+            json,
+            read,
+        ));
     }
     if what == "run" {
         let mut opened = Vec::new();
@@ -177,7 +193,13 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
             }
         }
         let args: Vec<OsString> = rest.cloned().collect();
-        return Some(started(&target.to_string_lossy(), &opened, &args, json));
+        return Some(started(
+            &target.to_string_lossy(),
+            &opened,
+            &args,
+            json,
+            true,
+        ));
     }
     let (mut file, mut checksum, mut yes, mut itself) = (None, None, false, false);
     while let Some(arg) = rest.next() {
@@ -330,8 +352,11 @@ fn add(
 }
 
 // The start of the app `id`, handed `opened`, with `args`, as the library
-// judges it (run::run).
-fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done {
+// judges it (run::run). Unless somebody reads what SAM says of it (`read`), a
+// notification says that SAM did not start the app, or that the app failed
+// soon (Ended::soon), but none once SAM is asked to close: at logout the
+// session bus may go first, and the start fails for that.
+fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool, read: bool) -> Done {
     let app = Start {
         id,
         opened,
@@ -339,10 +364,28 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done 
         to_errors: json,
         portal: portal::open,
     };
+    let shows = |title: &str, why: &str| {
+        let runtime = places::needed(|n| std::env::var_os(n), "XDG_RUNTIME_DIR");
+        if let (false, Ok(runtime)) = (read || run::ASKED.load(SeqCst), runtime) {
+            notice::send(
+                &runtime,
+                title,
+                &format!("{why} (logs: ~/{STATE}/logs/{id})"),
+            );
+        }
+    };
+    let failed = format!("The start of {id} failed");
     let ended = match helper().and_then(|h| run::run(&h, &app, &mut told)) {
         Ok(ended) => ended,
-        Err(e) => return (1, Err(e)),
+        Err(e) => {
+            shows(&failed, &e.to_string());
+            return (1, Err(e));
+        }
     };
+    if ended.soon {
+        let why = ended.reason.as_ref().unwrap_or(&ended.summary);
+        shows(&format!("{id} stopped right after starting"), why);
+    }
     let done = match ended.layers {
         Some(layers) => {
             let data = json!({"app": id, "exit_code": ended.code, "success": ended.success,
@@ -350,7 +393,10 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool) -> Done 
                               "layers": layers});
             Ok((String::new(), data))
         }
-        None => Err(Error::Failed(ended.summary)),
+        None => {
+            shows(&failed, &ended.summary);
+            Err(Error::Failed(ended.summary))
+        }
     };
     (u8::try_from(ended.code).unwrap_or(u8::MAX), done)
 }
