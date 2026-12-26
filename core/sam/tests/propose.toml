@@ -7,7 +7,8 @@
 #   a terminal program;
 # - what the look at its files found: each fact that is true, the count of
 #   programs as 1 where there is any, and the version of its Electron (Facts
-#   in inspect.rs); `{}` stands for a look that failed;
+#   in inspect.rs); `{}` stands for a look that failed, which tells no own
+#   words either;
 # - what the SAM of crates/ proposes;
 # - what the core must propose, which may never be more.
 # A grant is its key in the permissions file, with its level where it has one.

@@ -94,7 +94,8 @@ fn what_sam_leaves_out_is_named() {
     fs::create_dir(&config).unwrap();
     let dirs = "XDG_VIDEOS_DIR=\"$HOME/.ssh\"\nXDG_PICTURES_DIR=\"/var/lib\"\n";
     fs::write(config.join("user-dirs.dirs"), dirs).unwrap();
-    let mut seen = seen("AudioVideoEditing Video Network", Table::new());
+    let facts = toml::from_str("programs = 0").unwrap();
+    let mut seen = seen("AudioVideoEditing Video Network", facts);
     seen.entry.name = "Cut\"\nnetwork.access = \"full".into();
     let (asked, tell) = propose(&host, &seen, true).unwrap();
     let want = [

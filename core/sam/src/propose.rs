@@ -92,8 +92,10 @@ fn kind(entry: &Entry) -> Kind {
 fn fewest(entry: &Entry, facts: Option<&Facts>, wayland: bool) -> Permissions {
     use Access::{ReadOnly, ReadWrite};
     use UserFolder::{Documents, Downloads, Music, Pictures, Videos};
-    // Without facts the app counts as one without a program: no rule here
-    // gives anything for what the look did not see in no program.
+    // Without facts the look failed, which leaves the entry empty too
+    // (intake.rs, inspected()): SAM knows nothing of the app. It counts as
+    // one without a program, for which no rule here gives anything that the
+    // look did not see: it gets what every app with a window gets.
     let none = Facts::default();
     let facts = facts.unwrap_or(&none);
     let kind = kind(entry);
@@ -121,12 +123,13 @@ fn fewest(entry: &Entry, facts: Option<&Facts>, wayland: bool) -> Permissions {
         Kind::Pictures => (false, false, true),
         Kind::Documents | Kind::Music | Kind::Other => (false, false, false),
     };
-    // An Electron app needs X11 before the version that chooses Wayland, and
-    // where its version is unknown. Java draws through X11 alone, and of a
+    // An Electron app needs X11 before the version that chooses Wayland, where
+    // its version is unknown, and where the look saw no usable Wayland, as in
+    // an app that sets itself to X11. Java draws through X11 alone, and of a
     // toolkit SAM does not know it cannot tell.
     let new = facts.electron_version >= Some(ELECTRON_ON_WAYLAND);
     let x11 = match facts.electron {
-        true => !(new && wayland),
+        true => !(new && wayland && facts.wayland),
         false => facts.x11 && (!facts.wayland || facts.java || !facts.toolkit),
     };
     // Programs that link nothing to show a window load it, and the cards'
