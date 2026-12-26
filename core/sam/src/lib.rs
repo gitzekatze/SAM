@@ -29,7 +29,8 @@
 // - notice: SAM's desktop notifications;
 // - run: starting an app SAM added, in its box with both layers, asking its
 //   starts to close, and removing it;
-// - apps: the list of the apps, and of the AppImages SAM could add;
+// - apps: the list of the apps, and of the AppImages SAM could add; what one
+//   app may do, switch by switch, and the change of that;
 // - doctor: whether this computer can run SAM's boxes.
 //
 // Every failure is an Error that says in one plain sentence what went

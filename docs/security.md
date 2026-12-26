@@ -2866,7 +2866,10 @@ How these stay protected with the home writable:
   is refused by the review too, with the reason. A folder that is not
   there, as on a drive that is not plugged in, is not shown and not
   compared, and one that was not there when you granted it is remembered
-  where its path or link pointed.
+  where its path or link pointed. `sam-jail set` confirms the place of a folder
+  only where it gives the app that folder, or lets it change what it could only
+  read there; any other keeps the place you confirmed, so a folder that moved
+  still needs the review.
 - **The folders above a read-only place stay in place, in the new core too**
   (`core/`). An app may write a folder and only read a place deeper in it: an
   extra folder granted read-only inside a writable one, or its own AppImage
@@ -4960,8 +4963,32 @@ proposal, the place rules still hold, but the app gets the new place. And as
 SAM asks about such a file before it unpacks the AppImage, its list cannot say
 whether the app runs 32-bit programs; a proposal and `sam-jail review` say it.
 
+`sam-jail info ID` shows what an app may do, a row for each setting, on or off,
+with its rating beside all else that is on: *Saved passwords* is *Dangerous*
+once the app has the network. `sam-jail set ID KEY=VALUE` changes such a row.
+The core compares what the settings let the app do before and after the change,
+not the names of the settings. It asks where something new is rated *Think
+twice* or *Dangerous*, also where that comes from two settings together, and
+where a folder whose access rises leads elsewhere than you last confirmed; the
+question lists all that is new, and what the app keeps is not in it. What only
+takes something away, or is new and rated less, goes through without a question.
+So a new extra folder that the app may only read is given at once, and where it
+leads through a link is remembered, but not said. There is no `--yes`: where
+nobody can be asked, the core changes nothing, and a script hands in the whole
+file with `sam-jail add` (above). A place rule refuses a folder before the
+question. The core holds the app's lock alone from before it reads the settings
+until the new ones are stored, and refuses while the app runs, where something
+other than SAM changed the settings, and where it cannot read them. It stores
+the very text and the very places it asked about. That text is its own: the
+comments of a file handed in, and the order of its lines, are not kept in the
+app's copy; the file itself stays as it is. A core that is killed between
+storing the settings and the record leaves an app that needs a review
+(`sam_shows_what_an_app_may_do_and_gives_it_more_only_with_a_yes`). Not covered:
+the app's menu entry stays as the add wrote it, also where *Files you open with
+it* is changed, and no test kills the core between the two files.
+
 A program, such as a window, can ask for the core. `sam-jail --ask add`,
-`review` and `remove` ask in the same places as on a terminal, but hand over the
+`review`, `remove` and `set` ask in the same places as on a terminal, but hand over the
 question as one line of JSON, with each grant and its rating, and read one line
 back. Only the word `yes` in full is a yes, whatever the rating; any other line,
 or a closed pipe, is a no. The answer must come after the question: where the
