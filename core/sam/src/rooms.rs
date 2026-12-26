@@ -114,7 +114,15 @@
 
 use crate::boxes::{self, Base, Beside, Kind, Mount};
 use crate::{inspect, layers, links, memory_file, options, run, seal, terminal, Error, SEALS};
-use rustix::fs::fcntl_get_seals;
+use rustix::fs::{fcntl_get_seals, Mode};
+use rustix::mount::{
+    mount, mount_change, unmount, MountFlags, MountPropagationFlags, UnmountFlags,
+};
+use rustix::process::{
+    chdir, getgid, getuid, pivot_root, set_dumpable_behavior, set_parent_process_death_signal,
+    setrlimit, umask, DumpableBehavior, Resource, Rlimit, Signal,
+};
+use rustix::stdio::dup2_stdin;
 use std::collections::BTreeMap;
 use std::env::{self, ArgsOs};
 use std::ffi::{CString, OsStr, OsString};
@@ -129,7 +137,6 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::ptr::null;
 use std::time::Duration;
 
 // What the helper gets in the service's box (run::start's `service`), up to
@@ -187,9 +194,7 @@ pub fn ask(args: ArgsOs) -> Result<u8, String> {
     if asked.with_parent {
         // As Bubblewrap does, and first of all, as a parent that ends before
         // this is not noticed. The service ends the room then (left()).
-        // SAFETY: prctl with plain numbers marks only this process.
-        checked(unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0) })
-            .map_err(silent)?;
+        set_parent_process_death_signal(Some(Signal::KILL)).map_err(|e| silent(e.into()))?;
     }
     let listed = fs::read_dir("/proc/self/fd").map_err(silent)?;
     // The kernel lists them in rising order.
@@ -236,13 +241,10 @@ pub fn ask(args: ArgsOs) -> Result<u8, String> {
     if let Some(here) = here {
         put(&mut all, b'd', here.as_os_str().as_bytes());
     }
-    // SAFETY: umask takes a plain number, and is set back at once.
-    let mask = unsafe {
-        let mask = libc::umask(0);
-        libc::umask(mask);
-        mask
-    };
-    put(&mut all, b'u', mask.to_string().as_bytes());
+    // Only setting the mask tells it, so it is set back at once.
+    let mask = umask(Mode::empty());
+    umask(mask);
+    put(&mut all, b'u', mask.bits().to_string().as_bytes());
     // All that the kernel knows (RLIM_NLIMITS).
     for what in 0..16 {
         let l = limit(what).map_err(silent)?;
@@ -411,22 +413,18 @@ struct Service {
 // logout ignored here (sam-jail-inside.rs), so the service stays until SAM
 // ends the box, after the app's.
 pub fn serve(bwrap: &OsStr, x86_32: bool, write: &[OsString]) -> io::Result<()> {
-    let mut files = limit(libc::RLIMIT_NOFILE)?;
-    files.rlim_cur = files.rlim_max;
-    // SAFETY: prctl takes plain numbers, setrlimit reads the limit. No room
-    // is to open what this process has open, in a /proc that shows it.
-    unsafe {
-        libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0);
-        libc::setrlimit(libc::RLIMIT_NOFILE, &raw const files);
-    }
+    let maximum = Some(limit(libc::RLIMIT_NOFILE)?.rlim_max);
+    let current = maximum;
+    // No room is to open what this process has open, in a /proc that shows it.
+    let _ = set_dumpable_behavior(DumpableBehavior::NotDumpable);
+    let _ = setrlimit(Resource::Nofile, Rlimit { current, maximum });
     let nothing = File::open("/dev/null")?;
     // Takes each number up to REPORT that is free, for good. Where the hard
     // limit is too low for that, the service ends, and each request with it.
     while nothing.try_clone()?.into_raw_fd() < REPORT {}
     let socket = UnixListener::from(io::stdin().as_fd().try_clone_to_owned()?);
-    // SAFETY: dup2 puts one open file in the place of another, so that nothing
-    // this program starts gets the socket as its input.
-    unsafe { libc::dup2(nothing.as_raw_fd(), 0) };
+    // So that nothing this program starts gets the socket as its input.
+    let _ = dup2_stdin(&nothing);
     let service = Service {
         bwrap: bwrap.into(),
         x86_32,
@@ -644,20 +642,19 @@ fn let_go(outer: &OwnedFd) -> io::Result<()> {
     let (memory, at, here) = (c"tmpfs", c"/tmp", c".");
     let mut command = Command::new(boxes::HELPER);
     let empty = move || {
-        // SAFETY: each call takes plain numbers and strings that live on.
+        // SAFETY: setns and _exit take plain numbers.
         unsafe {
             checked(libc::setns(outer, libc::CLONE_NEWUSER | libc::CLONE_NEWNS))?;
-            let memory = memory.as_ptr();
-            checked(libc::mount(memory, at.as_ptr(), memory, 0, null()))?;
-            checked(libc::chdir(at.as_ptr()))?;
-            let pivot_root = libc::SYS_pivot_root;
-            checked(libc::syscall(pivot_root, here.as_ptr(), here.as_ptr()))?;
-            checked(libc::umount2(here.as_ptr(), libc::MNT_DETACH))?;
+            mount(memory, at, memory, MountFlags::empty(), None)?;
+            chdir(at)?;
+            pivot_root(here, here)?;
+            unmount(here, UnmountFlags::DETACH)?;
             libc::_exit(0)
         }
     };
     // SAFETY: between fork and exec, which never comes, the child makes these
-    // calls alone; a program of several threads could not join.
+    // calls alone, one system call each, which allocate nothing and take no
+    // lock; a program of several threads could not join.
     unsafe { command.pre_exec(empty) };
     match command.status()?.success() {
         true => Ok(()),
@@ -669,8 +666,7 @@ fn let_go(outer: &OwnedFd) -> io::Result<()> {
 // box's mounts in which only what lies in one of `places` stays writable, or
 // says why not. It has the copy's rights until then, and no thread but this.
 pub fn view(places: &[OsString], program: &[OsString]) -> io::Result<()> {
-    // SAFETY: getuid and getgid only read this process's ids.
-    let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
+    let (uid, gid) = (getuid().as_raw(), getgid().as_raw());
     // SAFETY: unshare takes a plain number.
     checked(unsafe { libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNS) })?;
     // A map of one's own ids needs no right, as the box may not change its
@@ -679,9 +675,8 @@ pub fn view(places: &[OsString], program: &[OsString]) -> io::Result<()> {
         fs::write(format!("/proc/self/{map}"), format!("{id} {id} 1"))?;
     }
     // First, so that nothing comes after the table is read.
-    let private = libc::MS_REC | libc::MS_PRIVATE;
-    // SAFETY: with these flags the kernel reads the path alone.
-    checked(unsafe { libc::mount(null(), c"/".as_ptr(), null(), private, null()) })?;
+    let private = MountPropagationFlags::REC | MountPropagationFlags::PRIVATE;
+    mount_change(c"/", private)?;
     let read_only = libc::mount_attr {
         attr_set: libc::MOUNT_ATTR_RDONLY,
         attr_clr: 0,
