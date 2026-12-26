@@ -44,7 +44,7 @@ for address in "$right" "$right,guid=0123456789abcdef" "unix:path=$run/other/bus
     "unix:path=$run/at-spi" "$right;unix:path=$run/other/bus_0" "unix:path=$run/at-spi/bus%5f0" \
     "unix:abstract=$run/at-spi/bus_0" "tcp:host=localhost,port=1" "" ; do
     echo "s \"$address\"" > said
-    echo "== $address" | sed "s:$run:RUN:g"
+    echo "== ${address:-no address}" | sed "s:$run:RUN:g"
     start windows
 done
 echo "s \"$right\"" > said
@@ -54,7 +54,7 @@ for how in 'case $* in *at-spi*) exit 3; esac' 'case $* in *at-spi*) exec /usr/b
     start both
     start windows
 done
-mount --bind said /usr/bin/xdg-dbus-proxy
+chmod a-x proxy
 echo "== none"
 start both
 start windows
@@ -85,7 +85,7 @@ started
 started
 == tcp:host=localhost,port=1
 started
-==
+== no address
 started
 == case $* in *at-spi*) exit 3; esac
 sam-jail: Screen readers cannot read this app: SAM's D-Bus filter /usr/bin/xdg-dbus-proxy cannot start (it ended, or did not say within 10 s that it listens: exit status: 3)
