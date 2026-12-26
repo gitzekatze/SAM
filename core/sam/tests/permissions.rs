@@ -104,14 +104,17 @@ fn every_permission_has_its_rating() {
     // Each rating by its first letter: Harmless, Some access, Think twice,
     // Dangerous. The folders, then opened files, the network, Wayland, X11,
     // graphics, sound, the bus, links unasked, input methods, the keyring,
-    // the keyring with the network, media keys, the file manager, game
+    // the keyring with a way out, media keys, the file manager, game
     // controllers and nested sandboxes.
     let letters: String = grants.iter().map(|g| g.0.to_string().remove(0)).collect();
     assert_eq!(letters, "HSSTDDDDSTHTSSHDHTDHHSS");
-    let opened = Permissions::parse("format = 1\nfiles.opened_files = 'read-only'").unwrap();
-    let said = "\n- [Harmless] read files you open with it".to_owned();
-    let listed = opened.listed("/h".as_ref(), &[], &[]);
-    assert_eq!(listed, (sam::risk::Risk::Harmless, said));
+    // The keyring without a way out.
+    let text = "format = 1\nfiles.opened_files = 'read-only'\ndesktop.saved_logins = true";
+    let said = "\n- [Harmless] read files you open with it\
+                \n- [Think twice] read and change all passwords in your keyring";
+    let listed = Permissions::parse(text).unwrap();
+    let listed = listed.listed("/h".as_ref(), &[], &[]);
+    assert_eq!(listed, (sam::risk::Risk::ThinkTwice, said.into()));
 }
 
 #[test]
