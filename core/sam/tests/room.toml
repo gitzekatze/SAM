@@ -19,6 +19,7 @@ before = '''
 mkdir -p writable/sub
 ln -s writable link
 printf kept > kept
+touch one
 printf kept > '../{kept}'
 touch '../{order}' '../{request}'
 printf '\040\000\000\000\000\000\000\000' > '../{bad}'
@@ -56,6 +57,7 @@ def landlock():
 print("its open file:", os.read(int(sys.argv[1]), 9).decode())
 says("write below writable", lambda: open("writable/made", "w").close())
 says("move below writable", lambda: os.rename("writable/made", "writable/sub/made"))
+says("write the one file", lambda: open("one", "w").close())
 says("write elsewhere", lambda: open("made", "w").close())
 says("shorten elsewhere", lambda: os.truncate("kept", 0))
 says("use a device", lambda: fcntl.ioctl(os.open("/dev/null", os.O_RDONLY), 0x5401))
@@ -77,6 +79,7 @@ runs = ["strict", '''
 r{report}
 n9
 w{home}/writable
+w{home}/one
 f{own}
 ''', '''
 vPWD=/wrong
@@ -102,6 +105,7 @@ ignores: 0
 its open file: kept
 write below writable: done
 move below writable: done
+write the one file: done
 write elsewhere: Permission denied
 shorten elsewhere: Permission denied
 use a device: Permission denied
@@ -110,7 +114,8 @@ signal outside: Operation not permitted
 its own filter: Numerical result out of range
 ''']
 
-# The least that runs. Each row below differs from it in one entry.
+# The least that runs. Each row below differs from it in one entry, but for
+# place-before-the-request.
 least = ["strict", '''
 r{report}
 n9
@@ -146,14 +151,17 @@ pran
 Some(1), report "an entry it does not know"
 ''']
 
-# The same request, and in the order a place that cannot be opened: that is
-# what the report says, so the program's part was not read before Landlock.
+# Three things are wrong here: the place cannot be opened, the program's part
+# begins past the request's end, and its own filter is cut short. The report
+# names the place, so neither what the app wrote nor the filter was read
+# before Landlock; the rows begins-past-the-end and own-filter-cut-short show
+# what an earlier read would report.
 place-before-the-request = ["strict", '''
 r{report}
-n9
+n999
 w{home}/gone
+f{kept}
 ''', '''
-w/
 p/bin/echo
 pran
 ''', '''

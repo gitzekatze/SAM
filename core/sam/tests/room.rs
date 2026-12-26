@@ -26,10 +26,7 @@ struct Rows {
     rows: BTreeMap<String, [String; 4]>,
 }
 
-fn program() -> Vec<u8> {
-    let made = option_env!("OUT_DIR").unwrap_or_default();
-    fs::read(format!("{made}/sam-room")).unwrap()
-}
+const PROGRAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/sam-room"));
 
 // It names no loader, which a room could replace; SAM's other helper does,
 // so this sees one.
@@ -37,12 +34,12 @@ fn program() -> Vec<u8> {
 fn the_first_program_of_a_room_needs_no_loader() {
     let loader = |p: &[u8]| goblin::elf::Elf::parse(p).unwrap().interpreter.is_some();
     assert!(loader(&fs::read(common::INSIDE).unwrap()));
-    assert!(!loader(&program()));
+    assert!(!loader(PROGRAM));
 }
 
 #[test]
 fn a_room_starts_its_program_behind_every_layer_or_ends_with_1() {
-    let (program, bwrap) = (program(), Bubblewrap::find().unwrap());
+    let bwrap = Bubblewrap::find().unwrap();
     let Rows { before, rows } = toml::from_str(include_str!("room.toml")).unwrap();
     let at = SocketAddr::from_abstract_name("sam-test-room").unwrap();
     let _listener = UnixListener::bind_addr(&at).unwrap();
@@ -62,7 +59,7 @@ fn a_room_starts_its_program_behind_every_layer_or_ends_with_1() {
         let mut b = boxes::base(&bwrap, &host, |_| None, common::INSIDE.as_ref(), kind).unwrap();
         b.args(["--share-net"]);
         b.place(File::open(home).unwrap().into(), home, true);
-        b.data("/.sam-room", "0555", &program).unwrap();
+        b.data("/.sam-room", "0555", PROGRAM).unwrap();
         let (report, end) = io::pipe().unwrap();
         let home = home.to_str().unwrap();
         let end = b.pass(end).to_string();
