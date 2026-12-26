@@ -1577,11 +1577,13 @@ you picked. The sandbox check confirms that the socket is absent.
   (`core/tests/cases/desktop-the-link-portal-is-refused-without-its-switch.toml`).
   An app that calls the portal first and then `xdg-open`, as newer versions of
   Qt and SDL do, still opens links. An app that shows a file in its folder
-  with the portal opens the folder at most, without the file marked. For an
-  app that cannot do without the portal, the person can write
-  `links_unasked = true` under `[desktop]` in its permissions file. The app
-  then reaches the portal itself, and the core opens its links and files
-  without a question and without a notification too. The core rates this
+  with the portal opens the folder at most, without the file marked. An app
+  that tries no other way after the refusal, as those built with GTK 4
+  probably do, does not open the folder either. For an app that cannot do
+  without the portal, the person can write `links_unasked = true` under
+  `[desktop]` in its permissions file. The app then reaches the portal itself,
+  and the core opens its links and files without a question and without a
+  notification too. The core rates this
   Dangerous, "start other programs and send data out by links, without a
   question", never proposes it, and gives nothing by it where the desktop bus
   is off
