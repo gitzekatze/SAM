@@ -28,6 +28,8 @@
 //   REQUEST from that byte on, which the app writes:
 //     p  the program, then each of its arguments
 //     v  a variable, NAME=VALUE
+//     d  the folder to start the program in, where the room has it; else, as
+//        without this entry, it starts where Bubblewrap started this program
 //     u  the umask, as a decimal number
 //     l  a limit: its number, its soft and its hard value (setrlimit)
 //
@@ -50,7 +52,7 @@
 //    the report;
 // 6. loads the program's filters, which could refuse any call before this,
 //    and starts the program as execvp does, with exactly its variables but
-//    for PWD, which Bubblewrap sets.
+//    for PWD, which names the folder it starts in, as Bubblewrap sets it.
 //
 // Whatever fails ends it with 1, and the reason goes to the report, after the
 // "1" if that is written; without a report it goes to the program's errors.
@@ -153,10 +155,16 @@ fn start(report: &mut Option<File>) -> io::Result<Infallible> {
     // From here on this reads what the app wrote, behind every layer of SAM's.
     let request = part(&file()?, from)?;
     let (mut words, mut set, mut limits) = (vec![], vec![], vec![]);
+    let mut folder = env::var_os("PWD");
     for entry in request.split(|b| *b == 0) {
         match entry {
             [] => {}
             [b'p', word @ ..] => words.push(OsStr::from_bytes(word)),
+            [b'd', to @ ..] => {
+                let to = OsStr::from_bytes(to);
+                let there = env::set_current_dir(to).map(|()| to.into());
+                folder = there.ok().or(folder);
+            }
             [b'v', pair @ ..] => {
                 let at = pair.iter().position(|b| *b == b'=').ok_or_else(unknown)?;
                 let (name, value) = (&pair[..at], &pair[at + 1..]);
@@ -184,7 +192,7 @@ fn start(report: &mut Option<File>) -> io::Result<Infallible> {
         .ok_or_else(|| wrong("no program is named"))?;
     let mut command = Command::new(program);
     command.args(args).env_clear().envs(set);
-    command.envs(env::vars_os().filter(|(name, _)| name == "PWD"));
+    command.envs(folder.map(|folder| ("PWD", folder)));
     let mut report = report.try_clone()?;
     let ready = move || {
         // SIGHUP, SIGINT, SIGQUIT, SIGTERM and SIGTSTP (boxes::on_closing).

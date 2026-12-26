@@ -71,8 +71,9 @@ sam-jail: SAM could not set up the app's box or start the app in it, so the app 
 
 # On a full disk, a read-only one, and, at last, with a limit on the files SAM
 # writes: all the app printed, why SAM kept no whole log, and the app's exit
-# code. Before the last, an app whose output nothing takes, which fills its log
-# with bytes that are no text and with zeros.
+# code; at the last start also why there is no Room service. Before that, an app
+# whose output nothing takes, which fills its log with bytes that are no text
+# and with zeros.
 log-harms = """
 {many}sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-core/logs: No space left on device (os error 28)
 7
@@ -80,6 +81,7 @@ log-harms = """
 7
 sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-core/logs: it reached its size limit
 5
+sam-jail: SAM can build no sandboxes for this app's own programs (the limit on a file's size is below that of SAM's program for them). A program that asks for one is refused.
 {many}sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-core/logs: it reached its size limit
 7
 """

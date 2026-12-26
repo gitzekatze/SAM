@@ -7,7 +7,7 @@
 // Bubblewrap, so they run in CI only, never on a desktop.
 
 use sam::boxes::{astray, base, box_built, local_libraries, mount_points, Bubblewrap, Expected};
-use sam::boxes::{Kind, Limits, Mount, STAND_INS};
+use sam::boxes::{Kind, Limits, Mount, HELPER, STAND_INS};
 use sam::places::Host;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
@@ -371,5 +371,8 @@ fn a_mount_where_sam_asked_for_none_is_astray() {
     assert_eq!(astray(points, elsewhere), mount("/run/sam"));
     let helper = b"6 1 8:1 /h /run/sam/sam-jail-inside ro - ext4 /dev/sda1 ro\n";
     let boxed = mount_points(&[&table[..], helper].concat());
-    assert!(box_built(&boxed) && !box_built(&mount_points(table)));
+    let built = |points: &[Mount]| box_built(points, HELPER);
+    assert!(built(&boxed) && !built(&mount_points(table)));
+    // Two roots, as while Bubblewrap still builds a room of a whole root.
+    assert!(!built(&[&boxed[..], &boxed].concat()));
 }

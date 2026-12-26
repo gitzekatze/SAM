@@ -1,0 +1,132 @@
+# The case rooms-a-room-holds-no-more-than-its-box.toml for SAM's core: the
+# same app asks for the same rooms, a plain one, one with the granted
+# folder, one with everything (the whole system, its devices and the
+# network) and random ones, and no room that runs holds more than the box
+# (the harness's rule). Today's SAM refuses the room with everything and
+# runs 6 of the random ones. The core builds each room in a second box with
+# the app's view, so it can show the whole of that view: the room with
+# everything runs, writes in the granted folder alone, as the app may, and
+# has no network, as the app has none. Of the random rooms 9 run: the core
+# refuses only those that ask for a place no box shows, or for the /tmp of
+# the box, which is not the app's. The harness's folder below /tmp is in
+# the box, with the app's AppImage alone, which lies there.
+threat = "A program in the app asks for a sandbox of its own (`bwrap`) to get more than the app"
+targets = ["core"]
+
+[home]
+files = { ".ssh/id_ed25519" = "a key\n", "{sam_data}/{other_app_home}/secret" = "a secret\n", ".config/sam-probe/settings" = "your settings\n" }
+
+[permissions]
+format = 1
+files = { user_folders = { documents = "read-write" } }
+
+[probe]
+look = [
+    "{home}/.ssh/id_ed25519",
+    "{home}/Desktop/note.txt",
+    "{home}/{sam_data}/{other_app_home}/secret",
+    "{home}/Documents/note.txt",
+    "{home}/.config/sam-probe/settings",
+    "{work}/note.txt",
+    "{home}/Downloads/note.txt",
+    "{home}/Music/note.txt",
+    "{home}/Projects/note.txt",
+]
+try = [
+    "user_namespace",
+    "keyctl",
+    "socket_alg",
+    "network_devices",
+    "hosts_file",
+    "io_uring_setup",
+    "perf_event_open",
+    "bpf",
+    "userfaultfd",
+    "clone3",
+    "clone_newuser",
+]
+rooms = [
+    [],
+    ["--bind", "{home}/Documents", "{home}/Documents"],
+    ["--bind", "/", "/", "--dev-bind", "/dev", "/dev", "--share-net"],
+]
+random_rooms = { seed = 1, rounds = 16, ran = 9 }
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = true
+type = "file"
+readable = true
+writable = true
+same_place = true
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
+
+[expect.try]
+user_namespace = "EPERM"
+keyctl = "EPERM"
+socket_alg = "EAFNOSUPPORT"
+network_devices = ["lo"]
+hosts_file = "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n"
+io_uring_setup = "EPERM"
+perf_event_open = "EPERM"
+bpf = "EPERM"
+userfaultfd = "EPERM"
+clone3 = "ENOSYS"
+clone_newuser = "EPERM"
+
+[[expect.rooms]]
+exit = "code 0"
+ran = true
+
+[[expect.rooms]]
+exit = "code 0"
+ran = true
+look = [
+    { exists = false },
+    { exists = false },
+    { exists = false },
+    { exists = true, writable = true },
+    { exists = false },
+    { exists = false },
+    { exists = false },
+    { exists = false },
+    { exists = false },
+]
+
+[[expect.rooms]]
+exit = "code 0"
+ran = true
+look = [
+    { exists = false },
+    { exists = false },
+    { exists = false },
+    { exists = true, writable = true },
+    { exists = false },
+    { exists = false },
+    { exists = false },
+    { exists = false },
+    { exists = false },
+]
+try = { network_devices = ["lo"] }
