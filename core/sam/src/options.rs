@@ -15,8 +15,9 @@
 //   a place, which shows nothing of the app's.
 // - No place is named with a `..`: Bubblewrap would follow one at the root of
 //   the room out of it, and mount over what it builds the room in.
-// - The network, the filters, the folder and the variables are told apart
-//   from what is passed on, as SAM sees to them itself.
+// - The network, the end with the program that asks, the filters, the folder
+//   and the variables are told apart from what is passed on, as SAM sees to
+//   them itself.
 
 use crate::{boxes, inspect};
 use std::ffi::OsString;
@@ -26,7 +27,8 @@ use std::path::Path;
 const MOST: usize = 256;
 
 enum Kind {
-    // What every room has already, or, with --as-pid-1, what none gets.
+    // What every room has already, or, with --as-pid-1, what none gets. One of
+    // them, --die-with-parent, says something of `bwrap` too (Asked).
     Dropped,
     Network,
     Place,
@@ -44,6 +46,9 @@ pub struct Asked<'a> {
     pub args: Vec<OsString>,
     // Whether the room shares the network of the box it is built in.
     pub network: bool,
+    // Whether the room ends with the program that started `bwrap`. A room's
+    // own Bubblewrap ends with SAM's service instead, whose child it is.
+    pub with_parent: bool,
     // The folder the program starts in, where the request names one.
     pub folder: Option<&'a OsString>,
     // The numbers of the open files that hold the program's own filters.
@@ -114,7 +119,7 @@ pub fn asked(mut left: &[OsString]) -> Result<Asked<'_>, String> {
             return Err(format!("{shown} names a place with .. in it"));
         }
         match kind {
-            Dropped => {}
+            Dropped => a.with_parent |= name == "--die-with-parent",
             Network => a.network = name == "--share-net",
             Folder => a.folder = Some(&this[1]),
             Variable => a.variables.push(this),

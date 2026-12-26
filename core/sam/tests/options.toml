@@ -42,7 +42,8 @@ gives.filters = []
 gives.variables = []
 gives.program = []
 
-# Restrictions: every room has them already.
+# Restrictions: every room has them already, but for the end with the program
+# that asks, which SAM sees to itself.
 [[rows]]
 asks = [
     "--unshare-user", "--unshare-user-try", "--unshare-ipc", "--unshare-pid", "--unshare-uts",
@@ -52,6 +53,7 @@ asks = [
 ]
 gives.args = []
 gives.network = true
+gives.with_parent = true
 gives.folder = []
 gives.filters = []
 gives.variables = []
@@ -237,13 +239,16 @@ gives.program = ["x"]
 [[rows]]
 asks = [
     "--setenv", "--cap-add", "--", "--unsetenv", "--share-net", "--unshare-net",
-    "--dir", "--args", "--symlink", "--", "--bind", "--chdir", "--", "--", "--seccomp", "9",
+    "--dir", "--args", "--symlink", "--", "--bind", "--chdir", "--", "--setenv", "A",
+    "--die-with-parent", "--", "--seccomp", "9",
 ]
 gives.args = ["--dir", "--args", "--symlink", "--", "--bind"]
 gives.network = false
 gives.folder = ["--"]
 gives.filters = []
-gives.variables = [["--setenv", "--cap-add", "--"], ["--unsetenv", "--share-net"]]
+gives.variables = [
+    ["--setenv", "--cap-add", "--"], ["--unsetenv", "--share-net"], ["--setenv", "A", "--die-with-parent"],
+]
 gives.program = ["--seccomp", "9"]
 
 # As many options as a request may have, and one more. Values do not count.
@@ -280,6 +285,7 @@ gives.args = [
     "--symlink", "/usr/lib", "/lib", "--symlink", "/usr/lib", "/lib64",
 ]
 gives.network = false
+gives.with_parent = true
 gives.folder = ["/"]
 gives.filters = [11]
 gives.variables = [
@@ -322,6 +328,7 @@ gives.args = [
     "--bind-try", "/home/anna/.cache/glycin/usr/lib/glycin-loaders/2+/glycin-svg", "/home/anna/.cache/glycin/usr/lib/glycin-loaders/2+/glycin-svg",
 ]
 gives.network = false
+gives.with_parent = true
 gives.folder = ["/"]
 gives.filters = [12]
 gives.variables = [
