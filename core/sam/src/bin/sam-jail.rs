@@ -319,9 +319,9 @@ fn add(
             next = format!(
                 "--yes alone is not enough for what is rated \"Think twice\" or \"Dangerous\", nor \
                  where a kept folder leads elsewhere now. To add the app, run the command again on \
-                 a terminal without --yes, read the list and answer there. In a script, take the permissions text from SAM's reply with \
-                 --json, save it as FILE once you agree with it, and run: sam-jail add APPIMAGE \
-                 --permissions FILE --checksum {sum} --yes"
+                 a terminal without --yes, read the list and answer there. In a script, take the \
+                 permissions text from SAM's reply with --json, save it as FILE once you agree \
+                 with it, and run: sam-jail add APPIMAGE --permissions FILE --checksum {sum} --yes"
             );
         }
         what = format!("The app calls itself \"{}\".\n", name.replace('"', "'"));

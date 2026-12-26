@@ -846,11 +846,14 @@ fn synced(stage: &Stage) -> Result<(), Error> {
 // before the record that is sealed with it. Each step reaches the disk before
 // the next that relies on it, and the record as store() ends. Where the old
 // program could not be replaced, it goes back and the record is written as it
-// was, but only once the old program surely lies in its place: a network disk
-// may report a rename as failed that it did. After any later failure, and a
-// SAM that was killed, the mark stays, and the next add of this AppImage does
-// it all again; one that ended between the text and the record needs a review
-// first, as the text is then another than the record was sealed with.
+// was, but not while the old program still lies in the staging folder, as a
+// network disk may report a rename as failed that it did. Not told apart is
+// that same report for an app that had no program at all and no mark: the new
+// one is then in place with the old record, whose checksum a start compares
+// with the AppImage. After any later failure, and a SAM that was killed, the
+// mark stays, and the next add of this AppImage does it all again; one that
+// ended between the text and the record needs a review first, as the text is
+// then another than the record was sealed with.
 fn renew(prepared: &Prepared, known: &Known, asked: &Asked) -> Result<AppId, Error> {
     let (stage, was) = (&prepared.stage, &known.record);
     let folder = prepared.apps.join(was.id.as_str());

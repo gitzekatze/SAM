@@ -4654,7 +4654,7 @@ mark last. Each step is on the disk before the next one that relies on it:
 | Where the add ends | What is left | The way out |
 |---|---|---|
 | before the mark, by a no or an error | the app as it was | none needed, or what the error names |
-| after the mark, as the old program cannot be moved or the disk not synced | the app as it was, and the core says so | what the error names |
+| after the mark, as the old program cannot be moved or the disk not synced | the app as it was, and the core says so; where the old record cannot be written back, the mark stays and the app does not start | what the error names, then add the AppImage again |
 | a crash after the mark, or an error once the new program is in place | an app that does not start, with the old program, the new one or none | add the AppImage again; `sam-jail review` keeps the mark, `sam-jail remove` works |
 | a crash after the new settings and before the new record | the same, and the settings count as changed outside SAM | `sam-jail review ID`, then add the AppImage again |
 
@@ -4681,8 +4681,10 @@ Not covered:
   the hidden folder it lies in. The app's private home and settings stay, and
   the next add makes the app whole.
 - The lock holds between commands that use the same runtime folder.
-- The tests make each of these states by hand; no test cuts the power or makes a
-  disk fail.
+- In one test case the core writes the mark itself and then fails at a later
+  step; the tests make the states a crash leaves by hand. No test cuts the power
+  or makes a disk fail, and none shows that the new content is on the disk
+  before the mark.
 
 The rules for a proposal (`core/sam/src/propose.rs`) go by the app's
 categories, by whether it is a terminal program, and by what the look inside a
