@@ -9,7 +9,7 @@
 # never judged on refusals alone. The room with everything is refused, with
 # its reason: the app's writable home holds the granted folder, and Room
 # service shows such a home only as a whole. SAM's core builds that room, and
-# two more of the random ones, so it has a case of its own, which differs in
+# three more of the random ones, so it has a case of its own, which differs in
 # that alone: rooms-a-room-with-everything-holds-no-more-than-its-box.toml.
 threat = "A program in the app asks for a sandbox of its own (`bwrap`) to get more than the app"
 targets = ["today"]

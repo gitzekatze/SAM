@@ -536,17 +536,18 @@ impl Service {
         let _ = writeln!(io::stderr(), "SAM's Room service: a room{name}");
         // First for the end of the room or the stand-in: the app can hold up
         // the report, with a filter that never ends or a lease on its program.
-        loop {
+        let gone = loop {
             match terminal::ready([outer.as_raw_fd(), app.as_raw_fd()], -1) {
-                [true, _] => break,
-                [_, true] if left(app) => {
-                    // The process in the room before Bubblewrap, with which
-                    // it asks to end only some time after it went on.
-                    inside.iter().for_each(run::kill);
-                    return Ok(1);
-                }
+                [true, _] => break false,
+                [_, true] if left(app) => break true,
                 _ => {}
             }
+        };
+        // The process in the room before Bubblewrap, with which it asks to end
+        // only some time after it went on.
+        inside.iter().for_each(run::kill);
+        if gone {
+            return Ok(1);
         }
         let mut said = String::new();
         room.end.read_to_string(&mut said)?;
