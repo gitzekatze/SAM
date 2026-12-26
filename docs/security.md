@@ -1341,17 +1341,21 @@ room can hold only what the app sees, and an app that took the service over
 would be in a sandbox still. That one has two protections less than the
 app's: it may build sandboxes of its own, and it lacks Landlock's rules for
 files, under which it could mount nothing. There the mounts alone keep an
-app from writing where it may not. The launcher never reads a request.
+app from writing where it may not, so it must not be able to move what they
+protect (*The folders above a read-only place stay in place*, under [Whole
+home](#whole-home-with-hidden-settings-what-stays-guarded-and-what-does-not)).
+The launcher never reads a request.
 
 - **Where Bubblewrap can write.** For each room SAM's helper first makes a
   copy of the second sandbox's mounts. No drive that is mounted later
   arrives in it, and everything writable there outside the app's own
   writable places is made read-only. So is each folder the app may write
   that holds a place it may only read, such as a folder you granted
-  read-only inside a writable one, or the app's own AppImage: the app could
-  move that place, with the folder it lies in, to where a room has no
-  read-only mount for it. Bubblewrap builds the room on that copy, so
-  whatever link it follows, it can write only where the app can.
+  read-only inside a writable one, or the app's own AppImage: if anything
+  moved that place, with the folder it lies in, to where a room shows it,
+  the room would have no read-only mount for it. Bubblewrap builds the room
+  on that copy, so whatever link it follows, it can write only where the
+  app can.
 - **The look.** Bubblewrap waits in the room it has built, and the service
   reads the room's mounts from the kernel. It never takes a place from the
   words of the request, which a link can make lie. The room goes on only if
@@ -2837,6 +2841,24 @@ How these stay protected with the home writable:
   there, as on a drive that is not plugged in, is not shown and not
   compared, and one that was not there when you granted it is remembered
   where its path or link pointed.
+- **The folders above a read-only place stay in place, in the new core too**
+  (`core/`). An app may write a folder and only read a place deeper in it: an
+  extra folder granted read-only inside a writable one, or its own AppImage
+  in a folder below a writable *Downloads*. Each folder between the two is
+  then a mount of its own in the app's sandbox, so the kernel lets the app
+  neither rename nor remove it. Otherwise the app could move one, and the
+  read-only place with it, to where a sandbox inside its own shows it without
+  the read-only mount, and write to it there. Two cases need this: an app
+  with *Nested sandboxes* on a kernel without Landlock, and an app that took
+  Room service's part in its second sandbox over. The app still writes,
+  makes and renames everything else in these folders, and any folder with
+  nothing read-only in it. But a file moved into or out of such a folder is
+  copied and then deleted, as between two drives. Tools such as `mv` and file
+  managers do that by themselves; a program that does not gets an error
+  (EXDEV). Where such a folder is a link by the time SAM opens it, or cannot
+  be opened, SAM does not start the app and says which folder it is and why
+  (`core/tests/cases/places-the-folders-above-a-read-only-folder-cannot-be-moved.toml`,
+  `without_landlock_too_an_app_moves_nothing_out_from_under_its_read_only_mount`).
 - **User folders are only what they are.** `user-dirs.dirs` says where
   Documents, Downloads and the others are. A folder set there to the home,
   a folder above it, a system folder, a key folder, a start place, a

@@ -43,8 +43,8 @@
 // kernel without Landlock has none for a room either, as for the app.
 //
 // A folder that the app may write can hold a place it may only read, as one
-// granted inside another, or the app's AppImage. The app can move that place
-// with the folder between them, though not the place itself. So a room that
+// granted inside another, or the app's AppImage. The app cannot move the
+// folders between the two (the pins of run.rs). If anything did, a room that
 // shows a part of the first folder could get the place later, without its
 // read-only mount, and Landlock would let it write there. That is why a room
 // can only read such a folder.
