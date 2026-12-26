@@ -1,31 +1,40 @@
 // sam-jail, SAM's command line, also what menu entries start:
 //
-//   sam-jail [--json] add APPIMAGE --permissions FILE [--yes] [--allow-self-unpack]
+//   sam-jail [--json] add APPIMAGE [--permissions FILE] [--checksum SUM] [--yes]
+//                                  [--allow-self-unpack]
 //   sam-jail [--json] run ID [--open PATH]... [-- ARG...]
 //   sam-jail [--json] review ID [--yes]
 //   sam-jail [--json] remove ID [--yes]
 //   sam-jail [--json] doctor
 //
 // add unpacks the AppImage in SAM's unpack box and stores the permissions
-// file as handed in, or refuses it by a place rule (sam::intake); run
-// starts the app in its box, handed the files PATH, with the arguments ARG
-// (sam::run); review shows on stderr what an app may do and confirms it,
-// before which an app whose settings changed outside SAM, or whose granted
-// folder leads elsewhere since, does not start;
-// remove deletes an app SAM added, its folder and all in it, the logs of its
-// starts (sam::log), and what they left in the runtime folder. These two
-// refuse while the app runs.
-// doctor checks whether this computer can run SAM's boxes, with a box
-// started as an app's is, and says of each point it checks what it found
-// and what is lost without it (sam::doctor).
+// file as handed in, or refuses it by a place rule (sam::intake); without a
+// file it stores the permissions that SAM proposes once it looked at the app
+// (sam::propose). Either way it stores the very text whose grants it showed.
+// With --checksum it adds the AppImage only where SUM is its SHA-256, and
+// else does not unpack it. run starts the app in its box, handed the files
+// PATH, with the arguments ARG (sam::run). review shows on stderr what an app
+// may do and confirms it, before which an app whose settings changed outside
+// SAM, or whose granted folder leads elsewhere since, does not start. remove
+// deletes an app SAM added, its folder and all in it, the logs of its starts
+// (sam::log), and what they left in the runtime folder. These two refuse
+// while the app runs. doctor checks whether this computer can run SAM's
+// boxes, with a box started as an app's is, and says of each point it checks
+// what it found and what is lost without it (sam::doctor).
 //
 // --yes is the person's yes. Without it, each of the three first shows on
 // stderr what it is about to do and asks on the terminal (agreed()): add
 // and review what the app may do, the riskiest last, right above the
-// question (sam::risk), and remove what it deletes. add asks before
-// anything of the AppImage is unpacked, and only where something is rated
-// "Think twice" or "Dangerous", as today's SAM does: a question about
-// harmless grants too would teach people to say yes unread.
+// question (sam::risk), and remove what it deletes. add asks only where
+// something is rated "Think twice" or "Dangerous", as today's SAM does: a
+// question about harmless grants too would teach people to say yes unread.
+// About a file handed in it asks before anything of the AppImage is
+// unpacked; what it proposes, it knows only then, and names the app first,
+// by the app's own word. With add, --yes is a yes to what the person could
+// read: to a file handed in, together with --checksum, as another AppImage
+// may lie at that path by now; and to a proposal without anything rated
+// "Think twice" or worse. To any other proposal it is none: SAM's answer
+// hands the proposal over, to be read and handed in.
 // --allow-self-unpack is a yes of its own, to let an AppImage with a DwarFS
 // image run its own unpacker, its own code, in the unpack box.
 //
@@ -34,20 +43,23 @@
 // {"ok":false,"error":WHY,"data":…}, whose data is {"answer":ANSWER} where
 // SAM does not add an AppImage or a place rule refuses a place, with
 // ANSWER as intake.rs gives it, or where the person's yes is missing, with
-// "needs your yes", and null otherwise; without --json, the
-// same in a sentence (none for run, whose output is the app's), an error
-// on stderr. add's reply also holds what the look in SAM's unpack box found:
-// what the app's programs tell of it (`facts`, sam::inspect::Facts), null
-// where the look failed; its desktop entry (`entry`, sam::inspect::Entry),
-// cleaned, but the app's own words, whose name may be another app's; and the
-// name of the file beside the app that holds its icon (`icon`), null without
-// one. SAM does not go by them yet, so the sentence leaves them out. run's reply holds the app's
-// exit code, whether it succeeded, a summary of how it ended in a few words,
-// the reason it failed as far as its output tells (a sentence, also told as
-// below; else null, as always where stderr is a file or a pipe, which SAM
-// does not read), and what the
-// helper in the box reported of Landlock; with --json the app's own output
-// goes to stderr, so that stdout holds the reply alone. It ends with 0 when
+// "needs your yes", and null otherwise. Where that yes is to a proposal, the
+// data also holds the app's `name`, the `permissions` text, which SAM stores
+// as it is once handed in, what it grants (`may`, a list of `words` with
+// their `rating`, the riskiest last) and the `checksum` of the AppImage SAM
+// looked at. Without --json, the same in a sentence (none for run, whose
+// output is the app's), an error on stderr. add's reply also holds what the
+// look in SAM's unpack box found: what the app's programs tell of it
+// (`facts`, sam::inspect::Facts), null where the look failed; its desktop
+// entry (`entry`, sam::inspect::Entry), cleaned, but the app's own words,
+// whose name may be another app's; and the name of the file beside the app
+// that holds its icon (`icon`), null without one. The sentence leaves them
+// out. run's reply holds the app's exit code, whether it succeeded, a summary
+// of how it ended in a few words, the reason it failed as far as its output
+// tells (a sentence, also told as below; else null, as always where stderr is
+// a file or a pipe, which SAM does not read), and what the helper in the box
+// reported of Landlock; with --json the app's own output goes to stderr, so
+// that stdout holds the reply alone. It ends with 0 when
 // the command did its work, 1 when it did not, and 2 for arguments it does
 // not know; run ends with the app's own exit code, or with 127 when the app
 // never ran in its box (SAM's helper never reported its start), so a script
@@ -69,11 +81,13 @@
 #[path = "../portal.rs"]
 mod portal;
 
-use sam::intake::{self, Added, Asked};
+use sam::display;
+use sam::intake::{self, Added, Asked, Prepared};
 use sam::permissions::NetworkAccess;
 use sam::places::{self, Host};
+use sam::propose::propose;
 use sam::record::{AppId, Record};
-use sam::risk::Risk;
+use sam::risk::{always, Risk};
 use sam::run::{self, Start};
 use sam::Error;
 use serde_json::{json, Value};
@@ -89,9 +103,10 @@ type Done = (u8, Result<(String, Value), Error>);
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let json = args.first().is_some_and(|a| a == "--json");
-    let Some((code, done)) = command(&args[usize::from(json)..], json) else {
-        let usage =
-            "sam-jail [--json] add APPIMAGE --permissions FILE [--yes] [--allow-self-unpack], \
+    let mut more = Value::Null;
+    let Some((code, done)) = command(&args[usize::from(json)..], json, &mut more) else {
+        let usage = "sam-jail [--json] add APPIMAGE [--permissions FILE] [--checksum SUM] [--yes] \
+                     [--allow-self-unpack], \
                      sam-jail [--json] run ID [--open PATH]... [-- ARG...], \
                      sam-jail [--json] review ID [--yes], \
                      sam-jail [--json] remove ID [--yes], or sam-jail [--json] doctor";
@@ -108,7 +123,10 @@ fn main() -> ExitCode {
                 Error::Declined { answer, .. } => Some(*answer),
                 Error::Failed(_) => None,
             };
-            let data = answer.map(|a| json!({ "answer": a }));
+            let data = answer.map(|a| {
+                more["answer"] = a.into();
+                more
+            });
             let reply = json!({"ok": false, "error": e.to_string(), "data": data});
             writeln!(std::io::stdout(), "{reply}")
         }
@@ -122,7 +140,8 @@ fn main() -> ExitCode {
 }
 
 // What the command `args` names did; none for arguments it does not know.
-fn command(args: &[OsString], json: bool) -> Option<Done> {
+// `more` gets what the reply holds beside SAM's answer.
+fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
     if args == ["doctor"] {
         return Some(checked());
     }
@@ -142,19 +161,20 @@ fn command(args: &[OsString], json: bool) -> Option<Done> {
         let args: Vec<OsString> = rest.cloned().collect();
         return Some(started(&target.to_string_lossy(), &opened, &args, json));
     }
-    let (mut permissions, mut yes, mut itself) = (None, false, false);
+    let (mut file, mut checksum, mut yes, mut itself) = (None, None, false, false);
     while let Some(arg) = rest.next() {
         match arg.to_str()? {
             "--yes" => yes = true,
             "--allow-self-unpack" => itself = true,
-            "--permissions" => permissions = Some(Path::new(rest.next()?)),
+            "--permissions" => file = Some(Path::new(rest.next()?)),
+            "--checksum" => checksum = Some(rest.next()?.to_str()?),
             _ => return None,
         }
     }
-    let done = match (what.to_str()?, permissions) {
-        ("add", Some(permissions)) => add(Path::new(target), permissions, itself, yes),
-        ("review", None) if !itself => closed(&target.to_string_lossy(), true, yes),
-        ("remove", None) if !itself => closed(&target.to_string_lossy(), false, yes),
+    let done = match (what.to_str()?, file, checksum, itself) {
+        ("add", ..) => add(Path::new(target), file, checksum, itself, yes, more),
+        ("review", None, None, false) => closed(&target.to_string_lossy(), true, yes),
+        ("remove", None, None, false) => closed(&target.to_string_lossy(), false, yes),
         _ => return None,
     };
     Some((u8::from(done.is_err()), done))
@@ -166,17 +186,45 @@ fn helper() -> Result<PathBuf, Error> {
     Ok(exe.with_file_name("sam-jail-inside"))
 }
 
-// Adds the AppImage (intake::add) with the permissions file as it read and
-// judged it, once, and showed it to the person, unless they gave their yes
-// before. A place that a rule refuses fails the add before the question.
+// Adds the AppImage (intake.rs) with the permissions file `file`, or without
+// one with SAM's proposal, as it read and judged them, once, and showed them
+// to the person, unless they gave their yes to that file before (see the top
+// of this file). A place that a rule refuses fails the add before the
+// question. `more` gets a proposal, for the reply without a yes.
 fn add(
     appimage: &Path,
-    permissions: &Path,
+    file: Option<&Path>,
+    checksum: Option<&str>,
     itself: bool,
     yes: bool,
+    more: &mut Value,
 ) -> Result<(String, Value), Error> {
-    let host = Host::new(|name| std::env::var_os(name))?;
-    let asked = Asked::read(&host, permissions)?;
+    if yes && file.is_some() && checksum.is_none() {
+        let why = "--yes to a permissions file needs --checksum SUM too, the SHA-256 checksum of \
+                   the AppImage you agree to, as sha256sum prints it";
+        return Err(Error::Failed(why.into()));
+    }
+    let var = |name: &str| std::env::var_os(name);
+    let host = Host::new(var)?;
+    let prepare = || {
+        let prepared = intake::prepare(&host, &helper()?, appimage, checksum, itself)?;
+        if prepared.seen.facts.is_none() {
+            told(
+                "SAM could not look at the app's programs, so it knows less of what the app needs",
+            );
+        }
+        Ok::<_, Error>(prepared)
+    };
+    let (asked, proposed) = match file {
+        Some(file) => (Asked::read(&host, file)?, None),
+        None => {
+            let prepared = prepare()?;
+            let wayland = display::offers_wayland(&host, var);
+            let (asked, tell) = propose(&host, &prepared.seen, wayland)?;
+            tell.iter().for_each(|line| told(line));
+            (asked, Some(prepared))
+        }
+    };
     let granted = &asked.permissions;
     if granted.network.access == NetworkAccess::None {
         told("the app has no internet, as its permissions leave the network off");
@@ -184,12 +232,44 @@ fn add(
     if !granted.desktop.saved_logins {
         told("the app may not remember logins, as its permissions leave saved_logins off");
     }
-    if !yes {
-        let (risk, may) = granted.listed(host.home(), &[], &asked.judged.granted());
-        let what =
-            format!("With these permissions, the app may\n- read its AppImage, {appimage:?}{may}");
-        agreed(risk < Risk::ThinkTwice, (risk, &what))?;
+    let places = asked.judged.granted();
+    let (risk, may) = granted.listed(host.home(), &[], &places);
+    // Of a file handed in, SAM asks before it knows the app's programs.
+    let x86_32 = proposed.as_ref().is_some_and(|p| p.x86_32);
+    let may = format!("may{}{may}", always(appimage, x86_32));
+    let harmless = (risk < Risk::ThinkTwice).then_some(true);
+    if let Some(Prepared {
+        seen, fingerprint, ..
+    }) = &proposed
+    {
+        let (name, sum) = (&seen.entry.name, &fingerprint.sha256);
+        let mut grants = granted.grants(host.home(), &[], &places);
+        grants.sort_by_key(|g| g.0);
+        let grants = grants.iter();
+        let grants = grants.map(|(r, words)| json!({"rating": r.to_string(), "words": words}));
+        *more = json!({"name": name, "permissions": asked.text(), "checksum": sum,
+                       "may": grants.collect::<Vec<_>>()});
+        // The command holds no name of a file: a shell may run what an
+        // AppImage's author wrote into one.
+        let next = format!(
+            "--yes alone is not enough for what is rated \"Think twice\" or \"Dangerous\". To add \
+             the app, run the command again on a terminal without --yes, read the list and answer \
+             there. In a script, take the permissions text from SAM's reply with --json, save it \
+             as FILE once you agree with it, and run: sam-jail add APPIMAGE --permissions FILE \
+             --checksum {sum} --yes"
+        );
+        let name = name.replace('"', "'");
+        let what = format!("The app calls itself \"{name}\".\nSAM proposes that it {may}");
+        agreed(harmless.or(yes.then_some(false)), &next, (risk, &what))?;
+    } else if !yes {
+        let next = "Give it on a terminal, or with --checksum and --yes";
+        let what = format!("With these permissions, the app {may}");
+        agreed(harmless, next, (risk, &what))?;
     }
+    let prepared = match proposed {
+        Some(prepared) => prepared,
+        None => prepare()?,
+    };
     let Added {
         id,
         copy,
@@ -197,7 +277,7 @@ fn add(
         seen,
         read_only,
         tell,
-    } = intake::add(&host, &helper()?, appimage, asked, itself)?;
+    } = intake::store(prepared, asked)?;
     tell.iter().for_each(|line| told(line));
     let mut said = format!("SAM added the app {}, unpacked into {copy:?}", id.as_str());
     for why in &read_only {
@@ -267,18 +347,19 @@ fn told(line: &str) {
 }
 
 // Shows the person `what`, with its highest rating `risk`, and takes their
-// yes to it: given already (`yes`), or asked for on their terminal, where
+// yes to it: known already (`yes`), or asked for on their terminal, where
 // all but "y" and "yes" is a no, and all but "yes" where it is Dangerous, so
 // that nobody grants that by habit. Both what it asks and the answer must
 // pass the terminal: with stderr elsewhere the person would not see the
 // question, and a pipe's "y" is no person's. What was typed before the
-// question is thrown away, as it cannot be an answer to it.
-fn agreed(yes: bool, (risk, what): (Risk, &str)) -> Result<(), Error> {
+// question is thrown away, as it cannot be an answer to it. Where SAM could
+// not ask, `next` says how to give a yes; who was asked and said no knows.
+fn agreed(yes: Option<bool>, mut next: &str, (risk, what): (Risk, &str)) -> Result<(), Error> {
     let (input, mut errors) = (std::io::stdin(), std::io::stderr());
     let _ = writeln!(errors, "{what}");
     let dangerous = risk == Risk::Dangerous;
     let mut answer = String::new();
-    if !yes && input.is_terminal() && errors.is_terminal() {
+    if yes.is_none() && input.is_terminal() && errors.is_terminal() {
         // SAFETY: tcflush takes no memory, only the input's descriptor.
         unsafe { libc::tcflush(input.as_raw_fd(), libc::TCIFLUSH) };
         let question = match dangerous {
@@ -287,13 +368,15 @@ fn agreed(yes: bool, (risk, what): (Risk, &str)) -> Result<(), Error> {
         };
         let _ = write!(errors, "{question}");
         let _ = input.read_line(&mut answer);
+        next = "";
     }
-    let why = "SAM changed nothing without your yes, given on a terminal or with --yes";
     let answer = answer.trim().to_lowercase();
-    let agreed = yes || answer == "yes" || answer == "y" && !dangerous;
+    let agreed = yes.unwrap_or(answer == "yes" || answer == "y" && !dangerous);
     agreed.then_some(()).ok_or(Error::Declined {
         answer: "needs your yes",
-        why: why.into(),
+        why: format!("SAM changed nothing without your yes. {next}")
+            .trim_end()
+            .into(),
     })
 }
 
@@ -302,8 +385,10 @@ fn agreed(yes: bool, (risk, what): (Risk, &str)) -> Result<(), Error> {
 // (run::review), once no start of it runs.
 fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
     let var = |name: &str| std::env::var_os(name);
+    let next = "Give it on a terminal or with --yes";
     let did = if review {
-        run::review(&Host::new(var)?, id, |what| agreed(yes, what))?;
+        let yes = yes.then_some(true);
+        run::review(&Host::new(var)?, id, |what| agreed(yes, next, what))?;
         "confirmed the settings of"
     } else {
         let needed = |name| places::needed(var, name);
@@ -315,7 +400,7 @@ fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
                  there. This cannot be undone. The AppImage it came from, {from:?}, stays."
             );
             // It grants nothing, so a "y" is enough.
-            agreed(false, (Risk::Harmless, &what))?;
+            agreed(None, next, (Risk::Harmless, &what))?;
         }
         run::remove(&home, &needed("XDG_RUNTIME_DIR")?, id)?;
         "removed"

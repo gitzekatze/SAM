@@ -73,17 +73,18 @@ rows = [
   # Each group of what goes, with both ends of a range: control characters,
   # zero-width spaces, fillers and vowels that show as nothing, marks and
   # isolates that turn text around, the other signs beside these, notes in a
-  # line, codes that lay out signs, and tags. Spaces of all kinds and the ends
-  # of a line and a paragraph become one space.
+  # line, codes that lay out signs, and tags. Spaces of all kinds, the ends of
+  # a line and a paragraph, and signs that show as a blank (of Braille, of
+  # hieroglyphs and of music) become one space.
   ["goes-control", 'name="ab"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\u0001\u001B\u007F\u0080\u009Fb\n"] }, ""],
   ["goes-zero-width", 'name="ab"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\u00AD\u034F\u180E\u200B\uFEFFb\n"] }, ""],
   ["goes-filler", 'name="ab"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\u115F\u1160\u3164\uFFA0\u17B4\u17B5b\n"] }, ""],
   ["goes-direction", 'name="ab"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\u061C\u200E\u200F\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069b\n"] }, ""],
   ["goes-sign", 'name="ab"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\u2060\u2061\u2064\u206A\u206Fb\n"] }, ""],
   ["goes-note", 'name="ab"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\uFFF0\uFFF9\uFFFBb\n"] }, ""],
-  ["goes-layout", 'name="ab"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\U00013430\U0001343F\U0001BCA0\U0001BCA3\U0001D173\U0001D17Ab\n"] }, ""],
+  ["goes-layout", 'name="ab"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\U00013430\U0001343F\U0001BCA0\U0001BCA3\U0001D173\U0001D17A\U00016FE4b\n"] }, ""],
   ["goes-tag", 'name="ab"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\U000E0000\U000E0001\U000E0041\U000E007F\U000E00FF\U000E01F0\U000E0FFFb\n"] }, ""],
-  ["one-space", 'name="a b"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\u0085\u00A0\u1680\u2000\u200A\u2028\u2029\u202F\u205F\u3000b\n"] }, ""],
+  ["one-space", 'name="a b"', { "app.desktop" = ["text", "[Desktop Entry]\nName=a\u0085\u00A0\u1680\u2000\u200A\u2028\u2029\u202F\u205F\u3000\u2800\U00013441\U00013442\U0001D159b\n"] }, ""],
 
   ["nameless", 'name="App"', { "app.desktop" = ["text", "[Desktop Entry]\nName=\u3164\u200D\u00AD\\n\u2800...\n"] }, ""],
   ["groupless", 'name="App"', { "app.desktop" = ["text", "Name=No\n[Desktop Action a]\nName=No\n"] }, ""],

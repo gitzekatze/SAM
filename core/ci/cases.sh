@@ -212,16 +212,22 @@ EOF
     fi
     # And sam-jail, started by this ordinary shell, unpacks an AppImage in
     # its box: its profile takes over by its path, and Bubblewrap inherits
-    # it. The test profile cannot stand in for it here.
+    # it. The test profile cannot stand in for it here. What SAM proposes for
+    # the probe holds nothing risky, so --yes is enough.
     c=$RUNNER_TEMP/control
     mkdir -p "$c/app" "$c/home"
     cp "$debug/sam-probe" "$c/app/AppRun"
     mksquashfs "$c/app" "$c/image" -noappend -all-root -quiet
     cat "$debug/sam-probe" "$c/image" > "$c/probe.AppImage"
-    echo 'format = 1' > "$c/permissions.toml"
-    HOME=$c/home /usr/bin/sam-jail add "$c/probe.AppImage" --permissions "$c/permissions.toml" --yes ||
+    HOME=$c/home /usr/bin/sam-jail add "$c/probe.AppImage" --yes ||
         fail "sam-jail, started by an ordinary program, did not unpack in its box"
-    SAM_JAIL=/usr/bin/sam-jail exec "$0" cases
+    result=0
+    SAM_JAIL=/usr/bin/sam-jail "$0" cases || result=$?
+    # The tests end some memory groups of unpackings at their limits: none
+    # stays with the service manager as a unit that failed.
+    left=$(XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user --state=failed --no-legend list-units 'sam-unpack-*')
+    [ -z "$left" ] || fail "SAM left failed units: $left"
+    exit "$result"
     ;;
 fedora-44)
     # Fedora, Debian and Arch have neither DwarFS's tools nor, in their
@@ -326,7 +332,8 @@ cases)
     [ -n "${SAM_TEST_STAND_INS:-}" ] || fail "SAM_TEST_STAND_INS names no program for the box test"
     [ -n "${SAM_TEST_DWARFS:-}" ] || fail "SAM_TEST_DWARFS names no DwarFS path for the self-unpack test"
     cargo build --manifest-path core/Cargo.toml --locked
-    SAM_TARGET=core SAM_JAIL="${SAM_JAIL:-$PWD/core/target/debug/sam-jail}" exec cargo test --manifest-path core/Cargo.toml --locked
+    # All of the tests run, also after one that fails.
+    SAM_TARGET=core SAM_JAIL="${SAM_JAIL:-$PWD/core/target/debug/sam-jail}" exec cargo test --manifest-path core/Cargo.toml --locked --no-fail-fast
     ;;
 *)
     fail "core/ci/cases.sh: no system $1"

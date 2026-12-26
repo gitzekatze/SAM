@@ -126,8 +126,7 @@ pub fn show(
     }
     let var = |name: &str| var(name).filter(|v| !v.is_empty());
     let run = boxes::runtime_folder();
-    let own = var("WAYLAND_DISPLAY").unwrap_or_else(|| SOCKET.into());
-    let own = host.runtime().join(own);
+    let own = compositor(host, var);
     let mut shown = socket(&own).filter(|_| desktop.wayland);
     let (wayland, mut open) = (shown.is_some(), None);
     if wayland {
@@ -199,6 +198,18 @@ pub fn show(
         }
     }
     Ok(open)
+}
+
+// Where the session's compositor listens, by the session's variables, read
+// through `var`.
+fn compositor(host: &Host, var: impl Fn(&str) -> Option<OsString>) -> PathBuf {
+    let own = var("WAYLAND_DISPLAY").filter(|v| !v.is_empty());
+    host.runtime().join(own.unwrap_or_else(|| SOCKET.into()))
+}
+
+// Whether the session offers Wayland, as show() finds it at a start.
+pub fn offers_wayland(host: &Host, var: impl Fn(&str) -> Option<OsString>) -> bool {
+    socket(&compositor(host, var)).is_some()
 }
 
 // The socket at `path`, every link on the way followed, as its handle; none

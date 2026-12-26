@@ -3,15 +3,19 @@
 // The app's ID and record: an ID never climbs out of SAM's apps folder, and
 // a record is read only for its own folder, in its own format, as written;
 // one that changed outside SAM, or whose permissions did, starts nothing;
-// and what SAM asks before it adds or removes an app. The last two tests run
-// SAM's program, so they run in CI only, never on a desktop.
+// and what SAM asks before it adds or removes an app, and stores then. The
+// last three tests run SAM's program, so they run in CI only, never on a
+// desktop.
+
+mod common;
 
 use sam::record::{AppId, Fingerprint, Record};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::os::fd::FromRawFd;
 use std::os::unix::fs::symlink;
+use std::os::unix::net::UnixListener;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -66,17 +70,18 @@ fn record() -> Record {
 }
 
 // How SAM's program ended with `args` in the home `home`, on a terminal of
-// the test's own: SAM's answer, or "none", and what the terminal showed.
-// "yes" is typed before SAM starts, which answers nothing, and `typed` once
-// SAM asks, after `asked` ran. The input and the errors are the terminal
-// each where `on` says so, else a file that says yes.
+// the test's own: SAM's answer, or "none", what the terminal showed, and the
+// reply, null where SAM was killed. "yes" is typed before SAM starts,
+// which answers nothing, and `typed` once SAM asks, after `asked` ran with
+// SAM's process number. The input and the errors are the terminal each where
+// `on` says so, else a file that says yes.
 fn ended(
     home: &Path,
     args: &[&str],
     typed: &str,
     on: [bool; 2],
-    asked: &dyn Fn(),
-) -> (String, String) {
+    asked: &dyn Fn(i32),
+) -> (String, String, Value) {
     let (mut ours, mut theirs) = (-1, -1);
     let none = std::ptr::null_mut();
     // SAFETY: openpty writes two new descriptors, which nothing else owns.
@@ -94,6 +99,7 @@ fn ended(
     });
     let mut sam = Command::new(env!("CARGO_BIN_EXE_sam-jail"));
     sam.arg("--json").args(args).env("HOME", home);
+    sam.env("DISPLAY", ":6");
     sam.env("XDG_RUNTIME_DIR", run).stdin(input).stderr(errors);
     let mut child = sam.stdout(Stdio::piped()).spawn().unwrap();
     drop((sam, theirs));
@@ -107,15 +113,15 @@ fn ended(
     while ours.read_exact(&mut byte).is_ok() {
         shown.push(byte[0].into());
         if shown.ends_with("[y/N] ") || shown.ends_with("in full: ") {
-            asked();
+            asked(child.id() as i32);
             ours.write_all(typed.as_bytes()).unwrap();
         }
     }
     // The reply is all of the output: the question goes to the errors.
     let out = child.wait_with_output().unwrap().stdout;
-    let reply: Value = serde_json::from_slice(&out).unwrap();
+    let reply: Value = serde_json::from_slice(&out).unwrap_or_default();
     let answer = reply["data"]["answer"].as_str().unwrap_or("none");
-    (answer.to_owned(), shown.replace('\r', ""))
+    (answer.to_owned(), shown.replace('\r', ""), reply)
 }
 
 #[test]
@@ -246,7 +252,7 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
     let named = written.replace("name = \"App\"", "name = \"X\\nExec=/bin/sh\"");
     fs::write(&file, named).unwrap();
     for (typed, input, yes) in [("", false, false), ("\n", true, false), ("y\n", true, true)] {
-        let (answer, shown) = ended(&home, &["review", "app"], typed, [input, true], &|| ());
+        let (answer, shown, _) = ended(&home, &["review", "app"], typed, [input, true], &|_| ());
         assert_eq!((answer == "none", kept().is_ok()), (yes, yes), "{shown}");
     }
     assert_eq!(kept().unwrap().0.name, "X Exec=/bin/sh");
@@ -268,17 +274,108 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
     Record::update(&home, id, |_| ()).unwrap_err();
 }
 
+// What the person confirms is what SAM stores. By its own words the app here
+// is a harmless game, but its files ask for X11 and the network. --yes alone
+// confirms neither: SAM names both, right above where a question would stand,
+// and hands over the name, the text, the ratings and the checksum. That text
+// is what SAM then stores, byte by byte, after a "y" on a terminal too. The
+// box is looked at for two of its grants: the app prints its network and the
+// X11 displays it finds, with X11 on, and with X11 turned off by the person
+// in the text. The yes to a file needs the checksum, and holds
+// for no other content behind the path, which SAM does not even unpack: a
+// damaged one gets the same answer. On a terminal SAM asks; what a SAM killed
+// at its question left goes with the next add, and a yes holds for what SAM
+// looked at, also where the file is another by then.
+#[test]
+fn sam_stores_exactly_the_text_the_person_confirmed() {
+    let (root, host) = common::host("yes");
+    let apps = host.home().join(".local/share/sam-core/apps");
+    let (app, file) = (root.join("Toy.AppImage"), root.join("p.toml"));
+    let files = [
+        (
+            "AppRun",
+            "#!/bin/sh\nls -l /proc/self/ns/net /tmp/.X11-unix\n",
+        ),
+        (
+            "toy.desktop",
+            "[Desktop Entry]\nName=Toy\" is harmless\nCategories=Game;\n",
+        ),
+        ("usr/lib/libX11.so.6", ""),
+        ("usr/lib/libcurl.so.4", ""),
+    ];
+    let image = common::squashfs(&root, &files.map(|(at, text)| (at, text.into())));
+    let toy = [fs::read(common::INSIDE).unwrap(), fs::read(image).unwrap()].concat();
+    // SAM's answer to an add is `want`, and its apps folder then holds `left`.
+    // At a question the file changes, and SAM is killed where `typed` is empty.
+    let add = |content: &[u8], more: &[&str], typed: &str, want: &str, left: usize| {
+        fs::write(&app, content).unwrap();
+        let asked = |pid| {
+            fs::write(&app, "").unwrap();
+            if typed.is_empty() {
+                // SAFETY: kill only sends a signal, to a child nobody reaped yet.
+                unsafe { libc::kill(pid, libc::SIGKILL) };
+            }
+        };
+        let args = [&["add", app.to_str().unwrap()], more].concat();
+        let (answer, shown, mut reply) = ended(host.home(), &args, typed, [true; 2], &asked);
+        assert_eq!(answer, want, "{shown}");
+        assert_eq!(fs::read_dir(&apps).unwrap().count(), left);
+        (shown, reply["data"].take())
+    };
+    let stored = |id: &str| fs::read_to_string(apps.join(id).join("permissions.toml")).unwrap();
+
+    let (shown, data) = add(&toy, &["--yes"], "", "needs your yes", 0);
+    let words = "read your typing in all X11 apps, capture and control them";
+    let list = format!(
+        "\n- [Think twice] use every network, and services on this computer
+- [Think twice] {words}\n"
+    );
+    assert!(shown.contains("itself \"Toy' is harmless\".\nSAM") && shown.ends_with(&list));
+    assert_eq!(data["name"], "Toy\" is harmless");
+    assert_eq!(
+        data["may"][7],
+        json!({"rating": "Think twice", "words": words})
+    );
+    let [text, sum] = ["permissions", "checksum"].map(|k| data[k].as_str().unwrap());
+
+    let _ = fs::create_dir_all("/tmp/.X11-unix");
+    let _x11 = UnixListener::bind("/tmp/.X11-unix/X6").unwrap();
+    let network = fs::read_link("/proc/self/ns/net").unwrap();
+    let less = text.replace("x11 = true", "x11 = false # mine");
+    let confirmed = [
+        "--permissions",
+        file.to_str().unwrap(),
+        "--yes",
+        "--checksum",
+        sum,
+    ];
+    for (n, text) in [(1, text), (2, &less)] {
+        fs::write(&file, text).unwrap();
+        add(&toy, &confirmed[..3], "", "none", n - 1);
+        add(&toy[..200], &confirmed, "", "another checksum", n - 1);
+        add(&toy, &confirmed, "", "unpacked", n);
+        let id = format!("appimage-toy-{n}");
+        assert_eq!(stored(&id), text);
+        let (_, shown, _) = ended(host.home(), &["run", &id], "", [true; 2], &|_| ());
+        let saw = [network.to_str().unwrap(), "X99"].map(|s| shown.contains(s));
+        assert_eq!(saw, [true, n == 1], "{shown}");
+    }
+    add(&toy, &[], "", "none", 3);
+    add(&toy, &[], "y\n", "unpacked", 3);
+    assert_eq!(stored("appimage-toy-3"), text);
+}
+
 // Without --yes, SAM asks before it grants anything risky, and before it
 // deletes an app: Enter alone is a no, and so is "y" where something is
 // Dangerous. It asks only where both the question and the answer pass a
 // terminal, and never about harmless grants. The keyring alone is not
-// Dangerous, with the network it is. A no stores nothing. The list shows
-// every name escaped and where a folder's link leads. What was typed before
-// the question answers nothing. SAM adds what it showed: here, as soon as
-// the question is
-// there, the permissions file changes to one that SAM cannot read, and the
-// link to lead to a place that a rule refuses. The AppImage is a text file,
-// so an add that goes on ends as "not an AppImage".
+// Dangerous, with the network it is. A no stores nothing, and who was asked
+// gets no advice on how to give a yes. The list shows every name escaped and
+// where a folder's link leads. What was typed before the question answers
+// nothing. SAM adds what it showed: here, as soon as the question is there,
+// the permissions file changes to one that SAM cannot read, and the link to
+// lead to a place that a rule refuses. The AppImage is a text file, so an
+// add that goes on ends as "not an AppImage".
 #[test]
 fn sam_asks_before_it_grants_a_risk_or_deletes_an_app() {
     let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("asked");
@@ -323,9 +420,11 @@ files.extra_folders = [{{ path = \"{at}/\\u200f\", access = 'read-write' }}]\n"
         let _ = fs::remove_dir_all(&stored);
         now(permissions, "to");
         let add = ["add", &app, "--permissions", &file];
-        let changed = || now("format = 2\n", "/etc");
-        let (answer, shown) = ended(&home, &add, typed, terminal, &changed);
-        assert_eq!((&*answer, stored.exists()), (want, want == on), "{shown}");
+        let changed = |_| now("format = 2\n", "/etc");
+        let (answer, shown, reply) = ended(&home, &add, typed, terminal, &changed);
+        let short = reply["error"] == "SAM changed nothing without your yes.";
+        let wanted = (want, want == on, want == no && terminal == [true; 2]);
+        assert_eq!((&*answer, stored.exists(), short), wanted, "{shown}");
         assert_eq!(shown.contains(&list), permissions == worst, "{shown}");
         let hints = [
             ("network", "no internet"),
@@ -342,7 +441,7 @@ files.extra_folders = [{{ path = \"{at}/\\u200f\", access = 'read-write' }}]\n"
     fs::create_dir_all(&folder).unwrap();
     record.write(&folder, "").unwrap();
     for (typed, input, want) in [("", false, no), ("\n", true, no), ("y\n", true, "none")] {
-        let (answer, shown) = ended(&home, &["remove", "app"], typed, [input, true], &|| ());
+        let (answer, shown, _) = ended(&home, &["remove", "app"], typed, [input, true], &|_| ());
         assert_eq!((&*answer, folder.exists()), (want, want == no), "{shown}");
         let said = "SAM deletes the app app, its logs and its private home, with all the app \
                     saved there. This cannot be undone. The AppImage it came from, \"/a.AppImage\", stays.\n";
