@@ -1,13 +1,21 @@
 // What an unpacked app's files tell of what it needs: which libraries its
-// programs link, and a few words in its programs and start scripts.
+// programs link, and a few words in its programs and start scripts; and what
+// the app says of itself: its desktop entry and its icon.
 //
 // The files are the AppImage's, and any of them may be crafted against what
 // reads it. So SAM never does this itself: look() runs in the unpack
 // box, as SAM's helper (sam-jail-inside --look), with the unpacked app shown
-// read-only, and writes what it found, Facts as JSON, into the box's output
-// folder. SAM reads that answer alone (intake.rs, inspected()). A helper
-// that a crafted file took over can give a false answer and no more, and an
-// AppImage gets the same answer without that by its libraries' names.
+// read-only, and writes what it found, Answer as JSON, and the icon into the
+// box's output folder. SAM reads these two alone (intake.rs, inspected()). A
+// helper that a crafted file took over can give a false answer and no more,
+// and an AppImage gets the same answer without that by its libraries' names
+// and its desktop entry.
+//
+// So SAM trusts neither. Whatever the box answers, SAM itself cleans the
+// entry (Entry::cleaned) and judges the icon by the rule by which the box
+// picked it (ending()); nothing of SAM's decodes a picture. What is left is
+// still the app's own words: an app can take another one's name, so whatever
+// shows a name to a person must say that the app calls itself so.
 //
 // In the box a link that leads out of the app leads to nothing of the
 // person's, so a start script is read through any link. One that leads to
@@ -38,6 +46,7 @@
 // - what the person is warned of is what the app gets, never what was found.
 
 use crate::intake::HERE;
+use crate::log;
 use goblin::elf::Elf;
 use memchr::memmem;
 use serde::{Deserialize, Serialize};
@@ -47,15 +56,95 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-// The name of the answer in the box's output folder.
+// The names of the answer and of the icon in the box's output folder.
 pub const ANSWER: &str = "facts.json";
+pub const ICON: &str = "icon";
+
+// The largest icon SAM takes, and the most letters of an app's name.
+pub const ICON_SIZE: u64 = 1 << 20;
+pub const NAME: usize = 128;
 
 const FILES: usize = 4_000;
 const LARGEST: u64 = 512 << 20;
 const TIME: Duration = Duration::from_secs(45);
 
-// The most it reads of a start script.
+// The most it reads of a start script or a desktop file.
 const SCRIPT: u64 = 256 << 10;
+
+// What the look answers, the desktop entry as the app gives it.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Answer {
+    pub facts: Facts,
+    pub entry: Entry,
+}
+
+// What SAM takes of a look, the entry cleaned, and the name of the file it
+// keeps the icon in, beside the app: nothing at all where the look failed.
+#[derive(Debug, Default)]
+pub struct Seen {
+    pub facts: Option<Facts>,
+    pub entry: Entry,
+    pub icon: Option<String>,
+}
+
+// The app's desktop entry, each part empty where the app says nothing of it.
+// SAM takes no other key: not the command, which SAM writes itself, nor a
+// translated name.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Entry {
+    pub name: String,
+    pub comment: String,
+    pub categories: Vec<String>,
+    pub file_types: Vec<String>,
+    pub wm_class: String,
+    // It names a terminal program. Where the look failed, the app counts as
+    // none, so a start that ends with a code of its own is a failed one.
+    pub terminal: bool,
+}
+
+impl Entry {
+    // The entry as SAM keeps it and hands it on: each text on one line
+    // (clean()), and in the lists, which menu entries hold, only words of
+    // plain letters, and only so many.
+    pub fn cleaned(mut self) -> Entry {
+        let word = |w: &str, marks: &str| {
+            let fits = |c: char| c.is_ascii_alphanumeric() || marks.contains(c);
+            (1..=127).contains(&w.len()) && w.chars().all(fits)
+        };
+        self.name = clean(&self.name, NAME);
+        self.comment = clean(&self.comment, 300);
+        self.wm_class = clean(&self.wm_class, 128);
+        self.categories.retain(|c| word(c, "-"));
+        self.categories.truncate(32);
+        let half = |t: &str| word(t, "-._+");
+        self.file_types
+            .retain(|t| t.split_once('/').is_some_and(|(a, b)| half(a) && half(b)));
+        self.file_types.truncate(64);
+        self
+    }
+}
+
+// The first `most` letters of the app's words `text`, as SAM may show them
+// and write them down: on one line, without what nobody sees, what turns text
+// around or what a terminal obeys (log::seen), and without what could pass
+// for markup. Empty where no letter and no digit is left. Cleaned twice, it
+// stays the same.
+pub fn clean(text: &str, most: usize) -> String {
+    let seen = text.chars().filter_map(log::seen).map(|c| match c {
+        '<' => '‹',
+        '>' => '›',
+        c => c,
+    });
+    let seen: String = seen.collect();
+    let words: Vec<&str> = seen.split_whitespace().collect();
+    let line: String = words.join(" ").chars().take(most).collect();
+    match line.contains(char::is_alphanumeric) {
+        true => line.trim_end().to_owned(),
+        false => String::new(),
+    }
+}
 
 // What the app's files tell. An Electron app counts as using all that
 // Electron brings: X11, a card, sound, the network and a web engine.
@@ -171,10 +260,123 @@ const DISPLAYS: [(&str, &str); 3] = [
     ("SDL_VIDEODRIVER", "x11"),
 ];
 
-// The helper's work in the box: what the files of the app `app` tell,
-// written into the folder `out`.
+// The helper's work in the box: what the files of the app `app` tell, and
+// its icon, written into the folder `out`.
 pub fn look(app: &Path, out: &Path) -> io::Result<()> {
-    fs::write(out.join(ANSWER), serde_json::to_vec(&facts(app))?)
+    let (entry, named) = entry(app);
+    if let Some(bytes) = icon(app, &named) {
+        fs::write(out.join(ICON), bytes)?;
+    }
+    let facts = facts(app);
+    let answer = serde_json::to_vec(&Answer { facts, entry })?;
+    fs::write(out.join(ANSWER), answer)
+}
+
+// What the app's desktop entry says, and the icon it names. As today's SAM,
+// it goes by the first NAME.desktop, by name, at the top or else in
+// usr/share/applications, that is a file, and there by the first of each key
+// in the entry's own group.
+fn entry(app: &Path) -> (Entry, String) {
+    let file = ["", "usr/share/applications"].iter().find_map(|folder| {
+        let files = fs::read_dir(app.join(folder)).ok()?.flatten();
+        let files = files.map(|e| e.path());
+        let files = files.filter(|f| f.extension().is_some_and(|e| e == "desktop"));
+        files.filter(|f| f.is_file()).min()
+    });
+    let text = file.map(|f| start(&f, SCRIPT)).unwrap_or_default();
+    let text = String::from_utf8_lossy(&text);
+    // Some editors write a byte order mark first.
+    let lines = text.trim_start_matches('\u{feff}').lines().map(str::trim);
+    let lines = lines.skip_while(|l| *l != "[Desktop Entry]").skip(1);
+    let lines = lines.take_while(|l| !l.starts_with('['));
+    let keys: Vec<_> = lines.filter_map(|l| l.split_once('=')).collect();
+    // At most `most` letters of a value, with the format's codes for white
+    // space as spaces. A letter is at most four bytes of the answer, as no
+    // code of a terminal's but the tab is left, so all fits into its 64 KiB.
+    let get = |key: &str, most: usize| -> String {
+        let value = keys.iter().find(|(k, _)| k.trim_end() == key);
+        let mut code = false;
+        let value = value.map_or("", |(_, v)| v).chars().filter_map(|c| {
+            let coded = code;
+            code = c == '\\' && !coded;
+            match c {
+                's' | 'n' | 't' | 'r' if coded => Some(' '),
+                c => (!code).then_some(c),
+            }
+        });
+        let value = value.filter(|c| *c >= ' ' || *c == '\t');
+        value.take(most).collect::<String>().trim().to_owned()
+    };
+    let list = |key: &str, most| -> Vec<String> {
+        let words = get(key, most);
+        let words = words.split(';').map(str::trim).filter(|w| !w.is_empty());
+        words.map(str::to_owned).collect()
+    };
+    let entry = Entry {
+        name: get("Name", 1_024),
+        comment: get("Comment", 1_024),
+        categories: list("Categories", 1_024),
+        file_types: list("MimeType", 8_192),
+        wm_class: get("StartupWMClass", 1_024),
+        terminal: get("Terminal", 8).eq_ignore_ascii_case("true"),
+    };
+    (entry, get("Icon", 1_024))
+}
+
+// The first icon SAM may take (ending()) of those the app has for the name
+// `named`, in the order of today's SAM: at its top, by size, and then the
+// one the AppImage itself bears.
+fn icon(app: &Path, named: &str) -> Option<Vec<u8>> {
+    let sizes = "512x512 256x256 scalable 192x192 128x128 96x96 64x64 48x48 32x32";
+    let sizes = sizes.split(' ');
+    let sizes = sizes.map(|s| format!("usr/share/icons/hicolor/{s}/apps"));
+    let folders = [String::new()].into_iter().chain(sizes);
+    let folders = folders.chain(["usr/share/pixmaps".to_owned()]);
+    let named = name(Path::new(named));
+    let files = folders.flat_map(|f| {
+        let names = [&named, &format!("{named}.png"), &format!("{named}.svg")];
+        names.map(|n| app.join(&f).join(n))
+    });
+    let files = files.chain([app.join(".DirIcon")]).filter(|f| f.is_file());
+    let mut icons = files.map(|f| start(&f, ICON_SIZE + 1));
+    icons.find(|i| ending(i).is_some())
+}
+
+// The ending for the file of an icon that SAM may hand to the desktop, which
+// decodes it; none for any other file. The rule is today's SAM's, by the
+// file's start, as the desktop chooses its decoder by it: a PNG of 1 to 1,024
+// pixels a side, by its first block, so that no small file asks for the memory
+// of a huge picture; or an SVG of at most half the size, a text without a zero
+// byte whose first element is `<svg`, after nothing but XML's declaration,
+// comments and a document type. Stricter than today's, it takes none that
+// holds, wherever, the word that declares an entity: a few of these, each made
+// of the one before, grow to gigabytes. It looks for the plain letters: a file
+// that says it is written in another encoding, as UTF-7, can hide the word.
+pub fn ending(icon: &[u8]) -> Option<&'static str> {
+    if icon.len() as u64 > ICON_SIZE {
+        return None;
+    }
+    if let Some(block) = icon.strip_prefix(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") {
+        let sides = u64::from_be_bytes(block.get(..8)?.try_into().ok()?);
+        let mut sides = [sides >> 32, sides & 0xffff_ffff].into_iter();
+        return sides.all(|s| (1..=1_024).contains(&s)).then_some("png");
+    }
+    let text = std::str::from_utf8(icon).ok()?;
+    if text.len() as u64 > ICON_SIZE / 2 || text.contains('\0') || text.contains("<!ENTITY") {
+        return None;
+    }
+    let space = [' ', '\t', '\r', '\n'];
+    let mut rest = text.strip_prefix('\u{feff}').unwrap_or(text);
+    loop {
+        rest = rest.trim_start_matches(space);
+        if let Some(after) = rest.strip_prefix("<svg") {
+            let ends = after.starts_with(space) || after.starts_with(['>', '/']);
+            return ends.then_some("svg");
+        }
+        let parts = [("<?", "?>"), ("<!--", "-->"), ("<!DOCTYPE", ">")];
+        let (start, end) = parts.into_iter().find(|p| rest.starts_with(p.0))?;
+        rest = rest[start.len()..].split_once(end)?.1;
+    }
 }
 
 fn facts(app: &Path) -> Facts {

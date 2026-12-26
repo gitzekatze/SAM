@@ -140,6 +140,7 @@ fn checked(host: &Host, helper: &Path, at: &Path, tx: &mpsc::Sender<Found>) -> C
         terminal: false,
         own_names: vec![],
         granted: vec![],
+        name: String::new(),
     };
     env::set_var("HOME", at);
     env::set_var("XDG_RUNTIME_DIR", at);

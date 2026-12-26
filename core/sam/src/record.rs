@@ -1,8 +1,8 @@
 // The app's ID and SAM's record of the app.
 //
 // Each app has a folder of its own, ~/.local/share/sam-core/apps/ID/, which
-// holds its permissions.toml, its record.toml, the unpacked app and its
-// private home. Today's SAM keeps its apps in ~/.local/share/sam/, so the
+// holds its permissions.toml, its record.toml, the unpacked app, its icon, if
+// it has one that SAM takes, and its private home. Today's SAM keeps its apps in ~/.local/share/sam/, so the
 // two never read each other's records.
 //
 // The ID names that folder, so it may hold only ASCII letters, digits, "-"
@@ -22,6 +22,7 @@
 //   terminal = false
 //   own_names = ["org.kde.krita"]
 //   granted = ["/home/a/Pictures", "/mnt/photos"]
+//   name = "Krita"
 //   fingerprint = { device = 64769, inode = 1234, size = 5678,
 //                   changed = 1766480000, changed_ns = 0, sha256 = "9a02…" }
 //
@@ -37,7 +38,12 @@
 // granted folder led, links followed, when the person granted or last
 // confirmed it: the user folders, then the extra folders, as
 // Judged::granted gives them. While one leads elsewhere, the app does not
-// start (run.rs).
+// start (run.rs). name is what the app calls itself, cleaned, or the name of
+// its file (intake.rs, fill()): the app's own words, which may be another
+// app's name; one that was changed outside SAM is shown and cleaned before it
+// is confirmed (run::review). It is empty in a record from before SAM kept it, which stays
+// as good as it was; such an app has no name but its ID until it is added
+// again.
 //
 // check is the SHA-256 of the record's other fields and the exact text of
 // permissions.toml: whatever writes the record seals both files with it
@@ -141,6 +147,7 @@ pub struct Record {
     pub terminal: bool,
     pub own_names: Vec<String>,
     pub granted: Vec<String>,
+    pub name: String,
 }
 
 impl Record {
@@ -178,6 +185,7 @@ impl Record {
             terminal: stored.terminal,
             own_names: stored.own_names,
             granted: stored.granted,
+            name: stored.name,
         };
         Ok((record, stored.check))
     }
@@ -261,6 +269,7 @@ impl Record {
             terminal: self.terminal,
             own_names: self.own_names.clone(),
             granted: self.granted.clone(),
+            name: self.name.clone(),
             fingerprint: self.fingerprint.clone(),
         };
         let fields = serde_json::to_string(&stored).map_err(|e| Error::Failed(e.to_string()))?;
@@ -312,5 +321,8 @@ struct Stored {
     // with no granted folder.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     granted: Vec<String>,
+    // Missing in a record of a SAM that did not keep it yet.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    name: String,
     fingerprint: Fingerprint,
 }
