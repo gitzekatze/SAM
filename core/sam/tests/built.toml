@@ -24,11 +24,12 @@
 #   open a file on which another process has a write lease before 45 seconds
 #   are over.
 # - notes, slow, looks, late and holds stand in for the Bubblewrap that builds
-#   a room: notes writes down the mounts it begins on, slow never ends, looks
-#   tells a process that never has a room, so that the service looks on, late
-#   tells its process only once the room is built, and once it has moved the
-#   folder d/a away, where the room shows that at /x/a, and holds has
-#   Bubblewrap wait before the first --dir until the app has moved a folder.
+#   a room: notes writes down the mounts it begins on, unless the home is
+#   read-only by then, slow never ends, looks tells a process that never has a
+#   room, so that the service looks on, late tells its process only once the
+#   room is built, and once it has moved the folder d/a away, where the room
+#   shows that at /x/a, and holds has Bubblewrap wait before the first --dir
+#   until the app has moved a folder.
 # - outside.py finds the processes of the rooms.
 before = '''
 row=${PWD##*/built-}
@@ -369,7 +370,7 @@ END
 cat > notes <<'END'
 #!/bin/sh
 here=${0%/*}
-cat /proc/self/mountinfo > "$here/copy"
+{ cat /proc/self/mountinfo > "$here/copy"; } 2> /dev/null
 exec "$(cat "$here/real")" "$@"
 END
 cat > slow <<'END'
