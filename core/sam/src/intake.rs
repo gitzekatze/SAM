@@ -567,9 +567,10 @@ impl Prepared {
 // Copies, unpacks and looks at the AppImage `appimage` on `host`, with SAM's
 // helper from `helper`, and stores nothing (see the top of this file). `known`
 // is what Known::of() found for the same path. `checksum` is the SHA-256 of the
-// one content it may have, where the person named one; `itself` is their yes to let a DwarFS AppImage unpack itself. An
-// app that does not say what it is called is called by its file's name,
-// cleaned by the same rule and without the file's ending.
+// one content it may have, where the person named one; `itself` is their yes to
+// let a DwarFS AppImage unpack itself. An app that does not say what it is
+// called is called by its file's name, cleaned by the same rule and without the
+// file's ending.
 pub fn prepare(
     host: &Host,
     helper: &Path,

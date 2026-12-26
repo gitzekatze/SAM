@@ -31,11 +31,12 @@ version() {
 sum() { sha256sum App.AppImage | cut -d' ' -f1; }
 short() { "$@" 2>errors || cat errors; }
 brief() { short "$@" | cut -d. -f1; }
+same() { [ "$(sha256sum <"$1")" = "$(sha256sum <"$2")" ] || echo "$1 is not the same as $2"; }
 look() {
     grep own_names $at/record.toml
     short "$0" run $app
     grep ^Name= $entry
-    cmp $at/icon.png appdir/app.png; cmp $at/permissions.toml ${1:-permissions.toml}
+    same $at/icon.png appdir/app.png; same $at/permissions.toml ${1:-permissions.toml}
 }
 seal() { python3 seal.py $at "$1"; }
 cat >seal.py <<'END'
@@ -57,8 +58,9 @@ was = tomllib.loads(record)["check"]
 if check(record) != was:
     sys.exit("SAM seals a record in another way")
 new = record.replace(*CHANGES[sys.argv[2]])
+new = new.replace(was, check(new))
 with open(f"{sys.argv[1]}/record.toml", "w", encoding="utf-8") as file:
-    file.write(new.replace(was, check(new)))
+    file.write(new)
 END
 cat >asks.py <<'END'
 import os, pty, subprocess, sys

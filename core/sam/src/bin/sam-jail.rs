@@ -16,14 +16,14 @@
 // else does not unpack it. Where SAM has an app from that path already, add
 // gives that app what lies there now, and keeps its private home and, without
 // a file, its settings (intake.rs, renew()); it refuses while the app runs, and
-// where the settings changed outside SAM until a review. run starts the app in its box, which shows it the
-// files PATH, with the arguments ARG (sam::run). open is for the app's menu
-// entry (menu.rs): every word after the ID is a file, whatever it looks like,
-// as the desktop puts the names of files there that others chose, and the
-// app's arguments are those files, each by its real path. Where the app did not
-// start, or failed within 10 seconds, the desktop shows the person a
-// notification (sam::notice), but none with --json, nor where SAM's errors go
-// to a terminal it runs in front on. review shows on
+// where the settings changed outside SAM until a review. run starts the app in
+// its box, which shows it the files PATH, with the arguments ARG (sam::run).
+// open is for the app's menu entry (menu.rs): every word after the ID is a
+// file, whatever it looks like, as the desktop puts the names of files there
+// that others chose, and the app's arguments are those files, each by its real
+// path. Where the app did not start, or failed within 10 seconds, the desktop
+// shows the person a notification (sam::notice), but none with --json, nor
+// where SAM's errors go to a terminal it runs in front on. review shows on
 // stderr what an app may do and confirms it, before which an app whose
 // settings changed outside SAM, or whose granted folder leads elsewhere since,
 // does not start. remove deletes an app SAM added, its folder and all in it,
