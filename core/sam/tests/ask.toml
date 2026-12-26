@@ -155,9 +155,9 @@ Agree only if you replaced the file yourself or know who did: it can read all th
 The app calls itself "App".
 With its private home kept, it may
 - read its AppImage, "App.AppImage"
-sam-jail: appimage-app-1 is being removed, reviewed or added again
-sam-jail: appimage-app-1 is being removed, reviewed or added again
-sam-jail: appimage-app-1 is being removed, reviewed or added again
+sam-jail: appimage-app-1 is being changed, removed, reviewed or added again
+sam-jail: appimage-app-1 is being changed, removed, reviewed or added again
+sam-jail: appimage-app-1 is being changed, removed, reviewed or added again
 done: appimage-app-1
 echo "version 2"
 format = 1
