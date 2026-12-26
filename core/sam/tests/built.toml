@@ -360,8 +360,9 @@ held = os.open("held", os.O_RDONLY)
 signal.signal(signal.SIGIO, lambda *_: open("starts", "w").close())
 fcntl.fcntl(held, fcntl.F_SETLEASE, fcntl.F_WRLCK)
 open("leased", "w").close()
-while True:
-    time.sleep(1)
+# The app's box stays as long as any program in it.
+while not os.path.exists("killed-seen"):
+    time.sleep(0.1)
 END
 cat > late <<'END'
 #!/usr/bin/python3
