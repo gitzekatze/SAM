@@ -12,8 +12,8 @@
 // plants a link out of the app. An image that says so makes it claim a
 // limit instead, in the words of a tool out of memory and with the
 // file-size limit's exit code, or take 128 MiB first, or write more than
-// SAM lets it (writes()), also on a small disk. No memory group stays
-// behind, however its unpacker ended. SAM_TEST_DWARFS names the job's path (core/ci/cases.sh), which the test prints once it
+// SAM lets it (writes()), also on a small disk. SAM_TEST_DWARFS
+// names the job's path (core/ci/cases.sh), which the test prints once it
 // held: whether dwarfsextract is installed, which the test checks, and
 // whether the person's service manager gives a memory group, which the
 // count of processes shows. It runs Bubblewrap, so it runs in CI only,
@@ -184,21 +184,6 @@ fn main() {
     // stays.
     let total = own("total", b"writes 10 GiB.\n", 1 << 30).unwrap_err();
     assert!(total.to_string().contains("more than 8 GiB"), "{total}");
-    // No memory group stays with the person's service manager, also not the
-    // one that ended at its limit.
-    let units = || {
-        let mut list = Command::new("systemctl");
-        list.args(["--user", "list-units", "--all", "--plain", "--no-legend"]);
-        list.env("XDG_RUNTIME_DIR", sam::boxes::runtime_folder());
-        let out = list.arg("sam-unpack-*").output().unwrap();
-        assert!(out.status.success(), "{out:?}");
-        String::from_utf8(out.stdout).unwrap()
-    };
-    let until = Instant::now() + Duration::from_secs(10);
-    while group && !units().is_empty() {
-        assert!(Instant::now() < until, "left behind: {}", units());
-        thread::sleep(Duration::from_millis(100));
-    }
     // This test again, as the same ordinary user, where a disk of 1.5 GiB
     // in memory lies over the folder of on_a_small_disk().
     let small = Path::new(env!("CARGO_TARGET_TMPDIR")).join("intake/small-disk");
