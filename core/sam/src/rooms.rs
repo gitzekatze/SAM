@@ -74,8 +74,9 @@
 //   n  the number an open file has in the program, in the files' order,
 //      each higher than the one before
 //
-// and then the program's part, which the service never reads, as only the
-// program is to get it, inside its room and SAM's layers (room.rs):
+// and then the program's part, which the service loads with the rest but never
+// reads as anything, as only the program is to get it, inside its room and
+// SAM's layers (room.rs):
 //
 //   p  the program, then each of its arguments
 //   v  a variable, NAME=VALUE, as the request's own options leave them
@@ -170,6 +171,12 @@ const HIGHEST: RawFd = 1024;
 // In the app's box, asks the service for the room that `args`, the words
 // behind `bwrap`, describe: the exit code to end with, or why there is none.
 pub fn ask(args: ArgsOs) -> Result<u8, String> {
+    let args: Vec<OsString> = args.collect();
+    // This takes no room: the app's box shows SAM's Bubblewrap at its place.
+    if let Some(Ok(bwrap)) = (args == ["--version"]).then(boxes::Bubblewrap::find) {
+        let _ = writeln!(io::stdout(), "{}", bwrap.version);
+        return Ok(0);
+    }
     let silent = |e: io::Error| format!("SAM's service gave no answer: {e}");
     let listed = fs::read_dir("/proc/self/fd").map_err(silent)?;
     // The kernel lists them in rising order.
@@ -186,7 +193,6 @@ pub fn ask(args: ArgsOs) -> Result<u8, String> {
              this program has {count}, the last with the number {last}"
         ));
     }
-    let args: Vec<OsString> = args.collect();
     // The service says what is wrong with a request, and gets all of that.
     let asked = options::asked(&args).unwrap_or_default();
     let told = args.len() - asked.program.len().saturating_sub(1);
