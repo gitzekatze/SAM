@@ -53,6 +53,7 @@ base="--ro-bind /usr /usr --ro-bind-try /bin /bin --ro-bind-try /lib /lib --ro-b
 wait_for() {
     i=0
     while [ ! -e "$h/$1" ] && [ "$i" -lt 600 ]; do sleep 0.1; i=$((i + 1)); done
+    [ -e "$h/$1" ] || echo "no $1 within a minute"
 }
 # Has outside.py look at this point, and waits until it has.
 step() {
@@ -505,7 +506,8 @@ def until(there):
     return found
 
 def after(step):
-    until(lambda: os.path.exists(HOME + step))
+    if not until(lambda: os.path.exists(HOME + step)):
+        print("no step", step, "within 30 seconds")
 
 def seen(step):
     open(HOME + step + "-seen", "w").close()
