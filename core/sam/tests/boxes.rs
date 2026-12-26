@@ -62,8 +62,13 @@ fn folder(name: &str) -> PathBuf {
 // (Landlock is not judged here), with a variable of the session set
 // around Bubblewrap; and gives what the shell said, with the home and the
 // name `name` of what it looks for in the box's own folders, which the
-// test leaves in the computer's.
-fn run(nested: bool, limits: Limits, name: &str) -> (String, PathBuf) {
+// test leaves in the computer's. With `twin` the box is the twin of one that
+// shares the computer's IPC namespace.
+//
+// Afterwards the box is built once more from the same descriptors, which
+// fails, as the first one has read its files in memory and its syscall
+// filter to their end, and once as a twin of it, which has its own.
+fn run(nested: bool, twin: bool, limits: Limits, name: &str) -> (String, PathBuf) {
     let root = folder(name);
     for f in ["home/.local/share/icons", "home/.fonts", "secret", "run"] {
         fs::create_dir_all(root.join(f)).unwrap();
@@ -91,6 +96,11 @@ fn run(nested: bool, limits: Limits, name: &str) -> (String, PathBuf) {
         b.bind(fd, at);
     }
     b.limits = limits;
+    if twin {
+        b.share_ipc = true;
+        b = b.twin(false).unwrap();
+    }
+    let more = [b.clone(), b.twin(false).unwrap()];
     let mut inside = b.helper(File::create("/dev/null").unwrap()).unwrap();
     let ns = ["cgroup", "ipc", "mnt", "net", "pid", "user", "uts"].map(|k| {
         fs::read_link(format!("/proc/self/ns/{k}"))
@@ -116,6 +126,8 @@ fn run(nested: bool, limits: Limits, name: &str) -> (String, PathBuf) {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
+    let ran = more.map(|b| b.command(["/usr/bin/true"]).status().unwrap().success());
+    assert_eq!(ran, [false, true]);
     (String::from_utf8(out.stdout).unwrap(), home)
 }
 
@@ -124,7 +136,8 @@ fn run(nested: bool, limits: Limits, name: &str) -> (String, PathBuf) {
 // variables: a passwd and group of two entries each, only the loopback,
 // its own /tmp, /var/tmp, /dev/shm and runtime folder, a read-only root,
 // a session of its own, no capabilities, SAM's filter, the limits set, no
-// new user namespace unless the app may build its own inner box, the fonts
+// new user namespace unless the app may build its own inner box or the box is
+// a twin (Base::twin), which shows the same otherwise, the fonts
 // and themes read-only without the link out, and SAM's stand-ins. Each
 // machine names in SAM_TEST_STAND_INS the programs it has ("none" where it
 // has none), so a stand-in whose program is missing there fails rather
@@ -143,17 +156,18 @@ fn the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers() {
     for t in named.split_whitespace().filter(|t| *t != "none") {
         assert!(places.contains(&t) && Path::new(t).exists(), "{t}");
     }
-    for (nested, limits, ns, sizes) in [
-        (
-            false,
-            limited,
-            "refused",
-            ["1048576 1048576", "2147483648 2147483648"],
-        ),
-        (true, Limits::default(), "made", ["unlimited unlimited"; 2]),
+    let (small, unlimited) = (
+        ["1048576 1048576", "2147483648 2147483648"],
+        ["unlimited unlimited"; 2],
+    );
+    for (nested, twin, limits, ns, sizes) in [
+        (false, false, limited, "refused", small),
+        (true, false, Limits::default(), "made", unlimited),
+        (false, true, Limits::default(), "made", unlimited),
     ] {
         let (said, home) = run(
             nested,
+            twin,
             limits,
             &format!("sam-box-{}-{nested}", std::process::id()),
         );
@@ -182,7 +196,7 @@ fn the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers() {
                 format!("flatpak-spawn: not available in SAM's box\n{t}: 1\n")
             };
         }
-        assert_eq!(said, want, "nested sandboxes {nested}");
+        assert_eq!(said, want, "nested {nested}, twin {twin}");
     }
 }
 
