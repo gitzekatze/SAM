@@ -135,7 +135,10 @@ for n in $(seq 120); do cp App.AppImage AppImages/Many$n.AppImage; done; list | 
 # number of the test's own shell, which is no start, that of the other app's
 # start, two that no process has, and a name that is no number. A stop reaches
 # the app's two starts, which end as a logout ends them, and nothing else; the
-# list says the same of who runs.
+# list says the same of who runs. Both work before SAM has an app, and with a
+# setting under which SAM starts none. A start that still reads the AppImage,
+# as its numbers changed, runs already: the kernel holds it there for as long as
+# another program has the file on lease.
 stops = ['''
 format = 1
 ''', '''
@@ -151,19 +154,42 @@ start() {
     echo "$2 did not run"; cat $3.said
 }
 ended() { for name; do grep -o '"summary":"[^"]*"' $name; done; }
+list; "$0" stop $app
 cp App.AppImage Other.AppImage; add App.AppImage; add Other.AppImage
+(export XDG_DATA_HOME="$HOME"; "$0" list; "$0" stop $app)
 for id in $app $other; do mkdir -m 700 $apps/$id/home; mkfifo $apps/$id/home/wait; done
 mkdir program; cp "$0" "${0%/*}/sam-jail-inside" program
-"$0" stop $app; "$0" stop appimage-none-1
 start "$0" $app one; one=$!; start "$HOME/program/sam-jail" $app two; two=$!
 start "$0" $other three; three=$!
 cp "$0" new; mv new program/sam-jail
 mkdir $starts/$app/$$ $starts/$app/$(ls $starts/$other) $starts/$app/999999999 $starts/$app/x $starts/$app/-5
 runs; "$0" --json stop $app; wait $one $two; ended one two
 runs; "$0" stop $app; "$0" stop $other; wait $three; ended three; runs
+touch App.AppImage
+python3 - "$0" $app <<'END'
+import fcntl, os, signal, subprocess, sys
+
+sam, app = sys.argv[1:]
+signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGIO])
+held = os.open("App.AppImage", os.O_RDONLY)
+fcntl.fcntl(held, fcntl.F_SETLEASE, fcntl.F_WRLCK)
+with open("four", "w") as four:
+    start = subprocess.Popen([sam, "--json", "run", app], stdout=four, stderr=subprocess.DEVNULL)
+if not signal.sigtimedwait([signal.SIGIO], 20):
+    sys.exit("the start did not read the AppImage")
+subprocess.run([sam, "list"])
+subprocess.run([sam, "stop", app])
+os.close(held)
+start.wait()
+END
+ended four
 ''', '''
+apps:
+found:
+sam-jail: SAM has no app appimage-app-1
+appimage-app-1 (ready): App
+appimage-other-1 (ready): App
 Starts of appimage-app-1 that SAM asked to close: 0
-sam-jail: SAM has no app appimage-none-1
 "running": true
 "running": true
 {"data":{"asked":2},"ok":true}
@@ -176,6 +202,10 @@ Starts of appimage-other-1 that SAM asked to close: 1
 "summary":"closed by SAM"
 "running": false
 "running": false
+appimage-app-1 (ready, running): App
+appimage-other-1 (ready): App
+Starts of appimage-app-1 that SAM asked to close: 1
+"summary":"closed by SAM"
 ''']
 
 # The log of the last start, and of the one before by its number; none before

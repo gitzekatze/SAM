@@ -267,10 +267,16 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
     })
 }
 
+// The folder that the variable `name` names (places::needed), for a command
+// that starts nothing and so needs no Host, which fails where a start would.
+fn needed(name: &str) -> Result<PathBuf, Error> {
+    places::needed(|name| std::env::var_os(name), name)
+}
+
 // SAM's apps, a line each with its state and, below it, what that says; and
 // what SAM found beside them.
 fn listed() -> Result<(String, Value), Error> {
-    let data = apps::list(&Host::new(|name| std::env::var_os(name))?);
+    let data = apps::list(&needed("HOME")?, &needed("XDG_RUNTIME_DIR")?);
     let each = |list: &str| data[list].as_array().into_iter().flatten();
     let text = |of: &Value, key: &str| of[key].as_str().unwrap_or_default().to_owned();
     let mut lines = vec![];
@@ -297,15 +303,14 @@ fn listed() -> Result<(String, Value), Error> {
 
 // The starts of the app `id` that SAM asked to close (run::stop).
 fn stopped(id: &str) -> Result<(String, Value), Error> {
-    let asked = run::stop(&Host::new(|name| std::env::var_os(name))?, id)?;
+    let asked = run::stop(&needed("HOME")?, &needed("XDG_RUNTIME_DIR")?, id)?;
     let said = format!("Starts of {id} that SAM asked to close: {asked}");
     Ok((said, json!({ "asked": asked })))
 }
 
 // The log of the app `id`'s last start, or of the `n`th last (log::text).
 fn logged(id: &str, n: u32) -> Result<(String, Value), Error> {
-    let home = places::needed(|name| std::env::var_os(name), "HOME")?;
-    let text = sam::log::text(&home, &AppId::new(id)?, n)?;
+    let text = sam::log::text(&needed("HOME")?, &AppId::new(id)?, n)?;
     Ok((text.trim_end().into(), json!({ "text": text })))
 }
 
@@ -655,7 +660,6 @@ fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
         run::review(&Host::new(var)?, id, |asked| agreed(yes, next, asked))?;
         "confirmed the settings of"
     } else {
-        let needed = |name| places::needed(var, name);
         let home = needed("HOME")?;
         if !yes {
             let app = AppId::new(id)?;
