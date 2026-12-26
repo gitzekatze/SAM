@@ -43,7 +43,8 @@
 // fence also keeps the app from reaching an abstract socket made, or
 // signalling a process, outside the Landlock domain, Bubblewrap's pid 1
 // inside the box included. Each right a kernel lacks is left out, and the
-// helper's report says how much holds.
+// helper's report says how much holds. fence() applies the fence without the
+// file rules.
 
 use crate::boxes::Kind;
 use crate::{places, Error};
@@ -391,5 +392,20 @@ pub fn landlock(writable: &[PathBuf]) -> Result<String, Error> {
         .and_then(|r| r.add_rules(writable.into_iter().map(Ok::<_, RulesetError>)))
         .and_then(|r| r.restrict_self())
         .map_err(fail)?;
+    Ok(report(status.ruleset, status.landlock))
+}
+
+// Applies landlock()'s fence alone, for a box that builds boxes of its own:
+// under any file rule the kernel refuses every mount, and Bubblewrap needs
+// them. So here the box's mounts alone say what can be written. Gives the
+// report(), whose "full" then speaks of the fence alone; on a kernel before
+// Linux 6.12 nothing holds, and it says "none" and "fence off".
+pub fn fence() -> Result<String, Error> {
+    use landlock::{Access, Ruleset, RulesetAttr, Scope, ABI};
+    let status = Ruleset::default()
+        .scope(Scope::from_all(ABI::V6))
+        .and_then(|r| r.create())
+        .and_then(|r| r.restrict_self())
+        .map_err(|e| Error::Failed(format!("Landlock: {e}")))?;
     Ok(report(status.ruleset, status.landlock))
 }

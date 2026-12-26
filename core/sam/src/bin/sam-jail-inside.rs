@@ -2,8 +2,8 @@
 // it has loaded the syscall filter:
 //
 //   sam-jail-inside --report FD --filters N [--stay FD [--terminal]]
-//                   [--tasks N] [--write PATH]... [--set NAME=VALUE]...
-//                   -- PROGRAM [ARG]...
+//                   [--tasks N] [--fence | [--write PATH]...]
+//                   [--set NAME=VALUE]... -- PROGRAM [ARG]...
 //
 // First of all it asks the kernel to end it with SIGKILL when its parent
 // ends: where it is process 1, that ends the whole box with Bubblewrap.
@@ -23,6 +23,10 @@
 // each opened with no link followed anywhere on the way, and starts PROGRAM
 // with each variable NAME set to VALUE: so LD_PRELOAD or LD_LIBRARY_PATH
 // among them act on the app alone, inside its layers, never on this helper.
+//
+// With --fence, for a box that builds boxes of its own, it applies the fence
+// of Landlock alone (sam::layers::fence) and no file rules, under which the
+// kernel would refuse Bubblewrap every mount.
 //
 // It starts nothing where SAM, which holds the other end of the report's
 // pipe, has ended, and has PROGRAM end or stop again on SIGTERM, SIGHUP and
@@ -83,14 +87,15 @@
 // files in the folder APP, and writes what they tell, and the app's icon,
 // into the folder OUT (sam::inspect), or ends with 1.
 //
-// It ends with 2 for arguments it does not know or a second --report, and
-// with 127, having reported nothing, when it cannot ask for its end with
-// its parent, when the descriptors cannot be marked, when the filter is
-// not loaded, when a PATH cannot be opened, when Landlock fails on a kernel
-// that has it, when its cap of tasks cannot be set, when SAM has ended, when
-// it cannot take the terminal, when the pipe cannot be watched, when the
-// report cannot be written, or when PROGRAM cannot be started. A kernel
-// without Landlock lets the start go on, and the report says so.
+// It ends with 2 for arguments it does not know, a second --report, or a
+// --write beside --fence, and with 127, having reported nothing, when it
+// cannot ask for its end with its parent, when the descriptors cannot be
+// marked, when the filter is not loaded, when a PATH cannot be opened, when
+// Landlock fails on a kernel that has it, when its cap of tasks cannot be
+// set, when SAM has ended, when it cannot take the terminal, when the pipe
+// cannot be watched, when the report cannot be written, or when PROGRAM
+// cannot be started. A kernel without Landlock lets the start go on, and the
+// report says so.
 //
 // It needs Linux 5.11, for close_range with CLOSE_RANGE_CLOEXEC, and glibc
 // 2.34, whose close_range it calls. Below them it fails closed, with 127
@@ -120,18 +125,20 @@ struct Start {
     stay: Option<i32>,
     terminal: bool,
     tasks: Option<u64>,
+    fence: bool,
     write: Vec<PathBuf>,
     set: Vec<(OsString, OsString)>,
     program: Vec<OsString>,
 }
 
 // The start the arguments name, if they are well formed: descriptors above
-// the three standard ones, a number of filters, and a program.
+// the three standard ones, a number of filters, a program, and no writable
+// place where the fence alone is to hold.
 fn arguments() -> Option<Start> {
     let mut args = std::env::args_os().skip(1);
     let (mut report, mut write, mut set, mut program) = (None, vec![], vec![], vec![]);
     let mut filters = None;
-    let (mut stay, mut tasks, mut terminal) = (None, None, false);
+    let (mut stay, mut tasks, mut terminal, mut fence) = (None, None, false, false);
     while let Some(arg) = args.next() {
         match arg.as_bytes() {
             b"--report" if report.is_none() => report = Some(number(&mut args)?),
@@ -139,6 +146,7 @@ fn arguments() -> Option<Start> {
             b"--terminal" => terminal = true,
             b"--filters" => filters = Some(number(&mut args)?),
             b"--tasks" => tasks = Some(number(&mut args)?),
+            b"--fence" => fence = true,
             b"--write" => write.push(args.next()?.into()),
             b"--set" => {
                 let pair = args.next()?;
@@ -160,13 +168,14 @@ fn arguments() -> Option<Start> {
             _ => return None,
         }
     }
-    let report = report.filter(|fd| *fd > 2)?;
+    let report = report.filter(|fd| *fd > 2 && !(fence && !write.is_empty()))?;
     (!program.is_empty() && stay.is_none_or(|fd| fd > 2)).then_some(Start {
         report,
         filters: filters?,
         stay,
         terminal,
         tasks,
+        fence,
         write,
         set,
         program,
@@ -207,7 +216,7 @@ fn main() -> ExitCode {
     }
     let Some(start) = arguments() else {
         let usage = "--report FD --filters N [--stay FD [--terminal]] [--tasks N] \
-                     [--write PATH]... [--set NAME=VALUE]... \
+                     [--fence | [--write PATH]...] [--set NAME=VALUE]... \
                      -- PROGRAM [ARG]...";
         let _ = writeln!(stderr, "sam-jail-inside: usage: sam-jail-inside {usage}");
         return ExitCode::from(2);
@@ -263,7 +272,12 @@ fn start_app(start: Start) -> Result<u8, String> {
     // SAFETY: the descriptor is open, and SAM handed it to this helper for
     // its report alone, so the File owns it from here.
     let report = unsafe { File::from_raw_fd(start.report) };
-    let held = sam::layers::landlock(&start.write).map_err(|e| e.to_string())?;
+    let held = if start.fence {
+        sam::layers::fence()
+    } else {
+        sam::layers::landlock(&start.write)
+    };
+    let held = held.map_err(|e| e.to_string())?;
     let (program, args) = start.program.split_first().ok_or("no program")?;
     let mut app = Command::new(program);
     app.args(args).envs(start.set);
