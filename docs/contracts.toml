@@ -704,7 +704,7 @@ tests = ["core/tests/cases/desktop-a-screen-reader-reads-the-app-which-reaches-n
 on_break = "feature"
 on_break_test = "core/tests/cases/desktop-an-app-starts-where-the-desktop-never-names-the-screen-readers-bus.toml"
 coverage = "partial"
-gaps = "The registry, the screen reader and the app in the tests are stand-ins on a real bus behind the real filter, not at-spi2-core, Orca or a toolkit; what the toolkits do is read from their source."
+gaps = "The registry, the screen reader and the app in the tests are stand-ins on a real bus behind the real filter, not at-spi2-core, Orca or a toolkit. Measured once, on Fedora 44: at-spi2-core's own client read the title and the button of a GTK 4 window in SAM's box, with and without the desktop bus. What Qt, Chromium and GTK 3 do is read from their source."
 playbook = "Without it, or where the socket moved, screen readers cannot read SAM's apps; the box is unaffected. Compare the rules in core/sam/src/dbus.rs (READERS) with Flatpak's (common/flatpak-run-dbus.c), but never add Unembed, by which an app could take another one out of the list."
 
 [[contract]]
