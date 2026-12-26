@@ -22,8 +22,7 @@
 // 1. The service starts this helper again, which makes a copy of the box's
 //    mounts for this one room, lets nothing that is mounted later reach it,
 //    and makes read-only what is writable there outside the app's writable
-//    places, as a drive can be that came after the box was built, and each
-//    folder the app may write that holds a part of itself read-only (view()).
+//    places, as a drive can be that came after the box was built (view()).
 //    In its place then runs Bubblewrap, which makes folders, links and files
 //    while it builds: so only where the app can, too.
 // 2. Bubblewrap waits in the room it has built, and the service looks at it
@@ -43,11 +42,13 @@
 // kernel without Landlock has none for a room either, as for the app.
 //
 // A folder that the app may write can hold a place it may only read, as one
-// granted inside another, or the app's AppImage. The app cannot move the
-// folders between the two (the pins of run.rs). If anything did, a room that
-// shows a part of the first folder could get the place later, without its
-// read-only mount, and Landlock would let it write there. That is why a room
-// can only read such a folder.
+// granted inside another, or the app's AppImage. A room that shows the folder
+// shows the place too, with its read-only mount. One that shows another part of
+// the folder would get the place without that mount if it moved there, and
+// Landlock would let the room write to it. The app cannot do that, as each
+// folder between the two is a mount of its own (the pins of run.rs). A program
+// outside the app's box can, and the app can where the read-only mount is the
+// computer's own, on the same file system, for which SAM makes no pins.
 //
 // A mount of the room is the app's if, by its file system and folder, it lies
 // below one that the copy shows in a writable place of the app's, also one
@@ -56,8 +57,8 @@
 // docs/security.md says it too:
 //
 // - where the app's home is on NFS, whose mounts all name the folder "/", a
-//   read-only place of the same volume seems to be a part of the home, which
-//   a room can then only read;
+//   read-only place of the same volume seems to be a part of the home, so its
+//   mount alone protects it in a room;
 // - some honest rooms are refused: a place the app may not write inside a
 //   folder of the app's that is shown elsewhere, a folder of the app's laid
 //   over such places, or a read-only place of the room's own inside one;
@@ -568,9 +569,6 @@ impl Service {
         let (mut copy, below) = mounts(bwrap)?;
         copy.retain(|c| self.write.iter().any(|place| c.at.starts_with(place)));
         let apps = |m: &Mount| copy.iter().any(|c| m.lies_in(c));
-        // What view() was to make read-only and did not: it goes by a mount's
-        // place, and the app can put another there meanwhile.
-        let loose = |w: &Mount| !w.ro && copy.iter().any(|c| c.ro && c.lies_in(w));
         let (table, hidden) = mounts(pid)?;
         let all = boxes::shown(pid, table);
         let any = |is: &dyn Fn(&Mount) -> bool| all.iter().any(|(_, m)| is(m));
@@ -587,7 +585,7 @@ impl Service {
         // moved out of the room by now is not in the table, but counted.
         let within = |o: &Mount| any(&|m| apps(m) && o.at != m.at && o.at.starts_with(&m.at));
         let foreign = any(&|o| o.ro && !apps(o) && within(o));
-        if hidden != below || foreign || copy.iter().any(loose) {
+        if hidden != below || foreign {
             return Err("a folder of the app's would hold a place it may not write".into());
         }
         let seen = || all.iter().filter_map(|(seen, m)| seen.and(Some(m)));
@@ -652,9 +650,8 @@ fn let_go(outer: &OwnedFd) -> io::Result<()> {
 }
 
 // Becomes `program`, SAM's Bubblewrap with its arguments, on a copy of this
-// box's mounts in which only what lies in one of `places` stays writable, and
-// of that no mount of a folder in which a read-only one shows a part, or says
-// why not. It has the copy's rights until then, and no thread but this.
+// box's mounts in which only what lies in one of `places` stays writable, or
+// says why not. It has the copy's rights until then, and no thread but this.
 pub fn view(places: &[OsString], program: &[OsString]) -> io::Result<()> {
     // SAFETY: getuid and getgid only read this process's ids.
     let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
@@ -681,11 +678,8 @@ pub fn view(places: &[OsString], program: &[OsString]) -> io::Result<()> {
     let all = boxes::shown(std::process::id() as i32, table);
     for (seen, m) in &all {
         let apps = places.iter().any(|place| m.at.starts_with(place));
-        // The app can move a folder that holds a read-only place into one that
-        // a room shows, which then lacks the mount of that place.
-        let holds = all.iter().any(|(_, c)| c.ro && c.lies_in(m));
         // What another mount covers Bubblewrap cannot reach either.
-        if !m.ro && (holds || seen.is_some() && !apps) {
+        if !m.ro && seen.is_some() && !apps {
             let at = CString::new(m.at.as_os_str().as_bytes())?;
             let (call, at) = (libc::SYS_mount_setattr, at.as_ptr());
             // SAFETY: the kernel reads the path and one mount_attr of that size.
