@@ -4633,8 +4633,12 @@ core's record the new name
   adds `--checksum SUM`. Without a yes, the reply with `--json` names the app's
   ID and whether the content changed.
 - A permissions file handed in takes the place of the kept settings, and the
-  core lists what is no longer granted and what is new. It does the same for a
-  kept folder that leads elsewhere by now; the yes then confirms the new place.
+  core lists what is no longer granted and what is new.
+- Where a kept folder leads elsewhere than when you last confirmed it, the list
+  names both places. The yes then confirms the new place, and `--yes` alone
+  does not, whatever the rating. A folder that is only missing, as on a drive
+  that is not plugged in, counts as unchanged as long as its path leads to the
+  same place.
 - Settings that something other than SAM changed are not taken over: the add is
   refused until `sam-jail review ID`.
 - The core holds the app's lock alone from before it copies the file until all

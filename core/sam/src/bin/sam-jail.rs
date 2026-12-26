@@ -48,7 +48,8 @@
 // takes away and adds. With add, --yes is a yes to what the person could read:
 // to a file handed in, together with --checksum, as another AppImage may lie
 // at that path by now; and to a proposal, or settings kept, without anything
-// rated "Think twice" or worse. To any others it is none: SAM's answer hands
+// rated "Think twice" or worse, and without a folder that leads elsewhere than
+// when the person confirmed it. To any others it is none: SAM's answer hands
 // them over, to be read and handed in. Also with --yes, add lists on stderr
 // what the app may do.
 // --allow-self-unpack is a yes of its own, to let an AppImage with a DwarFS
@@ -285,8 +286,15 @@ fn add(
         told("the app may not remember logins, as its permissions leave saved_logins off");
     }
     let places = asked.judged.granted();
-    let (risk, may) = granted.listed(host.home(), &[], &places);
-    let harmless = risk < Risk::ThinkTwice;
+    // Where the folders of the settings kept led when the person confirmed them.
+    // Where one leads elsewhere now, --yes alone is no yes to it: it was never
+    // read, and a start would refuse it (sam::run).
+    let before = match (known, file) {
+        (Some(k), None) => &k.record.granted,
+        _ => &places,
+    };
+    let (risk, may) = granted.listed(host.home(), before, &places);
+    let harmless = risk < Risk::ThinkTwice && *before == places;
     let yes = match yes {
         true => Some(harmless || file.is_some()),
         false => (harmless && known.is_none()).then_some(true),
@@ -297,7 +305,7 @@ fn add(
     let mut what = String::new();
     if let Some(p) = &prepared {
         let (name, sum) = (&p.seen.entry.name, &p.fingerprint.sha256);
-        let mut now = granted.grants(host.home(), &[], &places);
+        let mut now = granted.grants(host.home(), before, &places);
         now.sort_by_key(|g| g.0);
         let grants = now.iter();
         let grants = grants.map(|(r, words)| json!({"rating": r.to_string(), "words": words}));
@@ -309,9 +317,9 @@ fn add(
         // AppImage's author wrote into one.
         if !harmless {
             next = format!(
-                "--yes alone is not enough for what is rated \"Think twice\" or \"Dangerous\". To \
-                 add the app, run the command again on a terminal without --yes, read the list and \
-                 answer there. In a script, take the permissions text from SAM's reply with \
+                "--yes alone is not enough for what is rated \"Think twice\" or \"Dangerous\", nor \
+                 where a kept folder leads elsewhere now. To add the app, run the command again on \
+                 a terminal without --yes, read the list and answer there. In a script, take the permissions text from SAM's reply with \
                  --json, save it as FILE once you agree with it, and run: sam-jail add APPIMAGE \
                  --permissions FILE --checksum {sum} --yes"
             );
@@ -331,10 +339,12 @@ fn add(
                 "This AppImage {content} SAM unpacked it as {id}, which called itself \
                  \"{called}\".\n{warning}{what}"
             );
-            let had = k.permissions.grants(host.home(), &[], &k.record.granted);
-            for (change, of, not) in [("no longer", &had, &now), ("new", &now, &had)] {
-                for (risk, words) in of.iter().filter(|g| !not.contains(g)) {
-                    what += &format!("{change}: [{risk}] {words}\n");
+            if file.is_some() {
+                let had = k.permissions.grants(host.home(), &[], &k.record.granted);
+                for (change, of, not) in [("no longer", &had, &now), ("new", &now, &had)] {
+                    for (risk, words) in of.iter().filter(|g| !not.contains(g)) {
+                        what += &format!("{change}: [{risk}] {words}\n");
+                    }
                 }
             }
         }

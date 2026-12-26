@@ -11,8 +11,9 @@
 # seal.py changes the app's record as SAM would write it, once it found that
 # it seals the record SAM wrote as SAM did: `mark` sets the mark of an add
 # that is not done, `name` a name the app learned. asks.py runs a command on a
-# terminal of its own, a script once SAM asks there, and then types an answer,
-# or closes the terminal where there is none.
+# terminal of its own, shows what the question says of a folder that leads
+# elsewhere, runs a script once SAM asks there, and then types an answer, or
+# closes the terminal where there is none.
 tools = '''
 exec 2>&1
 unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
@@ -75,6 +76,9 @@ try:
         shown += os.read(terminal, 1)
 except OSError:
     sys.exit("SAM asked nothing: " + shown.decode())
+for line in shown.decode().splitlines():
+    if ", which led to " in line:
+        print(line, flush=True)
 subprocess.run(["/bin/sh", "-c", script, command[0]])
 if answer:
     os.write(terminal, answer.encode() + b"\n")
@@ -206,7 +210,7 @@ With its private home kept, it may
 - read its AppImage, "App.AppImage"
 - [Harmless] read files you open with it
 - [Think twice] use every network, and services on this computer
-sam-jail: SAM changed nothing without your yes. --yes alone is not enough for what is rated "Think twice" or "Dangerous". To add the app, run the command again on a terminal without --yes, read the list and answer there. In a script, take the permissions text from SAM's reply with --json, save it as FILE once you agree with it, and run: sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes
+sam-jail: SAM changed nothing without your yes. --yes alone is not enough for what is rated "Think twice" or "Dangerous", nor where a kept folder leads elsewhere now. To add the app, run the command again on a terminal without --yes, read the list and answer there. In a script, take the permissions text from SAM's reply with --json, save it as FILE once you agree with it, and run: sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes
 needs your yes, appimage-app-1, True, App 2, SUM
 format = 1
 files.opened_files = "read-only"
@@ -404,6 +408,60 @@ sam-jail: appimage-app-1 is being removed, reviewed or added again
 version 2
 appimage-app-1
 appimage-other-1
+''']
+
+# A kept folder is a link that leads elsewhere by the next add. A start would
+# refuse that; the add asks, with both places in its words, though nothing is
+# rated "Think twice". --yes alone stores nothing, and SAM's reply holds the same
+# words. A yes on a terminal stores the new place, and the app starts. A folder
+# that is only gone, as on a drive that is not plugged in, counts as unchanged:
+# --yes takes the file, the place stays, and the app starts without the folder
+# and with it, once it is back.
+turned = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Icon=app
+''', '''
+mkdir one two; ln -s one shared
+printf 'format = 1\nfiles.extra_folders = [{ path = "%s", access = "read-only" }]\n' \
+    "$HOME/shared" >permissions.toml
+version 1; short "$0" add App.AppImage --permissions permissions.toml
+rm shared; ln -s two shared; brief "$0" run $app
+echo "with --yes alone:"
+"$0" add App.AppImage --yes 2>&1 | sed "s/$(sum)/SUM/"
+"$0" --json add App.AppImage --yes 2>/dev/null |
+    python3 -c 'import json, sys; [print(g["words"]) for g in json.load(sys.stdin)["data"]["may"]]'
+grep granted $at/record.toml
+echo "on a terminal:"
+python3 asks.py y true "$0" add App.AppImage; grep granted $at/record.toml; short "$0" run $app
+echo "a folder that is gone:"
+rmdir two; short "$0" add App.AppImage --yes; grep granted $at/record.toml; short "$0" run $app
+mkdir two; short "$0" run $app
+''', '''
+SAM added the app appimage-app-1, unpacked into "{root}/turned/.local/share/sam-core/apps/appimage-app-1/app"
+sam-jail: SAM did not start appimage-app-1: the extra folder "{root}/turned/shared" led to "{root}/turned/one" when you granted it and now leads to "{root}/turned/two"
+with --yes alone:
+sam-jail: the app has no internet, as its permissions leave the network off
+sam-jail: the app may not remember logins, as its permissions leave saved_logins off
+This AppImage is the same as when SAM unpacked it as appimage-app-1, which called itself "App 1".
+The app calls itself "App 1".
+With its private home kept, it may
+- read its AppImage, "App.AppImage"
+- [Some access] read "{root}/turned/shared", which led to "{root}/turned/one" and leads to "{root}/turned/two" now
+sam-jail: SAM changed nothing without your yes. --yes alone is not enough for what is rated "Think twice" or "Dangerous", nor where a kept folder leads elsewhere now. To add the app, run the command again on a terminal without --yes, read the list and answer there. In a script, take the permissions text from SAM's reply with --json, save it as FILE once you agree with it, and run: sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes
+read "{root}/turned/shared", which led to "{root}/turned/one" and leads to "{root}/turned/two" now
+granted = ["{root}/turned/one"]
+on a terminal:
+- [Some access] read "{root}/turned/shared", which led to "{root}/turned/one" and leads to "{root}/turned/two" now
+granted = ["{root}/turned/two"]
+version 1
+a folder that is gone:
+SAM added the app appimage-app-1, unpacked into "{root}/turned/.local/share/sam-core/apps/appimage-app-1/app"
+granted = ["{root}/turned/two"]
+version 1
+version 1
 ''']
 
 # Two apps of one path, as an earlier SAM made them: SAM cannot know which one
