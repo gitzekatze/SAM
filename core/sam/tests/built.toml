@@ -577,7 +577,7 @@ left && echo "a process is left"
 # before it, or in the place of Bubblewrap.
 [service]
 built-32 = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
-built-bare = "--fence -- /usr/bin/python3 {home}/drive.py /run/sam/sam-jail-inside --rooms {bwrap}"
+built-bare = "--fence -- /usr/bin/python3 {home}/drive.py /run/sam/sam-jail-inside --rooms {home}/notes"
 built-covered = "--fence -- /usr/bin/python3 {home}/drive.py /run/sam/sam-jail-inside --rooms {bwrap}"
 built-dies = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
 built-drive = "--fence -- /usr/bin/python3 {home}/drive.py /run/sam/sam-jail-inside --rooms {home}/notes"
