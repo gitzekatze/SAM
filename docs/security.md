@@ -4978,8 +4978,9 @@ core says so where an app by the same name is there.
   unpacked and looked at its copy. It says first whether the content changed
   since it unpacked the app. If so, it says when to agree: only if you replaced
   the file yourself or know who did, as the new content can read all the app
-  saved; with `--for`, only if you know who made the file. Then it says what both versions call themselves, and lists what the
-  kept settings let the app do.
+  saved; or, of a file from another path, only if you know who made it. Then it
+  says what both versions call themselves, and lists what the kept settings let
+  the app do.
 - The core reads no signature of an AppImage, so it cannot say whether the new
   content comes from whoever made the old one. Today's SAM does (under
   *Signatures*).

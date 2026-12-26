@@ -422,8 +422,9 @@ fn add(
         what = format!("The app calls itself \"{}\".\n", name.replace('"', "'"));
         if let Some(k) = known {
             let (id, called) = (k.record.id.as_str(), k.record.name.replace('"', "'"));
+            let there = std::path::absolute(appimage).is_ok_and(|at| at == k.record.appimage);
             let (content, warning) = match changed {
-                Some(true) if by.is_some() => (
+                Some(true) if !there => (
                     "is another file than the one SAM unpacked as",
                     "Agree only if you know who made it: it can read all the app saved.\n",
                 ),
