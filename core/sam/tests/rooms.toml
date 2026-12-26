@@ -11,6 +11,11 @@
 # - which processes a whole room sees in its /proc: Bubblewrap's first one
 #   and its own command alone, while the box has more;
 # - whether a whole room reaches the socket;
+# - where a small room may write that is built one level deeper: a process
+#   first makes a user and a mount namespace of its own, its user and group
+#   mapped to themselves, makes every mount there private and the home's
+#   read-only, and then becomes Bubblewrap, by which the kernel takes its
+#   capabilities again; and whether the box still writes in its home;
 # - where a small room may write, without a layer of its own, and where the
 #   helper in it applies its file rules on top of the box's layer.
 #
@@ -22,7 +27,7 @@
 # device and root of the home's in the box, and whether the room's command
 # ran before it was let go, for which it had a second, and after.
 #
-# Where the first small room did not run, it ends after the whole rooms.
+# Where the first small room did not run, it ends after the one built deeper.
 box = '''
 exec 2>&1
 bwrap=$1 name=$2
@@ -49,11 +54,35 @@ echo "box: $(/usr/bin/python3 -c "$connect" "$name")"
 echo "small room: $(small /bin/sh -c 'echo > /room/made && echo runs')"
 echo "whole room, processes: $(whole /bin/sh -c 'cd /proc && echo [0-9]*')"
 echo "whole room: $(whole /usr/bin/python3 -c "$connect" "$name")"
-[ -e "$HOME/made" ] || exit
 
 writes='for place in /room /tmp; do
     echo "$place: $({ touch "$place/written" 2>&1 && echo written; } | sed "s/.*: //")"
 done'
+cat > /tmp/deeper <<END
+#!/usr/bin/python3
+import ctypes, os, sys
+uid, gid, home = os.getuid(), os.getgid(), os.environ["HOME"]
+os.unshare(os.CLONE_NEWUSER | os.CLONE_NEWNS)
+for name, text in ("setgroups", "deny"), ("uid_map", f"{uid} {uid} 1"), ("gid_map", f"{gid} {gid} 1"):
+    with open(f"/proc/self/{name}", "w") as file:
+        file.write(text)
+libc = ctypes.CDLL(None, use_errno=True)
+def mount(what, at, flags):
+    if libc.mount(None, at.encode(), None, ctypes.c_ulong(flags), None) != 0:
+        sys.exit(f"{what}: {os.strerror(ctypes.get_errno())}")
+MS_RDONLY, MS_REMOUNT, MS_BIND, MS_REC, MS_PRIVATE = 1, 32, 4096, 16384, 1 << 18
+mount("make private", "/", MS_REC | MS_PRIVATE)
+# The kernel wants the mount's nosuid, nodev and noexec named again.
+kept = os.statvfs(home).f_flag & (os.ST_NOSUID | os.ST_NODEV | os.ST_NOEXEC)
+mount("make read-only", home, MS_REMOUNT | MS_BIND | MS_RDONLY | kept)
+os.execv("$bwrap", ["bwrap", *sys.argv[1:]])
+END
+chmod +x /tmp/deeper
+echo "small room one level deeper:"
+(bwrap=/tmp/deeper; small /bin/sh -c "$writes")
+echo "after it, in the box: $(touch "$HOME/after" 2>&1 && echo written)"
+[ -e "$HOME/made" ] || exit
+
 filters=$(sed -n 's/^Seccomp_filters:[^0-9]*//p' /proc/self/status)
 echo "small room without rules:"
 small /bin/sh -c "$writes"
@@ -135,6 +164,10 @@ box: connects
 small room: runs
 whole room, processes: 1 2
 whole room: connects
+small room one level deeper:
+/room: Read-only file system
+/tmp: written
+after it, in the box: written
 small room without rules:
 /room: written
 /tmp: written
@@ -152,12 +185,19 @@ box: Operation not permitted
 small room: bwrap: Failed to make / slave: Operation not permitted
 whole room, processes: bwrap: Failed to make / slave: Operation not permitted
 whole room: bwrap: Failed to make / slave: Operation not permitted
+small room one level deeper:
+make private: Operation not permitted
+after it, in the box: written
 '''
 "--fence" = '''
 box: Operation not permitted
 small room: runs
 whole room, processes: 1 2
 whole room: Operation not permitted
+small room one level deeper:
+/room: Read-only file system
+/tmp: written
+after it, in the box: written
 small room without rules:
 /room: written
 /tmp: written
