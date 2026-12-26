@@ -7,13 +7,14 @@
 
 use sam::boxes::Bubblewrap;
 use sam::intake::{self, Added, Asked};
-use sam::places::Host;
+use sam::permissions::Permissions;
+use sam::places::{judge, Host};
 use sam::record::{AppId, Fingerprint, Record};
 use sam::run::{start, Start};
 use sam::Error;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::fs::{self, Permissions};
+use std::fs;
 use std::io::{self, Write};
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::os::{fd::OwnedFd, unix::net::UnixStream};
@@ -37,13 +38,18 @@ pub fn host(name: &str) -> (PathBuf, Host) {
     fs::create_dir_all(root.join("home")).unwrap();
     fs::create_dir_all(root.join("run")).unwrap();
     let root = fs::canonicalize(root).unwrap();
+    let host = host_in(&root);
+    (root, host)
+}
+
+// The host for the home and the runtime folder in `root`, as they are now.
+fn host_in(root: &Path) -> Host {
     let var = |n: &str| match n {
         "HOME" => Some(root.join("home").into()),
         "XDG_RUNTIME_DIR" => Some(root.join("run").into()),
         _ => None,
     };
-    let host = Host::new(var).unwrap();
-    (root, host)
+    Host::new(var).unwrap()
 }
 
 // Adds the AppImage `path` on `host` with `asked`, and with the person's yes
@@ -62,7 +68,7 @@ pub fn squashfs(root: &Path, files: &[(&str, Vec<u8>)]) -> PathBuf {
         let file = dir.join(name);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(&file, bytes).unwrap();
-        fs::set_permissions(&file, Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
     }
     let mut made = Command::new("mksquashfs");
     made.arg(&dir)
@@ -163,11 +169,12 @@ pub fn rows(name: &str, text: &str) {
 // `before` makes `bwrap` and the app's files; both run in the start's folder,
 // with the Bubblewrap SAM finds as "$0" and EXIT_32. That Bubblewrap is
 // {bwrap} in a service's arguments, and {home} the home both boxes show.
-// `permissions` may hold more of a start's permissions, by its name, and an
-// app whose start's name ends with "-32" is a 32-bit x86 one. What a start
-// measured, in the file `measured`, goes to the test's errors, also
-// where the test passes. A line of `shown` that begins with "32-bit" holds on
-// x86_64 alone.
+// `permissions` may hold more of a start's permissions, by its name, with
+// {home} too; SAM takes apps/of/App.AppImage there for the app's AppImage,
+// where `before` made it, and an app whose start's name ends with "-32" for a
+// 32-bit x86 one. What a start measured, in the file `measured`, goes to the
+// test's errors, also where the test passes. A line of `shown` that begins
+// with "32-bit" holds on x86_64 alone.
 pub fn beside(text: &str) {
     let tables: BTreeMap<String, BTreeMap<String, String>> = toml::from_str(text).unwrap();
     let real = Bubblewrap::find().unwrap();
@@ -175,9 +182,9 @@ pub fn beside(text: &str) {
         let (root, host) = host(name);
         let more = tables.get("permissions").and_then(|t| t.get(name));
         let more = more.map_or("", String::as_str);
-        shell(&host, "app", &format!("format = 1\n{more}"));
-        let x86_32 = |r: &mut Record| r.x86_32 = name.ends_with("-32");
-        Record::update(host.home(), &AppId::new("app").unwrap(), x86_32).unwrap();
+        let more = more.replace("{home}", host.home().to_str().unwrap());
+        let permissions = format!("format = 1\n{more}");
+        shell(&host, "app", &permissions);
         let shell = |script: &str| {
             let out = Command::new("/bin/sh")
                 .args(["-c", &tables["script"][script]])
@@ -188,6 +195,17 @@ pub fn beside(text: &str) {
             String::from_utf8(out.unwrap().stdout).unwrap()
         };
         shell("before");
+        let host = host_in(&root);
+        let permissions = Permissions::parse(&permissions).unwrap();
+        let granted = judge(&host, &permissions, &[]).unwrap().granted();
+        let image = host.home().join("apps/of/App.AppImage");
+        let added = |r: &mut Record| {
+            (r.x86_32, r.granted) = (name.ends_with("-32"), granted);
+            if let Ok(file) = fs::metadata(&image) {
+                (r.fingerprint, r.appimage) = (Fingerprint::of(&file), image);
+            }
+        };
+        Record::update(host.home(), &AppId::new("app").unwrap(), added).unwrap();
         let bwrap = Bubblewrap::at(&root.join("bwrap")).unwrap();
         let app = Start {
             id: "app",

@@ -15,18 +15,24 @@
 #   there that came after the box was built, as a drive would: a folder of the
 #   home that /opt/app/drive shows, writable, in a mount that hands on what is
 #   mounted there, and another that a third mount covers. It writes there.
-# - notes, slow and late stand in for the Bubblewrap that builds a room: notes
-#   writes down the mounts it begins on, slow never ends, and late tells its
-#   process only once the room is built, and once it has moved the folder d/a
-#   away, where the room shows that at /x/a.
+# - lease.py holds up the start of the program `held`: the kernel lets nobody
+#   open a file on which another process has a write lease before 45 seconds
+#   are over.
+# - notes, slow, late and holds stand in for the Bubblewrap that builds a
+#   room: notes writes down the mounts it begins on, slow never ends, late
+#   tells its process only once the room is built, and once it has moved the
+#   folder d/a away, where the room shows that at /x/a, and holds has
+#   Bubblewrap wait before the first --dir until the app has moved a folder.
 # - outside.py finds the processes of the rooms.
 before = '''
 row=${PWD##*/built-}
 top=$PWD
 ln -s "$0" bwrap
+mkdir -p home/.local/share/fonts home/free home/one/a home/one/kept home/two/a home/two/p/kept home/apps/a home/apps/of
+for file in one/kept/note two/p/kept/note apps/of/App.AppImage; do echo kept > "home/$file"; done
 cd home/.local/share/sam-core/apps/app
 mkdir -m 700 home
-mkdir app/drive app/covered
+mkdir app/drive app/covered app/cover
 cd home
 mkdir -p d/a e evil empty x drive further .cache/loader .cache/fontconfig
 echo "$row" > row
@@ -53,6 +59,9 @@ room() {
     shift
     said=$(bwrap "$@" 2>&1)
     code=$?
+    # The last line, as what Bubblewrap says itself comes before it.
+    said=${said##*"
+"}
     case $said in
     "bwrap: "*)
         said=${said#"bwrap: "}
@@ -136,6 +145,48 @@ rooms() {
     /usr/bin/python3 extra.py
     /usr/bin/python3 measure.py > measured || echo "not measured"
 }
+# Moves $2 of the folder $1 into the folder a beside it, once a room or its
+# Bubblewrap says that it is there, and says so in turn.
+move() {
+    wait_for x/there
+    /usr/bin/python3 -c 'import os, sys
+try: os.rename(*sys.argv[1:])
+except OSError as why: print(why.strerror)' "$1/$2" "$1/a/$2"
+    : > x/moved
+}
+# Has a room of $1/a change the file $2/$3 there and make one beside it, after
+# the app moved the folder $2 of $1 into a. The app may write $1, but not $3.
+moved() {
+    rm -f x/*
+    bwrap $base --bind "$h/$1/a" /x --bind "$h/x" /own sh -c ': > /own/there
+        until [ -e /own/moved ]; do sleep 0.1; done
+        echo changed > "/x/$1"
+        : > "/x/${1%/*}/made"' sh "$2/$3" 2> /dev/null &
+    move "$1" "$2"
+    wait
+    for at in "$1/$2/$3" "$1/a/$2/$3"; do
+        [ ! -e "$at" ] || echo "$2/$3 of $1: $(cat "$at"), beside it:" $(ls "${at%/*}")
+    done
+}
+grants() {
+    moved one kept note
+    moved two p kept/note
+    moved apps of App.AppImage
+
+    mv two/a/p two/p
+    rm -f x/*
+    move two p &
+    room "a folder made there while Bubblewrap builds" $base --bind "$h/two/a" /x --dir /x/p/kept/new true
+    wait
+    echo "then in p/kept of two:" $(ls two/a/p/kept)
+
+    echo text > two/a/text && echo "the app writes there itself"
+    room "a room of two/a" $base --bind "$h/two/a" /x grep -q text /x/text
+    room "one that writes there" $base --bind "$h/two/a" /x touch /x/made
+    room "one that writes to a folder with nothing read-only in it" $base --bind "$h/free" /x touch /x/made
+    room "one that writes to the app's home" --bind / / touch "$h/.local/share/made"
+    room "one that writes to the fonts there" --bind / / touch "$h/.local/share/fonts/made"
+}
 {
     case $row in
     32) calls_32 ;;
@@ -154,6 +205,17 @@ rooms() {
         wait_for runs-seen
         kill -9 $!
         step killed ;;
+    # The kernel holds up the start of a program on which lease.py has a lease.
+    leased)
+        exec 2> /dev/null
+        cp /usr/bin/sleep held
+        /usr/bin/python3 lease.py &
+        wait_for leased
+        bwrap --bind / / "$h/held" 6543 &
+        wait_for starts
+        kill -9 $!
+        step killed ;;
+    grants) grants ;;
     slow)
         exec 2> /dev/null
         bwrap --bind / / true &
@@ -250,7 +312,7 @@ def mount(what, at, how):
 mount(f"{home}/drive", "/opt/app/drive", BIND)
 mount("none", "/opt/app/drive", SHARED)
 mount(f"{home}/further", "/opt/app/covered", BIND)
-mount("/usr/bin", "/opt/app/covered", BIND)
+mount("/opt/app/cover", "/opt/app/covered", BIND)
 open("/opt/app/drive/of-the-service", "w").close()
 with open("/proc/self/mountinfo") as mounts, open(f"{home}/own", "w") as own:
     own.write(mounts.read())
@@ -266,6 +328,40 @@ cat > slow <<'END'
 #!/bin/sh
 : > "${0%/*}/builds"
 sleep 6543
+END
+cat > holds <<'END'
+#!/usr/bin/python3
+import os, sys, time
+
+home, args = os.path.dirname(sys.argv[0]), sys.argv[1:]
+with open(f"{home}/real") as file:
+    real = file.read().strip()
+if "--dir" in args:
+    text, more = os.pipe()
+    if os.fork() == 0:
+        os.close(text)
+        os.closerange(1024, 1030)
+        # More than a pipe holds: so Bubblewrap reads by the end of this.
+        os.write(more, bytes(70000))
+        open(f"{home}/x/there", "w").close()
+        while not os.path.exists(f"{home}/x/moved"):
+            time.sleep(0.05)
+        os._exit(0)
+    os.set_inheritable(text, True)
+    at = args.index("--dir")
+    args[at:at] = ["--file", str(text), "/held"]
+os.execv(real, [real, *args])
+END
+cat > lease.py <<'END'
+import fcntl, os, signal, time
+
+held = os.open("held", os.O_RDONLY)
+# The kernel says so once a program is to be started from it, and waits.
+signal.signal(signal.SIGIO, lambda *_: open("starts", "w").close())
+fcntl.fcntl(held, fcntl.F_SETLEASE, fcntl.F_WRLCK)
+open("leased", "w").close()
+while True:
+    time.sleep(1)
 END
 cat > late <<'END'
 #!/usr/bin/python3
@@ -298,7 +394,7 @@ if "/x/a" in places():
         print("its mount is", "still" if left else "no more", "in the room's table", file=file)
 os.write(1025, said)
 END
-chmod +x notes slow late exit-32
+chmod +x notes slow late holds exit-32
 cd "$top"
 cat > outside.py <<'END'
 import os, signal, sys, time
@@ -370,6 +466,10 @@ if sys.argv[1] == "ends":
     after("killed")
     ended("killed while the program runs")
     seen("killed")
+elif sys.argv[1] == "leased":
+    after("killed")
+    ended("killed while its program starts")
+    seen("killed")
 elif sys.argv[1] == "slow":
     after("builds")
     print("Bubblewrap builds:", bool(rooms()))
@@ -386,7 +486,7 @@ else:
     seen("runs")
 END
 case $row in
-ends | slow | dies) /usr/bin/python3 -u outside.py "$row" > outside 2>&1 < /dev/null & ;;
+ends | slow | dies | leased) /usr/bin/python3 -u outside.py "$row" > outside 2>&1 < /dev/null & ;;
 esac
 '''
 # After it: what the app and the program outside wrote down; for some starts
@@ -419,6 +519,8 @@ built-32 = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
 built-dies = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
 built-drive = "--fence -- /usr/bin/python3 {home}/drive.py /run/sam/sam-jail-inside --rooms {home}/notes"
 built-ends = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
+built-grants = "--fence -- /run/sam/sam-jail-inside --rooms {home}/holds"
+built-leased = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
 built-moved = "--fence -- /run/sam/sam-jail-inside --rooms {home}/late"
 built-rooms = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
 built-setattr = "--fence -- /usr/bin/python3 {home}/less.py setattr /run/sam/sam-jail-inside --rooms {home}/notes"
@@ -426,6 +528,16 @@ built-setns = "--fence -- /usr/bin/python3 {home}/less.py setns /run/sam/sam-jai
 built-slow = "--fence -- /run/sam/sam-jail-inside --rooms {home}/slow"
 
 [permissions]
+built-grants = '''
+files = { extra_folders = [
+    { path = "{home}/apps", access = "read-write" },
+    { path = "{home}/free", access = "read-write" },
+    { path = "{home}/one", access = "read-write" },
+    { path = "{home}/one/kept", access = "read-only" },
+    { path = "{home}/two", access = "read-write" },
+    { path = "{home}/two/p/kept", access = "read-only" },
+] }
+'''
 built-rooms = '''
 engine = { nested_sandboxes = true }
 network = { access = "full" }
@@ -468,6 +580,27 @@ the secret in SAM's arguments: False
 killed while the program runs: nothing is left
 app: SAM's Room service: no room for touch: the program that asked for it has ended
 app: SAM's Room service: a room for sh
+'''
+built-grants = '''
+
+ended with 0
+Device or resource busy
+kept/note of one: kept, beside it: note
+p/kept/note of two: kept, beside it: note
+of/App.AppImage of apps: kept, beside it: App.AppImage
+a folder made there while Bubblewrap builds: Bubblewrap did not build it, or not within a minute, code 1
+then in p/kept of two: note
+the app writes there itself
+a room of two/a: code 0
+one that writes there: Read-only file system, code 1
+one that writes to a folder with nothing read-only in it: code 0
+one that writes to the app's home: code 0
+one that writes to the fonts there: Read-only file system, code 1
+'''
+built-leased = '''
+
+ended with 0
+killed while its program starts: nothing is left
 '''
 built-moved = '''
 
