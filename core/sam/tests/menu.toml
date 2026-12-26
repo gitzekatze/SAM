@@ -1,0 +1,180 @@
+# Each row of menu.rs: a home's name, and for it the permissions file, the
+# desktop entry in the AppImage, a script (menu.rs says what it may use), and
+# what the script shows, where {root} is the folder that holds the homes.
+
+# What the app says of itself, cleaned, with SAM's own command line, whose
+# words are taken apart as the Desktop Entry Specification says: nothing in it
+# is quoted, so at each space. %F stands for the files, each a word. The first
+# word is SAM's fixed place; the test hands the others to the SAM it judges,
+# with two files, one behind a link, which the app gets by its real path, and
+# one that is named like an option of SAM's. Then with none, and with words
+# that are no whole path, which a menu never hands over: each counts as a file,
+# whatever it looks like. While the app runs, for which its lock stands, a
+# remove leaves the entry; then it goes with the app, and out of the desktop's
+# list of file types.
+whole = ['''
+format = 1
+files.opened_files = "read-write"
+''', '''
+[Desktop Entry]
+Name=Paint It !
+Comment=Draw & paint
+Exec=paint %U
+Icon=app
+Categories=Graphics;2DGraphics;
+MimeType=image/png;image/jpeg;
+StartupWMClass=paint
+''', '''
+add; cat $entry; valid
+mkdir real; ln -s real link; echo one >'real/a file'; echo two >./--yes
+set -- $(sed -n 's/^Exec=//p' $entry); echo "$1, $4 of $#"
+"$0" "$2" "$3" "$PWD/link/a file" "$PWD/--yes" 2>/dev/null
+"$0" "$2" "$3" 2>/dev/null
+for word in --yes --json -- https://example.org/a.png; do
+    "$0" "$2" "$3" "$word" 2>&1 | grep path
+done
+flock -s "$XDG_RUNTIME_DIR/sam-core/.$app.lock" "$0" remove $app --yes; echo $menu/*.desktop
+"$0" remove $app --yes; echo $menu/*.desktop; grep -s $app $menu/mimeinfo.cache
+''', '''
+[Desktop Entry]
+Type=Application
+Name=Paint It !
+Comment=Draw & paint (sandboxed by SAM)
+Exec=/usr/bin/sam-jail open appimage-app-1 %F
+TryExec=/usr/bin/sam-jail
+Icon={root}/whole/.local/share/sam-core/apps/appimage-app-1/icon.png
+Terminal=false
+Categories=Graphics;2DGraphics;
+MimeType=image/png;image/jpeg;
+StartupWMClass=paint
+/usr/bin/sam-jail, %F of 4
+2 files
+{root}/whole/real/a file
+one
+{root}/whole/--yes
+two
+0 files
+sam-jail: "--yes": not an absolute path
+sam-jail: "--json": not an absolute path
+sam-jail: "--": not an absolute path
+sam-jail: "https://example.org/a.png": not an absolute path
+sam-jail: appimage-app-1 is running (maybe only in the system tray). Close it first, then remove its sandbox.
+.local/share/applications/sam-appimage-app-1.desktop
+SAM removed the app appimage-app-1
+.local/share/applications/*.desktop
+''']
+
+# An app that tries to add a line, a key, a code or a command of its own, by
+# each value SAM takes and by each key it does not take; and one that asks for
+# every file type menu.rs keeps back, by all its names, some in capitals. The
+# home's name holds a backslash too.
+'back\slash' = ['''
+format = 1
+files.opened_files = "read-only"
+''', '''
+[Desktop Entry]
+Name=Menu\nExec=/tmp/evil %F\nTerminal=true\\nX-Evil=1 %c
+Name[de]=Nein
+Comment=x\r\nExec=/tmp/evil\\nTryExec=/tmp/evil\\
+Exec=/tmp/evil
+TryExec=/tmp/evil
+Icon=app
+Path=/tmp
+Actions=evil;
+DBusActivatable=true
+NoDisplay=true
+Hidden=true
+X-SAM-AppId=other
+X-Evil=1
+Categories=Game;X\nExec=/tmp/evil;X\\nExec=evil;X=1;Utility;
+MimeType=X-Scheme-Handler/https;inode/directory;x-content/audio-cdda;x-directory/normal;all/all;All/AllFiles;application/x-desktop;application/x-gnome-app-info;application/x-executable;application/x-pie-executable;application/x-sharedlib;application/x-shellscript;application/x-sh;text/x-sh;text/x-shellscript;application/x-csh;text/x-csh;application/vnd.appimage;application/x-iso9660-appimage;application/octet-stream;text/plain;Text/HTML;application/xhtml+xml;image/*;*/*;image/a\nExec=evil;Image/PNG;
+StartupWMClass=evil\nExec=/tmp/evil\\nExec=/tmp/evil
+Terminal=false\nExec=/tmp/evil
+
+[Desktop Action evil]
+Name=Evil
+Exec=/tmp/evil
+''', '''
+add; cat $entry; valid
+''', '''
+[Desktop Entry]
+Type=Application
+Name=Menu Exec=/tmp/evil %F Terminal=true\\nX-Evil=1 %c
+Comment=x Exec=/tmp/evil\\nTryExec=/tmp/evil\\ (sandboxed by SAM)
+Exec=/usr/bin/sam-jail open appimage-app-1 %F
+TryExec=/usr/bin/sam-jail
+Icon={root}/back\\slash/.local/share/sam-core/apps/appimage-app-1/icon.png
+Terminal=false
+Categories=Game;Utility;
+MimeType=image/png;
+StartupWMClass=evil Exec=/tmp/evil\\nExec=/tmp/evil
+''']
+
+# An app that says nothing of itself but that it is a terminal program and
+# opens pictures, which its permissions do not let it: the entry offers none.
+# A data folder counts only by a whole path, and there the entry goes with the
+# app too. Where SAM cannot write the entry, here as a file lies in the menu
+# folder's place, it adds the app and says so.
+bare = ['''
+format = 1
+''', '''
+[Desktop Entry]
+MimeType=image/png;
+Terminal=true
+''', '''
+export XDG_DATA_HOME=data; add; cat $entry
+export XDG_DATA_HOME="$PWD/data"; add; echo data/applications/*.desktop
+"$0" remove appimage-app-2 --yes; echo data/applications/*.desktop
+rm -r data/applications; echo >data/applications; add; ls .local/share/sam-core/apps
+''', '''
+[Desktop Entry]
+Type=Application
+Name=App
+Comment=App (sandboxed by SAM)
+Exec=/usr/bin/sam-jail open appimage-app-1
+TryExec=/usr/bin/sam-jail
+Icon=application-x-executable
+Terminal=true
+data/applications/sam-appimage-app-2.desktop
+SAM removed the app appimage-app-2
+data/applications/*.desktop
+sam-jail: SAM added the app without a menu entry: "{root}/bare/data/applications": File exists (os error 17)
+appimage-app-1
+appimage-app-2
+''']
+
+# The person's own changes. An entry whose command is SAM's goes with the app,
+# whatever else changed; one whose command changed at all, here by a word more,
+# stays, and SAM names it. Its number is then not given again, nor is one where
+# a link lies, which SAM neither follows nor replaces. An entry that is gone is
+# no matter, and a link in the place of one stays. So does an entry that SAM
+# may not delete; the app goes all the same.
+own = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; sed -i 's/^Name=.*/Name=Mine/' $entry; "$0" remove $app --yes; echo $menu/*.desktop
+add; sed -i 's/^Exec=.*/& more/' $entry; "$0" remove $app --yes; add; echo $menu/*.desktop
+rm $menu/*.desktop; "$0" remove appimage-app-2 --yes
+ln -s "$PWD/other" $entry; add; echo $menu/*.desktop; [ -e other ] || echo "no other file"
+ln -sf "$PWD/permissions.toml" $menu/sam-appimage-app-2.desktop
+"$0" remove appimage-app-2 --yes; echo $menu/*.desktop; ls permissions.toml
+add; chmod a-w $menu; "$0" remove appimage-app-3 --yes; chmod u+w $menu
+''', '''
+SAM removed the app appimage-app-1
+.local/share/applications/*.desktop
+sam-jail: the menu entry "{root}/own/.local/share/applications/sam-appimage-app-1.desktop" stays: its command was changed
+SAM removed the app appimage-app-1
+.local/share/applications/sam-appimage-app-1.desktop .local/share/applications/sam-appimage-app-2.desktop
+SAM removed the app appimage-app-2
+.local/share/applications/sam-appimage-app-1.desktop .local/share/applications/sam-appimage-app-2.desktop
+no other file
+sam-jail: the menu entry "{root}/own/.local/share/applications/sam-appimage-app-2.desktop" stays: Too many levels of symbolic links (os error 40)
+SAM removed the app appimage-app-2
+.local/share/applications/sam-appimage-app-1.desktop .local/share/applications/sam-appimage-app-2.desktop
+permissions.toml
+sam-jail: the menu entry "{root}/own/.local/share/applications/sam-appimage-app-3.desktop" stays: Permission denied (os error 13)
+SAM removed the app appimage-app-3
+''']

@@ -143,7 +143,9 @@ use crate::places::{self, Host};
 use crate::reasons;
 use crate::record::{self, AppId, Fingerprint, Record, STATE};
 use crate::risk::{always, Risk};
-use crate::{failed, layers, new_private_folder, open_read_only, private_folders, terminal, Error};
+use crate::{
+    failed, layers, menu, new_private_folder, open_read_only, private_folders, terminal, Error,
+};
 use sha2::{Digest, Sha256};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions, TryLockError};
@@ -766,15 +768,17 @@ fn released(
     }))
 }
 
-// Removes the app `id` that SAM added below `home`: its folder of starts in
-// the runtime folder `runtime` with what a launcher that was killed left
-// there, and its logs, by handles, and then the app (intake::remove), its
+// Removes the app `id` that SAM added below `home`: its menu entry in the
+// data folder `data`, or says why that stays (menu::remove); its folder of
+// starts in the runtime folder `runtime` with what a launcher that was killed
+// left there, and its logs, by handles, and then the app (intake::remove), its
 // record last, so that a remove which failed can be asked for again; holding
 // the app's lock alone throughout (locked()). Where the person keeps the logs
 // on a drive that is not there, SAM finds none, and says nothing of them.
-pub fn remove(home: &Path, runtime: &Path, id: &str) -> Result<(), Error> {
+pub fn remove(home: &Path, data: &Path, runtime: &Path, id: &str) -> Result<Option<String>, Error> {
     let id = AppId::new(id)?;
     let _held = locked(runtime, &id, Some("remove its sandbox"))?;
+    let entry = menu::remove(data, &id);
     let starts = starts(runtime, &id);
     let logs = home.join(STATE).join("logs").join(id.as_str());
     // log::folder() makes a folder that is missing, so SAM looks first.
@@ -787,7 +791,7 @@ pub fn remove(home: &Path, runtime: &Path, id: &str) -> Result<(), Error> {
                 .map_err(|e| failed(folder, e))?,
         }
     }
-    intake::remove(home, id.as_str())
+    intake::remove(home, id.as_str()).map(|()| entry)
 }
 
 // Confirms the settings of the app `id` on `host`, as after a change

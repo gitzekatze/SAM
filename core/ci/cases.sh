@@ -84,10 +84,11 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     # and xauth read what its app gets. python3-gi, Python's GObject, runs
     # the link portal of the cases with links, on each system too, and
     # libglib2.0-dev builds the core, which asks that portal through GLib.
+    # desktop-file-utils checks the core's menu entries, on each system too.
     scripts/ci-packages.sh bubblewrap xdg-dbus-proxy squashfs-tools libarchive-tools dbus-daemon \
         meson ninja-build gcc pkg-config libcap-dev python3-seccomp python3-tap strace gnu-coreutils \
         libseccomp-dev flatpak-xdg-utils apparmor sway wayland-utils xauth python3-gi \
-        libglib2.0-dev pipewire-pulse wireplumber pulseaudio-utils
+        libglib2.0-dev pipewire-pulse wireplumber pulseaudio-utils desktop-file-utils
     sudo "$0" cards
     rule=kernel.apparmor_restrict_unprivileged_userns
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
@@ -247,7 +248,7 @@ in-fedora)
     dnf install -y --setopt=install_weak_deps=False rust cargo gcc bubblewrap xdg-dbus-proxy \
         squashfs-tools bsdtar util-linux dbus-daemon rpmdevtools libseccomp-devel systemd flatpak-spawn \
         sway wayland-utils xorg-x11-xauth pipewire pipewire-pulseaudio wireplumber pulseaudio-utils \
-        python3-gobject-base glib2-devel pkgconf-pkg-config
+        python3-gobject-base glib2-devel pkgconf-pkg-config desktop-file-utils
     "$0" cards
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/bin/flatpak-spawn"
     export SAM_TEST_DWARFS="no dwarfsextract, no group"
@@ -266,7 +267,7 @@ in-debian)
     apt-get install -y --no-install-recommends bubblewrap xdg-dbus-proxy squashfs-tools \
         libarchive-tools dbus-daemon rustup gcc libc6-dev ca-certificates libseccomp-dev systemd \
         flatpak-xdg-utils sway wayland-utils xauth python3-gi libglib2.0-dev pkg-config \
-        pipewire-pulse wireplumber pulseaudio-utils
+        pipewire-pulse wireplumber pulseaudio-utils desktop-file-utils
     "$0" cards
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
     export SAM_TEST_DWARFS="no dwarfsextract, no group"
@@ -290,7 +291,8 @@ in-arch)
     until pacman -Sy --noconfirm --needed archlinux-keyring &&
         pacman -Su --noconfirm --needed rust gcc bubblewrap xdg-dbus-proxy squashfs-tools libarchive \
             util-linux dbus libseccomp systemd flatpak-xdg-utils sway wayland-utils xorg-xauth \
-            pipewire pipewire-pulse wireplumber libpulse python-gobject glib2-devel pkgconf; do
+            pipewire pipewire-pulse wireplumber libpulse python-gobject glib2-devel pkgconf \
+            desktop-file-utils; do
         tries=$((tries - 1))
         [ "$tries" -gt 0 ] || fail "Arch's packages did not install: Arch or its mirrors, not SAM"
         sleep 30

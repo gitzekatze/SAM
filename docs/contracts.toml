@@ -369,10 +369,10 @@ component = "desktop-utils"
 assumes = "notify-send shows a notification when a menu start fails, and update-desktop-database -q refreshes the menu cache; both are optional."
 covers = ["program:notify-send", "program:update-desktop-database", "option:-q"]
 probe = "none"
-tests = ["found_appimages_get_a_menu_entry_only_with_a_sandbox"]
+tests = ["found_appimages_get_a_menu_entry_only_with_a_sandbox", "sams_menu_entry_starts_the_app_only_through_sam"]
 on_break = "feature"
 coverage = "partial"
-gaps = "Notifications and the menu cache refresh are not tested."
+gaps = "Notifications are not tested. The refresh of the menu cache is tested for the new core (core/) alone, whose tests on each of its systems also check its entries with desktop-file-validate."
 playbook = "Missing tools only lose the notification or a faster menu refresh."
 
 [[contract]]
@@ -777,7 +777,7 @@ probe = "none"
 tests = ["an_older_record_stays_untouched_while_older_settings_and_presets_are_read", "user_folders_come_from_user_dirs_dirs"]
 on_break = "feature"
 coverage = "partial"
-gaps = "user-dirs.dirs is tested; XDG_CONFIG_HOME and XDG_DATA_HOME pointing elsewhere are not."
+gaps = "user-dirs.dirs is tested; XDG_CONFIG_HOME and XDG_DATA_HOME pointing elsewhere are not, but for the menu entry of the new core (core/)."
 playbook = "These are long-stable standards; a change would show in SAM's own folders and menu entries."
 
 [[contract]]

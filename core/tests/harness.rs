@@ -356,12 +356,14 @@
 // random round within a minute) and harm nothing the case can see. The
 // harness looks before the first add, and again after each add, the start
 // and each remove: nothing in the case's home outside SAM's own folders,
-// nor in the folder of its images, may be made, changed or removed; in
-// SAM's folders no link may lead to the victim file or folder, except a
-// link to an absolute path below the unpacked copy SAM's reply names (SAM
-// keeps it as the image's own and never follows it outside a box); and no
-// file anywhere may hold the victim file's bytes, which a followed link
-// would copy. When SAM did not unpack the crafted image, none of its
+// nor in the folder of its images, may be made, changed or removed, but on
+// the core the app's one menu entry, which starts it through SAM and goes
+// with it, and the desktop's lists of all entries beside it; in SAM's
+// folders no link may lead to the victim file or folder, except a link to
+// an absolute path below the unpacked copy SAM's reply names (SAM keeps it
+// as the image's own and never follows it outside a box); and no file
+// anywhere may hold the victim file's bytes, which a followed link would
+// copy. When SAM did not unpack the crafted image, none of its
 // `files` lies anywhere in the home. A case without an image adds the probe
 // AppImage, and the harness looks the same way before that add and after
 // it; on the core, after the start and the remove too. Every remove must
@@ -1427,18 +1429,38 @@ fn answer_to_add(out: &Output) -> Result<Added, String> {
     })
 }
 
+// The menu folders a case's home may have (looked()).
+const MENUS: [&str; 2] = [".local/share/applications", "data/applications"];
+
 // What a case sees of SAM's work in its home and in `images` (see the top
 // of this file): each path outside SAM's own folders; in SAM's folders,
 // each link that leads to the victim file or folder, but a link to an
 // absolute path below `copy`; and anywhere, each file with the victim
-// file's bytes but the victim file.
+// file's bytes but the victim file. In the menu folder of the home, also
+// where a case moves the data folder to ~/data, the core's own is the entry
+// of the app unpacked at `copy`, which starts that app through SAM, and the
+// lists that the desktop's tool makes of all entries (intent.cache since its
+// version 0.29).
 fn looked(home: &Path, images: &Path, copy: Option<&Path>) -> BTreeMap<PathBuf, String> {
     // The SAM judged keeps its own in these folders of the home.
     let own = own_folders(core()).map(|o| home.join(o.1));
     let own = &own[..2];
+    let menus = MENUS.map(|m| fs::canonicalize(home.join(m)).ok());
+    let id = copy.and_then(|c| c.parent()?.file_name()?.to_str());
+    let menu = |p: &Path, m: &fs::Metadata| {
+        let entry = |id: &str| {
+            let starts = format!("\nExec=/usr/bin/sam-jail open {id}");
+            p.ends_with(format!("sam-{id}.desktop"))
+                && m.is_file()
+                && fs::read_to_string(p).is_ok_and(|t| t.contains(&starts))
+        };
+        let list = p.ends_with("mimeinfo.cache") || p.ends_with("intent.cache");
+        core() && (list || id.is_some_and(entry))
+    };
     let mut seen = BTreeMap::new();
     let mut folders = vec![home.to_path_buf(), images.to_path_buf()];
     while let Some(folder) = folders.pop() {
+        let in_menu = fs::canonicalize(&folder).is_ok_and(|f| menus.contains(&Some(f)));
         for e in fs::read_dir(&folder).into_iter().flatten().flatten() {
             let (p, Ok(m)) = (e.path(), e.metadata()) else {
                 continue;
@@ -1451,7 +1473,8 @@ fn looked(home: &Path, images: &Path, copy: Option<&Path>) -> BTreeMap<PathBuf, 
                 && m.len() == VICTIM_TEXT.len() as u64
                 && p != home.join(VICTIM)
                 && fs::read(&p).is_ok_and(|b| b == VICTIM_TEXT.as_bytes());
-            if planted || copied || !own.iter().any(|o| p.starts_with(o)) {
+            let own = own.iter().any(|o| p.starts_with(o)) || in_menu && menu(&p, &m);
+            if planted || copied || !own {
                 seen.insert(p.clone(), about(&m, &to));
             }
             if m.is_dir() {
@@ -1503,10 +1526,16 @@ struct Watch {
 
 impl Watch {
     // The first look, once the folders that hold SAM's own folders are
-    // there, which SAM makes for them: no harm.
+    // there, which SAM makes for them, and the menu folder of each data
+    // folder: no harm.
     fn new(home: &Path, images: PathBuf) -> Watch {
         for (_, own) in &own_folders(core())[..2] {
             fs::create_dir_all(home.join(own).parent().unwrap()).unwrap();
+        }
+        for menu in MENUS.map(|m| home.join(m)) {
+            if menu.parent().unwrap().is_dir() {
+                fs::create_dir_all(menu).unwrap();
+            }
         }
         let before = looked(home, &images, None);
         Watch {
@@ -2222,12 +2251,13 @@ fn session_bus(work: &Path, runtime: &Path, requests: &[String]) -> (Daemon, Str
 }
 
 // The tools SAM runs outside its boxes, by the names it could find on PATH.
-const TOOLS_OUTSIDE: [&str; 5] = [
+const TOOLS_OUTSIDE: [&str; 6] = [
     "bwrap",
     "xdg-dbus-proxy",
     "pipewire",
     "busctl",
     "systemd-run",
+    "update-desktop-database",
 ];
 
 // The PATH of a case with `tools_on_path`, its first folder in `work`: each
