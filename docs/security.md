@@ -4483,13 +4483,14 @@ leads into `/var` or `/root` is left out and named, and an app that says it
 uses the network without getting it is named too. For 239 real apps, CI
 compares each proposal with the one of today's SAM: the core proposes nothing
 that today's does not. For invented apps there is one exception: one that says
-it edits audio or video, but not which, is proposed the Videos folder in place
-of Documents
+it edits audio or video, but not which, is proposed the Videos folder and
+reading Music, where today's SAM gives it Music and Documents
 (`an_app_is_proposed_the_fewest_and_never_more_than_today`,
 `what_sam_leaves_out_is_named`).
 
 Unlike today's SAM, the core's question takes only the word "yes" in full
-where anything is *Dangerous*; "y" is enough for the rest, and what was typed before the question counts for nothing
+where anything is *Dangerous*; "y" is enough for the rest, and what was typed
+before the question counts for nothing
 (`sam_asks_before_it_grants_a_risk_or_deletes_an_app`). An add also
 says once when the app has no internet and when it may not remember logins,
 by its switches alone.
