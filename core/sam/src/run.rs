@@ -65,9 +65,11 @@
 //   handle, and systemd-resolved's folder, as today's SAM shows them;
 // - with any switch of the desktop bus on, the session bus through SAM's
 //   D-Bus filter, which runs beside the box, its socket in the start's
-//   folder, and ends with the start (dbus.rs); with none on, no bus. The
-//   app may own there the names it learned, and learns those this start
-//   asked for, once it has ended (names.rs);
+//   folder, and ends with the start (dbus.rs); with none on, no session
+//   bus. The app may own there the names it learned, and learns those this
+//   start asked for, once it has ended (names.rs);
+// - with desktop.wayland or desktop.x11, the bus of the desktop's screen
+//   readers, where it has one, through the same filter (dbus.rs);
 // - with desktop.sound, the socket of SAM's sound relay, which runs in a
 //   box of its own beside the app's and ends with the start (sound.rs);
 // - with desktop.wayland, desktop.x11 and desktop.gpu, the display and the
@@ -436,7 +438,7 @@ pub fn start(
     let links = links::show(&mut b, &permissions, host, &id, &mine.0, app.portal)?;
     let desktop = &permissions.desktop;
     let own = || names::judged(host, &record, desktop, record.own_names.clone(), alone).0;
-    let filter = crate::dbus::filter(&mut b, desktop, &id, own, host.runtime(), &mine.0)?;
+    let filter = crate::dbus::filter(&mut b, desktop, &id, own, host, &mine.0, tell)?;
     if ASKED.load(SeqCst) {
         return Ok(closed());
     }
