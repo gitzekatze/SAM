@@ -1,0 +1,169 @@
+# The scripts of the test in second.rs, and what they show for each start.
+
+[script]
+# Before a start, in its folder, with the Bubblewrap SAM finds as "$0": a
+# script for both boxes, in the app's home, which both show, and a stand-in
+# for Bubblewrap.
+#
+# The script gets "app" in the app's box and "second" in the second one,
+# where it begins once the app has looked, and stores what each sees. The app
+# leaves a file in each folder in memory. It ends once the second box has
+# looked too, or after the time in the file `wait`, in tenths of a second;
+# the second one stays until SAM ends it.
+#
+# The stand-in changes what Bubblewrap is asked for the second box alone, as
+# the start's name says, and stores what it is asked for the app's, each
+# number as N, as the numbers of descriptors differ.
+before = '''
+date +%s > began
+echo "$0" > real
+home=home/.local/share/sam-core/apps/app/home
+mkdir -m 700 "$home"
+case $PWD in
+*-alone) echo 1 ;;
+*-hangs | *-stuck) echo 10 ;;
+*-runs) echo 600 ;;
+*) echo 50 ;;
+esac > "$home/wait"
+cat > "$home/view" <<'END'
+mounts() {
+    while read -r _ _ _ _ at how _; do echo "$at ${how%%,*}"; done < /proc/self/mountinfo
+    stat -c '%n %d %i' /opt/app "$HOME" /run/sam/sam-jail-inside /usr/bin
+}
+wait_for() {
+    i=0
+    while [ ! -e "$1" ] && [ "$i" -lt "$2" ]; do sleep 0.1; i=$((i + 1)); done
+}
+cd "$HOME"
+[ "$1" = app ] || wait_for app 100
+{
+    echo "$1:"
+    echo "users: $(wc -l < /etc/passwd)"
+    unshare -U true 2>/dev/null && echo "user namespace: made" || echo "user namespace: refused"
+    if [ "$1" = app ]; then
+        mounts > mounts
+        for d in /tmp /var/tmp /dev/shm "$XDG_RUNTIME_DIR"; do : > "$d/app"; done
+    else
+        [ "$(mounts)" = "$(cat mounts)" ] && echo "mounts: as the app's" || mounts
+        for d in /tmp /var/tmp /dev/shm "$XDG_RUNTIME_DIR"; do
+            [ -d "$d" ] && [ ! -e "$d/app" ] || echo "$d: the app's"
+        done
+    fi
+} > "$1.part" 2>&1
+mv "$1.part" "$1"
+if [ "$1" = app ]; then wait_for second "$(cat wait)"; else sleep 600; fi
+END
+cat > bwrap <<'END'
+#!/bin/bash
+here=${0%/*}
+a=("$@")
+case "$*" in
+--version) ;;
+*"view second"*)
+    case $here in
+    *-ends) exit 3 ;;
+    # Before Bubblewrap names its process, with a process below it that hangs.
+    *-hangs) (kill -STOP $BASHPID) ;;
+    # After it: Bubblewrap waits for a pipe that never says anything or ends,
+    # as it holds the writing end itself.
+    *-stuck)
+        mkfifo "$here/never"
+        exec 200<> "$here/never"
+        a=(--userns-block-fd 200 "${a[@]}") ;;
+    # /usr in the place of the app's folder.
+    *-moved) for i in "${!a[@]}"; do [ "${a[i+2]}" = /opt/app ] && a[i]=--ro-bind && a[i+1]=/usr; done ;;
+    esac ;;
+*) printf '%s\n' "${@/#[0-9]*/N}" > "$here/args" ;;
+esac
+exec "$(cat "$here/real")" "${a[@]}"
+END
+chmod +x bwrap
+'''
+# After it: what the boxes stored, and whether the app's Bubblewrap was asked
+# the same as in a start without a second box; and only where it is so, that
+# the start took as long as the minute SAM gives a box, or left a process or
+# a folder.
+after = '''
+(cd home/.local/share/sam-core/apps/app/home && cat app; [ ! -e second ] || cat second)
+asked() { sed 's/second-[a-z]*//g' "$1/args"; }
+[ "$(asked .)" = "$(asked ../second-alone)" ] && echo "the app's box: as without a second"
+[ $(($(date +%s) - $(cat began))) -lt 50 ] || echo "it took too long"
+left() { cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' ' ' | grep -q '[v]iew \(app\|second\)'; }
+i=0
+while left && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+left && echo "a process is left"
+[ -z "$(ls -A run/sam-core/app)" ] || echo "a folder is left"
+'''
+
+# What the helper gets in the second box, by the name of the start.
+[service]
+second-alone = ""
+second-ends = "--write / -- /bin/sh view second"
+second-hangs = "--write / -- /bin/sh view second"
+second-missing = "--write / -- /nowhere view second"
+second-moved = "--write / -- /bin/sh view second"
+second-runs = "--write / -- /bin/sh view second"
+second-stuck = "--write / -- /bin/sh view second"
+
+# What SAM says, how the app ended, and what the script `after` shows.
+[shown]
+second-alone = '''
+
+ended with 0
+app:
+users: 2
+user namespace: refused
+the app's box: as without a second
+'''
+second-ends = '''
+SAM can build no sandboxes for this app's own programs (it was not built within a minute, or ended at its start). A program that asks for one is refused.
+ended with 0
+app:
+users: 2
+user namespace: refused
+the app's box: as without a second
+'''
+second-hangs = '''
+
+ended with 0
+app:
+users: 2
+user namespace: refused
+the app's box: as without a second
+'''
+second-missing = '''
+SAM can build no sandboxes for this app's own programs (it was not built within a minute, or ended at its start). A program that asks for one is refused.
+ended with 0
+app:
+users: 2
+user namespace: refused
+the app's box: as without a second
+'''
+second-moved = '''
+SAM can build no sandboxes for this app's own programs (SAM's box did not hold exactly the mounts SAM asked for at "/opt/app" (one missing, one not asked for, not read-only where asked, or from another place), so SAM stopped the box before anything in it ran). A program that asks for one is refused.
+ended with 0
+app:
+users: 2
+user namespace: refused
+the app's box: as without a second
+'''
+second-runs = '''
+
+ended with 0
+app:
+users: 2
+user namespace: refused
+second:
+users: 2
+user namespace: made
+mounts: as the app's
+the app's box: as without a second
+'''
+second-stuck = '''
+
+ended with 0
+app:
+users: 2
+user namespace: refused
+the app's box: as without a second
+'''

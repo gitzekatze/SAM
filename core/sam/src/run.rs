@@ -134,12 +134,27 @@
 // learned. Either way the start counts as a success, "closed by SAM".
 // Further requests change nothing. A SAM that is stopped, as by Ctrl-Z,
 // holds the pipe, so the app runs on.
+//
+// A second box can run beside the app's, for a service that builds boxes for
+// the app's own programs: with the app's view and never more than the app
+// has, but that it may make user namespaces, which the app may only with its
+// permission (Base::twin says what differs). No start asks for one yet
+// (`service`). Bubblewrap builds both at the same time, and the same check of
+// its mounts releases it (released()). The app waits for it at no point but
+// for the moment before its own release in which SAM makes the second box's
+// command and starts its Bubblewrap: SAM looks at the second box once the app
+// runs, only as long as the app does (settled()). Where it cannot be had, the
+// app runs on, and SAM says so, with a terminal of SAM's only once the app
+// has ended, as that one is the app's until then and raw.
+// It has no terminal, no input and no output, and a process group
+// of its own; it ignores what the app's Bubblewrap ignores at a logout, and
+// ends after the app's box, and with SAM as that does.
 
-use crate::boxes::{self, Bubblewrap, Expected};
+use crate::boxes::{self, Base, Beside, Bubblewrap, Expected};
 use crate::dbus::Filter;
 use crate::inspect;
 use crate::intake::{self, by, open_folder, removed};
-use crate::links::{self, Links, Portal};
+use crate::links::{self, Portal};
 use crate::log::{self, Log};
 use crate::names;
 use crate::permissions::{Access, NetworkAccess};
@@ -156,9 +171,9 @@ use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read, Seek, Write};
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::OpenOptionsExt;
-use std::os::unix::process::ExitStatusExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
-use std::process::Child;
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering::SeqCst};
 use std::sync::Arc;
 use std::thread;
@@ -199,6 +214,11 @@ const CLOSED: &str = "closed by SAM";
 pub(crate) const NO_BOX: &str =
     "SAM could not set up the app's box or start the app in it, so the app did not run: any error \
      printed says why, and `sam-jail doctor` checks this computer";
+
+// Why there is no second box, where no mount of it lay astray. SAM waits up
+// to three times for it, a minute each: until Bubblewrap names its process,
+// until the box is built, and until its program runs (settled()).
+const NO_SECOND: &str = "it was not built within a minute, or ended at its start";
 
 // What to start: the app `id`, handed the files `opened`, with the arguments
 // `args`, its output going to SAM's errors where `to_errors` says so, and
@@ -316,7 +336,7 @@ pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<End
     };
     let mut once = |app| {
         let (host, bwrap) = (Host::new(|n| std::env::var_os(n))?, Bubblewrap::find()?);
-        let ended = start(&host, &bwrap, helper, app, &log, &mut tell);
+        let ended = start(&host, &bwrap, helper, app, &log, &mut tell, &[]);
         let how = ended.as_ref().map(|e| e.summary.clone());
         log.line("SAM", how.unwrap_or_else(Error::to_string).as_bytes());
         ended
@@ -341,7 +361,9 @@ pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<End
 
 // Starts `app` on `host` with the Bubblewrap `bwrap` and SAM's helper from
 // `helper` (see the top of this file); `log` gets its file here and then what
-// the app prints, and `tell` each line for the person.
+// the app prints, and `tell` each line for the person. Where `service` is not
+// empty, a second box runs beside the app's: it holds what the helper gets
+// there, the arguments for its Landlock, "--" and the program.
 pub fn start(
     host: &Host,
     bwrap: &Bubblewrap,
@@ -349,6 +371,7 @@ pub fn start(
     app: &Start,
     log: &Arc<Log>,
     tell: &mut dyn FnMut(&str),
+    service: &[OsString],
 ) -> Result<Ended, Error> {
     let id = AppId::new(app.id)?;
     let _held = locked(host.runtime(), &id, None)?;
@@ -461,10 +484,8 @@ pub fn start(
     }
     let _display = crate::display::show(&mut b, desktop, host, &id, &mine.0, var, tell)?;
     let _relay = crate::sound::relay(&mut b, desktop.sound, host, bwrap, helper, &mine.0, tell);
-    let fail = |e: io::Error| Error::Failed(format!("SAM's box: {e}"));
-    let (mut report, write) = io::pipe().map_err(fail)?;
-    let mut inside = b.helper(write)?;
-    let (go, filtered) = b.stays(&mut inside, true).map_err(fail)?;
+    let twin = (!service.is_empty()).then(|| b.twin(record.x86_32));
+    let mut inside = Vec::new();
     let errors = io::stderr().as_fd().try_clone_to_owned().map_err(fail)?;
     let output = match app.to_errors {
         true => errors.try_clone(),
@@ -472,8 +493,8 @@ pub fn start(
     };
     let output = output.map_err(fail)?;
     let person = terminal::person(&output).map_err(fail)?;
-    inside.extend(person.is_some().then(|| "--terminal".into()));
-    b.args([OsStr::new("--chdir"), at.as_os_str()]);
+    let raw = person.is_some();
+    inside.extend(raw.then(|| "--terminal".into()));
     let run = boxes::runtime_folder();
     let writable = ["/dev", "/proc", "/tmp", "/var/tmp", run.as_str()].map(OsStr::new);
     let writes = writes.iter().map(|w| w.as_os_str());
@@ -503,11 +524,7 @@ pub fn start(
     }
     inside.extend(["--".into(), format!("{APP}/AppRun").into()]);
     inside.extend(app.args.iter().cloned());
-    let (info, info_end) = io::pipe().map_err(fail)?;
-    let number = b.pass(info_end).to_string();
-    b.args(["--info-fd", &number]);
-    let expected = b.expected(&host.table);
-    let mut command = b.command(inside);
+    let (mut command, mut report, held) = boxed(b, &inside, host)?;
     let streams = terminal::streams(&mut command, person, output, errors, log);
     let mut streams = streams.map_err(fail)?;
     // Bubblewrap's end would end the box before the app had its time to quit.
@@ -518,7 +535,28 @@ pub fn start(
     drop(command);
     let mut said = String::new();
     let ended = started.map(|mut child| {
-        let released = released(&mut child, info, go, filtered, expected, links);
+        // The second box, of which no handle stays with SAM either.
+        let beside = twin.map(|b| {
+            let (mut command, end, held) = boxed(b?, service, host)?;
+            boxes::on_closing(&mut command, libc::SIG_IGN);
+            command.stdin(Stdio::null()).stdout(Stdio::null());
+            let child = command.stderr(Stdio::null()).process_group(0).spawn();
+            let (child, sam) = (child.map_err(fail)?, None);
+            Ok((Beside { child, end, sam }, held))
+        });
+        // Only after the release may the handler of SAM's signals write to
+        // the pipe, and `links` answers the box from then on, by its root.
+        let runs = |go: &PipeWriter, root| {
+            PIPE.store(go.as_raw_fd(), SeqCst);
+            if let (Some(links), Ok(root)) = (links, root) {
+                links.serve(root);
+            }
+            // A request since released() looked found no pipe.
+            if ASKED.load(SeqCst) {
+                self::asked(libc::SIGTERM);
+            }
+        };
+        let released = released(&mut child, held, NO_BOX, &mut || ASKED.load(SeqCst), runs);
         // The helper closes its report once the app runs, or as it ends. A
         // box that SAM stopped has none, and its first process may hold the
         // report's pipe for ever.
@@ -532,8 +570,26 @@ pub fn start(
         if !said.is_empty() {
             streams.begins();
         }
+        // It ends when this is dropped, after the app's box.
+        let beside = beside.map(|b| settled(b?, &mut child));
+        let mut lacks = || {
+            if let Some(Err(why)) = &beside {
+                tell(&format!(
+                    "SAM can build no sandboxes for this app's own programs ({why}). A program \
+                     that asks for one is refused."
+                ));
+            }
+        };
+        // On a raw terminal, which is the app's now, the line would lie
+        // across what the app shows.
+        if !raw {
+            lacks();
+        }
         let status = child.wait();
         streams.ended(|| ASKED.load(SeqCst));
+        if raw {
+            lacks();
+        }
         (status, released)
     });
     let (status, released) = ended.map_err(fail)?;
@@ -695,6 +751,62 @@ pub(crate) fn made(home: &OwnedFd, path: &Path) -> io::Result<OwnedFd> {
     Ok(at)
 }
 
+// What the system refused SAM as it set up a box.
+fn fail(e: io::Error) -> Error {
+    Error::Failed(format!("SAM's box: {e}"))
+}
+
+// What SAM needs to let a box go on (released()): the pipe on which
+// Bubblewrap names its process, the pipe that holds the box with its syscall
+// filter (Base::stays), and the mounts it is to hold (Base::expected).
+type Held = (PipeReader, (PipeWriter, File), Vec<Expected>);
+
+// Bubblewrap's command for the box `b` of `host`, the app's or the second
+// one, which SAM checks before it lets it go on; the pipe the helper reports
+// on; and what SAM needs for that check. `rest` is what the helper gets after
+// that, and it begins in the person's home as the box shows it.
+fn boxed(
+    mut b: Base,
+    rest: &[OsString],
+    host: &Host,
+) -> Result<(Command, PipeReader, Held), Error> {
+    let (report, write) = io::pipe().map_err(fail)?;
+    let mut inside = b.helper(write)?;
+    let stays = b.stays(&mut inside, true).map_err(fail)?;
+    inside.extend_from_slice(rest);
+    b.args([OsStr::new("--chdir"), host.home().as_os_str()]);
+    let (info, info_end) = io::pipe().map_err(fail)?;
+    let number = b.pass(info_end).to_string();
+    b.args(["--info-fd", &number]);
+    let expected = b.expected(&host.table);
+    Ok((b.command(inside), report, (info, stays, expected)))
+}
+
+// Lets the second box go on once it is built as SAM asked, and gives it back
+// once its program runs, or once `app` has ended, which SAM looks for while
+// it waits: then it is to end too.
+fn settled((mut beside, held): (Beside, Held), app: &mut Child) -> Result<Beside, Error> {
+    let mut over = || !matches!(app.try_wait(), Ok(None));
+    let mut runs = waited(&held.0, &mut over);
+    if runs {
+        let child = &mut beside.child;
+        beside.sam = released(child, held, NO_SECOND, &mut over, |_, _| {})?;
+        // The helper reports once its program runs.
+        runs = waited(&beside.end, &mut over) && matches!(beside.end.read(&mut [0]), Ok(1));
+    }
+    match runs || over() {
+        true => Ok(beside),
+        false => Err(Error::Failed(NO_SECOND.into())),
+    }
+}
+
+// Whether the pipe `end` holds something or has ended, for which SAM waits a
+// minute at most, and no longer than until `stop`.
+fn waited(end: &PipeReader, stop: &mut dyn FnMut() -> bool) -> bool {
+    let mut looks = (0..6000).map(|_| terminal::ready([end.as_raw_fd()], 10) == [true]);
+    looks.any(|ready| ready || stop()) && !stop()
+}
+
 // Lets the box of Bubblewrap `child` go on (its syscall `filter` set back
 // to its start, then a byte on `go` for Bubblewrap and one for the helper,
 // see Base::stays) once it is built as SAM asked: the box's mount table,
@@ -704,19 +816,17 @@ pub(crate) fn made(home: &OwnedFd, path: &Path) -> io::Result<OwnedFd> {
 // has dropped the root it built the box in, before anything in the box runs
 // (boxes::box_built). It gives `go` back, which holds the box from here on.
 // A box with a mount astray, or not built within a minute, is killed, and
-// the start fails with why; a box that ends by itself first gives `go` back
-// too, and the start ends with Bubblewrap's own code. Once SAM is asked to
-// close, the box is killed, and this gives nothing back. Only after the
-// release may the handler of SAM's signals write to the pipe, and `links`
-// answers the box from then on, by the box's root, which SAM opens before:
-// afterwards the kernel shows SAM the helper's no more.
+// this fails with why, for the latter with `no_box`; a box that ends by
+// itself first gives `go` back too, and a start ends with Bubblewrap's own
+// code. Once `stop` says so, the box is killed, and this gives nothing back.
+// Right after the release `runs` gets the pipe and the box's root, which SAM
+// opens before: afterwards the kernel shows SAM the helper's no more.
 fn released(
     child: &mut Child,
-    info: PipeReader,
-    mut go: PipeWriter,
-    mut filter: File,
-    expected: Vec<Expected>,
-    links: Option<Links>,
+    (info, (mut go, mut filter), expected): Held,
+    no_box: &str,
+    stop: &mut dyn FnMut() -> bool,
+    runs: impl FnOnce(&PipeWriter, io::Result<File>),
 ) -> Result<Option<PipeWriter>, Error> {
     // Bubblewrap's report: {"child-pid": N, ...}, up to its end.
     let mut said = Vec::new();
@@ -740,7 +850,7 @@ fn released(
     // None where the box ended by itself; else where a mount lay astray or
     // was missing, if anywhere, or none where the box was not built in time.
     let stopped = loop {
-        asked = ASKED.load(SeqCst);
+        asked = stop();
         let (Some(pid), Some(_), false) = (pid, &fd, asked) else {
             break Some(None);
         };
@@ -754,14 +864,7 @@ fn released(
             let root = File::open(format!("/proc/{pid}/root"));
             match boxes::astray(boxes::shown(pid, points), expected) {
                 None if filter.rewind().is_ok() && go.write_all(b"11").is_ok() => {
-                    PIPE.store(go.as_raw_fd(), SeqCst);
-                    if let (Some(links), Ok(root)) = (links, root) {
-                        links.serve(root);
-                    }
-                    // A request since the look above found no pipe.
-                    if ASKED.load(SeqCst) {
-                        self::asked(libc::SIGTERM);
-                    }
+                    runs(&go, root);
                     return Ok(Some(go));
                 }
                 astray => break Some(astray),
@@ -800,7 +903,7 @@ fn released(
         ),
         // Bubblewrap named no process for it, as where it may make no
         // namespaces, or did not build it within a minute.
-        None => NO_BOX.into(),
+        None => no_box.into(),
     }))
 }
 
