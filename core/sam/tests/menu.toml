@@ -232,9 +232,9 @@ kill $daemon; rm -f "$bus"; opens timeout 30 "$0" open $app
 ''', '''
 code 0
 code 3
-SAM | 0 | dialog-warning | appimage-app-1 did not start | exited with code 3 (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
+SAM | 0 | dialog-warning | The start of appimage-app-1 failed | exited with code 3 (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
 code 4
-SAM | 0 | dialog-warning | appimage-app-1 did not start | The app's output says that it could not open a display, and its permissions leave wayland off. (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
+SAM | 0 | dialog-warning | The start of appimage-app-1 failed | The app's output says that it could not open a display, and its permissions leave wayland off. (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
 to nobody from the menu:
 code 4
 code 4
@@ -244,10 +244,10 @@ code 124
 stopped by SAM:
 sam-jail: place rule 2: the opened file "{root}/notice/.dot/<b>a &amp; b" lies in "{root}/notice/.dot", an entry at the top of the home whose name starts with a dot; SAM never shows those
 code 1
-SAM | 0 | dialog-warning | appimage-app-1 did not start | place rule 2: the opened file "{root}/notice/.dot/‹b›a ＆amp; b" lies in "{root}/notice/.dot", an entry at the top of the home whose name starts with a dot; SAM never shows those (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
+SAM | 0 | dialog-warning | The start of appimage-app-1 failed | place rule 2: the opened file "{root}/notice/.dot/‹b›a ＆amp; b" lies in "{root}/notice/.dot", an entry at the top of the home whose name starts with a dot; SAM never shows those (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
 sam-jail: "{root}/notice/App.AppImage" is not the AppImage SAM unpacked, as it changed since or cannot be looked at (another program may have swapped it), so SAM does not start the app; add it again to unpack it again
 code 1
-SAM | 0 | dialog-warning | appimage-app-1 did not start | "{root}/notice/App.AppImage" is not the AppImage SAM unpacked, as it changed since or cannot be looked at (another program may have swapped it), so SAM does not start the app; add it again to unpack it again (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
+SAM | 0 | dialog-warning | The start of appimage-app-1 failed | "{root}/notice/App.AppImage" is not the AppImage SAM unpacked, as it changed since or cannot be looked at (another program may have swapped it), so SAM does not start the app; add it again to unpack it again (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
 sam-jail: "{root}/notice/App.AppImage" is not the AppImage SAM unpacked, as it changed since or cannot be looked at (another program may have swapped it), so SAM does not start the app; add it again to unpack it again
 code 1
 sam-jail: "{root}/notice/App.AppImage" is not the AppImage SAM unpacked, as it changed since or cannot be looked at (another program may have swapped it), so SAM does not start the app; add it again to unpack it again

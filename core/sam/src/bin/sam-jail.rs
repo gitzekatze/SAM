@@ -182,7 +182,7 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
         let read = json || std::io::stderr().is_terminal();
         if let (false, Ok(host)) = (read, Host::new(|n| std::env::var_os(n))) {
             let why = format!("{why} (logs: ~/{STATE}/logs/{id})");
-            notice::send(&host, &format!("{id} did not start"), &why);
+            notice::send(&host, &format!("The start of {id} failed"), &why);
         }
         return Some(done);
     }

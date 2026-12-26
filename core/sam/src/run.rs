@@ -192,7 +192,7 @@ const CLOSED: &str = "closed by SAM";
 // themselves, but not where they hang.
 pub(crate) const NO_BOX: &str =
     "SAM could not set up the app's box or start the app in it, so the app did not run: any error \
-     above says why, and `sam-jail doctor` checks this computer";
+     printed says why, and `sam-jail doctor` checks this computer";
 
 // What to start: the app `id`, handed the files `opened`, with the arguments
 // `args`, its output going to SAM's errors where `to_errors` says so, and

@@ -4380,7 +4380,7 @@ The core does not see entries that other tools made for the same AppImage.
 
 Nobody reads what a program from the menu writes to its errors, so where
 `sam-jail open` fails there, the core has the desktop show one notification,
-such as "appimage-paint-1 did not start", with SAM's own sentence and the place
+such as "The start of appimage-paint-1 failed", with SAM's own sentence and the place
 of the logs (`sams_menu_entry_starts_the_app_only_through_sam`):
 
 | How the start ended | Notification |
@@ -4404,7 +4404,10 @@ of the logs (`sams_menu_entry_starts_the_app_only_through_sam`):
 - SAM does not limit how often it notifies. An app that may use the desktop bus
   and open files can call the desktop's link portal itself, and where the
   desktop opens a type of file with that app alone, the app can have starts of
-  its own fail again and again, each with a notification, until you close it.
+  its own refused again and again, and so fill the screen with SAM's
+  notifications until you close it. A limit would not prevent that: with the
+  same switch the app reaches the notification service itself, and can send any
+  number of notifications there under any name, also SAM's.
 - A terminal program's window closes as SAM ends, and SAM's message goes with
   it: no notification says it again.
 
