@@ -65,8 +65,8 @@ SAM removed the app appimage-app-1
 
 # An app that tries to add a line, a key, a code or a command of its own, by
 # each value SAM takes and by each key it does not take; and one that asks for
-# the file types of links, folders, programs, scripts, texts and web pages, in
-# any case and by their other names. The home's name holds a backslash too.
+# every file type menu.rs keeps back, in any case and by their other names. The
+# home's name holds a backslash too.
 'back\slash' = ['''
 format = 1
 files.opened_files = "read-only"
@@ -86,7 +86,7 @@ Hidden=true
 X-SAM-AppId=other
 X-Evil=1
 Categories=Game;X\nExec=/tmp/evil;X\\nExec=evil;X=1;Utility;
-MimeType=X-Scheme-Handler/https;inode/directory;x-content/audio-cdda;x-directory/normal;all/all;All/AllFiles;application/x-desktop;application/x-gnome-app-info;application/x-executable;application/x-pie-executable;application/x-sharedlib;application/x-shellscript;application/x-sh;text/x-sh;text/x-shellscript;application/vnd.appimage;application/x-iso9660-appimage;application/octet-stream;text/plain;Text/HTML;application/xhtml+xml;image/*;*/*;image/a\nExec=evil;Image/PNG;
+MimeType=X-Scheme-Handler/https;inode/directory;x-content/audio-cdda;x-directory/normal;all/all;All/AllFiles;application/x-desktop;application/x-gnome-app-info;application/x-executable;application/x-pie-executable;application/x-sharedlib;application/x-shellscript;application/x-sh;text/x-sh;text/x-shellscript;application/x-csh;text/x-csh;application/vnd.appimage;application/x-iso9660-appimage;application/octet-stream;text/plain;Text/HTML;application/xhtml+xml;image/*;*/*;image/a\nExec=evil;Image/PNG;
 StartupWMClass=evil\nExec=/tmp/evil\\nExec=/tmp/evil
 Terminal=false\nExec=/tmp/evil
 

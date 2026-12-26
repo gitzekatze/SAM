@@ -4331,10 +4331,13 @@ app only gives words to show and to sort by
   SAM)". Every other key of the app's own entry is left out, so it brings no
   command, no further action and no translated name.
 - The entry offers file types only where the app's permissions let it open
-  files, and never links, folders, drives or "every file", nor programs,
-  scripts, menu entries, AppImages, plain text or web pages. Any other type the
-  app may claim: where you chose no program for it, the desktop may choose the
-  app.
+  files, and never links, folders, drives or "every file", nor Linux programs,
+  shell scripts, AppImages, menu entries, data of no known type, plain text or
+  web pages. Any other type the app may claim, also Python, Perl and Ruby
+  scripts and the programs of Windows and Java: where you chose no program for
+  a type, the desktop may choose the app. The program you chose for plain text
+  does not count as chosen for the types derived from it, such as a Python
+  script.
 - The entry is written whole and then takes its name, so a link there is never
   followed. If that fails, the app is added all the same, and the core says
   that the entry is missing.

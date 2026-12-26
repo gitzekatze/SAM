@@ -41,10 +41,12 @@ const FILES: &str = " %F";
 const MENU: &str = "applications";
 
 // The file types no app's entry offers to open, in small letters, or a whole
-// family of them: links, folders, drives and "every file"; programs, scripts
-// and entries like this one; and plain text and web pages, which are the
-// usual way to look at anything. Some are another's old name.
-const NEVER: [&str; 20] = [
+// family of them: links, folders, drives and "every file"; Linux programs,
+// shell scripts, AppImages, entries like this one and data of no known type;
+// and plain text and web pages, which are the usual way to look at anything.
+// Some are another's old name. Any other type an app may claim, also other
+// scripts and the programs of Windows and Java.
+const NEVER: [&str; 22] = [
     "x-scheme-handler/",
     "inode/",
     "x-content/",
@@ -59,6 +61,8 @@ const NEVER: [&str; 20] = [
     "application/x-sh",
     "text/x-sh",
     "text/x-shellscript",
+    "application/x-csh",
+    "text/x-csh",
     "application/vnd.appimage",
     "application/x-iso9660-appimage",
     "application/octet-stream",
