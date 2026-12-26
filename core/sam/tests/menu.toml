@@ -150,7 +150,8 @@ appimage-app-2
 # what the service got, and journal.py hands SAM a socket for its errors, as
 # the desktop does, on which alone SAM looks for a reason in the app's output.
 # The service runs before the first start, so that its own start costs none of
-# the time SAM gives it.
+# the time SAM gives it; where it cannot run, that call shows why. The bus gets
+# the folder of its services by its configuration, not by the home.
 #
 # An app that ends well shows nothing; one that fails soon does, with its code
 # or the reason its output tells, also where SAM's errors go to a terminal of
@@ -171,9 +172,15 @@ files.opened_files = "read-only"
 Name=App
 ''', '''
 unset DBUS_SESSION_BUS_ADDRESS
-bus=$XDG_RUNTIME_DIR/bus services=.local/share/dbus-1/services
-mkdir -p $services .dot; echo >'.dot/<b>a &amp; b'
-cat >$services/org.freedesktop.Notifications.service <<END
+bus=$XDG_RUNTIME_DIR/bus
+mkdir services .dot; echo >'.dot/<b>a &amp; b'
+cat >bus.conf <<END
+<busconfig><type>session</type><listen>unix:path=$bus</listen>
+<servicedir>$PWD/services</servicedir>
+<policy context="default"><allow send_destination="*" eavesdrop="true"/>
+<allow eavesdrop="true"/><allow own="*"/></policy></busconfig>
+END
+cat >services/org.freedesktop.Notifications.service <<END
 [D-BUS Service]
 Name=org.freedesktop.Notifications
 Exec=/usr/bin/python3 $PWD/service.py
@@ -190,11 +197,15 @@ SERVICE = Gio.DBusNodeInfo.new_for_xml("""
     <arg type="u" direction="out"/></method>
 </interface></node>""").interfaces[0]
 
+unanswered = []
+
 def called(bus, sender, path, interface, function, words, call):
-    if not os.path.exists("slow"):
-        with open("told", "a") as told:
-            print(*words.unpack(), sep=" | ", file=told)
-        call.return_value(GLib.Variant("(u)", (1,)))
+    if os.path.exists("slow"):
+        unanswered.append(call)
+        return
+    with open("told", "a", encoding="utf-8") as told:
+        print(*words.unpack(), sep=" | ", file=told)
+    call.return_value(GLib.Variant("(u)", (1,)))
 
 def connected(bus, name):
     bus.register_object("/org/freedesktop/Notifications", SERVICE, called, None, None)
@@ -212,7 +223,7 @@ cat >terminal.py <<'END'
 import os, pty, sys
 sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))
 END
-dbus-daemon --session --nofork --address="unix:path=$bus" >/dev/null 2>&1 &
+dbus-daemon --config-file="$PWD/bus.conf" --nofork >/dev/null 2>&1 &
 daemon=$!
 trap 'kill $daemon 2>/dev/null; rm -f "$bus"' EXIT
 for i in $(seq 100); do [ -S "$bus" ] || sleep 0.1; done
