@@ -37,10 +37,13 @@
 // groups from the app; where the person's file of the same ID hides it; nor
 // where the command is SAM's. All these files are others' words: they may be
 // huge, broken, no files at all, or on a network drive that does not answer,
-// so others() reads at most 1 MiB of each and waits at most 5 s for all.
+// so others() reads none above 1 MiB and waits at most 5 s for all. That
+// limits the search, not the end of the program: where a FUSE disk (sshfs)
+// does not answer, the thread may wait in the kernel, which holds sam-jail's
+// end until the disk answers or is unmounted.
 
 use crate::inspect::Entry;
-use crate::places::{data, Host};
+use crate::places::Host;
 use crate::record::AppId;
 use crate::{failed, read_most, read_text, replace, Error};
 use std::collections::BTreeMap;
@@ -163,37 +166,44 @@ pub(crate) fn remove(data: &Path, id: &AppId) -> Option<String> {
     }
 }
 
-// The first 20 entries of others that start the AppImage `appimage` without
-// SAM (see the top of this file), those that start it at the login first; None
-// where SAM did not get through them all in time, or the AppImage is gone. The
-// thread that looks may then go on until the program ends, so one that lives
-// long must not ask again and again. What shows the entries must escape them,
-// as whoever wrote a file chose its name.
-pub fn others(host: &Host, appimage: &Path) -> Option<Vec<String>> {
-    let (home, login) = (host.home().to_owned(), host.configs[0].join("autostart"));
-    let appimage = fs::canonicalize(appimage).ok()?;
-    let (tx, rx) = mpsc::channel();
+// The entries of others that start the AppImage `appimage` without SAM (see
+// the top of this file), those that start it at the login first, and whether
+// SAM looked at every entry: not where the 5 s were over, or where there are
+// more than the 20 it names. The thread that looks may then go on until the
+// program ends, so one that lives long must not ask again and again. What
+// shows the entries must escape them, as whoever wrote a file chose its name.
+pub fn others(host: &Host, appimage: &Path) -> (Vec<String>, bool) {
+    let (host, appimage) = (host.clone(), appimage.to_owned());
+    let ((tx, rx), (done, ended)) = (mpsc::channel(), mpsc::channel());
     thread::spawn(move || {
-        let login = fs::read_dir(login).into_iter().flatten().flatten();
-        let all = login.map(|e| e.path()).chain(entries(&home).into_values());
-        let named = all.filter(|at| at.to_string_lossy().ends_with(".desktop"));
-        let found = named.filter(|at| starts(at, &appimage)).take(20);
-        tx.send(found.map(|at| at.to_string_lossy().into()).collect())
+        let appimage = fs::canonicalize(appimage).ok()?;
+        let login = vec![host.configs[0].join("autostart")];
+        let all = [login, menus(&host)].into_iter().flat_map(entries);
+        for (_, at) in all.filter(|(_, at)| starts(at, &appimage)) {
+            tx.send(at.to_string_lossy().into()).ok()?;
+        }
+        done.send(()).ok()
     });
-    rx.recv_timeout(Duration::from_secs(5)).ok()
+    let all = ended.recv_timeout(Duration::from_secs(5)).is_ok();
+    let others = rx.try_iter().take(20).collect();
+    (others, all && rx.try_recv().is_err())
 }
 
-// The menu entries for the person with the home `home` and on this computer,
-// by their IDs: each file ID.desktop right in the menu folder of a data
-// folder. Of one ID only the first counts, the person's before the system's.
-pub(crate) fn entries(home: &Path) -> BTreeMap<String, PathBuf> {
+// The menu folders of the person and of this computer, the person's first.
+pub(crate) fn menus(host: &Host) -> Vec<PathBuf> {
     let set = env::var_os("XDG_DATA_DIRS").unwrap_or_default();
-    let own = [data(|v| env::var_os(v), home), home.join(".local/share")];
+    let own = [host.data.clone(), host.home().join(".local/share")];
     let all = own.into_iter().chain(env::split_paths(&set));
     let all = all.chain(["/usr/local/share".into(), "/usr/share".into()]);
-    let menus = all.filter(|d| d.is_absolute()).map(|d| d.join(MENU));
+    let all = all.filter(|d| d.is_absolute());
+    all.map(|d| d.join(MENU)).collect()
+}
+
+// The entries right in `folders` by their IDs: each file ID.desktop. Of one ID
+// only the first counts, as the desktop has it for the menu folders.
+pub(crate) fn entries(folders: Vec<PathBuf>) -> BTreeMap<String, PathBuf> {
     let mut entries = BTreeMap::new();
-    for e in menus.flat_map(fs::read_dir).flatten().flatten() {
+    for e in folders.iter().flat_map(fs::read_dir).flatten().flatten() {
         if let Some(id) = e.file_name().to_string_lossy().strip_suffix(".desktop") {
             entries.entry(id.to_owned()).or_insert(e.path());
         }
@@ -207,16 +217,15 @@ fn starts(at: &Path, appimage: &Path) -> bool {
     let text = read_most(at, 1 << 20, true).unwrap_or_default();
     let text = String::from_utf8_lossy(&text);
     let (mut own, mut hidden, mut starts) = (false, false, false);
-    for line in text.lines() {
+    for line in text.lines().map(str::trim) {
         if line.starts_with('[') {
-            own = line.trim_end() == "[Desktop Entry]";
+            own = line == "[Desktop Entry]";
         }
         let (key, v) = line.split_once('=').unwrap_or_default();
         let v = v.trim();
         match key.trim() {
             "Hidden" if own => hidden = v == "true",
-            "Exec" => starts |= !v.starts_with(SAM) && leads(v, appimage),
-            "TryExec" => starts |= !text.contains(SAM) && leads(v, appimage),
+            "Exec" | "TryExec" => starts |= !v.starts_with(SAM) && leads(v, appimage),
             _ => {}
         }
     }
@@ -228,8 +237,9 @@ fn starts(at: &Path, appimage: &Path) -> bool {
 // the places where it may end, the last with something there counts. So quotes,
 // a shell's command and spaces in a name need no rules of their own, and a
 // path that only begins like the AppImage's ("App.AppImage.old") is another.
+// "%%" stands for "%" in an entry.
 fn leads(command: &str, appimage: &Path) -> bool {
-    let text = format!(" {command} ").replace('\\', "");
+    let text = format!(" {command} ").replace('\\', "").replace("%%", "%");
     let edge = |c: char| " \"'`=:;&|()".contains(c);
     text.match_indices('/').any(|(i, _)| {
         let (before, path) = text.split_at(i);

@@ -4392,21 +4392,31 @@ names each such entry by its path. It changes and hides none
 - An entry does not count where it is hidden (`Hidden=true`), where your own
   file of the same name takes its place, where it starts the app through
   `/usr/bin/sam-jail`, or where it starts another file.
-- Delete the file it names to be rid of it. An entry of the system belongs to
-  a package; hide it with a file of the same name in
-  `~/.local/share/applications` that holds the two lines `[Desktop Entry]` and
-  `Hidden=true`. The program that made an entry may delete the AppImage
-  together with it.
-- The entries are other programs' files, so the core reads at most 1 MiB of
-  each and names the first 20 it finds. After 5 seconds it stops looking,
-  names none, and says that it could not look through all of them.
+- Delete the file it names to be rid of it, or switch it off with the line
+  `Hidden=true` below its line `[Desktop Entry]`. An entry in a folder of the
+  system, such as `/usr/share/applications`, belongs to a package: leave it as
+  it is, and make a file of the same name in `~/.local/share/applications`
+  that holds the two lines `[Desktop Entry]` and `Hidden=true`. The program
+  that made an entry may delete the AppImage together with it.
+- The entries are other programs' files, so the core reads none larger than
+  1 MiB, names at most 20 and stops looking after 5 seconds. Where there are
+  more than 20, or the time was over, it names what it found and says that it
+  did not get through all of them. The 5 seconds limit the search, not the end of
+  `sam-jail`: where an entry or a path in it lies on a FUSE disk whose server
+  no longer answers (`sshfs`), the command may end only when the disk answers
+  or is unmounted. The app is added by then.
 - *Not covered:* an entry made after the add; one in a folder inside a menu
-  folder; the system's autostart folder; one that names a command without its
-  path, or its path with `~` or `$HOME`; an AppImage whose path holds a
-  backslash; an entry that starts a script or a D-Bus service that starts the
-  AppImage; one that starts a copy of the AppImage; and one larger than 1 MiB.
+  folder; the system's autostart folder; your autostart folder where only the
+  terminal in which you add the app sets `XDG_CONFIG_HOME`, as the core then
+  looks into that one alone; an icon in the desktop folder; a systemd user
+  service; one that names a command without its path, or its path with `~` or
+  `$HOME`; an AppImage whose path holds a backslash, or a `'` that the entry
+  writes as a shell does (`'"'"'` or `'\''`); an entry that starts a script or
+  a D-Bus service that starts the AppImage; one that starts a copy of the
+  AppImage; and one larger than 1 MiB.
 - *Named without need:* an autostart entry that GNOME alone leaves out, by its
-  own key `X-GNOME-Autostart-enabled=false`; and an entry for a file that is
+  own key `X-GNOME-Autostart-enabled=false`; one that starts the app through
+  SAM but still names the AppImage in `TryExec`; and one for a file that is
   gone, whose name was the AppImage's with a space and more behind it.
 
 Adding an AppImage and *Unpack Again* first copy the file into SAM's own

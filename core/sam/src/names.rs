@@ -183,7 +183,7 @@ pub fn judged(
     let (owned, on_demand) = (bus(host, "ListNames"), bus(host, "ListActivatableNames"));
     // An entry in a folder below has that folder's name and a "-" in its ID,
     // so no program has its ID as its name on the bus.
-    let menu = menu::entries(host.home());
+    let menu = menu::entries(menu::menus(host));
     for name in names {
         let dotted = format!("{name}.");
         // Whether the name is `other`, or lies below or above it.
