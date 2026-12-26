@@ -160,8 +160,8 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
         let opened: Vec<_> = rest.map(PathBuf::from).collect();
         // The box shows a file at its real path; one that has none stops the
         // start (places::judge).
-        let real = opened.iter().map(|p| places::real_path(p));
-        let args: Vec<_> = real.map(|p| p.unwrap_or_default().into()).collect();
+        let real = opened.iter().flat_map(|p| places::real_path(p));
+        let args: Vec<_> = real.map(OsString::from).collect();
         return Some(started(&target.to_string_lossy(), &opened, &args, json));
     }
     if what == "run" {
