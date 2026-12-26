@@ -141,13 +141,13 @@ use crate::places::{self, Host};
 use crate::reasons;
 use crate::record::{self, AppId, Fingerprint, Record, STATE};
 use crate::risk::Risk;
-use crate::{failed, layers, terminal, Error};
+use crate::{failed, layers, new_private_folder, private_folders, terminal, Error};
 use sha2::{Digest, Sha256};
 use std::ffi::{OsStr, OsString};
-use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read, Seek, Write};
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::Child;
@@ -367,7 +367,7 @@ pub fn start(
     let var = |name: &str| std::env::var_os(name);
     let mut b = boxes::base(bwrap, host, var, helper, kind)?;
     let at = host.home();
-    match DirBuilder::new().mode(0o700).create(folder.join("home")) {
+    match new_private_folder(folder.join("home")) {
         Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(failed(&folder, e)),
         _ => {}
     }
@@ -428,11 +428,7 @@ pub fn start(
     let mut others = fs::read_dir(&running).into_iter().flatten().flatten();
     let alone = !others.any(|s| Path::new("/proc").join(s.file_name()).exists());
     let mine = Mine(running.join(std::process::id().to_string()));
-    let made = DirBuilder::new()
-        .mode(0o700)
-        .recursive(true)
-        .create(&mine.0);
-    made.map_err(|e| failed(&mine.0, e))?;
+    private_folders(&mine.0).map_err(|e| failed(&mine.0, e))?;
     let links = links::show(&mut b, &permissions, host, &id, &mine.0, app.portal)?;
     let desktop = &permissions.desktop;
     let own = || names::judged(host, &record, desktop, record.own_names.clone(), alone).0;
@@ -654,7 +650,7 @@ pub fn sha256(path: &Path, size: u64) -> io::Result<String> {
 pub(crate) fn made(home: &OwnedFd, path: &Path) -> io::Result<OwnedFd> {
     let mut at = places::open_beneath(home, Path::new("."))?;
     for part in path.components() {
-        match DirBuilder::new().mode(0o700).create(by(&at).join(part)) {
+        match new_private_folder(by(&at).join(part)) {
             Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
             _ => at = places::open_beneath(&at, Path::new(&part))?,
         }
@@ -857,11 +853,7 @@ fn locked(runtime: &Path, id: &AppId, alone: Option<&str>) -> Result<File, Error
     let at = folder.join(format!(".{}.lock", id.as_str()));
     let mut open = OpenOptions::new();
     open.write(true).create(true).mode(0o600);
-    let made = DirBuilder::new()
-        .mode(0o700)
-        .recursive(true)
-        .create(&folder);
-    let file = made.and_then(|()| {
+    let file = private_folders(&folder).and_then(|()| {
         open.custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
             .open(&at)
     });

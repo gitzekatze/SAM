@@ -178,14 +178,14 @@ use crate::inspect::{self, Answer, Entry, Seen};
 use crate::permissions::Permissions;
 use crate::places::{self, Host, Judged};
 use crate::record::{AppId, Fingerprint, Record, DATA};
-use crate::{failed, Error};
+use crate::{failed, new_private_folder, private_folders, Error};
 use goblin::elf::{header, Elf};
 use std::ffi::{CString, OsStr, OsString};
-use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, PipeReader, PipeWriter, Read, Seek, SeekFrom, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{DirBuilderExt, FileExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
@@ -473,11 +473,7 @@ pub fn add(
         return Err(Error::Failed(why));
     }
     let apps = host.home().join(DATA).join("apps");
-    let mut made = DirBuilder::new();
-    made.mode(0o700)
-        .recursive(true)
-        .create(&apps)
-        .map_err(|e| failed(&apps, e))?;
+    private_folders(&apps).map_err(|e| failed(&apps, e))?;
     sweep(&apps);
     let (stage, held) = staging(&apps)?;
     let done = fill(host, helper, &file, &appimage, &text, &stage, itself);
@@ -539,11 +535,7 @@ fn fill(
     let work = stage.join("unpacking");
     let (copy, out, app) = (work.join("image"), work.join("out"), stage.join("app"));
     let fail = |e| failed(&work, e);
-    DirBuilder::new()
-        .mode(0o700)
-        .recursive(true)
-        .create(&out)
-        .map_err(fail)?;
+    private_folders(&out).map_err(fail)?;
     let mut before = Fingerprint::of(&file.metadata().map_err(fail)?);
     let there = free(&open_folder(&out, 0).map_err(fail)?).map_err(fail)?;
     let needed = before.size.saturating_mul(2).saturating_add(SPARE);
@@ -596,7 +588,7 @@ fn fill(
             });
         }
         removed(&out, &open_folder(&out, 0).map_err(fail)?).map_err(fail)?;
-        DirBuilder::new().mode(0o700).create(&out).map_err(fail)?;
+        new_private_folder(&out).map_err(fail)?;
         tool = Tool::Itself;
         done = unpack(host, helper, &copy, tool, 0, &out, &limits);
     }
@@ -645,8 +637,7 @@ fn store(at: &Path, bytes: &[u8]) -> Result<(), Error> {
 // the unpack box, which writes into `out`, a new folder (see the top of this
 // file); nothing where the look failed. It stores the icon beside the app.
 fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Seen, Error> {
-    let made = DirBuilder::new().mode(0o700).create(out);
-    made.map_err(|e| failed(out, e))?;
+    new_private_folder(out).map_err(|e| failed(out, e))?;
     let limits = Limits {
         file_size: inspect::ICON_SIZE,
         until: Instant::now() + Duration::from_secs(60),
@@ -1027,8 +1018,7 @@ pub fn unpack(
     };
     let fail = |e: io::Error| Error::Failed(format!("SAM's unpack box: {e}"));
     if matches!(tool, Tool::Bsdtar | Tool::Dwarfsextract) {
-        let made = DirBuilder::new().mode(0o700).create(out.join("app"));
-        made.map_err(fail)?;
+        new_private_folder(out.join("app")).map_err(fail)?;
     }
     let copy = File::open(image).map_err(|e| failed(image, e))?;
     // dwarfsextract maps the image, from `offset` on, which its box's
@@ -1460,7 +1450,7 @@ fn staging(apps: &Path) -> Result<(PathBuf, File), Error> {
     loop {
         n += 1;
         let stage = apps.join(format!(".adding-{}-{n}", std::process::id()));
-        match DirBuilder::new().mode(0o700).create(&stage) {
+        match new_private_folder(&stage) {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
             made => made.map_err(|e| failed(&stage, e))?,
         }

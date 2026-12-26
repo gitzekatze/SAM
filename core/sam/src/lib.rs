@@ -52,10 +52,10 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use std::ffi::CStr;
 use std::fmt;
-use std::fs::{File, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read};
 use std::os::fd::FromRawFd;
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -150,6 +150,24 @@ fn read_most(path: &Path, most: u64, follow: bool) -> io::Result<Vec<u8>> {
 // read_file's bytes as text, which must be UTF-8.
 fn read_text(path: &Path, follow: bool) -> io::Result<String> {
     String::from_utf8(read_file(path, follow)?).map_err(io::Error::other)
+}
+
+// Makes the new folder `path`, which SAM's user alone may enter (mode 0700).
+// It fails where anything is there already, a link too, so that SAM never
+// takes a folder for its own that somebody else made.
+fn new_private_folder(path: impl AsRef<Path>) -> io::Result<()> {
+    fs::DirBuilder::new().mode(0o700).create(path)
+}
+
+// Makes the folder `path` and each one missing on its way, as
+// new_private_folder makes one. A folder there already stays as it is,
+// whoever made it, and a link is followed: not for a place an app can write
+// to, which run::made is for, nor for a folder that must be new.
+fn private_folders(path: impl AsRef<Path>) -> io::Result<()> {
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .recursive(true)
+        .create(path)
 }
 
 // A new, empty memory file named `name`, which may be sealed, for what
