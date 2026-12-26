@@ -4351,9 +4351,10 @@ no picture.
   some scripts and emoji need. A row of white space, or of characters that show
   as a blank, is one space, so that a name cannot fill a line with it and let
   its next words pass for SAM's. A place that reads markup or backslash codes
-  must still escape `&` and `\`. A list keeps at most 32 categories or 64 file
-  types, of plain letters, digits and a few marks. A name with no letter and no
-  digit left counts as none.
+  must still escape `&` and `\`. A list keeps at most 32 categories or 190
+  file types, of plain letters, digits and a few marks, so that SAM can always
+  read back the menu entry it wrote and remove it with the app. A name with no
+  letter and no digit left counts as none.
 - An icon must be a PNG of 1 to 1,024 pixels a side, read from its first block,
   or an SVG of at most 512 KiB whose first element is `<svg` and which holds no
   entity declaration in plain letters, as a few entities can grow to gigabytes.
