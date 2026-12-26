@@ -1,14 +1,18 @@
 #![allow(dead_code)] // no test uses all of it
 
 // What the core's tests share: SAM's helper, a fresh folder of a test's own
-// with the host for it, an app there, the parts of an AppImage, and the
-// scripts of a file of rows, each run in a home of its own.
+// with the host for it, an app there, the parts of an AppImage, the scripts
+// of a file of rows, each run in a home of its own, and starts of an app with
+// a second box beside it.
 
+use sam::boxes::Bubblewrap;
 use sam::intake::{self, Added, Asked};
 use sam::places::Host;
 use sam::record::{AppId, Fingerprint, Record};
+use sam::run::{start, Start};
 use sam::Error;
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::fs::{self, Permissions};
 use std::io;
 use std::os::unix::fs::{symlink, PermissionsExt};
@@ -144,6 +148,48 @@ pub fn rows(name: &str, text: &str) {
     let shown: Vec<_> = shown.collect();
     let want: Vec<_> = rows.values().map(|row| row[3].clone()).collect();
     assert_eq!(shown, want);
+}
+
+// Starts the app "app", whose start program is the shell, with "view" and
+// "app" for its arguments, once for each `service` of the tables `text`: the
+// arguments of the second box beside it, by the start's name. Its Bubblewrap
+// is the program `bwrap` in the start's folder. What SAM says, how the app
+// ended and what the script `after` shows is what `shown` holds. The script
+// `before` makes `bwrap` and the app's files; both run in the start's folder,
+// with the Bubblewrap SAM finds as "$0".
+pub fn beside(text: &str) {
+    let tables: BTreeMap<String, BTreeMap<String, String>> = toml::from_str(text).unwrap();
+    let real = Bubblewrap::find().unwrap();
+    let shows = |(name, service): (&String, &String)| {
+        let (root, host) = host(name);
+        shell(&host, "app", "format = 1\n");
+        let shell = |script: &str| {
+            let out = Command::new("/bin/sh")
+                .args(["-c", &tables["script"][script]])
+                .arg(real.path())
+                .current_dir(&root)
+                .output();
+            String::from_utf8(out.unwrap().stdout).unwrap()
+        };
+        shell("before");
+        let bwrap = Bubblewrap::at(&root.join("bwrap")).unwrap();
+        let app = Start {
+            id: "app",
+            opened: &[],
+            args: &["view", "app"].map(OsString::from),
+            to_errors: false,
+            portal: |_, _| Ok(()),
+        };
+        let (log, mut told) = (Default::default(), String::new());
+        let mut tell = |line: &str| told += line;
+        let service: Vec<_> = service.split_whitespace().map(OsString::from).collect();
+        let inside = INSIDE.as_ref();
+        let ended = start(&host, &bwrap, inside, &app, &log, &mut tell, &service);
+        let (code, after) = (ended.unwrap().code, shell("after"));
+        (name.clone(), format!("{told}\nended with {code}\n{after}"))
+    };
+    let shown: BTreeMap<_, _> = tables["service"].iter().map(shows).collect();
+    assert_eq!(shown, tables["shown"]);
 }
 
 // What the shell's `script` shows in the home of `host`, in a mount namespace

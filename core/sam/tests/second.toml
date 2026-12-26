@@ -1,4 +1,5 @@
-# The scripts of the test in second.rs, and what they show for each start.
+# The scripts of the test in second.rs, and what they show for each start
+# (common::beside).
 
 [script]
 # Before a start, in its folder, with the Bubblewrap SAM finds as "$0": a
@@ -14,6 +15,10 @@
 # The stand-in changes what Bubblewrap is asked for the second box alone, as
 # the start's name says, and stores what it is asked for the app's, each
 # number as N, as the numbers of descriptors differ.
+#
+# The app's box alone shows the socket on which its programs ask for a
+# sandbox, so the app leaves that mount out of what the second box is held
+# against.
 before = '''
 date +%s > began
 echo "$0" > real
@@ -41,7 +46,7 @@ cd "$HOME"
     echo "users: $(wc -l < /etc/passwd)"
     unshare -U true 2>/dev/null && echo "user namespace: made" || echo "user namespace: refused"
     if [ "$1" = app ]; then
-        mounts > mounts
+        mounts | grep -v '^/run/sam/rooms ' > mounts
         for d in /tmp /var/tmp /dev/shm "$XDG_RUNTIME_DIR"; do : > "$d/app"; done
     else
         [ "$(mounts)" = "$(cat mounts)" ] && echo "mounts: as the app's" || mounts
