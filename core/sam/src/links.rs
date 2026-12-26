@@ -14,7 +14,9 @@
 // have. It sends its first argument to SAM as one text: the path in the box
 // of a file or folder that is there, also after "file://", or else the text
 // as it is. Where no file has the name after "file://", its percent signs are
-// read, as Qt spells a space or an umlaut so. xdg-email takes a mail address
+// read, as Qt spells a space or an umlaut so; and where none has that either,
+// it is looked for without what follows its first "#", a part of the page,
+// which the program outside is then not told. xdg-email takes a mail address
 // without "mailto:" too. The helper shows why nothing opened, and ends with
 // 4, xdg-open's code for an action that failed; without the switch for the
 // desktop bus the box has no way to SAM, and nothing opens. Neither it nor
@@ -58,6 +60,7 @@ use crate::places::{self, Host};
 use crate::record::AppId;
 use crate::run::APP;
 use crate::{dbus, failed, intake, Error};
+use std::env::ArgsOs;
 use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -65,7 +68,9 @@ use std::net::Shutdown;
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -79,8 +84,14 @@ const AT_ONCE: usize = 8;
 // How long SAM waits before it looks again whether it can take a request.
 const PAUSE: Duration = Duration::from_millis(50);
 
-// Today's SAM's names.
-const NAMES: [&str; 9] = [
+// Today's SAM's names, and one of GLib's: GLib starts the program of a desktop
+// entry through a small one of its own, gio-launch-desktop. GLib 2.58 to 2.62
+// looks for that on the PATH, 2.64 to 2.72 uses /bin/sh instead, and since
+// 2.74 GLib takes its distribution's, or else looks on the PATH. This computer
+// may have none where the GLib that an AppImage brings along looks, so the
+// box has one on the PATH.
+const NAMES: [&str; 10] = [
+    "gio-launch-desktop",
     "xdg-open",
     "xdg-email",
     "kde-open",
@@ -100,29 +111,17 @@ const NAMES: [&str; 9] = [
 // for a program for that kind before one for the file's type, so a file opens
 // outside even where the app names a program of its own for its type.
 // NoDisplay keeps the entry out of menus.
-//
-// GLib since 2.74 starts each such program through a small one of its own,
-// gio-launch-desktop, from where its distribution has it, else from the PATH.
-// This computer may have it elsewhere than the GLib an AppImage brings along
-// expects, so the box has one on the PATH.
-const GLIB: [(&str, &str, &str); 3] = [
+const GLIB: [(&str, &str); 2] = [
     (
         "/usr/share/applications/sam-links.desktop",
-        "0644",
         "[Desktop Entry]\nType=Application\nName=Open outside the sandbox\nNoDisplay=true\n\
          Exec=/run/sam/bin/xdg-open %u\n",
     ),
     (
         "/usr/share/applications/mimeapps.list",
-        "0644",
         "[Added Associations]\nx-scheme-handler/http=sam-links.desktop\n\
          x-scheme-handler/https=sam-links.desktop\nx-scheme-handler/mailto=sam-links.desktop\n\
          x-scheme-handler/file=sam-links.desktop\n",
-    ),
-    (
-        "/run/sam/bin/gio-launch-desktop",
-        "0755",
-        "#!/bin/sh\nexec \"$@\"\n",
     ),
 ];
 
@@ -149,13 +148,26 @@ pub fn called(by: &OsStr) -> Option<&'static str> {
     NAMES.into_iter().find(|name| by == *name)
 }
 
-// In the box, has SAM open `target`, as the stand-in `name`; or says why
-// nothing opened.
-pub fn open(name: &str, target: &OsStr) -> Result<(), String> {
+// In the box, has SAM open the first of `args`, as the stand-in `name`; or
+// says why nothing opened. As GLib's starter it does what GLib's own does: it
+// starts the program they name in this process's place, looked for along the
+// PATH, with the rest of them and with its number in GLib's variable.
+pub fn open(name: &str, mut args: ArgsOs) -> Result<(), String> {
+    let target = args.next().unwrap_or_default();
+    if name == "gio-launch-desktop" {
+        let number = std::process::id().to_string();
+        let why = Command::new(&target)
+            .args(args)
+            .env("GIO_LAUNCHED_DESKTOP_FILE_PID", number)
+            .exec();
+        return Err(format!("{target:?} cannot be started: {why}"));
+    }
     let target = target.as_bytes();
     let link = target.strip_prefix(b"file://");
     let there = |path: &[u8]| fs::canonicalize(OsStr::from_bytes(path)).ok();
-    let path = there(link.unwrap_or(target)).or_else(|| there(&plain(link?)));
+    let path = there(link.unwrap_or(target))
+        .or_else(|| there(&plain(link?)))
+        .or_else(|| there(&plain(link?.split(|b| *b == b'#').next()?)));
     let address = name == "xdg-email"
         && target.contains(&b'@')
         && !target.starts_with(b"-")
@@ -222,8 +234,8 @@ pub fn show(
     for name in NAMES {
         b.args(["--symlink", HELPER, &format!("{FOLDER}/{name}")]);
     }
-    for (at, mode, text) in GLIB {
-        b.data(at, mode, text)?;
+    for (at, text) in GLIB {
+        b.data(at, "0644", text)?;
     }
     b.args(["--setenv", "PATH", &format!("{FOLDER}:{PATH}")]);
     if !permissions.desktop.dbus {

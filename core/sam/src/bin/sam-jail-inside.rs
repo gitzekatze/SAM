@@ -98,7 +98,9 @@
 // glibc's loader refuses to start the helper at all.
 //
 // Called as xdg-open or a relative of it, it does none of this, but has SAM
-// open its first argument outside the box (links.rs).
+// open its first argument outside the box (links.rs). Called as GLib's
+// gio-launch-desktop, it starts the program its arguments name in its own
+// place. Either way it ends with 4 where that failed.
 
 use sam::links;
 use std::ffi::{OsStr, OsString};
@@ -179,8 +181,7 @@ fn main() -> ExitCode {
     let mut stderr = io::stderr();
     let mut args = std::env::args_os();
     if let Some(name) = args.next().and_then(|by| links::called(&by)) {
-        let opened = links::open(name, &args.next().unwrap_or_default());
-        return opened.map_or_else(
+        return links::open(name, args).map_or_else(
             |why| {
                 let _ = writeln!(stderr, "{name}: {why}");
                 ExitCode::from(4)
