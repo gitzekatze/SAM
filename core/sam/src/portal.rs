@@ -20,9 +20,9 @@
 // A web link's notification (links.rs) comes once it is the link's turn, right
 // before its question, so a link that a newer one replaced sends none. SAM
 // gives the notification service 5 s (notice.rs) and then asks all the same.
-// Only this link's own thread waits for that. A link that is replaced
-// meanwhile is not asked about, but the next one still comes PAUSE later, so
-// that an app cannot cover the screen with notifications either.
+// Links that need no question do not wait. A link that is replaced meanwhile
+// is not asked about, but the next one still comes PAUSE later, so that an app
+// cannot cover the screen with notifications either.
 //
 // A question outlives the app that asked, as an installer hands over a file
 // and ends: sam-jail waits for it (finish()) once all of the start is gone,

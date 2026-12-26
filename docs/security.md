@@ -1558,21 +1558,22 @@ you picked. The sandbox check confirms that the socket is absent.
   its kind and then runs it at once (a `.jar`), about a folder that only the
   app has, about a web link of an app without the network, and about any other
   link but a mail link. One question is open at a time, and a new one ends the
-  one before and comes a second later. The core stays on the bus until the portal says what became of it,
-  five minutes at most. Where nothing is asked, the helper reports what
-  really happened, or success where the portal has not answered within ten
-  seconds, as while it shows a chooser of its own. Where the person is asked,
-  it reports success as soon as the question is under way, and the app does
-  not learn the answer. A question outlives an app that ends right after it
-  asked: SAM then says that it waits for the answer, and closes the question
-  when it is asked to close
+  one before and comes a second later. The core stays on the bus until the
+  portal says what became of it, five minutes at most. Where nothing is asked,
+  the helper reports what really happened, or success where the portal has not
+  answered within ten seconds, as while it shows a chooser of its own. Where
+  the person is asked, it reports success as soon as the question is under way,
+  and the app does not learn the answer. A question outlives an app that ends
+  right after it asked: SAM then says that it waits for the answer, and closes
+  the question when it is asked to close
   (`core/tests/cases/desktop-hostile-requests-to-open-a-link-or-file-reach-nothing-the-app-lacks.toml`,
   `core/tests/cases/desktop-one-question-about-a-link-is-open-at-a-time.toml`,
   `core/tests/cases/desktop-sam-stays-on-the-bus-until-the-link-portal-answers.toml`,
   `core/tests/cases/desktop-closing-sam-closes-a-question-that-outlived-the-app.toml`).
-- **The core refuses the link portal itself.** Its D-Bus filter refuses the desktop's link portal (`org.freedesktop.portal.OpenURI`) with
-  all of its functions, so what an app opens this way comes through the core,
-  with its questions
+- **The core refuses the link portal itself.** Its D-Bus filter refuses the
+  desktop's link portal (`org.freedesktop.portal.OpenURI`) with all of its
+  functions, so the links and files an app opens come through the core, with
+  its questions
   (`core/tests/cases/desktop-the-link-portal-is-refused-without-its-switch.toml`).
   An app that calls the portal first and then `xdg-open`, as newer versions of
   Qt and SDL do, still opens links. An app that shows a file in its folder
@@ -1600,22 +1601,27 @@ you picked. The sandbox check confirms that the socket is absent.
   - The notification shows the host alone, not the rest of the link, which
     may carry data. So can the host's own name
     (`what-the-app-read.example.org`), and of a long one the start is cut.
-  - It is there to read, not to answer: the desktop's question decides.
+  - It is a help to read, never the protection: the desktop's question is.
     Where notifications are off ("do not disturb"), or no service shows them,
     the question comes without one; where the service hangs, five seconds
     later. The program that called the helper waits that long as well
     (`core/tests/cases/desktop-a-question-about-a-link-comes-without-a-notification-service.toml`).
   - The desktop may keep it, with the host, in its list of notifications.
     Nothing of a link goes into the core's logs.
-  - An app with the desktop bus can send notifications of its own that look
-    the same, and one with a link in it that you may click.
+  - An app with the desktop bus can send one that looks the same, and can
+    change or close SAM's own, as the desktop's service lets every program do
+    so. It can also send one with a link in it that you may click.
   - Files, folders and links to other programs have a question without a
-    notification.
-- **Two ways out that neither SAM closes yet.** An app without the network
+    notification. Where the app asks for one of these right after a web link,
+    the notification about the web link can still stand beside the question
+    about the other.
+- **Ways out that neither SAM closes yet.** An app without the network
   but with the desktop bus can ask the portal's network monitor whether an
   address can be reached, and its proxy resolver which proxy an address
   needs; the desktop may then look up the address's name, which can carry a
-  little data out. With the switch "open folders in your file manager" an app
+  little data out. With the desktop bus, too, the desktop's notification
+  service may load a picture for a notification from an address on the
+  network. With the switch "open folders in your file manager" an app
   can hand the file manager any address to show, also one on the network. And
   a page that you let open from a file of the app's loads what it likes from
   the network, as your browser has it.

@@ -228,13 +228,17 @@ fn plain(text: &[u8]) -> Vec<u8> {
 // and the marks of a host, as a browser may read it in another way than SAM:
 // it takes a backslash for a slash, reads percent signs and letters beyond
 // ASCII as others, and drops a line's end. None either without the "//", which
-// a browser does not need, and for a port that begins with 0, as any number of
-// zeros could fill the 40 and hide the host.
+// a browser does not need; for a port that begins with 0, as any number of
+// zeros could fill the 40 and hide the host; and for a host that begins with
+// 0, as a browser reads that part of an IPv4 address as an octal or a
+// hexadecimal number (010.1.2.3 is 8.1.2.3), while one with such a zero only
+// in a later part (10.010.1.1) is named as it is written.
 fn host(link: &str) -> Option<String> {
     let whole = link.strip_prefix("//")?.split(['/', '?', '#']).next()?;
     let host = whole.rsplit('@').next()?;
     let other = |c: char| !c.is_ascii_alphanumeric() && !"_-.:[]@".contains(c);
-    if host.is_empty() || host.contains(":0") || whole.contains(other) {
+    let zero = host.starts_with('0') || host.contains(":0");
+    if host.is_empty() || zero || whole.contains(other) {
         return None;
     }
     let hidden = host.len().saturating_sub(40);

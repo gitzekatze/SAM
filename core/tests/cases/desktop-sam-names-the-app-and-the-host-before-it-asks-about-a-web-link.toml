@@ -11,10 +11,12 @@
 # other programs may read in different ways (percent signs, letters beyond
 # ASCII, a line's end, a backslash, one or three slashes) SAM does not
 # guess, and says that it cannot read the address; and so for a port with
-# zeros before it, enough of which would leave no room for the host. Only a question about a
-# web link has a notification: a mail link is not asked about, and a link of
-# another program's kind asks without one. A link that another one replaced
-# before its turn came is neither asked about nor notified.
+# zeros before it, enough of which would leave no room for the host, and for
+# a host that begins with a zero, as a browser reads 010.1.2.3 as 8.1.2.3.
+# Only a question about a web link has a notification: a mail link is not
+# asked about, and a link of another program's kind asks without one. A link
+# that another one replaced before its turn came is neither asked about nor
+# notified.
 #
 # The portal and the notification service here are the case's own, one
 # program: it opens nothing, writes down each notification's title, each new
@@ -112,6 +114,7 @@ echo 'in no form SAM reads:'
 opened 'https://www.bank.example\@evil.example/'
 opened 'https://www.bank.example%2F@evil.example/'
 opened "https://evil.example:$(printf %060d 443)/"
+opened 'http://010.1.2.3/'
 opened 'https://evil%2Eexample/'
 opened 'https://<b>evil.example/'
 opened 'https://évil.example/'
@@ -165,6 +168,8 @@ sh = [
   "aaaaaaaaaaaaaaa.bbbbbbbbbbb.evil.example: open this link?",
   "asked",
   "in no form SAM reads:",
+  "An address SAM cannot read: open this link?",
+  "asked",
   "An address SAM cannot read: open this link?",
   "asked",
   "An address SAM cannot read: open this link?",
