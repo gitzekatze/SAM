@@ -1621,12 +1621,12 @@ you picked. The sandbox check confirms that the socket is absent.
   but with the desktop bus can ask the portal's network monitor whether an
   address can be reached, and its proxy resolver which proxy an address
   needs; the desktop may then look up the address's name, which can carry a
-  little data out. With the desktop bus, too, the desktop's notification
-  service may load a picture for a notification from an address on the
-  network. With the switch "open folders in your file manager" an app
-  can hand the file manager any address to show, also one on the network. And
-  a page that you let open from a file of the app's loads what it likes from
-  the network, as your browser has it.
+  little data out. With the desktop bus, too, the desktop may load a
+  picture that an app names, from an address on the network. With the switch
+  "open folders in your file manager" an app can hand the file manager any
+  address to show, also one on the network. And a page that you let open from
+  a file of the app's loads what it likes from the network, as your browser
+  has it.
 - **Apps built on GLib** (GTK's, Firefox's relatives, Java's) run no
   `xdg-open`: GLib looks for a desktop entry of a program that opens the
   link. The core's sandbox therefore shows one, "Open outside the sandbox",
