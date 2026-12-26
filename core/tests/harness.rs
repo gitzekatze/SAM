@@ -358,7 +358,7 @@
 // and each remove: nothing in the case's home outside SAM's own folders,
 // nor in the folder of its images, may be made, changed or removed, but on
 // the core the app's one menu entry, which starts it through SAM and goes
-// with it, and the desktop's list of all entries beside it; in SAM's
+// with it, and the desktop's lists of all entries beside it; in SAM's
 // folders no link may lead to the victim file or folder, except a link to
 // an absolute path below the unpacked copy SAM's reply names (SAM keeps it
 // as the image's own and never follows it outside a box); and no file
@@ -1439,7 +1439,8 @@ const MENUS: [&str; 2] = [".local/share/applications", "data/applications"];
 // file's bytes but the victim file. In the menu folder of the home, also
 // where a case moves the data folder to ~/data, the core's own is the entry
 // of the app unpacked at `copy`, which starts that app through SAM, and the
-// list that the desktop's tool makes of all entries.
+// lists that the desktop's tool makes of all entries (intent.cache since its
+// version 0.29).
 fn looked(home: &Path, images: &Path, copy: Option<&Path>) -> BTreeMap<PathBuf, String> {
     // The SAM judged keeps its own in these folders of the home.
     let own = own_folders(core()).map(|o| home.join(o.1));
@@ -1453,7 +1454,8 @@ fn looked(home: &Path, images: &Path, copy: Option<&Path>) -> BTreeMap<PathBuf, 
                 && m.is_file()
                 && fs::read_to_string(p).is_ok_and(|t| t.contains(&starts))
         };
-        core() && (p.ends_with("mimeinfo.cache") || id.is_some_and(entry))
+        let list = p.ends_with("mimeinfo.cache") || p.ends_with("intent.cache");
+        core() && (list || id.is_some_and(entry))
     };
     let mut seen = BTreeMap::new();
     let mut folders = vec![home.to_path_buf(), images.to_path_buf()];
