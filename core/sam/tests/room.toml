@@ -10,8 +10,9 @@
 # first of files outside the home.
 
 # Makes these files, and in the home `tool`, which the first row starts: a
-# script without "#!", which the PATH of the request finds. It reads the
-# variables it was started with from /proc, as a shell adds some. {own} is a
+# script without "#!", which the PATH of the request finds. That PATH has no
+# other program, so the script sets its own; it reads the variables it was
+# started with from /proc, as a shell adds some. {own} is a
 # syscall filter of four steps, which answers ERANGE for
 # landlock_create_ruleset (444, or 0674) and allows every other call; {bad}
 # is its first step alone, which the kernel takes for no filter.
@@ -30,6 +31,7 @@ printf '\040\000\000\000\000\000\000\000' > '../{bad}'
     printf '\006\000\000\000\000\000\377\177'
 } > '../{own}'
 cat > tool <<'EOF'
+PATH=/usr/bin:/bin
 echo "$# arguments, the second: <$2>"
 tr '\0' '\n' < /proc/$$/environ
 echo "umask $(umask), open files $(ulimit -Sn) of $(ulimit -Hn)"
