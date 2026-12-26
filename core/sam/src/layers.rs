@@ -54,7 +54,6 @@ use libseccomp::{
 use std::fmt;
 use std::fs::File;
 use std::io::{Seek, SeekFrom, Write};
-use std::os::fd::AsRawFd;
 use std::path::PathBuf;
 
 // Refused for every app (EPERM): kernel interfaces no desktop app needs that
@@ -233,11 +232,7 @@ pub fn syscall_filter(kind: Kind) -> Result<File, Error> {
     }
     filter.export_bpf(&file).map_err(|e| fail(&e))?;
     file.seek(SeekFrom::Start(0)).map_err(|e| fail(&e))?;
-    let seals = libc::F_SEAL_SEAL | libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_WRITE;
-    // SAFETY: fcntl on a descriptor this File owns, with plain numbers.
-    if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_ADD_SEALS, seals) } < 0 {
-        return Err(fail(&std::io::Error::last_os_error()));
-    }
+    crate::seal(&file).map_err(|e| fail(&e))?;
     Ok(file)
 }
 

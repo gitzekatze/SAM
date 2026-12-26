@@ -18,6 +18,8 @@
 // - dbus: the desktop bus an app's box shows, through the D-Bus filter;
 // - names: the names an app may own there, learned from what it asks for;
 // - links: the links and files an app opens outside its box;
+// - rooms: the service an app's own programs ask for a sandbox, in a box of
+//   its own beside the app's;
 // - options: what a sandbox may have that an app's program asks for;
 // - sound: the app's sound, through SAM's sound relay in a box of its own;
 // - display: the display and the graphics cards an app's box shows;
@@ -52,6 +54,7 @@ pub mod propose;
 mod reasons;
 pub mod record;
 pub mod risk;
+pub mod rooms;
 pub mod run;
 pub mod sound;
 pub mod terminal;
@@ -62,7 +65,7 @@ use std::ffi::CStr;
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::fd::FromRawFd;
+use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::Path;
 
@@ -217,4 +220,16 @@ fn memory_file(name: &CStr) -> io::Result<File> {
     }
     // SAFETY: fd is a new descriptor of this process, owned by this File alone.
     Ok(unsafe { File::from_raw_fd(fd) })
+}
+
+// The seals of a memory file that nothing changes any more.
+const SEALS: i32 = libc::F_SEAL_SEAL | libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_WRITE;
+
+// Seals the memory file `file` for good, once it is written.
+fn seal(file: &File) -> io::Result<()> {
+    // SAFETY: fcntl only adds seals to a file that stays open.
+    if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_ADD_SEALS, SEALS) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
 }

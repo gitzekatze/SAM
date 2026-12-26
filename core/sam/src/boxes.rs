@@ -760,12 +760,7 @@ impl Base {
         let fail = |e: io::Error| Error::Failed(format!("the box's {at:?}: {e}"));
         let file = crate::memory_file(c"sam-box-file").map_err(fail)?;
         file.write_all_at(text.as_ref(), 0).map_err(fail)?;
-        let seals =
-            libc::F_SEAL_SEAL | libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_WRITE;
-        // SAFETY: fcntl only adds seals to the memory file made here.
-        if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_ADD_SEALS, seals) } < 0 {
-            return Err(fail(io::Error::last_os_error()));
-        }
+        crate::seal(&file).map_err(fail)?;
         self.args(["--perms", perms]);
         self.reads("--ro-bind-data", file);
         self.args([at]);
@@ -887,9 +882,10 @@ impl Base {
     // - it reads its files in memory from copies of the descriptors with a
     //   position of their own: Bubblewrap reads each from where it stands,
     //   so the slower of two readers of one would show an empty file;
-    // - it has none of what the start adds after this: no pipe, report,
-    //   variable, argument or terminal of the app's, and the helper's
-    //   Landlock as whoever starts it asks (run.rs).
+    // - it has none of what the start adds after this: no socket on which to
+    //   ask for a room (rooms.rs), no pipe, report, variable, argument or
+    //   terminal of the app's, and the helper's Landlock as whoever starts it
+    //   asks (run.rs).
     pub fn twin(&self, x86_32: bool) -> Result<Base, Error> {
         let mut b = self.clone();
         b.share_ipc = false;

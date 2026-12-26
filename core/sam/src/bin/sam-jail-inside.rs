@@ -31,6 +31,8 @@
 // It starts nothing where SAM, which holds the other end of the report's
 // pipe, has ended, and has PROGRAM end or stop again on SIGTERM, SIGHUP and
 // the other signals Bubblewrap ignores in an app's box (boxes::on_closing).
+// Not so with --fence: a logout sends them to the service of that box too,
+// which the app still needs while it saves and ends.
 //
 // Without --stay (the unpack box) it writes one line to the report's pipe
 // that says how much of Landlock holds ("landlock full, version 7, fence
@@ -85,7 +87,13 @@
 //
 // It then runs inside every layer it set before, looks at the unpacked app's
 // files in the folder APP, and writes what they tell, and the app's icon,
-// into the folder OUT (sam::inspect), or ends with 1.
+// into the folder OUT (sam::inspect), or ends with 1. And for the box beside
+// an app's, PROGRAM is
+//
+//   sam-jail-inside --rooms
+//
+// which answers the requests of the app's programs for a sandbox of their own
+// on the socket that is its standard input (rooms.rs).
 //
 // It ends with 2 for arguments it does not know, a second --report, or a
 // --write beside --fence, and with 127, having reported nothing, when it
@@ -105,9 +113,10 @@
 // Called as xdg-open or a relative of it, it does none of this, but has SAM
 // open its first argument outside the box (links.rs). Called as GLib's
 // gio-launch-desktop, it starts the program its arguments name in its own
-// place. Either way it ends with 4 where that failed.
+// place. Either way it ends with 4 where that failed. Called as bwrap, it asks
+// for a sandbox (rooms.rs) and ends as the program there did, or with 1.
 
-use sam::links;
+use sam::{links, rooms};
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{self, Read, Write};
@@ -193,13 +202,14 @@ fn main() -> ExitCode {
     let mut stderr = io::stderr();
     let mut args = std::env::args_os();
     if let Some(name) = args.next().and_then(|by| links::called(&by)) {
-        return links::open(name, args).map_or_else(
-            |why| {
-                let _ = writeln!(stderr, "{name}: {why}");
-                ExitCode::from(4)
-            },
-            |()| ExitCode::SUCCESS,
-        );
+        let code = match name {
+            "bwrap" => rooms::ask(args).map_err(|why| (1, why + " (SAM's Room service)")),
+            _ => links::open(name, args).map_or_else(|why| Err((4, why)), |()| Ok(0)),
+        };
+        return ExitCode::from(code.unwrap_or_else(|(code, why)| {
+            let _ = writeln!(stderr, "{name}: {why}");
+            code
+        }));
     }
     // SAFETY: prctl with plain numbers marks only this process.
     if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0) } != 0 {
@@ -210,9 +220,9 @@ fn main() -> ExitCode {
         );
         return ExitCode::from(127);
     }
-    if let Some(looked) = look() {
-        let _ = looked.as_ref().map_err(|e| writeln!(stderr, "{e}"));
-        return ExitCode::from(u8::from(looked.is_err()));
+    if let Some(ended) = program() {
+        let _ = ended.as_ref().map_err(|e| writeln!(stderr, "{e}"));
+        return ExitCode::from(u8::from(ended.is_err()));
     }
     let Some(start) = arguments() else {
         let usage = "--report FD --filters N [--stay FD [--terminal]] [--tasks N] \
@@ -230,13 +240,15 @@ fn main() -> ExitCode {
     }
 }
 
-// The look at an unpacked app, where the arguments ask for it.
-fn look() -> Option<io::Result<()>> {
+// The look at an unpacked app, or the Room service, where the arguments ask
+// for it.
+fn program() -> Option<io::Result<()>> {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     match &args[..] {
         [look, app, out] if look == "--look" => {
             Some(sam::inspect::look(app.as_ref(), out.as_ref()))
         }
+        [asked] if asked == "--rooms" => Some(rooms::serve()),
         _ => None,
     }
 }
@@ -281,8 +293,11 @@ fn start_app(start: Start) -> Result<u8, String> {
     let (program, args) = start.program.split_first().ok_or("no program")?;
     let mut app = Command::new(program);
     app.args(args).envs(start.set);
-    // Bubblewrap starts an app's box with these signals ignored.
-    sam::boxes::on_closing(&mut app, libc::SIG_DFL);
+    // Bubblewrap starts an app's box with these signals ignored. The service
+    // that builds boxes keeps them so, without a moment in which one ends it.
+    if !start.fence {
+        sam::boxes::on_closing(&mut app, libc::SIG_DFL);
+    }
     let fail = |e: io::Error| format!("{program:?} cannot be started: {e}");
     let reported = |mut report: File| {
         writeln!(report, "{held}").map_err(|e| format!("the report cannot be written: {e}"))
