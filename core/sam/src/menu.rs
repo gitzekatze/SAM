@@ -132,8 +132,8 @@ pub(crate) fn remove(data: &Path, id: &AppId) -> Option<String> {
     let at = file(data, id);
     let deleted = read_text(&at, false).and_then(|text| {
         let command = text.lines().find_map(|l| l.strip_prefix("Exec="));
-        let command = command.map(|c| c.strip_suffix(FILES).unwrap_or(c));
-        if command != Some(exec(id).as_str()) {
+        let command = command.unwrap_or_default();
+        if command.strip_suffix(FILES).unwrap_or(command) != exec(id) {
             return Err(io::Error::other("its command was changed"));
         }
         fs::remove_file(&at)
