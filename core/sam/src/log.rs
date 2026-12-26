@@ -196,8 +196,9 @@ pub(crate) fn folder(home: &Path, id: &AppId) -> io::Result<File> {
 // else Unicode says a font may leave out (Default_Ignorable_Code_Point, also
 // the places it keeps free for more): a joiner without a use, two vowels of
 // Khmer and the codes that lay out shorthand and music; and those that lay out
-// hieroglyphs and Khitan, and the blanks. What Unicode has not assigned elsewhere, or leaves to a font's
-// maker, stays, as it shows as a box or a sign.
+// hieroglyphs and Khitan, and the blanks. What Unicode has not assigned
+// elsewhere, or leaves to a font's maker, stays, as it shows as a box or a
+// sign.
 pub(crate) fn seen(c: char) -> Option<char> {
     match u32::from(c) {
         _ if c.is_whitespace() => Some(' '),

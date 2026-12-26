@@ -3567,9 +3567,9 @@ also with the output that goes to a file or a pipe, and with the first
 without the codes a terminal acts on, control characters, direction overrides
 and invisible characters, so `cat` may show it. The two joiners U+200C and
 U+200D stay, as Persian and joined emoji need them, and any other kind of
-white space, or a character that shows as a blank, becomes a plain space. Each line of the file begins with who
-wrote it, SAM or the app; on a screen the rest of a long line may look like a
-line of its own
+white space, or a character that shows as a blank, becomes a plain space. Each
+line of the file begins with who wrote it, SAM or the app; on a screen the rest
+of a long line may look like a line of its own
 (`a_start_keeps_a_short_private_log_in_plain_text`). A log takes 1 MiB at
 most. Where it cannot be written, as on a full or read-only disk, or is full,
 the app runs on, all it prints is passed on, and SAM says once that the log is
