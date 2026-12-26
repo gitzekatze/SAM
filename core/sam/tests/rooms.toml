@@ -1,0 +1,212 @@
+# The scripts of the tests in rooms.rs, and what they show.
+
+[script]
+# In the box, with SAM's Bubblewrap $1 and the name $2 of an abstract socket
+# outside. A small room has a /proc, a /dev and a /tmp of its own, and the
+# box's home at /room; a whole room has the box's whole root with a new /proc,
+# and the box's network. The script says
+#
+# - whether the box reaches the socket;
+# - whether a small room runs its command, which writes in /room;
+# - which processes a whole room sees in its /proc: Bubblewrap's first one
+#   and its own command alone, while the box has more;
+# - whether a whole room reaches the socket;
+# - where a small room may write that is built one level deeper: a process
+#   first makes a user and a mount namespace of its own, its user and group
+#   mapped to themselves, makes every mount there private and the home's
+#   read-only, and then becomes Bubblewrap, by which the kernel takes its
+#   capabilities again; and whether the box still writes in its home;
+# - where a small room may write, without a layer of its own, and where the
+#   helper in it applies its file rules on top of the box's layer.
+#
+# Then it builds a small room that waits (--block-fd), and looks into it
+# through /proc. Only the room has a folder /room, so a file found there is
+# the room's, and the room is built. The script says what it reads there,
+# whether that is the very file of the home (-ef compares device and inode),
+# whether the room's mount table names one mount at /room, writable, with the
+# device and root of the home's in the box, and whether the room's command
+# ran before it was let go, for which it had a second, and after.
+#
+# Where the first small room did not run, it ends after the one built deeper.
+box = '''
+exec 2>&1
+bwrap=$1 name=$2
+connect='
+import socket, sys
+try:
+    socket.socket(socket.AF_UNIX).connect("\0" + sys.argv[1])
+    print("connects")
+except OSError as e:
+    print(e.strerror)'
+room() {
+    "$bwrap" --unshare-all --unshare-user --disable-userns --die-with-parent --new-session \
+        --cap-drop ALL --clearenv "$@" 2>&1
+}
+small() {
+    room --ro-bind /usr /usr --ro-bind-try /bin /bin --ro-bind-try /lib /lib \
+        --ro-bind-try /lib64 /lib64 --ro-bind /run/sam /run/sam --proc /proc --dev /dev \
+        --tmpfs /tmp --bind "$HOME" /room --remount-ro / "$@"
+}
+whole() {
+    room --share-net --bind / / --proc /proc "$@"
+}
+echo "box: $(/usr/bin/python3 -c "$connect" "$name")"
+echo "small room: $(small /bin/sh -c 'echo > /room/made && echo runs')"
+echo "whole room, processes: $(whole /bin/sh -c 'cd /proc && echo [0-9]*')"
+echo "whole room: $(whole /usr/bin/python3 -c "$connect" "$name")"
+
+writes='for place in /room /tmp; do
+    echo "$place: $({ touch "$place/written" 2>&1 && echo written; } | sed "s/.*: //")"
+done'
+cat > /tmp/deeper <<END
+#!/usr/bin/python3
+import ctypes, os, sys
+uid, gid, home = os.getuid(), os.getgid(), os.environ["HOME"]
+os.unshare(os.CLONE_NEWUSER | os.CLONE_NEWNS)
+for name, text in ("setgroups", "deny"), ("uid_map", f"{uid} {uid} 1"), ("gid_map", f"{gid} {gid} 1"):
+    with open(f"/proc/self/{name}", "w") as file:
+        file.write(text)
+libc = ctypes.CDLL(None, use_errno=True)
+def mount(what, at, flags):
+    if libc.mount(None, at.encode(), None, ctypes.c_ulong(flags), None) != 0:
+        sys.exit(f"{what}: {os.strerror(ctypes.get_errno())}")
+MS_RDONLY, MS_REMOUNT, MS_BIND, MS_REC, MS_PRIVATE = 1, 32, 4096, 16384, 1 << 18
+mount("make private", "/", MS_REC | MS_PRIVATE)
+# The kernel wants the mount's nosuid, nodev and noexec named again.
+kept = os.statvfs(home).f_flag & (os.ST_NOSUID | os.ST_NODEV | os.ST_NOEXEC)
+mount("make read-only", home, MS_REMOUNT | MS_BIND | MS_RDONLY | kept)
+os.execv("$bwrap", ["bwrap", *sys.argv[1:]])
+END
+chmod +x /tmp/deeper
+echo "small room one level deeper:"
+(bwrap=/tmp/deeper; small /bin/sh -c "$writes")
+echo "after it, in the box: $(touch "$HOME/after" 2>&1 && echo written)"
+[ -e "$HOME/made" ] || exit
+
+filters=$(sed -n 's/^Seccomp_filters:[^0-9]*//p' /proc/self/status)
+echo "small room without rules:"
+small /bin/sh -c "$writes"
+echo "small room with rules:"
+small /run/sam/sam-jail-inside --report 3 --filters "$filters" --write /room -- \
+    /bin/sh -c "$writes" 3>&1 | sed 's/version [0-9]*/version N/'
+
+begun() {
+    [ -e "$HOME/begun" ] && echo yes || echo no
+}
+# The device, root and access of each mount at $2 in the mount table $1.
+mounts() {
+    while read -r _ _ device root at options _; do
+        [ "$at" != "$2" ] || echo "$device $root ${options%%,*}"
+    done < "$1"
+}
+mkfifo /tmp/go
+exec 9<>/tmp/go
+: > /tmp/info
+small --info-fd 8 --block-fd 9 /bin/sh -c 'echo > /room/begun' 8>/tmp/info &
+same=no
+for _ in $(seq 100); do
+    process=/proc/$(sed -n 's/.*"child-pid": *\([0-9]*\).*/\1/p' /tmp/info)
+    [ "$process/root/room/kept" -ef "$HOME/kept" ] && same=yes && break
+    sleep 0.1
+done
+echo "look: $(cat "$process/root/room/kept"), the same file: $same"
+want=$(mounts /proc/self/mountinfo "$HOME")
+have=$(mounts "$process/mountinfo" /room)
+[ "$have" = "$want" ] && have="as the home, ${have##* }" || have="$have, not $want"
+echo "mounted: $have"
+sleep 1
+echo "waiting, command ran: $(begun)"
+echo go >&9
+wait
+echo "let go, command ran: $(begun)"
+'''
+
+# Outside every box: each program that is to signal a process, which lies
+# outside the helper's fence, but in the same process namespace, says where
+# it may not, after the helper's report. That process ends by the signal, 15,
+# or where it did not come, by the script's own, 9. Last, the helper takes no
+# writable place beside the fence, in either order.
+signal = '''
+exec 2>/dev/null
+filters=$(sed -n 's/^Seccomp_filters:[^0-9]*//p' /proc/self/status)
+helper="$0-inside --report 3 --filters $filters"
+signals() {
+    sleep 60 &
+    "$@" /bin/sh -c 'kill "$0" 2>&1 | grep -o "Operation not permitted"' $! 3>&1 |
+        sed 's/version [0-9]*/version N/'
+    kill -9 $!
+    wait $!
+    echo "ended by signal $(($? - 128))"
+}
+signals env
+signals $helper --fence --
+$helper --fence --write / -- /bin/echo ran 3>&1
+echo "both: $?"
+$helper --write / --fence -- /bin/echo ran 3>&1
+echo "both: $?"
+'''
+
+[shown]
+signal = '''
+ended by signal 15
+landlock full, version N, fence on
+Operation not permitted
+ended by signal 9
+both: 2
+both: 2
+'''
+
+# What the script in the box shows, by the helper's arguments that set its
+# layer; without any, no helper runs and no layer holds.
+[box]
+"" = '''
+box: connects
+small room: runs
+whole room, processes: 1 2
+whole room: connects
+small room one level deeper:
+/room: Read-only file system
+/tmp: written
+after it, in the box: written
+small room without rules:
+/room: written
+/tmp: written
+small room with rules:
+landlock full, version N, fence on
+/room: written
+/tmp: Permission denied
+look: kept, the same file: yes
+mounted: as the home, rw
+waiting, command ran: no
+let go, command ran: yes
+'''
+"--write /" = '''
+box: Operation not permitted
+small room: bwrap: Failed to make / slave: Operation not permitted
+whole room, processes: bwrap: Failed to make / slave: Operation not permitted
+whole room: bwrap: Failed to make / slave: Operation not permitted
+small room one level deeper:
+make private: Operation not permitted
+after it, in the box: written
+'''
+"--fence" = '''
+box: Operation not permitted
+small room: runs
+whole room, processes: 1 2
+whole room: Operation not permitted
+small room one level deeper:
+/room: Read-only file system
+/tmp: written
+after it, in the box: written
+small room without rules:
+/room: written
+/tmp: written
+small room with rules:
+landlock full, version N, fence on
+/room: written
+/tmp: Permission denied
+look: kept, the same file: yes
+mounted: as the home, rw
+waiting, command ran: no
+let go, command ran: yes
+'''
