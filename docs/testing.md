@@ -490,7 +490,9 @@ jobs keep Ubuntu's AppArmor rule for user namespaces and judge
 checking that the profile is loaded, that an ordinary program makes no
 user namespace and SAM's own Bubblewrap builds no box for one, and that
 sam-jail started by one unpacks in its box; the
-Fedora, Debian and Arch core jobs lift the rule on their runner.
+Fedora, Debian and Arch core jobs lift the rule on their runner, and take
+Ubuntu's AppArmor profile for `/usr/bin/bwrap` out of force there, which
+these systems do not have in force by default.
 
 By hand: `sam-jail verify <app>` on a few real apps should report every check
 as passed. That `sam-jail run` with `security.check_before_launch` on

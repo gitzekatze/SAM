@@ -37,9 +37,16 @@ dpkg_at_least() {
 
 # A container of the image $1 that runs this script at the step $2.
 # Ubuntu's AppArmor rule for user namespaces stops Bubblewrap, and a
-# container cannot change it, so it is lifted on this throwaway runner.
+# container cannot change it, so it is lifted on this throwaway runner. So is
+# Ubuntu's AppArmor profile for /usr/bin/bwrap, which attaches in a container
+# too: it takes every capability from what runs in a box, so no box can build
+# one of its own. Fedora, Debian and Arch do not have it in force by default,
+# and here it would stand in for a wall of SAM's that is missing.
 contained() {
     sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+    sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+    loaded=$(sudo cat /sys/kernel/security/apparmor/profiles)
+    ! echo "$loaded" | grep -E '^(unpriv_)?bwrap ' || fail "Ubuntu's AppArmor profile for Bubblewrap is still in force"
     exec docker run --rm --privileged -v "$PWD:/src" -w /src "$1" core/ci/cases.sh "$2"
 }
 
