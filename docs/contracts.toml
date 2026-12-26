@@ -695,9 +695,22 @@ gaps = "The tests open links with gio, the tool of the computer's own GLib, not 
 playbook = "Without it, an app built on GLib opens no link, as before; the box is unaffected. Adapt GLIB in core/sam/src/links.rs."
 
 [[contract]]
+id = "accessibility-bus"
+component = "dbus"
+assumes = "The screen readers' bus (at-spi2-core) is a D-Bus of its own. GetAddress of org.a11y.Bus on the session bus starts it where none runs and names its address, a socket right in the folder at-spi of the runtime folder. Its registry, org.a11y.atspi.Registry, lists a program that calls Embed and drops it once it has left the bus, and a screen reader then calls the program itself. GTK 3, GTK 4 and Qt since 6.4 take the address from AT_SPI_BUS_ADDRESS, older Qt from the session bus or the X11 display, and Chromium and older Qt learn on the session bus, from the property IsEnabled of org.a11y.Status, whether a screen reader runs. One xdg-dbus-proxy filters several buses, each by its own rules and with its own --log, and writes to --fd once it listens for all; --sloppy-names shows an app the coming and going of every program on the bus."
+covers = ["dbus:org.a11y.Bus", "dbus:org.a11y.atspi.Registry", "env:AT_SPI_BUS_ADDRESS", "option:--sloppy-names"]
+probe = "none"
+tests = ["core/tests/cases/desktop-a-screen-reader-reads-the-app-which-reaches-no-other-app.toml", "core/tests/cases/desktop-an-app-learns-whether-a-screen-reader-runs-and-changes-nothing.toml", "an_app_starts_without_the_screen_readers_bus_where_it_cannot_have_it"]
+on_break = "feature"
+on_break_test = "core/tests/cases/desktop-an-app-starts-where-the-desktop-never-names-the-screen-readers-bus.toml"
+coverage = "partial"
+gaps = "The registry, the screen reader and the app in the tests are stand-ins on a real bus behind the real filter, not at-spi2-core, Orca or a toolkit; what the toolkits do is read from their source."
+playbook = "Without it, or where the socket moved, screen readers cannot read SAM's apps; the box is unaffected. Compare the rules in core/sam/src/dbus.rs (READERS) with Flatpak's (common/flatpak-run-dbus.c), but never add Unembed, by which an app could take another one out of the list."
+
+[[contract]]
 id = "names-busctl"
 component = "dbus"
-assumes = "systemd's /usr/bin/busctl is on the computer. `busctl --user --timeout=5 call` calls a function of the session bus's own and prints the list of names it returns, each in quotes. SAM's core asks the bus so which names other programs own or could start, before an app may own one."
+assumes = "systemd's /usr/bin/busctl is on the computer. `busctl --user --timeout=5 call` calls a function of a program on the session bus, or of the bus itself, and prints the text or the list of names it returns, each in quotes. SAM's core asks the bus so which names other programs own or could start, before an app may own one, and org.a11y.Bus where the screen readers' bus is."
 covers = ["program:busctl", "path:/usr/bin/busctl"]
 probe = "none"
 tests = ["core/tests/cases/desktop-an-app-learns-no-name-that-belongs-to-another.toml", "a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers"]
@@ -705,7 +718,7 @@ on_break = "feature"
 on_break_test = "a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers"
 coverage = "partial"
 gaps = "No test runs on a computer without busctl."
-playbook = "Without it the app owns no name it learned; the box is unaffected. Adapt core/sam/src/names.rs."
+playbook = "Without it the app owns no name it learned, and screen readers cannot read it; the box is unaffected. Adapt core/sam/src/names.rs."
 
 [[contract]]
 id = "portal-interfaces"

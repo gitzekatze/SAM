@@ -180,7 +180,8 @@ pub fn judged(
     // Neither this app itself nor its entry from before its AppImage changed.
     let others = others.filter(|o| o.appimage != record.appimage);
     let others: Vec<String> = others.flat_map(|o| o.own_names).collect();
-    let (owned, on_demand) = (bus(host, "ListNames"), bus(host, "ListActivatableNames"));
+    let own = |call| bus(host, "org.freedesktop.DBus", "/org/freedesktop/DBus", call);
+    let (owned, on_demand) = (own("ListNames"), own("ListActivatableNames"));
     let menu = menu(host);
     for name in names {
         let dotted = format!("{name}.");
@@ -244,11 +245,12 @@ fn menu(host: &Host) -> Vec<String> {
     ids.collect()
 }
 
-// What the session bus answers its own function `call`, a list of names, as
-// busctl writes it ("as 2 \"NAME\" \"NAME\""); nothing where it does not
-// answer within 5 s. The bus's own name is on each list, so none is empty.
-fn bus(host: &Host, call: &str) -> String {
-    let (name, at) = ("org.freedesktop.DBus", "/org/freedesktop/DBus");
+// What the program `name` on the session bus, which the bus starts where it
+// can, answers the function `call` of its interface of the same name at its
+// object `at`, as busctl writes it ("as 2 \"NAME\" \"NAME\""); nothing where
+// it does not answer within 5 s. The bus's own name is on each list of names
+// the bus itself gives, so none of these is empty.
+pub(crate) fn bus(host: &Host, name: &str, at: &str, call: &str) -> String {
     let address = crate::dbus::address(host.runtime());
     let mut busctl = Command::new("/usr/bin/busctl");
     busctl.env_clear().env("DBUS_SESSION_BUS_ADDRESS", address);

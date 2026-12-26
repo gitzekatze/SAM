@@ -204,7 +204,7 @@ pub fn show(
 // The socket at `path`, every link on the way followed, as its handle; none
 // where there is anything else, so that a variable of the session that
 // names a file never shows it to the app.
-fn socket(path: &Path) -> Option<OwnedFd> {
+pub(crate) fn socket(path: &Path) -> Option<OwnedFd> {
     let file = File::from(places::open_file(&places::real_path(path).ok()?).ok()?);
     let socket = file.metadata().ok()?.file_type().is_socket();
     socket.then(|| file.into())
