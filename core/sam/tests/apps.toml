@@ -105,7 +105,7 @@ format = 1
 Name=App
 Icon=app
 ''', '''
-mkdir AppImages Applications .local/bin one two; ln -s .local/bin bin; ln -s Applications by
+mkdir -p AppImages Applications .local/bin one two; ln -s .local/bin bin; ln -s Applications by
 cp App.AppImage Applications/App-1.AppImage; sleep 0.1
 cp App.AppImage AppImages/App.AppImage; add AppImages/App.AppImage
 for folder in one two; do cp App.AppImage $folder/Two.AppImage; add $folder/Two.AppImage; done
@@ -238,9 +238,9 @@ sam-jail: "{root}/removes/.local/share/sam-core/apps/appimage-app-1": No such fi
 ''']
 
 # An app filled a folder with 450,000 files of the longest names, about 140 MB
-# to hold at once. The remove gets 150 MB of address space, its programs
-# included, which holds 200,000 of them. The files lie in memory, as this takes
-# long on a disk.
+# to hold at once. The remove gets 110 MB of address space, SAM's program and
+# its libraries included, which holds about 200,000 of them, but not all. The
+# files lie in memory, as this takes long on a disk.
 very-many = ['''
 format = 1
 ''', '''
@@ -255,7 +255,7 @@ unshare -Urm /bin/sh -c '
 for n in range(450000):
     os.close(os.open(f\"{sys.argv[1]}/{n:0250}\", os.O_CREAT, 0o600))" $1/$2/home/many
     ls $1/$2/home/many | wc -l
-    (ulimit -v 150000; "$0" remove $2 --yes); ls -A $1' "$0" $apps $app
+    (ulimit -v 110000; "$0" remove $2 --yes); ls -A $1' "$0" $apps $app
 ''', '''
 450000
 SAM removed the app appimage-app-1
