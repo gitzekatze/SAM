@@ -10,7 +10,8 @@
 #   full, and of a program's error the end alone.
 # - extra.py speaks to the socket itself, and goes on writing to it.
 # - measure.py says how long a room takes.
-# - less.py starts the service without one of the kernel's calls.
+# - less.py starts the service without one of the kernel's calls: setattr with
+#   the mounts of the start bare, one of which has to become read-only.
 # - files.py says which open files a room's program has.
 # - drive.py starts the service in a mount namespace of its own, with places
 #   there that came after the box was built, as a drive would: a folder of the
@@ -587,7 +588,7 @@ built-looks = "--fence -- /run/sam/sam-jail-inside --rooms {home}/looks"
 built-looks-dies = "--fence -- /run/sam/sam-jail-inside --rooms {home}/looks"
 built-moved = "--fence -- /run/sam/sam-jail-inside --rooms {home}/late"
 built-rooms = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
-built-setattr = "--fence -- /usr/bin/python3 {home}/less.py setattr /run/sam/sam-jail-inside --rooms {home}/notes"
+built-setattr = "--fence -- /usr/bin/python3 {home}/drive.py /usr/bin/python3 {home}/less.py setattr /run/sam/sam-jail-inside --rooms {home}/notes"
 built-setns = "--fence -- /usr/bin/python3 {home}/less.py setns /run/sam/sam-jail-inside --rooms {home}/notes"
 built-slow = "--fence -- /run/sam/sam-jail-inside --rooms {home}/slow"
 built-slow-dies = "--fence -- /run/sam/sam-jail-inside --rooms {home}/slow"
