@@ -141,7 +141,7 @@ use crate::places::{self, Host};
 use crate::reasons;
 use crate::record::{self, AppId, Fingerprint, Record, STATE};
 use crate::risk::Risk;
-use crate::{failed, layers, new_private_folder, private_folders, terminal, Error};
+use crate::{failed, layers, new_private_folder, open_read_only, private_folders, terminal, Error};
 use sha2::{Digest, Sha256};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions, TryLockError};
@@ -412,10 +412,7 @@ pub fn start(
         b.args(["--share-net"]);
         b.bind_try(Path::new("/run/systemd/resolve"));
         for name in RESOLVER {
-            let mut open = OpenOptions::new();
-            open.read(true)
-                .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
-            let file = open.open(name).ok();
+            let file = open_read_only(name, libc::O_NONBLOCK | libc::O_NOCTTY).ok();
             if let Some(file) = file.filter(|f| f.metadata().is_ok_and(|m| m.is_file())) {
                 b.bind(file.into(), name);
             }

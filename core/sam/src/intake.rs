@@ -178,7 +178,7 @@ use crate::inspect::{self, Answer, Entry, Seen};
 use crate::permissions::Permissions;
 use crate::places::{self, Host, Judged};
 use crate::record::{AppId, Fingerprint, Record, DATA};
-use crate::{failed, new_private_folder, private_folders, Error};
+use crate::{failed, new_private_folder, open_read_only, private_folders, Error};
 use goblin::elf::{header, Elf};
 use std::ffi::{CString, OsStr, OsString};
 use std::fs::{self, File, OpenOptions, TryLockError};
@@ -459,10 +459,8 @@ pub fn add(
     let pads =
         "SAM gives no app the game controllers yet, so game_controllers = true has no effect";
     let tell = granted.devices.game_controllers.then(|| pads.to_owned());
-    let mut open = OpenOptions::new();
-    open.read(true)
-        .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
-    let file = open.open(appimage).map_err(|e| failed(appimage, e))?;
+    let file = open_read_only(appimage, libc::O_NONBLOCK | libc::O_NOCTTY);
+    let file = file.map_err(|e| failed(appimage, e))?;
     if !file.metadata().is_ok_and(|m| m.is_file()) {
         let why = format!("{appimage:?} is not a regular file");
         return Err(Error::Failed(why));
@@ -821,9 +819,7 @@ const DWARFSEXTRACT: &str = "/run/sam/dwarfsextract";
 // or /bin, links followed, as a handle that only names it (O_PATH).
 pub fn found(name: &str) -> Option<File> {
     ["/usr/local/bin", "/usr/bin", "/bin"].iter().find_map(|d| {
-        let mut open = OpenOptions::new();
-        open.read(true).custom_flags(libc::O_PATH);
-        let file = open.open(Path::new(d).join(name)).ok()?;
+        let file = open_read_only(Path::new(d).join(name), libc::O_PATH).ok()?;
         let m = file.metadata().ok()?;
         (m.is_file() && m.mode() & 0o111 != 0).then_some(file)
     })
@@ -1411,9 +1407,8 @@ fn start_program(app: &Path) -> Option<header::Header> {
     let Way::Inside(Some(file)) = walk(app, 0, Path::new("AppRun")) else {
         return None;
     };
-    let mut open = OpenOptions::new();
-    open.read(true).custom_flags(libc::O_NONBLOCK);
-    let (file, mut start) = (open.open(by(&file)).ok()?, Vec::new());
+    let file = open_read_only(by(&file), libc::O_NONBLOCK).ok()?;
+    let mut start = Vec::new();
     file.take(64).read_to_end(&mut start).ok()?;
     Elf::parse_header(&start).ok()
 }
@@ -1428,19 +1423,14 @@ pub(crate) fn by(it: &impl AsRawFd) -> PathBuf {
 // it is leads elsewhere, with the open flags `flags` (O_DIRECTORY: a
 // folder only).
 fn open_in(folder: &File, name: &OsStr, flags: i32) -> io::Result<File> {
-    let mut open = OpenOptions::new();
-    open.read(true)
-        .custom_flags(libc::O_PATH | libc::O_NOFOLLOW | flags);
-    open.open(by(folder).join(name))
+    let flags = libc::O_PATH | libc::O_NOFOLLOW | flags;
+    open_read_only(by(folder).join(name), flags)
 }
 
 // The folder `path`, never a link, opened with the flags `flags`, O_PATH
 // for a handle alone, none for a lock.
 pub(crate) fn open_folder(path: &Path, flags: i32) -> io::Result<File> {
-    let mut open = OpenOptions::new();
-    open.read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_DIRECTORY | flags);
-    open.open(path)
+    open_read_only(path, libc::O_NOFOLLOW | libc::O_DIRECTORY | flags)
 }
 
 // A staging folder of its own in SAM's apps folder `apps`, ".adding-PID-N",
