@@ -14,7 +14,9 @@
 //   terminal, to the journal, as for an app started from a menu, or to
 //   nowhere. Not what goes to a file or a pipe, which the person chose and
 //   which holds it already, and not what SAM's own terminal shows, where the
-//   person reads it, and types.
+//   person reads it, and types. But always what comes from the box beside the
+//   app's, such as why a program of the app got no sandbox (rooms.rs), which
+//   nothing else shows.
 //
 // Each line of the file begins with who wrote it, whatever the app prints; on
 // a screen the rest of a long line may look like a line of its own. Each is

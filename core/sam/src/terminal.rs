@@ -544,14 +544,15 @@ pub struct Streams {
 // top of this file), its output for `output` and its errors for `errors`, on
 // a terminal of SAM's own beside `person`, if there is one; `log` gets what
 // passes elsewhere. That terminal's threads are made here, where one that
-// cannot be made still stops the start, and wait for the app (begins()).
+// cannot be made still stops the start, and wait for the app (begins()). It
+// returns also where a program beside the app writes what goes to `log` alone.
 pub fn streams(
     command: &mut Command,
     person: Option<File>,
     output: OwnedFd,
     errors: OwnedFd,
     log: &Arc<Log>,
-) -> io::Result<Streams> {
+) -> io::Result<(Streams, OwnedFd)> {
     let same = taken(&errors)?.is_some() && taken(&errors)? == taken(&output)?;
     let (box_ended, over) = io::pipe()?;
     let mut threads = Vec::new();
@@ -595,13 +596,16 @@ pub fn streams(
         false => way(errors, None)?,
     };
     command.stdout(output).stderr(errors);
+    let nowhere = File::options().write(true).open("/dev/null")?;
+    let to_log = way(nowhere.into(), None)?;
     let begun = false;
-    Ok(Streams {
+    let streams = Streams {
         over,
         threads,
         relay,
         begun,
-    })
+    };
+    Ok((streams, to_log))
 }
 
 impl Streams {

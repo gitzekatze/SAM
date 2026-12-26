@@ -760,12 +760,7 @@ impl Base {
         let fail = |e: io::Error| Error::Failed(format!("the box's {at:?}: {e}"));
         let file = crate::memory_file(c"sam-box-file").map_err(fail)?;
         file.write_all_at(text.as_ref(), 0).map_err(fail)?;
-        let seals =
-            libc::F_SEAL_SEAL | libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_WRITE;
-        // SAFETY: fcntl only adds seals to the memory file made here.
-        if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_ADD_SEALS, seals) } < 0 {
-            return Err(fail(io::Error::last_os_error()));
-        }
+        crate::seal(&file).map_err(fail)?;
         self.args(["--perms", perms]);
         self.reads("--ro-bind-data", file);
         self.args([at]);

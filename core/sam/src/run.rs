@@ -135,20 +135,24 @@
 // Further requests change nothing. A SAM that is stopped, as by Ctrl-Z,
 // holds the pipe, so the app runs on.
 //
-// A second box can run beside the app's, for a service that builds boxes for
-// the app's own programs: with the app's view and never more than the app
-// has, but that it may make user namespaces, which the app may only with its
-// permission (Base::twin says what differs). No start asks for one yet
-// (`service`). Bubblewrap builds both at the same time, and the same check of
-// its mounts releases it (released()). The app waits for it at no point but
-// for the moment before its own release in which SAM makes the second box's
-// command and starts its Bubblewrap: SAM looks at the second box once the app
-// runs, only as long as the app does (settled()). Where it cannot be had, the
-// app runs on, and SAM says so, with a terminal of SAM's only once the app
-// has ended, as that one is the app's until then and raw.
-// It has no terminal, no input and no output, and a process group
-// of its own; it ignores what the app's Bubblewrap ignores at a logout, and
-// ends after the app's box, and with SAM as that does.
+// A second box runs beside the app's, for the service that is to build boxes
+// for the app's own programs (rooms.rs): with the app's view and never more
+// than the app has, but that it may make user namespaces, which the app may
+// only with its permission (Base::twin says what differs). Bubblewrap builds
+// both at the same time, and the same check of its mounts releases it
+// (released()). The app waits for it at no point but for the moment before
+// its own release in which SAM makes the second box's command and starts its
+// Bubblewrap: SAM looks at the second box once the app runs, only as long as
+// the app does (settled()). Where it cannot be had, the app runs on, and SAM
+// says so, with a terminal of SAM's only once the app has ended, as that one
+// is the app's until then and raw.
+// Its input is the socket on which the app's programs ask, in the start's
+// folder, which the app's box alone shows; no handle of it stays with SAM, so
+// where the second box is not there, nobody has it and each request ends at
+// once. Its errors go to the start's log alone. It has no output, no terminal
+// and a process group of its own; it ignores what the app's Bubblewrap
+// ignores at a logout, and ends after the app's box, and with SAM as that
+// does.
 
 use crate::boxes::{self, Base, Beside, Bubblewrap, Expected};
 use crate::dbus::Filter;
@@ -163,7 +167,8 @@ use crate::reasons;
 use crate::record::{self, AppId, Fingerprint, Record, STATE};
 use crate::risk::{always, Risk};
 use crate::{
-    failed, layers, menu, new_private_folder, open_read_only, private_folders, terminal, Error,
+    failed, layers, menu, new_private_folder, open_read_only, private_folders, rooms, terminal,
+    Error,
 };
 use sha2::{Digest, Sha256};
 use std::ffi::{OsStr, OsString};
@@ -332,7 +337,8 @@ pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<End
     };
     let mut once = || {
         let (host, bwrap) = (Host::new(|n| std::env::var_os(n))?, Bubblewrap::find()?);
-        let ended = start(&host, &bwrap, helper, app, &log, &mut tell, &[]);
+        let service = rooms::SERVICE.map(OsString::from);
+        let ended = start(&host, &bwrap, helper, app, &log, &mut tell, &service);
         let how = ended.as_ref().map(|e| e.summary.clone());
         log.line("SAM", how.unwrap_or_else(Error::to_string).as_bytes());
         ended
@@ -478,6 +484,8 @@ pub fn start(
     let _display = crate::display::show(&mut b, desktop, host, &id, &mine.0, var, tell)?;
     let _relay = crate::sound::relay(&mut b, desktop.sound, host, bwrap, helper, &mine.0, tell);
     let twin = (!service.is_empty()).then(|| b.twin(record.x86_32));
+    // After the twin, so that no room could ask for a room.
+    let asks = links::socket(&mut b, &mine.0, "rooms")?;
     let mut inside = Vec::new();
     let errors = io::stderr().as_fd().try_clone_to_owned().map_err(fail)?;
     let output = match app.to_errors {
@@ -519,7 +527,7 @@ pub fn start(
     inside.extend(app.args.iter().cloned());
     let (mut command, mut report, held) = boxed(b, &inside, host)?;
     let streams = terminal::streams(&mut command, person, output, errors, log);
-    let mut streams = streams.map_err(fail)?;
+    let (mut streams, to_log) = streams.map_err(fail)?;
     // Bubblewrap's end would end the box before the app had its time to quit.
     boxes::on_closing(&mut command, libc::SIG_IGN);
     let begun = Instant::now();
@@ -532,8 +540,8 @@ pub fn start(
         let beside = twin.map(|b| {
             let (mut command, end, held) = boxed(b?, service, host)?;
             boxes::on_closing(&mut command, libc::SIG_IGN);
-            command.stdin(Stdio::null()).stdout(Stdio::null());
-            let child = command.stderr(Stdio::null()).process_group(0).spawn();
+            command.stdin(OwnedFd::from(asks)).stdout(Stdio::null());
+            let child = command.stderr(to_log).process_group(0).spawn();
             let (child, sam) = (child.map_err(fail)?, None);
             Ok((Beside { child, end, sam }, held))
         });
@@ -541,8 +549,8 @@ pub fn start(
         // the pipe, and `links` answers the box from then on, by its root.
         let runs = |go: &PipeWriter, root| {
             PIPE.store(go.as_raw_fd(), SeqCst);
-            if let (Some(links), Ok(root)) = (links, root) {
-                links.serve(root);
+            if let (Some((socket, links)), Ok(root)) = (links, root) {
+                links.serve(socket, root);
             }
             // A request since released() looked found no pipe.
             if ASKED.load(SeqCst) {
@@ -564,8 +572,9 @@ pub fn start(
         }
         // It ends when this is dropped, after the app's box.
         let beside = beside.map(|b| settled(b?, &mut child));
+        // An app that never ran asks for none.
         let mut lacks = || {
-            if let Some(Err(why)) = &beside {
+            if let (Some(Err(why)), false) = (&beside, said.is_empty()) {
                 tell(&format!(
                     "SAM can build no sandboxes for this app's own programs ({why}). A program \
                      that asks for one is refused."
