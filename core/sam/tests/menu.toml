@@ -6,11 +6,12 @@
 # words are taken apart as the Desktop Entry Specification says: nothing in it
 # is quoted, so at each space. %F stands for the files, each a word. The first
 # word is SAM's fixed place; the test hands the others to the SAM it judges,
-# with two files, one of which is named like an option of SAM's. Then with
-# none, and with words that are no whole path, which a menu never hands over:
-# each counts as a file, whatever it looks like. While the app runs, for which
-# its lock stands, a remove leaves the entry; then it goes with the app, and out
-# of the desktop's list of file types.
+# with two files, one behind a link, which the app gets by its real path, and
+# one that is named like an option of SAM's. Then with none, and with words
+# that are no whole path, which a menu never hands over: each counts as a file,
+# whatever it looks like. While the app runs, for which its lock stands, a
+# remove leaves the entry; then it goes with the app, and out of the desktop's
+# list of file types.
 whole = ['''
 format = 1
 files.opened_files = "read-write"
@@ -25,9 +26,9 @@ MimeType=image/png;image/jpeg;
 StartupWMClass=paint
 ''', '''
 add; cat $entry; valid
-echo one >'a file'; echo two >./--yes
+mkdir real; ln -s real link; echo one >'real/a file'; echo two >./--yes
 set -- $(sed -n 's/^Exec=//p' $entry); echo "$1, $4 of $#"
-"$0" "$2" "$3" "$PWD/a file" "$PWD/--yes" 2>/dev/null
+"$0" "$2" "$3" "$PWD/link/a file" "$PWD/--yes" 2>/dev/null
 "$0" "$2" "$3" 2>/dev/null
 for word in --yes --json -- https://example.org/a.png; do
     "$0" "$2" "$3" "$word" 2>&1 | grep path
@@ -48,7 +49,7 @@ MimeType=image/png;image/jpeg;
 StartupWMClass=paint
 /usr/bin/sam-jail, %F of 4
 2 files
-{root}/whole/a file
+{root}/whole/real/a file
 one
 {root}/whole/--yes
 two
@@ -112,7 +113,8 @@ StartupWMClass=evil Exec=/tmp/evil\\nExec=/tmp/evil
 # An app that says nothing of itself but that it is a terminal program and
 # opens pictures, which its permissions do not let it: the entry offers none.
 # A data folder counts only by a whole path, and there the entry goes with the
-# app too. Where SAM cannot write the entry, it adds the app and says so.
+# app too. Where SAM cannot write the entry, here as a file lies in the menu
+# folder's place, it adds the app and says so.
 bare = ['''
 format = 1
 ''', '''
@@ -123,7 +125,7 @@ Terminal=true
 export XDG_DATA_HOME=data; add; cat $entry
 export XDG_DATA_HOME="$PWD/data"; add; echo data/applications/*.desktop
 "$0" remove appimage-app-2 --yes; echo data/applications/*.desktop
-rm -r data; echo >data; add; ls .local/share/sam-core/apps
+rm -r data/applications; echo >data/applications; add; ls .local/share/sam-core/apps
 ''', '''
 [Desktop Entry]
 Type=Application
@@ -136,7 +138,7 @@ Terminal=true
 data/applications/sam-appimage-app-2.desktop
 SAM removed the app appimage-app-2
 data/applications/*.desktop
-sam-jail: SAM added the app without a menu entry: "{root}/bare/data/applications/sam-appimage-app-2.desktop": Not a directory (os error 20)
+sam-jail: SAM added the app without a menu entry: "{root}/bare/data/applications": File exists (os error 17)
 appimage-app-1
 appimage-app-2
 ''']

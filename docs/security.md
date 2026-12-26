@@ -4324,7 +4324,8 @@ app only gives words to show, to sort by and to know its windows by
   program is missing, the desktop hides the entry (`TryExec`).
 - `sam-jail open` takes every word after the ID for a file, so a file named
   like an option of SAM's changes nothing, and a place rule may refuse the
-  file as with any start.
+  file as with any start. The app gets each file by its real path, which starts
+  with `/`, so it takes none for an option either.
 - From the app come its name, its comment, its categories, the class of its
   windows, whether it is a terminal program, and the file types it opens, all
   cleaned as above, with each `\` escaped. The comment ends with "(sandboxed by

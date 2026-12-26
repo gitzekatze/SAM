@@ -117,9 +117,9 @@ pub(crate) fn write(
     for (key, value) in keys.iter().filter(|(_, v)| !v.is_empty()) {
         text.push_str(&format!("{key}={value}\n"));
     }
-    let at = file(data, id);
-    fs::create_dir_all(data.join(MENU)).map_err(|e| failed(&at, e))?;
-    replace(&at, &text)?;
+    let menu = data.join(MENU);
+    fs::create_dir_all(&menu).map_err(|e| failed(&menu, e))?;
+    replace(&file(data, id), &text)?;
     refresh(data);
     Ok(())
 }
