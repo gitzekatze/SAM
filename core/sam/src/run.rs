@@ -135,10 +135,11 @@
 // Further requests change nothing. A SAM that is stopped, as by Ctrl-Z,
 // holds the pipe, so the app runs on.
 //
-// A second box runs beside the app's, for the service that is to build boxes
-// for the app's own programs (rooms.rs): with the app's view and never more
-// than the app has, but that it may make user namespaces, which the app may
-// only with its permission (Base::twin says what differs). Bubblewrap builds
+// A second box runs beside the app's, for the service that builds boxes for
+// the app's own programs (rooms.rs): with the app's view and never more than
+// the app has, but that it may make user namespaces, which the app may only
+// with its permission (Base::twin says what differs), and that it holds SAM's
+// first program for such a box (rooms::show). Bubblewrap builds
 // both at the same time, and the same check of its mounts releases it
 // (released()). The app waits for it at no point but for the moment before
 // its own release in which SAM makes the second box's command and starts its

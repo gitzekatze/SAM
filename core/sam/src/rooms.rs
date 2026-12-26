@@ -37,8 +37,9 @@
 //    always the one without inner sandboxes, and then starts the program.
 //
 // The room ends with its program, with the stand-in, whatever the request
-// says of that, and with the service, as that box does. Whatever fails ends
-// it too, and then its program never ran, or never without every layer.
+// says of that, and with the service, as that box does. Whatever fails before
+// its program starts, a layer that does not load among it, ends it too. A
+// kernel without Landlock has none for a room either, as for the app.
 //
 // A mount of the room is the app's if, by its file system and folder, it lies
 // below one that the copy shows in a writable place of the app's. Three

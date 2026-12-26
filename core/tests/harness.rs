@@ -3964,8 +3964,6 @@ fn the_cases_bus_refuses_the_eavesdrop_spelling_the_overhear_case_leaves_out() {
 fn the_waiting_list_holds_for_the_core_alone() {
     // Today's SAM ignores the list, which names cases for the core.
     assert!(waiting(false).is_empty());
-    // This line goes when the list is empty.
-    assert!(!waiting(true).is_empty());
     let names = names();
     for n in waiting(true).keys().filter(|n| names.contains(n)) {
         let targets = case(n, Path::new("/home/someone")).targets;

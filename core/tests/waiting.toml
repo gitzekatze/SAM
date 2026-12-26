@@ -11,10 +11,5 @@
 # - a listed case that does not apply on a machine (its `machines` key)
 #   does not apply there, and stays listed for the others.
 #
-# Each part names a list of cases, and each case is listed once.
-
-# Room service: rooms for programs inside the app.
-"the core's Room service" = [
-    "rooms-a-room-holds-no-more-than-its-box-on-the-full-network",
-    "rooms-a-room-holds-no-more-than-its-box",
-]
+# Each part names a list of cases, and each case is listed once. No case
+# waits now.

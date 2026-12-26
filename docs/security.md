@@ -1330,6 +1330,59 @@ layers. Depending on which comes first, the program's `bwrap` then ends
 with 137 instead of 1. Its command still never runs; the full-network room
 case pins both values.
 
+The new core (`core/`) builds rooms in another way. Its service does not run
+in SAM's launcher but in a second sandbox beside the app's, which shows the
+same places from the same handles and has no more rights than the app, but
+that it may build sandboxes of its own. So a room can hold only what the app
+sees, and an app that took the service over would be in a sandbox still. The
+launcher never reads a request.
+
+- **Where Bubblewrap can write.** For each room SAM's helper first makes a
+  copy of the second sandbox's mounts. No drive that is mounted later
+  arrives in it, and everything writable there outside the app's own
+  writable places is made read-only. Bubblewrap builds the room on that
+  copy, so whatever link it follows, it can write only where the app can.
+- **The look.** Bubblewrap waits in the room it has built, and the service
+  reads the room's mounts from the kernel. It never takes a place from the
+  words of the request, which a link can make lie. The room goes on only if
+  SAM's own first program starts there and no place of the app's lies at,
+  above or under it, and if each place the app may not write keeps both its
+  read-only mount and Landlock: none may lie inside a folder of the app's,
+  also not where another mount covers it. The kernel's own count of the
+  room's mounts shows one that the app moved out of sight in the meantime.
+- **The layers.** SAM's syscall filter is always the one without nested
+  sandboxes. SAM's first program, a static one, applies Landlock behind it:
+  the room can write where the app can write what it shows, and in places of
+  its own that hold nothing read-only. Only then does that program read what
+  to start, which the service never reads.
+- **The end.** A room ends with its program, with the `bwrap` that asked for
+  it and with the app's start. Before the room goes on, the service empties
+  the copy of the mounts, so that a drive stays in use for a room only as
+  long as the room itself lives. Whatever fails, a layer that does not load
+  among it, ends the room with the exit code 1 and a reason, before its
+  program runs. Only where the kernel has no Landlock at all does a room do
+  without it, as the app itself does there. The start's log gets one line for each room and each refusal, with the
+  program's name and never an argument or a variable.
+
+What the core's rooms do not do:
+
+- **On NFS one wall is missing.** The kernel names the folder of an NFS
+  mount in a way that does not tell two places of one volume apart. Where
+  the app's home lies on NFS, a place of the same volume that the app may
+  not write therefore counts as the app's own, and in a room its read-only
+  mount alone protects it.
+- **Some harmless rooms are refused**, because SAM cannot tell them from
+  harmful ones: a place the app may not write inside a folder of the app's
+  that the room shows elsewhere, a folder of the app's laid over such
+  places, and a read-only place of the room's own inside a folder of the
+  app's.
+- **Rooms need Linux 6.12 or later.** An older kernel does not count a
+  sandbox's mounts, so the core builds no room there and says why.
+- A room that shows the app's whole root gets an empty `/tmp`, as the second
+  sandbox has a `/tmp` of its own. A request that names `/tmp`, `/var/tmp`,
+  `/dev/shm` or the runtime folder itself as a place to show is refused, so
+  that no room gets an empty folder unasked.
+
 ### Systems that switch user namespaces off
 
 Some systems switch unprivileged user namespaces off on purpose (Debian's
@@ -4923,7 +4976,10 @@ by its switches alone.
   of a room with `openat2`, which refuses links, and with `statx`, which
   says whether the place is the root of its mount (Linux 5.8). An older
   kernel, or a container whose syscall filter blocks `openat2` or `statx`,
-  refuses every room, with a message naming the cause.
+  refuses every room, with a message naming the cause. The new core
+  (`core/`) builds rooms from Linux 6.12 on (see
+  [Room service](#room-service-sandboxes-that-programs-ask-for), which also
+  says what else its rooms do not do).
 - **The place check needs Linux 5.8 or later.** SAM opens each place it
   binds from your files (the AppImage file, the home, the app's own home,
   the user folders, the fonts, the extra folders, the files you open, the
