@@ -18,8 +18,8 @@
 #   down the request, and what `bwrap` says in that box, and answers with the
 #   exit code 7; or it ends without an answer.
 # - the stand-in starts the real Bubblewrap; for the second box alone with a
-#   soft limit of 1,024 open files, with a hard one of one file less than the
-#   service opens at its start, or not at all.
+#   soft limit of 1,024 open files, with a hard one of 2,048 or just below, or
+#   not at all.
 # - outside.py finds the second box's processes and signals each, or counts
 #   what the launcher, whose number it gets, has open.
 before = '''
@@ -43,9 +43,9 @@ cd "$HOME"
 row=$(cat row)
 {
     case $row in
-    builds | dies) asks ;;
-    # The service is gone by then, and SAM has told of it where it never ran.
-    missing | ended | few) sleep 5; asks ;;
+    builds | few | dies) asks ;;
+    # The service's box is gone by then, and SAM has told of it.
+    missing | ended) sleep 5; asks ;;
     asked)
         umask 027
         echo "l7 $(ulimit -Sn) $(ulimit -Hn)" > limit
@@ -192,7 +192,8 @@ case "$*" in
 *--rooms*)
     case $here in
     *-missing) echo "bwrap: no box for the service" >&2; exit 3 ;;
-    *-few) ulimit -n 1029 ;;
+    *-few) ulimit -n 2047 ;;
+    *-files) ulimit -n 2048 ;;
     *) ulimit -Sn 1024 ;;
     esac ;;
 esac
@@ -354,9 +355,9 @@ code 1
 service-few = '''
 
 ended with 0
-bwrap: SAM's service gave no answer: Connection refused (os error 111) (SAM's Room service)
+bwrap: its limit on open files (the hard one) is below 2048 (SAM's Room service)
 code 1
-app: Too many open files (os error 24)
+app: SAM's Room service: no room: its limit on open files (the hard one) is below 2048
 '''
 service-files = '''
 

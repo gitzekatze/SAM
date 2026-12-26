@@ -22,15 +22,14 @@
 // 1. The service starts this helper again, which makes a copy of the box's
 //    mounts for this one room, lets nothing that is mounted later reach it,
 //    and makes read-only what is writable there outside the app's writable
-//    places, as a drive can be that came after the box was built, and each
-//    folder the app may write that holds a part of itself read-only (view()).
+//    places, as a drive can be that came after the box was built (view()).
 //    In its place then runs Bubblewrap, which makes folders, links and files
 //    while it builds: so only where the app can, too.
 // 2. Bubblewrap waits in the room it has built, and the service looks at it
 //    (look()): SAM's first program lies there, where the app cannot replace
-//    it, and each place outside the app's writable ones keeps both its walls,
-//    the read-only mount and Landlock. From the mounts it finds, never from
-//    the request, it takes where the room may write.
+//    it, and each place the app may not write keeps both its walls, the
+//    read-only mount and Landlock. From the mounts it finds, never from the
+//    request, it takes where the room may write.
 // 3. The service empties the copy (let_go()), so that a room alone keeps a
 //    drive in use that it shows, writes its order for SAM's first program,
 //    and lets the room go on.
@@ -42,22 +41,13 @@
 // its program starts, a layer that does not load among it, ends it too. A
 // kernel without Landlock has none for a room either, as for the app.
 //
-// A folder that the app may write can hold a place it may only read, as one
-// granted inside another, or the app's AppImage. The app can move that place
-// with the folder between them, though not the place itself. So a room that
-// shows a part of the first folder could get the place later, without its
-// read-only mount, and Landlock would let it write there. That is why a room
-// can only read such a folder.
-//
 // A mount of the room is the app's if, by its file system and folder, it lies
-// below one that the copy shows in a writable place of the app's, also one
-// that is read-only itself, as the person's fonts in the app's home: its mount
-// alone protects it in a room, as in the app's box. More follows, and
-// docs/security.md says it too:
+// below one that the copy shows in a writable place of the app's. Three
+// things follow, and docs/security.md says them too:
 //
 // - where the app's home is on NFS, whose mounts all name the folder "/", a
-//   read-only place of the same volume seems to be a part of the home, which
-//   a room can then only read;
+//   place of the same volume that the app may not write counts as the app's
+//   own, and in a room its read-only mount alone protects it;
 // - some honest rooms are refused: a place the app may not write inside a
 //   folder of the app's that is shown elsewhere, a folder of the app's laid
 //   over such places, or a read-only place of the room's own inside one;
@@ -102,10 +92,9 @@
 //   as a network socket's end may wait (SO_LINGER): an app that sends such
 //   ones holds up its own service alone.
 //
-// The service writes a line for each room that it lets go on and for each one
-// there is not, so two where the program does not start, to its errors, which
-// go to the start's log alone (terminal.rs): the name of the program, where it
-// is known, and never a variable or an argument.
+// The service writes a line for each room and each refusal to its errors,
+// which go to the start's log alone (terminal.rs): the name of the program,
+// where it is known, and never a variable or an argument.
 
 use crate::boxes::{self, Base, Beside, Kind, Mount};
 use crate::{inspect, layers, links, memory_file, options, run, seal, terminal, Error, SEALS};
@@ -149,9 +138,6 @@ const LAST: &str = "--ro-bind /run/sam/room /.sam-room --remount-ro / -- \
                     /.sam-room 1027 1028";
 const REPORT: RawFd = 1029;
 
-// Also where view() failed, or SAM's first program without a report. What
-// these and Bubblewrap say themselves goes to the errors of the program that
-// asks, which the room has too, and not to the log.
 const NOT_BUILT: &str = "Bubblewrap did not build it, or not within a minute";
 const LEFT: &str = "the program that asked for it has ended";
 
@@ -379,10 +365,11 @@ pub fn show(b: &mut Base) -> Result<(), Error> {
     b.file("--file", FIRST.as_ref(), "0444", b"")
 }
 
-// What the service knows from its start on: SAM's Bubblewrap, whether the app
-// is a 32-bit x86 one, the places it may write, and the device and inode of
-// SAM's first program.
+// What the service knows from its start on: whether it may have too `few`
+// files open, SAM's Bubblewrap, whether the app is a 32-bit x86 one, the
+// places it may write, and the device and inode of SAM's first program.
 struct Service {
+    few: bool,
     bwrap: OsString,
     x86_32: bool,
     write: Vec<OsString>,
@@ -402,15 +389,16 @@ pub fn serve(bwrap: &OsStr, x86_32: bool, write: &[OsString]) -> io::Result<()> 
         libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0);
         libc::setrlimit(libc::RLIMIT_NOFILE, &raw const files);
     }
+    let few = files.rlim_max < 2 * HIGHEST as u64;
     let nothing = File::open("/dev/null")?;
-    // Takes each number up to REPORT that is free, for good. Where the hard
-    // limit is too low for that, the service ends, and each request with it.
-    while nothing.try_clone()?.into_raw_fd() < REPORT {}
+    // Takes each number up to REPORT that is free, for good.
+    while !few && nothing.try_clone()?.into_raw_fd() < REPORT {}
     let socket = UnixListener::from(io::stdin().as_fd().try_clone_to_owned()?);
     // SAFETY: dup2 puts one open file in the place of another, so that nothing
     // this program starts gets the socket as its input.
     unsafe { libc::dup2(nothing.as_raw_fd(), 0) };
     let service = Service {
+        few,
         bwrap: bwrap.into(),
         x86_32,
         write: write.into(),
@@ -445,6 +433,10 @@ impl Service {
     // gets the program's, for the log.
     fn room(&self, app: &UnixStream, name: &mut String) -> Result<u8, Why> {
         let mut files = receive(app)?;
+        if self.few {
+            let least = 2 * HIGHEST;
+            return Err(format!("its limit on open files (the hard one) is below {least}").into());
+        }
         let request = File::from(files.remove(0));
         let (words, numbers, part) = judged(&request, files.len())?;
         let asked = options::asked(&words)?;
@@ -454,6 +446,11 @@ impl Service {
             " for {}",
             inspect::clean(&last.to_string_lossy(), inspect::NAME)
         );
+        for (i, filter) in asked.filters.iter().enumerate() {
+            if !numbers.contains(&(*filter).into()) || asked.filters[..i].contains(filter) {
+                return Err("a filter is none of its open files, or named twice".into());
+            }
+        }
 
         let (info, info_end) = io::pipe()?;
         let (hold, go) = io::pipe()?;
@@ -533,27 +530,33 @@ impl Service {
         let stop = &mut || left(app);
         let gone_on = run::looked_at(&mut room.child, held, NOT_BUILT, stop, look)?;
         let (_, inside) = gone_on.ok_or(LEFT)?;
-        let _ = writeln!(io::stderr(), "SAM's Room service: a room{name}");
-        // First for the end of the room or the stand-in: the app can hold up
-        // the report, with a filter that never ends or a lease on its program.
-        loop {
-            match terminal::ready([outer.as_raw_fd(), app.as_raw_fd()], -1) {
-                [true, _] => break,
+        // Waits for the end of `what`, or fails at that of the stand-in. Then
+        // the process in the room is ended first, as it asks to end with
+        // Bubblewrap only some time after it went on.
+        let until = |what: RawFd| loop {
+            match terminal::ready([what, app.as_raw_fd()], -1) {
+                [true, _] => return Ok(()),
                 [_, true] if left(app) => {
-                    // The process in the room before Bubblewrap, with which
-                    // it asks to end only some time after it went on.
                     inside.iter().for_each(run::kill);
-                    return Ok(1);
+                    return Err(LEFT);
                 }
                 _ => {}
             }
-        }
+        };
+        // SAM's first program writes this right before the program starts,
+        // and until then the app can hold it up, with a filter that never
+        // ends.
+        until(room.end.as_raw_fd())?;
         let mut said = String::new();
         room.end.read_to_string(&mut said)?;
         match said.trim_start_matches('1') {
             "" if said == "1" => {}
             "" => return Err(NOT_BUILT.into()),
             why => return Err(format!("its program did not start: {why}").into()),
+        }
+        let _ = writeln!(io::stderr(), "SAM's Room service: a room{name}");
+        if until(outer.as_raw_fd()).is_err() {
+            return Ok(1);
         }
         let code = room.child.wait()?.code();
         Ok(code.and_then(|c| c.try_into().ok()).unwrap_or(1))
@@ -566,10 +569,10 @@ impl Service {
     fn look(&self, bwrap: i32, pid: i32) -> Result<Vec<PathBuf>, Why> {
         let (mut copy, below) = mounts(bwrap)?;
         copy.retain(|c| self.write.iter().any(|place| c.at.starts_with(place)));
-        let apps = |m: &Mount| copy.iter().any(|c| m.lies_in(c));
-        // What view() was to make read-only and did not: it goes by a mount's
-        // place, and the app can put another there meanwhile.
-        let loose = |w: &Mount| !w.ro && copy.iter().any(|c| c.ro && c.lies_in(w));
+        let apps = |m: &Mount| {
+            let holds = |c: &Mount| c.dev == m.dev && m.root.starts_with(&c.root);
+            copy.iter().any(holds)
+        };
         let (table, hidden) = mounts(pid)?;
         let all = boxes::shown(pid, table);
         let any = |is: &dyn Fn(&Mount) -> bool| all.iter().any(|(_, m)| is(m));
@@ -585,8 +588,7 @@ impl Service {
         // move the folder it lies on to where it shows. One whose folder it
         // moved out of the room by now is not in the table, but counted.
         let within = |o: &Mount| any(&|m| apps(m) && o.at != m.at && o.at.starts_with(&m.at));
-        let foreign = any(&|o| o.ro && !apps(o) && within(o));
-        if hidden != below || foreign || copy.iter().any(loose) {
+        if hidden != below || any(&|o| o.ro && !apps(o) && within(o)) {
             return Err("a folder of the app's would hold a place it may not write".into());
         }
         let seen = || all.iter().filter_map(|(seen, m)| seen.and(Some(m)));
@@ -651,9 +653,8 @@ fn let_go(outer: &OwnedFd) -> io::Result<()> {
 }
 
 // Becomes `program`, SAM's Bubblewrap with its arguments, on a copy of this
-// box's mounts in which only what lies in one of `places` stays writable, and
-// of that no mount of a folder in which a read-only one shows a part, or says
-// why not. It has the copy's rights until then, and no thread but this.
+// box's mounts in which only what lies in one of `places` stays writable, or
+// says why not. It has the copy's rights until then, and no thread but this.
 pub fn view(places: &[OsString], program: &[OsString]) -> io::Result<()> {
     // SAFETY: getuid and getgid only read this process's ids.
     let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
@@ -665,34 +666,42 @@ pub fn view(places: &[OsString], program: &[OsString]) -> io::Result<()> {
         fs::write(format!("/proc/self/{map}"), format!("{id} {id} 1"))?;
     }
     // First, so that nothing comes after the table is read.
-    let private = libc::MS_REC | libc::MS_PRIVATE;
-    // SAFETY: with these flags the kernel reads the path alone.
-    checked(unsafe { libc::mount(null(), c"/".as_ptr(), null(), private, null()) })?;
-    let read_only = libc::mount_attr {
-        attr_set: libc::MOUNT_ATTR_RDONLY,
-        attr_clr: 0,
-        propagation: 0,
-        userns_fd: 0,
-    };
-    let (set, size) = (&raw const read_only, size_of_val(&read_only));
-    let itself = libc::AT_SYMLINK_NOFOLLOW | libc::AT_NO_AUTOMOUNT;
+    change(Path::new("/"), libc::AT_RECURSIVE, 0, libc::MS_PRIVATE)?;
     let table = boxes::mount_table().map_err(io::Error::other)?;
-    let all = boxes::shown(std::process::id() as i32, table);
-    for (seen, m) in &all {
+    for (seen, m) in boxes::shown(std::process::id() as i32, table) {
         let apps = places.iter().any(|place| m.at.starts_with(place));
-        // The app can move a folder that holds a read-only place into one that
-        // a room shows, which then lacks the mount of that place.
-        let holds = all.iter().any(|(_, c)| c.ro && c.lies_in(m));
         // What another mount covers Bubblewrap cannot reach either.
-        if !m.ro && (holds || seen.is_some() && !apps) {
-            let at = CString::new(m.at.as_os_str().as_bytes())?;
-            let (call, at) = (libc::SYS_mount_setattr, at.as_ptr());
-            // SAFETY: the kernel reads the path and one mount_attr of that size.
-            checked(unsafe { libc::syscall(call, libc::AT_FDCWD, at, itself, set, size) })?;
+        if seen.is_some() && !m.ro && !apps {
+            let itself = libc::AT_SYMLINK_NOFOLLOW | libc::AT_NO_AUTOMOUNT;
+            change(&m.at, itself, libc::MOUNT_ATTR_RDONLY, 0)?;
         }
     }
     let (bwrap, args) = program.split_first().ok_or(io::ErrorKind::InvalidInput)?;
     Err(Command::new(bwrap).args(args).exec())
+}
+
+// Gives the mount at `at`, or with AT_RECURSIVE among `flags` each from there
+// on, the attributes `set` and the propagation `spreads`, unless they are 0.
+fn change(at: &Path, flags: i32, set: u64, spreads: u64) -> io::Result<()> {
+    let at = CString::new(at.as_os_str().as_bytes())?;
+    let attributes = libc::mount_attr {
+        attr_set: set,
+        attr_clr: 0,
+        propagation: spreads,
+        userns_fd: 0,
+    };
+    let (call, size) = (libc::SYS_mount_setattr, size_of_val(&attributes));
+    // SAFETY: the kernel reads the path and one mount_attr of that size.
+    checked(unsafe {
+        libc::syscall(
+            call,
+            libc::AT_FDCWD,
+            at.as_ptr(),
+            flags,
+            &raw const attributes,
+            size,
+        )
+    })
 }
 
 // Whether the kernel's answer to a call is no error.

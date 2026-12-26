@@ -1332,48 +1332,37 @@ case pins both values.
 
 The new core (`core/`) builds rooms in another way. Its service does not run
 in SAM's launcher but in a second sandbox beside the app's, which shows the
-same places from the same handles, writable where they are for the app. So a
-room can hold only what the app sees, and an app that took the service over
-would be in a sandbox still. That one has two protections less than the
-app's: it may build sandboxes of its own, and it lacks Landlock's rules for
-files, under which it could mount nothing. There the mounts alone keep an
-app from writing where it may not. The launcher never reads a request.
+same places from the same handles and has no more rights than the app, but
+that it may build sandboxes of its own. So a room can hold only what the app
+sees, and an app that took the service over would be in a sandbox still. The
+launcher never reads a request.
 
 - **Where Bubblewrap can write.** For each room SAM's helper first makes a
   copy of the second sandbox's mounts. No drive that is mounted later
   arrives in it, and everything writable there outside the app's own
-  writable places is made read-only. So is each folder the app may write
-  that holds a place it may only read, such as a folder you granted
-  read-only inside a writable one, or the app's own AppImage: the app could
-  move that place, with the folder it lies in, to where a room has no
-  read-only mount for it. Bubblewrap builds the room on that copy, so
-  whatever link it follows, it can write only where the app can.
+  writable places is made read-only. Bubblewrap builds the room on that
+  copy, so whatever link it follows, it can write only where the app can.
 - **The look.** Bubblewrap waits in the room it has built, and the service
   reads the room's mounts from the kernel. It never takes a place from the
   words of the request, which a link can make lie. The room goes on only if
   SAM's own first program starts there and no place of the app's lies at,
-  above or under it, and if each place outside the app's writable ones keeps
-  both its read-only mount and Landlock: none may lie inside a folder of the
-  app's, also not where another mount covers it. A read-only place inside a
-  writable one of the app's, such as your fonts in the app's home, is
-  protected by its mount alone, as in the app's own sandbox. The kernel's
-  own count of the room's mounts shows one that the app moved out of sight
-  in the meantime.
+  above or under it, and if each place the app may not write keeps both its
+  read-only mount and Landlock: none may lie inside a folder of the app's,
+  also not where another mount covers it. The kernel's own count of the
+  room's mounts shows one that the app moved out of sight in the meantime.
 - **The layers.** SAM's syscall filter is always the one without nested
   sandboxes. SAM's first program, a static one, applies Landlock behind it:
-  the room can write in what it shows of the app's writable places, but for
-  the folders made read-only above, and in places of its own that hold
-  nothing read-only. Only then does that program read what to start, which
-  the service never reads.
+  the room can write where the app can write what it shows, and in places of
+  its own that hold nothing read-only. Only then does that program read what
+  to start, which the service never reads.
 - **The end.** A room ends with its program, with the `bwrap` that asked for
   it and with the app's start. Before the room goes on, the service empties
   the copy of the mounts, so that a drive stays in use for a room only as
   long as the room itself lives. Whatever fails, a layer that does not load
   among it, ends the room with the exit code 1 and a reason, before its
   program runs. Only where the kernel has no Landlock at all does a room do
-  without it, as the app itself does there. The start's log gets a line
-  for each room that goes on and for each one there is not, so two where a
-  room's program does not start, with the program's name and never an
+  without it, as the app itself does there. The start's log gets one line
+  for each room and each refusal, with the program's name and never an
   argument or a variable.
 
 An attack case asks the core for the same rooms as today's SAM
@@ -1386,26 +1375,18 @@ program that asked, the service or SAM ends
 
 What the core's rooms do not do:
 
-- **A writable folder with a read-only part can only be read there.** That
-  is so for each such folder of the app's, also where nobody moves
-  anything. A common one is a writable *Downloads* folder that holds the
-  app's AppImage.
-- **On NFS a room can probably only read the app's home.** The kernel names
-  the folder of each NFS mount "/", so SAM cannot tell two places of one
-  volume apart. Where the app's home lies on NFS, a read-only place of the
-  same volume therefore seems to be a part of the home, which makes the home
-  read-only in a room, and counts as the app's own, so that its read-only
-  mount alone protects it there.
+- **On NFS one wall is missing.** The kernel names the folder of an NFS
+  mount in a way that does not tell two places of one volume apart. Where
+  the app's home lies on NFS, a place of the same volume that the app may
+  not write therefore counts as the app's own, and in a room its read-only
+  mount alone protects it.
 - **Some harmless rooms are refused**, because SAM cannot tell them from
   harmful ones: a place the app may not write inside a folder of the app's
   that the room shows elsewhere, a folder of the app's laid over such
   places, and a read-only place of the room's own inside a folder of the
   app's.
 - **Rooms need Linux 6.12 or later.** An older kernel does not count a
-  sandbox's mounts, so the core builds no room there and says why. Nor does
-  it where SAM itself may write no file as large as its program for rooms,
-  or have about a thousand files open: the app starts, and each request is
-  refused.
+  sandbox's mounts, so the core builds no room there and says why.
 - A room that shows the app's whole root gets an empty `/tmp`, as the second
   sandbox has a `/tmp` of its own. A request that names `/tmp`, `/var/tmp`,
   `/dev/shm` or the runtime folder itself as a place to show is refused, so

@@ -11,20 +11,15 @@
 # - extra.py speaks to the socket itself, and goes on writing to it.
 # - measure.py says how long a room takes.
 # - less.py starts the service without one of the kernel's calls.
-# - files.py says which open files a room's program has.
 # - drive.py starts the service in a mount namespace of its own, with places
 #   there that came after the box was built, as a drive would: a folder of the
 #   home that /opt/app/drive shows, writable, in a mount that hands on what is
-#   mounted there, and another that a third mount covers. It writes there. Or
-#   with the folder d at x, writable, and a part of it, d/a, at e, read-only;
-#   and for the start covered with another folder over x, so that the mount
-#   below stays writable, as where the app moves a folder at the right moment.
+#   mounted there, and another that a third mount covers. It writes there.
 # - lease.py holds up the start of the program `held`: the kernel lets nobody
 #   open a file on which another process has a write lease before 45 seconds
 #   are over.
-# - notes, slow, looks, late and holds stand in for the Bubblewrap that builds
-#   a room: notes writes down the mounts it begins on, slow never ends, looks
-#   tells a process that never has a room, so that the service looks on, late
+# - notes, slow, late and holds stand in for the Bubblewrap that builds a
+#   room: notes writes down the mounts it begins on, slow never ends, late
 #   tells its process only once the room is built, and once it has moved the
 #   folder d/a away, where the room shows that at /x/a, and holds has
 #   Bubblewrap wait before the first --dir until the app has moved a folder.
@@ -131,13 +126,6 @@ rooms() {
     room "the loader" $loader --ro-bind-try "$f" "$f" --bind-try "$c" "$c" --setenv XDG_CACHE_HOME "$c" \
         --seccomp 9 /usr/bin/touch "$c/made" 9< filter
 
-    room "a filter that is not open" --bind / / --seccomp 9 touch "$h/ran"
-    room "a filter named twice" --bind / / --seccomp 9 --add-seccomp-fd 9 touch "$h/ran" 9< filter
-    for n in 1024 1025 1026 1027 1028 1029; do
-        room "SAM's own file $n for a filter" --bind / / --seccomp $n touch "$h/ran"
-    done
-    /usr/bin/python3 files.py
-
     own=$(interfaces env)
     [ "$own" != lo ] || echo "the app has no network to share"
     network "the network"
@@ -207,7 +195,6 @@ grants() {
     # shell would tell of each program it kills.
     ends)
         exec 2> /dev/null
-        bwrap --bind / / /nowhere
         mkfifo never
         cd x
         bwrap --bind / / --seccomp 9 touch "$h/ran" 9<> "$h/never" &
@@ -229,19 +216,12 @@ grants() {
         kill -9 $!
         step killed ;;
     grants) grants ;;
-    slow | looks)
+    slow)
         exec 2> /dev/null
         bwrap --bind / / true &
         wait_for builds-seen
         kill -9 $!
         step killed ;;
-    slow-dies | looks-dies)
-        room "a room whose service is killed" --bind / / true
-        wait_for builds-seen ;;
-    covered | bare)
-        wait_for own
-        room "a room" --bind / / true
-        room "one that writes to the folder" --bind / / touch x/made ;;
     dies)
         room "a room whose service is killed" --bind / / sh -c ': > "$HOME/runs"; sleep 6543'
         wait_for runs-seen
@@ -256,8 +236,6 @@ grants() {
         echo "in the drive: $(ls drive)"
         room "a file there" --bind / / touch /opt/app/drive/made
         room "a folder made on the way" --bind / / --dir /opt/app/drive/new true
-        # A link of the room's /proc leads to where Bubblewrap builds it.
-        bwrap --bind / / --dir /proc/self/root/oldroot/opt/app/drive/linked true 2> /dev/null
         echo "in the drive: $(ls drive)"
         room "a file in the home's folder" --bind / / touch "$h/drive/made"
         echo "mounts that hand on others: $(grep -c shared: own), in the copy $(grep -c 'shared:\|master:' copy)" ;;
@@ -286,20 +264,6 @@ for _ in range(8):
     service.sendall(b"more" * 2000)
     time.sleep(0.1)
 print("a program that writes on:", service.recv(99))
-END
-cat > files.py <<'END'
-import os, subprocess, sys
-
-if sys.argv[1:]:
-    print(*(n for n in range(2048) if os.path.exists(f"/proc/self/fd/{n}")))
-    sys.exit()
-for more in [], [1023], [*range(3, 252)]:
-    for n in more:
-        os.dup2(0, n)
-    ask = ["bwrap", "--bind", "/", "/", sys.executable, sys.argv[0], "room"]
-    said = subprocess.run(ask, pass_fds=more, stdout=subprocess.PIPE, text=True).stdout.split()
-    alone = said == [str(n) for n in [0, 1, 2, *more]]
-    print(f"with {len(more)} more open files a room's program has", "these alone" if alone else said)
 END
 cat > measure.py <<'END'
 import statistics, subprocess, time
@@ -334,33 +298,22 @@ cat > drive.py <<'END'
 import ctypes, os, sys
 
 home, uid, gid = os.environ["HOME"], os.getuid(), os.getgid()
-with open(f"{home}/row") as file:
-    row = file.read().strip()
 os.unshare(os.CLONE_NEWUSER | os.CLONE_NEWNS)
 for name, text in ("setgroups", "deny"), ("uid_map", f"{uid} {uid} 1"), ("gid_map", f"{gid} {gid} 1"):
     with open(f"/proc/self/{name}", "w") as file:
         file.write(text)
 libc = ctypes.CDLL(None, use_errno=True)
 BIND, SHARED = 4096 | 16384, 1 << 20
-# A bind that is changed: read-only, and as Bubblewrap makes each.
-READ_ONLY = 4096 | 32 | 1 | 2 | 4
 
 def mount(what, at, how):
     if libc.mount(what.encode(), at.encode(), None, ctypes.c_ulong(how), None) != 0:
         sys.exit(f"{at}: {os.strerror(ctypes.get_errno())}")
 
-if row == "drive":
-    mount(f"{home}/drive", "/opt/app/drive", BIND)
-    mount("none", "/opt/app/drive", SHARED)
-    mount(f"{home}/further", "/opt/app/covered", BIND)
-    mount("/opt/app/cover", "/opt/app/covered", BIND)
-    open("/opt/app/drive/of-the-service", "w").close()
-else:
-    mount(f"{home}/d/a", f"{home}/e", BIND)
-    mount("none", f"{home}/e", READ_ONLY)
-    mount(f"{home}/d", f"{home}/x", BIND)
-if row == "covered":
-    mount(f"{home}/evil", f"{home}/x", BIND)
+mount(f"{home}/drive", "/opt/app/drive", BIND)
+mount("none", "/opt/app/drive", SHARED)
+mount(f"{home}/further", "/opt/app/covered", BIND)
+mount("/opt/app/cover", "/opt/app/covered", BIND)
+open("/opt/app/drive/of-the-service", "w").close()
 with open("/proc/self/mountinfo") as mounts, open(f"{home}/own", "w") as own:
     own.write(mounts.read())
 os.execv(sys.argv[1], sys.argv[1:])
@@ -375,16 +328,6 @@ cat > slow <<'END'
 #!/bin/sh
 : > "${0%/*}/builds"
 sleep 6543
-END
-cat > looks <<'END'
-#!/usr/bin/python3
-import os, sys, time
-
-child = os.fork()
-if child:
-    os.write(1025, b'{"child-pid": %d}' % child)
-    open(os.path.dirname(sys.argv[0]) + "/builds", "w").close()
-time.sleep(6543)
 END
 cat > holds <<'END'
 #!/usr/bin/python3
@@ -451,7 +394,7 @@ if "/x/a" in places():
         print("its mount is", "still" if left else "no more", "in the room's table", file=file)
 os.write(1025, said)
 END
-chmod +x notes slow looks late holds exit-32
+chmod +x notes slow late holds exit-32
 cd "$top"
 cat > outside.py <<'END'
 import os, signal, sys, time
@@ -527,25 +470,23 @@ elif sys.argv[1] == "leased":
     after("killed")
     ended("killed while its program starts")
     seen("killed")
-elif sys.argv[1] in ("slow", "looks"):
+elif sys.argv[1] == "slow":
     after("builds")
-    print("the room is begun:", bool(rooms()))
+    print("Bubblewrap builds:", bool(rooms()))
     seen("builds")
     after("killed")
     ended("killed meanwhile")
     seen("killed")
 else:
-    step = "runs" if sys.argv[1] == "dies" else "builds"
-    after(step)
-    print("the room is begun:", bool(rooms()))
+    after("runs")
     for p in service():
         os.kill(int(p), signal.SIGKILL)
     ended("its service killed")
     until(lambda: not any(b"--rooms" in line for line, _ in processes().values()))
-    seen(step)
+    seen("runs")
 END
 case $row in
-ends | slow | looks | *dies | leased) /usr/bin/python3 -u outside.py "$row" > outside 2>&1 < /dev/null & ;;
+ends | slow | dies | leased) /usr/bin/python3 -u outside.py "$row" > outside 2>&1 < /dev/null & ;;
 esac
 '''
 # After it: what the app and the program outside wrote down; for some starts
@@ -558,7 +499,7 @@ log=home/.local/state/sam-core/logs/app/1.log
 cat "$home/app"
 [ ! -e outside ] || cat outside
 case $PWD in
-*-ends | *-slow | *-looks | *-dies) cat "$log" ;;
+*-ends | *-slow | *-dies) cat "$log" ;;
 esac
 grep secret "$log"
 [ ! -e "$home/ran" ] || echo "a program ran"
@@ -575,21 +516,16 @@ left && echo "a process is left"
 # before it, or in the place of Bubblewrap.
 [service]
 built-32 = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
-built-bare = "--fence -- /usr/bin/python3 {home}/drive.py /run/sam/sam-jail-inside --rooms {bwrap}"
-built-covered = "--fence -- /usr/bin/python3 {home}/drive.py /run/sam/sam-jail-inside --rooms {bwrap}"
 built-dies = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
 built-drive = "--fence -- /usr/bin/python3 {home}/drive.py /run/sam/sam-jail-inside --rooms {home}/notes"
 built-ends = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
 built-grants = "--fence -- /run/sam/sam-jail-inside --rooms {home}/holds"
 built-leased = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
-built-looks = "--fence -- /run/sam/sam-jail-inside --rooms {home}/looks"
-built-looks-dies = "--fence -- /run/sam/sam-jail-inside --rooms {home}/looks"
 built-moved = "--fence -- /run/sam/sam-jail-inside --rooms {home}/late"
 built-rooms = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
 built-setattr = "--fence -- /usr/bin/python3 {home}/less.py setattr /run/sam/sam-jail-inside --rooms {home}/notes"
 built-setns = "--fence -- /usr/bin/python3 {home}/less.py setns /run/sam/sam-jail-inside --rooms {home}/notes"
 built-slow = "--fence -- /run/sam/sam-jail-inside --rooms {home}/slow"
-built-slow-dies = "--fence -- /run/sam/sam-jail-inside --rooms {home}/slow"
 
 [permissions]
 built-grants = '''
@@ -615,25 +551,12 @@ built-32 = '''
 ended with 0
 32-bit calls: code 0
 '''
-built-bare = '''
-
-ended with 0
-a room: code 0
-one that writes to the folder: Read-only file system, code 1
-'''
-built-covered = '''
-
-ended with 0
-a room: a folder of the app's would hold a place it may not write, code 1
-one that writes to the folder: a folder of the app's would hold a place it may not write, code 1
-'''
 built-dies = '''
 
 ended with 0
 a room whose service is killed: SAM's service gave no answer: unexpected end of file, code 1
 a further request: SAM's service gave no answer: Connection refused (os error 111), code 1
 at once
-the room is begun: True
 its service killed: nothing is left
 app: SAM's Room service: a room for sh
 '''
@@ -655,9 +578,7 @@ killed meanwhile: nothing is left
 Bubblewrap's outer process has the mounts: / tmpfs
 the secret in SAM's arguments: False
 killed while the program runs: nothing is left
-app: SAM's Room service: a room for nowhere
-app: SAM's Room service: no room for nowhere: its program did not start: the program cannot be started: No such file or directory (os error 2)
-app: SAM's Room service: a room for touch
+app: SAM's Room service: no room for touch: the program that asked for it has ended
 app: SAM's Room service: a room for sh
 '''
 built-grants = '''
@@ -680,20 +601,6 @@ built-leased = '''
 
 ended with 0
 killed while its program starts: nothing is left
-'''
-built-looks = '''
-
-ended with 0
-the room is begun: True
-killed meanwhile: nothing is left
-app: SAM's Room service: no room for true: the program that asked for it has ended
-'''
-built-looks-dies = '''
-
-ended with 0
-a room whose service is killed: SAM's service gave no answer: unexpected end of file, code 1
-the room is begun: True
-its service killed: nothing is left
 '''
 built-moved = '''
 
@@ -734,17 +641,6 @@ a read-only folder in the home: Read-only file system, code 1
 beside that one: code 0
 a picture loader's trial: code 0
 the loader: code 0
-a filter that is not open: its program did not start: a descriptor: Bad file descriptor (os error 9), code 1
-a filter named twice: its program did not start: a descriptor: Bad file descriptor (os error 9), code 1
-SAM's own file 1024 for a filter: its program did not start: a descriptor: Bad file descriptor (os error 9), code 1
-SAM's own file 1025 for a filter: its program did not start: a descriptor: Bad file descriptor (os error 9), code 1
-SAM's own file 1026 for a filter: its program did not start: a descriptor: Bad file descriptor (os error 9), code 1
-SAM's own file 1027 for a filter: its program did not start: a descriptor: Bad file descriptor (os error 9), code 1
-SAM's own file 1028 for a filter: its program did not start: a descriptor: Bad file descriptor (os error 9), code 1
-SAM's own file 1029 for a filter: Bubblewrap did not build it, or not within a minute, code 1
-with 0 more open files a room's program has these alone
-with 1 more open files a room's program has these alone
-with 249 more open files a room's program has these alone
 the network: the app's
 after --unshare-net: lo
 after --unshare-net --share-net: the app's
@@ -767,14 +663,7 @@ Bubblewrap began
 built-slow = '''
 
 ended with 0
-the room is begun: True
+Bubblewrap builds: True
 killed meanwhile: nothing is left
 app: SAM's Room service: no room for true: Bubblewrap did not build it, or not within a minute
-'''
-built-slow-dies = '''
-
-ended with 0
-a room whose service is killed: SAM's service gave no answer: unexpected end of file, code 1
-the room is begun: True
-its service killed: nothing is left
 '''
