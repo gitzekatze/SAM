@@ -5,7 +5,10 @@
 // The ratings are today's SAM's (crates/sam-core/src/risk.rs), for what the
 // core gives by the same switch. links_unasked is the core's own: Dangerous,
 // as a link or a file may start a program outside the box; it is listed
-// without the desktop bus too, where it gives nothing yet. A folder is rated
+// without the desktop bus too, where it gives nothing yet. show_in_folder
+// adds little where the app has the network, and is a way out where it has
+// none, as the file manager opens any address it is handed: there it is
+// "Think twice", like the network itself, which gives more. A folder is rated
 // as it was granted, also where a place rule shows it read-only: the rule is
 // judged anew at each start. It is Dangerous where it leads into the system's
 // own folders that rule 5 lets through, /var and the administrator's home
@@ -174,7 +177,7 @@ impl Permissions {
                 "read and change all passwords in your keyring",
             ),
             (
-                network && *saved_logins,
+                (network || *links_unasked || *show_in_folder) && *saved_logins,
                 Dangerous,
                 "send all passwords in your keyring to anyone",
             ),
@@ -184,9 +187,14 @@ impl Permissions {
                 "answer media keys, lock the screen or keep it on",
             ),
             (
-                *show_in_folder,
+                *show_in_folder && network,
                 Harmless,
                 "open folders in your file manager",
+            ),
+            (
+                *show_in_folder && !network,
+                ThinkTwice,
+                "have your file manager open any address, also on the network",
             ),
             (
                 *game_controllers,
