@@ -183,7 +183,7 @@ use goblin::elf::{header, Elf};
 use std::ffi::{CString, OsStr, OsString};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, PipeReader, PipeWriter, Read, Seek, SeekFrom, Write};
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsFd, AsRawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -1414,9 +1414,10 @@ fn start_program(app: &Path) -> Option<header::Header> {
 }
 
 // The path by which the kernel reaches what the handle `it` names, in
-// /proc, with no link on the way but the handle's own.
-pub(crate) fn by(it: &impl AsRawFd) -> PathBuf {
-    PathBuf::from(format!("/proc/self/fd/{}", it.as_raw_fd()))
+// /proc, with no link on the way but the handle's own. It is good only
+// while the handle is open: later the same number may name something else.
+pub(crate) fn by(it: &impl AsFd) -> PathBuf {
+    PathBuf::from(format!("/proc/self/fd/{}", it.as_fd().as_raw_fd()))
 }
 
 // The handle of `name` in the folder of the handle `folder`, which no link

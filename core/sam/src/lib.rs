@@ -160,8 +160,8 @@ fn open_read_only(path: impl AsRef<Path>, flags: i32) -> io::Result<File> {
 }
 
 // Makes the new folder `path`, which SAM's user alone may enter (mode 0700).
-// It fails where anything is there already, a link too, so that SAM never
-// takes a folder for its own that somebody else made.
+// It fails where anything is there already, a link too. Who goes on all the
+// same opens it next with no link followed, as run::made does.
 fn new_private_folder(path: impl AsRef<Path>) -> io::Result<()> {
     fs::DirBuilder::new().mode(0o700).create(path)
 }
