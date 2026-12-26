@@ -60,7 +60,10 @@
 // entry (`entry`, sam::inspect::Entry), cleaned, but the app's own words,
 // whose name may be another app's; and the name of the file beside the app
 // that holds its icon (`icon`), null without one. The sentence leaves them
-// out. run's reply holds the app's exit code, whether it succeeded, a summary
+// out. `other_entries` there are the paths of the menu and autostart entries
+// that start the same AppImage without SAM (menu::others), null where SAM did
+// not get through all entries; the person is told of each on stderr. run's
+// reply holds the app's exit code, whether it succeeded, a summary
 // of how it ended in a few words, the reason it failed as far as its output
 // tells (a sentence, also told as below; else null, as always where stderr is
 // a file or a pipe, which SAM does not read), and what the helper in the box
@@ -294,6 +297,19 @@ fn add(
         tell,
     } = intake::store(prepared, asked)?;
     tell.iter().for_each(|line| told(line));
+    let others = sam::menu::others(&host, appimage);
+    if others.is_none() {
+        told(
+            "SAM could not look through every menu and autostart entry, so one may still start \
+             this AppImage without SAM",
+        );
+    }
+    for other in others.iter().flatten() {
+        told(&format!(
+            "the entry {other:?} starts this AppImage without SAM, so without a box; delete or \
+             hide it, and use SAM's own, marked \"(sandboxed by SAM)\""
+        ));
+    }
     let mut said = format!("SAM added the app {}, unpacked into {copy:?}", id.as_str());
     for why in &read_only {
         said.push_str(&format!("\n{why}"));
@@ -306,6 +322,7 @@ fn add(
         "facts": seen.facts,
         "entry": seen.entry,
         "icon": seen.icon,
+        "other_entries": others,
         "read_only": read_only,
     });
     Ok((said, data))

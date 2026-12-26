@@ -40,7 +40,7 @@ pub mod intake;
 pub mod layers;
 pub mod links;
 pub mod log;
-mod menu;
+pub mod menu;
 pub mod names;
 pub mod permissions;
 pub mod places;

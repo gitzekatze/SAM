@@ -4376,7 +4376,38 @@ app only gives words to show, to sort by and to know its windows by
   the core does not say why the entry stays. No start and no review changes an
   entry, so the rest of what you change in it stays until the app goes.
 
-The core does not see entries that other tools made for the same AppImage.
+Another entry may start the same AppImage with no box at all: one that
+AppImageLauncher, Gear Lever or appimaged made, one you wrote, or one the app
+itself wrote to start at each login. Once the core has added an app, it looks
+through your autostart folder (`~/.config/autostart`, or where
+`XDG_CONFIG_HOME` leads) and the menu folders of you and of the system, and
+names each such entry by its path. It changes and hides none
+(`sams_menu_entry_starts_the_app_only_through_sam`):
+
+- An entry counts where the AppImage's path stands anywhere in its `Exec` or
+  `TryExec` lines, also behind `env`, in a shell's command, in quotes, in a
+  further action of the entry, or where a path there leads to the AppImage
+  through links. One that is only taken out of the menu (`NoDisplay`) counts
+  too, as it still opens files.
+- An entry does not count where it is hidden (`Hidden=true`), where your own
+  file of the same name takes its place, where it starts the app through
+  `/usr/bin/sam-jail`, or where it starts another file.
+- Delete the file it names to be rid of it. An entry of the system belongs to
+  a package; hide it with a file of the same name in
+  `~/.local/share/applications` that holds the two lines `[Desktop Entry]` and
+  `Hidden=true`. The program that made an entry may delete the AppImage
+  together with it.
+- The entries are other programs' files, so the core reads at most 1 MiB of
+  each and names the first 20 it finds. After 5 seconds it stops looking,
+  names none, and says that it could not look through all of them.
+- *Not covered:* an entry made after the add; one in a folder inside a menu
+  folder; the system's autostart folder; one that names a command without its
+  path, or its path with `~` or `$HOME`; an AppImage whose path holds a
+  backslash; an entry that starts a script or a D-Bus service that starts the
+  AppImage; one that starts a copy of the AppImage; and one larger than 1 MiB.
+- *Named without need:* an autostart entry that GNOME alone leaves out, by its
+  own key `X-GNOME-Autostart-enabled=false`; and an entry for a file that is
+  gone, whose name was the AppImage's with a space and more behind it.
 
 Adding an AppImage and *Unpack Again* first copy the file into SAM's own
 data folder, reading it once; its checksum, its signature and what is

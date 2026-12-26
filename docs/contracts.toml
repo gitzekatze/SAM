@@ -366,8 +366,8 @@ playbook = "Without strace the diagnose run is unavailable and SAM says so; repa
 [[contract]]
 id = "desktop-notify-menu"
 component = "desktop-utils"
-assumes = "notify-send shows a notification when a menu start fails, and update-desktop-database -q refreshes the menu cache; both are optional."
-covers = ["program:notify-send", "program:update-desktop-database", "option:-q"]
+assumes = "notify-send shows a notification when a menu start fails, and update-desktop-database -q refreshes the menu cache; both are optional. The new core (core/) runs the refresh through coreutils' /usr/bin/timeout, which ends it after 5 s, as it waits at a named pipe in the menu folder; without that program the core leaves the refresh out."
+covers = ["program:notify-send", "program:update-desktop-database", "path:/usr/bin/timeout", "option:-q"]
 probe = "none"
 tests = ["found_appimages_get_a_menu_entry_only_with_a_sandbox", "sams_menu_entry_starts_the_app_only_through_sam"]
 on_break = "feature"
@@ -766,6 +766,18 @@ on_break = "feature"
 coverage = "partial"
 gaps = "user-dirs.dirs is tested; XDG_CONFIG_HOME and XDG_DATA_HOME pointing elsewhere are not, but for the menu entry of the new core (core/)."
 playbook = "These are long-stable standards; a change would show in SAM's own folders and menu entries."
+
+[[contract]]
+id = "other-programs-entries"
+component = "freedesktop"
+assumes = "What starts from the desktop's menu or at the login is a file NAME.desktop in the folder applications of a data folder (XDG_DATA_HOME or ~/.local/share, those of XDG_DATA_DIRS, /usr/local/share and /usr/share) or in the folder autostart of the settings folder, in the form of the Desktop Entry Specification: its commands stand in Exec and TryExec, Hidden=true deletes it, and in the menu the person's file hides a system's of the same name. The new core (core/) names those that start an AppImage it adds without SAM. AppImageLauncher, Gear Lever and appimaged write the AppImage's whole path into Exec, in double quotes, in single quotes or in none."
+covers = ["path:/usr/share", "path:/usr/local/share"]
+probe = "none"
+tests = ["sams_menu_entry_starts_the_app_only_through_sam"]
+on_break = "feature"
+coverage = "partial"
+gaps = "The test writes the entries itself, in the forms those programs' sources show; none of the programs runs in it."
+playbook = "Where a program writes its entries elsewhere or in another form, the core does not name them, and the app still starts in its box from SAM's own entry. Add the form to core/sam/tests/menu.toml, then to core/sam/src/menu.rs."
 
 [[contract]]
 id = "install-replaces-the-empty-file"
