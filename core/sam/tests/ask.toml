@@ -244,6 +244,39 @@ appimage-app-1
 appimage-copy-1
 ''']
 
+# Only an answer to the question counts. A yes that comes after a question which
+# SAM could not write, as the disk was full, adds nothing (on a slow computer it
+# comes before the question, which makes this line weaker and never red). Nor
+# does one that is there before SAM asks, here in a file, for which SAM writes
+# no question. The same word after the question adds the app, also where the
+# folder of SAM's apps is a link.
+early = ['''
+format = 1
+network.access = "full"
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+version 1; echo yes >answer
+(sleep 3; printf 'yes\n') 2>/dev/null |
+    "$0" --ask add App.AppImage --permissions permissions.toml 2>/dev/null >/dev/full
+echo "code $?"; ls $apps 2>/dev/null
+"$0" --ask add App.AppImage --permissions permissions.toml 2>/dev/null <answer |
+    grep -o -e '"ask"' -e '"answer":"[^"]*"' -e '"ok":[a-z]*'
+ls $apps 2>/dev/null
+ask 'yes\n' true "$0" add App.AppImage --permissions permissions.toml | tail -n 1; ls $apps
+export HOME="$PWD/other"; mkdir -p elsewhere other/${apps%/*}; ln -s "$PWD/elsewhere" other/$apps
+ask 'yes\n' true "$0" add App.AppImage --permissions permissions.toml | tail -n 1; ls elsewhere
+''', '''
+code 1
+"answer":"needs your yes"
+"ok":false
+done: appimage-app-1
+appimage-app-1
+done: appimage-app-1
+appimage-app-1
+''']
+
 # The questions before a review, which shows what the app may do, and before a
 # remove, which grants nothing. A yes to a review is one to the settings shown:
 # after a change meanwhile the app needs another.
