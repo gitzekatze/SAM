@@ -300,9 +300,9 @@ fn folders(permissions: &Permissions) -> Vec<(PathBuf, Access)> {
 
 // An app's settings after a change: the text SAM stores, where each granted
 // folder leads (Record::granted), and what the app may do that it could not
-// before. `moved` says whether a folder whose access rises leads
-// elsewhere than the person confirmed, and `read_only` why a folder newly
-// granted read-write is shown read-only all the same.
+// before. `moved` says whether a folder whose access rises leads elsewhere than
+// the person confirmed, and `read_only` why a folder newly granted read-write
+// is shown read-only all the same.
 struct Change {
     text: String,
     places: Vec<String>,

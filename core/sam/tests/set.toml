@@ -14,7 +14,7 @@ add() {
     "$0" add App.AppImage --permissions permissions.toml --yes \
         --checksum "$(sha256sum App.AppImage | cut -d' ' -f1)" >said 2>&1 || cat said
 }
-change() { "$0" set $app "$@" </dev/null; }
+change() { "$0" set $app "$@" </dev/null 2>&1; }
 ask() { python3 ask.py "$0" $app "$@"; }
 stored() { python3 stored.py $at/permissions.toml $1; }
 led() { grep ^granted $at/record.toml; }
