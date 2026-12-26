@@ -69,12 +69,12 @@ use crate::places::{self, Host};
 use crate::record::AppId;
 use crate::run::APP;
 use crate::{failed, intake, Error};
+use rustix::fs::{OFlags, ResolveFlags};
 use std::env::ArgsOs;
 use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::net::Shutdown;
-use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::CommandExt;
@@ -413,7 +413,7 @@ impl Links {
     // where it is not there, is anything else, or lies in the box alone.
     fn outside(&self, root: &File, path: &Path) -> Option<(File, bool)> {
         let below = path.strip_prefix("/").ok()?;
-        let shown = places::opened(root.as_raw_fd(), below, 0, libc::RESOLVE_IN_ROOT).ok()?;
+        let shown = places::opened(root, below, OFlags::empty(), ResolveFlags::IN_ROOT).ok()?;
         let (id, _, _, folder) = boxes::identity(&shown).ok()?;
         let own = self.own.iter().filter_map(|(inside, outside)| {
             let below = path.strip_prefix(inside).ok()?;

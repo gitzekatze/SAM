@@ -56,7 +56,7 @@
 use crate::intake::by;
 use crate::places::{self, Host};
 use crate::{layers, Error};
-use rustix::fs::{makedev, statx, AtFlags, StatxAttributes, StatxFlags};
+use rustix::fs::{makedev, statx, AtFlags, OFlags, ResolveFlags, StatxAttributes, StatxFlags};
 use rustix::io::{fcntl_setfd, FdFlags};
 use rustix::process::{getgid, getuid, kill_process_group, setrlimit};
 use rustix::process::{Pid, Resource, Rlimit, Signal};
@@ -410,8 +410,8 @@ pub fn identity(fd: &impl AsFd) -> io::Result<((u64, u64), u64, bool, bool)> {
 pub fn shown(pid: i32, points: Vec<Mount>) -> Vec<(Option<(u64, u64)>, Mount)> {
     let root = File::open(format!("/proc/{pid}/root")).ok();
     let shown = |m: &Mount| {
-        let (root, at) = (root.as_ref()?.as_raw_fd(), m.at.strip_prefix("/").ok()?);
-        let fd = places::opened(root, at, libc::O_NOFOLLOW, libc::RESOLVE_IN_ROOT);
+        let (root, at) = (root.as_ref()?, m.at.strip_prefix("/").ok()?);
+        let fd = places::opened(root, at, OFlags::NOFOLLOW, ResolveFlags::IN_ROOT);
         let (id, mount, top, _) = identity(&fd.ok()?).ok()?;
         (mount == m.id && top).then_some(id)
     };
