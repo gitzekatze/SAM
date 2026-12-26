@@ -106,8 +106,36 @@ rows = [
   ["class-129", 'wm_class="wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"', { "app.desktop" = ["fill", "x\n", "[Desktop Entry]\nStartupWMClass=", "w", "128"] }, ""],
   ["categories-32", 'categories=["c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","d"]', { "app.desktop" = ["fill", "d\n", "[Desktop Entry]\nCategories=", "c;", "31"] }, ""],
   ["categories-33", 'categories=["c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c","c"]', { "app.desktop" = ["fill", "d\n", "[Desktop Entry]\nCategories=", "c;", "32"] }, ""],
-  ["types-64", 'file_types=["a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","c/d"]', { "app.desktop" = ["fill", "c/d\n", "[Desktop Entry]\nMimeType=", "a/b;", "63"] }, ""],
-  ["types-65", 'file_types=["a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b"]', { "app.desktop" = ["fill", "c/d\n", "[Desktop Entry]\nMimeType=", "a/b;", "64"] }, ""],
+  # 11 lines of 16 file types and one of 14; the end of a line is no part of
+  # the text.
+  ["types-190", """file_types=[\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","c/d"]\
+    """, { "app.desktop" = ["fill", "c/d\n", "[Desktop Entry]\nMimeType=", "a/b;", "189"] }, ""],
+  ["types-191", """file_types=[\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b",\
+    "a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b","a/b"]\
+    """, { "app.desktop" = ["fill", "c/d\n", "[Desktop Entry]\nMimeType=", "a/b;", "190"] }, ""],
   ["word-127", 'categories=["ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]', { "app.desktop" = ["fill", "\n", "[Desktop Entry]\nCategories=", "c", "127"] }, ""],
   ["word-128", "programs=0", { "app.desktop" = ["fill", "\n", "[Desktop Entry]\nCategories=", "c", "128"] }, ""],
   ["entry-262144", 'name="Late"', { "app.desktop" = ["fill", "Name=Late", "[Desktop Entry]\n\n", "#\n", "131059"] }, ""],

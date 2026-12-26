@@ -24,14 +24,32 @@
 // it only while its command is as SAM wrote it. While anything lies at its
 // name, no new app gets that ID (intake.rs), so within one data folder an
 // entry left over never starts another app.
+//
+// An entry of another program (AppImageLauncher, Gear Lever, appimaged, the
+// app itself) or of the person's own hand may start the same AppImage with no
+// box at all, from the menu or at each login, while they believe that SAM
+// protects them. others() finds those, for an add to name; SAM changes and
+// hides none. It looks through the person's autostart folder and the menu
+// folders. An entry counts where a path anywhere in its commands leads to the
+// AppImage, also in those of its further actions, and also where NoDisplay
+// only takes it out of the menu, as it still opens files. It does not count
+// where it is hidden, by its own group alone, as the tools copy the other
+// groups from the app; where the person's file of the same ID hides it; nor
+// where the command is SAM's. All these files are others' words: they may be
+// huge, broken, no files at all, or on a network drive that does not answer,
+// so others() reads none above 1 MiB and waits at most 5 s for all. That
+// limits the search, not the end of the program: where a FUSE disk (sshfs)
+// does not answer, the thread may wait in the kernel, which holds sam-jail's
+// end until the disk answers or is unmounted.
 
 use crate::inspect::Entry;
+use crate::places::Host;
 use crate::record::AppId;
-use crate::{failed, read_text, replace, Error};
-use std::fs;
-use std::io;
+use crate::{failed, read_most, read_text, replace, Error};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::{env, fs, io, sync::mpsc, thread, time::Duration};
 
 const SAM: &str = "/usr/bin/sam-jail";
 
@@ -148,10 +166,95 @@ pub(crate) fn remove(data: &Path, id: &AppId) -> Option<String> {
     }
 }
 
+// The entries of others that start the AppImage `appimage` without SAM (see
+// the top of this file), those that start it at the login first, and whether
+// SAM looked at every entry: not where the 5 s were over, or where there are
+// more than the 20 it names. The thread that looks may then go on until the
+// program ends, so one that lives long must not ask again and again. What
+// shows the entries must escape them, as whoever wrote a file chose its name.
+pub fn others(host: &Host, appimage: &Path) -> (Vec<String>, bool) {
+    let (host, appimage) = (host.clone(), appimage.to_owned());
+    let ((tx, rx), (done, ended)) = (mpsc::channel(), mpsc::channel());
+    thread::spawn(move || {
+        let appimage = fs::canonicalize(appimage).ok()?;
+        let login = vec![host.configs[0].join("autostart")];
+        let all = [login, menus(&host)].into_iter().flat_map(entries);
+        for (_, at) in all.filter(|(_, at)| starts(at, &appimage)) {
+            tx.send(at.to_string_lossy().into()).ok()?;
+        }
+        done.send(()).ok()
+    });
+    let all = ended.recv_timeout(Duration::from_secs(5)).is_ok();
+    let others = rx.try_iter().take(20).collect();
+    (others, all && rx.try_recv().is_err())
+}
+
+// The menu folders of the person and of this computer, the person's first.
+pub(crate) fn menus(host: &Host) -> Vec<PathBuf> {
+    let set = env::var_os("XDG_DATA_DIRS").unwrap_or_default();
+    let own = [host.data.clone(), host.home().join(".local/share")];
+    let all = own.into_iter().chain(env::split_paths(&set));
+    let all = all.chain(["/usr/local/share".into(), "/usr/share".into()]);
+    let all = all.filter(|d| d.is_absolute());
+    all.map(|d| d.join(MENU)).collect()
+}
+
+// The entries right in `folders` by their IDs: each file ID.desktop. Of one ID
+// only the first counts, as the desktop has it for the menu folders.
+pub(crate) fn entries(folders: Vec<PathBuf>) -> BTreeMap<String, PathBuf> {
+    let mut entries = BTreeMap::new();
+    for e in folders.iter().flat_map(fs::read_dir).flatten().flatten() {
+        if let Some(id) = e.file_name().to_string_lossy().strip_suffix(".desktop") {
+            entries.entry(id.to_owned()).or_insert(e.path());
+        }
+    }
+    entries
+}
+
+// Whether the entry `at` starts the AppImage with the real path `appimage`
+// without SAM.
+fn starts(at: &Path, appimage: &Path) -> bool {
+    let text = read_most(at, 1 << 20, true).unwrap_or_default();
+    let text = String::from_utf8_lossy(&text);
+    let (mut own, mut hidden, mut starts) = (false, false, false);
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('[') {
+            own = line == "[Desktop Entry]";
+        }
+        let (key, v) = line.split_once('=').unwrap_or_default();
+        let v = v.trim();
+        match key.trim() {
+            "Hidden" if own => hidden = v == "true",
+            "Exec" | "TryExec" => starts |= !v.starts_with(SAM) && leads(v, appimage),
+            _ => {}
+        }
+    }
+    starts && !hidden
+}
+
+// Whether a path anywhere in `command` leads to `appimage`, through links too.
+// A path begins and ends where a space, a quote or another mark stands; of all
+// the places where it may end, the last with something there counts. So quotes,
+// a shell's command and spaces in a name need no rules of their own, and a
+// path that only begins like the AppImage's ("App.AppImage.old") is another.
+// "%%" stands for "%" in an entry.
+fn leads(command: &str, appimage: &Path) -> bool {
+    let text = format!(" {command} ").replace('\\', "").replace("%%", "%");
+    let edge = |c: char| " \"'`=:;&|()".contains(c);
+    text.match_indices('/').any(|(i, _)| {
+        let (before, path) = text.split_at(i);
+        let real = |(end, _)| fs::canonicalize(&path[..end]).ok();
+        before.ends_with(edge)
+            && path.rmatch_indices(edge).find_map(real).as_deref() == Some(appimage)
+    })
+}
+
 // Has the desktop's own tool, where it is installed, list anew which entries
-// open which file types. Without it, only that list lags.
+// open which file types. Without it, only that list lags. It reads every entry
+// there and would wait at a pipe, so it gets 5 s.
 fn refresh(data: &Path) {
-    let mut tool = Command::new("/usr/bin/update-desktop-database");
-    tool.arg("-q").arg(data.join(MENU)).stdin(Stdio::null());
+    let mut tool = Command::new("/usr/bin/timeout");
+    tool.args(["5", "/usr/bin/update-desktop-database", "-q"]);
+    tool.arg(data.join(MENU)).stdin(Stdio::null());
     let _ = tool.stdout(Stdio::null()).stderr(Stdio::null()).status();
 }

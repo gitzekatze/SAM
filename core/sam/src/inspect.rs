@@ -121,7 +121,9 @@ impl Entry {
         let half = |t: &str| word(t, "-._+");
         self.file_types
             .retain(|t| t.split_once('/').is_some_and(|(a, b)| half(a) && half(b)));
-        self.file_types.truncate(64);
+        // So few that the longest menu entry stays within the 64 KiB that a
+        // remove reads of it (menu::remove).
+        self.file_types.truncate(190);
         self
     }
 }
