@@ -103,6 +103,7 @@
 #[path = "../portal.rs"]
 mod portal;
 
+use rustix::termios::{tcflush, QueueSelector};
 use sam::display;
 use sam::intake::{self, Added, Asked, Known};
 use sam::permissions::NetworkAccess;
@@ -115,7 +116,6 @@ use sam::{notice, Error};
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::io::{IsTerminal, Write};
-use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::Ordering::SeqCst;
@@ -500,8 +500,7 @@ fn agreed(yes: Option<bool>, mut next: &str, (risk, what): (Risk, &str)) -> Resu
     let dangerous = risk == Risk::Dangerous;
     let mut answer = String::new();
     if yes.is_none() && input.is_terminal() && errors.is_terminal() {
-        // SAFETY: tcflush takes no memory, only the input's descriptor.
-        unsafe { libc::tcflush(input.as_raw_fd(), libc::TCIFLUSH) };
+        let _ = tcflush(&input, QueueSelector::IFlush);
         let question = match dangerous {
             true => "Some of this is Dangerous. If you agree, type yes in full: ",
             false => "Do you agree? [y/N] ",
