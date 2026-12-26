@@ -4380,8 +4380,8 @@ The core does not see entries that other tools made for the same AppImage.
 
 Nobody reads what a program from the menu writes to its errors, so where
 `sam-jail open` fails there, the core has the desktop show one notification,
-such as "The start of appimage-paint-1 failed", with SAM's own sentence and the place
-of the logs (`sams_menu_entry_starts_the_app_only_through_sam`):
+such as "The start of appimage-paint-1 failed", with SAM's own sentence and the
+place of the logs (`sams_menu_entry_starts_the_app_only_through_sam`):
 
 | How the start ended | Notification |
 |---|---|
