@@ -882,9 +882,10 @@ impl Base {
     // - it reads its files in memory from copies of the descriptors with a
     //   position of their own: Bubblewrap reads each from where it stands,
     //   so the slower of two readers of one would show an empty file;
-    // - it has none of what the start adds after this: no pipe, report,
-    //   variable, argument or terminal of the app's, and the helper's
-    //   Landlock as whoever starts it asks (run.rs).
+    // - it has none of what the start adds after this: no socket on which to
+    //   ask for a room (rooms.rs), no pipe, report, variable, argument or
+    //   terminal of the app's, and the helper's Landlock as whoever starts it
+    //   asks (run.rs).
     pub fn twin(&self, x86_32: bool) -> Result<Base, Error> {
         let mut b = self.clone();
         b.share_ipc = false;

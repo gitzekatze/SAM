@@ -42,7 +42,10 @@ row=$(cat row)
 {
     case $row in
     refused | few) asks ;;
-    missing | ended | dies) asks | sed 's/answer: .* (SAM/answer: WHY (SAM/' ;;
+    missing | ended | dies)
+        asks | sed 's/answer: .* (SAM/answer: WHY (SAM/'
+        # SAM says what it lacks only where the app still runs by then.
+        sleep 5 ;;
     asked)
         umask 027
         echo "l7 $(ulimit -Sn) $(ulimit -Hn)" > limit
