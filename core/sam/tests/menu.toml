@@ -196,6 +196,7 @@ format = 1
 Name=App
 ''', '''
 put() { at=$1.desktop; shift; printf '%s\n' '[Desktop Entry]' "$@" >"$at"; }
+unset XDG_CONFIG_HOME
 image=$PWD/App.AppImage login=.config/autostart system=sys/applications
 mkdir -p $menu $login $system "copy$PWD"
 ln -s "$image" link; cp "$image" "copy$image"; cp "$image" "$image old"
