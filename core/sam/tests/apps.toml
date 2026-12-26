@@ -1,0 +1,262 @@
+# The rows of apps.rs, in the form of common/mod.rs.
+
+# `add` adds an AppImage. `list` shows SAM's list, each app and each AppImage
+# found on a line of its own with all its fields, letters beyond ASCII and
+# signs that show as nothing as numbers.
+tools = '''
+exec 2>&1
+unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
+app=appimage-app-1 apps=.local/share/sam-core/apps
+at=$apps/$app starts=$XDG_RUNTIME_DIR/sam-core
+add() { "$0" add "$1" --permissions permissions.toml >said 2>&1 || cat said; }
+list() { "$0" --json list | python3 show.py; }
+cat >show.py <<'END'
+import json, sys
+
+data = json.loads(sys.stdin.read() or '{"data": {}}')["data"]
+for name, all in data.items():
+    print(f"{name}:")
+    for one in all:
+        print(json.dumps(one, sort_keys=True))
+END
+'''
+
+[rows]
+
+# Each app is in the list, with what must happen before it starts: one that is
+# as SAM added it; one whose record SAM cannot read; one whose AppImage is
+# another by now; one whose AppImage is gone; one whose record was changed
+# outside SAM, with a name that holds codes and a line's end; and one with the
+# mark of an add that was stopped, sealed as SAM seals it. A file among them is
+# no app. The folder that a killed add left goes, and the one of an add that
+# runs, for which its lock stands, stays.
+states = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=Tom & <b>Jerry</b>
+Icon=app
+''', '''
+add App.AppImage
+for name in broken changed gone review stopped; do
+    cp App.AppImage $name.AppImage; add $name.AppImage
+done
+echo "format = 2" >$apps/appimage-broken-1/record.toml
+echo more >>changed.AppImage; rm gone.AppImage
+sed -i 's/^name = .*/name = "X\\nY\\u001b\\u202eZ"/' $apps/appimage-review-1/record.toml
+python3 - $apps/appimage-stopped-1 <<'END'
+import hashlib, json, sys, tomllib
+
+record, permissions = [open(f"{sys.argv[1]}/{name}.toml", encoding="utf-8").read()
+                       for name in ("record", "permissions")]
+
+def check(text):
+    fields = json.dumps(tomllib.loads(text) | {"check": ""}, ensure_ascii=False,
+                        separators=(",", ":"))
+    return hashlib.sha256(f"{fields}\0{permissions}".encode()).hexdigest()
+
+was = tomllib.loads(record)["check"]
+if check(record) != was:
+    sys.exit("SAM seals a record in another way")
+new = record.replace("\n[fingerprint]", "adding = true\n\n[fingerprint]")
+with open(f"{sys.argv[1]}/record.toml", "w", encoding="utf-8") as file:
+    file.write(new.replace(was, check(new)))
+END
+touch $apps/file; mkdir -p $apps/.adding-1-1/app/locked $apps/.adding-1-2
+chmod 0 $apps/.adding-1-1/app/locked
+flock $apps/.adding-1-2 "$0" list
+ls -A $apps | grep adding; list
+''', '''
+appimage-app-1 (ready): Tom & ‹b›Jerry‹/b›
+appimage-broken-1 (broken): appimage-broken-1
+    "{root}/states/.local/share/sam-core/apps/appimage-broken-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or add the AppImage again under another path, as a new app; `sam-jail remove appimage-broken-1` deletes this one
+appimage-changed-1 (add again): Tom & ‹b›Jerry‹/b›
+    Its AppImage changed since SAM unpacked it, or SAM cannot look at it.
+appimage-gone-1 (ready): Tom & ‹b›Jerry‹/b›
+    Its AppImage is gone. The app starts all the same.
+appimage-review-1 (review): X YZ
+    The settings of appimage-review-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-review-1`.
+appimage-stopped-1 (add again): Tom & ‹b›Jerry‹/b›
+    SAM has not finished taking its changed AppImage.
+.adding-1-2
+apps:
+{"app": "appimage-app-1", "icon": "{root}/states/.local/share/sam-core/apps/appimage-app-1/icon.png", "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "", "state": "ready"}
+{"app": "appimage-broken-1", "icon": "{root}/states/.local/share/sam-core/apps/appimage-broken-1/icon.png", "name": "appimage-broken-1", "running": false, "says": "\"{root}/states/.local/share/sam-core/apps/appimage-broken-1/record.toml\": the record is in format 2; this SAM reads format 1. Put this right, or add the AppImage again under another path, as a new app; `sam-jail remove appimage-broken-1` deletes this one", "state": "broken"}
+{"app": "appimage-changed-1", "icon": "{root}/states/.local/share/sam-core/apps/appimage-changed-1/icon.png", "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "Its AppImage changed since SAM unpacked it, or SAM cannot look at it.", "state": "add again"}
+{"app": "appimage-gone-1", "icon": "{root}/states/.local/share/sam-core/apps/appimage-gone-1/icon.png", "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "Its AppImage is gone. The app starts all the same.", "state": "ready"}
+{"app": "appimage-review-1", "icon": "{root}/states/.local/share/sam-core/apps/appimage-review-1/icon.png", "name": "X YZ", "running": false, "says": "The settings of appimage-review-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-review-1`.", "state": "review"}
+{"app": "appimage-stopped-1", "icon": "{root}/states/.local/share/sam-core/apps/appimage-stopped-1/icon.png", "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "SAM has not finished taking its changed AppImage.", "state": "add again"}
+found:
+''']
+
+# What the usual folders hold: a newer file by an app's name, with no ending
+# and in a folder that a second one leads to, is offered for that app, once;
+# one that lay there before the app's own AppImage is not; one whose name two
+# apps have, and one whose name holds no letter SAM names an app by, is
+# offered for none. A name with codes, a line's end and markup is shown
+# cleaned, and its path is exact. Left out are the AppImages SAM has, also the
+# one it knows by a link's path; a name that is no text; and what is no
+# AppImage or no file: a link, a pipe, a folder, a text and half an AppImage.
+# Of very many, 100 are listed.
+found = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Icon=app
+''', '''
+mkdir AppImages Applications .local/bin one two; ln -s .local/bin bin; ln -s Applications by
+cp App.AppImage Applications/App-1.AppImage; sleep 0.1
+cp App.AppImage AppImages/App.AppImage; add AppImages/App.AppImage
+for folder in one two; do cp App.AppImage $folder/Two.AppImage; add $folder/Two.AppImage; done
+cp App.AppImage Applications/Mine.AppImage; add by/Mine.AppImage
+sleep 0.1; cp App.AppImage .local/bin/app-2; cd Applications
+for name in Two-3 日本 "$(printf 'x\033[31m\n<b>y\342\200\256')" "$(printf 'n\377')"; do
+    cp ../App.AppImage "$name.AppImage"
+done
+ln -s ../App.AppImage link.AppImage; mkfifo pipe.AppImage; mkdir folder.AppImage
+echo text >text.AppImage; head -c 200 ../App.AppImage >half.AppImage; cd ..
+list | sed 1,/^found/d; "$0" list | grep -v '^appimage-'
+for n in $(seq 120); do cp App.AppImage AppImages/Many$n.AppImage; done; list | grep -c '"path"'
+''', '''
+{"for": "appimage-app-1", "path": "{root}/found/.local/bin/app-2", "shown": "{root}/found/.local/bin/app-2"}
+{"for": "", "path": "{root}/found/Applications/Two-3.AppImage", "shown": "{root}/found/Applications/Two-3.AppImage"}
+{"for": "", "path": "{root}/found/Applications/x\u001b[31m\n<b>y\u202e.AppImage", "shown": "{root}/found/Applications/x[31m \u2039b\u203ay.AppImage"}
+{"for": "", "path": "{root}/found/Applications/\u65e5\u672c.AppImage", "shown": "{root}/found/Applications/\u65e5\u672c.AppImage"}
+{root}/found/.local/bin/app-2 can be added; it may be another version of appimage-app-1
+{root}/found/Applications/Two-3.AppImage can be added
+{root}/found/Applications/x[31m ‹b›y.AppImage can be added
+{root}/found/Applications/日本.AppImage can be added
+100
+''']
+
+# Three starts, two of one app, one of these by a program that an update
+# replaces while it runs. In the first app's folder of starts lie also the
+# number of the test's own shell, which is no start, that of the other app's
+# start, one that no process has, and a name that is no number. A stop reaches
+# the app's two starts, which end as a logout ends them, and nothing else; the
+# list says the same of who runs.
+stops = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Icon=app
+''', '''
+other=appimage-other-1
+runs() { "$0" --json list | python3 show.py | grep -o '"running": [a-z]*'; }
+start() {
+    timeout -s KILL 30 "$1" --json run $2 -- "$HOME/wait" >$3 2>$3.said &
+    for n in $(seq 250); do ! grep -q wait $3.said || return; sleep 0.1; done
+    echo "$2 did not run"; cat $3.said
+}
+ended() { for name; do grep -o '"summary":"[^"]*"' $name; done; }
+cp App.AppImage Other.AppImage; add App.AppImage; add Other.AppImage
+for id in $app $other; do mkdir -m 700 $apps/$id/home; mkfifo $apps/$id/home/wait; done
+mkdir program; cp "$0" "${0%/*}/sam-jail-inside" program
+"$0" stop $app; "$0" stop appimage-none-1
+start "$0" $app one; one=$!; start "$HOME/program/sam-jail" $app two; two=$!
+start "$0" $other three; three=$!
+cp "$0" new; mv new program/sam-jail
+mkdir $starts/$app/$$ $starts/$app/$(ls $starts/$other) $starts/$app/999999999 $starts/$app/x
+runs; "$0" --json stop $app; wait $one $two; ended one two
+runs; "$0" stop $app; "$0" stop $other; wait $three; ended three; runs
+''', '''
+Starts of appimage-app-1 that SAM asked to close: 0
+sam-jail: SAM has no app appimage-none-1
+"running": true
+"running": true
+{"data":{"asked":2},"ok":true}
+"summary":"closed by SAM"
+"summary":"closed by SAM"
+"running": false
+"running": true
+Starts of appimage-app-1 that SAM asked to close: 0
+Starts of appimage-other-1 that SAM asked to close: 1
+"summary":"closed by SAM"
+"running": false
+"running": false
+''']
+
+# The log of the last start, and of the one before by its number; none before
+# there is one, nor for a number SAM keeps none for; and a word that is no
+# number is no command of SAM's. A log that something else wrote is shown
+# cleaned, too, and one that is a pipe holds nobody up.
+logs = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Icon=app
+''', '''
+add App.AppImage; "$0" logs $app
+for files in /dev/null "/dev/null /dev/null"; do "$0" run $app -- $files >/dev/null 2>&1; done
+"$0" logs $app; "$0" logs $app 2; "$0" --json logs $app 2; "$0" --json logs $app 3
+"$0" logs $app first 2>&1 | cut -c-16; "$0" logs ../$app 2>&1 | cut -c-40
+cd .local/state/sam-core/logs/$app
+printf 'SAM: \033[31mred\302\205\342\200\256 \377\ttab\n' >1.log; "$0" --json logs $app
+rm 1.log; mkfifo 1.log; "$0" logs $app
+''', '''
+sam-jail: SAM keeps no log 1 of appimage-app-1
+app: 2 files
+app: /dev/null
+app: /dev/null
+SAM: exited normally
+app: 1 files
+app: /dev/null
+SAM: exited normally
+{"data":{"text":"app: 1 files\napp: /dev/null\nSAM: exited normally\n"},"ok":true}
+{"data":null,"error":"SAM keeps no log 3 of appimage-app-1","ok":false}
+sam-jail: usage:
+sam-jail: "../appimage-app-1" is not a s
+{"data":{"text":"SAM: [31mred  �\ttab\n"},"ok":true}
+sam-jail: "{root}/logs/.local/state/sam-core/logs/appimage-app-1/1.log": not a regular file of at most 1024 KiB
+''']
+
+# An app whose record SAM cannot read goes as any other, once the person said
+# yes, with what lies in a folder that nobody may enter; an app that SAM does
+# not have fails before any question.
+removes = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Icon=app
+''', '''
+add App.AppImage; echo "format = 2" >$at/record.toml
+mkdir -p $at/home/locked/in; chmod 0 $at/home/locked
+"$0" remove $app </dev/null; ls -A $apps
+"$0" remove $app --yes; ls -A $apps; ls .local/share/applications | grep sam
+"$0" remove $app </dev/null; "$0" remove $app --yes
+''', '''
+SAM deletes the app appimage-app-1, its menu entry, its logs and its private home, with all the app saved there. This cannot be undone. The AppImage it came from stays.
+sam-jail: SAM changed nothing without your yes. Give it on a terminal or with --yes
+appimage-app-1
+SAM removed the app appimage-app-1
+sam-jail: "{root}/removes/.local/share/sam-core/apps/appimage-app-1/record.toml": No such file or directory (os error 2)
+sam-jail: "{root}/removes/.local/share/sam-core/apps/appimage-app-1": No such file or directory (os error 2)
+''']
+
+# An app filled a folder with 450,000 files of the longest names, about 140 MB
+# to hold at once. The remove gets 150 MB of address space, its programs
+# included, which holds 200,000 of them. The files lie in memory, as this takes
+# long on a disk.
+very-many = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Icon=app
+''', '''
+add App.AppImage
+unshare -Urm /bin/sh -c '
+    cp -a $1/$2 kept; mount -t tmpfs none $1; mv kept $1/$2; mkdir -p $1/$2/home/many
+    python3 -c "import os, sys
+for n in range(450000):
+    os.close(os.open(f\"{sys.argv[1]}/{n:0250}\", os.O_CREAT, 0o600))" $1/$2/home/many
+    ls $1/$2/home/many | wc -l
+    (ulimit -v 150000; "$0" remove $2 --yes); ls -A $1' "$0" $apps $app
+''', '''
+450000
+SAM removed the app appimage-app-1
+''']
