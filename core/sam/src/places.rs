@@ -197,6 +197,8 @@ pub struct Host {
     // This computer's mounts, as SAM's mount table shows them; the box
     // check takes the same (Base::expected).
     pub(crate) table: Vec<Mount>,
+    // The data folder (data()), as named.
+    pub(crate) data: PathBuf,
 }
 
 // A granted folder or a file handed in, as the app is shown it.
@@ -261,9 +263,8 @@ impl Host {
         let absolute = |name: &str| var(name).map(PathBuf::from).filter(|p| p.is_absolute());
         let (home, runtime) = (needed(&var, "HOME")?, needed(&var, "XDG_RUNTIME_DIR")?);
         let config = absolute("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
-        let data = absolute("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share"));
         let configs = [config.clone(), home.join(".config")];
-        let datas = [data, home.join(".local/share")];
+        let datas = [data(&var, &home), home.join(".local/share")];
         let defaults = [configs[1].clone(), datas[1].clone()];
         let looks = ["fonts", "themes", "icons"].iter().flat_map(|n| {
             let dot = home.join(format!(".{n}"));
@@ -308,6 +309,7 @@ impl Host {
             looks,
             data_keys: Vec::new(),
             table: boxes::mount_table()?,
+            data: datas[0].clone(),
             home,
             runtime,
         };
@@ -1025,6 +1027,14 @@ pub fn needed(var: impl Fn(&str) -> Option<OsString>, name: &str) -> Result<Path
     let why = || Error::Failed(format!("{name} is not set to an absolute path"));
     let path = var(name).map(PathBuf::from).filter(|p| p.is_absolute());
     real_path(&path.ok_or_else(why)?)
+}
+
+// The person's data folder: the one XDG_DATA_HOME names through `var`, if by
+// an absolute path, else ~/.local/share in the home `home`.
+pub fn data(var: impl Fn(&str) -> Option<OsString>, home: &Path) -> PathBuf {
+    let named = var("XDG_DATA_HOME").map(PathBuf::from);
+    let named = named.filter(|p| p.is_absolute());
+    named.unwrap_or_else(|| home.join(".local/share"))
 }
 
 // The folder at the absolute path `path` as a handle (O_PATH) that

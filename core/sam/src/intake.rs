@@ -46,7 +46,8 @@
 // store() then writes the permissions text exactly as the Asked holds it and
 // the record into that folder, makes all of it durable, and gives the folder
 // the app's ID as its name as the last step (commit()), so an add that ends
-// early, also a killed one, leaves no app half stored.
+// early, also a killed one, leaves no app half stored. The app then gets its
+// menu entry (menu.rs); where that fails, the app stays, and SAM says so.
 //
 // An AppImage it does not add gets SAM's answer with why (Error::Declined):
 // "another checksum", "asks to unpack itself", "stopped at a limit", "not an
@@ -186,7 +187,7 @@ use crate::inspect::{self, Answer, Seen};
 use crate::permissions::Permissions;
 use crate::places::{self, Host, Judged};
 use crate::record::{AppId, Fingerprint, Record, DATA};
-use crate::{failed, new_private_folder, open_read_only, private_folders, Error};
+use crate::{failed, menu, new_private_folder, open_read_only, private_folders, Error};
 use goblin::elf::{header, Elf};
 use std::ffi::{CString, OsStr, OsString};
 use std::fs::{self, File, OpenOptions, TryLockError};
@@ -477,12 +478,13 @@ impl Drop for Stage {
 
 // An AppImage that SAM copied, unpacked and looked at, and did not store:
 // whether its start program is a 32-bit x86 one, the fingerprint of what SAM
-// copied, what unpacked it, and what SAM saw of it.
-// Dropped, nothing of it stays.
+// copied, what unpacked it, and what SAM saw of it; and the data folder its
+// menu entry goes to. Dropped, nothing of it stays.
 #[derive(Debug)]
 pub struct Prepared {
     stage: Stage,
     apps: PathBuf,
+    data: PathBuf,
     appimage: PathBuf,
     pub x86_32: bool,
     pub fingerprint: Fingerprint,
@@ -624,6 +626,7 @@ pub fn prepare(
     Ok(Prepared {
         stage,
         apps,
+        data: host.data.clone(),
         appimage,
         x86_32,
         fingerprint: before,
@@ -648,17 +651,23 @@ pub fn store(mut prepared: Prepared, asked: Asked) -> Result<Added, Error> {
         )
     };
     synced.map_err(|e| Error::Failed(stored(e)))?;
+    let (folder, seen) = (apps.join(id.as_str()), prepared.seen);
+    let icon = seen.icon.as_ref().map(|i| folder.join(i));
+    let files = asked.permissions.files.opened_files.is_some();
+    let entry = menu::write(&prepared.data, &id, &seen.entry, icon, files);
+    let missing = |e| format!("SAM added the app without a menu entry: {e}");
     let read_only = asked.judged.shown.into_iter();
     let pads =
         "SAM gives no app the game controllers yet, so game_controllers = true has no effect";
     let tell = asked.permissions.devices.game_controllers;
+    let tell = tell.then(|| pads.to_owned()).into_iter();
     Ok(Added {
-        copy: apps.join(id.as_str()).join("app"),
+        copy: folder.join("app"),
         id,
         by: prepared.by,
-        seen: prepared.seen,
+        seen,
         read_only: read_only.filter_map(|s| s.read_only_because).collect(),
-        tell: tell.then(|| pads.to_owned()).into_iter().collect(),
+        tell: tell.chain(entry.err().map(missing)).collect(),
     })
 }
 
@@ -704,10 +713,12 @@ fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Seen,
 // last step, never over anything in SAM's apps folder: appimage-NAME-N, with
 // NAME from the AppImage's file name up to its first version or processor
 // word ("SAM-probe-x86_64.AppImage" gives appimage-sam-probe-1) and N the
-// first number free. The record names the ID, the app by the name SAM saw,
-// and where the folders granted in `asked` led as they were judged, and is
-// sealed with the text of `asked` stored beside it, and it and all the app's
-// files reach the disk first.
+// first number free. A menu entry left over from another app holds its number,
+// or it would start this one; SAM sees only those in this add's data folder.
+// The record names the ID, the app by the name SAM saw, and where the folders
+// granted in `asked` led as they were judged, and is sealed with the text of
+// `asked` stored beside it, and it and all the app's files reach the disk
+// first.
 fn commit(prepared: &Prepared, asked: &Asked) -> Result<AppId, Error> {
     const NOISE: [&str; 10] = [
         "appimage", "x86", "x64", "amd64", "i386", "i686", "aarch64", "arm64", "armhf", "linux",
@@ -729,7 +740,8 @@ fn commit(prepared: &Prepared, asked: &Asked) -> Result<AppId, Error> {
         let id = AppId::new(&format!("appimage-{name}-{n}"))?;
         // A name taken costs no sync; the rename still decides.
         let to = prepared.apps.join(id.as_str());
-        if fs::symlink_metadata(&to).is_ok() {
+        let taken = [&to, &menu::file(&prepared.data, &id)];
+        if taken.iter().any(|at| fs::symlink_metadata(at).is_ok()) {
             continue;
         }
         let record = Record {

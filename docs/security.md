@@ -4331,6 +4331,53 @@ a start ended. The whole answer it hands on in the reply of
 `what_changed_outside_sam_starts_nothing_until_the_person_says_yes`,
 `core/tests/cases/unpacking-random-changes-are-refused-by-the-standard-tool-or-do-no-harm.toml`).
 
+Once the core has stored an app, it writes one menu entry for it, the file
+`applications/sam-ID.desktop` in your data folder (`~/.local/share`, or where
+`XDG_DATA_HOME` leads). What starts from the menu is SAM's own word, and the
+app only gives words to show, to sort by and to know its windows by
+(`sams_menu_entry_starts_the_app_only_through_sam`):
+
+- The command is `/usr/bin/sam-jail open ID %F`, by its whole path, which no
+  app can change; the ID holds only letters, digits, `-` and `_`. Where that
+  program is missing, the desktop hides the entry (`TryExec`).
+- `sam-jail open` takes every word after the ID for a file, so a file named
+  like an option of SAM's changes nothing, and a place rule may refuse the
+  file as with any start. The app gets each file by its real path, which starts
+  with `/`, so it takes none for an option either.
+- From the app come its name, its comment, its categories, the class of its
+  windows, whether it is a terminal program, and the file types it opens, all
+  cleaned as above, with each `\` escaped. The comment ends with "(sandboxed by
+  SAM)". Every other key of the app's own entry is left out, so it brings no
+  command, no further action and no translated name.
+- The entry offers file types only where the app's permissions let it open
+  files, and never links, folders, drives or "every file", nor Linux programs,
+  shell scripts, AppImages, menu entries, data of no known type, plain text or
+  web pages. Any other type the app may claim, also Python, Perl and Ruby
+  scripts and the programs of Windows and Java: where you chose no program for
+  a type, the desktop may choose the app. The program you chose for plain text
+  does not count as chosen for the types derived from it, such as a Python
+  script.
+- The entry is written whole and then takes its name, so a link there is never
+  followed. If that fails, the app is added all the same, and the core says
+  that the entry is missing.
+- An ID is not given again while a file or a link lies at its entry's name, so
+  within one data folder an entry left over never starts another app. Where
+  `XDG_DATA_HOME` differs between two commands, as it may in a terminal that
+  runs inside a snap, the core looks for the entry in another folder: a remove
+  then leaves the entry behind without a word, and it starts the app that gets
+  the same ID later, in that app's box.
+- No rule can tell whose window class an app names: one that names another
+  app's class, such as `firefox`, may have GNOME show that app's windows under
+  its own name and icon, and "New Window" there then starts it, in its box.
+- A remove deletes the entry first, unless the app still runs. An entry whose
+  command you changed in any way stays, and so do a link in its place and one
+  that SAM cannot delete; the core names it. Where the remove then fails at
+  another step, the entry is gone already although the app is still there, or
+  the core does not say why the entry stays. No start and no review changes an
+  entry, so the rest of what you change in it stays until the app goes.
+
+The core does not see entries that other tools made for the same AppImage.
+
 Adding an AppImage and *Unpack Again* first copy the file into SAM's own
 data folder, reading it once; its checksum, its signature and what is
 unpacked all come from that copy. Another program with access to the

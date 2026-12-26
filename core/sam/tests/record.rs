@@ -443,8 +443,8 @@ files.extra_folders = [{{ path = \"{at}/\\u200f\", access = 'read-write' }}]\n"
     for (typed, input, want) in [("", false, no), ("\n", true, no), ("y\n", true, "none")] {
         let (answer, shown, _) = ended(&home, &["remove", "app"], typed, [input, true], &|_| ());
         assert_eq!((&*answer, folder.exists()), (want, want == no), "{shown}");
-        let said = "SAM deletes the app app, its logs and its private home, with all the app \
-                    saved there. This cannot be undone. The AppImage it came from, \"/a.AppImage\", stays.\n";
+        let said = "SAM deletes the app app, its menu entry, its logs and its private home, with \
+                    all the app saved there. This cannot be undone. The AppImage it came from, \"/a.AppImage\", stays.\n";
         assert!(shown.contains(said), "{shown}");
     }
 }

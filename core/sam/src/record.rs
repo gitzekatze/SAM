@@ -59,11 +59,10 @@
 // learn its name, and nobody could remove it.
 
 use crate::permissions::Permissions;
-use crate::{failed, Error};
+use crate::{failed, replace, Error};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
-use std::io::Write;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
@@ -278,23 +277,11 @@ impl Record {
     }
 
     // Writes the record in the folder `folder`, the app's, sealed with the
-    // text `permissions` of its permissions file: as a new file beside it,
-    // which then takes its name at once, so a start that reads it meanwhile
-    // or a computer that stops finds the old record or the new one, whole,
-    // and a link already there is replaced, never followed.
+    // text `permissions` of its permissions file (replace()).
     pub fn write(&self, folder: &Path, permissions: &str) -> Result<(), Error> {
         let file = folder.join("record.toml");
-        let new = folder.join(format!("record.{}", std::process::id()));
         let text = toml::to_string(&self.sealed(permissions)?).map_err(|e| failed(&file, e))?;
-        let written = File::create(&new).and_then(|mut out| {
-            out.write_all(text.as_bytes())?;
-            out.sync_all()?;
-            fs::rename(&new, &file)
-        });
-        written.map_err(|e| {
-            let _ = fs::remove_file(&new);
-            failed(&file, e)
-        })
+        replace(&file, &text)
     }
 }
 

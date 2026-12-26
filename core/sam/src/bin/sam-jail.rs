@@ -3,6 +3,7 @@
 //   sam-jail [--json] add APPIMAGE [--permissions FILE] [--checksum SUM] [--yes]
 //                                  [--allow-self-unpack]
 //   sam-jail [--json] run ID [--open PATH]... [-- ARG...]
+//   sam-jail [--json] open ID [PATH]...
 //   sam-jail [--json] review ID [--yes]
 //   sam-jail [--json] remove ID [--yes]
 //   sam-jail [--json] doctor
@@ -12,15 +13,20 @@
 // file it stores the permissions that SAM proposes once it looked at the app
 // (sam::propose). Either way it stores the very text whose grants it showed.
 // With --checksum it adds the AppImage only where SUM is its SHA-256, and
-// else does not unpack it. run starts the app in its box, handed the files
-// PATH, with the arguments ARG (sam::run). review shows on stderr what an app
-// may do and confirms it, before which an app whose settings changed outside
-// SAM, or whose granted folder leads elsewhere since, does not start. remove
-// deletes an app SAM added, its folder and all in it, the logs of its starts
-// (sam::log), and what they left in the runtime folder. These two refuse
-// while the app runs. doctor checks whether this computer can run SAM's
-// boxes, with a box started as an app's is, and says of each point it checks
-// what it found and what is lost without it (sam::doctor).
+// else does not unpack it. run starts the app in its box, which shows it the
+// files PATH, with the arguments ARG (sam::run). open is for the app's menu
+// entry (menu.rs): every word after the ID is a file, whatever it looks like,
+// as the desktop puts the names of files there that others chose, and the
+// app's arguments are those files, each by its real path. review shows on
+// stderr what an app may do and confirms it, before which an app whose
+// settings changed outside SAM, or whose granted folder leads elsewhere since,
+// does not start. remove deletes an app SAM added, its folder and all in it,
+// its menu entry, the logs of its starts (sam::log), and what they left in the
+// runtime folder; an entry whose command the person changed stays, and SAM
+// names it. These two refuse while the app runs. doctor checks whether this
+// computer can run SAM's boxes, with a box started as an app's is, and says of
+// each point it checks what it found and what is lost without it
+// (sam::doctor).
 //
 // --yes is the person's yes. Without it, each of the three first shows on
 // stderr what it is about to do and asks on the terminal (agreed()): add
@@ -108,6 +114,7 @@ fn main() -> ExitCode {
         let usage = "sam-jail [--json] add APPIMAGE [--permissions FILE] [--checksum SUM] [--yes] \
                      [--allow-self-unpack], \
                      sam-jail [--json] run ID [--open PATH]... [-- ARG...], \
+                     sam-jail [--json] open ID [PATH]..., \
                      sam-jail [--json] review ID [--yes], \
                      sam-jail [--json] remove ID [--yes], or sam-jail [--json] doctor";
         let _ = writeln!(std::io::stderr(), "sam-jail: usage: {usage}");
@@ -149,6 +156,14 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
         return None;
     };
     let mut rest = rest.iter();
+    if what == "open" {
+        let opened: Vec<_> = rest.map(PathBuf::from).collect();
+        // The box shows a file at its real path; one that has none stops the
+        // start (places::judge).
+        let real = opened.iter().flat_map(|p| places::real_path(p));
+        let args: Vec<_> = real.map(OsString::from).collect();
+        return Some(started(&target.to_string_lossy(), &opened, &args, json));
+    }
     if what == "run" {
         let mut opened = Vec::new();
         while let Some(arg) = rest.next() {
@@ -396,13 +411,16 @@ fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
         if !yes {
             let from = Record::read(&home, &AppId::new(id)?)?.appimage;
             let what = format!(
-                "SAM deletes the app {id}, its logs and its private home, with all the app saved \
-                 there. This cannot be undone. The AppImage it came from, {from:?}, stays."
+                "SAM deletes the app {id}, its menu entry, its logs and its private home, with all \
+                 the app saved there. This cannot be undone. The AppImage it came from, {from:?}, \
+                 stays."
             );
             // It grants nothing, so a "y" is enough.
             agreed(None, next, (Risk::Harmless, &what))?;
         }
-        run::remove(&home, &needed("XDG_RUNTIME_DIR")?, id)?;
+        let (data, runtime) = (places::data(var, &home), needed("XDG_RUNTIME_DIR")?);
+        let stays = run::remove(&home, &data, &runtime, id)?;
+        stays.iter().for_each(|why| told(why));
         "removed"
     };
     let data = json!({ "app": id, "done": true });
