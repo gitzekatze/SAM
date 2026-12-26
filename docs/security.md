@@ -4703,16 +4703,20 @@ and names each such entry by its path. It changes and hides none
 it needs before it starts: a review of its settings, or its AppImage added
 again. An app whose record or settings the core cannot read is listed as
 broken, with why, and can be removed as any other. The list does not try a
-start, so it does not know of an AppImage that changed and kept its size, nor of
-a granted folder that leads elsewhere now; the start refuses both. Below its apps
+start, so the core may still refuse to start an app that is listed as ready:
+for example where its AppImage changed and kept its size, or where a granted
+folder leads elsewhere now or is one that a place rule refuses. Below its apps
 the list names the AppImages in `~/Applications`, `~/AppImages`,
 `~/.local/bin` and `~/bin` that the core has no app from, each with the app it
 may be another version of: the one app of the same name, if there is exactly
 one. A file from before the version the core has is left out, by the time the
 file system last changed anything about it, so one that you moved or whose
-mode you changed since is offered all the same. The list opens each such file
-only to read the few bytes that tell an AppImage; what a hostile file there can
-do says the [threat model](threat-model.md)
+mode you changed since is offered all the same. The other way round, a newer
+version is not offered where you changed the mode of the AppImage your app is
+from after that version came, and then started the app, as the start notes the
+time of that change. The list opens each such file only to read the few bytes
+that tell an AppImage; what a hostile file there can do says the
+[threat model](threat-model.md)
 (`sam_lists_every_app_and_stops_and_removes_the_one_named_alone`).
 
 `sam-jail stop ID` asks each running start of an app to close, as a logout

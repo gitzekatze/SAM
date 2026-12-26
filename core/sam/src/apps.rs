@@ -2,9 +2,11 @@
 // AppImages in the usual folders that SAM does not have yet.
 //
 // An app whose record or settings SAM cannot use is in the list all the same,
-// with why, so that the person sees it and can remove it. What a start alone
-// finds out, the list does not know: a new content of the same size, and a
-// granted folder that leads elsewhere since (run.rs).
+// with why, so that the person sees it and can remove it. The list tries no
+// start, so SAM may still refuse to start an app that is "ready": for a new
+// content of the same size, a granted folder that leads elsewhere since or that
+// a place rule refuses (places.rs), a link in the app's home, or for want of
+// something of this computer's (run.rs).
 //
 // The usual folders are the person's, and other programs may write there too.
 // So SAM takes only a regular file, right in one of them, opens it without
@@ -15,12 +17,13 @@
 // nothing about a file, and an add looks at it as at any other.
 //
 // In the reply no field is ever missing or null; an empty text means none. The
-// path of a file found is exact, for an add, and all else is cleaned for
-// showing (inspect::clean), or written by SAM. A path that is no valid text is
-// left out, as SAM's record could not hold it.
+// `path` of a file found and the `icon` are exact paths, to open and not to
+// show. An app's `name` and what is `shown` of a path are cleaned for showing
+// (inspect::clean). What `says` quotes, of a broken record or a path, is
+// escaped, on one line, but may still pass for markup. All else is SAM's own.
+// A path that is no valid text is left out, as SAM's record could not hold it.
 
 use crate::inspect::{clean, NAME};
-use crate::places::Host;
 use crate::record::{self, AppId, Record, DATA};
 use crate::{intake, open_read_only, run, Error};
 use serde_json::{json, Value};
@@ -34,13 +37,14 @@ const FOLDERS: [&str; 4] = ["Applications", "AppImages", ".local/bin", "bin"];
 const NAMES: usize = 10_000;
 const FOUND: usize = 100;
 
-// All of it, for `host`. What adds that were killed left goes first.
-pub fn list(host: &Host) -> Value {
-    let home = host.home();
+// All of it, for the home `home` and the runtime folder `runtime`, without
+// which SAM could not tell what runs. What adds that were killed left goes
+// first.
+pub fn list(home: &Path, runtime: &Path) -> Value {
     intake::sweep(&home.join(DATA).join("apps"));
     let mut ids: Vec<_> = record::ids(home).collect();
     ids.sort();
-    let apps: Vec<_> = ids.iter().map(|id| app(host, id)).collect();
+    let apps: Vec<_> = ids.iter().map(|id| app(home, runtime, id)).collect();
     json!({"apps": apps, "found": found(home)})
 }
 
@@ -48,8 +52,7 @@ pub fn list(host: &Host) -> Value {
 // state: "ready"; "review", where the person looks at its settings first; "add
 // again", where they add its AppImage again first; or "broken", where SAM
 // cannot use its files. `says` tells why.
-fn app(host: &Host, id: &AppId) -> Value {
-    let home = host.home();
+fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
     let (state, says) = match Record::kept(home, id, true) {
         Ok((r, ..)) if r.adding => (
             "add again",
@@ -78,7 +81,7 @@ fn app(host: &Host, id: &AppId) -> Value {
         "app": id.as_str(),
         "name": name.as_deref().unwrap_or(id.as_str()),
         "icon": icon.and_then(|i| i.to_str()).unwrap_or_default(),
-        "running": !run::running(host.runtime(), id).is_empty(),
+        "running": !run::running(runtime, id).is_empty(),
         "state": state,
         "says": says,
     })

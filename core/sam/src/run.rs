@@ -408,6 +408,14 @@ pub fn start(
             "SAM was stopped while it took the changed AppImage",
         ));
     }
+    // Another start of the app that runs may own its names (names.rs). A
+    // folder of this start's own number is one a killed start left, and goes
+    // before SAM looks. From here on SAM finds this start too, also while it
+    // reads a large AppImage.
+    let mine = Mine(starts(host.runtime(), &id).join(std::process::id().to_string()));
+    let _ = fs::remove_dir_all(&mine.0);
+    let alone = running(host.runtime(), &id).is_empty();
+    private_folders(&mine.0).map_err(|e| failed(&mine.0, e))?;
     let appimage = unpacked(host.home(), &record)?;
     let judged = places::judge(host, &permissions, app.opened)?;
     for (i, (s, now)) in judged.shown.iter().zip(judged.granted()).enumerate() {
@@ -501,14 +509,6 @@ pub fn start(
             }
         }
     }
-    // Another start of the app that runs may own its names (names.rs); a
-    // folder whose process is gone is one a killed start left. Where another
-    // process has that number since, SAM takes it for a start that runs.
-    let running = starts(host.runtime(), &id);
-    let mut others = fs::read_dir(&running).into_iter().flatten().flatten();
-    let alone = !others.any(|s| Path::new("/proc").join(s.file_name()).exists());
-    let mine = Mine(running.join(std::process::id().to_string()));
-    private_folders(&mine.0).map_err(|e| failed(&mine.0, e))?;
     let links = links::show(&mut b, &permissions, host, &id, &mine.0, app.portal)?;
     let desktop = &permissions.desktop;
     let own = || names::judged(host, &record, desktop, record.own_names.clone(), alone).0;
@@ -1004,15 +1004,16 @@ pub(crate) fn running(runtime: &Path, id: &AppId) -> Vec<OwnedFd> {
     running.collect()
 }
 
-// Asks each start of the app `id` on `host` that runs to close, as a logout
-// does (closes()), and gives how many it asked. The app gets its time to quit,
-// so it may still run for a while.
-pub fn stop(host: &Host, id: &str) -> Result<usize, Error> {
+// Asks each start of the app `id` that SAM added below `home` to close, as a
+// logout does (closes()), and gives how many it asked: those that run by the
+// runtime folder `runtime`. The app gets its time to quit, so it may still run
+// for a while.
+pub fn stop(home: &Path, runtime: &Path, id: &str) -> Result<usize, Error> {
     let id = AppId::new(id)?;
-    if !id.folder(host.home()).exists() {
+    if !id.folder(home).exists() {
         return Err(Error::Failed(format!("SAM has no app {}", id.as_str())));
     }
-    let running = running(host.runtime(), &id).into_iter();
+    let running = running(runtime, &id).into_iter();
     let asked = running.filter(|start| pidfd_send_signal(start, Signal::TERM).is_ok());
     Ok(asked.count())
 }
@@ -1020,10 +1021,11 @@ pub fn stop(host: &Host, id: &str) -> Result<usize, Error> {
 // Removes the app `id` that SAM added below `home`: its menu entry in the
 // data folder `data`, or says why that stays (menu::remove); its folder of
 // starts in the runtime folder `runtime` with what a launcher that was killed
-// left there, and its logs, by handles, and then the app (intake::remove), its
-// record last, so that a remove which failed can be asked for again; holding
-// the app's lock alone throughout (locked()). Where the person keeps the logs
-// on a drive that is not there, SAM finds none, and says nothing of them.
+// left there, and its logs, by handles, and then the app's own folder
+// (intake::remove), last, as a remove that failed can be asked for again as
+// long as that is there; holding the app's lock alone throughout (locked()).
+// Where the person keeps the logs on a drive that is not there, SAM finds
+// none, and says nothing of them.
 pub fn remove(home: &Path, data: &Path, runtime: &Path, id: &str) -> Result<Option<String>, Error> {
     let id = AppId::new(id)?;
     let _held = locked(runtime, &id, Some("remove its sandbox"))?;
