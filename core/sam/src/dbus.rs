@@ -281,9 +281,10 @@ impl Bus {
 // makes the address itself, as an address may hold more than one, or lead
 // to another computer.
 fn readers(host: &Host) -> Option<Bus> {
-    let said = names::bus(host, "org.a11y.Bus", "/org/a11y/bus", "GetAddress");
+    let runtime = host.runtime();
+    let said = names::bus(runtime, "org.a11y.Bus", "/org/a11y/bus", &["GetAddress"]);
     let at = said.split('"').nth(1)?.strip_prefix("unix:path=")?;
-    let (at, folder) = (at.split(',').next()?, host.runtime().join("at-spi"));
+    let (at, folder) = (at.split(',').next()?, runtime.join("at-spi"));
     let name = Path::new(at).strip_prefix(&folder).ok()?.to_str()?;
     let plain = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
     display::socket(&folder.join(name)).filter(|_| name.chars().all(plain))?;

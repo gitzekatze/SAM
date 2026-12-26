@@ -372,7 +372,7 @@ probe = "none"
 tests = ["found_appimages_get_a_menu_entry_only_with_a_sandbox", "sams_menu_entry_starts_the_app_only_through_sam"]
 on_break = "feature"
 coverage = "partial"
-gaps = "Notifications are not tested. The refresh of the menu cache is tested for the new core (core/) alone, whose tests on each of its systems also check its entries with desktop-file-validate."
+gaps = "Notifications through notify-send are not tested; the new core (core/) uses none (names-busctl). The refresh of the menu cache is tested for the new core (core/) alone, whose tests on each of its systems also check its entries with desktop-file-validate."
 playbook = "Missing tools only lose the notification or a faster menu refresh."
 
 [[contract]]
@@ -710,15 +710,15 @@ playbook = "Without it, or where the socket moved, screen readers cannot read SA
 [[contract]]
 id = "names-busctl"
 component = "dbus"
-assumes = "systemd's /usr/bin/busctl is on the computer. `busctl --user --timeout=5 call` calls a function of a program on the session bus, or of the bus itself, and prints the text or the list of names it returns, each in quotes. SAM's core asks the bus so which names other programs own or could start, before an app may own one, and org.a11y.Bus where the screen readers' bus is."
+assumes = "systemd's /usr/bin/busctl is on the computer. `busctl --user --timeout=5 -- call` calls a function of a service on the session bus, or of the bus itself, takes its arguments as words after their types, waits 5 seconds for its answer, once the bus lets it in (for which busctl has a longer limit of its own), and prints the answer, a text or each of a list of names in quotes. SAM's core calls three: the bus (ListNames and ListActivatableNames of org.freedesktop.DBus) for the names other programs own or it could start, before an app may own one; org.a11y.Bus (GetAddress) for the place of the screen readers' bus, before each start of an app with windows; and the notification service (Notify of org.freedesktop.Notifications), to say that a start from the menu failed."
 covers = ["program:busctl", "path:/usr/bin/busctl"]
 probe = "none"
-tests = ["core/tests/cases/desktop-an-app-learns-no-name-that-belongs-to-another.toml", "a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers"]
+tests = ["core/tests/cases/desktop-an-app-learns-no-name-that-belongs-to-another.toml", "a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers", "sams_menu_entry_starts_the_app_only_through_sam"]
 on_break = "feature"
 on_break_test = "a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers"
 coverage = "partial"
-gaps = "No test runs on a computer without busctl."
-playbook = "Without it the app owns no name it learned, and screen readers cannot read it; the box is unaffected. Adapt core/sam/src/names.rs."
+gaps = "No test runs on a computer without busctl. The services of the tests (notifications, org.a11y.Bus) are the tests' own, not a desktop's."
+playbook = "Without it the app owns no name it learned, screen readers cannot read it, and no notification says that a start from the menu failed; the box is unaffected. Adapt core/sam/src/names.rs, and its callers core/sam/src/dbus.rs and core/sam/src/notice.rs."
 
 [[contract]]
 id = "portal-interfaces"

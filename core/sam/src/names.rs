@@ -65,6 +65,7 @@ use crate::places::Host;
 use crate::record::{AppId, Record, DATA};
 use crate::Error;
 use std::io::{BufRead, BufReader, Read};
+use std::path::Path;
 use std::process::Command;
 use std::{env, fs};
 
@@ -180,8 +181,16 @@ pub fn judged(
     // Neither this app itself nor its entry from before its AppImage changed.
     let others = others.filter(|o| o.appimage != record.appimage);
     let others: Vec<String> = others.flat_map(|o| o.own_names).collect();
-    let own = |call| bus(host, "org.freedesktop.DBus", "/org/freedesktop/DBus", call);
-    let (owned, on_demand) = (own("ListNames"), own("ListActivatableNames"));
+    let runtime = host.runtime();
+    let ask = |c| {
+        bus(
+            runtime,
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            &[c],
+        )
+    };
+    let (owned, on_demand) = (ask("ListNames"), ask("ListActivatableNames"));
     let menu = menu(host);
     for name in names {
         let dotted = format!("{name}.");
@@ -245,17 +254,21 @@ fn menu(host: &Host) -> Vec<String> {
     ids.collect()
 }
 
-// What the program `name` on the session bus, which the bus starts where it
-// can, answers the function `call` of its interface of the same name at its
-// object `at`, as busctl writes it ("as 2 \"NAME\" \"NAME\""); nothing where
-// it does not answer within 5 s. The bus's own name is on each list of names
-// the bus itself gives, so none of these is empty.
-pub(crate) fn bus(host: &Host, name: &str, at: &str, call: &str) -> String {
-    let address = crate::dbus::address(host.runtime());
+// What the service `name` on the session bus, found by the runtime folder
+// `runtime` (dbus::address), answers `call`: a function of the interface of the
+// same name at its object `at`, and then its arguments as busctl reads them.
+// The answer is as busctl writes it, a list of names as
+// "as 2 \"NAME\" \"NAME\""; nothing where none comes within 5 s, once the bus
+// lets busctl in, for which busctl has a longer limit of its own. The bus's own
+// name is on each list of its names, so none is empty.
+pub(crate) fn bus(runtime: &Path, name: &str, at: &str, call: &[&str]) -> String {
+    let address = crate::dbus::address(runtime);
     let mut busctl = Command::new("/usr/bin/busctl");
     busctl.env_clear().env("DBUS_SESSION_BUS_ADDRESS", address);
-    let said = busctl.args(["--user", "--timeout=5", "call", name, at, name, call]);
-    let said = said.output().ok().filter(|s| s.status.success());
+    // After "--" no argument passes for an option of busctl's.
+    busctl.args(["--user", "--timeout=5", "--", "call", name, at, name]);
+    let said = busctl.args(call).output().ok();
+    let said = said.filter(|s| s.status.success());
     let said = said.and_then(|s| String::from_utf8(s.stdout).ok());
     said.unwrap_or_default()
 }
