@@ -514,6 +514,10 @@ turning off the syscall filter (`turning_a_protection_off_for_every_app_asks_fir
   *Protection missing* until a start has every layer again. If Landlock
   itself cannot be applied by the kernel at a start, the app starts and is
   marked the same way. A syscall filter that fails to load stops the start.
+  Where Landlock or a part of it is missing, the new core (`core/`) starts the
+  app and says what is lost: on its errors, and for a start from the menu by a
+  notification while the app runs
+  (`sams_menu_entry_starts_the_app_only_through_sam`).
 - With kernel 6.12+ (Landlock ABI 6), connections to abstract sockets outside
   the sandbox are blocked too, for example XWayland's
   `@/tmp/.X11-unix/X0`. These sockets have a name but no file, and they

@@ -202,13 +202,16 @@ pub(crate) const NO_BOX: &str =
 
 // What to start: the app `id`, handed the files `opened`, with the arguments
 // `args`, its output going to SAM's errors where `to_errors` says so, and
-// the links and files it hands over to `portal`.
+// the links and files it hands over to `portal`. Where a part of Landlock
+// does not hold, `lost` gets what the person loses, once the app runs; SAM
+// hands the app a terminal, and looks for its end, only after that.
 pub struct Start<'a> {
     pub id: &'a str,
     pub opened: &'a [PathBuf],
     pub args: &'a [OsString],
     pub to_errors: bool,
     pub portal: Portal,
+    pub lost: &'a dyn Fn(&str),
 }
 
 // How a start ended, for whoever asked for it to show as it is: the app's
@@ -520,6 +523,7 @@ pub fn start(
         }
         if let Some(lost) = layers::lost(&said) {
             tell(&lost);
+            (app.lost)(&lost);
         }
         if !said.is_empty() {
             streams.begins();
