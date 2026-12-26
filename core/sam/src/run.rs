@@ -39,9 +39,10 @@
 //   missing, and else kills it (released). Where SAM ends first, the box
 //   never goes on unchecked: SAM holds its syscall filter back until then,
 //   without which Bubblewrap starts nothing (Base::stays). The check guards
-//   a second start of a running app with the same places too, where today's
-//   SAM pins folders on the way; a grant that is, holds or lies in APP is
-//   refused (places.rs), as Bubblewrap would make APP on this computer.
+//   a second start of a running app with the same places too, where the pins
+//   (below) keep only the folders above a read-only place; a grant that is,
+//   holds or lies in APP is refused (places.rs), as Bubblewrap would make
+//   APP on this computer.
 //
 // Otherwise it builds the app's box on the base of every box (boxes::base),
 // with the syscall filter of the app's permissions, which holds the calls
@@ -56,6 +57,14 @@
 //   APPIMAGE naming it, where it is the one SAM unpacked: each by its
 //   handle at its real path (the looks at theirs), the shallowest first, so
 //   that none hides another;
+// - with them the pins: each folder between a place the app may write and one
+//   in it that it may only read, writable, at its own path, by its handle.
+//   The kernel neither renames nor removes a folder with a mount of its own.
+//   So the app cannot move one, and the read-only place with it, to where a
+//   sandbox of its own or a room shows it without the read-only mount. What
+//   the app only reads gets none, as a pin would make it writable.
+//   Where such a folder is a link by now, or cannot be opened, the app does
+//   not start, as the read-only place could then be moved;
 // - the unpacked app at APP, read-only, by its handle: the cleaning pass
 //   keeps links that lead nowhere, which only a writable app folder could
 //   make lead out;
@@ -446,9 +455,22 @@ pub fn start(
         let writable = s.access == Access::ReadWrite;
         shown.extend(s.fd.map(|fd| (fd, s.real, writable)));
     }
-    let appimage = appimage.map(|(fd, p)| (fd, p, false));
     let named = appimage.as_ref().map(|a| a.1.clone());
-    shown.extend(appimage);
+    shown.extend(appimage.map(|(fd, p)| (fd, p, false)));
+    // Each folder above a read-only place that the app would see writable, by
+    // the innermost place around it.
+    let mut pins = vec![];
+    for up in shown.iter().filter(|s| !s.2).flat_map(|s| s.1.ancestors()) {
+        let seen = shown.iter().chain(&pins).filter(|s| up.starts_with(&s.1));
+        if seen.max_by_key(|s| &s.1).is_some_and(|s| s.2 && s.1 != up) {
+            pins.push((
+                places::open_plain(up).map_err(|e| failed(up, e))?,
+                up.into(),
+                true,
+            ));
+        }
+    }
+    shown.extend(pins);
     shown.sort_by_key(|s| s.1.components().count());
     for folder in HOME_FOLDERS {
         let place = at.join(folder);

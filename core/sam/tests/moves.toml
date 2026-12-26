@@ -1,0 +1,82 @@
+# The row of moves.rs, in the form of common/mod.rs.
+
+tools = '''
+exec 2>&1
+app=appimage-app-1
+'''
+
+[rows]
+
+# In ~/work, which the app may write, it may only read p/kept and its own
+# AppImage in the folder of. In a mount namespace of its own it shows
+# ~/work/a a second time, at ~/there, where nothing read-only lies. Then it
+# moves a folder with such a place into ~/work/a and writes to the place
+# through ~/there. The folder free, with nothing read-only in it, is the
+# control: there all of that works, so the trick itself does.
+#
+# older.py starts SAM as on a kernel without Landlock, by a syscall filter
+# that answers the call which begins it as such a kernel does (ENOSYS), as in
+# menu.toml. SAM's reply says that it found none. Last, each file that holds
+# what the app wrote.
+without = ['', '''
+[Desktop Entry]
+Name=App
+''', '''
+mkdir -p work/a work/free work/p/kept work/of
+echo kept | tee work/free/note >work/p/kept/note
+mv App.AppImage work/of
+cat >permissions.toml <<END
+format = 1
+engine.nested_sandboxes = true
+files.extra_folders = [
+    { path = "$PWD/work", access = "read-write" },
+    { path = "$PWD/work/p/kept", access = "read-only" },
+]
+END
+cat >older.py <<'END'
+import ctypes, os, struct, sys
+# If the call is landlock_create_ruleset (444), ENOSYS (38); else allow it.
+steps = ctypes.create_string_buffer(struct.pack("HBBI" * 4,
+    0x20, 0, 0, 0, 0x15, 0, 1, 444, 0x06, 0, 0, 0x50000 | 38, 0x06, 0, 0, 0x7fff0000))
+class Program(ctypes.Structure):
+    _fields_ = [("length", ctypes.c_ushort), ("steps", ctypes.c_void_p)]
+prctl = ctypes.CDLL(None).prctl
+none = ctypes.c_ulong(0)
+# PR_SET_NO_NEW_PRIVS, then PR_SET_SECCOMP with a filter.
+if prctl(38, ctypes.c_ulong(1), none, none, none) or prctl(
+        22, ctypes.c_ulong(2), ctypes.byref(Program(4, ctypes.addressof(steps))), none, none):
+    sys.exit("no filter")
+os.execvp(sys.argv[1], sys.argv[1:])
+END
+sum=$(sha256sum work/of/App.AppImage | cut -d' ' -f1)
+"$0" add work/of/App.AppImage --permissions permissions.toml --checksum "$sum" --yes >added 2>&1 || cat added
+cat >.local/share/sam-core/apps/$app/app/AppRun <<'END'
+#!/usr/bin/python3
+import os, subprocess, sys
+
+home = os.environ["HOME"]
+os.chdir(home + "/work")
+if len(sys.argv) == 1:
+    os.mkdir(home + "/there")
+    os.execvp("unshare", ["unshare", "-Urm", sys.argv[0], "inside"])
+subprocess.run(["mount", "--bind", home + "/work/a", home + "/there"], check=True)
+for place in "free/note", "p/kept/note", "of/App.AppImage":
+    folder = place.split("/")[0]
+    try:
+        os.rename(folder, "a/" + folder)
+        with open(home + "/there/" + place, "w") as file:
+            file.write("changed")
+        print("the app changed", place)
+    except OSError as why:
+        print("the app did not change", place + ":", why.strerror)
+END
+python3 older.py "$0" --json run $app 2>&1 |
+    sed -e '/^sam-jail: /d' -e 's/.*"layers":"\([^,]*\).*/\1/'
+grep -rl changed work | sort
+''', '''
+the app changed free/note
+the app did not change p/kept/note: Device or resource busy
+the app did not change of/App.AppImage: Device or resource busy
+landlock none
+work/a/free/note
+''']

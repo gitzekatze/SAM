@@ -11,31 +11,28 @@
 # - extra.py speaks to the socket itself, and goes on writing to it.
 # - measure.py says how long a room takes.
 # - less.py starts the service without one of the kernel's calls: setattr with
-#   the mounts of the start bare, one of which has to become read-only.
+#   the mounts of the start drive, some of which have to become read-only.
 # - files.py says which open files a room's program has.
 # - drive.py starts the service in a mount namespace of its own, with places
 #   there that came after the box was built, as a drive would: a folder of the
 #   home that /opt/app/drive shows, writable, in a mount that hands on what is
-#   mounted there, and another that a third mount covers. It writes there. Or
-#   with the folder d at x, writable, and a part of it, d/a, at e, read-only;
-#   and for the start covered with another folder over x, so that the mount
-#   below stays writable, as where the app moves a folder at the right moment.
+#   mounted there, and another that a third mount covers. It writes there.
 # - lease.py holds up the start of the program `held`: the kernel lets nobody
 #   open a file on which another process has a write lease before 45 seconds
 #   are over.
 # - notes, slow, looks, late and holds stand in for the Bubblewrap that builds
-#   a room: notes writes down the mounts it begins on, unless the home is
-#   read-only by then, slow never ends, looks tells a process that never has a
-#   room, so that the service looks on, late tells its process only once the
-#   room is built, and once it has moved the folder d/a away, where the room
-#   shows that at /x/a, and holds has Bubblewrap wait before the first --dir
-#   until the app has moved a folder.
+#   a room: notes writes down the mounts it begins on, slow never ends, looks
+#   tells a process that never has a room, so that the service looks on, late
+#   tells its process only once the room is built, and once it has moved the
+#   folder d/a away, where the room shows that at /x/a, and holds has
+#   Bubblewrap wait before the first --dir until the app has tried to move a
+#   folder.
 # - outside.py finds the processes of the rooms.
 before = '''
 row=${PWD##*/built-}
 top=$PWD
 ln -s "$0" bwrap
-mkdir -p home/.local/share/fonts home/free home/one/a home/one/kept home/two/a home/two/p/kept home/apps/a home/apps/of
+mkdir -p home/.local/share/fonts home/one/a home/one/kept home/two/a home/two/p/kept home/apps/a home/apps/of
 for file in one/kept/note two/p/kept/note apps/of/App.AppImage; do echo kept > "home/$file"; done
 cd home/.local/share/sam-core/apps/app
 mkdir -m 700 home
@@ -169,7 +166,8 @@ except OSError as why: print(why.strerror)' "$1/$2" "$1/a/$2"
     : > x/moved
 }
 # Has a room of $1/a change the file $2/$3 there and make one beside it, after
-# the app moved the folder $2 of $1 into a. The app may write $1, but not $3.
+# the app tried to move the folder $2 of $1 into a. The app may write $1, but
+# not $3.
 moved() {
     rm -f x/*
     bwrap $base --bind "$h/$1/a" /x --bind "$h/x" /own sh -c ': > /own/there
@@ -187,17 +185,18 @@ grants() {
     moved two p kept/note
     moved apps of App.AppImage
 
-    mv two/a/p two/p
     rm -f x/*
     move two p &
     room "a folder made there while Bubblewrap builds" $base --bind "$h/two/a" /x --dir /x/p/kept/new true
     wait
-    echo "then in p/kept of two:" $(ls two/a/p/kept)
+    echo "then in p/kept of two:" $(ls two/p/kept)
 
     echo text > two/a/text && echo "the app writes there itself"
     room "a room of two/a" $base --bind "$h/two/a" /x grep -q text /x/text
     room "one that writes there" $base --bind "$h/two/a" /x touch /x/made
-    room "one that writes to a folder with nothing read-only in it" $base --bind "$h/free" /x touch /x/made
+    room "one of all of two that writes in p" $base --bind "$h/two" /x touch /x/p/made
+    room "one that moves p and writes in p/kept" $base --bind "$h/two" /x sh -c \
+        'mv /x/p /x/a/moved 2> /dev/null; touch /x/p/kept/made'
     room "one that writes to the app's home" --bind / / touch "$h/.local/share/made"
     room "one that writes to the fonts there" --bind / / touch "$h/.local/share/fonts/made"
 }
@@ -251,10 +250,6 @@ grants() {
     slow-dies | looks-dies)
         room "a room whose service is killed" --bind / / true
         wait_for builds-seen ;;
-    covered | bare)
-        wait_for own
-        room "a room" --bind / / true
-        room "one that writes to the folder" --bind / / touch x/made ;;
     dies)
         room "a room whose service is killed" --bind / / sh -c ': > "$HOME/runs"; sleep 6543'
         wait_for runs-seen
@@ -347,33 +342,22 @@ cat > drive.py <<'END'
 import ctypes, os, sys
 
 home, uid, gid = os.environ["HOME"], os.getuid(), os.getgid()
-with open(f"{home}/row") as file:
-    row = file.read().strip()
 os.unshare(os.CLONE_NEWUSER | os.CLONE_NEWNS)
 for name, text in ("setgroups", "deny"), ("uid_map", f"{uid} {uid} 1"), ("gid_map", f"{gid} {gid} 1"):
     with open(f"/proc/self/{name}", "w") as file:
         file.write(text)
 libc = ctypes.CDLL(None, use_errno=True)
 BIND, SHARED = 4096 | 16384, 1 << 20
-# A bind that is changed: read-only, and as Bubblewrap makes each.
-READ_ONLY = 4096 | 32 | 1 | 2 | 4
 
 def mount(what, at, how):
     if libc.mount(what.encode(), at.encode(), None, ctypes.c_ulong(how), None) != 0:
         sys.exit(f"{at}: {os.strerror(ctypes.get_errno())}")
 
-if row == "drive":
-    mount(f"{home}/drive", "/opt/app/drive", BIND)
-    mount("none", "/opt/app/drive", SHARED)
-    mount(f"{home}/further", "/opt/app/covered", BIND)
-    mount("/opt/app/cover", "/opt/app/covered", BIND)
-    open("/opt/app/drive/of-the-service", "w").close()
-else:
-    mount(f"{home}/d/a", f"{home}/e", BIND)
-    mount("none", f"{home}/e", READ_ONLY)
-    mount(f"{home}/d", f"{home}/x", BIND)
-if row == "covered":
-    mount(f"{home}/evil", f"{home}/x", BIND)
+mount(f"{home}/drive", "/opt/app/drive", BIND)
+mount("none", "/opt/app/drive", SHARED)
+mount(f"{home}/further", "/opt/app/covered", BIND)
+mount("/opt/app/cover", "/opt/app/covered", BIND)
+open("/opt/app/drive/of-the-service", "w").close()
 with open("/proc/self/mountinfo") as mounts, open(f"{home}/own", "w") as own:
     own.write(mounts.read())
 os.execv(sys.argv[1], sys.argv[1:])
@@ -381,7 +365,7 @@ END
 cat > notes <<'END'
 #!/bin/sh
 here=${0%/*}
-{ cat /proc/self/mountinfo > "$here/copy"; } 2> /dev/null
+cat /proc/self/mountinfo > "$here/copy"
 exec "$(cat "$here/real")" "$@"
 END
 cat > slow <<'END'
@@ -602,8 +586,6 @@ left && echo "a process is left"
 # before it, or in the place of Bubblewrap.
 [service]
 built-32 = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
-built-bare = "--fence -- /usr/bin/python3 {home}/drive.py /run/sam/sam-jail-inside --rooms {home}/notes"
-built-covered = "--fence -- /usr/bin/python3 {home}/drive.py /run/sam/sam-jail-inside --rooms {bwrap}"
 built-dies = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
 built-drive = "--fence -- /usr/bin/python3 {home}/drive.py /run/sam/sam-jail-inside --rooms {home}/notes"
 built-ends = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
@@ -623,7 +605,6 @@ built-slow-dies = "--fence -- /run/sam/sam-jail-inside --rooms {home}/slow"
 built-grants = '''
 files = { extra_folders = [
     { path = "{home}/apps", access = "read-write" },
-    { path = "{home}/free", access = "read-write" },
     { path = "{home}/one", access = "read-write" },
     { path = "{home}/one/kept", access = "read-only" },
     { path = "{home}/two", access = "read-write" },
@@ -642,18 +623,6 @@ built-32 = '''
 
 ended with 0
 32-bit calls: code 0
-'''
-built-bare = '''
-
-ended with 0
-a room: code 0
-one that writes to the folder: Read-only file system, code 1
-'''
-built-covered = '''
-
-ended with 0
-a room: a folder of the app's would hold a place it may not write, code 1
-one that writes to the folder: a folder of the app's would hold a place it may not write, code 1
 '''
 built-dies = '''
 
@@ -693,14 +662,18 @@ built-grants = '''
 ended with 0
 Device or resource busy
 kept/note of one: kept, beside it: note
+Device or resource busy
 p/kept/note of two: kept, beside it: note
+Device or resource busy
 of/App.AppImage of apps: kept, beside it: App.AppImage
-a folder made there while Bubblewrap builds: Bubblewrap did not build it, or not within a minute, code 1
+Device or resource busy
+a folder made there while Bubblewrap builds: code 0
 then in p/kept of two: note
 the app writes there itself
 a room of two/a: code 0
-one that writes there: Read-only file system, code 1
-one that writes to a folder with nothing read-only in it: code 0
+one that writes there: code 0
+one of all of two that writes in p: code 0
+one that moves p and writes in p/kept: Read-only file system, code 1
 one that writes to the app's home: code 0
 one that writes to the fonts there: Read-only file system, code 1
 '''
