@@ -439,6 +439,7 @@ dependencies = [
  "libc",
  "libseccomp",
  "memchr",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",

@@ -104,10 +104,11 @@ use crate::boxes::{self, Mount};
 use crate::permissions::{Access, Permissions, UserFolder};
 use crate::record::{DATA, STATE};
 use crate::Error;
-use std::ffi::{CString, OsStr, OsString};
+use rustix::fs::{openat2, Mode, OFlags, ResolveFlags, CWD};
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
@@ -787,8 +788,8 @@ impl Host {
         // The very file judged, beneath its folder's handle.
         let up = open_plain(real.parent().unwrap_or(&real)).map_err(fail)?;
         let name = Path::new(real.file_name().unwrap_or_default());
-        let file =
-            File::from(opened(up.as_raw_fd(), name, 0, libc::RESOLVE_BENEATH).map_err(fail)?);
+        let (any, beneath) = (OFlags::empty(), ResolveFlags::BENEATH);
+        let file = File::from(opened(&up, name, any, beneath).map_err(fail)?);
         let meta = file.metadata().map_err(fail)?;
         if !meta.is_file() {
             let why = format!("{what} is not a regular file; SAM hands in regular files only");
@@ -1042,23 +1043,18 @@ pub fn data(var: impl Fn(&str) -> Option<OsString>, home: &Path) -> PathBuf {
 // follows no link: openat2 refuses a link anywhere on the way, so the
 // handle is the folder of that very path.
 pub(crate) fn open_plain(path: &Path) -> io::Result<OwnedFd> {
-    opened(libc::AT_FDCWD, path, libc::O_DIRECTORY, 0)
+    opened(CWD, path, OFlags::DIRECTORY, ResolveFlags::empty())
 }
 
 // What is at the absolute path `path`, as open_plain opens a folder.
 pub(crate) fn open_file(path: &Path) -> io::Result<OwnedFd> {
-    opened(libc::AT_FDCWD, path, 0, 0)
+    opened(CWD, path, OFlags::empty(), ResolveFlags::empty())
 }
 
 // The folder at the relative path `path` beneath the folder of the handle
 // `folder`, as open_plain opens one, and never above it.
-pub(crate) fn open_beneath(folder: &impl AsRawFd, path: &Path) -> io::Result<OwnedFd> {
-    opened(
-        folder.as_raw_fd(),
-        path,
-        libc::O_DIRECTORY,
-        libc::RESOLVE_BENEATH,
-    )
+pub(crate) fn open_beneath(folder: &impl AsFd, path: &Path) -> io::Result<OwnedFd> {
+    opened(folder, path, OFlags::DIRECTORY, ResolveFlags::BENEATH)
 }
 
 // The device and inode of the folder of the handle `fd` and of each folder
@@ -1067,14 +1063,14 @@ pub(crate) fn open_beneath(folder: &impl AsRawFd, path: &Path) -> io::Result<Own
 fn ids(fd: &OwnedFd) -> io::Result<Vec<(u64, u64)>> {
     let id = |fd: &OwnedFd| boxes::identity(fd).map(|i| i.0);
     let (mut ids, up) = (vec![id(fd)?], Path::new(".."));
-    let mut at = opened(fd.as_raw_fd(), up, libc::O_DIRECTORY, 0)?;
+    let mut at = opened(fd, up, OFlags::DIRECTORY, ResolveFlags::empty())?;
     loop {
         let next = id(&at)?;
         if ids.last() == Some(&next) {
             return Ok(ids);
         }
         ids.push(next);
-        at = opened(at.as_raw_fd(), up, libc::O_DIRECTORY, 0)?;
+        at = opened(&at, up, OFlags::DIRECTORY, ResolveFlags::empty())?;
     }
 }
 
@@ -1104,31 +1100,18 @@ fn chain(fd: &OwnedFd, real: &Path) -> io::Result<Vec<(u64, u64)>> {
     Ok(all)
 }
 
-// The place at `path` beneath the folder `folder` (or AT_FDCWD) as a
-// handle (O_PATH, of the `kind` given), with no link on the way and the
-// `resolve` rules given (openat2).
-pub(crate) fn opened(folder: i32, path: &Path, kind: i32, resolve: u64) -> io::Result<OwnedFd> {
-    let path = CString::new(path.as_os_str().as_bytes())?;
-    let flags = libc::O_PATH | kind | libc::O_CLOEXEC;
-    // An open_how: its flags, mode and resolve, in that order.
-    let how = [flags as u64, 0, libc::RESOLVE_NO_SYMLINKS | resolve];
-    // SAFETY: openat2 reads the C string and the open_how of the size
-    // given, which `how` holds, and makes a new descriptor.
-    let fd = unsafe {
-        let size = std::mem::size_of_val(&how);
-        libc::syscall(
-            libc::SYS_openat2,
-            libc::c_long::from(folder),
-            path.as_ptr(),
-            how.as_ptr(),
-            size,
-        )
-    };
-    if fd < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: fd is a new descriptor of this process, owned by this OwnedFd alone.
-    Ok(unsafe { OwnedFd::from_raw_fd(fd as i32) })
+// The place at `path` beneath the folder `folder` (or CWD) as a handle
+// (O_PATH, of the `kind` given), with no link on the way and the `resolve`
+// rules given (openat2).
+pub(crate) fn opened(
+    folder: impl AsFd,
+    path: &Path,
+    kind: OFlags,
+    resolve: ResolveFlags,
+) -> io::Result<OwnedFd> {
+    let flags = OFlags::PATH | kind | OFlags::CLOEXEC;
+    let resolve = ResolveFlags::NO_SYMLINKS | resolve;
+    Ok(openat2(folder, path, flags, Mode::empty(), resolve)?)
 }
 
 fn failed(at: &Path, e: io::Error) -> Error {

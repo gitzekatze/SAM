@@ -86,12 +86,14 @@
 
 use crate::log::Log;
 use crate::run;
+use rustix::pty::{ioctl_tiocgptpeer, unlockpt, OpenptFlags};
+use rustix::termios::{self, OptionalActions::Now, SpecialCodeIndex, Termios};
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::fs::File;
 use std::io::{self, ErrorKind, IsTerminal, PipeReader, PipeWriter, Read, Write as _};
-use std::mem::{take, zeroed};
-use std::os::fd::{AsFd, AsRawFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
+use std::mem::take;
+use std::os::fd::{AsFd, AsRawFd, IntoRawFd, OwnedFd, RawFd};
 use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicI32, Ordering::SeqCst};
@@ -393,7 +395,7 @@ fn front(person: &File) -> bool {
 // size, or be SAM's again.
 struct Relay {
     person: File,
-    was: libc::termios,
+    was: Termios,
     own: File,
     changed: PipeReader,
 }
@@ -413,22 +415,11 @@ impl Relay {
         both.read(true).write(true);
         both.custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK);
         let (own, (changed, write)) = (both.open("/dev/ptmx")?, io::pipe()?);
-        let how = libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC;
-        // SAFETY: each takes an open terminal, and settings that hold plain
-        // numbers; TIOCGPTPEER makes a new descriptor, which nothing else owns.
-        let (was, app) = unsafe {
-            let mut was = zeroed();
-            if libc::tcgetattr(person.as_raw_fd(), &mut was) < 0 {
-                return Err(io::Error::last_os_error());
-            }
-            libc::unlockpt(own.as_raw_fd());
-            let app = libc::ioctl(own.as_raw_fd(), libc::TIOCGPTPEER, how);
-            if app < 0 {
-                return Err(io::Error::last_os_error());
-            }
-            libc::tcsetattr(app, libc::TCSANOW, &was);
-            (was, OwnedFd::from_raw_fd(app))
-        };
+        let how = OpenptFlags::RDWR | OpenptFlags::NOCTTY | OpenptFlags::CLOEXEC;
+        let was = termios::tcgetattr(&person)?;
+        let _ = unlockpt(&own);
+        let app = ioctl_tiocgptpeer(&own, how)?;
+        let _ = termios::tcsetattr(&app, Now, &was);
         CHANGED.store(write.into_raw_fd(), SeqCst);
         let relay = Relay {
             person,
@@ -444,12 +435,8 @@ impl Relay {
     // one, the kernel tells the app. A terminal that is gone has none, and
     // the app, which is about to save, keeps its last.
     fn sizes(&self) {
-        // SAFETY: both take an open terminal and a size of plain numbers.
-        unsafe {
-            let mut size: libc::winsize = zeroed();
-            if libc::ioctl(self.person.as_raw_fd(), libc::TIOCGWINSZ, &mut size) == 0 {
-                libc::ioctl(self.own.as_raw_fd(), libc::TIOCSWINSZ, &size);
-            }
+        if let Ok(size) = termios::tcgetwinsize(&self.person) {
+            let _ = termios::tcsetwinsize(&self.own, size);
         }
     }
 
@@ -458,13 +445,10 @@ impl Relay {
     fn takes(&self) -> bool {
         let front = front(&self.person);
         if front {
-            let mut raw = self.was;
-            // SAFETY: both take plain settings, tcsetattr an open terminal.
-            unsafe {
-                libc::cfmakeraw(&mut raw);
-                raw.c_cc[libc::VMIN] = 0;
-                libc::tcsetattr(self.person.as_raw_fd(), libc::TCSANOW, &raw);
-            }
+            let mut raw = self.was.clone();
+            raw.make_raw();
+            raw.special_codes[SpecialCodeIndex::VMIN] = 0;
+            let _ = termios::tcsetattr(&self.person, Now, &raw);
             self.sizes();
         }
         front
@@ -522,11 +506,8 @@ impl Relay {
                 said = Instant::now();
             }
         }
-        // SAFETY: both take an open terminal, tcsetattr plain settings too.
-        unsafe {
-            libc::tcflush(self.person.as_raw_fd(), libc::TCIFLUSH);
-            libc::tcsetattr(self.person.as_raw_fd(), libc::TCSANOW, &self.was);
-        }
+        let _ = termios::tcflush(&self.person, termios::QueueSelector::IFlush);
+        let _ = termios::tcsetattr(&self.person, Now, &self.was);
     }
 }
 
@@ -669,10 +650,8 @@ fn show(
         let wait = if left.is_none() { -1 } else { 0 };
         match (left, ready([app.as_raw_fd(), box_ended.as_raw_fd()], wait)) {
             (None, [_, true]) => {
-                let mut held = 0;
-                // SAFETY: FIONREAD writes one int, how many bytes it holds.
-                unsafe { libc::ioctl(app.as_raw_fd(), libc::FIONREAD, &mut held) };
-                left = Some(usize::try_from(held).unwrap_or(0).max(65536));
+                let held = rustix::io::ioctl_fionread(&app).unwrap_or(0);
+                left = Some((held as usize).max(65536));
                 continue;
             }
             // A signal came, and nothing else.
