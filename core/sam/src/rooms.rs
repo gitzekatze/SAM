@@ -36,10 +36,13 @@
 // 4. That program (room.rs) applies Landlock, behind SAM's syscall filter,
 //    always the one without inner sandboxes, and then starts the program.
 //
-// The room ends with its program, with the stand-in, whatever the request
-// says of that, and with the service, as that box does. Whatever fails before
-// its program starts, a layer that does not load among it, ends it too. A
-// kernel without Landlock has none for a room either, as for the app.
+// The room ends with its program, with the stand-in and with the service, as
+// that box does. The stand-in ends with the program that started it where the
+// request says so (--die-with-parent), as Bubblewrap does: a picture loader
+// waits for ever for its next task, and the app's box stays as long as any
+// program in it. Whatever fails before the room's program starts, a layer that
+// does not load among it, ends the room too. A kernel without Landlock has
+// none for a room either, as for the app.
 //
 // A folder that the app may write can hold a place it may only read, as one
 // granted inside another, or the app's AppImage. A room that shows the folder
@@ -178,6 +181,15 @@ pub fn ask(args: ArgsOs) -> Result<u8, String> {
         return Ok(0);
     }
     let silent = |e: io::Error| format!("SAM's service gave no answer: {e}");
+    // The service says what is wrong with a request, and gets all of that.
+    let asked = options::asked(&args).unwrap_or_default();
+    if asked.with_parent {
+        // As Bubblewrap does, and first of all, as a parent that ends before
+        // this is not noticed. The service ends the room then (left()).
+        // SAFETY: prctl with plain numbers marks only this process.
+        checked(unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0) })
+            .map_err(silent)?;
+    }
     let listed = fs::read_dir("/proc/self/fd").map_err(silent)?;
     // The kernel lists them in rising order.
     let listed: Vec<RawFd> = listed
@@ -193,8 +205,6 @@ pub fn ask(args: ArgsOs) -> Result<u8, String> {
              this program has {count}, the last with the number {last}"
         ));
     }
-    // The service says what is wrong with a request, and gets all of that.
-    let asked = options::asked(&args).unwrap_or_default();
     let told = args.len() - asked.program.len().saturating_sub(1);
     let mut all = Vec::new();
     for word in &args[..told] {

@@ -26,6 +26,7 @@ fn answer(request: &[OsString]) -> Value {
     let Asked {
         args,
         network,
+        with_parent,
         folder,
         filters,
         variables,
@@ -35,10 +36,15 @@ fn answer(request: &[OsString]) -> Value {
         Err(why) => return json!({ "refused": why }),
     };
     let variables: Vec<Value> = variables.into_iter().map(words).collect();
-    json!({
+    let mut gives = json!({
         "args": words(&args), "network": network, "folder": words(folder), "filters": filters,
         "variables": variables, "program": words(program),
-    })
+    });
+    // In the table only where it is so.
+    if with_parent {
+        gives["with_parent"] = true.into();
+    }
+    gives
 }
 
 #[test]

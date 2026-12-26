@@ -284,6 +284,17 @@ grants() {
         kill -9 $!
         step killed ;;
     grants) grants ;;
+    # Each room is asked for by a shell of its own, which is killed. The
+    # second one has the option's name for a value alone.
+    parent)
+        exec 2> /dev/null
+        for asked in "with --die-with-parent" "without --setenv NAME --die-with-parent"; do
+            rm -f runs
+            sh -c "bwrap ${asked#* } --bind / / sh -c ': > \"\$HOME/runs\"; sleep 6543'; :" &
+            wait_for runs
+            kill -9 $!
+            step "${asked%% *}"
+        done ;;
     slow | looks)
         exec 2> /dev/null
         bwrap --bind / / true &
@@ -572,6 +583,19 @@ elif sys.argv[1] == "leased":
     after("killed")
     ended("killed while its program starts")
     seen("killed")
+elif sys.argv[1] == "parent":
+    after("with")
+    ended("with --die-with-parent, whoever asked killed")
+    seen("with")
+    after("without")
+    time.sleep(1)
+    left = rooms()
+    print("without it the room runs on:", any(line[0] == b"sleep" for line in left.values()))
+    for p, line in left.items():
+        if line[0] == b"bwrap":
+            os.kill(int(p), signal.SIGKILL)
+    ended("its bwrap killed")
+    seen("without")
 elif sys.argv[1] in ("slow", "looks"):
     after("builds")
     print("the room is begun:", bool(rooms()))
@@ -590,7 +614,7 @@ else:
     seen(step)
 END
 case $row in
-ends | slow | looks | *dies | leased) /usr/bin/python3 -u outside.py "$row" > outside 2>&1 < /dev/null & ;;
+ends | slow | looks | *dies | leased | parent) /usr/bin/python3 -u outside.py "$row" > outside 2>&1 < /dev/null & ;;
 esac
 '''
 # After it: what the app and the program outside wrote down; for some starts
@@ -629,6 +653,7 @@ built-leased = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
 built-looks = "--fence -- /run/sam/sam-jail-inside --rooms {home}/looks"
 built-looks-dies = "--fence -- /run/sam/sam-jail-inside --rooms {home}/looks"
 built-moved = "--fence -- /run/sam/sam-jail-inside --rooms {home}/late"
+built-parent = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
 built-rooms = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
 built-setattr = "--fence -- /usr/bin/python3 {home}/drive.py /usr/bin/python3 {home}/less.py setattr /run/sam/sam-jail-inside --rooms {home}/notes"
 built-setns = "--fence -- /usr/bin/python3 {home}/less.py setns /run/sam/sam-jail-inside --rooms {home}/notes"
@@ -741,6 +766,13 @@ ended with 0
 a folder that stays: code 0
 one that is moved away: a folder of the app's would hold a place it may not write, code 1
 its mount is no more in the room's table
+'''
+built-parent = '''
+
+ended with 0
+with --die-with-parent, whoever asked killed: nothing is left
+without it the room runs on: True
+its bwrap killed: nothing is left
 '''
 built-rooms = '''
 
