@@ -61,8 +61,8 @@
 // tool refuses or that unpacks to no app. A disk with too little room is no
 // matter of the AppImage's, so it is an error without an answer. Whatever
 // ends an add before its last step, also a no of the person's, its staging
-// folder goes with what holds it (Stage), and an add removes the ones that
-// killed adds left (sweep()).
+// folder goes with what holds it (Stage), and an add, as the list of the apps
+// (apps.rs), removes the ones that killed adds left (sweep()).
 //
 // The unpack box is the base of every box (boxes::Kind::Unpack): the unpack
 // box's own syscall filter, whatever an app's permissions say, so one
@@ -155,7 +155,7 @@
 //
 // Between two looks a tool can pass a limit, and an AppImage's own unpacker
 // can take all the free space with one call; the disk is then full until
-// SAM has deleted it, at the latest when it next adds an app (sweep()). The
+// SAM has deleted it, at the latest when it next adds or lists apps (sweep()). The
 // count sees no file without a name, only the free space does, and on btrfs
 // that shows it once btrfs has written it out, by default within about 30 s.
 //
@@ -786,24 +786,15 @@ fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Seen,
 // The record is sealed with the text of `asked` stored beside it, and it and
 // all the app's files reach the disk first.
 fn commit(prepared: &Prepared, asked: &Asked) -> Result<AppId, Error> {
-    const NOISE: [&str; 10] = [
-        "appimage", "x86", "x64", "amd64", "i386", "i686", "aarch64", "arm64", "armhf", "linux",
-    ];
     let stage = &prepared.stage;
-    let stem = stem(&prepared.appimage).to_lowercase();
-    let words = stem
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|w| !w.is_empty());
-    let digit = |w: &&str| w.starts_with(|c: char| c.is_ascii_digit());
-    let kept: Vec<&str> = words
-        .take_while(|w| !digit(w) && !NOISE.contains(w))
-        .collect();
-    let name: String = kept.join("-").chars().take(64).collect();
-    let name = if name.is_empty() { "app" } else { &name };
+    let mut named = named(&prepared.appimage);
+    if named == "appimage-" {
+        named.push_str("app");
+    }
     let mut n = 0u64;
     loop {
         n += 1;
-        let id = AppId::new(&format!("appimage-{name}-{n}"))?;
+        let id = AppId::new(&format!("{named}-{n}"))?;
         // A name taken costs no sync; the rename still decides.
         let to = prepared.apps.join(id.as_str());
         let taken = [&to, &menu::file(&prepared.data, &id)];
@@ -817,6 +808,24 @@ fn commit(prepared: &Prepared, asked: &Asked) -> Result<AppId, Error> {
             done => return done.map(|()| id).map_err(|e| failed(&stage.at, e)),
         }
     }
+}
+
+// appimage-NAME for the AppImage `appimage`, as commit() says it, with an empty
+// NAME where the file's name holds none.
+pub(crate) fn named(appimage: &Path) -> String {
+    const NOISE: [&str; 10] = [
+        "appimage", "x86", "x64", "amd64", "i386", "i686", "aarch64", "arm64", "armhf", "linux",
+    ];
+    let stem = stem(appimage).to_lowercase();
+    let words = stem
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty());
+    let digit = |w: &&str| w.starts_with(|c: char| c.is_ascii_digit());
+    let kept: Vec<&str> = words
+        .take_while(|w| !digit(w) && !NOISE.contains(w))
+        .collect();
+    let name: String = kept.join("-").chars().take(64).collect();
+    format!("appimage-{name}")
 }
 
 // Waits until all that was written to the disk of `stage`, the apps' too, is
@@ -1467,7 +1476,9 @@ type Each<'a> =
     &'a mut dyn FnMut(&File, usize, &OsStr, Option<(&File, &fs::Metadata)>) -> io::Result<()>;
 
 // The names in the folder of the handle `folder`, once it has mode `mode`,
-// or without one, once SAM may read and enter it; `held` counts each.
+// or without one, once SAM may read and enter it; `held` counts each. It
+// gives one name more than a whole app may hold at most, where `held` stops
+// in any case, so that no folder an app filled takes all of SAM's memory.
 fn names(
     folder: &File,
     mode: Option<u32>,
@@ -1486,7 +1497,7 @@ fn names(
         }
         Ok(e?.file_name())
     });
-    read.collect()
+    read.take(MOST_ENTRIES as usize + 1).collect()
 }
 
 // Where a path inside the unpacked app leads (walk): to a place inside, as
@@ -1621,7 +1632,7 @@ fn staging(apps: &Path) -> Result<Stage, Error> {
 
 // Removes the staging folders in SAM's apps folder `apps` that no running
 // add holds: what adds that were killed left.
-fn sweep(apps: &Path) {
+pub(crate) fn sweep(apps: &Path) {
     for entry in fs::read_dir(apps).into_iter().flatten().flatten() {
         let path = entry.path();
         if !entry.file_name().as_bytes().starts_with(b".adding-") {
@@ -1638,37 +1649,45 @@ fn sweep(apps: &Path) {
 // Removes the folder `path`, whose handle `folder` is, and all in it by
 // handles (each_entry), with no link in it followed, also where the image
 // made folders that nobody may enter. It goes on past what it cannot
-// remove, and gives the first error. An app's record, record.toml right in
-// the folder, goes last, once all else is gone: without it SAM would not
-// know the app any more, and could not remove what is left.
+// remove, and gives the first error. As one walk leaves what a folder holds
+// beyond the names it takes (names()), it walks again until a walk removes
+// nothing more. An app's record, record.toml right in the folder, goes last,
+// once all else is gone: until then SAM knows the app by its name and its
+// AppImage, also where a remove failed.
 pub(crate) fn removed(path: &Path, folder: &File) -> io::Result<()> {
-    let mut first = Ok(());
-    let walked = each_entry(folder, Some(0o700), None, &mut |f, depth, name, it| {
-        if depth == 0 && it.is_some() && name == "record.toml" {
-            return Ok(());
+    loop {
+        let (mut first, mut some) = (Ok(()), false);
+        let walked = each_entry(folder, Some(0o700), None, &mut |f, depth, name, it| {
+            if depth == 0 && it.is_some() && name == "record.toml" {
+                return Ok(());
+            }
+            let at = by(f).join(name);
+            let done = if it.is_some() {
+                fs::remove_file(at)
+            } else {
+                fs::remove_dir(at)
+            };
+            some |= done.is_ok();
+            first = std::mem::replace(&mut first, Ok(())).and(done);
+            Ok(())
+        });
+        if !some {
+            first.and(walked)?;
+            break;
         }
-        let at = by(f).join(name);
-        let done = if it.is_some() {
-            fs::remove_file(at)
-        } else {
-            fs::remove_dir(at)
-        };
-        first = std::mem::replace(&mut first, Ok(())).and(done);
-        Ok(())
-    });
-    first.and(walked)?;
+    }
     // Where this fails, the folder is not empty, and its removal says so.
     let _ = fs::remove_file(by(folder).join("record.toml"));
     fs::remove_dir(path)
 }
 
-// Removes the app `id` that SAM added below `home`, once its record reads
-// as its own: the app's whole folder, by handles with no link in it
-// followed (removed()), so nothing outside SAM's folder goes, also where
-// the app made folders in its home that nobody may enter.
+// Removes the app `id` that SAM added below `home`: the whole folder of that
+// ID, whatever its record says and also where SAM cannot read that, by
+// handles with no link in it followed (removed()), so nothing outside SAM's
+// folder goes, also where the app made folders in its home that nobody may
+// enter.
 pub fn remove(home: &Path, id: &str) -> Result<(), Error> {
     let id = AppId::new(id)?;
-    Record::read(home, &id)?;
     let folder = id.folder(home);
     let held = open_folder(&folder, 0).map_err(|e| failed(&folder, e))?;
     removed(&folder, &held).map_err(|e| failed(&folder, e))

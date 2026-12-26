@@ -58,9 +58,9 @@
 // disks; a program of the same account that aims at SAM can compute the
 // check too. A start takes the permissions from the very text that was
 // checked and never reads the file again (kept()). Another app's names
-// (names.rs) and a remove go by the record alone (read()), also a changed
-// one, as long as it can be read: were it left out there, another app could
-// learn its name, and nobody could remove it.
+// (names.rs) go by the record alone (read()), also a changed one, as long as
+// it can be read: were it left out there, another app could learn its name. A
+// remove goes by the ID and needs no record (intake::remove).
 
 use crate::permissions::Permissions;
 use crate::{failed, replace, Error};
@@ -154,12 +154,17 @@ pub struct Record {
     pub adding: bool,
 }
 
-// The record of each app below `home` that can be read (Record::read).
-pub fn all(home: &Path) -> impl Iterator<Item = Record> + '_ {
+// The ID of each app below `home`, by its folder alone.
+pub fn ids(home: &Path) -> impl Iterator<Item = AppId> {
     let apps = fs::read_dir(home.join(DATA).join("apps"));
     let apps = apps.into_iter().flatten().flatten();
-    let apps = apps.filter_map(|a| AppId::new(a.file_name().to_str()?).ok());
-    apps.filter_map(|a| Record::read(home, &a).ok())
+    let apps = apps.filter(|a| a.path().is_dir());
+    apps.filter_map(|a| AppId::new(a.file_name().to_str()?).ok())
+}
+
+// The record of each of them that can be read (Record::read).
+pub fn all(home: &Path) -> impl Iterator<Item = Record> + '_ {
+    ids(home).filter_map(|a| Record::read(home, &a).ok())
 }
 
 impl Record {
@@ -205,7 +210,8 @@ impl Record {
 
     // What SAM keeps of the app `id`, each file read once: its record, its
     // permissions, and their text, which the check covers. With `checked`
-    // it fails, in today's SAM's words, where the check does not fit, and
+    // it fails, in today's SAM's words and with the answer "review"
+    // (Error::Declined), where the check does not fit, and
     // without it the record then comes without its places `granted`, which
     // prove nothing and may belong to other grants. Each error names its
     // file, and for an app that is there, what to do.
@@ -228,7 +234,7 @@ impl Record {
         let (mut record, check, permissions, text) = kept.map_err(|e| match folder.exists() {
             true => Error::Failed(format!(
                 "{e}. Put this right, or add the AppImage again under another path, as a new app; \
-                 `sam-jail remove {}` deletes this one, while its record can be read",
+                 `sam-jail remove {}` deletes this one",
                 id.as_str()
             )),
             false => e,
@@ -236,11 +242,13 @@ impl Record {
         if record.sealed(&text)?.check != check {
             if checked {
                 let id = id.as_str();
-                return Err(Error::Failed(format!(
+                let why = format!(
                     "The settings of {id} were changed outside SAM (by a script, another program or \
                      a damaged file). SAM does not start the app until you have looked at them: open \
                      the app in SAM and confirm its settings, or run `sam-jail review {id}`."
-                )));
+                );
+                let answer = "review";
+                return Err(Error::Declined { answer, why });
             }
             record.granted.clear();
         }

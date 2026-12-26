@@ -6,6 +6,9 @@
 //   sam-jail [--json] open ID [PATH]...
 //   sam-jail [--json] review ID [--yes]
 //   sam-jail [--json] remove ID [--yes]
+//   sam-jail [--json] list
+//   sam-jail [--json] stop ID
+//   sam-jail [--json] logs ID [N]
 //   sam-jail [--json] doctor
 //
 // add unpacks the AppImage in SAM's unpack box and stores the permissions
@@ -28,9 +31,14 @@
 // it, before which an app whose settings changed outside SAM, or whose granted
 // folder leads elsewhere since, does not start. remove deletes an app SAM
 // added, its folder and all in it, its menu entry, the logs of its starts
-// (sam::log), and what they left in the runtime folder; an entry whose command
-// the person changed stays, and SAM names it. These two refuse while the app
-// runs. doctor checks whether this computer can run SAM's boxes, with a box
+// (sam::log), and what they left in the runtime folder, also where SAM cannot
+// read the app's record; an entry whose command the person changed stays, and
+// SAM names it. These two refuse while the app runs. list shows SAM's apps,
+// with what each needs before it starts, and the AppImages in the usual
+// folders that SAM does not have (sam::apps). stop asks each running start of
+// an app to close, as a logout does, and does not wait for its end
+// (run::stop). logs shows what SAM kept of the app's last start, or with N of
+// the Nth last, up to 5. doctor checks whether this computer can run SAM's boxes, with a box
 // started as an app's is, and says of each point it checks what it found and
 // what is lost without it (sam::doctor).
 //
@@ -60,7 +68,8 @@
 // {"ok":false,"error":WHY,"data":…}, whose data is {"answer":ANSWER} where
 // SAM does not add an AppImage or a place rule refuses a place, with
 // ANSWER as intake.rs gives it, or where the person's yes is missing, with
-// "needs your yes", and null otherwise. Where SAM had looked at the app, the
+// "needs your yes", or where they must review the app's settings first, with
+// "review", and null otherwise. Where SAM had looked at the app, the
 // data also holds the ID of the app SAM has from that path (`app`) and whether
 // the AppImage's content changed since SAM unpacked it (`changed`), both null
 // for a new app; the app's `name`, the `permissions` text, which SAM stores
@@ -86,7 +95,13 @@
 // not know; run ends with the app's own exit code, or with 127 when the app
 // never ran in its box (SAM's helper never reported its start), so a script
 // never goes on as if it had, or with 143 when SAM was asked to close before
-// the app ran. doctor's reply holds `can_run` and its `points`, a list in
+// the app ran. list's reply holds `apps`, each with its ID (`app`), `name`,
+// `icon` (a file), whether it is `running`, its `state` ("ready", "review",
+// "add again" or "broken") and what that `says`; and `found`, each with its
+// exact `path`, the path as it may be `shown`, and the ID it may be another
+// version of (`for`). No field there is missing or null; an empty text means
+// none. stop's reply holds how many starts it `asked`, and logs' the `text`.
+// doctor's reply holds `can_run` and its `points`, a list in
 // their order, each with its `name`, its `state` ("ok", "warning", "missing",
 // and for the last one "not checked") and what it `says`; it ends with 3, as
 // today's SAM's does, where something apps need is missing, and with 1 where
@@ -112,7 +127,7 @@ use sam::propose::propose;
 use sam::record::{AppId, Record, STATE};
 use sam::risk::{always, Risk};
 use sam::run::{self, Start};
-use sam::{notice, Error};
+use sam::{apps, notice, Error};
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::io::{IsTerminal, Write};
@@ -133,7 +148,9 @@ fn main() -> ExitCode {
                      sam-jail [--json] run ID [--open PATH]... [-- ARG...], \
                      sam-jail [--json] open ID [PATH]..., \
                      sam-jail [--json] review ID [--yes], \
-                     sam-jail [--json] remove ID [--yes], or sam-jail [--json] doctor";
+                     sam-jail [--json] remove ID [--yes], sam-jail [--json] list, \
+                     sam-jail [--json] stop ID, sam-jail [--json] logs ID [N], \
+                     or sam-jail [--json] doctor";
         let _ = writeln!(std::io::stderr(), "sam-jail: usage: {usage}");
         return ExitCode::from(2);
     };
@@ -169,9 +186,20 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
     if args == ["doctor"] {
         return Some(checked());
     }
+    let ended = |done: Result<_, _>| Some((u8::from(done.is_err()), done));
+    if args == ["list"] {
+        return ended(listed());
+    }
     let [what, target, rest @ ..] = args else {
         return None;
     };
+    let id = target.to_string_lossy();
+    match (what.to_str()?, rest) {
+        ("stop", []) => return ended(stopped(&id)),
+        ("logs", []) => return ended(logged(&id, 1)),
+        ("logs", [n]) => return ended(logged(&id, n.to_str()?.parse().ok()?)),
+        _ => {}
+    }
     let mut rest = rest.iter();
     if what == "open" {
         let opened: Vec<_> = rest.map(PathBuf::from).collect();
@@ -185,13 +213,7 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
         // desktop was started on.
         // SAFETY: each only gives the number of a process group, or -1.
         let read = json || unsafe { libc::tcgetpgrp(2) == libc::getpgrp() };
-        return Some(started(
-            &target.to_string_lossy(),
-            &opened,
-            &args,
-            json,
-            read,
-        ));
+        return Some(started(&id, &opened, &args, json, read));
     }
     if what == "run" {
         let mut opened = Vec::new();
@@ -203,13 +225,7 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
             }
         }
         let args: Vec<OsString> = rest.cloned().collect();
-        return Some(started(
-            &target.to_string_lossy(),
-            &opened,
-            &args,
-            json,
-            true,
-        ));
+        return Some(started(&id, &opened, &args, json, true));
     }
     let (mut file, mut checksum, mut yes, mut itself) = (None, None, false, false);
     while let Some(arg) = rest.next() {
@@ -221,13 +237,59 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
             _ => return None,
         }
     }
-    let done = match (what.to_str()?, file, checksum, itself) {
+    ended(match (what.to_str()?, file, checksum, itself) {
         ("add", ..) => add(Path::new(target), file, checksum, itself, yes, more),
-        ("review", None, None, false) => closed(&target.to_string_lossy(), true, yes),
-        ("remove", None, None, false) => closed(&target.to_string_lossy(), false, yes),
+        ("review", None, None, false) => closed(&id, true, yes),
+        ("remove", None, None, false) => closed(&id, false, yes),
         _ => return None,
-    };
-    Some((u8::from(done.is_err()), done))
+    })
+}
+
+// The folder that the variable `name` names (places::needed), for a command
+// that starts nothing and so needs no Host, which fails where a start would.
+fn needed(name: &str) -> Result<PathBuf, Error> {
+    places::needed(|name| std::env::var_os(name), name)
+}
+
+// SAM's apps, a line each with its state and, below it, what that says; and
+// what SAM found beside them.
+fn listed() -> Result<(String, Value), Error> {
+    let data = apps::list(&needed("HOME")?, &needed("XDG_RUNTIME_DIR")?);
+    let each = |list: &str| data[list].as_array().into_iter().flatten();
+    let text = |of: &Value, key: &str| of[key].as_str().unwrap_or_default().to_owned();
+    let mut lines = vec![];
+    for app in each("apps") {
+        let runs = if app["running"] == true {
+            ", running"
+        } else {
+            ""
+        };
+        let [id, state, name, says] = ["app", "state", "name", "says"].map(|key| text(app, key));
+        lines.push(format!("{id} ({state}{runs}): {name}"));
+        lines.extend((!says.is_empty()).then(|| format!("    {says}")));
+    }
+    for file in each("found") {
+        let [mut line, of] = ["shown", "for"].map(|key| text(file, key));
+        line += " can be added";
+        if !of.is_empty() {
+            line += &format!("; it may be another version of {of}");
+        }
+        lines.push(line);
+    }
+    Ok((lines.join("\n"), data))
+}
+
+// The starts of the app `id` that SAM asked to close (run::stop).
+fn stopped(id: &str) -> Result<(String, Value), Error> {
+    let asked = run::stop(&needed("HOME")?, &needed("XDG_RUNTIME_DIR")?, id)?;
+    let said = format!("Starts of {id} that SAM asked to close: {asked}");
+    Ok((said, json!({ "asked": asked })))
+}
+
+// The log of the app `id`'s last start, or of the `n`th last (log::text).
+fn logged(id: &str, n: u32) -> Result<(String, Value), Error> {
+    let text = sam::log::text(&needed("HOME")?, &AppId::new(id)?, n)?;
+    Ok((text.trim_end().into(), json!({ "text": text })))
 }
 
 // SAM's helper, beside this program.
@@ -530,14 +592,19 @@ fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
         run::review(&Host::new(var)?, id, |what| agreed(yes, next, what))?;
         "confirmed the settings of"
     } else {
-        let needed = |name| places::needed(var, name);
         let home = needed("HOME")?;
         if !yes {
-            let from = Record::read(&home, &AppId::new(id)?)?.appimage;
+            let app = AppId::new(id)?;
+            // A record that SAM cannot read names no AppImage, and the app
+            // goes all the same; without a folder there is no app.
+            let from = match Record::read(&home, &app) {
+                Ok(record) => format!(", {:?},", record.appimage),
+                Err(_) if app.folder(&home).exists() => String::new(),
+                Err(e) => return Err(e),
+            };
             let what = format!(
                 "SAM deletes the app {id}, its menu entry, its logs and its private home, with all \
-                 the app saved there. This cannot be undone. The AppImage it came from, {from:?}, \
-                 stays."
+                 the app saved there. This cannot be undone. The AppImage it came from{from} stays."
             );
             // It grants nothing, so a "y" is enough.
             agreed(None, next, (Risk::Harmless, &what))?;

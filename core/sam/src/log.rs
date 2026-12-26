@@ -38,7 +38,7 @@
 use crate::intake::by;
 use crate::reasons::END;
 use crate::record::{AppId, STATE};
-use crate::{private_folders, run};
+use crate::{failed, private_folders, read_most, run, Error};
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::mem::take;
@@ -150,6 +150,26 @@ impl Log {
     pub(crate) fn lost(&self) -> Option<String> {
         self.0.lock().ok()?.lost.clone()
     }
+}
+
+// The text of the log `n`.log of the app `id` below `home`: 1 is the last
+// start's. It is cleaned once more, line by line, as another program may have
+// written the file since.
+pub fn text(home: &Path, id: &AppId, n: u32) -> Result<String, Error> {
+    let logs = home.join(STATE).join("logs").join(id.as_str());
+    let at = logs.join(format!("{n}.log"));
+    let bytes = read_most(&at, MOST as u64, false).map_err(|e| match e.kind() {
+        io::ErrorKind::NotFound => {
+            Error::Failed(format!("SAM keeps no log {n} of {}", id.as_str()))
+        }
+        _ => failed(&at, e),
+    })?;
+    let shown = |c| match c {
+        '\n' | '\t' => Some(c),
+        c => seen(c),
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    Ok(text.chars().filter_map(shown).collect())
 }
 
 // The file of a new log of the app `id` below `home`. Each log there gets the

@@ -3,8 +3,10 @@
 # ~/.local/share/victim as the app's private home). SAM ignores the
 # record: it neither starts nor removes the app, and says why (the refused
 # start ends with 1, an error), and the folder that id names stays as it
-# was.
+# was. The core's pair is
+# life-cycle-a-record-whose-id-climbs-out-goes-with-the-apps-own-folder.
 threat = "A changed app record makes SAM delete or move your files"
+targets = ["today"]
 removed = { ok = false, error = { contains = "is not a safe name or does not match the file name; the record is ignored" } }
 
 [home]
