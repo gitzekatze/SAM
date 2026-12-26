@@ -4529,7 +4529,7 @@ AppImage's own unpacker after your yes. For each of them:
 - Once the tool has ended, the core counts exactly while it cleans the app, so
   a tool that ends between two looks gains nothing. The core keeps nothing of
   what it stopped: it deletes it at once, and what it cannot delete then, the
-  next add deletes.
+  next add or `sam-jail list` deletes.
 - The time limit goes by the size that the image's own header states, 30
   seconds and one more for each 10 MB, at most 10 minutes. Zeros after an image
   buy no time. A DwarFS image states no size, so there all that follows its
@@ -4698,6 +4698,33 @@ and names each such entry by its path. It changes and hides none
   own key `X-GNOME-Autostart-enabled=false`; one that starts the app through
   SAM but still names the AppImage in `TryExec`; and one for a file that is
   gone, whose name was the AppImage's with a space and more behind it.
+
+`sam-jail list` of the core shows each of its apps, whether it runs, and what
+it needs before it starts: a review of its settings, or its AppImage added
+again. An app whose record or settings the core cannot read is listed as
+broken, with why, and can be removed as any other. The list does not try a
+start, so the core may still refuse to start an app that is listed as ready:
+for example where its AppImage changed and kept its size, or where a granted
+folder leads elsewhere now or is one that a place rule refuses. Below its apps
+the list names the AppImages in `~/Applications`, `~/AppImages`,
+`~/.local/bin` and `~/bin` that the core has no app from, each with the app it
+may be another version of: the one app of the same name, if there is exactly
+one. A file from before the version the core has is left out, by the time the
+file system last changed anything about it, so one that you moved or whose
+mode you changed since is offered all the same. The other way round, a newer
+version is not offered where you changed the mode of the AppImage your app is
+from after that version came, and then started the app, as the start notes the
+time of that change. The list opens each such file only to read the few bytes
+that tell an AppImage; what a hostile file there can do says the
+[threat model](threat-model.md)
+(`sam_lists_every_app_and_stops_and_removes_the_one_named_alone`).
+
+`sam-jail stop ID` asks each running start of an app to close, as a logout
+does: the app gets 10 seconds to quit. A start that has only begun, and may
+still read a large AppImage whose file changed in any way, is not found yet:
+the list does not show it as running, and a stop does not reach it; a remove
+and a review refuse all the same. `sam-jail logs ID` shows the log of the
+last start, and `sam-jail logs ID 2` to `5` the ones before.
 
 Nobody reads what a program from the menu writes to its errors, so where
 `sam-jail open` fails there, or the app runs without Landlock or a part of it,
@@ -4913,8 +4940,8 @@ very text whose grants were listed, for the very copy SAM looked at, also where
 the AppImage changed meanwhile; each start compares the AppImage with the
 fingerprint of that copy. After a no nothing stays. A SAM that is ended at its
 question, also by Ctrl-C, leaves the unpacked app, up to 8 GiB, in a hidden
-folder beside the apps; it is no app and never starts, and the next add
-deletes it.
+folder beside the apps; it is no app and never starts, and the next add or
+`sam-jail list` deletes it.
 
 `--yes` alone is no yes to a proposal with a grant rated *Think twice* or
 *Dangerous*, as nobody has read it yet. SAM then stores nothing and answers with
@@ -4998,8 +5025,8 @@ Not covered:
   path, so the AppImage makes a new app. Where only its permissions cannot be
   read, the add is refused; the AppImage can be added under another path, as a
   new app. That one may not own a name on the desktop bus that the old app
-  learned, as long as the old one is there. `sam-jail remove ID` deletes the
-  old app with its private home, but not where its record cannot be read.
+  learned, as long as the old one is there and its record can be read.
+  `sam-jail remove ID` deletes the old app with its private home.
 - Where the new program cannot take its place and the old one cannot go back
   either, the app keeps the mark, and the same add deletes the old program with
   the hidden folder it lies in. The app's private home and settings stay, and

@@ -27,7 +27,9 @@
 // - log: the short private log of each start;
 // - reasons: why an app failed, from what it printed;
 // - notice: SAM's desktop notifications;
-// - run: starting an app SAM added, in its box with both layers;
+// - run: starting an app SAM added, in its box with both layers, asking its
+//   starts to close, and removing it;
+// - apps: the list of the apps, and of the AppImages SAM could add;
 // - doctor: whether this computer can run SAM's boxes.
 //
 // Every failure is an Error that says in one plain sentence what went
@@ -35,6 +37,7 @@
 // name it, and SAM's answer to an AppImage it does not add is one of
 // intake's answers.
 
+pub mod apps;
 pub mod boxes;
 pub mod dbus;
 pub mod display;
@@ -76,7 +79,8 @@ pub enum Error {
     Refused { rule: u8, reason: String },
     // SAM does not add an AppImage: its answer, one of those the top of
     // intake.rs names, and why; or a command needs the person's yes first
-    // ("needs your yes", sam-jail.rs).
+    // ("needs your yes", sam-jail.rs), or their review of an app's settings
+    // ("review", record.rs).
     Declined { answer: &'static str, why: String },
     // Any other failure, such as a file that cannot be read or is not
     // well formed.
