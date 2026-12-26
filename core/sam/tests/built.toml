@@ -173,12 +173,7 @@ rare() {
         echo "its folder: $(bwrap $base --bind "$h/x" /x $options pwd)"
     done
     # Bubblewrap gives up on these once SAM has let them go on.
-    codes=
-    for _ in $(seq 20); do
-        bwrap $base --chdir /nowhere true 2> /dev/null
-        codes="$codes $?"
-    done
-    echo "20 without that folder:$codes"
+    echo $(for _ in $(seq 20); do room "without that folder" $base --chdir /nowhere true; done | uniq -c)
 
     # Both at once, as the kernel gives a number again. The network is the
     # one of the box they are built in, so they share that.
@@ -830,7 +825,7 @@ MORE=more
 PWD=/
 its folder: /
 its folder: /x
-20 without that folder: 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+20 without that folder: Bubblewrap did not build it, or not within a minute, code 1
 its session, and what two rooms share: 1 net
 a link to a folder of the app's, shown: code 0
 a link to a folder of the app's, written to: code 0

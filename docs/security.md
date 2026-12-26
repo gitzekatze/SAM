@@ -1439,6 +1439,8 @@ What the core's rooms do not do:
   that no room gets an empty folder unasked. Where the request asks for it
   only if it is there (`--bind-try` and the like), the room is built without
   it.
+- A folder you granted by a link's name is in a room at its real place alone,
+  as in the app's own sandbox, so a request that names the link fails.
 - A program in a room that shows its window through X11 and shares memory
   with the X server for it may fail, or show it more slowly, as a room has
   shared memory of its own. Nobody has tried this yet.

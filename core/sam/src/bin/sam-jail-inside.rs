@@ -122,7 +122,8 @@
 // open its first argument outside the box (links.rs). Called as GLib's
 // gio-launch-desktop, it starts the program its arguments name in its own
 // place. Either way it ends with 4 where that failed. Called as bwrap, it asks
-// for a sandbox (rooms.rs) and ends as the program there did, or with 1.
+// for a sandbox (rooms.rs) and ends as the program there did, or with 1; asked
+// for its version alone, it says Bubblewrap's.
 
 use sam::{links, rooms};
 use std::ffi::{OsStr, OsString};
