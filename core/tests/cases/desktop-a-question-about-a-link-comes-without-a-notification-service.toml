@@ -4,7 +4,8 @@
 # after the five seconds SAM gives it. Meanwhile the app's links that need no
 # question open, and no question comes within a second after the last one. A
 # link that another one replaced while SAM waited for that service is not
-# asked about.
+# asked about, and the next notification comes a second after its time all the
+# same, so that an app cannot fill the screen with them.
 #
 # The portal here is the case's own: it opens nothing, writes down each link
 # it gets and how long ago its last answer was, into the app's private home,
@@ -56,8 +57,11 @@ def opens(bus, sender, path, interface, function, arguments, call):
         last[0] = time.monotonic()
 
 def notifies(bus, sender, path, interface, function, arguments, call):
-    unanswered.append(call)
-    print("notified", file=told)
+    later = ""
+    if unanswered:
+        later = ", a second after its time" if time.monotonic() - unanswered[-1][0] >= 5.5 else ", too soon"
+    unanswered.append((time.monotonic(), call))
+    print("notified" + later, file=told)
 
 def owns(bus, name):
     bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
@@ -126,8 +130,8 @@ sh = [
   "replaced meanwhile:",
   "new: code 0",
   "xdg-open: the app asked for something else meanwhile",
-  "notified",
-  "notified",
+  "notified, a second after its time",
+  "notified, a second after its time",
   "new asked, a second later",
 ]
 

@@ -3,13 +3,15 @@
 // shows and asks about, `review` shows, and the window will read.
 //
 // The ratings are today's SAM's (crates/sam-core/src/risk.rs), for what the
-// core gives by the same switch. A folder is rated as it was granted, also
-// where a place rule shows it read-only: the rule is judged anew at each
-// start. It is Dangerous where it leads into the system's own folders that
-// rule 5 lets through, /var and the administrator's home /root: programs
-// outside the box may listen there, and a connection to one needs no right
-// to write. What is worse together than
-// apart has a line of its own.
+// core gives by the same switch. links_unasked is the core's own: Dangerous,
+// as a link or a file may start a program outside the box; it is listed
+// without the desktop bus too, where it gives nothing yet. A folder is rated
+// as it was granted, also where a place rule shows it read-only: the rule is
+// judged anew at each start. It is Dangerous where it leads into the system's
+// own folders that rule 5 lets through, /var and the administrator's home
+// /root: programs outside the box may listen there, and a connection to one
+// needs no right to write. What is worse together than apart has a line of
+// its own.
 
 use crate::permissions::{
     Access, Desktop, Devices, Engine, Files, Network, NetworkAccess, Permissions,
@@ -88,6 +90,7 @@ impl Permissions {
                     gpu,
                     sound,
                     dbus,
+                    links_unasked,
                     input_method,
                     saved_logins,
                     media_keys,
@@ -158,6 +161,11 @@ impl Permissions {
                 *dbus,
                 Harmless,
                 "open links, use dialogs, notifications and the tray",
+            ),
+            (
+                *links_unasked,
+                Dangerous,
+                "start other programs and send data out by links, without a question",
             ),
             (*input_method, Harmless, "use your input method"),
             (

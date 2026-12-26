@@ -1520,7 +1520,8 @@ you picked. The sandbox check confirms that the socket is absent.
 - **Portals** are reachable only for functions that need you or show what
   happens: opening links, notifications, appearance settings, file dialogs,
   printing, email, inhibit and system monitors. Camera needs the webcam
-  permission, screen sharing its own permission.
+  permission, screen sharing its own permission. The new core (`core/`)
+  refuses the functions for opening links (see below).
 - **Links leave the sandbox, and can carry data.** A web link the app opens
   goes to your browser, which loads it with your network, even when the app
   itself has none: an app could put what it read into a link
@@ -1529,15 +1530,15 @@ you picked. The sandbox check confirms that the socket is absent.
   would start the program that handles it, so SAM's link helper has the
   portal ask first, with its app chooser
   (`links_to_other_programs_ask_first`; `sam-jail doctor --contracts`
-  checks that the portal can). **The questions hold only for what comes
-  through the helper.** The D-Bus filter can allow or refuse the portal's
-  function, not look at its arguments, and SAM does not refuse it yet. So an
-  app that calls the portal itself can open any link, and any file it can
+  checks that the portal can). **With today's SAM the questions hold only for
+  what comes through the helper.** The D-Bus filter can allow or refuse the
+  portal's function, not look at its arguments, and today's SAM allows it. So
+  an app that calls the portal itself can open any link, and any file it can
   read, without a question: also a web link when it has no network, and a
   program it wrote into a folder it shares with you (a `.jar` starts at once
-  where one program alone handles that kind). The new core (`core/`) has a helper
+  where one program alone handles that kind). The core has a helper
   under the same names (`xdg-open`, `xdg-email` and seven more), first on
-  the app's `PATH`, and the same gap.
+  the app's `PATH`, and refuses the portal's function to the app.
   A file goes to the portal as an open handle, not as a name; for that,
   today's SAM needs Python's GObject on the computer. Without the desktop
   bus the helper opens nothing: the core's says so, while with today's SAM
@@ -1553,12 +1554,11 @@ you picked. The sandbox check confirms that the socket is absent.
   can write there can swap it while the question is open, also for a link to
   another file. The app does not get to read that file, and running the
   AppImage directly allows the same.
-  For what comes through the helper, the person is asked first about each
-  file, as one program alone may handle its kind and then runs it at once (a
-  `.jar`), about a folder that only the app has, about a web link of an app
-  without the network, and about any other link but a mail link. One question
-  is open at a time, and a new one ends the one before and comes a second
-  later. The core stays on the bus until the portal says what became of it,
+  The person is asked first about each file, as one program alone may handle
+  its kind and then runs it at once (a `.jar`), about a folder that only the
+  app has, about a web link of an app without the network, and about any other
+  link but a mail link. One question is open at a time, and a new one ends the
+  one before and comes a second later. The core stays on the bus until the portal says what became of it,
   five minutes at most. Where nothing is asked, the helper reports what
   really happened, or success where the portal has not answered within ten
   seconds, as while it shows a chooser of its own. Where the person is asked,
@@ -1570,6 +1570,55 @@ you picked. The sandbox check confirms that the socket is absent.
   `core/tests/cases/desktop-one-question-about-a-link-is-open-at-a-time.toml`,
   `core/tests/cases/desktop-sam-stays-on-the-bus-until-the-link-portal-answers.toml`,
   `core/tests/cases/desktop-closing-sam-closes-a-question-that-outlived-the-app.toml`).
+- **The core refuses the link portal itself.** Its D-Bus filter refuses the desktop's link portal (`org.freedesktop.portal.OpenURI`) with
+  all of its functions, so what an app opens this way comes through the core,
+  with its questions
+  (`core/tests/cases/desktop-the-link-portal-is-refused-without-its-switch.toml`).
+  An app that calls the portal first and then `xdg-open`, as newer versions of
+  Qt and SDL do, still opens links. An app that shows a file in its folder
+  with the portal opens the folder at most, without the file marked. For an
+  app that cannot do without the portal, the person can write
+  `links_unasked = true` under `[desktop]` in its permissions file. The app
+  then reaches the portal itself, and the core opens its links and files
+  without a question and without a notification too. The core rates this
+  Dangerous, "start other programs and send data out by links, without a
+  question", never proposes it, and gives nothing by it where the desktop bus
+  is off
+  (`core/tests/cases/desktop-with-its-switch-the-link-portal-is-reachable.toml`,
+  `core/tests/cases/desktop-with-the-switch-for-links-nothing-asks.toml`,
+  `core/tests/cases/desktop-without-the-desktop-bus-the-switch-for-links-opens-nothing.toml`).
+- **Which app, and which address.** The desktop's question about a link may
+  not name the app, and may show only a part of a long link. So before each
+  question about a web link of an app without the network, the core has the
+  desktop show a notification: "example.org: open this link?", with the app's
+  ID. It names the address your browser goes to, not what stands before an
+  `@`, in small letters, and of a long one the end, which says whose it is.
+  Where a browser may read the link in another way than the core, it says "An
+  address SAM cannot read"
+  (`core/tests/cases/desktop-sam-names-the-app-and-the-host-before-it-asks-about-a-web-link.toml`).
+  What this does not do:
+  - The notification shows the host alone, not the rest of the link, which
+    may carry data. So can the host's own name
+    (`what-the-app-read.example.org`), and of a long one the start is cut.
+  - It is there to read, not to answer: the desktop's question decides.
+    Where notifications are off ("do not disturb"), or no service shows them,
+    the question comes without one; where the service hangs, five seconds
+    later. The program that called the helper waits that long as well
+    (`core/tests/cases/desktop-a-question-about-a-link-comes-without-a-notification-service.toml`).
+  - The desktop may keep it, with the host, in its list of notifications.
+    Nothing of a link goes into the core's logs.
+  - An app with the desktop bus can send notifications of its own that look
+    the same, and one with a link in it that you may click.
+  - Files, folders and links to other programs have a question without a
+    notification.
+- **Two ways out that neither SAM closes yet.** An app without the network
+  but with the desktop bus can ask the portal's network monitor whether an
+  address can be reached, and its proxy resolver which proxy an address
+  needs; the desktop may then look up the address's name, which can carry a
+  little data out. With the switch "open folders in your file manager" an app
+  can hand the file manager any address to show, also one on the network. And
+  a page that you let open from a file of the app's loads what it likes from
+  the network, as your browser has it.
 - **Apps built on GLib** (GTK's, Firefox's relatives, Java's) run no
   `xdg-open`: GLib looks for a desktop entry of a program that opens the
   link. The core's sandbox therefore shows one, "Open outside the sandbox",
@@ -1582,11 +1631,11 @@ you picked. The sandbox check confirms that the socket is absent.
   (`page.html#part`) opens the page, but not at that part. GLib does not
   tell the app when the helper could not open something; the reason is in
   the app's output. The entry opens no link to another program (`steam://`):
-  such a link stays closed unless the app calls the portal itself. It serves
-  links, and files opened by their address: an app that asks GLib which
-  program opens a type of file ("open with", probably also Firefox when it
-  opens a download) finds none, as before. An app that leaves `/usr/share`
-  out of its `XDG_DATA_DIRS` does not see the entry
+  such a link stays closed, unless the app has `links_unasked` and calls the
+  portal itself. It serves links, and files opened by their address: an app
+  that asks GLib which program opens a type of file ("open with", probably
+  also Firefox when it opens a download) finds none, as before. An app that
+  leaves `/usr/share` out of its `XDG_DATA_DIRS` does not see the entry
   (`core/tests/cases/desktop-an-app-built-on-glib-opens-links-and-files-through-sam.toml`).
 - **Screen readers can read the core's apps.** On Linux a screen reader
   reads windows over a D-Bus of its own, the accessibility bus. Every
@@ -4453,13 +4502,15 @@ with SAM's own sentence and the place of the logs
   gives it 5 seconds for its answer, once the bus lets it in; for that `busctl`
   has a longer limit of its own. Without the service, or with one that does not
   answer, SAM ends with the same words and the same exit code.
-- SAM does not limit how often it notifies. An app that may use the desktop bus
-  and open files can call the desktop's link portal itself, and where the
-  desktop opens a type of file with that app alone, the app can have starts of
-  its own refused again and again, and so fill the screen with SAM's
-  notifications until you close it. A limit would not prevent that: with the
-  same switch the app reaches the notification service itself, and can send any
-  number of notifications there under any name, also SAM's.
+- SAM does not limit how often it notifies about starts. An app whose links and
+  files open without a question (`links_unasked`) can, where the desktop opens
+  a type of file with that app alone, have starts of its own refused again and
+  again, and so fill the screen with SAM's notifications until you close it.
+  Without that switch each such start needs your answer to a question. A limit
+  would not prevent more: with the switch for the desktop bus the app reaches
+  the notification service itself, and can send any number of notifications
+  there under any name, also SAM's. The notifications before a question about
+  a link come a second apart at least.
 - A terminal program's window closes as SAM ends, and SAM's message goes with
   it: no notification says it again. Nor does one for a desktop begun on a
   console that starts programs in its own process group there.

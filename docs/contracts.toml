@@ -710,20 +710,20 @@ playbook = "Without it, or where the socket moved, screen readers cannot read SA
 [[contract]]
 id = "names-busctl"
 component = "dbus"
-assumes = "systemd's /usr/bin/busctl is on the computer. `busctl --user --timeout=5 -- call` calls a function of a service on the session bus, or of the bus itself, takes its arguments as words after their types, waits 5 seconds for its answer, once the bus lets it in (for which busctl has a longer limit of its own), and prints the answer, a text or each of a list of names in quotes. SAM's core calls three: the bus (ListNames and ListActivatableNames of org.freedesktop.DBus) for the names other programs own or it could start, before an app may own one; org.a11y.Bus (GetAddress) for the place of the screen readers' bus, before each start of an app with windows; and the notification service (Notify of org.freedesktop.Notifications), to say that a start from the menu failed."
+assumes = "systemd's /usr/bin/busctl is on the computer. `busctl --user --timeout=5 -- call` calls a function of a service on the session bus, or of the bus itself, takes its arguments as words after their types, waits 5 seconds for its answer, once the bus lets it in (for which busctl has a longer limit of its own), and prints the answer, a text or each of a list of names in quotes. SAM's core calls three: the bus (ListNames and ListActivatableNames of org.freedesktop.DBus) for the names other programs own or it could start, before an app may own one; org.a11y.Bus (GetAddress) for the place of the screen readers' bus, before each start of an app with windows; and the notification service (Notify of org.freedesktop.Notifications), to say that a start from the menu failed, and which app wants to open which host before the desktop asks about a web link."
 covers = ["program:busctl", "path:/usr/bin/busctl"]
 probe = "none"
-tests = ["core/tests/cases/desktop-an-app-learns-no-name-that-belongs-to-another.toml", "a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers", "sams_menu_entry_starts_the_app_only_through_sam"]
+tests = ["core/tests/cases/desktop-an-app-learns-no-name-that-belongs-to-another.toml", "a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers", "sams_menu_entry_starts_the_app_only_through_sam", "core/tests/cases/desktop-sam-names-the-app-and-the-host-before-it-asks-about-a-web-link.toml", "core/tests/cases/desktop-a-question-about-a-link-comes-without-a-notification-service.toml"]
 on_break = "feature"
 on_break_test = "a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers"
 coverage = "partial"
 gaps = "No test runs on a computer without busctl. The services of the tests (notifications, org.a11y.Bus) are the tests' own, not a desktop's."
-playbook = "Without it the app owns no name it learned, screen readers cannot read it, and no notification says that a start from the menu failed; the box is unaffected. Adapt core/sam/src/names.rs, and its callers core/sam/src/dbus.rs and core/sam/src/notice.rs."
+playbook = "Without it the app owns no name it learned, screen readers cannot read it, and no notification says that a start from the menu failed or, before the desktop's question about a web link, which app wants to open which host; the question still comes, and the box is unaffected. Adapt core/sam/src/names.rs, and its callers core/sam/src/dbus.rs and core/sam/src/notice.rs."
 
 [[contract]]
 id = "portal-interfaces"
 component = "portal"
-assumes = "xdg-desktop-portal offers the interfaces SAM allows (file chooser, open URI, input methods, screen sharing and the rest) under org.freedesktop.portal.Desktop, and asks the user itself."
+assumes = "xdg-desktop-portal offers the interfaces SAM allows (file chooser, open URI, input methods, screen sharing and the rest) under org.freedesktop.portal.Desktop, and asks the user itself. The link portal is an exception, as it opens much without a question: SAM's core allows it only with the permission links_unasked, and otherwise calls it for the app (portal-openuri-answer)."
 covers = ["dbus:org.freedesktop.portal.[*]", "dbus:org.freedesktop.portal.FileChooser.xml", "path:/usr/share/dbus-1/interfaces", "dbus:org.freedesktop.portal.Desktop", "dbus:org.freedesktop.portal.OpenURI", "dbus:org.freedesktop.portal.IBus", "dbus:org.freedesktop.portal.Fcitx"]
 probe = "portal-interfaces"
 tests = ["each_permission_grants_exactly_its_access_in_a_real_sandbox"]

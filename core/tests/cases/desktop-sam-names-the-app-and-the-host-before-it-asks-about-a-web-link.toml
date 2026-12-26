@@ -10,7 +10,8 @@
 # l, and of a long one the end, which says whose it is. What browsers and
 # other programs may read in different ways (percent signs, letters beyond
 # ASCII, a line's end, a backslash, one or three slashes) SAM does not
-# guess, and says that it cannot read the address. Only a question about a
+# guess, and says that it cannot read the address; and so for a port with
+# zeros before it, enough of which would leave no room for the host. Only a question about a
 # web link has a notification: a mail link is not asked about, and a link of
 # another program's kind asks without one. A link that another one replaced
 # before its turn came is neither asked about nor notified.
@@ -97,7 +98,7 @@ echo 'a web link:'; opened 'https://evil.example/a?q=1#b'
 echo 'a long one:'; opened "http://evil.example/$(printf %0300d 0)"
 echo 'behind other names:'
 opened 'https://www.bank.example@evil.example/'
-opened 'https://www.bank.example%2F:443@evil.example:8443/'
+opened 'https://www.bank.example:443@evil.example:8443/'
 opened 'https://www.bank.example@a@evil.example'
 opened 'https://evil.example?@www.bank.example/'
 opened 'https://evil.example#@www.bank.example/'
@@ -109,6 +110,8 @@ opened 'https://www.bank.example.aaaaaaaaaa.bbbbbbbbbb.cccccccccc.evil.example/'
 opened 'https://aaaaaaaaaaaaaaa.bbbbbbbbbbb.evil.example/'
 echo 'in no form SAM reads:'
 opened 'https://www.bank.example\@evil.example/'
+opened 'https://www.bank.example%2F@evil.example/'
+opened "https://evil.example:$(printf %060d 443)/"
 opened 'https://evil%2Eexample/'
 opened 'https://<b>evil.example/'
 opened 'https://évil.example/'
@@ -162,6 +165,10 @@ sh = [
   "aaaaaaaaaaaaaaa.bbbbbbbbbbb.evil.example: open this link?",
   "asked",
   "in no form SAM reads:",
+  "An address SAM cannot read: open this link?",
+  "asked",
+  "An address SAM cannot read: open this link?",
+  "asked",
   "An address SAM cannot read: open this link?",
   "asked",
   "An address SAM cannot read: open this link?",
