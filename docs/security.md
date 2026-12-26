@@ -4269,32 +4269,58 @@ the time limit holds there (`on_a_small_disk`, `an_add_stores_the_app_whole_or_n
 `core/tests/cases/unpacking-one-entry-past-the-file-limit-stops-unpacking.toml`).
 
 To learn what an app needs, such as a display, a graphics card or sound, its
-programs and start scripts must be read, and any of them may be crafted
-against what reads it. Of these the core itself reads only the header of the
-start program, `AppRun`. For all else it uses the unpack box a second time:
-the cleaned app lies there read-only, and SAM's own helper looks at it, inside
-the same walls as the tools that unpack. It starts and loads nothing of the
-app.
+programs and start scripts must be read, and to learn its name and icon, its
+desktop file and its pictures. Any of them may be crafted against what reads
+it. Of these the core itself reads only the header of the start program,
+`AppRun`. For all else it uses the unpack box a second time: the cleaned app
+lies there read-only, and SAM's own helper looks at it, inside the same walls
+as the tools that unpack. It starts and loads nothing of the app, and decodes
+no picture.
 
-- The core reads one file of what the helper leaves: a regular file of at most
-  64 KiB, with no link followed, that holds the expected fields and nothing
-  else. Whatever else lies there is never read, and is deleted.
-- Where that answer is missing or anything else, where the helper crashes, or
+- The core reads two files of what the helper leaves, and only regular ones,
+  with no link followed: the answer, of at most 64 KiB, which must hold the
+  expected fields and nothing else, and beside a good answer the icon, of at
+  most 1 MiB. Whatever else lies there is never read, and is deleted.
+- Where the answer is missing or anything else, where the helper crashes, or
   where it takes more than 60 seconds or 4 GiB of memory, the core adds the app
-  without an answer and says so in words of its own. Declining the app would
-  make nothing safer: a file that can make the look fail can also make it lie.
-- A crafted program that takes the helper over can give a false answer and no
+  without an answer and says so in words of its own. The app is then called by
+  its file's name, has no icon, and counts as no terminal program. Declining the
+  app would make nothing safer: a file that can make the look fail can also
+  make it lie.
+- A crafted file that takes the helper over can give a false answer and no
   more. An AppImage can cause the same answer without that, by the names of its
-  libraries.
+  libraries and by its desktop file.
+- So the core cleans the app's words itself, whatever the box answered. A name
+  has at most 128 characters and a comment 300, each on one line, without
+  control characters, without `<` and `>`, and without the characters that turn
+  text around or show as nothing, but for joiners and variation marks, which
+  some scripts and emoji need. A place that reads markup or backslash codes
+  must still escape `&` and `\`. A list keeps at most 32 categories or 64 file
+  types, of plain letters, digits and a few marks. A name with no letter and no
+  digit left counts as none.
+- An icon must be a PNG of 1 to 1,024 pixels a side, read from its first block,
+  or an SVG of at most 512 KiB whose first element is `<svg` and which holds no
+  entity declaration in plain letters, as a few entities can grow to gigabytes.
+  An SVG that says it is written in another encoding can hide one. The core
+  judges the icon by this rule once more and stores the very bytes it judged.
+  The desktop decodes them, not SAM.
+- The words stay the app's own: no rule can tell whether an app that calls
+  itself "Firefox" is Firefox.
+- A name that was changed in the app's record outside SAM stops the app until
+  the person has looked at its settings. `sam-jail review` shows the name there
+  as what the app calls itself, cleaned by the same rule, and keeps it so.
 - The helper looks at 4,000 program files at most, at the first 512 MiB of
   each, and for 45 seconds. What it leaves out is missing in the answer.
 
 The core does not go by the answer yet. The rules that will must keep a missing
 part on the safe side: the app then gets less, or asks for more, and the
 warnings go by what an app gets, not by what was found. Without an answer the
-core must propose nothing that an answer would have given. For now it only
-hands the answer on in the reply of `sam-jail --json add`
+core must propose nothing that an answer would have given. For now it stores
+the icon beside the app, the name in the app's record, and there too whether it
+is a terminal program, by which it judges how a start ended. The whole answer
+it hands on in the reply of `sam-jail --json add`
 (`an_add_goes_by_a_good_answer_of_the_look_alone`,
+`what_changed_outside_sam_starts_nothing_until_the_person_says_yes`,
 `core/tests/cases/unpacking-random-changes-are-refused-by-the-standard-tool-or-do-no-harm.toml`).
 
 Adding an AppImage and *Unpack Again* first copy the file into SAM's own

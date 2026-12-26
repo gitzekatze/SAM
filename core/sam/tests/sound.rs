@@ -92,6 +92,7 @@ fn the_sound_relay_runs_in_a_box_that_shows_nothing_of_the_person() {
         terminal: false,
         own_names: Default::default(),
         granted: Default::default(),
+        name: Default::default(),
     };
     record.write(&folder, permissions).unwrap();
     // SIGTERM after 2 seconds, and SIGKILL 15 seconds later.

@@ -181,24 +181,50 @@ pub(crate) fn folder(home: &Path, id: &AppId) -> io::Result<File> {
     File::open(by(&logs.into()))
 }
 
-// The text of a line: without the codes a terminal obeys, the control
-// characters but the tab, and what nobody sees or what turns text around, but
-// for the two joiners, U+200C and U+200D, which Persian and joined emoji need.
-// White space of any other kind, a line's or a paragraph's end (U+2028 and
-// U+2029) among it, is a space, so that words stay apart.
+// What a person sees of `c`, a character of a text that is not SAM's, in the
+// log and of an app's name (inspect.rs): none of a control character, of what
+// shows as nothing or of what turns text around. The two joiners, U+200C and
+// U+200D, and the variation marks stay, though they show as nothing: some
+// scripts and emoji need them. White space of any kind, a line's or a
+// paragraph's end (U+2028 and U+2029) among it, is a space, so that words stay
+// apart. `&` and the backslash stay too, so a place that reads markup or
+// backslash codes must still escape them.
+//
+// The rule does not depend on the compiler: what Rust itself would escape
+// changes with its version, and 1.100 escapes each accent and each vowel sign
+// of Hindi and Thai too, so that a rule by it damages honest names. The list
+// is that of today's SAM (is_hidden in crates/sam-core/src/util.rs), and what
+// else Unicode says a font may leave out (Default_Ignorable_Code_Point, also
+// the places it keeps free for more): a joiner without a use, two vowels of
+// Khmer and the codes that lay out shorthand and music; and those that lay out
+// hieroglyphs. What Unicode has not assigned elsewhere, or leaves to a font's
+// maker, stays, as it shows as a box or a sign.
+pub(crate) fn seen(c: char) -> Option<char> {
+    match u32::from(c) {
+        _ if c.is_whitespace() => Some(' '),
+        _ if c.is_control() => None,
+        // A soft hyphen, zero-width spaces and the byte order mark.
+        0xad | 0x34f | 0x180e | 0x200b | 0xfeff => None,
+        // Fillers of Korean, and vowels of Khmer that show as nothing.
+        0x115f | 0x1160 | 0x3164 | 0xffa0 | 0x17b4 | 0x17b5 => None,
+        // What turns the reading direction, with the word joiner and the
+        // signs of mathematics that show as nothing.
+        0x61c | 0x200e | 0x200f | 0x202a..=0x202e | 0x2060..=0x206f => None,
+        // Marks of notes in a line, and codes that lay out other signs.
+        0xfff0..=0xfffb | 0x13430..=0x1343f | 0x1bca0..=0x1bca3 | 0x1d173..=0x1d17a => None,
+        // Tags, on both sides of the variation marks among them.
+        0xe0000..=0xe00ff | 0xe01f0..=0xe0fff => None,
+        _ => Some(c),
+    }
+}
+
+// The text of a line: what a person sees of it (seen()), without the codes a
+// terminal obeys, and with its tabs.
 struct Text(String);
 
 impl Perform for Text {
     fn print(&mut self, c: char) {
-        // Rust shows what nobody sees as its number, "\u{202e}", but not an
-        // accent behind the letter it joins, nor more than one backslash
-        // before a quote.
-        let seen = || format!("a{c}").escape_debug().count() < 4;
-        if c.is_whitespace() {
-            self.0.push(' ');
-        } else if matches!(c, '\u{200c}' | '\u{200d}') || seen() {
-            self.0.push(c);
-        }
+        self.0.extend(seen(c));
     }
 
     fn execute(&mut self, byte: u8) {

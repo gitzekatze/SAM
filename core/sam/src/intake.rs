@@ -31,10 +31,11 @@
 //   signal or a full disk. The yes changes nothing for any other image;
 // - the cleaning pass (clean()); an unpacked app that holds nothing is
 //   damaged;
-// - it looks at the app's programs in the unpack box, used a second time
-//   (inspected()): what they tell goes to the caller, and is not stored;
-// - it reads whether the start program, AppRun, is a 32-bit x86 program,
-//   and whether the desktop entry names a terminal program (terminal());
+// - it looks at the app's programs, its desktop entry and its icon in the
+//   unpack box, used a second time (inspected()). The icon it stores beside
+//   the app, as icon.png or icon.svg; all else goes to the caller, and only
+//   the app's name, and whether it is a terminal program, to its record;
+// - it reads whether the start program, AppRun, is a 32-bit x86 program;
 // - it stores the permissions file exactly as handed in and the record,
 //   makes all of it durable, and gives the staging folder the app's ID as
 //   its name as the last step (commit()), so an add that ends early, also
@@ -154,11 +155,15 @@
 // shown by its handle, and names the system's libraries alone, with no path
 // of its own to look for them; the box gets no variable that names a library
 // or a folder of them, and OUT, where the helper starts, is empty. The box may
-// write 64 KiB a file, and has 60 s. SAM reads one file of what it leaves,
+// write 1 MiB a file, and has 60 s. SAM reads one file of what it leaves,
 // inspect::ANSWER, and only a regular one of at most 64 KiB, with no link
-// followed, that holds the facts as JSON and nothing else. Where the look
-// ends otherwise, also at a limit, or leaves no such answer, SAM adds the app
-// without facts and tells the person. To decline it would make nothing safer,
+// followed, that holds the answer as JSON and nothing else; and beside a good
+// answer the icon, inspect::ICON, also only a regular file with no link
+// followed, of which it stores the very bytes it judged (inspect::ending).
+// Where there is no such icon, the app has none. Where the look ends
+// otherwise, also at a limit, or leaves no such answer, SAM adds the app
+// without facts, an entry or an icon, calls it by its file's name, and tells
+// the person that it could not look. To decline it would make nothing safer,
 // as what makes the look fail can also make it lie. Only a box that cannot be
 // built, or a full disk, stops the add.
 //
@@ -169,7 +174,7 @@
 // slow.
 
 use crate::boxes::{self, Bubblewrap};
-use crate::inspect::{self, Facts};
+use crate::inspect::{self, Answer, Entry, Seen};
 use crate::permissions::Permissions;
 use crate::places::{self, Host, Judged};
 use crate::record::{AppId, Fingerprint, Record, DATA};
@@ -396,16 +401,15 @@ impl From<Error> for io::Error {
     }
 }
 
-// An app SAM added: its ID, where it is unpacked and by what, what its
-// programs tell, none where the look at them failed, why each folder granted
-// read-write is shown read-only ("place rule 4: …"), and what else to tell
-// the person.
+// An app SAM added: its ID, where it is unpacked and by what, what SAM saw of
+// its programs, its entry and its icon, why each folder granted read-write is
+// shown read-only ("place rule 4: …"), and what else to tell the person.
 #[derive(Debug)]
 pub struct Added {
     pub id: AppId,
     pub copy: PathBuf,
     pub by: Tool,
-    pub facts: Option<Facts>,
+    pub seen: Seen,
     pub read_only: Vec<String>,
     pub tell: Vec<String>,
 }
@@ -477,7 +481,7 @@ pub fn add(
     sweep(&apps);
     let (stage, held) = staging(&apps)?;
     let done = fill(host, helper, &file, &appimage, &text, &stage, itself);
-    let (id, by, facts) = match done.and_then(|(print, x86_32, by, facts)| {
+    let (id, by, seen) = match done.and_then(|(print, by, seen)| {
         Ok((
             commit(
                 &apps,
@@ -485,11 +489,11 @@ pub fn add(
                 &held,
                 &appimage,
                 print,
-                x86_32,
+                &seen.entry,
                 (&text, places),
             )?,
             by,
-            facts,
+            seen,
         ))
     }) {
         Ok(done) => done,
@@ -507,20 +511,22 @@ pub fn add(
     };
     synced.map_err(|e| Error::Failed(stored(e)))?;
     let unseen = "SAM could not look at the app's programs, so it knows less of what the app needs";
-    let unseen = facts.is_none().then(|| unseen.to_owned());
+    let unseen = seen.facts.is_none().then(|| unseen.to_owned());
     Ok(Added {
         copy: apps.join(id.as_str()).join("app"),
         id,
         by,
-        facts,
+        seen,
         read_only,
         tell: tell.into_iter().chain(unseen).collect(),
     })
 }
 
 // The add's work in its staging folder `stage`, up to its record: the
-// fingerprint of the AppImage `file`, whether its start program is a
-// 32-bit x86 program, what unpacked it, and what its programs tell.
+// fingerprint of the AppImage `file` and whether its start program is a
+// 32-bit x86 program, what unpacked it, and what SAM saw of it. An app that
+// does not say what it is called is called by its file's name, cleaned by the
+// same rule and without the file's ending.
 fn fill(
     host: &Host,
     helper: &Path,
@@ -529,7 +535,7 @@ fn fill(
     permissions: &str,
     stage: &Path,
     itself: bool,
-) -> Result<(Fingerprint, bool, Tool, Option<Facts>), Error> {
+) -> Result<((Fingerprint, bool), Tool, Seen), Error> {
     let work = stage.join("unpacking");
     let (copy, out, app) = (work.join("image"), work.join("out"), stage.join("app"));
     let fail = |e| failed(&work, e);
@@ -550,7 +556,6 @@ fn fill(
             there >> 20
         )));
     }
-    let new = |at: &Path| OpenOptions::new().write(true).create_new(true).open(at);
     // Runnable, for an AppImage that unpacks itself.
     let mut to = OpenOptions::new();
     to.write(true).create_new(true).mode(0o700);
@@ -613,36 +618,60 @@ fn fill(
         return Err(damaged(why));
     }
     fs::rename(&top, &app).map_err(fail)?;
-    let facts = inspected(host, helper, &app, &work.join("facts"))?;
+    let mut seen = inspected(host, helper, &app, &work.join("facts"))?;
+    let name = &mut seen.entry.name;
+    for other in [inspect::clean(&stem(appimage), inspect::NAME), "app".into()] {
+        if name.is_empty() {
+            *name = other;
+        }
+    }
     removed(&work, &open_folder(&work, 0).map_err(fail)?).map_err(fail)?;
     let elf = start_program(&app);
     let x86_32 = cfg!(target_arch = "x86_64")
         && elf.is_some_and(|h| {
             h.e_machine == header::EM_386 && h.e_ident[header::EI_CLASS] == header::ELFCLASS32
         });
-    let stored = stage.join("permissions.toml");
-    let written = new(&stored).and_then(|mut f| f.write_all(permissions.as_bytes()));
-    written.map_err(|e| failed(&stored, e))?;
-    Ok((before, x86_32, tool, facts))
+    store(&stage.join("permissions.toml"), permissions.as_bytes())?;
+    Ok(((before, x86_32), tool, seen))
 }
 
-// What the programs of the unpacked and cleaned app `app` tell, as SAM's
-// helper finds it in the unpack box, which writes into `out`, a new folder
-// (see the top of this file); none where the look failed.
-fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Option<Facts>, Error> {
+// Writes `bytes` as the new file `at`, where nothing may be yet.
+fn store(at: &Path, bytes: &[u8]) -> Result<(), Error> {
+    let written = File::create_new(at).and_then(|mut f| f.write_all(bytes));
+    written.map_err(|e| failed(at, e))
+}
+
+// What the unpacked and cleaned app `app` tells, as SAM's helper finds it in
+// the unpack box, which writes into `out`, a new folder (see the top of this
+// file); nothing where the look failed. It stores the icon beside the app.
+fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Seen, Error> {
     let made = DirBuilder::new().mode(0o700).create(out);
     made.map_err(|e| failed(out, e))?;
     let limits = Limits {
-        file_size: 64 << 10,
+        file_size: inspect::ICON_SIZE,
         until: Instant::now() + Duration::from_secs(60),
         ..Limits::for_image(0)
     };
     match unpack(host, helper, app, Tool::Inspection, 0, out, &limits) {
-        Err(Error::Declined { .. }) => return Ok(None),
+        Err(Error::Declined { .. }) => return Ok(Seen::default()),
         looked => looked?,
     }
     let said = crate::read_file(&out.join(inspect::ANSWER), false).ok();
-    Ok(said.and_then(|s| serde_json::from_slice(&s).ok()))
+    let said = said.and_then(|s| serde_json::from_slice(&s).ok());
+    let Some(Answer { facts, entry }) = said else {
+        return Ok(Seen::default());
+    };
+    let icon = crate::read_most(&out.join(inspect::ICON), inspect::ICON_SIZE, false);
+    let icon = icon.unwrap_or_default();
+    let named = inspect::ending(&icon).map(|ending| format!("icon.{ending}"));
+    if let Some(named) = &named {
+        store(&app.with_file_name(named), &icon)?;
+    }
+    Ok(Seen {
+        facts: Some(facts),
+        entry: entry.cleaned(),
+        icon: named,
+    })
 }
 
 // Gives the staging folder `stage`, held by `held`, the app's ID as its
@@ -650,23 +679,23 @@ fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Optio
 // `apps`: appimage-NAME-N, with NAME from the AppImage's file name up to its
 // first version or processor word ("SAM-probe-x86_64.AppImage" gives
 // appimage-sam-probe-1) and N the first number free. The record names the
-// ID and the places `granted`, where the granted folders led as they were
-// judged, and is sealed with the text `permissions` stored beside it, and it
-// and all the app's files reach the disk first.
+// ID, the app by its name in `entry`, and the places `granted`, where the
+// granted folders led as they were judged, and is sealed with the text
+// `permissions` stored beside it, and it and all the app's files reach the
+// disk first.
 fn commit(
     apps: &Path,
     stage: &Path,
     held: &File,
     appimage: &Path,
-    fingerprint: Fingerprint,
-    x86_32: bool,
+    (fingerprint, x86_32): (Fingerprint, bool),
+    entry: &Entry,
     (permissions, granted): (&str, Vec<String>),
 ) -> Result<AppId, Error> {
     const NOISE: [&str; 10] = [
         "appimage", "x86", "x64", "amd64", "i386", "i686", "aarch64", "arm64", "armhf", "linux",
     ];
-    let stem = appimage.file_stem().unwrap_or_default();
-    let stem = stem.to_string_lossy().to_lowercase();
+    let stem = stem(appimage).to_lowercase();
     let words = stem
         .split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|w| !w.is_empty());
@@ -689,9 +718,10 @@ fn commit(
             appimage: appimage.to_owned(),
             fingerprint: fingerprint.clone(),
             x86_32,
-            terminal: terminal(&stage.join("app")).unwrap_or(false),
+            terminal: entry.terminal,
             own_names: Default::default(),
             granted: granted.clone(),
+            name: entry.name.clone(),
         };
         record.write(stage, permissions)?;
         // SAFETY: syncfs on a descriptor this File owns.
@@ -703,6 +733,12 @@ fn commit(
             done => return done.map(|()| id).map_err(|e| failed(stage, e)),
         }
     }
+}
+
+// The file name of the AppImage `appimage` without its ending.
+fn stem(appimage: &Path) -> String {
+    let stem = appimage.file_stem().unwrap_or_default();
+    stem.to_string_lossy().into_owned()
 }
 
 // Renames `from` to `to`, never over anything already at `to`; where the
@@ -1380,52 +1416,15 @@ fn walk(mut here: File, mut depth: usize, to: &Path) -> Way {
 // links inside the app only; none for a script, or for a link out of the
 // app or to an absolute path.
 fn start_program(app: &Path) -> Option<header::Header> {
-    Elf::parse_header(&start_of(app, Path::new("AppRun"), 64)?).ok()
-}
-
-// Whether the desktop entry of the unpacked app `app` names it a terminal
-// program (Terminal=true); none without that key. As today's SAM, it reads
-// the first 256 KiB of the first NAME.desktop, by name, at the top or else
-// in usr/share/applications, that is a file inside the app.
-fn terminal(app: &Path) -> Option<bool> {
-    let entry = ["", "usr/share/applications"].iter().find_map(|folder| {
-        let entries = fs::read_dir(by(&inside(app, Path::new(folder))?)).ok()?;
-        let names = entries
-            .flatten()
-            .map(|e| Path::new(folder).join(e.file_name()));
-        let mut names: Vec<_> = names
-            .filter(|n| n.extension().is_some_and(|e| e == "desktop"))
-            .collect();
-        names.sort();
-        names.iter().find_map(|n| start_of(app, n, 256 << 10))
-    })?;
-    let entry = String::from_utf8_lossy(&entry);
-    // Some editors write a byte order mark first.
-    let mut lines = entry.trim_start_matches('\u{feff}').lines().map(str::trim);
-    lines.find(|l| *l == "[Desktop Entry]")?;
-    let keys = lines.take_while(|l| !l.starts_with('['));
-    let mut keys = keys.filter_map(|l| l.split_once('='));
-    let (_, value) = keys.find(|(k, _)| k.trim() == "Terminal")?;
-    Some(value.trim().eq_ignore_ascii_case("true"))
-}
-
-// The first `most` bytes of the file `path` in the unpacked app `app`.
-fn start_of(app: &Path, path: &Path, most: u64) -> Option<Vec<u8>> {
+    let app = open_folder(app, libc::O_PATH).ok()?;
+    let Way::Inside(Some(file)) = walk(app, 0, Path::new("AppRun")) else {
+        return None;
+    };
     let mut open = OpenOptions::new();
     open.read(true).custom_flags(libc::O_NONBLOCK);
-    let file = open.open(by(&inside(app, path)?)).ok()?;
-    let mut start = Vec::new();
-    file.take(most).read_to_end(&mut start).ok()?;
-    Some(start)
-}
-
-// The handle of `path` in the unpacked app `app`, followed through links
-// inside the app only.
-fn inside(app: &Path, path: &Path) -> Option<File> {
-    match walk(open_folder(app, libc::O_PATH).ok()?, 0, path) {
-        Way::Inside(end) => end,
-        _ => None,
-    }
+    let (file, mut start) = (open.open(by(&file)).ok()?, Vec::new());
+    file.take(64).read_to_end(&mut start).ok()?;
+    Elf::parse_header(&start).ok()
 }
 
 // The path by which the kernel reaches what the handle `it` names, in
