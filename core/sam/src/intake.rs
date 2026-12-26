@@ -196,7 +196,9 @@ use crate::record::{self, AppId, Fingerprint, Record, DATA};
 use crate::run::locked;
 use crate::{failed, menu, new_private_folder, open_read_only, private_folders, Error};
 use goblin::elf::{header, Elf};
-use std::ffi::{CString, OsStr, OsString};
+use rustix::fs::{fstatvfs, renameat_with, syncfs, RenameFlags, CWD};
+use rustix::io::Errno;
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, PipeReader, PipeWriter, Read, Seek, SeekFrom, Write};
 use std::os::fd::{AsFd, AsRawFd};
@@ -285,12 +287,7 @@ const SPARE: u64 = 1 << 30;
 
 // The bytes free for the person on the disk of the folder `folder`.
 fn free(folder: &File) -> io::Result<u64> {
-    // SAFETY: statvfs is plain numbers, for which zeros are valid.
-    let mut disk: libc::statvfs = unsafe { std::mem::zeroed() };
-    // SAFETY: fstatvfs writes `disk` alone, of a descriptor this File owns.
-    if unsafe { libc::fstatvfs(folder.as_raw_fd(), &raw mut disk) } < 0 {
-        return Err(io::Error::last_os_error());
-    }
+    let disk = fstatvfs(folder)?;
     Ok(disk.f_bavail.saturating_mul(disk.f_frsize))
 }
 
@@ -825,14 +822,7 @@ fn commit(prepared: &Prepared, asked: &Asked) -> Result<AppId, Error> {
 // Waits until all that was written to the disk of `stage`, the apps' too, is
 // on it.
 fn synced(stage: &Stage) -> Result<(), Error> {
-    // SAFETY: syncfs on a descriptor this File owns.
-    match unsafe { libc::syncfs(stage.held.as_raw_fd()) } {
-        0 => Ok(()),
-        _ => Err(Error::Failed(format!(
-            "SAM cannot sync its disk: {}",
-            io::Error::last_os_error()
-        ))),
-    }
+    syncfs(&stage.held).map_err(|e| Error::Failed(format!("SAM cannot sync its disk: {e}")))
 }
 
 // Gives the app `known` what is in the staging folder of `prepared`, with the
@@ -896,16 +886,12 @@ fn stem(appimage: &Path) -> String {
 // Renames `from` to `to`, never over anything already at `to`; where the
 // file system cannot promise that (EINVAL, as on NFS), it looks first.
 fn noreplace(from: &Path, to: &Path) -> io::Result<()> {
-    let c = |p: &Path| CString::new(p.as_os_str().as_bytes()).map_err(io::Error::other);
-    let (a, b) = (c(from)?, c(to)?);
-    let (at, flag) = (libc::AT_FDCWD, libc::RENAME_NOREPLACE);
-    // SAFETY: renameat2 reads two C strings that live until it returns.
-    let r = unsafe { libc::renameat2(at, a.as_ptr(), at, b.as_ptr(), flag) };
-    match io::Error::last_os_error() {
-        _ if r == 0 => Ok(()),
-        e if e.raw_os_error() != Some(libc::EINVAL) => Err(e),
-        _ if fs::symlink_metadata(to).is_ok() => Err(io::ErrorKind::AlreadyExists.into()),
-        _ => fs::rename(from, to),
+    match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
+        Err(Errno::INVAL) if fs::symlink_metadata(to).is_ok() => {
+            Err(io::ErrorKind::AlreadyExists.into())
+        }
+        Err(Errno::INVAL) => fs::rename(from, to),
+        done => Ok(done?),
     }
 }
 
