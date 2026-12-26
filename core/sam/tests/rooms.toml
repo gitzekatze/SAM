@@ -1,0 +1,108 @@
+# The scripts of the tests in rooms.rs, and what they show.
+
+[script]
+# In the box, with SAM's Bubblewrap $1 and the name $2 of an abstract socket
+# outside. It says whether the box reaches the socket; whether a small room,
+# with a /proc, a /dev and a /tmp of its own and the box's home at /room,
+# runs its command, which writes there; and whether a room of the box's whole
+# root, with a new /proc and on the box's network, runs one, which says
+# whether it reaches the socket. Where the small room ran, the script builds
+# another one that waits (--block-fd), and looks into it through /proc. Only
+# the room has a folder /room, so a file found there is the room's, and the
+# room is built. It says what it reads there, whether that is the very file
+# of the home (-ef compares device and inode), and whether the room's command
+# ran before it was let go, and after.
+box = '''
+exec 2>&1
+bwrap=$1 name=$2
+connect='
+import socket, sys
+try:
+    socket.socket(socket.AF_UNIX).connect("\0" + sys.argv[1])
+    print("connects")
+except OSError as e:
+    print(e.strerror)'
+room() {
+    "$bwrap" --unshare-all --unshare-user --disable-userns --die-with-parent --new-session \
+        --cap-drop ALL --clearenv "$@"
+}
+small() {
+    room --ro-bind /usr /usr --ro-bind-try /bin /bin --ro-bind-try /lib /lib \
+        --ro-bind-try /lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp \
+        --bind "$HOME" /room --remount-ro / "$@"
+}
+echo "box: $(/usr/bin/python3 -c "$connect" "$name")"
+echo "small room: $(small /bin/sh -c 'echo > /room/made && echo runs')"
+echo "whole room: $(room --share-net --bind / / --proc /proc /usr/bin/python3 -c "$connect" "$name")"
+[ -e "$HOME/made" ] || exit
+begun() {
+    [ -e "$HOME/begun" ] && echo yes || echo no
+}
+mkfifo /tmp/go
+small --info-fd 8 --block-fd 9 /bin/sh -c 'echo > /room/begun' 8>/tmp/info 9<>/tmp/go &
+same=no
+for _ in $(seq 100); do
+    file=/proc/$(sed -n 's/.*"child-pid": *\([0-9]*\).*/\1/p' /tmp/info)/root/room/kept
+    [ "$file" -ef "$HOME/kept" ] && same=yes && break
+    sleep 0.1
+done
+echo "look: $(cat "$file"), the same file: $same, command ran: $(begun)"
+echo 1<>/tmp/go
+wait
+echo "let go, command ran: $(begun)"
+'''
+
+# Outside every box: each program that is to signal a process, which lies
+# outside the helper's fence, but in the same process namespace, says where
+# it may not, after the helper's report. That process ends by the signal, 15,
+# or where it did not come, by the script's own, 9. Last, the helper takes no
+# writable place beside the fence.
+signal = '''
+exec 2>/dev/null
+filters=$(sed -n 's/^Seccomp_filters:[^0-9]*//p' /proc/self/status)
+helper="$0-inside --report 3 --filters $filters"
+signals() {
+    sleep 60 &
+    "$@" /bin/sh -c 'kill "$0" 2>&1 | grep -o "Operation not permitted"' $! 3>&1 |
+        sed 's/version [0-9]*/version N/'
+    kill -9 $!
+    wait $!
+    echo "ended by signal $(($? - 128))"
+}
+signals env
+signals $helper --fence --
+$helper --fence --write / -- /bin/echo ran 3>&1
+echo "both: $?"
+'''
+
+[shown]
+signal = '''
+ended by signal 15
+landlock full, version N, fence on
+Operation not permitted
+ended by signal 9
+both: 2
+'''
+
+# What the script in the box shows, by the helper's arguments that set its
+# layer; without any, no helper runs and no layer holds.
+[box]
+"" = '''
+box: connects
+small room: runs
+whole room: connects
+look: kept, the same file: yes, command ran: no
+let go, command ran: yes
+'''
+"--write /" = '''
+box: Operation not permitted
+small room: bwrap: Failed to make / slave: Operation not permitted
+whole room: bwrap: Failed to make / slave: Operation not permitted
+'''
+"--fence" = '''
+box: Operation not permitted
+small room: runs
+whole room: Operation not permitted
+look: kept, the same file: yes, command ran: no
+let go, command ran: yes
+'''
