@@ -1,6 +1,23 @@
-# Each row of menu.rs: a home's name, and for it the permissions file, the
-# desktop entry in the AppImage, a script (menu.rs says what it may use), and
-# what the script shows, where {root} is the folder that holds the homes.
+# The rows of menu.rs, in the form of common/mod.rs.
+
+# `add` adds the row's AppImage, or the one it names, and shows what SAM says
+# of a menu entry. `valid` shows what is wrong with the first app's entry by
+# freedesktop.org's own check, and where the desktop's list of file types does
+# not name it. On the systems the core supports, core/ci/cases.sh installs both
+# tools, so there it shows a missing one too.
+tools = '''
+exec 2>&1
+app=appimage-app-1 menu=.local/share/applications
+entry=$menu/sam-$app.desktop
+add() { "$0" add "${1:-App.AppImage}" --permissions permissions.toml 2>&1 >/dev/null | grep entry; }
+valid() {
+    [ "$SAM_TARGET" = core ] || return
+    desktop-file-validate --no-hints $entry
+    grep -q "=sam-$app.desktop;" $menu/mimeinfo.cache || echo "no file type opens the app"
+}
+'''
+
+[rows]
 
 # What the app says of itself, cleaned, with SAM's own command line, whose
 # words are taken apart as the Desktop Entry Specification says: nothing in it
@@ -114,7 +131,8 @@ StartupWMClass=evil Exec=/tmp/evil\\nExec=/tmp/evil
 # opens pictures, which its permissions do not let it: the entry offers none.
 # A data folder counts only by a whole path, and there the entry goes with the
 # app too. Where SAM cannot write the entry, here as a file lies in the menu
-# folder's place, it adds the app and says so.
+# folder's place, it adds the app and says so. The second app is a copy of the
+# AppImage, as SAM knows an app by its AppImage's path.
 bare = ['''
 format = 1
 ''', '''
@@ -123,9 +141,10 @@ MimeType=image/png;
 Terminal=true
 ''', '''
 export XDG_DATA_HOME=data; add; cat $entry
-export XDG_DATA_HOME="$PWD/data"; add; echo data/applications/*.desktop
+mkdir copy; cp App.AppImage copy
+export XDG_DATA_HOME="$PWD/data"; add copy/App.AppImage; echo data/applications/*.desktop
 "$0" remove appimage-app-2 --yes; echo data/applications/*.desktop
-rm -r data/applications; echo >data/applications; add; ls .local/share/sam-core/apps
+rm -r data/applications; echo >data/applications; add copy/App.AppImage; ls .local/share/sam-core/apps
 ''', '''
 [Desktop Entry]
 Type=Application
@@ -277,12 +296,12 @@ SAM | 0 | dialog-warning | The start of appimage-app-1 failed | XDG_DATA_HOME na
 sam-jail: place rule 2: the opened file "{root}/notice/.dot/<b>a &amp; b" lies in "{root}/notice/.dot", an entry at the top of the home whose name starts with a dot; SAM never shows those
 code 1
 SAM | 0 | dialog-warning | The start of appimage-app-1 failed | place rule 2: the opened file "{root}/notice/.dot/‹b›a ＆amp; b" lies in "{root}/notice/.dot", an entry at the top of the home whose name starts with a dot; SAM never shows those (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
-sam-jail: "{root}/notice/App.AppImage" is not the AppImage SAM unpacked, as it changed since or cannot be looked at (another program may have swapped it), so SAM does not start the app; add it again to unpack it again
+sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. `sam-jail add PATH` takes the file as it is now, after a question, and keeps the app's settings and private home. PATH is "{root}/notice/App.AppImage"
 code 1
-SAM | 0 | dialog-warning | The start of appimage-app-1 failed | "{root}/notice/App.AppImage" is not the AppImage SAM unpacked, as it changed since or cannot be looked at (another program may have swapped it), so SAM does not start the app; add it again to unpack it again (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
-sam-jail: "{root}/notice/App.AppImage" is not the AppImage SAM unpacked, as it changed since or cannot be looked at (another program may have swapped it), so SAM does not start the app; add it again to unpack it again
+SAM | 0 | dialog-warning | The start of appimage-app-1 failed | SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. `sam-jail add PATH` takes the file as it is now, after a question, and keeps the app's settings and private home. PATH is "{root}/notice/App.AppImage" (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
+sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. `sam-jail add PATH` takes the file as it is now, after a question, and keeps the app's settings and private home. PATH is "{root}/notice/App.AppImage"
 code 1
-sam-jail: "{root}/notice/App.AppImage" is not the AppImage SAM unpacked, as it changed since or cannot be looked at (another program may have swapped it), so SAM does not start the app; add it again to unpack it again
+sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. `sam-jail add PATH` takes the file as it is now, after a question, and keeps the app's settings and private home. PATH is "{root}/notice/App.AppImage"
 code 1
 ''']
 
@@ -320,4 +339,136 @@ SAM removed the app appimage-app-2
 permissions.toml
 sam-jail: the menu entry "{root}/own/.local/share/applications/sam-appimage-app-3.desktop" stays: Permission denied (os error 13)
 SAM removed the app appimage-app-3
+''']
+
+# The entries of others that start the AppImage without SAM, each named by the
+# way its path stands there; the home's name holds a space. SAM names them all,
+# first those that start it at the login, and a system's entry too: with its
+# path in either kind of quotes, with an escaped space, as an argument, in a
+# shell's command, in a further action or only in TryExec, through a link, also
+# one with a "%" in its name, which an entry doubles, out of the menu, and
+# hidden by a line that does not count, here below an indented header too. It
+# names none that is hidden, by itself or by the person's file of the same
+# name; that starts another file, whose path only begins or ends like the
+# AppImage's, also one that is gone; that starts the AppImage through SAM; or
+# that is no entry. The reply names them too, for an add by a link and with the
+# settings elsewhere, and says that those are all. An app added again ends the
+# same way, the warnings and the reply.
+'an other' = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+put() { at=$1.desktop; shift; printf '%s\n' '[Desktop Entry]' "$@" >"$at"; }
+unset XDG_CONFIG_HOME
+image=$PWD/App.AppImage login=.config/autostart system=sys/applications
+mkdir -p $menu $login $system "copy$PWD"
+ln -s "$image" link; ln -s "$image" My%20App
+cp "$image" "copy$image"; cp "$image" "$image old"
+export XDG_DATA_DIRS="none:$PWD/sys"
+
+put $menu/action 'Exec=/bin/true' '[Desktop Action new]' "Exec = \"$image\" --new" 'Hidden=true'
+put $menu/argument "Exec=/bin/run \"--app=$image\""
+put $menu/double "Comment=$(printf '\377')" "Exec=\"$image\" %U"
+put $menu/env "Exec=env VAR=1 \"$image\""
+put $menu/escaped "Exec=$(printf %s "$image" | sed 's/ /\\ /g') %f"
+put $menu/indented "Exec=\"$image\"" ' [Desktop Action new]' 'Hidden=true'
+put $menu/link "Exec=\"$PWD/link\" %F"
+put $menu/percent "Exec=\"$PWD/My%%20App\""
+put $menu/quiet 'NoDisplay=true' "Exec=\"$image\""
+put $menu/shell "Exec=sh -c \"cd /; '$image' --flag\""
+put $menu/shown 'Hidden=true' 'Hidden=false' "Exec=\"$image\""
+put $menu/single "Exec='$image' %F"
+put $menu/tried "TryExec=$image" 'Exec=start'
+put $menu/wrapped "Exec=\"/usr/bin/appimaged\" wrap \"$image\" %U"
+put $system/paint "Exec=\"$image\""
+put $login/double "Exec=\"$image\" --hidden"
+
+put $menu/hidden 'Hidden = true' "Exec=\"$image\""
+put $menu/masked 'Hidden=true'; put $system/masked "Exec=\"$image\""
+put $menu/other 'Exec=/bin/true'; put $system/other "Exec=\"$image\""
+put $menu/gone "Exec=\"$image.old\"" "TryExec=$image.old"
+put $menu/old "Exec=\"$image old\""
+put $menu/copy "Exec=\"$PWD/copy$image\""
+put $menu/ran "Exec=/usr/bin/sam-jail run $app --open \"$image\""
+put $menu/sam "Exec=/usr/bin/sam-jail open $app %F" 'TryExec=/usr/bin/sam-jail'
+put $login/off "Exec=\"$image\"" 'Hidden=true'
+cp $menu/double.desktop $menu/note.txt; cp $menu/double.desktop $login/note.txt
+
+add >said; head -n 1 said; sed 's/.*an other.\(.*\)" starts this AppImage without SAM.*/\1/' said
+rm -r $menu $login; export XDG_CONFIG_HOME="$PWD/set"; mkdir -p set/autostart
+put set/autostart/app "Exec=\"$image\""
+"$0" --json add link --permissions permissions.toml 2>/dev/null |
+    grep -o '"other_entries":[^]]*],[^,]*'
+"$0" --json add link --yes 2>said | grep -o '"other_entries":[^]]*],[^,]*'
+grep -c "without SAM's box" said
+''', '''
+sam-jail: the entry "{root}/an other/.config/autostart/double.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
+.config/autostart/double.desktop
+.local/share/applications/action.desktop
+.local/share/applications/argument.desktop
+.local/share/applications/double.desktop
+.local/share/applications/env.desktop
+.local/share/applications/escaped.desktop
+.local/share/applications/indented.desktop
+.local/share/applications/link.desktop
+sys/applications/paint.desktop
+.local/share/applications/percent.desktop
+.local/share/applications/quiet.desktop
+.local/share/applications/shell.desktop
+.local/share/applications/shown.desktop
+.local/share/applications/single.desktop
+.local/share/applications/tried.desktop
+.local/share/applications/wrapped.desktop
+"other_entries":["{root}/an other/set/autostart/app.desktop","{root}/an other/sys/applications/masked.desktop","{root}/an other/sys/applications/other.desktop","{root}/an other/sys/applications/paint.desktop"],"other_entries_all":true
+"other_entries":["{root}/an other/set/autostart/app.desktop","{root}/an other/sys/applications/masked.desktop","{root}/an other/sys/applications/other.desktop","{root}/an other/sys/applications/paint.desktop"],"other_entries_all":true
+4
+''']
+
+# Files that are no entry, or whose names look like SAM's words: SAM names the
+# entries among them, each on a line of its own, and adds the app. A pipe there
+# does not stop SAM, but the desktop's own tool waits at it until SAM ends that
+# after 5 s. Where a command would keep SAM busy, it stops looking after 5 s,
+# names what it found until then, and says that it did not get through them
+# all. So it does where there are more than the 20 entries it names. Each time
+# the app is new, as `anew` removes the one before.
+hostile = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+put() { at=$1.desktop; shift; printf '%s\n' '[Desktop Entry]' "$@" >"$at"; }
+run="Exec=$PWD/App.AppImage"
+mkdir -p $menu/folder.desktop; ln -s .. $menu/folder.desktop/again
+put "$menu/$(printf 'a\nsam-jail: no entry starts this app\033[2J')" "$run"
+put "$menu/$(printf 'b\377')" "$run"
+put $menu/z "$run"
+put $menu/large "$run"; truncate -s 3M $menu/large.desktop
+head -c 100000 /dev/zero >$menu/binary.desktop
+ln -s /dev/zero $menu/endless.desktop; ln -s loop.desktop $menu/loop.desktop
+seq 1000 | sed "s|.*|$menu/n&.desktop|" | xargs touch
+anew() { "$0" remove $app --yes >/dev/null; }
+add; anew
+mkfifo $menu/pipe.desktop
+timeout 60 "$0" --json add App.AppImage --permissions permissions.toml 2>/dev/null |
+    grep -o '"other_entries":[^]]*],[^,]*'
+rm $menu/pipe.desktop; anew
+{ printf '[Desktop Entry]\nExec='; yes '"/' | head -n 300000 | tr -d '\n'; } >$menu/slow.desktop
+"$0" --json add App.AppImage --permissions permissions.toml 2>said |
+    grep -o '"other_entries":[^]]*],[^,]*'
+grep -c "without SAM's box" said; grep through said
+rm $menu/slow.desktop; anew; for i in $(seq 18); do put $menu/c$i "$run"; done
+add >said; grep -c "without SAM's box" said; grep through said
+''', '''
+sam-jail: the entry "{root}/hostile/.local/share/applications/a\nsam-jail: no entry starts this app\u{1b}[2J.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
+sam-jail: the entry "{root}/hostile/.local/share/applications/b�.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
+sam-jail: the entry "{root}/hostile/.local/share/applications/z.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
+"other_entries":["{root}/hostile/.local/share/applications/a\nsam-jail: no entry starts this app\u001b[2J.desktop","{root}/hostile/.local/share/applications/b�.desktop","{root}/hostile/.local/share/applications/z.desktop"],"other_entries_all":true
+"other_entries":["{root}/hostile/.local/share/applications/a\nsam-jail: no entry starts this app\u001b[2J.desktop","{root}/hostile/.local/share/applications/b�.desktop"],"other_entries_all":false
+2
+sam-jail: SAM did not get through every menu and autostart entry, so more of them may start this AppImage without its box
+20
+sam-jail: SAM did not get through every menu and autostart entry, so more of them may start this AppImage without its box
 ''']

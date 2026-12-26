@@ -683,10 +683,12 @@ starts and the record gets the new numbers, so the next start reads
 nothing again. So a restart that gives a btrfs file system another device
 number, a FAT or exFAT drive, whose inode numbers change by themselves,
 and an AppImage put back from a backup are no false alarm. With any other
-content the core does not start the app; an AppImage that is gone changes
-nothing. A place the sandbox shows elsewhere than where it lies on your computer (the
-AppImage file at `$APPIMAGE`, the app's own home, SAM's own binds, an
-extra socket at the name you listed) is checked where the app reaches it.
+content the core does not start the app, and says that adding the AppImage
+again takes the file as it is now (under *Risk levels*); an AppImage that is
+gone changes nothing. A place the sandbox shows elsewhere than where it lies on
+your computer (the AppImage file at `$APPIMAGE`, the app's own home, SAM's own
+binds, an extra socket at the name you listed) is checked where the app reaches
+it.
 SAM decides once per start what the start shows of your files, in one
 plan, right after it made the app's own folders and before it counts the
 places to check: the count, the preparation of the home, the home watch
@@ -4406,9 +4408,10 @@ no picture.
   some scripts and emoji need. A row of white space, or of characters that show
   as a blank, is one space, so that a name cannot fill a line with it and let
   its next words pass for SAM's. A place that reads markup or backslash codes
-  must still escape `&` and `\`. A list keeps at most 32 categories or 64 file
-  types, of plain letters, digits and a few marks. A name with no letter and no
-  digit left counts as none.
+  must still escape `&` and `\`. A list keeps at most 32 categories or 190
+  file types, of plain letters, digits and a few marks, so that SAM can always
+  read back the menu entry it wrote and remove it with the app. A name with no
+  letter and no digit left counts as none.
 - An icon must be a PNG of 1 to 1,024 pixels a side, read from its first block,
   or an SVG of at most 512 KiB whose first element is `<svg` and which holds no
   entity declaration in plain letters, as a few entities can grow to gigabytes.
@@ -4479,8 +4482,56 @@ app only gives words to show, to sort by and to know its windows by
   another step, the entry is gone already although the app is still there, or
   the core does not say why the entry stays. No start and no review changes an
   entry, so the rest of what you change in it stays until the app goes.
+- Adding the AppImage again leaves an entry that is there alone too, so all it
+  says stays as it was for the version it was written for: its name, its file
+  types, whether it takes files (`%F`) or needs a terminal, and its window
+  class. It shows the new icon only where that is of the same kind as the old
+  one (PNG or SVG), else the old one stays. For a fresh entry, delete it and
+  add the AppImage again
+  (`a_changed_appimage_keeps_its_settings_and_never_starts_half_taken`).
 
-The core does not see entries that other tools made for the same AppImage.
+Another entry may start the same AppImage with no box at all: one that
+AppImageLauncher, Gear Lever or appimaged made, one you wrote, or one the app
+itself wrote to start at each login. Once the core has added an app, or added
+it again, it looks through your autostart folder (`~/.config/autostart`, or
+where `XDG_CONFIG_HOME` leads) and the menu folders of you and of the system,
+and names each such entry by its path. It changes and hides none
+(`sams_menu_entry_starts_the_app_only_through_sam`):
+
+- An entry counts where the AppImage's path stands anywhere in its `Exec` or
+  `TryExec` lines, also behind `env`, in a shell's command, in quotes, in a
+  further action of the entry, or where a path there leads to the AppImage
+  through links. One that is only taken out of the menu (`NoDisplay`) counts
+  too, as it still opens files.
+- An entry does not count where it is hidden (`Hidden=true`), where your own
+  file of the same name takes its place, where it starts the app through
+  `/usr/bin/sam-jail`, or where it starts another file.
+- Delete the file it names to be rid of it, or switch it off with the line
+  `Hidden=true` below its line `[Desktop Entry]`. An entry in a folder of the
+  system, such as `/usr/share/applications`, belongs to a package: leave it as
+  it is, and make a file of the same name in `~/.local/share/applications`
+  that holds the two lines `[Desktop Entry]` and `Hidden=true`. The program
+  that made an entry may delete the AppImage together with it.
+- The entries are other programs' files, so the core reads none larger than
+  1 MiB, names at most 20 and stops looking after 5 seconds. Where there are
+  more than 20, or the time was over, it names what it found and says that it
+  did not get through all of them. The 5 seconds limit the search, not the end
+  of `sam-jail`: where an entry or a path in it lies on a FUSE disk whose
+  server no longer answers (`sshfs`), the command may end only when the disk
+  answers or is unmounted. The app is added by then.
+- *Not covered:* an entry made after the add; one in a folder inside a menu
+  folder; the system's autostart folder; your autostart folder where only the
+  terminal in which you add the app sets `XDG_CONFIG_HOME`, as the core then
+  looks into that one alone; an icon in the desktop folder; a systemd user
+  service; one that names a command without its path, or its path with `~` or
+  `$HOME`; an AppImage whose path holds a backslash, or a `'` that the entry
+  writes as a shell does (`'"'"'` or `'\''`); an entry that starts a script or
+  a D-Bus service that starts the AppImage; one that starts a copy of the
+  AppImage; and one larger than 1 MiB.
+- *Named without need:* an autostart entry that GNOME alone leaves out, by its
+  own key `X-GNOME-Autostart-enabled=false`; one that starts the app through
+  SAM but still names the AppImage in `TryExec`; and one for a file that is
+  gone, whose name was the AppImage's with a space and more behind it.
 
 Nobody reads what a program from the menu writes to its errors, so where
 `sam-jail open` fails there, the core has the desktop show one notification,
@@ -4680,7 +4731,7 @@ these points:
 rating, the riskiest last, right above the question, and where a folder leads
 when that is not its own path. An add asks about every grant rated *Think
 twice* or *Dangerous*, whether SAM proposed it or the person handed it in, and
-adds an app without any such grant without a question.
+adds a new app without any such grant without a question.
 
 What the core stores is what it showed. `sam-jail add APPIMAGE` copies the
 AppImage, unpacks and looks at that copy, and then shows its proposal, below
@@ -4698,8 +4749,8 @@ the name, the text, each grant with its rating, and the SHA-256 checksum of the
 AppImage it looked at. A script confirms them with `--permissions FILE
 --checksum SUM --yes`: SAM stores exactly that file, and unpacks nothing where
 the AppImage has another checksum. `--yes` for a permissions file without a
-checksum is refused. About a file handed in without `--yes`, SAM asks before it
-unpacks anything
+checksum is refused. About a file handed in for a new app without `--yes`, SAM
+asks before it unpacks anything
 (`sam_stores_exactly_the_text_the_person_confirmed`,
 `sam_asks_before_it_grants_a_risk_or_deletes_an_app`). Not covered: a file
 handed in holds the name of a folder, not the place it leads to, so SAM judges
@@ -4707,6 +4758,84 @@ that place when the file is handed in. Where a link was changed since the
 proposal, the place rules still hold, but the app gets the new place. And as
 SAM asks about such a file before it unpacks the AppImage, its list cannot say
 whether the app runs 32-bit programs; a proposal and `sam-jail review` say it.
+
+Where the core has an app from that very path already, and can read its record,
+`sam-jail add` makes no second one: that app gets what lies there now. It keeps
+its settings, its private home with all it saved, the names it learned on the
+desktop bus and its menu entry, and gets the new program and icon, and in the
+core's record the new name
+(`a_changed_appimage_keeps_its_settings_and_never_starts_half_taken`).
+
+- The core always asks, also where nothing is rated *Think twice*, once it
+  unpacked and looked at its copy. It says first whether the content changed
+  since it unpacked the app. If so, it says when to agree: only if you replaced
+  the file yourself or know who did, as the new content can read all the app
+  saved. Then it says what both versions call themselves, and lists what the
+  kept settings let the app do.
+- The core reads no signature of an AppImage, so it cannot say whether the new
+  content comes from whoever made the old one. Today's SAM does (under
+  *Signatures*).
+- `--yes` alone confirms kept settings only without a grant rated *Think
+  twice* or *Dangerous*; else it needs the text and the checksum, as for a new
+  app. A changed file then gets the app's private home by `--yes` without
+  anybody having named its checksum; a script that must take one content only
+  adds `--checksum SUM`. Without a yes, the reply with `--json` names the app's
+  ID and whether the content changed.
+- A permissions file handed in takes the place of the kept settings, and the
+  core lists what is no longer granted and what is new.
+- Where a kept folder leads elsewhere than when you last confirmed it, the list
+  names both places. The yes then confirms the new place, and `--yes` alone
+  does not, whatever the rating. A folder that is only missing, as on a drive
+  that is not plugged in, counts as unchanged as long as its path leads to the
+  same place.
+- Settings that something other than SAM changed are not taken over: the add is
+  refused until `sam-jail review ID`.
+- The core holds the app's lock alone from before it copies the file until all
+  is stored. So an app that runs is not added again, and while the core copies,
+  unpacks or asks, no start, no review, no remove and no second add of this app
+  begins. The search for other entries that start the AppImage comes after
+  that, so the app can start meanwhile. A SAM that is ended at its question
+  leaves the app as it was.
+
+No start finds half of such a change. Once all of the new content is on the
+disk, and before the first file moves, the core writes a mark into the app's
+record, with which no start goes through, and it writes the record without the
+mark last. Each step is on the disk before the next one that relies on it:
+
+| Where the add ends | What is left | The way out |
+|---|---|---|
+| before the mark, by a no or an error | the app as it was | none needed, or what the error names |
+| after the mark, as the old program cannot be moved or the disk not synced | the app as it was, and the core says so; where the old record cannot be written back, the mark stays and the app does not start | what the error names, then add the AppImage again |
+| a crash after the mark, or an error once the new program is in place | an app that does not start, with the old program, the new one or none | add the AppImage again; `sam-jail review` keeps the mark, `sam-jail remove` works |
+| a crash after the new settings and before the new record | the same, and the settings count as changed outside SAM | `sam-jail review ID`, then add the AppImage again |
+
+Not covered:
+
+- What a new version would want beyond the kept settings is not named, so it
+  may lack a permission without a word at the add. For a fresh proposal, remove
+  the app, which deletes its private home, or add the file under another path,
+  as a new app.
+- The list leaves out the names the app learned, as that of `sam-jail review`
+  does; each start judges them again.
+- The core compares the path as it is written. The same file by another path, as
+  through a link, is a new app. Two adds of a new path at the same time make two
+  apps, as an earlier core did with every add; the next add of that path is
+  refused and names both.
+- Where an app's record cannot be read, the core does not know the app by its
+  path, so the AppImage makes a new app. Where only its permissions cannot be
+  read, the add is refused; the AppImage can be added under another path, as a
+  new app. That one may not own a name on the desktop bus that the old app
+  learned, as long as the old one is there. `sam-jail remove ID` deletes the
+  old app with its private home, but not where its record cannot be read.
+- Where the new program cannot take its place and the old one cannot go back
+  either, the app keeps the mark, and the same add deletes the old program with
+  the hidden folder it lies in. The app's private home and settings stay, and
+  the next add makes the app whole.
+- The lock holds between commands that use the same runtime folder.
+- In one test case the core writes the mark itself and then fails at a later
+  step; the tests make the states a crash leaves by hand. No test cuts the power
+  or makes a disk fail, and none shows that the new content is on the disk
+  before the mark.
 
 The rules for a proposal (`core/sam/src/propose.rs`) go by the app's
 categories, by whether it is a terminal program, and by what the look inside a

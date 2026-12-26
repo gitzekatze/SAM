@@ -170,8 +170,9 @@ pub struct Host {
     // /run/media/USER, the person's own drives; None without a usable USER.
     drives: Option<PathBuf>,
     user_dirs: PathBuf,
-    // The settings folders, where today's SAM keeps its settings file.
-    configs: [PathBuf; 2],
+    // The settings folders, XDG_CONFIG_HOME's first, where today's SAM keeps
+    // its settings file.
+    pub(crate) configs: [PathBuf; 2],
     // The settings folders and the data folders' credential folders, whose
     // links lead to places of rule 2.
     settings: Vec<PathBuf>,
