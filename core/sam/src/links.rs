@@ -93,13 +93,15 @@ const AT_ONCE: usize = 8;
 // How long SAM waits before it looks again whether it can take a request.
 const PAUSE: Duration = Duration::from_millis(50);
 
-// Today's SAM's names, and one of GLib's: GLib starts the program of a desktop
-// entry through a small one of its own, gio-launch-desktop. GLib 2.58 to 2.62
-// looks for that on the PATH, 2.64 to 2.72 uses /bin/sh instead, and since
-// 2.74 GLib takes its distribution's, or else looks on the PATH. This computer
-// may have none where the GLib that an AppImage brings along looks, so the
-// box has one on the PATH.
-const NAMES: [&str; 10] = [
+// Today's SAM's names, `bwrap`, which asks for a sandbox instead (rooms.rs),
+// and one of GLib's: GLib starts the program of a desktop entry through a
+// small one of its own, gio-launch-desktop. GLib 2.58 to 2.62 looks for that
+// on the PATH, 2.64 to 2.72 uses /bin/sh instead, and since 2.74 GLib takes
+// its distribution's, or else looks on the PATH. This computer may have none
+// where the GLib that an AppImage brings along looks, so the box has one on
+// the PATH.
+const NAMES: [&str; 11] = [
+    "bwrap",
     "gio-launch-desktop",
     "xdg-open",
     "xdg-email",
@@ -246,12 +248,11 @@ fn host(link: &str) -> Option<String> {
     Some(cut.to_owned() + &host[hidden..].to_ascii_lowercase())
 }
 
-// What SAM needs to open what the app in a box asks for: the socket; the
-// app's ID; where its own folders lie, in the box and outside; whether it has
-// the network, and may open links unasked; and the runtime folder, with the
-// function that asks the portal on the session bus.
+// What SAM needs to open what the app in a box asks for: the app's ID; where
+// its own folders lie, in the box and outside; whether it has the network,
+// and may open links unasked; and the runtime folder, with the function that
+// asks the portal on the session bus.
 pub struct Links {
-    socket: UnixListener,
     id: String,
     own: [(PathBuf, PathBuf); 2],
     network: bool,
@@ -262,7 +263,7 @@ pub struct Links {
 
 // Puts the stand-ins into the box `b` of the app `id`, first on its PATH,
 // with GLib's way to one, and with the switch for the desktop bus the way to
-// SAM, whose socket lies in the start's folder `start`.
+// SAM, whose socket, returned too, lies in the start's folder `start`.
 pub fn show(
     b: &mut Base,
     permissions: &Permissions,
@@ -270,7 +271,7 @@ pub fn show(
     id: &AppId,
     start: &Path,
     portal: Portal,
-) -> Result<Option<Links>, Error> {
+) -> Result<Option<(UnixListener, Links)>, Error> {
     for name in NAMES {
         b.args(["--symlink", HELPER, &format!("{FOLDER}/{name}")]);
     }
@@ -281,19 +282,8 @@ pub fn show(
     if !permissions.desktop.dbus {
         return Ok(None);
     }
-    let fail = |e: io::Error| failed(start, e);
-    // By the folder's handle, as a long ID makes the path of the socket
-    // longer than the kernel takes.
-    let folder = places::open_plain(start).map_err(fail)?;
-    let at = intake::by(&folder).join("links");
-    // What a killed launcher of the same number left.
-    let _ = fs::remove_file(&at);
-    let socket = UnixListener::bind(at).map_err(fail)?;
-    let shown = places::open_file(&start.join("links")).map_err(fail)?;
-    b.bind(shown, SOCKET);
     let app = places::real_path(&id.folder(host.home()))?;
-    Ok(Some(Links {
-        socket,
+    let links = Links {
         id: id.as_str().into(),
         own: [
             (host.home().into(), app.join("home")),
@@ -303,28 +293,56 @@ pub fn show(
         unasked: permissions.desktop.links_unasked,
         runtime: host.runtime().into(),
         portal,
-    }))
+    };
+    Ok(Some((socket(b, start, "links")?, links)))
+}
+
+// A new socket `name` in the start's folder `start`, which the box `b` shows
+// as /run/sam/NAME.
+pub fn socket(b: &mut Base, start: &Path, name: &str) -> Result<UnixListener, Error> {
+    let fail = |e: io::Error| failed(start, e);
+    // By the folder's handle, as a long ID makes the path of the socket
+    // longer than the kernel takes.
+    let folder = places::open_plain(start).map_err(fail)?;
+    let at = intake::by(&folder).join(name);
+    // What a killed launcher of the same number left.
+    let _ = fs::remove_file(&at);
+    let socket = UnixListener::bind(at).map_err(fail)?;
+    let shown = places::open_file(&start.join(name)).map_err(fail)?;
+    b.bind(shown, format!("/run/sam/{name}"));
+    Ok(socket)
+}
+
+// Has `answer` answer each request on `socket`, on a thread of its own and
+// `at_once` of them at most, for as long as this process lives.
+pub fn each(
+    socket: &UnixListener,
+    at_once: usize,
+    answer: impl Fn(&UnixStream) + Send + Sync + 'static,
+) {
+    let answer = Arc::new(answer);
+    loop {
+        // This thread holds one of them itself.
+        let free = Arc::strong_count(&answer) <= at_once;
+        match free.then(|| socket.accept()) {
+            Some(Ok((app, _))) => {
+                let answer = answer.clone();
+                // Where a thread cannot start, its end of the socket closes,
+                // and the stand-in says that nobody answered.
+                let _ = thread::Builder::new().spawn(move || answer(&app));
+            }
+            // All are under way, or too many files are open for one more.
+            _ => thread::sleep(PAUSE),
+        }
+    }
 }
 
 impl Links {
-    // Answers the app in the box whose root is `root` from here on, each
-    // request on a thread of its own.
-    pub fn serve(self, root: File) {
-        let links = Arc::new((self, root));
-        // Where a thread cannot start, its end of the socket closes, and the
-        // stand-in says that SAM did not answer.
-        let _ = thread::Builder::new().spawn(move || loop {
-            // This thread holds one of them itself.
-            let free = Arc::strong_count(&links) <= AT_ONCE;
-            match free.then(|| links.0.socket.accept()) {
-                Some(Ok((app, _))) => {
-                    let links = links.clone();
-                    let _ = thread::Builder::new().spawn(move || links.0.answer(&links.1, &app));
-                }
-                // All are under way, or SAM has too many files open for one.
-                _ => thread::sleep(PAUSE),
-            }
-        });
+    // Answers the app in the box whose root is `root`, on its `socket`, from
+    // here on.
+    pub fn serve(self, socket: UnixListener, root: File) {
+        let answer = move |app: &UnixStream| self.answer(&root, app);
+        let _ = thread::Builder::new().spawn(move || each(&socket, AT_ONCE, answer));
     }
 
     // Reads the request on `app`, has the portal open it and says what

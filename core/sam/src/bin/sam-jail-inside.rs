@@ -2,8 +2,8 @@
 // it has loaded the syscall filter:
 //
 //   sam-jail-inside --report FD --filters N [--stay FD [--terminal]]
-//                   [--tasks N] [--write PATH]... [--set NAME=VALUE]...
-//                   -- PROGRAM [ARG]...
+//                   [--tasks N] [--fence | [--write PATH]...]
+//                   [--set NAME=VALUE]... -- PROGRAM [ARG]...
 //
 // First of all it asks the kernel to end it with SIGKILL when its parent
 // ends: where it is process 1, that ends the whole box with Bubblewrap.
@@ -24,9 +24,15 @@
 // with each variable NAME set to VALUE: so LD_PRELOAD or LD_LIBRARY_PATH
 // among them act on the app alone, inside its layers, never on this helper.
 //
+// With --fence, for a box that builds boxes of its own, it applies the fence
+// of Landlock alone (sam::layers::fence) and no file rules, under which the
+// kernel would refuse Bubblewrap every mount.
+//
 // It starts nothing where SAM, which holds the other end of the report's
 // pipe, has ended, and has PROGRAM end or stop again on SIGTERM, SIGHUP and
 // the other signals Bubblewrap ignores in an app's box (boxes::on_closing).
+// Not so with --fence: a logout sends them to the service of that box too,
+// which the app still needs while it saves and ends.
 //
 // Without --stay (the unpack box) it writes one line to the report's pipe
 // that says how much of Landlock holds ("landlock full, version 7, fence
@@ -81,16 +87,23 @@
 //
 // It then runs inside every layer it set before, looks at the unpacked app's
 // files in the folder APP, and writes what they tell, and the app's icon,
-// into the folder OUT (sam::inspect), or ends with 1.
+// into the folder OUT (sam::inspect), or ends with 1. And for the box beside
+// an app's, PROGRAM is
 //
-// It ends with 2 for arguments it does not know or a second --report, and
-// with 127, having reported nothing, when it cannot ask for its end with
-// its parent, when the descriptors cannot be marked, when the filter is
-// not loaded, when a PATH cannot be opened, when Landlock fails on a kernel
-// that has it, when its cap of tasks cannot be set, when SAM has ended, when
-// it cannot take the terminal, when the pipe cannot be watched, when the
-// report cannot be written, or when PROGRAM cannot be started. A kernel
-// without Landlock lets the start go on, and the report says so.
+//   sam-jail-inside --rooms
+//
+// which answers the requests of the app's programs for a sandbox of their own
+// on the socket that is its standard input (rooms.rs).
+//
+// It ends with 2 for arguments it does not know, a second --report, or a
+// --write beside --fence, and with 127, having reported nothing, when it
+// cannot ask for its end with its parent, when the descriptors cannot be
+// marked, when the filter is not loaded, when a PATH cannot be opened, when
+// Landlock fails on a kernel that has it, when its cap of tasks cannot be
+// set, when SAM has ended, when it cannot take the terminal, when the pipe
+// cannot be watched, when the report cannot be written, or when PROGRAM
+// cannot be started. A kernel without Landlock lets the start go on, and the
+// report says so.
 //
 // It needs Linux 5.11, for close_range with CLOSE_RANGE_CLOEXEC, and glibc
 // 2.34, whose close_range it calls. Below them it fails closed, with 127
@@ -100,9 +113,10 @@
 // Called as xdg-open or a relative of it, it does none of this, but has SAM
 // open its first argument outside the box (links.rs). Called as GLib's
 // gio-launch-desktop, it starts the program its arguments name in its own
-// place. Either way it ends with 4 where that failed.
+// place. Either way it ends with 4 where that failed. Called as bwrap, it asks
+// for a sandbox (rooms.rs) and ends as the program there did, or with 1.
 
-use sam::links;
+use sam::{links, rooms};
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{self, Read, Write};
@@ -120,18 +134,20 @@ struct Start {
     stay: Option<i32>,
     terminal: bool,
     tasks: Option<u64>,
+    fence: bool,
     write: Vec<PathBuf>,
     set: Vec<(OsString, OsString)>,
     program: Vec<OsString>,
 }
 
 // The start the arguments name, if they are well formed: descriptors above
-// the three standard ones, a number of filters, and a program.
+// the three standard ones, a number of filters, a program, and no writable
+// place where the fence alone is to hold.
 fn arguments() -> Option<Start> {
     let mut args = std::env::args_os().skip(1);
     let (mut report, mut write, mut set, mut program) = (None, vec![], vec![], vec![]);
     let mut filters = None;
-    let (mut stay, mut tasks, mut terminal) = (None, None, false);
+    let (mut stay, mut tasks, mut terminal, mut fence) = (None, None, false, false);
     while let Some(arg) = args.next() {
         match arg.as_bytes() {
             b"--report" if report.is_none() => report = Some(number(&mut args)?),
@@ -139,7 +155,8 @@ fn arguments() -> Option<Start> {
             b"--terminal" => terminal = true,
             b"--filters" => filters = Some(number(&mut args)?),
             b"--tasks" => tasks = Some(number(&mut args)?),
-            b"--write" => write.push(args.next()?.into()),
+            b"--fence" if write.is_empty() => fence = true,
+            b"--write" if !fence => write.push(args.next()?.into()),
             b"--set" => {
                 let pair = args.next()?;
                 let at = pair
@@ -167,6 +184,7 @@ fn arguments() -> Option<Start> {
         stay,
         terminal,
         tasks,
+        fence,
         write,
         set,
         program,
@@ -184,13 +202,14 @@ fn main() -> ExitCode {
     let mut stderr = io::stderr();
     let mut args = std::env::args_os();
     if let Some(name) = args.next().and_then(|by| links::called(&by)) {
-        return links::open(name, args).map_or_else(
-            |why| {
-                let _ = writeln!(stderr, "{name}: {why}");
-                ExitCode::from(4)
-            },
-            |()| ExitCode::SUCCESS,
-        );
+        let code = match name {
+            "bwrap" => rooms::ask(args).map_err(|why| (1, why + " (SAM's Room service)")),
+            _ => links::open(name, args).map_or_else(|why| Err((4, why)), |()| Ok(0)),
+        };
+        return ExitCode::from(code.unwrap_or_else(|(code, why)| {
+            let _ = writeln!(stderr, "{name}: {why}");
+            code
+        }));
     }
     // SAFETY: prctl with plain numbers marks only this process.
     if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0) } != 0 {
@@ -201,13 +220,13 @@ fn main() -> ExitCode {
         );
         return ExitCode::from(127);
     }
-    if let Some(looked) = look() {
-        let _ = looked.as_ref().map_err(|e| writeln!(stderr, "{e}"));
-        return ExitCode::from(u8::from(looked.is_err()));
+    if let Some(ended) = program() {
+        let _ = ended.as_ref().map_err(|e| writeln!(stderr, "{e}"));
+        return ExitCode::from(u8::from(ended.is_err()));
     }
     let Some(start) = arguments() else {
         let usage = "--report FD --filters N [--stay FD [--terminal]] [--tasks N] \
-                     [--write PATH]... [--set NAME=VALUE]... \
+                     [--fence | [--write PATH]...] [--set NAME=VALUE]... \
                      -- PROGRAM [ARG]...";
         let _ = writeln!(stderr, "sam-jail-inside: usage: sam-jail-inside {usage}");
         return ExitCode::from(2);
@@ -221,13 +240,15 @@ fn main() -> ExitCode {
     }
 }
 
-// The look at an unpacked app, where the arguments ask for it.
-fn look() -> Option<io::Result<()>> {
+// The look at an unpacked app, or the Room service, where the arguments ask
+// for it.
+fn program() -> Option<io::Result<()>> {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     match &args[..] {
         [look, app, out] if look == "--look" => {
             Some(sam::inspect::look(app.as_ref(), out.as_ref()))
         }
+        [asked] if asked == "--rooms" => Some(rooms::serve()),
         _ => None,
     }
 }
@@ -263,12 +284,20 @@ fn start_app(start: Start) -> Result<u8, String> {
     // SAFETY: the descriptor is open, and SAM handed it to this helper for
     // its report alone, so the File owns it from here.
     let report = unsafe { File::from_raw_fd(start.report) };
-    let held = sam::layers::landlock(&start.write).map_err(|e| e.to_string())?;
+    let held = if start.fence {
+        sam::layers::fence()
+    } else {
+        sam::layers::landlock(&start.write)
+    };
+    let held = held.map_err(|e| e.to_string())?;
     let (program, args) = start.program.split_first().ok_or("no program")?;
     let mut app = Command::new(program);
     app.args(args).envs(start.set);
-    // Bubblewrap starts an app's box with these signals ignored.
-    sam::boxes::on_closing(&mut app, libc::SIG_DFL);
+    // Bubblewrap starts an app's box with these signals ignored. The service
+    // that builds boxes keeps them so, without a moment in which one ends it.
+    if !start.fence {
+        sam::boxes::on_closing(&mut app, libc::SIG_DFL);
+    }
     let fail = |e: io::Error| format!("{program:?} cannot be started: {e}");
     let reported = |mut report: File| {
         writeln!(report, "{held}").map_err(|e| format!("the report cannot be written: {e}"))

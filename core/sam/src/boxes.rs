@@ -50,7 +50,8 @@
 // whether read-only, and for a handle its place's device and inode
 // (expected), against which the start checks the box built (box_built,
 // astray). The unpack box (intake.rs) has the same base, but with its own
-// filter and nothing in memory writable (Kind).
+// filter and nothing in memory writable (Kind). twin() gives a second box
+// with an app's view, which may build boxes of its own.
 
 use crate::intake::by;
 use crate::places::{self, Host};
@@ -64,6 +65,7 @@ use std::os::unix::fs::FileExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
+use std::sync::Arc;
 
 pub const OWN_BUBBLEWRAP: &str = "/usr/libexec/sam/bwrap";
 pub const SYSTEM_BUBBLEWRAP: &str = "/usr/bin/bwrap";
@@ -484,18 +486,23 @@ pub struct Limits {
 // inode of its handle, if any, and the place of this computer it binds, if
 // any. Only with `share_ipc` does the box share the computer's IPC
 // namespace: its System V shared memory, semaphores and message queues, and
-// its POSIX message queues (display.rs says why X11 needs it).
-#[derive(Debug)]
+// its POSIX message queues (display.rs says why X11 needs it). A clone names
+// the same descriptors, so of the two boxes one alone can read the files in
+// memory (twin()).
+#[derive(Debug, Clone)]
 pub struct Base {
     bwrap: PathBuf,
     args: Vec<OsString>,
-    fds: Vec<OwnedFd>,
+    fds: Vec<Arc<OwnedFd>>,
     pub share_ipc: bool,
     pub limits: Limits,
     pub wrap: Vec<String>,
     mounts: Vec<(Expected, Option<PathBuf>)>,
     // Which of `fds` is the syscall filter.
     filter: usize,
+    // Of each file in memory that Bubblewrap reads, the filter too: which of
+    // `fds` it is, and which of `args` is its number.
+    memory: Vec<(usize, usize)>,
 }
 
 // The runtime folder of every box, /run/user/UID, where the person's
@@ -562,6 +569,7 @@ pub fn base(
         wrap: Vec::new(),
         mounts: Vec::new(),
         filter: 0,
+        memory: Vec::new(),
     };
     // What --unshare-all stands for, with a user namespace in any case, but
     // for the IPC namespace, which command() adds.
@@ -663,15 +671,20 @@ pub fn base(
     })?;
     b.bind(helper.into(), HELPER);
     b.filter = b.fds.len();
-    let fd = b.pass(filter).to_string();
-    b.args(["--seccomp", fd.as_str()]);
+    b.reads("--seccomp", filter);
     Ok(b)
 }
 
 // What SAM runs beside an app's box during a start: the D-Bus filter
 // (dbus.rs), or the box of the sound relay (sound.rs), with SAM's end of the
 // pipe it reports on, and of the pipe that holds the relay's box
-// (Base::stays). When this is dropped, SAM ends it and waits for its end.
+// (Base::stays); or the second box (run::start). Each is started as the
+// leader of a process group of its own (process_group(0)). When this is
+// dropped, SAM ends that whole group and waits for its leader's end:
+// Bubblewrap's first process in a box that is not built yet does not end with
+// Bubblewrap. Where Bubblewrap alone has died before it named that process,
+// SAM ends no group, as its number may be another's by then, and the process
+// may stay, as for the app's box (run.rs, where SAM's end reaches Bubblewrap).
 pub struct Beside {
     pub child: Child,
     pub end: PipeReader,
@@ -680,7 +693,12 @@ pub struct Beside {
 
 impl Drop for Beside {
     fn drop(&mut self) {
-        let _ = self.child.kill();
+        if let Ok(None) = self.child.try_wait() {
+            // SAFETY: kill only sends a signal. SAM has not waited for the
+            // child, so its number is still its own, and names no group but
+            // the one it leads, with itself in it.
+            unsafe { libc::kill(-(self.child.id() as i32), libc::SIGKILL) };
+        }
         let _ = self.child.wait();
     }
 }
@@ -719,8 +737,15 @@ impl Base {
     pub fn pass(&mut self, fd: impl Into<OwnedFd>) -> RawFd {
         let fd = fd.into();
         let number = fd.as_raw_fd();
-        self.fds.push(fd);
+        self.fds.push(Arc::new(fd));
         number
+    }
+
+    // Has Bubblewrap read the memory file `file` for its option `how`.
+    fn reads(&mut self, how: &str, file: File) {
+        self.memory.push((self.fds.len(), self.args.len() + 1));
+        let fd = self.pass(file).to_string();
+        self.args([how, &fd]);
     }
 
     // Shows `text` read-only at `at`, as a file of the mode `perms`, from a
@@ -735,14 +760,9 @@ impl Base {
         let fail = |e: io::Error| Error::Failed(format!("the box's {at:?}: {e}"));
         let file = crate::memory_file(c"sam-box-file").map_err(fail)?;
         file.write_all_at(text.as_ref(), 0).map_err(fail)?;
-        let seals =
-            libc::F_SEAL_SEAL | libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_WRITE;
-        // SAFETY: fcntl only adds seals to the memory file made here.
-        if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_ADD_SEALS, seals) } < 0 {
-            return Err(fail(io::Error::last_os_error()));
-        }
-        let fd = self.pass(file).to_string();
-        self.args(["--perms", perms, "--ro-bind-data", &fd].map(OsStr::new));
+        crate::seal(&file).map_err(fail)?;
+        self.args(["--perms", perms]);
+        self.reads("--ro-bind-data", file);
         self.args([at]);
         self.mounts.push(((at.into(), true, None), None));
         Ok(())
@@ -842,6 +862,55 @@ impl Base {
             }
         }
         all
+    }
+
+    // The base of a second box beside this one, an app's, with the same view
+    // from the same handles, taken once the app's places, sockets and links
+    // are in it and before anything of its start is. It may build boxes of
+    // its own, which the app's may only with its permission: its syscall
+    // filter is the one for inner sandboxes, with the calls of 32-bit x86 as
+    // `x86_32` says, and it may make user namespaces. All that it lacks, or
+    // has of its own, against the app's box:
+    //
+    // - its /tmp, /var/tmp, /dev/shm and runtime folder are its own, with
+    //   nothing in them but the sockets and files SAM shows there, and so are
+    //   its /proc, its /dev and, for an app without the computer's network,
+    //   its loopback;
+    // - it has no /dev/console, which Bubblewrap makes only in a box with a
+    //   terminal;
+    // - it never shares the computer's IPC namespace, which only X11 needs;
+    // - it reads its files in memory from copies of the descriptors with a
+    //   position of their own: Bubblewrap reads each from where it stands,
+    //   so the slower of two readers of one would show an empty file;
+    // - it has none of what the start adds after this: no socket on which to
+    //   ask for a room (rooms.rs), no pipe, report, variable, argument or
+    //   terminal of the app's, and the helper's Landlock as whoever starts it
+    //   asks (run.rs).
+    pub fn twin(&self, x86_32: bool) -> Result<Base, Error> {
+        let mut b = self.clone();
+        b.share_ipc = false;
+        let kind = Kind::App {
+            nested_sandboxes: true,
+            x86_32,
+            network: true,
+        };
+        for &(fd, number) in &self.memory {
+            let file = by(&self.fds[fd]);
+            let file = match fd == self.filter {
+                true => layers::syscall_filter(kind)?,
+                false => File::open(&file).map_err(|e| crate::failed(&file, e))?,
+            };
+            b.args[number] = file.as_raw_fd().to_string().into();
+            b.fds[fd] = Arc::new(file.into());
+        }
+        // base() puts it before every variable, whose value could be the same.
+        // Another option takes its place, one the box has already, so that
+        // the places in `memory` stay right.
+        let mut first = b.args.iter_mut().take_while(|a| *a != "--setenv");
+        if let Some(closed) = first.find(|a| *a == "--disable-userns") {
+            *closed = "--unshare-user".into();
+        }
+        Ok(b)
     }
 
     // SAM's helper's command, up to its own arguments: its report on the

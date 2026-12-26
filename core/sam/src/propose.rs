@@ -174,8 +174,9 @@ fn fewest(entry: &Entry, facts: Option<&Facts>, wayland: bool) -> Permissions {
 pub fn propose(host: &Host, seen: &Seen, wayland: bool) -> Result<(Asked, Vec<String>), Error> {
     let entry = &seen.entry;
     let mut granted = fewest(entry, seen.facts.as_ref(), wayland);
+    let network = granted.network.access == NetworkAccess::Full;
     let mut tell = Vec::new();
-    if granted.network.access == NetworkAccess::None && says(entry, "Network") {
+    if !network && says(entry, "Network") {
         tell.push(format!(
             "The app, which calls itself \"{}\", says that it uses the network; SAM does not \
              propose it",
@@ -202,8 +203,9 @@ pub fn propose(host: &Host, seen: &Seen, wayland: bool) -> Result<(Asked, Vec<St
         ));
         false
     });
-    // The file manager shows what is in a granted folder.
-    granted.desktop.show_in_folder = granted.desktop.dbus && !kept.is_empty();
+    // The file manager shows what is in a granted folder. It also opens any
+    // address it is handed, so an app without the network does not get it.
+    granted.desktop.show_in_folder = network && granted.desktop.dbus && !kept.is_empty();
     granted.files.user_folders = kept;
     let text = toml::to_string(&granted).map_err(|e| Error::Failed(e.to_string()))?;
     Ok((Asked::of(host, text)?, tell))

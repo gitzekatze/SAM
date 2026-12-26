@@ -544,18 +544,19 @@ pub struct Streams {
 // top of this file), its output for `output` and its errors for `errors`, on
 // a terminal of SAM's own beside `person`, if there is one; `log` gets what
 // passes elsewhere. That terminal's threads are made here, where one that
-// cannot be made still stops the start, and wait for the app (begins()).
+// cannot be made still stops the start, and wait for the app (begins()). It
+// returns also where a program beside the app writes what goes to `log` alone.
 pub fn streams(
     command: &mut Command,
     person: Option<File>,
     output: OwnedFd,
     errors: OwnedFd,
     log: &Arc<Log>,
-) -> io::Result<Streams> {
+) -> io::Result<(Streams, OwnedFd)> {
     let same = taken(&errors)?.is_some() && taken(&errors)? == taken(&output)?;
     let (box_ended, over) = io::pipe()?;
     let mut threads = Vec::new();
-    let mut way = |to: OwnedFd, own: Option<(Arc<Relay>, OwnedFd)>| {
+    let mut way = |to: OwnedFd, own: Option<(Arc<Relay>, OwnedFd)>, keeps| {
         if taken(&to)?.is_none() {
             return io::Result::Ok(to);
         }
@@ -578,13 +579,13 @@ pub fn streams(
             if relay.is_some() {
                 thread::park();
             }
-            show(app, &ended, &to, relay.as_deref(), &log);
+            show(app, &ended, &to, relay.as_deref(), &log, keeps);
         })?);
         Ok(write)
     };
     let own = person.map(Relay::new).transpose()?;
     let relay = own.as_ref().map(|own| own.0.clone());
-    let output = way(output, own)?;
+    let output = way(output, own, true)?;
     if relay.is_some() {
         command.stdin(output.try_clone()?);
     } else if io::stdin().is_terminal() {
@@ -592,16 +593,19 @@ pub fn streams(
     }
     let errors = match same {
         true => output.try_clone()?,
-        false => way(errors, None)?,
+        false => way(errors, None, true)?,
     };
     command.stdout(output).stderr(errors);
+    let nowhere = File::options().write(true).open("/dev/null")?;
+    let to_log = way(nowhere.into(), None, false)?;
     let begun = false;
-    Ok(Streams {
+    let streams = Streams {
         over,
         threads,
         relay,
         begun,
-    })
+    };
+    Ok((streams, to_log))
 }
 
 impl Streams {
@@ -644,13 +648,20 @@ impl Streams {
 
 // Hands `to` what comes from `app`, a pipe or, with a `relay`, SAM's own
 // terminal: where `to` is a terminal, what the filter lets through, else all
-// of it unchanged; and without a `relay` its text to `log`, which keeps the
-// end of it either way, in memory (Log::keep). It goes on up to the end, or,
-// once `box_ended` ends, up to what `app` holds then, or 64 KiB where that is
-// less, as a terminal does not say all it holds. The app may have handed its
-// output to a program outside the box, which could hold it open, and fill it,
-// for ever.
-fn show(mut app: File, box_ended: &PipeReader, to: &File, relay: Option<&Relay>, log: &Log) {
+// of it unchanged; and without a `relay` its text to `log`, which `keeps` the
+// end of it either way, in memory (Log::keep), but not of what another
+// program than the app says. It goes on up to the end, or, once `box_ended`
+// ends, up to what `app` holds then, or 64 KiB where that is less, as a
+// terminal does not say all it holds. The app may have handed its output to a
+// program outside the box, which could hold it open, and fill it, for ever.
+fn show(
+    mut app: File,
+    box_ended: &PipeReader,
+    to: &File,
+    relay: Option<&Relay>,
+    log: &Log,
+    keeps: bool,
+) {
     let terminal = to.is_terminal();
     let (mut filter, mut bytes) = (Filter::default(), [0; 8192]);
     let (mut left, mut line) = (None, Vec::new());
@@ -676,7 +687,9 @@ fn show(mut app: File, box_ended: &PipeReader, to: &File, relay: Option<&Relay>,
             Ok(0) | Err(_) => break,
             Ok(n) => {
                 left = left.map(|l| l - n);
-                log.keep(&bytes[..n]);
+                if keeps {
+                    log.keep(&bytes[..n]);
+                }
                 if relay.is_none() {
                     log.add(&mut line, &bytes[..n]);
                 }
@@ -720,7 +733,7 @@ fn write_all(mut to: &File, mut bytes: &[u8]) -> bool {
 // Waits up to `wait` milliseconds, for ever with -1, until one of these
 // descriptors holds something or has ended, and says which do; none after a
 // signal. One that is -1 never does.
-fn ready<const N: usize>(of: [RawFd; N], wait: i32) -> [bool; N] {
+pub(crate) fn ready<const N: usize>(of: [RawFd; N], wait: i32) -> [bool; N] {
     let mut asked = of.map(|fd| libc::pollfd {
         fd,
         events: libc::POLLIN,

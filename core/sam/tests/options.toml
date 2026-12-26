@@ -1,0 +1,634 @@
+# What programs ask for with `bwrap` (`asks`, as often as `times` says) and
+# what SAM's answer is, whole (`gives`), read by options.rs. {run} is the
+# runtime folder of a box. How many values an option has is that of
+# Bubblewrap's own parsing, in 0.12.0 and 0.13.1.
+
+# Without any option the room shares the network, as with Bubblewrap.
+[[rows]]
+asks = ["/usr/bin/true", "--unshare-net", "--", "-x"]
+gives.args = []
+gives.network = true
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = ["/usr/bin/true", "--unshare-net", "--", "-x"]
+
+# The first `--` alone ends the options.
+[[rows]]
+asks = ["--new-session", "--", "--share-net", "--", "x"]
+gives.args = []
+gives.network = true
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = ["--share-net", "--", "x"]
+
+# An empty word is a program's name to Bubblewrap, and no program is none.
+[[rows]]
+asks = ["", "--cap-add"]
+gives.args = []
+gives.network = true
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = ["", "--cap-add"]
+
+[[rows]]
+asks = []
+gives.args = []
+gives.network = true
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = []
+
+# Restrictions: every room has them already.
+[[rows]]
+asks = [
+    "--unshare-user", "--unshare-user-try", "--unshare-ipc", "--unshare-pid", "--unshare-uts",
+    "--unshare-cgroup", "--unshare-cgroup-try", "--disable-userns", "--assert-userns-disabled",
+    "--die-with-parent", "--new-session", "--level-prefix", "--as-pid-1", "--cap-drop", "ALL",
+    "--cap-drop", "--share-net", "x",
+]
+gives.args = []
+gives.network = true
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = ["x"]
+
+# The network: the last option about it wins.
+[[rows]]
+asks = ["--unshare-net", "x"]
+gives.args = []
+gives.network = false
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = ["x"]
+
+[[rows]]
+asks = ["--unshare-all", "x"]
+gives.args = []
+gives.network = false
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = ["x"]
+
+[[rows]]
+asks = ["--share-net", "--unshare-net", "x"]
+gives.args = []
+gives.network = false
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = ["x"]
+
+[[rows]]
+asks = ["--share-net", "--unshare-all", "--unshare-pid", "x"]
+gives.args = []
+gives.network = false
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = ["x"]
+
+[[rows]]
+asks = ["--unshare-net", "--share-net", "x"]
+gives.args = []
+gives.network = true
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = ["x"]
+
+[[rows]]
+asks = ["--unshare-all", "--share-net", "x"]
+gives.args = []
+gives.network = true
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = ["x"]
+
+# Places, each at its own or another one, also below those that every box has
+# of its own, and what is no text.
+[[rows]]
+asks = [
+    "--ro-bind", "/usr", "/usr", "--bind", "/home/anna", "/tmp", "--dev-bind", "/dev", "/dev",
+    "--ro-bind-try", "/tmp/.X11-unix/X0", "/x", "--bind-try", "{run}/bus", "/run/bus",
+    "--dev-bind-try", "/dev/\u00ff\u00fe", "/processes", "--ro-bind", "/processes", "/proc", "x",
+]
+gives.args = [
+    "--ro-bind", "/usr", "/usr", "--bind", "/home/anna", "/tmp", "--dev-bind", "/dev", "/dev",
+    "--ro-bind-try", "/tmp/.X11-unix/X0", "/x", "--bind-try", "{run}/bus", "/run/bus",
+    "--dev-bind-try", "/dev/\u00ff\u00fe", "/processes", "--ro-bind", "/processes", "/proc",
+]
+gives.network = true
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = ["x"]
+
+# The whole root as the room's own, in each spelling, gets a new /proc at
+# once, so that what the request lays over that stays.
+[[rows]]
+asks = ["--bind", "/", "/", "--dev-bind", "/dev", "/dev", "--share-net", "x"]
+gives.args = ["--bind", "/", "/", "--proc", "/proc", "--dev-bind", "/dev", "/dev"]
+gives.network = true
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = ["x"]
+
+[[rows]]
+asks = [
+    "--tmpfs", "/", "--ro-bind", "/", "/", "--proc", "/proc",
+    "--ro-bind", "/dev/null", "/proc/cpuinfo", "x",
+]
+gives.args = [
+    "--tmpfs", "/", "--ro-bind", "/", "/", "--proc", "/proc", "--proc", "/proc",
+    "--ro-bind", "/dev/null", "/proc/cpuinfo",
+]
+gives.network = true
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = ["x"]
+
+[[rows]]
+asks = ["--ro-bind-try", "/.", "//", "x"]
+gives.args = ["--ro-bind-try", "/.", "//", "--proc", "/proc"]
+gives.network = true
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = ["x"]
+
+[[rows]]
+asks = ["--bind", "/", "/x", "--bind", "/usr", "/", "x"]
+gives.args = ["--bind", "/", "/x", "--bind", "/usr", "/"]
+gives.network = true
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = ["x"]
+
+# A place that is not the app's is left out where the option may leave one
+# out, and the rest is built.
+[[rows]]
+asks = [
+    "--ro-bind-try", "/tmp", "/tmp", "--bind-try", "/var//tmp", "/x", "--dev-bind-try", "/dev/shm/", "/x",
+    "--ro-bind-try", "{run}", "{run}", "--ro-bind-try", "/proc", "/proc",
+    "--bind-try", "/proc/self/root", "/x", "--dir", "/d", "x",
+]
+gives.args = ["--dir", "/d"]
+gives.network = true
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = ["x"]
+
+# SAM makes the room's root read-only itself, after all that it lays there.
+[[rows]]
+asks = ["--remount-ro", "/", "--remount-ro", "//.", "--remount-ro", "/usr", "--dir", "/", "x"]
+gives.args = ["--remount-ro", "/usr", "--dir", "/"]
+gives.network = true
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = ["x"]
+
+# The room's own things, and the last of two folders. A link may say `..`,
+# and a name may begin with it.
+[[rows]]
+asks = [
+    "--proc", "/proc", "--dev", "/dev", "--chdir", "/a", "--perms", "0700", "--tmpfs", "/tmp",
+    "--perms", "1777", "--dir", "/d", "--symlink", "../run", "/var/run", "--remount-ro", "/d",
+    "--chdir", "/..b", "x",
+]
+gives.args = [
+    "--proc", "/proc", "--dev", "/dev", "--perms", "0700", "--tmpfs", "/tmp",
+    "--perms", "1777", "--dir", "/d", "--symlink", "../run", "/var/run", "--remount-ro", "/d",
+]
+gives.network = true
+gives.folder = ["/..b"]
+gives.filters = []
+gives.variables = []
+gives.program = ["x"]
+
+# Variables, in their order, and the program's own filters.
+[[rows]]
+asks = [
+    "--setenv", "A", "1", "--clearenv", "--setenv", "LD_PRELOAD", "/a b", "--unsetenv", "A",
+    "--add-seccomp-fd", "3", "--add-seccomp-fd", "1023", "--seccomp", "0", "x",
+]
+gives.args = []
+gives.network = true
+gives.folder = []
+gives.filters = [3, 1023, 0]
+gives.variables = [
+    ["--setenv", "A", "1"], ["--clearenv"], ["--setenv", "LD_PRELOAD", "/a b"], ["--unsetenv", "A"],
+]
+gives.program = ["x"]
+
+# A value stays one, also where it reads like an option.
+[[rows]]
+asks = [
+    "--setenv", "--cap-add", "--", "--unsetenv", "--share-net", "--unshare-net",
+    "--dir", "--args", "--symlink", "--", "--bind", "--chdir", "--", "--", "--seccomp", "9",
+]
+gives.args = ["--dir", "--args", "--symlink", "--", "--bind"]
+gives.network = false
+gives.folder = ["--"]
+gives.filters = []
+gives.variables = [["--setenv", "--cap-add", "--"], ["--unsetenv", "--share-net"]]
+gives.program = ["--seccomp", "9"]
+
+# As many options as a request may have, and one more. Values do not count.
+[[rows]]
+asks = ["--cap-drop", "ALL"]
+times = 256
+gives.args = []
+gives.network = true
+gives.folder = []
+gives.filters = []
+gives.variables = []
+gives.program = []
+
+[[rows]]
+asks = ["--cap-drop", "ALL"]
+times = 257
+gives.refused = "it has more than 256 options"
+
+# glycin's two requests as recorded, but for the person's name: its trial,
+# and a picture's.
+[[rows]]
+asks = [
+    "--unshare-all", "--die-with-parent", "--chdir", "/", "--ro-bind", "/usr", "/usr",
+    "--dev", "/dev", "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
+    "--ro-bind-try", "/nix/store", "/nix/store", "--tmpfs", "/tmp-home", "--tmpfs", "/tmp-run",
+    "--clearenv", "--setenv", "HOME", "/tmp-home", "--setenv", "XDG_RUNTIME_DIR", "/tmp-run",
+    "--setenv", "XDG_RUNTIME_DIR", "/run/user/1000", "--symlink", "/usr/lib", "/lib",
+    "--symlink", "/usr/lib", "/lib64", "--seccomp", "11", "/usr/bin/true",
+]
+gives.args = [
+    "--ro-bind", "/usr", "/usr", "--dev", "/dev",
+    "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
+    "--ro-bind-try", "/nix/store", "/nix/store", "--tmpfs", "/tmp-home", "--tmpfs", "/tmp-run",
+    "--symlink", "/usr/lib", "/lib", "--symlink", "/usr/lib", "/lib64",
+]
+gives.network = false
+gives.folder = ["/"]
+gives.filters = [11]
+gives.variables = [
+    ["--clearenv"], ["--setenv", "HOME", "/tmp-home"],
+    ["--setenv", "XDG_RUNTIME_DIR", "/tmp-run"], ["--setenv", "XDG_RUNTIME_DIR", "/run/user/1000"],
+]
+gives.program = ["/usr/bin/true"]
+
+[[rows]]
+asks = [
+    "--unshare-all", "--die-with-parent", "--chdir", "/", "--ro-bind", "/usr", "/usr",
+    "--dev", "/dev", "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
+    "--ro-bind-try", "/nix/store", "/nix/store", "--tmpfs", "/tmp-home", "--tmpfs", "/tmp-run",
+    "--clearenv", "--setenv", "HOME", "/tmp-home", "--setenv", "XDG_RUNTIME_DIR", "/tmp-run",
+    "--setenv", "XDG_RUNTIME_DIR", "/run/user/1000", "--symlink", "/usr/lib", "/lib",
+    "--symlink", "/usr/lib", "/lib64",
+    "--ro-bind-try", "/etc/fonts/conf.d", "/etc/fonts/conf.d",
+    "--ro-bind-try", "/etc/fonts/fonts.conf", "/etc/fonts/fonts.conf",
+    "--ro-bind-try", "/home/anna/.cache/fontconfig", "/home/anna/.cache/fontconfig",
+    "--ro-bind-try", "/home/anna/.config/fontconfig/conf.d", "/home/anna/.config/fontconfig/conf.d",
+    "--ro-bind-try", "/home/anna/.config/fontconfig/fonts.conf", "/home/anna/.config/fontconfig/fonts.conf",
+    "--ro-bind-try", "/home/anna/.local/share/fonts", "/home/anna/.local/share/fonts",
+    "--ro-bind-try", "/var/cache/fontconfig", "/var/cache/fontconfig",
+    "--bind-try", "/home/anna/.cache/glycin/usr/lib/glycin-loaders/2+/glycin-svg", "/home/anna/.cache/glycin/usr/lib/glycin-loaders/2+/glycin-svg",
+    "--setenv", "XDG_CACHE_HOME", "/home/anna/.cache/glycin/usr/lib/glycin-loaders/2+/glycin-svg",
+    "--seccomp", "12", "/usr/lib/glycin-loaders/2+/glycin-svg", "--dbus-fd", "11",
+]
+gives.args = [
+    "--ro-bind", "/usr", "/usr", "--dev", "/dev",
+    "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
+    "--ro-bind-try", "/nix/store", "/nix/store", "--tmpfs", "/tmp-home", "--tmpfs", "/tmp-run",
+    "--symlink", "/usr/lib", "/lib", "--symlink", "/usr/lib", "/lib64",
+    "--ro-bind-try", "/etc/fonts/conf.d", "/etc/fonts/conf.d",
+    "--ro-bind-try", "/etc/fonts/fonts.conf", "/etc/fonts/fonts.conf",
+    "--ro-bind-try", "/home/anna/.cache/fontconfig", "/home/anna/.cache/fontconfig",
+    "--ro-bind-try", "/home/anna/.config/fontconfig/conf.d", "/home/anna/.config/fontconfig/conf.d",
+    "--ro-bind-try", "/home/anna/.config/fontconfig/fonts.conf", "/home/anna/.config/fontconfig/fonts.conf",
+    "--ro-bind-try", "/home/anna/.local/share/fonts", "/home/anna/.local/share/fonts",
+    "--ro-bind-try", "/var/cache/fontconfig", "/var/cache/fontconfig",
+    "--bind-try", "/home/anna/.cache/glycin/usr/lib/glycin-loaders/2+/glycin-svg", "/home/anna/.cache/glycin/usr/lib/glycin-loaders/2+/glycin-svg",
+]
+gives.network = false
+gives.folder = ["/"]
+gives.filters = [12]
+gives.variables = [
+    ["--clearenv"], ["--setenv", "HOME", "/tmp-home"],
+    ["--setenv", "XDG_RUNTIME_DIR", "/tmp-run"], ["--setenv", "XDG_RUNTIME_DIR", "/run/user/1000"],
+    ["--setenv", "XDG_CACHE_HOME", "/home/anna/.cache/glycin/usr/lib/glycin-loaders/2+/glycin-svg"],
+]
+gives.program = ["/usr/lib/glycin-loaders/2+/glycin-svg", "--dbus-fd", "11"]
+
+# WebKitGTK's, in the form of its source (bubblewrapSpawn() in its
+# BubblewrapLauncher.cpp): all of its options stand in an open file, which no
+# room reads.
+[[rows]]
+asks = ["--args", "21", "--", "/usr/libexec/webkitgtk-6.0/WebKitWebProcess", "7", "19", "23"]
+gives.refused = 'no room gets the option "--args"'
+
+# A place that every box has of its own is never shown as if it were the
+# app's, however its path is written.
+[[rows]]
+asks = ["--ro-bind", "/tmp", "/tmp", "--tmpfs", "/tmp", "x"]
+gives.refused = "/tmp is not in the app's view"
+
+[[rows]]
+asks = ["--bind", "/var/tmp/", "/x", "x"]
+gives.refused = "/var/tmp is not in the app's view"
+
+[[rows]]
+asks = ["--dev-bind", "dev//shm", "/x", "x"]
+gives.refused = "/dev/shm is not in the app's view"
+
+[[rows]]
+asks = ["--bind", "//{run}/.", "/x", "x"]
+gives.refused = "{run} is not in the app's view"
+
+[[rows]]
+asks = ["--ro-bind", "/proc", "/proc", "x"]
+gives.refused = "only --proc gives a room its /proc"
+
+[[rows]]
+asks = ["--dev-bind", "proc/self/root", "/x", "x"]
+gives.refused = "only --proc gives a room its /proc"
+
+# No place has a `..` in it: of an option with two, neither has, and for one
+# that may leave a place out, that is no reason to.
+[[rows]]
+asks = ["--tmpfs", "/..", "x"]
+gives.refused = "--tmpfs names a place with .. in it"
+
+[[rows]]
+asks = ["--bind", "/usr/..", "/", "x"]
+gives.refused = "--bind names a place with .. in it"
+
+[[rows]]
+asks = ["--ro-bind-try", "/usr", "/x/../y", "x"]
+gives.refused = "--ro-bind-try names a place with .. in it"
+
+[[rows]]
+asks = ["--ro-bind-try", "/tmp/..", "/x", "x"]
+gives.refused = "--ro-bind-try names a place with .. in it"
+
+[[rows]]
+asks = ["--symlink", "/usr/lib", "..", "x"]
+gives.refused = "--symlink names a place with .. in it"
+
+[[rows]]
+asks = ["--proc", "/proc/..", "x"]
+gives.refused = "--proc names a place with .. in it"
+
+[[rows]]
+asks = ["--dev", "/dev/../", "x"]
+gives.refused = "--dev names a place with .. in it"
+
+[[rows]]
+asks = ["--dir", "/x/..", "x"]
+gives.refused = "--dir names a place with .. in it"
+
+[[rows]]
+asks = ["--remount-ro", "/usr/..", "x"]
+gives.refused = "--remount-ro names a place with .. in it"
+
+[[rows]]
+asks = ["--chdir", "/usr/..", "x"]
+gives.refused = "--chdir names a place with .. in it"
+
+# A mode is for the next option alone, which has to make something.
+[[rows]]
+asks = ["--perms", "0700", "--ro-bind", "/usr", "/usr", "x"]
+gives.refused = "--perms needs --tmpfs or --dir after it"
+
+[[rows]]
+asks = ["--perms", "0700", "--unshare-net", "--dir", "/d", "x"]
+gives.refused = "--perms needs --tmpfs or --dir after it"
+
+[[rows]]
+asks = ["--perms", "0700", "--", "x"]
+gives.refused = "--perms needs --tmpfs or --dir after it"
+
+# A filter's number.
+[[rows]]
+asks = ["--seccomp", "-1", "x"]
+gives.refused = "a filter needs the number of an open file"
+
+[[rows]]
+asks = ["--add-seccomp-fd", "", "x"]
+gives.refused = "a filter needs the number of an open file"
+
+[[rows]]
+asks = ["--seccomp", "11x", "x"]
+gives.refused = "a filter needs the number of an open file"
+
+# 11 at 32 bits, as which Bubblewrap reads it.
+[[rows]]
+asks = ["--seccomp", "4294967307", "x"]
+gives.refused = "a filter needs the number of an open file"
+
+[[rows]]
+asks = ["--seccomp", "1\u00ff", "x"]
+gives.refused = "a filter needs the number of an open file"
+
+# A value that is missing, of an option with one and with two.
+[[rows]]
+asks = ["--unshare-all", "--cap-drop"]
+gives.refused = "--cap-drop lacks a value"
+
+[[rows]]
+asks = ["--seccomp"]
+gives.refused = "--seccomp lacks a value"
+
+[[rows]]
+asks = ["--unsetenv"]
+gives.refused = "--unsetenv lacks a value"
+
+[[rows]]
+asks = ["--chdir"]
+gives.refused = "--chdir lacks a value"
+
+[[rows]]
+asks = ["--perms", "0700", "--dir"]
+gives.refused = "--dir lacks a value"
+
+[[rows]]
+asks = ["--setenv", "A"]
+gives.refused = "--setenv lacks a value"
+
+[[rows]]
+asks = ["--symlink", "/usr/lib"]
+gives.refused = "--symlink lacks a value"
+
+[[rows]]
+asks = ["--ro-bind", "/usr"]
+gives.refused = "--ro-bind lacks a value"
+
+# What is no option of Bubblewrap's, or none by its bytes. Its words are
+# shown without what a terminal obeys, and cut.
+[[rows]]
+asks = ["--unshare-all", "--new-option", "--", "x"]
+gives.refused = 'no room gets the option "--new-option"'
+
+[[rows]]
+asks = ["--unshare", "x"]
+gives.refused = 'no room gets the option "--unshare"'
+
+[[rows]]
+asks = ["-x", "x"]
+gives.refused = 'no room gets the option "-x"'
+
+[[rows]]
+asks = ["-proc", "/proc", "x"]
+gives.refused = 'no room gets the option "-proc"'
+
+[[rows]]
+asks = ["-", "x"]
+gives.refused = 'no room gets the option ""'
+
+[[rows]]
+asks = ["--dir\u00ff", "/d", "x"]
+gives.refused = "no room gets the option \"--dir\ufffd\""
+
+[[rows]]
+asks = ["--\u001b[2J<b>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "x"]
+gives.refused = 'no room gets the option "--[2J‹b›aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"'
+
+# Options of Bubblewrap's that no room gets, all that the two versions have.
+[[rows]]
+asks = ["--chmod", "0700", "/x", "x"]
+gives.refused = 'no room gets the option "--chmod"'
+
+[[rows]]
+asks = ["--mqueue", "/x", "x"]
+gives.refused = 'no room gets the option "--mqueue"'
+
+[[rows]]
+asks = ["--hostname", "x", "x"]
+gives.refused = 'no room gets the option "--hostname"'
+
+[[rows]]
+asks = ["--size", "4096", "--tmpfs", "/x", "x"]
+gives.refused = 'no room gets the option "--size"'
+
+[[rows]]
+asks = ["--cap-add", "ALL", "x"]
+gives.refused = 'no room gets the option "--cap-add"'
+
+[[rows]]
+asks = ["--argv0", "x", "x"]
+gives.refused = 'no room gets the option "--argv0"'
+
+[[rows]]
+asks = ["--bind-fd", "5", "/x", "x"]
+gives.refused = 'no room gets the option "--bind-fd"'
+
+[[rows]]
+asks = ["--ro-bind-fd", "5", "/x", "x"]
+gives.refused = 'no room gets the option "--ro-bind-fd"'
+
+[[rows]]
+asks = ["--file", "5", "/x", "x"]
+gives.refused = 'no room gets the option "--file"'
+
+[[rows]]
+asks = ["--bind-data", "5", "/x", "x"]
+gives.refused = 'no room gets the option "--bind-data"'
+
+[[rows]]
+asks = ["--ro-bind-data", "5", "/x", "x"]
+gives.refused = 'no room gets the option "--ro-bind-data"'
+
+[[rows]]
+asks = ["--userns", "5", "x"]
+gives.refused = 'no room gets the option "--userns"'
+
+[[rows]]
+asks = ["--userns2", "5", "x"]
+gives.refused = 'no room gets the option "--userns2"'
+
+[[rows]]
+asks = ["--pidns", "5", "x"]
+gives.refused = 'no room gets the option "--pidns"'
+
+[[rows]]
+asks = ["--uid", "0", "x"]
+gives.refused = 'no room gets the option "--uid"'
+
+[[rows]]
+asks = ["--gid", "0", "x"]
+gives.refused = 'no room gets the option "--gid"'
+
+[[rows]]
+asks = ["--overlay-src", "/x", "--tmp-overlay", "/x", "x"]
+gives.refused = 'no room gets the option "--overlay-src"'
+
+[[rows]]
+asks = ["--overlay", "/x", "/y", "/z", "x"]
+gives.refused = 'no room gets the option "--overlay"'
+
+[[rows]]
+asks = ["--tmp-overlay", "/x", "x"]
+gives.refused = 'no room gets the option "--tmp-overlay"'
+
+[[rows]]
+asks = ["--ro-overlay", "/x", "x"]
+gives.refused = 'no room gets the option "--ro-overlay"'
+
+[[rows]]
+asks = ["--block-fd", "5", "x"]
+gives.refused = 'no room gets the option "--block-fd"'
+
+[[rows]]
+asks = ["--userns-block-fd", "5", "x"]
+gives.refused = 'no room gets the option "--userns-block-fd"'
+
+[[rows]]
+asks = ["--info-fd", "5", "x"]
+gives.refused = 'no room gets the option "--info-fd"'
+
+[[rows]]
+asks = ["--json-status-fd", "5", "x"]
+gives.refused = 'no room gets the option "--json-status-fd"'
+
+[[rows]]
+asks = ["--sync-fd", "5", "x"]
+gives.refused = 'no room gets the option "--sync-fd"'
+
+[[rows]]
+asks = ["--lock-file", "/x", "x"]
+gives.refused = 'no room gets the option "--lock-file"'
+
+[[rows]]
+asks = ["--exec-label", "x", "x"]
+gives.refused = 'no room gets the option "--exec-label"'
+
+[[rows]]
+asks = ["--file-label", "x", "x"]
+gives.refused = 'no room gets the option "--file-label"'
+
+[[rows]]
+asks = ["--not-a-security-boundary", "x"]
+gives.refused = 'no room gets the option "--not-a-security-boundary"'
+
+[[rows]]
+asks = ["--debug-opt=force-openat-fallback", "x"]
+gives.refused = 'no room gets the option "--debug-opt=force-openat-fallback"'
+
+[[rows]]
+asks = ["--help"]
+gives.refused = 'no room gets the option "--help"'
+
+[[rows]]
+asks = ["--version"]
+gives.refused = 'no room gets the option "--version"'

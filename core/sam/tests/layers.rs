@@ -713,7 +713,8 @@ fn with_nested_sandboxes_a_32_bit_start_leaves_namespaces_to_the_kernel() {
 }
 
 // The report says how much of Landlock holds, the kernel's version of it,
-// and whether the fence holds: from version 6 on, wherever Landlock holds.
+// and whether the fence holds: from version 6 on, wherever Landlock holds. A
+// kernel of version 5 holds nothing of the fence asked for alone.
 #[test]
 fn the_landlock_report_says_how_much_holds_and_whether_the_fence_does() {
     use LandlockStatus::{Available, NotEnabled, NotImplemented};
@@ -743,6 +744,7 @@ fn the_landlock_report_says_how_much_holds_and_whether_the_fence_does() {
             at(ABI::V5, None),
             "partial, version 5, fence off",
         ),
+        (NotEnforced, at(ABI::V5, None), "none, version 5, fence off"),
         (NotEnforced, NotEnabled, "none, version 0, fence off"),
         (NotEnforced, NotImplemented, "none, version 0, fence off"),
     ];

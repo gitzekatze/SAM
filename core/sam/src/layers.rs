@@ -43,7 +43,8 @@
 // fence also keeps the app from reaching an abstract socket made, or
 // signalling a process, outside the Landlock domain, Bubblewrap's pid 1
 // inside the box included. Each right a kernel lacks is left out, and the
-// helper's report says how much holds.
+// helper's report says how much holds. fence() applies the fence without the
+// file rules.
 
 use crate::boxes::Kind;
 use crate::{places, Error};
@@ -53,7 +54,6 @@ use libseccomp::{
 use std::fmt;
 use std::fs::File;
 use std::io::{Seek, SeekFrom, Write};
-use std::os::fd::AsRawFd;
 use std::path::PathBuf;
 
 // Refused for every app (EPERM): kernel interfaces no desktop app needs that
@@ -232,11 +232,7 @@ pub fn syscall_filter(kind: Kind) -> Result<File, Error> {
     }
     filter.export_bpf(&file).map_err(|e| fail(&e))?;
     file.seek(SeekFrom::Start(0)).map_err(|e| fail(&e))?;
-    let seals = libc::F_SEAL_SEAL | libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_WRITE;
-    // SAFETY: fcntl on a descriptor this File owns, with plain numbers.
-    if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_ADD_SEALS, seals) } < 0 {
-        return Err(fail(&std::io::Error::last_os_error()));
-    }
+    crate::seal(&file).map_err(|e| fail(&e))?;
     Ok(file)
 }
 
@@ -391,5 +387,21 @@ pub fn landlock(writable: &[PathBuf]) -> Result<String, Error> {
         .and_then(|r| r.add_rules(writable.into_iter().map(Ok::<_, RulesetError>)))
         .and_then(|r| r.restrict_self())
         .map_err(fail)?;
+    Ok(report(status.ruleset, status.landlock))
+}
+
+// Applies landlock()'s fence alone, for a box that builds boxes of its own:
+// under any file rule the kernel refuses every mount, and Bubblewrap needs
+// them. So here the box's mounts alone say what can be written. Gives the
+// report(); on a kernel before Linux 6.12 nothing holds, and it says "none"
+// and "fence off". The report reads like landlock()'s, though no file rule
+// holds, so a caller takes "fence on" alone from it and does not use lost().
+pub fn fence() -> Result<String, Error> {
+    use landlock::{Access, Ruleset, RulesetAttr, Scope, ABI};
+    let status = Ruleset::default()
+        .scope(Scope::from_all(ABI::V6))
+        .and_then(|r| r.create())
+        .and_then(|r| r.restrict_self())
+        .map_err(|e| Error::Failed(format!("Landlock: {e}")))?;
     Ok(report(status.ruleset, status.landlock))
 }

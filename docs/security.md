@@ -524,6 +524,10 @@ turning off the syscall filter (`turning_a_protection_off_for_every_app_asks_fir
   *Protection missing* until a start has every layer again. If Landlock
   itself cannot be applied by the kernel at a start, the app starts and is
   marked the same way. A syscall filter that fails to load stops the start.
+  Where Landlock or a part of it is missing, the new core (`core/`) starts the
+  app and says what is lost: on its errors, and for a start from the menu by a
+  notification while the app runs
+  (`sams_menu_entry_starts_the_app_only_through_sam`).
 - With kernel 6.12+ (Landlock ABI 6), connections to abstract sockets outside
   the sandbox are blocked too, for example XWayland's
   `@/tmp/.X11-unix/X0`. These sockets have a name but no file, and they
@@ -1539,7 +1543,8 @@ you picked. The sandbox check confirms that the socket is absent.
   happens: opening links, notifications, appearance settings, file dialogs,
   printing, email, inhibit and system monitors. Camera needs the webcam
   permission, screen sharing its own permission. The new core (`core/`)
-  refuses the functions for opening links (see below).
+  refuses the functions for opening links, and to an app without the network
+  the two that ask about it (see below).
 - **Links leave the sandbox, and can carry data.** A web link the app opens
   goes to your browser, which loads it with your network, even when the app
   itself has none: an app could put what it read into a link
@@ -1635,16 +1640,41 @@ you picked. The sandbox check confirms that the socket is absent.
     notification. Where the app asks for one of these right after a web link,
     the notification about the web link can still stand beside the question
     about the other.
-- **Ways out that neither SAM closes yet.** An app without the network
-  but with the desktop bus can ask the portal's network monitor whether an
-  address can be reached, and its proxy resolver which proxy an address
-  needs; the desktop may then look up the address's name, which can carry a
-  little data out. With the desktop bus, too, the desktop may load a
-  picture that an app names, from an address on the network. With the switch
-  "open folders in your file manager" an app can hand the file manager any
-  address to show, also one on the network. And a page that you let open from
-  a file of the app's loads what it likes from the network, as your browser
-  has it.
+- **Ways out of an app without the network.** Such an app can still ask
+  programs outside the sandbox to do something for it on the network.
+  - *What the core closes.* The portal's network monitor tells an app whether
+    an address can be reached, and its proxy resolver which proxy an address
+    needs. The desktop may then look up the address's name, which can carry a
+    little data out. The portal refuses both to a Flatpak app without the
+    network, but takes SAM's apps for programs outside a sandbox. So the
+    core's D-Bus filter refuses both to an app without the network
+    (`core/tests/cases/desktop-an-app-without-the-network-asks-the-portal-nothing-about-it.toml`).
+    An app that goes by the network monitor may then not know whether the
+    computer is online; it has no network either way.
+  - *What the core leaves to you.* With *Show in folder* an app can hand the
+    file manager any address to show, also one on the network, as the filter
+    sees no arguments. The core therefore does not propose that switch to an
+    app without the network, and rates it *Think twice* there
+    (`core/tests/cases/life-cycle-a-changed-app-does-not-start-until-reviewed.toml`,
+    `an_app_is_proposed_the_fewest_and_never_more_than_today`). Without the
+    switch, "show in folder" in such an app may open the folder without the
+    file marked, or do nothing.
+  - *What today's SAM leaves open.* It allows the network monitor and the
+    proxy resolver to every app with the desktop bus
+    (`core/tests/cases/desktop-todays-network-monitor-is-reachable-without-the-network.toml`),
+    and gives *Show in folder* to an app without the network too, where the
+    app gets one of your folders.
+  - *What no filter can close.* With the desktop bus or media keys, the
+    desktop may load a picture that an app names, from an address on the
+    network. The filter can only refuse the whole service, not one address in
+    it. A document you print, or a mail draft, may leave the computer too. A
+    page that you let open from a file of the app's loads what it likes from
+    the network, as your browser has it. And an app with X11 can type into a
+    browser that uses X11 too.
+  - *What SAM does not promise.* An app without the network may still send
+    something out if it has the desktop bus, media keys, X11, *Show in
+    folder* or, in the core, `links_unasked`. Input methods have not been
+    examined for such a way.
 - **Apps built on GLib** (GTK's, Firefox's relatives, Java's) run no
   `xdg-open`: GLib looks for a desktop entry of a program that opens the
   link. The core's sandbox therefore shows one, "Open outside the sandbox",
@@ -4550,12 +4580,15 @@ and names each such entry by its path. It changes and hides none
   gone, whose name was the AppImage's with a space and more behind it.
 
 Nobody reads what a program from the menu writes to its errors, so where
-`sam-jail open` fails there, the core has the desktop show one notification,
-with SAM's own sentence and the place of the logs
-(`sams_menu_entry_starts_the_app_only_through_sam`):
+`sam-jail open` fails there, or the app runs without Landlock or a part of it,
+the core has the desktop show a notification, with SAM's own sentence and the
+place of the logs (`sams_menu_entry_starts_the_app_only_through_sam`). Each
+shows at most once in a start, also where SAM starts the app a second time for
+its name on the desktop bus:
 
-| How the start ended | Notification |
+| How the start went | Notification |
 |---|---|
+| The app runs, but the kernel applied Landlock only in part or not at all | "appimage-paint-1 is running without some of its protection", with what is lost, while the app runs; one of the next two may follow |
 | SAM did not start the app: a place rule, a changed AppImage or record, an app being removed, a box that failed | "The start of appimage-paint-1 failed", with the reason |
 | The app failed within 10 seconds of its box's start, by an error code or a signal of its own | "appimage-paint-1 stopped right after starting", with the reason its output tells, or else its exit code |
 | The app failed later | none, as you may have used and closed it |
@@ -4705,15 +4738,16 @@ file can grant, and today's ratings but for the differences below
 
 - *Harmless*: a user folder read-only, reading files opened with the app,
   Wayland, the desktop's services (portals, notifications, the tray), input
-  methods, media keys, *Show in folder*.
+  methods, media keys, *Show in folder* where the app has the network.
 - *Some access*: a user folder read and write, an extra folder read-only,
   reading and changing files opened with the app, graphics cards, sound (with
   the microphone), game controllers, nested sandboxes.
 - *Think twice*: an extra folder read and write, the network, X11, the
-  keyring.
-- *Dangerous*: the keyring together with the network, and a granted folder,
-  also read-only, that leads into `/var`, where programs outside the sandbox
-  listen, or into `/root`, the administrator's home.
+  keyring, *Show in folder* where the app has no network.
+- *Dangerous*: opening links without a question (`links_unasked`), the keyring
+  together with the network, *Show in folder* or `links_unasked`, and a
+  granted folder, also read-only, that leads into `/var`, where programs
+  outside the sandbox listen, or into `/root`, the administrator's home.
 
 The core refuses most places that today's SAM rates *Dangerous*, whatever
 the yes: your home and the folders above it, everything at the top of your
@@ -4737,6 +4771,9 @@ these points:
   would not be.
 - `/var/home`, `/var/mnt` and `/var/srv` are rated like any other folder, not
   *Dangerous*: on Fedora Atomic they hold the homes and what is mounted.
+- *Show in folder* without the network is *Think twice*, not *Harmless*, and
+  *Dangerous* together with the keyring: the file manager opens any address
+  the app hands it, so it is a way out for an app that has no other.
 - Files opened with the app are *Some access* where the app may change them
   and *Harmless* where it may only read them; today's SAM gives that setting
   no rating of its own. A file opened from a granted folder that the app may
@@ -4859,8 +4896,8 @@ box found in its files, never by a word of its name or its description, by
 which today's SAM gives some apps the network. An app's author writes all of
 that, so a lie can make the proposal larger. It is still only a proposal: for
 the network and X11 SAM asks, and whatever an app claims, SAM proposes no extra
-folder, no saved logins, nothing rated *Dangerous*, and nothing of the app's
-own words is in the text. Where the look failed, SAM knows not even the app's
+folder, no saved logins, no *Show in folder* without the network, nothing rated
+*Dangerous*, and nothing of the app's own words is in the text. Where the look failed, SAM knows not even the app's
 own words, and the proposal is the least that an app with a window gets:
 Wayland, the desktop's services, input methods, and changing files opened with
 it. A user folder that is not there, that a place rule refuses, or that leads

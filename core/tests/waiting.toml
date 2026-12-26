@@ -17,5 +17,4 @@
 "the core's Room service" = [
     "rooms-a-room-holds-no-more-than-its-box-on-the-full-network",
     "rooms-a-room-holds-no-more-than-its-box",
-    "rooms-a-room-that-cannot-be-built-fails-and-never-runs",
 ]

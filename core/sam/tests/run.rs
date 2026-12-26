@@ -116,9 +116,18 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
             args,
             to_errors,
             portal: |_, _| Ok(()),
+            lost: &|_| (),
         };
         let mut tell = |line: &str| told.lock().unwrap().push_str(line);
-        run::start(&host, bwrap, inside, &app, &Default::default(), &mut tell)
+        run::start(
+            &host,
+            bwrap,
+            inside,
+            &app,
+            &Default::default(),
+            &mut tell,
+            &[],
+        )
     };
     let start = |name: &str| begin(&bwrap, name, &args);
     let refused = if x86 { 128 + libc::SIGSEGV } else { 5 };
