@@ -3567,7 +3567,7 @@ also with the output that goes to a file or a pipe, and with the first
 without the codes a terminal acts on, control characters, direction overrides
 and invisible characters, so `cat` may show it. The two joiners U+200C and
 U+200D stay, as Persian and joined emoji need them, and any other kind of
-white space becomes a plain space. Each line of the file begins with who
+white space, or a character that shows as a blank, becomes a plain space. Each line of the file begins with who
 wrote it, SAM or the app; on a screen the rest of a long line may look like a
 line of its own
 (`a_start_keeps_a_short_private_log_in_plain_text`). A log takes 1 MiB at
@@ -4281,7 +4281,9 @@ no picture.
   has at most 128 characters and a comment 300, each on one line, without
   control characters, without `<` and `>`, and without the characters that turn
   text around or show as nothing, but for joiners and variation marks, which
-  some scripts and emoji need. A place that reads markup or backslash codes
+  some scripts and emoji need. A row of white space, or of characters that show
+  as a blank, is one space, so that a name cannot fill a line with it and let
+  its next words pass for SAM's. A place that reads markup or backslash codes
   must still escape `&` and `\`. A list keeps at most 32 categories or 64 file
   types, of plain letters, digits and a few marks. A name with no letter and no
   digit left counts as none.
@@ -4300,13 +4302,13 @@ no picture.
   each, and for 45 seconds. What it leaves out is missing in the answer.
 
 The core's rules for a proposal go by the answer (the core's ratings, under
-*Risk levels*, say how). They keep a missing part
-on the safe side: the app then gets less, or asks for more, and the warnings go
-by what an app gets, not by what was found. Without an answer they propose
-nothing that an answer would have given. The core stores the icon beside the
-app, the name in the app's record, and there too whether it is a terminal
-program, by which it judges how a start ended. The whole answer it hands on in
-the reply of `sam-jail --json add`
+*Risk levels*, say how). They keep a missing part on the safe side: the app
+then gets less, or asks for more, and the warnings go by what an app gets, not
+by what was found. Without an answer they propose nothing that an answer would
+have given. The core stores the icon beside the app, the name in the app's
+record, and there too whether it is a terminal program, by which it judges how
+a start ended. The whole answer it hands on in the reply of
+`sam-jail --json add`
 (`an_add_goes_by_a_good_answer_of_the_look_alone`,
 `what_changed_outside_sam_starts_nothing_until_the_person_says_yes`,
 `core/tests/cases/unpacking-random-changes-are-refused-by-the-standard-tool-or-do-no-harm.toml`).
@@ -4475,8 +4477,10 @@ AppImage, unpacks and looks at that copy, and then shows its proposal, below
 the name the app gives itself, which is the app's own word. A yes stores the
 very text whose grants were listed, for the very copy SAM looked at, also where
 the AppImage changed meanwhile; each start compares the AppImage with the
-fingerprint of that copy. After a no nothing stays, and what a SAM killed at
-its question leaves, the next add deletes.
+fingerprint of that copy. After a no nothing stays. A SAM that is ended at its
+question, also by Ctrl-C, leaves the unpacked app, up to 8 GiB, in a hidden
+folder beside the apps; it is no app and never starts, and the next add
+deletes it.
 
 `--yes` alone is no yes to a proposal with a grant rated *Think twice* or
 *Dangerous*, as nobody has read it yet. SAM then stores nothing and answers with
@@ -4490,24 +4494,27 @@ unpacks anything
 `sam_asks_before_it_grants_a_risk_or_deletes_an_app`). Not covered: a file
 handed in holds the name of a folder, not the place it leads to, so SAM judges
 that place when the file is handed in. Where a link was changed since the
-proposal, the place rules still hold, but the app gets the new place.
+proposal, the place rules still hold, but the app gets the new place. And as
+SAM asks about such a file before it unpacks the AppImage, its list cannot say
+whether the app runs 32-bit programs; a proposal and `sam-jail review` say it.
 
 The rules for a proposal (`core/sam/src/propose.rs`) go by the app's
-categories, by whether it is a terminal program, and by what the look inside a box found in its files, never by a word
-of its name or its description, by which today's SAM gives some apps the
-network. An app's author writes all of that, so a lie can make the proposal
-larger. It is still only a proposal: for the network and X11 SAM asks, and
-whatever an app claims, SAM proposes no extra folder, no saved logins, nothing
-rated *Dangerous*, and nothing of the app's own words is in the text. Where
-the look failed, SAM knows not even the app's own words, and the proposal is
-the least that an app with a window gets: Wayland, the desktop's services,
-input methods, and changing files opened with it. A user folder that is not
-there, that a place rule refuses, or that leads into `/var` or `/root` is left
-out and named, and an app that says it uses the network without getting it is
-named too. For 239 real apps, CI compares each proposal with the one of today's SAM: the core proposes nothing
-that today's does not. For invented apps there is one exception: one that says
-it edits audio or video, but not which, is proposed the Videos folder and
-reading Music, where today's SAM gives it Music and Documents
+categories, by whether it is a terminal program, and by what the look inside a
+box found in its files, never by a word of its name or its description, by
+which today's SAM gives some apps the network. An app's author writes all of
+that, so a lie can make the proposal larger. It is still only a proposal: for
+the network and X11 SAM asks, and whatever an app claims, SAM proposes no extra
+folder, no saved logins, nothing rated *Dangerous*, and nothing of the app's
+own words is in the text. Where the look failed, SAM knows not even the app's
+own words, and the proposal is the least that an app with a window gets:
+Wayland, the desktop's services, input methods, and changing files opened with
+it. A user folder that is not there, that a place rule refuses, or that leads
+into `/var` or `/root` is left out and named, and an app that says it uses the
+network without getting it is named too. For 239 real apps, CI compares each
+proposal with the one of today's SAM: the core proposes nothing that today's
+does not. For invented apps there is one exception: one that says it edits
+audio or video, but not which, is proposed the Videos folder and reading Music,
+where today's SAM gives it Music and Documents
 (`an_app_is_proposed_the_fewest_and_never_more_than_today`,
 `what_sam_leaves_out_is_named`).
 

@@ -475,15 +475,16 @@ impl Drop for Stage {
     }
 }
 
-// An AppImage that SAM copied, unpacked and looked at, and did not store: the
-// fingerprint of what it copied, what unpacked it, and what SAM saw of it.
+// An AppImage that SAM copied, unpacked and looked at, and did not store:
+// whether its start program is a 32-bit x86 one, the fingerprint of what SAM
+// copied, what unpacked it, and what SAM saw of it.
 // Dropped, nothing of it stays.
 #[derive(Debug)]
 pub struct Prepared {
     stage: Stage,
     apps: PathBuf,
     appimage: PathBuf,
-    x86_32: bool,
+    pub x86_32: bool,
     pub fingerprint: Fingerprint,
     pub by: Tool,
     pub seen: Seen,
@@ -878,8 +879,9 @@ const PROBE: &str = r#"d="/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)"
 // systemd-run finds the manager: /run/user/UID where it is a real folder of
 // SAM's user with mode 0700, as logind makes it, else the one SAM was
 // given. With --collect the manager forgets the scope once it has ended, also
-// one that ended at its limit, which it would else keep as failed. None unless a probe in such a scope finds exactly that limit and
-// no swap in its own cgroup within 10 s, today's check.
+// one that ended at its limit, which it would else keep as failed. None
+// unless a probe in such a scope finds exactly that limit and no swap in its
+// own cgroup within 10 s, today's check.
 fn group(memory: u64, tasks: &str) -> Option<(Vec<String>, Option<OsString>)> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);

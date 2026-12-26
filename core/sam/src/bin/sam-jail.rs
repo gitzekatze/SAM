@@ -12,17 +12,15 @@
 // file it stores the permissions that SAM proposes once it looked at the app
 // (sam::propose). Either way it stores the very text whose grants it showed.
 // With --checksum it adds the AppImage only where SUM is its SHA-256, and
-// else does not unpack it; run
-// starts the app in its box, handed the files PATH, with the arguments ARG
-// (sam::run); review shows on stderr what an app may do and confirms it,
-// before which an app whose settings changed outside SAM, or whose granted
-// folder leads elsewhere since, does not start;
-// remove deletes an app SAM added, its folder and all in it, the logs of its
-// starts (sam::log), and what they left in the runtime folder. These two
-// refuse while the app runs.
-// doctor checks whether this computer can run SAM's boxes, with a box
-// started as an app's is, and says of each point it checks what it found
-// and what is lost without it (sam::doctor).
+// else does not unpack it. run starts the app in its box, handed the files
+// PATH, with the arguments ARG (sam::run). review shows on stderr what an app
+// may do and confirms it, before which an app whose settings changed outside
+// SAM, or whose granted folder leads elsewhere since, does not start. remove
+// deletes an app SAM added, its folder and all in it, the logs of its starts
+// (sam::log), and what they left in the runtime folder. These two refuse
+// while the app runs. doctor checks whether this computer can run SAM's
+// boxes, with a box started as an app's is, and says of each point it checks
+// what it found and what is lost without it (sam::doctor).
 //
 // --yes is the person's yes. Without it, each of the three first shows on
 // stderr what it is about to do and asks on the terminal (agreed()): add
@@ -49,20 +47,19 @@
 // data also holds the app's `name`, the `permissions` text, which SAM stores
 // as it is once handed in, what it grants (`may`, a list of `words` with
 // their `rating`, the riskiest last) and the `checksum` of the AppImage SAM
-// looked at. Without --json, the
-// same in a sentence (none for run, whose output is the app's), an error
-// on stderr. add's reply also holds what the look in SAM's unpack box found:
-// what the app's programs tell of it (`facts`, sam::inspect::Facts), null
-// where the look failed; its desktop entry (`entry`, sam::inspect::Entry),
-// cleaned, but the app's own words, whose name may be another app's; and the
-// name of the file beside the app that holds its icon (`icon`), null without
-// one. The sentence leaves them out. run's reply holds the app's
-// exit code, whether it succeeded, a summary of how it ended in a few words,
-// the reason it failed as far as its output tells (a sentence, also told as
-// below; else null, as always where stderr is a file or a pipe, which SAM
-// does not read), and what the
-// helper in the box reported of Landlock; with --json the app's own output
-// goes to stderr, so that stdout holds the reply alone. It ends with 0 when
+// looked at. Without --json, the same in a sentence (none for run, whose
+// output is the app's), an error on stderr. add's reply also holds what the
+// look in SAM's unpack box found: what the app's programs tell of it
+// (`facts`, sam::inspect::Facts), null where the look failed; its desktop
+// entry (`entry`, sam::inspect::Entry), cleaned, but the app's own words,
+// whose name may be another app's; and the name of the file beside the app
+// that holds its icon (`icon`), null without one. The sentence leaves them
+// out. run's reply holds the app's exit code, whether it succeeded, a summary
+// of how it ended in a few words, the reason it failed as far as its output
+// tells (a sentence, also told as below; else null, as always where stderr is
+// a file or a pipe, which SAM does not read), and what the helper in the box
+// reported of Landlock; with --json the app's own output goes to stderr, so
+// that stdout holds the reply alone. It ends with 0 when
 // the command did its work, 1 when it did not, and 2 for arguments it does
 // not know; run ends with the app's own exit code, or with 127 when the app
 // never ran in its box (SAM's helper never reported its start), so a script
@@ -90,7 +87,7 @@ use sam::permissions::NetworkAccess;
 use sam::places::{self, Host};
 use sam::propose::propose;
 use sam::record::{AppId, Record};
-use sam::risk::Risk;
+use sam::risk::{always, Risk};
 use sam::run::{self, Start};
 use sam::Error;
 use serde_json::{json, Value};
@@ -237,7 +234,9 @@ fn add(
     }
     let places = asked.judged.granted();
     let (risk, may) = granted.listed(host.home(), &[], &places);
-    let may = format!("may\n- read its AppImage, {appimage:?}{may}");
+    // Of a file handed in, SAM asks before it knows the app's programs.
+    let x86_32 = proposed.as_ref().is_some_and(|p| p.x86_32);
+    let may = format!("may{}{may}", always(appimage, x86_32));
     let harmless = (risk < Risk::ThinkTwice).then_some(true);
     if let Some(Prepared {
         seen, fingerprint, ..
@@ -260,7 +259,7 @@ fn add(
              --checksum {sum} --yes"
         );
         let name = name.replace('"', "'");
-        let what = format!("The app calls itself \"{name}\". SAM proposes that it {may}");
+        let what = format!("The app calls itself \"{name}\".\nSAM proposes that it {may}");
         agreed(harmless.or(yes.then_some(false)), &next, (risk, &what))?;
     } else if !yes {
         let next = "Give it on a terminal, or with --checksum and --yes";
@@ -353,9 +352,9 @@ fn told(line: &str) {
 // that nobody grants that by habit. Both what it asks and the answer must
 // pass the terminal: with stderr elsewhere the person would not see the
 // question, and a pipe's "y" is no person's. What was typed before the
-// question is thrown away, as it cannot be an answer to it. After a no,
-// `next` says how to give a yes.
-fn agreed(yes: Option<bool>, next: &str, (risk, what): (Risk, &str)) -> Result<(), Error> {
+// question is thrown away, as it cannot be an answer to it. Where SAM could
+// not ask, `next` says how to give a yes; who was asked and said no knows.
+fn agreed(yes: Option<bool>, mut next: &str, (risk, what): (Risk, &str)) -> Result<(), Error> {
     let (input, mut errors) = (std::io::stdin(), std::io::stderr());
     let _ = writeln!(errors, "{what}");
     let dangerous = risk == Risk::Dangerous;
@@ -369,12 +368,15 @@ fn agreed(yes: Option<bool>, next: &str, (risk, what): (Risk, &str)) -> Result<(
         };
         let _ = write!(errors, "{question}");
         let _ = input.read_line(&mut answer);
+        next = "";
     }
     let answer = answer.trim().to_lowercase();
     let agreed = yes.unwrap_or(answer == "yes" || answer == "y" && !dangerous);
     agreed.then_some(()).ok_or(Error::Declined {
         answer: "needs your yes",
-        why: format!("SAM changed nothing without your yes. {next}"),
+        why: format!("SAM changed nothing without your yes. {next}")
+            .trim_end()
+            .into(),
     })
 }
 
