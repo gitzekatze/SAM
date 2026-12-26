@@ -63,11 +63,11 @@
 use crate::permissions::Desktop;
 use crate::places::Host;
 use crate::record::{AppId, Record, DATA};
-use crate::Error;
+use crate::{menu, Error};
+use std::fs;
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 use std::process::Command;
-use std::{env, fs};
 
 // The most names one app has, and SAM reads from one start.
 const MOST: usize = 8;
@@ -191,7 +191,9 @@ pub fn judged(
         )
     };
     let (owned, on_demand) = (ask("ListNames"), ask("ListActivatableNames"));
-    let menu = menu(host);
+    // An entry in a folder below has that folder's name and a "-" in its ID,
+    // so no program has its ID as its name on the bus.
+    let menu = menu::entries(menu::menus(host));
     for name in names {
         let dotted = format!("{name}.");
         // Whether the name is `other`, or lies below or above it.
@@ -205,7 +207,7 @@ pub fn judged(
             "reserved by SAM"
         } else if near("org.mpris") && !player {
             "for media players with media_keys"
-        } else if menu.iter().any(|m| near(m)) {
+        } else if menu.keys().any(|id| near(id)) {
             "an installed app's"
         } else if others.contains(&name) {
             "another app's in SAM"
@@ -234,24 +236,6 @@ fn valid(name: &str) -> bool {
                 .all(|c| c.is_ascii_alphanumeric() || "_-".contains(c))
     };
     name.len() <= 255 && name.contains('.') && name.split('.').all(word)
-}
-
-// The IDs of the menu entries installed for the person and on this
-// computer: the name of each file NAME.desktop right in "applications" of
-// each data folder. An entry in a folder below has that folder's name and a
-// "-" in its ID, so no program has its ID as its name on the bus.
-fn menu(host: &Host) -> Vec<String> {
-    let set = ["XDG_DATA_HOME", "XDG_DATA_DIRS"].map(|v| env::var_os(v).unwrap_or_default());
-    let usual = env::split_paths("/usr/local/share:/usr/share");
-    let all = usual.chain(set.iter().flat_map(env::split_paths));
-    let all = all.chain([host.home().join(".local/share")]);
-    let all = all.filter(|d| d.is_absolute());
-    let entries = all.flat_map(|d| fs::read_dir(d.join("applications")));
-    let ids = entries.flatten().flatten().filter_map(|e| {
-        let name = e.file_name();
-        Some(name.to_str()?.strip_suffix(".desktop")?.to_owned())
-    });
-    ids.collect()
 }
 
 // What the service `name` on the session bus, found by the runtime folder
