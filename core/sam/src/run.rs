@@ -784,9 +784,9 @@ fn boxed(
 }
 
 // Lets the second box go on once it is built as SAM asked, and gives it back
-// once its program runs, or once `app` has ended, which SAM looks for while
-// it waits: then it is to end too.
-fn settled((mut beside, held): (Beside, Held), app: &mut Child) -> Result<Beside, Error> {
+// once its program runs. Where `app` ends before that, for which SAM looks
+// while it waits, SAM ends the box at once, and this gives nothing back.
+fn settled((mut beside, held): (Beside, Held), app: &mut Child) -> Result<Option<Beside>, Error> {
     let mut over = || !matches!(app.try_wait(), Ok(None));
     let mut runs = waited(&held.0, &mut over);
     if runs {
@@ -795,8 +795,14 @@ fn settled((mut beside, held): (Beside, Held), app: &mut Child) -> Result<Beside
         // The helper reports once its program runs.
         runs = waited(&beside.end, &mut over) && matches!(beside.end.read(&mut [0]), Ok(1));
     }
-    match runs || over() {
-        true => Ok(beside),
+    if runs {
+        return Ok(Some(beside));
+    }
+    // Before `held` goes: Bubblewrap would take the end of its pipe for the
+    // release, and write to the log that it has no filter.
+    drop(beside);
+    match over() {
+        true => Ok(None),
         false => Err(Error::Failed(NO_SECOND.into())),
     }
 }

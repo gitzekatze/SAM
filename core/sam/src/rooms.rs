@@ -49,7 +49,9 @@
 // - a message whose files did not all arrive, as where the service has too
 //   many open, is refused, and so is one whose numbers do not fit its files;
 // - it answers AT_ONCE requests at a time, and a further one waits in the
-//   socket's queue, unread. Who sends none within TIME loses its place.
+//   socket's queue, unread. Who sends none within TIME loses its place. To
+//   close a file it got can take longer, as a network socket's end may wait
+//   (SO_LINGER): an app that sends such ones holds up its own service alone.
 //
 // The service writes a line for each refusal to its errors, which go to the
 // start's log alone (terminal.rs): never a variable or a word of the request.
@@ -217,10 +219,7 @@ fn receive(from: &UnixStream) -> Result<Vec<OwnedFd>, String> {
         return Err("its open files did not all arrive, as too many are open".into());
     }
     if files.is_empty() {
-        return Err(format!(
-            "it sent no request within {} seconds",
-            TIME.as_secs()
-        ));
+        return Err("it sent no request".into());
     }
     Ok(files)
 }
@@ -242,16 +241,17 @@ fn judged(request: &File, files: usize) -> Result<(), String> {
     request.read_exact_at(&mut text, 0).map_err(bad)?;
     let end = text.windows(2).position(|two| two == [0, 0]);
     let end = end.ok_or("its request is cut short")?;
+    // What is no number counts as -1.
+    let number = |n| str::from_utf8(n).ok()?.parse().ok();
     let mut numbers = Vec::new();
     for entry in text[..end].split(|b| *b == 0) {
         match entry {
             [b'o', ..] => {}
-            [b'n', n @ ..] => numbers.push(str::from_utf8(n).ok().and_then(|n| n.parse().ok())),
+            [b'n', n @ ..] => numbers.push(number(n).unwrap_or(-1)),
             _ => return Err("its request holds an unknown entry".into()),
         }
     }
-    let known = |n: &Option<RawFd>| n.is_some_and(|n| (0..HIGHEST).contains(&n));
-    let fit = numbers.len() == files && numbers.iter().all(known);
+    let fit = numbers.len() == files && numbers.iter().all(|n| (0..HIGHEST).contains(n));
     if !fit || !numbers.is_sorted_by(|a, b| a < b) {
         return Err("the numbers in its request do not fit its open files".into());
     }

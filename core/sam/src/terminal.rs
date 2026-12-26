@@ -556,7 +556,7 @@ pub fn streams(
     let same = taken(&errors)?.is_some() && taken(&errors)? == taken(&output)?;
     let (box_ended, over) = io::pipe()?;
     let mut threads = Vec::new();
-    let mut way = |to: OwnedFd, own: Option<(Arc<Relay>, OwnedFd)>| {
+    let mut way = |to: OwnedFd, own: Option<(Arc<Relay>, OwnedFd)>, keeps| {
         if taken(&to)?.is_none() {
             return io::Result::Ok(to);
         }
@@ -579,13 +579,13 @@ pub fn streams(
             if relay.is_some() {
                 thread::park();
             }
-            show(app, &ended, &to, relay.as_deref(), &log);
+            show(app, &ended, &to, relay.as_deref(), &log, keeps);
         })?);
         Ok(write)
     };
     let own = person.map(Relay::new).transpose()?;
     let relay = own.as_ref().map(|own| own.0.clone());
-    let output = way(output, own)?;
+    let output = way(output, own, true)?;
     if relay.is_some() {
         command.stdin(output.try_clone()?);
     } else if io::stdin().is_terminal() {
@@ -593,11 +593,11 @@ pub fn streams(
     }
     let errors = match same {
         true => output.try_clone()?,
-        false => way(errors, None)?,
+        false => way(errors, None, true)?,
     };
     command.stdout(output).stderr(errors);
     let nowhere = File::options().write(true).open("/dev/null")?;
-    let to_log = way(nowhere.into(), None)?;
+    let to_log = way(nowhere.into(), None, false)?;
     let begun = false;
     let streams = Streams {
         over,
@@ -648,13 +648,20 @@ impl Streams {
 
 // Hands `to` what comes from `app`, a pipe or, with a `relay`, SAM's own
 // terminal: where `to` is a terminal, what the filter lets through, else all
-// of it unchanged; and without a `relay` its text to `log`, which keeps the
-// end of it either way, in memory (Log::keep). It goes on up to the end, or,
-// once `box_ended` ends, up to what `app` holds then, or 64 KiB where that is
-// less, as a terminal does not say all it holds. The app may have handed its
-// output to a program outside the box, which could hold it open, and fill it,
-// for ever.
-fn show(mut app: File, box_ended: &PipeReader, to: &File, relay: Option<&Relay>, log: &Log) {
+// of it unchanged; and without a `relay` its text to `log`, which `keeps` the
+// end of it either way, in memory (Log::keep), but not of what another
+// program than the app says. It goes on up to the end, or, once `box_ended`
+// ends, up to what `app` holds then, or 64 KiB where that is less, as a
+// terminal does not say all it holds. The app may have handed its output to a
+// program outside the box, which could hold it open, and fill it, for ever.
+fn show(
+    mut app: File,
+    box_ended: &PipeReader,
+    to: &File,
+    relay: Option<&Relay>,
+    log: &Log,
+    keeps: bool,
+) {
     let terminal = to.is_terminal();
     let (mut filter, mut bytes) = (Filter::default(), [0; 8192]);
     let (mut left, mut line) = (None, Vec::new());
@@ -680,7 +687,9 @@ fn show(mut app: File, box_ended: &PipeReader, to: &File, relay: Option<&Relay>,
             Ok(0) | Err(_) => break,
             Ok(n) => {
                 left = left.map(|l| l - n);
-                log.keep(&bytes[..n]);
+                if keeps {
+                    log.keep(&bytes[..n]);
+                }
                 if relay.is_none() {
                     log.add(&mut line, &bytes[..n]);
                 }

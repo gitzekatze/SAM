@@ -8,7 +8,7 @@
 # name, the row.
 #
 # - view is the app. Each request asks to run a program that leaves the file
-#   `ran`. Where the reason depends on the moment, WHY stands for it.
+#   `ran`.
 # - ask.py speaks to the socket itself, as a hostile app may, or runs `bwrap`
 #   with many open files. Its first request is as it should be, and each other
 #   one differs from a good one in what its line says.
@@ -41,11 +41,9 @@ cd "$HOME"
 row=$(cat row)
 {
     case $row in
-    refused | few) asks ;;
-    missing | ended | dies)
-        asks | sed 's/answer: .* (SAM/answer: WHY (SAM/'
-        # SAM says what it lacks only where the app still runs by then.
-        sleep 5 ;;
+    refused | few | dies) asks ;;
+    # The service's box is gone by then, and SAM has told of it.
+    missing | ended) sleep 5; asks ;;
     asked)
         umask 027
         echo "l7 $(ulimit -Sn) $(ulimit -Hn)" > limit
@@ -61,12 +59,10 @@ row=$(cat row)
         asks
         : > ready
         wait_for first
-        for i in 0 1 2 3; do
-            for j in 0 1 2 3 4 5 6 7 8 9; do bwrap touch "$HOME/ran" 2> /dev/null; done
-        done
+        for i in $(seq 40); do bwrap touch "$HOME/ran" 2> /dev/null; done
         : > asked
         wait_for counted ;;
-    *) /usr/bin/python3 ask.py "$row" ;;
+    *) /usr/bin/python3 -u ask.py "$row" ;;
     esac
 } > app 2>&1
 exit 0
@@ -101,7 +97,7 @@ def says(what, files):
         socket.send_fds(service, [b"x"], files)
     else:
         service.send(b"x")
-    print(f"{what}: {answer(service)}", flush=True)
+    print(f"{what}: {answer(service)}")
 
 def opens(count, last):
     child = os.fork()
@@ -112,7 +108,7 @@ def opens(count, last):
             os.dup2(0, number)
         os.execvp("bwrap", ["bwrap", "touch", "ran"])
     code = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
-    print(f"{count} open files, the last {last}: code {code}", flush=True)
+    print(f"{count} open files, the last {last}: code {code}")
 
 null = os.open("/dev/null", os.O_RDONLY)
 if sys.argv[1] == "hostile":
@@ -120,6 +116,8 @@ if sys.argv[1] == "hostile":
     says("without seals", [memory(GOOD, 0), null])
     says("without the seal against writing", [memory(GOOD, ALL & ~8), null])
     says("without the seal against shrinking", [memory(GOOD, ALL & ~2), null])
+    says("without the seal against growing", [memory(GOOD, ALL & ~4), null])
+    says("without the seal against further seals", [memory(GOOD, ALL & ~1), null])
     says("a file of the home", [os.open("kept", os.O_RDONLY), null])
     says("a pipe", [os.pipe()[0], null])
     says("128 KiB long", [memory(GOOD.ljust(128 << 10, b"v")), null])
@@ -150,7 +148,8 @@ elif sys.argv[1] == "busy":
     print("after a wait" if time.monotonic() - begun > 8 else "too early")
     print("the silent ones:", *{answer(service) for service in silent})
 else:
-    for _ in range(6):
+    # One more than the service has numbers for, if it kept them.
+    for _ in range(5):
         opens(252, 251)
     opens(253, 252)
     opens(4, 1023)
@@ -231,13 +230,8 @@ def box():
 
 # How many files, and how many sockets among them, the launcher has open.
 def held():
-    links = []
-    for number in os.listdir(f"/proc/{launcher}/fd"):
-        try:
-            links.append(os.readlink(f"/proc/{launcher}/fd/{number}"))
-        except OSError:
-            pass
-    return len(links), sum(link.startswith("socket:") for link in links)
+    files = os.popen(f"ls -l /proc/{launcher}/fd").read()
+    return files.count("\n"), files.count("socket:")
 
 wait_for("ready")
 if row == "signals":
@@ -246,9 +240,9 @@ if row == "signals":
         for each in [signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGQUIT]:
             os.kill(int(pid), each)
     there = any(line[1:] == [b"--rooms"] for line in found.values())
-    print("signalled, the service too" if there else f"no service in {found}", flush=True)
+    print("signalled, the service too" if there else f"no service in {found}")
     time.sleep(1)
-    print("all of them run on" if box().keys() == found.keys() else "one ended", flush=True)
+    print("all of them run on" if box().keys() == found.keys() else "one ended")
     put("signalled")
 else:
     time.sleep(1)
@@ -260,12 +254,12 @@ else:
     with open("sockets") as file:
         before = int(file.read())
     same = first[0] == last[0]
-    print("open files:", "as many after 40 requests" if same else (first, last), flush=True)
-    print("sockets:", "none more than before" if last[1] == before else (before, last), flush=True)
+    print("open files:", "as many after 40 requests" if same else (first, last))
+    print("sockets:", "none more than before" if last[1] == before else (before, last))
     put("counted")
 END
 case $row in
-signals | counts) /usr/bin/python3 outside.py "$row" "$PPID" > outside 2>&1 < /dev/null & ;;
+signals | counts) /usr/bin/python3 -u outside.py "$row" "$PPID" > outside 2>&1 < /dev/null & ;;
 esac
 '''
 # After it: what the app and the program outside wrote down; for some starts
@@ -324,7 +318,7 @@ beside 15 silent ones: SAM builds no sandboxes for an app's programs yet
 at once
 beside 16 silent ones: SAM builds no sandboxes for an app's programs yet
 after a wait
-the silent ones: it sent no request within 10 seconds
+the silent ones: it sent no request
 '''
 service-counts = '''
 
@@ -337,13 +331,13 @@ sockets: none more than before
 service-dies = '''
 
 ended with 0
-bwrap: SAM's service gave no answer: WHY (SAM's Room service)
+bwrap: SAM's service gave no answer: unexpected end of file (SAM's Room service)
 code 1
 '''
 service-ended = '''
 
 ended with 0
-bwrap: SAM's service gave no answer: WHY (SAM's Room service)
+bwrap: SAM's service gave no answer: Connection refused (os error 111) (SAM's Room service)
 code 1
 '''
 service-few = '''
@@ -356,8 +350,6 @@ app: SAM's Room service: no room: its limit on open files (the hard one) is belo
 service-files = '''
 
 ended with 0
-bwrap: SAM builds no sandboxes for an app's programs yet (SAM's Room service)
-252 open files, the last 251: code 1
 bwrap: SAM builds no sandboxes for an app's programs yet (SAM's Room service)
 252 open files, the last 251: code 1
 bwrap: SAM builds no sandboxes for an app's programs yet (SAM's Room service)
@@ -382,6 +374,8 @@ as it should be: SAM builds no sandboxes for an app's programs yet
 without seals: its request is no sealed memory file
 without the seal against writing: its request is no sealed memory file
 without the seal against shrinking: its request is no sealed memory file
+without the seal against growing: its request is no sealed memory file
+without the seal against further seals: its request is no sealed memory file
 a file of the home: its request is no sealed memory file
 a pipe: its request is no sealed memory file
 128 KiB long: SAM builds no sandboxes for an app's programs yet
@@ -397,14 +391,14 @@ the numbers 0 and 1024: the numbers in its request do not fit its open files
 the numbers -1 and 0: the numbers in its request do not fit its open files
 the numbers 1 and 1: the numbers in its request do not fit its open files
 the numbers 1 and 0: the numbers in its request do not fit its open files
-no file: it sent no request within 10 seconds
-nothing: it sent no request within 10 seconds
+no file: it sent no request
+nothing: it sent no request
 as it should be: SAM builds no sandboxes for an app's programs yet
 '''
 service-missing = '''
 SAM can build no sandboxes for this app's own programs (it was not built within a minute, or ended at its start). A program that asks for one is refused.
 ended with 0
-bwrap: SAM's service gave no answer: WHY (SAM's Room service)
+bwrap: SAM's service gave no answer: Connection refused (os error 111) (SAM's Room service)
 code 1
 app: bwrap: no box for the service
 '''
