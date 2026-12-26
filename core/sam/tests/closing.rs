@@ -6,7 +6,7 @@
 mod common;
 
 use common::{host, INSIDE};
-use sam::boxes::{base, Bubblewrap};
+use sam::boxes::{base, Bubblewrap, Kind};
 use std::io::{self, BufRead, BufReader, Read, Seek, Write};
 use std::process::Stdio;
 
@@ -35,16 +35,12 @@ fn a_box_starts_nothing_before_its_release_and_ends_with_sams_pipe() {
     let four = [(1, ""), (127, ""), (137, "ran\n"), (3, "ran\nasked\n")];
     for (n, (code, says)) in four.into_iter().chain([(127, "")]).enumerate() {
         let checked = n < 4;
-        let mut b = base(
-            &bwrap,
-            &host,
-            |_| None,
-            INSIDE.as_ref(),
-            false,
-            false,
-            false,
-        )
-        .unwrap();
+        let kind = Kind::App {
+            nested_sandboxes: false,
+            x86_32: false,
+            network: false,
+        };
+        let mut b = base(&bwrap, &host, |_| None, INSIDE.as_ref(), kind).unwrap();
         // Without its reader, as where SAM has ended, for the last start.
         let (reader, report) = io::pipe().unwrap();
         let _reader = checked.then_some(reader);
