@@ -28,6 +28,11 @@
 //   service and the tray's watcher, the tray's item names (for processes
 //   2 to 12 of the box and items 0 to 2, as the toolkits name them), and
 //   the names below the app's own, io.github.gitzekatze.SAM.ID.*;
+// - dbus with the network: the portal's NetworkMonitor and ProxyResolver
+//   too. They have the desktop look up or judge an address the app names,
+//   whose name can carry data out. The portal itself refuses both to a
+//   Flatpak app without the network, but takes SAM's for one outside every
+//   box;
 // - links_unasked, with dbus: the link portal too (OpenURI). An app that
 //   calls it itself opens any link, and any file it can read, without a
 //   question, as the filter sees no arguments: so without this switch the
@@ -40,7 +45,9 @@
 //   it keeps anyway;
 // - media_keys: the screen saver, and of power management only its
 //   inhibit object, never the one that suspends or shuts down;
-// - show_in_folder: the file manager.
+// - show_in_folder: the file manager. It opens any address the app hands it,
+//   also one on the network, so without the network SAM does not propose it
+//   (propose.rs) and rates it higher (risk.rs).
 //
 // Each of these services but the keyring is reached only on its own
 // objects: the filter gives a program the rules of every name it holds,
@@ -101,7 +108,7 @@
 // its bus while it saves (boxes::on_closing).
 
 use crate::boxes::{self, Base, Beside};
-use crate::permissions::Desktop;
+use crate::permissions::{NetworkAccess, Permissions};
 use crate::places::{self, Host};
 use crate::record::AppId;
 use crate::Error;
@@ -117,16 +124,14 @@ use std::thread::{self, JoinHandle};
 const PROXY: &str = "/usr/bin/xdg-dbus-proxy";
 
 // The desktop portal's functions an app may call, beside the link portal,
-// which has a switch of its own.
-const PORTAL: [&str; 10] = [
+// which has a switch of its own, and those that need the network.
+const PORTAL: [&str; 8] = [
     "Notification",
     "Settings",
     "FileChooser",
     "Print",
     "Email",
     "Inhibit",
-    "NetworkMonitor",
-    "ProxyResolver",
     "MemoryMonitor",
     "PowerProfileMonitor",
 ];
@@ -153,10 +158,11 @@ const WHERE: [&str; 3] = [
     "--broadcast=org.a11y.Bus=org.freedesktop.DBus.Properties.PropertiesChanged@/org/a11y/bus",
 ];
 
-// The filter's rules on the session bus for an app `id` with the switches of
-// `desktop` (see the top of this file); none where no switch is on.
-fn rules(desktop: &Desktop, id: &AppId) -> Vec<String> {
-    let d = desktop;
+// The filter's rules on the session bus for an app `id` with `permissions`
+// (see the top of this file); none where no switch of the desktop's is on.
+fn rules(permissions: &Permissions, id: &AppId) -> Vec<String> {
+    let d = &permissions.desktop;
+    let network = permissions.network.access == NetworkAccess::Full;
     // Each service with its own objects: a path, and with "/*" the path
     // and all below it.
     let services: [(bool, &str, &[&str]); 7] = [
@@ -218,6 +224,8 @@ fn rules(desktop: &Desktop, id: &AppId) -> Vec<String> {
         let functions = PORTAL
             .into_iter()
             .chain(d.links_unasked.then_some("OpenURI"))
+            .chain(network.then_some("NetworkMonitor"))
+            .chain(network.then_some("ProxyResolver"))
             .map(|f| format!("portal.{f}.*@{at}"));
         let more = [
             format!("portal.Request.*@{at}/request/*"),
@@ -309,7 +317,7 @@ fn readers(host: &Host) -> Option<Bus> {
     })
 }
 
-// Starts the filter of the app `id` with the switches of `desktop` (see
+// Starts the filter of the app `id` with its `permissions` (see
 // the top of this file) and the names it may own beside theirs, which `own`
 // finds, in the start's folder `folder`, which the start made, and shows in
 // the box `b` each bus it passes on: the screen readers' on `host`, where
@@ -321,16 +329,17 @@ fn readers(host: &Host) -> Option<Bus> {
 // without the bus its permissions give it.
 pub fn filter(
     b: &mut Base,
-    desktop: &Desktop,
+    permissions: &Permissions,
     id: &AppId,
     own: impl FnOnce() -> Vec<String>,
     host: &Host,
     folder: &Path,
     tell: &mut dyn FnMut(&str),
 ) -> Result<Option<Filter>, Error> {
+    let desktop = &permissions.desktop;
     let windows = desktop.wayland || desktop.x11;
     let mut buses = Vec::from_iter(windows.then(|| readers(host)).flatten());
-    let mut rules = rules(desktop, id);
+    let mut rules = rules(permissions, id);
     if !rules.is_empty() {
         rules.extend(own().iter().map(|name| format!("--own={name}")));
         rules.push("--log".into());

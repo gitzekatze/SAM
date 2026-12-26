@@ -16,9 +16,9 @@
 # first that SAM cannot always tell what was changed. Without the network the
 # file manager is a way out of the sandbox, as it opens any address the app
 # hands it: "Show in folder" is then riskier, says so, and with the keyring
-# lets the app send your passwords away. The app can still be
-# removed. Each refused start ends with 1, an error, so a script does not go
-# on as if the app had run.
+# lets the app send your passwords away. So do links that open without a
+# question. The app can still be removed. Each refused start ends with 1, an
+# error, so a script does not go on as if the app had run.
 threat = "A script, another tool or a damaged disk changes an app's settings"
 targets = ["core"]
 
@@ -114,6 +114,23 @@ tells = { contains = '''
 - run 32-bit programs
 - [Think twice] read and change all passwords in your keyring
 - [Think twice] have your file manager open any address, also on the network
+- [Dangerous] send all passwords in your keyring to anyone
+''' }
+
+[[then]]
+[then.change]
+permissions = '''
+format = 1
+desktop = { dbus = true, links_unasked = true, saved_logins = true }
+'''
+
+[then.review]
+reply = { ok = true }
+tells = { contains = '''
+- run 32-bit programs
+- [Harmless] open links, use dialogs, notifications and the tray
+- [Think twice] read and change all passwords in your keyring
+- [Dangerous] start other programs and send data out by links, without a question
 - [Dangerous] send all passwords in your keyring to anyone
 ''' }
 
