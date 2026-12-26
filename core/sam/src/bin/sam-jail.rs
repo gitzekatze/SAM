@@ -21,11 +21,11 @@
 // it, before which an app whose settings changed outside SAM, or whose granted
 // folder leads elsewhere since, does not start. remove deletes an app SAM
 // added, its folder and all in it, its menu entry, the logs of its starts
-// (sam::log), and what they left in the runtime folder; an entry that no
-// longer starts the app through SAM stays, and SAM names it. These two refuse
-// while the app runs. doctor checks whether this computer can run SAM's
-// boxes, with a box started as an app's is, and says of each point it checks
-// what it found and what is lost without it (sam::doctor).
+// (sam::log), and what they left in the runtime folder; an entry whose
+// command the person changed stays, and SAM names it. These two refuse while
+// the app runs. doctor checks whether this computer can run SAM's boxes, with
+// a box started as an app's is, and says of each point it checks what it found
+// and what is lost without it (sam::doctor).
 //
 // --yes is the person's yes. Without it, each of the three first shows on
 // stderr what it is about to do and asks on the terminal (agreed()): add

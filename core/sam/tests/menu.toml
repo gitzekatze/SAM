@@ -9,7 +9,8 @@
 # with two files, one of which is named like an option of SAM's. Then with
 # none, and with words that are no whole path, which a menu never hands over:
 # each counts as a file, whatever it looks like. While the app runs, for which
-# its lock stands, a remove leaves the entry; then it goes with the app.
+# its lock stands, a remove leaves the entry; then it goes with the app, and out
+# of the desktop's list of file types.
 whole = ['''
 format = 1
 files.opened_files = "read-write"
@@ -32,7 +33,7 @@ for word in --yes --json -- https://example.org/a.png; do
     "$0" "$2" "$3" "$word" 2>&1 | grep path
 done
 flock -s "$XDG_RUNTIME_DIR/sam-core/.$app.lock" "$0" remove $app --yes; echo $menu/*.desktop
-"$0" remove $app --yes; echo $menu/*.desktop
+"$0" remove $app --yes; echo $menu/*.desktop; grep -s $app $menu/mimeinfo.cache
 ''', '''
 [Desktop Entry]
 Type=Application
@@ -140,12 +141,12 @@ appimage-app-1
 appimage-app-2
 ''']
 
-# The person's own changes. An entry that still starts the app goes with it,
-# whatever else changed; one that starts something else, here an app whose
-# number begins with this one's, stays, and SAM names it. Its number is then
-# not given again, nor is one where a link lies, which SAM neither follows nor
-# replaces. An entry that is gone is no matter, and a link in the place of one
-# stays.
+# The person's own changes. An entry whose command is SAM's goes with the app,
+# whatever else changed; one whose command changed at all, here by a word more,
+# stays, and SAM names it. Its number is then not given again, nor is one where
+# a link lies, which SAM neither follows nor replaces. An entry that is gone is
+# no matter, and a link in the place of one stays. So does an entry that SAM
+# may not delete; the app goes all the same.
 own = ['''
 format = 1
 ''', '''
@@ -153,15 +154,16 @@ format = 1
 Name=App
 ''', '''
 add; sed -i 's/^Name=.*/Name=Mine/' $entry; "$0" remove $app --yes; echo $menu/*.desktop
-add; sed -i 's/^Exec=.*/&0/' $entry; "$0" remove $app --yes; add; echo $menu/*.desktop
+add; sed -i 's/^Exec=.*/& more/' $entry; "$0" remove $app --yes; add; echo $menu/*.desktop
 rm $menu/*.desktop; "$0" remove appimage-app-2 --yes
 ln -s "$PWD/other" $entry; add; echo $menu/*.desktop; [ -e other ] || echo "no other file"
 ln -sf "$PWD/permissions.toml" $menu/sam-appimage-app-2.desktop
 "$0" remove appimage-app-2 --yes; echo $menu/*.desktop; ls permissions.toml
+add; chmod a-w $menu; "$0" remove appimage-app-3 --yes; chmod u+w $menu
 ''', '''
 SAM removed the app appimage-app-1
 .local/share/applications/*.desktop
-sam-jail: the menu entry "{root}/own/.local/share/applications/sam-appimage-app-1.desktop" stays: it does not start the app through SAM any more
+sam-jail: the menu entry "{root}/own/.local/share/applications/sam-appimage-app-1.desktop" stays: its command was changed
 SAM removed the app appimage-app-1
 .local/share/applications/sam-appimage-app-1.desktop .local/share/applications/sam-appimage-app-2.desktop
 SAM removed the app appimage-app-2
@@ -171,4 +173,6 @@ sam-jail: the menu entry "{root}/own/.local/share/applications/sam-appimage-app-
 SAM removed the app appimage-app-2
 .local/share/applications/sam-appimage-app-1.desktop .local/share/applications/sam-appimage-app-2.desktop
 permissions.toml
+sam-jail: the menu entry "{root}/own/.local/share/applications/sam-appimage-app-3.desktop" stays: Permission denied (os error 13)
+SAM removed the app appimage-app-3
 ''']

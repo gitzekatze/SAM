@@ -20,9 +20,9 @@
 //
 // An add writes the entry once the app is stored, and no other start or
 // command changes it, so what the person changes in it stays. A remove takes
-// it only while it starts the app through SAM. While anything lies at its
-// name, no new app gets that ID (intake.rs), so an entry left over never
-// starts another app.
+// it only while its command is as SAM wrote it. While anything lies at its
+// name, no new app gets that ID (intake.rs), so within one data folder an
+// entry left over never starts another app.
 
 use crate::inspect::Entry;
 use crate::record::AppId;
@@ -33,6 +33,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 const SAM: &str = "/usr/bin/sam-jail";
+
+// What follows an entry's command where the app may be handed files.
+const FILES: &str = " %F";
 
 // The menu folder in the data folder.
 const MENU: &str = "applications";
@@ -97,7 +100,7 @@ pub(crate) fn write(
         ("Type", "Application".to_owned()),
         ("Name", value(&entry.name)),
         ("Comment", value(comment) + " (sandboxed by SAM)"),
-        ("Exec", exec(id) + if files { " %F" } else { "" }),
+        ("Exec", exec(id) + if files { FILES } else { "" }),
         ("TryExec", SAM.to_owned()),
         ("Icon", value(icon.unwrap_or("application-x-executable"))),
         ("Terminal", entry.terminal.to_string()),
@@ -116,18 +119,17 @@ pub(crate) fn write(
     Ok(())
 }
 
-// Deletes the entry of the app `id`, or says why it stays: the person made it
-// start something else, by the first command in it, which is the entry's own;
-// a link lies there, which SAM does not follow; or it cannot be read or
-// deleted. None there is as good.
+// Deletes the entry of the app `id`, or says why it stays: its command, the
+// first in it, is not one of the two that write() gives it, so the person
+// changed it; a link lies there, which SAM does not follow; or it cannot be
+// read or deleted. None there is as good.
 pub(crate) fn remove(data: &Path, id: &AppId) -> Option<String> {
     let at = file(data, id);
     let deleted = read_text(&at, false).and_then(|text| {
         let command = text.lines().find_map(|l| l.strip_prefix("Exec="));
-        let files = command.and_then(|c| c.strip_prefix(&exec(id)));
-        if !files.is_some_and(|f| f.is_empty() || f.starts_with(' ')) {
-            let why = "it does not start the app through SAM any more";
-            return Err(io::Error::other(why));
+        let command = command.map(|c| c.strip_suffix(FILES).unwrap_or(c));
+        if command != Some(exec(id).as_str()) {
+            return Err(io::Error::other("its command was changed"));
         }
         fs::remove_file(&at)
     });

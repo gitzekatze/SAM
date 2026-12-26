@@ -724,11 +724,12 @@ fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Seen,
 // last step, never over anything in SAM's apps folder: appimage-NAME-N, with
 // NAME from the AppImage's file name up to its first version or processor
 // word ("SAM-probe-x86_64.AppImage" gives appimage-sam-probe-1) and N the
-// first number free, which a menu entry left over from another app holds
-// too, or it would start this one. The record names the ID, the app by the name SAM saw,
-// and where the folders granted in `asked` led as they were judged, and is
-// sealed with the text of `asked` stored beside it, and it and all the app's
-// files reach the disk first.
+// first number free. A menu entry left over from another app holds its number,
+// or it would start this one; SAM sees only those in this add's data folder.
+// The record names the ID, the app by the name SAM saw, and where the folders
+// granted in `asked` led as they were judged, and is sealed with the text of
+// `asked` stored beside it, and it and all the app's files reach the disk
+// first.
 fn commit(prepared: &Prepared, asked: &Asked) -> Result<AppId, Error> {
     const NOISE: [&str; 10] = [
         "appimage", "x86", "x64", "amd64", "i386", "i686", "aarch64", "arm64", "armhf", "linux",
