@@ -16,7 +16,7 @@
 # app again for them.
 #
 # The bus of the screen readers is the case's own, which the harness's bus
-# starts once SAM asks for its address: a bus daemon with a registry, a
+# starts on demand: a bus daemon with a registry, a
 # screen reader and another app on it. The app gets the names of both from
 # the registry's list of listeners.
 threat = "An app uses the bus of the desktop's screen readers"
@@ -129,7 +129,13 @@ try = ["runtime_sockets"]
 dbus = ["org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications"]
 sh = '''
 echo "session bus: ${DBUS_SESSION_BUS_ADDRESS:-none}"
-[ "$AT_SPI_BUS_ADDRESS" ] || { echo "no bus of the screen readers"; exit; }
+# Outside every box, before SAM's start, this call has the bus start the
+# service, which so costs none of the five seconds SAM gives it.
+[ "$AT_SPI_BUS_ADDRESS" ] || {
+  busctl --user call org.a11y.Bus /org/a11y/bus org.freedesktop.DBus.Peer Ping >/dev/null 2>&1
+  echo "no bus of the screen readers"
+  exit
+}
 [ "$AT_SPI_BUS_ADDRESS" = "unix:path=$XDG_RUNTIME_DIR/at-spi/bus_0" ] || echo "it is $AT_SPI_BUS_ADDRESS"
 cat > /tmp/app.py <<'END'
 import os

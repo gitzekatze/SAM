@@ -10,8 +10,8 @@
 # again with it. A name the app asks for on the screen readers' bus is refused
 # there, and SAM does not learn it: it would own it on the session bus.
 #
-# org.a11y.Bus is the case's own, which the harness's bus starts once SAM
-# asks for the address. The bus it names is the harness's bus again, by a link
+# org.a11y.Bus is the case's own, which the harness's bus starts on demand,
+# first for the app's own question outside every box. The bus it names is the harness's bus again, by a link
 # at the place of the screen readers' bus, as this case needs no registry.
 threat = "An app uses the bus of the desktop's screen readers"
 targets = ["core"]

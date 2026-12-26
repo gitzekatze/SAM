@@ -1,8 +1,9 @@
 # A desktop service that never answers stops no start: SAM asks org.a11y.Bus
 # where the bus of the screen readers is, gets no answer within five seconds,
 # and starts the app without that bus. The service is the case's own, which
-# the harness's bus starts on the first call: it writes down in the app's
-# private home that it was asked, and says nothing.
+# writes down in the app's private home that it was asked, and says nothing.
+# The harness's bus starts it for the script's Ping outside every box, so that
+# its start costs none of the five seconds; inside, that call finds no bus.
 threat = "An app uses the bus of the desktop's screen readers"
 targets = ["core"]
 
@@ -41,6 +42,7 @@ desktop = { x11 = true }
 [probe]
 dbus = ["org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications"]
 sh = '''
+busctl --user call org.a11y.Bus /org/a11y/bus org.freedesktop.DBus.Peer Ping >/dev/null 2>&1
 echo "SAM asked for: $(cat "$HOME/told")"
 echo "the app got: ${AT_SPI_BUS_ADDRESS:-nothing}"
 '''

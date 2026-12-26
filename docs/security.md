@@ -1625,7 +1625,9 @@ you picked. The sandbox check confirms that the socket is absent.
   - *Where it does not work:* the start goes on without that bus where the
     desktop has none, does not name it within five seconds or names one
     outside its usual place (`at-spi` in the runtime folder), and SAM says so
-    where its filter fails. SAM does not follow an `AT_SPI_BUS_ADDRESS` set
+    where its filter fails. SAM asks with systemd's `busctl`, whose five
+    seconds count once the session bus lets it in; where that bus itself
+    hangs, the start waits for as long as `busctl` does. SAM does not follow an `AT_SPI_BUS_ADDRESS` set
     in your session. **Many AppImages are built with Qt 5: a screen reader
     can read these, and all with Qt before 6.4, only with the desktop bus
     switch on**, as they look for the accessibility bus only where they have
