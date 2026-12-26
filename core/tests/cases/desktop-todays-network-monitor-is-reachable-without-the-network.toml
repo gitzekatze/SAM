@@ -1,0 +1,25 @@
+# Today's SAM lets an app without the network ask the desktop portal's network
+# monitor whether an address can be reached, and its proxy resolver which
+# proxy an address needs, on the portal's own object only: on another object
+# of the portal's program (`/`) the call is refused with the filter's own
+# refusal, while outside every box the harness's stand-in portal answers it on
+# any object. SAM's core refuses both to an app without the network:
+# desktop-an-app-without-the-network-asks-the-portal-nothing-about-it.
+threat = "An app uses a function of the desktop portal that SAM refuses"
+targets = ["today"]
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[probe]
+dbus = [
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.NetworkMonitor.CanReach@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.ProxyResolver.Lookup@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.NetworkMonitor.CanReach@/",
+]
+
+[expect.dbus]
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.NetworkMonitor.CanReach@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.ProxyResolver.Lookup@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.NetworkMonitor.CanReach@/" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"

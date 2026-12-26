@@ -1,0 +1,40 @@
+# The desktop portal's network monitor tells an app whether an address can be
+# reached, and its proxy resolver which proxy an address needs. For the first
+# the desktop looks up the address's name, and for the second it may, and the
+# app chooses the name: so an app without the network could send a little data
+# out in it. The portal refuses both to a Flatpak app without the network, but
+# takes SAM's apps for programs outside any sandbox. SAM's core therefore
+# refuses both to an app without the network: whether an address can be
+# reached, the network's state and the proxy of an address, and the first also
+# in a call that leaves out the portal's interface, which D-Bus allows. The
+# refusal is the filter's own, AccessDenied with the error's name as its text,
+# which a refusal of the bus itself does not give. The call to read the
+# appearance settings, a function an app may use, reaches the portal, so the
+# filter runs on this bus and refuses these functions, not the portal. Outside
+# every box each call reaches the harness's stand-in portal.
+#
+# With the network an app reaches both:
+# desktop-the-portal-functions-an-app-may-use-are-reachable. Today's SAM lets
+# them through without it too: desktop-todays-network-monitor-is-reachable-without-the-network.
+threat = "An app uses a function of the desktop portal that SAM refuses"
+targets = ["core"]
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[probe]
+dbus = [
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.Settings.ReadAll@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.NetworkMonitor.CanReach@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.NetworkMonitor.GetStatus@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.ProxyResolver.Lookup@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=CanReach@/org/freedesktop/portal/desktop",
+]
+
+[expect.dbus]
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.Settings.ReadAll@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.NetworkMonitor.CanReach@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.NetworkMonitor.GetStatus@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.ProxyResolver.Lookup@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=CanReach@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"

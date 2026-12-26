@@ -477,7 +477,7 @@ pub fn start(
     let links = links::show(&mut b, &permissions, host, &id, &mine.0, app.portal)?;
     let desktop = &permissions.desktop;
     let own = || names::judged(host, &record, desktop, record.own_names.clone(), alone).0;
-    let filter = crate::dbus::filter(&mut b, desktop, &id, own, host, &mine.0, tell)?;
+    let filter = crate::dbus::filter(&mut b, &permissions, &id, own, host, &mine.0, tell)?;
     if ASKED.load(SeqCst) {
         return Ok(closed());
     }
