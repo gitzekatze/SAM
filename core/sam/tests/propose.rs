@@ -74,8 +74,8 @@ fn an_app_is_proposed_the_fewest_and_never_more_than_today() {
             let most = words(&format!("{today} {read}"));
             assert_eq!(grants.is_subset(&most), list != "more_than_today", "{row}");
             let places = asked.judged.granted();
-            let risk = asked.permissions.listed(host.home(), &[], &places).0;
-            assert!(risk < Risk::Dangerous, "{row}");
+            let grants = asked.permissions.grants(host.home(), &[], &places);
+            assert!(grants.iter().all(|g| g.0 < Risk::Dangerous), "{row}");
             // One that says "Network" and does not get it hears so.
             let refused = own.contains("Network") && !core.contains("access=full");
             assert_eq!(tell.len(), usize::from(refused), "{row}: {tell:?}");

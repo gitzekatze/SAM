@@ -712,7 +712,7 @@ fn write_all(mut to: &File, mut bytes: &[u8]) -> bool {
 // Waits up to `wait` milliseconds, for ever with -1, until one of these
 // descriptors holds something or has ended, and says which do; none after a
 // signal. One that is -1 never does.
-pub(crate) fn ready<const N: usize>(of: [RawFd; N], wait: i32) -> [bool; N] {
+pub fn ready<const N: usize>(of: [RawFd; N], wait: i32) -> [bool; N] {
     let mut asked = of.map(|fd| libc::pollfd {
         fd,
         events: libc::POLLIN,

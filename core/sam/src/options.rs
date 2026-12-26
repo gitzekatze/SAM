@@ -19,7 +19,7 @@
 //   and the variables are told apart from what is passed on, as SAM sees to
 //   them itself.
 
-use crate::{boxes, inspect};
+use crate::{boxes, inspect, quoted};
 use std::ffi::OsString;
 use std::path::Path;
 
@@ -104,7 +104,7 @@ pub fn asked(mut left: &[OsString]) -> Result<Asked<'_>, String> {
             "clearenv" => (0, Variable),
             "unsetenv" => (1, Variable),
             "setenv" => (2, Variable),
-            _ => return Err(format!("no room gets the option {shown:?}")),
+            _ => return Err(format!("no room gets the option {}", quoted(&shown))),
         };
         let (this, next) = left
             .split_at_checked(values + 1)

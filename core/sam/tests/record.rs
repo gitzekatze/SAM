@@ -43,7 +43,8 @@ fn an_app_id_is_a_name_that_stays_in_sams_apps_folder() {
     ];
     for id in bad.into_iter().chain([longer.as_str()]) {
         let e = AppId::new(id).unwrap_err().to_string();
-        let start = format!("{id:?} is not a safe app ID");
+        let shown = id.replace('\0', "\\u{0}");
+        let start = format!("\"{shown}\" is not a safe app ID");
         assert!(e.starts_with(&start), "{e}");
     }
 }

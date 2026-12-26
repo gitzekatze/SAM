@@ -93,6 +93,8 @@ fn main() {
             "#!/bin/sh\n"
         );
         assert!(fs::symlink_metadata(added.copy.join("out")).is_err());
+        // SAM makes no second app from the path of one it has.
+        fs::remove_dir_all(added.copy.parent().unwrap()).unwrap();
         // DwarFS's images of one file that repeats nowhere. One of 256 MiB
         // of letters in zstd blocks of 64 MiB, as today's test builds it:
         // dwarfsextract decompresses a whole block into its own memory, so

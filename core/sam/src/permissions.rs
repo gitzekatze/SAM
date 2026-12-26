@@ -21,7 +21,7 @@
 // risky each grant is, risk.rs says. SAM writes such a text itself where it
 // proposes permissions (propose.rs).
 
-use crate::Error;
+use crate::{quoted, Error};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -152,8 +152,8 @@ impl Permissions {
         let p: Permissions = crate::format_1("the permissions file", text)?;
         if let Some(e) = p.files.extra_folders.iter().find(|e| !e.path.is_absolute()) {
             return Err(Error::Failed(format!(
-                "the permissions file names the extra folder {:?}, which is not an absolute path",
-                e.path
+                "the permissions file names the extra folder {}, which is not an absolute path",
+                quoted(&e.path)
             )));
         }
         Ok(p)

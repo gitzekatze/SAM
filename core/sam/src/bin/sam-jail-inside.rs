@@ -317,7 +317,7 @@ fn start_app(start: Start) -> Result<u8, String> {
     if !start.fence {
         sam::boxes::on_closing(&mut app, libc::SIG_DFL);
     }
-    let fail = |e: io::Error| format!("{program:?} cannot be started: {e}");
+    let fail = |e: io::Error| format!("{} cannot be started: {e}", sam::quoted(program));
     let reported = |mut report: File| {
         writeln!(report, "{held}").map_err(|e| format!("the report cannot be written: {e}"))
     };
