@@ -154,6 +154,7 @@ fn checked(host: &Host, helper: &Path, at: &Path, tx: &mpsc::Sender<Found>) -> C
             args: &["-c".into(), ":".into()],
             to_errors: true,
             portal: |_, _| Ok(()),
+            lost: &|_| (),
         };
         let why = match run::run(helper, &start, &mut |_| ()) {
             Ok(Ended {
