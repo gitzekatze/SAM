@@ -180,11 +180,13 @@ use crate::{
     failed, layers, menu, new_private_folder, open_read_only, private_folders, rooms, terminal,
     Error,
 };
+use rustix::io::Errno;
+use rustix::process::{pidfd_open, pidfd_send_signal, Pid, PidfdFlags, Signal};
 use sha2::{Digest, Sha256};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read, Seek, Write};
-use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
@@ -969,24 +971,13 @@ pub(crate) fn looked_at<E: From<Error>>(
 // A handle of the process `pid`, which stays this one's where another gets
 // its number later, and is ready (terminal::ready) once that has ended.
 pub(crate) fn process(pid: i32) -> io::Result<OwnedFd> {
-    // SAFETY: pidfd_open takes plain numbers and only makes a descriptor.
-    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
-    if fd < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: fd is a new descriptor of this process, owned by this OwnedFd alone.
-    Ok(unsafe { OwnedFd::from_raw_fd(fd as i32) })
+    let pid = Pid::from_raw(pid).ok_or(Errno::INVAL)?;
+    Ok(pidfd_open(pid, PidfdFlags::empty())?)
 }
 
 // Kills the process of the handle `held`, if it still runs.
 pub(crate) fn kill(held: &OwnedFd) {
-    let (none, call) = (
-        std::ptr::null::<libc::siginfo_t>(),
-        libc::SYS_pidfd_send_signal,
-    );
-    // SAFETY: pidfd_send_signal only sends SIGKILL to the process of `held`,
-    // which no other process can be.
-    unsafe { libc::syscall(call, held.as_raw_fd(), libc::SIGKILL, none, 0) };
+    let _ = pidfd_send_signal(held, Signal::KILL);
 }
 
 // Removes the app `id` that SAM added below `home`: its menu entry in the

@@ -114,21 +114,34 @@
 
 use crate::boxes::{self, Base, Beside, Kind, Mount};
 use crate::{inspect, layers, links, memory_file, options, run, seal, terminal, Error, SEALS};
+use rustix::cmsg_space;
+use rustix::fs::{fcntl_get_seals, Mode};
+use rustix::mount::{
+    mount, mount_change, unmount, MountFlags, MountPropagationFlags, UnmountFlags,
+};
+use rustix::net::{
+    recvmsg, sendmsg, RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, ReturnFlags,
+    SendAncillaryBuffer, SendAncillaryMessage, SendFlags,
+};
+use rustix::process::{
+    chdir, getgid, getuid, pivot_root, set_dumpable_behavior, set_parent_process_death_signal,
+    setrlimit, umask, DumpableBehavior, Resource, Rlimit, Signal,
+};
+use rustix::stdio::dup2_stdin;
 use std::collections::BTreeMap;
 use std::env::{self, ArgsOs};
 use std::ffi::{CString, OsStr, OsString};
 use std::fs::{self, File};
-use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::mem::{size_of, size_of_val, zeroed};
+use std::io::{self, IoSlice, IoSliceMut, Read, Seek, SeekFrom, Write};
+use std::mem::{size_of_val, zeroed, MaybeUninit};
 use std::net::Shutdown;
-use std::os::fd::{AsFd, AsRawFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, IntoRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::FileExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::ptr::null;
 use std::time::Duration;
 
 // What the helper gets in the service's box (run::start's `service`), up to
@@ -186,9 +199,7 @@ pub fn ask(args: ArgsOs) -> Result<u8, String> {
     if asked.with_parent {
         // As Bubblewrap does, and first of all, as a parent that ends before
         // this is not noticed. The service ends the room then (left()).
-        // SAFETY: prctl with plain numbers marks only this process.
-        checked(unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0) })
-            .map_err(silent)?;
+        set_parent_process_death_signal(Some(Signal::KILL)).map_err(|e| silent(e.into()))?;
     }
     let listed = fs::read_dir("/proc/self/fd").map_err(silent)?;
     // The kernel lists them in rising order.
@@ -235,13 +246,10 @@ pub fn ask(args: ArgsOs) -> Result<u8, String> {
     if let Some(here) = here {
         put(&mut all, b'd', here.as_os_str().as_bytes());
     }
-    // SAFETY: umask takes a plain number, and is set back at once.
-    let mask = unsafe {
-        let mask = libc::umask(0);
-        libc::umask(mask);
-        mask
-    };
-    put(&mut all, b'u', mask.to_string().as_bytes());
+    // Only setting the mask tells it, so it is set back at once.
+    let mask = umask(Mode::empty());
+    umask(mask);
+    put(&mut all, b'u', mask.bits().to_string().as_bytes());
     // All that the kernel knows (RLIM_NLIMITS).
     for what in 0..16 {
         let l = limit(what).map_err(silent)?;
@@ -283,38 +291,17 @@ fn limit(what: libc::c_uint) -> io::Result<libc::rlimit> {
     }
 }
 
-// Runs `with` on a message of one byte, with room for the `length` bytes of
-// 1 + FILES open files.
-fn message<T>(length: u32, with: impl FnOnce(&mut libc::msghdr) -> T) -> T {
-    let (mut one, mut space) = ([0u8], [0u64; 129]);
-    let mut byte = libc::iovec {
-        iov_base: one.as_mut_ptr().cast(),
-        iov_len: 1,
-    };
-    // SAFETY: a msghdr is numbers and pointers, for which zeros are valid.
-    let mut message: libc::msghdr = unsafe { zeroed() };
-    (message.msg_iov, message.msg_iovlen) = (&raw mut byte, 1);
-    message.msg_control = space.as_mut_ptr().cast();
-    message.msg_controllen = size_of_val(&space).min(length as usize);
-    with(&mut message)
-}
+// Room in a message for 1 + FILES open files.
+const SPACE: usize = cmsg_space!(ScmRights(1 + FILES));
 
 // Sends a message with the open files `files`, 1 + FILES of them at most.
 fn send(to: &UnixStream, files: &[RawFd]) -> io::Result<()> {
-    let size = size_of_val(files) as u32;
-    // SAFETY: the message has room for one header and these numbers, which
-    // are written there, and sendmsg only reads it.
-    let sent = message(unsafe { libc::CMSG_SPACE(size) }, |m| unsafe {
-        let c = libc::CMSG_FIRSTHDR(m);
-        (*c).cmsg_level = libc::SOL_SOCKET;
-        (*c).cmsg_type = libc::SCM_RIGHTS;
-        (*c).cmsg_len = libc::CMSG_LEN(size) as usize;
-        std::ptr::copy_nonoverlapping(files.as_ptr(), libc::CMSG_DATA(c).cast(), files.len());
-        libc::sendmsg(to.as_raw_fd(), m, libc::MSG_NOSIGNAL)
-    });
-    if sent < 0 {
-        return Err(io::Error::last_os_error());
-    }
+    // SAFETY: these are open, and stay so until the message is sent.
+    let files = files.iter().map(|n| unsafe { BorrowedFd::borrow_raw(*n) });
+    let (files, mut space) = (files.collect::<Vec<_>>(), [MaybeUninit::uninit(); SPACE]);
+    let mut control = SendAncillaryBuffer::new(&mut space);
+    control.push(SendAncillaryMessage::ScmRights(&files));
+    sendmsg(to, &[IoSlice::new(&[0])], &mut control, SendFlags::NOSIGNAL)?;
     Ok(())
 }
 
@@ -323,20 +310,16 @@ fn send(to: &UnixStream, files: &[RawFd]) -> io::Result<()> {
 fn receive(from: &UnixStream) -> Result<Vec<OwnedFd>, String> {
     let mut files = Vec::new();
     let _ = from.set_read_timeout(Some(TIME));
-    // SAFETY: recvmsg writes into the message alone, and says how much of it
-    // it used; each number in it is a new descriptor, which nothing else owns.
-    let whole = message(u32::MAX, |m| unsafe {
-        let came = libc::recvmsg(from.as_raw_fd(), m, libc::MSG_CMSG_CLOEXEC);
-        let c = libc::CMSG_FIRSTHDR(m);
-        if came > 0 && !c.is_null() && (*c).cmsg_type == libc::SCM_RIGHTS {
-            let size = (*c).cmsg_len - libc::CMSG_LEN(0) as usize;
-            let numbers = libc::CMSG_DATA(c).cast::<RawFd>();
-            let each = (0..size / size_of::<RawFd>()).map(|i| numbers.add(i).read_unaligned());
-            files.extend(each.map(|n| OwnedFd::from_raw_fd(n)));
+    let (mut byte, mut space) = ([0], [MaybeUninit::uninit(); SPACE]);
+    let mut control = RecvAncillaryBuffer::new(&mut space);
+    let mut byte = [IoSliceMut::new(&mut byte)];
+    let came = recvmsg(from, &mut byte, &mut control, RecvFlags::CMSG_CLOEXEC);
+    for message in control.drain() {
+        if let RecvAncillaryMessage::ScmRights(some) = message {
+            files.extend(some);
         }
-        m.msg_flags & libc::MSG_CTRUNC == 0
-    });
-    if !whole {
+    }
+    if came.is_ok_and(|m| m.flags.contains(ReturnFlags::CTRUNC)) {
         return Err("its open files did not all arrive, as too many are open".into());
     }
     if files.is_empty() {
@@ -352,9 +335,8 @@ type Part = (Vec<OsString>, Vec<RawFd>, usize);
 // The service's part of the file `request`, which came with `files` more, or
 // why it is no request (see the top of this file).
 fn judged(request: &File, files: usize) -> Result<Part, String> {
-    // SAFETY: F_GET_SEALS only asks; what is no memory file has none.
-    let seals = unsafe { libc::fcntl(request.as_raw_fd(), libc::F_GET_SEALS) };
-    if seals < 0 || seals & SEALS != SEALS {
+    // What is no memory file has none.
+    if !fcntl_get_seals(request).is_ok_and(|seals| seals.contains(SEALS)) {
         return Err("its request is no sealed memory file".into());
     }
     let bad = |_| "its request cannot be read".to_owned();
@@ -411,22 +393,18 @@ struct Service {
 // logout ignored here (sam-jail-inside.rs), so the service stays until SAM
 // ends the box, after the app's.
 pub fn serve(bwrap: &OsStr, x86_32: bool, write: &[OsString]) -> io::Result<()> {
-    let mut files = limit(libc::RLIMIT_NOFILE)?;
-    files.rlim_cur = files.rlim_max;
-    // SAFETY: prctl takes plain numbers, setrlimit reads the limit. No room
-    // is to open what this process has open, in a /proc that shows it.
-    unsafe {
-        libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0);
-        libc::setrlimit(libc::RLIMIT_NOFILE, &raw const files);
-    }
+    let maximum = Some(limit(libc::RLIMIT_NOFILE)?.rlim_max);
+    let current = maximum;
+    // No room is to open what this process has open, in a /proc that shows it.
+    let _ = set_dumpable_behavior(DumpableBehavior::NotDumpable);
+    let _ = setrlimit(Resource::Nofile, Rlimit { current, maximum });
     let nothing = File::open("/dev/null")?;
     // Takes each number up to REPORT that is free, for good. Where the hard
     // limit is too low for that, the service ends, and each request with it.
     while nothing.try_clone()?.into_raw_fd() < REPORT {}
     let socket = UnixListener::from(io::stdin().as_fd().try_clone_to_owned()?);
-    // SAFETY: dup2 puts one open file in the place of another, so that nothing
-    // this program starts gets the socket as its input.
-    unsafe { libc::dup2(nothing.as_raw_fd(), 0) };
+    // So that nothing this program starts gets the socket as its input.
+    let _ = dup2_stdin(&nothing);
     let service = Service {
         bwrap: bwrap.into(),
         x86_32,
@@ -644,20 +622,19 @@ fn let_go(outer: &OwnedFd) -> io::Result<()> {
     let (memory, at, here) = (c"tmpfs", c"/tmp", c".");
     let mut command = Command::new(boxes::HELPER);
     let empty = move || {
-        // SAFETY: each call takes plain numbers and strings that live on.
+        // SAFETY: setns and _exit take plain numbers.
         unsafe {
             checked(libc::setns(outer, libc::CLONE_NEWUSER | libc::CLONE_NEWNS))?;
-            let memory = memory.as_ptr();
-            checked(libc::mount(memory, at.as_ptr(), memory, 0, null()))?;
-            checked(libc::chdir(at.as_ptr()))?;
-            let pivot_root = libc::SYS_pivot_root;
-            checked(libc::syscall(pivot_root, here.as_ptr(), here.as_ptr()))?;
-            checked(libc::umount2(here.as_ptr(), libc::MNT_DETACH))?;
+            mount(memory, at, memory, MountFlags::empty(), None)?;
+            chdir(at)?;
+            pivot_root(here, here)?;
+            unmount(here, UnmountFlags::DETACH)?;
             libc::_exit(0)
         }
     };
     // SAFETY: between fork and exec, which never comes, the child makes these
-    // calls alone; a program of several threads could not join.
+    // calls alone, one system call each, which allocate nothing and take no
+    // lock; a program of several threads could not join.
     unsafe { command.pre_exec(empty) };
     match command.status()?.success() {
         true => Ok(()),
@@ -669,8 +646,7 @@ fn let_go(outer: &OwnedFd) -> io::Result<()> {
 // box's mounts in which only what lies in one of `places` stays writable, or
 // says why not. It has the copy's rights until then, and no thread but this.
 pub fn view(places: &[OsString], program: &[OsString]) -> io::Result<()> {
-    // SAFETY: getuid and getgid only read this process's ids.
-    let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
+    let (uid, gid) = (getuid().as_raw(), getgid().as_raw());
     // SAFETY: unshare takes a plain number.
     checked(unsafe { libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNS) })?;
     // A map of one's own ids needs no right, as the box may not change its
@@ -679,9 +655,8 @@ pub fn view(places: &[OsString], program: &[OsString]) -> io::Result<()> {
         fs::write(format!("/proc/self/{map}"), format!("{id} {id} 1"))?;
     }
     // First, so that nothing comes after the table is read.
-    let private = libc::MS_REC | libc::MS_PRIVATE;
-    // SAFETY: with these flags the kernel reads the path alone.
-    checked(unsafe { libc::mount(null(), c"/".as_ptr(), null(), private, null()) })?;
+    let private = MountPropagationFlags::REC | MountPropagationFlags::PRIVATE;
+    mount_change(c"/", private)?;
     let read_only = libc::mount_attr {
         attr_set: libc::MOUNT_ATTR_RDONLY,
         attr_clr: 0,

@@ -113,6 +113,8 @@ use crate::places::{self, Host};
 use crate::record::AppId;
 use crate::Error;
 use crate::{display, names};
+use rustix::event::{poll, PollFd, PollFlags, Timespec};
+use rustix::io::{fcntl_setfd, retry_on_intr, FdFlags};
 use std::ffi::OsString;
 use std::io::{self, Read};
 use std::os::fd::{AsRawFd, OwnedFd};
@@ -399,14 +401,10 @@ fn started(folder: &Path, buses: &[Bus]) -> io::Result<(Filter, Vec<OwnedFd>)> {
         proxy.args(WHERE);
     }
     // SAFETY: between fork and exec the child only keeps `held`, which the
-    // closure holds open, past exec: fcntl, which is async-signal-safe.
+    // closure holds open, past exec: fcntl_setfd, one system call, which
+    // allocates nothing and takes no lock.
     unsafe {
-        proxy.pre_exec(
-            move || match libc::fcntl(held.as_raw_fd(), libc::F_SETFD, 0) {
-                0 => Ok(()),
-                _ => Err(io::Error::last_os_error()),
-            },
-        );
+        proxy.pre_exec(move || Ok(fcntl_setfd(&held, FdFlags::empty())?));
     }
     boxes::on_closing(&mut proxy, libc::SIG_IGN);
     let started = proxy.spawn();
@@ -421,21 +419,15 @@ fn started(folder: &Path, buses: &[Bus]) -> io::Result<(Filter, Vec<OwnedFd>)> {
     };
     let read = move || record.map(names::asked).unwrap_or_default();
     let asked = thread::Builder::new().spawn(read)?;
-    let mut ready = libc::pollfd {
-        fd: filter.end.as_raw_fd(),
-        events: libc::POLLIN,
-        revents: 0,
-    };
-    let waited = loop {
-        // SAFETY: poll reads and writes the one pollfd it is given.
-        let n = unsafe { libc::poll(&raw mut ready, 1, 10_000) };
-        // A signal that asks SAM to close is no failure of the filter; the
-        // start looks at it next.
-        if n >= 0 || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
-            break n;
-        }
-    };
-    if waited != 1 || !matches!(filter.end.read(&mut [0]), Ok(1)) {
+    let (tv_sec, tv_nsec) = (10, 0);
+    let time = Timespec { tv_sec, tv_nsec };
+    // A signal that asks SAM to close is no failure of the filter; the start
+    // looks at it next.
+    let waited = retry_on_intr(|| {
+        let mut ready = [PollFd::new(&filter.end, PollFlags::IN)];
+        poll(&mut ready, Some(&time))
+    });
+    if waited != Ok(1) || !matches!(filter.end.read(&mut [0]), Ok(1)) {
         let _ = filter.child.kill();
         let ended = filter.child.wait()?;
         return Err(io::Error::other(format!(

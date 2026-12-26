@@ -46,11 +46,11 @@ use crate::places::Host;
 use crate::record::{AppId, Fingerprint, Record};
 use crate::run::{self, Ended, Start};
 use crate::{layers, sound, Error};
-use std::os::fd::AsRawFd;
+use rustix::{io::fcntl_dupfd_cloexec, stdio::dup2_stderr};
 use std::os::unix::fs::{symlink, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::sync::{atomic::Ordering::SeqCst, mpsc};
-use std::{env, error, fs, process, thread, time::Duration};
+use std::{env, error, fs, io, process, thread, time::Duration};
 
 const SHELL: &str = "/bin/sh";
 
@@ -66,10 +66,9 @@ type Checked = Result<String, Box<dyn error::Error>>;
 pub fn check(helper: PathBuf) -> Result<Vec<(&'static str, &'static str, String)>, Error> {
     let host = Host::new(|name| env::var_os(name))?;
     let errors = crate::memory_file(c"sam-doctor").map_err(|e| Error::Failed(e.to_string()))?;
-    // SAFETY: fcntl only makes a new descriptor, which no box is handed.
-    let before = unsafe { libc::fcntl(2, libc::F_DUPFD_CLOEXEC, 3) };
-    // SAFETY: dup2 only lets the number 2 name an open descriptor's file.
-    unsafe { libc::dup2(errors.as_raw_fd(), 2) };
+    // A new descriptor, which no box is handed.
+    let before = fcntl_dupfd_cloexec(io::stderr(), 3);
+    let _ = dup2_stderr(&errors);
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let at = host.runtime().join(format!("sam-doctor-{}", process::id()));
@@ -100,8 +99,8 @@ pub fn check(helper: PathBuf) -> Result<Vec<(&'static str, &'static str, String)
         }
     }
     if run::ASKED.load(SeqCst) {
-        // SAFETY: as above; the person must see this error itself.
-        unsafe { libc::dup2(before, 2) };
+        // The person must see this error itself.
+        let _ = before.map(dup2_stderr);
         return Err(Error::Failed(
             "SAM was asked to close, so the check did not finish".into(),
         ));

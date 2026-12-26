@@ -125,11 +125,17 @@
 // for a sandbox (rooms.rs) and ends as the program there did, or with 1; asked
 // for its version alone, it says Bubblewrap's.
 
+use rustix::event::{poll, PollFd, PollFlags, Timespec};
+use rustix::io::retry_on_intr;
+use rustix::process::{
+    ioctl_tiocsctty, set_dumpable_behavior, set_parent_process_death_signal, setrlimit, wait,
+    DumpableBehavior, Pid, Resource, Rlimit, Signal, WaitOptions,
+};
 use sam::{links, rooms};
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{self, Read, Write};
-use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::fd::FromRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
@@ -220,9 +226,7 @@ fn main() -> ExitCode {
             code
         }));
     }
-    // SAFETY: prctl with plain numbers marks only this process.
-    if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0) } != 0 {
-        let e = io::Error::last_os_error();
+    if let Err(e) = set_parent_process_death_signal(Some(Signal::KILL)) {
         let _ = writeln!(
             stderr,
             "sam-jail-inside: its end with its parent cannot be set: {e}"
@@ -318,15 +322,9 @@ fn start_app(start: Start) -> Result<u8, String> {
         writeln!(report, "{held}").map_err(|e| format!("the report cannot be written: {e}"))
     };
     if let Some(n) = start.tasks {
-        let cap = libc::rlimit {
-            rlim_cur: n,
-            rlim_max: n,
-        };
-        // SAFETY: setrlimit reads a local.
-        if unsafe { libc::setrlimit(libc::RLIMIT_NPROC, &raw const cap) } < 0 {
-            let e = io::Error::last_os_error();
-            return Err(format!("its cap of tasks cannot be set: {e}"));
-        }
+        let (current, maximum) = (Some(n), Some(n));
+        setrlimit(Resource::Nproc, Rlimit { current, maximum })
+            .map_err(|e| format!("its cap of tasks cannot be set: {e}"))?;
     }
     // SAFETY: as the report above.
     let mut sam = start.stay.map(|fd| unsafe { File::from_raw_fd(fd) });
@@ -341,15 +339,10 @@ fn start_app(start: Start) -> Result<u8, String> {
         reported(report)?;
         return Err(fail(app.exec()));
     };
-    // SAFETY: prctl with plain numbers marks only this process.
-    if unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) } != 0 {
-        let e = io::Error::last_os_error();
-        return Err(format!("it cannot keep the app from tracing it: {e}"));
-    }
-    // SAFETY: TIOCSCTTY takes the standard input and a number.
-    if start.terminal && unsafe { libc::ioctl(0, libc::TIOCSCTTY, 0) } < 0 {
-        let e = io::Error::last_os_error();
-        return Err(format!("it cannot take SAM's terminal: {e}"));
+    set_dumpable_behavior(DumpableBehavior::NotDumpable)
+        .map_err(|e| format!("it cannot keep the app from tracing it: {e}"))?;
+    if start.terminal {
+        ioctl_tiocsctty(io::stdin()).map_err(|e| format!("it cannot take SAM's terminal: {e}"))?;
     }
     // Made before the app starts, so that nothing starts where it cannot be,
     // and told to begin once the app runs, so that a request to quit that is
@@ -365,7 +358,7 @@ fn start_app(start: Start) -> Result<u8, String> {
     if reported(report).is_err() {
         return Ok(127);
     }
-    Ok(reaped(first.id(), start.fence))
+    Ok(reaped(Pid::from_child(&first), start.fence))
 }
 
 // Watches the pipe `sam` by which SAM holds the box. At its end, SAM is
@@ -394,43 +387,32 @@ fn watched(mut sam: File, terminal: bool) {
             // SAFETY: kill only sends a signal, to its own box alone.
             unsafe { libc::kill(-1, signal) };
         }
-        closed(&sam, 10_000);
+        closed(&sam, 10);
     }
     std::process::exit(128 + libc::SIGKILL);
 }
 
-// Whether the other end of the pipe `end` is closed, or closes within `ms`
-// milliseconds.
-fn closed(end: &File, ms: i32) -> bool {
-    let mut end = libc::pollfd {
-        fd: end.as_raw_fd(),
-        events: 0,
-        revents: 0,
-    };
-    // SAFETY: poll reads and writes the one pollfd it is given.
-    unsafe { libc::poll(&raw mut end, 1, ms) != 0 }
+// Whether the other end of the pipe `end` is closed, or closes within
+// `tv_sec` seconds.
+fn closed(end: &File, tv_sec: i64) -> bool {
+    let time = Timespec { tv_sec, tv_nsec: 0 };
+    poll(&mut [PollFd::new(end, PollFlags::empty())], Some(&time)) != Ok(0)
 }
 
 // Waits for each process below this helper, the program's own `first` and
 // each one left to it, until none is left, or for `first` `alone`: its exit
 // code, or 128 and the number of the signal that ended it.
-fn reaped(first: u32, alone: bool) -> u8 {
+fn reaped(first: Pid, alone: bool) -> u8 {
     let mut code = 0;
-    loop {
-        let mut status = 0;
-        // SAFETY: waitpid on any child of this process, into a local.
-        let pid = unsafe { libc::waitpid(-1, &mut status, 0) };
-        let ended = u32::try_from(pid).is_ok_and(|p| p == first);
-        let none = pid < 0 && io::Error::last_os_error().raw_os_error() != Some(libc::EINTR);
-        if ended {
-            code = if libc::WIFEXITED(status) {
-                libc::WEXITSTATUS(status)
-            } else {
-                128 + libc::WTERMSIG(status)
-            };
-        }
-        if none || ended && alone {
-            return u8::try_from(code).unwrap_or(u8::MAX);
+    while let Ok(ended) = retry_on_intr(|| wait(WaitOptions::empty())) {
+        let Some((_, status)) = ended.filter(|(pid, _)| *pid == first) else {
+            continue;
+        };
+        let signal = || 128 + libc::WTERMSIG(status.as_raw());
+        code = status.exit_status().unwrap_or_else(signal);
+        if alone {
+            break;
         }
     }
+    u8::try_from(code).unwrap_or(u8::MAX)
 }
