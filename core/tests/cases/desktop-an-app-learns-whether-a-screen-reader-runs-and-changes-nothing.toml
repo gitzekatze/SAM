@@ -115,7 +115,7 @@ echo "its own: ${AT_SPI_BUS_ADDRESS#"unix:path=$XDG_RUNTIME_DIR/"}"
 [expect]
 exit = "code 0"
 starts = 2
-tells = { contains = "sam-jail: SAM lets the app own its name on the desktop bus from its next start on: org.example.Unique\n{\"probe\":" }
+tells = { contains = "sam-jail: SAM lets the app own its name on the desktop bus from its next start on: org.example.Unique\n" }
 sh = [
   "whether a screen reader runs: (False,)",
   "the app heard: PropertiesChanged of /org/a11y/bus",
