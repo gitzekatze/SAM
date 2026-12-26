@@ -55,7 +55,7 @@ import os, pty, subprocess, sys
 def read(terminal):
     said = os.read(terminal, 1024)
     if b"[y/N]" in said:
-        subprocess.run(["/bin/sh", "-c", sys.argv[1], sys.argv[2]], stdout=subprocess.DEVNULL)
+        subprocess.run(["/bin/sh", "-c", sys.argv[1], sys.argv[2]], capture_output=True)
         os.write(terminal, b"y\n")
     return said
 
@@ -234,7 +234,7 @@ yes="--permissions permissions.toml --checksum $(sha256sum App.AppImage | cut -d
 python3 terminal.py "\"\$0\" add App.AppImage $yes" "$0" add App.AppImage \
     --permissions permissions.toml | tr -d '\r' | tail -n 1
 cp App.AppImage Copy.AppImage
-ask 'yes\n' "\"\$0\" add Copy.AppImage $yes >/dev/null" "$0" add Copy.AppImage --for $app | tail -n 1
+ask 'yes\n' "\"\$0\" add Copy.AppImage $yes >/dev/null 2>&1" "$0" add Copy.AppImage --for $app | tail -n 1
 grep ^appimage $at/record.toml; ls -A $apps
 ''', '''
 sam-jail: SAM took this AppImage meanwhile, as appimage-app-1, so it is not added again
@@ -257,7 +257,7 @@ Name=App
 version 1; add App.AppImage; echo '# mine' >>$at/permissions.toml
 ask 'y\n' true "$0" review $app; ask 'yes\n' true "$0" review $app | tail -n 1; "$0" run $app
 ask 'yes\n' "echo '# other' >>$at/permissions.toml" "$0" review $app | tail -n 1
-"$0" run $app | cut -d' ' -f1-9
+"$0" run $app 2>&1 | cut -d' ' -f1-9
 ask 'y\n' true "$0" remove $app; ls -A $apps
 ask 'yes\n' true "$0" remove $app | tail -n 1; ls -A $apps
 ''', '''
