@@ -158,8 +158,9 @@ def ask(to, at, function, arguments=None):
 
 heard, came = [], threading.Event()
 
+# The bus hands each program its own signals too, and names the sender itself.
 def hears(bus, sender, path, interface, signal, body):
-    if interface.startswith("org.a11y."):
+    if interface.startswith("org.a11y.") and sender != bus.get_unique_name():
         heard.append(signal)
         if signal == "EventListenerRegistered":
             came.set()
