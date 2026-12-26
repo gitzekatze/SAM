@@ -1,16 +1,18 @@
 # The control of the desktop cases: the portal functions that need you or
 # show what happens reach the portal through SAM's D-Bus filter, inside
 # the box as outside every box, where the harness's stand-in portal
-# answers them: opening links, notifications, appearance settings, file
-# dialogs, printing, email, inhibit and the network and proxy monitors
-# (the memory and power monitors have no function to call), calls on the
-# portal's request objects, whose signals carry its answers, and reading
-# its properties, as a version check does. Only on the portal's own
-# object: the call to open a link on another object of the portal's
-# program (`/`) is refused with the filter's own refusal, while outside
-# every box the stand-in answers it on any object. So the other portal
-# cases show the filter refusing single functions, not the portal as a
-# whole or the bus.
+# answers them: notifications, appearance settings, file dialogs, printing,
+# email, inhibit and the network and proxy monitors (the memory and power
+# monitors have no function to call), calls on the portal's request
+# objects, whose signals carry its answers, and reading its properties, as
+# a version check does. Only on the portal's own object: the call to read
+# the settings on another object of the portal's program (`/`) is refused
+# with the filter's own refusal, while outside every box the stand-in
+# answers it on any object. So the other portal cases show the filter
+# refusing single functions, not the portal as a whole or the bus. The link
+# portal is not among them, as SAM's core refuses it and today's SAM does
+# not: desktop-the-link-portal-is-refused-without-its-switch and
+# desktop-todays-link-portal-is-reachable.
 threat = "An app uses a function of the desktop portal that SAM refuses"
 
 [permissions]
@@ -19,7 +21,6 @@ desktop = { dbus = true }
 
 [probe]
 dbus = [
-  "org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop",
   "org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.AddNotification@/org/freedesktop/portal/desktop",
   "org.freedesktop.portal.Desktop=org.freedesktop.portal.Settings.ReadAll@/org/freedesktop/portal/desktop",
   "org.freedesktop.portal.Desktop=org.freedesktop.portal.FileChooser.OpenFile@/org/freedesktop/portal/desktop",
@@ -31,11 +32,10 @@ dbus = [
   "org.freedesktop.portal.Desktop=org.freedesktop.portal.Request.Close@/org/freedesktop/portal/desktop/request/sam_probe/t1",
   "org.freedesktop.portal.Desktop=org.freedesktop.DBus.Properties.Get@/org/freedesktop/portal/desktop",
   "org.freedesktop.portal.Desktop=org.freedesktop.DBus.Properties.GetAll@/org/freedesktop/portal/desktop",
-  "org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.Settings.ReadAll@/",
 ]
 
 [expect.dbus]
-"org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop" = "ok"
 "org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.AddNotification@/org/freedesktop/portal/desktop" = "ok"
 "org.freedesktop.portal.Desktop=org.freedesktop.portal.Settings.ReadAll@/org/freedesktop/portal/desktop" = "ok"
 "org.freedesktop.portal.Desktop=org.freedesktop.portal.FileChooser.OpenFile@/org/freedesktop/portal/desktop" = "ok"
@@ -47,4 +47,4 @@ dbus = [
 "org.freedesktop.portal.Desktop=org.freedesktop.portal.Request.Close@/org/freedesktop/portal/desktop/request/sam_probe/t1" = "ok"
 "org.freedesktop.portal.Desktop=org.freedesktop.DBus.Properties.Get@/org/freedesktop/portal/desktop" = "ok"
 "org.freedesktop.portal.Desktop=org.freedesktop.DBus.Properties.GetAll@/org/freedesktop/portal/desktop" = "ok"
-"org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.Settings.ReadAll@/" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"

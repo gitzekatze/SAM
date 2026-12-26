@@ -439,8 +439,9 @@
 //             extra_folders = [{ path = "/mnt/photos", access = "read-only" }],
 //             opened_files = "read-write" }      (true says the same)
 //   network = { access = "none" }      (or "full")
-//   desktop = { wayland, x11, gpu, sound, dbus, input_method, saved_logins,
-//               media_keys, show_in_folder }      (each true or false)
+//   desktop = { wayland, x11, gpu, sound, dbus, links_unasked, input_method,
+//               saved_logins, media_keys, show_in_folder }      (each true or
+//               false; links_unasked is the core's alone)
 //   devices = { game_controllers }
 //   engine = { nested_sandboxes }
 //
@@ -923,6 +924,7 @@ struct Desktop {
     gpu: bool,
     sound: bool,
     dbus: bool,
+    links_unasked: bool,
     input_method: bool,
     saved_logins: bool,
     media_keys: bool,
@@ -954,6 +956,7 @@ fn todays_profile(p: &Permissions) -> Value {
         Some(Access::ReadWrite) => "rw",
     };
     let (f, u, d) = (&p.files, &p.files.user_folders, &p.desktop);
+    assert!(!d.links_unasked, "today's SAM has no such switch");
     let extra = |want: Access| -> Vec<&str> {
         let at = f.extra_folders.iter().filter(|e| e.access == want);
         at.map(|e| e.path.as_str()).collect()
