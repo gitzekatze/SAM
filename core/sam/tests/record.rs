@@ -10,7 +10,7 @@
 mod common;
 
 use sam::record::{AppId, Fingerprint, Record};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::os::fd::FromRawFd;
@@ -331,10 +331,9 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
         "\n- [Think twice] use every network, and services on this computer
 - [Think twice] {words}\n"
     );
-    let named = shown.contains("calls itself \"Toy' is harmless\"");
-    assert!(named && shown.ends_with(&list), "{shown}");
+    assert!(shown.contains("itself \"Toy' is harmless\"") && shown.ends_with(&list));
     assert_eq!(data["name"], "Toy\" is harmless");
-    let last = serde_json::json!({"rating": "Think twice", "words": words});
+    let last = json!({"rating": "Think twice", "words": words});
     assert_eq!(data["may"][7], last);
     let [text, sum] = ["permissions", "checksum"].map(|k| data[k].as_str().unwrap());
 

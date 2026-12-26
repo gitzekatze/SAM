@@ -212,14 +212,14 @@ EOF
     fi
     # And sam-jail, started by this ordinary shell, unpacks an AppImage in
     # its box: its profile takes over by its path, and Bubblewrap inherits
-    # it. The test profile cannot stand in for it here.
+    # it. The test profile cannot stand in for it here. What SAM proposes for
+    # the probe holds nothing risky, so --yes is enough.
     c=$RUNNER_TEMP/control
     mkdir -p "$c/app" "$c/home"
     cp "$debug/sam-probe" "$c/app/AppRun"
     mksquashfs "$c/app" "$c/image" -noappend -all-root -quiet
     cat "$debug/sam-probe" "$c/image" > "$c/probe.AppImage"
-    echo 'format = 1' > "$c/permissions.toml"
-    HOME=$c/home /usr/bin/sam-jail add "$c/probe.AppImage" --permissions "$c/permissions.toml" --yes ||
+    HOME=$c/home /usr/bin/sam-jail add "$c/probe.AppImage" --yes ||
         fail "sam-jail, started by an ordinary program, did not unpack in its box"
     result=0
     SAM_JAIL=/usr/bin/sam-jail "$0" cases || result=$?

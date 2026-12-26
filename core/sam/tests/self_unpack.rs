@@ -208,7 +208,7 @@ fn add(root: &Path, host: &Host, image: &[u8], yes: bool) -> Result<intake::Adde
     let me = fs::read(std::env::current_exe().unwrap()).unwrap();
     fs::write(&appimage, [&me, image].concat()).unwrap();
     let asked = Asked::read(host, &permissions).unwrap();
-    intake::add(host, INSIDE.as_ref(), &appimage, asked, yes)
+    common::add(host, &appimage, asked, yes)
 }
 
 const SMALL_DISK: &str = "--on-a-small-disk";

@@ -4300,7 +4300,7 @@ no picture.
   each, and for 45 seconds. What it leaves out is missing in the answer.
 
 The core's rules for a proposal go by the answer (the core's ratings, under
-*Risk levels*, say how), and no command uses them yet. They keep a missing part
+*Risk levels*, say how). They keep a missing part
 on the safe side: the app then gets less, or asks for more, and the warnings go
 by what an app gets, not by what was found. Without an answer they propose
 nothing that an answer would have given. The core stores the icon beside the
@@ -4466,15 +4466,34 @@ these points:
 
 `sam-jail add` and `sam-jail review` print the same list: each grant with its
 rating, the riskiest last, right above the question, and where a folder leads
-when that is not its own path. An add without `--yes` asks before it unpacks
-anything where a grant is rated *Think twice* or *Dangerous*, and otherwise
-adds the app without a question.
-The core shows no recommendation yet, so it asks about every such grant, not
-only about what goes beyond a recommendation.
+when that is not its own path. An add asks about every grant rated *Think
+twice* or *Dangerous*, whether SAM proposed it or the person handed it in, and
+adds an app without any such grant without a question.
 
-The core has the rules for one (`core/sam/src/propose.rs`), which no command
-uses yet. They go by the app's categories, by whether it is a terminal
-program, and by what the look inside a box found in its files, never by a word
+What the core stores is what it showed. `sam-jail add APPIMAGE` copies the
+AppImage, unpacks and looks at that copy, and then shows its proposal, below
+the name the app gives itself, which is the app's own word. A yes stores the
+very text whose grants were listed, for the very copy SAM looked at, also where
+the AppImage changed meanwhile; each start compares the AppImage with the
+fingerprint of that copy. After a no nothing stays, and what a SAM killed at
+its question leaves, the next add deletes.
+
+`--yes` alone is no yes to a proposal with a grant rated *Think twice* or
+*Dangerous*, as nobody has read it yet. SAM then stores nothing and answers with
+the name, the text, each grant with its rating, and the SHA-256 checksum of the
+AppImage it looked at. A script confirms them with `--permissions FILE
+--checksum SUM --yes`: SAM stores exactly that file, and unpacks nothing where
+the AppImage has another checksum. `--yes` for a permissions file without a
+checksum is refused. About a file handed in without `--yes`, SAM asks before it
+unpacks anything
+(`sam_stores_exactly_the_text_the_person_confirmed`,
+`sam_asks_before_it_grants_a_risk_or_deletes_an_app`). Not covered: a file
+handed in holds the name of a folder, not the place it leads to, so SAM judges
+that place when the file is handed in. Where a link was changed since the
+proposal, the place rules still hold, but the app gets the new place.
+
+The rules for a proposal (`core/sam/src/propose.rs`) go by the app's
+categories, by whether it is a terminal program, and by what the look inside a box found in its files, never by a word
 of its name or its description, by which today's SAM gives some apps the
 network. An app's author writes all of that, so a lie can make the proposal
 larger. It is still only a proposal: for the network and X11 SAM asks, and
