@@ -18,6 +18,7 @@
 // - dbus: the desktop bus an app's box shows, through the D-Bus filter;
 // - names: the names an app may own there, learned from what it asks for;
 // - links: the links and files an app opens outside its box;
+// - options: what a sandbox may have that an app's program asks for;
 // - sound: the app's sound, through SAM's sound relay in a box of its own;
 // - display: the display and the graphics cards an app's box shows;
 // - terminal: the filter for what an app prints on a terminal;
@@ -44,6 +45,7 @@ pub mod log;
 pub mod menu;
 pub mod names;
 pub mod notice;
+pub mod options;
 pub mod permissions;
 pub mod places;
 pub mod propose;
