@@ -3,10 +3,11 @@
 // the desktop finds their icon. The form is freedesktop.org's Desktop Entry
 // Specification.
 //
-// The app only gives words that the desktop shows or sorts by, cleaned
-// (inspect::Entry::cleaned): Name, Comment, Categories, StartupWMClass,
-// Terminal, and, where the app may be handed files, MimeType. Every other key
-// of its own entry is left out, known or not. SAM writes what starts:
+// The app only gives words that the desktop shows, sorts by or knows windows
+// by, cleaned (inspect::Entry::cleaned): Name, Comment, Categories,
+// StartupWMClass, Terminal, and, where the app may be handed files, MimeType.
+// Every other key of its own entry is left out, known or not. SAM writes what
+// starts:
 //
 //   Exec=/usr/bin/sam-jail open ID %F
 //   TryExec=/usr/bin/sam-jail

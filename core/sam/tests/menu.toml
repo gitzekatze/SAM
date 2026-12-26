@@ -65,7 +65,7 @@ SAM removed the app appimage-app-1
 
 # An app that tries to add a line, a key, a code or a command of its own, by
 # each value SAM takes and by each key it does not take; and one that asks for
-# every file type menu.rs keeps back, in any case and by their other names. The
+# every file type menu.rs keeps back, by all its names, some in capitals. The
 # home's name holds a backslash too.
 'back\slash' = ['''
 format = 1

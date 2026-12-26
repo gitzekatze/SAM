@@ -4316,7 +4316,7 @@ a start ended. The whole answer it hands on in the reply of
 Once the core has stored an app, it writes one menu entry for it, the file
 `applications/sam-ID.desktop` in your data folder (`~/.local/share`, or where
 `XDG_DATA_HOME` leads). What starts from the menu is SAM's own word, and the
-app only gives words to show and to sort by
+app only gives words to show, to sort by and to know its windows by
 (`sams_menu_entry_starts_the_app_only_through_sam`):
 
 - The command is `/usr/bin/sam-jail open ID %F`, by its whole path, which no
@@ -4342,11 +4342,20 @@ app only gives words to show and to sort by
   followed. If that fails, the app is added all the same, and the core says
   that the entry is missing.
 - An ID is not given again while a file or a link lies at its entry's name, so
-  an entry left over never starts another app.
+  within one data folder an entry left over never starts another app. Where
+  `XDG_DATA_HOME` differs between two commands, as it may in a terminal that
+  runs inside a snap, the core looks for the entry in another folder: a remove
+  then leaves the entry behind without a word, and it starts the app that gets
+  the same ID later, in that app's box.
+- No rule can tell whose window class an app names: one that names another
+  app's class, such as `firefox`, may have GNOME show that app's windows under
+  its own name and icon, and "New Window" there then starts it, in its box.
 - A remove deletes the entry first, unless the app still runs. An entry whose
-  command you changed stays, and so do a link in its place and one that SAM
-  cannot delete; the core names it. No start and no review changes an entry, so
-  the rest of what you change in it stays until the app goes.
+  command you changed in any way stays, and so do a link in its place and one
+  that SAM cannot delete; the core names it. Where the remove then fails at
+  another step, the entry is gone already although the app is still there, or
+  the core does not say why the entry stays. No start and no review changes an
+  entry, so the rest of what you change in it stays until the app goes.
 
 The core does not see entries that other tools made for the same AppImage.
 
