@@ -253,7 +253,8 @@ arch)
     contained docker.io/library/archlinux:base-20261220.0.641360@sha256:ff915a70e9b20e35d4bd0b596df4d5955ad252c3df03b9fcc8f71890ea5ae334 in-arch
     ;;
 in-fedora)
-    dnf install -y --setopt=install_weak_deps=False rust cargo gcc bubblewrap xdg-dbus-proxy \
+    # glibc-static is for the core's static program (core/sam/build.rs).
+    dnf install -y --setopt=install_weak_deps=False rust cargo gcc glibc-static bubblewrap xdg-dbus-proxy \
         squashfs-tools bsdtar util-linux dbus-daemon rpmdevtools libseccomp-devel systemd flatpak-spawn \
         sway wayland-utils xorg-x11-xauth pipewire pipewire-pulseaudio wireplumber pulseaudio-utils \
         python3-gobject-base glib2-devel pkgconf-pkg-config desktop-file-utils
