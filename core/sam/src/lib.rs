@@ -11,7 +11,8 @@
 // - boxes: Bubblewrap, and the base of every box SAM builds with it;
 // - intake: adding an AppImage, unpacked in the unpack box, and removing
 //   it again;
-// - inspect: what an unpacked app's programs tell, read in that box;
+// - inspect: what an unpacked app's programs tell, its name and its icon,
+//   read in that box;
 // - dbus: the desktop bus an app's box shows, through the D-Bus filter;
 // - names: the names an app may own there, learned from what it asks for;
 // - links: the links and files an app opens outside its box;
@@ -114,26 +115,33 @@ fn format_1<T: DeserializeOwned>(what: &str, text: &str) -> Result<T, Error> {
     toml::from_str(text).map_err(fail)
 }
 
-// The bytes of the regular file `path`, at most 64 KiB, following a link
+// The bytes of the regular file `path`, at most 64 KiB (read_most).
+fn read_file(path: &Path, follow: bool) -> io::Result<Vec<u8>> {
+    read_most(path, 64 << 10, follow)
+}
+
+// The bytes of the regular file `path`, at most `most`, following a link
 // to it only when `follow` says so: a pipe, a device or a huge file put
 // in its place cannot stop SAM. It is opened without waiting (a pipe would
 // wait for a writer), never as SAM's controlling terminal, and judged as
 // opened, so nothing can be swapped in between.
-fn read_file(path: &Path, follow: bool) -> io::Result<Vec<u8>> {
-    const MAX: u64 = 64 * 1024;
-    let not = || io::Error::other("not a regular file of at most 64 KiB");
+fn read_most(path: &Path, most: u64, follow: bool) -> io::Result<Vec<u8>> {
+    let not = || {
+        let most = most >> 10;
+        io::Error::other(format!("not a regular file of at most {most} KiB"))
+    };
     let nofollow = if follow { 0 } else { libc::O_NOFOLLOW };
     let flags = libc::O_NONBLOCK | libc::O_NOCTTY | nofollow;
     let mut open = OpenOptions::new();
     open.read(true).custom_flags(flags);
     let file = open.open(path)?;
     let meta = file.metadata()?;
-    if !meta.is_file() || meta.len() > MAX {
+    if !meta.is_file() || meta.len() > most {
         return Err(not());
     }
     let mut bytes = Vec::new();
-    file.take(MAX + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > MAX {
+    file.take(most + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > most {
         return Err(not());
     }
     Ok(bytes)

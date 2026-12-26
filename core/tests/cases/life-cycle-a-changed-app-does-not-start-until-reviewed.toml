@@ -6,7 +6,10 @@
 # SAM's record of the app (here: that its program is a 32-bit one) stops it
 # the same way. A folder and an AppImage whose names hold a code that writes
 # the terminal's clipboard (OSC 52) and a right-to-left mark are shown with
-# both escaped, and so is a key SAM does not know. Permissions SAM cannot
+# both escaped, and so is a key SAM does not know. A name with a second line
+# that would start a program without a sandbox is shown on one line, as what
+# the app calls itself, without markup, such codes or a quote that could end
+# it, and with its Thai letters as they are. Permissions SAM cannot
 # read are neither started nor reviewed, and SAM names their file and says
 # what the person can do. With every switch on, the review names each, with
 # what it really gives and how risky that is, the riskiest last, and warns
@@ -95,7 +98,7 @@ tells = { contains = '''
 
 [[then]]
 [then.change]
-record = { "/appimage" = "/\u001b]52;c;WA==\u0007\u200f.AppImage" }
+record = { "/appimage" = "/\u001b]52;c;WA==\u0007\u200f.AppImage", "/name" = "X\"\nExec=/bin/sh <b>\u0E01\u0E35\u0E48\u001b\u200f" }
 permissions = '''
 format = 1
 files.extra_folders = [{ path = "/\u001b]52;c;WA==\u0007\u200f", access = "read-write" }]
@@ -104,6 +107,7 @@ files.extra_folders = [{ path = "/\u001b]52;c;WA==\u0007\u200f", access = "read-
 [then.review]
 reply = { ok = true }
 tells = { contains = '''SAM cannot always tell what was changed outside it, and never by whom. Confirm a change only if you made it yourself or know who did.
+SAM's record says that the app calls itself "X' Exec=/bin/sh ‹b›กี่".
 With its settings now, {id} may
 - read its AppImage, "/\u{1b}]52;c;WA==\u{7}\u{200f}.AppImage"
 - run 32-bit programs
