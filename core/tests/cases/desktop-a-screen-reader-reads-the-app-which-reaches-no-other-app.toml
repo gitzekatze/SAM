@@ -7,7 +7,8 @@
 #
 # Nothing else gets through: not the list of all apps, another app's window
 # or what it says, no function of the screen reader, no listening to events
-# or keys, no key pressed by the app, no bus monitor, no name. Nor does the
+# or keys, no key pressed by the app, no bus monitor, no name, and no process
+# number but that of a program that has called the app. Nor does the
 # app take one out of the registry's list (Unembed, which Flatpak allows):
 # that call names whom to take out in its text, which the filter does not
 # read, so an app could take out others. The names it asks for in vain there
@@ -181,9 +182,12 @@ for function in ["GetKeystrokeListeners", "GetDeviceEventListeners", "NotifyList
 print("RegisterEvent:", ask(REGISTRY, EVENTS, ATSPI + "Registry.RegisterEvent"))
 print("Unembed:", ask(REGISTRY, ROOT, ATSPI + "Socket.Unembed", me))
 print("GetChildren:", ask(REGISTRY, ROOT, ATSPI + "Accessible.GetChildren"))
-for who, (name, _) in zip(["the screen reader's window", "another app's window"], listeners):
-    print(f"{who}:", ask(name, ROOT, ATSPI + "Accessible.GetChildren"))
 DBUS = "org.freedesktop.DBus"
+for who, (name, _) in zip(["the screen reader's", "another app's"], listeners):
+    print(f"{who} window:", ask(name, ROOT, ATSPI + "Accessible.GetChildren"))
+    process = ask(DBUS, "/org/freedesktop/DBus", DBUS + ".GetConnectionUnixProcessID",
+                  GLib.Variant("(s)", (name,)))
+    print(f"{who} process:", process if isinstance(process, str) else "known")
 print("BecomeMonitor:", ask(DBUS, "/org/freedesktop/DBus", DBUS + ".Monitoring.BecomeMonitor",
                             GLib.Variant("(asu)", ([], 0))))
 for name in [REGISTRY, "org.example.Own"]:
@@ -210,7 +214,9 @@ sh = [
   "Unembed: AccessDenied",
   "GetChildren: AccessDenied",
   "the screen reader's window: AccessDenied",
+  "the screen reader's process: known",
   "another app's window: NameHasNoOwner",
+  "another app's process: ServiceUnknown",
   "BecomeMonitor: AccessDenied",
   "org.a11y.atspi.Registry: AccessDenied",
   "org.example.Own: ServiceUnknown",

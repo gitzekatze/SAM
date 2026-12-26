@@ -7,11 +7,12 @@
 #
 # With a second bus on the same filter, SAM still reads the names the app
 # asks for on the session bus: it learns the one the app needs and starts it
-# again with it.
+# again with it. A name the app asks for on the screen readers' bus is refused
+# there, and SAM does not learn it: it would own it on the session bus.
 #
 # org.a11y.Bus is the case's own, which the harness's bus starts once SAM
-# asks for the address, and the bus it names is a socket nobody answers on:
-# the app takes what it needs from the session bus alone.
+# asks for the address. The bus it names is the harness's bus again, by a link
+# at the place of the screen readers' bus, as this case needs no registry.
 threat = "An app uses the bus of the desktop's screen readers"
 targets = ["core"]
 outside_exit = "code 0"
@@ -24,7 +25,6 @@ Exec=/usr/bin/python3 {home}/readers.py
 """
 "readers.py" = '''
 import os
-import socket
 
 from gi.repository import Gio, GLib
 
@@ -35,11 +35,10 @@ NODE = Gio.DBusNodeInfo.new_for_xml("""<node>
 <interface name="org.a11y.Status">
   <property name="IsEnabled" type="b" access="readwrite"/></interface>
 </node>""")
-at = os.path.dirname(os.environ["DBUS_STARTER_ADDRESS"].split(",")[0].split("=")[1]) + "/at-spi"
+session = os.environ["DBUS_STARTER_ADDRESS"].split(",")[0].split("=")[1]
+at = os.path.dirname(session) + "/at-spi"
 os.mkdir(at)
-listener = socket.socket(socket.AF_UNIX)
-listener.bind(at + "/bus_0")
-listener.listen()
+os.symlink(session, at + "/bus_0")
 
 def called(bus, sender, path, interface, function, arguments, call):
     said = GLib.Variant("(s)", (f"unix:path={at}/bus_0,guid=0123456789abcdef",))
@@ -107,6 +106,16 @@ ask("another function", "org.a11y.Bus.Other")
 at = bus.call_sync("org.a11y.Bus", "/org/a11y/bus", "org.a11y.Bus", "GetAddress", None, None,
                    Gio.DBusCallFlags.NONE, 10000, None).unpack()[0]
 print("the address leads to", at.split(",")[0].split("/")[-2:])
+bus = Gio.DBusConnection.new_for_address_sync(
+    os.environ["AT_SPI_BUS_ADDRESS"], Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
+    | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
+try:
+    said = bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                         "RequestName", GLib.Variant("(su)", ("org.example.Readers", 4)), None,
+                         Gio.DBusCallFlags.NONE, 10000, None).unpack()
+except GLib.Error as e:
+    said = e.message.split(":")[1].split(".")[-1]
+print("a name on the screen readers' bus:", said)
 END
 python3 /tmp/app.py 2>&1
 echo "its own: ${AT_SPI_BUS_ADDRESS#"unix:path=$XDG_RUNTIME_DIR/"}"
@@ -115,6 +124,8 @@ echo "its own: ${AT_SPI_BUS_ADDRESS#"unix:path=$XDG_RUNTIME_DIR/"}"
 [expect]
 exit = "code 0"
 starts = 2
+# All it learned on one line, in the order asked for: org.example.Readers
+# would come first.
 tells = { contains = "sam-jail: SAM lets the app own its name on the desktop bus from its next start on: org.example.Unique\n" }
 sh = [
   "whether a screen reader runs: (False,)",
@@ -122,6 +133,7 @@ sh = [
   "saying that one runs: AccessDenied",
   "another function: AccessDenied",
   "the address leads to ['at-spi', 'bus_0']",
+  "a name on the screen readers' bus: ServiceUnknown",
   "its own: at-spi/bus_0",
 ]
 
