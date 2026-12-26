@@ -330,6 +330,14 @@ pub struct Mount {
     pub kind: String,
 }
 
+impl Mount {
+    // Whether what this mount shows is `m`'s root or lies below that, in the
+    // same file system.
+    pub fn lies_in(&self, m: &Mount) -> bool {
+        self.dev == m.dev && self.root.starts_with(&m.root)
+    }
+}
+
 // The mounts of the mount table `table`, which writes a space, tab, new
 // line or backslash in a path as a backslash and three octal digits.
 pub fn mount_points(table: &[u8]) -> Vec<Mount> {
