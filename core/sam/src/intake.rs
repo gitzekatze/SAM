@@ -859,7 +859,8 @@ const PROBE: &str = r#"d="/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)"
 // bytes, no swap and `tasks` tasks, and the runtime folder by which
 // systemd-run finds the manager: /run/user/UID where it is a real folder of
 // SAM's user with mode 0700, as logind makes it, else the one SAM was
-// given. None unless a probe in such a scope finds exactly that limit and
+// given. With --collect the manager forgets the scope once it has ended, also
+// one that ended at its limit, which it would else keep as failed. None unless a probe in such a scope finds exactly that limit and
 // no swap in its own cgroup within 10 s, today's check.
 fn group(memory: u64, tasks: &str) -> Option<(Vec<String>, Option<OsString>)> {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -868,7 +869,8 @@ fn group(memory: u64, tasks: &str) -> Option<(Vec<String>, Option<OsString>)> {
     let scope = |kind| {
         let (n, pid) = (NEXT.fetch_add(1, Ordering::Relaxed), std::process::id());
         let command = format!(
-            "/usr/bin/systemd-run --user --scope --quiet --unit=sam-unpack-{kind}{pid}-{since}-{n} \
+            "/usr/bin/systemd-run --user --scope --collect --quiet \
+             --unit=sam-unpack-{kind}{pid}-{since}-{n} \
              -p MemoryMax={memory} -p MemorySwapMax=0 -p TasksMax={tasks} --"
         );
         command.split(' ').map(String::from).collect::<Vec<_>>()
