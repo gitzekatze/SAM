@@ -55,7 +55,7 @@
 
 use crate::intake::by;
 use crate::places::{self, Host};
-use crate::{layers, Error};
+use crate::{escaped, layers, no_box, quoted, Error};
 use rustix::fs::{makedev, statx, AtFlags, OFlags, ResolveFlags, StatxAttributes, StatxFlags};
 use rustix::io::{fcntl_setfd, FdFlags};
 use rustix::process::{getgid, getuid, kill_process_group, setrlimit};
@@ -281,8 +281,9 @@ impl Bubblewrap {
     pub fn find_in(own: &Path, system: &Path) -> Result<Bubblewrap, Error> {
         match fs::symlink_metadata(own) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Bubblewrap::at(system),
-            Err(e) => Err(Error::Failed(format!(
-                "SAM cannot look for its own Bubblewrap at {own:?}: {e}; it starts no box"
+            Err(e) => Err(no_box(format!(
+                "SAM cannot look for its own Bubblewrap at {}: {e}; it starts no box",
+                quoted(own)
             ))),
             Ok(_) => Bubblewrap::at(own),
         }
@@ -307,9 +308,11 @@ impl Bubblewrap {
                 path: path.to_owned(),
                 version: said,
             }),
-            _ => Err(Error::Failed(format!(
-                "{path:?} is no Bubblewrap 0.12.0 or newer ({said}); SAM starts no box with it, as \
-                 an older one follows links an app planted while it builds the box"
+            _ => Err(no_box(format!(
+                "{} is no Bubblewrap 0.12.0 or newer ({}); SAM starts no box with it, as an older \
+                 one follows links an app planted while it builds the box",
+                quoted(path),
+                escaped(&said)
             ))),
         }
     }
@@ -671,7 +674,7 @@ pub fn base(
         b.data("/etc/hosts", "0644", HOSTS)?;
     }
     let helper = File::open(helper).map_err(|e| {
-        let why = format!("SAM's helper {helper:?} cannot be opened: {e}");
+        let why = format!("SAM's helper {} cannot be opened: {e}", quoted(helper));
         Error::Failed(why)
     })?;
     b.bind(helper.into(), HELPER);
@@ -771,7 +774,7 @@ impl Base {
     // a mount over that file, which the kernel refuses over a file of data()'s,
     // as Bubblewrap deletes that once it is shown.
     pub fn file(&mut self, how: &str, at: &OsStr, perms: &str, text: &[u8]) -> Result<(), Error> {
-        let fail = |e: io::Error| Error::Failed(format!("the box's {at:?}: {e}"));
+        let fail = |e: io::Error| Error::Failed(format!("the box's {}: {e}", quoted(at)));
         let file = crate::memory_file(c"sam-box-file").map_err(fail)?;
         file.write_all_at(text, 0).map_err(fail)?;
         crate::seal(&file).map_err(fail)?;

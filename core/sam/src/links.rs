@@ -68,7 +68,7 @@ use crate::permissions::{NetworkAccess, Permissions};
 use crate::places::{self, Host};
 use crate::record::AppId;
 use crate::run::APP;
-use crate::{failed, intake, Error};
+use crate::{failed, intake, quoted, Error};
 use rustix::fs::{OFlags, ResolveFlags};
 use std::env::ArgsOs;
 use std::ffi::OsStr;
@@ -173,7 +173,7 @@ pub fn open(name: &str, mut args: ArgsOs) -> Result<(), String> {
             .args(args)
             .env("GIO_LAUNCHED_DESKTOP_FILE_PID", number)
             .exec();
-        return Err(format!("{target:?} cannot be started: {why}"));
+        return Err(format!("{} cannot be started: {why}", quoted(target)));
     }
     let target = target.as_bytes();
     let link = target.strip_prefix(b"file://");

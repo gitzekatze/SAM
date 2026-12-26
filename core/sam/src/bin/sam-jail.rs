@@ -1,7 +1,7 @@
 // sam-jail, SAM's command line, also what menu entries start:
 //
-//   sam-jail [--json] add APPIMAGE [--permissions FILE] [--checksum SUM] [--yes]
-//                                  [--allow-self-unpack]
+//   sam-jail [--json] add APPIMAGE [--for ID] [--permissions FILE]
+//                                  [--checksum SUM] [--yes] [--allow-self-unpack]
 //   sam-jail [--json] run ID [--open PATH]... [-- ARG...]
 //   sam-jail [--json] open ID [PATH]...
 //   sam-jail [--json] review ID [--yes]
@@ -11,6 +11,8 @@
 //   sam-jail [--json] logs ID [N]
 //   sam-jail [--json] doctor
 //
+// A program that asks the person for SAM writes --ask in place of --json.
+//
 // add unpacks the AppImage in SAM's unpack box and stores the permissions
 // file as handed in, or refuses it by a place rule (sam::intake); without a
 // file it stores the permissions that SAM proposes once it looked at the app
@@ -19,7 +21,10 @@
 // else does not unpack it. Where SAM has an app from that path already, add
 // gives that app what lies there now, and keeps its private home and, without
 // a file, its settings (intake.rs, renew()); it refuses while the app runs, and
-// where the settings changed outside SAM until a review. run starts the app in
+// where the settings changed outside SAM until a review. With --for it does so
+// for the app ID, whose newer version lies at another path, unless another app
+// is from there; without it, it only tells that an app by the same name is
+// there. run starts the app in
 // its box, which shows it the files PATH, with the arguments ARG (sam::run).
 // open is for the app's menu entry (menu.rs): every word after the ID is a
 // file, whatever it looks like, as the desktop puts the names of files there
@@ -27,7 +32,7 @@
 // path. Where the app did not start, failed within 10 seconds, or runs without
 // a part of Landlock, the desktop shows the person a notification
 // (sam::notice), but none with --json, nor where SAM's errors go to a terminal
-// it runs in front on. review shows on stderr what an app may do and confirms
+// it runs in front on (with --ask, see started()). review shows on stderr what an app may do and confirms
 // it, before which an app whose settings changed outside SAM, or whose granted
 // folder leads elsewhere since, does not start. remove deletes an app SAM
 // added, its folder and all in it, its menu entry, the logs of its starts
@@ -69,8 +74,9 @@
 // SAM does not add an AppImage or a place rule refuses a place, with
 // ANSWER as intake.rs gives it, or where the person's yes is missing, with
 // "needs your yes", or where they must review the app's settings first, with
-// "review", and null otherwise. Where SAM had looked at the app, the
-// data also holds the ID of the app SAM has from that path (`app`) and whether
+// "review", or add its AppImage again, with "add again", or where SAM can
+// build no box here, with "no box", and null otherwise. Where SAM had looked
+// at the app, the data also holds the ID of the app SAM has from that path (`app`) and whether
 // the AppImage's content changed since SAM unpacked it (`changed`), both null
 // for a new app; the app's `name`, the `permissions` text, which SAM stores
 // as it is once handed in, what it grants (`may`, a list of `words` with
@@ -88,8 +94,9 @@
 // on stderr. run's reply holds the app's exit code, whether it succeeded, a
 // summary of how it ended in a few words, the reason it failed as far as its
 // output tells (a sentence, also told as below; else null, as always where
-// stderr is a file or a pipe, which SAM does not read), and what the helper in
-// the box reported of Landlock; with --json the app's own output goes to
+// stderr is a file or a pipe, which SAM does not read), whether it failed
+// within 10 seconds (`soon`), and what the helper in the box reported of
+// Landlock; with --json the app's own output goes to
 // stderr, so that stdout holds the reply alone. It ends with 0 when
 // the command did its work, 1 when it did not, and 2 for arguments it does
 // not know; run ends with the app's own exit code, or with 127 when the app
@@ -106,6 +113,12 @@
 // and for the last one "not checked") and what it `says`; it ends with 3, as
 // today's SAM's does, where something apps need is missing, and with 1 where
 // the check did not finish.
+//
+// With --ask the same reply is the last of several lines on stdout, each a
+// JSON object: before it come {"note":SENTENCE}, as soon as SAM has it, for
+// each line that SAM else tells on stderr, and, where SAM would ask on the
+// terminal, {"ask":QUESTION} (sam::risk::Question), after which it reads one
+// line from stdin (agreed()).
 //
 // What the library has to tell the person beside its answer, such as the
 // names an app learned (names.rs), goes to stderr, a line each; and so do
@@ -125,32 +138,39 @@ use sam::permissions::NetworkAccess;
 use sam::places::{self, Host};
 use sam::propose::propose;
 use sam::record::{AppId, Record, STATE};
-use sam::risk::{always, Risk};
+use sam::risk::{always, Question, Risk};
 use sam::run::{self, Start};
-use sam::{apps, notice, Error};
+use sam::{apps, notice, quoted, record, terminal, Error};
 use serde_json::{json, Value};
 use std::ffi::OsString;
-use std::io::{IsTerminal, Write};
+use std::io::{BufRead, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::atomic::Ordering::SeqCst;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
 // What a command did: its exit code, and a sentence and the reply's data.
 type Done = (u8, Result<(String, Value), Error>);
 
+// Whether a program asks the person for SAM (--ask).
+static ASKS: AtomicBool = AtomicBool::new(false);
+
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    let json = args.first().is_some_and(|a| a == "--json");
+    let first = |word| args.first().is_some_and(|a| a == word);
+    let asks = first("--ask");
+    ASKS.store(asks, SeqCst);
+    let json = asks || first("--json");
     let mut more = Value::Null;
     let Some((code, done)) = command(&args[usize::from(json)..], json, &mut more) else {
-        let usage = "sam-jail [--json] add APPIMAGE [--permissions FILE] [--checksum SUM] [--yes] \
-                     [--allow-self-unpack], \
+        let usage = "sam-jail [--json] add APPIMAGE [--for ID] [--permissions FILE] \
+                     [--checksum SUM] [--yes] [--allow-self-unpack], \
                      sam-jail [--json] run ID [--open PATH]... [-- ARG...], \
                      sam-jail [--json] open ID [PATH]..., \
                      sam-jail [--json] review ID [--yes], \
                      sam-jail [--json] remove ID [--yes], sam-jail [--json] list, \
                      sam-jail [--json] stop ID, sam-jail [--json] logs ID [N], \
-                     or sam-jail [--json] doctor";
+                     or sam-jail [--json] doctor; --ask in place of --json is for a program that \
+                     asks the person for SAM";
         let _ = writeln!(std::io::stderr(), "sam-jail: usage: {usage}");
         return ExitCode::from(2);
     };
@@ -228,19 +248,21 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
         return Some(started(&id, &opened, &args, json, true));
     }
     let (mut file, mut checksum, mut yes, mut itself) = (None, None, false, false);
+    let mut by = None;
     while let Some(arg) = rest.next() {
         match arg.to_str()? {
             "--yes" => yes = true,
             "--allow-self-unpack" => itself = true,
+            "--for" => by = Some(rest.next()?.to_str()?),
             "--permissions" => file = Some(Path::new(rest.next()?)),
             "--checksum" => checksum = Some(rest.next()?.to_str()?),
             _ => return None,
         }
     }
-    ended(match (what.to_str()?, file, checksum, itself) {
-        ("add", ..) => add(Path::new(target), file, checksum, itself, yes, more),
-        ("review", None, None, false) => closed(&id, true, yes),
-        ("remove", None, None, false) => closed(&id, false, yes),
+    ended(match (what.to_str()?, by, file, checksum, itself) {
+        ("add", ..) => add(Path::new(target), by, file, checksum, itself, yes, more),
+        ("review", None, None, None, false) => closed(&id, true, yes),
+        ("remove", None, None, None, false) => closed(&id, false, yes),
         _ => return None,
     })
 }
@@ -293,14 +315,15 @@ fn helper() -> Result<PathBuf, Error> {
     Ok(exe.with_file_name("sam-jail-inside"))
 }
 
-// Adds the AppImage (intake.rs) with the permissions file `file`, or without
-// one with the settings of the app SAM has from it, or else with SAM's
-// proposal, as it read and judged them, once, and showed them to the person
-// (see the top of this file). A place that a rule refuses fails the add before
-// the question. `more` gets what the person needs for a yes, for the reply
-// without one.
+// Adds the AppImage (intake.rs), as a new version of the app `by` where it
+// names one, with the permissions file `file`, or without one with the
+// settings of the app SAM has from it, or else with SAM's proposal, as it read
+// and judged them, once, and showed them to the person (see the top of this
+// file). A place that a rule refuses fails the add before the question. `more`
+// gets what the person needs for a yes, for the reply without one.
 fn add(
     appimage: &Path,
+    by: Option<&str>,
     file: Option<&Path>,
     checksum: Option<&str>,
     itself: bool,
@@ -315,7 +338,7 @@ fn add(
     let var = |name: &str| std::env::var_os(name);
     let host = Host::new(var)?;
     // It holds the app's lock until all is stored.
-    let held = Known::of(&host, appimage)?;
+    let held = Known::of(&host, appimage, by)?;
     let known = held.as_ref();
     let kept = known.map(|k| Asked::of(&host, k.text.clone()));
     let given = file.map(|f| Asked::read(&host, f)).or(kept).transpose()?;
@@ -345,6 +368,16 @@ fn add(
     if !granted.desktop.saved_logins {
         told("the app may not remember logins, as its permissions leave saved_logins off");
     }
+    let ids = record::ids(host.home()).filter(|id| intake::alike(id, appimage));
+    let alike: Vec<_> = ids.map(|id| id.as_str().to_owned()).collect();
+    if known.is_none() && !alike.is_empty() {
+        told(&format!(
+            "SAM has {} by the same name already. This file becomes an app of its own, with an \
+             empty home. If it is a newer version, `sam-jail add APPIMAGE --for ID` gives it to \
+             that app instead",
+            alike.join(", ")
+        ));
+    }
     let places = asked.judged.granted();
     // Where the folders of the settings kept led when the person confirmed them.
     // Where one leads elsewhere now, --yes alone is no yes to it: it was never
@@ -353,8 +386,13 @@ fn add(
         (Some(k), None) => &k.record.granted,
         _ => &places,
     };
-    let (risk, may) = granted.listed(host.home(), before, &places);
-    let harmless = risk < Risk::ThinkTwice && *before == places;
+    let (title, button) = match known {
+        Some(_) => ("Update This App?", "Update"),
+        None => ("Add This App?", "Add"),
+    };
+    let may = granted.grants(host.home(), before, &places);
+    let mut question = Question::new(title, button, String::new(), may);
+    let harmless = question.risk() < Risk::ThinkTwice && *before == places;
     let yes = match yes {
         true => Some(harmless || file.is_some()),
         false => (harmless && known.is_none()).then_some(true),
@@ -365,14 +403,11 @@ fn add(
     let mut what = String::new();
     if let Some(p) = &prepared {
         let (name, sum) = (&p.seen.entry.name, &p.fingerprint.sha256);
-        let mut now = granted.grants(host.home(), before, &places);
-        now.sort_by_key(|g| g.0);
-        let grants = now.iter();
-        let grants = grants.map(|(r, words)| json!({"rating": r.to_string(), "words": words}));
+        let now = &question.may;
         let changed = known.map(|k| k.record.fingerprint.sha256 != *sum);
         *more = json!({"app": known.map(|k| k.record.id.as_str()), "changed": changed,
                        "name": name, "permissions": asked.text(), "checksum": sum,
-                       "may": grants.collect::<Vec<_>>()});
+                       "may": question.json()["may"]});
         // The command holds no name of a file: a shell may run what an
         // AppImage's author wrote into one.
         if !harmless {
@@ -388,20 +423,23 @@ fn add(
         if let Some(k) = known {
             let (id, called) = (k.record.id.as_str(), k.record.name.replace('"', "'"));
             let (content, warning) = match changed {
+                Some(true) if by.is_some() => (
+                    "is another file than the one SAM unpacked as",
+                    "Agree only if you know who made it: it can read all the app saved.\n",
+                ),
                 Some(true) => (
-                    "changed since",
+                    "changed since SAM unpacked it as",
                     "Agree only if you replaced the file yourself or know who did: it can read \
                      all the app saved.\n",
                 ),
-                _ => ("is the same as when", ""),
+                _ => ("is the same as when SAM unpacked it as", ""),
             };
             what = format!(
-                "This AppImage {content} SAM unpacked it as {id}, which called itself \
-                 \"{called}\".\n{warning}{what}"
+                "This AppImage {content} {id}, which called itself \"{called}\".\n{warning}{what}"
             );
             if file.is_some() {
                 let had = k.permissions.grants(host.home(), &[], &k.record.granted);
-                for (change, of, not) in [("no longer", &had, &now), ("new", &now, &had)] {
+                for (change, of, not) in [("no longer", &had, now), ("new", now, &had)] {
                     for (risk, words) in of.iter().filter(|g| !not.contains(g)) {
                         what += &format!("{change}: [{risk}] {words}\n");
                     }
@@ -417,8 +455,8 @@ fn add(
     // Of a file handed in for a new app, SAM asks before it knows the app's
     // programs.
     let x86_32 = prepared.as_ref().is_some_and(|p| p.x86_32);
-    what += &format!(" may{}{may}", always(appimage, x86_32));
-    agreed(yes, &next, (risk, &what))?;
+    question.says = format!("{what} may{}", always(appimage, x86_32));
+    agreed(yes, &next, &question)?;
     let prepared = match prepared {
         Some(prepared) => prepared,
         None => prepare()?,
@@ -437,8 +475,9 @@ fn add(
     let (others, all) = sam::menu::others(&host, appimage);
     for other in &others {
         told(&format!(
-            "the entry {other:?} starts this AppImage without SAM's box; delete it, or switch it \
-             off with the line Hidden=true. SAM's own entry is marked \"(sandboxed by SAM)\""
+            "the entry {} starts this AppImage without SAM's box; delete it, or switch it off \
+             with the line Hidden=true. SAM's own entry is marked \"(sandboxed by SAM)\"",
+            quoted(other)
         ));
     }
     if !all {
@@ -447,7 +486,8 @@ fn add(
              this AppImage without its box",
         );
     }
-    let mut said = format!("SAM added the app {}, unpacked into {copy:?}", id.as_str());
+    let (named, into) = (id.as_str(), quoted(&copy));
+    let mut said = format!("SAM added the app {named}, unpacked into {into}");
     for why in &read_only {
         said.push_str(&format!("\n{why}"));
     }
@@ -471,9 +511,13 @@ fn add(
 // notification says that SAM did not start the app, that the app failed soon
 // (Ended::soon), or, while it runs, what it lacks of Landlock (Start::lost),
 // but none once SAM is asked to close: at logout the session bus may go first,
-// and the start fails for that.
+// and the start fails for that. A program that asks for SAM may leave a lost
+// protection unsaid, so with --ask that shows whoever reads, and it may be gone
+// by the time the app fails: SAM then looks whether its output still has a
+// reader, whose end is all that ready() can find there.
 fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool, read: bool) -> Done {
-    let shows = |title: &str, why: &str| {
+    let asks = ASKS.load(SeqCst);
+    let shown = |title: &str, why: &str, read: bool| {
         let runtime = places::needed(|n| std::env::var_os(n), "XDG_RUNTIME_DIR");
         if let (false, Ok(runtime)) = (read || run::ASKED.load(SeqCst), runtime) {
             notice::send(
@@ -483,6 +527,10 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool, read: bo
             );
         }
     };
+    let shows = |title: &str, why: &str| {
+        let gone = asks && terminal::ready([1], 0) == [true];
+        shown(title, why, read && !gone);
+    };
     let less = format!("{id} is running without some of its protection");
     let app = Start {
         id,
@@ -490,7 +538,7 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool, read: bo
         args,
         to_errors: json,
         portal: portal::open,
-        lost: &|lost| shows(&less, lost),
+        lost: &|lost| shown(&less, lost, read && !asks),
     };
     let failed = format!("The start of {id} failed");
     let ended = match helper().and_then(|h| run::run(&h, &app, &mut told)) {
@@ -508,12 +556,12 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool, read: bo
         Some(layers) => {
             let data = json!({"app": id, "exit_code": ended.code, "success": ended.success,
                               "summary": ended.summary, "reason": ended.reason,
-                              "layers": layers});
+                              "soon": ended.soon, "layers": layers});
             Ok((String::new(), data))
         }
         None => {
             shows(&failed, &ended.summary);
-            Err(Error::Failed(ended.summary))
+            Err(sam::no_box(ended.summary))
         }
     };
     (u8::try_from(ended.code).unwrap_or(u8::MAX), done)
@@ -538,36 +586,55 @@ fn checked() -> Done {
     (code, Ok((said.join("\n"), data)))
 }
 
-// Tells the person `line`.
+// Tells the person `line`, by the program that asks for SAM where there is one.
 fn told(line: &str) {
-    let _ = writeln!(std::io::stderr(), "sam-jail: {line}");
+    let _ = match ASKS.load(SeqCst) {
+        true => writeln!(std::io::stdout(), "{}", json!({ "note": line })),
+        false => writeln!(std::io::stderr(), "sam-jail: {line}"),
+    };
 }
 
-// Shows the person `what`, with its highest rating `risk`, and takes their
-// yes to it: known already (`yes`), or asked for on their terminal, where
-// all but "y" and "yes" is a no, and all but "yes" where it is Dangerous, so
-// that nobody grants that by habit. Both what it asks and the answer must
-// pass the terminal: with stderr elsewhere the person would not see the
-// question, and a pipe's "y" is no person's. What was typed before the
-// question is thrown away, as it cannot be an answer to it. Where SAM could
-// not ask, `next` says how to give a yes; who was asked and said no knows.
-fn agreed(yes: Option<bool>, mut next: &str, (risk, what): (Risk, &str)) -> Result<(), Error> {
+// Shows the person `question` and takes their yes to it: known already
+// (`yes`), or asked for on their terminal, where all but "y" and "yes" is a
+// no, and all but "yes" where it is Dangerous, so that nobody grants that by
+// habit. Both what it asks and the answer must pass the terminal: with stderr
+// elsewhere the person would not see the question, and a pipe's "y" is no
+// person's. What was typed before the question is thrown away, as it cannot be
+// an answer to it. Where SAM could not ask, `next` says how to give a yes; who
+// was asked and said no knows.
+//
+// With --ask, a program shows the person the question, a line of JSON, and
+// writes a line back. That is a yes only where it holds the word "yes" and
+// nothing else, whatever the risk, and where SAM could hand over the question;
+// all else is a no, also a pipe that closes, and SAM reads no more than that
+// word is long. Meanwhile SAM keeps what it asks about, and the app's lock.
+fn agreed(yes: Option<bool>, mut next: &str, question: &Question) -> Result<(), Error> {
     let (input, mut errors) = (std::io::stdin(), std::io::stderr());
-    let _ = writeln!(errors, "{what}");
-    let dangerous = risk == Risk::Dangerous;
+    let _ = writeln!(errors, "{}", question.text());
     let mut answer = String::new();
-    if yes.is_none() && input.is_terminal() && errors.is_terminal() {
+    let agreed = if let Some(yes) = yes {
+        yes
+    } else if ASKS.load(SeqCst) {
+        next = "";
+        let asked = json!({ "ask": question.json() });
+        let asked = writeln!(std::io::stdout(), "{asked}");
+        let read = asked.and_then(|()| input.lock().take(4).read_line(&mut answer));
+        read.is_ok() && answer == "yes\n"
+    } else if input.is_terminal() && errors.is_terminal() {
+        next = "";
         let _ = tcflush(&input, QueueSelector::IFlush);
-        let question = match dangerous {
+        let dangerous = question.risk() == Risk::Dangerous;
+        let ask = match dangerous {
             true => "Some of this is Dangerous. If you agree, type yes in full: ",
             false => "Do you agree? [y/N] ",
         };
-        let _ = write!(errors, "{question}");
+        let _ = write!(errors, "{ask}");
         let _ = input.read_line(&mut answer);
-        next = "";
-    }
-    let answer = answer.trim().to_lowercase();
-    let agreed = yes.unwrap_or(answer == "yes" || answer == "y" && !dangerous);
+        let answer = answer.trim().to_lowercase();
+        answer == "yes" || answer == "y" && !dangerous
+    } else {
+        false
+    };
     agreed.then_some(()).ok_or(Error::Declined {
         answer: "needs your yes",
         why: format!("SAM changed nothing without your yes. {next}")
@@ -584,7 +651,7 @@ fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
     let next = "Give it on a terminal or with --yes";
     let did = if review {
         let yes = yes.then_some(true);
-        run::review(&Host::new(var)?, id, |what| agreed(yes, next, what))?;
+        run::review(&Host::new(var)?, id, |asked| agreed(yes, next, asked))?;
         "confirmed the settings of"
     } else {
         let needed = |name| places::needed(var, name);
@@ -594,16 +661,17 @@ fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
             // A record that SAM cannot read names no AppImage, and the app
             // goes all the same; without a folder there is no app.
             let from = match Record::read(&home, &app) {
-                Ok(record) => format!(", {:?},", record.appimage),
+                Ok(record) => format!(", {},", quoted(record.appimage)),
                 Err(_) if app.folder(&home).exists() => String::new(),
                 Err(e) => return Err(e),
             };
-            let what = format!(
+            let says = format!(
                 "SAM deletes the app {id}, its menu entry, its logs and its private home, with all \
                  the app saved there. This cannot be undone. The AppImage it came from{from} stays."
             );
             // It grants nothing, so a "y" is enough.
-            agreed(None, next, (Risk::Harmless, &what))?;
+            let question = Question::new("Remove This App?", "Remove", says, vec![]);
+            agreed(None, next, &question)?;
         }
         let (data, runtime) = (places::data(var, &home), needed("XDG_RUNTIME_DIR")?);
         let stays = run::remove(&home, &data, &runtime, id)?;

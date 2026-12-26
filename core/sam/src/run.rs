@@ -176,10 +176,10 @@ use crate::permissions::{Access, NetworkAccess};
 use crate::places::{self, Host};
 use crate::reasons;
 use crate::record::{self, AppId, Fingerprint, Record, STATE};
-use crate::risk::{always, Risk};
+use crate::risk::{always, Question};
 use crate::{
-    failed, layers, menu, new_private_folder, open_read_only, private_folders, rooms, terminal,
-    Error,
+    failed, layers, menu, new_private_folder, open_read_only, private_folders, quoted, rooms,
+    terminal, Error,
 };
 use rustix::io::Errno;
 use rustix::process::{pidfd_open, pidfd_send_signal, Pid, PidfdFlags, Signal};
@@ -414,18 +414,22 @@ pub fn start(
         let was = record.granted.get(i);
         if s.fd.is_some() && was != Some(&now) {
             let (named, id) = (&s.named, app.id);
-            return Err(Error::Failed(match was {
+            let now = quoted(now);
+            let why = match was {
                 Some(was) => format!(
-                    "SAM did not start {id}: {named} led to {was:?} when you granted it and now \
-                     leads to {now:?}. If you changed it yourself, look at it and confirm it with \
-                     `sam-jail review {id}`. If you did not, put it back."
+                    "SAM did not start {id}: {named} led to {} when you granted it and now leads \
+                     to {now}. If you changed it yourself, look at it and confirm it with \
+                     `sam-jail review {id}`. If you did not, put it back.",
+                    quoted(was)
                 ),
                 None => format!(
                     "SAM did not start {id}: SAM has not yet remembered where {named} leads; \
-                     it leads to {now:?} now. If that is the folder you mean, confirm it with \
+                     it leads to {now} now. If that is the folder you mean, confirm it with \
                      `sam-jail review {id}`."
                 ),
-            }));
+            };
+            let answer = "review";
+            return Err(Error::Declined { answer, why });
         }
     }
     let network = permissions.network.access == NetworkAccess::Full;
@@ -446,7 +450,7 @@ pub fn start(
     let looks = host.looks()?.into_iter().map(|(fd, p)| (fd, p, false));
     let mut shown: Vec<_> = looks.collect();
     let linked = host.linked_looks(&shown).into_iter();
-    let linked: Vec<_> = linked.map(|place| format!("{place:?}")).collect();
+    let linked: Vec<_> = linked.map(quoted).collect();
     if !linked.is_empty() {
         let linked = linked.join(", ");
         tell(&format!(
@@ -479,8 +483,9 @@ pub fn start(
         let place = at.join(folder);
         made(&home, Path::new(folder)).map_err(|e| {
             Error::Failed(format!(
-                "the app's home holds no plain folder at {place:?} ({e}), where its box shows \
-                 one, so SAM does not start the app"
+                "the app's home holds no plain folder at {} ({e}), where its box shows one, so \
+                 SAM does not start the app",
+                quoted(&place)
             ))
         })?;
     }
@@ -728,12 +733,14 @@ fn unpacked(home: &Path, record: &Record) -> Result<Option<(OwnedFd, PathBuf)>, 
 // AppImage again is the way out. The command holds no path, as a shell may run
 // what somebody wrote into a file's name.
 fn again(record: &Record, why: &str) -> Error {
-    Error::Failed(format!(
+    let why = format!(
         "SAM did not start {}: {why}. `sam-jail add PATH` takes the file as it is now, after a \
-         question, and keeps the app's settings and private home. PATH is {:?}",
+         question, and keeps the app's settings and private home. PATH is {}",
         record.id.as_str(),
-        record.appimage
-    ))
+        quoted(&record.appimage)
+    );
+    let answer = "add again";
+    Error::Declined { answer, why }
 }
 
 // Whether `file` is the AppImage SAM unpacked the app of `record` from: all
@@ -879,9 +886,10 @@ fn released(
         match boxes::astray(boxes::shown(pid, points), std::mem::take(&mut expected)) {
             None => Ok(true),
             Some(place) => Err(Error::Failed(format!(
-                "SAM's box did not hold exactly the mounts SAM asked for at {place:?} (one \
-                 missing, one not asked for, not read-only where asked, or from another place), \
-                 so SAM stopped the box before anything in it ran"
+                "SAM's box did not hold exactly the mounts SAM asked for at {} (one missing, one \
+                 not asked for, not read-only where asked, or from another place), so SAM \
+                 stopped the box before anything in it ran",
+                quoted(place)
             ))),
         }
     };
@@ -925,7 +933,7 @@ pub(crate) fn looked_at<E: From<Error>>(
     let held = held.filter(|_| status.is_some_and(|s| s.contains(&ours)));
     let (until, mut last) = (Instant::now() + Duration::from_secs(60), Vec::new());
     let mut asked;
-    let no_box = || Some(Error::Failed(no_box.into()).into());
+    let no_box = || Some(crate::no_box(no_box.into()).into());
     // Why SAM stops the box, or none where it ended by itself.
     let why = loop {
         asked = stop();
@@ -1045,9 +1053,9 @@ pub fn remove(home: &Path, data: &Path, runtime: &Path, id: &str) -> Result<Opti
 
 // Confirms the settings of the app `id` on `host`, as after a change
 // outside SAM, and where its granted folders lead now, once `agreed` returns
-// the person's yes; it gets the highest rating and, in plain words, what the
-// settings let the app do, the riskiest last (Permissions::listed), with
-// where a folder led before that leads elsewhere since, as far as the
+// the person's yes; it gets the question, which holds in plain words what the
+// settings let the app do (Permissions::grants), with where a folder led
+// before that leads elsewhere since, as far as the
 // record's check vouches for that (Record::kept), and where any other leads
 // that is not the place its words name. What the app calls itself is in it
 // too, cleaned as an add cleans it (inspect::clean), as something else may
@@ -1062,14 +1070,14 @@ pub fn remove(home: &Path, data: &Path, runtime: &Path, id: &str) -> Result<Opti
 pub fn review(
     host: &Host,
     id: &str,
-    agreed: impl FnOnce((Risk, &str)) -> Result<(), Error>,
+    agreed: impl FnOnce(&Question) -> Result<(), Error>,
 ) -> Result<(), Error> {
     let id = AppId::new(id)?;
     let _held = locked(host.runtime(), &id, Some("review its settings"))?;
     let (mut record, permissions, text) = Record::kept(host.home(), &id, false)?;
     let judged = places::judge(host, &permissions, &[])?;
     let before = std::mem::replace(&mut record.granted, judged.granted());
-    let (risk, may) = permissions.listed(host.home(), &before, &record.granted);
+    let may = permissions.grants(host.home(), &before, &record.granted);
     record.name = inspect::clean(&record.name, inspect::NAME);
     // Readable in any script, so not in Rust's form, and with no quote of its
     // own that could seem to end it.
@@ -1078,12 +1086,17 @@ pub fn review(
         called => format!("SAM's record says that the app calls itself \"{called}\".\n"),
     };
     let (name, always) = (id.as_str(), always(&record.appimage, record.x86_32));
-    let what = format!(
+    let says = format!(
         "SAM cannot always tell what was changed outside it, and never by whom. Confirm a change \
          only if you made it yourself or know who did.\n{called}\
-         With its settings now, {name} may{always}{may}"
+         With its settings now, {name} may{always}"
     );
-    agreed((risk, &what))?;
+    agreed(&Question::new(
+        "Confirm Its Settings?",
+        "Confirm",
+        says,
+        may,
+    ))?;
     record.write(&id.folder(host.home()), &text)
 }
 

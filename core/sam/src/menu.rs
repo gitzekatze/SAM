@@ -45,7 +45,7 @@
 use crate::inspect::Entry;
 use crate::places::Host;
 use crate::record::AppId;
-use crate::{failed, read_most, read_text, replace, Error};
+use crate::{failed, quoted, read_most, read_text, replace, Error};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -158,7 +158,7 @@ pub(crate) fn remove(data: &Path, id: &AppId) -> Option<String> {
     });
     match deleted {
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-        Err(e) => Some(format!("the menu entry {at:?} stays: {e}")),
+        Err(e) => Some(format!("the menu entry {} stays: {e}", quoted(at))),
         Ok(()) => {
             refresh(data);
             None

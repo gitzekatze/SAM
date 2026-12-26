@@ -1,6 +1,6 @@
 // What an app's permissions let it do, in plain words, and how risky each
-// of it is, in the four words of today's SAM: the one list that `add`
-// shows and asks about, `review` shows, and the window will read.
+// of it is, in the four words of today's SAM: the one list that `add` and
+// `review` show and ask about, on a terminal or through a program (Question).
 //
 // The ratings are today's SAM's (crates/sam-core/src/risk.rs), for what the
 // core gives by the same switch. links_unasked is the core's own: Dangerous,
@@ -19,6 +19,8 @@
 use crate::permissions::{
     Access, Desktop, Devices, Engine, Files, Network, NetworkAccess, Permissions,
 };
+use crate::quoted;
+use serde_json::{json, Value};
 use std::fmt;
 use std::path::Path;
 
@@ -61,7 +63,7 @@ pub fn always(appimage: &Path, x86_32: bool) -> String {
     } else {
         ""
     };
-    format!("\n- read its AppImage, {appimage:?}{bits}")
+    format!("\n- read its AppImage, {}{bits}", quoted(appimage))
 }
 
 impl Permissions {
@@ -107,7 +109,7 @@ impl Permissions {
             (*access, named, usual, Harmless, SomeAccess)
         });
         let extra = extra_folders.iter().map(|e| {
-            let named = format!("{:?}", e.path);
+            let named = quoted(&e.path);
             (e.access, named, e.path.clone(), SomeAccess, ThinkTwice)
         });
         let folders = user.chain(extra).enumerate();
@@ -120,10 +122,11 @@ impl Permissions {
             let now = places.get(i);
             match (before.get(i), now) {
                 (Some(was), Some(now)) if was != now => {
-                    words += &format!(", which led to {was:?} and leads to {now:?} now");
+                    let (was, now) = (quoted(was), quoted(now));
+                    words += &format!(", which led to {was} and leads to {now} now");
                 }
                 (_, Some(now)) if path != Path::new(now) => {
-                    words += &format!(", which leads to {now:?} now");
+                    words += &format!(", which leads to {} now", quoted(now));
                 }
                 _ => {}
             }
@@ -210,15 +213,52 @@ impl Permissions {
         let on = switches.into_iter().filter(|s| s.0);
         folders.chain(on.map(|s| (s.1, s.2.into()))).collect()
     }
+}
 
-    // The same as a list, a line each with its rating in brackets, the
-    // riskiest last, right above the question that follows; and the highest
-    // rating of all.
-    pub fn listed(&self, home: &Path, before: &[String], places: &[String]) -> (Risk, String) {
-        let mut grants = self.grants(home, before, places);
-        grants.sort_by_key(|g| g.0);
-        let highest = grants.last().map_or(Risk::Harmless, |g| g.0);
-        let lines = grants.iter().map(|(r, words)| format!("\n- [{r}] {words}"));
-        (highest, lines.collect())
+// What SAM asks the person, on a terminal or through the program that asks
+// for it (sam-jail.rs): its title, the word that means yes, what SAM says,
+// and what the app may do after a yes, each with its rating, the riskiest
+// last, right above where they answer; nothing where it grants nothing.
+pub struct Question {
+    pub title: &'static str,
+    pub button: &'static str,
+    pub says: String,
+    pub may: Vec<(Risk, String)>,
+}
+
+impl Question {
+    pub fn new(
+        title: &'static str,
+        button: &'static str,
+        says: String,
+        mut may: Vec<(Risk, String)>,
+    ) -> Question {
+        may.sort_by_key(|g| g.0);
+        Question {
+            title,
+            button,
+            says,
+            may,
+        }
+    }
+
+    // The highest rating of all.
+    pub fn risk(&self) -> Risk {
+        self.may.last().map_or(Risk::Harmless, |g| g.0)
+    }
+
+    // For a terminal, a line for each grant, with its rating in brackets.
+    pub fn text(&self) -> String {
+        let may = self.may.iter();
+        let may = may.map(|(risk, words)| format!("\n- [{risk}] {words}"));
+        self.says.clone() + &may.collect::<String>()
+    }
+
+    // For a program, no field of which may ever be missing.
+    pub fn json(&self) -> Value {
+        let may = self.may.iter();
+        let may = may.map(|(risk, words)| json!({"rating": risk.to_string(), "words": words}));
+        json!({"title": self.title, "button": self.button, "says": self.says,
+               "may": may.collect::<Vec<_>>()})
     }
 }

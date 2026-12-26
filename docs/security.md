@@ -4736,6 +4736,7 @@ its name on the desktop bus:
 | The app ended well, or as a terminal program with an error code of its own | none |
 | SAM was asked to close, as at logout, also where the start then fails | none |
 | SAM runs in front on the terminal its errors go to, or a program reads its reply (`--json`) | none |
+| A program that asks for SAM started the app (`--ask`) | the first one always, as that program might not show it; the others only once nobody reads SAM's output any more |
 
 - Some apps hand your file to a copy of theirs that already runs, and then end
   with an error code, as PrusaSlicer and some programs built on wxWidgets do.
@@ -4952,6 +4953,14 @@ proposal, the place rules still hold, but the app gets the new place. And as
 SAM asks about such a file before it unpacks the AppImage, its list cannot say
 whether the app runs 32-bit programs; a proposal and `sam-jail review` say it.
 
+A program, such as a window, can ask for the core. `sam-jail --ask add`,
+`review` and `remove` ask in the same places as on a terminal, but hand over the
+question as one line of JSON, with each grant and its rating, and read one line
+back. Only the word `yes` in full is a yes, whatever the rating; any other line,
+or a closed pipe, is a no
+(`a_program_asks_for_sam_and_only_the_full_word_is_a_yes`). What that protects,
+and what not, says the [threat model](threat-model.md).
+
 Where the core has an app from that very path already, and can read its record,
 `sam-jail add` makes no second one: that app gets what lies there now. It keeps
 its settings, its private home with all it saved, the names it learned on the
@@ -4959,11 +4968,17 @@ desktop bus and its menu entry, and gets the new program and icon, and in the
 core's record the new name
 (`a_changed_appimage_keeps_its_settings_and_never_starts_half_taken`).
 
+A newer version often has a file name of its own. `sam-jail add APPIMAGE --for
+ID` gives such a file to the app you name, in the same way, and the core then
+knows the app by the new path. It is refused where another app is from that
+path. Without `--for` the file becomes a new app with an empty home, and the
+core says so where an app by the same name is there.
+
 - The core always asks, also where nothing is rated *Think twice*, once it
   unpacked and looked at its copy. It says first whether the content changed
   since it unpacked the app. If so, it says when to agree: only if you replaced
   the file yourself or know who did, as the new content can read all the app
-  saved. Then it says what both versions call themselves, and lists what the
+  saved; with `--for`, only if you know who made the file. Then it says what both versions call themselves, and lists what the
   kept settings let the app do.
 - The core reads no signature of an AppImage, so it cannot say whether the new
   content comes from whoever made the old one. Today's SAM does (under
@@ -5011,9 +5026,9 @@ Not covered:
 - The list leaves out the names the app learned, as that of `sam-jail review`
   does; each start judges them again.
 - The core compares the path as it is written. The same file by another path, as
-  through a link, is a new app. Two adds of a new path at the same time make two
-  apps, as an earlier core did with every add; the next add of that path is
-  refused and names both.
+  through a link, is a new app. Of two adds of a new path at the same time, the
+  second to store is refused. Two apps from one path, as an earlier core made
+  with every add, stay: the next add of that path is refused and names both.
 - Where an app's record cannot be read, the core does not know the app by its
   path, so the AppImage makes a new app. Where only its permissions cannot be
   read, the add is refused; the AppImage can be added under another path, as a

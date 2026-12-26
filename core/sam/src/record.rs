@@ -63,7 +63,7 @@
 // remove goes by the ID and needs no record (intake::remove).
 
 use crate::permissions::Permissions;
-use crate::{failed, replace, Error};
+use crate::{failed, quoted, replace, Error};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
@@ -83,8 +83,9 @@ impl AppId {
         let fits = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
         if id.is_empty() || id.len() > 128 || id.starts_with('-') || !id.chars().all(fits) {
             return Err(Error::Failed(format!(
-                "{id:?} is not a safe app ID: it may hold only ASCII letters, digits, \
-                 \"-\" and \"_\", at most 128 of them, and may not start with \"-\""
+                "{} is not a safe app ID: it may hold only ASCII letters, digits, \
+                 \"-\" and \"_\", at most 128 of them, and may not start with \"-\"",
+                quoted(id)
             )));
         }
         Ok(AppId(id.to_owned()))
@@ -181,7 +182,7 @@ impl Record {
     // The same, and the check the record holds.
     fn stored(home: &Path, id: &AppId) -> Result<(Record, String), Error> {
         let file = id.folder(home).join("record.toml");
-        let at = format!("{file:?}");
+        let at = quoted(&file);
         let link = "is a link; SAM reads a record only as a file of its own";
         let text = crate::read_text(&file, false).map_err(|e| match e.raw_os_error() {
             Some(libc::ELOOP) => Error::Failed(format!("{at}: {link}")),
@@ -190,8 +191,8 @@ impl Record {
         let stored: Stored = crate::format_1(&format!("{at}: the record"), &text)?;
         if stored.id != id.0 {
             return Err(Error::Failed(format!(
-                "{at}: the app id {:?} is not a safe name or does not match the file name; the record is ignored",
-                stored.id
+                "{at}: the app id {} is not a safe name or does not match the file name; the record is ignored",
+                quoted(stored.id)
             )));
         }
         let record = Record {

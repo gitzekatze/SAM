@@ -103,7 +103,7 @@
 use crate::boxes::{self, Mount};
 use crate::permissions::{Access, Permissions, UserFolder};
 use crate::record::{DATA, STATE};
-use crate::Error;
+use crate::{quoted, Error};
 use rustix::fs::{openat2, Mode, OFlags, ResolveFlags, CWD};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
@@ -328,7 +328,7 @@ impl Host {
             if kind.is_symlink() {
                 keys.push((path, None));
             } else {
-                let named = format!("{path:?}, {why}");
+                let named = format!("{}, {why}", quoted(&path));
                 host.tops.push(Place { real: path, named });
             }
         }
@@ -343,16 +343,17 @@ impl Host {
             // followed on the way, before a loop, count as ways to it.
             let named = || Place {
                 real: name.clone(),
-                named: format!("{name:?}, {kind}"),
+                named: format!("{}, {kind}", quoted(&name)),
             };
             let mut ways = Vec::new();
             let real = reach(&host.home, &name, &kind, &mut ways)?.unwrap_or_else(named);
             if let Some(v) = by.filter(|_| host.home.starts_with(&real.real)) {
                 let how = if real.real == name { "is" } else { "leads to" };
                 let why = format!(
-                    "{v} names {name:?}, which {how} the home or a folder above it; SAM starts \
-                     no app while it does, as that folder may hold keys: point it at a folder \
-                     of its own or unset it"
+                    "{v} names {}, which {how} the home or a folder above it; SAM starts no app \
+                     while it does, as that folder may hold keys: point it at a folder of its \
+                     own or unset it",
+                    quoted(&name)
                 );
                 return Err(Error::Failed(why));
             }
@@ -481,7 +482,7 @@ impl Host {
         let below = below
             .filter(|m| m.starts_with(real) && *m != real)
             .map(|m| {
-                let what = format!("{what}, which holds the mount {m:?},");
+                let what = format!("{what}, which holds the mount {},", quoted(m));
                 (what, open_file(m).and_then(|fd| chain(&fd, m)), m.clone())
             });
         let mut alias = None;
@@ -537,7 +538,7 @@ impl Host {
     ) -> Result<Option<String>, Error> {
         let home = [Place {
             real: self.home.clone(),
-            named: format!("the home, {:?}", self.home),
+            named: format!("the home, {}", quoted(&self.home)),
         }];
         let rules: [(u8, &[Place]); 6] = [
             (1, &home),
@@ -683,7 +684,7 @@ impl Host {
                 Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
                 text => text.map_err(|e| failed(&file, e))?,
             };
-            let what = format!("{file:?}");
+            let what = quoted(&file);
             let table: toml::Table =
                 toml::from_str(&text).map_err(|e| crate::toml_error(&what, &text, &e))?;
             let at = table.get("extraction").and_then(|e| e.get("location"));
@@ -703,9 +704,9 @@ impl Host {
     fn common(&self, what: &str, real: &Path) -> Result<(), Error> {
         if self.home.starts_with(real) {
             let how = if real == self.home { "is" } else { "holds" };
-            let home = &self.home;
+            let home = quoted(&self.home);
             let why = format!(
-                "{what} {how} the home, {home:?}; SAM never shows the home or a folder above it"
+                "{what} {how} the home, {home}; SAM never shows the home or a folder above it"
             );
             return refuse(1, why);
         }
@@ -717,7 +718,8 @@ impl Host {
             if let Some(why) = secret(top) {
                 let entry = self.home.join(top);
                 let how = related(real, &entry).unwrap_or("lies in");
-                let why = format!("{what} {how} {entry:?}, {why}; SAM never shows those");
+                let entry = quoted(entry);
+                let why = format!("{what} {how} {entry}, {why}; SAM never shows those");
                 return refuse(2, why);
             }
         }
@@ -729,7 +731,8 @@ impl Host {
         }
         let app = Path::new(crate::run::APP);
         if let Some(how) = related(real, app) {
-            let why = format!("{what} {how} {app:?}, where the box shows the app itself, so");
+            let app = quoted(app);
+            let why = format!("{what} {how} {app}, where the box shows the app itself, so");
             return Err(Error::Failed(format!("{why} SAM shows nothing of it")));
         }
         Ok(())
@@ -782,7 +785,7 @@ impl Host {
     // A file handed in: rules 1, 2, 3, 6 and 4.
     fn file(&self, start: &[Place], path: &Path, access: Access) -> Result<Shown, Error> {
         let real = real_path(path)?;
-        let what = leads(&format!("the opened file {path:?}"), path, &real);
+        let what = leads(&format!("the opened file {}", quoted(path)), path, &real);
         self.common(&what, &real)?;
         let fail = |e| failed(&real, e);
         // The very file judged, beneath its folder's handle.
@@ -833,12 +836,12 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
         for (&folder, &access) in &files.user_folders {
             let path = host.user_folder(folder, &text);
             let named = format!("the user folder {}", names(folder).1);
-            let what = format!("{named} at {path:?}");
+            let what = format!("{named} at {}", quoted(&path));
             grants.push((named, what, path, access));
         }
     }
     for e in &files.extra_folders {
-        let what = format!("the extra folder {:?}", e.path);
+        let what = format!("the extra folder {}", quoted(&e.path));
         grants.push((what.clone(), what, e.path.clone(), e.access));
     }
     let mut judged = Judged {
@@ -887,7 +890,7 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
 // place can be judged before it exists. It fails on a relative path, after
 // 40 links (a loop), and when a part on the way cannot be looked at.
 pub fn real_path(path: &Path) -> Result<PathBuf, Error> {
-    let fail = |why: String| Error::Failed(format!("{path:?}: {why}"));
+    let fail = |why: String| crate::failed(path, why);
     if !path.is_absolute() {
         return Err(fail("not an absolute path".to_owned()));
     }
@@ -932,17 +935,17 @@ fn resolve(path: &Path, ways: &mut Vec<PathBuf>) -> io::Result<PathBuf> {
 fn found(home: &Path, name: &Path, kind: &str, ways: &mut Vec<Place>) -> io::Result<Place> {
     let mut followed = Vec::new();
     let real = resolve(name, &mut followed);
-    let to = real.as_deref().unwrap_or(name);
+    let to = quoted(real.as_deref().unwrap_or(name));
     followed.retain(|w| !home.starts_with(w));
     ways.extend(followed.into_iter().map(|w| Place {
-        named: format!("{w:?}, a link on the way to {to:?}, {kind}"),
+        named: format!("{}, a link on the way to {to}, {kind}", quoted(&w)),
         real: w,
     }));
     let real = real?;
     let named = if real == name {
-        format!("{real:?}, {kind}")
+        format!("{to}, {kind}")
     } else {
-        format!("{real:?}, where {name:?} leads, {kind}")
+        format!("{to}, where {} leads, {kind}", quoted(name))
     };
     Ok(Place { real, named })
 }
@@ -1115,7 +1118,7 @@ pub(crate) fn opened(
 }
 
 fn failed(at: &Path, e: io::Error) -> Error {
-    Error::Failed(format!("SAM cannot read {at:?}: {e}"))
+    Error::Failed(format!("SAM cannot read {}: {e}", quoted(at)))
 }
 
 // The XDG name of a user folder and its usual name in the home.
@@ -1163,7 +1166,7 @@ fn leads(what: &str, path: &Path, real: &Path) -> String {
     if path == real {
         what.to_owned()
     } else {
-        format!("{what}, which leads to {real:?},")
+        format!("{what}, which leads to {},", quoted(real))
     }
 }
 

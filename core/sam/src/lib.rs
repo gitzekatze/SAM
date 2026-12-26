@@ -65,7 +65,7 @@ pub mod terminal;
 use rustix::fs::{fcntl_add_seals, memfd_create, MemfdFlags, SealFlags};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
-use std::ffi::CStr;
+use std::ffi::{CStr, OsStr};
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -80,7 +80,8 @@ pub enum Error {
     // SAM does not add an AppImage: its answer, one of those the top of
     // intake.rs names, and why; or a command needs the person's yes first
     // ("needs your yes", sam-jail.rs), or their review of an app's settings
-    // ("review", record.rs).
+    // ("review", record.rs, run.rs), or its AppImage added again ("add
+    // again", run.rs); or no box can be built here ("no box", no_box()).
     Declined { answer: &'static str, why: String },
     // Any other failure, such as a file that cannot be read or is not
     // well formed.
@@ -100,7 +101,35 @@ impl std::error::Error for Error {}
 
 // What failed at `at`, and why.
 fn failed(at: &Path, e: impl fmt::Display) -> Error {
-    Error::Failed(format!("{at:?}: {e}"))
+    Error::Failed(format!("{}: {e}", quoted(at)))
+}
+
+// SAM's answer where this computer builds no box, or not this one, and why.
+pub fn no_box(why: String) -> Error {
+    let answer = "no box";
+    Error::Declined { answer, why }
+}
+
+// The path or name `text` in quotes, for a person: what a line of SAM's shows
+// of a text that is not SAM's own.
+pub fn quoted(text: impl AsRef<OsStr>) -> String {
+    format!("\"{}\"", escaped(&text.as_ref().to_string_lossy()))
+}
+
+// The same without the quotes, as for what another tool said: each character
+// that a person sees stands as it is (log::seen), whatever the compiler's own
+// rule, and any other, which could begin a line, reach past the terminal or
+// turn text around, by its number, as do the quote and the backslash by one
+// more backslash, so that nothing in the text seems to end it.
+fn escaped(text: &str) -> String {
+    let mut shown = String::new();
+    for c in text.chars() {
+        match log::seen(c) {
+            Some(same) if same == c && !"\"\\".contains(c) => shown.push(c),
+            _ => shown.extend(c.escape_default()),
+        }
+    }
+    shown
 }
 
 // A TOML file's error in one line: "WHAT, line N: why". The why may quote
@@ -109,7 +138,7 @@ fn toml_error(what: &str, text: &str, e: &toml::de::Error) -> Error {
     let before = e.span().and_then(|s| text.get(..s.start));
     let line = before.map(|t| t.matches('\n').count() + 1);
     let at = line.map(|n| format!(", line {n}")).unwrap_or_default();
-    let why = e.message().escape_debug();
+    let why = escaped(e.message());
     Error::Failed(format!("{what}{at}: {why}"))
 }
 

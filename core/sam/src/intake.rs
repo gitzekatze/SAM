@@ -50,15 +50,16 @@
 // early, also a killed one, leaves no app half stored. The app then gets its
 // menu entry (menu.rs); where that fails, the app stays, and SAM says so.
 //
-// Where SAM has an app from that path already (Known), store() makes no new
-// one: the app gets the new program, icon, name and permissions text, and
+// Where SAM has an app from that path already, or the person names the app
+// whose newer version this is (Known), store() makes no new one: the app gets the new program, icon, name and permissions text, and
 // keeps its ID, its private home, the names it learned, and a menu entry that
 // is there, whatever the person made of it (renew()).
 //
 // An AppImage it does not add gets SAM's answer with why (Error::Declined):
 // "another checksum", "asks to unpack itself", "stopped at a limit", "not an
 // AppImage", "incomplete", "for another processor" or "damaged", an image its
-// tool refuses or that unpacks to no app. A disk with too little room is no
+// tool refuses or that unpacks to no app; or "no box" where this computer
+// cannot build the unpack box (crate::no_box). A disk with too little room is no
 // matter of the AppImage's, so it is an error without an answer. Whatever
 // ends an add before its last step, also a no of the person's, its staging
 // folder goes with what holds it (Stage), and an add, as the list of the apps
@@ -194,7 +195,8 @@ use crate::permissions::Permissions;
 use crate::places::{self, Host, Judged};
 use crate::record::{self, AppId, Fingerprint, Record, DATA};
 use crate::run::locked;
-use crate::{failed, menu, new_private_folder, open_read_only, private_folders, Error};
+use crate::{escaped, failed, menu, new_private_folder, no_box, open_read_only};
+use crate::{private_folders, quoted, Error};
 use goblin::elf::{header, Elf};
 use rustix::fs::{fstatvfs, renameat_with, syncfs, RenameFlags, CWD};
 use rustix::io::Errno;
@@ -475,21 +477,30 @@ pub struct Known {
 }
 
 impl Known {
-    // None where SAM has no app from the path `appimage`, compared as it is
-    // named, no link followed; an error where it has two, as SAM made them
-    // before it knew an app by its path, or where the app runs.
-    pub fn of(host: &Host, appimage: &Path) -> Result<Option<Known>, Error> {
+    // The app from the path `appimage` (from()), or the app `by`, where the
+    // person names one, which then gets what lies there. None where there is
+    // neither; an error where SAM has two from that path, as it made them
+    // before it knew an app by its path, or another than `by`, or where the
+    // app runs.
+    pub fn of(host: &Host, appimage: &Path, by: Option<&str>) -> Result<Option<Known>, Error> {
         let at = std::path::absolute(appimage).map_err(|e| failed(appimage, e))?;
-        let apps = record::all(host.home()).filter(|r| r.appimage == at);
-        let mut ids: Vec<AppId> = apps.map(|r| r.id).collect();
-        ids.sort();
-        let id = match &ids[..] {
-            [] => return Ok(None),
-            [id] => id,
-            [a, b, ..] => {
+        let (ids, by) = (from(host.home(), &at), by.map(AppId::new).transpose()?);
+        let at = quoted(at);
+        let id = match (&ids[..], &by) {
+            ([], None) => return Ok(None),
+            ([], Some(id)) | ([id], None) => id,
+            ([id], Some(by)) if id == by => id,
+            ([id], Some(by)) => {
                 return Err(Error::Failed(format!(
-                    "SAM has two apps from {at:?}, {} and {}: remove the one you do not need, \
-                     then add the AppImage again.",
+                    "{at} is the AppImage of {}, so {} cannot have it too",
+                    id.as_str(),
+                    by.as_str()
+                )))
+            }
+            ([a, b, ..], _) => {
+                return Err(Error::Failed(format!(
+                    "SAM has two apps from {at}, {} and {}: remove the one you do not need, then \
+                     add the AppImage again.",
                     a.as_str(),
                     b.as_str()
                 )))
@@ -504,6 +515,23 @@ impl Known {
             _held,
         }))
     }
+}
+
+// The apps below `home` from the absolute path `at`, compared as it is named,
+// no link followed.
+fn from(home: &Path, at: &Path) -> Vec<AppId> {
+    let apps = record::all(home).filter(|r| r.appimage == at);
+    let mut ids: Vec<_> = apps.map(|r| r.id).collect();
+    ids.sort();
+    ids
+}
+
+// Whether the app `id` has the ID, but for its number, that an add of the
+// AppImage `appimage` would give it (commit()): most likely that file is
+// another version of it.
+pub fn alike(id: &AppId, appimage: &Path) -> bool {
+    let name = id.as_str().rsplit_once('-');
+    name.is_some_and(|(name, _)| name == named(appimage))
 }
 
 // A staging folder in SAM's apps folder (staging()), with the handle whose
@@ -531,6 +559,7 @@ impl Drop for Stage {
 #[derive(Debug)]
 pub struct Prepared {
     stage: Stage,
+    home: PathBuf,
     apps: PathBuf,
     data: PathBuf,
     appimage: PathBuf,
@@ -575,12 +604,13 @@ pub fn prepare(
     let file = open_read_only(appimage, libc::O_NONBLOCK | libc::O_NOCTTY);
     let file = file.map_err(|e| failed(appimage, e))?;
     if !file.metadata().is_ok_and(|m| m.is_file()) {
-        let why = format!("{appimage:?} is not a regular file");
+        let why = format!("{} is not a regular file", quoted(appimage));
         return Err(Error::Failed(why));
     }
     let appimage = std::path::absolute(appimage).map_err(|e| failed(appimage, e))?;
+    let named = quoted(&appimage);
     if appimage.to_str().is_none() {
-        let why = format!("{appimage:?}: SAM's record keeps only paths in UTF-8; rename it");
+        let why = format!("{named}: SAM's record keeps only paths in UTF-8; rename it");
         return Err(Error::Failed(why));
     }
     let apps = host.home().join(DATA).join("apps");
@@ -596,7 +626,7 @@ pub fn prepare(
     let needed = before.size.saturating_mul(2).saturating_add(SPARE);
     if there < needed {
         return Err(Error::Failed(format!(
-            "the disk has too little room for {appimage:?}: SAM needs {} MiB free, for its copy, \
+            "the disk has too little room for {named}: SAM needs {} MiB free, for its copy, \
              as much again for the unpacked files, and 1 GiB that stays free, and {} MiB are free; \
              free some space and add it again",
             needed.div_ceil(1 << 20),
@@ -614,16 +644,16 @@ pub fn prepare(
     // (ETXTBSY).
     drop(to);
     if copied != before.size || Fingerprint::of(&file.metadata().map_err(fail)?) != before {
-        let why =
-            format!("{appimage:?} changed while SAM copied it; add it again once it is whole");
+        let why = format!("{named} changed while SAM copied it; add it again once it is whole");
         return Err(Error::Failed(why));
     }
     before.sha256 = crate::run::sha256(&copy, before.size).map_err(fail)?;
     let sum = &before.sha256;
     if let Some(other) = checksum.filter(|c| !c.eq_ignore_ascii_case(sum)) {
         let why = format!(
-            "{appimage:?} is not the file you mean, so SAM did not unpack it: its SHA-256 \
-             checksum is {sum}, not {other:?}"
+            "{named} is not the file you mean, so SAM did not unpack it: its SHA-256 checksum is \
+             {sum}, not {}",
+            quoted(other)
         );
         let answer = "another checksum";
         return Err(Error::Declined { answer, why });
@@ -645,7 +675,9 @@ pub fn prepare(
     ) = (tool, &done)
     {
         if !itself {
-            let why = format!("{appimage:?} holds a DwarFS image that dwarfsextract did not unpack ({why}). {ASKS}");
+            let why = format!(
+                "{named} holds a DwarFS image that dwarfsextract did not unpack ({why}). {ASKS}"
+            );
             return Err(Error::Declined {
                 answer: "asks to unpack itself",
                 why,
@@ -692,6 +724,7 @@ pub fn prepare(
         });
     Ok(Prepared {
         stage,
+        home: host.home().into(),
         apps,
         data: host.data.clone(),
         appimage,
@@ -703,11 +736,23 @@ pub fn prepare(
 }
 
 // Stores what prepare() made as an app, a new one or `known`, the one SAM has
-// from that path, with exactly the permissions `asked`: their text, and where
-// their folders led when SAM judged them.
+// from that path or gives it to, with exactly the permissions `asked`: their
+// text, and where their folders led when SAM judged them. While the person was
+// asked, another add may have made an app of the same file, so SAM looks once
+// more, with its apps folder locked, for which adds wait here alone: of two
+// adds at once the second finds what the first stored.
 pub fn store(mut prepared: Prepared, known: Option<&Known>, asked: Asked) -> Result<Added, Error> {
     let at = prepared.stage.at.join("permissions.toml");
     write(&at, asked.text.as_bytes())?;
+    let apps = open_folder(&prepared.apps, 0).and_then(|f| f.lock().map(|()| f));
+    let _alone = apps.map_err(|e| failed(&prepared.apps, e))?;
+    let mut others = from(&prepared.home, &prepared.appimage).into_iter();
+    if let Some(other) = others.find(|id| known.is_none_or(|k| k.record.id != *id)) {
+        return Err(Error::Failed(format!(
+            "SAM took this AppImage meanwhile, as {}, so it is not added again",
+            other.as_str()
+        )));
+    }
     let id = match known {
         Some(known) => renew(&prepared, known, &asked)?,
         None => commit(&prepared, &asked)?,
@@ -756,7 +801,8 @@ fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Seen,
         ..Limits::for_image(0)
     };
     match unpack(host, helper, app, Tool::Inspection, 0, out, &limits) {
-        Err(Error::Declined { .. }) => return Ok(Seen::default()),
+        // Without a box SAM knows nothing of the app, and it would not start.
+        Err(Error::Declined { answer, .. }) if answer != "no box" => return Ok(Seen::default()),
         looked => looked?,
     }
     let said = crate::read_file(&out.join(inspect::ANSWER), false).ok();
@@ -812,7 +858,7 @@ fn commit(prepared: &Prepared, asked: &Asked) -> Result<AppId, Error> {
 
 // appimage-NAME for the AppImage `appimage`, as commit() says it, with an empty
 // NAME where the file's name holds none.
-pub(crate) fn named(appimage: &Path) -> String {
+fn named(appimage: &Path) -> String {
     const NOISE: [&str; 10] = [
         "appimage", "x86", "x64", "amd64", "i386", "i686", "aarch64", "arm64", "armhf", "linux",
     ];
@@ -909,9 +955,10 @@ fn noreplace(from: &Path, to: &Path) -> io::Result<()> {
 // this file); `named` is the AppImage as the person named it.
 pub fn image(copy: &File, named: &Path) -> Result<(Tool, u64, u64), Error> {
     let size = copy.metadata().map_err(|e| failed(named, e))?.len();
+    let named = quoted(named);
     let declined = |answer, why: &str| Error::Declined {
         answer,
-        why: format!("{named:?} {why}"),
+        why: format!("{named} {why}"),
     };
     let mut head = [0u8; 64];
     let n = copy.read_at(&mut head, 0).unwrap_or(0);
@@ -954,7 +1001,7 @@ pub fn image(copy: &File, named: &Path) -> Result<(Tool, u64, u64), Error> {
         Some(o) if got == sb.len() && o.checked_add(used).is_some_and(|end| end <= size) => {
             if u64::from(inodes) > MOST_ENTRIES {
                 return Err(stopped(format!(
-                    "{named:?} states that it holds {inodes} files and folders, more than the \
+                    "{named} states that it holds {inodes} files and folders, more than the \
                      {MOST_ENTRIES} SAM allows"
                 )));
             }
@@ -1239,10 +1286,8 @@ pub fn unpack(
     let cut = cut.filter(|e| e.kind() != io::ErrorKind::BrokenPipe);
     let mut lines = said.split(char::is_control).map(str::trim);
     // It may name a file of the image, with marks that turn text around.
-    let last = lines
-        .rfind(|l| !l.is_empty())
-        .unwrap_or("it said nothing")
-        .escape_debug();
+    let last = lines.rfind(|l| !l.is_empty());
+    let last = escaped(last.unwrap_or("it said nothing"));
     let name = tool.name();
     let memory = ["Out of memory", "Cannot allocate memory", "bad_alloc"];
     match status.code() {
@@ -1253,9 +1298,7 @@ pub fn unpack(
             } else {
                 format!(": {last}")
             };
-            Err(Error::Failed(format!(
-                "SAM's unpack box could not be built{why}"
-            )))
+            Err(no_box(format!("SAM's unpack box could not be built{why}")))
         }
         Some(0) => cut.map_or(Ok(()), |e| {
             let why = format!("SAM could not hand {name} the whole image: {e}");
@@ -1366,7 +1409,10 @@ fn kept(pipe: impl Read) -> String {
 // nowhere. It counts all the app holds, exactly, and stops where that
 // passes a limit or the disk's room `room` (Held).
 pub fn clean(top: &Path, until: Instant, room: u64) -> Result<(), Error> {
-    let failed = |e| Error::Failed(format!("SAM cannot clean the unpacked app {top:?}: {e}"));
+    let failed = |e| {
+        let top = quoted(top);
+        Error::Failed(format!("SAM cannot clean the unpacked app {top}: {e}"))
+    };
     let fail = |e: io::Error| e.downcast().unwrap_or_else(failed);
     let root = open_folder(top, libc::O_PATH).map_err(fail)?;
     let mode = Some(0o755);

@@ -47,7 +47,7 @@
 // file rules.
 
 use crate::boxes::Kind;
-use crate::{places, Error};
+use crate::{places, quoted, Error};
 use libseccomp::{
     ScmpAction, ScmpArch, ScmpArgCompare, ScmpCompareOp, ScmpFilterContext, ScmpSyscall,
 };
@@ -373,7 +373,8 @@ pub fn landlock(writable: &[PathBuf]) -> Result<String, Error> {
         let any = || places::open_file(place).map(|fd| (fd, AccessFs::from_file(ABI::V5)));
         let (fd, rights) = folder.or_else(|_| any()).map_err(|e| {
             Error::Failed(format!(
-                "the writable place {place:?} cannot be opened: {e}"
+                "the writable place {} cannot be opened: {e}",
+                quoted(place)
             ))
         })?;
         Ok(PathBeneath::new(fd, rights))

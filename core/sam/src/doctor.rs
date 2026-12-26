@@ -45,7 +45,7 @@ use crate::boxes::{Bubblewrap, OWN_BUBBLEWRAP, SYSTEM_BUBBLEWRAP};
 use crate::places::Host;
 use crate::record::{AppId, Fingerprint, Record};
 use crate::run::{self, Ended, Start};
-use crate::{layers, sound, Error};
+use crate::{layers, quoted, sound, Error};
 use rustix::{io::fcntl_dupfd_cloexec, stdio::dup2_stderr};
 use std::os::unix::fs::{symlink, MetadataExt};
 use std::path::{Path, PathBuf};
@@ -163,13 +163,15 @@ fn checked(host: &Host, helper: &Path, at: &Path, tx: &mpsc::Sender<Found>) -> C
             }) if !layers.is_empty() => return Ok(layers),
             Ok(_) => "the box did not run its program".into(),
             // Its words for a start send the person to this check.
-            Err(Error::Failed(why)) if why == run::NO_BOX => "SAM could not set up its box".into(),
+            Err(Error::Declined {
+                answer: "no box", ..
+            }) => "SAM could not set up its box".into(),
             Err(e) => e.to_string(),
         };
         let said = fs::read_to_string("/proc/self/fd/2")?;
         Err(match said.split(". ").next().unwrap_or_default().trim() {
             "" => why,
-            said => format!("{why}: {said:?}"),
+            said => format!("{why}: {}", quoted(said)),
         })?
     };
     let layers = start("format = 1")?;

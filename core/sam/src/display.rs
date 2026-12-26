@@ -54,7 +54,7 @@ use crate::intake::by;
 use crate::permissions::Desktop;
 use crate::places::{self, Host};
 use crate::record::AppId;
-use crate::Error;
+use crate::{quoted, Error};
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
@@ -350,10 +350,11 @@ fn graphics(b: &mut Base, host: &Host, tell: &mut dyn FnMut(&str)) {
         }
         if b.holds(&name) {
             tell(&format!(
-                "SAM does not show the app the library folder {name:?}, which would cover what \
-                 you granted inside it, or the AppImage. A program that needs its libraries, such \
-                 as CUDA's, may not be able to use the graphics cards, unless you move the \
-                 granted folder or the AppImage out of it."
+                "SAM does not show the app the library folder {}, which would cover what you \
+                 granted inside it, or the AppImage. A program that needs its libraries, such as \
+                 CUDA's, may not be able to use the graphics cards, unless you move the granted \
+                 folder or the AppImage out of it.",
+                quoted(&name)
             ));
             continue;
         }

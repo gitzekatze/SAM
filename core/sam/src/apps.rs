@@ -103,11 +103,7 @@ fn found(home: &Path) -> Vec<Value> {
         let opened = open_read_only(&path, flags).ok()?;
         let m = opened.metadata().ok().filter(|m| m.is_file())?;
         intake::image(&opened, &path).ok()?;
-        let named = intake::named(&path);
-        let of = had.iter().filter(|r| {
-            let id = r.id.as_str().rsplit_once('-');
-            id.is_some_and(|(name, _)| name == named)
-        });
+        let of = had.iter().filter(|r| intake::alike(&r.id, &path));
         let of: Vec<_> = of.collect();
         let since = |r: &&Record| {
             let taken = &r.fingerprint;
