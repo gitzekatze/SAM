@@ -356,6 +356,11 @@ fn judged(request: &File, files: usize) -> Result<Part, String> {
 // program, and an empty file where a room lays that, which a room of the
 // whole root needs, as its root is read-only.
 pub fn show(b: &mut Base) -> Result<(), Error> {
+    // The kernel ends a process that writes past its limit (SIGXFSZ).
+    if limit(libc::RLIMIT_FSIZE).is_ok_and(|l| l.rlim_cur < PROGRAM.len() as u64) {
+        let why = "the limit on a file's size is below that of SAM's program for them";
+        return Err(Error::Failed(why.into()));
+    }
     b.file("--file", HELD.as_ref(), "0555", PROGRAM)?;
     b.file("--file", FIRST.as_ref(), "0444", b"")
 }

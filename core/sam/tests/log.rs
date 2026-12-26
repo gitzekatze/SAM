@@ -64,6 +64,8 @@ fn a_start_keeps_a_short_private_log_in_plain_text() {
 // app whose output nothing takes prints on to its own end too. Four lines of
 // bytes that are no text, the first 260,000, leave room in its log, and the
 // zeros after them, none of which it holds, fill it; that takes no long time.
+// Under the limit SAM cannot have its Room service either, as its program for
+// that is a larger file, and says so before the app prints, a second later.
 #[test]
 fn a_place_that_takes_no_log_changes_nothing_for_the_app() {
     let script = r#"cd .local; mkdir state
@@ -73,7 +75,9 @@ fn a_place_that_takes_no_log_changes_nothing_for_the_app() {
         done
         timeout 10 "$0" run log >/dev/full -- -c 'head -c 260000 /dev/zero | tr "\0" "\200"
             head -c 3000000 /dev/zero; echo; exit 5'
-        echo $?; ulimit -f 200; "$0" "$@"; echo $?"#;
+        echo $?; ulimit -f 200
+        "$0" run log -- -c 'sleep 1; head -c 3000000 /dev/zero | tr "\0" a; exit 7'
+        echo $?"#;
     shows("log-harms", script);
 }
 
