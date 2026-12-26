@@ -32,8 +32,9 @@ before = '''
 row=${PWD##*/built-}
 top=$PWD
 ln -s "$0" bwrap
-mkdir -p home/.local/share/fonts home/one/a home/one/kept home/two/a home/two/p/kept home/apps/a home/apps/of
+mkdir -p home/far home/.local/share/fonts home/one/a home/one/kept home/two/a home/two/p/kept home/apps/a home/apps/of
 for file in one/kept/note two/p/kept/note apps/of/App.AppImage; do echo kept > "home/$file"; done
+ln -s far home/near
 cd home/.local/share/sam-core/apps/app
 mkdir -m 700 home
 mkdir app/drive app/covered app/cover
@@ -156,6 +157,51 @@ rooms() {
     /usr/bin/python3 extra.py
     /usr/bin/python3 measure.py > measured || echo "not measured"
 }
+# What Bubblewrap itself gives a program.
+rare() {
+    said=$(bwrap --version 2>&1)
+    [ "$said" != "$("$(cat real)" --version)" ] || said="as Bubblewrap says it"
+    echo "its version: $said"
+
+    export NAME=old GONE=old
+    for options in "" "--setenv NAME new --setenv MORE more --unsetenv GONE"; do
+        bwrap $base $options sh -c 'echo "variables: $NAME, $MORE, ${GONE-none}"'
+    done
+    bwrap $base --setenv NAME new --clearenv --setenv MORE more /usr/bin/env
+    for options in "" "--chdir /x"; do
+        echo "its folder: $(bwrap $base --bind "$h/x" /x $options pwd)"
+    done
+    # Bubblewrap gives up on these once SAM has let them go on.
+    codes=
+    for _ in $(seq 20); do
+        bwrap $base --chdir /nowhere true 2> /dev/null
+        codes="$codes $?"
+    done
+    echo "20 without that folder:$codes"
+
+    # Both at once, as the kernel gives a number again. The network is the
+    # one of the box they are built in, so they share that.
+    seen='cut -d" " -f6 /proc/self/stat; cd /proc/self/ns; readlink cgroup ipc net pid uts'
+    wait_for second | bwrap --bind / / sh -c "($seen) > part; mv part first; cat" &
+    wait_for first
+    echo "its session, and what two rooms share:" \
+        $(bwrap --bind / / sh -c "$seen" | grep -Fxf first | sed 's/:.*//')
+    : > second
+    wait
+
+    : > x/bwrap
+    planted "a link to a folder of the app's" "$h/x"
+    planted "one to a folder it does not see" "${h%/*}"
+    planted "one to where Bubblewrap has that" "/oldroot${h%/*}"
+    echo "made in the first:" $(cd x && ls -d new planted)
+}
+# Has a room show what is behind a link of the app's to $2, where a file lies,
+# and another make something there.
+planted() {
+    ln -sfn "$2" link
+    room "$1, shown" $base --ro-bind "$h/link" /y test -e /y/bwrap
+    room "$1, written to" $base --bind "$h" "$h" --symlink x "$h/link/planted" --dir "$h/link/new" true
+}
 # Moves $2 of the folder $1 into the folder a beside it, once a room or its
 # Bubblewrap says that it is there, and says so in turn.
 move() {
@@ -199,11 +245,13 @@ grants() {
         'mv /x/p /x/a/moved 2> /dev/null; touch /x/p/kept/made'
     room "one that writes to the app's home" --bind / / touch "$h/.local/share/made"
     room "one that writes to the fonts there" --bind / / touch "$h/.local/share/fonts/made"
+    room "one of a folder granted by a link" $base --bind "$h/far" /x touch /x/made
+    room "the same by the link's name" $base --bind "$h/near" /x touch /x/made
 }
 {
     case $row in
     32) calls_32 ;;
-    rooms) rooms ;;
+    rooms) rooms; rare ;;
     # Once with a filter that never ends, as the app holds the pipe open. The
     # shell would tell of each program it kills.
     ends)
@@ -215,10 +263,15 @@ grants() {
         step waits
         kill -9 $!
         step stopped
-        NAME=a-secret bwrap --bind / / sh -c ': > "$HOME/runs"; sleep 6543; : a-secret' &
+        NAME=a-secret bwrap --setenv MORE a-secret --bind / / sh -c ': > "$HOME/runs"; sleep 6543; : a-secret' &
         wait_for runs-seen
         kill -9 $!
-        step killed ;;
+        step killed
+        # As SAM asks each process of the app's box to quit.
+        bwrap --bind / / sh -c 'trap "" TERM; : > "$HOME/stays"; sleep 6543' &
+        wait_for stays
+        kill $!
+        step quit ;;
     # The kernel holds up the start of a program on which lease.py has a lease.
     leased)
         exec 2> /dev/null
@@ -510,6 +563,9 @@ if sys.argv[1] == "ends":
     after("killed")
     ended("killed while the program runs")
     seen("killed")
+    after("quit")
+    ended("asked to quit")
+    seen("quit")
 elif sys.argv[1] == "leased":
     after("killed")
     ended("killed while its program starts")
@@ -549,6 +605,7 @@ case $PWD in
 esac
 grep secret "$log"
 [ ! -e "$home/ran" ] || echo "a program ran"
+[ ! -e new ] || echo "a folder was planted"
 [ ! -e "$home/measured" ] || cat "$home/measured" > measured
 left() { cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' ' ' | grep -q "$PWD/[h]ome\|inside --room[s]"; }
 i=0
@@ -580,6 +637,7 @@ built-slow-dies = "--fence -- /run/sam/sam-jail-inside --rooms {home}/slow"
 built-grants = '''
 files = { extra_folders = [
     { path = "{home}/apps", access = "read-write" },
+    { path = "{home}/near", access = "read-write" },
     { path = "{home}/one", access = "read-write" },
     { path = "{home}/one/kept", access = "read-only" },
     { path = "{home}/two", access = "read-write" },
@@ -627,9 +685,11 @@ killed meanwhile: nothing is left
 Bubblewrap's outer process has the mounts: / tmpfs
 the secret in SAM's arguments: False
 killed while the program runs: nothing is left
+asked to quit: nothing is left
 app: SAM's Room service: a room for nowhere
 app: SAM's Room service: no room for nowhere: its program did not start: the program cannot be started: No such file or directory (os error 2)
 app: SAM's Room service: a room for touch
+app: SAM's Room service: a room for sh
 app: SAM's Room service: a room for sh
 '''
 built-grants = '''
@@ -651,6 +711,8 @@ one of all of two that writes in p: code 0
 one that moves p and writes in p/kept: Read-only file system, code 1
 one that writes to the app's home: code 0
 one that writes to the fonts there: Read-only file system, code 1
+one of a folder granted by a link: code 0
+the same by the link's name: Bubblewrap did not build it, or not within a minute, code 1
 '''
 built-leased = '''
 
@@ -727,6 +789,22 @@ after --unshare-net --share-net: the app's
 after --share-net --unshare-all: lo
 started as the app would start it: code 7
 a program that writes on: b'\x00\x07'
+its version: as Bubblewrap says it
+variables: old, , old
+variables: new, more, none
+MORE=more
+PWD=/
+its folder: /
+its folder: /x
+20 without that folder: 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+its session, and what two rooms share: 1 net
+a link to a folder of the app's, shown: code 0
+a link to a folder of the app's, written to: code 0
+one to a folder it does not see, shown: code 1
+one to a folder it does not see, written to: code 0
+one to where Bubblewrap has that, shown: Bubblewrap did not build it, or not within a minute, code 1
+one to where Bubblewrap has that, written to: Bubblewrap did not build it, or not within a minute, code 1
+made in the first: new planted
 '''
 built-setattr = '''
 
