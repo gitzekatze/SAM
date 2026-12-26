@@ -229,7 +229,7 @@ const CLOSED: &str = "closed by SAM";
 // Why an app did not run whose box was not set up, or whose start program
 // could not be started in it. Bubblewrap and SAM's helper print their errors
 // themselves, but not where they hang.
-pub(crate) const NO_BOX: &str =
+const NO_BOX: &str =
     "SAM could not set up the app's box or start the app in it, so the app did not run: any error \
      printed says why, and `sam-jail doctor` checks this computer";
 
@@ -1055,8 +1055,8 @@ pub fn remove(home: &Path, data: &Path, runtime: &Path, id: &str) -> Result<Opti
 // outside SAM, and where its granted folders lead now, once `agreed` returns
 // the person's yes; it gets the question, which holds in plain words what the
 // settings let the app do (Permissions::grants), with where a folder led
-// before that leads elsewhere since, as far as the
-// record's check vouches for that (Record::kept), and where any other leads
+// before that leads elsewhere since, as far as the record's check vouches for
+// that (Record::kept), and where any other leads
 // that is not the place its words name. What the app calls itself is in it
 // too, cleaned as an add cleans it (inspect::clean), as something else may
 // have written it, and SAM keeps it so. The names the app learned are not
