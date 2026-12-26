@@ -1,0 +1,128 @@
+// The list of SAM's apps, with what each needs before it starts, and of the
+// AppImages in the usual folders that SAM does not have yet.
+//
+// An app whose record or settings SAM cannot use is in the list all the same,
+// with why, so that the person sees it and can remove it. What a start alone
+// finds out, the list does not know: a new content of the same size, and a
+// granted folder that leads elsewhere since (run.rs).
+//
+// The usual folders are the person's, and other programs may write there too.
+// So SAM takes only a regular file, right in one of them, opens it without
+// waiting and follows no link to it, and reads no more than the few bytes that
+// tell a whole AppImage for this computer (intake::image), whatever the file
+// is called. It looks at so many names of a folder (NAMES) and lists so many
+// files (FOUND) at most. A name or a file's bytes can lie: the list promises
+// nothing about a file, and an add looks at it as at any other.
+//
+// In the reply no field is ever missing or null; an empty text means none. The
+// path of a file found is exact, for an add, and all else is cleaned for
+// showing (inspect::clean), or written by SAM. A path that is no valid text is
+// left out, as SAM's record could not hold it.
+
+use crate::inspect::{clean, NAME};
+use crate::places::Host;
+use crate::record::{self, AppId, Record, DATA};
+use crate::{intake, open_read_only, run, Error};
+use serde_json::{json, Value};
+use std::collections::BTreeSet;
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
+use std::{fs, io};
+
+// Where people keep AppImages, below the home.
+const FOLDERS: [&str; 4] = ["Applications", "AppImages", ".local/bin", "bin"];
+const NAMES: usize = 10_000;
+const FOUND: usize = 100;
+
+// All of it, for `host`. What adds that were killed left goes first.
+pub fn list(host: &Host) -> Value {
+    let home = host.home();
+    intake::sweep(&home.join(DATA).join("apps"));
+    let mut ids: Vec<_> = record::ids(home).collect();
+    ids.sort();
+    let apps: Vec<_> = ids.iter().map(|id| app(host, id)).collect();
+    json!({"apps": apps, "found": found(home)})
+}
+
+// The app `id`: its ID, its name, its icon's file, whether it runs, and its
+// state: "ready"; "review", where the person looks at its settings first; "add
+// again", where they add its AppImage again first; or "broken", where SAM
+// cannot use its files. `says` tells why.
+fn app(host: &Host, id: &AppId) -> Value {
+    let home = host.home();
+    let (state, says) = match Record::kept(home, id, true) {
+        Ok((r, ..)) if r.adding => (
+            "add again",
+            "SAM has not finished taking its changed AppImage.".into(),
+        ),
+        // As a start takes it (run.rs), but for the content.
+        Ok((r, ..)) => match fs::metadata(&r.appimage) {
+            Ok(m) if m.len() == r.fingerprint.size => ("ready", String::new()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => (
+                "ready",
+                "Its AppImage is gone. The app starts all the same.".into(),
+            ),
+            _ => (
+                "add again",
+                "Its AppImage changed since SAM unpacked it, or SAM cannot look at it.".into(),
+            ),
+        },
+        Err(Error::Declined { answer, why }) => (answer, why),
+        Err(e) => ("broken", e.to_string()),
+    };
+    let name = Record::read(home, id).map(|r| clean(&r.name, NAME));
+    let name = name.ok().filter(|n| !n.is_empty());
+    let icons = ["icon.png", "icon.svg"].map(|i| id.folder(home).join(i));
+    let icon = icons.iter().find(|i| i.is_file());
+    json!({
+        "app": id.as_str(),
+        "name": name.as_deref().unwrap_or(id.as_str()),
+        "icon": icon.and_then(|i| i.to_str()).unwrap_or_default(),
+        "running": !run::running(host.runtime(), id).is_empty(),
+        "state": state,
+        "says": says,
+    })
+}
+
+// The AppImages in the usual folders of `home`, each once, but for those SAM
+// has an app from. Each comes with the app it may be another version of: the
+// one app whose ID its name would give it too, if there is exactly one. A file
+// from before the version SAM has of such an app is left out, or each new
+// version would leave the old one as an offer.
+fn found(home: &Path) -> Vec<Value> {
+    let had: Vec<_> = record::all(home).collect();
+    let file = |m: &fs::Metadata| (m.dev(), m.ino());
+    let known = had.iter().flat_map(|r| fs::metadata(&r.appimage));
+    let mut known: BTreeSet<_> = known.map(|m| file(&m)).collect();
+    let folders = FOLDERS.iter().flat_map(|f| fs::read_dir(home.join(f)));
+    let found = folders.flat_map(|f| f.flatten().take(NAMES));
+    let found = found.filter_map(|entry| {
+        let path = entry.path();
+        let at = path.to_str()?;
+        let flags = libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_NOFOLLOW;
+        let opened = open_read_only(&path, flags).ok()?;
+        let m = opened.metadata().ok().filter(|m| m.is_file())?;
+        intake::image(&opened, &path).ok()?;
+        let named = intake::named(&path);
+        let of = had.iter().filter(|r| {
+            let id = r.id.as_str().rsplit_once('-');
+            id.is_some_and(|(name, _)| name == named)
+        });
+        let of: Vec<_> = of.collect();
+        let since = |r: &&Record| {
+            let taken = &r.fingerprint;
+            (taken.changed, taken.changed_ns) > (m.ctime(), m.ctime_nsec())
+        };
+        if of.iter().any(since) || !known.insert(file(&m)) {
+            return None;
+        }
+        let of = match of[..] {
+            [one] => one.id.as_str(),
+            _ => "",
+        };
+        Some(json!({"path": at, "shown": clean(at, 4096), "for": of}))
+    });
+    let mut found: Vec<_> = found.take(FOUND).collect();
+    found.sort_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));
+    found
+}

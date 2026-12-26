@@ -114,7 +114,8 @@
 // this lock never run with different settings.
 // While it runs, the start has a folder of its own in the runtime folder,
 // sam-core/ID/PID, which goes when the start ends, and with the app where a
-// launcher that was killed left it.
+// launcher that was killed left it. By that folder and the lock SAM finds the
+// starts that run (running()), to show them and to ask them to close (stop()).
 //
 // SAM alone holds the writing end of a pipe to the box (Base::stays). So
 // nothing that runs in the box outlives SAM, however SAM ends and at
@@ -980,6 +981,42 @@ pub(crate) fn kill(held: &OwnedFd) {
     let _ = pidfd_send_signal(held, Signal::KILL);
 }
 
+// The starts of the app `id` that run now, each as the handle of its process:
+// one whose number names a folder of the app's starts and which holds the
+// app's lock open, as a start does from before it makes that folder until it
+// ends, and nothing it starts does (locked()). SAM looks at that only once it
+// has the handle, so neither a process that got the number of a killed start
+// counts, unless it is a remove, a review or an add of this very app, nor one
+// that gets it later. It goes by no program's name or file, so
+// it finds a start also after an update replaced SAM; and it takes no lock, as
+// that would refuse a start of the same instant.
+pub(crate) fn running(runtime: &Path, id: &AppId) -> Vec<OwnedFd> {
+    let lock = lock(runtime, id);
+    let starts = fs::read_dir(starts(runtime, id)).into_iter().flatten();
+    let running = starts.flatten().filter_map(|start| {
+        let pid = start.file_name().to_str()?.parse().ok();
+        let pid: i32 = pid.filter(|pid| *pid > 0)?;
+        let held = process(pid).ok()?;
+        let mut open = fs::read_dir(format!("/proc/{pid}/fd")).ok()?.flatten();
+        let holds = open.any(|fd| fs::read_link(fd.path()).is_ok_and(|to| to == lock));
+        holds.then_some(held)
+    });
+    running.collect()
+}
+
+// Asks each start of the app `id` on `host` that runs to close, as a logout
+// does (closes()), and gives how many it asked. The app gets its time to quit,
+// so it may still run for a while.
+pub fn stop(host: &Host, id: &str) -> Result<usize, Error> {
+    let id = AppId::new(id)?;
+    if !id.folder(host.home()).exists() {
+        return Err(Error::Failed(format!("SAM has no app {}", id.as_str())));
+    }
+    let running = running(host.runtime(), &id).into_iter();
+    let asked = running.filter(|start| pidfd_send_signal(start, Signal::TERM).is_ok());
+    Ok(asked.count())
+}
+
 // Removes the app `id` that SAM added below `home`: its menu entry in the
 // data folder `data`, or says why that stays (menu::remove); its folder of
 // starts in the runtime folder `runtime` with what a launcher that was killed
@@ -1059,11 +1096,10 @@ pub fn review(
 // folder never removes it, as today's SAM keeps its lock: made 0600, never a
 // link, closed in what SAM starts, and never deleted.
 pub(crate) fn locked(runtime: &Path, id: &AppId, alone: Option<&str>) -> Result<File, Error> {
-    let folder = runtime.join("sam-core");
-    let at = folder.join(format!(".{}.lock", id.as_str()));
+    let at = lock(runtime, id);
     let mut open = OpenOptions::new();
     open.write(true).create(true).mode(0o600);
-    let file = private_folders(&folder).and_then(|()| {
+    let file = private_folders(runtime.join("sam-core")).and_then(|()| {
         open.custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
             .open(&at)
     });
@@ -1082,6 +1118,12 @@ pub(crate) fn locked(runtime: &Path, id: &AppId, alone: Option<&str>) -> Result<
         _ => "is being removed, reviewed or added again".into(),
     };
     Err(Error::Failed(format!("{} {busy}", id.as_str())))
+}
+
+// The file of the app `id`'s lock in the runtime folder `runtime`.
+fn lock(runtime: &Path, id: &AppId) -> PathBuf {
+    let folder = runtime.join("sam-core");
+    folder.join(format!(".{}.lock", id.as_str()))
 }
 
 // The folder of the app `id`'s starts in the runtime folder `runtime`.
