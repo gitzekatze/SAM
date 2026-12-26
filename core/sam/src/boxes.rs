@@ -56,10 +56,14 @@
 use crate::intake::by;
 use crate::places::{self, Host};
 use crate::{layers, Error};
+use rustix::fs::{makedev, statx, AtFlags, StatxAttributes, StatxFlags};
+use rustix::io::{fcntl_setfd, FdFlags};
+use rustix::process::{getgid, getuid, kill_process_group, setrlimit};
+use rustix::process::{Pid, Resource, Rlimit, Signal};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io::{self, PipeReader, PipeWriter, Seek, SeekFrom, Write};
-use std::os::fd::{AsRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsFd, AsRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::FileExt;
 use std::os::unix::process::CommandExt;
@@ -389,19 +393,13 @@ pub fn mount_table() -> Result<Vec<Mount>, Error> {
 // mount that shows it, whether it is that mount's root, and whether it is
 // a folder (statx), as this computer holds them: never asking a network or
 // FUSE file system's server, which may not answer (AT_STATX_DONT_SYNC).
-pub fn identity(fd: &impl AsRawFd) -> io::Result<((u64, u64), u64, bool, bool)> {
-    // SAFETY: a statx is plain numbers, for which zeros are valid.
-    let mut x: libc::statx = unsafe { std::mem::zeroed() };
-    let mask = libc::STATX_TYPE | libc::STATX_INO | libc::STATX_MNT_ID;
-    let at = libc::AT_EMPTY_PATH | libc::AT_STATX_DONT_SYNC;
-    // SAFETY: statx writes only into `x`, of its own type, for the place of
-    // `fd` itself (AT_EMPTY_PATH with an empty path).
-    if unsafe { libc::statx(fd.as_raw_fd(), c"".as_ptr(), at, mask, &raw mut x) } != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    let top = x.stx_attributes & libc::STATX_ATTR_MOUNT_ROOT as u64 != 0;
+pub fn identity(fd: &impl AsFd) -> io::Result<((u64, u64), u64, bool, bool)> {
+    let mask = StatxFlags::TYPE | StatxFlags::INO | StatxFlags::MNT_ID;
+    let at = AtFlags::EMPTY_PATH | AtFlags::STATX_DONT_SYNC;
+    let x = statx(fd, c"", at, mask)?;
+    let top = x.stx_attributes.contains(StatxAttributes::MOUNT_ROOT);
     let dir = u32::from(x.stx_mode) & libc::S_IFMT == libc::S_IFDIR;
-    let dev = libc::makedev(x.stx_dev_major, x.stx_dev_minor);
+    let dev = makedev(x.stx_dev_major, x.stx_dev_minor);
     Ok(((dev, x.stx_ino), x.stx_mnt_id, top, dir))
 }
 
@@ -517,8 +515,7 @@ pub struct Base {
 // The runtime folder of every box, /run/user/UID, where the person's
 // session has its own.
 pub fn runtime_folder() -> String {
-    // SAFETY: getuid only reads this process's id.
-    format!("/run/user/{}", unsafe { libc::getuid() })
+    format!("/run/user/{}", getuid())
 }
 
 // What a box is for, which decides its syscall filter
@@ -595,8 +592,7 @@ pub fn base(
     if !kind.nested_sandboxes() {
         b.args(["--disable-userns"]);
     }
-    // SAFETY: getuid and getgid only read this process's ids.
-    let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
+    let (uid, gid) = (getuid(), getgid());
     // A user name of letters, digits, ".", "_" and "-", else "user", so the
     // passwd entry holds no ":" and no new line.
     let name = |u: &OsString| {
@@ -703,10 +699,9 @@ pub struct Beside {
 impl Drop for Beside {
     fn drop(&mut self) {
         if let Ok(None) = self.child.try_wait() {
-            // SAFETY: kill only sends a signal. SAM has not waited for the
-            // child, so its number is still its own, and names no group but
-            // the one it leads, with itself in it.
-            unsafe { libc::kill(-(self.child.id() as i32), libc::SIGKILL) };
+            // SAM has not waited for the child, so its number is still its
+            // own, and names no group but the one it leads, with itself in it.
+            let _ = kill_process_group(Pid::from_child(&self.child), Signal::KILL);
         }
         let _ = self.child.wait();
     }
@@ -1000,28 +995,23 @@ impl Base {
             .args(program);
         let (fds, l) = (self.fds, self.limits);
         let limits = [
-            (libc::RLIMIT_AS, l.memory),
-            (libc::RLIMIT_FSIZE, l.file_size),
-            (libc::RLIMIT_CORE, Some(0)),
+            (Resource::As, l.memory),
+            (Resource::Fsize, l.file_size),
+            (Resource::Core, Some(0)),
         ];
         // SAFETY: between fork and exec the child only keeps the box's
         // descriptors, which the closure holds open, past exec and sets its
-        // limits: fcntl and setrlimit, which are async-signal-safe.
+        // limits: fcntl_setfd and setrlimit, one system call each, which
+        // allocate nothing and take no lock.
         unsafe {
             command.pre_exec(move || {
                 for fd in &fds {
-                    if libc::fcntl(fd.as_raw_fd(), libc::F_SETFD, 0) < 0 {
-                        return Err(io::Error::last_os_error());
-                    }
+                    fcntl_setfd(fd, FdFlags::empty())?;
                 }
-                for (what, n) in limits.iter().filter_map(|(w, n)| Some((*w, (*n)?))) {
-                    let limit = libc::rlimit {
-                        rlim_cur: n,
-                        rlim_max: n,
-                    };
-                    if libc::setrlimit(what, &limit) < 0 {
-                        return Err(io::Error::last_os_error());
-                    }
+                // None leaves a limit as it is; to rustix it would lift it.
+                for (what, n) in limits.iter().filter(|l| l.1.is_some()) {
+                    let (current, maximum) = (*n, *n);
+                    setrlimit(*what, Rlimit { current, maximum })?;
                 }
                 Ok(())
             });
