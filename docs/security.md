@@ -1411,10 +1411,10 @@ What the core's rooms do not do:
   place*, under [Whole
   home](#whole-home-with-hidden-settings-what-stays-guarded-and-what-does-not)).
   Two things are left. You, or a program outside the app's sandbox, can move
-  the folder that holds it. And a read-only mount of the computer's own, of
-  a folder on the same file system as the writable folder you granted, is no
-  place SAM knows: the app can move the folder above it. Any program that
-  can run Bubblewrap can do the same without SAM.
+  the folder that holds it. And where the computer itself has mounted a part
+  of the writable folder read-only, that is no place SAM knows: the app can
+  move the folder above it. Any program that can run Bubblewrap can do the
+  same without SAM.
 - **On NFS SAM cannot tell two places of one volume apart**, as the kernel
   names the folder of each NFS mount "/". Where the app's home lies on NFS, a
   read-only place of the same volume therefore counts as the app's own, so
@@ -2872,7 +2872,12 @@ How these stay protected with the home writable:
   copied and then deleted, as between two drives. Tools such as `mv` and file
   managers do that by themselves; a program that does not gets an error
   (EXDEV). Where such a folder is a link by the time SAM opens it, or cannot
-  be opened, SAM does not start the app and says which folder it is and why
+  be opened, SAM does not start the app and says which folder it is, with the
+  kernel's reason (no test shows this one). None of it helps against you or a
+  program outside the sandbox: where either deletes a read-only place, or puts
+  a new file over it, as an updater does with an AppImage, while the app
+  runs, the kernel takes its mount away, and the app can write what lies there
+  next, until its next start
   (`core/tests/cases/places-the-folders-above-a-read-only-folder-cannot-be-moved.toml`,
   `without_landlock_too_an_app_moves_nothing_out_from_under_its_read_only_mount`,
   `a_room_shows_what_the_app_may_have_and_ends_with_whoever_asked_for_it`).

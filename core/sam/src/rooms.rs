@@ -47,8 +47,8 @@
 // the folder would get the place without that mount if it moved there, and
 // Landlock would let the room write to it. The app cannot do that, as each
 // folder between the two is a mount of its own (the pins of run.rs). A program
-// outside the app's box can, and the app can where the read-only mount is the
-// computer's own, on the same file system, for which SAM makes no pins.
+// outside the app's box can, and the app can where the computer itself has
+// mounted a part of the folder read-only, for which SAM makes no pins.
 //
 // A mount of the room is the app's if, by its file system and folder, it lies
 // below one that the copy shows in a writable place of the app's, also one

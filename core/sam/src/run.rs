@@ -62,7 +62,7 @@
 //   The kernel neither renames nor removes a folder with a mount of its own.
 //   So the app cannot move one, and the read-only place with it, to where a
 //   sandbox of its own or a room shows it without the read-only mount. What
-//   lies in a read-only place gets none, as a pin would make it writable.
+//   the app only reads gets none, as a pin would make it writable.
 //   Where such a folder is a link by now, or cannot be opened, the app does
 //   not start, as the read-only place could then be moved;
 // - the unpacked app at APP, read-only, by its handle: the cleaning pass

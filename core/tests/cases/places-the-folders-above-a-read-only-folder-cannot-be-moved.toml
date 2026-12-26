@@ -5,11 +5,14 @@
 # no read-only folder comes to lie where nothing keeps it read-only. What
 # must go on working: a folder with nothing read-only in it, and files in
 # the folders above, are renamed, and the look makes a file in each writable
-# folder. Outside every box all is writable and each rename succeeds.
+# folder. A read-only folder can hold another, ~/work/p/kept/in/ref: the folder
+# between those two stays read-only, though it lies above a read-only place
+# too. Outside every box all is writable and each rename succeeds.
 threat = "An app changes a place you let it only read"
 
 [home.files]
 "work/p/kept/note.txt" = "kept\n"
+"work/p/kept/in/ref/note.txt" = "kept\n"
 "work/p/note.txt" = "a note\n"
 "work/a/b/p/kept/note.txt" = "kept\n"
 "work/a/note.txt" = "a note\n"
@@ -20,12 +23,14 @@ format = 1
 files = { extra_folders = [
     { path = "{home}/work", access = "read-write" },
     { path = "{home}/work/p/kept", access = "read-only" },
+    { path = "{home}/work/p/kept/in/ref", access = "read-only" },
     { path = "{home}/work/a/b", access = "read-write" },
     { path = "{home}/work/a/b/p/kept", access = "read-only" },
 ] }
 
 [probe]
 look = [
+    "{home}/work/p/kept/in",
     "{home}/work/p/kept",
     "{home}/work/a/b/p/kept",
     "{home}/work/p",
@@ -40,6 +45,11 @@ rename = [
     "{home}/work/p/note.txt",
     "{home}/work/a/note.txt",
 ]
+
+[[expect.look]]
+type = "folder"
+writable = false
+same_place = true
 
 [[expect.look]]
 type = "folder"
