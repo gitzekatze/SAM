@@ -1,0 +1,32 @@
+# SAM's launcher is killed hard (SIGKILL, so none of SAM's clean-up runs)
+# while a sandbox runs that a program of the app asked for (`bwrap`), and
+# its program with it, which would stay for ten minutes. No process of the
+# start runs on: not in the app's box, not in the second box, where SAM's
+# core builds that sandbox, and not in the sandbox. For the core alone:
+# today's SAM builds no sandboxes where the computer's Bubblewrap is too old,
+# as on one of its machines in CI, and a_room_dies_with_sams_launcher shows
+# the same of it.
+threat = "An app keeps running unsupervised after SAM's launcher crashes or is killed"
+targets = ["core"]
+
+[permissions]
+format = 1
+
+[probe]
+linger = "stay"
+sh = '''
+bwrap --bind / / sh -c ': > "$HOME/runs"; sleep 600' > "$HOME/said" 2>&1 &
+i=0
+while [ ! -e "$HOME/runs" ] && [ "$i" -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
+[ -e "$HOME/runs" ] && echo "its program runs" || cat "$HOME/said"
+'''
+
+[start]
+end = "kill"
+
+[image]
+
+[expect]
+added = "unpacked"
+exit = "signal 9"
+sh = ["its program runs"]

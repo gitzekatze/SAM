@@ -14,13 +14,18 @@ use sam::Error;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs::{self, Permissions};
-use std::io;
+use std::io::{self, Write};
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::os::{fd::OwnedFd, unix::net::UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 pub const INSIDE: &str = env!("CARGO_BIN_EXE_sam-jail-inside");
+
+// A 32-bit x86 program of its own, with no loader: it ends with 0 by the
+// 32-bit call exit, and where the filter refuses that call, it reaches an
+// instruction only the kernel may run, which ends it with SIGSEGV.
+pub const EXIT_32: &str = "7f454c46010101000000000000000000020003000100000054800408340000000000000000000000340020000100000000000000010000000000000000800408008004085e0000005e0000000500000000100000b80100000031dbcd80f4";
 
 // A fresh folder of the test's own, with a home and a runtime folder, and
 // the host for them.
@@ -156,17 +161,28 @@ pub fn rows(name: &str, text: &str) {
 // is the program `bwrap` in the start's folder. What SAM says, how the app
 // ended and what the script `after` shows is what `shown` holds. The script
 // `before` makes `bwrap` and the app's files; both run in the start's folder,
-// with the Bubblewrap SAM finds as "$0".
+// with the Bubblewrap SAM finds as "$0" and EXIT_32. That Bubblewrap is
+// {bwrap} in a service's arguments, and {home} the home both boxes show.
+// `permissions` may hold more of a start's permissions, by its name, and an
+// app whose start's name ends with "-32" is a 32-bit x86 one. What a start
+// measured, in the file `measured`, goes to the test's errors, also
+// where the test passes. A line of `shown` that begins with "32-bit" holds on
+// x86_64 alone.
 pub fn beside(text: &str) {
     let tables: BTreeMap<String, BTreeMap<String, String>> = toml::from_str(text).unwrap();
     let real = Bubblewrap::find().unwrap();
     let shows = |(name, service): (&String, &String)| {
         let (root, host) = host(name);
-        shell(&host, "app", "format = 1\n");
+        let more = tables.get("permissions").and_then(|t| t.get(name));
+        let more = more.map_or("", String::as_str);
+        shell(&host, "app", &format!("format = 1\n{more}"));
+        let x86_32 = |r: &mut Record| r.x86_32 = name.ends_with("-32");
+        Record::update(host.home(), &AppId::new("app").unwrap(), x86_32).unwrap();
         let shell = |script: &str| {
             let out = Command::new("/bin/sh")
                 .args(["-c", &tables["script"][script]])
                 .arg(real.path())
+                .env("EXIT_32", EXIT_32)
                 .current_dir(&root)
                 .output();
             String::from_utf8(out.unwrap().stdout).unwrap()
@@ -182,14 +198,21 @@ pub fn beside(text: &str) {
         };
         let (log, mut told) = (Default::default(), String::new());
         let mut tell = |line: &str| told += line;
+        let service = service.replace("{bwrap}", real.path().to_str().unwrap());
+        let service = service.replace("{home}", host.home().to_str().unwrap());
         let service: Vec<_> = service.split_whitespace().map(OsString::from).collect();
         let inside = INSIDE.as_ref();
         let ended = start(&host, &bwrap, inside, &app, &log, &mut tell, &service);
         let (code, after) = (ended.unwrap().code, shell("after"));
+        let measured = fs::read(root.join("measured")).unwrap_or_default();
+        io::stderr().write_all(&measured).unwrap();
         (name.clone(), format!("{told}\nended with {code}\n{after}"))
     };
     let shown: BTreeMap<_, _> = tables["service"].iter().map(shows).collect();
-    assert_eq!(shown, tables["shown"]);
+    let here = |line: &&str| cfg!(target_arch = "x86_64") || !line.starts_with("32-bit");
+    let want = tables["shown"].iter();
+    let want = want.map(|(name, t)| (name.clone(), t.split_inclusive('\n').filter(here).collect()));
+    assert_eq!(shown, want.collect());
 }
 
 // What the shell's `script` shows in the home of `host`, in a mount namespace

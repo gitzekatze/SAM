@@ -21,6 +21,9 @@
 // never on a desktop. One test alone, so no other thread of this test
 // program holds a program it writes open while a box starts it (ETXTBSY).
 
+mod common;
+
+use common::EXIT_32;
 use sam::boxes::Bubblewrap;
 use sam::places::Host;
 use sam::record::{AppId, Fingerprint, Record};
@@ -33,11 +36,6 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-
-// A 32-bit x86 program of its own, with no loader: it ends with 0 by the
-// 32-bit call exit, and where the filter refuses that call, it reaches an
-// instruction only the kernel may run, which ends it with SIGSEGV.
-const EXIT_32: &str = "7f454c46010101000000000000000000020003000100000054800408340000000000000000000000340020000100000000000000010000000000000000800408008004085e0000005e0000000500000000100000b80100000031dbcd80f4";
 
 // Two apps written as SAM stores them, each with its record: "app-64",
 // whose start program is a script that tells what it was given and then

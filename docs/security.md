@@ -1361,8 +1361,17 @@ launcher never reads a request.
   long as the room itself lives. Whatever fails, a layer that does not load
   among it, ends the room with the exit code 1 and a reason, before its
   program runs. Only where the kernel has no Landlock at all does a room do
-  without it, as the app itself does there. The start's log gets one line for each room and each refusal, with the
-  program's name and never an argument or a variable.
+  without it, as the app itself does there. The start's log gets one line
+  for each room and each refusal, with the program's name and never an
+  argument or a variable.
+
+An attack case asks the core for the same rooms as today's SAM
+(`core/tests/cases/rooms-a-room-with-everything-holds-no-more-than-its-box.toml`).
+A test puts each request the core must refuse beside one that differs in a
+single thing and is built, and looks for what a room leaves behind when the
+program that asked, the service or SAM ends
+(`a_room_shows_what_the_app_may_have_and_ends_with_whoever_asked_for_it`,
+`core/tests/cases/life-cycle-a-killed-launcher-takes-the-sandboxes-of-an-apps-programs-with-it.toml`).
 
 What the core's rooms do not do:
 

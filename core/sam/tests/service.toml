@@ -10,8 +10,10 @@
 # - view is the app. Each request asks to run a program that leaves the file
 #   `ran`.
 # - ask.py speaks to the socket itself, as a hostile app may, or runs `bwrap`
-#   with many open files. Its first request is as it should be, and each other
-#   one differs from a good one in what its line says.
+#   with many open files. Its first request is as it should be for the
+#   service, which builds the room; SAM's first program there says that the
+#   other part names no program. Each other one differs from a good one in
+#   what its line says.
 # - service.py is a service of the test's own in the second box. It writes
 #   down the request, and what `bwrap` says in that box, and answers with the
 #   exit code 7; or it ends without an answer.
@@ -34,14 +36,14 @@ wait_for() {
     while [ ! -e "$1" ] && [ "$i" -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
 }
 asks() {
-    bwrap --ro-bind / / touch "$HOME/ran" 2>&1
+    bwrap --bind / / touch "$HOME/ran" 2>&1
     echo "code $?"
 }
 cd "$HOME"
 row=$(cat row)
 {
     case $row in
-    refused | few | dies) asks ;;
+    builds | few | dies) asks ;;
     # The service's box is gone by then, and SAM has told of it.
     missing | ended) sleep 5; asks ;;
     asked)
@@ -71,7 +73,7 @@ cat > "$home/ask.py" <<'END'
 import fcntl, os, resource, socket, sys, time
 
 ALL = 1 | 2 | 4 | 8  # against further seals, shrinking, growing, writing
-GOOD = b"otouch\0oran\0n0\0\0"
+GOOD = b"otouch\0n0\0\0"
 
 def memory(text, seals=ALL):
     file = os.memfd_create("request", os.MFD_ALLOW_SEALING)
@@ -102,11 +104,11 @@ def says(what, files):
 def opens(count, last):
     child = os.fork()
     if child == 0:
-        hard = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
-        resource.setrlimit(resource.RLIMIT_NOFILE, (hard, hard))
+        # The service's own, as a room gets its program's limits or is refused.
+        resource.setrlimit(resource.RLIMIT_NOFILE, (2048, 2048))
         for number in [*range(3, count - 1), last]:
             os.dup2(0, number)
-        os.execvp("bwrap", ["bwrap", "touch", "ran"])
+        os.execvp("bwrap", ["bwrap", "--bind", "/", "/", "true"])
     code = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
     print(f"{count} open files, the last {last}: code {code}")
 
@@ -174,9 +176,10 @@ inner = subprocess.run(["bwrap", "touch", "ran"], capture_output=True)
 with open("seen", "w") as seen:
     print("sealed" if sealed else "not sealed", file=seen)
     print("for the service:", *(e.decode() for e in service), sep="|", file=seen)
+    print("the program:", *(e.decode() for e in program[:3]), sep="|", file=seen)
     print(f"{len(files)} files, the last:", os.pread(files[-1], 9, 0).decode().strip(), file=seen)
     for what, entry in [("a variable", b"vNAME=a=b c"), ("HOME", home), ("the umask", b"u23"),
-                        ("the limit on open files", limit)]:
+                        ("the folder", b"d" + os.getcwdb()), ("the limit on open files", limit)]:
         print(f"{what}: {'there' if entry in program else program}", file=seen)
     print("limits:", sum(e.startswith(b"l") for e in program), file=seen)
     print(f"in the service's box: code {inner.returncode},", inner.stderr.decode().strip(), file=seen)
@@ -239,7 +242,7 @@ if row == "signals":
     for pid in found:
         for each in [signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGQUIT]:
             os.kill(int(pid), each)
-    there = any(line[1:] == [b"--rooms"] for line in found.values())
+    there = any(line[1:2] == [b"--rooms"] for line in found.values())
     print("signalled, the service too" if there else f"no service in {found}")
     time.sleep(1)
     print("all of them run on" if box().keys() == found.keys() else "one ended")
@@ -270,7 +273,7 @@ home=home/.local/share/sam-core/apps/app/home
 cat "$home/app"
 [ ! -e outside ] || cat outside
 case $PWD in
-*-refused | *-few | *-missing) cat home/.local/state/sam-core/logs/app/1.log ;;
+*-builds | *-few | *-missing) cat home/.local/state/sam-core/logs/app/1.log ;;
 esac
 [ -z "$(find "$home" -name ran)" ] || echo "a program ran"
 left() { cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' ' ' | grep -q "$PWD/[h]ome\|inside --room[s]"; }
@@ -284,16 +287,16 @@ left && echo "a process is left"
 # every start of SAM's gives it, or a program of the test's.
 [service]
 service-asked = "--fence -- /usr/bin/python3 service.py asked"
-service-busy = "--fence -- /run/sam/sam-jail-inside --rooms"
-service-counts = "--fence -- /run/sam/sam-jail-inside --rooms"
+service-builds = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
+service-busy = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
+service-counts = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
 service-dies = "--fence -- /usr/bin/python3 service.py dies"
 service-ended = "--fence -- /usr/bin/true"
-service-few = "--fence -- /run/sam/sam-jail-inside --rooms"
-service-files = "--fence -- /run/sam/sam-jail-inside --rooms"
-service-hostile = "--fence -- /run/sam/sam-jail-inside --rooms"
-service-missing = "--fence -- /run/sam/sam-jail-inside --rooms"
-service-refused = "--fence -- /run/sam/sam-jail-inside --rooms"
-service-signals = "--fence -- /run/sam/sam-jail-inside --rooms"
+service-few = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
+service-files = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
+service-hostile = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
+service-missing = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
+service-signals = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
 
 # What SAM says, how the app ended, and what the script `after` shows.
 [shown]
@@ -302,31 +305,40 @@ service-asked = '''
 ended with 0
 code 7
 sealed
-for the service:|o--ro-bind|o/|o/|otouch|otwo words|o|n0|n1|n2|n5
+for the service:|o--ro-bind|o/|o/|otouch|n0|n1|n2|n5
+the program:|ptouch|ptwo words|p
 4 files, the last: kept
 a variable: there
 HOME: there
 the umask: there
+the folder: there
 the limit on open files: there
 limits: 16
 in the service's box: code 1, bwrap: SAM's service gave no answer: No such file or directory (os error 2) (SAM's Room service)
 '''
+service-builds = '''
+
+ended with 0
+code 0
+app: SAM's Room service: a room for touch
+a program ran
+'''
 service-busy = '''
 
 ended with 0
-beside 15 silent ones: SAM builds no sandboxes for an app's programs yet
+beside 15 silent ones: its program did not start: no program is named
 at once
-beside 16 silent ones: SAM builds no sandboxes for an app's programs yet
+beside 16 silent ones: its program did not start: no program is named
 after a wait
 the silent ones: it sent no request
 '''
 service-counts = '''
 
 ended with 0
-bwrap: SAM builds no sandboxes for an app's programs yet (SAM's Room service)
-code 1
+code 0
 open files: as many after 40 requests
 sockets: none more than before
+a program ran
 '''
 service-dies = '''
 
@@ -350,27 +362,21 @@ app: SAM's Room service: no room: its limit on open files (the hard one) is belo
 service-files = '''
 
 ended with 0
-bwrap: SAM builds no sandboxes for an app's programs yet (SAM's Room service)
-252 open files, the last 251: code 1
-bwrap: SAM builds no sandboxes for an app's programs yet (SAM's Room service)
-252 open files, the last 251: code 1
-bwrap: SAM builds no sandboxes for an app's programs yet (SAM's Room service)
-252 open files, the last 251: code 1
-bwrap: SAM builds no sandboxes for an app's programs yet (SAM's Room service)
-252 open files, the last 251: code 1
-bwrap: SAM builds no sandboxes for an app's programs yet (SAM's Room service)
-252 open files, the last 251: code 1
+252 open files, the last 251: code 0
+252 open files, the last 251: code 0
+252 open files, the last 251: code 0
+252 open files, the last 251: code 0
+252 open files, the last 251: code 0
 bwrap: a room takes 252 open files at most, each with a number below 1024, and this program has 253, the last with the number 252 (SAM's Room service)
 253 open files, the last 252: code 1
-bwrap: SAM builds no sandboxes for an app's programs yet (SAM's Room service)
-4 open files, the last 1023: code 1
+4 open files, the last 1023: code 0
 bwrap: a room takes 252 open files at most, each with a number below 1024, and this program has 4, the last with the number 1024 (SAM's Room service)
 4 open files, the last 1024: code 1
 '''
 service-hostile = '''
 
 ended with 0
-as it should be: SAM builds no sandboxes for an app's programs yet
+as it should be: its program did not start: no program is named
 without seals: its request is no sealed memory file
 without the seal against writing: its request is no sealed memory file
 without the seal against shrinking: its request is no sealed memory file
@@ -378,7 +384,7 @@ without the seal against growing: its request is no sealed memory file
 without the seal against further seals: its request is no sealed memory file
 a file of the home: its request is no sealed memory file
 a pipe: its request is no sealed memory file
-128 KiB long: SAM builds no sandboxes for an app's programs yet
+128 KiB long: its program did not start: an entry it does not know
 a byte longer: its request is longer than 128 KiB
 cut short: its request is cut short
 empty: its request is cut short
@@ -386,14 +392,14 @@ an unknown entry: its request holds an unknown entry
 a file without a number: the numbers in its request do not fit its open files
 a number without a file: the numbers in its request do not fit its open files
 a number in words: the numbers in its request do not fit its open files
-the numbers 0 and 1023: SAM builds no sandboxes for an app's programs yet
+the numbers 0 and 1023: it names no program
 the numbers 0 and 1024: the numbers in its request do not fit its open files
 the numbers -1 and 0: the numbers in its request do not fit its open files
 the numbers 1 and 1: the numbers in its request do not fit its open files
 the numbers 1 and 0: the numbers in its request do not fit its open files
 no file: it sent no request
 nothing: it sent no request
-as it should be: SAM builds no sandboxes for an app's programs yet
+as it should be: its program did not start: no program is named
 '''
 service-missing = '''
 SAM can build no sandboxes for this app's own programs (it was not built within a minute, or ended at its start). A program that asks for one is refused.
@@ -402,20 +408,12 @@ bwrap: SAM's service gave no answer: Connection refused (os error 111) (SAM's Ro
 code 1
 app: bwrap: no box for the service
 '''
-service-refused = '''
-
-ended with 0
-bwrap: SAM builds no sandboxes for an app's programs yet (SAM's Room service)
-code 1
-app: SAM's Room service: no room: SAM builds no sandboxes for an app's programs yet
-'''
 service-signals = '''
 
 ended with 0
-bwrap: SAM builds no sandboxes for an app's programs yet (SAM's Room service)
-code 1
-bwrap: SAM builds no sandboxes for an app's programs yet (SAM's Room service)
-code 1
+code 0
+code 0
 signalled, the service too
 all of them run on
+a program ran
 '''

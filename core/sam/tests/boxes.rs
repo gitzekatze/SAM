@@ -373,4 +373,6 @@ fn a_mount_where_sam_asked_for_none_is_astray() {
     let boxed = mount_points(&[&table[..], helper].concat());
     let built = |points: &[Mount]| box_built(points, HELPER);
     assert!(built(&boxed) && !built(&mount_points(table)));
+    // Two roots, as while Bubblewrap still builds a room of a whole root.
+    assert!(!built(&[&boxed[..], &boxed].concat()));
 }
