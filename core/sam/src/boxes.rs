@@ -458,12 +458,13 @@ pub fn astray(
 }
 
 // Whether the mounts `points` of Bubblewrap's process in a box are the
-// box's, built: one root, read-only, and SAM's helper there. The
-// computer's own table, which Bubblewrap's process holds until it has
-// entered its box, shows no helper.
-pub fn box_built(points: &[Mount]) -> bool {
+// box's, built: one root, read-only, and a mount at `helper`, where the box
+// shows SAM's first program there (HELPER, or in a room rooms::FIRST). The
+// table Bubblewrap's process holds until it has entered its box, this
+// computer's own or for a room that of the service's box, has none there.
+pub fn box_built(points: &[Mount], helper: &str) -> bool {
     let roots: Vec<_> = points.iter().filter(|p| p.at == Path::new("/")).collect();
-    let helper = points.iter().any(|p| p.at == Path::new(HELPER));
+    let helper = points.iter().any(|p| p.at == Path::new(helper));
     matches!(roots[..], [r] if r.ro) && helper
 }
 
@@ -756,15 +757,24 @@ impl Base {
         perms: &str,
         text: impl AsRef<[u8]>,
     ) -> Result<(), Error> {
-        let at = at.as_ref();
+        self.file("--ro-bind-data", at.as_ref(), perms, text.as_ref())?;
+        self.mounts.push(((at.as_ref().into(), true, None), None));
+        Ok(())
+    }
+
+    // Has Bubblewrap make a file of `text` at `at`, of the mode `perms`, as
+    // its option `how` does: `--file` makes one of the box's own root, which
+    // is read-only once the box is built. A box built inside this one can lay
+    // a mount over that file, which the kernel refuses over a file of data()'s,
+    // as Bubblewrap deletes that once it is shown.
+    pub fn file(&mut self, how: &str, at: &OsStr, perms: &str, text: &[u8]) -> Result<(), Error> {
         let fail = |e: io::Error| Error::Failed(format!("the box's {at:?}: {e}"));
         let file = crate::memory_file(c"sam-box-file").map_err(fail)?;
-        file.write_all_at(text.as_ref(), 0).map_err(fail)?;
+        file.write_all_at(text, 0).map_err(fail)?;
         crate::seal(&file).map_err(fail)?;
         self.args(["--perms", perms]);
-        self.reads("--ro-bind-data", file);
+        self.reads(how, file);
         self.args([at]);
-        self.mounts.push(((at.into(), true, None), None));
         Ok(())
     }
 

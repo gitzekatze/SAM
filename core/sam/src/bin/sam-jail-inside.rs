@@ -90,10 +90,18 @@
 // into the folder OUT (sam::inspect), or ends with 1. And for the box beside
 // an app's, PROGRAM is
 //
-//   sam-jail-inside --rooms
+//   sam-jail-inside --rooms BWRAP X86_32 PLACE...
 //
 // which answers the requests of the app's programs for a sandbox of their own
-// on the socket that is its standard input (rooms.rs).
+// on the socket that is its standard input (rooms.rs). There the box ends once
+// PROGRAM does, whatever it left running, as no other process answers. For
+// each such sandbox the service starts this helper anew, as
+//
+//   sam-jail-inside --view PLACE... -- BWRAP [ARG]...
+//
+// which makes a copy of the box's mounts in which only what lies in each
+// PLACE stays writable, and becomes Bubblewrap there (rooms::view), or ends
+// with 1.
 //
 // It ends with 2 for arguments it does not know, a second --report, or a
 // --write beside --fence, and with 127, having reported nothing, when it
@@ -240,15 +248,21 @@ fn main() -> ExitCode {
     }
 }
 
-// The look at an unpacked app, or the Room service, where the arguments ask
-// for it.
+// The look at an unpacked app, the Room service, or the view of one of its
+// rooms, where the arguments ask for it.
 fn program() -> Option<io::Result<()>> {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     match &args[..] {
         [look, app, out] if look == "--look" => {
             Some(sam::inspect::look(app.as_ref(), out.as_ref()))
         }
-        [asked] if asked == "--rooms" => Some(rooms::serve()),
+        [asked, bwrap, x86_32, write @ ..] if asked == "--rooms" => {
+            Some(rooms::serve(bwrap, x86_32 == "true", write))
+        }
+        [view, rest @ ..] if view == "--view" => {
+            let mut parts = rest.splitn(2, |a| a == "--");
+            Some(rooms::view(parts.next()?, parts.next()?))
+        }
         _ => None,
     }
 }
@@ -350,7 +364,7 @@ fn start_app(start: Start) -> Result<u8, String> {
     if reported(report).is_err() {
         return Ok(127);
     }
-    Ok(reaped(first.id()))
+    Ok(reaped(first.id(), start.fence))
 }
 
 // Watches the pipe `sam` by which SAM holds the box. At its end, SAM is
@@ -397,21 +411,24 @@ fn closed(end: &File, ms: i32) -> bool {
 }
 
 // Waits for each process below this helper, the program's own `first` and
-// each one left to it, until none is left: `first`'s exit code, or 128 and
-// the number of the signal that ended it.
-fn reaped(first: u32) -> u8 {
+// each one left to it, until none is left, or for `first` `alone`: its exit
+// code, or 128 and the number of the signal that ended it.
+fn reaped(first: u32, alone: bool) -> u8 {
     let mut code = 0;
     loop {
         let mut status = 0;
         // SAFETY: waitpid on any child of this process, into a local.
         let pid = unsafe { libc::waitpid(-1, &mut status, 0) };
-        if u32::try_from(pid).is_ok_and(|p| p == first) {
+        let ended = u32::try_from(pid).is_ok_and(|p| p == first);
+        let none = pid < 0 && io::Error::last_os_error().raw_os_error() != Some(libc::EINTR);
+        if ended {
             code = if libc::WIFEXITED(status) {
                 libc::WEXITSTATUS(status)
             } else {
                 128 + libc::WTERMSIG(status)
             };
-        } else if pid < 0 && io::Error::last_os_error().raw_os_error() != Some(libc::EINTR) {
+        }
+        if none || ended && alone {
             return u8::try_from(code).unwrap_or(u8::MAX);
         }
     }

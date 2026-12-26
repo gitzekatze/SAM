@@ -154,7 +154,7 @@
 // ignores at a logout, and ends after the app's box, and with SAM as that
 // does.
 
-use crate::boxes::{self, Base, Beside, Bubblewrap, Expected};
+use crate::boxes::{self, Base, Beside, Bubblewrap, Expected, Mount};
 use crate::dbus::Filter;
 use crate::inspect;
 use crate::intake::{self, by, open_folder, removed};
@@ -337,7 +337,8 @@ pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<End
     };
     let mut once = || {
         let (host, bwrap) = (Host::new(|n| std::env::var_os(n))?, Bubblewrap::find()?);
-        let service = rooms::SERVICE.map(OsString::from);
+        let mut service = rooms::SERVICE.map(OsString::from).to_vec();
+        service.push(bwrap.path().into());
         let ended = start(&host, &bwrap, helper, app, &log, &mut tell, &service);
         let how = ended.as_ref().map(|e| e.summary.clone());
         log.line("SAM", how.unwrap_or_else(Error::to_string).as_bytes());
@@ -362,7 +363,8 @@ pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<End
 // `helper` (see the top of this file); `log` gets its file here and then what
 // the app prints, and `tell` each line for the person. Where `service` is not
 // empty, a second box runs beside the app's: it holds what the helper gets
-// there, the arguments for its Landlock, "--" and the program.
+// there, the arguments for its Landlock, "--" and the program, which gets two
+// things more, whether the app is a 32-bit x86 one and where it may write.
 pub fn start(
     host: &Host,
     bwrap: &Bubblewrap,
@@ -483,7 +485,10 @@ pub fn start(
     }
     let _display = crate::display::show(&mut b, desktop, host, &id, &mine.0, var, tell)?;
     let _relay = crate::sound::relay(&mut b, desktop.sound, host, bwrap, helper, &mine.0, tell);
-    let twin = (!service.is_empty()).then(|| b.twin(record.x86_32));
+    let twin = (!service.is_empty()).then(|| {
+        let mut twin = b.twin(record.x86_32)?;
+        rooms::show(&mut twin).map(|()| twin)
+    });
     // After the twin, so that no room could ask for a room.
     let asks = links::socket(&mut b, &mine.0, "rooms")?;
     let mut inside = Vec::new();
@@ -499,8 +504,11 @@ pub fn start(
     let run = boxes::runtime_folder();
     let writable = ["/dev", "/proc", "/tmp", "/var/tmp", run.as_str()].map(OsStr::new);
     let writes = writes.iter().map(|w| w.as_os_str());
+    let mut service = service.to_vec();
+    service.push(record.x86_32.to_string().into());
     for w in writable.into_iter().chain([at.as_os_str()]).chain(writes) {
         inside.extend(["--write".into(), w.to_owned()]);
+        service.push(w.to_owned());
     }
     // The app's variables, as today's SAM sets them: where the app is, the
     // AppImage's name, where it starts, its own data and settings first, and
@@ -538,7 +546,7 @@ pub fn start(
     let ended = started.map(|mut child| {
         // The second box, of which no handle stays with SAM either.
         let beside = twin.map(|b| {
-            let (mut command, end, held) = boxed(b?, service, host)?;
+            let (mut command, end, held) = boxed(b?, &service, host)?;
             boxes::on_closing(&mut command, libc::SIG_IGN);
             command.stdin(OwnedFd::from(asks)).stdout(Stdio::null());
             let child = command.stderr(to_log).process_group(0).spawn();
@@ -809,76 +817,106 @@ fn settled((mut beside, held): (Beside, Held), app: &mut Child) -> Result<Option
 
 // Whether the pipe `end` holds something or has ended, for which SAM waits a
 // minute at most, and no longer than until `stop`.
-fn waited(end: &PipeReader, stop: &mut dyn FnMut() -> bool) -> bool {
+pub(crate) fn waited(end: &PipeReader, stop: &mut dyn FnMut() -> bool) -> bool {
     let mut looks = (0..6000).map(|_| terminal::ready([end.as_raw_fd()], 10) == [true]);
     looks.any(|ready| ready || stop()) && !stop()
 }
 
-// Lets the box of Bubblewrap `child` go on (its syscall `filter` set back
-// to its start, then a byte on `go` for Bubblewrap and one for the helper,
-// see Base::stays) once it is built as SAM asked: the box's mount table,
-// read through Bubblewrap's process in the box, which reports its number on
-// `info`, holds no mount astray of `expected` (boxes::astray). Bubblewrap
-// waits there after its last mount, the root made read-only, and after it
-// has dropped the root it built the box in, before anything in the box runs
-// (boxes::box_built). It gives `go` back, which holds the box from here on.
-// A box with a mount astray, or not built within a minute, is killed, and
-// this fails with why, for the latter with `no_box`; a box that ends by
-// itself first gives `go` back too, and a start ends with Bubblewrap's own
-// code. Once `stop` says so, the box is killed, and this gives nothing back.
+// Lets the box of Bubblewrap `child` go on (looked_at) once it is built and
+// its mount table holds no mount astray of those SAM asked for
+// (boxes::astray), and gives the pipe back that holds the box from here on. A
+// start whose box ended by itself first ends with Bubblewrap's own code.
 // Right after the release `runs` gets the pipe and the box's root, which SAM
 // opens before: afterwards the kernel shows SAM the helper's no more.
 fn released(
     child: &mut Child,
-    (info, (mut go, mut filter), expected): Held,
+    (info, stays, mut expected): Held,
     no_box: &str,
     stop: &mut dyn FnMut() -> bool,
     runs: impl FnOnce(&PipeWriter, io::Result<File>),
 ) -> Result<Option<PipeWriter>, Error> {
+    let mut root = None;
+    let look = |pid, points: Vec<Mount>| {
+        if !boxes::box_built(&points, boxes::HELPER) {
+            return Ok(false);
+        }
+        root = Some(File::open(format!("/proc/{pid}/root")));
+        // Taken out, as a box that is built is judged once.
+        match boxes::astray(boxes::shown(pid, points), std::mem::take(&mut expected)) {
+            None => Ok(true),
+            Some(place) => Err(Error::Failed(format!(
+                "SAM's box did not hold exactly the mounts SAM asked for at {place:?} (one \
+                 missing, one not asked for, not read-only where asked, or from another place), \
+                 so SAM stopped the box before anything in it ran"
+            ))),
+        }
+    };
+    let go = looked_at(child, (info, stays), no_box, stop, look)?.map(|(go, _)| go);
+    if let (Some(go), Some(root)) = (&go, root) {
+        runs(go, root);
+    }
+    Ok(go)
+}
+
+// Lets a box of Bubblewrap `child` go on (its syscall `filter` set back to
+// its start, then a byte on `go` for Bubblewrap and one for the helper, see
+// Base::stays) once `look` says yes. It gets the number of Bubblewrap's
+// process in the box, which that reports on `info`, and the mounts read
+// through it, each time they are the same twice. Bubblewrap waits there
+// after its last mount, the root made read-only, and after it has dropped
+// the root it built the box in, before anything in the box runs
+// (boxes::box_built). Until the box is built, `look` says no; then it says
+// yes, or why the box must not go on. Such a box, or one not built within a
+// minute, is killed, and this fails with why, for the latter with `no_box`.
+// It gives `go` back, with a handle of that process, which is gone where the
+// box ended by itself first. Once `stop` says so, the box is killed, and this
+// gives nothing back.
+pub(crate) fn looked_at<E: From<Error>>(
+    child: &mut Child,
+    (info, (mut go, mut filter)): (PipeReader, (PipeWriter, File)),
+    no_box: &str,
+    stop: &mut dyn FnMut() -> bool,
+    mut look: impl FnMut(i32, Vec<Mount>) -> Result<bool, E>,
+) -> Result<Option<(PipeWriter, Option<OwnedFd>)>, E> {
     // Bubblewrap's report: {"child-pid": N, ...}, up to its end.
     let mut said = Vec::new();
     let _ = BufReader::new(info).read_until(b'}', &mut said);
     let said = String::from_utf8_lossy(&said);
     let pid = said.split("\"child-pid\":").nth(1);
     let pid: Option<i32> = pid.and_then(|n| n.split([',', '}']).next()?.trim().parse().ok());
-    // SAFETY: pidfd_open only makes a new descriptor for the process `p`,
-    // so that no other process that gets its number later is signalled.
-    let fd = pid.map(|p| unsafe { libc::syscall(libc::SYS_pidfd_open, p, 0) });
-    // SAFETY: fd is a new descriptor of this process, owned by this OwnedFd alone.
-    let fd = fd
-        .filter(|&fd| fd >= 0)
-        .map(|fd| unsafe { OwnedFd::from_raw_fd(fd as i32) });
+    let held = pid.and_then(|p| process(p).ok());
     // The process of that number, held now, must be Bubblewrap's own child.
     let status = pid.and_then(|p| fs::read_to_string(format!("/proc/{p}/status")).ok());
     let ours = format!("\nPPid:\t{}\n", child.id());
-    let fd = fd.filter(|_| status.is_some_and(|s| s.contains(&ours)));
+    let held = held.filter(|_| status.is_some_and(|s| s.contains(&ours)));
     let (until, mut last) = (Instant::now() + Duration::from_secs(60), Vec::new());
     let mut asked;
-    // None where the box ended by itself; else where a mount lay astray or
-    // was missing, if anywhere, or none where the box was not built in time.
-    let stopped = loop {
+    let no_box = || Some(Error::Failed(no_box.into()).into());
+    // Why SAM stops the box, or none where it ended by itself.
+    let why = loop {
         asked = stop();
-        let (Some(pid), Some(_), false) = (pid, &fd, asked) else {
-            break Some(None);
+        let (Some(pid), Some(_), false) = (pid, &held, asked) else {
+            // Bubblewrap named no process for it, as where it may make no
+            // namespaces, or nobody waits for it any more.
+            break no_box();
         };
         let table = match (child.try_wait(), fs::read(format!("/proc/{pid}/mountinfo"))) {
             (Ok(None), Ok(table)) => table,
             // It ended, or is ending: Bubblewrap's own end tells why.
             _ => break None,
         };
-        let points = boxes::mount_points(&table);
-        if table == last && boxes::box_built(&points) {
-            let root = File::open(format!("/proc/{pid}/root"));
-            match boxes::astray(boxes::shown(pid, points), expected) {
-                None if filter.rewind().is_ok() && go.write_all(b"11").is_ok() => {
-                    runs(&go, root);
-                    return Ok(Some(go));
+        if table == last {
+            match look(pid, boxes::mount_points(&table)) {
+                Ok(false) => {}
+                Ok(true) if filter.rewind().is_ok() && go.write_all(b"11").is_ok() => {
+                    return Ok(Some((go, held)));
                 }
-                astray => break Some(astray),
+                Ok(true) => break no_box(),
+                Err(why) => break Some(why),
             }
         }
         if Instant::now() > until {
-            break Some(None);
+            break no_box();
         }
         last = table;
         thread::sleep(Duration::from_millis(2));
@@ -886,32 +924,38 @@ fn released(
     // Bubblewrap's process in the box is killed: it asks to end with its
     // parent only after it has read --block-fd, and one that hangs before
     // that, as it builds the box, never reads the pipe's end.
-    if let Some(fd) = fd {
-        let (none, kill) = (
-            std::ptr::null::<libc::siginfo_t>(),
-            libc::SYS_pidfd_send_signal,
-        );
-        // SAFETY: pidfd_send_signal only sends SIGKILL to the process of
-        // `fd`, which no other process can be.
-        unsafe { libc::syscall(kill, fd.as_raw_fd(), libc::SIGKILL, none, 0) };
-    }
-    let Some(astray) = stopped else {
-        return Ok(Some(go));
+    held.iter().for_each(kill);
+    let Some(why) = why else {
+        return Ok(Some((go, held)));
     };
     let _ = child.kill();
-    if asked {
-        return Ok(None);
+    match asked {
+        true => Ok(None),
+        false => Err(why),
     }
-    Err(Error::Failed(match astray {
-        Some(place) => format!(
-            "SAM's box did not hold exactly the mounts SAM asked for at {place:?} (one missing, \
-             one not asked for, not read-only where asked, or from another place), so SAM \
-             stopped the box before anything in it ran"
-        ),
-        // Bubblewrap named no process for it, as where it may make no
-        // namespaces, or did not build it within a minute.
-        None => no_box.into(),
-    }))
+}
+
+// A handle of the process `pid`, which stays this one's where another gets
+// its number later, and is ready (terminal::ready) once that has ended.
+pub(crate) fn process(pid: i32) -> io::Result<OwnedFd> {
+    // SAFETY: pidfd_open takes plain numbers and only makes a descriptor.
+    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: fd is a new descriptor of this process, owned by this OwnedFd alone.
+    Ok(unsafe { OwnedFd::from_raw_fd(fd as i32) })
+}
+
+// Kills the process of the handle `held`, if it still runs.
+pub(crate) fn kill(held: &OwnedFd) {
+    let (none, call) = (
+        std::ptr::null::<libc::siginfo_t>(),
+        libc::SYS_pidfd_send_signal,
+    );
+    // SAFETY: pidfd_send_signal only sends SIGKILL to the process of `held`,
+    // which no other process can be.
+    unsafe { libc::syscall(call, held.as_raw_fd(), libc::SIGKILL, none, 0) };
 }
 
 // Removes the app `id` that SAM added below `home`: its menu entry in the
