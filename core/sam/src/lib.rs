@@ -20,6 +20,7 @@
 // - links: the links and files an app opens outside its box;
 // - rooms: the service an app's own programs ask for a sandbox, in a box of
 //   its own beside the app's;
+// - options: what such a sandbox may have;
 // - sound: the app's sound, through SAM's sound relay in a box of its own;
 // - display: the display and the graphics cards an app's box shows;
 // - terminal: the filter for what an app prints on a terminal;
@@ -46,6 +47,7 @@ pub mod log;
 pub mod menu;
 pub mod names;
 pub mod notice;
+pub mod options;
 pub mod permissions;
 pub mod places;
 pub mod propose;
