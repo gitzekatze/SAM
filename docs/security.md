@@ -493,7 +493,15 @@ turning off the syscall filter (`turning_a_protection_off_for_every_app_asks_fir
   the app starts in a room of Room service gets the same rules
   (`a_room_writes_in_a_linked_extra_folder_as_its_app_does`).
 - Read-only folders inside the home (such as a read-only *Documents*) are
-  protected by their read-only mount, which the app cannot change.
+  protected by their read-only mount, which the app cannot change. This
+  holds for what is mounted when the app starts. A drive, a network folder
+  or an encrypted vault that is mounted at or below such a folder while the
+  app runs appears in the sandbox with the access it has on the computer,
+  so the app can write to it where you can; it can also set off an
+  automount there itself. The same holds for a read-only folder inside
+  another folder granted read/write. Everywhere else Landlock refuses the
+  write. Close the app before you open a vault or connect a drive in such
+  a folder that the app must not change.
 - With the whole home writable, Landlock allows writing all of it: the
   start files and other protected places inside are then guarded by their
   read-only mounts and by moving new ones aside (see *Whole home, with hidden settings*),
@@ -832,6 +840,10 @@ file among them) for the whole run, but only of those on the file system
 of the root or of the home, never of a place on a drive that may be
 unmounted, so a removable drive among them can be unmounted while the app
 runs (see [Room service](#room-service-sandboxes-that-programs-ask-for)).
+This holds for a drive below a folder you grant. A drive that you grant
+itself (such as `/run/media/you/STICK`) stays in use by the sandbox until
+the app ends, although the computer reports it as unmounted: close the app
+before you unplug it.
 Each report of SAM's helper for a start with places to check, the sandbox
 check's among them, says how many places it checked. Room service builds
 no room in a start where a source it opens for the rooms is not the very

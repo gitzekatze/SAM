@@ -215,6 +215,10 @@ These limits are real, and SAM says so rather than pretend otherwise.
 - **Access you grant.** An app with your Documents folder can read and
   change your documents; an app with the keyring can read every password in
   it. SAM explains each switch, but it cannot judge the app's intentions.
+- **Drives that come later.** A drive, a network folder or an encrypted
+  vault that is mounted at or below a read-only folder of your home while
+  the app runs can be written by the app (see [security](security.md),
+  *Landlock*).
 - **Social engineering:** an app that talks you into granting more.
 - **The services you allow.** With "This computer only", the app reaches the
   services on your computer whose ports you list, and whatever they allow.
