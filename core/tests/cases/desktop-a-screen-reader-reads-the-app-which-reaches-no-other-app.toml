@@ -190,7 +190,7 @@ for name in [REGISTRY, "org.example.Own"]:
     asked = GLib.Variant("(su)", (name, 4))
     print(f"{name}:", ask(DBUS, "/org/freedesktop/DBus", DBUS + ".RequestName", asked))
 END
-python3 /tmp/app.py 2>&1
+python3 -W ignore::DeprecationWarning /tmp/app.py 2>&1
 '''
 
 [expect]
