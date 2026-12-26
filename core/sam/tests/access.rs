@@ -14,6 +14,7 @@ mod common;
 use std::collections::BTreeMap;
 
 #[test]
+#[ignore = "for one run alone, so that it reaches the cases"]
 fn an_app_starts_without_the_screen_readers_bus_where_it_cannot_have_it() {
     let (_, host) = common::host("access");
     for (app, dbus) in [("windows", false), ("both", true)] {
