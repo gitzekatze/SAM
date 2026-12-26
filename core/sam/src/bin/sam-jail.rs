@@ -24,18 +24,18 @@
 // where the settings changed outside SAM until a review. With --for it does so
 // for the app ID, whose newer version lies at another path, unless another app
 // is from there; without it, it only tells that an app by the same name is
-// there. run starts the app in
-// its box, which shows it the files PATH, with the arguments ARG (sam::run).
-// open is for the app's menu entry (menu.rs): every word after the ID is a
-// file, whatever it looks like, as the desktop puts the names of files there
-// that others chose, and the app's arguments are those files, each by its real
-// path. Where the app did not start, failed within 10 seconds, or runs without
-// a part of Landlock, the desktop shows the person a notification
-// (sam::notice), but none with --json, nor where SAM's errors go to a terminal
-// it runs in front on (with --ask, see started()). review shows on stderr what an app may do and confirms
-// it, before which an app whose settings changed outside SAM, or whose granted
-// folder leads elsewhere since, does not start. remove deletes an app SAM
-// added, its folder and all in it, its menu entry, the logs of its starts
+// there (intake::alike). run starts the app in its box, which shows it the
+// files PATH, with the arguments ARG (sam::run). open is for the app's menu
+// entry (menu.rs): every word after the ID is a file, whatever it looks like,
+// as the desktop puts the names of files there that others chose, and the app's
+// arguments are those files, each by its real path. Where the app did not
+// start, failed within 10 seconds, or runs without a part of Landlock, the
+// desktop shows the person a notification (sam::notice), but none with --json,
+// nor where SAM's errors go to a terminal it runs in front on (with --ask, see
+// started()). review shows on stderr what an app may do and confirms it, before
+// which an app whose settings changed outside SAM, or whose granted folder
+// leads elsewhere since, does not start. remove deletes an app SAM added, its
+// folder and all in it, its menu entry, the logs of its starts
 // (sam::log), and what they left in the runtime folder, also where SAM cannot
 // read the app's record; an entry whose command the person changed stays, and
 // SAM names it. These two refuse while the app runs. list shows SAM's apps,
@@ -76,12 +76,12 @@
 // "needs your yes", or where they must review the app's settings first, with
 // "review", or add its AppImage again, with "add again", or where SAM can
 // build no box here, with "no box", and null otherwise. Where SAM had looked
-// at the app, the data also holds the ID of the app SAM has from that path (`app`) and whether
-// the AppImage's content changed since SAM unpacked it (`changed`), both null
-// for a new app; the app's `name`, the `permissions` text, which SAM stores
-// as it is once handed in, what it grants (`may`, a list of `words` with
-// their `rating`, the riskiest last) and the `checksum` of the AppImage SAM
-// looked at. Without --json, the same in a sentence (none for run, whose
+// at the app, the data also holds the ID of the app SAM has from that path, or
+// that --for names (`app`), and whether the AppImage's content changed since
+// SAM unpacked it (`changed`), both null for a new app; the app's `name`, the
+// `permissions` text, which SAM stores as it is once handed in, what it grants
+// (`may`, a list of `words` with their `rating`, the riskiest last) and the
+// `checksum` of the AppImage SAM looked at. Without --json, the same in a sentence (none for run, whose
 // output is the app's), an error on stderr. add's reply also holds what the
 // look in SAM's unpack box found: what the app's programs tell of it
 // (`facts`, sam::inspect::Facts), null where the look failed; its desktop
@@ -91,18 +91,17 @@
 // out. `other_entries` there are the paths of the menu and autostart entries
 // that start the same AppImage without SAM (menu::others), and
 // `other_entries_all` says whether those are all; the person is told of both
-// on stderr. run's reply holds the app's exit code, whether it succeeded, a
+// as well (told()). run's reply holds the app's exit code, whether it succeeded, a
 // summary of how it ended in a few words, the reason it failed as far as its
 // output tells (a sentence, also told as below; else null, as always where
 // stderr is a file or a pipe, which SAM does not read), whether it failed
 // within 10 seconds (`soon`), and what the helper in the box reported of
-// Landlock; with --json the app's own output goes to
-// stderr, so that stdout holds the reply alone. It ends with 0 when
-// the command did its work, 1 when it did not, and 2 for arguments it does
-// not know; run ends with the app's own exit code, or with 127 when the app
-// never ran in its box (SAM's helper never reported its start), so a script
-// never goes on as if it had, or with 143 when SAM was asked to close before
-// the app ran. list's reply holds `apps`, each with its ID (`app`), `name`,
+// Landlock; with --json the app's own output goes to stderr, so that stdout
+// holds the reply alone. It ends with 0 when the command did its work, 1 when
+// it did not, and 2 for arguments it does not know; run ends with the app's own
+// exit code, or with 127 when the app never ran in its box (SAM's helper never
+// reported its start), so a script never goes on as if it had, or with 143 when
+// SAM was asked to close before the app ran. list's reply holds `apps`, each with its ID (`app`), `name`,
 // `icon` (a file), whether it is `running`, its `state` ("ready", "review",
 // "add again" or "broken") and what that `says`; and `found`, each with its
 // exact `path`, the path as it may be `shown`, and the ID it may be another
@@ -116,12 +115,17 @@
 //
 // With --ask the same reply is the last of several lines on stdout, each a
 // JSON object: before it come {"note":SENTENCE}, as soon as SAM has it, for
-// each line that SAM else tells on stderr, and, where SAM would ask on the
+// each line that told() else writes to stderr, and, where SAM would ask on the
 // terminal, {"ask":QUESTION} (sam::risk::Question), after which it reads one
-// line from stdin (agreed()).
+// line from stdin. The answer must come after the question: where stdin holds
+// anything before it, or has ended, SAM does not ask, and that is a no
+// (agreed()). What does not go through told() is no note and stays on stderr,
+// such as the list of what an app may do where SAM asks nothing, or that SAM
+// waits for the desktop's question about a link once the app has ended
+// (portal::finish).
 //
 // What the library has to tell the person beside its answer, such as the
-// names an app learned (names.rs), goes to stderr, a line each; and so do
+// names an app learned (names.rs), goes through told(), a line each; and so do
 // an add's hints about what the app may miss, by its switches alone.
 //
 // run opens the links and files the app hands over through the desktop's link
@@ -611,15 +615,21 @@ fn told(line: &str) {
 //
 // With --ask, a program shows the person the question, a line of JSON, and
 // writes a line back. That is a yes only where it holds the word "yes" and
-// nothing else, whatever the risk, and where SAM could hand over the question;
+// nothing else, whatever the risk, and where SAM could write the question out;
 // all else is a no, also a pipe that closes, and SAM reads no more than that
-// word is long. Meanwhile SAM keeps what it asks about, and the app's lock.
+// word is long. What the input holds before the question, or its end, is no
+// answer to it: SAM then does not ask, and that is a no too, as for a file.
+// Nothing else in SAM reads this input, so none of it waits unseen in a buffer.
+// Meanwhile an add keeps the copy it unpacked, if it has one yet, and an add
+// for an app SAM has, or a review, that app's lock.
 fn agreed(yes: Option<bool>, mut next: &str, question: &Question) -> Result<(), Error> {
     let (input, mut errors) = (std::io::stdin(), std::io::stderr());
     let _ = writeln!(errors, "{}", question.text());
     let mut answer = String::new();
     let agreed = if let Some(yes) = yes {
         yes
+    } else if ASKS.load(SeqCst) && terminal::ready([0], 0) == [true] {
+        false
     } else if ASKS.load(SeqCst) {
         next = "";
         let asked = json!({ "ask": question.json() });

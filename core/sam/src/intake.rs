@@ -51,9 +51,10 @@
 // menu entry (menu.rs); where that fails, the app stays, and SAM says so.
 //
 // Where SAM has an app from that path already, or the person names the app
-// whose newer version this is (Known), store() makes no new one: the app gets the new program, icon, name and permissions text, and
-// keeps its ID, its private home, the names it learned, and a menu entry that
-// is there, whatever the person made of it (renew()).
+// whose newer version this is (Known), store() makes no new one: the app gets
+// the new program, icon, name and permissions text, and keeps its ID, its
+// private home, the names it learned, and a menu entry that is there, whatever
+// the person made of it (renew()).
 //
 // An AppImage it does not add gets SAM's answer with why (Error::Declined):
 // "another checksum", "asks to unpack itself", "stopped at a limit", "not an
@@ -528,7 +529,10 @@ fn from(home: &Path, at: &Path) -> Vec<AppId> {
 
 // Whether the app `id` has the ID, but for its number, that an add of the
 // AppImage `appimage` would give it (commit()): most likely that file is
-// another version of it.
+// another version of it. Never for a file whose name gives no NAME, as one
+// without Latin letters, or that begins with a digit or a word such as
+// "linux": such an app is appimage-app-N, whatever it is, so that ID tells
+// nothing.
 pub fn alike(id: &AppId, appimage: &Path) -> bool {
     let name = id.as_str().rsplit_once('-');
     name.is_some_and(|(name, _)| name == named(appimage))
@@ -744,7 +748,7 @@ pub fn prepare(
 pub fn store(mut prepared: Prepared, known: Option<&Known>, asked: Asked) -> Result<Added, Error> {
     let at = prepared.stage.at.join("permissions.toml");
     write(&at, asked.text.as_bytes())?;
-    let apps = open_folder(&prepared.apps, 0).and_then(|f| f.lock().map(|()| f));
+    let apps = File::open(&prepared.apps).and_then(|f| f.lock().map(|()| f));
     let _alone = apps.map_err(|e| failed(&prepared.apps, e))?;
     let mut others = from(&prepared.home, &prepared.appimage).into_iter();
     if let Some(other) = others.find(|id| known.is_none_or(|k| k.record.id != *id)) {
