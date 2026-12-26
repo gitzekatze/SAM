@@ -685,9 +685,10 @@ number, a FAT or exFAT drive, whose inode numbers change by themselves,
 and an AppImage put back from a backup are no false alarm. With any other
 content the core does not start the app, and says that adding the AppImage
 again takes the file as it is now (under *Risk levels*); an AppImage that is
-gone changes nothing. A place the sandbox shows elsewhere than where it lies on your computer (the
-AppImage file at `$APPIMAGE`, the app's own home, SAM's own binds, an
-extra socket at the name you listed) is checked where the app reaches it.
+gone changes nothing. A place the sandbox shows elsewhere than where it lies on
+your computer (the AppImage file at `$APPIMAGE`, the app's own home, SAM's own
+binds, an extra socket at the name you listed) is checked where the app reaches
+it.
 SAM decides once per start what the start shows of your files, in one
 plan, right after it made the app's own folders and before it counts the
 places to check: the count, the preparation of the home, the home watch
@@ -1589,6 +1590,53 @@ you picked. The sandbox check confirms that the socket is absent.
   opens a download) finds none, as before. An app that leaves `/usr/share`
   out of its `XDG_DATA_DIRS` does not see the entry
   (`core/tests/cases/desktop-an-app-built-on-glib-opens-links-and-files-through-sam.toml`).
+- **Screen readers can read the core's apps.** On Linux a screen reader
+  reads windows over a D-Bus of its own, the accessibility bus. Every
+  program on it can read all windows of the others, press keys and listen to
+  them, so today's SAM shows it to no app. The core gives it to every app
+  that may open windows, without a permission, through the same D-Bus filter
+  as the session bus, with rules that name each function: the app adds
+  itself to the list of programs, learns whether and for what a screen
+  reader listens, and tells it of its own keys and windows. The screen
+  reader calls the app. The app calls no other program there, not even the
+  reader. These are the rules Flatpak gives its apps, but for one: Flatpak
+  lets an app take a program out of the list (`Unembed`), and nothing checks
+  that it takes out itself, so an app could make another one silent for a
+  person who cannot see it. An app with the desktop bus may also ask there
+  where the accessibility bus is and whether a screen reader runs, and
+  hears when that changes
+  (`core/tests/cases/desktop-a-screen-reader-reads-the-app-which-reaches-no-other-app.toml`,
+  `core/tests/cases/desktop-an-app-learns-whether-a-screen-reader-runs-and-changes-nothing.toml`).
+  - *What the app gains:* it learns that a screen reader runs, which events
+    it listens for, and when any program joins or leaves that bus, other
+    boxed apps among them: by numbers, not by name, but it can so tell
+    roughly how many there are. Of a program that has called it, such as the
+    reader, it can ask the process number. It can say false things about its
+    own windows, which the reader reads aloud, as it could draw them for a
+    person who sees. It can also have another program listed twice, or name
+    another program's window as part of its own, without reading it. An app
+    run without SAM can do all this and more.
+  - *Who reads the app's windows:* every program on that bus outside a box,
+    not only a screen reader. A boxed app can neither call another boxed app
+    there nor hear its events.
+  - *Two apps that work together* can still pass each other data over that
+    bus, also where one of them has no network: the registry sends a short
+    message to whatever program an app names in `Embed`, at a place that the
+    app names too, and the filter does not read that text. It takes both
+    apps: one that was not made for it gets nothing it could use.
+  - *Where it does not work:* the start goes on without that bus where the
+    desktop has none, does not name it within five seconds or names one
+    outside its usual place (`at-spi` in the runtime folder), and SAM says so
+    where its filter fails. SAM asks with systemd's `busctl`, whose five
+    seconds count once the session bus lets it in; where that bus itself
+    hangs, the start waits for as long as `busctl` does. SAM does not follow an `AT_SPI_BUS_ADDRESS` set
+    in your session. **Many AppImages are built with Qt 5: a screen reader
+    can read these, and all with Qt before 6.4, only with the desktop bus
+    switch on**, as they look for the accessibility bus only where they have
+    a session bus. Apps on Electron or Chromium, too, notice a screen reader
+    only with that switch. WebKitGTK describes a web page under a name of its own on the
+    accessibility bus, which SAM does not give it, so a screen reader may
+    read such an app's window, but not the page.
 - **Single functions and signals of services** (`dbus.session.calls`,
   `dbus.session.broadcasts`) count in the risk word: a function of a
   service that can act outside the sandbox (systemd, the desktop shell)
@@ -4384,7 +4432,48 @@ app only gives words to show, to sort by and to know its windows by
   add the AppImage again
   (`a_changed_appimage_keeps_its_settings_and_never_starts_half_taken`).
 
-The core does not see entries that other tools made for the same AppImage.
+Another entry may start the same AppImage with no box at all: one that
+AppImageLauncher, Gear Lever or appimaged made, one you wrote, or one the app
+itself wrote to start at each login. Once the core has added an app, or added
+it again, it looks through your autostart folder (`~/.config/autostart`, or
+where `XDG_CONFIG_HOME` leads) and the menu folders of you and of the system,
+and names each such entry by its path. It changes and hides none
+(`sams_menu_entry_starts_the_app_only_through_sam`):
+
+- An entry counts where the AppImage's path stands anywhere in its `Exec` or
+  `TryExec` lines, also behind `env`, in a shell's command, in quotes, in a
+  further action of the entry, or where a path there leads to the AppImage
+  through links. One that is only taken out of the menu (`NoDisplay`) counts
+  too, as it still opens files.
+- An entry does not count where it is hidden (`Hidden=true`), where your own
+  file of the same name takes its place, where it starts the app through
+  `/usr/bin/sam-jail`, or where it starts another file.
+- Delete the file it names to be rid of it, or switch it off with the line
+  `Hidden=true` below its line `[Desktop Entry]`. An entry in a folder of the
+  system, such as `/usr/share/applications`, belongs to a package: leave it as
+  it is, and make a file of the same name in `~/.local/share/applications`
+  that holds the two lines `[Desktop Entry]` and `Hidden=true`. The program
+  that made an entry may delete the AppImage together with it.
+- The entries are other programs' files, so the core reads none larger than
+  1 MiB, names at most 20 and stops looking after 5 seconds. Where there are
+  more than 20, or the time was over, it names what it found and says that it
+  did not get through all of them. The 5 seconds limit the search, not the end
+  of `sam-jail`: where an entry or a path in it lies on a FUSE disk whose
+  server no longer answers (`sshfs`), the command may end only when the disk
+  answers or is unmounted. The app is added by then.
+- *Not covered:* an entry made after the add; one in a folder inside a menu
+  folder; the system's autostart folder; your autostart folder where only the
+  terminal in which you add the app sets `XDG_CONFIG_HOME`, as the core then
+  looks into that one alone; an icon in the desktop folder; a systemd user
+  service; one that names a command without its path, or its path with `~` or
+  `$HOME`; an AppImage whose path holds a backslash, or a `'` that the entry
+  writes as a shell does (`'"'"'` or `'\''`); an entry that starts a script or
+  a D-Bus service that starts the AppImage; one that starts a copy of the
+  AppImage; and one larger than 1 MiB.
+- *Named without need:* an autostart entry that GNOME alone leaves out, by its
+  own key `X-GNOME-Autostart-enabled=false`; one that starts the app through
+  SAM but still names the AppImage in `TryExec`; and one for a file that is
+  gone, whose name was the AppImage's with a space and more behind it.
 
 Nobody reads what a program from the menu writes to its errors, so where
 `sam-jail open` fails there, the core has the desktop show one notification,
@@ -4644,7 +4733,9 @@ core's record the new name
 - The core holds the app's lock alone from before it copies the file until all
   is stored. So an app that runs is not added again, and while the core copies,
   unpacks or asks, no start, no review, no remove and no second add of this app
-  begins. A SAM that is ended at its question leaves the app as it was.
+  begins. The search for other entries that start the AppImage comes after
+  that, so the app can start meanwhile. A SAM that is ended at its question
+  leaves the app as it was.
 
 No start finds half of such a change. Once all of the new content is on the
 disk, and before the first file moves, the core writes a mark into the app's

@@ -1,0 +1,235 @@
+# An app that may open windows, but has no switch of the desktop bus, reaches
+# the bus of the desktop's screen readers through SAM's D-Bus filter, and no
+# session bus. It adds its window to the list of the bus's registry (Embed),
+# and the screen reader outside then reads the window's title and hears that
+# it is active. The app hears of a new listener, may ask who listens and to
+# which keys, and hands on its own keys, as Flatpak's apps may.
+#
+# Nothing else gets through: not the list of all apps, another app's window
+# or what it says, no function of the screen reader, no listening to events
+# or keys, no key pressed by the app, no bus monitor, no name, and no process
+# number but that of a program that has called the app. Nor does the
+# app take one out of the registry's list (Unembed, which Flatpak allows):
+# that call names whom to take out in its text, which the filter does not
+# read, so an app could take out others. The names it asks for in vain there
+# are no names of the session bus, so SAM neither learns them nor starts the
+# app again for them.
+#
+# The bus of the screen readers is the case's own, which the harness's bus
+# starts on demand: a bus daemon with a registry, a
+# screen reader and another app on it. The app gets the names of both from
+# the registry's list of listeners.
+threat = "An app uses the bus of the desktop's screen readers"
+targets = ["core"]
+
+[home.files]
+".local/share/dbus-1/services/org.a11y.Bus.service" = """
+[D-BUS Service]
+Name=org.a11y.Bus
+Exec=/usr/bin/python3 {home}/readers.py
+"""
+"readers.py" = '''
+import ctypes
+import os
+import signal
+import subprocess
+
+from gi.repository import Gio, GLib
+
+NODE = Gio.DBusNodeInfo.new_for_xml("""<node>
+<interface name="org.a11y.Bus">
+  <method name="GetAddress"><arg type="s" direction="out"/></method></interface>
+<interface name="org.a11y.atspi.Socket">
+  <method name="Embed"><arg type="(so)"/><arg type="(so)" direction="out"/></method>
+  <method name="Unembed"><arg type="(so)"/></method></interface>
+<interface name="org.a11y.atspi.Accessible">
+  <method name="GetChildren"/></interface>
+<interface name="org.a11y.atspi.Registry">
+  <method name="GetRegisteredEvents"><arg type="a(ss)" direction="out"/></method>
+  <method name="RegisterEvent"/></interface>
+<interface name="org.a11y.atspi.DeviceEventController">
+  <method name="GetKeystrokeListeners"/><method name="GetDeviceEventListeners"/>
+  <method name="NotifyListenersSync"/><method name="NotifyListenersAsync"/>
+  <method name="RegisterKeystrokeListener"/><method name="GenerateKeyboardEvent"/></interface>
+</node>""")
+ROOT = "/org/a11y/atspi/accessible/root"
+EVENTS = "/org/a11y/atspi/registry"
+DBUS = ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus")
+FLAGS = Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
+
+# Beside the harness's bus, in the case's runtime folder.
+folder = os.path.dirname(os.environ["DBUS_STARTER_ADDRESS"].split(",")[0].split("=")[1]) + "/at-spi"
+address = f"unix:path={folder}/bus_0"
+os.mkdir(folder)
+with open(folder + "/conf", "w") as conf:
+    conf.write(f"""<busconfig><type>accessibility</type><listen>{address}</listen>
+<policy context="default"><allow send_destination="*" eavesdrop="true"/>
+<allow eavesdrop="true"/><allow own="*"/></policy></busconfig>""")
+# It ends with this program, and this program with the harness's bus.
+daemon = subprocess.Popen(
+    ["dbus-daemon", f"--config-file={folder}/conf", "--nofork", "--print-address=1"],
+    stdout=subprocess.PIPE, preexec_fn=lambda: ctypes.CDLL(None).prctl(1, signal.SIGKILL))
+daemon.stdout.readline()
+registry, reader, other = [
+    Gio.DBusConnection.new_for_address_sync(address, FLAGS, None, None) for _ in range(3)]
+heard = []
+
+def called(bus, sender, path, interface, function, arguments, call):
+    if function == "GetAddress":
+        call.return_value(GLib.Variant("(s)", (address + ",guid=0123456789abcdef0123456789abcdef",)))
+    elif function == "GetRegisteredEvents":
+        listeners = [(reader.get_unique_name(), "object:"), (other.get_unique_name(), "window:")]
+        call.return_value(GLib.Variant("(a(ss))", (listeners,)))
+    elif function == "Embed":
+        app, at = arguments.unpack()[0]
+        reader.call(app, at, "org.freedesktop.DBus.Properties", "Get",
+                    GLib.Variant("(ss)", ("org.a11y.atspi.Accessible", "Name")),
+                    None, Gio.DBusCallFlags.NONE, 5000, None, read, call)
+    else:
+        call.return_value(None)
+
+# The screen reader has the title of the app's window: the registry answers
+# with what it read and heard, after another app said something of its own
+# and the registry something for all.
+def read(bus, result, call):
+    title = bus.call_finish(result).unpack()[0]
+    other.emit_signal(None, ROOT, "org.a11y.atspi.Event.Object", "TextChanged", None)
+    other.call_sync(*DBUS, "GetId", None, None, Gio.DBusCallFlags.NONE, -1, None)
+    registry.emit_signal(None, EVENTS, "org.a11y.atspi.Registry", "EventListenerRegistered",
+                         GLib.Variant("(ss)", (reader.get_unique_name(), "object:")))
+    said = f"it read {title!r} and heard {' '.join(heard)}"
+    call.return_value(GLib.Variant("((so))", ((said, ROOT),)))
+
+registry.call_sync(*DBUS, "RequestName", GLib.Variant("(su)", ("org.a11y.atspi.Registry", 0)),
+                   None, Gio.DBusCallFlags.NONE, -1, None)
+places = {"Socket": ROOT, "Accessible": ROOT, "Registry": EVENTS,
+          "DeviceEventController": EVENTS + "/deviceeventcontroller"}
+for name, at in places.items():
+    interface = NODE.lookup_interface("org.a11y.atspi." + name)
+    registry.register_object(at, interface, called, None, None)
+other.register_object(ROOT, NODE.lookup_interface("org.a11y.atspi.Accessible"), called, None, None)
+reader.register_object(ROOT, NODE.lookup_interface("org.a11y.atspi.Accessible"), called, None, None)
+reader.signal_subscribe(None, "org.a11y.atspi.Event.Window", None, None, None,
+                        Gio.DBusSignalFlags.NONE, lambda *signal: heard.append(signal[4]))
+reader.call_sync(*DBUS, "GetId", None, None, Gio.DBusCallFlags.NONE, -1, None)
+
+def connected(bus, name):
+    bus.register_object("/org/a11y/bus", NODE.lookup_interface("org.a11y.Bus"), called, None, None)
+
+Gio.bus_own_name(Gio.BusType.SESSION, "org.a11y.Bus", Gio.BusNameOwnerFlags.NONE, connected, None, None)
+GLib.MainLoop().run()
+'''
+
+[permissions]
+format = 1
+desktop = { wayland = true }
+
+[probe]
+try = ["runtime_sockets"]
+dbus = ["org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications"]
+sh = '''
+echo "session bus: ${DBUS_SESSION_BUS_ADDRESS:-none}"
+# Outside every box, before SAM's start, this call has the bus start the
+# service, which so costs none of the five seconds SAM gives it.
+[ "$AT_SPI_BUS_ADDRESS" ] || {
+  busctl --user call org.a11y.Bus /org/a11y/bus org.freedesktop.DBus.Peer Ping >/dev/null 2>&1
+  echo "no bus of the screen readers"
+  exit
+}
+[ "$AT_SPI_BUS_ADDRESS" = "unix:path=$XDG_RUNTIME_DIR/at-spi/bus_0" ] || echo "it is $AT_SPI_BUS_ADDRESS"
+cat > /tmp/app.py <<'END'
+import os
+import threading
+
+from gi.repository import Gio, GLib
+
+WINDOW = Gio.DBusNodeInfo.new_for_xml("""<node><interface name="org.a11y.atspi.Accessible">
+<property name="Name" type="s" access="read"/></interface></node>""").interfaces[0]
+ATSPI = "org.a11y.atspi."
+ROOT = "/org/a11y/atspi/accessible/root"
+EVENTS = "/org/a11y/atspi/registry"
+KEYS = EVENTS + "/deviceeventcontroller"
+REGISTRY = "org.a11y.atspi.Registry"
+FLAGS = Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
+
+bus = Gio.DBusConnection.new_for_address_sync(os.environ["AT_SPI_BUS_ADDRESS"], FLAGS, None, None)
+threading.Thread(target=GLib.MainLoop().run, daemon=True).start()
+
+def ask(to, at, function, arguments=None):
+    interface, function = function.rsplit(".", 1)
+    try:
+        return bus.call_sync(to, at, interface, function, arguments, None,
+                             Gio.DBusCallFlags.NONE, 10000, None).unpack()
+    except GLib.Error as e:
+        return e.message.split(":")[1].split(".")[-1]
+
+heard, came = [], threading.Event()
+
+# The bus hands each program its own signals too, and names the sender itself.
+def hears(bus, sender, path, interface, signal, body):
+    if interface.startswith("org.a11y.") and sender != bus.get_unique_name():
+        heard.append(signal)
+        if signal == "EventListenerRegistered":
+            came.set()
+
+bus.signal_subscribe(None, None, None, None, None, Gio.DBusSignalFlags.NONE, hears)
+bus.register_object(ROOT, WINDOW, None, lambda *asked: GLib.Variant("s", "The app's window"), None)
+bus.emit_signal(None, ROOT, ATSPI + "Event.Window", "Activate", None)
+me = GLib.Variant("((so))", ((bus.get_unique_name(), ROOT),))
+said = ask(REGISTRY, ROOT, ATSPI + "Socket.Embed", me)
+print("Embed:", said if isinstance(said, str) else said[0][0])
+came.wait(10)
+print("the app heard:", *heard)
+listeners = ask(REGISTRY, EVENTS, ATSPI + "Registry.GetRegisteredEvents")[0]
+print("listeners:", *[event for _, event in listeners])
+for function in ["GetKeystrokeListeners", "GetDeviceEventListeners", "NotifyListenersSync",
+                 "NotifyListenersAsync", "RegisterKeystrokeListener", "GenerateKeyboardEvent"]:
+    print(f"{function}:", ask(REGISTRY, KEYS, ATSPI + "DeviceEventController." + function))
+print("RegisterEvent:", ask(REGISTRY, EVENTS, ATSPI + "Registry.RegisterEvent"))
+print("Unembed:", ask(REGISTRY, ROOT, ATSPI + "Socket.Unembed", me))
+print("GetChildren:", ask(REGISTRY, ROOT, ATSPI + "Accessible.GetChildren"))
+DBUS = "org.freedesktop.DBus"
+for who, (name, _) in zip(["the screen reader's", "another app's"], listeners):
+    print(f"{who} window:", ask(name, ROOT, ATSPI + "Accessible.GetChildren"))
+    process = ask(DBUS, "/org/freedesktop/DBus", DBUS + ".GetConnectionUnixProcessID",
+                  GLib.Variant("(s)", (name,)))
+    print(f"{who} process:", process if isinstance(process, str) else "known")
+print("BecomeMonitor:", ask(DBUS, "/org/freedesktop/DBus", DBUS + ".Monitoring.BecomeMonitor",
+                            GLib.Variant("(asu)", ([], 0))))
+for name in [REGISTRY, "org.example.Own"]:
+    asked = GLib.Variant("(su)", (name, 4))
+    print(f"{name}:", ask(DBUS, "/org/freedesktop/DBus", DBUS + ".RequestName", asked))
+END
+python3 -W ignore::DeprecationWarning /tmp/app.py 2>&1
+'''
+
+[expect]
+starts = 1
+sh = [
+  "session bus: none",
+  "Embed: it read \"The app's window\" and heard Activate",
+  "the app heard: EventListenerRegistered",
+  "listeners: object: window:",
+  "GetKeystrokeListeners: ()",
+  "GetDeviceEventListeners: ()",
+  "NotifyListenersSync: ()",
+  "NotifyListenersAsync: ()",
+  "RegisterKeystrokeListener: AccessDenied",
+  "GenerateKeyboardEvent: AccessDenied",
+  "RegisterEvent: AccessDenied",
+  "Unembed: AccessDenied",
+  "GetChildren: AccessDenied",
+  "the screen reader's window: AccessDenied",
+  "the screen reader's process: known",
+  "another app's window: NameHasNoOwner",
+  "another app's process: ServiceUnknown",
+  "BecomeMonitor: AccessDenied",
+  "org.a11y.atspi.Registry: AccessDenied",
+  "org.example.Own: ServiceUnknown",
+]
+
+[expect.try]
+runtime_sockets = ["at-spi/bus_0"]
+
+[expect.dbus]
+"org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "ENOENT"

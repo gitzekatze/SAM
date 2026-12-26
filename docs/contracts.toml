@@ -366,8 +366,8 @@ playbook = "Without strace the diagnose run is unavailable and SAM says so; repa
 [[contract]]
 id = "desktop-notify-menu"
 component = "desktop-utils"
-assumes = "notify-send shows a notification when a menu start fails, and update-desktop-database -q refreshes the menu cache; both are optional."
-covers = ["program:notify-send", "program:update-desktop-database", "option:-q"]
+assumes = "notify-send shows a notification when a menu start fails, and update-desktop-database -q refreshes the menu cache; both are optional. The new core (core/) runs the refresh through coreutils' /usr/bin/timeout, which ends it after 5 s, as it waits at a named pipe in the menu folder; without that program the core leaves the refresh out."
+covers = ["program:notify-send", "program:update-desktop-database", "path:/usr/bin/timeout", "option:-q"]
 probe = "none"
 tests = ["found_appimages_get_a_menu_entry_only_with_a_sandbox", "sams_menu_entry_starts_the_app_only_through_sam"]
 on_break = "feature"
@@ -695,17 +695,30 @@ gaps = "The tests open links with gio, the tool of the computer's own GLib, not 
 playbook = "Without it, an app built on GLib opens no link, as before; the box is unaffected. Adapt GLIB in core/sam/src/links.rs."
 
 [[contract]]
+id = "accessibility-bus"
+component = "dbus"
+assumes = "The screen readers' bus (at-spi2-core) is a D-Bus of its own. GetAddress of org.a11y.Bus on the session bus starts it where none runs and names its address, a socket right in the folder at-spi of the runtime folder. Its registry, org.a11y.atspi.Registry, lists a program that calls Embed and drops it once it has left the bus, and a screen reader then calls the program itself. Its registry sends each program that Embed names a Set of the property Id, at the object Embed names. GTK 3, GTK 4 and Qt since 6.4 take the address from AT_SPI_BUS_ADDRESS. Older Qt (Qt 5 too) looks for it only where it has a session bus: from org.a11y.Bus there or, on X11, from the display's property, which names the same place. Chromium and older Qt learn on the session bus, from the property IsEnabled of org.a11y.Status, whether a screen reader runs. One xdg-dbus-proxy filters several buses, each by its own rules and with its own --log, and writes to --fd once it listens for all; --sloppy-names shows an app the coming and going of every program on the bus, and nothing else of it."
+covers = ["dbus:org.a11y.Bus", "dbus:org.a11y.atspi.Registry", "env:AT_SPI_BUS_ADDRESS", "option:--sloppy-names"]
+probe = "none"
+tests = ["core/tests/cases/desktop-a-screen-reader-reads-the-app-which-reaches-no-other-app.toml", "core/tests/cases/desktop-an-app-learns-whether-a-screen-reader-runs-and-changes-nothing.toml", "an_app_starts_without_the_screen_readers_bus_where_it_cannot_have_it"]
+on_break = "feature"
+on_break_test = "core/tests/cases/desktop-an-app-starts-where-the-desktop-never-names-the-screen-readers-bus.toml"
+coverage = "partial"
+gaps = "The registry, the screen reader and the app in the tests are stand-ins on a real bus behind the real filter, not at-spi2-core, Orca or a toolkit. Measured once, on Fedora 44: at-spi2-core's own client read the title and the button of a GTK 4 window in SAM's box, with and without the desktop bus. What Qt, Chromium and GTK 3 do is read from their source."
+playbook = "Without it, or where the socket moved, screen readers cannot read SAM's apps; the box is unaffected. Compare the rules in core/sam/src/dbus.rs (READERS) with Flatpak's (common/flatpak-run-dbus.c), but never add Unembed, by which an app could take another one out of the list."
+
+[[contract]]
 id = "names-busctl"
 component = "dbus"
-assumes = "systemd's /usr/bin/busctl is on the computer. `busctl --user --timeout=5 -- call` calls a function of a service on the session bus, takes its arguments as words after their types, waits 5 seconds for its answer, once the bus lets it in (for which busctl has a longer limit of its own), and prints the answer, a list of names with each in quotes. SAM's core asks the bus so which names other programs own or could start, before an app may own one, and has the notification service (Notify of org.freedesktop.Notifications) say that a start from the menu failed."
+assumes = "systemd's /usr/bin/busctl is on the computer. `busctl --user --timeout=5 -- call` calls a function of a service on the session bus, or of the bus itself, takes its arguments as words after their types, waits 5 seconds for its answer, once the bus lets it in (for which busctl has a longer limit of its own), and prints the answer, a text or each of a list of names in quotes. SAM's core calls three: the bus (ListNames and ListActivatableNames of org.freedesktop.DBus) for the names other programs own or it could start, before an app may own one; org.a11y.Bus (GetAddress) for the place of the screen readers' bus, before each start of an app with windows; and the notification service (Notify of org.freedesktop.Notifications), to say that a start from the menu failed."
 covers = ["program:busctl", "path:/usr/bin/busctl"]
 probe = "none"
 tests = ["core/tests/cases/desktop-an-app-learns-no-name-that-belongs-to-another.toml", "a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers", "sams_menu_entry_starts_the_app_only_through_sam"]
 on_break = "feature"
 on_break_test = "a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers"
 coverage = "partial"
-gaps = "No test runs on a computer without busctl. The notification service of the test is the test's own, not a desktop's."
-playbook = "Without it the app owns no name it learned, and no notification says that a start from the menu failed; the box is unaffected. Adapt core/sam/src/names.rs and core/sam/src/notice.rs."
+gaps = "No test runs on a computer without busctl. The services of the tests (notifications, org.a11y.Bus) are the tests' own, not a desktop's."
+playbook = "Without it the app owns no name it learned, screen readers cannot read it, and no notification says that a start from the menu failed; the box is unaffected. Adapt core/sam/src/names.rs, and its callers core/sam/src/dbus.rs and core/sam/src/notice.rs."
 
 [[contract]]
 id = "portal-interfaces"
@@ -766,6 +779,18 @@ on_break = "feature"
 coverage = "partial"
 gaps = "user-dirs.dirs is tested; XDG_CONFIG_HOME and XDG_DATA_HOME pointing elsewhere are not, but for the menu entry of the new core (core/)."
 playbook = "These are long-stable standards; a change would show in SAM's own folders and menu entries."
+
+[[contract]]
+id = "other-programs-entries"
+component = "freedesktop"
+assumes = "What starts from the desktop's menu or at the login is a file NAME.desktop in the folder applications of a data folder (XDG_DATA_HOME or ~/.local/share, those of XDG_DATA_DIRS, /usr/local/share and /usr/share) or in the folder autostart of the settings folder, in the form of the Desktop Entry Specification: its commands stand in Exec and TryExec, Hidden=true deletes it, and in the menu the person's file hides a system's of the same name. The new core (core/) names those that start an AppImage it adds without SAM. AppImageLauncher, Gear Lever and appimaged write the AppImage's whole path into Exec, in double quotes, in single quotes or in none."
+covers = ["path:/usr/share", "path:/usr/local/share"]
+probe = "none"
+tests = ["sams_menu_entry_starts_the_app_only_through_sam"]
+on_break = "feature"
+coverage = "partial"
+gaps = "The test writes the entries itself, in the forms those programs' sources show; none of the programs runs in it."
+playbook = "Where a program writes its entries elsewhere or in another form, the core does not name them, and the app still starts in its box from SAM's own entry. Add the form to core/sam/tests/menu.toml, then to core/sam/src/menu.rs."
 
 [[contract]]
 id = "install-replaces-the-empty-file"

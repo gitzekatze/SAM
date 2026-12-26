@@ -1,0 +1,112 @@
+# The script of the test in access.rs, and what it shows on its output and
+# errors.
+
+# In place of busctl a program that answers with the text in `said`, and in
+# place of the D-Bus filter one that first does what `first` says and is then
+# the computer's own filter. No bus runs: a filter connects to one only when
+# the app does. Two sockets lie in the runtime folder, one in the place of
+# the screen readers' bus.
+#
+# First the app "windows", which has no switch of the desktop bus, with one
+# address after another that the desktop names; the first one is right, so
+# what stops the others is what is wrong with them. Then, with the right one,
+# a filter that fails, or hangs, only where it is told of that bus, for the
+# app "both", which has the desktop bus too, and for "windows"; and one that
+# always fails, or cannot run at all, for each.
+script = '''
+export DISPLAY=
+run=$XDG_RUNTIME_DIR
+mkdir "$run/at-spi" "$run/other"
+python3 -c '
+import socket, sys
+for at in sys.argv[1:]:
+    socket.socket(socket.AF_UNIX).bind(at)
+' "$run/at-spi/bus_0" "$run/other/bus_0"
+echo > "$run/at-spi/file"
+: > first
+cp /usr/bin/xdg-dbus-proxy filter
+printf '#!/bin/sh\nread -r said < "%s/said"; echo "$said"\n' "$PWD" > busctl
+printf '#!/bin/sh\n. "%s/first"\nexec "%s/filter" "$@"\n' "$PWD" "$PWD" > proxy
+chmod +x busctl proxy
+mount --bind busctl /usr/bin/busctl
+mount --bind proxy /usr/bin/xdg-dbus-proxy
+start() {
+    "$0" run "$1" -- -c '
+        for bus in "$DBUS_SESSION_BUS_ADDRESS" "$AT_SPI_BUS_ADDRESS"; do
+            bus=${bus#"unix:path=$XDG_RUNTIME_DIR/"}
+            [ ! -S "$XDG_RUNTIME_DIR/$bus" ] || echo "a socket at $bus"
+        done
+        echo started' 2>&1 | grep -v X11
+}
+right="unix:path=$run/at-spi/bus_0"
+for address in "$right" "$right,guid=0123456789abcdef" "unix:path=$run/other/bus_0" \
+    "unix:path=$run/at-spi/../other/bus_0" "unix:path=$run/at-spi/missing" "unix:path=$run/at-spi/file" \
+    "unix:path=$run/at-spi" "$right;unix:path=$run/other/bus_0" "unix:path=$run/at-spi/bus%5f0" \
+    "unix:abstract=$run/at-spi/bus_0" "tcp:host=localhost,port=1" "" ; do
+    echo "s \"$address\"" > said
+    echo "== ${address:-no address}" | sed "s:$run:RUN:g"
+    start windows
+done
+echo "s \"$right\"" > said
+for how in 'case $* in *at-spi*) exit 3; esac' 'case $* in *at-spi*) exec /usr/bin/sleep 100; esac' 'exit 3'; do
+    echo "$how" > first
+    echo "== $how"
+    start both
+    start windows
+done
+chmod a-x proxy
+echo "== none"
+start both
+start windows
+'''
+
+shown = '''
+== unix:path=RUN/at-spi/bus_0
+a socket at at-spi/bus_0
+started
+== unix:path=RUN/at-spi/bus_0,guid=0123456789abcdef
+a socket at at-spi/bus_0
+started
+== unix:path=RUN/other/bus_0
+started
+== unix:path=RUN/at-spi/../other/bus_0
+started
+== unix:path=RUN/at-spi/missing
+started
+== unix:path=RUN/at-spi/file
+started
+== unix:path=RUN/at-spi
+started
+== unix:path=RUN/at-spi/bus_0;unix:path=RUN/other/bus_0
+started
+== unix:path=RUN/at-spi/bus%5f0
+started
+== unix:abstract=RUN/at-spi/bus_0
+started
+== tcp:host=localhost,port=1
+started
+== no address
+started
+== case $* in *at-spi*) exit 3; esac
+sam-jail: Screen readers cannot read this app: SAM's D-Bus filter /usr/bin/xdg-dbus-proxy cannot start (it ended, or did not say within 10 s that it listens: exit status: 3)
+a socket at bus
+started
+sam-jail: Screen readers cannot read this app: SAM's D-Bus filter /usr/bin/xdg-dbus-proxy cannot start (it ended, or did not say within 10 s that it listens: exit status: 3)
+started
+== case $* in *at-spi*) exec /usr/bin/sleep 100; esac
+sam-jail: Screen readers cannot read this app: SAM's D-Bus filter /usr/bin/xdg-dbus-proxy cannot start (it ended, or did not say within 10 s that it listens: signal: 9 (SIGKILL))
+a socket at bus
+started
+sam-jail: Screen readers cannot read this app: SAM's D-Bus filter /usr/bin/xdg-dbus-proxy cannot start (it ended, or did not say within 10 s that it listens: signal: 9 (SIGKILL))
+started
+== exit 3
+sam-jail: Screen readers cannot read this app: SAM's D-Bus filter /usr/bin/xdg-dbus-proxy cannot start (it ended, or did not say within 10 s that it listens: exit status: 3)
+sam-jail: SAM's D-Bus filter /usr/bin/xdg-dbus-proxy cannot start (it ended, or did not say within 10 s that it listens: exit status: 3), so SAM does not start the app, whose permissions give it the desktop bus
+sam-jail: Screen readers cannot read this app: SAM's D-Bus filter /usr/bin/xdg-dbus-proxy cannot start (it ended, or did not say within 10 s that it listens: exit status: 3)
+started
+== none
+sam-jail: Screen readers cannot read this app: SAM's D-Bus filter /usr/bin/xdg-dbus-proxy cannot start (Permission denied (os error 13))
+sam-jail: SAM's D-Bus filter /usr/bin/xdg-dbus-proxy cannot start (Permission denied (os error 13)), so SAM does not start the app, whose permissions give it the desktop bus
+sam-jail: Screen readers cannot read this app: SAM's D-Bus filter /usr/bin/xdg-dbus-proxy cannot start (Permission denied (os error 13))
+started
+'''

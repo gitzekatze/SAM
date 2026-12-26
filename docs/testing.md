@@ -566,9 +566,9 @@ exit status is 1 when any group lost an app.
 
 ## 0c. What an app does, checked by hand
 
-Sandboxed apps cannot be driven through the accessibility interface: SAM
-blocks it inside the sandbox, because an app could read other windows
-through it. So the harness measures what can be seen from outside (a
+Sandboxed apps cannot be driven through the accessibility interface:
+today's SAM blocks it inside the sandbox, because an app could read other
+windows through it. So the harness measures what can be seen from outside (a
 tray icon, the portals an app calls, D-Bus calls it waits
 on) and these checks stay manual. For each app tested, note one letter per
 column (✓ works, ✗ fails, – does not apply) in this form:
