@@ -683,6 +683,18 @@ gaps = "The portal in the tests is a stand-in that opens nothing. The real one w
 playbook = "Without a portal SAM says that it did not answer; without its answer SAM leaves the bus after five minutes, and the box is unaffected. Adapt core/sam/src/portal.rs."
 
 [[contract]]
+id = "links-glib-entry"
+component = "freedesktop"
+assumes = "GLib opens a link with the program of a desktop entry in the folder applications of a data folder, /usr/share the last of them, which a mimeapps.list there may name under [Added Associations] for x-scheme-handler/KIND. It asks for the link's kind first, file included, before it asks for a file's type or calls the desktop's portal, and takes what the app itself names for the kind before what this list adds. It starts the program through gio-launch-desktop, with the program and its arguments: GLib 2.58 to 2.62 from the PATH, since 2.74 from its distribution's place or else from the PATH; 2.64 to 2.72 uses /bin/sh instead. SAM's core shows each app one such entry and its list, and SAM's helper is that starter on the PATH."
+covers = ["path:/usr/share/applications"]
+probe = "none"
+tests = ["core/tests/cases/desktop-an-app-built-on-glib-opens-links-and-files-through-sam.toml", "core/tests/cases/desktop-without-the-desktop-bus-a-link-opens-nothing-and-says-so.toml"]
+on_break = "feature"
+coverage = "partial"
+gaps = "The tests open links with gio, the tool of the computer's own GLib, not with a window of GTK, Firefox or Java, nor with a GLib that an AppImage brings along."
+playbook = "Without it, an app built on GLib opens no link, as before; the box is unaffected. Adapt GLIB in core/sam/src/links.rs."
+
+[[contract]]
 id = "names-busctl"
 component = "dbus"
 assumes = "systemd's /usr/bin/busctl is on the computer. `busctl --user --timeout=5 call` calls a function of the session bus's own and prints the list of names it returns, each in quotes. SAM's core asks the bus so which names other programs own or could start, before an app may own one."

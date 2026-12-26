@@ -36,11 +36,11 @@
 use crate::intake::by;
 use crate::reasons::END;
 use crate::record::{AppId, STATE};
-use crate::run;
-use std::fs::{self, DirBuilder, File};
+use crate::{private_folders, run};
+use std::fs::{self, File};
 use std::io::{self, Write};
 use std::mem::take;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::sync::Mutex;
 use vte::{Parser, Perform};
@@ -172,13 +172,10 @@ fn new(home: &Path, id: &AppId) -> io::Result<File> {
 // missing (see the top of this file).
 pub(crate) fn folder(home: &Path, id: &AppId) -> io::Result<File> {
     let state = home.join(STATE);
-    DirBuilder::new()
-        .mode(0o700)
-        .recursive(true)
-        .create(&state)?;
+    private_folders(&state)?;
     let logs = Path::new("logs").join(id.as_str());
     let logs = run::made(&File::open(state)?.into(), &logs)?;
-    File::open(by(&logs.into()))
+    File::open(by(&logs))
 }
 
 // What a person sees of `c`, a character of a text that is not SAM's, in the
@@ -199,8 +196,9 @@ pub(crate) fn folder(home: &Path, id: &AppId) -> io::Result<File> {
 // else Unicode says a font may leave out (Default_Ignorable_Code_Point, also
 // the places it keeps free for more): a joiner without a use, two vowels of
 // Khmer and the codes that lay out shorthand and music; and those that lay out
-// hieroglyphs and Khitan, and the blanks. What Unicode has not assigned elsewhere, or leaves to a font's
-// maker, stays, as it shows as a box or a sign.
+// hieroglyphs and Khitan, and the blanks. What Unicode has not assigned
+// elsewhere, or leaves to a font's maker, stays, as it shows as a box or a
+// sign.
 pub(crate) fn seen(c: char) -> Option<char> {
     match u32::from(c) {
         _ if c.is_whitespace() => Some(' '),

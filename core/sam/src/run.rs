@@ -132,7 +132,7 @@
 use crate::boxes::{self, Bubblewrap, Expected};
 use crate::dbus::Filter;
 use crate::inspect;
-use crate::intake::{self, open_folder, removed};
+use crate::intake::{self, by, open_folder, removed};
 use crate::links::{self, Links, Portal};
 use crate::log::{self, Log};
 use crate::names;
@@ -141,13 +141,15 @@ use crate::places::{self, Host};
 use crate::reasons;
 use crate::record::{self, AppId, Fingerprint, Record, STATE};
 use crate::risk::{always, Risk};
-use crate::{failed, layers, menu, terminal, Error};
+use crate::{
+    failed, layers, menu, new_private_folder, open_read_only, private_folders, terminal, Error,
+};
 use sha2::{Digest, Sha256};
 use std::ffi::{OsStr, OsString};
-use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read, Seek, Write};
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::Child;
@@ -367,7 +369,7 @@ pub fn start(
     let var = |name: &str| std::env::var_os(name);
     let mut b = boxes::base(bwrap, host, var, helper, kind)?;
     let at = host.home();
-    match DirBuilder::new().mode(0o700).create(folder.join("home")) {
+    match new_private_folder(folder.join("home")) {
         Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(failed(&folder, e)),
         _ => {}
     }
@@ -412,10 +414,7 @@ pub fn start(
         b.args(["--share-net"]);
         b.bind_try(Path::new("/run/systemd/resolve"));
         for name in RESOLVER {
-            let mut open = OpenOptions::new();
-            open.read(true)
-                .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
-            let file = open.open(name).ok();
+            let file = open_read_only(name, libc::O_NONBLOCK | libc::O_NOCTTY).ok();
             if let Some(file) = file.filter(|f| f.metadata().is_ok_and(|m| m.is_file())) {
                 b.bind(file.into(), name);
             }
@@ -428,11 +427,7 @@ pub fn start(
     let mut others = fs::read_dir(&running).into_iter().flatten().flatten();
     let alone = !others.any(|s| Path::new("/proc").join(s.file_name()).exists());
     let mine = Mine(running.join(std::process::id().to_string()));
-    let made = DirBuilder::new()
-        .mode(0o700)
-        .recursive(true)
-        .create(&mine.0);
-    made.map_err(|e| failed(&mine.0, e))?;
+    private_folders(&mine.0).map_err(|e| failed(&mine.0, e))?;
     let links = links::show(&mut b, &permissions, host, &id, &mine.0, app.portal)?;
     let desktop = &permissions.desktop;
     let own = || names::judged(host, &record, desktop, record.own_names.clone(), alone).0;
@@ -624,8 +619,7 @@ fn same(home: &Path, record: &Record, file: &File) -> io::Result<bool> {
     if now == *known {
         return Ok(true);
     }
-    let at = format!("/proc/self/fd/{}", file.as_raw_fd());
-    let same = now.size == known.size && sha256(at.as_ref(), now.size)? == known.sha256;
+    let same = now.size == known.size && sha256(&by(file), now.size)? == known.sha256;
     if same {
         let _ = Record::update(home, &record.id, |r| r.fingerprint = now);
     }
@@ -655,8 +649,7 @@ pub fn sha256(path: &Path, size: u64) -> io::Result<String> {
 pub(crate) fn made(home: &OwnedFd, path: &Path) -> io::Result<OwnedFd> {
     let mut at = places::open_beneath(home, Path::new("."))?;
     for part in path.components() {
-        let here = Path::new(&format!("/proc/self/fd/{}", at.as_raw_fd())).join(part);
-        match DirBuilder::new().mode(0o700).create(&here) {
+        match new_private_folder(by(&at).join(part)) {
             Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
             _ => at = places::open_beneath(&at, Path::new(&part))?,
         }
@@ -857,11 +850,7 @@ fn locked(runtime: &Path, id: &AppId, alone: Option<&str>) -> Result<File, Error
     let at = folder.join(format!(".{}.lock", id.as_str()));
     let mut open = OpenOptions::new();
     open.write(true).create(true).mode(0o600);
-    let made = DirBuilder::new()
-        .mode(0o700)
-        .recursive(true)
-        .create(&folder);
-    let file = made.and_then(|()| {
+    let file = private_folders(&folder).and_then(|()| {
         open.custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
             .open(&at)
     });

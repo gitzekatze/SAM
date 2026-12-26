@@ -62,7 +62,7 @@ fn a_start_keeps_a_short_private_log_in_plain_text() {
         "$0" run log -- -c 'printf "a\tb\033[31mc\033]52;c;eA==\007\177\302\205\342\200\256d"
             printf "\302\240e\342\200\214f\342\200\215g\342\200\250\343\205\244he\314\201\r\n"
             ls -A ~/.local/state; printf "last\n" >&2; exit 5'
-        stat -c %a $l $l/1.log
+        stat -c %a $l/../.. $l $l/1.log
         set -- run log -- -c 'echo out; echo err >&2'
         "$0" "$@" 2>&1 >file | cat >pipe
         "$0" "$@" 2>>file >/dev/null

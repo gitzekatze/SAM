@@ -52,6 +52,7 @@
 // astray). The unpack box (intake.rs) has the same base, but with its own
 // filter and nothing in memory writable (Kind).
 
+use crate::intake::by;
 use crate::places::{self, Host};
 use crate::{layers, Error};
 use std::ffi::{OsStr, OsString};
@@ -631,7 +632,7 @@ pub fn base(
         b.system(&place);
     }
     let local = local_libraries(Path::new("/")).filter(|fd| {
-        let real = fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd()));
+        let real = fs::read_link(by(fd));
         real.is_ok_and(|r| host.plain(fd, &r, true))
     });
     if let Some(fd) = local {
@@ -755,7 +756,7 @@ impl Base {
     // Shows the folder or file of the handle `fd` at `at`, `writable` or
     // read-only.
     pub fn place(&mut self, fd: OwnedFd, at: impl AsRef<Path>, writable: bool) {
-        let from = fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd())).ok();
+        let from = fs::read_link(by(&fd)).ok();
         // A device and inode no place has where the handle's are unknown.
         let id = identity(&fd).map_or((0, 0), |i| i.0);
         let n = self.pass(fd);
