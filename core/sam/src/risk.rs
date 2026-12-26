@@ -120,7 +120,12 @@ impl Permissions {
         let network = *access == NetworkAccess::Full;
         let switches = [
             (
-                *opened_files,
+                *opened_files == Some(Access::ReadOnly),
+                Harmless,
+                "read files you open with it",
+            ),
+            (
+                *opened_files == Some(Access::ReadWrite),
                 SomeAccess,
                 "read and change files you open with it",
             ),

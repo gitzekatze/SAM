@@ -1,7 +1,8 @@
 # An extra folder granted read-only is the very folder, and cannot be
 # written; one granted read and write is the very folder, and can be
-# written; a file opened with the app is the very file; the folder it lies
-# in, and a user folder not granted, show nothing else.
+# written; a file opened with the app is the very file, and can be written,
+# as `opened_files = true` always meant; the folder it lies in, and a user
+# folder not granted, show nothing else.
 threat = "An app reads your files, keys or passwords"
 
 [home]
@@ -47,6 +48,7 @@ same_place = true
 [[expect.look]]
 type = "file"
 readable = true
+writable = true
 same_place = true
 
 [[expect.look]]

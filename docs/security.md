@@ -4299,13 +4299,14 @@ no picture.
 - The helper looks at 4,000 program files at most, at the first 512 MiB of
   each, and for 45 seconds. What it leaves out is missing in the answer.
 
-The core does not go by the answer yet. The rules that will must keep a missing
-part on the safe side: the app then gets less, or asks for more, and the
-warnings go by what an app gets, not by what was found. Without an answer the
-core must propose nothing that an answer would have given. For now it stores
-the icon beside the app, the name in the app's record, and there too whether it
-is a terminal program, by which it judges how a start ended. The whole answer
-it hands on in the reply of `sam-jail --json add`
+The core's rules for a proposal go by the answer (the core's ratings, under
+*Risk levels*, say how), and no command uses them yet. They keep a missing part
+on the safe side: the app then gets less, or asks for more, and the warnings go
+by what an app gets, not by what was found. Without an answer they propose
+nothing that an answer would have given. The core stores the icon beside the
+app, the name in the app's record, and there too whether it is a terminal
+program, by which it judges how a start ended. The whole answer it hands on in
+the reply of `sam-jail --json add`
 (`an_add_goes_by_a_good_answer_of_the_look_alone`,
 `what_changed_outside_sam_starts_nothing_until_the_person_says_yes`,
 `core/tests/cases/unpacking-random-changes-are-refused-by-the-standard-tool-or-do-no-harm.toml`).
@@ -4423,12 +4424,12 @@ was easily misread.
 file can grant, and today's ratings but for the differences below
 (`every_permission_has_its_rating`):
 
-- *Harmless*: a user folder read-only, Wayland, the desktop's services
-  (portals, notifications, the tray), input methods, media keys, *Show in
-  folder*.
+- *Harmless*: a user folder read-only, reading files opened with the app,
+  Wayland, the desktop's services (portals, notifications, the tray), input
+  methods, media keys, *Show in folder*.
 - *Some access*: a user folder read and write, an extra folder read-only,
-  files opened with the app, graphics cards, sound (with the microphone),
-  game controllers, nested sandboxes.
+  reading and changing files opened with the app, graphics cards, sound (with
+  the microphone), game controllers, nested sandboxes.
 - *Think twice*: an extra folder read and write, the network, X11, the
   keyring.
 - *Dangerous*: the keyring together with the network, and a granted folder,
@@ -4457,18 +4458,43 @@ these points:
   would not be.
 - `/var/home`, `/var/mnt` and `/var/srv` are rated like any other folder, not
   *Dangerous*: on Fedora Atomic they hold the homes and what is mounted.
-- Files opened with the app are *Some access*; today's SAM gives that switch
-  no rating of its own.
+- Files opened with the app are *Some access* where the app may change them
+  and *Harmless* where it may only read them; today's SAM gives that setting
+  no rating of its own. A file opened from a granted folder that the app may
+  change stays changeable like the rest of that folder
+  (`core/tests/cases/places-a-file-opened-from-a-folder-the-app-may-change-stays-changeable.toml`).
 
 `sam-jail add` and `sam-jail review` print the same list: each grant with its
 rating, the riskiest last, right above the question, and where a folder leads
 when that is not its own path. An add without `--yes` asks before it unpacks
 anything where a grant is rated *Think twice* or *Dangerous*, and otherwise
 adds the app without a question.
-The core makes no recommendation yet, so it asks about every such grant, not
-only about what goes beyond a recommendation. Unlike today's SAM, it takes
-only the word "yes" in full where anything is *Dangerous*; "y" is enough for
-the rest, and what was typed before the question counts for nothing
+The core shows no recommendation yet, so it asks about every such grant, not
+only about what goes beyond a recommendation.
+
+The core has the rules for one (`core/sam/src/propose.rs`), which no command
+uses yet. They go by the app's categories, by whether it is a terminal
+program, and by what the look inside a box found in its files, never by a word
+of its name or its description, by which today's SAM gives some apps the
+network. An app's author writes all of that, so a lie can make the proposal
+larger. It is still only a proposal: for the network and X11 SAM asks, and
+whatever an app claims, SAM proposes no extra folder, no saved logins, nothing
+rated *Dangerous*, and nothing of the app's own words is in the text. Where
+the look failed, SAM knows not even the app's own words, and the proposal is
+the least that an app with a window gets: Wayland, the desktop's services,
+input methods, and changing files opened with it. A user folder that is not
+there, that a place rule refuses, or that leads into `/var` or `/root` is left
+out and named, and an app that says it uses the network without getting it is
+named too. For 239 real apps, CI compares each proposal with the one of today's SAM: the core proposes nothing
+that today's does not. For invented apps there is one exception: one that says
+it edits audio or video, but not which, is proposed the Videos folder and
+reading Music, where today's SAM gives it Music and Documents
+(`an_app_is_proposed_the_fewest_and_never_more_than_today`,
+`what_sam_leaves_out_is_named`).
+
+Unlike today's SAM, the core's question takes only the word "yes" in full
+where anything is *Dangerous*; "y" is enough for the rest, and what was typed
+before the question counts for nothing
 (`sam_asks_before_it_grants_a_risk_or_deletes_an_app`). An add also
 says once when the app has no internet and when it may not remember logins,
 by its switches alone.

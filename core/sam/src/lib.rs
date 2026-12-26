@@ -13,6 +13,7 @@
 //   it again;
 // - inspect: what an unpacked app's programs tell, its name and its icon,
 //   read in that box;
+// - propose: the fewest permissions a new app needs, by what that found;
 // - dbus: the desktop bus an app's box shows, through the D-Bus filter;
 // - names: the names an app may own there, learned from what it asks for;
 // - links: the links and files an app opens outside its box;
@@ -41,6 +42,7 @@ pub mod log;
 pub mod names;
 pub mod permissions;
 pub mod places;
+pub mod propose;
 mod reasons;
 pub mod record;
 pub mod risk;
