@@ -41,6 +41,7 @@ fn a_second_box_shows_the_apps_view_and_never_holds_the_app_up() {
             args: &["view", "app"].map(OsString::from),
             to_errors: false,
             portal: |_, _| Ok(()),
+            lost: &|_| (),
         };
         let (log, mut told) = (Default::default(), String::new());
         let mut tell = |line: &str| told += line;
