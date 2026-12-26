@@ -19,7 +19,7 @@
 #   exit code 7; or it ends without an answer.
 # - the stand-in starts the real Bubblewrap; for the second box alone with a
 #   soft limit of 1,024 open files, with a hard one of one file less than the
-#   service opens at its start, or not at all.
+#   service opens at its start, or with one of 1,100, or not at all.
 # - outside.py finds the second box's processes and signals each, or counts
 #   what the launcher, whose number it gets, has open.
 before = '''
@@ -149,6 +149,10 @@ elif sys.argv[1] == "busy":
     says("beside 16 silent ones", [memory(GOOD), null])
     print("after a wait" if time.monotonic() - begun > 8 else "too early")
     print("the silent ones:", *{answer(service) for service in silent})
+elif sys.argv[1] == "cut":
+    for count in 1, 100:
+        numbers = b"".join(b"n%d\0" % n for n in range(count))
+        says(f"{count} open files", [memory(numbers + b"\0"), *[null] * count])
 else:
     # One more than the service has numbers for, if it kept them.
     for _ in range(5):
@@ -193,6 +197,7 @@ case "$*" in
     case $here in
     *-missing) echo "bwrap: no box for the service" >&2; exit 3 ;;
     *-few) ulimit -n 1029 ;;
+    *-cut) ulimit -n 1100 ;;
     *) ulimit -Sn 1024 ;;
     esac ;;
 esac
@@ -288,6 +293,7 @@ left && echo "a process is left"
 service-asked = "--fence -- /usr/bin/python3 service.py asked"
 service-builds = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
 service-busy = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
+service-cut = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
 service-counts = "--fence -- /run/sam/sam-jail-inside --rooms {bwrap}"
 service-dies = "--fence -- /usr/bin/python3 service.py dies"
 service-ended = "--fence -- /usr/bin/true"
@@ -338,6 +344,12 @@ code 0
 open files: as many after 40 requests
 sockets: none more than before
 a program ran
+'''
+service-cut = '''
+
+ended with 0
+1 open files: it names no program
+100 open files: its open files did not all arrive, as too many are open
 '''
 service-dies = '''
 

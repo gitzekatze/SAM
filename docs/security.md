@@ -1383,7 +1383,10 @@ The launcher never reads a request.
   sandboxes. SAM's first program, a static one, applies Landlock behind it:
   the room can write in what it shows of the app's writable places, and in
   places of its own that hold nothing read-only. Only then does that program
-  read what to start, which the service never reads.
+  read what to start. The service loads the whole request, but reads only its
+  own part: the options with their values, the numbers of the open files and
+  the program's name. The rest, the program's arguments and its variables
+  among it, it passes on as bytes.
 - **The end.** A room ends with its program, with the `bwrap` that asked for
   it and with the app's start. That `bwrap` ends with the program that
   started it, if it was asked to (`--die-with-parent`). Before the room goes
@@ -1433,7 +1436,14 @@ What the core's rooms do not do:
 - A room that shows the app's whole root gets an empty `/tmp`, as the second
   sandbox has a `/tmp` of its own. A request that names `/tmp`, `/var/tmp`,
   `/dev/shm` or the runtime folder itself as a place to show is refused, so
-  that no room gets an empty folder unasked.
+  that no room gets an empty folder unasked. Where the request asks for it
+  only if it is there (`--bind-try` and the like), the room is built without
+  it.
+- A folder you granted by a link's name is in a room at its real place alone,
+  as in the app's own sandbox, so a request that names the link fails.
+- A program in a room that shows its window through X11 and shares memory
+  with the X server for it may fail, or show it more slowly, as a room has
+  shared memory of its own. Nobody has tried this yet.
 
 ### Systems that switch user namespaces off
 
