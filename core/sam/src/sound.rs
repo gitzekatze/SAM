@@ -46,13 +46,12 @@
 // before the app.
 
 use crate::boxes::{self, Base, Beside, Bubblewrap};
-use crate::intake::open_folder;
+use crate::intake::{by, open_folder};
 use crate::places::{self, Host};
-use crate::Error;
-use std::fs::{self, DirBuilder};
+use crate::{new_private_folder, Error};
+use std::fs;
 use std::io;
-use std::os::fd::{AsRawFd, OwnedFd};
-use std::os::unix::fs::DirBuilderExt;
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -158,7 +157,7 @@ pub(crate) fn started(
     let server = server.map_err(|e| not(&format!("PipeWire does not answer: {e}")))?;
     // What a killed start of the same number left goes first.
     let _ = fs::remove_dir_all(folder);
-    DirBuilder::new().mode(0o700).create(folder).map_err(fail)?;
+    new_private_folder(folder).map_err(fail)?;
     let own = open_folder(folder, libc::O_PATH).map_err(fail)?;
     let kind = boxes::Kind::App {
         nested_sandboxes: false,
@@ -207,12 +206,7 @@ pub(crate) fn started(
 fn answering(path: &Path) -> io::Result<OwnedFd> {
     let socket = places::open_file(path)?;
     let (own, (tx, rx)) = (socket.try_clone()?, mpsc::channel());
-    thread::spawn(move || {
-        tx.send(UnixStream::connect(format!(
-            "/proc/self/fd/{}",
-            own.as_raw_fd()
-        )))
-    });
+    thread::spawn(move || tx.send(UnixStream::connect(by(&own))));
     let late = |_| io::Error::other(format!("no answer within {} seconds", ANSWER.as_secs()));
     rx.recv_timeout(ANSWER).map_err(late)??;
     Ok(socket)

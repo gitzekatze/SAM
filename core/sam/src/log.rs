@@ -36,11 +36,11 @@
 use crate::intake::by;
 use crate::reasons::END;
 use crate::record::{AppId, STATE};
-use crate::run;
-use std::fs::{self, DirBuilder, File};
+use crate::{private_folders, run};
+use std::fs::{self, File};
 use std::io::{self, Write};
 use std::mem::take;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::sync::Mutex;
 use vte::{Parser, Perform};
@@ -172,13 +172,10 @@ fn new(home: &Path, id: &AppId) -> io::Result<File> {
 // missing (see the top of this file).
 pub(crate) fn folder(home: &Path, id: &AppId) -> io::Result<File> {
     let state = home.join(STATE);
-    DirBuilder::new()
-        .mode(0o700)
-        .recursive(true)
-        .create(&state)?;
+    private_folders(&state)?;
     let logs = Path::new("logs").join(id.as_str());
     let logs = run::made(&File::open(state)?.into(), &logs)?;
-    File::open(by(&logs.into()))
+    File::open(by(&logs))
 }
 
 // What a person sees of `c`, a character of a text that is not SAM's, in the
