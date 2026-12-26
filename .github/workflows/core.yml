@@ -98,10 +98,16 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal -c clippy -c rustfmt
           rustup default stable
+      # room.rs is no target of Cargo's (core/sam/build.rs), so it is named
+      # here, with the lints of core/Cargo.toml that can meet it, from core/,
+      # whose clippy.toml holds for it.
       - name: Format and Clippy for core/
         run: |
           cargo fmt --manifest-path core/Cargo.toml --all --check
           cargo clippy --manifest-path core/Cargo.toml --all-targets --locked -- -D warnings
+          cd core
+          rustfmt --check --edition 2021 sam/src/room.rs
+          clippy-driver --edition 2021 --emit metadata -o "$RUNNER_TEMP/room" sam/src/room.rs -D warnings -Dclippy::{undocumented_unsafe_blocks,unwrap_used,panic}
       - name: Today's SAM
         run: cargo build --locked -p sam-jail-cli
       # SAM's own xdg-dbus-proxy, which a developer build takes from its
@@ -128,7 +134,7 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # SAM runs as an ordinary user, so the build and the cases run as the
       # user "tester" (su comes with util-linux). glibc-static lets the
-      # build make Room service's static helper, as in sandbox-fedora;
+      # builds make Room service's static helpers, as in sandbox-fedora;
       # dbus-daemon is the session bus of the cases with D-Bus requests,
       # bsdtar makes and unpacks the old type 1 AppImage of a case, and
       # meson to xz build SAM's own D-Bus filter, as there too;
