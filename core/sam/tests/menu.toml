@@ -176,8 +176,9 @@ appimage-app-2
 # has: a syscall filter of the test's own, set before SAM starts, answers the
 # call that begins Landlock as such a kernel does (ENOSYS). SAM's reply says so
 # first. The app then runs, and what it lacks shows while it does: once SAM is
-# closed, nothing shows any more. Nothing shows of it where the app was not
-# started from the menu.
+# closed, nothing shows any more. It shows one time for needs.py too, an app
+# that ends well only once it owns its name on the bus, so that SAM starts it
+# twice; and not at all where the app was not started from the menu.
 #
 # An app that ends well shows nothing; one that fails soon does, with its code
 # or the reason its output tells, also where SAM's errors go to a terminal of
@@ -193,6 +194,7 @@ appimage-app-2
 notice = ['''
 format = 1
 files.opened_files = "read-only"
+desktop.dbus = true
 ''', '''
 [Desktop Entry]
 Name=App
@@ -265,6 +267,13 @@ prctl(38, 1, 0, 0, 0)  # PR_SET_NO_NEW_PRIVS
 prctl(22, 2, ctypes.addressof(program), 0, 0)  # PR_SET_SECCOMP, a filter
 os.execvp(sys.argv[1], sys.argv[1:])
 END
+cat >needs.py <<'END'
+#!/usr/bin/python3
+from gi.repository import Gio, GLib
+Gio.bus_get_sync(Gio.BusType.SESSION, None).call_sync(
+    "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
+    GLib.Variant("(su)", ("org.example.App", 4)), None, Gio.DBusCallFlags.NONE, -1, None)
+END
 dbus-daemon --config-file="$PWD/bus.conf" --nofork >/dev/null 2>&1 &
 daemon=$!
 trap 'kill $daemon 2>/dev/null; rm -f "$bus"' EXIT
@@ -279,7 +288,9 @@ shown() { grep -e '^code' -e '^SAM |' shown; }
 add
 runs 'echo fine'; opens python3 journal.py "$0" open $app
 python3 older.py "$0" --json run $app 2>&1 | grep -o -e '"layers":"[^"]*' -e 'Error.*'
-runs 'sleep 60'; opens python3 journal.py python3 older.py timeout 4 "$0" open $app
+runs 'sleep 60'; opens python3 journal.py python3 older.py timeout 10 "$0" open $app
+cat needs.py >.local/share/sam-core/apps/$app/app/AppRun
+opens python3 journal.py python3 older.py "$0" open $app
 runs 'exit 3'; opens python3 journal.py "$0" open $app
 opens python3 terminal.py setsid -w "$0" open $app >shown; shown
 runs 'echo "cannot open display: " >&2; exit 4'; opens python3 journal.py "$0" open $app
@@ -302,6 +313,8 @@ kill $daemon; rm -f "$bus"; opens timeout 30 "$0" open $app
 code 0
 "layers":"landlock none, version 0, fence off
 code 124
+SAM | 0 | dialog-warning | appimage-app-1 is running without some of its protection | this kernel lacks Landlock, the second layer around the app, or a part of it, or has it turned off (landlock none, version 0, fence off); the box's read-only mounts alone guard other files against some or all changes; with the full network the app can reach services of your desktop, such as the X server, through abstract sockets, which only Linux 6.12 or newer prevents (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
+code 0
 SAM | 0 | dialog-warning | appimage-app-1 is running without some of its protection | this kernel lacks Landlock, the second layer around the app, or a part of it, or has it turned off (landlock none, version 0, fence off); the box's read-only mounts alone guard other files against some or all changes; with the full network the app can reach services of your desktop, such as the X server, through abstract sockets, which only Linux 6.12 or newer prevents (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
 code 3
 SAM | 0 | dialog-warning | appimage-app-1 stopped right after starting | exited with code 3 (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1

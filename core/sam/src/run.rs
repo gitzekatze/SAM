@@ -305,7 +305,8 @@ fn closed() -> Ended {
 // holds its lines too, and at last how it ended or why it did not begin. At
 // the end the person hears once why the app failed, where the last start's
 // output tells (reasons.rs), and if that start's log lacks something, but
-// neither of the first one where SAM started the app again.
+// neither of the first one where SAM started the app again. What is lost of
+// Landlock `app.lost` gets from the first start alone.
 pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<Ended, Error> {
     closes(&[libc::SIGTERM, libc::SIGHUP]);
     let log = Arc::new(Log::default());
@@ -313,16 +314,19 @@ pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<End
         log.line("SAM", line.as_bytes());
         tell(line);
     };
-    let mut once = || {
+    let mut once = |app| {
         let (host, bwrap) = (Host::new(|n| std::env::var_os(n))?, Bubblewrap::find()?);
         let ended = start(&host, &bwrap, helper, app, &log, &mut tell);
         let how = ended.as_ref().map(|e| e.summary.clone());
         log.line("SAM", how.unwrap_or_else(Error::to_string).as_bytes());
         ended
     };
-    let mut ended = once();
+    let mut ended = once(app);
     if ended.as_ref().is_ok_and(|e| e.again) {
-        ended = once();
+        ended = once(&Start {
+            lost: &|_| (),
+            ..*app
+        });
     }
     if let Some(why) = ended.as_ref().ok().and_then(|e| e.reason.as_ref()) {
         tell(why);
