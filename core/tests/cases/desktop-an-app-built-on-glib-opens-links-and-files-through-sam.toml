@@ -12,7 +12,14 @@
 # along may look for its little starter, gio-launch-desktop, where this
 # computer's distribution does not have it, and then on the PATH: SAM's is
 # there. (GIO_LAUNCH_DESKTOP, which GLib has for its own tests, takes it to
-# the PATH here.) A link to another program (steam:) still opens nothing.
+# the PATH here.) Like the stand-in it works where the app names a folder of
+# broken libraries, here the two that bash needs, which is /bin/sh on some
+# distributions. It starts what it is told, with its arguments and its own
+# number in GLib's variable, or says why it cannot.
+#
+# A link to a part of a page (page.html#part) opens the page. GLib hands such
+# a link over as it is, and a file whose name does end so comes first. A link
+# to another program (steam:) still opens nothing.
 #
 # The box shows no entry of the person's programs, the app cannot change
 # SAM's two files, and a program of the app's own that it names for a kind of
@@ -73,14 +80,16 @@ dbus = ["org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freed
 sh = '''
 told=$HOME/told
 touch "$told"
-# What the portal got for "$3", opened by gio with the variables "$2". The
-# pipe ends once the stand-in that gio leaves behind has ended.
+# What the portal got for "$3", opened by gio with the variables "$2", where
+# that is to be the file "$4" or, without it, "$3" itself. The pipe ends once
+# the stand-in that gio leaves behind has ended.
 opened() {
+  file=${4:-$3}
   seen=$(wc -l < "$told")
   said=$(env $2 timeout 20 gio open "$3" 2>&1)
   code=$?
   got=$(tail -n +$((seen + 1)) "$told")
-  [ ! -e "$3" ] || got=$(echo "$got" | sed "s/^$(stat -c %d:%i -- "$3") /its handle, /")
+  [ ! -e "$file" ] || got=$(echo "$got" | sed "s/^$(stat -c %d:%i -- "$file") /its handle, /")
   echo "$1: ${got:-nothing}, code $code"
   [ -z "$said" ] || echo "gio said: $said" >&2
 }
@@ -93,7 +102,17 @@ opened 'a granted folder' '' "$HOME/Documents"
 portals='GIO_USE_PORTALS=1 GTK_USE_PORTAL=1'
 opened 'a web link, with portals' "$portals" https://example.org/
 opened 'a file, with portals' "$portals" "$odd"
-opened 'a web link, by the PATH' GIO_LAUNCH_DESKTOP=gio-launch-desktop https://example.org/
+page="$HOME/a page.html"
+echo page > "$page"
+opened 'a part of a page' '' "file://$HOME/a%20page.html#part" "$page"
+echo odd > "$page#part"
+opened 'a file named like one' '' "file://$HOME/a%20page.html#part" "$page#part"
+mkdir /tmp/libraries
+for library in libreadline.so.8 libtinfo.so.6; do echo broken > /tmp/libraries/$library; done
+opened 'a web link, by the PATH' 'GIO_LAUNCH_DESKTOP=gio-launch-desktop LD_LIBRARY_PATH=/tmp/libraries' https://example.org/
+gio-launch-desktop sh -c '[ "$GIO_LAUNCHED_DESKTOP_FILE_PID" = $$ ] && own=yes; echo "started with $1, its own number: ${own:-no}"' sh 'a  b'
+said=$(gio-launch-desktop 2>&1); echo "no program: code $?, $said"
+said=$(gio-launch-desktop /tmp/missing 2>&1); echo "a missing program: code $?, $said"
 opened 'another program' '' steam://run/1
 apps=/usr/share/applications
 echo "entries:" $(ls $apps)
@@ -119,7 +138,12 @@ sh = [
   "a granted folder: its handle, no question, code 0",
   "a web link, with portals: https://example.org/ ask, code 0",
   "a file, with portals: its handle, ask, code 0",
+  "a part of a page: its handle, ask, code 0",
+  "a file named like one: its handle, ask, code 0",
   "a web link, by the PATH: https://example.org/ ask, code 0",
+  "started with a  b, its own number: yes",
+  'no program: code 4, gio-launch-desktop: "" cannot be started: No such file or directory (os error 2)',
+  'a missing program: code 4, gio-launch-desktop: "/tmp/missing" cannot be started: No such file or directory (os error 2)',
   "another program: nothing, code 2",
   "entries: mimeapps.list sam-links.desktop",
   "own: mailto:a@example.org",
