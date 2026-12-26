@@ -109,9 +109,10 @@
 // A start holds the app's lock (locked()) shared, from before it reads the
 // record until it ends, and a remove (remove()), a review (review()), a change
 // of its settings (apps::set) and an add of its changed AppImage
-// (intake::Known) hold it alone, so neither begins under the other. A changed app starts only after a review, and a review
-// refuses while a copy of the app runs, so two copies of an app that share
-// this lock never run with different settings.
+// (intake::Known) hold it alone, so neither begins under the other. An app
+// whose settings changed outside SAM starts only after a review, and a review
+// and a change refuse while a copy of the app runs, so two copies of an app
+// that share this lock never run with different settings.
 // While it runs, the start has a folder of its own in the runtime folder,
 // sam-core/ID/PID, which goes when the start ends, and with the app where a
 // launcher that was killed left it. By that folder and the lock SAM finds the
@@ -995,8 +996,8 @@ pub(crate) fn kill(held: &OwnedFd) {
 // ends, and nothing it starts does (locked()). SAM looks at that only once it
 // has the handle, so neither a process that got the number of a killed start
 // counts, unless it is a remove, a review, a change or an add of this very
-// app, nor one that gets it later. It goes by no program's name or file, so
-// it finds a start also after an update replaced SAM; and it takes no lock, as
+// app, nor one that gets it later. It goes by no program's name or file, so it
+// finds a start also after an update replaced SAM; and it takes no lock, as
 // that would refuse a start of the same instant.
 pub(crate) fn running(runtime: &Path, id: &AppId) -> Vec<OwnedFd> {
     let lock = lock(runtime, id);
@@ -1101,12 +1102,12 @@ pub fn review(
 
 // The app `id`'s lock in the runtime folder `runtime`, taken shared for a
 // start, or alone for what `alone` names, a remove, a review, a change of its
-// settings or an add of its changed AppImage, without waiting: while one of these holds it, all others
-// refuse, and while a start does, these refuse in today's SAM's words, as the
-// app is running. Its file, sam-core/.ID.lock, lies beside the app's folder of
-// starts, never in it (an id never starts with a dot), so that removing that
-// folder never removes it, as today's SAM keeps its lock: made 0600, never a
-// link, closed in what SAM starts, and never deleted.
+// settings or an add of its changed AppImage, without waiting: while one of
+// these holds it, all others refuse, and while a start does, these refuse in
+// today's SAM's words, as the app is running. Its file, sam-core/.ID.lock, lies
+// beside the app's folder of starts, never in it (an id never starts with a
+// dot), so that removing that folder never removes it, as today's SAM keeps its
+// lock: made 0600, never a link, closed in what SAM starts, and never deleted.
 pub(crate) fn locked(runtime: &Path, id: &AppId, alone: Option<&str>) -> Result<File, Error> {
     let at = lock(runtime, id);
     let mut open = OpenOptions::new();

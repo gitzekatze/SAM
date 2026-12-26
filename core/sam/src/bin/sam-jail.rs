@@ -120,16 +120,17 @@
 // exact `path`, the path as it may be `shown`, and the ID it may be another
 // version of (`for`). info's reply holds the fields of an app there, the exact
 // `path` of its AppImage and as it may be `shown`, whether it is a `terminal`
-// program, and its `rows` in the page's order, each with its `group`, its `key`
-// for set, its `title`, its `value`, its `rating` and `words` (sam::risk), which
-// say what it gives the app beside the rest, and for one that is off what its
-// first choice would give, or why a place rule refuses it, whether it is `rare`ly needed, and its `choices`, a
-// list of `value` and `title`, "off" first. A row without choices only tells
-// something, but for the one with the key "folder:", which adds a folder. The
-// `path` and the `key` are exact, to hand back and not to show; the rest may be
-// shown. A broken app has no rows. No field of list's or info's reply is
-// missing or null; an empty text means none. set's reply holds the ID (`app`),
-// and stop's how many starts it `asked`, and logs' the `text`.
+// program, and its `rows` in the page's order, each with its `group`, its
+// `key` for set, its `title`, its `value`, its `rating` and `words`
+// (sam::risk), which say what it gives the app beside the rest, and for one
+// that is off what its first choice would give, or why a place rule refuses
+// it, whether it is `rare`ly needed, and its `choices`, a list of `value` and
+// `title`, "off" first. A row without choices only tells something, but for
+// the one with the key "folder:", which adds a folder. The `path` and the
+// `key` are exact, to hand back and not to show; the rest may be shown. A
+// broken app has no rows. No field of list's or info's reply is missing or
+// null; an empty text means none. set's reply holds the ID (`app`), and stop's
+// how many starts it `asked`, and logs' the `text`.
 // doctor's reply holds `can_run` and its `points`, a list in
 // their order, each with its `name`, its `state` ("ok", "warning", "missing",
 // and for the last one "not checked") and what it `says`; it ends with 3, as
