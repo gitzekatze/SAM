@@ -151,6 +151,8 @@ fn fewest(entry: &Entry, facts: Option<&Facts>, wayland: bool) -> Permissions {
     granted.desktop.sound = sound || facts.sound;
     granted.engine.nested_sandboxes = facts.engine;
     // A terminal program shows no window and uses nothing of the desktop's.
+    // That an app opens links without a question (links_unasked) SAM never
+    // proposes: only the person can say so.
     if !entry.terminal {
         granted.desktop.wayland = true;
         granted.desktop.x11 = x11;

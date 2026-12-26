@@ -15,7 +15,7 @@ desktop = { media_keys = true }
 [probe]
 dbus = [
   "org.freedesktop.ScreenSaver=org.freedesktop.ScreenSaver.Inhibit@/org/freedesktop/ScreenSaver",
-  "org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.AddNotification@/org/freedesktop/portal/desktop",
 ]
 sh = '''
 xdg-open https://example.org/ 2>&1; echo "code $?"
@@ -31,4 +31,4 @@ sh = [
 
 [expect.dbus]
 "org.freedesktop.ScreenSaver=org.freedesktop.ScreenSaver.Inhibit@/org/freedesktop/ScreenSaver" = "ok"
-"org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/" = { contains = "org.freedesktop.DBus.Error." }
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.AddNotification@/org/freedesktop/portal/desktop" = { contains = "org.freedesktop.DBus.Error." }

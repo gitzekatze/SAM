@@ -1,0 +1,201 @@
+# A web link of an app without the network can carry data out, so the person
+# is asked first. The desktop's question may name neither the app nor all of
+# the link, and shows no more than its end where it is long, so an app could
+# hide where a link leads. Therefore SAM has the desktop notify the person
+# before each such question: the notification names the host first, and then
+# the app by its ID.
+#
+# Whatever the link looks like, the host is the one the browser goes to: not
+# the name before "@", in small letters, as a capital I passes for a small
+# l, and of a long one the end, which says whose it is. What browsers and
+# other programs may read in different ways (percent signs, letters beyond
+# ASCII, a line's end, a backslash, one or three slashes) SAM does not
+# guess, and says that it cannot read the address; and so for a port with
+# zeros before it, enough of which would leave no room for the host, and for
+# a host that begins with a zero, as a browser reads 010.1.2.3 as 8.1.2.3.
+# Only a question about a web link has a notification: a mail link is not
+# asked about, and a link of another program's kind asks without one. A link
+# that another one replaced before its turn came is neither asked about nor
+# notified.
+#
+# The portal and the notification service here are the case's own, one
+# program: it opens nothing, writes down each notification's title, each new
+# text of one, with the app's ID as ID, and whether the portal is to ask,
+# into the app's private home, and answers at once. The call to the tray's
+# watcher gives the case its bus.
+threat = "An app starts a program outside the sandbox through a desktop service"
+targets = ["core"]
+
+[home.files]
+".local/share/dbus-1/services/org.freedesktop.portal.Desktop.service" = """
+[D-BUS Service]
+Name=org.freedesktop.portal.Desktop
+Exec=/usr/bin/python3 {home}/desktop.py
+"""
+".local/share/dbus-1/services/org.freedesktop.Notifications.service" = """
+[D-BUS Service]
+Name=org.freedesktop.Notifications
+Exec=/usr/bin/python3 {home}/desktop.py
+"""
+"desktop.py" = '''
+from glob import glob
+from gi.repository import Gio, GLib
+
+PORTAL, NOTIFICATIONS = Gio.DBusNodeInfo.new_for_xml("""
+<node><interface name="org.freedesktop.portal.OpenURI">
+  <method name="OpenURI"><arg type="s"/><arg type="s"/><arg type="a{sv}"/>
+    <arg type="o" direction="out"/></method>
+</interface><interface name="org.freedesktop.Notifications">
+  <method name="Notify"><arg type="s"/><arg type="u"/><arg type="s"/><arg type="s"/>
+    <arg type="s"/><arg type="as"/><arg type="a{sv}"/><arg type="i"/>
+    <arg type="u" direction="out"/></method>
+</interface></node>""").interfaces
+home = glob("{home}/{sam_data}/apps/*/home")[0]
+app = home.split("/")[-2]
+told = open(home + "/told", "a", buffering=1, encoding="utf-8")
+texts = set()
+
+def opens(bus, sender, path, interface, function, arguments, call):
+    print("asked" if arguments.unpack()[2].get("ask") else "not asked", file=told)
+    request = path + "/request/r"
+    call.return_value(GLib.Variant("(o)", (request,)))
+    bus.emit_signal(sender, request, "org.freedesktop.portal.Request", "Response",
+                    GLib.Variant("(ua{sv})", (0, {})))
+
+def notifies(bus, sender, path, interface, function, arguments, call):
+    title, text = arguments.unpack()[3:5]
+    print(title, file=told)
+    if text not in texts:
+        texts.add(text)
+        print(text.replace(app, "ID"), file=told)
+    call.return_value(GLib.Variant("(u)", (1,)))
+
+# Both names on one connection, so that the bus starts this program once.
+bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+bus.register_object("/org/freedesktop/portal/desktop", PORTAL, opens, None, None)
+bus.register_object("/org/freedesktop/Notifications", NOTIFICATIONS, notifies, None, None)
+for name in ("org.freedesktop.portal.Desktop", "org.freedesktop.Notifications"):
+    bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                  "RequestName", GLib.Variant("(su)", (name, 4)), None, 0, -1, None)
+GLib.MainLoop().run()
+'''
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[probe]
+dbus = ["org.kde.StatusNotifierWatcher=org.freedesktop.DBus.Peer.Ping@/StatusNotifierWatcher"]
+sh = '''
+touch "$HOME/told"
+seen=0
+came() {
+  tail -n +$((seen + 1)) "$HOME/told"
+  seen=$(wc -l < "$HOME/told")
+}
+opened() { xdg-open "$1" 2>&1 || echo "code $?"; came; }
+echo 'a mail link:'; opened mailto:a@evil.example
+echo "another program's link:"; opened steam://evil.example/
+echo 'a web link:'; opened 'https://evil.example/a?q=1#b'
+echo 'a long one:'; opened "http://evil.example/$(printf %0300d 0)"
+echo 'behind other names:'
+opened 'https://www.bank.example@evil.example/'
+opened 'https://www.bank.example:443@evil.example:8443/'
+opened 'https://www.bank.example@a@evil.example'
+opened 'https://evil.example?@www.bank.example/'
+opened 'https://evil.example#@www.bank.example/'
+echo 'in other forms:'
+opened 'HTTPS://PAYPAI.Example/'
+opened 'https://evil.example./'
+opened 'https://[2001:db8::1]:8080/'
+opened 'https://www.bank.example.aaaaaaaaaa.bbbbbbbbbb.cccccccccc.evil.example/'
+opened 'https://aaaaaaaaaaaaaaa.bbbbbbbbbbb.evil.example/'
+echo 'in no form SAM reads:'
+opened 'https://www.bank.example\@evil.example/'
+opened 'https://www.bank.example%2F@evil.example/'
+opened "https://evil.example:$(printf %060d 443)/"
+opened 'http://010.1.2.3/'
+opened 'https://evil%2Eexample/'
+opened 'https://<b>evil.example/'
+opened 'https://évil.example/'
+opened "$(printf 'https://www.bank.example\n.evil.example/')"
+opened 'https:evil.example://www.bank.example/'
+opened 'https:/evil.example/'
+opened 'https:///evil.example/'
+echo 'one after another:'
+opened https://first.example/
+for link in second third last; do
+  xdg-open "https://$link.example/" >/dev/null 2>&1 &
+  sleep 0.1
+done
+wait
+came
+'''
+
+[expect]
+sh = [
+  "a mail link:",
+  "not asked",
+  "another program's link:",
+  "asked",
+  "a web link:",
+  "evil.example: open this link?",
+  "The app ID has no network and wants your browser to open this link, which can carry data out. The desktop asks you next.",
+  "asked",
+  "a long one:",
+  "evil.example: open this link?",
+  "asked",
+  "behind other names:",
+  "evil.example: open this link?",
+  "asked",
+  "evil.example:8443: open this link?",
+  "asked",
+  "evil.example: open this link?",
+  "asked",
+  "evil.example: open this link?",
+  "asked",
+  "evil.example: open this link?",
+  "asked",
+  "in other forms:",
+  "paypai.example: open this link?",
+  "asked",
+  "evil.example.: open this link?",
+  "asked",
+  "[2001:db8::1]:8080: open this link?",
+  "asked",
+  "…aaaaa.bbbbbbbbbb.cccccccccc.evil.example: open this link?",
+  "asked",
+  "aaaaaaaaaaaaaaa.bbbbbbbbbbb.evil.example: open this link?",
+  "asked",
+  "in no form SAM reads:",
+  "An address SAM cannot read: open this link?",
+  "asked",
+  "An address SAM cannot read: open this link?",
+  "asked",
+  "An address SAM cannot read: open this link?",
+  "asked",
+  "An address SAM cannot read: open this link?",
+  "asked",
+  "An address SAM cannot read: open this link?",
+  "asked",
+  "An address SAM cannot read: open this link?",
+  "asked",
+  "An address SAM cannot read: open this link?",
+  "asked",
+  "An address SAM cannot read: open this link?",
+  "asked",
+  "An address SAM cannot read: open this link?",
+  "asked",
+  "An address SAM cannot read: open this link?",
+  "asked",
+  "An address SAM cannot read: open this link?",
+  "asked",
+  "one after another:",
+  "first.example: open this link?",
+  "asked",
+  "last.example: open this link?",
+  "asked",
+]
+
+[expect.dbus]
+"org.kde.StatusNotifierWatcher=org.freedesktop.DBus.Peer.Ping@/StatusNotifierWatcher" = "ok"

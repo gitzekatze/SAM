@@ -47,6 +47,15 @@
 //   its own. Any other link starts the program that handles its kind, so the
 //   person is asked.
 //
+// The desktop's question may name neither the app nor all of a link, and
+// shows no more than the end of a long one. So before it asks about a web
+// link SAM has the desktop notify the person which app wants it opened, and
+// first of all which host the browser then goes to (host()).
+//
+// The switch links_unasked, which SAM never proposes, takes all of the
+// questions away, and the notifications with them; the app then reaches the
+// link portal itself too (dbus.rs). It gives nothing without the desktop bus.
+//
 // What opens the link or file, and asks, is the desktop's link portal, which
 // the program sam-jail calls (portal.rs, a Portal here): it alone links GLib,
 // and neither this library nor the helper does. Until the box goes on SAM
@@ -59,7 +68,7 @@ use crate::permissions::{NetworkAccess, Permissions};
 use crate::places::{self, Host};
 use crate::record::AppId;
 use crate::run::APP;
-use crate::{dbus, failed, intake, Error};
+use crate::{failed, intake, Error};
 use std::env::ArgsOs;
 use std::ffi::OsStr;
 use std::fs::{self, File};
@@ -130,12 +139,14 @@ const GLIB: [(&str, &str); 2] = [
 const OPENED: &str = "opened";
 
 // What the portal is to open: the file, or else the link; whether it asks
-// the person first; and the address of the session bus it is on.
+// the person first; the title and text of a notification before that; and
+// the runtime folder, by which SAM finds the session bus (dbus::address).
 pub struct Wish {
     pub link: String,
     pub file: Option<File>,
     pub ask: bool,
-    pub bus: String,
+    pub notice: Option<(String, String)>,
+    pub runtime: PathBuf,
 }
 
 // Has the desktop open a wish, and returns once it did, or why it did not. It
@@ -209,14 +220,43 @@ fn plain(text: &[u8]) -> Vec<u8> {
     plain
 }
 
-// What SAM needs to open what the app in a box asks for: the socket; where
-// the app's own folders lie, in the box and outside; whether the app has the
-// network; and the session bus with the function that asks the portal there.
+// The host to which a browser takes a web link, with its port, given what
+// follows the link's "http:" or "https:": what lies after the last "@" of the
+// part up to the first "/", "?" or "#". In small letters, as a capital I
+// passes for a small l; and of more than 40 only the last, as a host's end
+// says whose it is. None where that part holds more than plain letters, digits
+// and the marks of a host, as a browser may read it in another way than SAM:
+// it takes a backslash for a slash, reads percent signs and letters beyond
+// ASCII as others, and drops a line's end. None either without the "//", which
+// a browser does not need; for a port that begins with 0, as any number of
+// zeros could fill the 40 and hide the host; and for a host that begins with
+// 0, as a browser reads that part of an IPv4 address as an octal or a
+// hexadecimal number (010.1.2.3 is 8.1.2.3), while one with such a zero only
+// in a later part (10.010.1.1) is named as it is written.
+fn host(link: &str) -> Option<String> {
+    let whole = link.strip_prefix("//")?.split(['/', '?', '#']).next()?;
+    let host = whole.rsplit('@').next()?;
+    let other = |c: char| !c.is_ascii_alphanumeric() && !"_-.:[]@".contains(c);
+    let zero = host.starts_with('0') || host.contains(":0");
+    if host.is_empty() || zero || whole.contains(other) {
+        return None;
+    }
+    let hidden = host.len().saturating_sub(40);
+    let cut = if hidden > 0 { "…" } else { "" };
+    Some(cut.to_owned() + &host[hidden..].to_ascii_lowercase())
+}
+
+// What SAM needs to open what the app in a box asks for: the socket; the
+// app's ID; where its own folders lie, in the box and outside; whether it has
+// the network, and may open links unasked; and the runtime folder, with the
+// function that asks the portal on the session bus.
 pub struct Links {
     socket: UnixListener,
+    id: String,
     own: [(PathBuf, PathBuf); 2],
     network: bool,
-    bus: String,
+    unasked: bool,
+    runtime: PathBuf,
     portal: Portal,
 }
 
@@ -254,12 +294,14 @@ pub fn show(
     let app = places::real_path(&id.folder(host.home()))?;
     Ok(Some(Links {
         socket,
+        id: id.as_str().into(),
         own: [
             (host.home().into(), app.join("home")),
             (APP.into(), app.join("app")),
         ],
         network: permissions.network.access == NetworkAccess::Full,
-        bus: dbus::address(host.runtime()).to_string_lossy().into_owned(),
+        unasked: permissions.desktop.links_unasked,
+        runtime: host.runtime().into(),
         portal,
     }))
 }
@@ -311,8 +353,9 @@ impl Links {
         let mut wish = Wish {
             link: String::new(),
             file: None,
-            ask: true,
-            bus: self.bus.clone(),
+            ask: !self.unasked,
+            notice: None,
+            runtime: self.runtime.clone(),
         };
         if text.starts_with(b"/") {
             let found = self.outside(root, Path::new(OsStr::from_bytes(&text)));
@@ -320,22 +363,30 @@ impl Links {
                 "no program outside the app's sandbox can open this: it cannot be read there, or \
                  only the sandbox has it, as in /tmp",
             )?;
-            (wish.file, wish.ask) = (Some(file), ask);
+            wish.file = Some(file);
+            wish.ask &= ask;
             return Ok(wish);
         }
         wish.link = String::from_utf8(text).map_err(|_| UNREAD)?;
-        let kind = wish.link.split_once(':').map(|(kind, _)| kind);
-        let kind = kind.unwrap_or_default().to_ascii_lowercase();
+        let (kind, rest) = wish.link.split_once(':').unwrap_or_default();
+        let kind = kind.to_ascii_lowercase();
         let letter = kind.starts_with(|c: char| c.is_ascii_alphabetic());
         let plain = |c: char| c.is_ascii_alphanumeric() || "+-.".contains(c);
         if !letter || !kind.chars().all(plain) || kind == "file" {
             return Err("it takes one link, file or mail address that is there, and no options");
         }
-        wish.ask = match kind.as_str() {
-            "mailto" => false,
-            "http" | "https" => !self.network,
-            _ => true,
-        };
+        let web = kind == "http" || kind == "https";
+        wish.ask &= kind != "mailto" && !(web && self.network);
+        if web && wish.ask {
+            wish.notice = Some((
+                host(rest).unwrap_or("An address SAM cannot read".into()) + ": open this link?",
+                format!(
+                    "The app {} has no network and wants your browser to open this link, which \
+                     can carry data out. The desktop asks you next.",
+                    self.id
+                ),
+            ));
+        }
         Ok(wish)
     }
 
