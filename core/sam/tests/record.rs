@@ -71,7 +71,7 @@ fn record() -> Record {
 
 // How SAM's program ended with `args` in the home `home`, on a terminal of
 // the test's own: SAM's answer, or "none", what the terminal showed, and the
-// reply's data, null where SAM was killed. "yes" is typed before SAM starts,
+// reply, null where SAM was killed. "yes" is typed before SAM starts,
 // which answers nothing, and `typed` once SAM asks, after `asked` ran with
 // SAM's process number. The input and the errors are the terminal each where
 // `on` says so, else a file that says yes.
@@ -119,10 +119,9 @@ fn ended(
     }
     // The reply is all of the output: the question goes to the errors.
     let out = child.wait_with_output().unwrap().stdout;
-    let mut reply: Value = serde_json::from_slice(&out).unwrap_or_default();
+    let reply: Value = serde_json::from_slice(&out).unwrap_or_default();
     let answer = reply["data"]["answer"].as_str().unwrap_or("none");
-    let answer = answer.to_owned();
-    (answer, shown.replace('\r', ""), reply["data"].take())
+    (answer.to_owned(), shown.replace('\r', ""), reply)
 }
 
 #[test]
@@ -279,9 +278,10 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
 // is a harmless game, but its files ask for X11 and the network. --yes alone
 // confirms neither: SAM names both, right above where a question would stand,
 // and hands over the name, the text, the ratings and the checksum. That text
-// is what SAM then stores, byte by byte, and the box gives exactly it, also
-// where the person turned a switch off in it: the app prints its network and
-// the X11 displays it finds. The yes to a file needs the checksum, and holds
+// is what SAM then stores, byte by byte, after a "y" on a terminal too. The
+// box is looked at for two of its grants: the app prints its network and the
+// X11 displays it finds, with X11 on, and with X11 turned off by the person
+// in the text. The yes to a file needs the checksum, and holds
 // for no other content behind the path, which SAM does not even unpack: a
 // damaged one gets the same answer. On a terminal SAM asks; what a SAM killed
 // at its question left goes with the next add, and a yes holds for what SAM
@@ -304,9 +304,7 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
         ("usr/lib/libcurl.so.4", ""),
     ];
     let image = common::squashfs(&root, &files.map(|(at, text)| (at, text.into())));
-    let toy = [common::INSIDE.as_ref(), &*image]
-        .map(|f| fs::read(f).unwrap())
-        .concat();
+    let toy = [fs::read(common::INSIDE).unwrap(), fs::read(image).unwrap()].concat();
     // SAM's answer to an add is `want`, and its apps folder then holds `left`.
     // At a question the file changes, and SAM is killed where `typed` is empty.
     let add = |content: &[u8], more: &[&str], typed: &str, want: &str, left: usize| {
@@ -319,11 +317,12 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
             }
         };
         let args = [&["add", app.to_str().unwrap()], more].concat();
-        let (answer, shown, data) = ended(host.home(), &args, typed, [true; 2], &asked);
-        let kept = fs::read_dir(&apps).map_or(0, |apps| apps.count());
-        assert_eq!((&*answer, kept), (want, left), "{shown}");
-        (shown, data)
+        let (answer, shown, mut reply) = ended(host.home(), &args, typed, [true; 2], &asked);
+        assert_eq!(answer, want, "{shown}");
+        assert_eq!(fs::read_dir(&apps).unwrap().count(), left);
+        (shown, reply["data"].take())
     };
+    let stored = |id: &str| fs::read_to_string(apps.join(id).join("permissions.toml")).unwrap();
 
     let (shown, data) = add(&toy, &["--yes"], "", "needs your yes", 0);
     let words = "read your typing in all X11 apps, capture and control them";
@@ -331,10 +330,12 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
         "\n- [Think twice] use every network, and services on this computer
 - [Think twice] {words}\n"
     );
-    assert!(shown.contains("itself \"Toy' is harmless\"") && shown.ends_with(&list));
+    assert!(shown.contains("itself \"Toy' is harmless\".\nSAM") && shown.ends_with(&list));
     assert_eq!(data["name"], "Toy\" is harmless");
-    let last = json!({"rating": "Think twice", "words": words});
-    assert_eq!(data["may"][7], last);
+    assert_eq!(
+        data["may"][7],
+        json!({"rating": "Think twice", "words": words})
+    );
     let [text, sum] = ["permissions", "checksum"].map(|k| data[k].as_str().unwrap());
 
     let _ = fs::create_dir_all("/tmp/.X11-unix");
@@ -354,27 +355,27 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
         add(&toy[..200], &confirmed, "", "another checksum", n - 1);
         add(&toy, &confirmed, "", "unpacked", n);
         let id = format!("appimage-toy-{n}");
-        let stored = fs::read_to_string(apps.join(&id).join("permissions.toml"));
-        assert_eq!(stored.unwrap(), text);
+        assert_eq!(stored(&id), text);
         let (_, shown, _) = ended(host.home(), &["run", &id], "", [true; 2], &|_| ());
         let saw = [network.to_str().unwrap(), "X99"].map(|s| shown.contains(s));
         assert_eq!(saw, [true, n == 1], "{shown}");
     }
     add(&toy, &[], "", "none", 3);
     add(&toy, &[], "y\n", "unpacked", 3);
+    assert_eq!(stored("appimage-toy-3"), text);
 }
 
 // Without --yes, SAM asks before it grants anything risky, and before it
 // deletes an app: Enter alone is a no, and so is "y" where something is
 // Dangerous. It asks only where both the question and the answer pass a
 // terminal, and never about harmless grants. The keyring alone is not
-// Dangerous, with the network it is. A no stores nothing. The list shows
-// every name escaped and where a folder's link leads. What was typed before
-// the question answers nothing. SAM adds what it showed: here, as soon as
-// the question is
-// there, the permissions file changes to one that SAM cannot read, and the
-// link to lead to a place that a rule refuses. The AppImage is a text file,
-// so an add that goes on ends as "not an AppImage".
+// Dangerous, with the network it is. A no stores nothing, and who was asked
+// gets no advice on how to give a yes. The list shows every name escaped and
+// where a folder's link leads. What was typed before the question answers
+// nothing. SAM adds what it showed: here, as soon as the question is there,
+// the permissions file changes to one that SAM cannot read, and the link to
+// lead to a place that a rule refuses. The AppImage is a text file, so an
+// add that goes on ends as "not an AppImage".
 #[test]
 fn sam_asks_before_it_grants_a_risk_or_deletes_an_app() {
     let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("asked");
@@ -420,8 +421,10 @@ files.extra_folders = [{{ path = \"{at}/\\u200f\", access = 'read-write' }}]\n"
         now(permissions, "to");
         let add = ["add", &app, "--permissions", &file];
         let changed = |_| now("format = 2\n", "/etc");
-        let (answer, shown, _) = ended(&home, &add, typed, terminal, &changed);
-        assert_eq!((&*answer, stored.exists()), (want, want == on), "{shown}");
+        let (answer, shown, reply) = ended(&home, &add, typed, terminal, &changed);
+        let short = reply["error"] == "SAM changed nothing without your yes.";
+        let wanted = (want, want == on, want == no && terminal == [true; 2]);
+        assert_eq!((&*answer, stored.exists(), short), wanted, "{shown}");
         assert_eq!(shown.contains(&list), permissions == worst, "{shown}");
         let hints = [
             ("network", "no internet"),
