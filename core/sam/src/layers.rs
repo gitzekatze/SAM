@@ -23,7 +23,7 @@
 // is the same request to the kernel, and is refused the same (Flatpak's
 // filter could once be passed so, CVE-2019-10063).
 //
-// The unpack box's filter (unpack_filter) is an app's without nested
+// The unpack box's filter (Kind::Unpack) is an app's without nested
 // sandboxes or 32-bit calls, whatever the app's permissions say, and it
 // refuses memory files and System V shared memory too
 // (REFUSED_WHILE_UNPACKING), and a second process (SECOND_PROCESS).
@@ -45,6 +45,7 @@
 // inside the box included. Each right a kernel lacks is left out, and the
 // helper's report says how much holds.
 
+use crate::boxes::Kind;
 use crate::{places, Error};
 use libseccomp::{
     ScmpAction, ScmpArch, ScmpArgCompare, ScmpCompareOp, ScmpFilterContext, ScmpSyscall,
@@ -187,35 +188,23 @@ pub const REFUSED_WHILE_UNPACKING: [&str; 3] = ["memfd_create", "memfd_secret", 
 // (sam-jail-inside's --tasks).
 pub const SECOND_PROCESS: [&str; 2] = ["fork", "vfork"];
 
-// A sealed memory file that holds the syscall filter's program from its
-// start, for an app that may build its own inner box or not. `x86_32` is
-// true only for an app whose start program is 32-bit x86, as today's SAM
-// decides; on aarch64 it adds nothing.
-pub fn syscall_filter(nested_sandboxes: bool, x86_32: bool) -> Result<File, Error> {
-    compiled(nested_sandboxes, x86_32, None)
-}
-
-// The filter of the unpack box, whatever an app's permissions say: an
-// app's without nested sandboxes and 32-bit calls, which also refuses
-// REFUSED_WHILE_UNPACKING, and SECOND_PROCESS unless the AppImage unpacks
-// `itself`.
-pub fn unpack_filter(itself: bool) -> Result<File, Error> {
-    compiled(false, false, Some(itself))
-}
-
-fn compiled(nested_sandboxes: bool, x86_32: bool, unpack: Option<bool>) -> Result<File, Error> {
+// A sealed memory file that holds the syscall filter's program for a box of
+// this `kind` from its start. It holds the calls of 32-bit x86 only for an
+// app whose start program is 32-bit x86, as today's SAM decides; on aarch64
+// that adds nothing.
+pub fn syscall_filter(kind: Kind) -> Result<File, Error> {
     let fail = |e: &dyn fmt::Display| Error::Failed(format!("the syscall filter: {e}"));
     let arch = std::env::consts::ARCH;
     if !matches!(arch, "x86_64" | "aarch64") {
         return Err(fail(&format!("SAM's core has no filter for {arch}")));
     }
-    let mut filter = rules(ScmpArch::Native, nested_sandboxes, unpack).map_err(|e| fail(&e))?;
-    if x86_32 && arch == "x86_64" {
-        let more = rules(ScmpArch::X86, nested_sandboxes, None).map_err(|e| fail(&e))?;
+    let mut filter = rules(ScmpArch::Native, kind).map_err(|e| fail(&e))?;
+    if matches!(kind, Kind::App { x86_32: true, .. }) && arch == "x86_64" {
+        let more = rules(ScmpArch::X86, kind).map_err(|e| fail(&e))?;
         filter.merge(more).map_err(|e| fail(&e))?;
     }
     let mut file = crate::memory_file(c"sam-syscall-filter").map_err(|e| fail(&e))?;
-    if !nested_sandboxes {
+    if !kind.nested_sandboxes() {
         let step = |code: u32, skip: u8, k: u32| {
             [
                 &(code as u16).to_ne_bytes()[..],
@@ -252,14 +241,10 @@ fn compiled(nested_sandboxes: bool, x86_32: bool, unpack: Option<bool>) -> Resul
 }
 
 // The rules for the calls of `arch`, the processor's own (Native) or 32-bit
-// x86, with the unpack box's own refusals where `unpack` is Some: all of
-// them, or with Some(true), for an AppImage that unpacks itself, all but
-// SECOND_PROCESS.
-fn rules(
-    arch: ScmpArch,
-    nested: bool,
-    unpack: Option<bool>,
-) -> Result<ScmpFilterContext, libseccomp::error::SeccompError> {
+// x86, in a box of this `kind`: in the unpack box also its own refusals, all
+// of them, or for an AppImage that unpacks itself all but SECOND_PROCESS.
+fn rules(arch: ScmpArch, kind: Kind) -> Result<ScmpFilterContext, libseccomp::error::SeccompError> {
+    let nested = kind.nested_sandboxes();
     let mut f = ScmpFilterContext::new(ScmpAction::Allow)?;
     f.set_act_badarch(ScmpAction::Errno(libc::EPERM))?;
     if arch != ScmpArch::Native {
@@ -277,15 +262,17 @@ fn rules(
     for name in REFUSED.iter().chain(without_nested) {
         f.add_rule(eperm, call(name)?)?;
     }
-    for name in REFUSED_WHILE_UNPACKING.iter().filter(|_| unpack.is_some()) {
-        f.add_rule(ScmpAction::Errno(libc::ENOSYS), call(name)?)?;
-    }
-    if unpack == Some(false) {
-        for name in SECOND_PROCESS {
-            f.add_rule(eperm, call(name)?)?;
+    if let Kind::Unpack { itself } = kind {
+        for name in REFUSED_WHILE_UNPACKING {
+            f.add_rule(ScmpAction::Errno(libc::ENOSYS), call(name)?)?;
         }
-        let thread = libc::CLONE_THREAD as u64;
-        f.add_rule_conditional(eperm, call(clone)?, &[has(0, thread, 0)])?;
+        if !itself {
+            for name in SECOND_PROCESS {
+                f.add_rule(eperm, call(name)?)?;
+            }
+            let thread = libc::CLONE_THREAD as u64;
+            f.add_rule_conditional(eperm, call(clone)?, &[has(0, thread, 0)])?;
+        }
     }
     for request in [libc::TIOCSTI, libc::TIOCLINUX] {
         f.add_rule_conditional(eperm, call(ioctl)?, &[has(1, u32::MAX.into(), request)])?;
@@ -311,49 +298,18 @@ fn rules(
     Ok(f)
 }
 
-// How much of Landlock holds in a box, as SAM's helper reports it: all of
-// its rules, some (a kernel with an older Landlock) or none (a kernel
-// without it); the kernel's Landlock version (0 without it); and whether
-// its fence holds (Landlock 6, Linux 6.12).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Landlock {
-    pub held: Held,
-    pub version: i32,
-    pub fence: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Held {
-    Fully,
-    Partly,
-    Not,
-}
-
-// The helper's report, one line: "landlock full, version 7, fence on".
-impl fmt::Display for Landlock {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let held = match self.held {
-            Held::Fully => "full",
-            Held::Partly => "partial",
-            Held::Not => "none",
-        };
-        let fence = if self.fence { "on" } else { "off" };
-        write!(
-            f,
-            "landlock {held}, version {}, fence {fence}",
-            self.version
-        )
-    }
-}
-
-// The report from what the landlock crate says of the ruleset and the
-// kernel, and nothing else.
-pub fn report(ruleset: landlock::RulesetStatus, kernel: landlock::LandlockStatus) -> Landlock {
+// How much of Landlock holds in a box, as the one line SAM's helper reports,
+// "landlock full, version 7, fence on": all of its rules, some ("partial", a
+// kernel with an older Landlock) or none (a kernel without it); the kernel's
+// Landlock version (0 without it); and whether its fence holds (Landlock 6,
+// Linux 6.12). It goes by what the landlock crate says of the ruleset and
+// the kernel, and nothing else.
+pub fn report(ruleset: landlock::RulesetStatus, kernel: landlock::LandlockStatus) -> String {
     use landlock::{LandlockStatus, RulesetStatus};
     let held = match ruleset {
-        RulesetStatus::FullyEnforced => Held::Fully,
-        RulesetStatus::PartiallyEnforced => Held::Partly,
-        RulesetStatus::NotEnforced => Held::Not,
+        RulesetStatus::FullyEnforced => "full",
+        RulesetStatus::PartiallyEnforced => "partial",
+        RulesetStatus::NotEnforced => "none",
     };
     let version = match kernel {
         LandlockStatus::Available {
@@ -362,12 +318,9 @@ pub fn report(ruleset: landlock::RulesetStatus, kernel: landlock::LandlockStatus
         } => kernel_abi.unwrap_or(effective_abi as i32),
         _ => 0,
     };
-    let fence = held != Held::Not && version >= 6;
-    Landlock {
-        held,
-        version,
-        fence,
-    }
+    let fenced = ruleset != RulesetStatus::NotEnforced && version >= 6;
+    let fence = if fenced { "on" } else { "off" };
+    format!("landlock {held}, version {version}, fence {fence}")
 }
 
 // What the person loses where the helper's report says that a part of
@@ -414,8 +367,8 @@ pub fn filters() -> Option<u32> {
 // which 6 to 8 keep unchanged; 9's right to reach a named socket waits for
 // the start that knows the box's sockets. A device's ioctl requests
 // (Landlock 5) are allowed only where writing is, so the start lists /dev
-// writable.
-pub fn landlock(writable: &[PathBuf]) -> Result<Landlock, Error> {
+// writable. Gives the report().
+pub fn landlock(writable: &[PathBuf]) -> Result<String, Error> {
     use landlock::{path_beneath_rules, Access, AccessFs, PathBeneath, Ruleset, RulesetAttr};
     use landlock::{RulesetCreatedAttr, RulesetError, Scope, ABI};
     let fail = |e: RulesetError| Error::Failed(format!("Landlock: {e}"));

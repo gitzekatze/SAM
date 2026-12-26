@@ -160,7 +160,12 @@ pub(crate) fn started(
     let _ = fs::remove_dir_all(folder);
     DirBuilder::new().mode(0o700).create(folder).map_err(fail)?;
     let own = open_folder(folder, libc::O_PATH).map_err(fail)?;
-    let mut b = boxes::base(bwrap, host, |_| None, helper, false, false, false)?;
+    let kind = boxes::Kind::App {
+        nested_sandboxes: false,
+        x86_32: false,
+        network: false,
+    };
+    let mut b = boxes::base(bwrap, host, |_| None, helper, kind)?;
     b.data(Path::new(SETTINGS), "0400", CONFIG)?;
     b.bind(server, format!("{}/pipewire-0", boxes::runtime_folder()));
     b.place(own.into(), Path::new(FOLDER), true);
