@@ -4380,27 +4380,32 @@ The core does not see entries that other tools made for the same AppImage.
 
 Nobody reads what a program from the menu writes to its errors, so where
 `sam-jail open` fails there, the core has the desktop show one notification,
-such as "The start of appimage-paint-1 failed", with SAM's own sentence and the
-place of the logs (`sams_menu_entry_starts_the_app_only_through_sam`):
+with SAM's own sentence and the place of the logs
+(`sams_menu_entry_starts_the_app_only_through_sam`):
 
 | How the start ended | Notification |
 |---|---|
-| SAM did not start the app: a place rule, a changed AppImage or record, an app being removed, a box that failed | yes |
-| The app failed within 10 seconds, by an error code or a signal, also where you ended it by one | yes, with the reason its output tells, or else its exit code |
-| The app failed later | no, as you may have used and closed it |
-| The app ended well, or as a terminal program with an error code of its own | no |
-| SAM was asked to close, as at logout | no |
-| SAM's errors go to a terminal, or a program reads its reply (`--json`) | no |
+| SAM did not start the app: a place rule, a changed AppImage or record, an app being removed, a box that failed | "The start of appimage-paint-1 failed", with the reason |
+| The app failed within 10 seconds of its box's start, by an error code or a signal of its own | "appimage-paint-1 stopped right after starting", with the reason its output tells, or else its exit code |
+| The app failed later | none, as you may have used and closed it |
+| Somebody ended the app: SIGHUP, SIGINT, SIGKILL or SIGTERM did | none |
+| The app ended well, or as a terminal program with an error code of its own | none |
+| SAM was asked to close, as at logout, also where the start then fails | none |
+| SAM runs in front on the terminal its errors go to, or a program reads its reply (`--json`) | none |
 
+- Some apps hand your file to a copy of theirs that already runs, and then end
+  with an error code, as PrusaSlicer and some programs built on wxWidgets do.
+  Such a start gets a notification although nothing is wrong.
 - The notification names the app by its ID and holds none of the app's own
   words, but for the name of a library that its output calls missing. It may
   name a file or folder of yours, which the desktop may keep in its list of
   notifications. It holds no markup: `<`, `>` and `&` become look-alikes. Some
   desktops, GNOME among them, make a link of what looks like a web address, and
   the name of a file you opened may look like one.
-- SAM calls the desktop's notification service with systemd's `busctl` and
-  waits 5 seconds for it at most. Without the service, or with one that does
-  not answer, SAM ends with the same words and the same exit code.
+- SAM calls the desktop's notification service with systemd's `busctl`, which
+  gives it 5 seconds for its answer, once the bus lets it in; for that `busctl`
+  has a longer limit of its own. Without the service, or with one that does not
+  answer, SAM ends with the same words and the same exit code.
 - SAM does not limit how often it notifies. An app that may use the desktop bus
   and open files can call the desktop's link portal itself, and where the
   desktop opens a type of file with that app alone, the app can have starts of
@@ -4409,7 +4414,8 @@ place of the logs (`sams_menu_entry_starts_the_app_only_through_sam`):
   same switch the app reaches the notification service itself, and can send any
   number of notifications there under any name, also SAM's.
 - A terminal program's window closes as SAM ends, and SAM's message goes with
-  it: no notification says it again.
+  it: no notification says it again. Nor does one for a desktop begun on a
+  console that starts programs in its own process group there.
 
 Adding an AppImage and *Unpack Again* first copy the file into SAM's own
 data folder, reading it once; its checksum, its signature and what is

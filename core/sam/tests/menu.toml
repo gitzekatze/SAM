@@ -149,15 +149,20 @@ appimage-app-2
 # gives the app a new program, `opens` starts it and shows how SAM ended and
 # what the service got, and journal.py hands SAM a socket for its errors, as
 # the desktop does, on which alone SAM looks for a reason in the app's output.
+# The service runs before the first start, so that its own start costs none of
+# the time SAM gives it.
 #
 # An app that ends well shows nothing; one that fails soon does, with its code
-# or the reason its output tells. The same failure shows nothing where a program
-# reads SAM's reply (--json), where the app was not started from the menu (run),
-# and on a terminal; nor does a failure after 11 seconds, or an app that is
-# closed with SAM. What stops the start shows in SAM's words, here with a file's
-# name that holds markup and a code. Last, SAM ends with the same words and the
-# same code where the service takes the notification, where it never answers, and
-# where there is none.
+# or the reason its output tells, also where SAM's errors go to a terminal of
+# another session, as those of a desktop begun on a console do. The same failure
+# shows nothing where a program reads SAM's reply (--json), where the app was
+# not started from the menu (run), and on SAM's own terminal; nor does a failure
+# after 11 seconds, an app that somebody ended, or one that is closed with SAM.
+# What stops the start shows in SAM's words: an app without a start program, a
+# data folder that SAM refuses before it looks at the app, and a file whose name
+# holds markup and a code. Last, SAM ends with the same words and the same code
+# where the service takes the notification, where it never answers, and where
+# there is none.
 notice = ['''
 format = 1
 files.opened_files = "read-only"
@@ -211,20 +216,28 @@ dbus-daemon --session --nofork --address="unix:path=$bus" >/dev/null 2>&1 &
 daemon=$!
 trap 'kill $daemon 2>/dev/null; rm -f "$bus"' EXIT
 for i in $(seq 100); do [ -S "$bus" ] || sleep 0.1; done
+DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" busctl --user call org.freedesktop.DBus \
+    /org/freedesktop/DBus org.freedesktop.DBus StartServiceByName su \
+    org.freedesktop.Notifications 0 >/dev/null
 runs() { printf '#!/bin/sh\n%s\n' "$1" >.local/share/sam-core/apps/$app/app/AppRun; }
 opens() { "$@"; echo "code $?"; cat told 2>/dev/null; rm -f told; }
+shown() { grep -e '^code' -e '^SAM |' shown; }
 
 add
 runs 'echo fine'; opens python3 journal.py "$0" open $app
 runs 'exit 3'; opens python3 journal.py "$0" open $app
+opens python3 terminal.py setsid -w "$0" open $app >shown; shown
 runs 'echo "cannot open display: " >&2; exit 4'; opens python3 journal.py "$0" open $app
 echo "to nobody from the menu:"
 opens python3 journal.py "$0" --json open $app
 opens python3 journal.py "$0" run $app
-opens python3 terminal.py "$0" open $app >shown; grep code shown
+opens python3 terminal.py "$0" open $app >shown; shown
 runs 'sleep 11; exit 5'; opens python3 journal.py "$0" open $app
+runs 'exit 143'; opens python3 journal.py "$0" open $app
 runs 'sleep 60'; opens python3 journal.py timeout 4 "$0" open $app
 echo "stopped by SAM:"
+rm .local/share/sam-core/apps/$app/app/AppRun; opens python3 journal.py "$0" open $app
+opens env XDG_DATA_HOME="$HOME" "$0" open $app
 opens "$0" open $app "$PWD/.dot/<b>a &amp; b"
 echo >>App.AppImage; opens "$0" open $app
 touch slow; opens timeout 30 "$0" open $app
@@ -232,16 +245,24 @@ kill $daemon; rm -f "$bus"; opens timeout 30 "$0" open $app
 ''', '''
 code 0
 code 3
-SAM | 0 | dialog-warning | The start of appimage-app-1 failed | exited with code 3 (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
+SAM | 0 | dialog-warning | appimage-app-1 stopped right after starting | exited with code 3 (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
+code 3
+SAM | 0 | dialog-warning | appimage-app-1 stopped right after starting | exited with code 3 (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
 code 4
-SAM | 0 | dialog-warning | The start of appimage-app-1 failed | The app's output says that it could not open a display, and its permissions leave wayland off. (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
+SAM | 0 | dialog-warning | appimage-app-1 stopped right after starting | The app's output says that it could not open a display, and its permissions leave wayland off. (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
 to nobody from the menu:
 code 4
 code 4
 code 4
 code 5
+code 143
 code 124
 stopped by SAM:
+code 127
+SAM | 0 | dialog-warning | The start of appimage-app-1 failed | SAM could not set up the app's box or start the app in it, so the app did not run: any error printed says why, and `sam-jail doctor` checks this computer (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
+sam-jail: XDG_DATA_HOME names "{root}/notice", which is the home or a folder above it; SAM starts no app while it does, as that folder may hold keys: point it at a folder of its own or unset it
+code 1
+SAM | 0 | dialog-warning | The start of appimage-app-1 failed | XDG_DATA_HOME names "{root}/notice", which is the home or a folder above it; SAM starts no app while it does, as that folder may hold keys: point it at a folder of its own or unset it (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
 sam-jail: place rule 2: the opened file "{root}/notice/.dot/<b>a &amp; b" lies in "{root}/notice/.dot", an entry at the top of the home whose name starts with a dot; SAM never shows those
 code 1
 SAM | 0 | dialog-warning | The start of appimage-app-1 failed | place rule 2: the opened file "{root}/notice/.dot/‹b›a ＆amp; b" lies in "{root}/notice/.dot", an entry at the top of the home whose name starts with a dot; SAM never shows those (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
