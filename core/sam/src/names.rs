@@ -180,7 +180,8 @@ pub fn judged(
     // Neither this app itself nor its entry from before its AppImage changed.
     let others = others.filter(|o| o.appimage != record.appimage);
     let others: Vec<String> = others.flat_map(|o| o.own_names).collect();
-    let (owned, on_demand) = (bus(host, "ListNames"), bus(host, "ListActivatableNames"));
+    let [owned, on_demand] =
+        ["ListNames", "ListActivatableNames"].map(|c| bus(host, "org.freedesktop.DBus", &[c]));
     let menu = menu(host);
     for name in names {
         let dotted = format!("{name}.");
@@ -244,16 +245,20 @@ fn menu(host: &Host) -> Vec<String> {
     ids.collect()
 }
 
-// What the session bus answers its own function `call`, a list of names, as
-// busctl writes it ("as 2 \"NAME\" \"NAME\""); nothing where it does not
-// answer within 5 s. The bus's own name is on each list, so none is empty.
-fn bus(host: &Host, call: &str) -> String {
-    let (name, at) = ("org.freedesktop.DBus", "/org/freedesktop/DBus");
+// What the service `name` on the session bus answers `call`, a function of the
+// interface and object named as the service is, and then its arguments as
+// busctl reads them. The answer is as busctl writes it, a list of names as
+// "as 2 \"NAME\" \"NAME\""; nothing where none comes within 5 s. The bus's own
+// name is on each list of its names, so none is empty.
+pub(crate) fn bus(host: &Host, name: &str, call: &[&str]) -> String {
+    let at = format!("/{}", name.replace('.', "/"));
     let address = crate::dbus::address(host.runtime());
     let mut busctl = Command::new("/usr/bin/busctl");
     busctl.env_clear().env("DBUS_SESSION_BUS_ADDRESS", address);
-    let said = busctl.args(["--user", "--timeout=5", "call", name, at, name, call]);
-    let said = said.output().ok().filter(|s| s.status.success());
+    // After "--" no argument passes for an option of busctl's.
+    busctl.args(["--user", "--timeout=5", "--", "call", name, &at, name]);
+    let said = busctl.args(call).output().ok();
+    let said = said.filter(|s| s.status.success());
     let said = said.and_then(|s| String::from_utf8(s.stdout).ok());
     said.unwrap_or_default()
 }

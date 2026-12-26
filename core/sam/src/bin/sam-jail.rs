@@ -17,7 +17,9 @@
 // files PATH, with the arguments ARG (sam::run). open is for the app's menu
 // entry (menu.rs): every word after the ID is a file, whatever it looks like,
 // as the desktop puts the names of files there that others chose, and the
-// app's arguments are those files, each by its real path. review shows on
+// app's arguments are those files, each by its real path. Where the app did not
+// start, or failed within 10 seconds, and SAM's errors go to no terminal, the
+// desktop shows the person a notification (sam::notice). review shows on
 // stderr what an app may do and confirms it, before which an app whose
 // settings changed outside SAM, or whose granted folder leads elsewhere since,
 // does not start. remove deletes an app SAM added, its folder and all in it,
@@ -92,16 +94,17 @@ use sam::intake::{self, Added, Asked, Prepared};
 use sam::permissions::NetworkAccess;
 use sam::places::{self, Host};
 use sam::propose::propose;
-use sam::record::{AppId, Record};
+use sam::record::{AppId, Record, STATE};
 use sam::risk::{always, Risk};
 use sam::run::{self, Start};
-use sam::Error;
+use sam::{notice, Error};
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::io::{IsTerminal, Write};
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Instant;
 
 // What a command did: its exit code, and a sentence and the reply's data.
 type Done = (u8, Result<(String, Value), Error>);
@@ -162,7 +165,26 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
         // start (places::judge).
         let real = opened.iter().flat_map(|p| places::real_path(p));
         let args: Vec<_> = real.map(OsString::from).collect();
-        return Some(started(&target.to_string_lossy(), &opened, &args, json));
+        let (id, began) = (target.to_string_lossy(), Instant::now());
+        let done = started(&id, &opened, &args, json);
+        let why = match &done.1 {
+            Err(e) => e.to_string(),
+            // An app that fails later may have been used and closed: some end
+            // with an error whenever their window is closed.
+            Ok((_, d)) if d["success"] == false && began.elapsed().as_secs() < 10 => {
+                let why = d["reason"].as_str().or(d["summary"].as_str());
+                why.unwrap_or_default().to_owned()
+            }
+            Ok(_) => return Some(done),
+        };
+        // Somebody reads SAM's reply, or its errors on a terminal; from a menu
+        // they go to the desktop's log, a file or nowhere.
+        let read = json || std::io::stderr().is_terminal();
+        if let (false, Ok(host)) = (read, Host::new(|n| std::env::var_os(n))) {
+            let why = format!("{why} (logs: ~/{STATE}/logs/{id})");
+            notice::send(&host, &format!("{id} did not start"), &why);
+        }
+        return Some(done);
     }
     if what == "run" {
         let mut opened = Vec::new();

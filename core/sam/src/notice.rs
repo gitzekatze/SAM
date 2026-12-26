@@ -1,0 +1,29 @@
+// SAM's desktop notifications.
+
+use crate::{inspect, names, places::Host};
+
+// Has the desktop show a notification with `title` and `text`, each cleaned
+// and cut (inspect::clean), and with a look-alike of `&`, which begins a code
+// where the desktop reads markup and is itself where it reads none. A desktop
+// may still make a link of what looks like an address, as GNOME does. The
+// desktop's notification service gets it through busctl, as SAM asks the bus
+// elsewhere (names::bus), and where none takes it within 5 s, nothing comes of
+// it.
+pub fn send(host: &Host, title: &str, text: &str) {
+    let [title, text] = [title, text].map(|t| inspect::clean(t, 600).replace('&', "＆"));
+    // The app's name, the notification it replaces (none), the icon, the
+    // words, no buttons, no hints, and shown as long as the desktop likes.
+    let call = [
+        "Notify",
+        "susssasa{sv}i",
+        "SAM",
+        "0",
+        "dialog-warning",
+        &title,
+        &text,
+        "0",
+        "0",
+        "-1",
+    ];
+    names::bus(host, "org.freedesktop.Notifications", &call);
+}
