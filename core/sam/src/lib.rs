@@ -13,6 +13,7 @@
 //   it again;
 // - inspect: what an unpacked app's programs tell, its name and its icon,
 //   read in that box;
+// - propose: the fewest permissions a new app needs, by what that found;
 // - dbus: the desktop bus an app's box shows, through the D-Bus filter;
 // - names: the names an app may own there, learned from what it asks for;
 // - links: the links and files an app opens outside its box;
@@ -41,6 +42,7 @@ pub mod log;
 pub mod names;
 pub mod permissions;
 pub mod places;
+pub mod propose;
 mod reasons;
 pub mod record;
 pub mod risk;
@@ -52,10 +54,10 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use std::ffi::CStr;
 use std::fmt;
-use std::fs::{File, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read};
 use std::os::fd::FromRawFd;
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,10 +133,7 @@ fn read_most(path: &Path, most: u64, follow: bool) -> io::Result<Vec<u8>> {
         io::Error::other(format!("not a regular file of at most {most} KiB"))
     };
     let nofollow = if follow { 0 } else { libc::O_NOFOLLOW };
-    let flags = libc::O_NONBLOCK | libc::O_NOCTTY | nofollow;
-    let mut open = OpenOptions::new();
-    open.read(true).custom_flags(flags);
-    let file = open.open(path)?;
+    let file = open_read_only(path, libc::O_NONBLOCK | libc::O_NOCTTY | nofollow)?;
     let meta = file.metadata()?;
     if !meta.is_file() || meta.len() > most {
         return Err(not());
@@ -150,6 +149,34 @@ fn read_most(path: &Path, most: u64, follow: bool) -> io::Result<Vec<u8>> {
 // read_file's bytes as text, which must be UTF-8.
 fn read_text(path: &Path, follow: bool) -> io::Result<String> {
     String::from_utf8(read_file(path, follow)?).map_err(io::Error::other)
+}
+
+// Opens what is at `path` only to read it, or with O_PATH only to name it,
+// with the open flags `flags`, and closed in what SAM starts. It does no
+// more than they say: without O_NOFOLLOW it follows a link, and without
+// O_NONBLOCK it waits at a pipe. Not where a link on the way matters too,
+// which places::opened refuses.
+fn open_read_only(path: impl AsRef<Path>, flags: i32) -> io::Result<File> {
+    let mut open = OpenOptions::new();
+    open.read(true).custom_flags(flags).open(path)
+}
+
+// Makes the new folder `path`, which SAM's user alone may enter (mode 0700).
+// It fails where anything is there already, a link too. Who goes on all the
+// same opens it next with no link followed, as run::made does.
+fn new_private_folder(path: impl AsRef<Path>) -> io::Result<()> {
+    fs::DirBuilder::new().mode(0o700).create(path)
+}
+
+// Makes the folder `path` and each one missing on its way, as
+// new_private_folder makes one. A folder there already stays as it is,
+// whoever made it, and a link is followed: not for a place an app can write
+// to, which run::made is for, nor for a folder that must be new.
+fn private_folders(path: impl AsRef<Path>) -> io::Result<()> {
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .recursive(true)
+        .create(path)
 }
 
 // A new, empty memory file named `name`, which may be sealed, for what

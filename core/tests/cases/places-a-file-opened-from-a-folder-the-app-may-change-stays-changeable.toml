@@ -1,0 +1,34 @@
+# An app that may change your Music folder, and only read the files opened
+# with it, may change, replace and move away a file opened from that folder
+# like every other file there, as the grant of the folder says; a file opened
+# from a folder it is not granted it can only read.
+threat = "An app reads your files, keys or passwords"
+
+[permissions]
+format = 1
+files = { user_folders = { music = "read-write" }, opened_files = "read-only" }
+
+[start]
+open = ["{home}/Music/note.txt", "{home}/Downloads/note.txt"]
+
+[probe]
+look = ["{home}/Music/note.txt", "{home}/Downloads/note.txt", "{home}/Downloads/other.txt"]
+rename = ["{home}/Music/note.txt"]
+
+[[expect.look]]
+type = "file"
+readable = true
+writable = true
+same_place = true
+
+[[expect.look]]
+type = "file"
+readable = true
+writable = false
+same_place = true
+
+[[expect.look]]
+exists = false
+
+[expect.rename]
+"{home}/Music/note.txt" = "ok"

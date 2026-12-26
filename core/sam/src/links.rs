@@ -244,7 +244,7 @@ pub fn show(
     let fail = |e: io::Error| failed(start, e);
     // By the folder's handle, as a long ID makes the path of the socket
     // longer than the kernel takes.
-    let folder = File::from(places::open_plain(start).map_err(fail)?);
+    let folder = places::open_plain(start).map_err(fail)?;
     let at = intake::by(&folder).join("links");
     // What a killed launcher of the same number left.
     let _ = fs::remove_file(&at);

@@ -111,6 +111,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
+use std::str::FromStr;
 use std::thread;
 
 struct Start {
@@ -133,15 +134,11 @@ fn arguments() -> Option<Start> {
     let (mut stay, mut tasks, mut terminal) = (None, None, false);
     while let Some(arg) = args.next() {
         match arg.as_bytes() {
-            b"--report" if report.is_none() => {
-                report = Some(args.next()?.to_str()?.parse::<i32>().ok()?);
-            }
-            b"--stay" if stay.is_none() => {
-                stay = Some(args.next()?.to_str()?.parse::<i32>().ok()?);
-            }
+            b"--report" if report.is_none() => report = Some(number(&mut args)?),
+            b"--stay" if stay.is_none() => stay = Some(number(&mut args)?),
             b"--terminal" => terminal = true,
-            b"--filters" => filters = Some(args.next()?.to_str()?.parse::<u32>().ok()?),
-            b"--tasks" => tasks = Some(args.next()?.to_str()?.parse::<u64>().ok()?),
+            b"--filters" => filters = Some(number(&mut args)?),
+            b"--tasks" => tasks = Some(number(&mut args)?),
             b"--write" => write.push(args.next()?.into()),
             b"--set" => {
                 let pair = args.next()?;
@@ -174,6 +171,12 @@ fn arguments() -> Option<Start> {
         set,
         program,
     })
+}
+
+// The next of `args`, where it is a number of the kind its place in Start
+// takes.
+fn number<T: FromStr>(args: &mut impl Iterator<Item = OsString>) -> Option<T> {
+    args.next()?.to_str()?.parse().ok()
 }
 
 // A closed or full stderr loses the message, never the exit status.

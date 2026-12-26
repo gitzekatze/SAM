@@ -49,10 +49,10 @@
 // and everything in its box. Base keeps each mount it asks for: where,
 // whether read-only, and for a handle its place's device and inode
 // (expected), against which the start checks the box built (box_built,
-// astray).
-// unpack_base() is the same base for the unpack box (intake.rs), with its
-// own filter and nothing in memory writable.
+// astray). The unpack box (intake.rs) has the same base, but with its own
+// filter and nothing in memory writable (Kind).
 
+use crate::intake::by;
 use crate::places::{self, Host};
 use crate::{layers, Error};
 use std::ffi::{OsStr, OsString};
@@ -255,10 +255,12 @@ pub fn local_libraries(root: &Path) -> Option<OwnedFd> {
     crate::places::open_plain(&root.join(at)).ok()
 }
 
-// A Bubblewrap SAM builds boxes with: 0.12.0 or newer.
+// A Bubblewrap SAM builds boxes with: 0.12.0 or newer, and its version as it
+// says it, "bubblewrap X.Y.Z".
 #[derive(Debug, Clone)]
 pub struct Bubblewrap {
     path: PathBuf,
+    pub version: String,
 }
 
 impl Bubblewrap {
@@ -297,6 +299,7 @@ impl Bubblewrap {
         match version {
             Some(v) if v.len() == 3 && v.as_slice() >= [0, 12, 0].as_slice() => Ok(Bubblewrap {
                 path: path.to_owned(),
+                version: said,
             }),
             _ => Err(Error::Failed(format!(
                 "{path:?} is no Bubblewrap 0.12.0 or newer ({said}); SAM starts no box with it, as \
@@ -495,52 +498,6 @@ pub struct Base {
     filter: usize,
 }
 
-// The base of a box on `host`, the session's variables read through `var`
-// (std::env::var_os at a start; a test passes its own), with SAM's helper
-// from `helper` and the syscall filter for an app that may build its own
-// inner box or not, with the calls of 32-bit x86 only where `x86_32` says
-// the app's start program is one (layers::syscall_filter), and SAM's own
-// hosts file where the box gets no `network`. It fails when the helper or
-// the filter cannot be had.
-pub fn base(
-    bwrap: &Bubblewrap,
-    host: &Host,
-    var: impl Fn(&str) -> Option<OsString>,
-    helper: &Path,
-    nested_sandboxes: bool,
-    x86_32: bool,
-    network: bool,
-) -> Result<Base, Error> {
-    let filter = layers::syscall_filter(nested_sandboxes, x86_32)?;
-    built(
-        bwrap,
-        host,
-        var,
-        helper,
-        nested_sandboxes,
-        filter,
-        Some(network),
-    )
-}
-
-// The base of the unpack box, which reads a hostile image: the unpack
-// box's own filter (layers::unpack_filter), whatever an app's permissions
-// say; no folder in memory writable (/dev, /dev/shm, /tmp, /var/tmp and the
-// runtime folder read-only), so that a tool cannot fill memory through
-// files, which no limit on a process counts; and two memory pools of the C
-// library at most, as an address-space limit counts each thread's pool.
-// The filter is the one for an AppImage that unpacks `itself`, or not.
-pub fn unpack_base(
-    bwrap: &Bubblewrap,
-    host: &Host,
-    var: impl Fn(&str) -> Option<OsString>,
-    helper: &Path,
-    itself: bool,
-) -> Result<Base, Error> {
-    let filter = layers::unpack_filter(itself)?;
-    built(bwrap, host, var, helper, false, filter, None)
-}
-
 // The runtime folder of every box, /run/user/UID, where the person's
 // session has its own.
 pub fn runtime_folder() -> String {
@@ -548,17 +505,54 @@ pub fn runtime_folder() -> String {
     format!("/run/user/{}", unsafe { libc::getuid() })
 }
 
-fn built(
+// What a box is for, which decides its syscall filter
+// (layers::syscall_filter) and what else sets it apart in its base.
+#[derive(Debug, Clone, Copy)]
+pub enum Kind {
+    // An app's box, or its sound relay's: whether what runs there may build
+    // its own inner box, whether the app's start program is 32-bit x86, so
+    // that the filter holds the calls of 32-bit x86 too, and whether the box
+    // gets the network; without it, it has SAM's own hosts file.
+    App {
+        nested_sandboxes: bool,
+        x86_32: bool,
+        network: bool,
+    },
+    // The unpack box, which reads a hostile image: its own filter, whatever
+    // an app's permissions say, for an AppImage that unpacks `itself`, or
+    // not; no network; no folder in memory writable (/dev, /dev/shm, /tmp,
+    // /var/tmp and the runtime folder read-only), so that a tool cannot fill
+    // memory through files, which no limit on a process counts; and two
+    // memory pools of the C library at most, as an address-space limit
+    // counts each thread's pool.
+    Unpack {
+        itself: bool,
+    },
+}
+
+impl Kind {
+    pub(crate) fn nested_sandboxes(self) -> bool {
+        match self {
+            Kind::App {
+                nested_sandboxes, ..
+            } => nested_sandboxes,
+            Kind::Unpack { .. } => false,
+        }
+    }
+}
+
+// The base of a box of this `kind` on `host`, the session's variables read
+// through `var` (std::env::var_os at a start; a test passes its own), with
+// SAM's helper from `helper`. It fails when the helper or the syscall
+// filter cannot be had.
+pub fn base(
     bwrap: &Bubblewrap,
     host: &Host,
     var: impl Fn(&str) -> Option<OsString>,
     helper: &Path,
-    nested_sandboxes: bool,
-    filter: File,
-    // Whether an app's box has the network; none for the unpack box.
-    network: Option<bool>,
+    kind: Kind,
 ) -> Result<Base, Error> {
-    let unpack = network.is_none();
+    let filter = layers::syscall_filter(kind)?;
     let mut b = Base {
         bwrap: bwrap.path.clone(),
         args: Vec::new(),
@@ -581,7 +575,7 @@ fn built(
         "--unshare-cgroup-try",
     ]);
     b.args(["--cap-drop", "ALL", "--clearenv"]);
-    if !nested_sandboxes {
+    if !kind.nested_sandboxes() {
         b.args(["--disable-userns"]);
     }
     // SAFETY: getuid and getgid only read this process's ids.
@@ -627,7 +621,7 @@ fn built(
         b.args([how, at]);
         b.mounts.push(((at.into(), false, None), None));
     }
-    if unpack {
+    if matches!(kind, Kind::Unpack { .. }) {
         for (_, at) in &memory[1..] {
             b.args(["--remount-ro", at]);
         }
@@ -638,7 +632,7 @@ fn built(
         b.system(&place);
     }
     let local = local_libraries(Path::new("/")).filter(|fd| {
-        let real = fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd()));
+        let real = fs::read_link(by(fd));
         real.is_ok_and(|r| host.plain(fd, &r, true))
     });
     if let Some(fd) = local {
@@ -660,7 +654,7 @@ fn built(
         "0644",
         format!("{u}:x:{gid}:\nnobody:x:65534:\n"),
     )?;
-    if network != Some(true) {
+    if !matches!(kind, Kind::App { network: true, .. }) {
         b.data("/etc/hosts", "0644", HOSTS)?;
     }
     let helper = File::open(helper).map_err(|e| {
@@ -762,7 +756,7 @@ impl Base {
     // Shows the folder or file of the handle `fd` at `at`, `writable` or
     // read-only.
     pub fn place(&mut self, fd: OwnedFd, at: impl AsRef<Path>, writable: bool) {
-        let from = fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd())).ok();
+        let from = fs::read_link(by(&fd)).ok();
         // A device and inode no place has where the handle's are unknown.
         let id = identity(&fd).map_or((0, 0), |i| i.0);
         let n = self.pass(fd);

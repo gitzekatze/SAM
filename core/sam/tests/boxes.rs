@@ -7,7 +7,7 @@
 // Bubblewrap, so they run in CI only, never on a desktop.
 
 use sam::boxes::{astray, base, box_built, local_libraries, mount_points, Bubblewrap, Expected};
-use sam::boxes::{Limits, Mount, STAND_INS};
+use sam::boxes::{Kind, Limits, Mount, STAND_INS};
 use sam::places::Host;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
@@ -81,16 +81,12 @@ fn run(nested: bool, limits: Limits, name: &str) -> (String, PathBuf) {
     let var = |n: &str| vars.iter().find(|v| v.0 == n).map(|v| v.1.to_owned());
     let host = Host::new(var).unwrap();
     let helper = Path::new(env!("CARGO_BIN_EXE_sam-jail-inside"));
-    let mut b = base(
-        &Bubblewrap::find().unwrap(),
-        &host,
-        var,
-        helper,
-        nested,
-        false,
-        false,
-    )
-    .unwrap();
+    let kind = Kind::App {
+        nested_sandboxes: nested,
+        x86_32: false,
+        network: false,
+    };
+    let mut b = base(&Bubblewrap::find().unwrap(), &host, var, helper, kind).unwrap();
     for (fd, at) in host.looks().unwrap() {
         b.bind(fd, at);
     }

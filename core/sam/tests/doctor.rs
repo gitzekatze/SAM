@@ -7,7 +7,8 @@
 // person's settings folders cannot be listed: it ends with 3, names the
 // point and says what failed, but passes on no advice to weaken the computer
 // and no code a terminal obeys, and sends nobody to the check itself, and a
-// Bubblewrap that hangs does not hang it. Asked to close before its box ran,
+// Bubblewrap that hangs does not hang it, and one that builds no box is
+// named with its version. Asked to close before its box ran,
 // it says that it did not finish.
 // This test runs Bubblewrap, PipeWire and SAM's D-Bus filter, so it runs in
 // CI only, never on a desktop.
@@ -114,7 +115,7 @@ fn the_check_of_the_computer_passes_where_a_start_works_and_fails_where_it_would
         ),
         (
             over(bwrap, &refuses),
-            "\nmissing: test box: *No \\u{1b}[31mright",
+            "ok: Bubblewrap: bubblewrap 0.12.0, not setuid\nmissing: test box: *No \\u{1b}[31mright",
         ),
         (
             over(INSIDE, ":"),
