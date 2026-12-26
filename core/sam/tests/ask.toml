@@ -168,7 +168,8 @@ appimage-app-1
 # SAM says which app has the same name. With --for that app gets it, after a
 # question also where nothing is risky, and keeps its private home; its record
 # then names the new file. A file that another app has is refused, and so is an
-# app that SAM does not have; and only an add takes --for.
+# app that SAM does not have; and only an add takes --for. Of a file that changed
+# where the app's own lies, SAM says so, also with --for.
 newer = ['''
 format = 1
 ''', '''
@@ -187,6 +188,8 @@ ask 'yes\n' true "$0" add Other.AppImage --for $app
 ask 'yes\n' true "$0" add App.AppImage --for appimage-none-1 | cut -d: -f1
 "$0" review $app --yes --for $app >/dev/null 2>&1; echo "code $?"
 "$0" run $app; ls -A $apps
+version 4 new/App-2.AppImage
+ask 'no\n' true "$0" add new/App-2.AppImage --for $app | sed -n 4,5p
 ''', '''
 version 1
 note: SAM has appimage-app-1 by the same name already. This file becomes an app of its own, with an empty home. If it is a newer version, `sam-jail add APPIMAGE --for ID` gives it to that app instead
@@ -204,7 +207,7 @@ saved
 done: appimage-app-1
 version 2
 saved
-appimage ="{root}/newer/new/App-2.AppImage"
+appimage = "{root}/newer/new/App-2.AppImage"
 refused, None: "{root}/newer/Other.AppImage" is the AppImage of appimage-other-1, so appimage-app-1 cannot have it too
 refused, None
 code 2
@@ -212,6 +215,8 @@ version 2
 saved
 appimage-app-1
 appimage-other-1
+This AppImage changed since SAM unpacked it as appimage-app-1, which called itself "App".
+Agree only if you replaced the file yourself or know who did: it can read all the app saved.
 ''']
 
 # Two adds of one file at the same time: the second is added while the first
