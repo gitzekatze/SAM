@@ -192,7 +192,7 @@ const CLOSED: &str = "closed by SAM";
 // themselves, but not where they hang.
 pub(crate) const NO_BOX: &str =
     "SAM could not set up the app's box or start the app in it, so the app did not run: any error \
-     above says why, and `sam-jail doctor` checks this computer";
+     printed says why, and `sam-jail doctor` checks this computer";
 
 // What to start: the app `id`, handed the files `opened`, with the arguments
 // `args`, its output going to SAM's errors where `to_errors` says so, and
@@ -223,6 +223,10 @@ pub struct Ended {
     pub layers: Option<String>,
     // Why the app failed, where its output tells (reasons.rs).
     pub reason: Option<String>,
+    // Whether the app failed by itself within 10 s of its box's start. One that
+    // fails later may have been used and closed: some end with an error
+    // whenever their window is closed.
+    pub soon: bool,
     // Whether the app failed and SAM learned a name of its own for it on the
     // session bus, so that it may do better in another start.
     again: bool,
@@ -278,6 +282,7 @@ fn closed() -> Ended {
         summary: CLOSED.into(),
         layers: Some(String::new()),
         reason: None,
+        soon: false,
         again: false,
     }
 }
@@ -538,7 +543,8 @@ pub fn start(
     let success = layers.is_some() && by_sam || code == 0 || (record.terminal && own);
     // Not an app that did its work, that never ran, or that somebody closed.
     let failed = !success && layers.is_some() && !BY_SOMEBODY.contains(&code);
-    let failed = failed && begun.elapsed() < START;
+    let ran = begun.elapsed();
+    let failed = failed && ran < START;
     let reason = failed.then(|| reasons::of(&log.end(), &permissions));
     let summary = match code {
         // Bubblewrap could not build the box, or SAM's helper refused it or
@@ -559,6 +565,7 @@ pub fn start(
         summary,
         layers,
         reason: reason.flatten(),
+        soon: failed && ran.as_secs() < 10,
         again: failed && learned,
     })
 }
