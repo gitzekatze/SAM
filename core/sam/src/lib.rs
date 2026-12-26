@@ -14,6 +14,7 @@
 // - inspect: what an unpacked app's programs tell, its name and its icon,
 //   read in that box;
 // - propose: the fewest permissions a new app needs, by what that found;
+// - menu: the app's menu entry, which starts it only through SAM;
 // - dbus: the desktop bus an app's box shows, through the D-Bus filter;
 // - names: the names an app may own there, learned from what it asks for;
 // - links: the links and files an app opens outside its box;
@@ -39,6 +40,7 @@ pub mod intake;
 pub mod layers;
 pub mod links;
 pub mod log;
+mod menu;
 pub mod names;
 pub mod permissions;
 pub mod places;
@@ -54,8 +56,8 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use std::ffi::CStr;
 use std::fmt;
-use std::fs::{File, OpenOptions};
-use std::io::{self, Read};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Write};
 use std::os::fd::FromRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
@@ -152,6 +154,26 @@ fn read_most(path: &Path, most: u64, follow: bool) -> io::Result<Vec<u8>> {
 // read_file's bytes as text, which must be UTF-8.
 fn read_text(path: &Path, follow: bool) -> io::Result<String> {
     String::from_utf8(read_file(path, follow)?).map_err(io::Error::other)
+}
+
+// Writes `text` as the file `at`: as a new file beside it, which then takes
+// its name at once, so who reads it meanwhile, or a computer that stops,
+// finds the old file or the new one, whole, and a link already there is
+// replaced, never followed. The new file's name ends with SAM's process
+// number in place of the ending of `at`; what a SAM that was killed left
+// under it goes first.
+fn replace(at: &Path, text: &str) -> Result<(), Error> {
+    let new = at.with_extension(std::process::id().to_string());
+    let _ = fs::remove_file(&new);
+    let written = File::create_new(&new).and_then(|mut out| {
+        out.write_all(text.as_bytes())?;
+        out.sync_all()?;
+        fs::rename(&new, at)
+    });
+    written.map_err(|e| {
+        let _ = fs::remove_file(&new);
+        failed(at, e)
+    })
 }
 
 // A new, empty memory file named `name`, which may be sealed, for what

@@ -187,7 +187,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
         while !waiting.exists() && !running.is_finished() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(50));
         }
-        let busy = run::remove(&home, &runtime, "app-64").map_err(|e| e.to_string());
+        let busy = run::remove(&home, &home, &runtime, "app-64").map_err(|e| e.to_string());
         let settings = apps.join("app-64/permissions.toml");
         fs::write(&settings, "format = 1 # changed\n").unwrap();
         let second = start("app-64").map_err(|e| e.to_string());
@@ -336,8 +336,8 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     // the app goes, so that it can be asked for again.
     fs::remove_dir(&starts).unwrap();
     std::os::unix::fs::symlink(&root, &starts).unwrap();
-    run::remove(&home, &runtime, "app-64").unwrap_err();
+    run::remove(&home, &home, &runtime, "app-64").unwrap_err();
     fs::remove_file(&starts).unwrap();
-    run::remove(&home, &runtime, "app-64").unwrap();
+    run::remove(&home, &home, &runtime, "app-64").unwrap();
     assert!(!apps.join("app-64").exists() && !starts.exists());
 }
