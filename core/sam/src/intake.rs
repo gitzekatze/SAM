@@ -3,11 +3,12 @@
 // An add has two halves, so that the person can be asked between them:
 // prepare() copies the AppImage, unpacks it and looks at it, and store()
 // makes an app of that with a permissions text, format 1 (Asked). The text is
-// one handed in or SAM's proposal (propose.rs), read once, with the places it
-// grants judged once, by the place rules (places.rs): a grant that rule 1, 2,
-// 3 or 5 refuses fails there, before anything is stored, with the rule named
-// (Error::Refused), and each folder that rule 4 shows read-only is named with
-// why. What the person was shown of an Asked is so what store() stores.
+// one handed in, the one an app SAM has keeps (Known), or SAM's proposal
+// (propose.rs), read once, with the places it grants judged once, by the place
+// rules (places.rs): a grant that rule 1, 2, 3 or 5 refuses fails there,
+// before anything is stored, with the rule named (Error::Refused), and each
+// folder that rule 4 shows read-only is named with why. What the person was
+// shown of an Asked is so what store() stores.
 //
 // prepare() works in a staging folder of its own in SAM's apps folder
 // (staging()), which it holds locked:
@@ -48,6 +49,11 @@
 // the app's ID as its name as the last step (commit()), so an add that ends
 // early, also a killed one, leaves no app half stored. The app then gets its
 // menu entry (menu.rs); where that fails, the app stays, and SAM says so.
+//
+// Where SAM has an app from that path already (Known), store() makes no new
+// one: the app gets the new program, icon, name and permissions text, and
+// keeps its ID, its private home, the names it learned, and a menu entry that
+// is there, whatever the person made of it (renew()).
 //
 // An AppImage it does not add gets SAM's answer with why (Error::Declined):
 // "another checksum", "asks to unpack itself", "stopped at a limit", "not an
@@ -186,7 +192,8 @@ use crate::boxes::{self, Bubblewrap};
 use crate::inspect::{self, Answer, Seen};
 use crate::permissions::Permissions;
 use crate::places::{self, Host, Judged};
-use crate::record::{AppId, Fingerprint, Record, DATA};
+use crate::record::{self, AppId, Fingerprint, Record, DATA};
+use crate::run::locked;
 use crate::{failed, menu, new_private_folder, open_read_only, private_folders, Error};
 use goblin::elf::{header, Elf};
 use std::ffi::{CString, OsStr, OsString};
@@ -423,11 +430,11 @@ pub struct Added {
     pub tell: Vec<String>,
 }
 
-// A permissions text as an add reads it, once, handed in as a file or
-// proposed by SAM (propose.rs): the text, what it grants and where that
-// leads, by the place rules. store() stores this text and these places and
-// looks at neither again, so what the person saw of them is what SAM stores,
-// whatever changed since.
+// A permissions text as an add reads it, once, handed in as a file, kept from
+// the app SAM has (Known) or proposed by SAM (propose.rs): the text, what it
+// grants and where that leads, by the place rules. store() stores this text
+// and these places and looks at neither again, so what the person saw of them
+// is what SAM stores, whatever changed since.
 #[derive(Debug)]
 pub struct Asked {
     text: String,
@@ -455,6 +462,50 @@ impl Asked {
 
     pub fn text(&self) -> &str {
         &self.text
+    }
+}
+
+// The app SAM has from an AppImage's path, for an add of what lies there now:
+// its record, and its permissions with their text, neither changed outside
+// SAM (Record::kept), and its lock, held alone (run::locked) as long as this
+// is there: whoever adds has it from before prepare() until store() is done.
+#[derive(Debug)]
+pub struct Known {
+    pub record: Record,
+    pub permissions: Permissions,
+    pub text: String,
+    _held: File,
+}
+
+impl Known {
+    // None where SAM has no app from the path `appimage`, compared as it is
+    // named, no link followed; an error where it has two, as SAM made them
+    // before it knew an app by its path, or where the app runs.
+    pub fn of(host: &Host, appimage: &Path) -> Result<Option<Known>, Error> {
+        let at = std::path::absolute(appimage).map_err(|e| failed(appimage, e))?;
+        let apps = record::all(host.home()).filter(|r| r.appimage == at);
+        let mut ids: Vec<AppId> = apps.map(|r| r.id).collect();
+        ids.sort();
+        let id = match &ids[..] {
+            [] => return Ok(None),
+            [id] => id,
+            [a, b, ..] => {
+                return Err(Error::Failed(format!(
+                    "SAM has two apps from {at:?}, {} and {}: remove the one you do not need, \
+                     then add the AppImage again.",
+                    a.as_str(),
+                    b.as_str()
+                )))
+            }
+        };
+        let _held = locked(host.runtime(), id, Some("add its AppImage again"))?;
+        let (record, permissions, text) = Record::kept(host.home(), id, true)?;
+        Ok(Some(Known {
+            record,
+            permissions,
+            text,
+            _held,
+        }))
     }
 }
 
@@ -490,6 +541,25 @@ pub struct Prepared {
     pub fingerprint: Fingerprint,
     pub by: Tool,
     pub seen: Seen,
+}
+
+impl Prepared {
+    // The record of it as the app `id` with the permissions `asked`: the app
+    // by the name SAM saw, and where the folders granted in `asked` led as they
+    // were judged. It has learned no names.
+    fn record(&self, id: &AppId, asked: &Asked) -> Record {
+        Record {
+            id: id.clone(),
+            appimage: self.appimage.clone(),
+            fingerprint: self.fingerprint.clone(),
+            x86_32: self.x86_32,
+            terminal: self.seen.entry.terminal,
+            own_names: Default::default(),
+            granted: asked.judged.granted(),
+            name: self.seen.entry.name.clone(),
+            adding: false,
+        }
+    }
 }
 
 // Copies, unpacks and looks at the AppImage `appimage` on `host`, with SAM's
@@ -635,26 +705,27 @@ pub fn prepare(
     })
 }
 
-// Stores what prepare() made as an app with exactly the permissions `asked`:
-// their text, and where their folders led when SAM judged them.
-pub fn store(mut prepared: Prepared, asked: Asked) -> Result<Added, Error> {
+// Stores what prepare() made as an app, a new one or `known`, the one SAM has
+// from that path, with exactly the permissions `asked`: their text, and where
+// their folders led when SAM judged them.
+pub fn store(mut prepared: Prepared, known: Option<&Known>, asked: Asked) -> Result<Added, Error> {
     let at = prepared.stage.at.join("permissions.toml");
     write(&at, asked.text.as_bytes())?;
-    let id = commit(&prepared, &asked)?;
-    prepared.stage.stored = true;
-    let apps = prepared.apps;
-    let synced = File::open(&apps).and_then(|a| a.sync_all());
-    let stored = |e| {
-        format!(
-            "SAM stored the app {}, but cannot sync {apps:?}: {e}",
-            id.as_str()
-        )
+    let id = match known {
+        Some(known) => renew(&prepared, known, &asked)?,
+        None => commit(&prepared, &asked)?,
     };
-    synced.map_err(|e| Error::Failed(stored(e)))?;
+    prepared.stage.stored = known.is_none();
+    let apps = prepared.apps;
+    let stored = |e| format!("SAM stored the app {}, but {e}", id.as_str());
+    synced(&prepared.stage).map_err(|e| Error::Failed(stored(e)))?;
     let (folder, seen) = (apps.join(id.as_str()), prepared.seen);
     let icon = seen.icon.as_ref().map(|i| folder.join(i));
     let files = asked.permissions.files.opened_files.is_some();
-    let entry = menu::write(&prepared.data, &id, &seen.entry, icon, files);
+    // What lies at the entry's place stays: a new app's ID has nothing there
+    // (commit()), and an app SAM had keeps what the person made of it.
+    let there = fs::symlink_metadata(menu::file(&prepared.data, &id)).map(drop);
+    let entry = there.or_else(|_| menu::write(&prepared.data, &id, &seen.entry, icon, files));
     let missing = |e| format!("SAM added the app without a menu entry: {e}");
     let read_only = asked.judged.shown.into_iter();
     let pads =
@@ -715,15 +786,13 @@ fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Seen,
 // word ("SAM-probe-x86_64.AppImage" gives appimage-sam-probe-1) and N the
 // first number free. A menu entry left over from another app holds its number,
 // or it would start this one; SAM sees only those in this add's data folder.
-// The record names the ID, the app by the name SAM saw, and where the folders
-// granted in `asked` led as they were judged, and is sealed with the text of
-// `asked` stored beside it, and it and all the app's files reach the disk
-// first.
+// The record is sealed with the text of `asked` stored beside it, and it and
+// all the app's files reach the disk first.
 fn commit(prepared: &Prepared, asked: &Asked) -> Result<AppId, Error> {
     const NOISE: [&str; 10] = [
         "appimage", "x86", "x64", "amd64", "i386", "i686", "aarch64", "arm64", "armhf", "linux",
     ];
-    let (stage, entry) = (&prepared.stage, &prepared.seen.entry);
+    let stage = &prepared.stage;
     let stem = stem(&prepared.appimage).to_lowercase();
     let words = stem
         .split(|c: char| !c.is_ascii_alphanumeric())
@@ -744,26 +813,78 @@ fn commit(prepared: &Prepared, asked: &Asked) -> Result<AppId, Error> {
         if taken.iter().any(|at| fs::symlink_metadata(at).is_ok()) {
             continue;
         }
-        let record = Record {
-            id: id.clone(),
-            appimage: prepared.appimage.clone(),
-            fingerprint: prepared.fingerprint.clone(),
-            x86_32: prepared.x86_32,
-            terminal: entry.terminal,
-            own_names: Default::default(),
-            granted: asked.judged.granted(),
-            name: entry.name.clone(),
-        };
-        record.write(&stage.at, &asked.text)?;
-        // SAFETY: syncfs on a descriptor this File owns.
-        if unsafe { libc::syncfs(stage.held.as_raw_fd()) } < 0 {
-            return Err(failed(&stage.at, io::Error::last_os_error()));
-        }
+        prepared.record(&id, asked).write(&stage.at, &asked.text)?;
+        synced(stage)?;
         match noreplace(&stage.at, &to) {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
             done => return done.map(|()| id).map_err(|e| failed(&stage.at, e)),
         }
     }
+}
+
+// Waits until all that was written to the disk of `stage`, the apps' too, is
+// on it.
+fn synced(stage: &Stage) -> Result<(), Error> {
+    // SAFETY: syncfs on a descriptor this File owns.
+    match unsafe { libc::syncfs(stage.held.as_raw_fd()) } {
+        0 => Ok(()),
+        _ => Err(Error::Failed(format!(
+            "SAM cannot sync its disk: {}",
+            io::Error::last_os_error()
+        ))),
+    }
+}
+
+// Gives the app `known` what is in the staging folder of `prepared`, with the
+// permissions `asked`, so that no start finds half of it, wherever this ends:
+// once all of the new version is on the disk, which may take long, the app's
+// record gets a mark, with which nothing starts (run.rs), and last it is
+// written anew without it. In between the old program, where there is one, goes
+// to the staging folder and the new one to its place, by two plain renames, as
+// not every file system can exchange two folders; then the icon, which is only
+// a picture, so no matter where it fails; and the permissions text, the last
+// before the record that is sealed with it. Each step reaches the disk before
+// the next that relies on it, and the record as store() ends. Where the old
+// program could not be replaced, it goes back and the record is written as it
+// was, but not while the old program still lies in the staging folder, as a
+// network disk may report a rename as failed that it did. Not told apart is
+// that same report for an app that had no program at all and no mark: the new
+// one is then in place with the old record, whose checksum a start compares
+// with the AppImage. After any later failure, and a SAM that was killed, the
+// mark stays, and the next add of this AppImage does it all again; one that
+// ended between the text and the record needs a review first, as the text is
+// then another than the record was sealed with.
+fn renew(prepared: &Prepared, known: &Known, asked: &Asked) -> Result<AppId, Error> {
+    let (stage, was) = (&prepared.stage, &known.record);
+    let folder = prepared.apps.join(was.id.as_str());
+    let (now, old) = (folder.join("app"), stage.at.join("old"));
+    let fail = |e| failed(&folder, e);
+    let taken = |name: &str| fs::rename(stage.at.join(name), folder.join(name)).map_err(fail);
+    synced(stage)?;
+    Record {
+        adding: true,
+        ..was.clone()
+    }
+    .write(&folder, &known.text)?;
+    let swapped = synced(stage).and_then(|()| match fs::rename(&now, &old) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(fail(e)),
+        _ => taken("app"),
+    });
+    if let Err(e) = swapped {
+        if fs::rename(&old, &now).is_ok() || now.exists() && !old.exists() {
+            was.write(&folder, &known.text)?;
+            return Err(Error::Failed(format!("{e}; the app stays as it was")));
+        }
+        return Err(e);
+    }
+    let _ = prepared.seen.icon.as_deref().map(taken);
+    synced(stage).and_then(|()| taken("permissions.toml"))?;
+    Record {
+        own_names: was.own_names.clone(),
+        ..prepared.record(&was.id, asked)
+    }
+    .write(&folder, &asked.text)?;
+    Ok(was.id.clone())
 }
 
 // The file name of the AppImage `appimage` without its ending.

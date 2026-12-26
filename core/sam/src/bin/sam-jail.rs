@@ -13,14 +13,17 @@
 // file it stores the permissions that SAM proposes once it looked at the app
 // (sam::propose). Either way it stores the very text whose grants it showed.
 // With --checksum it adds the AppImage only where SUM is its SHA-256, and
-// else does not unpack it. run starts the app in its box, which shows it the
-// files PATH, with the arguments ARG (sam::run). open is for the app's menu
-// entry (menu.rs): every word after the ID is a file, whatever it looks like,
-// as the desktop puts the names of files there that others chose, and the
-// app's arguments are those files, each by its real path. Where the app did not
-// start, or failed within 10 seconds, the desktop shows the person a
-// notification (sam::notice), but none with --json, nor where SAM's errors go
-// to a terminal it runs in front on. review shows on
+// else does not unpack it. Where SAM has an app from that path already, add
+// gives that app what lies there now, and keeps its private home and, without
+// a file, its settings (intake.rs, renew()); it refuses while the app runs, and
+// where the settings changed outside SAM until a review. run starts the app in
+// its box, which shows it the files PATH, with the arguments ARG (sam::run).
+// open is for the app's menu entry (menu.rs): every word after the ID is a
+// file, whatever it looks like, as the desktop puts the names of files there
+// that others chose, and the app's arguments are those files, each by its real
+// path. Where the app did not start, or failed within 10 seconds, the desktop
+// shows the person a notification (sam::notice), but none with --json, nor
+// where SAM's errors go to a terminal it runs in front on. review shows on
 // stderr what an app may do and confirms it, before which an app whose
 // settings changed outside SAM, or whose granted folder leads elsewhere since,
 // does not start. remove deletes an app SAM added, its folder and all in it,
@@ -39,11 +42,16 @@
 // question about harmless grants too would teach people to say yes unread.
 // About a file handed in it asks before anything of the AppImage is
 // unpacked; what it proposes, it knows only then, and names the app first,
-// by the app's own word. With add, --yes is a yes to what the person could
-// read: to a file handed in, together with --checksum, as another AppImage
-// may lie at that path by now; and to a proposal without anything rated
-// "Think twice" or worse. To any other proposal it is none: SAM's answer
-// hands the proposal over, to be read and handed in.
+// by the app's own word. For an app it has, add always asks, once it unpacked
+// the AppImage: it says first whether the content changed, and then when to
+// say no, and what both versions call themselves, then what a file handed in
+// takes away and adds. With add, --yes is a yes to what the person could read:
+// to a file handed in, together with --checksum, as another AppImage may lie
+// at that path by now; and to a proposal, or settings kept, without anything
+// rated "Think twice" or worse, and without a folder that leads elsewhere than
+// when the person confirmed it. To any others it is none: SAM's answer hands
+// them over, to be read and handed in. Also with --yes, add lists on stderr
+// what the app may do.
 // --allow-self-unpack is a yes of its own, to let an AppImage with a DwarFS
 // image run its own unpacker, its own code, in the unpack box.
 //
@@ -52,8 +60,10 @@
 // {"ok":false,"error":WHY,"data":…}, whose data is {"answer":ANSWER} where
 // SAM does not add an AppImage or a place rule refuses a place, with
 // ANSWER as intake.rs gives it, or where the person's yes is missing, with
-// "needs your yes", and null otherwise. Where that yes is to a proposal, the
-// data also holds the app's `name`, the `permissions` text, which SAM stores
+// "needs your yes", and null otherwise. Where SAM had looked at the app, the
+// data also holds the ID of the app SAM has from that path (`app`) and whether
+// the AppImage's content changed since SAM unpacked it (`changed`), both null
+// for a new app; the app's `name`, the `permissions` text, which SAM stores
 // as it is once handed in, what it grants (`may`, a list of `words` with
 // their `rating`, the riskiest last) and the `checksum` of the AppImage SAM
 // looked at. Without --json, the same in a sentence (none for run, whose
@@ -94,7 +104,7 @@
 mod portal;
 
 use sam::display;
-use sam::intake::{self, Added, Asked, Prepared};
+use sam::intake::{self, Added, Asked, Known};
 use sam::permissions::NetworkAccess;
 use sam::places::{self, Host};
 use sam::propose::propose;
@@ -227,10 +237,11 @@ fn helper() -> Result<PathBuf, Error> {
 }
 
 // Adds the AppImage (intake.rs) with the permissions file `file`, or without
-// one with SAM's proposal, as it read and judged them, once, and showed them
-// to the person, unless they gave their yes to that file before (see the top
-// of this file). A place that a rule refuses fails the add before the
-// question. `more` gets a proposal, for the reply without a yes.
+// one with the settings of the app SAM has from it, or else with SAM's
+// proposal, as it read and judged them, once, and showed them to the person
+// (see the top of this file). A place that a rule refuses fails the add before
+// the question. `more` gets what the person needs for a yes, for the reply
+// without one.
 fn add(
     appimage: &Path,
     file: Option<&Path>,
@@ -246,6 +257,11 @@ fn add(
     }
     let var = |name: &str| std::env::var_os(name);
     let host = Host::new(var)?;
+    // It holds the app's lock until all is stored.
+    let held = Known::of(&host, appimage)?;
+    let known = held.as_ref();
+    let kept = known.map(|k| Asked::of(&host, k.text.clone()));
+    let given = file.map(|f| Asked::read(&host, f)).or(kept).transpose()?;
     let prepare = || {
         let prepared = intake::prepare(&host, &helper()?, appimage, checksum, itself)?;
         if prepared.seen.facts.is_none() {
@@ -255,8 +271,8 @@ fn add(
         }
         Ok::<_, Error>(prepared)
     };
-    let (asked, proposed) = match file {
-        Some(file) => (Asked::read(&host, file)?, None),
+    let (asked, prepared) = match given {
+        Some(asked) => (asked, known.map(|_| prepare()).transpose()?),
         None => {
             let prepared = prepare()?;
             let wayland = display::offers_wayland(&host, var);
@@ -273,40 +289,80 @@ fn add(
         told("the app may not remember logins, as its permissions leave saved_logins off");
     }
     let places = asked.judged.granted();
-    let (risk, may) = granted.listed(host.home(), &[], &places);
-    // Of a file handed in, SAM asks before it knows the app's programs.
-    let x86_32 = proposed.as_ref().is_some_and(|p| p.x86_32);
-    let may = format!("may{}{may}", always(appimage, x86_32));
-    let harmless = (risk < Risk::ThinkTwice).then_some(true);
-    if let Some(Prepared {
-        seen, fingerprint, ..
-    }) = &proposed
-    {
-        let (name, sum) = (&seen.entry.name, &fingerprint.sha256);
-        let mut grants = granted.grants(host.home(), &[], &places);
-        grants.sort_by_key(|g| g.0);
-        let grants = grants.iter();
+    // Where the folders of the settings kept led when the person confirmed them.
+    // Where one leads elsewhere now, --yes alone is no yes to it: it was never
+    // read, and a start would refuse it (sam::run).
+    let before = match (known, file) {
+        (Some(k), None) => &k.record.granted,
+        _ => &places,
+    };
+    let (risk, may) = granted.listed(host.home(), before, &places);
+    let harmless = risk < Risk::ThinkTwice && *before == places;
+    let yes = match yes {
+        true => Some(harmless || file.is_some()),
+        false => (harmless && known.is_none()).then_some(true),
+    };
+    let mut next =
+        "Give it on a terminal, or with --yes, to a permissions file with --checksum too"
+            .to_owned();
+    let mut what = String::new();
+    if let Some(p) = &prepared {
+        let (name, sum) = (&p.seen.entry.name, &p.fingerprint.sha256);
+        let mut now = granted.grants(host.home(), before, &places);
+        now.sort_by_key(|g| g.0);
+        let grants = now.iter();
         let grants = grants.map(|(r, words)| json!({"rating": r.to_string(), "words": words}));
-        *more = json!({"name": name, "permissions": asked.text(), "checksum": sum,
+        let changed = known.map(|k| k.record.fingerprint.sha256 != *sum);
+        *more = json!({"app": known.map(|k| k.record.id.as_str()), "changed": changed,
+                       "name": name, "permissions": asked.text(), "checksum": sum,
                        "may": grants.collect::<Vec<_>>()});
         // The command holds no name of a file: a shell may run what an
         // AppImage's author wrote into one.
-        let next = format!(
-            "--yes alone is not enough for what is rated \"Think twice\" or \"Dangerous\". To add \
-             the app, run the command again on a terminal without --yes, read the list and answer \
-             there. In a script, take the permissions text from SAM's reply with --json, save it \
-             as FILE once you agree with it, and run: sam-jail add APPIMAGE --permissions FILE \
-             --checksum {sum} --yes"
-        );
-        let name = name.replace('"', "'");
-        let what = format!("The app calls itself \"{name}\".\nSAM proposes that it {may}");
-        agreed(harmless.or(yes.then_some(false)), &next, (risk, &what))?;
-    } else if !yes {
-        let next = "Give it on a terminal, or with --checksum and --yes";
-        let what = format!("With these permissions, the app {may}");
-        agreed(harmless, next, (risk, &what))?;
+        if !harmless {
+            next = format!(
+                "--yes alone is not enough for what is rated \"Think twice\" or \"Dangerous\", nor \
+                 where a kept folder leads elsewhere now. To add the app, run the command again on \
+                 a terminal without --yes, read the list and answer there. In a script, take the \
+                 permissions text from SAM's reply with --json, save it as FILE once you agree \
+                 with it, and run: sam-jail add APPIMAGE --permissions FILE --checksum {sum} --yes"
+            );
+        }
+        what = format!("The app calls itself \"{}\".\n", name.replace('"', "'"));
+        if let Some(k) = known {
+            let (id, called) = (k.record.id.as_str(), k.record.name.replace('"', "'"));
+            let (content, warning) = match changed {
+                Some(true) => (
+                    "changed since",
+                    "Agree only if you replaced the file yourself or know who did: it can read \
+                     all the app saved.\n",
+                ),
+                _ => ("is the same as when", ""),
+            };
+            what = format!(
+                "This AppImage {content} SAM unpacked it as {id}, which called itself \
+                 \"{called}\".\n{warning}{what}"
+            );
+            if file.is_some() {
+                let had = k.permissions.grants(host.home(), &[], &k.record.granted);
+                for (change, of, not) in [("no longer", &had, &now), ("new", &now, &had)] {
+                    for (risk, words) in of.iter().filter(|g| !not.contains(g)) {
+                        what += &format!("{change}: [{risk}] {words}\n");
+                    }
+                }
+            }
+        }
     }
-    let prepared = match proposed {
+    what += match (known, file) {
+        (Some(_), _) => "With its private home kept, it",
+        (_, None) => "SAM proposes that it",
+        _ => "With these permissions, the app",
+    };
+    // Of a file handed in for a new app, SAM asks before it knows the app's
+    // programs.
+    let x86_32 = prepared.as_ref().is_some_and(|p| p.x86_32);
+    what += &format!(" may{}{may}", always(appimage, x86_32));
+    agreed(yes, &next, (risk, &what))?;
+    let prepared = match prepared {
         Some(prepared) => prepared,
         None => prepare()?,
     };
@@ -317,7 +373,9 @@ fn add(
         seen,
         read_only,
         tell,
-    } = intake::store(prepared, asked)?;
+    } = intake::store(prepared, known, asked)?;
+    // The app may start while SAM looks through the entries of others.
+    drop(held);
     tell.iter().for_each(|line| told(line));
     let (others, all) = sam::menu::others(&host, appimage);
     for other in &others {
