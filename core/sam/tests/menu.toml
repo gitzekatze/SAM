@@ -186,6 +186,9 @@ appimage-app-2
 # shows nothing where a program reads SAM's reply (--json), where the app was
 # not started from the menu (run), and on SAM's own terminal; nor does a failure
 # after 11 seconds, an app that somebody ended, or one that is closed with SAM.
+# A program that asks for SAM (--ask) gets each sentence as a line, but a lost
+# part of Landlock shows all the same, and so does a failure once that program
+# no longer reads.
 # What stops the start shows in SAM's words: an app without a start program, a
 # data folder that SAM refuses before it looks at the app, and a file whose name
 # holds markup and a code. Last, SAM ends with the same words and the same code
@@ -302,6 +305,14 @@ opens python3 terminal.py "$0" open $app >shown; shown
 runs 'sleep 11; exit 5'; opens python3 journal.py "$0" open $app
 runs 'exit 143'; opens python3 journal.py "$0" open $app
 runs 'sleep 60'; opens python3 journal.py timeout 4 "$0" open $app
+echo "to a program that asks for SAM:"
+lacks() {
+    python3 older.py timeout 4 "$0" --ask run $app 2>/dev/null |
+        grep -o -e '^{"note":"this kernel' -e '"soon":[a-z]*' -e '"success":[a-z]*'
+}
+opens lacks
+fails() { "$0" --ask run $app 2>/dev/null | $reader >/dev/null; }
+runs 'sleep 2; exit 3'; for reader in cat true; do opens fails; done
 echo "stopped by SAM:"
 rm .local/share/sam-core/apps/$app/app/AppRun; opens python3 journal.py "$0" open $app
 opens env XDG_DATA_HOME="$HOME" "$0" open $app
@@ -330,6 +341,15 @@ code 4
 code 5
 code 143
 code 124
+to a program that asks for SAM:
+{"note":"this kernel
+"soon":false
+"success":true
+code 0
+SAM | 0 | dialog-warning | appimage-app-1 is running without some of its protection | this kernel lacks Landlock, the second layer around the app, or a part of it, or has it turned off (landlock none, version 0, fence off); the box's read-only mounts alone guard other files against some or all changes; with the full network the app can reach services of your desktop, such as the X server, through abstract sockets, which only Linux 6.12 or newer prevents (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
+code 0
+code 0
+SAM | 0 | dialog-warning | appimage-app-1 stopped right after starting | exited with code 3 (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
 stopped by SAM:
 code 127
 SAM | 0 | dialog-warning | The start of appimage-app-1 failed | SAM could not set up the app's box or start the app in it, so the app did not run: any error printed says why, and `sam-jail doctor` checks this computer (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1

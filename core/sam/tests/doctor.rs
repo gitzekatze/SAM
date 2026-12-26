@@ -110,6 +110,10 @@ fn the_check_of_the_computer_passes_where_a_start_works_and_fails_where_it_would
             "missing: Bubblewrap: no answer*\nnot checked: ",
         ),
         (
+            over(bwrap, "exec echo \"bubblewrap \x1b[31m1\""),
+            "missing: Bubblewrap: *(bubblewrap \\u{1b}[31m1); ",
+        ),
+        (
             "echo 0 > /proc/sys/user/max_user_namespaces".into(),
             "\nmissing: test box: SAM could not set up its box: *namespace",
         ),

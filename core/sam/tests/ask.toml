@@ -1,0 +1,320 @@
+# The rows of ask.rs, in the form of common/mod.rs.
+
+# `version` makes App.AppImage, or the file it is told, anew, whose app prints
+# the version it names and the note in its private home. `add` adds a file with
+# the row's permissions and shows what SAM says only where that failed.
+#
+# ask.py is the program that asks for SAM: it runs a command with --ask, shows
+# each line it gets, runs a script once SAM asks, and then writes an answer; it
+# closes the pipe after one that is no whole line. A field that is missing in
+# the question, or one more, is an error. terminal.py does the same on a
+# terminal and answers "y".
+tools = '''
+exec 2>&1
+unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
+app=appimage-app-1 apps=.local/share/sam-core/apps
+at=$apps/$app
+head -c 128 App.AppImage >starter
+version() {
+    printf '#!/bin/sh\necho "version %s"\ncat ~/note 2>/dev/null\ntrue\n' "$1" >appdir/AppRun
+    mksquashfs appdir image -noappend -all-root -no-progress >/dev/null
+    cat starter image >"${2:-App.AppImage}"
+}
+add() { "$0" add "$1" --permissions permissions.toml >said 2>&1 || cat said; }
+ask() { python3 ask.py "$@"; }
+cat >ask.py <<'END'
+import json, subprocess, sys
+
+answer, script, command = sys.argv[1], sys.argv[2], sys.argv[3:]
+sam = subprocess.Popen([command[0], "--ask", *command[1:]], stdin=subprocess.PIPE,
+                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+for line in sam.stdout:
+    said = json.loads(line)
+    if "note" in said:
+        print("note:", said["note"])
+    elif "ask" in said:
+        title, button, says, may = map(said["ask"].pop, ("title", "button", "says", "may"))
+        print(f"{title} [{button}]\n{says}", *said["ask"])
+        for grant in may:
+            print("- [{rating}] {words}".format(**grant))
+        sys.stdout.flush()
+        subprocess.run(["/bin/sh", "-c", script, command[0]])
+        sam.stdin.write(answer.encode().decode("unicode_escape").encode())
+        sam.stdin.flush()
+        if not answer.endswith(r"\n"):
+            sam.stdin.close()
+    elif said["ok"]:
+        print("done:", said["data"]["app"])
+    else:
+        print(f"refused, {said['data'] and said['data']['answer']}: {said['error']}")
+sam.wait()
+END
+cat >terminal.py <<'END'
+import os, pty, subprocess, sys
+
+def read(terminal):
+    said = os.read(terminal, 1024)
+    if b"[y/N]" in said:
+        subprocess.run(["/bin/sh", "-c", sys.argv[1], sys.argv[2]], stdout=subprocess.DEVNULL)
+        os.write(terminal, b"y\n")
+    return said
+
+pty.spawn(sys.argv[2:], read)
+END
+'''
+
+[rows]
+
+# The whole question about a new app: each grant with its rating, the riskiest
+# last, and the name of its file, in which the signs that end a line, turn text
+# around or could end the quote are written out, and accents and a joined emoji
+# stand as they are, whatever Rust would write out. A no adds nothing. With a
+# yes SAM stores the text it asked about, byte by byte.
+shown = ['''
+format = 1 # mine
+network.access = "full"
+desktop.wayland = true
+desktop.links_unasked = true
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+accent=$(printf '\314\201')
+file=$(printf "e$accent"' "b"\n\342\200\256 👩‍💻.AppImage'); mv App.AppImage "$file"
+ask 'no\n' true "$0" add "$file" --permissions permissions.toml | sed "s/$accent/(accent)/"
+ls $apps 2>/dev/null
+ask 'yes\n' true "$0" add "$file" --permissions permissions.toml | tail -n 1
+cat $apps/appimage-e-b-1/permissions.toml
+''', '''
+note: the app may not remember logins, as its permissions leave saved_logins off
+Add This App? [Add]
+With these permissions, the app may
+- read its AppImage, "e(accent) \"b\"\n\u{202e} 👩‍💻.AppImage"
+- [Harmless] show windows
+- [Think twice] use every network, and services on this computer
+- [Dangerous] start other programs and send data out by links, without a question
+refused, needs your yes: SAM changed nothing without your yes.
+done: appimage-e-b-1
+format = 1 # mine
+network.access = "full"
+desktop.wayland = true
+desktop.links_unasked = true
+''']
+
+# A new version of an app SAM has. SAM asks, though nothing is risky. Every
+# answer but the full word, also a "yes" cut off before its line ends and a
+# pipe that only closes, leaves the app as it was and nothing beside it. While
+# SAM asks, the app does not start, is not added a second time and is not
+# reviewed. A yes is one to what SAM showed: the file that lies there by then,
+# and a change of the kept settings, are not in it.
+held = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+version 1; add App.AppImage; version 2
+for answer in 'y\n' 'YES\n' ' yes\n' 'yes \n' 'yesterday\n' '\n' yes ''; do
+    ask "$answer" true "$0" add App.AppImage | tail -n 1 | cut -d: -f1
+    grep echo $at/app/AppRun; ls -A $apps
+done
+meanwhile='"$0" run appimage-app-1; "$0" add App.AppImage --yes; "$0" review appimage-app-1 --yes
+    cat starter >App.AppImage; echo "# other" >>'$at/permissions.toml
+ask 'yes\n' "$meanwhile" "$0" add App.AppImage
+grep echo $at/app/AppRun; cat $at/permissions.toml; ls -A $apps
+''', '''
+refused, needs your yes
+echo "version 1"
+appimage-app-1
+refused, needs your yes
+echo "version 1"
+appimage-app-1
+refused, needs your yes
+echo "version 1"
+appimage-app-1
+refused, needs your yes
+echo "version 1"
+appimage-app-1
+refused, needs your yes
+echo "version 1"
+appimage-app-1
+refused, needs your yes
+echo "version 1"
+appimage-app-1
+refused, needs your yes
+echo "version 1"
+appimage-app-1
+refused, needs your yes
+echo "version 1"
+appimage-app-1
+note: the app has no internet, as its permissions leave the network off
+note: the app may not remember logins, as its permissions leave saved_logins off
+Update This App? [Update]
+This AppImage changed since SAM unpacked it as appimage-app-1, which called itself "App".
+Agree only if you replaced the file yourself or know who did: it can read all the app saved.
+The app calls itself "App".
+With its private home kept, it may
+- read its AppImage, "App.AppImage"
+sam-jail: appimage-app-1 is being removed, reviewed or added again
+sam-jail: appimage-app-1 is being removed, reviewed or added again
+sam-jail: appimage-app-1 is being removed, reviewed or added again
+done: appimage-app-1
+echo "version 2"
+format = 1
+appimage-app-1
+''']
+
+# A newer file under another name. By itself it becomes an app of its own, and
+# SAM says which app has the same name. With --for that app gets it, after a
+# question also where nothing is risky, and keeps its private home; its record
+# then names the new file. A file that another app has is refused, and so is an
+# app that SAM does not have; and only an add takes --for.
+newer = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+version 1; add App.AppImage; "$0" run $app; echo saved >$at/home/note
+mkdir new; version 2 new/App-2.AppImage
+ask '' true "$0" add new/App-2.AppImage --permissions permissions.toml | sed 1,2d
+"$0" remove appimage-app-2 --yes
+ask 'no\n' true "$0" add new/App-2.AppImage --for $app | sed 1,2d; "$0" run $app
+ask 'yes\n' true "$0" add new/App-2.AppImage --for $app | tail -n 1; "$0" run $app
+grep ^appimage $at/record.toml
+version 3 Other.AppImage; add Other.AppImage
+ask 'yes\n' true "$0" add Other.AppImage --for $app
+ask 'yes\n' true "$0" add App.AppImage --for appimage-none-1 | cut -d: -f1
+"$0" review $app --yes --for $app >/dev/null 2>&1; echo "code $?"
+"$0" run $app; ls -A $apps
+''', '''
+version 1
+note: SAM has appimage-app-1 by the same name already. This file becomes an app of its own, with an empty home. If it is a newer version, `sam-jail add APPIMAGE --for ID` gives it to that app instead
+done: appimage-app-2
+SAM removed the app appimage-app-2
+Update This App? [Update]
+This AppImage is another file than the one SAM unpacked as appimage-app-1, which called itself "App".
+Agree only if you know who made it: it can read all the app saved.
+The app calls itself "App".
+With its private home kept, it may
+- read its AppImage, "new/App-2.AppImage"
+refused, needs your yes: SAM changed nothing without your yes.
+version 1
+saved
+done: appimage-app-1
+version 2
+saved
+appimage ="{root}/newer/new/App-2.AppImage"
+refused, None: "{root}/newer/Other.AppImage" is the AppImage of appimage-other-1, so appimage-app-1 cannot have it too
+refused, None
+code 2
+version 2
+saved
+appimage-app-1
+appimage-other-1
+''']
+
+# Two adds of one file at the same time: the second is added while the first
+# asks, on a terminal, and the first is then refused, after a yes. So is one
+# that would give the file to an app SAM has, which stays as it was.
+twice = ['''
+format = 1
+network.access = "full"
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+version 1
+yes="--permissions permissions.toml --checksum $(sha256sum App.AppImage | cut -d' ' -f1) --yes"
+python3 terminal.py "\"\$0\" add App.AppImage $yes" "$0" add App.AppImage \
+    --permissions permissions.toml | tr -d '\r' | tail -n 1
+cp App.AppImage Copy.AppImage
+ask 'yes\n' "\"\$0\" add Copy.AppImage $yes >/dev/null" "$0" add Copy.AppImage --for $app | tail -n 1
+grep ^appimage $at/record.toml; ls -A $apps
+''', '''
+sam-jail: SAM took this AppImage meanwhile, as appimage-app-1, so it is not added again
+refused, None: SAM took this AppImage meanwhile, as appimage-copy-1, so it is not added again
+appimage = "{root}/twice/App.AppImage"
+appimage-app-1
+appimage-copy-1
+''']
+
+# The questions before a review, which shows what the app may do, and before a
+# remove, which grants nothing. A yes to a review is one to the settings shown:
+# after a change meanwhile the app needs another.
+others = ['''
+format = 1
+files.opened_files = "read-write"
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+version 1; add App.AppImage; echo '# mine' >>$at/permissions.toml
+ask 'y\n' true "$0" review $app; ask 'yes\n' true "$0" review $app | tail -n 1; "$0" run $app
+ask 'yes\n' "echo '# other' >>$at/permissions.toml" "$0" review $app | tail -n 1
+"$0" run $app | cut -d' ' -f1-9
+ask 'y\n' true "$0" remove $app; ls -A $apps
+ask 'yes\n' true "$0" remove $app | tail -n 1; ls -A $apps
+''', '''
+Confirm Its Settings? [Confirm]
+SAM cannot always tell what was changed outside it, and never by whom. Confirm a change only if you made it yourself or know who did.
+SAM's record says that the app calls itself "App".
+With its settings now, appimage-app-1 may
+- read its AppImage, "{root}/others/App.AppImage"
+- [Some access] read and change files you open with it
+refused, needs your yes: SAM changed nothing without your yes.
+done: appimage-app-1
+version 1
+done: appimage-app-1
+sam-jail: The settings of appimage-app-1 were changed outside SAM
+Remove This App? [Remove]
+SAM deletes the app appimage-app-1, its menu entry, its logs and its private home, with all the app saved there. This cannot be undone. The AppImage it came from, "{root}/others/App.AppImage", stays.
+refused, needs your yes: SAM changed nothing without your yes.
+appimage-app-1
+done: appimage-app-1
+''']
+
+# The words of a refusal, for a start and for an add. There is no box where the
+# system's Bubblewrap is too old or cannot build one, and none for the look at
+# an app alone, here by a Bubblewrap that refuses that one: SAM then adds
+# nothing, rather than an app it knows too little of. The last add shows that
+# the same file and the same Bubblewrap are taken but for that.
+words = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+mkdir one two; ln -s one shared
+printf 'format = 1\nfiles.extra_folders = [{ path = "%s", access = "read-only" }]\n' \
+    "$PWD/shared" >permissions.toml
+cat >word.sh <<'END'
+echo "$1: $("$0" --json run appimage-app-1 2>/dev/null | grep -o '"answer":[^,}]*')," \
+    "$("$0" --json add App.AppImage --yes 2>/dev/null | grep -o '"answer":[^,}]*')"
+END
+word() { /bin/sh -c "$2; . ./word.sh" "$0" "$1"; }
+bwrap=/usr/libexec/sam/bwrap; [ -e $bwrap ] || bwrap=/usr/bin/bwrap
+cp $bwrap real
+over() {
+    printf '#!/bin/sh\n%s\nexec "%s/real" "$@"\n' "$1" "$PWD" >stand-in; chmod +x stand-in
+    unshare -Urm /bin/sh -c "mount --bind stand-in $bwrap; . ./word.sh" "$0" "$2"
+}
+version 1; add App.AppImage
+unshare -Urm /bin/sh -c 'echo 0 >/proc/sys/user/max_user_namespaces; . ./word.sh' "$0" "no namespaces"
+over 'echo bubblewrap 0.1.0; exit' "an old Bubblewrap"
+over 'case "$*" in *--look*) exit 1 ;; esac' "no look"
+over '' "a good Bubblewrap"
+echo '# mine' >>$at/permissions.toml; word "changed settings" true
+"$0" review $app --yes 2>/dev/null; word "a folder elsewhere" 'rm shared; ln -s two shared'
+"$0" review $app --yes 2>/dev/null; version 2; word "a new file" true
+''', '''
+no namespaces: "answer":"no box", "answer":"no box"
+an old Bubblewrap: "answer":"no box", "answer":"no box"
+no look: , "answer":"no box"
+a good Bubblewrap: , "answer":"unpacked"
+changed settings: "answer":"review", "answer":"review"
+SAM confirmed the settings of the app appimage-app-1
+a folder elsewhere: "answer":"review", "answer":"needs your yes"
+SAM confirmed the settings of the app appimage-app-1
+a new file: "answer":"add again", "answer":"unpacked"
+''']
