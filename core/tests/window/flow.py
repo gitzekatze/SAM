@@ -115,15 +115,15 @@ key("space")
 press("Allow")
 answered("Older windows", b"yes\n")
 
-# Something Dangerous needs a switch of its own first. Enter there is no yes
-# either: it only turns the switch off again.
+# Something Dangerous needs a switch of its own first. Enter there turns the
+# switch, and gives no answer.
 go("Rarely Needed")
 key("space")
 go("Open links without asking")
 key("space")
 see("Allow", lambda part: part.get_role_name() == "button" and not has(part, "SENSITIVE"))
 go("I understand what is Dangerous here")
-key("space Return space")
+key("Return")
 press("Allow")
 answered("Open links without asking", b"yes\n")
 
