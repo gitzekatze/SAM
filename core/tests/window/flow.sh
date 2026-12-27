@@ -19,11 +19,12 @@ cp /usr/bin/sam-jail-gui "$here"/replies/* stand-in
 cp "$here/stand-in.sh" stand-in/sam-jail
 # Two AppImages that only a look at them tells apart: "asks" wants the network
 # and X11, for which SAM asks, and "calm" nothing. Any ELF program that ends
-# with its section headers can be their first part.
+# with its section headers can be their first part. Their icon is a green disc.
 app() { # NAME CATEGORY LINE
     mkdir "$1"
     printf '#!/bin/sh\n%s\n' "$3" >"$1/AppRun"
     printf '[Desktop Entry]\nType=Application\nName=%s\nExec=AppRun\nCategories=%s;\n' "$1" "$2" >"$1/$1.desktop"
+    echo '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"><circle cx="9" cy="9" r="9" fill="green"/></svg>' >"$1/.DirIcon"
     chmod +x "$1/AppRun"
     mksquashfs "$1" "$1.image" -quiet -no-progress
     cat /usr/bin/sam-jail-inside "$1.image" >"$1.AppImage"
