@@ -8,7 +8,10 @@ exec 2>&1
 unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
 app=appimage-app-1 apps=.local/share/sam-core/apps
 at=$apps/$app starts=$XDG_RUNTIME_DIR/sam-core
-add() { "$0" add "$1" --permissions permissions.toml >said 2>&1 || cat said; }
+add() {
+    "$0" add "$1" --permissions permissions.toml --yes \
+        --checksum "$(sha256sum "$1" | cut -d' ' -f1)" >said 2>&1 || cat said
+}
 list() { "$0" --json list | python3 show.py; }
 cat >show.py <<'END'
 import json, sys

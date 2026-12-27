@@ -373,10 +373,10 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
     assert_eq!(stored("appimage-toy-3"), text);
 }
 
-// Without --yes, SAM asks before it grants anything risky, and before it
-// deletes an app: Enter alone is a no, and so is "y" where something is
+// Without --yes, SAM asks before it adds an app, risky or not, and before it
+// deletes one: Enter alone is a no, and so is "y" where something is
 // Dangerous. It asks only where both the question and the answer pass a
-// terminal, and never about harmless grants. The keyring alone is not
+// terminal, and else adds nothing. The keyring alone is not
 // Dangerous, with the network it is. A no stores nothing, and who was asked
 // gets no advice on how to give a yes. The list shows every name escaped and
 // where a folder's link leads. What was typed before the question answers
@@ -414,7 +414,9 @@ files.extra_folders = [{{ path = \"{at}/\\u200f\", access = 'read-write' }}]\n"
         (keyring, "y\n", [true, true], on),
         (&worst, "y\n", [true, true], no),
         (&worst, "yes\n", [true, true], on),
-        (harmless, "", [false, true], on),
+        (harmless, "\n", [true, true], no),
+        (harmless, "y\n", [true, true], on),
+        (harmless, "y\n", [false, true], no),
     ];
     let list = format!(
         "With these permissions, the app may

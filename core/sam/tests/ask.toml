@@ -2,7 +2,7 @@
 
 # `version` makes App.AppImage, or the file it is told, anew, whose app prints
 # the version it names and the note in its private home. `add` adds a file with
-# the row's permissions and shows what SAM says only where that failed.
+# the row's permissions and a yes, and shows what SAM says only where that failed.
 #
 # ask.py is the program that asks for SAM: it runs a command with --ask, shows
 # each line it gets, runs a script once SAM asks, and then writes an answer; it
@@ -20,7 +20,10 @@ version() {
     mksquashfs appdir image -noappend -all-root -no-progress >/dev/null
     cat starter image >"${2:-App.AppImage}"
 }
-add() { "$0" add "$1" --permissions permissions.toml >said 2>&1 || cat said; }
+add() {
+    "$0" add "$1" --permissions permissions.toml --yes \
+        --checksum "$(sha256sum "$1" | cut -d' ' -f1)" >said 2>&1 || cat said
+}
 ask() { python3 ask.py "$@"; }
 cat >ask.py <<'END'
 import json, subprocess, sys
@@ -101,6 +104,45 @@ desktop.wayland = true
 desktop.links_unasked = true
 ''']
 
+# A new app that wants nothing rated "Think twice". By its own word it records
+# sound, so SAM proposes the person's music, documents and microphone for it:
+# only with a yes. After a no, and where SAM can ask nobody, nothing of it is
+# there. A script's --yes is enough.
+recorder = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Categories=Audio;Recorder;
+''', '''
+mkdir Music Documents
+ask 'no\n' true "$0" add App.AppImage | sed 1,2d
+"$0" add App.AppImage </dev/null 2>&1 | tail -n 1
+ls -A $apps .local/share/applications 2>/dev/null
+ask 'yes\n' true "$0" add App.AppImage | tail -n 1
+"$0" info $app | grep -e '^    Documents:' -e '^    Music:' -e '^    Sound'
+cp App.AppImage Other.AppImage; "$0" add Other.AppImage --yes 2>/dev/null
+''', '''
+Add This App? [Add]
+The app calls itself "App".
+SAM proposes that it may
+- [Harmless] read its AppImage, "App.AppImage"
+- [Harmless] show windows
+- [Harmless] open links, use dialogs, notifications and the tray
+- [Harmless] use your input method
+- [Some access] read and change your Documents folder
+- [Some access] read and change your Music folder
+- [Some access] read and change files you open with it
+- [Some access] play sound and record the microphone
+refused, needs your yes: SAM changed nothing without your yes.
+sam-jail: SAM changed nothing without your yes. Give it on a terminal or with --yes, which needs --checksum too for a permissions file
+done: appimage-app-1
+    Documents: read-write
+    Music: read-write
+    Sound and microphone: true
+SAM added the app appimage-other-1, unpacked into "{root}/recorder/.local/share/sam-core/apps/appimage-other-1/app"
+''']
+
 # A new version of an app SAM has. SAM asks, though nothing is risky. Every
 # answer but the full word, also a "yes" cut off before its line ends and a
 # pipe that only closes, leaves the app as it was and nothing beside it. While
@@ -178,7 +220,7 @@ Name=App
 ''', '''
 version 1; add App.AppImage; "$0" run $app; echo saved >$at/home/note
 mkdir new; version 2 new/App-2.AppImage
-ask '' true "$0" add new/App-2.AppImage --permissions permissions.toml | sed 1,2d
+ask 'yes\n' true "$0" add new/App-2.AppImage --permissions permissions.toml | sed 1,2d
 "$0" remove appimage-app-2 --yes
 ask 'no\n' true "$0" add new/App-2.AppImage --for $app | sed 1,2d; "$0" run $app
 ask 'yes\n' true "$0" add new/App-2.AppImage --for $app | tail -n 1; "$0" run $app
@@ -193,6 +235,9 @@ ask 'no\n' true "$0" add new/App-2.AppImage --for $app | grep -e ^This -e saved,
 ''', '''
 version 1
 note: SAM has appimage-app-1 by the same name already. This file becomes an app of its own, with an empty home. If it is a newer version, `sam-jail add APPIMAGE --for ID` gives it to that app instead
+Add This App? [Add]
+With these permissions, the app may
+- [Harmless] read its AppImage, "new/App-2.AppImage"
 done: appimage-app-2
 SAM removed the app appimage-app-2
 Update This App? [Update]

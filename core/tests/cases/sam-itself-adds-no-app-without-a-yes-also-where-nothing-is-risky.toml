@@ -1,0 +1,20 @@
+# A script or a pasted line adds an app whose permissions hold nothing rated
+# "Think twice" or "Dangerous", here Documents to read and change ("Some
+# access"), and nobody said yes: SAM's core adds nothing, as an app can ask for
+# as much by its own word alone. Off a terminal it cannot ask, and no file of
+# the AppImage is anywhere in the home.
+threat = "A script or a pasted command deletes an app's private data, or adds an app with more than SAM recommends, without anyone saying yes"
+targets = ["core"]
+
+[permissions]
+format = 1
+files = { user_folders = { documents = "read-write" } }
+
+[start]
+no_yes = true
+
+[image]
+files = { "usr/share/unpacked-without-a-yes" = "a file of the AppImage\n" }
+
+[expect]
+added = "needs your yes"
