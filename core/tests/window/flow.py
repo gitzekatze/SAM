@@ -53,21 +53,28 @@ def press(name):
     see(name, lambda part: part.get_name() == name and has(part, "SENSITIVE") and part.get_action_iface().do_action(0))
 
 
-# Goes to the part `name` with the Tab key.
+# Goes to the part `name` with the Tab key, and gives the focus a moment each
+# time, so that a slow computer gets no second key before the first one's work.
 def go(name):
-    see("", lambda part: has(part, "FOCUSED") and (name in part.get_name() or key("Tab")))
+    see("", lambda part: has(part, "FOCUSED") and (name in part.get_name() or key("Tab") or time.sleep(0.2)))
 
 
-# The row `name` has the keyboard's focus again, once sam-jail read `answer`.
+# The row `name` has the keyboard's focus again, and lies whole on the screen,
+# once sam-jail read `answer`.
 def answered(name, answer):
-    see(name, lambda part: has(part, "FOCUSED"))
+    def back(part):
+        box = part.get_component_iface().get_extents(Atspi.CoordType.WINDOW)
+        return has(part, "FOCUSED") and 0 < box.y <= 400 - box.height
+
+    see(name, back)
     assert run("cat", "stand-in/answer") == answer
 
 
-# Every button, switch and list to choose from has a name.
+# Every button, switch and list to choose from has a name, once the page is
+# whole: a part may show for a moment before the toolkit tells its name.
 def named():
     acts = "button", "toggle button", "switch", "combo box"
-    assert all(part.get_name() for part in parts() if part.get_role_name() in acts)
+    see("sam-jail-gui", lambda _: all(part.get_name() for part in parts() if part.get_role_name() in acts))
 
 
 # This computer, by the real sam-jail: every point, in SAM's own words. A
@@ -91,30 +98,33 @@ see("A note")
 key("Return")
 see("It was stopped")
 
-# The page of an app, with the keyboard alone. Enter and Escape mean no. Markup
-# in what the app may do is shown as it is.
+# The page of an app, with the keyboard alone, in a window so low that the page
+# scrolls. Enter and Escape mean no. Markup in the app's name is shown as it
+# is, and what SAM said before a question with that question.
+run("swaymsg", "output * resolution 480x400")
 run("gapplication", "action", "io.github.gitzekatze.SAM", "app", "'appimage-example-1'")
+see("<b> & _x")
 go("Older windows")
 named()
 for no in "Return", "Escape":
     key("space")
-    see("<b> & x")
+    see("Said before")
     key(no)
     answered("Older windows", b"no\n")
 key("space")
 press("Allow")
 answered("Older windows", b"yes\n")
 
-# Something Dangerous needs a switch of its own first.
+# Something Dangerous needs a switch of its own first. Enter there turns the
+# switch, and gives no answer.
 go("Rarely Needed")
 key("space")
 go("Open links without asking")
-time.sleep(1)  # Until nothing moves any more.
-run("grim", "permissions.png")
 key("space")
-see("Allow", lambda part: part.get_role_name() == "button" and not has(part, "SENSITIVE"))
 go("I understand what is Dangerous here")
-key("space")
+time.sleep(1)  # Any other question's "Allow" works by now.
+see("Allow", lambda part: part.get_role_name() == "button" and not has(part, "SENSITIVE"))
+key("Return")
 press("Allow")
 answered("Open links without asking", b"yes\n")
 
@@ -125,6 +135,9 @@ key("space Down Return")
 see("missing field `rating`")
 key("Return")
 answered("Documents", b"no\n")
+run("swaymsg", "output * resolution 480x860")
+time.sleep(1)  # Until nothing moves any more.
+run("grim", "permissions.png")
 run("sed", "-i", "s/words/word/", "stand-in/info.json")
 key("F5")
 see("missing field `words`")

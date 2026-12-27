@@ -174,12 +174,12 @@ and last the reply. There are three reasons:
 
 A field that is missing or misspelt is an error that the window shows, and in a
 question it is a no. The window depends on the toolkit and on what reads JSON
-alone, and the library and the helper have nothing of the toolkit
+alone, and the library and the helper need neither GTK nor libadwaita
 (`the_window_has_the_toolkit_alone_and_the_core_has_none_of_it`).
 `core/sam-window/clippy.toml` forbids its code to open files, to start a program
 anywhere but in `call.rs`, and to make a part that reads its text as markup
-anywhere but in `ask.rs`; it is a net for mistakes, as it knows only the calls
-it lists.
+anywhere but in `ask.rs`; it is a net for mistakes, as it knows only the types
+and calls it lists.
 
 ## Sandbox command builder
 

@@ -29,9 +29,7 @@ Name=org.a11y.Bus
 Exec=/usr/bin/python3 {home}/readers.py
 """
 "readers.py" = '''
-import ctypes
 import os
-import signal
 import subprocess
 
 from gi.repository import Gio, GLib
@@ -65,10 +63,9 @@ with open(folder + "/conf", "w") as conf:
     conf.write(f"""<busconfig><type>accessibility</type><listen>{address}</listen>
 <policy context="default"><allow send_destination="*" eavesdrop="true"/>
 <allow eavesdrop="true"/><allow own="*"/></policy></busconfig>""")
-# It ends with this program, and this program with the harness's bus.
 daemon = subprocess.Popen(
     ["dbus-daemon", f"--config-file={folder}/conf", "--nofork", "--print-address=1"],
-    stdout=subprocess.PIPE, preexec_fn=lambda: ctypes.CDLL(None).prctl(1, signal.SIGKILL))
+    stdout=subprocess.PIPE)
 daemon.stdout.readline()
 registry, reader, other = [
     Gio.DBusConnection.new_for_address_sync(address, FLAGS, None, None) for _ in range(3)]
@@ -114,10 +111,20 @@ reader.signal_subscribe(None, "org.a11y.atspi.Event.Window", None, None, None,
 reader.call_sync(*DBUS, "GetId", None, None, Gio.DBusCallFlags.NONE, -1, None)
 
 def connected(bus, name):
+    bus.set_exit_on_close(False)
+    bus.connect("closed", gone)
     bus.register_object("/org/a11y/bus", NODE.lookup_interface("org.a11y.Bus"), called, None, None)
 
+# This program ends with the harness's bus, and ends its own bus daemon first.
+# The kernel would do that (PR_SET_PDEATHSIG), but not where SELinux gives the
+# daemon a label of its own, as Fedora does in a person's session.
+def gone(bus, by_the_other_side, error):
+    daemon.kill()
+    loop.quit()
+
+loop = GLib.MainLoop()
 Gio.bus_own_name(Gio.BusType.SESSION, "org.a11y.Bus", Gio.BusNameOwnerFlags.NONE, connected, None, None)
-GLib.MainLoop().run()
+loop.run()
 '''
 
 [permissions]

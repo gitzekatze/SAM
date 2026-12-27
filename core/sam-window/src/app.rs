@@ -10,6 +10,7 @@ use adw::{gio, glib, gtk};
 use glib::clone;
 use serde::de::IgnoredAny;
 use std::cell::{Cell, RefCell};
+use std::path::Path;
 use std::rc::Rc;
 
 pub struct AppPage {
@@ -57,6 +58,8 @@ impl AppPage {
         match sam::<Info>(window, &args, &gio::Cancellable::new()).await {
             // A change makes this answer an old one, and is read after it.
             _ if self.changes.get() || self.main.asked.get() => {}
+            // The person went back meanwhile.
+            _ if !matches!(&*self.main.open.borrow(), Some(open) if Rc::ptr_eq(open, self)) => {}
             Ok(info) if self.shown.borrow().as_ref() == Some(&info) => {}
             Ok(info) => self.show(info),
             Err(e) => {
@@ -106,6 +109,9 @@ impl AppPage {
             self,
             move |rare| page.rare.set(rare.is_expanded())
         ));
+        // Once only: a later page is built anew without a change of this row.
+        let last = self.last.take();
+        let last = last.as_deref().unwrap_or("-");
         let (mut title, mut group, mut focus) = ("", head, None);
         for one in &info.rows {
             if one.group != title && !one.rare {
@@ -120,8 +126,6 @@ impl AppPage {
             }
             // A folder that is gone, or never came, leaves its place to the
             // button that adds one.
-            let last = self.last.borrow();
-            let last = last.as_deref().unwrap_or("-");
             if one.key == last
                 || focus.is_none() && one.key == "folder:" && last.starts_with("folder:")
             {
@@ -143,8 +147,15 @@ impl AppPage {
         below.append(&shown);
         self.content.set_child(Some(&below));
         self.content.set_sensitive(true);
+        // The page scrolls to the row with the focus only once it has a layout.
         if let Some(row) = focus {
-            row.grab_focus();
+            row.add_tick_callback(|row, _| {
+                if row.height() == 0 {
+                    return glib::ControlFlow::Continue;
+                }
+                row.grab_focus();
+                glib::ControlFlow::Break
+            });
         }
         self.shown.replace(Some(info));
     }
@@ -202,11 +213,11 @@ impl AppPage {
         glib::spawn_future_local(async move {
             let dialog = gtk::FileDialog::builder().title("Add a Folder").build();
             let chosen = dialog.select_folder_future(Some(&app.main.window)).await;
-            if let Some(path) = chosen.ok().and_then(|f| f.path()) {
-                match path.to_str() {
-                    Some(path) => app.set(&format!("folder:{path}"), "read-only"),
-                    None => app.main.toast("SAM cannot use a folder with this name"),
-                }
+            // No folder chosen is an error here, and needs no word.
+            let Ok(chosen) = chosen else { return };
+            match chosen.path().as_deref().and_then(Path::to_str) {
+                Some(path) => app.set(&format!("folder:{path}"), "read-only"),
+                None => app.main.toast("SAM cannot use this folder"),
             }
         });
     }

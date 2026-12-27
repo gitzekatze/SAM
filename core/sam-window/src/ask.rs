@@ -1,19 +1,22 @@
 // The window's questions and messages, and the parts that may show an app's
 // words. Every question of SAM's looks the same, whatever it is about: what
-// will happen, what the app may do, the riskiest last, and a "no" that Enter
-// and Escape choose.
+// will happen, what the app may do, the riskiest first, as a long list
+// scrolls, and a "no" that Enter and Escape choose.
 //
 // The toolkit reads the text of its rows, groups, banners, toasts and status
 // pages as markup, but an app's name or a file's may hold markup of its own.
 // So the parts here show every text as it is, and clippy.toml forbids to make
 // such a part elsewhere.
+#![expect(clippy::disallowed_types)]
 
 use crate::call::{Grant, Question};
 use adw::prelude::*;
 use adw::{glib, gtk};
+use std::time::Duration;
 
 // Gives a row its texts once it reads no markup: a builder's row would read
 // them as markup first.
+#[expect(clippy::disallowed_methods)]
 fn plain<Row>(row: Row, title: &str, subtitle: &str) -> Row
 where
     Row: IsA<adw::PreferencesRow> + IsA<adw::ActionRow>,
@@ -24,12 +27,10 @@ where
     row
 }
 
-#[expect(clippy::disallowed_methods)]
 pub fn row(title: &str, subtitle: &str) -> adw::ActionRow {
     plain(adw::ActionRow::new(), title, subtitle)
 }
 
-#[expect(clippy::disallowed_methods)]
 pub fn switch(title: &str, subtitle: &str, on: bool) -> adw::SwitchRow {
     let row = plain(adw::SwitchRow::new(), title, subtitle);
     row.set_active(on);
@@ -37,7 +38,6 @@ pub fn switch(title: &str, subtitle: &str, on: bool) -> adw::SwitchRow {
 }
 
 // A list of `choices`, of which the one of the number `now` holds.
-#[expect(clippy::disallowed_methods)]
 pub fn choice(title: &str, subtitle: &str, choices: &[&str], now: usize) -> adw::ComboRow {
     let row = plain(adw::ComboRow::new(), title, subtitle);
     row.set_model(Some(&gtk::StringList::new(choices)));
@@ -46,12 +46,10 @@ pub fn choice(title: &str, subtitle: &str, choices: &[&str], now: usize) -> adw:
 }
 
 // A row that opens to show more rows; `title` is the window's own.
-#[expect(clippy::disallowed_methods)]
 pub fn expander(title: &str) -> adw::ExpanderRow {
     adw::ExpanderRow::builder().title(title).build()
 }
 
-#[expect(clippy::disallowed_methods)]
 pub fn group(title: &str) -> adw::PreferencesGroup {
     adw::PreferencesGroup::builder()
         .title(glib::markup_escape_text(title))
@@ -67,7 +65,6 @@ pub fn banner(title: &str) -> adw::Banner {
     banner
 }
 
-#[expect(clippy::disallowed_methods)]
 pub fn toast(title: &str) -> adw::Toast {
     adw::Toast::builder().use_markup(false).title(title).build()
 }
@@ -84,7 +81,6 @@ pub fn button(label: &str, name: &str) -> gtk::Button {
 }
 
 // A page that only says something, with one button.
-#[expect(clippy::disallowed_methods)]
 pub fn status(title: &str, says: &str, button: &gtk::Button) -> adw::StatusPage {
     button.set_halign(gtk::Align::Center);
     button.add_css_class("pill");
@@ -102,15 +98,19 @@ fn dangerous(grant: &Grant) -> bool {
 }
 
 // Asks the question of sam-jail. Something rated "Dangerous" needs a switch
-// turned on first, so that nobody grants it by habit.
+// turned on first, so that nobody grants it by habit. Any other yes waits half
+// a second, so that the second click of a double click on a switch, which
+// brought the question up, never is the answer.
 pub async fn agreed(parent: &impl IsA<gtk::Widget>, question: &Question) -> bool {
     let dialog = adw::AlertDialog::new(Some(&question.title), Some(&question.says));
     dialog.add_responses(&[("no", "_Cancel"), ("yes", &question.button)]);
     dialog.set_default_response(Some("no"));
     dialog.set_close_response("no");
+    dialog.set_response_enabled("yes", false);
     let may = &question.may;
     let grants = group("");
-    for grant in may {
+    // sam-jail names the riskiest last, as a terminal shows the last lines.
+    for grant in may.iter().rev() {
         let row = row(&grant.words, &grant.rating);
         if dangerous(grant) {
             row.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
@@ -120,13 +120,19 @@ pub async fn agreed(parent: &impl IsA<gtk::Widget>, question: &Question) -> bool
     let dangerous = may.iter().any(dangerous);
     if dangerous {
         let sure = switch("I understand what is Dangerous here", "", false);
-        dialog.set_response_enabled("yes", false);
         sure.connect_active_notify(glib::clone!(
             #[weak]
             dialog,
             move |sure| dialog.set_response_enabled("yes", sure.is_active())
         ));
         grants.add(&sure);
+    } else {
+        let ready = glib::clone!(
+            #[weak]
+            dialog,
+            move || dialog.set_response_enabled("yes", true)
+        );
+        glib::timeout_add_local_once(Duration::from_millis(500), ready);
     }
     if !may.is_empty() {
         dialog.set_extra_child(Some(&grants));
