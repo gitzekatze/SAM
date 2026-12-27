@@ -23,7 +23,9 @@
 //    or the data folder's credential folders (DATA_KEYS), as with dotfiles
 //    kept elsewhere and linked in: with ~/.config/git leading to
 //    ~/dotfiles/git, where Git keeps its credentials, ~/dotfiles is
-//    refused. A start whose
+//    refused. The logins that lie deeper in a dot entry (HOME_KEYS) count at
+//    their real places too: with ~/.var/app leading to ~/Big/var-app, ~/Big
+//    is refused. A start whose
 //    XDG_CONFIG_HOME, XDG_DATA_HOME, GNUPGHOME or PASSWORD_STORE_DIR is or
 //    leads to the home or a folder above it is refused, as the keys in that
 //    folder would lie in every grant; such a variable must name a folder
@@ -44,7 +46,9 @@
 //    ~/.local/bin, the settings and data folders, wherever they lead, also
 //    where rule 2 leaves them out (to the home, or into a place of rule
 //    5), the data folder's start folders (DATA_START_FOLDERS), which hold
-//    systemd's user units and menu entries, and the folders XDG_STATE_HOME
+//    systemd's user units, menu entries and the file managers' scripts, its
+//    fonts and theme files (DATA_LOOKS), which every program outside loads,
+//    and the folders XDG_STATE_HOME
 //    and XDG_CACHE_HOME name. The real place of a link inside ~/bin,
 //    ~/.local/bin or a start folder of the data folder is a start place
 //    too: with ~/bin/tool leading to ~/tools/tool, ~/tools granted
@@ -119,21 +123,46 @@ use std::path::{Component, Path, PathBuf};
 const PROGRAMS: [&str; 2] = ["bin", ".local/bin"];
 
 // The data folder's start folders, whose links are followed: menu
-// entries, systemd's user units, D-Bus services and the desktop's own
-// extensions. The rest of the data folder is mostly data, such as icons
-// and games, whose links often lead into the user folders.
-const DATA_START_FOLDERS: [&str; 6] = [
+// entries, systemd's user units, D-Bus services, the desktop's own
+// extensions, and the file managers' service menus and scripts. The rest of
+// the data folder is mostly data, such as icons and games, whose links often
+// lead into the user folders.
+const DATA_START_FOLDERS: [&str; 9] = [
     "applications",
     "systemd/user",
     "dbus-1/services",
     "gnome-shell/extensions",
     "plasma",
     "kwin",
+    "kservices5",
+    "kio/servicemenus",
+    "nautilus/scripts",
 ];
 
+// The data folder's fonts and theme files, start places too, as every
+// program outside loads them. The links inside them are not followed: they
+// lead to data, not to commands, and often into the user folders, which
+// would then be read-only for every app.
+const DATA_LOOKS: [&str; 4] = ["fonts", "themes", "icons", "color-schemes"];
+
 // The data folder's credential folders, whose links are followed for rule
-// 2: the desktop's keyrings, KDE's wallet and KeePassXC's.
-const DATA_KEYS: [&str; 3] = ["keyrings", "kwalletd", "keepassxc"];
+// 2: the desktop's keyrings, KDE's wallet, KeePassXC's and GNOME Web's.
+const DATA_KEYS: [&str; 4] = ["keyrings", "kwalletd", "keepassxc", "epiphany"];
+
+// The logins that lie deeper in the home's dot entries, for rule 2 where they
+// are a link or lie behind one: the data of Flatpak's apps, such as a
+// browser's logins, and those of Cargo, RubyGems and Terraform. The links
+// inside Flatpak's data are not followed: some lead into the user folders,
+// such as Wine's to ~/Documents. A rule in place of this list, by which every
+// link inside a dot entry counts, would refuse the user folders for such a
+// link, or for a game's to ~/Pictures.
+const HOME_KEYS: [&str; 5] = [
+    ".var/app",
+    ".cargo/credentials",
+    ".cargo/credentials.toml",
+    ".gem/credentials",
+    ".terraform.d/credentials.tfrc.json",
+];
 
 // The variables that move the folders of keys and passwords (rule 2).
 const KEYS: [&str; 2] = ["GNUPGHOME", "PASSWORD_STORE_DIR"];
@@ -174,9 +203,10 @@ pub struct Host {
     // The settings folders, XDG_CONFIG_HOME's first, where today's SAM keeps
     // its settings file.
     pub(crate) configs: [PathBuf; 2],
-    // The settings folders and the data folders' credential folders, whose
-    // links lead to places of rule 2.
-    settings: Vec<PathBuf>,
+    // The settings folders, the data folders' credential folders and the
+    // logins of HOME_KEYS, whose real places are places of rule 2, each with
+    // whether the links inside it lead to such places too.
+    settings: Vec<(PathBuf, bool)>,
     // The entries at the top of the home that rule 2 names (secret), but
     // links (whose real places are in keys, but where one look leads to
     // another), for the aliases of rule 2; the places of rule 2 beyond the
@@ -278,10 +308,12 @@ impl Host {
         // lead, also where rule 2 leaves them out; settings_links follows
         // their links.
         start.extend(configs.iter().chain(&datas).map(|f| (f.clone(), false)));
-        let mut settings = configs.to_vec();
+        let mut settings: Vec<_> = HOME_KEYS.iter().map(|f| (home.join(f), false)).collect();
+        settings.extend(configs.iter().map(|f| (f.clone(), true)));
         for d in &datas {
             start.extend(DATA_START_FOLDERS.iter().map(|f| (d.join(f), true)));
-            settings.extend(DATA_KEYS.iter().map(|f| d.join(f)));
+            start.extend(DATA_LOOKS.iter().map(|f| (d.join(f), false)));
+            settings.extend(DATA_KEYS.iter().map(|f| (d.join(f), true)));
         }
         let moved = ["XDG_STATE_HOME", "XDG_CACHE_HOME"].map(absolute);
         start.extend(moved.into_iter().flatten().map(|p| (p, false)));
@@ -593,12 +625,14 @@ impl Host {
     // data folders' credential folders, as start_places finds them, as
     // places of rule 2, and the links on the way to them as start places. A
     // folder that leads to the home or a folder above it is not followed.
+    // These folders count themselves too, and so do the logins of HOME_KEYS,
+    // but not the links inside those.
     fn settings_links(&mut self) -> Result<(), Error> {
         let (kind, mut todo, mut ways) = ("which may hold keys", Vec::new(), Vec::new());
-        for name in &self.settings {
+        for (name, walk) in &self.settings {
             if let Some(real) = reach(&self.home, name, kind, &mut ways)? {
                 if !self.home.starts_with(&real.real) {
-                    todo.push((real, true));
+                    todo.push((real, *walk));
                 }
             }
         }

@@ -188,8 +188,10 @@ You cannot grant an app `~/.fonts`, `~/.themes`, `~/.icons`, or `fonts`,
 without
 (`core/tests/cases/places-fonts-that-a-link-in-the-home-leads-to-are-refused-as-a-grant.toml`).
 Where one of the three in your data folder is itself a mount of another folder,
-such as `/data/fonts` bound to `~/.local/share/fonts`, you can grant that other
-folder.
+such as `/data/fonts` bound to `~/.local/share/fonts`, or a link to one, you can
+grant that other folder, but the core shows it read-only, as every program
+outside the sandbox loads what lies there (see *The new core judges the whole
+folder* in [Whole home, with hidden settings](#whole-home-with-hidden-settings-what-stays-guarded-and-what-does-not)).
 
 A program running alongside (also a running copy of the app) that swaps a
 part of the way for a link between SAM's look and the mount makes the
@@ -3446,6 +3448,27 @@ How these stay protected with the home writable:
   (`/data/u/dots/config`) is covered where the app reaches that place:
   under the home's own name. For your fonts and theme files, see
   [Your fonts and theme files follow no link](#your-fonts-and-theme-files-follow-no-link).
+- **The new core judges the whole folder** (`core/`), and covers nothing inside
+  it. It refuses a folder that is, holds or lies in a place of passwords or
+  keys, wherever a link leads to that place, and shows one that is, holds or
+  lies in a start place read-only as a whole, and says why. A link counts at
+  the place itself and on the way to it, also deeper in your home: for the
+  data of your Flatpak apps with their logins (`~/.var/app` moved to a second
+  disk, say), the logins of GNOME Web, Cargo, RubyGems and Terraform, the
+  scripts and service menus of the file managers, and the fonts, themes, icons
+  and colour schemes of your data folder
+  (`logins_scripts_and_fonts_behind_deeper_links_count_where_they_lead`,
+  `core/tests/cases/places-flatpaks-app-data-behind-a-link-stops-the-start.toml`,
+  `core/tests/cases/places-a-file-managers-scripts-behind-a-link-stay-read-only.toml`,
+  `core/tests/cases/places-fonts-behind-a-link-into-a-writable-folder-stay-read-only.toml`).
+  So where `~/.local/share/fonts` is a link to `~/Documents/fonts`, an app you
+  let write Documents can only read it, and a font from there cannot be opened
+  with an app; keep the fonts in a folder outside Documents to avoid that.
+  Not covered: what a link *inside* Flatpak's data, your fonts or your theme
+  files leads to, such as the data of one Flatpak app kept elsewhere, as such
+  links often lead into your user folders; and a place of passwords that is a
+  link to your home itself or a folder above it, as every folder you grant
+  would then be refused.
 
 **What the whole home does not cover.** With read and write access to the
 home, SAM's locks and hiding are a safety net, not a wall. An app can still
