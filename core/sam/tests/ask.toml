@@ -346,9 +346,10 @@ done: appimage-app-1
 
 # A record that something else than SAM changed, to name another AppImage and to
 # let the app run 32-bit programs. The review confirms both, so the program that
-# asks for SAM gets both to show.
+# asks for SAM gets both to show, beside what the settings grant.
 recorded = ['''
 format = 1
+files.opened_files = "read-only"
 ''', '''
 [Desktop Entry]
 Name=App
@@ -360,6 +361,7 @@ ask 'no\n' true "$0" review $app | sed 1,3d
 ''', '''
 With its settings now, appimage-app-1 may
 - [Harmless] read its AppImage, "/other/App.AppImage"
+- [Harmless] read files you open with it
 - [Some access] run 32-bit programs, with more of the kernel in reach
 refused, needs your yes: SAM changed nothing without your yes.
 ''']
