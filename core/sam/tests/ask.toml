@@ -118,7 +118,7 @@ Categories=Audio;Recorder;
 mkdir Music Documents
 ask 'no\n' true "$0" add App.AppImage | sed 1,2d
 "$0" add App.AppImage </dev/null 2>&1 | tail -n 1
-ls -A $apps .local/share/applications 2>/dev/null
+find $apps .local/share/applications -mindepth 1 2>/dev/null
 ask 'yes\n' true "$0" add App.AppImage | tail -n 1
 "$0" info $app | grep -e '^    Documents:' -e '^    Music:' -e '^    Sound'
 cp App.AppImage Other.AppImage; "$0" add Other.AppImage --yes 2>/dev/null
