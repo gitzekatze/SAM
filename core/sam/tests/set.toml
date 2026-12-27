@@ -625,10 +625,11 @@ with open("help", encoding="utf-8") as file:
     text = json.dumps(file.read().strip())[1:-1]
 print(json.dumps(json.loads(sys.stdin.read() or "null")).replace(text, "HELP"))
 END
-"$0" help >help; for word in --help -h; do "$0" $word | cmp - help; done
+"$0" help >help; for word in --help -h; do [ "$("$0" $word)" = "$(cat help)" ] || echo "$word differs"; done
 "$0" --json help | python3 said.py
 grep -o '^  [a-z][a-z]*' help | tr -d '\n'; echo
-"$0" lst >said 2>errors; echo "$?, $(wc -c <said)"; head -n 1 errors; tail -n +3 errors | cmp - help
+"$0" lst >said 2>errors; echo "$?, $(wc -c <said)"; head -n 1 errors
+[ "$(tail -n +3 errors)" = "$(cat help)" ] || echo "the error differs"
 for words in "" lst "list all" add "add App.AppImage --yess" "run $app --open" "logs $app first"; do
     "$0" --json $words >said 2>/dev/null; printf '%s %s\n' $? "$(python3 said.py <said)"
 done | sort | uniq -c
