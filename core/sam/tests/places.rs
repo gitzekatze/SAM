@@ -312,6 +312,13 @@ fn sams_own_folders_and_todays_sams_stay_hidden_wherever_they_are() {
     h.link("disk/apps/apps", "big/all");
     h.link("big/all/one", "far");
     h.folder("far/home");
+    // Also where the folder is not there yet, as on a drive that is not
+    // plugged in, or where the way to it cannot be followed yet, here at a
+    // file. A loop leads nowhere, and stops no start of another app.
+    h.link("big/all/off", "off/app");
+    h.file("shut/file", "");
+    h.link("big/all/shut", "shut/file/app");
+    h.link("big/all/loop", "big/all/loop");
     // Today's SAM's folder in the moved data folder lies in a place of rule
     // 2, which is judged first.
     let own = [
@@ -327,6 +334,8 @@ fn sams_own_folders_and_todays_sams_stay_hidden_wherever_they_are() {
         ("big", 3),
         ("big/all/two/home", 3),
         ("far/home", 3),
+        ("off", 3),
+        ("shut", 3),
     ];
     // The rule that refuses each, or 0 where SAM would show it.
     let rule = |(path, _)| {

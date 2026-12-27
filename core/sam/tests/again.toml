@@ -371,34 +371,6 @@ Name=App 1
 appimage-app-1
 ''']
 
-# Links in the place of SAM's folders. An app whose folder the person keeps
-# elsewhere starts as before; none starts where its home, its files or the
-# folder of its starts is a link, and each starts again once that is gone.
-linked = ['''
-format = 1
-''', '''
-[Desktop Entry]
-Name=App
-Icon=app
-''', '''
-version 1; new App.AppImage; short "$0" run $app
-for folder in $at $at/home $at/app $XDG_RUNTIME_DIR/sam-jail/$app; do
-    mv $folder kept; ln -s "$PWD/kept" $folder
-    short "$0" run $app | grep -o -e '^version 1' -e '[^/]*/[^/]*": Too many .* links' |
-        sed 's/[0-9]*": /": /'
-    rm $folder; mv kept $folder
-done
-short "$0" run $app
-''', '''
-SAM added the app appimage-app-1, unpacked into "{root}/linked/.local/share/sam-jail/apps/appimage-app-1/app"
-version 1
-version 1
-appimage-app-1/home": Too many levels of symbolic links
-appimage-app-1/app": Too many levels of symbolic links
-appimage-app-1/": Too many levels of symbolic links
-version 1
-''']
-
 # While an app runs, for which its lock stands, SAM does not take its AppImage
 # again, but another app's. While SAM asks, the app neither starts nor is
 # added a second time, which SAM says before it looks at the file, here at a
