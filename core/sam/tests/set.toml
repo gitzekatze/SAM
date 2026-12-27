@@ -142,7 +142,7 @@ Files
     Pictures: off
         "files.user_folders.pictures" (off, read-only, read-write), if on: [Harmless] read your Pictures folder
     Music: off
-        "files.user_folders.music" (off, read-only, read-write), if on: [Dangerous] place rule 2: the user folder Music at "{root}/page/Music", which leads to "{root}/page/.secret", is "{root}/page/.secret", an entry at the top of the home whose name starts with a dot; SAM never shows those
+        "files.user_folders.music" (off, read-only, read-write), if on: [Refused] place rule 2: the user folder Music at "{root}/page/Music", which leads to "{root}/page/.secret", is "{root}/page/.secret", an entry at the top of the home whose name starts with a dot; SAM never shows those
     Videos: off
         "files.user_folders.videos" (off, read-only, read-write), if on: [Harmless] read your Videos folder
     Desktop: off

@@ -463,7 +463,9 @@ SAM removed the app appimage-app-3
 # that is no entry. The reply names them too, for an add by a link and with the
 # settings elsewhere, and says that those are all. An app added again ends the
 # same way, the warnings and the reply. What the app may do (info, in both
-# forms) and a review name them too, but none once the AppImage is gone.
+# forms) and a review name them too, but none once the AppImage is gone. A
+# review of an app that runs is refused before that, and one of an app whose
+# record is damaged says what to do.
 'an other' = ['''
 format = 1
 ''', '''
@@ -515,9 +517,13 @@ put set/autostart/app "Exec=\"$image\""
 grep -c "without SAM's box" said
 others() { "$0" "$@" 2>&1 | grep -o -e "without SAM's box" -e 'through every' | wc -l; }
 others info $app; others --json info $app; others review $app --yes
+flock -s "$XDG_RUNTIME_DIR/sam-core/.$app.lock" "$0" review $app --yes 2>&1 |
+    grep -o -e "without SAM's box" -e 'is running'
 rm "$image"; others info $app; others --json info $app
+echo "format = 2" >.local/share/sam-core/apps/$app/record.toml
+"$0" review $app --yes 2>&1 | grep -o 'deletes this one'
 ''', '''
-sam-jail: the entry "{root}/an other/.config/autostart/double.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
+sam-jail: the menu or autostart entry "{root}/an other/.config/autostart/double.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
 .config/autostart/double.desktop
 .local/share/applications/action.desktop
 .local/share/applications/argument.desktop
@@ -540,8 +546,10 @@ sys/applications/paint.desktop
 4
 4
 4
+is running
 0
 0
+deletes this one
 ''']
 
 # Files that are no entry, or whose names look like SAM's words: SAM names the
@@ -580,9 +588,9 @@ grep -c "without SAM's box" said; grep through said
 rm $menu/slow.desktop; anew; for i in $(seq 18); do put $menu/c$i "$run"; done
 add >said; grep -c "without SAM's box" said; grep through said
 ''', '''
-sam-jail: the entry "{root}/hostile/.local/share/applications/a\nsam-jail: no entry starts this app\u{1b}[2J.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
-sam-jail: the entry "{root}/hostile/.local/share/applications/b�.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
-sam-jail: the entry "{root}/hostile/.local/share/applications/z.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
+sam-jail: the menu or autostart entry "{root}/hostile/.local/share/applications/a\nsam-jail: no entry starts this app\u{1b}[2J.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
+sam-jail: the menu or autostart entry "{root}/hostile/.local/share/applications/b�.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
+sam-jail: the menu or autostart entry "{root}/hostile/.local/share/applications/z.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
 "other_entries":["{root}/hostile/.local/share/applications/a\nsam-jail: no entry starts this app\u001b[2J.desktop","{root}/hostile/.local/share/applications/b�.desktop","{root}/hostile/.local/share/applications/z.desktop"],"other_entries_all":true
 "other_entries":["{root}/hostile/.local/share/applications/a\nsam-jail: no entry starts this app\u001b[2J.desktop","{root}/hostile/.local/share/applications/b�.desktop"],"other_entries_all":false
 2

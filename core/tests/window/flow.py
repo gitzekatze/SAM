@@ -75,10 +75,14 @@ def go(name):
     see("", lambda part: has(part, "FOCUSED") and (name in part.get_name() or key("Tab") or time.sleep(0.2)))
 
 
-# Says yes, by the button `name`, to a question with something Dangerous in it.
+# Says yes, by the button `name`, to a question with something Dangerous in it,
+# which needs a switch of its own first. Enter there turns the switch, and gives
+# no answer.
 def agree(name):
     go("I understand what is Dangerous here")
-    key("space")
+    time.sleep(1)  # Any other question's button works by now.
+    see(name, lambda part: button(part, name, False))
+    key("Return")
     press(name)
 
 
@@ -105,25 +109,28 @@ def write(file, text):
         to.write(text)
 
 
-# What a switch or a list stands at, among other words; "Off" for any other part.
-def now(part):
-    return ["On" if has(part, "CHECKED") else "Off"] + [one.get_name() for one in parts(part)]
+# Whether the part is a switch or a list that stands at `state`.
+def stands(part, state):
+    if part.get_role_name() == "switch":
+        return state == ("On" if has(part, "CHECKED") else "Off")
+    return part.get_role_name() == "combo box" and state in [one.get_name() for one in parts(part)]
 
 
-# The keyboard comes to the part `name`, which stands at `state`.
-def at(name, state="Off"):
-    see(name, lambda part: has(part, "FOCUSED") and state in now(part))
+# The keyboard comes to the part `name`, which stands at `state`, if it has one.
+def at(name, state=""):
+    see(name, lambda part: has(part, "FOCUSED") and (not state or stands(part, state)))
 
 
 # The page of the app `id` shows what the real sam-jail says of it, each thing
-# it may do as SAM has it.
+# it may do as SAM has it, and in SAM's words.
 def page(id):
     info = sam("info", id)
     see(info["says"])
     for row in info["rows"]:
         for one in row["choices"]:
             if one["value"] == row["value"] and not row["rare"]:
-                see(row["title"], lambda part, title=one["title"]: title in now(part))
+                see(row["title"], lambda part, title=one["title"]: stands(part, title))
+                see(("Would let the app " if row["value"] == "off" else "") + row["words"])
     named()
 
 
@@ -241,17 +248,11 @@ at("Older windows (X11)", "On")
 key("space")
 at("Older windows (X11)", "Off")
 
-# Something Dangerous needs a switch of its own first. Enter there turns the
-# switch, and gives no answer.
 go("Rarely Needed")
 key("space")
 go("Open links without asking")
 key("space")
-go("I understand what is Dangerous here")
-time.sleep(1)  # Any other question's "Allow" works by now.
-see("Allow", lambda part: button(part, "Allow", False))
-key("Return")
-press("Allow")
+agree("Allow")
 at("Open links without asking", "On")
 
 # The person adds a folder, and takes it away again.
