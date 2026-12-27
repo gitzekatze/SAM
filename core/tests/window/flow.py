@@ -103,6 +103,7 @@ def write(file, text):
 gui = subprocess.Popen(["sam-jail-gui"])
 see("No Apps Yet")
 named()
+run("grim", "empty.png")
 key("F10 Up Up Up Return")
 see("Apps Can Run Here")
 for point in sam("doctor")["points"]:
