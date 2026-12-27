@@ -41,8 +41,9 @@
 //    the data folder. A link from one of them to exactly another, as from
 //    ~/.fonts to ~/.local/share/fonts, hides neither;
 // 3. SAM's own folders, which hold every app's record and private home,
-//    and, while today's SAM still lives beside the core, today's SAM's
-//    folders too;
+//    wherever they lead, also where the person keeps only the folder of the
+//    apps, or that of one app, elsewhere through a link, and, while today's
+//    SAM still lives beside the core, today's SAM's folders too;
 // 4. a start place, or a folder that is, holds or lies in the real place
 //    of one, unless it is shown read-only. Start places are where programs
 //    outside any box read commands from when they start: ~/bin and
@@ -117,7 +118,7 @@
 
 use crate::boxes::{self, Mount};
 use crate::permissions::{Access, Permissions, UserFolder};
-use crate::record::{DATA, STARTS, STATE};
+use crate::record::{self, APPS, DATA, STARTS, STATE};
 use crate::{quoted, Error};
 use rustix::fs::{openat2, Mode, OFlags, ResolveFlags, CWD};
 use std::ffi::{OsStr, OsString};
@@ -346,7 +347,12 @@ impl Host {
         let moved = moved.into_iter().flatten();
         let states = moved.chain([home.join(".local/state")]);
         start.extend(states.map(|p| (p, false)));
-        let mut own = vec![home.join(DATA), home.join(STATE)];
+        // The folder of the apps, and each app's, may be a link of its own. A
+        // start refuses one in the place of an app's home, of its files or of
+        // the folder of its starts (run::handle, links::socket), and writes no
+        // log through one (log::folder), so SAM keeps nothing behind those.
+        let mut own = vec![home.join(DATA), home.join(APPS), home.join(STATE)];
+        own.extend(record::ids(&home).map(|id| id.folder(&home)));
         own.extend([STARTS, TODAYS_SAM].map(|f| runtime.join(f)));
         own.extend(configs.iter().chain(&datas).map(|f| f.join(TODAYS_SAM)));
         // A user name that is one name of a path: not empty, no "/", not
