@@ -1,8 +1,10 @@
 # A script or a pasted line adds an app whose permissions hold nothing rated
 # "Think twice" or "Dangerous", here Documents to read and change ("Some
 # access"), and nobody said yes: SAM's core adds nothing, as an app can ask for
-# as much by its own word alone. Off a terminal it cannot ask, and no file of
-# the AppImage is anywhere in the home.
+# as much by its own word alone. Off a terminal it cannot ask. It stops before
+# it unpacks anything, as the permissions are a file handed in. That nothing
+# stays of an app it unpacked for a proposal, the row `recorder` of
+# core/sam/tests/ask.toml shows.
 threat = "A script or a pasted command deletes an app's private data, or adds an app with more than SAM recommends, without anyone saying yes"
 targets = ["core"]
 

@@ -1,7 +1,7 @@
 // The window's first page: the apps SAM has, with what needs the person's
 // attention, the AppImages SAM found and does not have yet, and the ways to
-// add one. Nothing here decides: sam-jail looks at each file, asks where
-// something is risky, and adds nothing without the person's yes.
+// add one. Nothing here decides: sam-jail looks at each file, asks
+// before it adds it, and adds nothing without the person's yes.
 
 use crate::call::{sam, Added, List, Question};
 use crate::window::{below, focus, Main};
@@ -86,8 +86,7 @@ impl Main {
         add.set_action_name(Some("win.add"));
         if none && list.found.is_empty() {
             let says = "Choose an AppImage, or drop one here. SAM runs each app in a box of its \
-                        own, and asks you before the app may do anything rated \"Think twice\" \
-                        or \"Dangerous\".";
+                        own. Before it adds one, it shows you what the app may do, and asks.";
             let empty = ask::status("No Apps Yet", says, &add);
             self.list.set_child(Some(&below(&banner, &empty)));
         } else {
