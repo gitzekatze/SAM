@@ -18,6 +18,9 @@ disallowed-types = [
     { path = "std::net::UdpSocket", reason = "SAM's own code uses no network" },
     # A file of GLib's may lie on a server.
     { path = "gio::File", reason = "SAM's own code uses no network" },
+    { path = "gio::NetworkAddress", reason = "SAM's own code uses no network" },
+    { path = "gio::NetworkMonitor", reason = "SAM's own code uses no network" },
+    { path = "gio::ProxyResolver", reason = "SAM's own code uses no network" },
     { path = "gio::Resolver", reason = "SAM's own code uses no network" },
     { path = "gio::Socket", reason = "SAM's own code uses no network" },
     { path = "gio::SocketClient", reason = "SAM's own code uses no network" },
@@ -42,4 +45,7 @@ disallowed-methods = [
     { path = "gio::DBusConnection::for_address", reason = "it could use the network: say why it does not" },
     { path = "gio::DBusConnection::for_address_future", reason = "it could use the network: say why it does not" },
     { path = "gio::DBusConnection::for_address_sync", reason = "it could use the network: say why it does not" },
+    { path = "gio::bus_get", reason = "it could use the network: say why it does not" },
+    { path = "gio::bus_get_future", reason = "it could use the network: say why it does not" },
+    { path = "gio::bus_get_sync", reason = "it could use the network: say why it does not" },
 ]

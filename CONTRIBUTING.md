@@ -55,10 +55,10 @@ real runtime folder can stop the desktop portals that Flatpak apps rely on.
 **The tests of SAM's core** (`core/`) build sandboxes and end programs, and one
 that goes wrong can end your whole desktop session. So they stop at once where
 your session has a screen: run them in a virtual machine you reach over SSH, in
-a container of its own, or on GitHub, where your fork's Actions run
-`core.yml`. Tests that start no program, such as
-`core/sam/tests/permissions.rs`, run anywhere. Where a lost session does no
-harm, as on the desktop of a virtual machine, set
+a container of its own, or on GitHub, where you can start `core.yml` in your
+fork. Tests that start no program, such as `core/sam/tests/permissions.rs`,
+run anywhere. Where a lost session does no harm, as on the desktop of a
+virtual machine, set
 `SAM_TESTS_MAY_END_THIS_SESSION=1`. `core/tests/desktop.sh` says how the tests
 recognize a desktop, and what they miss.
 

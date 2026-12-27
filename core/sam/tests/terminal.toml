@@ -10,8 +10,6 @@
 "plain é ✓ €\r\n\t\u001b[1;31mred\u001b[2J\u001b[H" = "plain é ✓ €\r\n\t\u001b[1;31mred\u001b[2J\u001b[H\u001b[0m"
 "\u001b]0;título\u0007\u001b]1;icon\u001b\\" = "\u001b]0;título\u0007\u001b]1;icon\u001b\\"
 "\u001b]4;1;rgb:ff/00/00\u0007\u001b]133;A\u0007\u001b]104\u0007" = "\u001b]4;1;rgb:ff/00/00\u0007\u001b]133;A\u0007\u001b]104\u0007"
-"\u0007\u0008\u000e\u000f" = "\u0007\u0008\u000e\u000f"
-"\u001b7\u001b8\u001b=\u001b>\u001bD\u001bE\u001bH\u001bM\u001bN\u001bO\u001bc" = "\u001b7\u001b8\u001b=\u001b>\u001bD\u001bE\u001bH\u001bM\u001bN\u001bO\u001bc"
 "\u001b(0q\u001b(B\u001b)B\u001b#8" = "\u001b(0q\u001b(B\u001b)B\u001b#8"
 "\u001b[?2J\u001b[?1K\u001b[2 q\u001b[!p" = "\u001b[?2J\u001b[?1K\u001b[2 q\u001b[!p"
 "\u001b[>1u\u001b[<1u\u001b[4h\u001b[4l" = "\u001b[>1u\u001b[<1u\u001b[4h\u001b[4l"
@@ -95,8 +93,8 @@
 "\u001b[?1004h\u001b[?2031h\u001b[?2048h\u001b[?2033h" = "\u001b[?1004h\u001b[?2031h\u001b[?2048h\u001b[?1004l\u001b[?2031l\u001b[?2048l"
 
 # Whether the app may ask or not: which codes reach the terminal, by the byte
-# they end with. Every byte that may end a code of a kind is in one of these
-# rows or in a row for requests above.
+# they end with. Every byte that may end an escape or a control sequence is in
+# one of these rows or in a row for requests above.
 [either]
 # Escapes that pass, and all others.
 "\u001b7\u001b8\u001b=\u001b>\u001bD\u001bE\u001bH\u001bM\u001bN\u001bO\u001bc" = "\u001b7\u001b8\u001b=\u001b>\u001bD\u001bE\u001bH\u001bM\u001bN\u001bO\u001bc"
@@ -109,6 +107,8 @@
 "\u001b[1@\u001b[1A\u001b[1B\u001b[1C\u001b[1D\u001b[1E\u001b[1F\u001b[1G\u001b[1H\u001b[1I\u001b[1J\u001b[1K\u001b[1L\u001b[1M\u001b[1P\u001b[1S\u001b[1T\u001b[1X\u001b[1Z" = "\u001b[1@\u001b[1A\u001b[1B\u001b[1C\u001b[1D\u001b[1E\u001b[1F\u001b[1G\u001b[1H\u001b[1I\u001b[1J\u001b[1K\u001b[1L\u001b[1M\u001b[1P\u001b[1S\u001b[1T\u001b[1X\u001b[1Z"
 "\u001b[1`\u001b[1a\u001b[1b\u001b[1d\u001b[1e\u001b[1f\u001b[1g\u001b[1h\u001b[1l\u001b[1m\u001b[1r\u001b[1s\u001b[1u" = "\u001b[1`\u001b[1a\u001b[1b\u001b[1d\u001b[1e\u001b[1f\u001b[1g\u001b[1h\u001b[1l\u001b[1m\u001b[1r\u001b[1s\u001b[1u\u001b[0m"
 "\u001b[1N\u001b[1O\u001b[1Q\u001b[1R\u001b[1U\u001b[1V\u001b[1W\u001b[1Y\u001b[1[\u001b[1\\\u001b[1]\u001b[1^\u001b[1_\u001b[1i\u001b[1j\u001b[1k\u001b[1o\u001b[1p\u001b[1q\u001b[1t\u001b[1v\u001b[1w\u001b[1x\u001b[1y\u001b[1z\u001b[1{\u001b[1|\u001b[1}\u001b[1~" = ""
+# What moves, resizes, raises or hides the window, or asks for its place.
+"\u001b[2t\u001b[3t\u001b[4t\u001b[5t\u001b[6t\u001b[7t\u001b[9t\u001b[10t\u001b[13t\u001b[15t\u001b[24t" = ""
 # With <, of which one passes.
 "\u001b[<1u" = "\u001b[<1u"
 "\u001b[<1@\u001b[<1A\u001b[<1B\u001b[<1C\u001b[<1D\u001b[<1E\u001b[<1F\u001b[<1G\u001b[<1H\u001b[<1I\u001b[<1J\u001b[<1K\u001b[<1L\u001b[<1M\u001b[<1N\u001b[<1O\u001b[<1P\u001b[<1Q\u001b[<1R\u001b[<1S\u001b[<1T\u001b[<1U\u001b[<1V\u001b[<1W\u001b[<1X\u001b[<1Y\u001b[<1Z\u001b[<1[\u001b[<1\\\u001b[<1]\u001b[<1^\u001b[<1_" = ""
@@ -129,5 +129,7 @@
 "\u001b[1 q\u001b[1!p" = "\u001b[1 q\u001b[1!p"
 "\u001b[1!q\u001b[1\"q\u001b[1#q\u001b[1$q\u001b[1%q\u001b[1&q\u001b[1'q\u001b[1(q\u001b[1)q\u001b[1*q\u001b[1+q\u001b[1,q\u001b[1-q\u001b[1.q\u001b[1/q\u001b[?1 q" = ""
 "\u001b[1 p\u001b[1\"p\u001b[1#p\u001b[1%p\u001b[1&p\u001b[1'p\u001b[1(p\u001b[1)p\u001b[1*p\u001b[1+p\u001b[1,p\u001b[1-p\u001b[1.p\u001b[1/p\u001b[?1!p" = ""
+# Requests that some terminals answer, which types into the shell.
+"\u001b[1$u\u001b[1$w\u001b[1*y\u001b[1'|" = ""
 # Device control strings, but for the two that ask.
 "\u001bPq\u001b\\\u001bP q\u001b\\\u001bP!q\u001b\\\u001bP\"q\u001b\\\u001bP#q\u001b\\\u001bP%q\u001b\\\u001bP&q\u001b\\\u001bP'q\u001b\\\u001bP*q\u001b\\\u001bP+p\u001b\\\u001bP$p\u001b\\\u001bP{\u001b\\\u001bP|\u001b\\" = ""
