@@ -10,7 +10,8 @@
 #
 # seal.py changes the app's record as SAM would write it, once it found that
 # it seals the record SAM wrote as SAM did: `mark` sets the mark of an add
-# that is not done, `name` a name the app learned. asks.py runs a command on a
+# that is not done, `name` a name the app learned, and `32-bit` that the app's
+# start program was a 32-bit one. asks.py runs a command on a
 # terminal of its own, shows what the question says of a folder that leads
 # elsewhere, runs a script once SAM asks there, and then types an answer, or
 # closes the terminal where there is none.
@@ -48,6 +49,7 @@ record, permissions = [open(f"{sys.argv[1]}/{name}.toml", encoding="utf-8").read
 CHANGES = {
     "mark": ("\n[fingerprint]", "adding = true\n\n[fingerprint]"),
     "name": ("own_names = []", 'own_names = ["org.example.App"]'),
+    "32-bit": ("x86_32 = false", "x86_32 = true"),
 }
 
 def check(text):
@@ -91,8 +93,9 @@ END
 [rows]
 
 # A changed AppImage starts nothing. To take it, SAM asks even where nothing
-# it grants is risky, says first that the content changed, when to say no and
-# what both versions call themselves, and stores nothing without a yes. With
+# it grants is risky, says first that the content changed and what both versions
+# call themselves, and last, rated "Think twice", when to agree; it stores
+# nothing without a yes, for which --yes is still enough here. With
 # one, the app has the new program and picture, and its settings, its private
 # home, the names it learned and the menu entry the person changed stay as they
 # are; an entry that is gone comes back with the new name. The same content is
@@ -123,37 +126,37 @@ version 1
 Name=App 1
 sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. `sam-jail add PATH` takes the file as it is now, after a question, and keeps the app's settings and private home. PATH is "{root}/kept/App.AppImage"
 without a yes:
-sam-jail: the app has no internet, as its permissions leave the network off
-sam-jail: the app may not remember logins, as its permissions leave saved_logins off
+sam-jail: The app has no internet, as "Internet and local network" is off for it (network.access)
+sam-jail: The app may forget your logins, as "Saved passwords" is off for it (desktop.saved_logins)
 This AppImage changed since SAM unpacked it as appimage-app-1, which called itself "App 1".
-Agree only if you replaced the file yourself or know who did: it can read all the app saved.
 The app calls itself "App 2".
 With its private home kept, it may
-- read its AppImage, "App.AppImage"
+- [Harmless] read its AppImage, "App.AppImage"
 - [Harmless] read files you open with it
+- [Think twice] read and change all the app saved, so agree only if you replaced the file yourself or know who did
 sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes, to a permissions file with --checksum too
 sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at
 with one:
-sam-jail: the app has no internet, as its permissions leave the network off
-sam-jail: the app may not remember logins, as its permissions leave saved_logins off
+sam-jail: The app has no internet, as "Internet and local network" is off for it (network.access)
+sam-jail: The app may forget your logins, as "Saved passwords" is off for it (desktop.saved_logins)
 This AppImage changed since SAM unpacked it as appimage-app-1, which called itself "App 1".
-Agree only if you replaced the file yourself or know who did: it can read all the app saved.
 The app calls itself "App 2".
 With its private home kept, it may
-- read its AppImage, "App.AppImage"
+- [Harmless] read its AppImage, "App.AppImage"
 - [Harmless] read files you open with it
+- [Think twice] read and change all the app saved, so agree only if you replaced the file yourself or know who did
 SAM added the app appimage-app-1, unpacked into "{root}/kept/.local/share/sam-core/apps/appimage-app-1/app"
 own_names = ["org.example.App"]
 version 2
 saved
 Name=Mine
 the same content:
-sam-jail: the app has no internet, as its permissions leave the network off
-sam-jail: the app may not remember logins, as its permissions leave saved_logins off
+sam-jail: The app has no internet, as "Internet and local network" is off for it (network.access)
+sam-jail: The app may forget your logins, as "Saved passwords" is off for it (desktop.saved_logins)
 This AppImage is the same as when SAM unpacked it as appimage-app-1, which called itself "App 2".
 The app calls itself "App 2".
 With its private home kept, it may
-- read its AppImage, "App.AppImage"
+- [Harmless] read its AppImage, "App.AppImage"
 - [Harmless] read files you open with it
 SAM added the app appimage-app-1, unpacked into "{root}/kept/.local/share/sam-core/apps/appimage-app-1/app"
 own_names = ["org.example.App"]
@@ -174,7 +177,8 @@ Name=App 2
 # over the settings it kept and the checksum of the new file, for a script's
 # yes, and says of which app and that its content changed. New permissions
 # take the place of the kept ones, and SAM names what they take away and what
-# they add.
+# they add, and that the app ran 32-bit programs, where only the version before
+# did.
 risky = ['''
 format = 1
 files.opened_files = "read-only"
@@ -195,38 +199,39 @@ sys.stdout.write(data["permissions"])
 END
 "$0" --json add App.AppImage --yes 2>/dev/null | python3 reply.py | sed "s/$(sum)/SUM/"
 brief "$0" run $app
-printf 'format = 1\nfiles.opened_files = "read-write"\n' >new.toml
+printf 'format = 1\nfiles.opened_files = "read-write"\n' >new.toml; seal 32-bit
 "$0" add App.AppImage --permissions new.toml --checksum $(sum) --yes; look new.toml
 ''', '''
 SAM added the app appimage-app-1, unpacked into "{root}/risky/.local/share/sam-core/apps/appimage-app-1/app"
 own_names = []
 version 1
 Name=App 1
-sam-jail: the app may not remember logins, as its permissions leave saved_logins off
+sam-jail: The app may forget your logins, as "Saved passwords" is off for it (desktop.saved_logins)
 This AppImage changed since SAM unpacked it as appimage-app-1, which called itself "App 1".
-Agree only if you replaced the file yourself or know who did: it can read all the app saved.
 The app calls itself "App 2".
 With its private home kept, it may
-- read its AppImage, "App.AppImage"
+- [Harmless] read its AppImage, "App.AppImage"
 - [Harmless] read files you open with it
 - [Think twice] use every network, and services on this computer
+- [Think twice] read and change all the app saved, so agree only if you replaced the file yourself or know who did
 sam-jail: SAM changed nothing without your yes. --yes alone is not enough for what is rated "Think twice" or "Dangerous", nor where a kept folder leads elsewhere now. To add the app, run the command again on a terminal without --yes, read the list and answer there. In a script, take the permissions text from SAM's reply with --json, save it as FILE once you agree with it, and run: sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes
 needs your yes, appimage-app-1, True, App 2, SUM
 format = 1
 files.opened_files = "read-only"
 network.access = "full"
 sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at
-sam-jail: the app has no internet, as its permissions leave the network off
-sam-jail: the app may not remember logins, as its permissions leave saved_logins off
+sam-jail: The app has no internet, as "Internet and local network" is off for it (network.access)
+sam-jail: The app may forget your logins, as "Saved passwords" is off for it (desktop.saved_logins)
 This AppImage changed since SAM unpacked it as appimage-app-1, which called itself "App 1".
-Agree only if you replaced the file yourself or know who did: it can read all the app saved.
 The app calls itself "App 2".
+no longer: [Some access] run 32-bit programs, with more of the kernel in reach
 no longer: [Harmless] read files you open with it
 no longer: [Think twice] use every network, and services on this computer
 new: [Some access] read and change files you open with it
 With its private home kept, it may
-- read its AppImage, "App.AppImage"
+- [Harmless] read its AppImage, "App.AppImage"
 - [Some access] read and change files you open with it
+- [Think twice] read and change all the app saved, so agree only if you replaced the file yourself or know who did
 SAM added the app appimage-app-1, unpacked into "{root}/risky/.local/share/sam-core/apps/appimage-app-1/app"
 own_names = []
 version 2
@@ -411,12 +416,13 @@ appimage-other-1
 ''']
 
 # A kept folder is a link that leads elsewhere by the next add. A start would
-# refuse that; the add asks, with both places in its words, though nothing is
-# rated "Think twice". --yes alone stores nothing, and SAM's reply holds the same
-# words. A yes on a terminal stores the new place, and the app starts. A folder
-# that is only gone, as on a drive that is not plugged in, counts as unchanged:
-# --yes takes the file, the place stays, and the app starts without the folder
-# and with it, once it is back.
+# refuse that; the add asks, with both places in its words, and rates it "Think
+# twice", though reading a folder that did not move is "Some access". --yes
+# alone stores nothing, and SAM's reply holds the same words. A yes on a
+# terminal stores the new place, and the app starts. A folder that is only gone,
+# as on a drive that is not plugged in, counts as unchanged: --yes takes the
+# file, the place stays, and the app starts without the folder and with it, once
+# it is back.
 turned = ['''
 format = 1
 ''', '''
@@ -443,18 +449,19 @@ mkdir two; short "$0" run $app
 SAM added the app appimage-app-1, unpacked into "{root}/turned/.local/share/sam-core/apps/appimage-app-1/app"
 sam-jail: SAM did not start appimage-app-1: the extra folder "{root}/turned/shared" led to "{root}/turned/one" when you granted it and now leads to "{root}/turned/two"
 with --yes alone:
-sam-jail: the app has no internet, as its permissions leave the network off
-sam-jail: the app may not remember logins, as its permissions leave saved_logins off
+sam-jail: The app has no internet, as "Internet and local network" is off for it (network.access)
+sam-jail: The app may forget your logins, as "Saved passwords" is off for it (desktop.saved_logins)
 This AppImage is the same as when SAM unpacked it as appimage-app-1, which called itself "App 1".
 The app calls itself "App 1".
 With its private home kept, it may
-- read its AppImage, "App.AppImage"
-- [Some access] read "{root}/turned/shared", which led to "{root}/turned/one" and leads to "{root}/turned/two" now
+- [Harmless] read its AppImage, "App.AppImage"
+- [Think twice] read "{root}/turned/shared", which led to "{root}/turned/one" and leads to "{root}/turned/two" now
 sam-jail: SAM changed nothing without your yes. --yes alone is not enough for what is rated "Think twice" or "Dangerous", nor where a kept folder leads elsewhere now. To add the app, run the command again on a terminal without --yes, read the list and answer there. In a script, take the permissions text from SAM's reply with --json, save it as FILE once you agree with it, and run: sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes
+read its AppImage, "App.AppImage"
 read "{root}/turned/shared", which led to "{root}/turned/one" and leads to "{root}/turned/two" now
 granted = ["{root}/turned/one"]
 on a terminal:
-- [Some access] read "{root}/turned/shared", which led to "{root}/turned/one" and leads to "{root}/turned/two" now
+- [Think twice] read "{root}/turned/shared", which led to "{root}/turned/one" and leads to "{root}/turned/two" now
 granted = ["{root}/turned/two"]
 version 1
 a folder that is gone:

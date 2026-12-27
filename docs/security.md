@@ -1488,9 +1488,14 @@ may advise a kernel setting or a setuid Bubblewrap
 (`the_check_of_the_computer_passes_where_a_start_works_and_fails_where_it_would`).
 A setuid Bubblewrap counts as missing, as Bubblewrap has not supported it
 since 0.12.0, and SAM says to put back the distribution's normal one
-(`a_setuid_bubblewrap_is_no_bubblewrap_for_the_check`). The check also ends
-with 3 where a settings folder of yours can be entered but not listed, which
-stops every start
+(`a_setuid_bubblewrap_is_no_bubblewrap_for_the_check`). Of the D-Bus filter
+the check shows the version it names, and calls no copy bad by its number:
+before 0.1.9 a copy is safe only where your distribution repaired it, as
+Debian 13 and Ubuntu 26.04 did under their older numbers. Such a copy does
+not tell, nor does one with an odd answer, so there SAM says what to look for
+in the changes of its package, CVE-2026-94422. From 0.1.9 on the repair is
+in, and SAM leaves this out. The check also ends with 3 where a settings
+folder of yours can be entered but not listed, which stops every start
 (`settings_that_stop_every_start_stop_the_check`). A check that is asked to
 close ends with 1, as it found out nothing about the computer
 (`a_check_asked_to_close_before_its_box_ran_says_that_it_did_not_finish`).
@@ -2775,6 +2780,22 @@ How these stay protected with the home writable:
   as the sandbox: `sam-jail info` names such a folder, read-only or writable,
   as not shown, the read-only one from the start's own plan
   (`the_app_page_names_a_read_grant_inside_sams_folders`).
+- **Read-only means read-only, also for a folder granted twice.** Two folders
+  you grant can be one place: `user-dirs.dirs` may name `~/Media` for Music
+  and for Pictures, an extra folder may be a link to another, and a bind mount
+  may show one of them elsewhere. Where you grant one of them read-only, the
+  new core (`core/`) shows all of them read-only, in whatever order you grant
+  them, and says why when you add the app
+  (`core/tests/cases/places-two-folders-at-one-place-take-the-stricter-access.toml`,
+  `core/tests/cases/places-an-extra-folder-at-the-place-of-a-read-only-one-is-read-only-too.toml`,
+  `a_bind_mount_is_judged_as_the_place_it_shows`). Today's SAM does so for
+  the user folders (`user_folders_at_one_place_take_the_stricter_access`). A
+  folder granted inside another keeps its own access. Not covered: a writable
+  folder that holds a read-only one through a bind mount alone (`/data`
+  writable, and `~/pics`, where `/data/pics` is mounted, read-only): the app
+  can change the pictures through `/data/pics`. On a file system that repeats
+  inode numbers, as some network and FUSE mounts do, two folders can count as
+  one place, which is too strict but never too open.
 - **Extra folders remember where they lead.** When you grant an extra
   folder, read-only or writable, SAM remembers where it really leads,
   links followed (a `~/Music` that is a link to `/data/music` remembers
@@ -4998,12 +5019,16 @@ it* is changed, and no test stops the core between the two files.
 A program, such as a window, can ask for the core. `sam-jail --ask add`,
 `review`, `remove` and `set` ask in the same places as on a terminal, but hand
 over the question as one line of JSON, with each grant and its rating, and read
-one line back. Only the word `yes` in full is a yes, whatever the rating; any
-other line, or a closed pipe, is a no. The answer must come after the question:
-where the input holds anything before it, as with `echo yes | sam-jail --ask
-add` or a file, or has ended, the core does not ask, and that is a no too
-(`a_program_asks_for_sam_and_only_the_full_word_is_a_yes`). What that protects,
-and what not, says the [threat model](threat-model.md).
+one line back. The question holds all that the one on a terminal does, also what
+an app may do whatever its settings: read its AppImage (*Harmless*) and, where
+its start program is a 32-bit one, run 32-bit programs, with more of the kernel
+in reach (*Some access*). A review confirms both, as both come from SAM's
+record, which another program may have changed. Only the word `yes` in full is a
+yes, whatever the rating; any other line, or a closed pipe, is a no. The answer
+must come after the question: where the input holds anything before it, as with
+`echo yes | sam-jail --ask add` or a file, or has ended, the core does not ask,
+and that is a no too (`a_program_asks_for_sam_and_only_the_full_word_is_a_yes`).
+What that protects, and what not, says the [threat model](threat-model.md).
 
 Where the core has an app from that very path already, and can read its record,
 `sam-jail add` makes no second one: that app gets what lies there now. It keeps
@@ -5021,25 +5046,26 @@ name has no Latin letters, or begins with a digit or a word such as `linux`.
 
 - Without `--yes` the core always asks, also where nothing is rated *Think
   twice*, once it unpacked and looked at its copy. It says first whether the
-  content changed since it unpacked the app. If so, it says when to agree: only
-  if you replaced the file yourself or know who did, as the new content can read
-  all the app saved; or, of a file from another path, only if you know who made
-  it. Then it says what both versions call themselves, and lists what the kept
-  settings let the app do.
+  content changed since it unpacked the app, then what both versions call
+  themselves, and lists what the kept settings let the app do. Where the content
+  changed, the list has one line more, rated *Think twice*: the new content can
+  read and change all the app saved, so agree only if you replaced the file
+  yourself or know who did; or, of a file from another path, only if you know
+  who made it.
 - The core reads no signature of an AppImage, so it cannot say whether the new
   content comes from whoever made the old one. Today's SAM does (under
   *Signatures*).
 - `--yes` alone confirms kept settings only without a grant rated *Think
-  twice* or *Dangerous*; else it needs the text and the checksum, as for a new
-  app. A changed file, or one named with `--for`, then gets the app's private
+  twice* or *Dangerous*, for which the line about a changed file does not count;
+  else it needs the text and the checksum, as for a new app. A changed file, or one named with `--for`, then gets the app's private
   home by `--yes` without anybody having named its checksum; a script that must
   take one content only adds `--checksum SUM`. Without a yes, the reply with
   `--json` names the app's ID and whether the content changed.
 - A permissions file handed in takes the place of the kept settings, and the
   core lists what is no longer granted and what is new.
 - Where a kept folder leads elsewhere than when you last confirmed it, the list
-  names both places. The yes then confirms the new place, and `--yes` alone
-  does not, whatever the rating. A folder that is only missing, as on a drive
+  names both places and rates it at least *Think twice*. The yes then confirms
+  the new place, and `--yes` alone does not. A folder that is only missing, as on a drive
   that is not plugged in, counts as unchanged as long as its path leads to the
   same place.
 - Settings that something other than SAM changed are not taken over: the add is
@@ -5115,8 +5141,9 @@ Unlike today's SAM, the core's question takes only the word "yes" in full
 where anything is *Dangerous*; "y" is enough for the rest, and what was typed
 before the question counts for nothing
 (`sam_asks_before_it_grants_a_risk_or_deletes_an_app`). An add also
-says once when the app has no internet and when it may not remember logins,
-by its switches alone.
+says once when the app has no internet and when it may forget your logins,
+by its switches alone, with the setting that is off, and why it shows a folder read-only that was granted
+read-write.
 
 ---
 

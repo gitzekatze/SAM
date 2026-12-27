@@ -87,6 +87,14 @@
 // (aliased). A hard link of a file inside such a folder is not found, as no
 // file names its other paths, nor is what is mounted inside one.
 //
+// Two granted folders can be one place too: user-dirs.dirs may name ~/Media
+// for Music and for Pictures, an extra folder may be a link to another, and a
+// bind mount may show one of them elsewhere. Read-only means read-only: where
+// one of them is granted read-only, SAM shows all of them so, in whatever
+// order they are granted, and the judgement says why. Of a folder inside
+// another, each keeps its own access; one that holds another by a bind mount
+// alone is not compared with it.
+//
 // Every grant is judged again at each start, because a link may lead
 // elsewhere by then; where the new place breaks no rule, the start still
 // stops until the person confirms it (run.rs). Each start reads the top of
@@ -119,6 +127,9 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
+
+// What a start place is, in a sentence for the person.
+const START_PLACE: &str = "from which other programs load files or run commands";
 
 // The folders of the person's own programs, start places whose links are
 // followed. The start files at the top of the home need no list: their
@@ -255,10 +266,11 @@ pub struct Shown {
     pub named: String,
     // Its real path, where the box shows it.
     pub real: PathBuf,
-    // As granted, or a folder read-only when rule 4 asks for it.
+    // As granted, or a folder read-only when rule 4 asks for it, or another
+    // granted folder at the same place is read-only.
     pub access: Access,
-    // Why a folder granted read-write is shown read-only: the reason of
-    // rule 4, starting "place rule 4:".
+    // Why a folder granted read-write is shown read-only: a sentence for the
+    // person, by rule 4 or by the other folder at its place.
     pub read_only_because: Option<String>,
     // Its handle, opened at `real` with no link on the way, which the box
     // binds; none for a granted folder that does not exist.
@@ -519,7 +531,7 @@ impl Host {
 
     // aliased for `what` at `real`, of the handle `fd`, and for each mount
     // below it, which a box that binds it shows too: the first reason of
-    // rule 4.
+    // rule 4, which names the mount where it is one of those.
     fn aliases(
         &self,
         what: &str,
@@ -531,16 +543,17 @@ impl Host {
         let below = below
             .filter(|m| m.starts_with(real) && *m != real)
             .map(|m| {
-                let what = format!("{what}, which holds the mount {},", quoted(m));
-                (what, open_file(m).and_then(|fd| chain(&fd, m)), m.clone())
+                let holds = format!("holds the mount {},", quoted(m));
+                let ids = open_file(m).and_then(|fd| chain(&fd, m));
+                let what = format!("{}, which {holds}", what.trim_end_matches(','));
+                (what, holds + " which ", ids, m.clone())
             });
+        let itself = (what.to_owned(), String::new(), ids(fd), real.to_owned());
         let mut alias = None;
-        for (what, ids, at) in [(what.to_owned(), ids(fd), real.to_owned())]
-            .into_iter()
-            .chain(below)
-        {
+        for (what, holds, ids, at) in [itself].into_iter().chain(below) {
             let ids = ids.map_err(|e| failed(&at, e))?;
-            alias = alias.or(self.aliased(&what, &at, &ids, start)?);
+            let how = self.aliased(&what, &at, &ids, start)?;
+            alias = alias.or(how.map(|how| holds + &how));
         }
         Ok(alias)
     }
@@ -629,11 +642,11 @@ impl Host {
     fn start_places(&self) -> Result<Vec<Place>, Error> {
         let (mut found, mut todo) = (self.ways.clone(), Vec::new());
         for (name, walk) in &self.start {
-            if let Some(real) = reach(&self.home, name, "a start place", &mut found)? {
+            if let Some(real) = reach(&self.home, name, START_PLACE, &mut found)? {
                 todo.push((real, *walk));
             }
         }
-        let (places, ways) = self.walk(todo, "a start place")?;
+        let (places, ways) = self.walk(todo, START_PLACE)?;
         found.extend(ways.into_iter().chain(places));
         Ok(found)
     }
@@ -821,7 +834,7 @@ impl Host {
         };
         let rule_4 = first(start, &shown.real).map(|(p, how)| format!("{how} {}", p.named));
         if let Some(how) = rule_4.or(alias).filter(|_| access == Access::ReadWrite) {
-            let why = format!("place rule 4: {what} {how}; it is shown read-only");
+            let why = format!("SAM shows {what} read-only, because it {how}");
             shown.access = Access::ReadOnly;
             shown.read_only_because = Some(why);
         }
@@ -849,11 +862,12 @@ impl Host {
         way.extend(ids(&up).map_err(fail)?);
         let alias = self.aliased(&what, &real, &way, start)?;
         let devices = first(&self.devices, &real).filter(|_| !self.in_drives(&real));
-        let devices = devices.map(|(p, how)| (6, format!("{how} {}", p.named), "files from there"));
+        let devices = devices.map(|(p, how)| (6, format!("{how} {}", p.named)));
         let start = first(start, &real).map(|(p, how)| format!("{how} {}", p.named));
-        let start = start.or(alias).map(|how| (4, how, "a start place"));
-        if let Some((rule, how, those)) = devices.or(start) {
-            return refuse(rule, format!("{what} {how}; SAM never hands in {those}"));
+        let start = start.or(alias).map(|how| (4, how));
+        if let Some((rule, how)) = devices.or(start) {
+            let why = format!("{what} {how}; SAM never hands in files from there");
+            return refuse(rule, why);
         }
         Ok(Shown {
             named: what,
@@ -903,17 +917,35 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
     if writable || !opened.is_empty() {
         start = host.start_places()?;
     }
+    let mut ids = Vec::new();
     for (named, what, path, access) in &grants {
         let shown = host.folder(&start, named, what, path, *access)?;
+        let id = shown.fd.as_ref().map(boxes::identity).transpose();
+        let id = id.map_err(|e| failed(path, e))?.map(|i| i.0);
+        ids.push(id.ok_or_else(|| shown.real.clone()));
         judged.shown.push(shown);
+    }
+    // Of the folders at one place, one granted read-only makes the others
+    // read-only. The device and inode of each handle tell, for two links to
+    // one folder and for a bind mount of it alike; of a folder that does not
+    // exist yet, and so has no handle, its real path.
+    for (s, id) in judged.shown.iter_mut().zip(&ids) {
+        let mut all = grants.iter().zip(&ids);
+        if let Some((g, _)) = all.find(|(g, i)| g.3 < s.access && *i == id) {
+            s.access = g.3;
+            s.read_only_because = Some(format!(
+                "SAM shows {} read-only, like {}, which is the same place",
+                s.named, g.0
+            ));
+        }
     }
     if let Some(access) = files.opened_files {
         for path in opened {
             let file = host.file(&start, path, access)?;
             // The app may change, replace and move away what is in a folder
             // shown read-write, which a mount of the file alone would stop.
-            // The innermost folder that holds the file counts, the last of
-            // equals, as the box binds them (run.rs).
+            // The innermost folder that holds the file counts; all at one
+            // place have one access.
             let holds = judged
                 .shown
                 .iter()
@@ -972,7 +1004,7 @@ fn resolve(path: &Path, ways: &mut Vec<PathBuf>) -> io::Result<PathBuf> {
     Ok(real)
 }
 
-// Where `name` leads, as `kind` names that place ("a start place"); each
+// Where `name` leads, as `kind` names that place (START_PLACE, say); each
 // link on the way there but the home and the folders above it is added to
 // `ways`, also where the way ends in an error, such as a loop.
 fn found(home: &Path, name: &Path, kind: &str, ways: &mut Vec<Place>) -> io::Result<Place> {

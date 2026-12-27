@@ -13,8 +13,20 @@
 // read-only: the rule is judged anew at each start. It is Dangerous where it
 // leads into the system's own folders that rule 5 lets through, /var and the
 // administrator's home /root: programs outside the box may listen there, and a
-// connection to one needs no right to write. What is worse together than apart
-// has a line of its own.
+// connection to one needs no right to write. One that leads elsewhere than the
+// person confirmed is at least "Think twice", as they never said yes to that
+// place. What is worse together than apart has a line of its own.
+//
+// Two lines hold whatever the permissions say (always()), so today's SAM rates
+// no switch for them. An app may read its own AppImage, which holds nothing of
+// the person's: Harmless. In a review the record may name another file, so
+// there the path in that line is what counts. An app whose start program is a
+// 32-bit one gets the kernel's 32-bit calls too, a second way into the kernel,
+// and through them kinds of sockets that the filter cannot refuse (layers.rs):
+// one of them (AF_VSOCK) reaches this computer's virtual machines, also
+// without the network. The filter refuses the same calls there, and no file of
+// the person's is in reach by that alone, so it is "Some access", as nested
+// sandboxes are, which also put more of the kernel in reach.
 
 use crate::permissions::{
     Access, Desktop, Devices, Engine, Files, Network, NetworkAccess, Permissions,
@@ -54,16 +66,28 @@ fn systems(place: &str) -> bool {
     lies_in(&["/root", "/var"]) && !lies_in(&["/var/home", "/var/mnt", "/var/srv"])
 }
 
-// What an app may do whatever its permissions say, as the first lines of the
-// list below: read its AppImage `appimage`, and where its start program is a
-// 32-bit one (`x86_32`), run such programs.
-pub fn always(appimage: &Path, x86_32: bool) -> String {
-    let bits = if x86_32 {
-        "\n- run 32-bit programs"
-    } else {
-        ""
+// What the changed AppImage of an app SAM has may do with the app's private
+// home, and when to agree: `there`, it lies where the old one did.
+pub fn saved(there: bool) -> (Risk, String) {
+    let only = match there {
+        true => "you replaced the file yourself or know who did",
+        false => "you know who made this file",
     };
-    format!("\n- read its AppImage, {}{bits}", quoted(appimage))
+    let words = format!("read and change all the app saved, so agree only if {only}");
+    (Risk::ThinkTwice, words)
+}
+
+// What an app may do whatever its permissions say: read its AppImage
+// `appimage`, and where its start program is a 32-bit one (`x86_32`), run such
+// programs.
+pub fn always(appimage: &Path, x86_32: bool) -> Vec<(Risk, String)> {
+    let read = format!("read its AppImage, {}", quoted(appimage));
+    let mut may = vec![(Risk::Harmless, read)];
+    if x86_32 {
+        let run = "run 32-bit programs, with more of the kernel in reach";
+        may.push((Risk::SomeAccess, run.into()));
+    }
+    may
 }
 
 impl Permissions {
@@ -114,7 +138,7 @@ impl Permissions {
         });
         let folders = user.chain(extra).enumerate();
         let folders = folders.map(|(i, (access, named, path, read, write))| {
-            let (verb, risk) = match access {
+            let (verb, mut risk) = match access {
                 Access::ReadOnly => ("read", read),
                 Access::ReadWrite => ("read and change", write),
             };
@@ -124,6 +148,7 @@ impl Permissions {
                 (Some(was), Some(now)) if was != now => {
                     let (was, now) = (quoted(was), quoted(now));
                     words += &format!(", which led to {was} and leads to {now} now");
+                    risk = risk.max(ThinkTwice);
                 }
                 (_, Some(now)) if path != Path::new(now) => {
                     words += &format!(", which leads to {} now", quoted(now));
@@ -240,6 +265,11 @@ impl Question {
             says,
             may,
         }
+    }
+
+    pub fn add(&mut self, grant: (Risk, String)) {
+        self.may.push(grant);
+        self.may.sort_by_key(|g| g.0);
     }
 
     // The highest rating of all.

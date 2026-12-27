@@ -194,10 +194,13 @@ fn rows(host: &Host, record: &Record, permissions: &Permissions) -> Vec<Value> {
                "choices": choices.collect::<Vec<_>>()})
     };
     let always = always(&record.appimage, record.x86_32);
-    let always = always
-        .split("\n- ")
-        .skip(1)
-        .map(|says| line("Always", "", says));
+    // A title for each line of it: zip would drop one without.
+    let always = iter::zip(["Its AppImage", "32-bit programs"], always);
+    let always = always.map(|(title, (risk, words))| {
+        let mut row = line("Always", "", title);
+        (row["rating"], row["words"]) = (risk.to_string().into(), words.into());
+        row
+    });
     let mut rows: Vec<_> = always.collect();
     for (key, title, on, rare) in ROWS {
         let value = value(permissions, key, on);
@@ -215,6 +218,12 @@ fn rows(host: &Host, record: &Record, permissions: &Permissions) -> Vec<Value> {
     }
     rows.push(line(EXTRA, "folder:", "Add a _Folder…"));
     rows
+}
+
+// The title of the setting `key` on an app's page.
+pub fn title(key: &str) -> &str {
+    let row = ROWS.iter().find(|row| row.0 == key);
+    row.map_or(key, |row| row.1)
 }
 
 // Which of its choices `on` the setting `key` has in `permissions`, or "off":
