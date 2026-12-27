@@ -582,6 +582,12 @@ impl Host {
         set.unwrap_or_else(|| self.home.join(name))
     }
 
+    // The person's Downloads folder, as named, judged by no rule: SAM's own
+    // list looks for AppImages there (apps.rs).
+    pub(crate) fn downloads(&self) -> Result<PathBuf, Error> {
+        Ok(self.user_folder(UserFolder::Downloads, &self.user_dirs_text()?))
+    }
+
     // The bytes of user-dirs.dirs, or none where there is no such file.
     fn user_dirs_text(&self) -> Result<Vec<u8>, Error> {
         match crate::read_file(&self.user_dirs, true) {
