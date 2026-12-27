@@ -209,16 +209,16 @@ gone("The app runs")
 # Where the app fails and SAM knows no reason, it says so, and all that is off.
 write(f"{apps}calm-1/home/fails", "")
 press("Start calm")
-off = [row["title"] for row in sam("info", "appimage-calm-1")["rows"] if row["value"] == "off"]
-see("SAM found no reason", lambda part: all(title in part.get_name() for title in off))
+rows = sam("info", "appimage-calm-1")["rows"]
+see("SAM found no reason", lambda part: all(r["title"] in part.get_name() for r in rows if r["value"] == "off"))
 run("grim", "failed.png")
 go("Show the Log")
 key("Return")
 log = sam("logs", "appimage-calm-1")["text"]
-see("What the app printed", lambda part: Atspi.Text.get_text(part.get_text_iface(), 0, -1) == log)
-time.sleep(1)  # Until the message above it has closed, which takes the keys.
+text = Atspi.Text.get_text
+see("What the app printed", lambda part: has(part, "FOCUSED") and text(part.get_text_iface(), 0, -1) == log)
 key("Escape")
-see("Start calm")
+see("calm", lambda part: has(part, "FOCUSED"))
 back("calm")
 write(f"{apps}calm-1/record.toml", "broken")
 key("F5")

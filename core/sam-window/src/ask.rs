@@ -214,7 +214,8 @@ pub async fn tell(parent: &impl IsA<gtk::Widget>, title: &str, why: &str) {
 // Tells the person `why`, and gives whether they took the button `way`, if
 // there is one. After that `parent` takes no click for half a second, so that
 // the second click of a double click on "Close" never answers a question
-// beneath. The timer holds `parent`, and so always ends that.
+// beneath. The way itself begins only then: a page that opens while the message
+// still closes does not get the keyboard's focus.
 pub async fn offer(
     parent: &impl IsA<gtk::Widget>,
     title: &str,
@@ -229,8 +230,12 @@ pub async fn offer(
     let took = dialog.choose_future(Some(parent)).await == "way";
     parent.set_can_target(false);
     let parent = parent.clone();
-    glib::timeout_add_local_once(Duration::from_millis(500), move || {
+    let ends = glib::spawn_future_local(async move {
+        glib::timeout_future(Duration::from_millis(500)).await;
         parent.set_can_target(true);
     });
+    if took {
+        let _ = ends.await;
+    }
     took
 }

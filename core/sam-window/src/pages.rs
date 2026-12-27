@@ -3,7 +3,7 @@
 
 use crate::ask;
 use crate::call::{sam, Doctor, Log};
-use crate::window::{page, Main};
+use crate::window::{focus, page, Main};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use std::rc::Rc;
@@ -14,6 +14,7 @@ pub fn log(main: &Rc<Main>, id: &str) {
     // of SAM's.
     let view = gtk::TextView::builder()
         .editable(false)
+        .accepts_tab(false)
         .monospace(true)
         .wrap_mode(gtk::WrapMode::WordChar)
         .indent(-24)
@@ -39,6 +40,7 @@ pub fn log(main: &Rc<Main>, id: &str) {
     end.append(&copy);
     let page = page("Log", &scrolled, Some(end.upcast_ref()));
     main.pages.push(&page);
+    focus(&view);
     let (main, id) = (main.clone(), id.to_owned());
     let show = move |which: &gtk::DropDown| {
         let (main, id, text, which) = (main.clone(), id.clone(), view.buffer(), which.clone());
