@@ -9,8 +9,8 @@
 # last one ended well. add never ends for a file called "stuck". It asks about
 # one called "x11", rated "Think twice", with a note before it, and one called
 # "unrated", without a rating; it writes the answer down and when it asked and
-# got it, and says yes to it once `slow` is gone. Any other file is to unpack
-# itself first.
+# got it, and after a yes it is done once `slow` is gone, with a note then. Any
+# other file is to unpack itself first.
 stopped() {
     echo '{"note": "A note"}'
     echo '{"ok": false, "error": "It was stopped"}'
@@ -60,4 +60,5 @@ date +%s%N >given
 echo "$answer" >answer
 [ "$answer" = yes ] || exec echo '{"ok": false, "error": "No", "data": {"answer": "needs your yes"}}'
 gone slow
+echo '{"note": "Said after"}'
 echo "$done"

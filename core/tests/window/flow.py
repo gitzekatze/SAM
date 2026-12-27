@@ -129,7 +129,8 @@ def page(id):
     for row in info["rows"]:
         for one in row["choices"]:
             if one["value"] == row["value"] and not row["rare"]:
-                see(row["title"], lambda part, title=one["title"]: stands(part, title))
+                name, state = row["title"], one["title"]
+                see(name, lambda part, n=name, s=state: part.get_name() == n and stands(part, s))
                 see(("Would let the app " if row["value"] == "off" else "") + row["words"])
     named()
 
@@ -427,6 +428,13 @@ waited = int(run("cat", "stand-in/given")) - int(run("cat", "stand-in/asked"))
 print("ok   nanoseconds before the yes:", waited)
 assert waited > 5e8
 
+# What SAM says after the yes stands on the app's page, until the app may do
+# something else.
+see("Said after")
+run("sed", "-i", "s/read its/read an/", "stand-in/info.json")
+key("F5")
+gone("Said after")
+
 # Enter and Escape mean no. What SAM said before a question stands with it.
 for no in "Return", "Escape":
     run("stand-in/sam-jail-gui", "x11")
@@ -449,12 +457,17 @@ press("Unpack")
 see("SAM updated Example")
 
 # The page of an app, with the keyboard alone, in a window so low that the page
-# scrolls. Markup in the app's name is shown as it is.
+# scrolls. Markup in the app's name is shown as it is. The page opens while the
+# list hangs, and Cancel ends that, but not the look at the app.
 back("Example")
 run("swaymsg", "output * resolution 480x400")
+run("touch", "stand-in/hangs")
+key("F5")
 go("Details of Example, appimage-example-1")
 key("Return")
+press("Cancel")
 at("<b> & _x")
+run("rm", "stand-in/hangs")
 go("Older windows (X11)")
 go("Rarely Needed")
 key("space")
