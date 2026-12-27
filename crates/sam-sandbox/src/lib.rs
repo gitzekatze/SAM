@@ -460,8 +460,8 @@ pub fn prepare_home_protection_alongside(
 /// included): the start then locks it read-only like SAM's programs
 /// ([`programs_to_guard`]). SAM runs these names from beside its program,
 /// outside the sandbox: menu entries `sam-jail-run`, the window `sam-jail`
-/// and `sam-jail-run`, a menu start's notice the window `sam-jail-gui`, and
-/// a start with filtered D-Bus SAM's own D-Bus filter, the unpacker's
+/// and `sam-jail-run` (its own name, `sam-jail-gui`, is guarded also while
+/// SAM is built without a window), a start with filtered D-Bus SAM's own D-Bus filter, the unpacker's
 /// sandbox `sam-jail` (owner decision of 2026-11-30: SAM brings its own
 /// fixed D-Bus filter). Its list of its programs holds only those that
 /// exist ([`sam_core::util::own_programs`]), so an app that may write the

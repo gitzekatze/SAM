@@ -46,7 +46,7 @@
 # network (an offline build); it must still have the pinned SHA-256.
 #
 # Needs: curl, xz, meson, ninja, a C compiler, pkg-config, the GLib
-# headers (2.76 or newer, the floor libadwaita 1.5 sets for SAM anyway) and,
+# headers (2.76 or newer) and,
 # where upstream's tests run, dbus-daemon.
 # The program is named sam-xdg-dbus-proxy so it never takes the place of
 # the system's xdg-dbus-proxy; upstream's program_prefix option renames
@@ -176,7 +176,7 @@ src="$work/xdg-dbus-proxy-$VERSION"
 # built where they run. Meson may not download anything itself: GLib comes
 # from the system. The GLib version macros keep the copy to GLib 2.76's
 # interface, so a build on a newer system does not quietly need a newer
-# GLib than SAM's window does (libadwaita 1.5 needs 2.76).
+# GLib than that.
 glib='GLIB_VERSION_2_76'
 meson setup "$work/build" "$src" --buildtype=release --wrap-mode=nodownload \
     -Dman=disabled -Dtests="$with_tests" -Dinstalled_tests=false \

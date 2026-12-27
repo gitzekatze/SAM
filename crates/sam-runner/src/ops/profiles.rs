@@ -810,11 +810,11 @@ impl Sam {
             if !added.is_empty() && !confirmed {
                 let mut text = match step {
                     Some(s) => sam_core::i18n::trf(
-                        "Switching off the repair step '{step}' of {app} turns on {items}. Look at it, then repeat it with --yes, or switch it off in SAM's window, which asks.",
+                        "Switching off the repair step '{step}' of {app} turns on {items}. Look at it, then repeat it with --yes.",
                         &[("step", &s), ("app", &app), ("items", &added)],
                     ),
                     None => sam_core::i18n::trf(
-                        "Switching off the repair steps of {app} turns on {items}. Look at it, then repeat it with --yes, or switch them off in SAM's window, which asks.",
+                        "Switching off the repair steps of {app} turns on {items}. Look at it, then repeat it with --yes.",
                         &[("app", &app), ("items", &added)],
                     ),
                 };

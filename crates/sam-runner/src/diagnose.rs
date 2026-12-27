@@ -416,7 +416,7 @@ pub fn diagnose(
     apply_low_risk: bool,
 ) -> Result<DiagnoseResult> {
     if !sam.config.dependencies.dynamic_fallback {
-        bail!("{}", sam_core::i18n::tr("diagnostic runs are switched off; turn on Preferences → Allow diagnostic runs to run an app under strace"));
+        bail!("{}", sam_core::i18n::tr("diagnostic runs, which run an app under strace, are switched off; switch them on with `sam-jail config set dependencies.dynamic_fallback true`"));
     }
     let host = HostInfo::probe();
     let strace = host.tools.strace.clone();

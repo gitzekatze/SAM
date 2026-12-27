@@ -1,8 +1,7 @@
 //! The test and release tools stay out of the programs SAM ships: a release
 //! build of `sam-jail` has no `dev make-fixture`, `bench`,
-//! `set-update-info`, `make-zsync` or `sign-appimage`, and `sam-jail-gui`
-//! has no `--screenshot`, `--size`, `--delay` or `--focus-walk`. The tests
-//! run development builds, which have the tools, so these tests check the
+//! `set-update-info`, `make-zsync` or `sign-appimage`. The tests run
+//! development builds, which have the tools, so these tests check the
 //! switch that leaves them out of release builds; the release gate
 //! (tests/shipped/in-container.sh) checks the finished AppImage itself.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
@@ -131,30 +130,6 @@ fn the_test_and_release_commands_are_left_out_of_release_builds() {
     }
 }
 
-/// `--screenshot`, `--size`, `--delay` and `--focus-walk` are read only in
-/// screenshot.rs, and the window uses that module only behind the switch.
-#[test]
-fn the_window_screenshot_options_are_left_out_of_release_builds() {
-    let main = "crates/sam-gtk/src/main.rs";
-    assert_gated(main, "the screenshot module", |l| l == "mod screenshot;");
-    assert_gated(main, "a use of the screenshot options", |l| {
-        (l.contains(".shot") || l.contains("shot:") || l.contains("screenshot::"))
-            && !l.starts_with("//")
-    });
-    for option in [
-        "\"--screenshot\"",
-        "\"--size\"",
-        "\"--delay\"",
-        "\"--focus-walk\"",
-    ] {
-        assert_eq!(
-            files_with("crates/sam-gtk/src", option),
-            ["crates/sam-gtk/src/screenshot.rs"],
-            "{option} must be read only in screenshot.rs"
-        );
-    }
-}
-
 /// The test AppImages and the test signing are left out of release builds
 /// of the libraries too.
 #[test]
@@ -201,7 +176,7 @@ fn release_builds_never_turn_the_tools_on() {
     let appimage = read("scripts/make-appimage.sh");
     let builds: Vec<&str> = appimage
         .lines()
-        .filter(|l| l.contains("cargo build") && l.contains("sam-gtk"))
+        .filter(|l| l.contains("cargo build") && l.contains("/target/appimage\""))
         .collect();
     assert_eq!(builds.len(), 1, "one build of the AppImage's programs");
     assert!(

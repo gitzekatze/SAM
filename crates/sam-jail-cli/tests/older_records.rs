@@ -18,8 +18,8 @@ use sam_storage::Registry;
 /// The part of the reason that names no file (in English, `LC_ALL=C`).
 const OLDER: &str = "was saved by an older version of SAM, which this version no longer reads";
 
-/// The line the menu's notice adds when opening SAM can repair the app.
-const REPAIR: &str = "Open SAM to repair it.";
+/// What the menu's notice names when a repair step can help the app.
+const REPAIR: &str = "sam-jail repair";
 
 fn bwrap_works() -> bool {
     Command::new("bwrap")

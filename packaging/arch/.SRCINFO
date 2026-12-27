@@ -9,8 +9,6 @@ pkgbase = sam-jail
 	checkdepends = bubblewrap
 	checkdepends = xdg-dbus-proxy
 	makedepends = cargo
-	makedepends = gtk4
-	makedepends = libadwaita
 	makedepends = gettext
 	options = !lto
 	source = sam-0.1.0.tar.gz::https://github.com/gitzekatze/SAM/releases/download/v0.1.0/sam-0.1.0.tar.gz
@@ -28,10 +26,3 @@ pkgname = sam-jail-cli
 	optdepends = passt: "Local network only" for sandboxed apps
 	optdepends = squashfs-tools: additional SquashFS extractor
 	optdepends = strace: diagnostic runs that find missing resources
-
-pkgname = sam-jail
-	pkgdesc = SAM - Sandboxed AppImage Manager: Flatseal-style sandbox manager for AppImages (GTK 4 / libadwaita window)
-	depends = sam-jail-cli=0.1.0
-	depends = gtk4
-	depends = libadwaita
-	depends = hicolor-icon-theme

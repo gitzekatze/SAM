@@ -1,10 +1,10 @@
 # SAM build helper.
 #
-#   make                 build CLI and GUI (GTK 4 / libadwaita) in release mode,
-#                        and SAM's own xdg-dbus-proxy (scripts/build-dbus-proxy.sh)
+#   make                 build the command line in release mode, and SAM's
+#                        own xdg-dbus-proxy (scripts/build-dbus-proxy.sh)
 #   make test            run the Rust test suite
 #   make install         install into $(DESTDIR)$(PREFIX)
-#   make install-cli     CLI only (sam-jail, sam-jail-run, sam-xdg-dbus-proxy)
+#                        (sam-jail, sam-jail-run, sam-xdg-dbus-proxy)
 #   make dist            release tarballs (source + vendored crates) in dist/
 #   make man             regenerate the man pages in data/man
 #   make pot             collect translatable strings into po/sam.pot
@@ -27,12 +27,12 @@ else
 CARGO ?= cargo
 endif
 
-.PHONY: all cli gui dbus-proxy check-dbus-proxy test mutants-diff licenses test-shipped install install-cli install-gui clean dist appimage man pot mo
+.PHONY: all cli dbus-proxy check-dbus-proxy test mutants-diff licenses test-shipped install install-cli clean dist appimage man pot mo
 
 # Languages with a translation (po/LINGUAS).
 LINGUAS := $(shell cat po/LINGUAS 2>/dev/null)
 
-all: dbus-proxy cli gui
+all: dbus-proxy cli
 
 # SAM_OWN_DBUS_PROXY=beside marks these builds: they take their D-Bus
 # filter only from sam-xdg-dbus-proxy beside their programs, as installed
@@ -43,11 +43,8 @@ all: dbus-proxy cli gui
 # one SAM_DBUS_PROXY names). The copy
 # is built first: a marked program never lies there without it, where an
 # app could put a program of its own under the missing name.
-cli: dbus-proxy
+cli: mo dbus-proxy
 	SAM_OWN_DBUS_PROXY=beside $(CARGO) build --release --locked -p sam-jail-cli
-
-gui: mo dbus-proxy
-	SAM_OWN_DBUS_PROXY=beside $(CARGO) build --release --locked -p sam-gtk
 
 # SAM's own xdg-dbus-proxy, from upstream's pinned release, beside the
 # release programs, with upstream's license. Needs meson, ninja, a C
@@ -116,17 +113,10 @@ install-cli: check-dbus-proxy
 	install -Dm644 CHANGELOG.md               "$(DATADIR)/doc/sam/CHANGELOG.md"
 	install -Dm644 LICENSE                    "$(DATADIR)/licenses/sam/LICENSE"
 	install -Dm644 THIRD-PARTY-LICENSES.md    "$(DATADIR)/licenses/sam/THIRD-PARTY-LICENSES.md"
-	for f in data/man/sam-jail*.1; do case "$$f" in *sam-jail-gui.1) ;; *) install -Dm644 "$$f" "$(DATADIR)/man/man1/$${f##*/}" ;; esac; done
-
-install-gui: check-dbus-proxy
-	install -Dm755 target/release/sam-jail-gui           "$(BINDIR)/sam-jail-gui"
-	install -Dm644 data/io.github.gitzekatze.SAM.desktop     "$(DATADIR)/applications/io.github.gitzekatze.SAM.desktop"
-	install -Dm644 data/io.github.gitzekatze.SAM.metainfo.xml "$(DATADIR)/metainfo/io.github.gitzekatze.SAM.metainfo.xml"
-	install -Dm644 data/io.github.gitzekatze.SAM.svg         "$(DATADIR)/icons/hicolor/scalable/apps/io.github.gitzekatze.SAM.svg"
-	install -Dm644 data/man/sam-jail-gui.1                    "$(DATADIR)/man/man1/sam-jail-gui.1"
+	for f in data/man/sam-jail*.1; do install -Dm644 "$$f" "$(DATADIR)/man/man1/$${f##*/}"; done
 	for l in $(LINGUAS); do f=target/locale/$$l/LC_MESSAGES/sam.mo; [ ! -f $$f ] || install -Dm644 $$f "$(DATADIR)/locale/$$l/LC_MESSAGES/sam.mo"; done
 
-install: install-cli install-gui
+install: install-cli
 
 dist:
 	scripts/make-release.sh dist

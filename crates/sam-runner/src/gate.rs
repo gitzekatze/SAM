@@ -187,7 +187,7 @@ pub fn refuse_tmp_grants(
             )
         }
         None => trf(
-            "SAM does not give an app {path}: programs outside the sandbox listen there, such as terminal sessions, SSH connections and the X server, and the app could use them to run commands outside its sandbox, even with read-only access. Nothing was changed. Give each app a folder of its own in /tmp instead; SAM offers one on the app's page.",
+            "SAM does not give an app {path}: programs outside the sandbox listen there, such as terminal sessions, SSH connections and the X server, and the app could use them to run commands outside its sandbox, even with read-only access. Nothing was changed. Give each app a folder of its own in /tmp instead: `sam-jail set` names it when you ask for this place for one app.",
             &[("path", &path)],
         ),
     };
@@ -209,7 +209,7 @@ fn settings(added: &[RiskItem], places: bool) -> Result<()> {
         .map(|i| format!("{} ({})", i.title, i.level.words()))
         .collect();
     let mut text = trf(
-        "This change adds {items}. Look at it, then repeat it with --yes, or make it in SAM's window, which asks.",
+        "This change adds {items}. Look at it, then repeat it with --yes.",
         &[("items", &list.join(", "))],
     );
     // "Your files" turned on or raised: the refusal says, as every question
@@ -254,7 +254,7 @@ fn config(off: &[&str]) -> Result<()> {
     Err(CodedError::new(
         "config-needs-yes",
         trf(
-            "This change turns off a protection for every sandboxed app. {protections} Nothing was saved. Look at it, then repeat it with --yes, or make it in SAM's window, which asks.",
+            "This change turns off a protection for every sandboxed app. {protections} Nothing was saved. Look at it, then repeat it with --yes.",
             &[("protections", &exposed.join(" "))],
         ),
     )
@@ -272,7 +272,7 @@ fn app_output(sug: &Suggestion) -> Result<()> {
     Err(CodedError::new(
         "repair-needs-yes",
         trf(
-            "\"{title}\" comes from what the app printed, which the app controls: {explanation} Look at it, then apply it with --yes, or in SAM's window.",
+            "\"{title}\" comes from what the app printed, which the app controls: {explanation} Look at it, then apply it with --yes.",
             &[("title", &sug.title), ("explanation", &sug.explanation)],
         ),
     )
@@ -361,7 +361,7 @@ fn needs_yes(
     let effect = effect(sug, &e.profile.permissions);
     let text = if added.is_empty() {
         trf(
-            "SAM applies \"{title}\" ({level}) only after a yes. {effect} Look at it, then apply it with --yes, or in SAM's window, which asks.",
+            "SAM applies \"{title}\" ({level}) only after a yes. {effect} Look at it, then apply it with --yes.",
             &[("title", &sug.title), ("level", &level_words), ("effect", &effect)],
         )
     } else {
@@ -370,7 +370,7 @@ fn needs_yes(
             .map(|i| format!("{} ({})", i.title, i.level.words()))
             .collect();
         trf(
-            "SAM applies \"{title}\" ({level}) only after a yes. {effect} It adds {items}. Look at it, then apply it with --yes, or in SAM's window, which asks.",
+            "SAM applies \"{title}\" ({level}) only after a yes. {effect} It adds {items}. Look at it, then apply it with --yes.",
             &[
                 ("title", &sug.title),
                 ("level", &level_words),

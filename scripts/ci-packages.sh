@@ -46,9 +46,9 @@
 # given up.
 set -eu
 
-SUITE="libgtk-4-dev libadwaita-1-dev pkg-config
+SUITE="pkg-config
     bubblewrap xdg-dbus-proxy passt libarchive-tools squashfs-tools python3
-    desktop-file-utils appstream gettext libgtk-4-bin dbus
+    desktop-file-utils appstream gettext dbus
     python3-gi libglib2.0-bin gnupg binutils
     pipewire pipewire-pulse pulseaudio-utils strace
     meson ninja-build libglib2.0-dev dbus-daemon"

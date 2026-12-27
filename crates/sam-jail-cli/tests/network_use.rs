@@ -17,7 +17,7 @@
 //!   `rustfmt::skip` hidden there), and modules of a crate root outside
 //!   `src`; `asm!` and `naked_asm!`; release-only and aarch64-only code;
 //!   `build.rs` and the room helper; libraries' own behaviour.
-//! - Pinned texts: the update module, the window's start and `AppRun`.
+//! - Pinned texts: the update module and `AppRun`.
 //! - The list of libraries SAM is built from.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
@@ -524,12 +524,6 @@ const GATED: &[&str] = &[
     "libc::system",
     "libc::popen",
     "libc::syscall",
-    "gio::Subprocess::newv",
-    "gio::SubprocessLauncher::spawn",
-    "glib::spawn_async",
-    "glib::spawn_async_with_pipes",
-    "glib::spawn_command_line_async",
-    "gio::AppInfo::create_from_commandline",
     // Sockets.
     "std::net::TcpStream::connect",
     "std::net::TcpStream::connect_timeout",
@@ -542,9 +536,6 @@ const GATED: &[&str] = &[
     "libc::socket",
     "libc::connect",
     "libc::sendto",
-    "gio::bus_get",
-    "gio::bus_get_sync",
-    "gio::bus_get_future",
     // Name and account lookups.
     "std::net::ToSocketAddrs::to_socket_addrs",
     "libc::getaddrinfo",
@@ -558,25 +549,6 @@ const GATED: &[&str] = &[
     "libc::getgrnam",
     "libc::getgrnam_r",
     "std::env::home_dir",
-    // Links and remote files.
-    "gtk4::UriLauncher::new",
-    "gtk4::show_uri",
-    "gtk4::show_uri_full",
-    "gtk4::FileLauncher::new",
-    "gio::AppInfo::launch_default_for_uri",
-    "gio::AppInfo::launch_default_for_uri_async",
-    "gio::File::for_uri",
-    "gtk4::LinkButton::new",
-    "gtk4::LinkButton::with_label",
-    "libadwaita::builders::AboutDialogBuilder::website",
-    "libadwaita::builders::AboutDialogBuilder::issue_url",
-    "libadwaita::builders::AboutDialogBuilder::support_url",
-    "libadwaita::builders::AboutDialogBuilder::license_type",
-    "libadwaita::AboutDialog::set_website",
-    "libadwaita::AboutDialog::set_issue_url",
-    "libadwaita::AboutDialog::set_support_url",
-    "libadwaita::AboutDialog::set_license_type",
-    "libadwaita::AboutDialog::add_link",
     // The update chain.
     "sam_runner::updates::check",
     "sam_runner::updates::check_unpacked",
@@ -590,11 +562,8 @@ const GATED: &[&str] = &[
     "sam_runner::ops::Sam::self_update",
     "sam_runner::ops::Sam::self_update_with_keys",
     "sam_runner::ops::Sam::self_update_from",
-    // The window's network commands.
-    "sam_jail_gui::backend::Backend::call_online",
-    // Added after review round 1: more ways to start a program, open a
-    // socket, look up an account or hand over a link, and the window
-    // backend's inner methods, so a new method cannot skip the refusal.
+    // Added after review round 1: more ways to start a program or look up
+    // an account.
     "libc::execl",
     "libc::execle",
     "libc::execlp",
@@ -606,27 +575,6 @@ const GATED: &[&str] = &[
     "libc::getspnam",
     "libc::getservbyname",
     "libc::res_init",
-    "glib::spawn_async_with_fds",
-    "gio::Socket::new",
-    "gio::prelude::SocketExt::connect",
-    "gio::prelude::SocketListenerExt::add_inet_port",
-    "gio::prelude::AppInfoExt::launch",
-    "gio::prelude::AppInfoExt::launch_uris",
-    "gio::AppInfo::launch_default_for_uri_future",
-    "gtk4::UriLauncher::builder",
-    "gio::File::for_commandline_arg",
-    "gio::File::for_parse_name",
-    "sam_jail_gui::backend::Backend::counted",
-    "sam_jail_gui::backend::Backend::call_inner",
-    "sam_jail_gui::backend::Backend::call_progress_inner",
-    // Types (disallowed-types).
-    "gio::SocketClient",
-    "gio::Resolver",
-    "gio::NetworkMonitor",
-    "gio::SocketConnection",
-    "gio::DBusConnection",
-    "gio::DBusProxy",
-    "gio::NetworkAddress",
 ];
 
 /// Every place in SAM's program code that calls a function clippy.toml
@@ -680,132 +628,6 @@ const WAYS_OUT: &[(&str, &str, &str, &str)] = &[
         "gpg to export the developer's key and sign, with the developer's own GnuPG configuration; only the dev tool sign-appimage; runs on this computer.",
     ),
     (
-        "crates/sam-gtk/src/app_page/data.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: a local folder, opened on a click\")]",
-        "let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(&p)));",
-        "Hands a local folder (an app's folder) to the file manager; when the person clicks the button; no web address.",
-    ),
-    (
-        "crates/sam-gtk/src/app_page/data.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: update --decline-key-change, offline\")]",
-        "let r = app.backend.call_online(&refs, None).await;",
-        "sam-jail update --decline-key-change: deletes the download kept for the answer; after the person said no; offline.",
-    ),
-    (
-        "crates/sam-gtk/src/app_page/data.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: update, after the person said Update Anyway\")]",
-        "let r = app.backend.call_online(&refs, None).await;",
-        "sam-jail update --accept-key-change: downloads the update; after the person said Update Anyway; curl's requests only.",
-    ),
-    (
-        "crates/sam-gtk/src/app_page/data.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: update, after the person said Update\")]",
-        "let mut result = app.backend.call_online(&refs, None).await;",
-        "sam-jail update <id>: downloads the update; after the person said Update in the dialog; curl's requests only.",
-    ),
-    (
-        "crates/sam-gtk/src/app_page/render.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: the app's download page\")]",
-        "let launcher = gtk::UriLauncher::new(&page);",
-        "Hands the app's download page to the browser; when the person clicks Open Download Page; SAM sends nothing itself.",
-    ),
-    (
-        "crates/sam-gtk/src/app_page/render.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: update --undo, offline\")]",
-        "let r = app.backend.call_online(&args, None).await;",
-        "sam-jail update <id> --undo: puts the kept version back; when the person clicks the button; offline.",
-    ),
-    (
-        "crates/sam-gtk/src/app_page/render.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: updates <id>, on a click\")]",
-        "let r = app.backend.call_online(&args, None).await;",
-        "sam-jail updates <id>: an update check; when the person clicks Check for Updates; curl's requests only.",
-    ),
-    (
-        "crates/sam-gtk/src/backend.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: sam-jail, SAM's command line tool\")]",
-        "let started = gio::Subprocess::newv(&argv_ref, flags);",
-        "sam-jail --json <command>, SAM's command line tool, for every page of the window; the three commands that go online are refused here (call_online runs them).",
-    ),
-    (
-        "crates/sam-gtk/src/backend.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: sam-jail, SAM's command line tool\")]",
-        "let started = gio::Subprocess::newv(&argv_ref, flags);",
-        "sam-jail --json <command> with progress lines, for adding an app; the three commands that go online are refused here.",
-    ),
-    (
-        "crates/sam-gtk/src/backend.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: sam-jail-run, to start an app\")]",
-        "let started = gio::Subprocess::newv(&argv_ref, gio::SubprocessFlags::NONE);",
-        "sam-jail-run --app-id <id>: starts an app in its sandbox; when the person starts it; the app's network is its own permission.",
-    ),
-    (
-        "crates/sam-gtk/src/backend.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: the terminal GIO picks\")]",
-        "let info = gio::AppInfo::create_from_commandline(&cmd, Some(name), flags);",
-        "The terminal emulator GIO picks, running sam-jail-run for a terminal app; when the person starts it; runs on this computer.",
-    ),
-    (
-        "crates/sam-gtk/src/i18n.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: sam-jail config get\")]",
-        "let mut cmd = std::process::Command::new(cli);",
-        "sam-jail --json config get general.language, before the window opens; runs on this computer.",
-    ),
-    (
-        "crates/sam-gtk/src/main.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: this window again\")]",
-        "let err = cmd.exec();",
-        "Replaces the window with a new one (same program, same arguments) after the person changed the language; runs on this computer.",
-    ),
-    (
-        "crates/sam-gtk/src/main.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: this window again\")]",
-        "let mut cmd = std::process::Command::new(exe);",
-        "Builds the command that starts the window again after a language change; runs on this computer.",
-    ),
-    (
-        "crates/sam-gtk/src/window.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: /bin/sh, to start the new SAM\")]",
-        "let started = gio::Subprocess::newv(&argv, gio::SubprocessFlags::NONE);",
-        "/bin/sh -c 'sleep 1; exec <new SAM>': starts the updated SAM; after the person said Restart; runs on this computer.",
-    ),
-    (
-        "crates/sam-gtk/src/window.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: SAM's release page\")]",
-        "let launcher = gtk::UriLauncher::new(&page);",
-        "Hands SAM's release page to the browser; after the person said Yes in the dialog; SAM sends nothing itself.",
-    ),
-    (
-        "crates/sam-gtk/src/window.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: a link, opened on a click\")]",
-        "let d = d.license_type(gtk::License::Gpl30);",
-        "The About dialog's licence link (libadwaita's GPL page), opened by the browser only on a click.",
-    ),
-    (
-        "crates/sam-gtk/src/window.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: a link, opened on a click\")]",
-        "let d = d.website(\"https://github.com/gitzekatze/SAM\");",
-        "The About dialog's link to SAM's website, opened by the browser only on a click.",
-    ),
-    (
-        "crates/sam-gtk/src/window.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: self-update --check, from the menu\")]",
-        "let r = me.backend.call_online(&args, None).await;",
-        "sam-jail self-update --check: SAM's own update check; when the person chooses Check for SAM Updates; curl's requests only.",
-    ),
-    (
-        "crates/sam-gtk/src/window.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: self-update, after the person said Update\")]",
-        "let r = me.backend.call_online(&[\"self-update\"], None).await;",
-        "sam-jail self-update: downloads SAM's update; after the person said Update; curl's requests only.",
-    ),
-    (
-        "crates/sam-gtk/src/window.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: updates --if-due\")]",
-        "let r = me.backend.call_online(&args, None).await;",
-        "sam-jail updates --if-due at every window start; it returns at once unless the person switched on the daily check (off by default), then curl's requests only.",
-    ),
-    (
         "crates/sam-intake/src/desktop.rs",
         "#[expect(clippy::disallowed_methods, reason = \"way out: update-desktop-database\")]",
         "let _ = Command::new(udd).arg(\"-q\").arg(dir).status();",
@@ -852,12 +674,6 @@ const WAYS_OUT: &[(&str, &str, &str, &str)] = &[
         "#[expect(clippy::disallowed_methods, reason = \"way out: objcopy, for test AppImages\")]",
         "let mut cmd = std::process::Command::new(\"objcopy\");",
         "objcopy to write sections of test AppImages; developer builds and dev tools only; runs on this computer.",
-    ),
-    (
-        "crates/sam-jail-cli/src/bin/sam-jail-run.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: /bin/sh for a desktop notice\")]",
-        "let mut cmd = Command::new(\"/bin/sh\");",
-        "/bin/sh for kdialog, zenity or notify-send: a desktop dialog when a start from the menu fails; runs on this computer.",
     ),
     (
         "crates/sam-jail-cli/src/bin/sam-jail-run.rs",
@@ -1139,7 +955,7 @@ const WAYS_OUT: &[(&str, &str, &str, &str)] = &[
         "crates/sam-runner/src/verify.rs",
         "#[expect(clippy::disallowed_methods, reason = \"way out: bwrap, the sandbox check\")]",
         "let mut command = Command::new(&cmd.program);",
-        "bwrap, the sandbox check of an app; when the person or the window checks an app; the app's network is its own permission.",
+        "bwrap, the sandbox check of an app; when the person checks an app; the app's network is its own permission.",
     ),
     (
         "crates/sam-runner/src/wayland_ctx.rs",
@@ -1242,36 +1058,6 @@ const WAYS_OUT: &[(&str, &str, &str, &str)] = &[
         "",
         "let r = unsafe { fstatfs(fd.as_raw_fd(), &mut st) };",
         "fstatfs on an opened place, for the type of the filesystem it lies on, which a message names; nothing is sent.",
-    ),
-    (
-        "crates/sam-gtk/src/backend.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: sam-jail with progress, after the refusal\")]",
-        "let r = self.call_progress_inner(args, input, on_progress).await;",
-        "call_progress_inner: sam-jail --json <command> with progress lines; only call_with_progress runs it, after the refusal of the commands that go online.",
-    ),
-    (
-        "crates/sam-gtk/src/backend.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: sam-jail, after the refusal\")]",
-        "let r = self.counted(args, input).await;",
-        "counted: sam-jail --json <command> for Backend::call, after the refusal of the commands that go online.",
-    ),
-    (
-        "crates/sam-gtk/src/backend.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: sam-jail, counted\")]",
-        "let r = self.call_inner(args, input).await;",
-        "call_inner: starts sam-jail --json <command>; only counted runs it.",
-    ),
-    (
-        "crates/sam-gtk/src/backend.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: sam-jail, for the listed update actions\")]",
-        "let r = self.counted(args, input).await;",
-        "counted: sam-jail --json <command> for Backend::call_online, whose every caller is listed here.",
-    ),
-    (
-        "crates/sam-gtk/src/backend.rs",
-        "#[expect(clippy::disallowed_methods, reason = \"way out: the terminal GIO picks\")]",
-        "let launched = info.launch(&[], gio::AppLaunchContext::NONE);",
-        "Starts the terminal emulator GIO picks, running sam-jail-run for a terminal app; when the person starts it; runs on this computer.",
     ),
     (
         "crates/sam-runner/src/contracts.rs",
@@ -1668,32 +1454,6 @@ fn pin(text: &str) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// The function `name` in `text`: from its `fn` line to the first line
-/// that holds only `}` at the same indent (rustfmt keeps it so). There
-/// must be exactly one.
-fn function<'a>(text: &'a str, name: &str) -> &'a str {
-    let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    let starts: Vec<usize> = (0..lines.len())
-        .filter(|&i| {
-            let t = lines[i].trim_start();
-            let t = t.strip_prefix("pub ").unwrap_or(t);
-            let t = t.strip_prefix("pub(crate) ").unwrap_or(t);
-            let t = t.strip_prefix("pub(super) ").unwrap_or(t);
-            let t = t.strip_prefix("async ").unwrap_or(t);
-            t.starts_with(&format!("fn {name}("))
-        })
-        .collect();
-    assert_eq!(starts.len(), 1, "fn {name}: {} found", starts.len());
-    let s = starts[0];
-    let indent = &lines[s][..lines[s].len() - lines[s].trim_start().len()];
-    let e = (s..lines.len())
-        .find(|&i| lines[i].trim_end() == format!("{indent}}}"))
-        .unwrap();
-    let from: usize = lines[..s].iter().map(|l| l.len()).sum();
-    let to: usize = lines[..=e].iter().map(|l| l.len()).sum();
-    &text[from..to]
-}
-
 /// The program part of the update module: everything before its tests.
 fn update_module_program() -> String {
     let t = read("crates/sam-runner/src/updates.rs");
@@ -1712,38 +1472,18 @@ fn apprun() -> String {
 /// The reviewed hashes of the update module's program part (which builds
 /// every request SAM sends; its curl arguments are fixed word for word by
 /// `every_update_request_has_exactly_these_curl_arguments` in
-/// crates/sam-runner/src/updates.rs), of the functions below and of
-/// `AppRun`. They are in a file that is not protected, network_use_pins.toml
-/// next to this one: renewing a hash is routine review.
+/// crates/sam-runner/src/updates.rs) and of `AppRun`. They are in a file
+/// that is not protected, network_use_pins.toml next to this one: renewing
+/// a hash is routine review.
 const PINS: &str = include_str!("network_use_pins.toml");
 
-/// The functions the window runs at its start; they run these commands
-/// (each traced by `everyday_commands_make_no_internet_connection` as W1-W11):
-/// `config get general.language`, `version`, `permissions`,
-/// `desktop all refresh`, `config show` (and the two `config set` of an
-/// old settings file), `list`, `discover`, `scan <Downloads>`,
-/// `updates --if-due`, `list`.
-const WINDOW_START: &[(&str, &str)] = &[
-    ("crates/sam-gtk/src/window.rs", "start"),
-    ("crates/sam-gtk/src/window.rs", "check_cli_version"),
-    ("crates/sam-gtk/src/window.rs", "load_catalog"),
-    ("crates/sam-gtk/src/window.rs", "load_config"),
-    ("crates/sam-gtk/src/window.rs", "refresh_apps"),
-    ("crates/sam-gtk/src/window.rs", "count_downloads"),
-    ("crates/sam-gtk/src/window.rs", "refresh_registered"),
-    ("crates/sam-gtk/src/i18n.rs", "apply_language_setting"),
-    ("crates/sam-gtk/src/i18n.rs", "configured_language"),
-    ("crates/sam-gtk/src/main.rs", "main"),
-];
-
 /// The texts that decide when SAM goes online and what it sends are the
-/// reviewed ones: the update module's program part, the functions the
-/// window runs at its start, and `AppRun`. Any change to them, other than
-/// in comments, fails here until the hash is renewed in the same review
-/// that checks the change against docs/security.md ("Network use by SAM
-/// itself").
+/// reviewed ones: the update module's program part and `AppRun`. Any
+/// change to them, other than in comments, fails here until the hash is
+/// renewed in the same review that checks the change against
+/// docs/security.md ("Network use by SAM itself").
 #[test]
-fn the_update_module_the_window_start_and_apprun_are_as_reviewed() {
+fn the_update_module_and_apprun_are_as_reviewed() {
     let pins: toml::Value = toml::from_str(PINS).unwrap();
     let want = |k: &str| {
         pins.get(k)
@@ -1758,21 +1498,8 @@ fn the_update_module_the_window_start_and_apprun_are_as_reviewed() {
             "crates/sam-runner/src/updates.rs (before its tests) changed: review whether SAM now sends another request, to another address or with another argument, then set update_module in crates/sam-jail-cli/tests/network_use_pins.toml to \"{got}\""
         ));
     }
-    for (file, name) in WINDOW_START {
-        let key = format!("{file} {name}");
-        let had = pins["window_start"]
-            .get(&key)
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-        let got = pin(function(&read(file), name));
-        if got != had {
-            problems.push(format!(
-                "{file}: fn {name} changed: review whether the window's start now runs another command, then set \"{key}\" in crates/sam-jail-cli/tests/network_use_pins.toml to \"{got}\""
-            ));
-        }
-    }
-    // `AppRun` runs getconf, `sam-jail-gui --version`, kdialog, zenity and
-    // notify-send, all on this computer.
+    // `AppRun` runs getconf, kdialog, zenity and notify-send, all on this
+    // computer.
     let got = pin(&apprun());
     if got != want("apprun") {
         problems.push(format!(
@@ -1830,10 +1557,6 @@ const LIBRARIES: &[(&str, &str)] = &[
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
     (
-        "autocfg",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
         "backhand",
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
@@ -1850,19 +1573,7 @@ const LIBRARIES: &[(&str, &str)] = &[
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
     (
-        "cairo-rs",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "cairo-sys-rs",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
         "cc",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "cfg-expr",
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
     (
@@ -1954,10 +1665,6 @@ const LIBRARIES: &[(&str, &str)] = &[
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
     (
-        "field-offset",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
         "find-msvc-tools",
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
@@ -1974,107 +1681,11 @@ const LIBRARIES: &[(&str, &str)] = &[
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
     (
-        "futures-channel",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "futures-core",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "futures-executor",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "futures-io",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "futures-macro",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "futures-task",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "futures-util",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "gdk-pixbuf",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "gdk-pixbuf-sys",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "gdk4",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "gdk4-sys",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
         "getrandom",
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
     (
-        "gio",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "gio-sys",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "glib",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "glib-macros",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "glib-sys",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "gobject-sys",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
         "goblin",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "graphene-rs",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "graphene-sys",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "gsk4",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "gsk4-sys",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "gtk4",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "gtk4-macros",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "gtk4-sys",
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
     (
@@ -2114,14 +1725,6 @@ const LIBRARIES: &[(&str, &str)] = &[
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
     (
-        "libadwaita",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "libadwaita-sys",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
         "libc",
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
@@ -2154,10 +1757,6 @@ const LIBRARIES: &[(&str, &str)] = &[
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
     (
-        "memoffset",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
         "no_std_io2",
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
@@ -2167,18 +1766,6 @@ const LIBRARIES: &[(&str, &str)] = &[
     ),
     (
         "once_cell_polyfill",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "pango",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "pango-sys",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "pin-project-lite",
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
     (
@@ -2195,10 +1782,6 @@ const LIBRARIES: &[(&str, &str)] = &[
     ),
     (
         "proc-macro2",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "pulldown-cmark",
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
     (
@@ -2222,10 +1805,6 @@ const LIBRARIES: &[(&str, &str)] = &[
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
     (
-        "rustc_version",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
         "rustix",
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
@@ -2235,7 +1814,6 @@ const LIBRARIES: &[(&str, &str)] = &[
     ),
     ("sam-core", ""),
     ("sam-detect", ""),
-    ("sam-gtk", ""),
     ("sam-intake", ""),
     ("sam-jail-cli", ""),
     ("sam-profile", ""),
@@ -2254,10 +1832,6 @@ const LIBRARIES: &[(&str, &str)] = &[
     ),
     (
         "seccompiler",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "semver",
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
     (
@@ -2293,10 +1867,6 @@ const LIBRARIES: &[(&str, &str)] = &[
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
     (
-        "slab",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
         "smallvec",
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
@@ -2313,15 +1883,7 @@ const LIBRARIES: &[(&str, &str)] = &[
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
     (
-        "system-deps",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
         "tap",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "target-lexicon",
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
     (
@@ -2361,19 +1923,11 @@ const LIBRARIES: &[(&str, &str)] = &[
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
     (
-        "unicase",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
         "unicode-ident",
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
     (
         "utf8parse",
-        "registry+https://github.com/rust-lang/crates.io-index",
-    ),
-    (
-        "version-compare",
         "registry+https://github.com/rust-lang/crates.io-index",
     ),
     (
@@ -3717,9 +3271,8 @@ type Step = (
     &'static [&'static str],
 );
 
-/// The commands traced: the window's start (W1-W11, from
-/// `crates/sam-gtk/src/main.rs`, `i18n.rs` and `window.rs`, pinned by
-/// [`WINDOW_START`]) and the everyday commands of its pages (E1-E22).
+/// The commands traced: those that look around SAM and its settings
+/// (W1-W11) and the everyday ones on an app and this computer (E1-E22).
 /// Each: (label, arguments, the exit statuses it may end with, a program
 /// that must appear in its trace). Exit status 3 is "not passed": the
 /// sandbox check, doctor and its contracts report this computer's state
@@ -3992,8 +3545,8 @@ fn every_command_is_traced_or_named_untraced() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
-/// During the window's start (W1-W11, twice: before and after an app is
-/// added) and the everyday commands (E1-E22), in a test home with an app
+/// During the commands that look around SAM (W1-W11, twice: before and after
+/// an app is added) and the everyday ones (E1-E22), in a test home with an app
 /// whose network is "none", each command did its work (its exit status,
 /// and the program that shows it ran: an unpack tool for `add`, Bubblewrap
 /// for `run`, `verify` and `doctor`, GnuPG for `doctor --contracts`), and

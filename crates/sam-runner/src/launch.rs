@@ -520,7 +520,7 @@ fn appimage_not_shown() -> Warning {
     Warning::warn(
         "source-stale",
         "AppImage changed",
-        "The file at the AppImage's place is not the AppImage SAM unpacked, so the app does not see it (APPIMAGE is not set) and SAM starts the unpacked copy. If you replaced the AppImage yourself, Unpack Again makes SAM take the new file.",
+        "The file at the AppImage's place is not the AppImage SAM unpacked, so the app does not see it (APPIMAGE is not set) and SAM starts the unpacked copy. If you replaced the AppImage yourself, Unpack Again (sam-jail reextract) makes SAM take the new file.",
     )
 }
 
@@ -558,7 +558,7 @@ fn preflight_record(app: &AppEntry) -> (Vec<String>, Vec<Warning>) {
     let warns: Vec<Warning> = Vec::new();
     if app.changed_outside {
         errors.push(sam_core::i18n::trf(
-            "The settings of {app} were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review {id}`.",
+            "The settings of {app} were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: run `sam-jail review {id}`.",
             &[("app", &sam_core::util::display_safe(app.display_name(), 80)), ("id", &app.id)],
         ));
     }
@@ -568,13 +568,13 @@ fn preflight_record(app: &AppEntry) -> (Vec<String>, Vec<Warning>) {
     // until a person has confirmed them (audit U-M11).
     if !app.reviewed {
         errors.push(sam_core::i18n::trf(
-            "The settings of {app} have not been confirmed yet: SAM chose them partly from what the app says about itself. SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review {id}`.",
+            "The settings of {app} have not been confirmed yet: SAM chose them partly from what the app says about itself. SAM does not start the app until you have looked at them: run `sam-jail review {id}`.",
             &[("app", &sam_core::util::display_safe(app.display_name(), 80)), ("id", &app.id)],
         ));
     }
     if app.content_changed_outside {
         errors.push(sam_core::i18n::trf(
-            "The AppImage file of {app} was replaced by something other than a SAM update since it was last unpacked, and it still has the old settings. SAM does not start it until you have looked at it: open the app in SAM and confirm, or run `sam-jail review {id}`.",
+            "The AppImage file of {app} was replaced by something other than a SAM update since it was last unpacked, and it still has the old settings. SAM does not start it until you have looked at it: run `sam-jail review {id}`.",
             &[("app", &sam_core::util::display_safe(app.display_name(), 80)), ("id", &app.id)],
         ));
     }
