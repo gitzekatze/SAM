@@ -2003,7 +2003,7 @@ msgstr ""
 msgid "SAM cannot pass on {path}: its name is not valid text. Rename it, then start the app again."
 msgstr ""
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:264 crates/sam-jail-cli/src/bin/sam-jail-run.rs:296 crates/sam-jail-cli/src/bin/sam-jail-run.rs:314 crates/sam-jail-cli/src/bin/sam-jail-run.rs:325 crates/sam-jail-cli/src/bin/sam-jail-run.rs:351
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:264 crates/sam-jail-cli/src/bin/sam-jail-run.rs:296 crates/sam-jail-cli/src/bin/sam-jail-run.rs:314 crates/sam-jail-cli/src/bin/sam-jail-run.rs:325 crates/sam-jail-cli/src/bin/sam-jail-run.rs:350
 msgid "SAM could not start the app"
 msgstr ""
 
@@ -2016,64 +2016,64 @@ msgstr ""
 msgid "SAM did not start the app"
 msgstr ""
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:382
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:381
 #. Keep the {placeholders}; their order may change.
 msgid "{app} is running without some of its protection"
 msgstr ""
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:386
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:385
 #. Keep the {placeholders}; their order may change.
 msgid "This start runs without {layers}, which its settings ask for. It still runs in its sandbox. `sam-jail doctor` shows which protections this computer has."
 msgstr ""
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:435 crates/sam-runner/src/ops/maintain.rs:246 crates/sam-runner/src/ops/maintain.rs:257 crates/sam-runner/src/ops/maintain.rs:370 crates/sam-runner/src/ops/maintain.rs:551 crates/sam-runner/src/ops/maintain.rs:568
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:434 crates/sam-runner/src/ops/maintain.rs:246 crates/sam-runner/src/ops/maintain.rs:257 crates/sam-runner/src/ops/maintain.rs:370 crates/sam-runner/src/ops/maintain.rs:551 crates/sam-runner/src/ops/maintain.rs:568
 #. Keep the {placeholders}; their order may change.
 msgid "no registered app '{id}'"
 msgstr ""
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:440
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:439
 msgid "unpacking the AppImage again"
 msgstr ""
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:449 crates/sam-jail-cli/src/bin/sam-jail-run.rs:458
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:448 crates/sam-jail-cli/src/bin/sam-jail-run.rs:457
 #. Keep the {placeholders}; their order may change.
 msgid "{app} was not started"
 msgstr ""
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:450
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:449
 #. Keep the {placeholders}; their order may change.
 msgid "{reason}. `sam-jail verify {id}` shows the whole check."
 msgstr ""
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:482
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:481
 msgid "Start it anyway, this one time? [y/N] "
 msgstr ""
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:510
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:509
 #. Keep the {placeholders}; their order may change.
 msgid "{app} ended: {summary}"
 msgstr ""
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:518
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:517
 #. Keep the {placeholders}; their order may change.
 msgid "{app} did not run: {summary}"
 msgstr ""
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:526 crates/sam-jail-cli/src/bin/sam-jail-run.rs:549
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:525 crates/sam-jail-cli/src/bin/sam-jail-run.rs:548
 #. Keep the {placeholders}; their order may change.
 msgid "SAM found a likely fix: {fix}."
 msgstr ""
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:531
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:530
 msgid "Press Enter to close this window."
 msgstr ""
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:538
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:537
 #. Keep the {placeholders}; their order may change.
 msgid "{app} failed to start"
 msgstr ""
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:555
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:554
 #. Keep the {placeholders}; their order may change.
 msgid "{app} stopped right after starting"
 msgstr ""
@@ -2172,7 +2172,7 @@ msgstr ""
 
 #: crates/sam-jail-cli/src/main.rs:580
 #. Keep the {placeholders}; their order may change.
-msgid "Review the permissions with `sam-jail info {id}` or in the SAM app, then `sam-jail review {id}`."
+msgid "Review the permissions with `sam-jail info {id}`, then `sam-jail review {id}`."
 msgstr ""
 
 #: crates/sam-jail-cli/src/main.rs:622
@@ -4219,7 +4219,7 @@ msgstr ""
 
 #: crates/sam-runner/src/ops/profiles.rs:890
 #. Keep the {placeholders}; their order may change.
-msgid "{app} changed since this page showed it. Look at it again, then confirm."
+msgid "{app} changed since it was shown. Look at it again, then confirm."
 msgstr ""
 
 #: crates/sam-runner/src/ops/profiles.rs:947

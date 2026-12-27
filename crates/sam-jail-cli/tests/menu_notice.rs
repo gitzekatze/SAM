@@ -159,9 +159,8 @@ fn add(root: &Path, name: &str, apprun: &str) -> String {
 
 /// A start SAM refuses before any sandbox is built (an app it does not
 /// know, a file name that is not text) is told in a notice, naming what
-/// went wrong; the start still ends with an error. An app SAM does not know
-/// has nothing to repair, so that notice does not name the repair command;
-/// any other refusal does, in a sentence of its own.
+/// went wrong; the start still ends with an error. No repair step helps
+/// against a refusal, so none of these notices names the repair command.
 #[test]
 fn a_refused_menu_start_is_told_in_a_notice() {
     let tmp = tempfile::tempdir().unwrap();
@@ -189,10 +188,8 @@ fn a_refused_menu_start_is_told_in_a_notice() {
         String::from_utf8_lossy(&run.stderr)
     );
 
-    // Any other refusal (here: settings SAM cannot read) names the repair
-    // command. The refusal ends with its function, "(SAM function 19)";
-    // the notice's own sentence starts after a full stop, never run into
-    // it: a notice shows no line breaks.
+    // Any other refusal (here: settings SAM cannot read) ends with its
+    // function and names no repair command either.
     fs::remove_file(root.join("notices")).unwrap();
     fs::create_dir(root.join("config/config.toml")).unwrap();
     let run = menu_start(root, &[OsStr::new("--app-id"), OsStr::new("x")]);
@@ -200,8 +197,9 @@ fn a_refused_menu_start_is_told_in_a_notice() {
     let seen = read(&root.join("notices"));
     assert!(
         seen.contains("SAM could not start the app")
-            && seen.contains("(SAM function 19). `sam-jail repair x` lists its repair steps."),
-        "the notice names the repair command: {seen:?}\n{}",
+            && seen.contains("(SAM function 19)")
+            && !seen.contains("sam-jail repair"),
+        "the notice says why and names no repair: {seen:?}\n{}",
         String::from_utf8_lossy(&run.stderr)
     );
 }

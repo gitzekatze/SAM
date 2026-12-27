@@ -346,10 +346,9 @@ fn main() {
                 );
                 std::process::exit(sam_core::error::EXIT_PROTECTION_MISSING);
             }
-            let id = parse_launch_args(&asked).map_or(String::new(), |(id, _)| id);
             notify(
                 &sam_core::i18n::tr("SAM could not start the app"),
-                &format!("{message} ({part}). {}", repair_hint(&id)),
+                &format!("{message} ({part})"),
             );
             std::process::exit(1);
         }

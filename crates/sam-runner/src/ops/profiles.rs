@@ -888,7 +888,7 @@ impl Sam {
                     return Err(sam_core::error::CodedError::new(
                         "review-out-of-date",
                         sam_core::i18n::trf(
-                            "{app} changed since this page showed it. Look at it again, then confirm.",
+                            "{app} changed since it was shown. Look at it again, then confirm.",
                             &[("app", &sam_core::util::display_safe(e.display_name(), 80))],
                         ),
                     )

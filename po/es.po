@@ -369,7 +369,10 @@ msgid ""
 "Raw Bubblewrap arguments are no longer supported, and the settings of {app} "
 "still have {count} of them. SAM does not start the app with them. Remove "
 "them with `sam-jail set {id} advanced.extra_bwrap_args '[]'`."
-msgstr "Los argumentos directos de Bubblewrap ya no son compatibles, y los ajustes de {app} aún tienen {count} de ellos. SAM no inicia la aplicación con ellos. Quítalos con `sam-jail set {id} advanced.extra_bwrap_args '[]'`."
+msgstr ""
+"Los argumentos directos de Bubblewrap ya no son compatibles, y los ajustes "
+"de {app} aún tienen {count} de ellos. SAM no inicia la aplicación con ellos. "
+"Quítalos con `sam-jail set {id} advanced.extra_bwrap_args '[]'`."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-core/src/permissions.rs:1310
@@ -1171,7 +1174,11 @@ msgid ""
 "granted it and now leads to {now}. If you changed it yourself, look with sam-"
 "jail info {id} and confirm the new place with sam-jail review {id}. If you "
 "did not, put the link back."
-msgstr "SAM no ha iniciado {app}: la carpeta adicional {folder} llevaba a {was} cuando la concediste y ahora lleva a {now}. Si la cambiaste tú, mírala con sam-jail info {id} y confirma el nuevo lugar con sam-jail review {id}. Si no, vuelve a poner el enlace como estaba."
+msgstr ""
+"SAM no ha iniciado {app}: la carpeta adicional {folder} llevaba a {was} "
+"cuando la concediste y ahora lleva a {now}. Si la cambiaste tú, mírala con "
+"sam-jail info {id} y confirma el nuevo lugar con sam-jail review {id}. Si "
+"no, vuelve a poner el enlace como estaba."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-core/src/places.rs:565
@@ -1180,7 +1187,11 @@ msgid ""
 "{folder} leads, and it now leads to {now}. If you changed it yourself, look "
 "with sam-jail info {id} and confirm the new place with sam-jail review {id}. "
 "If you did not, put the link back."
-msgstr "SAM no ha iniciado {app}: SAM aún no ha recordado adónde lleva la carpeta adicional {folder}, y ahora lleva a {now}. Si la cambiaste tú, mírala con sam-jail info {id} y confirma el nuevo lugar con sam-jail review {id}. Si no, vuelve a poner el enlace como estaba."
+msgstr ""
+"SAM no ha iniciado {app}: SAM aún no ha recordado adónde lleva la carpeta "
+"adicional {folder}, y ahora lleva a {now}. Si la cambiaste tú, mírala con "
+"sam-jail info {id} y confirma el nuevo lugar con sam-jail review {id}. Si "
+"no, vuelve a poner el enlace como estaba."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-core/src/places.rs:577
@@ -2857,7 +2868,11 @@ msgid ""
 "{needed}, but the folder {folder} has only {free} free. Free some space, or "
 "choose another folder for unpacked apps with `sam-jail config set "
 "extraction.location FOLDER`."
-msgstr "No hay espacio libre suficiente para desempaquetar este AppImage: necesita unos {needed}, pero la carpeta {folder} solo tiene {free} libres. Libera espacio o elige otra carpeta para las aplicaciones desempaquetadas con `sam-jail config set extraction.location CARPETA`."
+msgstr ""
+"No hay espacio libre suficiente para desempaquetar este AppImage: necesita "
+"unos {needed}, pero la carpeta {folder} solo tiene {free} libres. Libera "
+"espacio o elige otra carpeta para las aplicaciones desempaquetadas con `sam-"
+"jail config set extraction.location CARPETA`."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-intake/src/extract.rs:275
@@ -2895,7 +2910,11 @@ msgid ""
 "removed the part that was already unpacked. Free some space, or choose "
 "another folder for unpacked apps with `sam-jail config set "
 "extraction.location FOLDER`."
-msgstr "El disco se llenó al desempaquetar este AppImage en {folder}. SAM quitó la parte que ya estaba desempaquetada. Libera espacio o elige otra carpeta para las aplicaciones desempaquetadas con `sam-jail config set extraction.location CARPETA`."
+msgstr ""
+"El disco se llenó al desempaquetar este AppImage en {folder}. SAM quitó la "
+"parte que ya estaba desempaquetada. Libera espacio o elige otra carpeta para "
+"las aplicaciones desempaquetadas con `sam-jail config set "
+"extraction.location CARPETA`."
 
 #: crates/sam-intake/src/extract.rs:373 crates/sam-intake/src/extract.rs:420
 #: crates/sam-intake/src/peek.rs:66
@@ -3195,7 +3214,7 @@ msgstr ""
 #: crates/sam-jail-cli/src/bin/sam-jail-run.rs:296
 #: crates/sam-jail-cli/src/bin/sam-jail-run.rs:314
 #: crates/sam-jail-cli/src/bin/sam-jail-run.rs:325
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:351
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:350
 msgid "SAM could not start the app"
 msgstr "SAM no pudo iniciar la aplicación"
 
@@ -3212,19 +3231,22 @@ msgid "SAM did not start the app"
 msgstr "SAM no ha iniciado la aplicación"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:382
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:381
 msgid "{app} is running without some of its protection"
 msgstr "{app} se está ejecutando sin parte de su protección"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:386
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:385
 msgid ""
 "This start runs without {layers}, which its settings ask for. It still runs "
 "in its sandbox. `sam-jail doctor` shows which protections this computer has."
-msgstr "Este inicio se ejecuta sin {layers}, aunque sus ajustes lo piden. Sigue ejecutándose en su entorno aislado. `sam-jail doctor` muestra qué protecciones tiene este equipo."
+msgstr ""
+"Este inicio se ejecuta sin {layers}, aunque sus ajustes lo piden. Sigue "
+"ejecutándose en su entorno aislado. `sam-jail doctor` muestra qué "
+"protecciones tiene este equipo."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:435
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:434
 #: crates/sam-runner/src/ops/maintain.rs:246
 #: crates/sam-runner/src/ops/maintain.rs:257
 #: crates/sam-runner/src/ops/maintain.rs:370
@@ -3233,52 +3255,52 @@ msgstr "Este inicio se ejecuta sin {layers}, aunque sus ajustes lo piden. Sigue 
 msgid "no registered app '{id}'"
 msgstr "no hay ninguna aplicación registrada «{id}»"
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:440
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:439
 msgid "unpacking the AppImage again"
 msgstr "desempaquetando de nuevo el AppImage"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:449
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:458
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:448
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:457
 msgid "{app} was not started"
 msgstr "{app} no se inició"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:450
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:449
 msgid "{reason}. `sam-jail verify {id}` shows the whole check."
 msgstr "{reason}. `sam-jail verify {id}` muestra la comprobación completa."
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:482
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:481
 msgid "Start it anyway, this one time? [y/N] "
 msgstr "¿Iniciarla de todos modos, solo esta vez? [s/N] "
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:510
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:509
 msgid "{app} ended: {summary}"
 msgstr "{app} terminó: {summary}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:518
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:517
 msgid "{app} did not run: {summary}"
 msgstr "{app} no se ejecutó: {summary}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:526
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:549
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:525
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:548
 msgid "SAM found a likely fix: {fix}."
 msgstr "SAM encontró una solución probable: {fix}."
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:531
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:530
 msgid "Press Enter to close this window."
 msgstr "Pulsa Intro para cerrar esta ventana."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:538
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:537
 msgid "{app} failed to start"
 msgstr "{app} no pudo iniciarse"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:555
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:554
 msgid "{app} stopped right after starting"
 msgstr "{app} se detuvo justo después de iniciarse"
 
@@ -3383,11 +3405,11 @@ msgstr "{app} ya estaba registrada; se actualizó su ubicación."
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-jail-cli/src/main.rs:580
 msgid ""
-"Review the permissions with `sam-jail info {id}` or in the SAM app, then "
-"`sam-jail review {id}`."
+"Review the permissions with `sam-jail info {id}`, then `sam-jail review {id}"
+"`."
 msgstr ""
-"Revisa los permisos con `sam-jail info {id}` o en SAM y luego ejecuta `sam-"
-"jail review {id}`."
+"Revisa los permisos con `sam-jail info {id}` y luego ejecuta `sam-jail "
+"review {id}`."
 
 #: crates/sam-jail-cli/src/main.rs:622
 msgid ""
@@ -4134,7 +4156,10 @@ msgstr ""
 msgid ""
 "diagnostic runs, which run an app under strace, are switched off; switch "
 "them on with `sam-jail config set dependencies.dynamic_fallback true`"
-msgstr "las ejecuciones de diagnóstico, que ejecutan una aplicación con strace, están desactivadas; actívalas con `sam-jail config set dependencies.dynamic_fallback true`"
+msgstr ""
+"las ejecuciones de diagnóstico, que ejecutan una aplicación con strace, "
+"están desactivadas; actívalas con `sam-jail config set "
+"dependencies.dynamic_fallback true`"
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/diagnose.rs:426
@@ -4664,7 +4689,11 @@ msgid ""
 "…), where programs outside the sandbox listen: {apps}. Replace each grant "
 "with a folder of the app's own with sam-jail hints APP --apply tmp-own-"
 "folder."
-msgstr "Estas aplicaciones ven /tmp o una carpeta de sockets conocida dentro (tmux, SSH, el servidor X …), donde esperan conexiones programas fuera del entorno aislado: {apps}. Sustituye cada permiso por una carpeta propia de la aplicación con sam-jail hints APP --apply tmp-own-folder."
+msgstr ""
+"Estas aplicaciones ven /tmp o una carpeta de sockets conocida dentro (tmux, "
+"SSH, el servidor X …), donde esperan conexiones programas fuera del entorno "
+"aislado: {apps}. Sustituye cada permiso por una carpeta propia de la "
+"aplicación con sam-jail hints APP --apply tmp-own-folder."
 
 #: crates/sam-runner/src/file_checks.rs:435
 msgid "Your home folder"
@@ -4739,7 +4768,13 @@ msgid ""
 "could use them to run commands outside its sandbox, even with read-only "
 "access. Nothing was changed. Give each app a folder of its own in /tmp "
 "instead: `sam-jail set` names it when you ask for this place for one app."
-msgstr "SAM no da {path} a ninguna aplicación: allí esperan conexiones programas fuera del entorno aislado, como sesiones de terminal, conexiones SSH y el servidor X, y la aplicación podría usarlos para ejecutar órdenes fuera de su entorno aislado, incluso con acceso de solo lectura. No se cambió nada. En su lugar, da a cada aplicación una carpeta propia en /tmp: `sam-jail set` la nombra cuando pides este lugar para una sola aplicación."
+msgstr ""
+"SAM no da {path} a ninguna aplicación: allí esperan conexiones programas "
+"fuera del entorno aislado, como sesiones de terminal, conexiones SSH y el "
+"servidor X, y la aplicación podría usarlos para ejecutar órdenes fuera de su "
+"entorno aislado, incluso con acceso de solo lectura. No se cambió nada. En "
+"su lugar, da a cada aplicación una carpeta propia en /tmp: `sam-jail set` la "
+"nombra cuando pides este lugar para una sola aplicación."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/gate.rs:211
@@ -4785,28 +4820,36 @@ msgstr ""
 msgid ""
 "This change turns off a protection for every sandboxed app. {protections} "
 "Nothing was saved. Look at it, then repeat it with --yes."
-msgstr "Este cambio desactiva una protección para todas las aplicaciones en sandbox. {protections} No se ha guardado nada. Revísalo y luego repítelo con --yes."
+msgstr ""
+"Este cambio desactiva una protección para todas las aplicaciones en sandbox. "
+"{protections} No se ha guardado nada. Revísalo y luego repítelo con --yes."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/gate.rs:274
 msgid ""
 "\"{title}\" comes from what the app printed, which the app controls: "
 "{explanation} Look at it, then apply it with --yes."
-msgstr "«{title}» viene de lo que imprimió la app, y eso lo controla la app: {explanation} Revísalo y luego aplícalo con --yes."
+msgstr ""
+"«{title}» viene de lo que imprimió la app, y eso lo controla la app: "
+"{explanation} Revísalo y luego aplícalo con --yes."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/gate.rs:363
 msgid ""
 "SAM applies \"{title}\" ({level}) only after a yes. {effect} Look at it, "
 "then apply it with --yes."
-msgstr "SAM aplica «{title}» ({level}) solo después de un sí. {effect} Revísalo y luego aplícalo con --yes."
+msgstr ""
+"SAM aplica «{title}» ({level}) solo después de un sí. {effect} Revísalo y "
+"luego aplícalo con --yes."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/gate.rs:372
 msgid ""
 "SAM applies \"{title}\" ({level}) only after a yes. {effect} It adds "
 "{items}. Look at it, then apply it with --yes."
-msgstr "SAM aplica «{title}» ({level}) solo después de un sí. {effect} Añade {items}. Revísalo y luego aplícalo con --yes."
+msgstr ""
+"SAM aplica «{title}» ({level}) solo después de un sí. {effect} Añade "
+"{items}. Revísalo y luego aplícalo con --yes."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/home_live.rs:49
@@ -5049,31 +5092,48 @@ msgid ""
 "app does not see it (APPIMAGE is not set) and SAM starts the unpacked copy. "
 "If you replaced the AppImage yourself, Unpack Again (sam-jail reextract) "
 "makes SAM take the new file."
-msgstr "El archivo en el lugar del AppImage no es el AppImage que SAM desempaquetó, así que la app no lo ve (APPIMAGE no está definida) y SAM arranca la copia desempaquetada. Si tú mismo reemplazaste el AppImage, «Desempaquetar de nuevo» (sam-jail reextract) hace que SAM tome el archivo nuevo."
+msgstr ""
+"El archivo en el lugar del AppImage no es el AppImage que SAM desempaquetó, "
+"así que la app no lo ve (APPIMAGE no está definida) y SAM arranca la copia "
+"desempaquetada. Si tú mismo reemplazaste el AppImage, «Desempaquetar de "
+"nuevo» (sam-jail reextract) hace que SAM tome el archivo nuevo."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/launch.rs:560
 msgid ""
 "The settings of {app} were changed outside SAM (by a script, another program "
-"or a damaged file). SAM does not start the app until you have looked at "
-"them with `sam-jail info {id}` and confirmed them with `sam-jail review {id}`."
-msgstr "Los ajustes de {app} se cambiaron fuera de SAM (con un script, otro programa o un archivo dañado). SAM no inicia la aplicación hasta que los hayas mirado con `sam-jail info {id}` y confirmado con `sam-jail review {id}`."
+"or a damaged file). SAM does not start the app until you have looked at them "
+"with `sam-jail info {id}` and confirmed them with `sam-jail review {id}`."
+msgstr ""
+"Los ajustes de {app} se cambiaron fuera de SAM (con un script, otro programa "
+"o un archivo dañado). SAM no inicia la aplicación hasta que los hayas mirado "
+"con `sam-jail info {id}` y confirmado con `sam-jail review {id}`."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/launch.rs:570
 msgid ""
 "The settings of {app} have not been confirmed yet: SAM chose them partly "
 "from what the app says about itself. SAM does not start the app until you "
-"have looked at them with `sam-jail info {id}` and confirmed them with `sam-jail review {id}`."
-msgstr "Los ajustes de {app} aún no se han confirmado: SAM los eligió en parte según lo que la aplicación dice de sí misma. SAM no inicia la aplicación hasta que los hayas mirado con `sam-jail info {id}` y confirmado con `sam-jail review {id}`."
+"have looked at them with `sam-jail info {id}` and confirmed them with `sam-"
+"jail review {id}`."
+msgstr ""
+"Los ajustes de {app} aún no se han confirmado: SAM los eligió en parte según "
+"lo que la aplicación dice de sí misma. SAM no inicia la aplicación hasta que "
+"los hayas mirado con `sam-jail info {id}` y confirmado con `sam-jail review "
+"{id}`."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/launch.rs:576
 msgid ""
 "The AppImage file of {app} was replaced by something other than a SAM update "
 "since it was last unpacked, and it still has the old settings. SAM does not "
-"start it until you have looked at it with `sam-jail info {id}` and confirmed it with `sam-jail review {id}`."
-msgstr "El archivo AppImage de {app} fue sustituido por algo que no es una actualización de SAM desde que se descomprimió por última vez, y aún tiene los ajustes antiguos. SAM no lo inicia hasta que lo hayas mirado con `sam-jail info {id}` y confirmado con `sam-jail review {id}`."
+"start it until you have looked at it with `sam-jail info {id}` and confirmed "
+"it with `sam-jail review {id}`."
+msgstr ""
+"El archivo AppImage de {app} fue sustituido por algo que no es una "
+"actualización de SAM desde que se descomprimió por última vez, y aún tiene "
+"los ajustes antiguos. SAM no lo inicia hasta que lo hayas mirado con `sam-"
+"jail info {id}` y confirmado con `sam-jail review {id}`."
 
 #: crates/sam-runner/src/launch.rs:582
 msgid ""
@@ -5655,7 +5715,12 @@ msgid ""
 "there, and the app could use them to run commands outside its sandbox. "
 "Nothing was added. Add the app without it, then give it a folder of its own: "
 "`sam-jail set` names it when you ask for this place."
-msgstr "SAM no añade {app} con {path}: allí esperan conexiones programas fuera del entorno aislado, y la aplicación podría usarlos para ejecutar órdenes fuera de su entorno aislado. No se añadió nada. Añade la aplicación sin esa carpeta y después dale una carpeta propia: `sam-jail set` la nombra cuando pides este lugar."
+msgstr ""
+"SAM no añade {app} con {path}: allí esperan conexiones programas fuera del "
+"entorno aislado, y la aplicación podría usarlos para ejecutar órdenes fuera "
+"de su entorno aislado. No se añadió nada. Añade la aplicación sin esa "
+"carpeta y después dale una carpeta propia: `sam-jail set` la nombra cuando "
+"pides este lugar."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/ops/add.rs:171
@@ -5846,7 +5911,10 @@ msgstr ""
 msgid ""
 "SAM has not unpacked this app yet, so it does not check it for updates. Use "
 "Unpack Again (sam-jail reextract) and look at the app first."
-msgstr "SAM todavía no ha desempaquetado esta aplicación, así que no busca actualizaciones para ella. Usa «Desempaquetar de nuevo» (sam-jail reextract) y revisa primero la aplicación."
+msgstr ""
+"SAM todavía no ha desempaquetado esta aplicación, así que no busca "
+"actualizaciones para ella. Usa «Desempaquetar de nuevo» (sam-jail reextract) "
+"y revisa primero la aplicación."
 
 #: crates/sam-runner/src/ops/maintain.rs:1144
 msgid "update it"
@@ -5862,7 +5930,9 @@ msgstr "falta el AppImage {file}; indica primero a SAM su nueva ubicación"
 msgid ""
 "SAM has not unpacked {app} yet, so it does not update it. Use Unpack Again "
 "(sam-jail reextract) and look at the app first."
-msgstr "SAM aún no ha desempaquetado {app}, así que no lo actualiza. Usa «Desempaquetar de nuevo» (sam-jail reextract) y revisa la app primero."
+msgstr ""
+"SAM aún no ha desempaquetado {app}, así que no lo actualiza. Usa "
+"«Desempaquetar de nuevo» (sam-jail reextract) y revisa la app primero."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/ops/maintain.rs:1236
@@ -5870,7 +5940,10 @@ msgid ""
 "{file} changed outside SAM since it was last unpacked, so SAM does not "
 "update it: another program may have replaced it. Use Unpack Again (sam-jail "
 "reextract) and look at the app first."
-msgstr "{file} cambió fuera de SAM desde la última vez que se desempaquetó, así que SAM no lo actualiza: puede que otro programa lo haya reemplazado. Usa «Desempaquetar de nuevo» (sam-jail reextract) y revisa primero la aplicación."
+msgstr ""
+"{file} cambió fuera de SAM desde la última vez que se desempaquetó, así que "
+"SAM no lo actualiza: puede que otro programa lo haya reemplazado. Usa "
+"«Desempaquetar de nuevo» (sam-jail reextract) y revisa primero la aplicación."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/ops/maintain.rs:1247
@@ -6000,7 +6073,11 @@ msgid ""
 "{file} changed outside SAM since it was last unpacked, so SAM does not go "
 "back: another program may have replaced it. Use Unpack Again (sam-jail "
 "reextract) and look at the app first."
-msgstr "{file} cambió fuera de SAM desde la última vez que se desempaquetó, así que SAM no vuelve a la versión anterior: puede que otro programa lo haya reemplazado. Usa «Desempaquetar de nuevo» (sam-jail reextract) y revisa primero la aplicación."
+msgstr ""
+"{file} cambió fuera de SAM desde la última vez que se desempaquetó, así que "
+"SAM no vuelve a la versión anterior: puede que otro programa lo haya "
+"reemplazado. Usa «Desempaquetar de nuevo» (sam-jail reextract) y revisa "
+"primero la aplicación."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/ops/maintain.rs:1916
@@ -6009,7 +6086,12 @@ msgid ""
 "copy of the version it was putting in place ({file}) is gone or changed, so "
 "SAM cannot finish it. The app's file stays as it is; use Unpack Again (sam-"
 "jail reextract) and look at the app first."
-msgstr "Una actualización o vuelta atrás anterior se detuvo antes de terminar, y la copia propia de SAM de la versión que estaba colocando ({file}) falta o ha cambiado, así que SAM no puede terminarla. El archivo de la app se queda como está; usa «Desempaquetar de nuevo» (sam-jail reextract) y revisa la app primero."
+msgstr ""
+"Una actualización o vuelta atrás anterior se detuvo antes de terminar, y la "
+"copia propia de SAM de la versión que estaba colocando ({file}) falta o ha "
+"cambiado, así que SAM no puede terminarla. El archivo de la app se queda "
+"como está; usa «Desempaquetar de nuevo» (sam-jail reextract) y revisa la app "
+"primero."
 
 #: crates/sam-runner/src/ops/maintain.rs:2013
 msgid ""
@@ -6339,22 +6421,24 @@ msgstr ""
 msgid ""
 "Switching off the repair step '{step}' of {app} turns on {items}. Look at "
 "it, then repeat it with --yes."
-msgstr "Desactivar el paso de reparación «{step}» de {app} activa {items}. Revísalo y luego repítelo con --yes."
+msgstr ""
+"Desactivar el paso de reparación «{step}» de {app} activa {items}. Revísalo "
+"y luego repítelo con --yes."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/ops/profiles.rs:816
 msgid ""
 "Switching off the repair steps of {app} turns on {items}. Look at it, then "
 "repeat it with --yes."
-msgstr "Desactivar los pasos de reparación de {app} activa {items}. Revísalo y luego repítelo con --yes."
+msgstr ""
+"Desactivar los pasos de reparación de {app} activa {items}. Revísalo y luego "
+"repítelo con --yes."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/ops/profiles.rs:890
-msgid ""
-"{app} changed since this page showed it. Look at it again, then confirm."
+msgid "{app} changed since it was shown. Look at it again, then confirm."
 msgstr ""
-"{app} ha cambiado desde que esta página lo mostró. Míralo de nuevo y luego "
-"confirma."
+"{app} ha cambiado desde que se mostró. Míralo de nuevo y luego confirma."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/ops/profiles.rs:947
@@ -7324,7 +7408,10 @@ msgid ""
 "The AppImage changed outside SAM since it was last unpacked, so SAM does not "
 "check it for updates. Use Unpack Again (sam-jail reextract) and look at the "
 "app first."
-msgstr "El AppImage cambió fuera de SAM desde la última vez que se desempaquetó, así que SAM no busca actualizaciones para él. Usa «Desempaquetar de nuevo» (sam-jail reextract) y revisa primero la aplicación."
+msgstr ""
+"El AppImage cambió fuera de SAM desde la última vez que se desempaquetó, así "
+"que SAM no busca actualizaciones para él. Usa «Desempaquetar de nuevo» (sam-"
+"jail reextract) y revisa primero la aplicación."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/updates.rs:299 crates/sam-runner/src/updates.rs:321
@@ -8303,7 +8390,12 @@ msgid ""
 "sandbox listen there, and an app could use them to run commands outside its "
 "sandbox. Nothing was saved. Give each app a folder of its own in /tmp "
 "instead: `sam-jail set` names it when you ask for this place for one app."
-msgstr "SAM no guarda {path} en la plantilla «{preset}»: allí esperan conexiones programas fuera del entorno aislado, y una aplicación podría usarlos para ejecutar órdenes fuera de su entorno aislado. No se guardó nada. En su lugar, da a cada aplicación una carpeta propia en /tmp: `sam-jail set` la nombra cuando pides este lugar para una sola aplicación."
+msgstr ""
+"SAM no guarda {path} en la plantilla «{preset}»: allí esperan conexiones "
+"programas fuera del entorno aislado, y una aplicación podría usarlos para "
+"ejecutar órdenes fuera de su entorno aislado. No se guardó nada. En su "
+"lugar, da a cada aplicación una carpeta propia en /tmp: `sam-jail set` la "
+"nombra cuando pides este lugar para una sola aplicación."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-storage/src/lib.rs:932
