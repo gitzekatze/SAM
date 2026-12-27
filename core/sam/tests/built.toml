@@ -35,7 +35,7 @@ ln -s "$0" bwrap
 mkdir -p home/far home/.local/share/fonts home/one/a home/one/kept home/two/a home/two/p/kept home/apps/a home/apps/of
 for file in one/kept/note two/p/kept/note apps/of/App.AppImage; do echo kept > "home/$file"; done
 ln -s far home/near
-cd home/.local/share/sam-core/apps/app
+cd home/.local/share/sam-jail/apps/app
 mkdir -m 700 home
 mkdir app/drive app/covered app/cover
 cd home
@@ -503,7 +503,7 @@ cd "$top"
 cat > outside.py <<'END'
 import os, signal, sys, time
 
-HOME = "home/.local/share/sam-core/apps/app/home/"
+HOME = "home/.local/share/sam-jail/apps/app/home/"
 
 def until(there):
     end = time.monotonic() + 30
@@ -617,8 +617,8 @@ esac
 # program ran whose room was refused, or that the start left a process or a
 # folder.
 after = '''
-home=home/.local/share/sam-core/apps/app/home
-log=home/.local/state/sam-core/logs/app/1.log
+home=home/.local/share/sam-jail/apps/app/home
+log=home/.local/state/sam-jail/logs/app/1.log
 cat "$home/app"
 [ ! -e outside ] || cat outside
 case $PWD in
@@ -632,7 +632,7 @@ left() { cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' ' ' | grep -q "$PWD/[h]o
 i=0
 while left && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
 left && echo "a process is left"
-[ -z "$(ls -A run/sam-core/app)" ] || echo "a folder is left"
+[ -z "$(ls -A run/sam-jail/app 2>&1)" ] || echo "a folder is left"
 '''
 
 # What the helper gets in the second box, by the name of the start: what

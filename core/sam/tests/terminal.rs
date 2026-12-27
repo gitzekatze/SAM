@@ -211,7 +211,7 @@ const SHELL: &str = r#"set -m; was=$(stty -g); "$0" run term -- -c "$1"; code=$?
     [ "$(stty -g)" = "$was" ] && echo "ended $code, $(cat | wc -c) left"
     "$0" run term -- -c '(sleep 1; echo lives on) &'
     "$0" run term -- -c 'echo behind; exit 5' & wait $!
-    echo "ended $?, logged $(grep -h app: ~/.local/state/sam-core/logs/term/* | sort -u).""#;
+    echo "ended $?, logged $(grep -h app: ~/.local/state/sam-jail/logs/term/* | sort -u).""#;
 
 // Reads on until `screen` has shown `mark`.
 fn until(mut screen: &File, shown: &mut String, mark: &str) {
@@ -261,7 +261,7 @@ fn a_terminal_of_sams_own_gives_yours_back_however_the_start_ends() {
         screen.write_all(b"hello\r").unwrap();
         until(&screen, &mut shown, "got hello");
         // The start's folder, which has SAM's number for its name.
-        let starts = fs::read_dir(host.runtime().join("sam-core/term"));
+        let starts = fs::read_dir(host.runtime().join("sam-jail/term"));
         let start = starts.unwrap().next().unwrap().unwrap().path();
         let sh = |line: &str| {
             let mut sh = Command::new("timeout");
