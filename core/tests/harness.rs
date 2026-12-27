@@ -2107,8 +2107,7 @@ fn syscall_filter(c: &mut Command, refuse: bool) {
 
 // The session bus of a case with requests on it (see the top of this
 // file), listening at `bus` in the case's runtime folder: the bus and its
-// address. The stand-in ends with the bus, the bus with `Daemon`, and with
-// the harness however that ends.
+// address. The stand-in ends with the bus, the bus as `daemon` says.
 fn session_bus(work: &Path, runtime: &Path, requests: &[String]) -> (Daemon, String) {
     let address = format!("unix:path={}", runtime.join("bus").display());
     let conf = work.join("bus.conf");
@@ -2284,7 +2283,9 @@ fn tools_on_path(work: &Path, ran: &Path) -> String {
 }
 
 // The server `c` of the harness's own for a case, which ends with it, and
-// with the harness however that ends.
+// with the harness however that ends. But where SELinux gives the server a
+// label of its own at its start, as Fedora does to a bus daemon, the kernel
+// drops that request: there a harness that is killed leaves the server behind.
 fn daemon(mut c: Command) -> Daemon {
     // SAFETY: between fork and exec the closure only calls prctl, which is
     // async-signal-safe.
