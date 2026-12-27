@@ -24,6 +24,11 @@ disallowed-types = [
     { path = "gio::DBusConnection", reason = "the window reaches nothing but sam-jail" },
     { path = "gio::DBusProxy", reason = "the window reaches nothing but sam-jail" },
     { path = "gio::SocketClient", reason = "the window reaches no network" },
+    { path = "std::net::TcpListener", reason = "the window reaches no network" },
+    { path = "gio::Resolver", reason = "the window reaches no network" },
+    { path = "gio::Socket", reason = "the window reaches no network" },
+    { path = "gio::SocketListener", reason = "the window reaches no network" },
+    { path = "gio::SocketService", reason = "the window reaches no network" },
     # Only ask.rs makes a part that reads its text as markup by itself.
     { path = "libadwaita::ActionRow", reason = "ask::row() shows the text as it is" },
     { path = "libadwaita::Banner", reason = "ask::banner() shows the text as it is" },

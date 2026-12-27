@@ -1,4 +1,45 @@
 # Clippy's settings for core/: Clippy reads the nearest clippy.toml, so
-# the rules of today's crates (../clippy.toml) do not reach core/.
+# the rules of today's crates (../clippy.toml) do not reach core/, and these
+# here reach neither SAM's window nor the attack tests, which have their own.
 allow-unwrap-in-tests = true
 allow-panic-in-tests = true
+
+# SAM's own code uses no network: it opens no connection there, waits for
+# none and asks for no name. What of the standard library and of the crates
+# the core uses could do that is refused here. The sockets of this computer
+# alone (std::os::unix::net) stay free, as SAM talks to the desktop and to its
+# boxes through them. A call that could reach either carries an #[expect] with
+# the reason why it reaches no network, which fails once no rule here finds
+# it. A net for mistakes, not a wall: it does not see what a library or a
+# program that SAM starts does, nor what is not listed.
+disallowed-types = [
+    { path = "std::net::TcpListener", reason = "SAM's own code uses no network" },
+    { path = "std::net::TcpStream", reason = "SAM's own code uses no network" },
+    { path = "std::net::UdpSocket", reason = "SAM's own code uses no network" },
+    # A file of GLib's may lie on a server.
+    { path = "gio::File", reason = "SAM's own code uses no network" },
+    { path = "gio::Resolver", reason = "SAM's own code uses no network" },
+    { path = "gio::Socket", reason = "SAM's own code uses no network" },
+    { path = "gio::SocketClient", reason = "SAM's own code uses no network" },
+    { path = "gio::SocketListener", reason = "SAM's own code uses no network" },
+    { path = "gio::SocketService", reason = "SAM's own code uses no network" },
+]
+disallowed-methods = [
+    { path = "std::net::ToSocketAddrs::to_socket_addrs", reason = "SAM's own code uses no network" },
+    { path = "libc::socket", reason = "SAM's own code uses no network" },
+    { path = "libc::connect", reason = "SAM's own code uses no network" },
+    { path = "libc::bind", reason = "SAM's own code uses no network" },
+    { path = "libc::sendto", reason = "SAM's own code uses no network" },
+    { path = "libc::getaddrinfo", reason = "SAM's own code uses no network" },
+    { path = "rustix::net::socket", reason = "SAM's own code uses no network" },
+    { path = "rustix::net::socket_with", reason = "SAM's own code uses no network" },
+    { path = "rustix::net::connect", reason = "SAM's own code uses no network" },
+    { path = "rustix::net::bind", reason = "SAM's own code uses no network" },
+    { path = "rustix::net::sendto", reason = "SAM's own code uses no network" },
+    # Any call of the kernel by its number, a socket's too.
+    { path = "libc::syscall", reason = "it could use the network: say why it does not" },
+    # The address of a bus may name another computer (tcp:).
+    { path = "gio::DBusConnection::for_address", reason = "it could use the network: say why it does not" },
+    { path = "gio::DBusConnection::for_address_future", reason = "it could use the network: say why it does not" },
+    { path = "gio::DBusConnection::for_address_sync", reason = "it could use the network: say why it does not" },
+]
