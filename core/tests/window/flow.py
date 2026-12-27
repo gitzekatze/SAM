@@ -190,6 +190,35 @@ see("app has no internet", lambda part: has(part, "FOCUSED"))
 see("SAM added calm")
 page("appimage-calm-1")
 run("grim", "app.png")
+
+# That goes once the app may do something else, here by the command line.
+run("sam-jail", "set", "appimage-calm-1", "files.user_folders.documents=read-only")
+key("F5")
+gone("app has no internet")
+
+# The app runs on without the window, which finds it again, and closes it.
+press("Start calm")
+see("The app runs")
+back("calm")
+key("F10 Up Return")
+assert gui.wait(20) == 0
+gui = subprocess.Popen(["sam-jail-gui"])
+press("Details of calm, appimage-calm-1")
+press("Close the App")
+gone("The app runs")
+
+# Where the app fails and SAM knows no reason, it says so, and all that is off.
+write(f"{apps}calm-1/home/fails", "")
+press("Start calm")
+off = [row["title"] for row in sam("info", "appimage-calm-1")["rows"] if row["value"] == "off"]
+see("SAM found no reason", lambda part: all(title in part.get_name() for title in off))
+run("grim", "failed.png")
+go("Show the Log")
+key("Return")
+log = sam("logs", "appimage-calm-1")["text"]
+see("What the app printed", lambda part: Atspi.Text.get_text(part.get_text_iface(), 0, -1) == log)
+key("Escape")
+see("Start calm")
 back("calm")
 write(f"{apps}calm-1/record.toml", "broken")
 key("F5")
@@ -202,7 +231,6 @@ run("grim", "apps.png")
 press("Details of appimage-calm-1, appimage-calm-1")
 see("Damaged: ", lambda part: has(part, "FOCUSED"))
 page("appimage-calm-1")
-run("grim", "damaged.png")
 back("appimage-calm-1")
 
 # The button, here by its key, for a file that is called like an app SAM has.
@@ -237,7 +265,7 @@ replies = open("stand-in/list.json").read()
 write("stand-in/list.json", '{"ok": true, "data": {"apps": [], "found": []}}')
 run("touch", "stand-in/hangs")
 subprocess.Popen(["stand-in/sam-jail-gui"])
-press("Stop looking for apps")
+press("Cancel")
 see("SAM Cannot Read Its Apps")
 run("rm", "stand-in/hangs")
 press("Look Again")
@@ -328,6 +356,24 @@ key("space")
 go("Open links without asking: Off")
 named()
 run("swaymsg", "output * resolution 480x860")
+
+# A lost protection shows at once, while SAM's reply and the next look at the
+# app are still to come. It stands there once for two starts, until both ended.
+run("touch", "stand-in/slow")
+for _ in range(2):
+    press("Start <b> & _x")
+    see("Less safe")
+    time.sleep(1)  # More than the note takes.
+assert [part.get_role_name() for part in parts() if part.get_name() == "Less safe"].count("list item") == 1
+run("grim", "lost.png")
+run("rm", "stand-in/slow")
+gone("Less safe")
+
+# So does what SAM said of a start from elsewhere, but not what the app says.
+run("sed", "-i", "2s/false/true/", "stand-in/info.json")  # It runs.
+key("F5")
+see("Less safe")
+assert not any("All well" in part.get_name() for part in parts())
 
 # A reply that lacks a field is an error that the person sees, and never shows
 # as a page that says less; but not to who went back before it came.

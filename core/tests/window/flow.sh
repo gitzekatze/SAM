@@ -30,7 +30,8 @@ app() { # NAME CATEGORY LINE
     cat /usr/bin/sam-jail-inside "$1.image" >"$1.AppImage"
 }
 app asks Network "export GDK_BACKEND=x11"
-app calm Utility true
+# This one runs until it is closed, or fails without a word.
+app calm Utility '[ ! -e fails ] || exit 9; exec sleep 600'
 # The seat keeps a keyboard between two keys, so that none is lost.
 cat >sway.conf <<EOF
 output * resolution 480x860

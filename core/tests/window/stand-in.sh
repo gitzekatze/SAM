@@ -4,7 +4,8 @@
 # `sam-jail --ask`. list and info give what list.json and info.json beside it
 # hold, list only once the file `hangs` is gone, and info once `slow` is.
 # doctor gives doctor.json, or waits without it until it is asked to end, and
-# has a note then. add never ends for a file called "stuck". It asks about one
+# has a note then. run has a note at once, and ends once `slow` is gone; logs
+# has a line of SAM's and one of the app's. add never ends for a file called "stuck". It asks about one
 # called "x11", rated "Think twice", with a note before it, one called "links",
 # rated "Dangerous", and one called "unrated", without a rating; it writes the
 # answer down and when it asked and got it, and says yes to it once `slow` is
@@ -35,6 +36,12 @@ info*)
     gone slow
     exec tr -d '\n' <info.json
     ;;
+run*)
+    echo '{"note": "Less safe"}'
+    gone slow
+    exec echo '{"ok": true, "data": {"success": true, "summary": "", "reason": null, "soon": false}}'
+    ;;
+logs*) exec printf '%s\n' '{"ok": true, "data": {"text": "app: SAM: All well\nSAM: Less safe"}}' ;;
 add*/stuck*) exec sleep 600 ;;
 add*--allow-self-unpack) exec echo "$done" ;;
 add*/x11*)
