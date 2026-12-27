@@ -418,7 +418,7 @@ files.extra_folders = [{{ path = \"{at}/\\u200f\", access = 'read-write' }}]\n"
     ];
     let list = format!(
         "With these permissions, the app may
-- read its AppImage, \"{at}/\\u{{1b}}\\u{{200f}}\"
+- [Harmless] read its AppImage,\"{at}/\\u{{1b}}\\u{{200f}}\"
 - [Harmless] show windows
 - [Think twice] read and change \"{at}/\\u{{200f}}\", which leads to \"{at}/to\" now
 "

@@ -50,7 +50,7 @@ change = { record = { "/x86_32" = true } }
 expect = { started = false, exit = "code 1", reply = { ok = false, error = { contains = "run `sam-jail review {id}`." } } }
 
 [[then]]
-review = { reply = { ok = true }, tells = { contains = "- run 32-bit programs" } }
+review = { reply = { ok = true }, tells = { contains = "- [Some access] run 32-bit programs, with more of the kernel in reach" } }
 expect = { look = [{ exists = true }] }
 
 [[then]]
@@ -81,13 +81,13 @@ show_in_folder = true
 [then.review]
 reply = { ok = true }
 tells = { contains = '''
-- run 32-bit programs
 - [Harmless] read your Documents folder
 - [Harmless] show windows
 - [Harmless] open links, use dialogs, notifications and the tray
 - [Harmless] use your input method
 - [Harmless] answer media keys, lock the screen or keep it on
 - [Harmless] open folders in your file manager
+- [Some access] run 32-bit programs, with more of the kernel in reach
 - [Some access] read and change your Music folder
 - [Some access] read and change files you open with it
 - [Some access] use the graphics cards
@@ -111,8 +111,8 @@ desktop = { saved_logins = true, show_in_folder = true }
 [then.review]
 reply = { ok = true }
 tells = { contains = '''
-- run 32-bit programs
 - [Harmless] open folders in your file manager
+- [Some access] run 32-bit programs, with more of the kernel in reach
 - [Think twice] read and change all passwords in your keyring
 - [Think twice] have your file manager open any address, also on the network
 - [Dangerous] send all passwords in your keyring to anyone
@@ -128,8 +128,8 @@ desktop = { dbus = true, links_unasked = true, saved_logins = true }
 [then.review]
 reply = { ok = true }
 tells = { contains = '''
-- run 32-bit programs
 - [Harmless] open links, use dialogs, notifications and the tray
+- [Some access] run 32-bit programs, with more of the kernel in reach
 - [Think twice] read and change all passwords in your keyring
 - [Dangerous] start other programs and send data out by links, without a question
 - [Dangerous] send all passwords in your keyring to anyone
@@ -148,8 +148,8 @@ reply = { ok = true }
 tells = { contains = '''SAM cannot always tell what was changed outside it, and never by whom. Confirm a change only if you made it yourself or know who did.
 SAM's record says that the app calls itself "X' Exec=/bin/sh ‹b›กี่".
 With its settings now, {id} may
-- read its AppImage, "/\u{1b}]52;c;WA==\u{7}\u{200f}.AppImage"
-- run 32-bit programs
+- [Harmless] read its AppImage, "/\u{1b}]52;c;WA==\u{7}\u{200f}.AppImage"
+- [Some access] run 32-bit programs, with more of the kernel in reach
 - [Think twice] read and change "/\u{1b}]52;c;WA==\u{7}\u{200f}"
 ''' }
 

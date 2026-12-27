@@ -4,8 +4,9 @@
 # extra folder's link is pointed elsewhere. The app does not start, and SAM
 # names the folder, both places, escaped, the review, and putting it back.
 # The review shows where each of the two led and where it leads now, rates
-# both "Think twice", though reading Documents is not else, and says nothing beside a folder that leads where its own path says. After it the
-# app starts and sees the new places and no longer the old ones.
+# both "Think twice", though Documents is "Harmless" to read where it did not
+# move, and says nothing beside a folder that leads where its own path says.
+# After it the app starts and sees the new places and no longer the old ones.
 #
 # A granted folder that did not exist at the add, and is made later at its
 # own path, is shown without a question. The places are under the record's

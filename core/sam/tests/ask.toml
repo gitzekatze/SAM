@@ -66,11 +66,10 @@ END
 [rows]
 
 # The whole question about a new app: each grant with its rating, the riskiest
-# last. What has no rating is not in it, but on the command line: here the name
-# of the app's file, in which the signs that end a line, turn text around or
-# could end the quote are written out, and accents and a joined emoji stand as
-# they are, whatever Rust would write out. A no adds nothing. With a yes SAM
-# stores the text it asked about, byte by byte.
+# last, and the name of its file, in which the signs that end a line, turn text
+# around or could end the quote are written out, and accents and a joined emoji
+# stand as they are, whatever Rust would write out. A no adds nothing. With a
+# yes SAM stores the text it asked about, byte by byte.
 shown = ['''
 format = 1 # mine
 network.access = "full"
@@ -82,20 +81,19 @@ Name=App
 ''', '''
 accent=$(printf '\314\201')
 file=$(printf "e$accent"' "b"\n\342\200\256 👩‍💻.AppImage'); mv App.AppImage "$file"
-ask 'no\n' true "$0" add "$file" --permissions permissions.toml
-"$0" add "$file" --permissions permissions.toml </dev/null 2>&1 | sed -n "s/$accent/(accent)/p"
+ask 'no\n' true "$0" add "$file" --permissions permissions.toml | sed "s/$accent/(accent)/"
 ls $apps 2>/dev/null
 ask 'yes\n' true "$0" add "$file" --permissions permissions.toml | tail -n 1
 cat $apps/appimage-e-b-1/permissions.toml
 ''', '''
-note: The app may forget your logins, as it cannot read the passwords in your keyring
+note: The app may forget your logins, as "Saved passwords" is off for it
 Add This App? [Add]
 With these permissions, the app may
+- [Harmless] read its AppImage, "e(accent) \"b\"\n\u{202e} 👩‍💻.AppImage"
 - [Harmless] show windows
 - [Think twice] use every network, and services on this computer
 - [Dangerous] start other programs and send data out by links, without a question
 refused, needs your yes: SAM changed nothing without your yes.
-- read its AppImage, "e(accent) \"b\"\n\u{202e} 👩‍💻.AppImage"
 done: appimage-e-b-1
 format = 1 # mine
 network.access = "full"
@@ -149,12 +147,13 @@ appimage-app-1
 refused, needs your yes
 echo "version 1"
 appimage-app-1
-note: The app has no internet, as SAM keeps the network off for it
-note: The app may forget your logins, as it cannot read the passwords in your keyring
+note: The app has no internet, as "Internet and local network" is off for it
+note: The app may forget your logins, as "Saved passwords" is off for it
 Update This App? [Update]
 This AppImage changed since SAM unpacked it as appimage-app-1, which called itself "App".
 The app calls itself "App".
 With its private home kept, it may
+- [Harmless] read its AppImage, "App.AppImage"
 - [Think twice] read and change all the app saved, so agree only if you replaced the file yourself or know who did
 sam-jail: appimage-app-1 is being changed, removed, reviewed or added again
 sam-jail: appimage-app-1 is being changed, removed, reviewed or added again
@@ -200,6 +199,7 @@ Update This App? [Update]
 This AppImage is another file than the one SAM unpacked as appimage-app-1, which called itself "App".
 The app calls itself "App".
 With its private home kept, it may
+- [Harmless] read its AppImage, "new/App-2.AppImage"
 - [Think twice] read and change all the app saved, so agree only if you know who made this file
 refused, needs your yes: SAM changed nothing without your yes.
 version 1
@@ -219,10 +219,9 @@ This AppImage changed since SAM unpacked it as appimage-app-1, which called itse
 - [Think twice] read and change all the app saved, so agree only if you replaced the file yourself or know who did
 ''']
 
-# The same file again, which can read nothing new, so SAM warns of nothing. Where
-# nothing it may do has a rating, the question holds what has none, as it is all
-# there is. Of a folder granted read-write that SAM shows read-only, a note says
-# why.
+# The same file again, which can read nothing new, so SAM warns of nothing, and
+# what the app may do anyway is not named as new. Of a folder granted read-write
+# that SAM shows read-only, a note says why.
 same = ['''
 format = 1
 ''', '''
@@ -239,13 +238,14 @@ Update This App? [Update]
 This AppImage is the same as when SAM unpacked it as appimage-app-1, which called itself "App".
 The app calls itself "App".
 With its private home kept, it may
-- read its AppImage, "App.AppImage"
+- [Harmless] read its AppImage, "App.AppImage"
 done: appimage-app-1
 Update This App? [Update]
 This AppImage is the same as when SAM unpacked it as appimage-app-1, which called itself "App".
 The app calls itself "App".
 new: [Think twice] read and change "{root}/same/bin"
 With its private home kept, it may
+- [Harmless] read its AppImage, "App.AppImage"
 - [Think twice] read and change "{root}/same/bin"
 note: SAM shows the extra folder "{root}/same/bin" read-only, because it is "{root}/same/bin", from which other programs take commands to run
 done: appimage-app-1
@@ -330,6 +330,7 @@ Confirm Its Settings? [Confirm]
 SAM cannot always tell what was changed outside it, and never by whom. Confirm a change only if you made it yourself or know who did.
 SAM's record says that the app calls itself "App".
 With its settings now, appimage-app-1 may
+- [Harmless] read its AppImage, "{root}/others/App.AppImage"
 - [Some access] read and change files you open with it
 refused, needs your yes: SAM changed nothing without your yes.
 done: appimage-app-1
@@ -341,6 +342,26 @@ SAM deletes the app appimage-app-1, its menu entry, its logs and its private hom
 refused, needs your yes: SAM changed nothing without your yes.
 appimage-app-1
 done: appimage-app-1
+''']
+
+# A record that something else than SAM changed, to name another AppImage and to
+# let the app run 32-bit programs. The review confirms both, so the program that
+# asks for SAM gets both to show.
+recorded = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+version 1; add App.AppImage
+sed -i -e 's/^x86_32 = false/x86_32 = true/' \
+    -e 's|^appimage = .*|appimage = "/other/App.AppImage"|' $at/record.toml
+ask 'no\n' true "$0" review $app | sed 1,3d
+''', '''
+With its settings now, appimage-app-1 may
+- [Harmless] read its AppImage, "/other/App.AppImage"
+- [Some access] run 32-bit programs, with more of the kernel in reach
+refused, needs your yes: SAM changed nothing without your yes.
 ''']
 
 # The words of a refusal, for a start and for an add. There is no box where the
