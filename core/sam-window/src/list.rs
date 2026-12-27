@@ -13,7 +13,6 @@ use std::cell::Cell;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Duration;
 
 // The icon SAM keeps of an app, the one file the window opens itself, which
 // the core has checked, or a general one.
@@ -30,11 +29,9 @@ pub fn icon(file: &str, size: i32) -> gtk::Image {
 impl Main {
     // Reads the apps anew and shows them, where something changed: else the
     // place in the list and the keyboard's focus would move. The app `last` is
-    // to get the focus, so it needs the list anew.
-    pub async fn read(self: &Rc<Self>) {
-        let stop = gio::Cancellable::new();
-        glib::timeout_add_local_once(Duration::from_secs(1), self.waits(&stop));
-        match sam::<List>(&self.window, &["list".as_ref()], &stop).await {
+    // to get the focus, so it needs the list anew. `stop` ends the read.
+    pub async fn read(self: &Rc<Self>, stop: &gio::Cancellable) {
+        match sam::<List>(&self.window, &["list".as_ref()], stop).await {
             Ok(list)
                 if self.last.borrow().is_empty() && self.shown.borrow().as_ref() == Some(&list) => {
             }
@@ -45,24 +42,6 @@ impl Main {
                 let why = ask::status("SAM Cannot Read Its Apps", &e.why, &again);
                 self.list.set_child(Some(&why));
                 self.shown.take();
-            }
-        }
-    }
-
-    // Says, where the first list takes long, that SAM reads it, and offers to
-    // `stop` that.
-    fn waits(self: &Rc<Self>, stop: &gio::Cancellable) -> impl FnOnce() + 'static {
-        let (main, stop) = (self.clone(), stop.clone());
-        move || {
-            if main.list.child().is_none() {
-                let cancel = ask::button("_Cancel", "Stop looking for apps");
-                let says = "This takes longer than usual.";
-                let waits = ask::status("Looking for Your Apps…", says, &cancel);
-                main.list.set_child(Some(&waits));
-                cancel.connect_clicked(move |_| {
-                    main.asked.set(false);
-                    stop.cancel();
-                });
             }
         }
     }
@@ -195,15 +174,7 @@ impl Main {
     // The same for one; `itself` is the person's yes to let it unpack itself.
     async fn add_one(self: &Rc<Self>, file: &Path, of: &str, itself: bool) {
         let stop = gio::Cancellable::new();
-        let waits = ask::toast("SAM looks at the app…");
-        waits.set_timeout(0);
-        waits.set_button_label(Some("_Cancel"));
-        // Its button dismisses it, and so does its ×.
-        let cancel = waits.connect_dismissed(clone!(
-            #[strong]
-            stop,
-            move |_| stop.cancel()
-        ));
+        let (waits, cancel) = ask::waits("SAM looks at the app…", &stop);
         let cancel = Cell::new(Some(cancel));
         self.toasts.add_toast(waits.clone());
         let mut args: Vec<&OsStr> = vec!["add".as_ref(), file.as_ref()];
@@ -240,7 +211,7 @@ impl Main {
                 };
                 let name = Some(entry.name).filter(|name| !name.is_empty());
                 self.toast(&format!("SAM {did} {}", name.as_ref().unwrap_or(&app)));
-                self.notes.borrow_mut().insert(app.clone(), notes);
+                self.hints.borrow_mut().insert(app.clone(), (notes, None));
                 self.pages.pop_to_tag("apps");
                 app::open(self, &app);
             }

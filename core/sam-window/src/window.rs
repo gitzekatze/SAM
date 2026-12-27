@@ -2,13 +2,20 @@
 // reads anew.
 
 use crate::app::AppPage;
-use crate::call::List;
+use crate::call::{List, Row};
 use crate::{ask, pages, ID};
 use adw::prelude::*;
 use adw::{gdk, gio, glib, gtk};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::Duration;
+
+// By an app's ID: what SAM said at its last add, and the rows of its first page
+// after that; and how many of its starts this window waits for, and what SAM
+// said of them, the last first.
+type Hints = HashMap<String, (Vec<String>, Option<Vec<Row>>)>;
+pub type Runs = HashMap<String, (u32, Vec<String>)>;
 
 pub struct Main {
     pub window: adw::ApplicationWindow,
@@ -19,8 +26,8 @@ pub struct Main {
     pub list: adw::Bin,
     pub shown: RefCell<Option<List>>,
     pub last: RefCell<String>,
-    // What SAM said at each app's last add, by the app's ID.
-    pub notes: RefCell<HashMap<String, Vec<String>>>,
+    pub hints: RefCell<Hints>,
+    pub runs: RefCell<Runs>,
     // An add is under way: one at a time, as each may ask.
     pub adds: Cell<bool>,
     // What the check of this computer shows; whether one is under way; and
@@ -116,7 +123,8 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         list,
         shown: RefCell::default(),
         last: RefCell::default(),
-        notes: RefCell::default(),
+        hints: RefCell::default(),
+        runs: RefCell::default(),
         adds: Cell::default(),
         computer,
         checks: Cell::default(),
@@ -146,10 +154,7 @@ impl Main {
                 true => pages::check(main),
                 false => main.refresh(),
             }),
-            action("check", |main| {
-                main.computer();
-                pages::check(main);
-            }),
+            action("check", |main| main.check()),
             action("computer", |main| main.computer()),
             action("about", |main| main.about()),
         ]);
@@ -190,13 +195,20 @@ impl Main {
         }
     }
 
+    // Checks this computer anew, and shows that.
+    pub fn check(self: &Rc<Self>) {
+        self.computer();
+        pages::check(self);
+    }
+
     pub fn toast(&self, says: &str) {
         self.toasts.add_toast(ask::toast(says));
     }
 
     // Reads the apps anew, and the one whose page is open: one read at a time,
     // and one more where somebody asked for it meanwhile, so that no older
-    // answer shows over a newer one.
+    // answer shows over a newer one. One that takes long says so, and Cancel
+    // ends it, also for whoever waits for the next one.
     pub fn refresh(self: &Rc<Self>) {
         self.asked.set(true);
         if self.reads.replace(true) {
@@ -205,14 +217,36 @@ impl Main {
         let main = self.clone();
         glib::spawn_future_local(async move {
             while main.asked.replace(false) {
-                main.read().await;
+                let stop = gio::Cancellable::new();
+                let (waits, _) = ask::waits("SAM still looks at your apps…", &stop);
+                let late = glib::clone!(
+                    #[weak]
+                    waits,
+                    #[strong]
+                    main,
+                    move || main.toasts.add_toast(waits)
+                );
+                glib::timeout_add_local_once(Duration::from_secs(2), late);
+                main.read(&stop).await;
                 let open = main.open.borrow().clone();
-                if let Some(open) = open {
-                    open.read().await;
+                if let Some(open) = open.filter(|_| !stop.is_cancelled()) {
+                    open.read(&stop).await;
                 }
+                if stop.is_cancelled() {
+                    main.asked.set(false);
+                }
+                waits.dismiss();
             }
             main.reads.set(false);
         });
+    }
+
+    // Reads anew once an app may have started or closed: some take a while.
+    pub fn soon(self: &Rc<Self>) {
+        for seconds in [1, 5, 15] {
+            let main = self.clone();
+            glib::timeout_add_seconds_local_once(seconds, move || main.refresh());
+        }
     }
 
     fn about(&self) {

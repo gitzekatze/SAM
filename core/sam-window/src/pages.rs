@@ -1,12 +1,61 @@
-// The page that only shows something: whether this computer can run SAM's
-// boxes.
+// The two pages that only show something: what an app printed at its last
+// starts, and whether this computer can run SAM's boxes.
 
 use crate::ask;
-use crate::call::{sam, Doctor};
-use crate::window::Main;
+use crate::call::{sam, Doctor, Log};
+use crate::window::{page, Main};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use std::rc::Rc;
+
+// The log of the app `id`: of its last start, or of one of the four before.
+pub fn log(main: &Rc<Main>, id: &str) {
+    // The rest of a long line stands further in, so that it passes for no line
+    // of SAM's.
+    let view = gtk::TextView::builder()
+        .editable(false)
+        .monospace(true)
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .indent(-24)
+        .top_margin(12)
+        .bottom_margin(12)
+        .left_margin(12)
+        .right_margin(12)
+        .build();
+    view.update_property(&[gtk::accessible::Property::Label("What the app printed")]);
+    let scrolled = gtk::ScrolledWindow::builder().child(&view).build();
+    let starts = ["Last start", "2nd last", "3rd last", "4th last", "5th last"];
+    let which = gtk::DropDown::from_strings(&starts);
+    which.update_property(&[gtk::accessible::Property::Label("Which start")]);
+    let copy = ask::button("_Copy", "Copy the log");
+    let text = view.buffer();
+    copy.connect_clicked(move |copy| {
+        let (start, end) = text.bounds();
+        let text = text.text(&start, &end, false);
+        copy.clipboard().set_text(&text);
+    });
+    let end = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    end.append(&which);
+    end.append(&copy);
+    let page = page("Log", &scrolled, Some(end.upcast_ref()));
+    main.pages.push(&page);
+    let (main, id) = (main.clone(), id.to_owned());
+    let show = move |which: &gtk::DropDown| {
+        let (main, id, text, which) = (main.clone(), id.clone(), view.buffer(), which.clone());
+        glib::spawn_future_local(async move {
+            let of = which.selected();
+            let number = (of + 1).to_string();
+            let args = ["logs".as_ref(), id.as_ref(), number.as_ref()];
+            let log = sam::<Log>(&main.window, &args, &gio::Cancellable::new()).await;
+            // The person may have chosen another one meanwhile.
+            if which.selected() == of {
+                text.set_text(&log.map_or_else(|e| e.why, |log| log.text));
+            }
+        });
+    };
+    show(&which);
+    which.connect_selected_notify(show);
+}
 
 // Has sam-jail check this computer, and shows what it finds, a row for each
 // point, or why it did not finish.

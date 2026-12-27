@@ -16,6 +16,7 @@ use serde::de::{Deserialize, DeserializeOwned};
 use serde_json::Value;
 use std::ffi::OsStr;
 use std::fmt::Display;
+use std::path::PathBuf;
 
 const SIGTERM: i32 = 15;
 
@@ -93,7 +94,24 @@ pub struct Info {
     pub rows: Vec<Row>,
 }
 
-#[derive(serde::Deserialize, PartialEq)]
+// How a start ended: in a few words, why the app failed, if SAM found that,
+// and whether it failed by itself right after its start.
+#[derive(serde::Deserialize)]
+pub struct Ended {
+    pub success: bool,
+    pub summary: String,
+    // Without this a field that is missing would pass for null.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub reason: Option<String>,
+    pub soon: bool,
+}
+
+#[derive(serde::Deserialize, Default)]
+pub struct Log {
+    pub text: String,
+}
+
+#[derive(serde::Deserialize, PartialEq, Clone)]
 pub struct Row {
     pub group: String,
     pub key: String,
@@ -105,7 +123,7 @@ pub struct Row {
     pub choices: Vec<Choice>,
 }
 
-#[derive(serde::Deserialize, PartialEq)]
+#[derive(serde::Deserialize, PartialEq, Clone)]
 pub struct Choice {
     pub value: String,
     pub title: String,
@@ -148,12 +166,32 @@ pub async fn sam<T: DeserializeOwned>(
     done
 }
 
-// The same, but for what sam-jail says beside its reply: `heard` gets each
-// sentence at once, and none at the person's yes; `notes` gets those since the
-// last question. The questions show
-// above `parent`, each with what it said before, and with the name of the file
-// or the app they are about, the second of `args`. `stop` asks sam-jail to end,
-// which then replies that it did not finish, or not at all.
+// The sam-jail that was installed with this window, beside it: never one that a
+// variable or the search path names.
+fn program() -> Result<PathBuf, Failed> {
+    let own = std::env::current_exe().map_err(|e| failed(e.to_string()))?;
+    Ok(own.with_file_name("sam-jail"))
+}
+
+// Starts the terminal program `id` in the desktop's terminal, to which goes
+// all that SAM says of it. The window hears neither that nor how it ended.
+#[expect(clippy::disallowed_types, clippy::disallowed_methods)]
+pub fn in_terminal(id: &str) -> Result<(), Failed> {
+    let program = glib::shell_quote(program()?);
+    // GLib reads a % there as a code of its own.
+    let line = format!("{} run {id}", program.to_string_lossy()).replace('%', "%%");
+    let flags = gio::AppInfoCreateFlags::NEEDS_TERMINAL;
+    gio::AppInfo::create_from_commandline(line, None, flags)
+        .and_then(|app| app.launch(&[], gio::AppLaunchContext::NONE))
+        .map_err(|e| failed(e.message()))
+}
+
+// The same as sam(), but for what sam-jail says beside its reply: `heard` gets
+// each sentence at once, and none at the person's yes; `notes` gets those since
+// the last question. The questions show above `parent`, each with what it said
+// before, and with the name of the file or the app they are about, the second
+// of `args`. `stop` asks sam-jail to end, which then replies that it did not
+// finish, or not at all.
 pub async fn until<T: DeserializeOwned>(
     parent: &impl IsA<gtk::Widget>,
     args: &[&OsStr],
@@ -163,20 +201,21 @@ pub async fn until<T: DeserializeOwned>(
 ) -> Result<T, Failed> {
     let of = args.get(1).map(|of| ask::named(of.as_ref()));
     let of = of.unwrap_or_default();
-    // The sam-jail that was installed with this window, beside it: never one
-    // that a variable or the search path names.
-    let own = std::env::current_exe().map_err(|e| failed(e.to_string()))?;
-    let program = own.with_file_name("sam-jail");
+    let program = program()?;
     let mut all = vec![program.as_os_str(), "--ask".as_ref()];
     all.extend(args);
-    let flags = gio::SubprocessFlags::STDIN_PIPE
-        | gio::SubprocessFlags::STDOUT_PIPE
-        | gio::SubprocessFlags::STDERR_SILENCE;
-    #[expect(clippy::disallowed_types)] // the one place that starts a program
+    // With its errors in silence, not in a pipe, SAM keeps an app's log.
+    let mut flags = gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE;
+    // An app gets what its start has as input, so that has none. It asks
+    // nothing either.
+    if args.first() != Some(&OsStr::new("run")) {
+        flags |= gio::SubprocessFlags::STDIN_PIPE;
+    }
+    #[expect(clippy::disallowed_types)] // the one place that starts SAM itself
     let child = gio::Subprocess::newv(&all, flags);
     let child = child.map_err(|e| failed(format!("SAM did not start: {}.", e.message())))?;
-    let (Some(input), Some(output)) = (child.stdin_pipe(), child.stdout_pipe()) else {
-        return Err(failed("SAM did not start: it has no pipes."));
+    let (input, Some(output)) = (child.stdin_pipe(), child.stdout_pipe()) else {
+        return Err(failed("SAM did not start: it has no pipe."));
     };
     stop.connect_cancelled_local(move |_| child.send_signal(SIGTERM));
     let lines = gio::DataInputStream::new(&output);
@@ -210,8 +249,10 @@ pub async fn until<T: DeserializeOwned>(
                 heard(None);
             }
             let word = if yes { "yes\n" } else { "no\n" };
-            // Where sam-jail is gone, its reply is missing too.
-            let _ = input.write_all_future(word, glib::Priority::DEFAULT).await;
+            if let Some(input) = &input {
+                // Where sam-jail is gone, its reply is missing too.
+                let _ = input.write_all_future(word, glib::Priority::DEFAULT).await;
+            }
         } else if let Some(unread) = unread {
             // Its reply only says that it got no yes.
             return Err(unread);
