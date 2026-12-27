@@ -582,17 +582,18 @@ def reply(*args):
 
 args = {"add": ["Other.AppImage", "--yes"], "remove": ["appimage-other-1", "--yes"], "list": [],
         "set": [app, "files.opened_files=read-only"], "review": [app, "--yes"], "doctor": [],
-        "version": [], "help": []}
+        "version": [], "help": [], "uninstall": ["--yes"]}
+said = reply("add", "App.AppImage", "--permissions", "risky.toml")
+print("add", said["ok"], [name for name in sorted(keys(said["data"])) if f"`{name}`" not in adding + "`answer`"])
 for line in re.findall(r"^\| (`.*) \|$", data, re.M):
     commands, *fields = (re.findall("`([^`]+)`", cell) for cell in line.split(" |"))
     for command in commands:
         said = reply(command, *args.get(command, [app]))
         print(command, said["ok"], sorted(keys(said.get("data")) ^ set(sum(fields, []))))
-said = reply("add", "App.AppImage", "--permissions", "risky.toml")
-print("add", said["ok"], [name for name in sorted(keys(said["data"])) if f"`{name}`" not in adding + "`answer`"])
 END
 ''', '''
 answers []
+add False []
 add True []
 set True []
 review True []
@@ -606,7 +607,7 @@ logs True []
 doctor True []
 version True []
 help True []
-add False []
+uninstall True []
 ''']
 
 # One help text, also for a command or an argument that SAM does not know,
@@ -630,7 +631,7 @@ END
 grep -o '^  [a-z][a-z]*' help | tr -d '\n'; echo
 "$0" lst >said 2>errors; echo "$?, $(wc -c <said)"; head -n 1 errors
 [ "$(tail -n +3 errors)" = "$(cat help)" ] || echo "the error differs"
-for words in "" lst "list all" add "add App.AppImage --yess" "run $app --open" "logs $app first"; do
+for words in "" lst "list all" add "add App.AppImage --yess" "run $app --open" "logs $app first" "uninstall --yess"; do
     "$0" --json $words >said 2>/dev/null; printf '%s %s\n' $? "$(python3 said.py <said)"
 done | sort | uniq -c
 "$0" --ask lst </dev/null 2>/dev/null | python3 said.py; ls $at 2>/dev/null
@@ -640,10 +641,10 @@ print("sam-jail {version}, contract {contract}".format(**json.load(sys.stdin)["d
 tr '\n' ' ' <"{replies}/../../../../docs/json.md" | grep -o 'It is now [0-9]*'
 ''', '''
 {"data": {"help": "HELP"}, "ok": true}
-  add  list  info  set  review  run  open  stop  logs  remove  doctor  version  help
+  add  list  info  set  review  run  open  stop  logs  remove  uninstall  doctor  version  help
 2, 0
 sam-jail: SAM does not know this command, or one of its arguments.
-      7 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
+      8 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
 1
 True
