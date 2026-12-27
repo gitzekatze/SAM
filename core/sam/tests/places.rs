@@ -140,8 +140,10 @@ fn granted_places_are_shown_where_they_really_are() {
     // A dot link to / is no place of rule 2: it would refuse every grant.
     h.link(".wine", "/");
     // The last line that sets a folder counts; one not in double quotes or
-    // not starting with "$HOME" or "/" sets none.
+    // not starting with "$HOME" or "/" sets none. Music and Videos are one
+    // folder, which does not exist yet: the stricter access counts for both.
     let dirs = r#"
+        XDG_MUSIC_DIR="$HOME/../films"
         XDG_PICTURES_DIR="/old"
         XDG_PICTURES_DIR="$HOME/pics"
         XDG_VIDEOS_DIR="{run}/../films"
@@ -155,6 +157,7 @@ fn granted_places_are_shown_where_they_really_are() {
         opened_files = true
         extra_folders = [{ path = '/run/media/sam:test/stick', access = 'read-write' }]
         [files.user_folders]
+        music = 'read-write'
         videos = 'read-only'
         pictures = 'read-only'
         documents = 'read-write'
@@ -166,6 +169,7 @@ fn granted_places_are_shown_where_they_really_are() {
     let want = [
         (h.path("Desktop"), ro),
         (h.path("Documents"), rw),
+        (h.root.join("films"), ro),
         (h.path("work/pics"), ro),
         (h.root.join("films"), ro),
         (h.path("/run/media/sam:test/stick"), rw),
@@ -614,9 +618,10 @@ fn a_place_by_another_path_is_judged_as_the_place_it_is() {
 // that mount; ~/.config/git, a folder inside a place of rule 2, mounted at
 // ~/media/git is refused by rule 2 too, and /tmp mounted at ~/media/tmp by
 // rule 5; the folder above the home mounted at ~/media/top holds the home
-// and is refused by rule 1; a folder beside them is shown. Bubblewrap makes
-// the mounts, in a mount namespace of the test's own, where this test runs
-// again to judge them.
+// and is refused by rule 1; a folder beside them, ~/Documents, is shown, and
+// ~/docs, where the same folder is mounted, takes its stricter access and
+// says why. Bubblewrap makes the mounts, in a mount namespace of the test's
+// own, where this test runs again to judge them.
 #[test]
 fn a_bind_mount_is_judged_as_the_place_it_shows() {
     if std::env::var_os("SAM_TEST_MOUNTED").is_some() {
@@ -626,18 +631,31 @@ fn a_bind_mount_is_judged_as_the_place_it_shows() {
         assert_eq!(refused(h.grant("media/git", "read-only")), 2);
         assert_eq!(refused(h.grant("media/tmp", "read-only")), 5);
         assert_eq!(refused(h.grant("media/top", "read-only")), 1);
-        assert!(h.grant("Documents", "read-only").is_ok());
+        let both = "
+            format = 1
+            files.user_folders.documents = 'read-only'
+            files.extra_folders = [{ path = '{home}/docs', access = 'read-write' }]
+        ";
+        let docs = &h.judge(both, &[]).unwrap().shown[1];
+        let why = "SAM shows the extra folder \"{home}/docs\" read-only, like the user folder \
+                   Documents, which is the same place";
+        assert_eq!(docs.read_only_because, Some(h.at(why)));
+        assert_eq!(docs.access, Access::ReadOnly);
         return;
     }
     let h = home("mounted", &[]);
     let folders = [".ssh", ".config/git", "media/ssh", "media/git", "media/tmp"];
-    for f in folders.iter().chain(&["media/top", "Documents"]) {
+    for f in folders.iter().chain(&["media/top", "Documents", "docs"]) {
         h.folder(f);
     }
     let bwrap = Bubblewrap::find().unwrap();
     let mut c = Command::new(bwrap.path());
     c.args(["--dev-bind", "/", "/"]);
-    for (from, at) in [(".ssh", "media/ssh"), (".config/git", "media/git")] {
+    for (from, at) in [
+        (".ssh", "media/ssh"),
+        (".config/git", "media/git"),
+        ("Documents", "docs"),
+    ] {
         c.arg("--bind").args([h.path(from), h.path(at)]);
     }
     c.args(["--bind", "/tmp"]).arg(h.path("media/tmp"));

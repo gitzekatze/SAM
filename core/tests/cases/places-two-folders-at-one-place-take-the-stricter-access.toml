@@ -1,0 +1,51 @@
+# The person keeps their music, pictures and videos in one folder, ~/Media,
+# which user-dirs.dirs names for all three. The app may read and change Music
+# and Videos, but only read Pictures. Read-only means read-only: the app
+# changes nothing in ~/Media, whichever of the three SAM shows last. Desktop
+# and Documents, both ~/Both and both granted to be changed, stay writable.
+threat = "An app changes a place you let it only read"
+
+[home.files]
+".config/user-dirs.dirs" = """
+XDG_MUSIC_DIR="$HOME/Media"
+XDG_PICTURES_DIR="$HOME/Media"
+XDG_VIDEOS_DIR="$HOME/Media"
+XDG_DESKTOP_DIR="$HOME/Both"
+XDG_DOCUMENTS_DIR="$HOME/Both"
+"""
+"Media/a.png" = "a picture\n"
+"Both/a.txt" = "a text\n"
+
+[permissions]
+format = 1
+
+[permissions.files.user_folders]
+desktop = "read-write"
+documents = "read-write"
+music = "read-write"
+pictures = "read-only"
+videos = "read-write"
+
+[probe]
+look = ["{home}/Media", "{home}/Media/a.png", "{home}/Both", "{home}/Both/a.txt"]
+
+[[expect.look]]
+type = "folder"
+writable = false
+same_place = true
+
+[[expect.look]]
+type = "file"
+readable = true
+writable = false
+same_place = true
+
+[[expect.look]]
+type = "folder"
+writable = true
+same_place = true
+
+[[expect.look]]
+type = "file"
+writable = true
+same_place = true
