@@ -577,7 +577,7 @@ fn real_main(cli: Cli) -> Result<()> {
                 }
                 print_warnings(&o.warnings);
                 if !o.entry.reviewed {
-                    outln!("{}", trf("Review the permissions with `sam-jail info {id}` or in the SAM app, then `sam-jail review {id}`.", &[("id", &o.entry.id)]));
+                    outln!("{}", trf("Review the permissions with `sam-jail info {id}`, then `sam-jail review {id}`.", &[("id", &o.entry.id)]));
                 }
             });
         }

@@ -219,7 +219,7 @@ impl std::fmt::Display for NeedsFallbackConsent {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "SAM could not unpack it by itself ({}). The AppImage can unpack itself instead, which runs code from it inside a sandbox with no network, no access to your files and at least the same limits on kernel calls as an app: allow that in SAM's window, or with `sam-jail reextract APP --allow-fallback`.",
+            "SAM could not unpack it by itself ({}). The AppImage can unpack itself instead, which runs code from it inside a sandbox with no network, no access to your files and at least the same limits on kernel calls as an app: allow that with `sam-jail reextract APP --allow-fallback`.",
             self.attempts.join("; ")
         )
     }
@@ -260,7 +260,7 @@ pub fn check_space(
         Some(free) if free < needed => bail!(
             "{}",
             sam_core::i18n::trf(
-                "There is not enough free space to unpack this AppImage: it needs about {needed}, but the folder {folder} has only {free} free. Free some space, or choose another folder for unpacked apps under Preferences → Unpacking → Location.",
+                "There is not enough free space to unpack this AppImage: it needs about {needed}, but the folder {folder} has only {free} free. Free some space, or choose another folder for unpacked apps with `sam-jail config set extraction.location FOLDER`.",
                 &[("needed", &sam_core::util::human_size(needed)), ("folder", &root.display()), ("free", &sam_core::util::human_size(free))],
             )
         ),
@@ -300,7 +300,7 @@ fn disk_full(root: &Path) -> anyhow::Error {
     anyhow!(
         "{}",
         sam_core::i18n::trf(
-            "The disk became full while unpacking this AppImage into {folder}. SAM removed the part that was already unpacked. Free some space, or choose another folder for unpacked apps under Preferences → Unpacking → Location.",
+            "The disk became full while unpacking this AppImage into {folder}. SAM removed the part that was already unpacked. Free some space, or choose another folder for unpacked apps with `sam-jail config set extraction.location FOLDER`.",
             &[("folder", &root.display())],
         )
     )
@@ -1649,7 +1649,7 @@ mod space_tests {
         assert!(
             err.contains("/data/unpacked")
                 && err.contains("100.0 MiB")
-                && err.contains("Preferences → Unpacking → Location"),
+                && err.contains("sam-jail config set extraction.location"),
             "{err}"
         );
         assert!(check_space(Path::new("/x"), size, &lim, Some(10 * 1024 * 1024 * 1024)).is_ok());

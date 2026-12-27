@@ -3,8 +3,7 @@
 # it: only the packages SAM's README asks for are installed, then an
 # ordinary user starts the AppImage, creates a sandbox for a test app,
 # sees SAM refuse to start it until its settings are confirmed, confirms
-# them, starts it and checks it, and the window program must find GTK 4
-# and libadwaita.
+# them, starts it and checks it.
 #
 # Runs as root inside a fresh, privileged container of the distribution
 # (scripts/test-shipped.sh starts it), with the AppImage at /shipped/SAM.AppImage
@@ -35,19 +34,20 @@ echo "== $PRETTY_NAME (expect: $EXPECT)"
 
 # What SAM's README asks for, per distribution, plus what the test needs
 # (useradd, su). No xdg-dbus-proxy: the AppImage brings its own and uses
-# only that one (owner decision of 2026-11-30). An unsupported system needs nothing: SAM must refuse before
+# only that one, which needs the system's GLib (owner decision of
+# 2026-11-30). An unsupported system needs nothing: SAM must refuse before
 # it uses any of it (and older releases lack some packages, such as passt).
 [ "$EXPECT" = too-old ] || case "$ID" in
     ubuntu|debian)
         export DEBIAN_FRONTEND=noninteractive
         apt-get update -qq
-        apt-get install -y -qq --no-install-recommends bubblewrap passt libgtk-4-1 libadwaita-1-0 ca-certificates passwd util-linux >/dev/null ;;
+        apt-get install -y -qq --no-install-recommends bubblewrap passt libglib2.0-0t64 ca-certificates passwd util-linux >/dev/null ;;
     fedora)
-        dnf install -y -q --setopt=install_weak_deps=False bubblewrap passt gtk4 libadwaita shadow-utils util-linux >/dev/null ;;
+        dnf install -y -q --setopt=install_weak_deps=False bubblewrap passt glib2 shadow-utils util-linux >/dev/null ;;
     arch)
-        pacman -Syu --noconfirm --needed -q bubblewrap passt gtk4 libadwaita >/dev/null ;;
+        pacman -Syu --noconfirm --needed -q bubblewrap passt glib2 >/dev/null ;;
     opensuse-tumbleweed)
-        zypper -q -n install --no-recommends bubblewrap passt libgtk-4-1 libadwaita-1-0 shadow util-linux >/dev/null ;;
+        zypper -q -n install --no-recommends bubblewrap passt libgio-2_0-0 shadow util-linux >/dev/null ;;
     *) echo "unknown distribution $ID" >&2; exit 2 ;;
 esac
 
@@ -112,9 +112,9 @@ if grep -q "^Hello running from " "$refused_out"; then
 fi
 grep -q "have not been confirmed" "$refused_out" || { echo "FAIL: the start was refused, but not with the message that the settings wait for a review"; exit 1; }
 step "a person confirms the settings SAM showed"
-# The window confirms with `review --seen` and the fingerprint of the state
+# A program confirms with `review --seen` and the fingerprint of the state
 # it showed (`review_fingerprint` in `sam-jail --json info`); SAM refuses
-# the confirmation when the app changed since. The test does the same and
+# the confirmation when the app changed since. The test does this and
 # fails when the fingerprint is missing, never skipping the confirmation.
 info_out=$(mktemp)
 rc=0
@@ -141,17 +141,4 @@ cat "$run_out"
 grep -q "^Hello running from " "$run_out" || { echo "FAIL: the test app's own line is missing"; exit 1; }
 step "the sandbox check passes"
 as_tester "./SAM.AppImage cli verify $id"
-step "the window program finds GTK 4 and libadwaita"
-dir=$(mktemp -d)
-(cd "$dir" && /shipped/SAM.AppImage --appimage-extract >/dev/null)
-missing=$(ldd "$dir/squashfs-root/usr/bin/sam-jail-gui" | grep "not found" || true)
-[ -z "$missing" ] || { echo "FAIL: libraries missing for the window: $missing"; exit 1; }
-"$dir/squashfs-root/usr/bin/sam-jail-gui" --version
-step "the shipped window program has no screenshot options"
-# Each of them takes a value, so a program that reads one would take the
-# following --version as that value and not print its version.
-for opt in --screenshot --size --delay; do
-    out=$(timeout 60 "$dir/squashfs-root/usr/bin/sam-jail-gui" "$opt" --version 2>&1 || true)
-    echo "$out" | grep -q "^sam-jail-gui [0-9]" || { echo "FAIL: the shipped sam-jail-gui reads $opt: $out"; exit 1; }
-done
 echo "PASS: $PRETTY_NAME"

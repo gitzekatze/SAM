@@ -323,8 +323,8 @@ pub fn own_program_names() -> [&'static str; 4] {
 
 /// SAM's program `name` in the folder `dir`, the one lookup for a program
 /// SAM runs from beside its own (menu entries and the window take
-/// `sam-jail-run`, the window `sam-jail`, a menu start's notice
-/// `sam-jail-gui`, the unpacker's sandbox `sam-jail`, a start with
+/// `sam-jail-run`, the window, itself `sam-jail-gui`, `sam-jail`, the
+/// unpacker's sandbox `sam-jail`, a start with
 /// filtered D-Bus SAM's D-Bus filter): only an executable regular file at
 /// that name. Before a start that shows that folder writable, SAM makes
 /// each of its program names missing there an empty file that cannot run
