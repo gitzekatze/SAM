@@ -12,6 +12,11 @@
 //   sam-jail [--json] stop ID
 //   sam-jail [--json] logs ID [N]
 //   sam-jail [--json] doctor
+//   sam-jail [--json] version
+//   sam-jail [--json] help
+//
+// --help and -h do the same as help. For any other word or argument SAM does
+// nothing but show the help text as an error, and ends with 2.
 //
 // A program that asks the person for SAM writes --ask in place of --json.
 //
@@ -85,64 +90,45 @@
 // --allow-self-unpack is a yes of its own, to let an AppImage with a DwarFS
 // image run its own unpacker, its own code, in the unpack box.
 //
-// With --json the last line of the output is SAM's reply:
-// {"ok":true,"data":{…}} when the command did its work, else
-// {"ok":false,"error":WHY,"data":…}, whose data is {"answer":ANSWER} where
-// SAM does not add an AppImage or a place rule refuses a place, with
-// ANSWER as intake.rs gives it, or where the person's yes is missing, with
-// "needs your yes", or where they must review the app's settings first, with
-// "review", or add its AppImage again, with "add again", or where SAM can
-// build no box here, with "no box", and null otherwise. Where SAM had looked
-// at the app, the data also holds the ID of the app SAM has from that path, or
-// that --for names (`app`), and whether the AppImage's content changed since
-// SAM unpacked it (`changed`), both null for a new app; the app's `name`, the
-// `permissions` text, which SAM stores as it is once handed in, what the app
-// may do with it (`may`, a list of `words` with their `rating`, the riskiest
-// last, with what it may do anyway and the warning about a changed AppImage)
-// and the `checksum` of the AppImage SAM looked at. Without --json, the same in
-// a sentence (none for run, whose output is the app's), an error on stderr.
-// add's reply also holds what the look in SAM's unpack box found: what the
-// app's programs tell of it (`facts`, sam::inspect::Facts), null where the look
-// failed; its desktop entry (`entry`, sam::inspect::Entry), cleaned, but the
-// app's own words, whose name may be another app's; and the name of the file
-// beside the app that holds its icon (`icon`), null without one. The sentence
-// leaves them out. `other_entries` there are the paths of the menu and autostart entries
-// that start the same AppImage without SAM (menu::others), and
-// `other_entries_all` says whether those are all; the person is told of both
-// as well (told()). run's reply holds the app's exit code, whether it succeeded, a
-// summary of how it ended in a few words, the reason it failed as far as its
-// output tells (a sentence, also on stderr, but not with --ask; else null, as
-// always where stderr is a file or a pipe, which SAM does not read), whether
-// it failed within 10 seconds (`soon`), and what the helper in the box
-// reported of Landlock; with --json the app's own output goes to stderr, so that stdout
-// holds the reply alone. It ends with 0 when the command did its work, 1 when
-// it did not, and 2 for arguments it does not know; run ends with the app's own
-// exit code, or with 127 when the app never ran in its box (SAM's helper never
-// reported its start), so a script never goes on as if it had, or with 143 when
-// SAM was asked to close before the app ran. list's reply holds `apps`, each
-// with its ID (`app`), `name`, `icon` (a file), whether it is `running`, its
-// `state` ("ready", "review", "add again" or "broken") and what that `says`;
-// and `found`, each with its exact `path`, the path as it may be `shown`, and
-// the ID it may be another version of (`for`). info's reply holds the fields of an app there, the exact
-// `path` of its AppImage and as it may be `shown`, whether it is a `terminal`
-// program, what its starts that run lack of Landlock (`lost`, a list of
-// sentences), which entries of `others` start its AppImage without SAM (the
-// same, as add and review tell it), and its `rows` in the page's order, each
-// with its `group`, its `key` for set, its `title`, its `value`, its `rating`
-// and `words` (sam::risk), which say what it gives the app beside the rest, and
-// for one that is off what its first choice would give, or "Refused" and why a
-// place rule refuses it, whether it is `rare`ly needed, and its `choices`, a
-// list of `value` and `title`, "off" first. A row without choices only tells something, but for
-// the one with the key "folder:", which adds a folder. The `path` and the
-// `key` are exact, to hand back and not to show; the rest may be shown. A
-// broken app has no rows. No field of list's or info's reply is missing or
-// null; an empty text means none. set's reply holds the ID (`app`), and stop's
-// how many starts it `asked`, and logs' the `text`.
-// doctor's reply holds `can_run` and its `points`, a list in
-// their order, each with its `name`, its `state` ("ok", "warning", "missing",
-// and for the last one "not checked") and what it `says`; it ends with 3, as
-// today's SAM's does, where something apps need is missing, and with 1 where
-// the check did not finish.
+// With --json the last line of the output is SAM's reply. docs/json.md is its
+// contract: the answers, the exit codes, and the fields that scripts may rely
+// on. Whoever changes one of those raises the number that version tells.
+// Without --json, the same in a sentence (none for run, whose output is the
+// app's), an error on stderr. The other fields are for SAM's window:
+//
+// - add: what the look in SAM's unpack box found, that is what the app's
+//   programs tell of it (`facts`, sam::inspect::Facts), null where the look
+//   failed, its desktop entry (`entry`, sam::inspect::Entry), cleaned, but the
+//   app's own words, and the name of the file beside the app that holds its
+//   icon (`icon`), null without one; the menu and autostart entries that start
+//   the same AppImage without SAM (`other_entries`, menu::others), and whether
+//   those are all, which the person is told as well (told()). The `may` of a
+//   refusal has the riskiest last, with what the app may do anyway and the
+//   warning about a changed AppImage.
+// - run: a `summary` of how the app ended in a few words, the `reason` it
+//   failed as far as its output tells (a sentence, also on stderr, but not
+//   with --ask; else null, as always where stderr is a file or a pipe, which
+//   SAM does not read), whether it failed within 10 seconds (`soon`), and what
+//   the helper in the box reported of Landlock (`layers`). With --json the
+//   app's own output goes to stderr, so that stdout holds the reply alone. It
+//   ends with 127 when the app never ran in its box (SAM's helper never
+//   reported its start), so a script never goes on as if it had, or with 143
+//   when SAM was asked to close before the app ran.
+// - list: an app's `icon` (a file) and what its state `says`; a found file's
+//   path as it may be `shown`.
+// - info: the same, whether the app is a `terminal` program, what its starts
+//   that run lack of Landlock (`lost`, a list of sentences), which entries of
+//   `others` start its AppImage without SAM, and its `rows` in the page's
+//   order. A row's `words` (sam::risk) say what it gives the app beside the
+//   rest, for one that is off what its first choice would give, and for one
+//   rated "refused" why a place rule refuses it. A row without choices only
+//   tells something, but for the one with the key "folder:", which adds a
+//   folder. A broken app has no rows. The `path` and the `key` are exact, to
+//   hand back and not to show; the rest may be shown. No field of list's or
+//   info's reply is missing or null; an empty text means none.
+// - doctor: its `points`, a list in their order, each with its `name`, its
+//   `state` ("ok", "warning", "missing", and for the last one "not checked")
+//   and what it `says`. It ends with 1 where the check did not finish.
 //
 // With --ask the same reply is the last of several lines on stdout, each a
 // JSON object: before it come {"note":SENTENCE}, as soon as SAM has it, for
@@ -186,6 +172,32 @@ use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 // What a command did: its exit code, and a sentence and the reply's data.
 type Done = (u8, Result<(String, Value), Error>);
 
+const HELP: &str = "\
+SAM runs AppImages in a sandbox. Usage: sam-jail [--json] COMMAND
+
+  add APPIMAGE         add an AppImage as an app, or give an app its changed file
+      --for ID             as a new version of the app ID
+      --permissions FILE   with these permissions in place of SAM's proposal
+      --checksum SUM       only where this is its SHA-256 checksum
+      --allow-self-unpack  let the AppImage unpack itself in SAM's box
+      --yes                agree without a question, to a risk only with FILE and SUM
+  list                 show SAM's apps, and AppImages that can be added
+  info ID              show what an app may do, and how to change it
+  set ID KEY=VALUE...  change what an app may do
+  review ID [--yes]    confirm settings that changed outside SAM
+  run ID [--open PATH]... [-- ARG...]
+                       start an app, with files and arguments
+  open ID [PATH]...    start an app with these files
+  stop ID              ask an app to close
+  logs ID [N]          show what an app printed at its last start, or the Nth last
+  remove ID [--yes]    delete an app and all it saved
+  doctor               check whether this computer can run SAM's apps
+  version              show the versions of SAM and of the JSON contract
+  help                 show this text
+
+With --json, the last line of the output is a reply for scripts:
+https://github.com/gitzekatze/SAM/blob/main/docs/json.md";
+
 // Whether a program asks the person for SAM (--ask).
 static ASKS: AtomicBool = AtomicBool::new(false);
 
@@ -196,27 +208,19 @@ fn main() -> ExitCode {
     ASKS.store(asks, SeqCst);
     let json = asks || first("--json");
     let mut more = Value::Null;
-    let Some((code, done)) = command(&args[usize::from(json)..], json, &mut more) else {
-        let usage = "sam-jail [--json] add APPIMAGE [--for ID] [--permissions FILE] \
-                     [--checksum SUM] [--yes] [--allow-self-unpack], \
-                     sam-jail [--json] run ID [--open PATH]... [-- ARG...], \
-                     sam-jail [--json] open ID [PATH]..., \
-                     sam-jail [--json] review ID [--yes], \
-                     sam-jail [--json] remove ID [--yes], sam-jail [--json] list, \
-                     sam-jail [--json] info ID, sam-jail [--json] set ID KEY=VALUE..., \
-                     sam-jail [--json] stop ID, sam-jail [--json] logs ID [N], \
-                     or sam-jail [--json] doctor; --ask in place of --json is for a program that \
-                     asks the person for SAM";
-        let _ = writeln!(std::io::stderr(), "sam-jail: usage: {usage}");
-        return ExitCode::from(2);
-    };
+    let done = command(&args[usize::from(json)..], json, &mut more);
+    let (code, done) = done.unwrap_or_else(|| {
+        let answer = "usage";
+        let why = format!("SAM does not know this command, or one of its arguments.\n\n{HELP}");
+        (2, Err(Error::Declined { answer, why }))
+    });
     let _ = match (json, done) {
         (true, Ok((_, data))) => {
             writeln!(std::io::stdout(), "{}", json!({"ok": true, "data": data}))
         }
         (true, Err(e)) => {
             let answer = match &e {
-                Error::Refused { .. } => Some("refused by a place rule"),
+                Error::Refused { .. } => Some("refused-place"),
                 Error::Declined { answer, .. } => Some(*answer),
                 Error::Failed(_) => None,
             };
@@ -239,12 +243,20 @@ fn main() -> ExitCode {
 // What the command `args` names did; none for arguments it does not know.
 // `more` gets what the reply holds beside SAM's answer.
 fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
-    if args == ["doctor"] {
-        return Some(checked());
-    }
     let ended = |done: Result<_, _>| Some((u8::from(done.is_err()), done));
-    if args == ["list"] {
-        return ended(listed());
+    if let [word] = args {
+        return match word.to_str()? {
+            "doctor" => Some(checked()),
+            "list" => ended(listed()),
+            "version" => {
+                let (version, contract) = (env!("CARGO_PKG_VERSION"), 1);
+                let said = format!("sam-jail {version}, contract {contract}");
+                let data = json!({"version": version, "contract": contract});
+                ended(Ok((said, data)))
+            }
+            "help" | "--help" | "-h" => ended(Ok((HELP.into(), json!({ "help": HELP })))),
+            _ => None,
+        };
     }
     let [what, target, rest @ ..] = args else {
         return None;
@@ -347,6 +359,7 @@ fn brief(app: &Value) -> Vec<String> {
         ""
     };
     let [id, state, name, says] = ["app", "state", "name", "says"].map(|key| text(app, key));
+    let state = state.replace('-', " ");
     let mut lines = vec![format!("{id} ({state}{runs}): {name}")];
     lines.extend((!says.is_empty()).then(|| format!("    {says}")));
     lines
@@ -375,6 +388,9 @@ fn informed(id: &str) -> Result<(String, Value), Error> {
             lines.push(group.into());
             block = group;
         }
+        // "think-twice" reads "Think twice", as Risk writes it.
+        let mut rating = rating.replace('-', " ");
+        rating.get_mut(..1).map(str::make_ascii_uppercase);
         if value.is_empty() {
             lines.push(format!("    {title}: [{rating}] {words}"));
             continue;
@@ -595,7 +611,7 @@ fn add(
     let said = format!("SAM added the app {named}, unpacked into {into}");
     let data = json!({
         "app": id.as_str(),
-        "answer": "unpacked",
+        "name": seen.entry.name,
         "unpacked_by": by.name(),
         "copy": copy.to_string_lossy(),
         "facts": seen.facts,
@@ -749,7 +765,7 @@ fn agreed(yes: Option<bool>, mut next: &str, question: &Question) -> Result<(), 
         false
     };
     agreed.then_some(()).ok_or(Error::Declined {
-        answer: "needs your yes",
+        answer: "needs-yes",
         why: format!("SAM changed nothing without your yes. {next}")
             .trim_end()
             .into(),
@@ -795,6 +811,5 @@ fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
         stays.iter().for_each(|why| told(why));
         "removed"
     };
-    let data = json!({ "app": id, "done": true });
-    Ok((format!("SAM {did} the app {id}"), data))
+    Ok((format!("SAM {did} the app {id}"), json!({ "app": id })))
 }

@@ -754,7 +754,7 @@ fn again(record: &Record, why: &str) -> Error {
         record.id.as_str(),
         quoted(&record.appimage)
     );
-    let answer = "add again";
+    let answer = "add-again";
     Error::Declined { answer, why }
 }
 

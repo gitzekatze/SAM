@@ -109,10 +109,17 @@ pub fn status(title: &str, says: &str, button: &gtk::Button) -> adw::StatusPage 
         .build()
 }
 
-// Whether the app may do something rated "Dangerous", or by a word that this
+// Whether the app may do something rated "Dangerous", or by a code that this
 // window does not know.
 fn dangerous(grant: &Grant) -> bool {
-    !["Harmless", "Some access", "Think twice"].contains(&&grant.rating[..])
+    !["harmless", "some-access", "think-twice"].contains(&&grant.rating[..])
+}
+
+// sam-jail's code for a rating in words: "Think twice" for "think-twice".
+pub fn rated(code: &str) -> String {
+    let mut words = code.replace('-', " ");
+    words.get_mut(..1).map(str::make_ascii_uppercase);
+    words
 }
 
 // Scrolls the dialog no further than it takes to show the rows `risky`, or to
@@ -157,13 +164,13 @@ pub async fn agreed(
     // sam-jail names the riskiest last, as a terminal shows the last lines. The
     // toolkit dims a row's second line, so the rating stands in the first.
     for grant in may.iter().rev() {
-        let row = row(&format!("{}: {}", grant.rating, grant.words), "");
+        let row = row(&format!("{}: {}", rated(&grant.rating), grant.words), "");
         grants.add(&row);
         if dangerous(grant) {
             row.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
             row.add_css_class("error");
             risky.push(row);
-        } else if grant.rating == "Think twice" {
+        } else if grant.rating == "think-twice" {
             row.add_css_class("warning");
             risky.push(row);
         }

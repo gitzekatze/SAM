@@ -33,9 +33,9 @@
 //   dwarfsextract does not unpack, as it is not installed (Debian, Ubuntu
 //   and Fedora ship none), cannot start or refuses the image, unpacks with
 //   the AppImage's own unpacker, which is the AppImage's own code: only with
-//   the person's yes (`itself`), else SAM's answer is "asks to unpack
-//   itself" and nothing of the AppImage runs, and never after a limit, a
-//   signal or a full disk. The yes changes nothing for any other image;
+//   the person's yes (`itself`), else SAM's answer is "needs-self-unpack" and
+//   nothing of the AppImage runs, and never after a limit, a signal or a full
+//   disk. The yes changes nothing for any other image;
 // - the cleaning pass (clean()); an unpacked app that holds nothing is
 //   damaged;
 // - it looks at the app's programs, its desktop entry and its icon in the
@@ -57,9 +57,9 @@
 // the person made of it (renew()).
 //
 // An AppImage it does not add gets SAM's answer with why (Error::Declined):
-// "another checksum", "asks to unpack itself", "stopped at a limit", "not an
-// AppImage", "incomplete", "for another processor" or "damaged", an image its
-// tool refuses or that unpacks to no app; or "no box" where this computer
+// "other-checksum", "needs-self-unpack", "over-limit", "not-appimage",
+// "incomplete", "other-processor" or "damaged", an image its tool refuses or
+// that unpacks to no app; or "no-box" where this computer
 // cannot build the unpack box (crate::no_box). A disk with too little room is no
 // matter of the AppImage's, so it is an error without an answer. Whatever
 // ends an add before its last step, also a no of the person's, its staging
@@ -659,7 +659,7 @@ pub fn prepare(
              {sum}, not {}",
             quoted(other)
         );
-        let answer = "another checksum";
+        let answer = "other-checksum";
         return Err(Error::Declined { answer, why });
     }
     let (mut tool, offset, size) = image(&File::open(&copy).map_err(fail)?, &appimage)?;
@@ -683,7 +683,7 @@ pub fn prepare(
                 "{named} holds a DwarFS image that dwarfsextract did not unpack ({why}). {ASKS}"
             );
             return Err(Error::Declined {
-                answer: "asks to unpack itself",
+                answer: "needs-self-unpack",
                 why,
             });
         }
@@ -806,7 +806,7 @@ fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Seen,
     };
     match unpack(host, helper, app, Tool::Inspection, 0, out, &limits) {
         // Without a box SAM knows nothing of the app, and it would not start.
-        Err(Error::Declined { answer, .. }) if answer != "no box" => return Ok(Seen::default()),
+        Err(Error::Declined { answer, .. }) if answer != "no-box" => return Ok(Seen::default()),
         looked => looked?,
     }
     let said = crate::read_file(&out.join(inspect::ANSWER), false).ok();
@@ -967,7 +967,7 @@ pub fn image(copy: &File, named: &Path) -> Result<(Tool, u64, u64), Error> {
     let mut head = [0u8; 64];
     let n = copy.read_at(&mut head, 0).unwrap_or(0);
     let not = "is not an AppImage: it does not start with an ELF program";
-    let elf = Elf::parse_header(&head[..n]).map_err(|_| declined("not an AppImage", not))?;
+    let elf = Elf::parse_header(&head[..n]).map_err(|_| declined("not-appimage", not))?;
     let known = [
         header::EM_X86_64,
         header::EM_386,
@@ -979,7 +979,7 @@ pub fn image(copy: &File, named: &Path) -> Result<(Tool, u64, u64), Error> {
         let machine = header::machine_to_str(elf.e_machine);
         let why =
             format!("is built for another processor ({machine}), which this computer cannot run");
-        return Err(declined("for another processor", &why));
+        return Err(declined("other-processor", &why));
     }
     let headers = u64::from(elf.e_shnum).checked_mul(elf.e_shentsize.into());
     let offset = headers.and_then(|h| h.checked_add(elf.e_shoff));
@@ -998,7 +998,7 @@ pub fn image(copy: &File, named: &Path) -> Result<(Tool, u64, u64), Error> {
             let blocks = u32::from_le_bytes(iso[80..84].try_into().unwrap_or_default());
             return Ok((Tool::Bsdtar, 0, size.min(u64::from(blocks) * 2048)));
         }
-        _ => return Err(declined("not an AppImage", "is not an AppImage SAM knows: neither a SquashFS nor a DwarFS image follows its ELF part, and it is no ISO 9660 image")),
+        _ => return Err(declined("not-appimage","is not an AppImage SAM knows: neither a SquashFS nor a DwarFS image follows its ELF part, and it is no ISO 9660 image")),
     }
     let used = u64::from_le_bytes(sb[40..48].try_into().unwrap_or_default());
     let inodes = u32::from_le_bytes(sb[4..8].try_into().unwrap_or_default());
@@ -1374,7 +1374,7 @@ fn no_room() -> Error {
 // SAM's answer to an unpacking that reached a limit, and why.
 fn stopped(why: String) -> Error {
     Error::Declined {
-        answer: "stopped at a limit",
+        answer: "over-limit",
         why,
     }
 }

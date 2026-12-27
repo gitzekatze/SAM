@@ -36,8 +36,10 @@ use serde_json::{json, Value};
 use std::fmt;
 use std::path::Path;
 
-// From ThinkTwice on, `set` asks, and --yes alone is no yes to an add.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+// From ThinkTwice on, `set` asks, and --yes alone is no yes to an add. A reply
+// has it as a code, "think-twice" (docs/json.md).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Risk {
     Harmless,
     SomeAccess,
@@ -287,7 +289,7 @@ impl Question {
     // For a program, no field of which may ever be missing.
     pub fn json(&self) -> Value {
         let may = self.may.iter();
-        let may = may.map(|(risk, words)| json!({"rating": risk.to_string(), "words": words}));
+        let may = may.map(|(risk, words)| json!({"rating": risk, "words": words}));
         json!({"title": self.title, "button": self.button, "says": self.says,
                "may": may.collect::<Vec<_>>()})
     }

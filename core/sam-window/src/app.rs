@@ -67,8 +67,8 @@ fn first(lines: &mut Vec<String>, line: &str) {
 fn way(to: &str) -> Option<&'static str> {
     match to {
         "review" => Some("_Review…"),
-        "add again" => Some("_Add Again…"),
-        "no box" => Some("_Check This Computer"),
+        "add-again" => Some("_Add Again…"),
+        "no-box" => Some("_Check This Computer"),
         _ => None,
     }
 }
@@ -229,12 +229,12 @@ impl AppPage {
     fn leads(self: &Rc<Self>, to: &str) {
         match to {
             "review" => self.change(&["review", &self.id]),
-            "add again" => {
+            "add-again" => {
                 let shown = self.shown.borrow();
                 let path = shown.as_ref().map(|now| PathBuf::from(&now.info.path));
                 self.main.add(vec![path], &self.id);
             }
-            "no box" => self.main.check(),
+            "no-box" => self.main.check(),
             _ => pages::log(&self.main, &self.id),
         }
     }
@@ -337,7 +337,7 @@ impl AppPage {
                     }
                 }
                 // Who said no knows. SAM may have done a part of it.
-                Err(e) if e.answer != "needs your yes" => {
+                Err(e) if e.answer != "needs-yes" => {
                     let title = if args[0] == "set" {
                         "SAM Did Not Finish the Change"
                     } else if args[0] == "review" {
@@ -479,11 +479,12 @@ impl AppPage {
     // must not read as if it did. The key "folder:" is the button for one
     // folder more.
     fn permission(self: &Rc<Self>, one: &Row) -> gtk::Widget {
+        let rating = ask::rated(&one.rating);
         let about = match (&one.rating[..], &one.value[..]) {
-            // For "Refused" they say why SAM refuses the folder.
-            ("" | "Refused", _) => one.words.clone(),
-            (rating, "off") => format!("Would let the app {} ({rating})", one.words),
-            (rating, _) => format!("{rating}: {}", one.words),
+            // For "refused" they say why SAM refuses the folder.
+            ("" | "refused", _) => one.words.clone(),
+            (_, "off") => format!("Would let the app {} ({rating})", one.words),
+            _ => format!("{rating}: {}", one.words),
         };
         let (key, choices) = (one.key.clone(), &one.choices);
         let values: Vec<_> = choices.iter().map(|c| c.value.clone()).collect();
