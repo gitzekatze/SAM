@@ -19,12 +19,14 @@
 //
 // Two lines hold whatever the permissions say (always()), so today's SAM rates
 // no switch for them. An app may read its own AppImage, which holds nothing of
-// the person's: Harmless. One whose start program is a 32-bit one gets the
-// kernel's 32-bit calls too, a second way into the kernel, and through them
-// kinds of sockets that the filter cannot refuse (layers.rs). The filter
-// refuses the same calls there, and nothing of the person's is in reach by
-// that alone, so it is "Some access", as nested sandboxes are, which also put
-// more of the kernel in reach.
+// the person's: Harmless. In a review the record may name another file, so
+// there the path in that line is what counts. An app whose start program is a
+// 32-bit one gets the kernel's 32-bit calls too, a second way into the kernel,
+// and through them kinds of sockets that the filter cannot refuse (layers.rs):
+// one of them (AF_VSOCK) reaches this computer's virtual machines, also
+// without the network. The filter refuses the same calls there, and no file of
+// the person's is in reach by that alone, so it is "Some access", as nested
+// sandboxes are, which also put more of the kernel in reach.
 
 use crate::permissions::{
     Access, Desktop, Devices, Engine, Files, Network, NetworkAccess, Permissions,

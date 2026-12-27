@@ -487,7 +487,7 @@ impl Host {
             .map(|m| {
                 let holds = format!("holds the mount {},", quoted(m));
                 let ids = open_file(m).and_then(|fd| chain(&fd, m));
-                let what = format!("{what}, which {holds}");
+                let what = format!("{}, which {holds}", what.trim_end_matches(','));
                 (what, holds + " which ", ids, m.clone())
             });
         let itself = (what.to_owned(), String::new(), ids(fd), real.to_owned());

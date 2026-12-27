@@ -192,6 +192,7 @@ fn rows(host: &Host, record: &Record, permissions: &Permissions) -> Vec<Value> {
                "choices": choices.collect::<Vec<_>>()})
     };
     let always = always(&record.appimage, record.x86_32);
+    // A title for each line of it: zip would drop one without.
     let always = iter::zip(["Its AppImage", "32-bit programs"], always);
     let always = always.map(|(title, (risk, words))| {
         let mut row = line("Always", "", title);

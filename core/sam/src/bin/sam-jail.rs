@@ -506,9 +506,8 @@ fn add(
     // Of a file handed in for a new app, SAM asks before it knows the app's
     // programs.
     let x86_32 = prepared.as_ref().is_some_and(|p| p.x86_32);
-    let anyway = always(appimage, x86_32);
     let may = granted.grants(host.home(), before, &places);
-    let may = [&anyway[..], &may].concat();
+    let may = [always(appimage, x86_32), may].concat();
     let mut question = Question::new(title, button, String::new(), may);
     let harmless = question.risk() < Risk::ThinkTwice && *before == places;
     let yes = match yes {
@@ -544,10 +543,11 @@ fn add(
             };
             what =
                 format!("This AppImage {content} {id}, which called itself \"{called}\".\n{what}");
-            // What it may do anyway is neither gone nor new.
+            // That it may read its AppImage is neither gone nor new, whatever
+            // path the record names.
             if file.is_some() {
                 let had = k.permissions.grants(host.home(), &[], &k.record.granted);
-                let had = [anyway, had].concat();
+                let had = [always(appimage, k.record.x86_32), had].concat();
                 let now = &question.may;
                 for (change, of, not) in [("no longer", &had, now), ("new", now, &had)] {
                     for (risk, words) in of.iter().filter(|g| !not.contains(g)) {
