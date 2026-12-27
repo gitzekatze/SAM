@@ -129,7 +129,8 @@
 "\u001b[1 q\u001b[1!p" = "\u001b[1 q\u001b[1!p"
 "\u001b[1!q\u001b[1\"q\u001b[1#q\u001b[1$q\u001b[1%q\u001b[1&q\u001b[1'q\u001b[1(q\u001b[1)q\u001b[1*q\u001b[1+q\u001b[1,q\u001b[1-q\u001b[1.q\u001b[1/q\u001b[?1 q" = ""
 "\u001b[1 p\u001b[1\"p\u001b[1#p\u001b[1%p\u001b[1&p\u001b[1'p\u001b[1(p\u001b[1)p\u001b[1*p\u001b[1+p\u001b[1,p\u001b[1-p\u001b[1.p\u001b[1/p\u001b[?1!p" = ""
-# Requests that some terminals answer, which types into the shell.
+# Requests that some terminals answer. Where SAM does not read the answer, it
+# types into the shell.
 "\u001b[1$u\u001b[1$w\u001b[1*y\u001b[1'|" = ""
 # Device control strings, but for the two that ask.
 "\u001bPq\u001b\\\u001bP q\u001b\\\u001bP!q\u001b\\\u001bP\"q\u001b\\\u001bP#q\u001b\\\u001bP%q\u001b\\\u001bP&q\u001b\\\u001bP'q\u001b\\\u001bP*q\u001b\\\u001bP+p\u001b\\\u001bP$p\u001b\\\u001bP{\u001b\\\u001bP|\u001b\\" = ""
