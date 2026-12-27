@@ -49,8 +49,17 @@ def see(text, fits=lambda part: True):
     sys.exit(f"FAIL {text}")
 
 
+# Whether the part is a button of exactly this name, and works or not.
+def button(part, name, works):
+    return part.get_role_name() == "button" and part.get_name() == name and has(part, "SENSITIVE") == works
+
+
 def press(name):
-    see(name, lambda part: part.get_name() == name and has(part, "SENSITIVE") and part.get_action_iface().do_action(0))
+    see(name, lambda part: button(part, name, True) and part.get_action_iface().do_action(0))
+
+
+def box(part):
+    return part.get_component_iface().get_extents(Atspi.CoordType.WINDOW)
 
 
 # Goes to the part `name` with the Tab key, and gives the focus a moment each
@@ -62,11 +71,7 @@ def go(name):
 # The row `name` has the keyboard's focus again, and lies whole on the screen,
 # once sam-jail read `answer`.
 def answered(name, answer):
-    def back(part):
-        box = part.get_component_iface().get_extents(Atspi.CoordType.WINDOW)
-        return has(part, "FOCUSED") and 0 < box.y <= 400 - box.height
-
-    see(name, back)
+    see(name, lambda part: has(part, "FOCUSED") and 0 < box(part).y <= 400 - box(part).height)
     assert run("cat", "stand-in/answer") == answer
 
 
@@ -172,6 +177,9 @@ run("sam-jail-gui", "home/asks-3.AppImage")
 see("by the same name already")
 time.sleep(1)  # Until nothing moves any more.
 run("grim", "smallest.png")
+for part in parts():
+    if part.get_name() in may or button(part, "Add", True):
+        print("    ", part.get_role_name(), part.get_name(), box(part).y, box(part).height)
 key("Escape")
 run("swaymsg", "output * resolution 480x860")
 key("F10 Up Return")
@@ -238,7 +246,7 @@ go("Open links without asking")
 key("space")
 go("I understand what is Dangerous here")
 time.sleep(1)  # Any other question's "Allow" works by now.
-see("Allow", lambda part: part.get_role_name() == "button" and not has(part, "SENSITIVE"))
+see("Allow", lambda part: button(part, "Allow", False))
 key("Return")
 press("Allow")
 answered("Open links without asking", b"yes\n")
