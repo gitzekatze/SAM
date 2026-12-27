@@ -4,12 +4,11 @@
 # `sam-jail --ask`. list and info give what list.json and info.json beside it
 # hold, list only once the file `hangs` is gone, and info once `slow` is.
 # doctor gives doctor.json, or waits without it until it is asked to end, and
-# has a note then. add never ends for a file called "stuck", asks about one
-# called "first", and lets any other unpack itself first. set changes nothing:
-# it asks, writes the answer down and when it asked and got it, and says yes to
-# it once `slow` is gone. Its question about X11 is rated "Think twice", with a
-# note before it, as is the one about "first", the one about links "Dangerous",
-# and any other lacks its rating.
+# has a note then. add never ends for a file called "stuck". It asks about one
+# called "x11", rated "Think twice", with a note before it, one called "links",
+# rated "Dangerous", and one called "unrated", without a rating; it writes the
+# answer down and when it asked and got it, and says yes to it once `slow` is
+# gone. Any other file is to unpack itself first.
 stopped() {
     echo '{"note": "A note"}'
     echo '{"ok": false, "error": "It was stopped"}'
@@ -38,13 +37,13 @@ info*)
     ;;
 add*/stuck*) exec sleep 600 ;;
 add*--allow-self-unpack) exec echo "$done" ;;
-add*/first*) rating='"rating": "Think twice", ' ;;
-add*) exec echo '{"ok": false, "error": "It asks", "data": {"answer": "asks to unpack itself"}}' ;;
-*x11*)
+add*/x11*)
     echo '{"note": "Said before"}'
     rating='"rating": "Think twice", '
     ;;
-*links*) rating='"rating": "Dangerous", ' ;;
+add*/links*) rating='"rating": "Dangerous", ' ;;
+add*/unrated*) ;;
+add*) exec echo '{"ok": false, "error": "It asks", "data": {"answer": "asks to unpack itself"}}' ;;
 esac
 date +%s%N >asked
 printf '{"ask": {"title": "A question", "button": "Allow", "says": "", "may": [{%s"words": "<b> & x"}]}}\n' "$rating"

@@ -75,13 +75,6 @@ def go(name):
     see("", lambda part: has(part, "FOCUSED") and (name in part.get_name() or key("Tab") or time.sleep(0.2)))
 
 
-# The row `name` has the keyboard's focus again, and lies whole on the screen,
-# once sam-jail read `answer`.
-def answered(name, answer):
-    see(name, lambda part: has(part, "FOCUSED") and 0 < box(part).y <= 400 - box(part).height)
-    assert run("cat", "stand-in/answer") == answer
-
-
 # Every button, switch and list to choose from has a name, once the page is
 # whole: a part may show for a moment before the toolkit tells its name.
 def named():
@@ -103,6 +96,28 @@ def sam(*args):
 def write(file, text):
     with open(file, "w") as to:
         to.write(text)
+
+
+# The page of the app `id` shows what the real sam-jail says of it, each thing
+# it may do with its state, and no switch, as none would do anything yet.
+def page(id):
+    info = sam("info", id)
+    see(info["app"])
+    see(info["says"])
+    for row in info["rows"]:
+        for one in row["choices"]:
+            if one["value"] == row["value"] and not row["rare"]:
+                see(f"{row['title']}: {one['title']}", lambda part: part.get_role_name() == "list item")
+    assert not any(part.get_role_name() in ("switch", "combo box") for part in parts())
+    named()
+
+
+# The way back from a page leads to the row of its app.
+def back(name):
+    key("Escape")
+    see(f"Details of {name}")
+    gone("Always")
+    see(name, lambda part: has(part, "FOCUSED"))
 
 
 # This computer, by the real sam-jail: every point, in SAM's own words. The
@@ -130,7 +145,8 @@ named()
 
 # A second start opens no window of its own, but hands over its file, and ends.
 # The question shows all that the app may do, the riskiest first. A no adds
-# nothing, and after a yes SAM stores what the question showed.
+# nothing, and after a yes SAM stores what the question showed, and the app's
+# page opens.
 apps = "home/.local/share/sam-core/apps/appimage-"
 asked = sam("add", "asks.AppImage")
 may = [f"{one['rating']}: {one['words']}" for one in reversed(asked["may"])]
@@ -144,11 +160,13 @@ for _ in range(2):
     gone("SAM looks at the app")
 run("sam-jail-gui", "asks.AppImage")
 press("Add")
-see("asks", lambda part: has(part, "FOCUSED"))
+see("Always")
 assert open(f"{apps}asks-1/permissions.toml").read() == asked["permissions"]
+page("appimage-asks-1")
+back("asks")
 
 # A newer version keeps what the app saved. SAM asks about it in any case. The
-# app then has the focus in the new list, and keeps it where nothing changed.
+# app keeps the focus where nothing changed.
 run("mkdir", "-p", f"{apps}asks-1/home/saved")
 run("cp", "asks.AppImage", "home/Downloads/asks-2.AppImage")
 key("F5")
@@ -157,19 +175,22 @@ see("Update This App?")
 press("Update")
 see("SAM updated asks")
 run("ls", f"{apps}asks-1/home/saved")
+see("Always")
+back("asks")
 gone("Update appimage-asks-1 by asks-2.AppImage")
-see("asks", lambda part: has(part, "FOCUSED"))
 key("F5")
 time.sleep(1)  # More than SAM's answer takes.
 see("asks", lambda part: has(part, "FOCUSED"))
 
-# An app that wants nothing risky needs no question. An app that SAM cannot
-# read any more is in the list all the same, with why.
+# An app that wants nothing risky needs no question. What SAM says of it stands
+# on its page, and has the focus. An app that SAM cannot read any more is in the
+# list all the same, and has a page, with why.
 press("Add calm.AppImage")
-see('SAM Has Something to Say About "calm.AppImage"')
-see("the app has no internet")
-answer("Close", "Return")
+see("app has no internet", lambda part: has(part, "FOCUSED"))
 see("SAM added calm")
+page("appimage-calm-1")
+run("grim", "app.png")
+back("calm")
 write(f"{apps}calm-1/record.toml", "broken")
 key("F5")
 for app in sam("list")["apps"]:
@@ -178,6 +199,11 @@ for app in sam("list")["apps"]:
 see("Damaged")
 named()
 run("grim", "apps.png")
+press("Details of appimage-calm-1, appimage-calm-1")
+see("Damaged: ", lambda part: has(part, "FOCUSED"))
+page("appimage-calm-1")
+run("grim", "damaged.png")
+back("appimage-calm-1")
 
 # The button, here by its key, for a file that is called like an app SAM has.
 # In the smallest window a long note leaves both lines rated "Think twice" in
@@ -241,8 +267,8 @@ for end in "Cancel", "Dismiss":
 # One add at a time: a second file is refused above the first one's question.
 # After the yes there is no Cancel any more, and the × only hides the note.
 run("touch", "stand-in/slow")
-run("stand-in/sam-jail-gui", "first")
-see("A question")
+run("stand-in/sam-jail-gui", "x11")
+see("Said before")
 run("stand-in/sam-jail-gui", "second")
 see('SAM still adds another app. Add this one again after that:\n"second"')
 answer("Close", "Return")
@@ -253,6 +279,34 @@ press("Dismiss")
 gone("SAM looks at the app")
 run("rm", "stand-in/slow")
 see("SAM updated Example")
+waited = int(run("cat", "stand-in/given")) - int(run("cat", "stand-in/asked"))
+print("ok   nanoseconds before the yes:", waited)
+assert waited > 5e8
+
+# Enter and Escape mean no. What SAM said before a question stands with it.
+for no in "Return", "Escape":
+    run("stand-in/sam-jail-gui", "x11")
+    see("Said before")
+    answer("Cancel", no)
+    gone("SAM looks at the app")
+    assert run("cat", "stand-in/answer") == b"no\n"
+
+# Something Dangerous needs a switch of its own first. Enter there turns the
+# switch, and gives no answer.
+run("stand-in/sam-jail-gui", "links")
+go("I understand what is Dangerous here")
+time.sleep(1)  # Any other question's "Allow" works by now.
+see("Allow", lambda part: button(part, "Allow", False))
+key("Return")
+press("Allow")
+gone("SAM looks at the app")
+assert run("cat", "stand-in/answer") == b"yes\n"
+
+# A question that lacks a rating is a no, and the person sees why.
+run("stand-in/sam-jail-gui", "unrated")
+see("missing field `rating`")
+answer("Close", "Return")
+assert run("cat", "stand-in/answer") == b"no\n"
 gone("SAM updated Example")
 
 # An AppImage may unpack itself only after a yes, and SAM says why.
@@ -262,49 +316,21 @@ press("Unpack")
 see("SAM updated Example")
 
 # The page of an app, with the keyboard alone, in a window so low that the page
-# scrolls. Enter and Escape mean no. Markup in the app's name is shown as it
-# is, and what SAM said before a question with that question.
+# scrolls. Markup in the app's name is shown as it is.
+back("Example")
 run("swaymsg", "output * resolution 480x400")
-run("gapplication", "action", "io.github.gitzekatze.SAM", "app", "'appimage-example-1'")
-see("<b> & _x")
-go("Older windows")
-named()
-for no in "Return", "Escape":
-    key("space")
-    see("Said before")
-    answer("Cancel", no)
-    answered("Older windows", b"no\n")
-key("space")
-press("Allow")
-answered("Older windows", b"yes\n")
-waited = int(run("cat", "stand-in/given")) - int(run("cat", "stand-in/asked"))
-print("ok   nanoseconds before the yes:", waited)
-assert waited > 5e8
-
-# Something Dangerous needs a switch of its own first. Enter there turns the
-# switch, and gives no answer.
+go("Details of Example, appimage-example-1")
+key("Return")
+see("<b> & _x", lambda part: has(part, "FOCUSED"))
+go("Older windows (X11): Off")
 go("Rarely Needed")
 key("space")
-go("Open links without asking")
-key("space")
-go("I understand what is Dangerous here")
-time.sleep(1)  # Any other question's "Allow" works by now.
-see("Allow", lambda part: button(part, "Allow", False))
-key("Return")
-press("Allow")
-answered("Open links without asking", b"yes\n")
-
-# A question that lacks a rating is a no, and the person sees why. So does a
-# reply that lacks a field, and it never shows as a page that says less; but
-# not who went back before it came.
-go("Documents")
-key("space Down Return")
-see("missing field `rating`")
-answer("Close", "Return")
-answered("Documents", b"no\n")
+go("Open links without asking: Off")
+named()
 run("swaymsg", "output * resolution 480x860")
-time.sleep(1)  # Until nothing moves any more.
-run("grim", "permissions.png")
+
+# A reply that lacks a field is an error that the person sees, and never shows
+# as a page that says less; but not to who went back before it came.
 run("sed", "-i", "s/words/word/", "stand-in/info.json")
 run("touch", "stand-in/slow")
 key("F5 Escape")
@@ -312,7 +338,7 @@ see("Found, Not in SAM Yet")
 run("rm", "stand-in/slow")
 time.sleep(1)  # More than SAM's answer takes.
 assert not any("missing field" in part.get_name() for part in parts())
-run("gapplication", "action", "io.github.gitzekatze.SAM", "app", "'appimage-example-1'")
+press("Details of Example, appimage-example-1")
 see("missing field `words`")
 answer("Close", "Return")
 see("Found, Not in SAM Yet")
