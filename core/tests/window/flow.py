@@ -133,7 +133,7 @@ named()
 # nothing, and after a yes SAM stores what the question showed.
 apps = "home/.local/share/sam-core/apps/appimage-"
 asked = sam("add", "asks.AppImage")
-may = [one["words"] for one in reversed(asked["may"])]
+may = [f"{one['rating']}: {one['words']}" for one in reversed(asked["may"])]
 for _ in range(2):
     run("sam-jail-gui", "asks.AppImage")
     see("Add This App?", lambda _: may == list(dict.fromkeys(p.get_name() for p in parts() if p.get_name() in may)))
@@ -194,11 +194,12 @@ run("swaymsg", "output * resolution 360x294")
 run("sam-jail-gui", "home/asks-3.AppImage")
 see("by the same name already")
 time.sleep(1)  # Until nothing moves any more.
+see('"asks-3.AppImage" may')
 run("grim", "smallest.png")
 edge = next(box(part).y for part in parts() if button(part, "Add", True))
 for words in may[:2]:
     see(words, lambda row: row.get_role_name() == "list item" and 0 < box(row).y <= edge - box(row).height)
-key("Escape")
+answer("Cancel", "Escape")
 run("swaymsg", "output * resolution 480x860")
 key("F10 Up Return")
 assert gui.wait(20) == 0

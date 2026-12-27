@@ -123,22 +123,29 @@ pub fn named(file: &Path) -> String {
     format!("{:?}", file.file_name().unwrap_or_default())
 }
 
-// Asks the question of sam-jail, whose button is red where a yes `removes`
-// something. Something rated "Dangerous" needs a switch turned on first, so
-// that nobody grants it by habit. Any other yes waits half a second, so that
-// the second click of a double click on a switch, which brought the question
-// up, never is the answer, and until the riskiest lines are in sight.
-pub async fn agreed(parent: &impl IsA<gtk::Widget>, question: &Question, removes: bool) -> bool {
+// Asks the question of sam-jail about the file or the app `of`. Its button is
+// red where a yes `removes` something. Something rated "Dangerous" needs a
+// switch turned on first, so that nobody grants it by habit. Any other yes
+// waits half a second, so that the second click of a double click on a switch,
+// which brought the question up, never is the answer, and until the riskiest
+// lines are in sight.
+pub async fn agreed(
+    parent: &impl IsA<gtk::Widget>,
+    question: &Question,
+    of: &str,
+    removes: bool,
+) -> bool {
     let dialog = adw::AlertDialog::new(Some(&question.title), Some(&question.says));
     dialog.add_responses(&[("no", "_Cancel"), ("yes", &question.button)]);
     dialog.set_default_response(Some("no"));
     dialog.set_close_response("no");
     dialog.set_response_enabled("yes", false);
     let may = &question.may;
-    let (grants, mut risky) = (group("The app may"), vec![]);
-    // sam-jail names the riskiest last, as a terminal shows the last lines.
+    let (grants, mut risky) = (group(&format!("{of} may")), vec![]);
+    // sam-jail names the riskiest last, as a terminal shows the last lines. The
+    // toolkit dims a row's second line, so the rating stands in the first.
     for grant in may.iter().rev() {
-        let row = row(&grant.words, &grant.rating);
+        let row = row(&format!("{}: {}", grant.rating, grant.words), "");
         grants.add(&row);
         if dangerous(grant) {
             row.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
@@ -188,9 +195,16 @@ pub async fn agreed(parent: &impl IsA<gtk::Widget>, question: &Question, removes
     dialog.choose_future(Some(parent)).await == "yes"
 }
 
-// Tells the person `why`.
+// Tells the person `why`. After that `parent` takes no click for half a second,
+// so that the second click of a double click on "Close" never answers a
+// question beneath. The timer holds `parent`, and so always ends that.
 pub async fn tell(parent: &impl IsA<gtk::Widget>, title: &str, why: &str) {
     let dialog = adw::AlertDialog::new(Some(title), Some(why));
     dialog.add_response("close", "_Close");
     dialog.choose_future(Some(parent)).await;
+    parent.set_can_target(false);
+    let parent = parent.clone();
+    glib::timeout_add_local_once(Duration::from_millis(500), move || {
+        parent.set_can_target(true);
+    });
 }

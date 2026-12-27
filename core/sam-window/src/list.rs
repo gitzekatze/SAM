@@ -68,8 +68,12 @@ impl Main {
     }
 
     // Shows `list`; the app `last`, which was added just now, gets the focus,
-    // but not in a list read before that.
+    // but not in a list read before that, while another read was asked for.
     fn show(self: &Rc<Self>, list: List) {
+        let last = match self.asked.get() {
+            true => String::new(),
+            false => self.last.take(),
+        };
         let none = list.apps.is_empty();
         // Looks once, for somebody new to SAM, whether apps can run here.
         if none && self.computer.child().is_none() {
@@ -103,9 +107,8 @@ impl Main {
                 let row = ask::row(&app.name, &about.join("\n"));
                 row.add_prefix(&icon(&app.icon));
                 apps.add(&row);
-                if app.app == *self.last.borrow() && !self.asked.get() {
+                if app.app == last {
                     focus(&row);
-                    self.last.take();
                 }
             }
             if !list.found.is_empty() {
@@ -229,7 +232,7 @@ impl Main {
                     says: e.why,
                     may: vec![],
                 };
-                if ask::agreed(window, &question, false).await {
+                if ask::agreed(window, &question, "", false).await {
                     Box::pin(self.add_one(file, of, true)).await;
                 }
             }

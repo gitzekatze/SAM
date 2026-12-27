@@ -131,8 +131,8 @@ fn misread(e: impl Display) -> Failed {
 
 // Runs sam-jail with `args` and gives its reply's data. Its questions show
 // above `parent`, each with what it said before; what it says after the last
-// one shows after the reply, with the file or the app it is about, the second
-// of `args`; but not to who stopped it.
+// one shows after the reply, but not to who stopped it in time. Both name the
+// file or the app they are about, the second of `args`.
 // `stop` asks sam-jail to end, which then replies that it did not finish, or
 // not at all; `agreed` is called at the person's yes.
 pub async fn sam<T: DeserializeOwned>(
@@ -142,12 +142,13 @@ pub async fn sam<T: DeserializeOwned>(
     agreed: impl Fn(),
 ) -> Result<T, Failed> {
     let mut notes = vec![];
-    let done = answer(parent, args, stop, agreed, &mut notes).await;
-    if !notes.is_empty() && !stop.is_cancelled() {
-        let about = args.get(1).map(|of| ask::named(of.as_ref()));
-        let title = match about {
-            Some(about) => format!("SAM Has Something to Say About {about}"),
-            None => "SAM Has Something to Say".into(),
+    let of = args.get(1).map(|of| ask::named(of.as_ref()));
+    let of = of.unwrap_or_default();
+    let done = answer(parent, args, stop, agreed, &of, &mut notes).await;
+    if !notes.is_empty() && (done.is_ok() || !stop.is_cancelled()) {
+        let title = match &of[..] {
+            "" => "SAM Has Something to Say".into(),
+            of => format!("SAM Has Something to Say About {of}"),
         };
         ask::tell(parent, &title, &notes.join("\n\n")).await;
     }
@@ -159,6 +160,7 @@ async fn answer<T: DeserializeOwned>(
     args: &[&OsStr],
     stop: &gio::Cancellable,
     agreed: impl Fn(),
+    of: &str,
     notes: &mut Vec<String>,
 ) -> Result<T, Failed> {
     // The sam-jail that was installed with this window, beside it: never one
@@ -195,7 +197,7 @@ async fn answer<T: DeserializeOwned>(
                     notes.push(question.says);
                     question.says = std::mem::take(notes).join("\n\n");
                     // One that grants nothing takes something away.
-                    ask::agreed(parent, &question, question.may.is_empty()).await
+                    ask::agreed(parent, &question, of, question.may.is_empty()).await
                 }
                 Err(e) => {
                     unread = Some(misread(e));
