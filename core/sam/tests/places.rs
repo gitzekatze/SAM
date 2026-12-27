@@ -575,7 +575,8 @@ fn a_place_by_another_path_is_judged_as_the_place_it_is() {
 // rule 5; the folder above the home mounted at ~/media/top holds the home
 // and is refused by rule 1; a folder beside them is shown; and ~/work, which
 // holds ~/bin mounted at ~/work/b, is shown read-only by rule 4, with a reason
-// that names the mount and not ~/work itself as ~/bin. Bubblewrap makes
+// that names the mount and not ~/work itself as ~/bin. The refusal of a link
+// to ~/media names where it leads and then the mount. Bubblewrap makes
 // the mounts, in a mount namespace of the test's own, where this test runs
 // again to judge them.
 #[test]
@@ -588,6 +589,8 @@ fn a_bind_mount_is_judged_as_the_place_it_shows() {
         assert_eq!(refused(h.grant("media/tmp", "read-only")), 5);
         assert_eq!(refused(h.grant("media/top", "read-only")), 1);
         assert!(h.grant("Documents", "read-only").is_ok());
+        let e = h.grant("way", "read-only").unwrap_err().to_string();
+        assert!(e.contains(&h.at("{home}/media\", which holds")), "{e}");
         let why = "SAM shows the extra folder \"{home}/work\" read-only, because it holds the \
                    mount \"{home}/work/b\", which is, by another path, \"{home}/bin\", from which \
                    other programs take commands to run";
@@ -602,6 +605,7 @@ fn a_bind_mount_is_judged_as_the_place_it_shows() {
     {
         h.folder(f);
     }
+    h.link("way", "media");
     let bwrap = Bubblewrap::find().unwrap();
     let mut c = Command::new(bwrap.path());
     c.args(["--dev-bind", "/", "/"]);
