@@ -3,8 +3,8 @@
 # writes the terminal's clipboard (OSC 52) and a right-to-left mark, and an
 # extra folder's link is pointed elsewhere. The app does not start, and SAM
 # names the folder, both places, escaped, the review, and putting it back.
-# The review shows where each of the two led and where it leads now, and
-# nothing beside a folder that leads where its own path says. After it the
+# The review shows where each of the two led and where it leads now, rates
+# both "Think twice", though reading Documents is not else, and says nothing beside a folder that leads where its own path says. After it the
 # app starts and sees the new places and no longer the old ones.
 #
 # A granted folder that did not exist at the add, and is made later at its
@@ -63,8 +63,8 @@ error = { contains = '''SAM did not start {id}: the user folder Documents led to
 [then.review]
 reply = { ok = true }
 tells = { contains = '''
-- [Harmless] read your Documents folder, which led to "{home}/Documents" and leads to "{home}/Papers\u{1b}]52;c;WA==\u{7}\u{200f}" now
 - [Some access] read "{home}/later"
+- [Think twice] read your Documents folder, which led to "{home}/Documents" and leads to "{home}/Papers\u{1b}]52;c;WA==\u{7}\u{200f}" now
 - [Think twice] read and change "{home}/Shared", which led to "{home}/Projects" and leads to "{home}/Music" now
 ''' }
 

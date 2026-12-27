@@ -221,8 +221,8 @@ fn each_rule_refuses_the_places_it_never_shows_with_its_number() {
     // A link on the way to a place of rule 2 is a start place.
     h.link(".gnupg", "work/k/gpg");
     h.link("work/k", "vault");
-    let way = "place rule 4: the extra folder \"{home}/work\" holds \"{home}/work/k\", a link \
-               on the way to \"{home}/vault/gpg\", which may hold keys; it is shown read-only";
+    let way = "SAM shows the extra folder \"{home}/work\" read-only, because it holds \
+               \"{home}/work/k\", a link on the way to \"{home}/vault/gpg\", which may hold keys";
     assert_eq!(h.why("work"), Some(h.at(way)));
     let dirs = r#"
         XDG_DOCUMENTS_DIR="$HOME/docs"
@@ -365,9 +365,9 @@ fn rule_4_shows_start_places_and_the_folders_that_hold_them_read_only() {
     for (path, read_only) in judged {
         assert_eq!(h.why(path).is_some(), read_only, "{path}");
     }
-    let work = "place rule 4: the extra folder \"{home}/work\" holds \"{home}/work/dots\", a \
-                link on the way to \"{home}/stash/dots/tmux\", which may hold keys; it is \
-                shown read-only";
+    let work = "SAM shows the extra folder \"{home}/work\" read-only, because it holds \
+                \"{home}/work/dots\", a link on the way to \"{home}/stash/dots/tmux\", which may \
+                hold keys";
     assert_eq!(h.why("work"), Some(h.at(work)));
     // The moved settings and data folders may hold keys, and so may the
     // places the links in a settings folder lead to: rule 2.
@@ -426,18 +426,18 @@ fn moved_settings_and_data_folders_are_never_shown_as_they_may_hold_keys() {
     for path in ["../out/keyrings", "file", "store"] {
         assert_eq!(refused(h.grant(path, "read-only")), 2, "{path}");
     }
-    let way = "place rule 4: the extra folder \"{home}/w\" holds \"{home}/w/l\", a link on the \
-               way to \"{home}/store/pass\", the folder PASSWORD_STORE_DIR names, which may hold \
-               keys; it is shown read-only";
+    let way = "SAM shows the extra folder \"{home}/w\" read-only, because it holds \
+               \"{home}/w/l\", a link on the way to \"{home}/store/pass\", the folder \
+               PASSWORD_STORE_DIR names, which may hold keys";
     assert_eq!(h.why("w"), Some(h.at(way)));
     // A loop of links: the links on the way stay start places, so an app
     // cannot break the loop to move the folder.
     let h = home("moved-loop", &[("GNUPGHOME", "{home}/a/gpg")]);
     h.link("a", "dir/b");
     h.link("dir/b", "a");
-    let way = "place rule 4: the extra folder \"{home}/dir\" holds \"{home}/dir/b\", a link on \
-               the way to \"{home}/a/gpg\", the folder GNUPGHOME names, which may hold keys; it \
-               is shown read-only";
+    let way = "SAM shows the extra folder \"{home}/dir\" read-only, because it holds \
+               \"{home}/dir/b\", a link on the way to \"{home}/a/gpg\", the folder GNUPGHOME \
+               names, which may hold keys";
     assert_eq!(h.why("dir"), Some(h.at(way)));
     // A start whose variable is, holds or leads to the home is refused.
     let above = [

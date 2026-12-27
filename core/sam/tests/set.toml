@@ -182,7 +182,7 @@ ready False {root}/page/App.AppImage {root}/page/App.AppImage 22
 appimage-app-1 (review): App
     Older windows (X11): true
 appimage-app-1 (broken): appimage-app-1
-    "{root}/page/.local/share/sam-core/apps/appimage-app-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or add the AppImage again under another path, as a new app; `sam-jail remove appimage-app-1` deletes this one
+    SAM cannot read what it stored of this app: "{root}/page/.local/share/sam-core/apps/appimage-app-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or add the AppImage again under another path, as a new app; `sam-jail remove appimage-app-1` deletes this one
 broken False   0
 
 sam-jail: SAM has no app appimage-none-1
@@ -298,8 +298,8 @@ desktop.gpu=True format=1
 # read-only is none, also for a place of the system's. A folder that leads
 # elsewhere than the person confirmed keeps the old place while something else
 # is changed, so the app does not start, and where its own access rises SAM asks
-# and names both places, though a user folder is not risky; the same rise is no
-# question where the folder did not move. A place rule refuses a folder before
+# and names both places, rated "Think twice", though a user folder is not risky
+# else; the same rise is no question where the folder did not move. A place rule refuses a folder before
 # any question, but neither what takes that folder away nor another change; and
 # SAM says where it shows a folder read-only all the same.
 folders = ['''
@@ -348,10 +348,10 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 granted = ["{root}/folders/one", "{root}/folders/three"]
 "answer":"review"
 Let the App Do This? [Allow] With this change, appimage-app-1 may
-- [Some access] read and change your Documents folder, which led to "{root}/folders/one" and leads to "{root}/folders/two" now
+- [Think twice] read and change your Documents folder, which led to "{root}/folders/one" and leads to "{root}/folders/two" now
 {"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 Let the App Do This? [Allow] With this change, appimage-app-1 may
-- [Some access] read and change your Documents folder, which led to "{root}/folders/one" and leads to "{root}/folders/two" now
+- [Think twice] read and change your Documents folder, which led to "{root}/folders/one" and leads to "{root}/folders/two" now
 {"data": {"app": "appimage-app-1"}, "ok": true}
 granted = ["{root}/folders/two", "{root}/folders/three"]
 {"data": {"app": "appimage-app-1"}, "ok": true}
@@ -363,7 +363,7 @@ granted = ["{root}/folders/two"]
 {"data": {"answer": "refused by a place rule"}, "error": "place rule 2: the extra folder \"{root}/folders/.ssh\" is \"{root}/folders/.ssh\", an entry at the top of the home whose name starts with a dot; SAM never shows those", "ok": false}
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] read and change "{root}/folders/bin"
-{"note": "place rule 4: the extra folder \"{root}/folders/bin\" is \"{root}/folders/bin\", a start place; it is shown read-only"}
+{"note": "SAM shows the extra folder \"{root}/folders/bin\" read-only, because it is \"{root}/folders/bin\", from which other programs take commands to run"}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 {"data": {"app": "appimage-app-1"}, "ok": true}
@@ -456,13 +456,13 @@ change $docs=off; change $docs=read-only; led
 mkdir -p .config/sam; echo = >.config/sam/config.toml; "$0" info $app | grep -c config.toml
 ''', '''
     Documents: read-only
-        "files.user_folders.documents" (off, read-only, read-write): [Harmless] read your Documents folder, which led to "{root}/moved/one" and leads to "{root}/moved/two" now
+        "files.user_folders.documents" (off, read-only, read-write): [Think twice] read your Documents folder, which led to "{root}/moved/one" and leads to "{root}/moved/two" now
 Let the App Do This? [Allow] With this change, appimage-app-1 may
-- [Harmless] read your Documents folder, which led to "{root}/moved/one" and leads to "{root}/moved/two" now
+- [Think twice] read your Documents folder, which led to "{root}/moved/one" and leads to "{root}/moved/two" now
 {"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 Let the App Do This? [Allow] With this change, appimage-app-1 may
-- [Some access] read and change your Documents folder, which led to "{root}/moved/one" and leads to "{root}/moved/two" now
-- [Some access] read and change your Pictures folder, which led to "{root}/moved/three" and leads to "{root}/moved/four" now
+- [Think twice] read and change your Documents folder, which led to "{root}/moved/one" and leads to "{root}/moved/two" now
+- [Think twice] read and change your Pictures folder, which led to "{root}/moved/three" and leads to "{root}/moved/four" now
 {"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 SAM changed what appimage-app-1 may do
 With this change, appimage-app-1 may
@@ -514,7 +514,7 @@ appimage-app-1 (ready): App
 {"data": {"answer": "review"}, "error": "The settings of appimage-app-1 were changed
 desktop.gpu=True files.extra_folders=[{'path': '{root}/held/shared', 'access': 'read-write'}] format=1
 {"data": {"app": "appimage-app-1"}, "ok": true}
-sam-jail: "{root}/held/.local/share/sam-core/apps/appimage-app-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or add the AppImage again under another path, as a new app; `sam-jail remove appimage-app-1` deletes this one
+sam-jail: SAM cannot read what it stored of this app: "{root}/held/.local/share/sam-core/apps/appimage-app-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or add the AppImage again under another path, as a new app; `sam-jail remove appimage-app-1` deletes this one
 files.extra_folders=[{'path': '{root}/held/shared', 'access': 'read-write'}] format=1
 ''']
 
