@@ -619,7 +619,11 @@ pub fn start(
             let _ = report.read_to_string(&mut said);
         }
         if let Some(lost) = layers::lost(&said) {
-            if let Err(e) = replace(&mine.0.join(LOST), &lost) {
+            let at = mine.0.join(LOST);
+            if let Err(e) = replace(&at, &lost) {
+                // An empty one mostly fits all the same, and lost() then says
+                // that SAM cannot read the loss: silence would look safe.
+                let _ = File::create_new(at);
                 tell(&format!("SAM can say the next only now, not later: {e}"));
             }
             tell(&lost);
