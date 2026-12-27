@@ -508,7 +508,8 @@ fn scripts_set_x11(top: &Path, until: Instant) -> bool {
     let within = |folder| fs::read_dir(folder).into_iter().flatten().flatten();
     let hooks = within(top.join("apprun-hooks")).map(|e| e.path());
     let beside = within(top.to_owned()).map(|e| e.path());
-    let beside = beside.filter(|f| start(f, 2) == b"#!");
+    // Files alone, as a link to a pipe would hold the look until it is ended.
+    let beside = beside.filter(|f| f.is_file() && start(f, 2) == b"#!");
     let scripts = ["AppRun", "AppRun.env", ".env"].map(|s| top.join(s));
     let scripts = scripts.into_iter().chain(hooks).chain(beside);
     let scripts = scripts.take_while(|_| Instant::now() < until);
