@@ -36,7 +36,7 @@ use serde_json::{json, Value};
 use std::fmt;
 use std::path::Path;
 
-// SAM asks before it grants anything from ThinkTwice on.
+// From ThinkTwice on, `set` asks, and --yes alone is no yes to an add.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Risk {
     Harmless,

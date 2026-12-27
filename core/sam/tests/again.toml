@@ -4,7 +4,8 @@
 # the note in its private home, and which has a name and a picture of its own.
 # The top folder of each image may not be written to, as in some AppImages.
 # `short` runs a command and shows its output, and its errors only where it
-# failed; `brief` shows the first sentence of that. `look` shows the names the
+# failed; `brief` shows the first sentence of that. `new` adds App.AppImage, or
+# a copy of it, with the row's permissions and a yes. `look` shows the names the
 # app learned, a start, the name in its menu entry, and where its picture is
 # not the last version's or its permissions are not the text named.
 #
@@ -33,6 +34,7 @@ version() {
 sum() { sha256sum App.AppImage | cut -d' ' -f1; }
 short() { "$@" 2>errors || cat errors; }
 brief() { short "$@" | cut -d. -f1; }
+new() { short "$0" add $1 --permissions permissions.toml --checksum $(sum) --yes; }
 same() { [ "$(sha256sum <"$1")" = "$(sha256sum <"$2")" ] || echo "$1 is not the same as $2"; }
 look() {
     grep own_names $at/record.toml
@@ -109,7 +111,7 @@ files.opened_files = "read-only"
 Name=App
 Icon=app
 ''', '''
-version 1; short "$0" add App.AppImage --permissions permissions.toml; look
+version 1; new App.AppImage; look
 seal name; echo saved >$at/home/note; sed -i 's/^Name=.*/Name=Mine/' $entry
 version 2; short "$0" run $app
 echo "without a yes:"; "$0" add App.AppImage; brief "$0" run $app
@@ -134,7 +136,7 @@ With its private home kept, it may
 - [Harmless] read its AppImage, "App.AppImage"
 - [Harmless] read files you open with it
 - [Think twice] read and change all the app saved, so agree only if you replaced the file yourself or know who did
-sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes, to a permissions file with --checksum too
+sam-jail: SAM changed nothing without your yes. Give it on a terminal or with --yes, which needs --checksum too for a permissions file
 sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at
 with one:
 sam-jail: The app has no internet, as "Internet and local network" is off for it (network.access)
@@ -189,7 +191,7 @@ Name=App
 Icon=app
 ''', '''
 version 1
-short "$0" add App.AppImage --permissions permissions.toml --checksum $(sum) --yes; look
+new App.AppImage; look
 version 2; "$0" add App.AppImage --yes 2>&1 | sed "s/$(sum)/SUM/"
 cat >reply.py <<'END'
 import json, sys
@@ -255,7 +257,7 @@ files.opened_files = "read-only"
 Name=App
 Icon=app
 ''', '''
-version 1; short "$0" add App.AppImage --permissions permissions.toml; short "$0" run $app
+version 1; new App.AppImage; short "$0" run $app
 echo saved >$at/home/note
 for state in "old file back" "no file" "no program" "new program"; do
     echo "$state:"; seal mark
@@ -351,7 +353,7 @@ Name=App
 Icon=app
 ''', '''
 [ "$(id -u)" != 0 ] || echo "This row cannot run as root."
-version 1; short "$0" add App.AppImage --permissions permissions.toml; short "$0" run $app
+version 1; new App.AppImage; short "$0" run $app
 cp App.AppImage old; version 2
 chmod a-w $at/app; "$0" add App.AppImage --yes 2>&1 | grep '^sam-jail: "'; brief "$0" run $app
 mv App.AppImage new; mv old App.AppImage; short "$0" run $app
@@ -382,8 +384,8 @@ format = 1
 Name=App
 Icon=app
 ''', '''
-version 1; short "$0" add App.AppImage --permissions permissions.toml; short "$0" run $app
-cp App.AppImage Other.AppImage; short "$0" add Other.AppImage --permissions permissions.toml
+version 1; new App.AppImage; short "$0" run $app
+cp App.AppImage Other.AppImage; new Other.AppImage
 echo "while the app runs:"
 runs="flock -s $XDG_RUNTIME_DIR/sam-core/.$app.lock"
 $runs "$0" add App.AppImage --yes; $runs "$0" add Other.AppImage --yes 2>/dev/null
@@ -433,7 +435,7 @@ Icon=app
 mkdir one two; ln -s one shared
 printf 'format = 1\nfiles.extra_folders = [{ path = "%s", access = "read-only" }]\n' \
     "$HOME/shared" >permissions.toml
-version 1; short "$0" add App.AppImage --permissions permissions.toml
+version 1; new App.AppImage
 rm shared; ln -s two shared; brief "$0" run $app
 echo "with --yes alone:"
 "$0" add App.AppImage --yes 2>&1 | sed "s/$(sum)/SUM/"
@@ -480,7 +482,7 @@ format = 1
 Name=App
 Icon=app
 ''', '''
-version 1; short "$0" add App.AppImage --permissions permissions.toml
+version 1; new App.AppImage
 cp -r $at $apps/appimage-app-2; sed -i 's/appimage-app-1/appimage-app-2/' $apps/appimage-app-2/record.toml
 version 2; "$0" add App.AppImage --yes; ls -A $apps
 "$0" remove appimage-app-2 --yes; short "$0" add App.AppImage --yes; look

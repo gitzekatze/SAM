@@ -163,11 +163,19 @@ key("F5")
 time.sleep(1)  # More than SAM's answer takes.
 see("asks", lambda part: has(part, "FOCUSED"))
 
-# An app that wants nothing risky needs no question. An app that SAM cannot
-# read any more is in the list all the same, with why.
+# SAM asks about an app that wants nothing risky too, with what it said before.
+# What it finds after the yes, here an entry that starts the file without SAM,
+# comes in a message. An app that SAM cannot read any more is in the list all
+# the same, with why.
+entry = f"[Desktop Entry]\nExec={GLib.get_home_dir()}/Downloads/calm.AppImage\n"
+write("home/.local/share/applications/calm.desktop", entry)
 press("Add calm.AppImage")
-see('SAM Has Something to Say About "calm.AppImage"')
+see("Add This App?")
 see("The app has no internet")
+see("Some access: read and change files you open with it")
+press("Add")
+see('SAM Has Something to Say About "calm.AppImage"')
+see("starts this AppImage without SAM's box")
 answer("Close", "Return")
 see("SAM added calm")
 write(f"{apps}calm-1/record.toml", "broken")
