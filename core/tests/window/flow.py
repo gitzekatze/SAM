@@ -75,6 +75,13 @@ def go(name):
     see("", lambda part: has(part, "FOCUSED") and (name in part.get_name() or key("Tab") or time.sleep(0.2)))
 
 
+# Says yes, by the button `name`, to a question with something Dangerous in it.
+def agree(name):
+    go("I understand what is Dangerous here")
+    key("space")
+    press(name)
+
+
 # Every button, switch and list to choose from has a name, once the page is
 # whole: a part may show for a moment before the toolkit tells its name.
 def named():
@@ -287,20 +294,20 @@ press("Start calm")
 see("Did Not Start")
 go("Review…")
 key("Return")
-press("Confirm")
+agree("Confirm")
 
 # A newer version under another name, and then one in its place, keep what the
 # app saved, and what the switches stored.
 run("mkdir", f"{apps}calm-1/home/saved")
 run("cp", "calm.AppImage", "home/new.AppImage")
 choose("Update from a File…", "Update an App", "~/new.AppImage")
-press("Update")
+agree("Update")
 see("SAM updated calm")
 gone("without SAM's box")
 run("truncate", "-s", "+1", "home/new.AppImage")
 key("F5")
 press("Add Again…")
-press("Update")
+agree("Update")
 gone("Add Again…")
 run("ls", f"{apps}calm-1/home/saved")
 stored = open(settings).read()
