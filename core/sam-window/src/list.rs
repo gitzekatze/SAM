@@ -118,6 +118,8 @@ impl Main {
                 ));
                 row.add_suffix(&more);
                 row.set_activatable_widget(Some(&more));
+                // The row just named its button after itself alone.
+                more.reset_relation(gtk::AccessibleRelation::LabelledBy);
                 apps.add(&row);
                 if app.app == last {
                     focus(&row);
