@@ -50,5 +50,6 @@ printf '{"ask": {"title": "A question", "button": "Allow", "says": "", "may": [{
 read -r answer
 date +%s%N >given
 echo "$answer" >answer
+[ "$answer" = yes ] || exec echo '{"ok": false, "error": "No", "data": {"answer": "needs your yes"}}'
 gone slow
 echo "$done"
