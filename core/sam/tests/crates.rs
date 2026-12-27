@@ -1,7 +1,7 @@
 // What SAM is built from, by the lock file, which names the crates that each
 // one needs, also to build or to test it. The window has the toolkit and what
-// reads JSON alone, so all it can do is start sam-jail; and sam-jail and the
-// helper, which runs in every box, ask for nothing of the toolkit.
+// reads JSON alone, so none of SAM's library; and sam-jail and the helper,
+// which runs in every box, need neither GTK nor libadwaita.
 
 #[test]
 fn the_window_has_the_toolkit_alone_and_the_core_has_none_of_it() {

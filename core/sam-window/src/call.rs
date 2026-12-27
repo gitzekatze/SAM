@@ -102,7 +102,8 @@ fn misread(e: impl Display) -> Failed {
 }
 
 // Runs sam-jail with `args` and gives its reply's data. Its questions show
-// above `parent`, and so does, after the reply, what it says beside it.
+// above `parent`, each with what it said before; what it says after the last
+// one shows after the reply.
 // `stop` asks sam-jail to end, which then replies that it did not finish.
 pub async fn sam<T: DeserializeOwned>(
     parent: &impl IsA<gtk::Widget>,
@@ -132,7 +133,7 @@ async fn answer<T: DeserializeOwned>(
     let flags = gio::SubprocessFlags::STDIN_PIPE
         | gio::SubprocessFlags::STDOUT_PIPE
         | gio::SubprocessFlags::STDERR_SILENCE;
-    #[expect(clippy::disallowed_methods)] // the one place that starts a program
+    #[expect(clippy::disallowed_types)] // the one place that starts a program
     let child = gio::Subprocess::newv(&all, flags);
     let child = child.map_err(|e| failed(format!("SAM did not start: {}.", e.message())))?;
     let (Some(input), Some(output)) = (child.stdin_pipe(), child.stdout_pipe()) else {
@@ -152,7 +153,12 @@ async fn answer<T: DeserializeOwned>(
             notes.push(String::deserialize(note).map_err(misread)?);
         } else if let Some(question) = line.get("ask") {
             let yes = match Question::deserialize(question) {
-                Ok(question) => ask::agreed(parent, &question).await,
+                Ok(mut question) => {
+                    // What SAM said before stands above, as on a terminal.
+                    notes.push(question.says);
+                    question.says = std::mem::take(notes).join("\n\n");
+                    ask::agreed(parent, &question).await
+                }
                 Err(e) => {
                     unread = Some(misread(e));
                     false
