@@ -64,13 +64,15 @@
 // About a file handed in it asks before anything of the AppImage is
 // unpacked; what it proposes, it knows only then, and names the app first,
 // by the app's own word. For an app it has, add always asks, once it unpacked
-// the AppImage: it says first whether the content changed, and then when to
-// say no, and what both versions call themselves, then what a file handed in
-// takes away and adds. With add, --yes is a yes to what the person could read:
-// to a file handed in, together with --checksum, as another AppImage may lie
-// at that path by now; and to a proposal, or settings kept, without anything
-// rated "Think twice" or worse, and without a folder that leads elsewhere than
-// when the person confirmed it. To any others it is none: SAM's answer hands
+// the AppImage: it says first whether the content changed and what both
+// versions call themselves, then what a file handed in takes away and adds; and
+// of a changed one, among what the app may do, that it can read all the app
+// saved, rated "Think twice", and when to agree (sam::risk::saved). With add,
+// --yes is a yes to what the person could read: to a file handed in, together
+// with --checksum, as another AppImage may lie at that path by now; and to a
+// proposal, or settings kept, without anything rated "Think twice" or worse but
+// that warning, and without a folder that leads elsewhere than when the person
+// confirmed it. To any others it is none: SAM's answer hands
 // them over, to be read and handed in. Also with --yes, add lists on stderr
 // what the app may do.
 // set has no --yes. It asks where the change lets the app do something new that
@@ -95,7 +97,8 @@
 // that --for names (`app`), and whether the AppImage's content changed since
 // SAM unpacked it (`changed`), both null for a new app; the app's `name`, the
 // `permissions` text, which SAM stores as it is once handed in, what it grants
-// (`may`, a list of `words` with their `rating`, the riskiest last) and the
+// (`may`, a list of `words` with their `rating`, the riskiest last, with the
+// warning about a changed AppImage) and the
 // `checksum` of the AppImage SAM looked at. Without --json, the same in a sentence (none for run, whose
 // output is the app's), an error on stderr. add's reply also holds what the
 // look in SAM's unpack box found: what the app's programs tell of it
@@ -141,12 +144,13 @@
 //
 // With --ask the same reply is the last of several lines on stdout, each a
 // JSON object: before it come {"note":SENTENCE}, as soon as SAM has it, for
-// each line that told() else writes to stderr, and, where SAM would ask on the
-// terminal, {"ask":QUESTION} (sam::risk::Question), after which it reads one
+// each line that told() else writes to stderr (there an add's hints also name
+// SAM's key for the setting), and, where SAM would ask on the terminal, {"ask":QUESTION} (sam::risk::Question), after which it reads one
 // line from stdin. The answer must come after the question: where stdin holds
 // anything before it, or has ended, SAM does not ask, and that is a no
 // (agreed()). What does not go through told() is no note and stays on stderr,
-// such as the list of what an app may do where SAM asks nothing, or that SAM
+// such as the list of what an app may do where SAM asks nothing, what it may do
+// anyway, which has no rating, where the question lists anything, or that SAM
 // waits for the desktop's question about a link once the app has ended
 // (portal::finish).
 //

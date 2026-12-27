@@ -5012,7 +5012,9 @@ it* is changed, and no test stops the core between the two files.
 A program, such as a window, can ask for the core. `sam-jail --ask add`,
 `review`, `remove` and `set` ask in the same places as on a terminal, but hand
 over the question as one line of JSON, with each grant and its rating, and read
-one line back. Only the word `yes` in full is a yes, whatever the rating; any
+one line back. What an app may do whatever its settings, read its AppImage and,
+where it is a 32-bit one, run 32-bit programs, has no rating; the question holds
+it only where it lists nothing else, while the error output always has it. Only the word `yes` in full is a yes, whatever the rating; any
 other line, or a closed pipe, is a no. The answer must come after the question:
 where the input holds anything before it, as with `echo yes | sam-jail --ask
 add` or a file, or has ended, the core does not ask, and that is a no too
@@ -5035,25 +5037,26 @@ name has no Latin letters, or begins with a digit or a word such as `linux`.
 
 - Without `--yes` the core always asks, also where nothing is rated *Think
   twice*, once it unpacked and looked at its copy. It says first whether the
-  content changed since it unpacked the app. If so, it says when to agree: only
-  if you replaced the file yourself or know who did, as the new content can read
-  all the app saved; or, of a file from another path, only if you know who made
-  it. Then it says what both versions call themselves, and lists what the kept
-  settings let the app do.
+  content changed since it unpacked the app, then what both versions call
+  themselves, and lists what the kept settings let the app do. Where the content
+  changed, the list has one line more, rated *Think twice*: the new content can
+  read and change all the app saved, so agree only if you replaced the file
+  yourself or know who did; or, of a file from another path, only if you know
+  who made it.
 - The core reads no signature of an AppImage, so it cannot say whether the new
   content comes from whoever made the old one. Today's SAM does (under
   *Signatures*).
 - `--yes` alone confirms kept settings only without a grant rated *Think
-  twice* or *Dangerous*; else it needs the text and the checksum, as for a new
-  app. A changed file, or one named with `--for`, then gets the app's private
+  twice* or *Dangerous*, for which the line about a changed file does not count;
+  else it needs the text and the checksum, as for a new app. A changed file, or one named with `--for`, then gets the app's private
   home by `--yes` without anybody having named its checksum; a script that must
   take one content only adds `--checksum SUM`. Without a yes, the reply with
   `--json` names the app's ID and whether the content changed.
 - A permissions file handed in takes the place of the kept settings, and the
   core lists what is no longer granted and what is new.
 - Where a kept folder leads elsewhere than when you last confirmed it, the list
-  names both places. The yes then confirms the new place, and `--yes` alone
-  does not, whatever the rating. A folder that is only missing, as on a drive
+  names both places and rates it at least *Think twice*. The yes then confirms
+  the new place, and `--yes` alone does not. A folder that is only missing, as on a drive
   that is not plugged in, counts as unchanged as long as its path leads to the
   same place.
 - Settings that something other than SAM changed are not taken over: the add is
@@ -5129,8 +5132,9 @@ Unlike today's SAM, the core's question takes only the word "yes" in full
 where anything is *Dangerous*; "y" is enough for the rest, and what was typed
 before the question counts for nothing
 (`sam_asks_before_it_grants_a_risk_or_deletes_an_app`). An add also
-says once when the app has no internet and when it may not remember logins,
-by its switches alone.
+says once when the app has no internet and when it may forget your logins,
+by its switches alone, and why it shows a folder read-only that was granted
+read-write.
 
 ---
 
