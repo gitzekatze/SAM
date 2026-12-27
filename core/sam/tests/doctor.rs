@@ -9,9 +9,10 @@
 // and no code a terminal obeys, and sends nobody to the check itself, and a
 // Bubblewrap that hangs does not hang it, and one that builds no box is
 // named with its version. So is the D-Bus filter, with what to look for, as
-// the number alone does not tell whether the copy has every fix; an odd answer
-// is no failure, nor is a filter that does not end after it. Asked to close
-// before its box ran, it says that it did not finish.
+// the number alone does not tell whether the copy has every fix; an odd
+// answer, of which it shows the start, is no failure, nor is a filter that does
+// not end after it. Asked to close before its box ran, it says that it did not
+// finish.
 // This test runs Bubblewrap, PipeWire and SAM's D-Bus filter, so it runs in
 // CI only, never on a desktop.
 
@@ -102,11 +103,14 @@ fn the_check_of_the_computer_passes_where_a_start_works_and_fails_where_it_would
     // A list in its order; Landlock comes before sound.
     let says = r#""can_run":true*"ok"},{"name":"sound"*"ok"},{"name":"desktop bus"*xdg-dbus-proxy 0.*"not checked"}]"#;
     check("doctor", "--", left, 0, says);
-    // The computer's own filter, but that it goes on after its version.
-    let hangs = "[ $1 = --version ] && echo \"filter 0.1\x1b[31m\" && exec sleep 100\n\
+    // The computer's own filter, but that its version is too long to show in
+    // full, and that it goes on after it.
+    let hangs = "[ $1 = --version ] && \
+                 echo \"\x1b[31m0.1234567890123456789012345678901234567890\" && exec sleep 100\n\
                  exec '\"$PWD\"'/filter \"$@\"";
     let change = format!("cp {FILTER} filter; {}", over(FILTER, hangs));
-    let says = "ok: desktop bus: *\"filter 0.1\\u{1b}[31m\"*CVE-2026-94422";
+    let says =
+        "ok: desktop bus: *\"\\u{1b}[31m0.123456789012345678901234567890123\"*CVE-2026-94422";
     check("doctor", "-Urm", &change, 0, says);
 
     let bwrap = &bwrap();
