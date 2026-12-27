@@ -7,8 +7,6 @@ Native packages come first: SAM needs the host's sandbox tools.
 | Package | Contents | Requires |
 |---|---|---|
 | `sam-jail-cli` | `/usr/bin/sam-jail`, `/usr/bin/sam-jail-run`, docs | bubblewrap, libarchive (`bsdtar`), glibc |
-| `sam-jail` | `/usr/bin/sam-jail-gui`, desktop entry, metainfo, icon | sam-jail-cli, gtk4, libadwaita |
-
 Optional dependencies of `sam-jail-cli`:
 
 - `xdg-dbus-proxy` (recommended): filtered session D-Bus. A package uses the
@@ -67,8 +65,8 @@ with their own recipes, never with `make cli`.
 
 ## Arch / CachyOS (AUR)
 
-`packaging/arch/PKGBUILD` (with `.SRCINFO`) is the AUR package `sam-jail`,
-split into `sam-jail-cli` and `sam-jail`. It downloads the two release files
+`packaging/arch/PKGBUILD` (with `.SRCINFO`) builds the package
+`sam-jail-cli`. It downloads the two release files
 from GitHub, checks them, and builds offline from the vendored crates.
 
 Releases are made with one command, `scripts/new-version.sh X.Y.Z`. It
@@ -104,9 +102,7 @@ is flaky and fails the run. The end-to-end sandbox tests run too (Ubuntu's
 AppArmor restriction on user namespaces is lifted on the throwaway runner).
 Then desktop file and metainfo validation; checks that `data/man` matches the
 commands (`make man`), that `THIRD-PARTY-LICENSES.md` is up to date, and
-that the translations compile; and a window smoke test (`tests/gui/smoke.sh`
-on GTK's Broadway backend: every page opens without GTK warnings;
-screenshots are kept as a CI artifact).
+that the translations compile.
 
 A second job runs the sandbox tests (breakout, hostile AppImages, the
 permission matrix, fuzzing) on Fedora, in a privileged container, as an
@@ -144,14 +140,14 @@ both with every release so `sam-jail self-update` can find them. It needs `mksqu
 <https://github.com/AppImage/type2-runtime/releases>; the script checks the
 runtime against a pinned SHA-256 (`RUNTIME_SHA256` to override).
 
-- Holds `sam-jail`, `sam-jail-run` and `sam-jail-gui` only. GTK 4 and
-  libadwaita 1.5+ come from the system, like Bubblewrap. If they are
-  missing, the AppImage says which packages to install.
-- `SAM.AppImage` opens the window, `SAM.AppImage cli …` is `sam-jail …`,
-  and `SAM.AppImage --app-id ID` starts a sandboxed app.
+- Holds `sam-jail`, `sam-jail-run` and SAM's own xdg-dbus-proxy only. GLib
+  comes from the system, like Bubblewrap.
+- `SAM.AppImage cli …` is `sam-jail …`, and `SAM.AppImage --app-id ID`
+  starts a sandboxed app. Without arguments, it says that SAM has no window
+  at the moment and how to see its commands.
 - Menu entries created from the AppImage call the AppImage file (its mount
-  folder changes on every start). After moving the AppImage, open SAM once:
-  it rewrites the menu entries (`sam-jail desktop all refresh`).
+  folder changes on every start). After moving the AppImage,
+  `SAM.AppImage cli desktop all refresh` rewrites the menu entries.
 - SAM itself is not sandboxed when run from the AppImage: it has to start
   Bubblewrap on the host. Upload the AppImage with the release files.
 

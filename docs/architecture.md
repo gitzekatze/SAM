@@ -394,5 +394,4 @@ candidates from evidence.
   `rooms_and_the_start_count_option_values_alike`.
 - Tests: `settings_with_raw_bubblewrap_arguments_do_not_start_and_name_the_setting`,
   `raw_bubblewrap_arguments_are_removed_with_one_command`,
-  `raw_bubblewrap_arguments_cannot_be_set`,
-  `the_page_offers_removing_raw_arguments`.
+  `raw_bubblewrap_arguments_cannot_be_set`.

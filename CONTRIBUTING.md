@@ -33,7 +33,7 @@ Simplicity.
 ## Building and testing
 
 ```sh
-make                 # release build of the command line and the window
+make                 # release build of the command line
 make test            # the whole test suite, including real sandbox tests
 cargo fmt --all      # the code format (rustfmt.toml); CI checks it
 cargo clippy --workspace --all-targets -- -D warnings
@@ -46,10 +46,9 @@ real sandbox (`crates/sam-runner/tests/breakout.rs`, `evil.rs`,
 [docs/testing.md](docs/testing.md) and
 [docs/architecture.md](docs/architecture.md).
 
-**Window tests** run in an invisible session of their own, never in your
-desktop session: start `tests/gui/smoke.sh` through `tests/gui/session.sh`
-(`tests/gui/session.sh OUT tests/gui/smoke.sh OUTDIR`), as CI does; the
-`*-atspi.sh` scripts do that themselves. A private D-Bus started with your
+**Tests that need a desktop** run in an invisible session of their own, never
+in your desktop session: `tests/gui/desktop-sandbox.sh` starts one through
+`tests/gui/session.sh`, as CI does. A private D-Bus started with your
 real runtime folder can stop the desktop portals that Flatpak apps rely on.
 
 ## Tests for every change
@@ -61,11 +60,9 @@ real runtime folder can stop the desktop portals that Flatpak apps rely on.
   give it a doc comment whose first sentence states that promise. Prefer
   regression tests that guard a real promise over tests that only raise
   line coverage.
-- Logic that runs without a display gets unit or integration tests. The
-  window is checked in CI by `tests/gui/smoke.sh` (every page opens cleanly)
-  and by the click-through tests `tests/gui/*-atspi.sh`: the main flow and
-  the language, the app page, the Permission Manager, and names and keyboard
-  focus for every control.
+- Logic that runs without a display gets unit or integration tests. The new
+  window (`core/sam-window`) is checked in CI by `core/tests/window/flow.sh`,
+  through the accessibility service and by keys alone.
 - **Test first where it pays:** for a bug, for a security boundary or limit,
   and for a new function, write the failing test before the code. Layout
   and wording are checked by screenshots and the click-through tests

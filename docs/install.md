@@ -2,7 +2,8 @@
 
 > **Status:** SAM's first release, version 0.2.0 (a beta), is being prepared.
 > Until it is published there is no ready-made download. This page shows how
-> installing will work, and how testers can build SAM themselves today.
+> installing will work, and how testers can build SAM themselves today. SAM
+> works on the command line at the moment; a new window is being built.
 
 ## What your computer needs
 
@@ -17,10 +18,10 @@ SAM runs on Linux with a recent desktop:
   5.8). An older kernel, or a container whose syscall filter blocks
   `openat2` or `statx`, stops nearly every start, with a message naming
   the cause (see [Known limitations](security.md#known-limitations));
-- **Bubblewrap**, which builds the sandboxes, and **GTK 4** with
-  **libadwaita 1.5** or newer, which most of these systems have installed;
+- **Bubblewrap**, which builds the sandboxes, and **GLib 2.76** or newer,
+  which most of these systems have installed;
 - optional, for some features: **passt** ("This computer only" network)
-  and **strace** (diagnostic runs). SAM's *Diagnostics* page tells you if
+  and **strace** (diagnostic runs). `sam-jail doctor` tells you if
   one is missing.
 
 The AppImage and `make install` bring their own **xdg-dbus-proxy**, the
@@ -31,7 +32,7 @@ distribution, and `cargo install`, use your distribution's xdg-dbus-proxy
 instead, as before; `sam-jail doctor` says which copy SAM uses.
 
 When you install one of SAM's programs with `cargo install` next to SAM's
-programs installed before (the window after the command line, say), Cargo
+programs installed before, Cargo
 may refuse because SAM keeps an empty file at that name so that no app can
 put a program of its own there: run the same command again with `--force`.
 
@@ -48,10 +49,12 @@ on all the systems above.
    (`aarch64` for 64-bit ARM computers).
 2. Allow it to run: right-click the file → *Properties* → *Allow executing
    file as program* (the wording differs a little between desktops).
-3. Double-click it. SAM opens and adds itself to your application menu.
+3. Start it in a terminal with the word `cli` and a command, for example
+   `./SAM-…-x86_64.AppImage cli doctor`. It takes the same commands as
+   `sam-jail`.
 
-**Updates:** SAM checks for new versions when you ask (main menu → *Check for
-SAM Updates*) and installs only versions signed with SAM's release key.
+**Updates:** SAM checks for new versions when you ask (`cli self-update`)
+and installs only versions signed with SAM's release key.
 
 **Checking the download** (optional): every file on the releases page has a
 signature; [SECURITY.md](../SECURITY.md#checking-a-download) shows how to
@@ -65,11 +68,13 @@ Until they exist, use the AppImage.
 
 ## Your first sandbox
 
-1. Open SAM. It lists the AppImages in `~/Applications` and a few other
-   usual folders; add more folders with the folder button at the top left.
-2. Select an AppImage. SAM shows the access it recommends, without running
-   anything yet.
-3. Change what you like, then press **Create Sandbox**, then **Launch**.
+1. `sam-jail discover` lists the AppImages in `~/Applications` and a few
+   other usual folders.
+2. `sam-jail add ~/Applications/App.AppImage` creates a sandbox, without
+   running the app.
+3. `sam-jail info app` shows the access SAM recommends. Change what you like
+   with `sam-jail set`, then confirm it with `sam-jail review app`.
+4. `sam-jail run app` starts the app, and so does its menu entry.
 
 The [user guide](guide.md) explains every setting.
 
@@ -78,8 +83,8 @@ The [user guide](guide.md) explains every setting.
 <details markdown="1">
 <summary>Building from the source code (for people comfortable with a terminal)</summary>
 
-You need Rust 1.92 or newer, the development files for GTK 4 and
-libadwaita, and what SAM's own xdg-dbus-proxy is built with: meson, ninja,
+You need Rust 1.92 or newer and what SAM's own xdg-dbus-proxy is built
+with: meson, ninja,
 a C compiler and the GLib headers. `make` downloads xdg-dbus-proxy's
 pinned release, checks it and builds it (`scripts/build-dbus-proxy.sh`).
 Upstream's tests start a dbus-daemon, so on your desktop they do not run:
@@ -89,20 +94,20 @@ container of its own (which then also needs dbus-daemon).
 **Arch Linux, CachyOS:**
 
 ```sh
-sudo pacman -S --needed base-devel rust gtk4 libadwaita bubblewrap passt git meson ninja glib2
+sudo pacman -S --needed base-devel rust bubblewrap passt git meson ninja glib2
 ```
 
 **Fedora:**
 
 ```sh
-sudo dnf install cargo glibc-static gtk4-devel libadwaita-devel bubblewrap passt git gettext meson ninja-build gcc glib2-devel
+sudo dnf install cargo glibc-static bubblewrap passt git gettext meson ninja-build gcc glib2-devel
 ```
 
 **Ubuntu 24.04 or newer** (Ubuntu's Rust is too old; install Rust with
 [rustup](https://rustup.rs) first):
 
 ```sh
-sudo apt install build-essential libgtk-4-dev libadwaita-1-dev bubblewrap passt git gettext meson ninja-build libglib2.0-dev
+sudo apt install build-essential pkg-config bubblewrap passt git gettext meson ninja-build libglib2.0-dev
 ```
 
 Then build and install SAM:
@@ -114,7 +119,7 @@ make
 sudo make install PREFIX=/usr
 ```
 
-SAM then appears in your application menu. To remove it later, see
+`sam-jail --help` then lists SAM's commands. To remove SAM later, see
 [Removing SAM](guide.md#removing-sam).
 
 SAM reads its translations only from a folder that only the system can
