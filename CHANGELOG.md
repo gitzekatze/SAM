@@ -24,9 +24,9 @@ that says what changes for them, then short points in plain words.
   package, `sam-jail-cli`. SAM's AppImage takes a command after the word
   `cli`; started without one, it says so.
 - An installed `sam-jail-gui` and its menu entry stay after an update by
-  `make install`, keep working and get no more repairs, until you delete
-  their files, which docs/install.md lists; a package `sam-jail` built by
-  hand has to be removed before the new `sam-jail-cli` goes in.
+  `make install`, until you delete their files, which docs/install.md lists.
+  They keep working for now and get no more repairs. A package `sam-jail`
+  built by hand has to be removed before the new `sam-jail-cli` goes in.
 
 ### The contracts link to their file on GitHub
 

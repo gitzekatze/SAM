@@ -123,7 +123,8 @@ sudo make install PREFIX=/usr
 [Removing SAM](guide.md#removing-sam).
 
 If you installed SAM's earlier window, `sam-jail-gui` and its menu entry stay
-after `make install`, keep working and get no more repairs; to delete them:
+after `make install`. They keep working for now and get no more repairs. To
+delete them:
 
 ```sh
 sudo rm /usr/bin/sam-jail-gui \
