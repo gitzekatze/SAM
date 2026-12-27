@@ -1077,7 +1077,8 @@ pub fn review(
     let (mut record, permissions, text) = Record::kept(host.home(), &id, false)?;
     let judged = places::judge(host, &permissions, &[])?;
     let before = std::mem::replace(&mut record.granted, judged.granted());
-    let may = permissions.grants(host.home(), &before, &record.granted);
+    let mut may = always(&record.appimage, record.x86_32);
+    may.extend(permissions.grants(host.home(), &before, &record.granted));
     record.name = inspect::clean(&record.name, inspect::NAME);
     // Readable in any script, so not in Rust's form, and with no quote of its
     // own that could seem to end it.
@@ -1085,18 +1086,14 @@ pub fn review(
         none if none.is_empty() => none,
         called => format!("SAM's record says that the app calls itself \"{called}\".\n"),
     };
-    let (name, always) = (id.as_str(), always(&record.appimage, record.x86_32));
     let says = format!(
         "SAM cannot always tell what was changed outside it, and never by whom. Confirm a change \
          only if you made it yourself or know who did.\n{called}\
-         With its settings now, {name} may{always}"
+         With its settings now, {} may",
+        id.as_str()
     );
-    agreed(&Question::new(
-        "Confirm Its Settings?",
-        "Confirm",
-        says,
-        may,
-    ))?;
+    let question = Question::new("Confirm Its Settings?", "Confirm", says, may);
+    agreed(&question)?;
     record.write(&id.folder(host.home()), &text)
 }
 
