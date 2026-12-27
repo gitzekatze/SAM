@@ -9,9 +9,9 @@
 // supports ships a fixed copy, Debian and Ubuntu under their older version
 // numbers (Arch and Fedora ship 0.1.9; Debian 13's 0.1.6-1+deb13u3 and
 // Ubuntu 26.04's 0.1.7-1ubuntu0.1 carry its fixes), so SAM does not judge
-// the copy by its number. The system check names it (version()), with what
-// to look for in the package, as the copy itself does not tell whether its
-// distribution added the fixes.
+// the copy by its number. The system check names it (version()), and for one
+// that does not call itself 0.1.9 or newer what to look for in the package,
+// as such a copy does not tell whether its distribution added the fixes.
 //
 // The filter shows the app a name only as its rules (rules()) say. Each
 // switch of the permissions file adds today's SAM's list for it, but for the
