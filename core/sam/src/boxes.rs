@@ -299,12 +299,8 @@ impl Bubblewrap {
             Ok(out) => out.status.to_string(),
             Err(e) => e.to_string(),
         };
-        let version = said.strip_prefix("bubblewrap ").and_then(|v| {
-            let numbers = v.split('.').map(|n| n.parse::<u32>().ok());
-            numbers.collect::<Option<Vec<_>>>()
-        });
-        match version {
-            Some(v) if v.len() == 3 && v.as_slice() >= [0, 12, 0].as_slice() => Ok(Bubblewrap {
+        match numbers("bubblewrap ", &said) {
+            Some(v) if v.len() == 3 && v >= vec![0, 12, 0] => Ok(Bubblewrap {
                 path: path.to_owned(),
                 version: said,
             }),
@@ -320,6 +316,13 @@ impl Bubblewrap {
     pub fn path(&self) -> &Path {
         &self.path
     }
+}
+
+// The numbers of a version, such as 0.12.0, where a program says `name` and
+// then nothing but this version; so 0.1.10 is newer than 0.1.9.
+pub fn numbers(name: &str, said: &str) -> Option<Vec<u32>> {
+    let version = said.strip_prefix(name)?.split('.');
+    version.map(|n| n.parse().ok()).collect()
 }
 
 // A mount of a mount table (a mountinfo file): its number, its file
