@@ -364,16 +364,25 @@ for _ in range(2):
     press("Start <b> & _x")
     see("Less safe")
     time.sleep(1)  # More than the note takes.
-assert [part.get_name() for part in parts()].count("Less safe") == 2  # A row, and its text.
 run("grim", "lost.png")
 run("rm", "stand-in/slow")
+for _ in range(2):
+    time.sleep(1)  # More than SAM's answer takes.
+    assert [part.get_name() for part in parts()].count("Less safe") == 2  # A row, and its text.
+    run("touch", "stand-in/end")
 gone("Less safe")
 
-# So does what SAM said of a start from elsewhere, but not what the app says.
-run("sed", "-i", "2s/false/true/", "stand-in/info.json")  # It runs.
+# So does what a start from elsewhere lacks, until it ends, but not how another
+# one ended by the log. Where SAM ends without a word, the window claims no more.
+run("sed", "-i", '2s/false/true/; s/"lost": ./&"No fence"/', "stand-in/info.json")  # It runs.
 key("F5")
-see("Less safe")
-assert not any("All well" in part.get_name() for part in parts())
+see("No fence")
+assert not any("exited normally" in part.get_name() for part in parts())
+run("touch", "stand-in/dies", "stand-in/end")
+press("Start <b> & _x")
+see("Is in an Unknown State")
+go("Close")
+key("Return")
 
 # A reply that lacks a field is an error that the person sees, and never shows
 # as a page that says less; but not to who went back before it came.

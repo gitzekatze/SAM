@@ -4,12 +4,13 @@
 # `sam-jail --ask`. list and info give what list.json and info.json beside it
 # hold, list only once the file `hangs` is gone, and info once `slow` is.
 # doctor gives doctor.json, or waits without it until it is asked to end, and
-# has a note then. run has a note at once, and ends once `slow` is gone; logs
-# has a line of SAM's and one of the app's. add never ends for a file called "stuck". It asks about one
-# called "x11", rated "Think twice", with a note before it, one called "links",
-# rated "Dangerous", and one called "unrated", without a rating; it writes the
-# answer down and when it asked and got it, and says yes to it once `slow` is
-# gone. Any other file is to unpack itself first.
+# has a note then. run has a note at once, and one run ends for each time that
+# the file `end` appears, without a reply where `dies` is there; by the log the
+# last one ended well. add never ends for a file called "stuck". It asks about
+# one called "x11", rated "Think twice", with a note before it, one called
+# "links", rated "Dangerous", and one called "unrated", without a rating; it
+# writes the answer down and when it asked and got it, and says yes to it once
+# `slow` is gone. Any other file is to unpack itself first.
 stopped() {
     echo '{"note": "A note"}'
     echo '{"ok": false, "error": "It was stopped"}'
@@ -38,10 +39,11 @@ info*)
     ;;
 run*)
     echo '{"note": "Less safe"}'
-    gone slow
+    until rm end 2>/dev/null; do sleep 0.1; done
+    [ ! -e dies ] || exit
     exec echo '{"ok": true, "data": {"success": true, "summary": "", "reason": null, "soon": false}}'
     ;;
-logs*) exec printf '%s\n' '{"ok": true, "data": {"text": "app: SAM: All well\nSAM: Less safe"}}' ;;
+logs*) exec echo '{"ok": true, "data": {"text": "SAM: exited normally"}}' ;;
 add*/stuck*) exec sleep 600 ;;
 add*--allow-self-unpack) exec echo "$done" ;;
 add*/x11*)
