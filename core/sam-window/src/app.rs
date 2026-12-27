@@ -24,8 +24,10 @@ pub struct AppPage {
     id: String,
     pub page: adw::NavigationPage,
     content: adw::Bin,
-    // What the page shows, to leave it alone where nothing changed.
+    // What the page shows, to leave it alone where nothing changed, unless it
+    // is to be built `again`, for the keyboard's focus.
     shown: RefCell<Option<Shown>>,
+    again: Cell<bool>,
     // Whether a change is under way, and the permission changed last: its row
     // has the keyboard's focus once the page is built anew.
     changes: Cell<bool>,
@@ -65,6 +67,7 @@ pub fn open(main: &Rc<Main>, id: &str) {
         page,
         content,
         shown: RefCell::default(),
+        again: Cell::default(),
         changes: Cell::default(),
         last: RefCell::default(),
         rare: Cell::default(),
@@ -102,7 +105,7 @@ impl AppPage {
                 }
                 let hints = self.hints(&info);
                 let now = Shown { info, warns, hints };
-                if self.shown.borrow().as_ref() != Some(&now) {
+                if self.again.get() || self.shown.borrow().as_ref() != Some(&now) {
                     self.show(now);
                 }
             }
@@ -182,8 +185,7 @@ impl AppPage {
                     true => pages::log(main, id),
                     false => {}
                 }
-                // The page gets the focus back only as it is built anew.
-                app.shown.take();
+                app.again.set(true);
             }
             main.refresh();
         });
@@ -277,7 +279,7 @@ impl AppPage {
                 _ => {}
             }
             app.changes.set(false);
-            app.shown.take();
+            app.again.set(true);
             app.main.refresh();
         });
     }
@@ -378,7 +380,13 @@ impl AppPage {
         ));
         self.content.set_child(Some(&below(&banner, &shown)));
         self.content.set_sensitive(true);
-        focus(&changed.unwrap_or_else(|| seen.into_iter().next().unwrap_or(named).upcast()));
+        // Beneath the log it would take the keyboard from there: it is built
+        // again as the person comes back.
+        let on_top = self.main.pages.visible_page().as_ref() == Some(&self.page);
+        self.again.set(!on_top);
+        if on_top {
+            focus(&changed.unwrap_or_else(|| seen.into_iter().next().unwrap_or(named).upcast()));
+        }
         self.shown.replace(Some(now));
     }
 
