@@ -1808,6 +1808,9 @@ fn intake(run: &Run, case: &Case, image: &Image, work: &Path) -> Intake {
         problems.extend(found.into_iter().map(|f| format!("{round}: {f}")));
         *answers.entry(a.answer).or_default() += 1;
     }
+    // The run's log says what ran, also when the case holds.
+    let note = format!("random images of seed {seed}: {rounds} rounds, {answers:?}\n");
+    let _ = std::io::stderr().write_all(note.as_bytes());
     // Each answer the case expects comes: the rounds reach each way
     // through SAM.
     if allowed.iter().any(|a| !answers.contains_key(*a)) {
