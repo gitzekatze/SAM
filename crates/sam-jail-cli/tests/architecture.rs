@@ -61,20 +61,12 @@ fn the_permission_model_depends_on_no_other_part() {
     assert!(deps_of("sam-core").is_empty(), "{:?}", deps_of("sam-core"));
 }
 
-/// The window contains no sandbox logic: it depends only on the permission
-/// model and reaches everything else through `sam-jail --json`, so the
-/// window and the command line always behave the same.
-#[test]
-fn the_window_reaches_sam_only_through_the_command_line() {
-    assert_eq!(deps_of("sam-gtk"), set(&["sam-core"]));
-}
-
 /// The parts that handle untrusted AppImage content or build the sandbox
-/// depend only on the parts below them, never on the operations layer, the
-/// command line or the window.
+/// depend only on the parts below them, never on the operations layer or
+/// the command line.
 #[test]
 fn lower_parts_never_depend_on_higher_ones() {
-    let higher = set(&["sam-runner", "sam-jail-cli", "sam-gtk"]);
+    let higher = set(&["sam-runner", "sam-jail-cli"]);
     for part in [
         "sam-core",
         "sam-detect",
@@ -86,11 +78,7 @@ fn lower_parts_never_depend_on_higher_ones() {
         let bad: Vec<_> = deps_of(part).intersection(&higher).cloned().collect();
         assert!(bad.is_empty(), "{part} depends on {bad:?}");
     }
-    assert!(
-        !deps_of("sam-runner").contains("sam-jail-cli")
-            && !deps_of("sam-runner").contains("sam-gtk")
-    );
-    assert!(!deps_of("sam-jail-cli").contains("sam-gtk"));
+    assert!(!deps_of("sam-runner").contains("sam-jail-cli"));
 }
 
 /// The sandbox command builder depends only on the permission model, so
@@ -113,7 +101,6 @@ fn the_component_diagram_shows_the_real_dependencies() {
     let block = &block[..block[3..].find("```").unwrap() + 3];
     // Diagram names: short ids mapped to parts.
     let ids: BTreeMap<&str, &str> = [
-        ("gtk", "sam-gtk"),
         ("clic", "sam-jail-cli"),
         ("runner", "sam-runner"),
         ("intake", "sam-intake"),
@@ -128,9 +115,6 @@ fn the_component_diagram_shows_the_real_dependencies() {
     let mut drawn: BTreeSet<(String, String)> = BTreeSet::new();
     for line in block.lines() {
         let l = line.trim();
-        if l.contains("-->|JSON|") {
-            continue; // the window talks to the command line, not a Cargo dependency
-        }
         if let Some((a, b)) = l.split_once("-->") {
             let (a, b) = (a.trim(), b.trim());
             if let (Some(a), Some(b)) = (ids.get(a), ids.get(b)) {

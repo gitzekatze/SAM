@@ -1,0 +1,6 @@
+# Clippy's settings for the attack tests: Clippy reads the nearest
+# clippy.toml, so ../clippy.toml and its ban of the network do not reach here.
+# The probe tries what a hostile app would, the network too, and none of
+# these programs is a part of SAM.
+allow-unwrap-in-tests = true
+allow-panic-in-tests = true

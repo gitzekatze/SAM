@@ -1,9 +1,9 @@
 // A test: a panic is a failed test.
 #![allow(clippy::unwrap_used)]
 
-// What an app prints on a terminal: SAM's filter, held against today's SAM's
-// filter and against the model of a terminal the attack cases use, and the
-// way to the terminal. Only the last test starts a box.
+// What an app prints on a terminal: SAM's filter, held against the tables in
+// terminal.toml and against the model of a terminal the attack cases use, and
+// the way to the terminal. Only the last test starts a box.
 
 mod common;
 
@@ -21,26 +21,8 @@ mod noise;
 #[path = "../../tests/terminal_model.rs"]
 mod terminal_model;
 
-// Today's filter, for as long as today's code is here: this and what
-// compares with it goes with that code. The file's own tests run along.
-#[path = "../../../crates/sam-core/src/terminal.rs"]
-#[allow(dead_code)]
-mod today;
-
-// The one function that file takes from its library, for its own tests
-// alone: the filter compared here never calls it.
-mod util {
-    pub fn is_hidden(c: char) -> bool {
-        c.is_control() || "\u{200b}\u{202e}\u{2066}\u{feff}\u{e0041}".contains(c)
-    }
-}
-
 // What a terminal gets of `pieces`, and what the filter adds at the end.
-fn core(pieces: &[&[u8]]) -> [String; 2] {
-    asked(false, pieces)
-}
-
-// The same, where SAM reads what the terminal answers if `asks` says so.
+// `asks` says whether SAM reads what the terminal answers.
 fn asked(asks: bool, pieces: &[&[u8]]) -> [String; 2] {
     let mut filter = Filter::default();
     filter.asks(asks);
@@ -48,35 +30,24 @@ fn asked(asks: bool, pieces: &[&[u8]]) -> [String; 2] {
     [shown, filter.finish()]
 }
 
-fn todays(asks: bool, output: &str) -> [String; 2] {
-    let mut filter = match asks {
-        true => today::Filter::for_relay(),
-        false => today::Filter::for_pipe(),
-    };
-    let both = [filter.filter(output.as_bytes()), filter.finish()];
-    both.map(|bytes| String::from_utf8(bytes).unwrap())
-}
-
 // The tables in terminal.toml, each output whole and cut in two at every
 // place, and with it what switches off at the end what it left on.
 #[test]
-fn the_filter_shows_what_todays_does_wherever_the_output_is_cut() {
+fn the_filter_shows_what_the_tables_say_wherever_the_output_is_cut() {
     let tables: BTreeMap<String, BTreeMap<String, String>> =
         toml::from_str(include_str!("terminal.toml")).unwrap();
-    for (table, rows) in &tables {
-        let (asks, same) = (table.starts_with("asked"), !table.ends_with("other"));
-        for (output, shown) in rows {
+    for (asks, table) in [(false, "shown"), (true, "asked")] {
+        for (output, shown) in tables[table].iter().chain(&tables["either"]) {
             let whole = asked(asks, &[output.as_bytes()]);
             assert_eq!(&whole.concat(), shown, "{output:?}");
             for cut in 0..=output.len() {
                 let (a, b) = output.as_bytes().split_at(cut);
                 assert_eq!(asked(asks, &[a, b]), whole, "{output:?} cut at {cut}");
             }
-            assert_eq!(todays(asks, output) == whole, same, "{output:?}");
         }
     }
     // vte 0.15.0 loses the `a` where it gets these pieces as they are.
-    let bytes = core(&[b"\xc3", b"\xa9a\xc3\xa9\x9b\xff\xe2\x82"]);
+    let bytes = asked(false, &[b"\xc3", b"\xa9a\xc3\xa9\x9b\xff\xe2\x82"]);
     assert_eq!(bytes, ["éaé\u{fffd}", ""]);
     // Nor does a request pass that ends only once SAM no longer reads what
     // the terminal answers.
@@ -95,18 +66,19 @@ fn what_is_too_long_is_dropped_whole() {
     let parts = |many: usize| format!("\x1b]0{}\x07", ";a".repeat(many - 1));
     let colour = |last| format!("\x1b[{}{last}m", "1;".repeat(31));
     for code in [title(4095), parts(15), colour("1")] {
-        assert_eq!(core(&[code.as_bytes()])[0], code);
+        assert_eq!(asked(false, &[code.as_bytes()])[0], code);
     }
     let long = [title(4096), title(9000), parts(16), parts(40)];
     for code in long.iter().chain(&["11", "1;1"].map(colour)) {
-        assert_eq!(core(&[code.as_bytes(), b"."])[0], ".", "{code:?}");
+        assert_eq!(asked(false, &[code.as_bytes(), b"."])[0], ".", "{code:?}");
     }
 }
 
 // Random output, in the pieces it came in: nothing of it reaches past the
-// terminal, today's filter would let all of it through unchanged, and how it
-// was cut changes nothing, where SAM reads the terminal's answers and where
-// not. Unfiltered, much of it does reach past.
+// terminal, what is shown holds whole codes that pass and nothing else, as
+// the filter lets all of it through once more unchanged, and how it was cut
+// changes nothing, where SAM reads the terminal's answers and where not.
+// Unfiltered, much of it does reach past.
 #[test]
 fn random_output_never_reaches_past_the_terminal() {
     let mut pieces = Vec::new();
@@ -118,7 +90,7 @@ fn random_output_never_reaches_past_the_terminal() {
         let past = |bytes| terminal_model::reaching_past(bytes, asks);
         assert_eq!(past(all[0].as_bytes()), [""; 0]);
         assert!(past(&whole).len() > 5);
-        assert!(todays(asks, &all[0])[0] == all[0]);
+        assert!(asked(asks, &[all[0].as_bytes()])[0] == all[0]);
         assert!(asked(asks, &[&whole]) == all);
     }
 }

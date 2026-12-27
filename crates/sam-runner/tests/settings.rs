@@ -202,8 +202,7 @@ fn a_review_from_an_out_of_date_page_confirms_nothing() {
     let err = sam.mark_reviewed_as_shown(&id, Some(&shown)).unwrap_err();
     assert_eq!(sam_core::error::code_of(&err), Some("review-out-of-date"));
     assert!(
-        err.to_string()
-            .contains("changed since this page showed it"),
+        err.to_string().contains("changed since it was shown"),
         "{err}"
     );
     assert!(

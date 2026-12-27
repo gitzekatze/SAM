@@ -415,9 +415,7 @@ The AppImages' programs contain no test or release tools
 and the `.zsync` file with a `sam-jail` of its own, a release build with the
 `dev-tools` feature, and the test on fresh containers makes its test app
 before the containers start, then checks that the shipped `sam-jail`
-refuses those tools and `sam-jail-gui` the options `--screenshot`, `--size`
-and `--delay` (`--focus-walk` takes no value, so only the source check in
-`crates/sam-jail-cli/tests/shipped_programs.rs` guards it). `scripts/sign-release.sh`
+refuses those tools. `scripts/sign-release.sh`
 signs with a release build that has them switched on, so signing runs like
 the shipped program, with developer variables off. Before the release key
 is used, the script runs `scripts/check-release-build.sh` on that tool,
@@ -613,8 +611,8 @@ in GitHub's settings, so this list is their written record.
 - **The branch `main`** (Settings, Branches, the rule for `main`): every
   change comes through a pull request, and these checks must pass:
   `test (ubuntu-24.04)`, `test (ubuntu-24.04-arm)`, `test (ubuntu-26.04)`,
-  `test (ubuntu-26.04-arm)`, `sandbox-fedora`, the window tests under KDE
-  (`window-flows`) and under GNOME (`window-flows-gnome`), `deny`, `lint`
+  `test (ubuntu-26.04-arm)`, `sandbox-fedora`, the sandbox tests in a
+  desktop session (`window-flows`), `deny`, `lint`
   and `every-test-ran`. The rules apply to admins too, and nobody may
   rewrite or delete `main`. A new required check is added there once the
   change that brings it is merged.

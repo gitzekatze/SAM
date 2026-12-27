@@ -4507,7 +4507,6 @@ fn release_checkout(t: &Path) -> PathBuf {
         ),
         ("packaging/arch/.SRCINFO", SRCINFO),
         ("data/man/sam-jail-run.1", ".TH sam-jail-run 1 \"2026-01-01\"\n"),
-        ("data/man/sam-jail-gui.1", ".TH sam-jail-gui 1 \"2026-01-01\"\n"),
         (
             "data/man/sam-jail.1",
             ".TH sam-jail 1 2026-01-01 \"SAM 0.1.0\" \"SAM - Sandboxed AppImage Manager\"\n.SH NAME\nsam-jail\n.SH VERSION\nv0.1.0\n",
@@ -10138,19 +10137,15 @@ fn the_makefile_builds_and_installs_sams_copy_before_its_programs() {
         prerequisites("all").first().map(String::as_str),
         Some("dbus-proxy")
     );
-    for target in ["cli", "gui"] {
-        assert!(
-            prerequisites(target).iter().any(|p| p == "dbus-proxy"),
-            "{target} does not build the copy first"
-        );
-    }
-    for target in ["install-cli", "install-gui"] {
-        assert_eq!(
-            prerequisites(target).first().map(String::as_str),
-            Some("check-dbus-proxy"),
-            "{target} does not check for the copy first"
-        );
-    }
+    assert!(
+        prerequisites("cli").iter().any(|p| p == "dbus-proxy"),
+        "cli does not build the copy first"
+    );
+    assert_eq!(
+        prerequisites("install-cli").first().map(String::as_str),
+        Some("check-dbus-proxy"),
+        "install-cli does not check for the copy first"
+    );
     let check = recipe("check-dbus-proxy").join(" ");
     assert!(
         check.contains("test -x target/release/sam-xdg-dbus-proxy") && check.contains("exit 1"),

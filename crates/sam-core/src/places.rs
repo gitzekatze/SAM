@@ -553,7 +553,7 @@ pub fn moved_folders_message(app: &str, id: &str, moved: &[crate::model::MovedFo
             &[("app", &app), ("folder", &folder)],
         ),
         (Some(was), Some(now)) => trf(
-            "SAM did not start {app}: the extra folder {folder} led to {was} when you granted it and now leads to {now}. If you changed it yourself, open the app in SAM and confirm the new place, or look with sam-jail info {id} and confirm with sam-jail review {id}. If you did not, put the link back.",
+            "SAM did not start {app}: the extra folder {folder} led to {was} when you granted it and now leads to {now}. If you changed it yourself, look with sam-jail info {id} and confirm the new place with sam-jail review {id}. If you did not, put the link back.",
             &[
                 ("app", &app),
                 ("folder", &folder),
@@ -563,7 +563,7 @@ pub fn moved_folders_message(app: &str, id: &str, moved: &[crate::model::MovedFo
             ],
         ),
         (None, Some(now)) => trf(
-            "SAM did not start {app}: SAM has not yet remembered where the extra folder {folder} leads, and it now leads to {now}. If you changed it yourself, open the app in SAM and confirm the new place, or look with sam-jail info {id} and confirm with sam-jail review {id}. If you did not, put the link back.",
+            "SAM did not start {app}: SAM has not yet remembered where the extra folder {folder} leads, and it now leads to {now}. If you changed it yourself, look with sam-jail info {id} and confirm the new place with sam-jail review {id}. If you did not, put the link back.",
             &[
                 ("app", &app),
                 ("folder", &folder),

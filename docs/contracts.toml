@@ -795,7 +795,7 @@ playbook = "Where a program writes its entries elsewhere or in another form, the
 [[contract]]
 id = "install-replaces-the-empty-file"
 component = "coreutils"
-assumes = "install -Dm755, as make install and scripts/build-dbus-proxy.sh run it, puts a program in the place of the empty, read-only file (mode 0444) that SAM keeps at a missing name of its programs in a folder an app may write, instead of failing because that file is read-only; so installing SAM's window or its D-Bus filter later beside SAM's programs replaces the empty file."
+assumes = "install -Dm755, as make install and scripts/build-dbus-proxy.sh run it, puts a program in the place of the empty, read-only file (mode 0444) that SAM keeps at a missing name of its programs in a folder an app may write, instead of failing because that file is read-only; so installing a missing program, such as SAM's D-Bus filter, later beside SAM's programs replaces the empty file."
 covers = []
 probe = "none"
 tests = ["installing_a_program_replaces_the_empty_file_at_its_name"]

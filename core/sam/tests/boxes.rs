@@ -6,6 +6,8 @@
 // version check that refuses an older Bubblewrap. These tests run
 // Bubblewrap, so they run in CI only, never on a desktop.
 
+mod common;
+
 use sam::boxes::{astray, base, box_built, local_libraries, mount_points, Bubblewrap, Expected};
 use sam::boxes::{Kind, Limits, Mount, HELPER, STAND_INS};
 use sam::places::Host;
@@ -45,16 +47,6 @@ read -r l < "$HOME/.fonts/a.ttf" && echo "font: $l"
 for t in $ts; do [ -e "$t" ] && { "$t" --user --scope -p A=1 echo "$t: ran in the box" 2>&1; echo "$t: $?"; }; done
 exit 0"#;
 
-// A fresh folder of the test's own, under Cargo's folder for test files.
-fn folder(name: &str) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("boxes")
-        .join(name);
-    let _ = fs::remove_dir_all(&root);
-    fs::create_dir_all(&root).unwrap();
-    fs::canonicalize(root).unwrap()
-}
-
 // Builds the base for a home of its own, with ~/.fonts holding a font,
 // ~/.local/share/icons, and ~/.themes leading out to a folder no box may
 // show; runs the shell in it with the limits `limits`, through SAM's
@@ -65,7 +57,7 @@ fn folder(name: &str) -> PathBuf {
 // test leaves in the computer's. With `twin` the box is the twin of one that
 // shares the computer's IPC namespace.
 fn run(nested: bool, twin: bool, limits: Limits, name: &str) -> (String, PathBuf) {
-    let root = folder(name);
+    let (root, _) = common::host(name);
     for f in ["home/.local/share/icons", "home/.fonts", "secret", "run"] {
         fs::create_dir_all(root.join(f)).unwrap();
     }
@@ -201,7 +193,7 @@ fn the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers() {
 // cannot look at fails.
 #[test]
 fn a_bubblewrap_older_than_0_12_0_is_refused() {
-    let root = folder("bubblewrap");
+    let (root, _) = common::host("bubblewrap");
     let says = [
         "bubblewrap 0.12.0",
         "bubblewrap 0.11.1",
@@ -257,7 +249,7 @@ fn usr_local_lib_is_shown_only_without_a_link_on_its_way_but_fedora_atomics() {
         ("home", Some(("usr/local", "../home")), None),
         ("lib", Some(("usr/local/lib", "../../home")), None),
     ] {
-        let root = folder(name);
+        let (root, _) = common::host(name);
         for f in ["usr/local", "var/usrlocal/lib", "home/lib"] {
             fs::create_dir_all(root.join(f)).unwrap();
         }
