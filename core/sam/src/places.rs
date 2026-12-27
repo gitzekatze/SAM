@@ -564,30 +564,6 @@ impl Host {
         Ok(None)
     }
 
-    // The folder user-dirs.dirs, read as `text`, sets for `folder`:
-    // "$HOME/…", "$HOME" or an absolute path, in double quotes, the last
-    // such line counting, as GLib and xdg-user-dirs read it, bytes and all;
-    // where it sets none, the folder of the usual name in the home.
-    fn user_folder(&self, folder: UserFolder, text: &[u8]) -> PathBuf {
-        let (key, name) = names(folder);
-        let key = format!("XDG_{key}_DIR=\"");
-        let set = text.split(|&b| b == b'\n').rev().find_map(|l| {
-            let set = l.trim_ascii().strip_prefix(key.as_bytes())?;
-            let set = Path::new(OsStr::from_bytes(set.strip_suffix(b"\"")?));
-            match set.strip_prefix("$HOME") {
-                Ok(rest) => Some(self.home.join(rest)),
-                Err(_) => set.is_absolute().then(|| set.to_path_buf()),
-            }
-        });
-        set.unwrap_or_else(|| self.home.join(name))
-    }
-
-    // The person's Downloads folder, as named, judged by no rule: SAM's own
-    // list looks for AppImages there (apps.rs).
-    pub(crate) fn downloads(&self) -> Result<PathBuf, Error> {
-        Ok(self.user_folder(UserFolder::Downloads, &self.user_dirs_text()?))
-    }
-
     // The bytes of user-dirs.dirs, or none where there is no such file.
     fn user_dirs_text(&self) -> Result<Vec<u8>, Error> {
         match crate::read_file(&self.user_dirs, true) {
@@ -840,7 +816,7 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
     if !files.user_folders.is_empty() {
         let text = host.user_dirs_text()?;
         for (&folder, &access) in &files.user_folders {
-            let path = host.user_folder(folder, &text);
+            let path = user_folder(&host.home, folder, &text);
             let named = format!("the user folder {}", names(folder).1);
             let what = format!("{named} at {}", quoted(&path));
             grants.push((named, what, path, access));
@@ -1125,6 +1101,38 @@ pub(crate) fn opened(
 
 fn failed(at: &Path, e: io::Error) -> Error {
     Error::Failed(format!("SAM cannot read {}: {e}", quoted(at)))
+}
+
+// The folder user-dirs.dirs, read as `text`, sets for `folder` in the home
+// `home`: "$HOME/…", "$HOME" or an absolute path, in double quotes, the last
+// such line counting, as GLib and xdg-user-dirs read it, bytes and all;
+// where it sets none, the folder of the usual name in the home.
+fn user_folder(home: &Path, folder: UserFolder, text: &[u8]) -> PathBuf {
+    let (key, name) = names(folder);
+    let key = format!("XDG_{key}_DIR=\"");
+    let set = text.split(|&b| b == b'\n').rev().find_map(|l| {
+        let set = l.trim_ascii().strip_prefix(key.as_bytes())?;
+        let set = Path::new(OsStr::from_bytes(set.strip_suffix(b"\"")?));
+        match set.strip_prefix("$HOME") {
+            Ok(rest) => Some(home.join(rest)),
+            Err(_) => set.is_absolute().then(|| set.to_path_buf()),
+        }
+    });
+    set.unwrap_or_else(|| home.join(name))
+}
+
+// The Downloads folder of the person whose home is `home`, as named, judged by
+// no rule: SAM's list looks for AppImages there (apps.rs). It needs no Host,
+// which reads far more. Where user-dirs.dirs cannot be read, it has its usual
+// name.
+pub(crate) fn downloads(home: &Path) -> PathBuf {
+    let set = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
+    let set = set.filter(|p| p.is_absolute());
+    let file = set
+        .unwrap_or_else(|| home.join(".config"))
+        .join("user-dirs.dirs");
+    let text = crate::read_file(&file, true).unwrap_or_default();
+    user_folder(home, UserFolder::Downloads, &text)
 }
 
 // The XDG name of a user folder and its usual name in the home.

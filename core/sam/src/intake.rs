@@ -990,7 +990,8 @@ pub fn image(copy: &File, named: &Path) -> Result<(Tool, u64, u64), Error> {
     let mut iso = [0u8; 88];
     let read = copy.read_at(&mut iso, 0x8000).is_ok_and(|n| n == iso.len());
     match (&sb[..got.min(6)], offset) {
-        (b"DWARFS", Some(o)) => return Ok((Tool::Dwarfsextract, o, size - o)),
+        // The file may have grown past `size` since, as in a download.
+        (b"DWARFS", Some(o)) => return Ok((Tool::Dwarfsextract, o, size.saturating_sub(o))),
         _ if got >= 4 && sb[..4] == *b"hsqs" => {}
         _ if read && iso[1..6] == *b"CD001" => {
             // Its size in blocks of 2 KiB, as its volume descriptor states it.

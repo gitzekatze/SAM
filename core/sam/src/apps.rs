@@ -25,7 +25,7 @@
 // A path that is no valid text is left out, as SAM's record could not hold it.
 
 use crate::inspect::{clean, NAME};
-use crate::places::Host;
+use crate::places::downloads;
 use crate::record::{self, AppId, Record, DATA};
 use crate::{intake, open_read_only, run, Error};
 use serde_json::{json, Value};
@@ -95,18 +95,14 @@ fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
 // from before the version SAM has of such an app is left out, or each new
 // version would leave the old one as an offer. The Downloads folder comes last,
 // so that what lies there crowds nothing out of the other folders' share of
-// FOUND. It is where user-dirs.dirs puts it, or has its usual name where SAM
-// cannot tell, as the list must work also where SAM starts no app.
+// FOUND.
 fn found(home: &Path) -> Vec<Value> {
     let had: Vec<_> = record::all(home).collect();
     let file = |m: &fs::Metadata| (m.dev(), m.ino());
     let known = had.iter().flat_map(|r| fs::metadata(&r.appimage));
     let mut known: BTreeSet<_> = known.map(|m| file(&m)).collect();
-    let host = Host::new(|name| std::env::var_os(name));
-    let downloads = host.and_then(|h| h.downloads());
-    let downloads = downloads.unwrap_or_else(|_| home.join("Downloads"));
-    let folders = FOLDERS.iter().map(|f| home.join(f)).chain([downloads]);
-    let folders = folders.flat_map(fs::read_dir);
+    let folders = FOLDERS.iter().map(|f| home.join(f));
+    let folders = folders.chain([downloads(home)]).flat_map(fs::read_dir);
     let found = folders.flat_map(|f| f.flatten().take(NAMES));
     let found = found.filter_map(|entry| {
         let path = entry.path();
