@@ -29,8 +29,18 @@ pub fn check(main: &Rc<Main>) {
     main.computer.set_child(Some(&waits));
     let main = main.clone();
     glib::spawn_future_local(async move {
-        let found = sam::<Doctor>(&main.window, &["doctor".as_ref()], &stop).await;
+        let found = sam::<Doctor>(&main.window, &["doctor".as_ref()], &stop, || {}).await;
         main.checks.set(false);
+        // The first page says so while it has no apps.
+        let says = match &found {
+            Ok(found) if found.can_run => "",
+            Ok(_) => "Apps cannot run on this computer yet",
+            Err(_) => "The check of this computer did not finish",
+        };
+        if main.warns.replace(says) != says {
+            main.shown.take();
+            main.refresh();
+        }
         let found = match found {
             Ok(found) => found,
             Err(e) => {
@@ -38,7 +48,9 @@ pub fn check(main: &Rc<Main>) {
                 again.set_action_name(Some("win.refresh"));
                 let why = ask::status("The Check Did Not Finish", &e.why, &again);
                 main.computer.set_child(Some(&why));
-                again.grab_focus();
+                if main.on_computer() {
+                    again.grab_focus();
+                }
                 return;
             }
         };
@@ -61,6 +73,8 @@ pub fn check(main: &Rc<Main>) {
         shown.add(&group);
         main.computer.set_child(Some(&shown));
         // A screen reader reads the first line, and the keyboard goes on there.
-        shown.child_focus(gtk::DirectionType::TabForward);
+        if main.on_computer() {
+            shown.child_focus(gtk::DirectionType::TabForward);
+        }
     });
 }

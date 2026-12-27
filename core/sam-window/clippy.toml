@@ -1,8 +1,8 @@
 # Clippy's rules for SAM's window: what its code may not name. Clippy reads
-# the nearest clippy.toml, so ../clippy.toml does not reach here. The two
-# places that may, call.rs and ask.rs, carry an #[expect], which fails once no
-# rule here finds them. A net for mistakes, not a wall: it does not see what a
-# library does, nor what is not listed.
+# the nearest clippy.toml, so ../clippy.toml does not reach here. The three
+# places that may, call.rs, ask.rs and icon() in list.rs, carry an #[expect],
+# which fails once no rule here finds them. A net for mistakes, not a wall: it
+# does not see what a library does, nor what is not listed.
 disallowed-types = [
     # Only call.rs starts a program, the sam-jail beside the window.
     { path = "std::process::Command", reason = "only call.rs starts a program" },
