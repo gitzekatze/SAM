@@ -70,10 +70,12 @@ use std::fs::{self, File};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-// SAM's own folders, named like its program: below the home its apps and its
-// state, and in the runtime folder the starts that run, with the apps' locks
-// (run.rs). No app may see them (places.rs), so each name stands here alone.
+// SAM's own folders, named like its program: below the home its data, with the
+// folder of its apps, and its state, and in the runtime folder the starts that
+// run, with the apps' locks (run.rs). No app may see them (places.rs), so each
+// name stands here alone.
 pub const DATA: &str = ".local/share/sam-jail";
+pub const APPS: &str = ".local/share/sam-jail/apps";
 pub const STATE: &str = ".local/state/sam-jail";
 pub const STARTS: &str = "sam-jail";
 
@@ -106,7 +108,7 @@ impl AppId {
     // The app's own folder for the home `home`:
     // HOME/.local/share/sam-jail/apps/ID.
     pub fn folder(&self, home: &Path) -> PathBuf {
-        home.join(DATA).join("apps").join(&self.0)
+        home.join(APPS).join(&self.0)
     }
 
     pub fn as_str(&self) -> &str {
@@ -169,7 +171,7 @@ pub struct Record {
 
 // The ID of each app below `home`, by its folder alone.
 pub fn ids(home: &Path) -> impl Iterator<Item = AppId> {
-    let apps = fs::read_dir(home.join(DATA).join("apps"));
+    let apps = fs::read_dir(home.join(APPS));
     let apps = apps.into_iter().flatten().flatten();
     let apps = apps.filter(|a| a.path().is_dir());
     apps.filter_map(|a| AppId::new(a.file_name().to_str()?).ok())
