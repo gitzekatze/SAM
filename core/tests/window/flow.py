@@ -160,7 +160,8 @@ run("grim", "this-computer.png")
 key("Escape")
 
 # SAM finds what lies in Downloads. A name that holds markup, a line break or
-# no text breaks no list.
+# no text breaks no list. The byte more is there to change later on.
+run("truncate", "-s", "+1", "calm.AppImage")
 for name in b"calm.AppImage", b"odd <b>x\nSAM says yes.AppImage", b"\xff.AppImage":
     run("cp", "calm.AppImage", b"home/Downloads/" + name)
 key("F5")
@@ -286,29 +287,30 @@ at("without SAM's box")
 press("Close the App")
 gone("The app runs")
 
-# Where something else changed the settings, SAM refuses the start, and the
-# window leads on to its question about all that the app may do.
+# Where something else changed the settings, the page leads on to SAM's question
+# about all that the app may do.
 settings = f"{apps}calm-1/permissions.toml"
 write(settings, open(settings).read() + "# changed\n")
-press("Start calm")
-see("Did Not Start")
-go("Review…")
-key("Return")
+key("F5")
+press("Review…")
 agree("Confirm")
 
-# A newer version under another name, and then one in its place, keep what the
-# app saved, and what the switches stored.
+# Only a start finds that the AppImage changed and kept its size. It is refused,
+# and leads on. That, and a newer version under another name, keep what the app
+# saved, and what the switches stored.
 run("mkdir", f"{apps}calm-1/home/saved")
+with open(calm, "r+b") as file:
+    file.seek(-1, 2)
+    file.write(b"x")
+press("Start calm")
+go("Add Again…")
+key("Return")
+agree("Update")
+see("SAM updated calm")
 run("cp", "calm.AppImage", "home/new.AppImage")
 choose("Update from a File…", "Update an App", "~/new.AppImage")
 agree("Update")
-see("SAM updated calm")
 gone("without SAM's box")
-run("truncate", "-s", "+1", "home/new.AppImage")
-key("F5")
-press("Add Again…")
-agree("Update")
-gone("Add Again…")
 run("ls", f"{apps}calm-1/home/saved")
 stored = open(settings).read()
 assert 'documents = "read-only"' in stored and "links_unasked = true" in stored and "x11 = true" not in stored
