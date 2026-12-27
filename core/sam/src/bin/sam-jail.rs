@@ -63,8 +63,8 @@
 // proposes: one that calls itself a recorder gets the person's music, documents
 // and microphone, all of it only "Some access". About a file handed in it asks
 // before anything of the AppImage is unpacked; what it proposes, it knows only
-// then, and names the app first, by the app's own word. For an app it has, add always asks, once it unpacked
-// the AppImage: it says first whether the content changed and what both
+// then, and names the app first, by the app's own word. For an app it has, add
+// always asks, once it unpacked the AppImage: it says first whether the content changed and what both
 // versions call themselves, then what a file handed in takes away and adds; and
 // of a changed one, among what the app may do, that it can read all the app
 // saved, rated "Think twice", and when to agree (sam::risk::saved). With add,
