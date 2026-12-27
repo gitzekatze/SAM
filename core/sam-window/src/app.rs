@@ -64,8 +64,7 @@ pub fn open(main: &Rc<Main>, id: &str) {
     }
     main.last.replace(id.to_owned());
     let content = adw::Bin::new();
-    let banner = ask::banner("The app runs");
-    banner.set_revealed(false);
+    let banner = ask::banner("");
     banner.set_button_label(Some("_Close the App"));
     let page = page(id, &below(&banner, &content), None);
     main.pages.push(&page);
@@ -109,6 +108,9 @@ impl AppPage {
                 if !running && self.banner.focus_child().is_some() {
                     self.again.set(true);
                 }
+                // Hidden, it would still tell a screen reader its title.
+                let title = if running { "The app runs" } else { "" };
+                self.banner.set_property("title", title);
                 self.banner.set_property("revealed", running);
                 let (lost, mut warns) = (take(&mut info.lost), vec![]);
                 let runs = self.main.runs.borrow();
