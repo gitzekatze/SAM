@@ -126,7 +126,7 @@ print(*(json.dumps(row["key"]) for row in data["rows"] if "folder:" in row["key"
 }
 rows
 echo 'desktop.x11 = true' >>$at/permissions.toml; "$0" info $app | grep -e '^app' -e '^    Older'
-echo "format = 2" >$at/record.toml; "$0" info $app | cut -d: -f1-2; rows
+echo "format = 2" >$at/record.toml; "$0" info $app | cut -d: -f1-3; rows
 "$0" info appimage-none-1
 ''', '''
 appimage-app-1 (ready): App

@@ -198,9 +198,9 @@
 //                             without it, "unpacked"; only an app SAM
 //                             unpacked is started, so the other answers
 //                             expect nothing more; rule = N: the add's reply
-//                             names place rule N ("place rule N:"), as the
-//                             reason of a refusal or of a folder shown
-//                             read-only; unpacked_by = TOOL: what unpacked it, one
+//                             names place rule N ("place rule N:") as the
+//                             reason of a refusal, or for rule 4 says why it
+//                             shows a folder read-only; unpacked_by = TOOL: what unpacked it, one
 //                             of `TOOLS`; rooms = [ROOM...]: one entry per
 //                             room of `rooms`, the values its entry in the
 //                             probe's line must hold (exit, errors, ran, and
@@ -1737,7 +1737,7 @@ fn admitted(run: &Run, case: &Case, w: Watch, path: &Path, marks: &[String]) -> 
         let error = reply["error"].as_str().unwrap_or_default();
         let named = match a.answer == "refused by a place rule" {
             true => error.starts_with(&rule),
-            false => reply.to_string().contains(&rule),
+            false => n == 4 && reply.to_string().contains(" read-only, because it "),
         };
         if named != names.is_u64() {
             let what = if named { "names" } else { "names no" };
