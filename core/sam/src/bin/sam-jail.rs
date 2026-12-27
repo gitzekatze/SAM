@@ -58,12 +58,12 @@
 // --yes is the person's yes. Without it, each of the three first shows on
 // stderr what it is about to do and asks on the terminal (agreed()): add
 // and review what the app may do, the riskiest last, right above the
-// question (sam::risk), and remove what it deletes. add asks only where
-// something is rated "Think twice" or "Dangerous", as today's SAM does: a
-// question about harmless grants too would teach people to say yes unread.
-// About a file handed in it asks before anything of the AppImage is
-// unpacked; what it proposes, it knows only then, and names the app first,
-// by the app's own word. For an app it has, add always asks, once it unpacked
+// question (sam::risk), and remove what it deletes. add asks about each new
+// app once, whatever the ratings, as the app's own words choose what SAM
+// proposes: one that calls itself a recorder gets the person's music, documents
+// and microphone, all of it only "Some access". About a file handed in it asks
+// before anything of the AppImage is unpacked; what it proposes, it knows only
+// then, and names the app first, by the app's own word. For an app it has, add always asks, once it unpacked
 // the AppImage: it says first whether the content changed and what both
 // versions call themselves, then what a file handed in takes away and adds; and
 // of a changed one, among what the app may do, that it can read all the app
@@ -510,13 +510,10 @@ fn add(
     let may = [always(appimage, x86_32), may].concat();
     let mut question = Question::new(title, button, String::new(), may);
     let harmless = question.risk() < Risk::ThinkTwice && *before == places;
-    let yes = match yes {
-        true => Some(harmless || file.is_some()),
-        false => (harmless && known.is_none()).then_some(true),
-    };
-    let mut next =
-        "Give it on a terminal, or with --yes, to a permissions file with --checksum too"
-            .to_owned();
+    let yes = yes.then_some(harmless || file.is_some());
+    let mut next = "Give it on a terminal or with --yes, which needs --checksum too for a \
+                    permissions file"
+        .to_owned();
     let mut what = String::new();
     if let Some(p) = &prepared {
         let (name, sum) = (&p.seen.entry.name, &p.fingerprint.sha256);
