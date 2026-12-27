@@ -77,26 +77,130 @@ def named():
     see("sam-jail-gui", lambda _: all(part.get_name() for part in parts() if part.get_role_name() in acts))
 
 
-# This computer, by the real sam-jail: every point, in SAM's own words. A
-# second start opens no window of its own and ends. The keys alone go through
-# the menu, whose lines have no names here, to the last one, Quit.
+# What the real sam-jail replies, also where it refuses.
+def sam(*args):
+    done = subprocess.run(["sam-jail", "--json", *args], check=False, stdout=subprocess.PIPE)
+    return json.loads(done.stdout)["data"]
+
+
+def write(file, text):
+    with open(file, "w") as to:
+        to.write(text)
+
+
+# This computer, by the real sam-jail: every point, in SAM's own words. The
+# keys alone go through the menu, whose lines have no names here.
 gui = subprocess.Popen(["sam-jail-gui"])
+see("No Apps Yet")
+named()
+key("F10 Up Up Up Return")
 see("Apps Can Run Here")
-for point in json.loads(run("sam-jail", "--json", "doctor"))["data"]["points"]:
+for point in sam("doctor")["points"]:
     see(f"{point['name']}: {point['state']}")
     see(point["says"])
 named()
 run("grim", "this-computer.png")
-run("sam-jail-gui")
+key("Escape")
+
+# SAM finds what lies in Downloads. A name that holds markup, a line break or
+# no text breaks no list.
+for name in b"calm.AppImage", b"odd <b>x</b>\nSAM says yes.AppImage", b"\xff.AppImage":
+    run("cp", "calm.AppImage", b"home/Downloads/" + name)
+key("F5")
+see("Add odd ‹b›x‹/b› SAM says yes.AppImage")
+named()
+
+# A second start opens no window of its own, but hands over its file, and ends.
+# The question shows all that the app may do, the riskiest first. A no adds
+# nothing, and after a yes SAM stores what the question showed.
+apps = "home/.local/share/sam-core/apps/appimage-"
+asked = sam("add", "asks.AppImage")
+may = [one["words"] for one in reversed(asked["may"])]
+for _ in range(2):
+    run("sam-jail-gui", "asks.AppImage")
+    see("Add This App?", lambda _: may == list(dict.fromkeys(p.get_name() for p in parts() if p.get_name() in may)))
+    assert sam("list")["apps"] == []
+    run("grim", "question.png")
+    key("Escape")
+run("sam-jail-gui", "asks.AppImage")
+press("Add")
+see("asks", lambda part: has(part, "FOCUSED"))
+assert open(f"{apps}asks-1/permissions.toml").read() == asked["permissions"]
+
+# A newer version keeps what the app saved. SAM asks about it in any case.
+run("mkdir", "-p", f"{apps}asks-1/home/saved")
+run("cp", "asks.AppImage", "home/Downloads/asks-2.AppImage")
+key("F5")
+press("Update appimage-asks-1 by asks-2.AppImage")
+see("Update This App?")
+press("Update")
+see("SAM updated appimage-asks-1")
+run("ls", f"{apps}asks-1/home/saved")
+
+# An app that wants nothing risky needs no question. An app that SAM cannot
+# read any more is in the list all the same, with why.
+press("Add calm.AppImage")
+see("the app has no internet")
+key("Return")
+see("SAM added appimage-calm-1")
+write(f"{apps}calm-1/record.toml", "broken")
+key("F5")
+for app in sam("list")["apps"]:
+    see(app["app"])
+    see(app["says"])
+named()
+run("grim", "apps.png")
+
+# The button, here by its key, for a file that is called like an app SAM has.
+# In the smallest window a long note leaves the riskiest line in sight.
+run("cp", "asks.AppImage", "home/asks-3.AppImage")
+run("wtype", "-M", "ctrl", "-k", "o", "-m", "ctrl")
+see("Add an App")
+run("wtype", "~/asks-3.AppImage")
+key("Return")
+see("by the same name already")
+key("Escape")
+run("swaymsg", "output * resolution 360x294")
+run("sam-jail-gui", "home/asks-3.AppImage")
+see("by the same name already")
+time.sleep(1)  # Until nothing moves any more.
+run("grim", "smallest.png")
+key("Escape")
+run("swaymsg", "output * resolution 480x860")
 key("F10 Up Return")
 assert gui.wait(20) == 0
 
-# A check that hangs ends by Cancel; its note and its error are shown.
+# Where apps cannot run, the empty list says so, and leads to why.
+write("stand-in/doctor.json", '{"ok": true, "data": {"can_run": false, "points": []}}')
+replies = open("stand-in/list.json").read()
+write("stand-in/list.json", '{"ok": true, "data": {"apps": [], "found": []}}')
 subprocess.Popen(["stand-in/sam-jail-gui"])
+see("Apps cannot run on this computer yet")
+press("See Why")
+see("Something Apps Need Is Missing")
+
+# A check that hangs ends by Cancel; its note and its error are shown.
+run("rm", "stand-in/doctor.json")
+key("F5")
 press("Cancel the check")
 see("A note")
 key("Return")
 see("It was stopped")
+key("Escape")
+write("stand-in/list.json", replies)
+key("F5")
+see("Example")
+
+# One add at a time, which Cancel ends without a word. An AppImage may unpack
+# itself only after a yes.
+run("stand-in/sam-jail-gui", "stuck")
+see("SAM looks at the app")
+run("stand-in/sam-jail-gui", "other")
+see("SAM still adds another app")
+press("Cancel")
+run("stand-in/sam-jail-gui", "other")
+press("Unpack")
+see("SAM updated appimage-example-1")
 
 # The page of an app, with the keyboard alone, in a window so low that the page
 # scrolls. Enter and Escape mean no. Markup in the app's name is shown as it
@@ -114,6 +218,9 @@ for no in "Return", "Escape":
 key("space")
 press("Allow")
 answered("Older windows", b"yes\n")
+waited = int(run("cat", "stand-in/given")) - int(run("cat", "stand-in/asked"))
+print("ok   nanoseconds before the yes:", waited)
+assert waited > 5e8
 
 # Something Dangerous needs a switch of its own first. Enter there turns the
 # switch, and gives no answer.
@@ -129,7 +236,8 @@ press("Allow")
 answered("Open links without asking", b"yes\n")
 
 # A question that lacks a rating is a no, and the person sees why. So does a
-# reply that lacks a field, and it never shows as a page that says less.
+# reply that lacks a field, and it never shows as a page that says less; but
+# not who went back before it came.
 go("Documents")
 key("space Down Return")
 see("missing field `rating`")
@@ -139,7 +247,13 @@ run("swaymsg", "output * resolution 480x860")
 time.sleep(1)  # Until nothing moves any more.
 run("grim", "permissions.png")
 run("sed", "-i", "s/words/word/", "stand-in/info.json")
-key("F5")
+run("touch", "stand-in/slow")
+key("F5 Escape")
+see("Found, Not in SAM Yet")
+run("rm", "stand-in/slow")
+time.sleep(1)  # More than SAM's answer takes.
+assert not any("missing field" in part.get_name() for part in parts())
+run("gapplication", "action", "io.github.gitzekatze.SAM", "app", "'appimage-example-1'")
 see("missing field `words`")
 key("Return")
-see("This Computer")
+see("Found, Not in SAM Yet")

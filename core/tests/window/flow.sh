@@ -14,9 +14,22 @@ set -eu
 here=$(realpath "${0%/*}")
 mkdir -p "$1"
 cd "$1"
-mkdir -m 700 home run stand-in
-cp /usr/bin/sam-jail-gui "$here/replies/info.json" stand-in
+mkdir -m 700 home run stand-in home/Downloads
+cp /usr/bin/sam-jail-gui "$here"/replies/* stand-in
 cp "$here/stand-in.sh" stand-in/sam-jail
+# Two AppImages that only a look at them tells apart: "asks" wants the network
+# and X11, for which SAM asks, and "calm" nothing. Any ELF program that ends
+# with its section headers can be their first part.
+app() { # NAME CATEGORY LINE
+    mkdir "$1"
+    printf '#!/bin/sh\n%s\n' "$3" >"$1/AppRun"
+    printf '[Desktop Entry]\nType=Application\nName=%s\nExec=AppRun\nCategories=%s;\n' "$1" "$2" >"$1/$1.desktop"
+    chmod +x "$1/AppRun"
+    mksquashfs "$1" "$1.image" -quiet -no-progress
+    cat /usr/bin/sam-jail-inside "$1.image" >"$1.AppImage"
+}
+app asks Network "export GDK_BACKEND=x11"
+app calm Utility true
 # The seat keeps a keyboard between two keys, so that none is lost.
 cat >sway.conf <<EOF
 output * resolution 480x860

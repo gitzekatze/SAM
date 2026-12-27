@@ -149,7 +149,6 @@ impl Main {
         let stop = gio::Cancellable::new();
         let waits = ask::toast("SAM looks at the app…");
         waits.set_timeout(0);
-        waits.set_priority(adw::ToastPriority::High);
         waits.set_button_label(Some("_Cancel"));
         waits.connect_button_clicked(clone!(
             #[strong]

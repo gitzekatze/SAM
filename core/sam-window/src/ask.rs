@@ -65,8 +65,13 @@ pub fn banner(title: &str) -> adw::Banner {
     banner
 }
 
+// Shown at once, also while another waits for its end.
 pub fn toast(title: &str) -> adw::Toast {
-    adw::Toast::builder().use_markup(false).title(title).build()
+    adw::Toast::builder()
+        .use_markup(false)
+        .title(title)
+        .priority(adw::ToastPriority::High)
+        .build()
 }
 
 // `name` is the button's whole name for a screen reader, where its label alone
