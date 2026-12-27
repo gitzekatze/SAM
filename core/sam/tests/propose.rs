@@ -102,7 +102,7 @@ fn what_sam_leaves_out_is_named() {
         "The app, which calls itself \"Cut'\nnetwork.access = 'full\", says that it uses the network",
         "SAM does not propose your Music folder: it is not there",
         "SAM does not propose your Pictures folder: with it the app could read your Pictures folder, which leads to \"/var/lib\" now, a place of the system",
-        "SAM does not propose your Videos folder: place rule 2: ",
+        "SAM does not propose your Videos folder: the user folder Videos at \"",
     ];
     assert_eq!(tell.len(), want.len(), "{tell:?}");
     for (said, want) in tell.iter().zip(want) {

@@ -188,6 +188,7 @@ pub fn propose(host: &Host, seen: &Seen, wayland: bool) -> Result<(Asked, Vec<St
         let mut alone = Permissions::default();
         alone.files.user_folders.insert(*folder, *access);
         let why = match places::judge(host, &alone, &[]) {
+            Err(Error::Refused { reason, .. }) => reason,
             Err(e) => e.to_string(),
             Ok(judged) if judged.shown[0].fd.is_none() => "it is not there".into(),
             Ok(judged) => {

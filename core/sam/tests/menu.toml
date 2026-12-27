@@ -9,7 +9,8 @@ tools = '''
 exec 2>&1
 app=appimage-app-1 menu=.local/share/applications
 entry=$menu/sam-$app.desktop
-add() { "$0" add "${1:-App.AppImage}" --permissions permissions.toml 2>&1 >/dev/null | grep entry; }
+yes="--permissions permissions.toml --checksum $(sha256sum App.AppImage | cut -d' ' -f1) --yes"
+add() { "$0" add "${1:-App.AppImage}" $yes 2>&1 >/dev/null | grep entry; }
 valid() {
     [ "$SAM_TARGET" = core ] || return
     desktop-file-validate --no-hints $entry
@@ -511,7 +512,7 @@ cp $menu/double.desktop $menu/note.txt; cp $menu/double.desktop $login/note.txt
 add >said; head -n 1 said; sed 's/.*an other.\(.*\)" starts this AppImage without SAM.*/\1/' said
 rm -r $menu $login; export XDG_CONFIG_HOME="$PWD/set"; mkdir -p set/autostart
 put set/autostart/app "Exec=\"$image\""
-"$0" --json add link --permissions permissions.toml 2>/dev/null |
+"$0" --json add link $yes 2>/dev/null |
     grep -o '"other_entries":[^]]*],[^,]*'
 "$0" --json add link --yes 2>said | grep -o '"other_entries":[^]]*],[^,]*'
 grep -c "without SAM's box" said
@@ -578,11 +579,11 @@ seq 1000 | sed "s|.*|$menu/n&.desktop|" | xargs touch
 anew() { "$0" remove $app --yes >/dev/null; }
 add; anew
 mkfifo $menu/pipe.desktop
-timeout 60 "$0" --json add App.AppImage --permissions permissions.toml 2>/dev/null |
+timeout 60 "$0" --json add App.AppImage $yes 2>/dev/null |
     grep -o '"other_entries":[^]]*],[^,]*'
 rm $menu/pipe.desktop; anew
 { printf '[Desktop Entry]\nExec='; yes '"/' | head -n 300000 | tr -d '\n'; } >$menu/slow.desktop
-"$0" --json add App.AppImage --permissions permissions.toml 2>said |
+"$0" --json add App.AppImage $yes 2>said |
     grep -o '"other_entries":[^]]*],[^,]*'
 grep -c "without SAM's box" said; grep through said
 rm $menu/slow.desktop; anew; for i in $(seq 18); do put $menu/c$i "$run"; done

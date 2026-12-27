@@ -19,7 +19,7 @@ mkdir -m 700 home run stand-in home/Downloads
 cp /usr/bin/sam-jail-gui "$here"/replies/* stand-in
 cp "$here/stand-in.sh" stand-in/sam-jail
 # Two AppImages that only a look at them tells apart: "asks" wants the network
-# and X11, for which SAM asks, and "calm" nothing. Any ELF program that ends
+# and X11, and "calm" nothing risky. Any ELF program that ends
 # with its section headers can be their first part. Their icon is a green disc.
 app() { # NAME CATEGORY LINE
     mkdir "$1"

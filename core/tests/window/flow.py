@@ -180,7 +180,7 @@ named()
 # nothing, and after a yes SAM stores what the question showed, and the app's
 # page opens.
 apps = "home/.local/share/sam-core/apps/appimage-"
-asked = sam("add", "asks.AppImage")
+asked = sam("add", f"{GLib.get_current_dir()}/asks.AppImage")
 may = [f"{one['rating']}: {one['words']}" for one in reversed(asked["may"])]
 for _ in range(2):
     run("sam-jail-gui", "asks.AppImage")
@@ -214,25 +214,27 @@ key("F5")
 time.sleep(1)  # More than SAM's answer takes.
 at("asks")
 
-# An app that wants nothing risky needs no question. What SAM says of it stands
-# on its page, and has the focus. An app that SAM cannot read any more is in the
-# list all the same, and has a page, with why.
+# SAM asks about an app that wants nothing risky too, with what it said before.
+# What it finds after the yes, here an entry that starts the file without SAM,
+# stands on the app's page, and has the focus. An app that SAM cannot read any
+# more is in the list all the same, and has a page, with why.
+calm = f"{GLib.get_home_dir()}/Downloads/calm.AppImage"
+write("home/.local/share/applications/calm.desktop", f"[Desktop Entry]\nExec={calm}\n")
 press("Add calm.AppImage")
-at("app has no internet")
+see("Add This App?")
+see("The app has no internet")
+see("Some access: read and change files you open with it")
+press("Add")
+at("starts this AppImage without SAM's box")
 see("SAM added calm")
 page("appimage-calm-1")
 run("grim", "app.png")
 
-# A menu entry that starts the AppImage without SAM's box is named as long as it
-# does. What SAM said at the add goes once the app may do something else. That
-# needs no question where it is harmless, and the keyboard stays on its row.
-calm = sam("info", "appimage-calm-1")["path"]
-write("home/.local/share/applications/calm.desktop", f"[Desktop Entry]\nExec={calm}\n")
-key("F5")
-at("without SAM's box")
+# That entry is named as long as it starts the AppImage, also once the app may
+# do something else. What is harmless needs no question, and the keyboard stays
+# on its row.
 go("Documents")
 key("space Down Return")
-gone("app has no internet")
 at("Documents", "Read")
 see("without SAM's box")
 
@@ -267,10 +269,10 @@ page("appimage-calm-1")
 # The app runs on without the window, which finds it again, and closes it. As
 # it starts, the person reads on undisturbed where they are; but nothing can be
 # changed then, and the keyboard goes to the top if it was on such a row.
-go("read its AppImage")
+go("Its AppImage")
 press("Start calm")
 see("The app runs")
-at("read its AppImage")
+at("Its AppImage")
 for name in "Documents", "Add a Folder…", "Remove…":
     see(name, lambda part: not has(part, "SENSITIVE"))
 back("calm")
