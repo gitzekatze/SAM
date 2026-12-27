@@ -521,7 +521,7 @@ fn scripts_set_x11(top: &Path, until: Instant) -> bool {
 // VAR=x11, or VAR=${OTHER:-x11}, but not VAR=${VAR:-x11}, which keeps what
 // the session chose. Or whether it starts the program with Electron's option
 // for X11. Only a line that is not moved in counts for that: one that is
-// stands under a condition, as in scripts that do so in a Snap alone.
+// mostly stands under a condition, as in scripts that do so in a Snap alone.
 fn line_sets_x11(line: &str) -> bool {
     let code = line.split('#').next().unwrap_or_default();
     let code = code.replace(['"', '\''], "");
