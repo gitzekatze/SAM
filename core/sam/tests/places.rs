@@ -140,8 +140,10 @@ fn granted_places_are_shown_where_they_really_are() {
     // A dot link to / is no place of rule 2: it would refuse every grant.
     h.link(".wine", "/");
     // The last line that sets a folder counts; one not in double quotes or
-    // not starting with "$HOME" or "/" sets none.
+    // not starting with "$HOME" or "/" sets none. Music and Videos are one
+    // folder, which does not exist yet: the stricter access counts for both.
     let dirs = r#"
+        XDG_MUSIC_DIR="$HOME/../films"
         XDG_PICTURES_DIR="/old"
         XDG_PICTURES_DIR="$HOME/pics"
         XDG_VIDEOS_DIR="{run}/../films"
@@ -155,6 +157,7 @@ fn granted_places_are_shown_where_they_really_are() {
         opened_files = true
         extra_folders = [{ path = '/run/media/sam:test/stick', access = 'read-write' }]
         [files.user_folders]
+        music = 'read-write'
         videos = 'read-only'
         pictures = 'read-only'
         documents = 'read-write'
@@ -166,6 +169,7 @@ fn granted_places_are_shown_where_they_really_are() {
     let want = [
         (h.path("Desktop"), ro),
         (h.path("Documents"), rw),
+        (h.root.join("films"), ro),
         (h.path("work/pics"), ro),
         (h.root.join("films"), ro),
         (h.path("/run/media/sam:test/stick"), rw),
@@ -633,7 +637,10 @@ fn a_bind_mount_is_judged_as_the_place_it_shows() {
             files.extra_folders = [{ path = '{home}/docs', access = 'read-write' }]
         ";
         let docs = &h.judge(both, &[]).unwrap().shown[1];
-        assert!(docs.access == Access::ReadOnly && docs.read_only_because.is_some());
+        let why = "SAM shows the extra folder \"{home}/docs\" read-only, like the user folder \
+                   Documents, which is the same place";
+        assert_eq!(docs.read_only_because, Some(h.at(why)));
+        assert_eq!(docs.access, Access::ReadOnly);
         return;
     }
     let h = home("mounted", &[]);
