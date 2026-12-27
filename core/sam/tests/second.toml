@@ -22,7 +22,7 @@
 before = '''
 date +%s > began
 echo "$0" > real
-home=home/.local/share/sam-core/apps/app/home
+home=home/.local/share/sam-jail/apps/app/home
 mkdir -m 700 "$home"
 case $PWD in
 *-alone) echo 1 ;;
@@ -89,7 +89,7 @@ chmod +x bwrap
 # the start took as long as the minute SAM gives a box, or left a process or
 # a folder.
 after = '''
-(cd home/.local/share/sam-core/apps/app/home && cat app; [ ! -e second ] || cat second)
+(cd home/.local/share/sam-jail/apps/app/home && cat app; [ ! -e second ] || cat second)
 asked() { sed 's/second-[a-z]*//g' "$1/args"; }
 [ "$(asked .)" = "$(asked ../second-alone)" ] && echo "the app's box: as without a second"
 [ $(($(date +%s) - $(cat began))) -lt 50 ] || echo "it took too long"
@@ -97,7 +97,7 @@ left() { cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' ' ' | grep -q '[v]iew \(
 i=0
 while left && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
 left && echo "a process is left"
-[ -z "$(ls -A run/sam-core/app)" ] || echo "a folder is left"
+[ -z "$(ls -A run/sam-jail/app 2>&1)" ] || echo "a folder is left"
 '''
 
 # What the helper gets in the second box, by the name of the start.

@@ -3876,7 +3876,7 @@ once SAM is asked to close (`nothing_holds_sam_once_the_app_has_ended`).
 
 The core keeps a short log of each start, so that you can see afterwards why
 an app did not do what it should: a text file in
-`~/.local/state/sam-core/logs/`, in a folder for each app, where `1.log` is
+`~/.local/state/sam-jail/logs/`, in a folder for each app, where `1.log` is
 the last start and `5.log` the oldest one kept. It holds what SAM said about
 the start and how the start ended, and what the app printed, where that goes
 to the journal, as when you start the app from a menu, to nowhere

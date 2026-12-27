@@ -23,32 +23,32 @@ err
 ==> pipe <==
 err
 
-==> .local/state/sam-core/logs/log/1.log <==
+==> .local/state/sam-jail/logs/log/1.log <==
 app: out
 app: err
 SAM: exited normally
 
-==> .local/state/sam-core/logs/log/2.log <==
+==> .local/state/sam-jail/logs/log/2.log <==
 app: out
 app: err
 SAM: exited normally
 
-==> .local/state/sam-core/logs/log/3.log <==
+==> .local/state/sam-jail/logs/log/3.log <==
 app: out
 SAM: exited normally
 
-==> .local/state/sam-core/logs/log/4.log <==
+==> .local/state/sam-jail/logs/log/4.log <==
 SAM: exited normally
 
-==> .local/state/sam-core/logs/log/5.log <==
+==> .local/state/sam-jail/logs/log/5.log <==
 app: a\tbcd e\u200Cf\u200Dg he\u0301
 app: last
 SAM: exited with code 5
-{many}sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-core/logs: it reached its size limit
+{many}sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-jail/logs: it reached its size limit
 917720
 65541
 SAM: exited normally
-SAM: SAM could not keep the whole log of this start in ~/.local/state/sam-core/logs: it reached its size limit
+SAM: SAM could not keep the whole log of this start in ~/.local/state/sam-jail/logs: it reached its size limit
 1.log
 2.log
 3.log
@@ -75,29 +75,29 @@ sam-jail: SAM could not set up the app's box or start the app in it, so the app 
 # whose output nothing takes, which fills its log with bytes that are no text
 # and with zeros.
 log-harms = """
-{many}sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-core/logs: No space left on device (os error 28)
+{many}sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-jail/logs: No space left on device (os error 28)
 7
-{many}sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-core/logs: Read-only file system (os error 30)
+{many}sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-jail/logs: Read-only file system (os error 30)
 7
-sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-core/logs: it reached its size limit
+sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-jail/logs: it reached its size limit
 5
 sam-jail: SAM can build no sandboxes for this app's own programs (the limit on a file's size is below that of SAM's program for them). A program that asks for one is refused.
-{many}sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-core/logs: it reached its size limit
+{many}sam-jail: SAM could not keep the whole log of this start in ~/.local/state/sam-jail/logs: it reached its size limit
 7
 """
 
 # The remove that failed left the app and its log; the next one took both, and
 # a start after that made no log.
 log-removed = """
-.local/share/sam-core/apps:
+.local/share/sam-jail/apps:
 log
 menu
 
 moved:
 1.log
 SAM removed the app log
-.local/share/sam-core/apps:
+.local/share/sam-jail/apps:
 menu
 
-.local/state/sam-core/logs:
+.local/state/sam-jail/logs:
 """

@@ -1,5 +1,5 @@
 // The log of each start (Log), for the person whose app did not do what it
-// should: a text file of its own in ~/.local/state/sam-core/logs/ID/, 1.log
+// should: a text file of its own in ~/.local/state/sam-jail/logs/ID/, 1.log
 // for the last start and up to 5.log (KEPT) for the ones before. An app that
 // SAM starts once more for its name on the desktop bus has one for each. A
 // start that finds no Bubblewrap, or that names no app of SAM's, has none.

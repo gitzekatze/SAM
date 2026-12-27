@@ -21,7 +21,7 @@ use std::process::{Command, Stdio};
 
 #[test]
 fn an_app_id_is_a_name_that_stays_in_sams_apps_folder() {
-    let (home, apps) = (Path::new("/home/a"), "/home/a/.local/share/sam-core/apps");
+    let (home, apps) = (Path::new("/home/a"), "/home/a/.local/share/sam-jail/apps");
     let longest = "x".repeat(128);
     for good in ["firefox", "Krita-5_2", "a", longest.as_str()] {
         let folder = AppId::new(good).unwrap().folder(home);
@@ -291,7 +291,7 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
 #[test]
 fn sam_stores_exactly_the_text_the_person_confirmed() {
     let (root, host) = common::host("yes");
-    let apps = host.home().join(".local/share/sam-core/apps");
+    let apps = host.home().join(".local/share/sam-jail/apps");
     let file = root.join("p.toml");
     let files = [
         (

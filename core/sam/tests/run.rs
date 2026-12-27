@@ -76,7 +76,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
                   [ \"$1\" = wait ] && { printf '' > \"$HOME/waiting\"; i=0; while [ ! -e \"$HOME/go\" ] \
                   && [ $i -lt 600 ]; do sleep 0.1; i=$((i + 1)); done; }\n\
                   [ -e /opt/app/exit-32 ] && exec /opt/app/exit-32\nexit 5\n";
-    let apps = home.join(".local/share/sam-core/apps");
+    let apps = home.join(".local/share/sam-jail/apps");
     for (name, x86_32, apprun) in [("app-64", false, script.as_bytes()), ("app-32", true, &elf)] {
         let folder = apps.join(name);
         fs::create_dir_all(folder.join("app")).unwrap();
@@ -130,7 +130,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     let start = |name: &str| begin(&bwrap, name, &args);
     let refused = if x86 { 128 + libc::SIGSEGV } else { 5 };
     // What a relay that could not start leaves in the start's folder.
-    let starts = runtime.join("sam-core/app-64");
+    let starts = runtime.join("sam-jail/app-64");
     let left = starts.join(std::process::id().to_string()).join("sound");
     fs::create_dir_all(&left).unwrap();
     std::os::unix::fs::symlink(&apps, left.join("link")).unwrap();
@@ -211,7 +211,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     let second = second.unwrap_err();
     assert!(second.contains("were changed outside SAM"), "{second}");
     assert_eq!(ended.unwrap().code, refused);
-    let removing = fs::File::open(runtime.join("sam-core/.app-64.lock")).unwrap();
+    let removing = fs::File::open(runtime.join("sam-jail/.app-64.lock")).unwrap();
     removing.lock().unwrap();
     let busy = start("app-64").unwrap_err().to_string();
     assert!(busy.contains("app-64 is being changed, removed"), "{busy}");

@@ -173,7 +173,7 @@ fn an_app_gets_a_display_and_graphics_cards_only_by_their_switches() {
     // contexts, as sway keeps them from whoever connects there.
     let mut running = start("wayland = true", "wayland-1", Some("stay"));
     let mut running = running.spawn().unwrap();
-    let socket = format!("{}/sam-core/app/{}/wayland-0", run.display(), running.id());
+    let socket = format!("{}/sam-jail/app/{}/wayland-0", run.display(), running.id());
     wait(|| UnixStream::connect(&socket).is_ok());
     let found = seen("wayland = true", &socket);
     assert!(
@@ -185,7 +185,7 @@ fn an_app_gets_a_display_and_graphics_cards_only_by_their_switches() {
     wait(|| UnixStream::connect(&socket).is_err());
     // The killed start left its folder, with the socket, and no other did.
     assert!(Path::new(&socket).exists());
-    assert_eq!(fs::read_dir(run.join("sam-core/app")).unwrap().count(), 1);
+    assert_eq!(fs::read_dir(run.join("sam-jail/app")).unwrap().count(), 1);
     sway.kill().unwrap();
     sway.wait().unwrap();
 }
