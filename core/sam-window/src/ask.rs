@@ -102,10 +102,25 @@ fn dangerous(grant: &Grant) -> bool {
     !["Harmless", "Some access", "Think twice"].contains(&&grant.rating[..])
 }
 
+// Scrolls the dialog to the rows `risky`, or to the first of them where not all
+// fit: in a small window what SAM says above them would leave them out of
+// sight.
+fn in_sight(risky: &[adw::ActionRow]) -> Option<()> {
+    let (first, last) = (risky.first()?, risky.last()?);
+    let all = first.ancestor(gtk::ScrolledWindow::static_type())?;
+    let all = all.downcast::<gtk::ScrolledWindow>().ok()?;
+    let (first, last) = (first.compute_bounds(&all)?, last.compute_bounds(&all)?);
+    let (at, now) = (all.vadjustment(), all.vadjustment().value());
+    let end = f64::from(last.y() + last.height());
+    at.clamp_page(now + f64::from(first.y()), now + end);
+    Some(())
+}
+
 // Asks the question of sam-jail. Something rated "Dangerous" needs a switch
 // turned on first, so that nobody grants it by habit. Any other yes waits half
 // a second, so that the second click of a double click on a switch, which
-// brought the question up, never is the answer.
+// brought the question up, never is the answer, and until the riskiest lines
+// are in sight.
 pub async fn agreed(parent: &impl IsA<gtk::Widget>, question: &Question) -> bool {
     let dialog = adw::AlertDialog::new(Some(&question.title), Some(&question.says));
     dialog.add_responses(&[("no", "_Cancel"), ("yes", &question.button)]);
@@ -113,7 +128,7 @@ pub async fn agreed(parent: &impl IsA<gtk::Widget>, question: &Question) -> bool
     dialog.set_close_response("no");
     dialog.set_response_enabled("yes", false);
     let may = &question.may;
-    let grants = group("");
+    let (grants, mut risky) = (group(""), vec![]);
     // sam-jail names the riskiest last, as a terminal shows the last lines.
     for grant in may.iter().rev() {
         let row = row(&grant.words, &grant.rating);
@@ -121,6 +136,9 @@ pub async fn agreed(parent: &impl IsA<gtk::Widget>, question: &Question) -> bool
             row.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
         }
         grants.add(&row);
+        if dangerous(grant) || grant.rating == "Think twice" {
+            risky.push(row);
+        }
     }
     let dangerous = may.iter().any(dangerous);
     if dangerous {
@@ -131,14 +149,18 @@ pub async fn agreed(parent: &impl IsA<gtk::Widget>, question: &Question) -> bool
             move |sure| dialog.set_response_enabled("yes", sure.is_active())
         ));
         grants.add(&sure);
-    } else {
-        let ready = glib::clone!(
-            #[weak]
-            dialog,
-            move || dialog.set_response_enabled("yes", true)
-        );
-        glib::timeout_add_local_once(Duration::from_millis(500), ready);
     }
+    let ready = glib::clone!(
+        #[weak]
+        dialog,
+        move || {
+            in_sight(&risky);
+            if !dangerous {
+                dialog.set_response_enabled("yes", true);
+            }
+        }
+    );
+    glib::timeout_add_local_once(Duration::from_millis(500), ready);
     if !may.is_empty() {
         dialog.set_extra_child(Some(&grants));
     }

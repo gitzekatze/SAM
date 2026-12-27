@@ -163,7 +163,8 @@ named()
 run("grim", "apps.png")
 
 # The button, here by its key, for a file that is called like an app SAM has.
-# In the smallest window a long note leaves the riskiest line in sight.
+# In the smallest window a long note leaves both lines rated "Think twice" in
+# sight once "Add" works.
 run("cp", "asks.AppImage", "home/asks-3.AppImage")
 run("wtype", "-M", "ctrl", "-k", "o", "-m", "ctrl")
 see("Add an App")
@@ -177,9 +178,9 @@ run("sam-jail-gui", "home/asks-3.AppImage")
 see("by the same name already")
 time.sleep(1)  # Until nothing moves any more.
 run("grim", "smallest.png")
-for part in parts():
-    if part.get_name() in may or button(part, "Add", True):
-        print("    ", part.get_role_name(), part.get_name(), box(part).y, box(part).height)
+edge = next(box(part).y for part in parts() if button(part, "Add", True))
+for words in may[:2]:
+    see(words, lambda row: row.get_role_name() == "list item" and 0 < box(row).y <= edge - box(row).height)
 key("Escape")
 run("swaymsg", "output * resolution 480x860")
 key("F10 Up Return")
@@ -212,6 +213,7 @@ run("stand-in/sam-jail-gui", "stuck")
 see("SAM looks at the app")
 run("stand-in/sam-jail-gui", "other")
 see("SAM still adds another app")
+gone("SAM still adds another app")  # A note that fades out takes no press.
 press("Cancel")
 gone("SAM looks at the app")
 run("stand-in/sam-jail-gui", "other")
