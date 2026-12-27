@@ -5012,14 +5012,16 @@ it* is changed, and no test stops the core between the two files.
 A program, such as a window, can ask for the core. `sam-jail --ask add`,
 `review`, `remove` and `set` ask in the same places as on a terminal, but hand
 over the question as one line of JSON, with each grant and its rating, and read
-one line back. What an app may do whatever its settings, read its AppImage and,
-where it is a 32-bit one, run 32-bit programs, has no rating; the question holds
-it only where it lists nothing else, while the error output always has it. Only the word `yes` in full is a yes, whatever the rating; any
-other line, or a closed pipe, is a no. The answer must come after the question:
-where the input holds anything before it, as with `echo yes | sam-jail --ask
-add` or a file, or has ended, the core does not ask, and that is a no too
-(`a_program_asks_for_sam_and_only_the_full_word_is_a_yes`). What that protects,
-and what not, says the [threat model](threat-model.md).
+one line back. The question holds all that the one on a terminal does, also what
+an app may do whatever its settings: read its AppImage (*Harmless*) and, where
+its start program is a 32-bit one, run 32-bit programs, with more of the kernel
+in reach (*Some access*). A review confirms both, as both come from SAM's
+record, which another program may have changed. Only the word `yes` in full is a
+yes, whatever the rating; any other line, or a closed pipe, is a no. The answer
+must come after the question: where the input holds anything before it, as with
+`echo yes | sam-jail --ask add` or a file, or has ended, the core does not ask,
+and that is a no too (`a_program_asks_for_sam_and_only_the_full_word_is_a_yes`).
+What that protects, and what not, says the [threat model](threat-model.md).
 
 Where the core has an app from that very path already, and can read its record,
 `sam-jail add` makes no second one: that app gets what lies there now. It keeps
@@ -5133,7 +5135,7 @@ where anything is *Dangerous*; "y" is enough for the rest, and what was typed
 before the question counts for nothing
 (`sam_asks_before_it_grants_a_risk_or_deletes_an_app`). An add also
 says once when the app has no internet and when it may forget your logins,
-by its switches alone, and why it shows a folder read-only that was granted
+by its switches alone, with the setting that is off, and why it shows a folder read-only that was granted
 read-write.
 
 ---

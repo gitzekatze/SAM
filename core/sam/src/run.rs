@@ -1077,7 +1077,8 @@ pub fn review(
     let (mut record, permissions, text) = Record::kept(host.home(), &id, false)?;
     let judged = places::judge(host, &permissions, &[])?;
     let before = std::mem::replace(&mut record.granted, judged.granted());
-    let may = permissions.grants(host.home(), &before, &record.granted);
+    let mut may = always(&record.appimage, record.x86_32);
+    may.extend(permissions.grants(host.home(), &before, &record.granted));
     record.name = inspect::clean(&record.name, inspect::NAME);
     // Readable in any script, so not in Rust's form, and with no quote of its
     // own that could seem to end it.
@@ -1091,8 +1092,7 @@ pub fn review(
          With its settings now, {} may",
         id.as_str()
     );
-    let mut question = Question::new("Confirm Its Settings?", "Confirm", says, may);
-    question.always = always(&record.appimage, record.x86_32);
+    let question = Question::new("Confirm Its Settings?", "Confirm", says, may);
     agreed(&question)?;
     record.write(&id.folder(host.home()), &text)
 }

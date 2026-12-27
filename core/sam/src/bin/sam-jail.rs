@@ -96,17 +96,17 @@
 // at the app, the data also holds the ID of the app SAM has from that path, or
 // that --for names (`app`), and whether the AppImage's content changed since
 // SAM unpacked it (`changed`), both null for a new app; the app's `name`, the
-// `permissions` text, which SAM stores as it is once handed in, what it grants
-// (`may`, a list of `words` with their `rating`, the riskiest last, with the
-// warning about a changed AppImage) and the
-// `checksum` of the AppImage SAM looked at. Without --json, the same in a sentence (none for run, whose
-// output is the app's), an error on stderr. add's reply also holds what the
-// look in SAM's unpack box found: what the app's programs tell of it
-// (`facts`, sam::inspect::Facts), null where the look failed; its desktop
-// entry (`entry`, sam::inspect::Entry), cleaned, but the app's own words,
-// whose name may be another app's; and the name of the file beside the app
-// that holds its icon (`icon`), null without one. The sentence leaves them
-// out. `other_entries` there are the paths of the menu and autostart entries
+// `permissions` text, which SAM stores as it is once handed in, what the app
+// may do with it (`may`, a list of `words` with their `rating`, the riskiest
+// last, with what it may do anyway and the warning about a changed AppImage)
+// and the `checksum` of the AppImage SAM looked at. Without --json, the same in
+// a sentence (none for run, whose output is the app's), an error on stderr.
+// add's reply also holds what the look in SAM's unpack box found: what the
+// app's programs tell of it (`facts`, sam::inspect::Facts), null where the look
+// failed; its desktop entry (`entry`, sam::inspect::Entry), cleaned, but the
+// app's own words, whose name may be another app's; and the name of the file
+// beside the app that holds its icon (`icon`), null without one. The sentence
+// leaves them out. `other_entries` there are the paths of the menu and autostart entries
 // that start the same AppImage without SAM (menu::others), and
 // `other_entries_all` says whether those are all; the person is told of both
 // as well (told()). run's reply holds the app's exit code, whether it succeeded, a
@@ -119,11 +119,11 @@
 // it did not, and 2 for arguments it does not know; run ends with the app's own
 // exit code, or with 127 when the app never ran in its box (SAM's helper never
 // reported its start), so a script never goes on as if it had, or with 143 when
-// SAM was asked to close before the app ran. list's reply holds `apps`, each with its ID (`app`), `name`,
-// `icon` (a file), whether it is `running`, its `state` ("ready", "review",
-// "add again" or "broken") and what that `says`; and `found`, each with its
-// exact `path`, the path as it may be `shown`, and the ID it may be another
-// version of (`for`). info's reply holds the fields of an app there, the exact
+// SAM was asked to close before the app ran. list's reply holds `apps`, each
+// with its ID (`app`), `name`, `icon` (a file), whether it is `running`, its
+// `state` ("ready", "review", "add again" or "broken") and what that `says`;
+// and `found`, each with its exact `path`, the path as it may be `shown`, and
+// the ID it may be another version of (`for`). info's reply holds the fields of an app there, the exact
 // `path` of its AppImage and as it may be `shown`, whether it is a `terminal`
 // program, and its `rows` in the page's order, each with its `group`, its
 // `key` for set, its `title`, its `value`, its `rating` and `words`
@@ -145,14 +145,13 @@
 // With --ask the same reply is the last of several lines on stdout, each a
 // JSON object: before it come {"note":SENTENCE}, as soon as SAM has it, for
 // each line that told() else writes to stderr (there an add's hints also name
-// SAM's key for the setting), and, where SAM would ask on the terminal, {"ask":QUESTION} (sam::risk::Question), after which it reads one
-// line from stdin. The answer must come after the question: where stdin holds
-// anything before it, or has ended, SAM does not ask, and that is a no
-// (agreed()). What does not go through told() is no note and stays on stderr,
-// such as the list of what an app may do where SAM asks nothing, what it may do
-// anyway, which has no rating, where the question lists anything, or that SAM
-// waits for the desktop's question about a link once the app has ended
-// (portal::finish).
+// SAM's key for the setting), and, where SAM would ask on the terminal,
+// {"ask":QUESTION} (sam::risk::Question), after which it reads one line from
+// stdin. The answer must come after the question: where stdin holds anything
+// before it, or has ended, SAM does not ask, and that is a no (agreed()). What
+// does not go through told() is no note and stays on stderr, such as the list
+// of what an app may do where SAM asks nothing, or that SAM waits for the
+// desktop's question about a link once the app has ended (portal::finish).
 //
 // What the library has to tell the person beside its answer, such as the
 // names an app learned (names.rs), goes through told(), a line each; and so do
@@ -372,7 +371,7 @@ fn informed(id: &str) -> Result<(String, Value), Error> {
             block = group;
         }
         if value.is_empty() {
-            lines.push(format!("    {title}"));
+            lines.push(format!("    {title}: [{rating}] {words}"));
             continue;
         }
         let choices: Vec<_> = each(&row["choices"]).map(|c| text(c, "value")).collect();
@@ -469,18 +468,18 @@ fn add(
     };
     let granted = &asked.permissions;
     // On the command line with the key that changes it.
-    let lacks = |says: &str, key: &str| match ASKS.load(SeqCst) {
-        true => told(says),
-        false => told(&format!("{says} ({key})")),
+    let lacks = |says: &str, key: &str| {
+        let says = format!("{says}, as \"{}\" is off for it", apps::title(key));
+        match ASKS.load(SeqCst) {
+            true => told(&says),
+            false => told(&format!("{says} ({key})")),
+        }
     };
     if granted.network.access == NetworkAccess::None {
-        let says = "The app has no internet, as SAM keeps the network off for it";
-        lacks(says, "network.access");
+        lacks("The app has no internet", "network.access");
     }
     if !granted.desktop.saved_logins {
-        let says =
-            "The app may forget your logins, as it cannot read the passwords in your keyring";
-        lacks(says, "desktop.saved_logins");
+        lacks("The app may forget your logins", "desktop.saved_logins");
     }
     let ids = record::ids(host.home()).filter(|id| intake::alike(id, appimage));
     let alike: Vec<_> = ids.map(|id| id.as_str().to_owned()).collect();
@@ -504,7 +503,12 @@ fn add(
         Some(_) => ("Update This App?", "Update"),
         None => ("Add This App?", "Add"),
     };
+    // Of a file handed in for a new app, SAM asks before it knows the app's
+    // programs.
+    let x86_32 = prepared.as_ref().is_some_and(|p| p.x86_32);
+    let anyway = always(appimage, x86_32);
     let may = granted.grants(host.home(), before, &places);
+    let may = [&anyway[..], &may].concat();
     let mut question = Question::new(title, button, String::new(), may);
     let harmless = question.risk() < Risk::ThinkTwice && *before == places;
     let yes = match yes {
@@ -540,8 +544,10 @@ fn add(
             };
             what =
                 format!("This AppImage {content} {id}, which called itself \"{called}\".\n{what}");
+            // What it may do anyway is neither gone nor new.
             if file.is_some() {
                 let had = k.permissions.grants(host.home(), &[], &k.record.granted);
+                let had = [anyway, had].concat();
                 let now = &question.may;
                 for (change, of, not) in [("no longer", &had, now), ("new", now, &had)] {
                     for (risk, words) in of.iter().filter(|g| !not.contains(g)) {
@@ -564,11 +570,7 @@ fn add(
         (_, None) => "SAM proposes that it",
         _ => "With these permissions, the app",
     };
-    // Of a file handed in for a new app, SAM asks before it knows the app's
-    // programs.
-    let x86_32 = prepared.as_ref().is_some_and(|p| p.x86_32);
     question.says = format!("{what} may");
-    question.always = always(appimage, x86_32);
     agreed(yes, &next, &question)?;
     let prepared = match prepared {
         Some(prepared) => prepared,

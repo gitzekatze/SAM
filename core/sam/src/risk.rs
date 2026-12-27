@@ -16,6 +16,15 @@
 // connection to one needs no right to write. One that leads elsewhere than the
 // person confirmed is at least "Think twice", as they never said yes to that
 // place. What is worse together than apart has a line of its own.
+//
+// Two lines hold whatever the permissions say (always()), so today's SAM rates
+// no switch for them. An app may read its own AppImage, which holds nothing of
+// the person's: Harmless. One whose start program is a 32-bit one gets the
+// kernel's 32-bit calls too, a second way into the kernel, and through them
+// kinds of sockets that the filter cannot refuse (layers.rs). The filter
+// refuses the same calls there, and nothing of the person's is in reach by
+// that alone, so it is "Some access", as nested sandboxes are, which also put
+// more of the kernel in reach.
 
 use crate::permissions::{
     Access, Desktop, Devices, Engine, Files, Network, NetworkAccess, Permissions,
@@ -66,16 +75,17 @@ pub fn saved(there: bool) -> (Risk, String) {
     (Risk::ThinkTwice, words)
 }
 
-// What an app may do whatever its permissions say, as the first lines of the
-// list below: read its AppImage `appimage`, and where its start program is a
-// 32-bit one (`x86_32`), run such programs.
-pub fn always(appimage: &Path, x86_32: bool) -> String {
-    let bits = if x86_32 {
-        "\n- run 32-bit programs"
-    } else {
-        ""
-    };
-    format!("\n- read its AppImage, {}{bits}", quoted(appimage))
+// What an app may do whatever its permissions say: read its AppImage
+// `appimage`, and where its start program is a 32-bit one (`x86_32`), run such
+// programs.
+pub fn always(appimage: &Path, x86_32: bool) -> Vec<(Risk, String)> {
+    let read = format!("read its AppImage, {}", quoted(appimage));
+    let mut may = vec![(Risk::Harmless, read)];
+    if x86_32 {
+        let run = "run 32-bit programs, with more of the kernel in reach";
+        may.push((Risk::SomeAccess, run.into()));
+    }
+    may
 }
 
 impl Permissions {
@@ -231,13 +241,11 @@ impl Permissions {
 // What SAM asks the person, on a terminal or through the program that asks
 // for it (sam-jail.rs): its title, the word that means yes, what SAM says,
 // and what the app may do after a yes, each with its rating, the riskiest
-// last, right above where they answer; nothing where it grants nothing. What
-// it may do anyway (`always`) has no rating.
+// last, right above where they answer; nothing where it grants nothing.
 pub struct Question {
     pub title: &'static str,
     pub button: &'static str,
     pub says: String,
-    pub always: String,
     pub may: Vec<(Risk, String)>,
 }
 
@@ -253,7 +261,6 @@ impl Question {
             title,
             button,
             says,
-            always: String::new(),
             may,
         }
     }
@@ -272,22 +279,14 @@ impl Question {
     pub fn text(&self) -> String {
         let may = self.may.iter();
         let may = may.map(|(risk, words)| format!("\n- [{risk}] {words}"));
-        format!("{}{}", self.says, self.always) + &may.collect::<String>()
+        self.says.clone() + &may.collect::<String>()
     }
 
-    // For a program, no field of which may ever be missing. It shows `may` as a
-    // list of its own, so lines above that would pass for the whole list: what
-    // has no rating is there only where nothing else is.
+    // For a program, no field of which may ever be missing.
     pub fn json(&self) -> Value {
-        let always = if self.may.is_empty() {
-            &self.always
-        } else {
-            ""
-        };
         let may = self.may.iter();
         let may = may.map(|(risk, words)| json!({"rating": risk.to_string(), "words": words}));
-        json!({"title": self.title, "button": self.button,
-               "says": format!("{}{always}", self.says),
+        json!({"title": self.title, "button": self.button, "says": self.says,
                "may": may.collect::<Vec<_>>()})
     }
 }

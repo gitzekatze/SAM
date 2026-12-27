@@ -473,7 +473,7 @@ impl Host {
 
     // aliased for `what` at `real`, of the handle `fd`, and for each mount
     // below it, which a box that binds it shows too: the first reason of
-    // rule 4.
+    // rule 4, which names the mount where it is one of those.
     fn aliases(
         &self,
         what: &str,
@@ -485,16 +485,17 @@ impl Host {
         let below = below
             .filter(|m| m.starts_with(real) && *m != real)
             .map(|m| {
-                let what = format!("{what}, which holds the mount {},", quoted(m));
-                (what, open_file(m).and_then(|fd| chain(&fd, m)), m.clone())
+                let holds = format!("holds the mount {},", quoted(m));
+                let ids = open_file(m).and_then(|fd| chain(&fd, m));
+                let what = format!("{what}, which {holds}");
+                (what, holds + " which ", ids, m.clone())
             });
+        let itself = (what.to_owned(), String::new(), ids(fd), real.to_owned());
         let mut alias = None;
-        for (what, ids, at) in [(what.to_owned(), ids(fd), real.to_owned())]
-            .into_iter()
-            .chain(below)
-        {
+        for (what, holds, ids, at) in [itself].into_iter().chain(below) {
             let ids = ids.map_err(|e| failed(&at, e))?;
-            alias = alias.or(self.aliased(&what, &at, &ids, start)?);
+            let how = self.aliased(&what, &at, &ids, start)?;
+            alias = alias.or(how.map(|how| holds + &how));
         }
         Ok(alias)
     }
