@@ -146,7 +146,8 @@ impl AppPage {
                 }
                 return;
             }
-            main.toast(&format!("SAM starts {id}"));
+            let starts = ask::toast(&format!("SAM starts {id}"));
+            main.toasts.add_toast(starts.clone());
             // What the page says of an earlier start stays, as that may run on.
             let warns = |shown: &Shown| shown.warns.clone();
             let warns = app.shown.borrow().as_ref().map(warns).unwrap_or_default();
@@ -159,6 +160,7 @@ impl AppPage {
             };
             let (args, never) = (["run".as_ref(), id.as_ref()], gio::Cancellable::new());
             let ended = until::<Ended>(window, &args, &never, &mut vec![], &heard).await;
+            starts.dismiss();
             main.runs.borrow_mut().retain(|of, (count, _)| {
                 *count -= u32::from(of == id);
                 *count > 0
