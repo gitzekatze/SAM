@@ -132,10 +132,11 @@ for n in $(seq 120); do cp App.AppImage AppImages/Many$n.AppImage; done; list | 
 
 # The Downloads folder is looked into too: under its usual name; where
 # user-dirs.dirs puts it, also through a link, in a folder looked into already,
-# on a drive that is not there or in the home itself; and under its usual name
-# where SAM cannot read that file, or starts no app at all. A file there that
-# may be a newer version of an app is offered for it, half a download is not,
-# and however many lie there, those in the other folders come first.
+# on a drive that is not there or in the home itself, and all the same with a
+# setting under which SAM starts no app; where the one in XDG_CONFIG_HOME puts
+# it; and under its usual name where SAM cannot read that file. A file there
+# that may be a newer version of an app is offered for it, half a download is
+# not, and however many lie there, those in the other folders come first.
 downloads = ['''
 format = 1
 ''', '''
@@ -152,6 +153,8 @@ for to in '$HOME/Link' '$HOME/Applications' /gone '$HOME'; do
     echo "XDG_DOWNLOAD_DIR=\"$to\"" >$dirs; files "$to"
 done
 (export XDG_DATA_HOME="$HOME"; files 'no start')
+mkdir cfg; echo 'XDG_DOWNLOAD_DIR="$HOME/Loads"' >cfg/user-dirs.dirs
+(export XDG_CONFIG_HOME="$HOME/cfg"; files moved)
 rm $dirs; mkdir $dirs; files unreadable
 for n in $(seq 120); do cp App.AppImage Downloads/Many$n.AppImage; done
 files many >many; grep -c added many; grep Applications many
@@ -171,7 +174,10 @@ $HOME:
 {root}/downloads/New.AppImage can be added
 no start:
 {root}/downloads/Applications/Mine.AppImage can be added
-{root}/downloads/Downloads/App-2.AppImage can be added; it may be another version of appimage-app-1
+{root}/downloads/New.AppImage can be added
+moved:
+{root}/downloads/Applications/Mine.AppImage can be added
+{root}/downloads/Loads/Two.AppImage can be added
 unreadable:
 {root}/downloads/Applications/Mine.AppImage can be added
 {root}/downloads/Downloads/App-2.AppImage can be added; it may be another version of appimage-app-1
