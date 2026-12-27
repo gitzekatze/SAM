@@ -29,7 +29,7 @@ pub fn check(main: &Rc<Main>) {
     main.computer.set_child(Some(&waits));
     let main = main.clone();
     glib::spawn_future_local(async move {
-        let found = sam::<Doctor>(&main.window, &["doctor".as_ref()], &stop, || {}).await;
+        let found = sam::<Doctor>(&main.window, &["doctor".as_ref()], &stop).await;
         main.checks.set(false);
         // The first page says so while it has no apps.
         let says = match &found {
@@ -48,7 +48,7 @@ pub fn check(main: &Rc<Main>) {
                 again.set_action_name(Some("win.refresh"));
                 let why = ask::status("The Check Did Not Finish", &e.why, &again);
                 main.computer.set_child(Some(&why));
-                if main.on_computer() {
+                if main.shows("computer") {
                     again.grab_focus();
                 }
                 return;
@@ -73,7 +73,7 @@ pub fn check(main: &Rc<Main>) {
         shown.add(&group);
         main.computer.set_child(Some(&shown));
         // A screen reader reads the first line, and the keyboard goes on there.
-        if main.on_computer() {
+        if main.shows("computer") {
             shown.child_focus(gtk::DirectionType::TabForward);
         }
     });

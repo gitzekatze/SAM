@@ -1,23 +1,26 @@
 // The window itself: its pages, one above the other, its menu, and what it
 // reads anew.
 
-use crate::app::{self, AppPage};
+use crate::app::AppPage;
 use crate::call::List;
 use crate::{ask, pages, ID};
 use adw::prelude::*;
 use adw::{gdk, gio, glib, gtk};
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 pub struct Main {
     pub window: adw::ApplicationWindow,
     pub pages: adw::NavigationView,
     pub toasts: adw::ToastOverlay,
-    // What the first page holds, the list it shows, and the app added last,
-    // whose row gets the keyboard's focus.
+    // What the first page holds, the list it shows, and the app whose page was
+    // open last, whose row gets the keyboard's focus.
     pub list: adw::Bin,
     pub shown: RefCell<Option<List>>,
     pub last: RefCell<String>,
+    // What SAM said at each app's last add, by the app's ID.
+    pub notes: RefCell<HashMap<String, Vec<String>>>,
     // An add is under way: one at a time, as each may ask.
     pub adds: Cell<bool>,
     // What the check of this computer shows; whether one is under way; and
@@ -58,13 +61,16 @@ pub fn below(banner: &impl IsA<gtk::Widget>, shown: &impl IsA<gtk::Widget>) -> g
 }
 
 // Gives `row` the keyboard's focus, to which its page scrolls, once it has a
-// layout.
+// layout; but never takes it from a dialog.
 pub fn focus(row: &impl IsA<gtk::Widget>) {
     row.add_tick_callback(|row, _| {
         if row.height() == 0 {
             return glib::ControlFlow::Continue;
         }
-        row.grab_focus();
+        let window = row.root().and_downcast::<adw::ApplicationWindow>();
+        if window.is_some_and(|window| window.visible_dialog().is_none()) {
+            row.grab_focus();
+        }
         glib::ControlFlow::Break
     });
 }
@@ -110,6 +116,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         list,
         shown: RefCell::default(),
         last: RefCell::default(),
+        notes: RefCell::default(),
         adds: Cell::default(),
         computer,
         checks: Cell::default(),
@@ -118,7 +125,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         reads: Cell::default(),
         asked: Cell::default(),
     });
-    main.actions(app);
+    main.actions();
     main.refresh();
     main
 }
@@ -126,26 +133,16 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
 impl Main {
     // What the menu, the keys and a dropped file do, and the way back and to
     // the window.
-    fn actions(self: &Rc<Self>, app: &adw::Application) {
+    fn actions(self: &Rc<Self>) {
         let action = |name: &str, does: fn(&Rc<Main>)| {
             let main = self.clone();
             gio::ActionEntry::builder(name)
                 .activate(move |_: &adw::ApplicationWindow, _, _| does(&main))
                 .build()
         };
-        let main = self.clone();
-        // Opens the page of the app whose ID it is given.
-        let page = gio::ActionEntry::builder("app")
-            .parameter_type(Some(glib::VariantTy::STRING))
-            .activate(move |_: &adw::Application, _, id| {
-                let id = id.and_then(|id| id.str());
-                app::open(&main, id.unwrap_or_default());
-            })
-            .build();
-        app.add_action_entries([page]);
         self.window.add_action_entries([
             action("add", |main| main.choose()),
-            action("refresh", |main| match main.on_computer() {
+            action("refresh", |main| match main.shows("computer") {
                 true => pages::check(main),
                 false => main.refresh(),
             }),
@@ -159,6 +156,7 @@ impl Main {
         let main = self.clone();
         self.pages.connect_popped(move |_, page| {
             main.open.borrow_mut().take_if(|open| open.page == *page);
+            main.refresh();
         });
         let drop = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
         let main = self.clone();
@@ -179,15 +177,15 @@ impl Main {
         });
     }
 
-    // Whether the check of this computer is the page that shows.
-    pub fn on_computer(&self) -> bool {
+    // Whether the page `tag` is the one that shows.
+    pub fn shows(&self, tag: &str) -> bool {
         let page = self.pages.visible_page();
-        page.and_then(|page| page.tag()).as_deref() == Some("computer")
+        page.and_then(|page| page.tag()).as_deref() == Some(tag)
     }
 
     // Shows what the check of this computer found.
     fn computer(&self) {
-        if !self.on_computer() {
+        if !self.shows("computer") {
             self.pages.push_by_tag("computer");
         }
     }

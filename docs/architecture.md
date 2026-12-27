@@ -174,8 +174,8 @@ helper in the box (`core/sam`), the attack tests (`core/tests`), and a window
 of its own (`core/sam-window`, also called `sam-jail-gui`), which no package
 installs yet. So far this window lists SAM's apps and the AppImages that SAM
 found (`core/sam-window/src/list.rs`), adds and updates apps, and shows the
-check of this computer. It also holds the page on which an app's permissions are
-shown and changed, which nothing in the window leads to yet.
+check of this computer. Each app has a page (`core/sam-window/src/app.rs`) with
+what SAM says of it and what it may do, which cannot be changed there yet.
 
 The window does not call the core's library. It starts the `sam-jail` that lies
 beside it with `--ask` (`core/sam-window/src/call.rs`) and reads one JSON object
