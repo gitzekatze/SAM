@@ -494,6 +494,41 @@ fn links_in_the_settings_folders_and_the_keyrings_lead_to_places_of_rule_2() {
     assert!(h.why("work").is_some());
 }
 
+// The logins that lie deeper in a dot entry or the data folder (rule 2), and
+// what programs outside any box run or load from the data folder (rule 4),
+// one by one, each as a link or behind one: the folder that holds its real
+// place is refused, or shown read-only, and was shown writable before the
+// link was there. Links inside Flatpak's data and the fonts are not followed.
+#[test]
+fn logins_scripts_and_fonts_behind_deeper_links_count_where_they_lead() {
+    let h = home("deeper", &[("XDG_DATA_HOME", "{home}/dat")]);
+    let logins = ".var/app .cargo/credentials .cargo/credentials.toml .gem/credentials \
+                  .terraform.d/credentials.tfrc.json dat/epiphany";
+    let loaded = "dat/nautilus/scripts .local/share/kio dat/kservices5 .local/share/fonts \
+                  dat/themes dat/icons dat/color-schemes";
+    let mut missed = Vec::new();
+    for (names, rule) in [(logins, 2), (loaded, 4)] {
+        for name in names.split(' ') {
+            let kept = format!("kept/{name}");
+            assert_eq!(h.why(&kept), None);
+            h.link(name, &kept);
+            let by = match h.grant(&kept, "read-write") {
+                Ok(j) if j.shown[0].access == Access::ReadOnly => 4,
+                Err(Error::Refused { rule, .. }) => rule,
+                _ => 0,
+            };
+            if by != rule {
+                missed.push(name);
+            }
+        }
+    }
+    assert!(missed.is_empty(), "{missed:?}");
+    for inside in [".var/app/an.app/Documents", ".local/share/fonts/a"] {
+        h.link(&format!("kept/{inside}"), "mine");
+    }
+    assert_eq!(h.why("mine"), None);
+}
+
 #[test]
 fn a_followed_folder_that_cannot_be_listed_fails_the_start_unless_none_can_enter() {
     let h = home("unlisted", &[]);
