@@ -42,8 +42,9 @@
 //    ~/.fonts to ~/.local/share/fonts, hides neither;
 // 3. SAM's own folders, which hold every app's record and private home,
 //    wherever they lead, also where the person keeps only the folder of the
-//    apps, or that of one app, elsewhere through a link, and, while today's
-//    SAM still lives beside the core, today's SAM's folders too;
+//    apps, or that of one app, elsewhere through a link, such as on a drive
+//    that is not there now, and, while today's SAM still lives beside the
+//    core, today's SAM's folders too;
 // 4. a start place, or a folder that is, holds or lies in the real place
 //    of one, unless it is shown read-only. Start places are where programs
 //    outside any box read commands from when they start: ~/bin and
@@ -118,7 +119,7 @@
 
 use crate::boxes::{self, Mount};
 use crate::permissions::{Access, Permissions, UserFolder};
-use crate::record::{self, APPS, DATA, STARTS, STATE};
+use crate::record::{APPS, DATA, STARTS, STATE};
 use crate::{quoted, Error};
 use rustix::fs::{openat2, Mode, OFlags, ResolveFlags, CWD};
 use std::ffi::{OsStr, OsString};
@@ -352,9 +353,18 @@ impl Host {
         // the folder of its starts (run::handle, links::socket), and writes no
         // log through one (log::folder), so SAM keeps nothing behind those.
         let mut own = vec![home.join(DATA), home.join(APPS), home.join(STATE)];
-        own.extend(record::ids(&home).map(|id| id.folder(&home)));
         own.extend([STARTS, TODAYS_SAM].map(|f| runtime.join(f)));
         own.extend(configs.iter().chain(&datas).map(|f| f.join(TODAYS_SAM)));
+        let ours = "a folder of SAM's own";
+        let mut own = all(&home, own, ours)?;
+        // One app's folder must not stop the others where its drive is not
+        // there or fails: its place counts as far as SAM can follow the way,
+        // and as named from there on, as the drive may come back while an app
+        // runs. A loop has no place, only the links on the way to it.
+        for (app, _) in entries(&home.join(APPS))? {
+            let place = found(&home, &app, ours, true, &mut own);
+            own.extend(place);
+        }
         // A user name that is one name of a path: not empty, no "/", not
         // "." or "..".
         let user = var("USER").filter(|u| Path::new(u).file_name() == Some(u.as_os_str()));
@@ -370,7 +380,7 @@ impl Host {
             settings,
             tops: Vec::new(),
             keys: Vec::new(),
-            own: all(&home, own, "a folder of SAM's own")?,
+            own,
             system: all(&home, system, rule_5)?,
             devices: all(&home, devices, rule_6)?,
             start,
@@ -975,12 +985,13 @@ pub fn real_path(path: &Path) -> Result<PathBuf, Error> {
     if !path.is_absolute() {
         return Err(fail("not an absolute path".to_owned()));
     }
-    resolve(path, &mut Vec::new()).map_err(|e| fail(e.to_string()))
+    resolve(path, false, &mut Vec::new()).map_err(|e| fail(e.to_string()))
 }
 
 // real_path's work, with each link followed on the way added to `ways`,
-// at the place where it lies.
-fn resolve(path: &Path, ways: &mut Vec<PathBuf>) -> io::Result<PathBuf> {
+// at the place where it lies. With `as_named`, a part that cannot be looked
+// at is kept as named too, as one that does not exist is.
+fn resolve(path: &Path, as_named: bool, ways: &mut Vec<PathBuf>) -> io::Result<PathBuf> {
     fn push(todo: &mut Vec<OsString>, path: &Path) {
         todo.extend(path.components().rev().map(|c| c.as_os_str().to_owned()));
     }
@@ -1002,7 +1013,7 @@ fn resolve(path: &Path, ways: &mut Vec<PathBuf>) -> io::Result<PathBuf> {
                     push(&mut todo, &fs::read_link(&next)?);
                     ways.push(next);
                 }
-                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                Err(e) if !as_named && e.kind() != io::ErrorKind::NotFound => return Err(e),
                 _ => real = next,
             }
         }
@@ -1012,10 +1023,17 @@ fn resolve(path: &Path, ways: &mut Vec<PathBuf>) -> io::Result<PathBuf> {
 
 // Where `name` leads, as `kind` names that place (START_PLACE, say); each
 // link on the way there but the home and the folders above it is added to
-// `ways`, also where the way ends in an error, such as a loop.
-fn found(home: &Path, name: &Path, kind: &str, ways: &mut Vec<Place>) -> io::Result<Place> {
+// `ways`, also where the way ends in an error, such as a loop. `as_named` is
+// resolve's.
+fn found(
+    home: &Path,
+    name: &Path,
+    kind: &str,
+    as_named: bool,
+    ways: &mut Vec<Place>,
+) -> io::Result<Place> {
     let mut followed = Vec::new();
-    let real = resolve(name, &mut followed);
+    let real = resolve(name, as_named, &mut followed);
     let to = quoted(real.as_deref().unwrap_or(name));
     followed.retain(|w| !home.starts_with(w));
     ways.extend(followed.into_iter().map(|w| Place {
@@ -1038,7 +1056,7 @@ fn reach(
     kind: &str,
     ways: &mut Vec<Place>,
 ) -> Result<Option<Place>, Error> {
-    match found(home, name, kind, ways) {
+    match found(home, name, kind, false, ways) {
         Err(e) if nowhere(&e) => Ok(None),
         found => found.map(Some).map_err(|e| failed(name, e)),
     }
@@ -1053,7 +1071,7 @@ fn all(
 ) -> Result<Vec<Place>, Error> {
     let mut all = Vec::new();
     for name in names {
-        let real = found(home, &name, kind, &mut all).map_err(|e| failed(&name, e))?;
+        let real = found(home, &name, kind, false, &mut all).map_err(|e| failed(&name, e))?;
         all.push(real);
     }
     Ok(all)
