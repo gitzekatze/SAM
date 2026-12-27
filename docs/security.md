@@ -4924,7 +4924,9 @@ these points:
   *Dangerous*: on Fedora Atomic they hold the homes and what is mounted.
 - *Show in folder* without the network is *Think twice*, not *Harmless*, and
   *Dangerous* together with the keyring: the file manager opens any address
-  the app hands it, so it is a way out for an app that has no other.
+  the app hands it, so it is a way out for an app that has no other. An add and
+  a review then list both: that the app may open folders in the file manager,
+  as with the network, and that it may have it open any address.
 - Files opened with the app are *Some access* where the app may change them
   and *Harmless* where it may only read them; today's SAM gives that setting
   no rating of its own. A file opened from a granted folder that the app may
@@ -4970,30 +4972,43 @@ The core compares what the settings let the app do before and after the change,
 not the names of the settings. It asks where something new is rated *Think
 twice* or *Dangerous*, also where that comes from two settings together, and
 where a folder whose access rises leads elsewhere than you last confirmed; the
-question lists all that is new, and what the app keeps is not in it. What only
-takes something away, or is new and rated less, goes through without a question.
-So a new extra folder that the app may only read is given at once, and where it
-leads through a link is remembered, but not said. There is no `--yes`: where
-nobody can be asked, the core changes nothing, and a script hands in the whole
-file with `sam-jail add` (above). A place rule refuses a folder before the
-question. The core holds the app's lock alone from before it reads the settings
-until the new ones are stored, and refuses while the app runs, where something
-other than SAM changed the settings, and where it cannot read them. It stores
-the very text and the very places it asked about. That text is its own: the
-comments of a file handed in, and the order of its lines, are not kept in the
-app's copy; the file itself stays as it is. A core that is killed between
-storing the settings and the record leaves an app that needs a review
+question lists all that is new, and what the app keeps is not in it. What is new
+and rated less is listed too, but needs no yes: so a new extra folder that the
+app may only read is given at once, unless it leads into `/var` or `/root`,
+where it is *Dangerous*. What only takes something away needs no yes either,
+with one exception. A folder that the app may only read stays read-only inside
+one that it may change, so taking the first away lets the app change it. The
+core asks about that as *Think twice*, by the places the folders lead to: also
+for a user folder inside a granted one, for two paths to one place, and for a
+folder that a file written by hand names twice. It asks once too often rather
+than not: it does so also where a third folder keeps the place read-only, and
+where the record cannot tell the places apart. `sam-jail review`, and an add
+for an app the core has, have no such line: they ask in any case unless `--yes`
+is given, and list every folder the app may change; an add with a file also
+lists what that takes away. There is no `--yes` for a change: where a yes is
+needed and nobody can be asked, the core changes nothing, and a script hands in
+the whole file with `sam-jail add` (above).
+
+A place rule refuses a folder before the question. The core holds the app's lock
+alone from before it reads the settings until the new ones are stored, and
+refuses while the app runs, where something other than SAM changed the settings,
+and where it cannot read them. It stores the very text and the very places it
+asked about. That text is its own: the comments of a file handed in, and the
+order of its lines, are not kept in the app's copy; the file itself stays as it
+is. A core that is killed between storing the settings and the record, or that
+cannot write the record and says so with an error, leaves the new settings in
+place, and the app needs a review
 (`sam_shows_what_an_app_may_do_and_gives_it_more_only_with_a_yes`). Not covered:
 the app's menu entry stays as the add wrote it, also where *Files you open with
-it* is changed, and no test kills the core between the two files.
+it* is changed, and no test stops the core between the two files.
 
 A program, such as a window, can ask for the core. `sam-jail --ask add`,
-`review`, `remove` and `set` ask in the same places as on a terminal, but hand over the
-question as one line of JSON, with each grant and its rating, and read one line
-back. Only the word `yes` in full is a yes, whatever the rating; any other line,
-or a closed pipe, is a no. The answer must come after the question: where the
-input holds anything before it, as with `echo yes | sam-jail --ask add` or a
-file, or has ended, the core does not ask, and that is a no too
+`review`, `remove` and `set` ask in the same places as on a terminal, but hand
+over the question as one line of JSON, with each grant and its rating, and read
+one line back. Only the word `yes` in full is a yes, whatever the rating; any
+other line, or a closed pipe, is a no. The answer must come after the question:
+where the input holds anything before it, as with `echo yes | sam-jail --ask
+add` or a file, or has ended, the core does not ask, and that is a no too
 (`a_program_asks_for_sam_and_only_the_full_word_is_a_yes`). What that protects,
 and what not, says the [threat model](threat-model.md).
 

@@ -48,12 +48,12 @@
 // KEY: VALUE is one of the row's choices, and "off" takes away; folder:PATH is
 // the folder PATH, one the app has or a new one (apps::set). It refuses while
 // the app runs, and where the settings changed outside SAM until a review. It
-// writes the permissions file anew, without comments. stop asks each running start of
-// an app to close, as a logout does, and does not wait for its end
+// writes the permissions file anew, without comments. stop asks each running
+// start of an app to close, as a logout does, and does not wait for its end
 // (run::stop). logs shows what SAM kept of the app's last start, or with N of
-// the Nth last, up to 5. doctor checks whether this computer can run SAM's boxes, with a box
-// started as an app's is, and says of each point it checks what it found and
-// what is lost without it (sam::doctor).
+// the Nth last, up to 5. doctor checks whether this computer can run SAM's
+// boxes, with a box started as an app's is, and says of each point it checks
+// what it found and what is lost without it (sam::doctor).
 //
 // --yes is the person's yes. Without it, each of the three first shows on
 // stderr what it is about to do and asks on the terminal (agreed()): add
@@ -75,8 +75,10 @@
 // what the app may do.
 // set has no --yes. It asks where the change lets the app do something new that
 // is rated "Think twice" or "Dangerous", also by what was on before, or where a
-// folder whose access rises leads elsewhere than the person confirmed, and
-// shows all that is new. What only takes away needs no yes. Where it can ask
+// folder whose access rises leads elsewhere than the person confirmed. What
+// takes away needs no yes, but for a folder that the app may only read inside
+// one that it may change, as it could then change that too. On stderr it shows
+// all that is new, also where it does not ask. Where it needs a yes and can ask
 // nobody, it changes nothing and says how a script hands in a whole file.
 // --allow-self-unpack is a yes of its own, to let an AppImage with a DwarFS
 // image run its own unpacker, its own code, in the unpack box.
@@ -378,7 +380,8 @@ fn informed(id: &str) -> Result<(String, Value), Error> {
     Ok((lines.join("\n"), data))
 }
 
-// Changes what the app `id` may do (apps::set) by `changes`, each KEY=VALUE.
+// Changes what the app `id` may do (apps::set) by `changes`, each KEY=VALUE,
+// and shows what is new, also where that needs no yes.
 // No value holds a "=", but a folder's path may. There is no --yes: a script
 // that wants other permissions hands in a file that names them all, with add.
 fn changed(id: &str, changes: &[&str]) -> Result<(String, Value), Error> {
@@ -389,7 +392,7 @@ fn changed(id: &str, changes: &[&str]) -> Result<(String, Value), Error> {
                 APPIMAGE --permissions FILE --checksum SUM --yes";
     let host = Host::new(|name| std::env::var_os(name))?;
     let changes: Vec<_> = changes.collect();
-    let read_only = apps::set(&host, id, &changes, |asked| agreed(None, next, asked))?;
+    let read_only = apps::set(&host, id, &changes, |yes, asked| agreed(yes, next, asked))?;
     read_only.iter().for_each(|why| told(why));
     let said = format!("SAM changed what {id} may do");
     Ok((said, json!({ "app": id })))

@@ -607,6 +607,19 @@ impl Host {
         Ok(found)
     }
 
+    // The host as judge takes it: with today's SAM's unpack folder, which is
+    // read only now that a place is judged, and the settings folders' links
+    // followed, which a second call does not do again. Only what shows many
+    // places at once (apps::info) hands judge such a host; all else has each
+    // judging look anew.
+    pub(crate) fn followed(&self) -> Result<Host, Error> {
+        let mut host = self.clone();
+        host.own.extend(host.todays_unpack()?);
+        host.settings_links()?;
+        host.settings.clear();
+        Ok(host)
+    }
+
     // The real places of the links inside the settings folders and the
     // data folders' credential folders, as start_places finds them, as
     // places of rule 2, and the links on the way to them as start places. A
@@ -851,10 +864,7 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
     if grants.is_empty() && opened.is_empty() {
         return Ok(judged);
     }
-    // Today's SAM's unpack folder is read only now that a place is judged.
-    let mut host = host.clone();
-    host.own.extend(host.todays_unpack()?);
-    host.settings_links()?;
+    let host = host.followed()?;
     let writable = grants.iter().any(|g| g.3 == Access::ReadWrite);
     let mut start = Vec::new();
     if writable || !opened.is_empty() {

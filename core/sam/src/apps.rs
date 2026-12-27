@@ -19,14 +19,16 @@
 // In the reply no field is ever missing or null; an empty text means none. The
 // `path` of a file found and the `icon` are exact paths, to open and not to
 // show. An app's `name` and what is `shown` of a path are cleaned for showing
-// (inspect::clean). What `says` quotes, of a broken record or a path, is
-// escaped, on one line, but may still pass for markup. All else is SAM's own.
-// A path that is no valid text is left out, as SAM's record could not hold it.
+// (inspect::clean). What `says` and a row of info() quote, of a broken record
+// or a path, is escaped, on one line, but may still pass for markup. All else
+// is SAM's own. A path that is no valid text is left out, as SAM's record could
+// not hold it.
 //
 // And what one app may do, switch by switch (info()), and the change of that
 // (set()). The words and ratings are those of risk.rs, for a switch beside all
-// else that is on, as one can be worse with another. A change is compared by
-// what the settings let the app do before and after it, never by its keys.
+// else that is on, as one can be worse with another, but for one line that only
+// a change can give (Change::new). A change is compared by what the settings
+// let the app do before and after it, never by its keys.
 
 use crate::inspect::{clean, NAME};
 use crate::permissions::{Access, ExtraFolder, Permissions};
@@ -149,7 +151,7 @@ pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     let at = record.as_ref().and_then(|r| r.appimage.to_str());
     let at = at.unwrap_or_default();
     data["path"] = at.into();
-    data["shown"] = escaped(at).into();
+    data["shown"] = clean(at, 4096).into();
     data["terminal"] = record.is_some_and(|r| r.terminal).into();
     let kept = Record::kept(host.home(), &id, false).ok();
     let rows = kept.map(|(record, permissions, _)| rows(host, &record, &permissions));
@@ -161,8 +163,12 @@ pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
 // `words` tell what the setting gives the app beside all others that are on,
 // and for one that is off, what its first choice would give; or why a place
 // rule refuses the folder. A row without choices only says something, but for
-// the last, by which the person adds a folder.
+// the last, by which the person adds a folder. The links in the settings
+// folders are followed once for all rows; where that fails, each folder's row
+// tries it itself and says why.
 fn rows(host: &Host, record: &Record, permissions: &Permissions) -> Vec<Value> {
+    let followed = host.followed();
+    let host = followed.as_ref().unwrap_or(host);
     let line = |group: &str, key: &str, title: &str| {
         json!({"group": group, "key": key, "title": title, "value": "", "rating": "",
                "words": "", "rare": false, "choices": []})
@@ -170,7 +176,7 @@ fn rows(host: &Host, record: &Record, permissions: &Permissions) -> Vec<Value> {
     let setting = |group: &str, key: &str, title: &str, on: Choices, rare: bool, value: &str| {
         let gives = if value == "off" { on[0].0 } else { value };
         let changes = [(key, "off"), (key, gives)];
-        let (risk, words) = match Change::new(host, permissions, &[], &changes) {
+        let (risk, words) = match Change::new(host, permissions, &record.granted, &changes) {
             Ok(with) => {
                 let all = Question::new("", "", String::new(), with.may);
                 let words: Vec<_> = all.may.iter().map(|(_, words)| &words[..]).collect();
@@ -301,8 +307,8 @@ fn folders(permissions: &Permissions) -> Vec<(PathBuf, Access)> {
 // An app's settings after a change: the text SAM stores, where each granted
 // folder leads (Record::granted), and what the app may do that it could not
 // before. `moved` says whether a folder whose access rises leads elsewhere than
-// the person confirmed, and `read_only` why a folder newly granted read-write
-// is shown read-only all the same.
+// the person confirmed, or the record lacks a folder's place, and `read_only`
+// why a folder newly granted read-write is shown read-only all the same.
 struct Change {
     text: String,
     places: Vec<String>,
@@ -316,7 +322,13 @@ impl Change {
     // led to `led` when the person confirmed them. New is what the app may do
     // after the change, but for what it could do before with only the lowering
     // parts of the change made: so nothing that a change only takes away is
-    // new, whatever its words are by then.
+    // new, whatever its words are by then. One thing is, and has a line of its
+    // own: a folder that the app could only read, and no longer has so, lies in
+    // or is one that it may change, as the box kept it read-only there. The
+    // places tell, not the names, and one that is no path, as the record keeps
+    // a name that is no valid text or lacks a place, counts as inside. The
+    // folder's own rise is no such case, but where a file by hand names it a
+    // second time, to change.
     //
     // The place rules judge each folder that is newly granted or whose access
     // rises. Any other keeps the place the person confirmed, also where it
@@ -338,6 +350,7 @@ impl Change {
         }
         let text = toml::to_string(&then).map_err(failed)?;
         let then = Permissions::parse(&text)?;
+        let lacks = led.len() < folders(was).len();
         let led: Vec<_> = folders(was).into_iter().zip(led.iter().cloned()).collect();
         let led = |folder: &Path| led.iter().find(|l| l.0 .0 == folder).map(|l| l.1.clone());
         let kept = folders(&less);
@@ -353,10 +366,11 @@ impl Change {
         let judged = places::judge(host, &anew, &[])?;
         let mut now = judged.granted().into_iter();
         let (mut before, mut places) = (vec![], vec![]);
-        for folder in folders(&then) {
+        let after = folders(&then);
+        for folder in &after {
             let was = led(&folder.0);
             // A place that the record does not hold fits none: a start refuses.
-            let place = match kept.contains(&folder) {
+            let place = match kept.contains(folder) {
                 true => was.clone(),
                 false => now.next(),
             };
@@ -368,9 +382,23 @@ impl Change {
         let had = less.grants(host.home(), &[], &had);
         let mut may = then.grants(host.home(), &before, &places);
         may.retain(|grant| !had.contains(grant));
+        for lost in folders(was) {
+            let at = led(&lost.0).unwrap_or_default();
+            let opens = |(folder, place): (&(PathBuf, Access), &String)| {
+                let paths = at.starts_with('/') && place.starts_with('/');
+                folder.1 == Access::ReadWrite
+                    && (folder.0 != lost.0 || kept.contains(folder))
+                    && (!paths || Path::new(&at).starts_with(place))
+            };
+            let gone = lost.1 == Access::ReadOnly && !after.contains(&lost);
+            if gone && after.iter().zip(&places).any(opens) {
+                let words = format!("change what it could only read in {}", quoted(&lost.0));
+                may.push((Risk::ThinkTwice, words));
+            }
+        }
         Ok(Change {
             text,
-            moved: before != places,
+            moved: before != places || lacks,
             places,
             may,
             read_only: judged
@@ -383,9 +411,10 @@ impl Change {
 }
 
 // Changes what the app `id` may do by `changes`, each a key and its value as
-// info() gives them, once `agreed` returns the person's yes, which it gets
-// where something new is rated "Think twice" or worse, or where a folder whose
-// access rises leads elsewhere than the person confirmed. All else needs none.
+// info() gives them, once `agreed` returns the person's yes. SAM needs one where
+// something new is rated "Think twice" or worse, or where a folder whose access
+// rises leads elsewhere than the person confirmed. Else `agreed` only shows what
+// is new, with the yes known (`Some(true)`), and is not called where nothing is.
 // It gives the reasons for which a folder granted read-write is shown
 // read-only.
 //
@@ -394,12 +423,13 @@ impl Change {
 // very places it asked about. It changes nothing where the settings were
 // changed outside SAM (Record::kept). The text is SAM's own: comments, and the
 // order of a file handed in, are not in it. A SAM that is killed between the
-// two files leaves an app that needs a review.
+// two files, or cannot write the record after the text, which is an error,
+// leaves the new text in an app that needs a review.
 pub fn set(
     host: &Host,
     id: &str,
     changes: &[(&str, &str)],
-    agreed: impl FnOnce(&Question) -> Result<(), Error>,
+    agreed: impl FnOnce(Option<bool>, &Question) -> Result<(), Error>,
 ) -> Result<Vec<String>, Error> {
     let id = AppId::there(host.home(), id)?;
     let _held = run::locked(host.runtime(), &id, Some("change what it may do"))?;
@@ -407,8 +437,9 @@ pub fn set(
     let change = Change::new(host, &was, &record.granted, changes)?;
     let says = format!("With this change, {} may", id.as_str());
     let question = Question::new("Let the App Do This?", "Allow", says, change.may);
-    if question.risk() >= Risk::ThinkTwice || change.moved {
-        agreed(&question)?;
+    let known = (question.risk() < Risk::ThinkTwice && !change.moved).then_some(true);
+    if !question.may.is_empty() {
+        agreed(known, &question)?;
     }
     record.granted = change.places;
     let folder = id.folder(host.home());
