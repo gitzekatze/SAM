@@ -346,6 +346,8 @@ fn rule_4_shows_start_places_and_the_folders_that_hold_them_read_only() {
     h.link(".local/share/applications/a.desktop", "menu/a.desktop");
     h.link(".local/share/icons/a.svg", "Pictures/a.svg");
     h.link("dat/icons/b.svg", "Pictures/a.svg");
+    // The state folder at its usual place, beside the one the variable names.
+    h.link(".local/state", "st");
     // Links left out: to the home or above it, in a loop, into rule 5.
     h.link(".config/wine/z:", "/");
     h.link(".config/wine/home", "");
@@ -360,6 +362,7 @@ fn rule_4_shows_start_places_and_the_folders_that_hold_them_read_only() {
         ("units", true),
         ("menu", true),
         ("state", true),
+        ("st/nix", true),
         ("cache", true),
         ("Pictures", false),
         ("Music", false),
@@ -494,6 +497,42 @@ fn links_in_the_settings_folders_and_the_keyrings_lead_to_places_of_rule_2() {
     let h = home("config-home", &[]);
     h.link(".config", "");
     assert!(h.why("work").is_some());
+}
+
+// The logins that lie deeper in a dot entry or the data folder and a link
+// inside ~/.ssh and ~/.gnupg (rule 2), and what programs outside any box run
+// or load from the data folder (rule 4), one by one, each as a link, but for
+// ~/.local/share/kio, a link on the way to the service menus: the folder it
+// leads to is refused, or shown read-only, and was shown writable before the
+// link was there. Links inside Flatpak's data and the fonts are not followed.
+#[test]
+fn logins_scripts_and_fonts_behind_deeper_links_count_where_they_lead() {
+    let h = home("deeper", &[("XDG_DATA_HOME", "{home}/dat")]);
+    let logins = ".var/app .cargo/credentials .cargo/credentials.toml .gem/credentials \
+                  .terraform.d/credentials.tfrc.json dat/epiphany .ssh/key .gnupg/key";
+    let loaded = "dat/nautilus/scripts .local/share/kio dat/kservices5 .local/share/fonts \
+                  dat/themes dat/icons dat/color-schemes";
+    let mut missed = Vec::new();
+    for (names, rule) in [(logins, 2), (loaded, 4)] {
+        for name in names.split(' ') {
+            let kept = format!("kept/{name}");
+            assert_eq!(h.why(&kept), None);
+            h.link(name, &kept);
+            let by = match h.grant(&kept, "read-write") {
+                Ok(j) if j.shown[0].access == Access::ReadOnly => 4,
+                Err(Error::Refused { rule, .. }) => rule,
+                _ => 0,
+            };
+            if by != rule {
+                missed.push(name);
+            }
+        }
+    }
+    assert!(missed.is_empty(), "{missed:?}");
+    for inside in [".var/app/an.app/Documents", ".local/share/fonts/a"] {
+        h.link(&format!("kept/{inside}"), "mine");
+    }
+    assert_eq!(h.why("mine"), None);
 }
 
 #[test]
