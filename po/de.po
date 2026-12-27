@@ -5055,24 +5055,24 @@ msgstr "Die Datei am Ort des AppImages ist nicht das AppImage, das SAM entpackt 
 msgid ""
 "The settings of {app} were changed outside SAM (by a script, another program "
 "or a damaged file). SAM does not start the app until you have looked at "
-"them: run `sam-jail review {id}`."
-msgstr "Die Einstellungen von {app} wurden außerhalb von SAM geändert (durch ein Skript, ein anderes Programm oder eine beschädigte Datei). SAM startet die App erst, wenn du sie angesehen hast: Führe `sam-jail review {id}` aus."
+"them with `sam-jail info {id}` and confirmed them with `sam-jail review {id}`."
+msgstr "Die Einstellungen von {app} wurden außerhalb von SAM geändert (durch ein Skript, ein anderes Programm oder eine beschädigte Datei). SAM startet die App erst, wenn du sie mit `sam-jail info {id}` angesehen und mit `sam-jail review {id}` bestätigt hast."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/launch.rs:570
 msgid ""
 "The settings of {app} have not been confirmed yet: SAM chose them partly "
 "from what the app says about itself. SAM does not start the app until you "
-"have looked at them: run `sam-jail review {id}`."
-msgstr "Die Einstellungen von {app} wurden noch nicht bestätigt: SAM hat sie teils nach dem gewählt, was die App über sich selbst sagt. SAM startet die App erst, wenn du sie dir angesehen hast: Führe `sam-jail review {id}` aus."
+"have looked at them with `sam-jail info {id}` and confirmed them with `sam-jail review {id}`."
+msgstr "Die Einstellungen von {app} wurden noch nicht bestätigt: SAM hat sie teils nach dem gewählt, was die App über sich selbst sagt. SAM startet die App erst, wenn du sie mit `sam-jail info {id}` angesehen und mit `sam-jail review {id}` bestätigt hast."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/launch.rs:576
 msgid ""
 "The AppImage file of {app} was replaced by something other than a SAM update "
 "since it was last unpacked, and it still has the old settings. SAM does not "
-"start it until you have looked at it: run `sam-jail review {id}`."
-msgstr "Die AppImage-Datei von {app} wurde seit dem letzten Entpacken durch etwas anderes als ein SAM-Update ersetzt und hat noch die alten Einstellungen. SAM startet sie erst, wenn du sie dir angesehen hast: Führe `sam-jail review {id}` aus."
+"start it until you have looked at it with `sam-jail info {id}` and confirmed it with `sam-jail review {id}`."
+msgstr "Die AppImage-Datei von {app} wurde seit dem letzten Entpacken durch etwas anderes als ein SAM-Update ersetzt und hat noch die alten Einstellungen. SAM startet sie erst, wenn du sie mit `sam-jail info {id}` angesehen und mit `sam-jail review {id}` bestätigt hast."
 
 #: crates/sam-runner/src/launch.rs:582
 msgid ""
