@@ -1106,7 +1106,7 @@ impl Sam {
                 None => UpdateStatus {
                     state: sam_core::model::UpdateState::Failed,
                     detail: sam_core::i18n::tr(
-                        "SAM has not unpacked this app yet, so it does not check it for updates. Use Unpack Again and look at the app first.",
+                        "SAM has not unpacked this app yet, so it does not check it for updates. Use Unpack Again (sam-jail reextract) and look at the app first.",
                     ),
                     checked_at: now(),
                     ..Default::default()
@@ -1215,7 +1215,7 @@ impl Sam {
             bail!(
                 "{}",
                 sam_core::i18n::trf(
-                    "SAM has not unpacked {app} yet, so it does not update it. Use Unpack Again and look at the app first.",
+                    "SAM has not unpacked {app} yet, so it does not update it. Use Unpack Again (sam-jail reextract) and look at the app first.",
                     &[("app", &sam_core::util::display_safe(entry.display_name(), 80))]
                 )
             );
@@ -1234,7 +1234,7 @@ impl Sam {
             bail!(
                 "{}",
                 sam_core::i18n::trf(
-                    "{file} changed outside SAM since it was last unpacked, so SAM does not update it: another program may have replaced it. Use Unpack Again and look at the app first.",
+                    "{file} changed outside SAM since it was last unpacked, so SAM does not update it: another program may have replaced it. Use Unpack Again (sam-jail reextract) and look at the app first.",
                     &[("file", &tildify(&old))]
                 )
             );
@@ -1703,7 +1703,7 @@ impl Sam {
                 bail!(
                     "{}",
                     sam_core::i18n::trf(
-                        "{file} changed outside SAM since it was last unpacked, so SAM does not go back: another program may have replaced it. Use Unpack Again and look at the app first.",
+                        "{file} changed outside SAM since it was last unpacked, so SAM does not go back: another program may have replaced it. Use Unpack Again (sam-jail reextract) and look at the app first.",
                         &[("file", &tildify(&current))]
                     )
                 );
@@ -1914,7 +1914,7 @@ impl Sam {
             bail!(
                 "{}",
                 sam_core::i18n::trf(
-                    "An earlier update or go back was stopped before it finished, and SAM's own copy of the version it was putting in place ({file}) is gone or changed, so SAM cannot finish it. The app's file stays as it is; use Unpack Again and look at the app first.",
+                    "An earlier update or go back was stopped before it finished, and SAM's own copy of the version it was putting in place ({file}) is gone or changed, so SAM cannot finish it. The app's file stays as it is; use Unpack Again (sam-jail reextract) and look at the app first.",
                     &[("file", &tildify(&p.file))]
                 )
             );

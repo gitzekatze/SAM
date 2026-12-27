@@ -7,6 +7,8 @@
 // home and runtime folder. One test runs Bubblewrap, so these run in CI
 // alone, as every test of SAM's does.
 
+mod common;
+
 use sam::boxes::{mount_points, Bubblewrap};
 use sam::permissions::{Access, Permissions};
 use sam::places::{judge, on_disk, real_path, Host, Judged};

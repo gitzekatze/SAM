@@ -1,2 +1,2 @@
 # Product names, not typos.
-addFilter(r"spelling-error .*'(Flatseal|libadwaita|gui)'")
+addFilter(r"spelling-error .*'Flatseal'")

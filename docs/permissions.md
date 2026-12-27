@@ -1,7 +1,8 @@
 # Permissions: keys, presets and group changes
 
-A reference for people who use the command line or edit files by hand. The
-window shows the same permissions with plain-language explanations.
+A reference for people who use the command line or edit files by hand.
+`sam-jail permissions` prints the same permissions with plain-language
+explanations.
 
 ## How SAM recommends permissions
 
@@ -9,8 +10,8 @@ SAM starts every app as strictly as it can: a private home, Wayland, a
 filtered session bus (file dialogs, notifications, tray) and nothing else.
 It then adds only what the app shows it needs: what kind of app it is (from
 its desktop file, name and toolkit) and what it contains (graphics, sound or
-network libraries, X11 without Wayland, its own browser sandbox). The app's
-page says why each permission was recommended.
+network libraries, X11 without Wayland, its own browser sandbox).
+`sam-jail info` says why each permission was recommended.
 
 ## Permission keys
 
@@ -24,7 +25,7 @@ Use these keys with `sam-jail set <app> <key> <value>`, or edit the `[permission
 | `filesystem.files` | `none` / `ro` / `rw`: "your files", each folder and file at the top of your home whose name does not start with a dot, shown by itself, and the user folders not set on their own, also outside the home, except those that hold passwords, keys, other programs' settings or SAM's folders (left out) and those that hold a start place or a hidden setting linked there from the top (read-only, unless another grant shows them writable); a setting linked from inside a hidden folder leaves its folder at the access you chose; through this setting never a hidden entry at the top. Think twice at either access (security.md, *Your files*) |
 | `filesystem.ssh`, `filesystem.gnupg`, `filesystem.hidden_files` | `true` / `false` (only apply with the whole home) |
 | `filesystem.opened_files` | `none` / `ro` / `rw`: files and folders you open with the app ("Open with") or name on its command line; `none` shares none of them, not even read-only (a file inside a folder the app sees anyway stays visible) |
-| `filesystem.custom_read`, `filesystem.custom_write` | list, e.g. `"~/Projects, /mnt/data"`; a leading `~` or `$HOME/` names your home, also where `HOME` inside the sandbox names the app's own home (`filesystem.home_access` `ro`); rated where they lead (`/.` is `/`, `~/..` the folder above the home). Read-only does not stop the app from connecting to programs listening in the folder, so `/tmp` is rated Dangerous. A read-only one that only reads a start place (`~/.gitconfig`, `~/.config/fish`, `~/bin`) is rated Think twice; a writable one there, and one that shows a key folder, a credential store or SAM's own folders, also where its links lead or where `GNUPGHOME`, `PASSWORD_STORE_DIR` or an `XDG_CONFIG_HOME` outside the home put them, is Dangerous. One reached through a link is left out, with a note in the launch log, where the link lies in a folder the app can change (any writable grant that shows it, also where a read-only one lies deeper, or a folder this start shows writable) and leads out of what the home and the user folders show (for a writable one: show writable, each at the access the sandbox shows it at, also counting the extra read-only folders, so a link into Documents set to read-only under a writable home is left out; the app may have made it), or where it leads to programs listening outside the sandbox, whoever made the link (anything in `/tmp` and `/var/tmp`, your runtime folder and SAM's wherever they are, `/run` except drives under `/run/media`, `/proc`, `/dev`), also where its way only passes a link lying in `/tmp`, `/var/tmp`, a runtime folder, `/proc` or `/dev` (a link in `/tmp` that points elsewhere; links in the rest of `/run` are the system's own and are followed); for a link that leads out of what the app is shown, name such a folder by its real place instead of the link, but never one to where programs outside the sandbox listen: named by its real place, such a folder in `/tmp` is shown as set, so the app can connect to the programs listening there. A program running alongside (also a running copy of the app) that swaps a part of the way between SAM's look and the mount of an extra folder, read-only or writable, ends the start before the app runs: SAM's helper checks it first (security.md, *The places SAM binds are checked before the app starts*). Not covered: such a swap on a filesystem whose inode numbers come from the path or repeat; a link the app made in an earlier start while it had more write access, because SAM judges links by the permissions of the start at hand; a socket folder outside the places listed above (WSLg's `/mnt/wslg/.X11-unix` reached directly, LXD's under `/var/snap/lxd`, Incus's under `/var/lib/incus`), which SAM does not know as a place where programs listen and follows a link to like any folder. A user folder SAM binds on its own follows the same rule. A folder new to its list is stored cleaned (no `/.`, doubled or trailing `/`, each `..` taken back as Linux reads it, written from `~` in the home), and SAM remembers where it leads when you grant it: a start where it leads elsewhere stops until you confirm the new place on the app's page or with `sam-jail review` (security.md, *Extra folders remember where they lead*) |
+| `filesystem.custom_read`, `filesystem.custom_write` | list, e.g. `"~/Projects, /mnt/data"`; a leading `~` or `$HOME/` names your home, also where `HOME` inside the sandbox names the app's own home (`filesystem.home_access` `ro`); rated where they lead (`/.` is `/`, `~/..` the folder above the home). Read-only does not stop the app from connecting to programs listening in the folder, so `/tmp` is rated Dangerous. A read-only one that only reads a start place (`~/.gitconfig`, `~/.config/fish`, `~/bin`) is rated Think twice; a writable one there, and one that shows a key folder, a credential store or SAM's own folders, also where its links lead or where `GNUPGHOME`, `PASSWORD_STORE_DIR` or an `XDG_CONFIG_HOME` outside the home put them, is Dangerous. One reached through a link is left out, with a note in the launch log, where the link lies in a folder the app can change (any writable grant that shows it, also where a read-only one lies deeper, or a folder this start shows writable) and leads out of what the home and the user folders show (for a writable one: show writable, each at the access the sandbox shows it at, also counting the extra read-only folders, so a link into Documents set to read-only under a writable home is left out; the app may have made it), or where it leads to programs listening outside the sandbox, whoever made the link (anything in `/tmp` and `/var/tmp`, your runtime folder and SAM's wherever they are, `/run` except drives under `/run/media`, `/proc`, `/dev`), also where its way only passes a link lying in `/tmp`, `/var/tmp`, a runtime folder, `/proc` or `/dev` (a link in `/tmp` that points elsewhere; links in the rest of `/run` are the system's own and are followed); for a link that leads out of what the app is shown, name such a folder by its real place instead of the link, but never one to where programs outside the sandbox listen: named by its real place, such a folder in `/tmp` is shown as set, so the app can connect to the programs listening there. A program running alongside (also a running copy of the app) that swaps a part of the way between SAM's look and the mount of an extra folder, read-only or writable, ends the start before the app runs: SAM's helper checks it first (security.md, *The places SAM binds are checked before the app starts*). Not covered: such a swap on a filesystem whose inode numbers come from the path or repeat; a link the app made in an earlier start while it had more write access, because SAM judges links by the permissions of the start at hand; a socket folder outside the places listed above (WSLg's `/mnt/wslg/.X11-unix` reached directly, LXD's under `/var/snap/lxd`, Incus's under `/var/lib/incus`), which SAM does not know as a place where programs listen and follows a link to like any folder. A user folder SAM binds on its own follows the same rule. A folder new to its list is stored cleaned (no `/.`, doubled or trailing `/`, each `..` taken back as Linux reads it, written from `~` in the home), and SAM remembers where it leads when you grant it: a start where it leads elsewhere stops until you confirm the new place with `sam-jail review` (security.md, *Extra folders remember where they lead*) |
 | `network.mode` | `none` / `localhost` (no internet; loopback ports forwarded by pasta, Bubblewrap only) / `full` (`filtered`, which only SAM 0.1.0 wrote, is not a value of its own: given to `set`, held in a preset or in a permission set handed in as JSON, it is read as `none`; an app record of a format SAM reads changed by hand to hold it is moved aside as damaged and named; a record of SAM 0.1.0 is not read at all) |
 | `devices.gpu`, `devices.webcam`, `devices.gamepads`, `devices.input`, `devices.usb`, `devices.bluetooth` | `true` / `false` |
 | `audio.enabled`, `audio.direct`, `audio.pipewire`, `audio.alsa_raw` | `true` / `false` |
@@ -60,8 +61,7 @@ supported. Settings that still hold them do not start: the start, the
 sandbox check and `sam-jail command` stop with the code
 `raw-arguments-removed` and name the setting, and so does the check of
 settings handed in for an AppImage not yet added
-(`sam-jail verify PATH --permissions-stdin`). The app's page offers
-*Remove raw arguments*; on the command line,
+(`sam-jail verify PATH --permissions-stdin`).
 `sam-jail set <app> advanced.extra_bwrap_args '[]'` removes them. `set`
 and `group set` take no other value for it, and add none through a value
 for the group `advanced`, also when that value names them
@@ -92,7 +92,7 @@ Each group of permissions is a table of its own, as above. A preset with a
 setting in the flat form (`network = "full"`, `gpu = true`, … directly
 under `[permissions]`), or whose `permissions` is no table at all, is not
 read: an import refuses it, and in the presets folder it is moved aside as
-damaged where SAM can write the presets folder, and *Diagnostics* lists
+damaged where SAM can write the presets folder, and `sam-jail doctor` lists
 the file; otherwise it is left in place. Either way `sam-jail` names the
 file, the setting and the reason.
 
@@ -139,8 +139,8 @@ SAM ships no ready-made presets. SAM's recommendation is made for each app
 from what the app declares and contains, so a set made for a whole category
 (such as "browser" or "game") would replace a fitting recommendation with a
 guess. The category SAM recognizes stays visible as an explanation of the
-recommendation. Save an app's settings with `sam-jail preset save APP NAME`
-or on the app's page, and apply them with `sam-jail preset apply NAME APP`.
+recommendation. Save an app's settings with `sam-jail preset save APP NAME`,
+and apply them with `sam-jail preset apply NAME APP`.
 
 ## Changing several apps at once
 

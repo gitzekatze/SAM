@@ -22,44 +22,12 @@ fn usage() -> ! {
     std::process::exit(2);
 }
 
-/// Like `notify`, with a "Show the fix" button that opens SAM at the app.
-/// The button is waited for in a background process, so the launcher can
-/// exit; names and messages are passed as arguments, never as shell code.
-fn notify_with_fix(title: &str, body: &str, app_id: &str) {
-    if std::io::IsTerminal::is_terminal(&std::io::stderr()) {
-        return;
-    }
-    let (Some(n), Some(gui)) = (which("notify-send"), sam_gui()) else {
-        return notify(title, body);
-    };
-    let clean = |s: &str| sam_core::util::display_safe(s, 400).replace('&', "&amp;");
-    // A notify-send without buttons (libnotify before 0.8) shows the
-    // notification without one (review of B2 R75).
-    let script = r#"if a=$("$1" --app-name="SAM - Sandboxed AppImage Manager" --icon=dialog-warning --action=open="$6" "$2" "$3"); then
-  [ "$a" = open ] && exec "$4" --page app-repair --app "$5"
-else
-  exec "$1" --app-name="SAM - Sandboxed AppImage Manager" --icon=dialog-warning "$2" "$3"
-fi"#;
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "way out: /bin/sh for a desktop notice"
-    )]
-    let mut cmd = Command::new("/bin/sh");
-    let spawned = cmd
-        .args(["-c", script, "sh"])
-        .arg(n)
-        .args([clean(title), clean(body)])
-        .arg(gui)
-        .arg(app_id)
-        // The button's label, as an argument too (never part of the script).
-        .arg(clean(&sam_core::i18n::tr("Show the fix")))
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn();
-    if spawned.is_err() {
-        notify(title, body);
-    }
+/// The end of a notice about an app that failed: the command that helps.
+fn repair_hint(app_id: &str) -> String {
+    sam_core::i18n::trf(
+        "`sam-jail repair {id}` lists its repair steps.",
+        &[("id", &app_id)],
+    )
 }
 
 /// The first argument that starts the app although a protection its
@@ -81,10 +49,9 @@ fn menu_entry_of(asked: &[String]) -> Option<PathBuf> {
 
 /// The menu's notice for a start of an ID that no app has
 /// ([`NO_REGISTERED_APP`]): the refusal, and SAM's menu entry for the ID to
-/// delete when there is one. Never "Open SAM to repair it": SAM's window
-/// shows no such app. A full stop ends the refusal, which ends with its
-/// function: the notice removes line breaks with the other hidden
-/// characters.
+/// delete when there is one. Never [`repair_hint`]: there is no app to
+/// repair. A full stop ends the refusal, which ends with its function: the
+/// notice removes line breaks with the other hidden characters.
 fn no_registered_app_notice(refusal: &str, menu_entry: Option<&Path>) -> String {
     match menu_entry {
         Some(file) => sam_core::i18n::trf(
@@ -196,30 +163,6 @@ fn start_anyway_first(args: Vec<String>) -> (bool, Vec<String>) {
         Some((first, rest)) if first == START_ANYWAY => (true, rest.to_vec()),
         _ => (false, args),
     }
-}
-
-/// SAM's window: SAM's own AppImage, next to this program, or on $PATH.
-/// SAM's own AppImage only when this program runs from it
-/// ([`sam_core::util::own_appimage`]): a `$APPIMAGE` inherited from
-/// another AppImage (a dock or launcher shipped as one) names a program
-/// that is not SAM, which "Show the fix" would run outside any sandbox.
-fn sam_gui() -> Option<PathBuf> {
-    if let Some(a) = sam_core::util::own_appimage() {
-        return Some(a);
-    }
-    gui_beside(std::env::current_exe().ok().as_deref()).or_else(|| which("sam-jail-gui"))
-}
-
-/// SAM's window next to the program `exe`, only as a program that can run
-/// ([`sam_core::util::beside_program`]). Where an app may write the folder,
-/// a start makes the window's name, when it is missing, an empty file that
-/// cannot run, so that the app cannot put a program of its own there
-/// (owner decision of 2026-11-30: SAM brings its own fixed D-Bus filter,
-/// with the names beside its programs guarded): such a file counts as
-/// missing, as a link at that name does, and a button that runs nothing is
-/// never shown.
-fn gui_beside(exe: Option<&Path>) -> Option<PathBuf> {
-    sam_core::util::beside_program(exe?.parent()?, "sam-jail-gui")
 }
 
 /// Desktop launches have no terminal: tell the user through a notification.
@@ -348,24 +291,21 @@ fn main() {
             let part = sam_core::i18n::trf("SAM function {id}", &[("id", &function)]);
             errln!("sam-jail-run: {message} ({part})");
             // Refused for the moment (its sandbox is being changed):
-            // nothing to repair, it starts once that is done. Its own code,
-            // so SAM's window says so too and offers no repair.
+            // nothing to repair, it starts once that is done. Its own code.
             if sam_core::error::code_of(&e) == Some("app-being-changed") {
                 notify(&sam_core::i18n::tr("SAM could not start the app"), &message);
                 std::process::exit(sam_core::error::EXIT_APP_BEING_CHANGED);
             }
             // Another copy of the app runs with another plan: nothing to
             // repair, it starts once that copy is closed, which the message
-            // names. Its own code, so SAM's window says so too and offers
-            // no repair.
+            // names. Its own code.
             if sam_core::error::code_of(&e) == Some(sam_runner::same_plan::OTHER_COPY_RUNNING) {
                 notify(&sam_core::i18n::tr("SAM did not start the app"), &message);
                 std::process::exit(sam_core::error::EXIT_OTHER_COPY_RUNNING);
             }
             // A file of a format this SAM does not read (an app record an
-            // older SAM saved, or a file of a newer SAM): SAM's window does
-            // not show such an app and repairs no such file, so the notice
-            // does not send the person there; the message says how to go on.
+            // older SAM saved, or a file of a newer SAM): no repair step
+            // helps, so the notice names none; the message says how to go on.
             if matches!(
                 sam_core::error::code_of(&e),
                 Some(sam_core::format::OLDER_FORMAT | sam_core::format::NEWER_FORMAT)
@@ -377,9 +317,8 @@ fn main() {
                 std::process::exit(1);
             }
             // No app has this exact ID (for example its record was deleted,
-            // or moved aside as damaged, or it never had one): SAM's window
-            // shows no such app and has nothing to repair, so the notice does
-            // not send the person there; it names SAM's menu entry for the
+            // or moved aside as damaged, or it never had one): there is
+            // nothing to repair; the notice names SAM's menu entry for the
             // ID, when there is one, which starts nothing until it is deleted.
             if sam_core::error::code_of(&e) == Some(NO_REGISTERED_APP) {
                 notify(
@@ -409,10 +348,7 @@ fn main() {
             }
             notify(
                 &sam_core::i18n::tr("SAM could not start the app"),
-                &sam_core::i18n::trf(
-                    "{error}. Open SAM to repair it.",
-                    &[("error", &format!("{message} ({part})"))],
-                ),
+                &format!("{message} ({part})"),
             );
             std::process::exit(1);
         }
@@ -433,10 +369,10 @@ fn launch_options(args: Vec<String>, start_anyway: bool) -> LaunchOptions {
 /// A start from the menu has no terminal for the warning that it lacks a
 /// protection layer its settings ask for (Landlock that could not be
 /// applied, SAM's helper not found): a notification says it while the app
-/// runs, with a button to SAM's page for the app (review K-4).
-fn tell_missing_layers(app_id: &str, app_name: &str, missing: &[String]) {
+/// runs (review K-4).
+fn tell_missing_layers(_app_id: &str, app_name: &str, missing: &[String]) {
     let (title, body) = missing_layers_notice(app_name, missing);
-    notify_with_fix(&title, &body, app_id);
+    notify(&title, &body);
 }
 
 /// The notification's title and text for [`tell_missing_layers`].
@@ -447,7 +383,7 @@ fn missing_layers_notice(app_name: &str, missing: &[String]) -> (String, String)
             &[("app", &app_name)],
         ),
         sam_core::i18n::trf(
-            "This start runs without {layers}, which its settings ask for. It still runs in its sandbox. SAM's page for the app says why.",
+            "This start runs without {layers}, which its settings ask for. It still runs in its sandbox. `sam-jail doctor` shows which protections this computer has.",
             &[(
                 "layers",
                 &missing
@@ -487,8 +423,8 @@ fn hold_terminal_window(terminal: bool, exit_code: Option<i32>, stdin_tty: bool)
 fn launch(args: Vec<String>, start_anyway: bool) -> Result<i32> {
     let (id, rest) = parse_launch_args(&args).unwrap_or_else(|| usage());
     let app = Sam::open()?;
-    // The exact ID only, never a prefix or a name: menu entries and SAM's
-    // window always name the whole ID. When that record is gone, or was
+    // The exact ID only, never a prefix or a name: menu entries always
+    // name the whole ID. When that record is gone, or was
     // moved aside as damaged, the start stops; it never starts another app
     // whose ID begins with this one (`sam-jail run`, for people, still
     // finds an app by a part of its ID or name).
@@ -511,11 +447,8 @@ fn launch(args: Vec<String>, start_anyway: bool) -> Result<i32> {
             notify(
                 &sam_core::i18n::trf("{app} was not started", &[("app", &entry.display_name())]),
                 &sam_core::i18n::trf(
-                    "{reason}. Open SAM → {app} → Test.",
-                    &[
-                        ("reason", &format!("{e:#}")),
-                        ("app", &entry.display_name()),
-                    ],
+                    "{reason}. `sam-jail verify {id}` shows the whole check.",
+                    &[("reason", &format!("{e:#}")), ("id", &entry.id)],
                 ),
             );
         } else if sam_core::error::code_of(&e) == Some("own-tmp-folder-unsafe") {
@@ -588,11 +521,9 @@ fn launch(args: Vec<String>, start_anyway: bool) -> Result<i32> {
             );
             if let Some(f) = rec.findings.first() {
                 errln!(
-                    "{}",
-                    sam_core::i18n::trf(
-                        "SAM found a likely fix: {fix}. Open SAM to apply it.",
-                        &[("fix", &f.title)]
-                    )
+                    "{} {}",
+                    sam_core::i18n::trf("SAM found a likely fix: {fix}.", &[("fix", &f.title)]),
+                    repair_hint(&entry.id)
                 );
             }
         }
@@ -602,27 +533,29 @@ fn launch(args: Vec<String>, start_anyway: bool) -> Result<i32> {
         let _ = std::io::stdin().read_line(&mut String::new());
     }
     if rec.sandbox_failure {
-        notify_with_fix(
+        notify(
             &sam_core::i18n::trf("{app} failed to start", &[("app", &entry.display_name())]),
-            &rec.summary,
-            &entry.id,
+            &format!("{} {}", rec.summary, repair_hint(&entry.id)),
         );
         bail!("{}", rec.summary);
     }
     // A crash within the first seconds usually means the sandbox is missing
     // something: say what the output suggests.
     if rec.stopped_right_after_start() {
-        let hint = match rec.findings.first() {
-            Some(f) => sam_core::i18n::trf("SAM found a likely fix: {fix}.", &[("fix", &f.title)]),
-            None => sam_core::i18n::tr("SAM's repair steps may help."),
-        };
-        notify_with_fix(
+        let mut text = rec.summary.clone();
+        if let Some(f) = rec.findings.first() {
+            text.push(' ');
+            text.push_str(&sam_core::i18n::trf(
+                "SAM found a likely fix: {fix}.",
+                &[("fix", &f.title)],
+            ));
+        }
+        notify(
             &sam_core::i18n::trf(
                 "{app} stopped right after starting",
                 &[("app", &entry.display_name())],
             ),
-            &format!("{} {hint}", rec.summary),
-            &entry.id,
+            &format!("{text} {}", repair_hint(&entry.id)),
         );
     }
     Ok(rec.exit_code.unwrap_or(if rec.success { 0 } else { 1 }))
@@ -813,85 +746,6 @@ mod tests {
                 "{code:?} terminal {terminal} at a terminal {tty}"
             );
         }
-    }
-
-    /// "Show the fix" opens SAM's own AppImage when SAM runs from one; with
-    /// no SAM window anywhere there is no button (a plain notice), never a
-    /// button that runs nothing. A `$APPIMAGE` inherited from another
-    /// AppImage (this program does not lie inside its `$APPDIR`) is not
-    /// taken: that program is not SAM, and the button would run it outside
-    /// any sandbox. The only test here that changes the environment, and
-    /// the others do not read it.
-    #[test]
-    fn the_fix_button_opens_sam_only_when_sam_is_found() {
-        let tmp = tempfile::tempdir().unwrap();
-        let gui = tmp.path().join("SAM-x86_64.AppImage");
-        std::fs::write(&gui, "").unwrap();
-        let empty = tmp.path().join("empty");
-        std::fs::create_dir(&empty).unwrap();
-        assert!(
-            !std::env::current_exe()
-                .unwrap()
-                .with_file_name("sam-jail-gui")
-                .exists(),
-            "no SAM window next to the test program"
-        );
-        let path = std::env::var_os("PATH");
-        let appdir = std::env::var_os("APPDIR");
-        std::env::set_var("PATH", &empty);
-        // As SAM's own AppImage runs this program: it lies inside $APPDIR.
-        let own_dir = std::env::current_exe().unwrap();
-        std::env::set_var("APPDIR", own_dir.parent().unwrap());
-        std::env::set_var("APPIMAGE", &gui);
-        let found = sam_gui();
-        std::env::set_var("APPIMAGE", tmp.path().join("gone.AppImage"));
-        let missing = sam_gui();
-        // Inherited from another AppImage: its $APPDIR, or none at all.
-        std::env::set_var("APPIMAGE", &gui);
-        std::env::set_var("APPDIR", &empty);
-        let other = sam_gui();
-        std::env::remove_var("APPDIR");
-        let without_appdir = sam_gui();
-        std::env::remove_var("APPIMAGE");
-        let unset = sam_gui();
-        match path {
-            Some(p) => std::env::set_var("PATH", p),
-            None => std::env::remove_var("PATH"),
-        }
-        if let Some(d) = appdir {
-            std::env::set_var("APPDIR", d);
-        }
-        assert_eq!(found, Some(gui));
-        assert_eq!(missing, None, "a missing AppImage file is no SAM window");
-        assert_eq!(other, None, "another AppImage is no SAM window");
-        assert_eq!(without_appdir, None, "nor is one without $APPDIR");
-        assert_eq!(unset, None);
-    }
-
-    /// The window next to this program counts only as a program that can
-    /// run: the empty, read-only file a start makes at the window's name
-    /// where it is missing and an app may write the folder, so that the app
-    /// cannot put a program of its own there, counts as missing, as does a
-    /// link at that name, and the notice never shows a button that runs
-    /// nothing or a program an app pointed a link at, outside the sandbox.
-    #[test]
-    fn the_empty_file_at_a_missing_window_name_is_no_window() {
-        use std::os::unix::fs::PermissionsExt;
-        let tmp = tempfile::tempdir().unwrap();
-        let exe = tmp.path().join("sam-jail-run");
-        let gui = tmp.path().join("sam-jail-gui");
-        assert_eq!(gui_beside(Some(&exe)), None, "nothing there");
-        fs::write(&gui, "").unwrap();
-        fs::set_permissions(&gui, fs::Permissions::from_mode(0o444)).unwrap();
-        assert_eq!(gui_beside(Some(&exe)), None, "the empty file is no window");
-        fs::set_permissions(&gui, fs::Permissions::from_mode(0o755)).unwrap();
-        fs::write(&gui, "#!/bin/sh\n").unwrap();
-        assert_eq!(gui_beside(Some(&exe)), Some(gui.clone()), "the real window");
-        assert_eq!(gui_beside(None), None);
-        let elsewhere = tmp.path().join("elsewhere");
-        fs::rename(&gui, &elsewhere).unwrap();
-        std::os::unix::fs::symlink(&elsewhere, &gui).unwrap();
-        assert_eq!(gui_beside(Some(&exe)), None, "a link is no window");
     }
 
     /// Review K-4: a start from the menu is told at once when it lacks a

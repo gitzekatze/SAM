@@ -15,6 +15,21 @@ license = "GPL-3.0-or-later"
 repository = "https://github.com/gitzekatze/SAM"
 rust-version = "1.92"
 
+# A calculation with a number read from an AppImage that does not fit stops
+# SAM with an error, as in a build for development, and does not go on with a
+# wrong number (core/sam/tests/crates.rs holds these two lines together).
+[profile.release]
+overflow-checks = true
+# The libraries are optimized together with SAM's own code, and what no
+# program uses of them is left out; "thin" does so in far less time and memory
+# than "fat".
+lto = "thin"
+# Fewer and larger parts than Cargo's 16 for each crate make smaller and
+# faster programs, and four still use several processors.
+codegen-units = 4
+# The programs carry no names of functions, which only a debugger reads.
+strip = true
+
 [workspace.lints.clippy]
 # Every `unsafe` block says why it is correct, in a `// SAFETY:` comment.
 undocumented_unsafe_blocks = "deny"

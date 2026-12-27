@@ -673,6 +673,8 @@ pub fn view(places: &[OsString], program: &[OsString]) -> io::Result<()> {
         if !m.ro && seen.is_some() && !apps {
             let at = CString::new(m.at.as_os_str().as_bytes())?;
             let (call, at) = (libc::SYS_mount_setattr, at.as_ptr());
+            // Not the network (clippy.toml): this call changes a mount.
+            #[expect(clippy::disallowed_methods)]
             // SAFETY: the kernel reads the path and one mount_attr of that size.
             checked(unsafe { libc::syscall(call, libc::AT_FDCWD, at, itself, set, size) })?;
         }

@@ -3,7 +3,7 @@
 **Every AppImage, in a *sandbox you control*.**
 
 SAM runs each AppImage sealed off from your files, keys and accounts, and
-shows everything it may reach as a plain switch.
+says in plain words everything it may reach.
 
 ## Why AppImages need a sandbox
 
@@ -13,23 +13,27 @@ shows everything it may reach as a plain switch.
    documents, your keys and your browser profiles, and nothing shows you
    what it does.
 3. **Sandboxed.** SAM gives each AppImage its own sandbox, with exactly
-   the access you allow, in a window anyone can use.
+   the access you allow.
 
 Flatpak apps come with a sandbox, and Flatseal lets you adjust it. AppImages
 have neither. Wrapping them by hand needs command-line tools and knowledge of
 what each app needs. SAM does that work for you and explains every decision.
 It builds the sandbox with [Bubblewrap](https://github.com/containers/bubblewrap),
-the same tool Flatpak uses, and its window works like Flatseal's.
+the same tool Flatpak uses.
+
+> [!NOTE]
+> SAM works on the command line at the moment. A new window is being built;
+> the earlier one stays in SAM's history under the tag `archive/todays-window`.
 
 ## What SAM does differently
 
 - **Nothing runs before you decide.** SAM reads an AppImage's name, icon and
   needs without running it, and it unpacks the app without running it. The
-  app starts only when you press *Launch*.
+  app starts only when you start it.
 - **Each app gets the least access it needs.** Every app starts with a
   private home folder and its own window. SAM adds only what this app shows
   it needs: sound for a music player, the network for a browser.
-- **Every switch says what it costs.** Each permission is explained in one
+- **Every permission says what it costs.** Each permission is explained in one
   sentence and marked as harmless, some access, think twice or dangerous.
 - **SAM finds out why an app struggles.** After a failed start, SAM reads what
   went wrong and offers the one change that helps, from mild to strong. You
@@ -37,9 +41,8 @@ the same tool Flatpak uses, and its window works like Flatseal's.
 - **Sandboxed apps fit into your desktop.** They appear in your application
   menu, and SAM's menu entries always start them through the sandbox. Menu
   entries from other tools that would start an app without its sandbox are
-  shown as a warning, and SAM offers to hide them, from the menu and from
-  opening files (on by default in SAM's window, `--hide-duplicates` on the
-  command line).
+  shown as a warning, and SAM hides them, from the menu and from
+  opening files, when you ask (`sam-jail add --hide-duplicates`).
 - **SAM is built on proven parts.** Bubblewrap, Landlock, a system-call
   filter and filtered desktop services do the work. SAM adds no new code that
   runs with special privileges.
@@ -50,22 +53,22 @@ the same tool Flatpak uses, and its window works like Flatseal's.
    `~/AppImages`, `~/.local/bin`, `~/bin`), in folders you add, and the ones
    that existing menu entries start. It reads names and icons directly from
    the file, without unpacking or running anything.
-2. **Inspect.** When you click *Create Sandbox*, SAM unpacks the AppImage
+2. **Inspect.** With `sam-jail add`, SAM unpacks the AppImage
    inside a small sandbox, **without running it**, and examines its programs
    and libraries: toolkit, graphics, sound, network, Electron, 32-bit and more.
 3. **Recommend.** From the app's kind (browser, media player, game and so on)
    and what the inspection found, SAM proposes the smallest set of permissions
-   the app needs. You can change any of them before you confirm.
+   the app needs. You can change any of them.
 4. **Sandbox.** The app gets its own private home folder and a menu entry that
    always starts it through the sandbox. If another tool, such as
    AppImageLauncher or Gear Lever, already made a menu entry for the app, SAM
    offers to hide that entry.
-5. **Test.** The *Test* button starts the real sandbox with a probe program
+5. **Check.** `sam-jail verify` starts the real sandbox with a probe program
    instead of the app and confirms from the inside that it shows your home
    and folders as SAM decided for this start, never more than your settings
    and SAM's own rules allow, and that the network, display, sound, device,
-   D-Bus, socket, environment and protection-layer settings apply. Then it
-   starts the app for a few seconds to see that it runs.
+   D-Bus, socket, environment and protection-layer settings apply.
+   `sam-jail selftest` starts the app for a few seconds to see that it runs.
 
 > [!NOTE]
 > SAM makes AppImages much safer, but no sandbox makes every app perfectly
@@ -132,7 +135,7 @@ report it privately ([SECURITY.md](SECURITY.md)).
 | Layer | What it does |
 |---|---|
 | Bubblewrap | Private home per app, read-only system, no capabilities, private `/dev/shm`. There is no unsandboxed mode: if Bubblewrap cannot run, SAM says why and starts nothing. |
-| Landlock | Writes are allowed only where the profile allows them, even if a mount were wrong. A read-only folder inside a writable home or folder is guarded by its mount alone. Also blocks abstract sockets outside the sandbox (kernel 6.12+; on older kernels Diagnostics warns). |
+| Landlock | Writes are allowed only where the profile allows them, even if a mount were wrong. A read-only folder inside a writable home or folder is guarded by its mount alone. Also blocks abstract sockets outside the sandbox (kernel 6.12+; on older kernels `sam-jail doctor` warns). |
 | Syscall filter | A baseline filter, on by default. Without nested sandboxes it blocks what Flatpak's default filter blocks except `ptrace`, some `personality` values and `modify_ldt` (crash reporters and Wine use them), and more (`io_uring`, BPF, `userfaultfd`, `kexec`, rare socket types); nested sandboxes (for apps with a sandbox of their own) open the namespace and mount calls. Plus an optional strict filter. |
 | Place check | Before the app starts, SAM's helper checks inside the sandbox that the places SAM binds from your files (the AppImage file, the home, the user folders, the extra folders, the files you open, the fonts, the start files it locks, the extra sockets) are exactly the ones SAM chose, and that the empty folders and the `/dev/null` SAM puts over keys, passwords and its own folders lie in the folders SAM chose. With the whole home read-only, it checks the same way the app's own home at `/run/sam/home`, where SAM keeps it between starts, and SAM's copy of `user-dirs.dirs` there. SAM chooses the places a start grants once, before it prepares the start, and opens them right after any wait for the apps already running. If another program swapped one after SAM opened it, or the folder holding a hidden place after SAM took it, the start ends and SAM names it. The AppImage file is shown only when it is the AppImage SAM unpacked, never a key or another file a link there leads to. The system's files, the unpacked app, device nodes, SAM's own empty folders (such as `/tmp`), SAM's other runtime files and the sockets SAM passes in from its runtime folder or the computer (display, sound, desktop bus, SSH agent, printing) are bound by their path, unchecked. Needs Linux 5.8 or newer. |
 | D-Bus filter | The session bus goes through `xdg-dbus-proxy`, in the AppImage and after `make install` SAM's own copy built from upstream's fixed release; the app sees only the names it is allowed to. The system bus cannot be filtered, so it is either hidden or fully open (dangerous, off by default). |
@@ -142,9 +145,7 @@ report it privately ([SECURITY.md](SECURITY.md)).
 
 Every permission has a plain-language explanation and a risk level (*low*,
 *medium*, *high*, *dangerous*), named *Harmless*, *Some access*, *Think twice*
-and *Dangerous*; tags show them in three colours: grey for harmless and some
-access, amber for think twice, red for dangerous. Risky choices show a
-warning before they apply.
+and *Dangerous*. Risky choices need a `--yes` before they apply.
 
 - **Files:** private home, XDG folders (read-only or read/write), your own
   paths, *Your files* (the folders and files you see in your home folder,
@@ -167,14 +168,14 @@ warning before they apply.
 
 ### Making apps work
 
-- **First-run check:** after *Create Sandbox*, SAM points out what often goes
+- **First-run check:** `sam-jail hints` points out what often goes
   wrong, such as logins that need a browser or files that stay inside the
   sandbox.
-- **Log analysis:** common error messages turn into one-click fixes.
-- **Repair steps:** switches that appear after a failed start, one step at a
-  time; each says what protection it costs. A step the next start shows did
-  not help is undone by itself, and *Switch off all repair steps* undoes
-  the rest.
+- **Log analysis:** common error messages turn into fixes that one command
+  applies.
+- **Repair steps:** `sam-jail repair` lists them after a failed start, one
+  step at a time; each says what protection it costs. A step the next start
+  shows did not help is undone by itself, and `--undo` undoes the rest.
 - **Compatibility mode:** broader access for stubborn apps, including the
   whole session bus, which is a way out of the sandbox: only for apps you
   trust. Turning it off restores your previous settings.
@@ -197,26 +198,15 @@ warning before they apply.
   text, never as markup.
 - Menu entries never register URL schemes or broad file types.
 
-### The window
+### The command line
 
-- **Two columns, like Flatseal.** On the left: the AppImage locations and
-  every AppImage found, grouped into *Sandboxed* and *Not sandboxed*. On the
-  right: the selected app, its main button (*Launch* or *Create Sandbox*) and
-  every setting.
-- **Nothing hidden.** There are no modes to switch. Settings that don't apply
-  are greyed out, so you always see what is on and what is off. SAM asks only
-  before something that cannot be undone, such as removing a sandbox, or that
-  would take away access an app needs.
-- **Before a sandbox exists,** the right column shows SAM's recommendation,
-  ready to adjust.
-- **All apps at a glance:** *Permission Manager* shows what every
-  sandboxed app may access and changes a permission for several apps at
-  once, with Undo.
-- **Everything else:** your own presets, troubleshooting, logs, diagnostics and a
-  built-in user guide (☰ → *User Guide*, also at
-  [docs/guide.md](docs/guide.md)).
-- **Handy:** drag and drop folders and AppImages onto the window, with
-  search, filters and light or dark style.
+- **Before a sandbox exists,** `sam-jail preview` shows SAM's recommendation.
+- **All apps at a glance:** `sam-jail group list` shows what every
+  sandboxed app may access, and `sam-jail group set` changes a permission for
+  several apps at once, with an undo.
+- **Everything else:** your own presets, troubleshooting, logs and
+  diagnostics; the [user guide](docs/guide.md) explains them.
+- **For scripts:** every command answers in JSON with `--json`.
 
 ---
 
@@ -230,7 +220,7 @@ From the first release on, SAM comes as one **AppImage** that runs on Ubuntu
 24.04 and newer, Debian 13, Fedora 40 and newer, Arch Linux, CachyOS and
 openSUSE Tumbleweed: download it from the
 [releases page](https://github.com/gitzekatze/SAM/releases), allow it to run,
-and open it. Packages in the AUR (Arch, CachyOS) and a COPR repository
+and start it in a terminal (`SAM.AppImage cli --help`). Packages in the AUR (Arch, CachyOS) and a COPR repository
 (Fedora) are planned.
 
 **[Install SAM](docs/install.md)** has the details: what your computer needs,
@@ -241,16 +231,12 @@ Packagers find build and install options in [docs/packaging.md](docs/packaging.m
 
 ## Quick start
 
-**In the window:** pick an AppImage on the left, look through the recommended
-settings, click *Create Sandbox*, then *Launch*.
-
-**On the command line:**
-
 ```sh
 sam-jail discover                               # AppImages found, sandboxed or not
 sam-jail add ~/Applications/Krita.AppImage      # create a sandbox
 sam-jail info krita                             # permissions, warnings, dependencies
 sam-jail set krita network.mode none            # change one permission
+sam-jail review krita                           # confirm the settings (before the first start)
 sam-jail group set network.mode none krita gimp # one change for several apps
 sam-jail run krita                              # start it (or use the menu entry)
 sam-jail verify krita                           # check the sandbox from the inside
@@ -287,7 +273,7 @@ all.
 | `/run/user/<uid>/sam/` | files for one start (D-Bus proxy socket, passwd, and with the whole home read-only SAM's copy of `user-dirs.dirs` for the app's own home), removed afterwards |
 
 Outside these four folders, SAM writes only in the places below. The last
-two are what the libraries of SAM's window and the programs SAM starts keep
+two are what the programs SAM starts keep
 for themselves, and what developer builds write.
 
 - **Your home's start places.** Before it starts an app that could write
@@ -324,11 +310,9 @@ for themselves, and what developer builds write.
   `~/.local/share/applications/` (`mimeinfo.cache`, and in newer
   versions `intent.cache`); they stay when SAM is removed, without SAM's
   entries.
-- **SAM's own icon.** When the SAM window runs without a system-wide
-  installation, it adds its icon below `~/.local/share/icons/hicolor/` (and
-  marks the icon folders as changed, so the desktop shows it) and a hidden
-  menu entry for itself, so the taskbar shows the icon. It removes both once
-  SAM is installed system-wide, and when SAM is removed.
+- **The earlier window's icon.** SAM's earlier window added its icon below
+  `~/.local/share/icons/hicolor/` and a hidden menu entry for itself.
+  `sam-jail uninstall` still removes both.
 - **An app's own folder in `/tmp`.** When an app's extra folders name
   `/tmp/sam-<app>`, SAM creates that folder, for you alone, at each start
   and sandbox check. It stays.
@@ -344,14 +328,9 @@ for themselves, and what developer builds write.
   creates `.sam-check-<number>` in a folder the app may write to and
   deletes it at once. SAM removes these when it is done; a crash, or a
   sound relay that cannot start, can leave one behind.
-- **What the window's libraries and SAM's helper programs keep.** SAM's
-  window is built with GTK. When you pick a file in it, the file dialog may
-  add that file to your list of recently used files
-  (`~/.local/share/recently-used.xbel`), and the libraries the window draws
-  with may keep caches below `~/.cache`, for example of fonts or of the
-  graphics driver. Programs SAM starts, such as GnuPG and its background
-  helper, keep their own files as they always do. SAM does not remove
-  these.
+- **What SAM's helper programs keep.** Programs SAM starts, such as GnuPG
+  and its background helper, keep their own files as they always do. SAM
+  does not remove these.
 - **Developer builds.** Debug builds, and builds with the `dev-tools`
   feature, have more hidden commands and options for SAM's developers,
   which also write in other places. Debug builds also read variables that
@@ -359,7 +338,7 @@ for themselves, and what developer builds write.
   of these.
 
 **SAM and Flatpak are separate.** SAM never touches Flatpak's files or
-folders. Only its window looks like Flatseal, so it feels familiar.
+folders.
 
 `XDG_CONFIG_HOME` and `XDG_DATA_HOME` move these folders in every build. For
 testing, `SAM_CONFIG_DIR`, `SAM_DATA_DIR`, `SAM_APPLICATIONS_DIR` and
@@ -437,7 +416,7 @@ remove the packages or the AppImage.
 | Document | For |
 |---|---|
 | [Install SAM](docs/install.md) | everyone: what your computer needs, installing, your first sandbox |
-| [User guide](docs/guide.md) | everyone: the window, every setting, troubleshooting |
+| [User guide](docs/guide.md) | everyone: the commands, every setting, troubleshooting |
 | [Security](docs/security.md) | what the sandbox protects against, and its limits |
 | [Permissions](docs/permissions.md) | permission keys, preset files, group changes |
 | [Packaging](docs/packaging.md) | building packages and the AppImage |
@@ -463,7 +442,6 @@ remove the packages or the AppImage.
 | `sam-sandbox` | the Bubblewrap command builder |
 | `sam-runner` | everything that runs: launch, D-Bus proxy, Landlock and seccomp, "this computer only" network, sandbox check, repair, diagnostics |
 | `sam-jail-cli` | the `sam-jail` and `sam-jail-run` programs |
-| `sam-gtk` | `sam-jail-gui`, the window (talks to the core through `sam-jail --json`) |
 
 Also: `data/` (menu entry, AppStream metainfo, icon, man pages),
 `packaging/` (Arch, Fedora, notes for other distributions), `scripts/`

@@ -10,6 +10,8 @@
 // SAM's error where SAM refuses it and EXDEV where SAM lets it through, and
 // none reaches the kernel. These tests run in CI only, never on a desktop.
 
+mod common;
+
 use landlock::{LandlockStatus, RulesetStatus, ABI};
 use libseccomp::{check_version, ScmpArch, ScmpSyscall, ScmpVersion};
 use sam::boxes::Kind;
@@ -52,7 +54,8 @@ fn error(e: i32) -> String {
 }
 
 // The call `nr` of this processor with the arguments `a`, then zeros: what
-// it returns, or its error negated.
+// it returns, or its error negated. A test may make any call.
+#[expect(clippy::disallowed_methods)]
 fn call(nr: i64, a: [u64; 3]) -> i64 {
     // SAFETY: plain numbers; the calls the sentinel catches never reach the
     // kernel, and the rest are harmless (see the tests).

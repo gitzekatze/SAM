@@ -105,6 +105,9 @@ fn asked(
     let until = Instant::now() + ANSWER;
     let patience = if wish.ask { Duration::ZERO } else { SOON };
     let flags = Flags::AUTHENTICATION_CLIENT | Flags::MESSAGE_BUS_CONNECTION;
+    // Not the network (clippy.toml): the bus is a socket in the runtime folder,
+    // or where the person's own session says it is.
+    #[expect(clippy::disallowed_methods)]
     let bus = DBusConnection::for_address_sync(
         &dbus::address(&wish.runtime).to_string_lossy(),
         flags,
