@@ -518,10 +518,10 @@ put set/autostart/app "Exec=\"$image\""
 grep -c "without SAM's box" said
 others() { "$0" "$@" 2>&1 | grep -o -e "without SAM's box" -e 'through every' | wc -l; }
 others info $app; others --json info $app; others review $app --yes
-flock -s "$XDG_RUNTIME_DIR/sam-core/.$app.lock" "$0" review $app --yes 2>&1 |
+flock -s "$XDG_RUNTIME_DIR/sam-jail/.$app.lock" "$0" review $app --yes 2>&1 |
     grep -o -e "without SAM's box" -e 'is running'
 rm "$image"; others info $app; others --json info $app
-echo "format = 2" >.local/share/sam-core/apps/$app/record.toml
+echo "format = 2" >.local/share/sam-jail/apps/$app/record.toml
 "$0" review $app --yes 2>&1 | grep -o 'deletes this one'
 ''', '''
 sam-jail: the menu or autostart entry "{root}/an other/.config/autostart/double.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
