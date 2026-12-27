@@ -217,7 +217,7 @@ go("Show the Log")
 key("Return")
 log = sam("logs", "appimage-calm-1")["text"]
 see("What the app printed", lambda part: Atspi.Text.get_text(part.get_text_iface(), 0, -1) == log)
-key("Escape")
+press("Back")
 see("Start calm")
 back("calm")
 write(f"{apps}calm-1/record.toml", "broken")
