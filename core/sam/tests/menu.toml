@@ -462,7 +462,8 @@ SAM removed the app appimage-app-3
 # AppImage's, also one that is gone; that starts the AppImage through SAM; or
 # that is no entry. The reply names them too, for an add by a link and with the
 # settings elsewhere, and says that those are all. An app added again ends the
-# same way, the warnings and the reply.
+# same way, the warnings and the reply. What the app may do (info, in both
+# forms) and a review name them too, but none once the AppImage is gone.
 'an other' = ['''
 format = 1
 ''', '''
@@ -512,6 +513,9 @@ put set/autostart/app "Exec=\"$image\""
     grep -o '"other_entries":[^]]*],[^,]*'
 "$0" --json add link --yes 2>said | grep -o '"other_entries":[^]]*],[^,]*'
 grep -c "without SAM's box" said
+others() { "$0" "$@" 2>&1 | grep -o -e "without SAM's box" -e 'through every' | wc -l; }
+others info $app; others --json info $app; others review $app --yes
+rm "$image"; others info $app; others --json info $app
 ''', '''
 sam-jail: the entry "{root}/an other/.config/autostart/double.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
 .config/autostart/double.desktop
@@ -533,6 +537,11 @@ sys/applications/paint.desktop
 "other_entries":["{root}/an other/set/autostart/app.desktop","{root}/an other/sys/applications/masked.desktop","{root}/an other/sys/applications/other.desktop","{root}/an other/sys/applications/paint.desktop"],"other_entries_all":true
 "other_entries":["{root}/an other/set/autostart/app.desktop","{root}/an other/sys/applications/masked.desktop","{root}/an other/sys/applications/other.desktop","{root}/an other/sys/applications/paint.desktop"],"other_entries_all":true
 4
+4
+4
+4
+0
+0
 ''']
 
 # Files that are no entry, or whose names look like SAM's words: SAM names the

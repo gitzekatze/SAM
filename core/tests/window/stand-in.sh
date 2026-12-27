@@ -7,10 +7,10 @@
 # has a note then. run has a note at once, and one run ends for each time that
 # the file `end` appears, without a reply where `dies` is there; by the log the
 # last one ended well. add never ends for a file called "stuck". It asks about
-# one called "x11", rated "Think twice", with a note before it, one called
-# "links", rated "Dangerous", and one called "unrated", without a rating; it
-# writes the answer down and when it asked and got it, and says yes to it once
-# `slow` is gone. Any other file is to unpack itself first.
+# one called "x11", rated "Think twice", with a note before it, and one called
+# "unrated", without a rating; it writes the answer down and when it asked and
+# got it, and says yes to it once `slow` is gone. Any other file is to unpack
+# itself first.
 stopped() {
     echo '{"note": "A note"}'
     echo '{"ok": false, "error": "It was stopped"}'
@@ -50,7 +50,6 @@ add*/x11*)
     echo '{"note": "Said before"}'
     rating='"rating": "Think twice", '
     ;;
-add*/links*) rating='"rating": "Dangerous", ' ;;
 add*/unrated*) ;;
 add*) exec echo '{"ok": false, "error": "It asks", "data": {"answer": "asks to unpack itself"}}' ;;
 esac

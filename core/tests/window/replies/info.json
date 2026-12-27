@@ -1,7 +1,7 @@
 {"ok": true, "data": {
   "app": "appimage-example-1", "name": "<b> & _x", "icon": "", "running": false, "state": "ready", "says": "",
   "path": "/home/u/Example-1.AppImage", "shown": "/home/u/Example-1.AppImage", "terminal": false,
-  "lost": [],
+  "lost": [], "others": [],
   "rows": [
     {"group": "Always", "key": "", "title": "read its AppImage, \"/home/u/Example-1.AppImage\"", "value": "", "rating": "", "words": "", "rare": false, "choices": []},
     {"group": "Files", "key": "files.user_folders.documents", "title": "Documents", "value": "read-only", "rating": "Harmless", "words": "read your Documents folder", "rare": false, "choices": [{"value": "off", "title": "Off"}, {"value": "read-only", "title": "Read"}, {"value": "read-write", "title": "Read and change"}]},
