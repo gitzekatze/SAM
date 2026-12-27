@@ -18,9 +18,6 @@ fn the_window_has_the_toolkit_alone_and_the_core_has_none_of_it() {
 // SAM and does not wrap round.
 #[test]
 fn a_release_checks_each_calculation() {
-    let settings: toml::Table = toml::from_str(include_str!("../../Cargo.toml")).unwrap();
-    assert_eq!(
-        settings["profile"]["release"]["overflow-checks"],
-        true.into()
-    );
+    let on = "\n[profile.release]\noverflow-checks = true\n";
+    assert!(include_str!("../../Cargo.toml").contains(on));
 }
