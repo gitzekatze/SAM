@@ -45,7 +45,9 @@ def see(text, fits=lambda part: True):
             pass  # A part that went while it was looked at.
         time.sleep(0.1)
     for part in parts():
-        print("    ", part.get_role_name(), part.get_name(), has(part, "FOCUSED"))
+        place = part.get_component_iface()
+        top = place and place.get_extents(Atspi.CoordType.WINDOW).y
+        print("    ", part.get_role_name(), part.get_name(), has(part, "FOCUSED"), top)
     sys.exit(f"FAIL {text}")
 
 
@@ -58,9 +60,14 @@ def go(name):
     see("", lambda part: has(part, "FOCUSED") and (name in part.get_name() or key("Tab")))
 
 
-# The row `name` has the keyboard's focus again, once sam-jail read `answer`.
+# The row `name` has the keyboard's focus again, and lies whole on the screen,
+# once sam-jail read `answer`.
 def answered(name, answer):
-    see(name, lambda part: has(part, "FOCUSED"))
+    def back(part):
+        box = part.get_component_iface().get_extents(Atspi.CoordType.WINDOW)
+        return has(part, "FOCUSED") and 0 < box.y <= 400 - box.height
+
+    see(name, back)
     assert run("cat", "stand-in/answer") == answer
 
 
@@ -91,8 +98,10 @@ see("A note")
 key("Return")
 see("It was stopped")
 
-# The page of an app, with the keyboard alone. Enter and Escape mean no. Markup
-# in what the app may do is shown as it is.
+# The page of an app, with the keyboard alone, in a window so low that the page
+# scrolls. Enter and Escape mean no. Markup in what the app may do is shown as
+# it is.
+run("swaymsg", "output * resolution 480x400")
 run("gapplication", "action", "io.github.gitzekatze.SAM", "app", "'appimage-example-1'")
 go("Older windows")
 named()
@@ -109,8 +118,6 @@ answered("Older windows", b"yes\n")
 go("Rarely Needed")
 key("space")
 go("Open links without asking")
-time.sleep(1)  # Until nothing moves any more.
-run("grim", "permissions.png")
 key("space")
 see("Allow", lambda part: part.get_role_name() == "button" and not has(part, "SENSITIVE"))
 go("I understand what is Dangerous here")
@@ -125,6 +132,9 @@ key("space Down Return")
 see("missing field `rating`")
 key("Return")
 answered("Documents", b"no\n")
+run("swaymsg", "output * resolution 480x860")
+time.sleep(1)  # Until nothing moves any more.
+run("grim", "permissions.png")
 run("sed", "-i", "s/words/word/", "stand-in/info.json")
 key("F5")
 see("missing field `words`")
