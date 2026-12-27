@@ -13,5 +13,5 @@ files = { extra_folders = [{ path = "/etc", access = "read-only" }] }
 no_yes = true
 
 [expect]
-added = "refused by a place rule"
+added = "refused-place"
 rule = 5

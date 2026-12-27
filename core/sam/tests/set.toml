@@ -32,7 +32,7 @@ for line in sam.stdout:
         continue
     print("{title} [{button}] {says}".format(**said["ask"]))
     for grant in said["ask"]["may"]:
-        print("- [{rating}] {words}".format(**grant))
+        print(f"- [{grant['rating'].replace('-', ' ').capitalize()}] {grant['words']}")
     sys.stdout.flush()
     subprocess.run(["/bin/sh", "-c", script, command])
     sam.stdin.write(f"{answer}\n".encode())
@@ -274,7 +274,7 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] play sound and record the microphone
 - [Think twice] use every network, and services on this computer
 - [Dangerous] send all passwords in your keyring to anyone
-{"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 desktop.gpu=True desktop.saved_logins=True format=1
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] play sound and record the microphone
@@ -289,7 +289,7 @@ desktop.gpu=True desktop.show_in_folder=True desktop.sound=True format=1
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] read and change all passwords in your keyring
 - [Dangerous] send all passwords in your keyring to anyone
-{"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 desktop.gpu=True format=1
 ''']
@@ -331,7 +331,7 @@ files.extra_folders=[{'path': '{root}/folders/shared', 'access': 'read-only'}] f
 granted = ["{root}/folders/one", "{root}/folders/three"]
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] read and change "{root}/folders/shared", which leads to "{root}/folders/three" now
-{"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] read and change "{root}/folders/shared", which leads to "{root}/folders/three" now
 {"data": {"app": "appimage-app-1"}, "ok": true}
@@ -349,7 +349,7 @@ granted = ["{root}/folders/one", "{root}/folders/three"]
 "answer":"review"
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] read and change your Documents folder, which led to "{root}/folders/one" and leads to "{root}/folders/two" now
-{"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] read and change your Documents folder, which led to "{root}/folders/one" and leads to "{root}/folders/two" now
 {"data": {"app": "appimage-app-1"}, "ok": true}
@@ -360,14 +360,14 @@ granted = ["{root}/folders/two", "{root}/folders/three"]
 granted = ["{root}/folders/two"]
 "ok":true
 
-{"data": {"answer": "refused by a place rule"}, "error": "place rule 2: the extra folder \"{root}/folders/.ssh\" is \"{root}/folders/.ssh\", an entry at the top of the home whose name starts with a dot; SAM never shows those", "ok": false}
+{"data": {"answer": "refused-place"}, "error": "place rule 2: the extra folder \"{root}/folders/.ssh\" is \"{root}/folders/.ssh\", an entry at the top of the home whose name starts with a dot; SAM never shows those", "ok": false}
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] read and change "{root}/folders/bin"
 {"note": "SAM shows the extra folder \"{root}/folders/bin\" read-only, because it is \"{root}/folders/bin\", from which other programs load files or run commands"}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 {"data": {"app": "appimage-app-1"}, "ok": true}
-{"data": {"answer": "refused by a place rule"}
+{"data": {"answer": "refused-place"}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 files.extra_folders=[{'path': '{root}/folders/bin', 'access': 'read-write'}] format=1
 ''']
@@ -407,32 +407,32 @@ ask no true "folder:$PWD/shut=off"
 ''', '''
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] change what it could only read in "/work/kept"
-{"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] change what it could only read in "/twice"
-{"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] change what it could only read in "Documents"
-{"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] change what it could only read in "{root}/inside/same"
-{"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 
 {"data": {"app": "appimage-app-1"}, "ok": true}
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] read and change your Documents folder, which leads to "{root}/inside/all/docs" now
 - [Think twice] change what it could only read in "{root}/inside/all/docs/kept"
-{"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 
 {"data": {"app": "appimage-app-1"}, "ok": true}
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] change what it could only read in "{root}/inside/shut"
-{"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 ''']
 
 # Folders that moved. The page names both places. SAM asks where a folder goes
@@ -459,11 +459,11 @@ mkdir -p .config/sam; echo = >.config/sam/config.toml; "$0" info $app | grep -c 
         "files.user_folders.documents" (off, read-only, read-write): [Think twice] read your Documents folder, which led to "{root}/moved/one" and leads to "{root}/moved/two" now
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] read your Documents folder, which led to "{root}/moved/one" and leads to "{root}/moved/two" now
-{"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] read and change your Documents folder, which led to "{root}/moved/one" and leads to "{root}/moved/two" now
 - [Think twice] read and change your Pictures folder, which led to "{root}/moved/three" and leads to "{root}/moved/four" now
-{"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 SAM changed what appimage-app-1 may do
 With this change, appimage-app-1 may
 - [Harmless] read your Documents folder, which leads to "{root}/moved/two" now
@@ -530,7 +530,7 @@ add; change devices.game_controllers=true
 for word in --yes desktop.wayland=yes desktop.x11 folder:/one=full folder:/one=off folder:one=read-only
 do change $word | cut -c1-114; done
 change desktop.gpu=true desktop.sound=loud; stored
-change | cut -c1-16; "$0" set appimage-none-1 desktop.gpu=true
+change | head -n 1; "$0" set appimage-none-1 desktop.gpu=true
 ''', '''
 sam-jail: SAM can set no "devices.game_controllers". It can set files.opened_files, files.user_folders.documents, files.user_folders.downloads, files.user_folders.pictures, files.user_folders.music, files.user_folders.videos, files.user_folders.desktop, network.access, desktop.wayland, desktop.x11, desktop.gpu, desktop.sound, desktop.dbus, desktop.saved_logins, desktop.links_unasked, desktop.input_method, desktop.media_keys, desktop.show_in_folder, engine.nested_sandboxes, and folder:PATH for the folder PATH
 sam-jail: SAM can set no "--yes". It can set files.opened_files, files.user_folders.documents, files.user_folders.
@@ -541,6 +541,110 @@ sam-jail: the app has no folder "/one" that SAM could take away
 sam-jail: the permissions file names the extra folder "one", which is not an absolute path
 sam-jail: "desktop.sound" can be one of these: off, true; not "loud"
 format=1
-sam-jail: usage:
+sam-jail: SAM does not know this command, or one of its arguments.
 sam-jail: SAM has no app appimage-none-1
+''']
+
+# docs/json.md is the contract of the replies. It names each answer the code
+# can give and no other, each command's fields and no other, and those of an
+# add that lacks a yes. The replies to three things are not looked into: what
+# add found, and the points of the check.
+contract = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; cp App.AppImage Other.AppImage; mkdir Applications; cp App.AppImage Applications/App-2.AppImage
+printf 'format = 1\nnetwork.access = "full"\n' >risky.toml
+python3 - "$0" $app <<'END'
+import json, pathlib, re, subprocess, sys
+
+sam, app = sys.argv[1:]
+repo = pathlib.Path("{replies}/../../../..").resolve()
+answers, data, adding = re.split("\n## .*\n", (repo / "docs/json.md").read_text(encoding="utf-8"))[1:]
+code = "".join(file.read_text(encoding="utf-8") for file in (repo / "core/sam/src").rglob("*.rs"))
+given = re.findall(r'(?:\banswer(?::| =)|\bdeclined\(|\{ \.\. \} => Some\()\s*"([^"]+)"', code)
+named = re.findall(r"^\| `([^`]+)` \|",answers.split("|---|---|")[1], re.M)
+print("answers", sorted(set(given) ^ set(named)))
+
+def keys(of):
+    if isinstance(of, list):
+        return set().union(*map(keys, of))
+    if not isinstance(of, dict):
+        return set()
+    deep = (keys(value) for name, value in of.items() if name not in ("entry", "facts", "points"))
+    return set(of).union(*deep)
+
+def reply(*args):
+    out = subprocess.run([sam, "--json", *args], capture_output=True, stdin=subprocess.DEVNULL).stdout
+    return json.loads((out.splitlines() or ['{"ok": "no reply"}'])[-1])
+
+args = {"add": ["Other.AppImage", "--yes"], "remove": ["appimage-other-1", "--yes"], "list": [],
+        "set": [app, "files.opened_files=read-only"], "review": [app, "--yes"], "doctor": [],
+        "version": [], "help": []}
+for line in re.findall(r"^\| (`.*) \|$", data, re.M):
+    commands, *fields = (re.findall("`([^`]+)`", cell) for cell in line.split(" |"))
+    for command in commands:
+        said = reply(command, *args.get(command, [app]))
+        print(command, said["ok"], sorted(keys(said.get("data")) ^ set(sum(fields, []))))
+said = reply("add", "App.AppImage", "--permissions", "risky.toml")
+print("add", said["ok"], [name for name in sorted(keys(said["data"])) if f"`{name}`" not in adding + "`answer`"])
+END
+''', '''
+answers []
+add True []
+set True []
+review True []
+remove True []
+list True []
+info True []
+run True []
+open True []
+stop True []
+logs True []
+doctor True []
+version True []
+help True []
+add False []
+''']
+
+# One help text, also for a command or an argument that SAM does not know,
+# which ends with 2, does nothing, and has a reply that is no yes. Its version
+# tells the contract's number, as docs/json.md does.
+help = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+cat >said.py <<'END'
+import json, sys
+
+with open("help", encoding="utf-8") as file:
+    text = json.dumps(file.read().strip())[1:-1]
+print(json.dumps(json.loads(sys.stdin.read() or "null")).replace(text, "HELP"))
+END
+"$0" help >help; for word in --help -h; do "$0" $word | cmp - help; done
+"$0" --json help | python3 said.py
+grep -o '^  [a-z][a-z]*' help | tr -d '\n'; echo
+"$0" lst >said 2>errors; echo "$?, $(wc -c <said)"; head -n 1 errors; tail -n +3 errors | cmp - help
+for words in "" lst "list all" add "add App.AppImage --yess" "run $app --open" "logs $app first"; do
+    "$0" --json $words >said 2>/dev/null; echo "$? $(python3 said.py <said)"
+done | sort | uniq -c
+"$0" --ask lst </dev/null 2>/dev/null | python3 said.py; ls $at 2>/dev/null
+version=$("$0" version); echo "$version" | grep -cx 'sam-jail [0-9]*\.[0-9]*\.[0-9]*, contract 1'
+"$0" --json version | python3 -c 'import json, sys
+print("sam-jail {version}, contract {contract}".format(**json.load(sys.stdin)["data"]) == sys.argv[1])' "$version"
+tr '\n' ' ' <"{replies}/../../../../docs/json.md" | grep -o 'It is now [0-9]*'
+''', '''
+{"data": {"help": "HELP"}, "ok": true}
+  add  list  info  set  review  run  open  stop  logs  remove  doctor  version  help
+2, 0
+sam-jail: SAM does not know this command, or one of its arguments.
+      7 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
+{"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
+1
+True
+It is now 1
 ''']

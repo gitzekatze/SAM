@@ -182,7 +182,7 @@ named()
 # page opens.
 apps = "home/.local/share/sam-core/apps/appimage-"
 asked = sam("add", f"{GLib.get_current_dir()}/asks.AppImage")
-may = [f"{one['rating']}: {one['words']}" for one in reversed(asked["may"])]
+may = [f"{one['rating'].replace('-', ' ').capitalize()}: {one['words']}" for one in reversed(asked["may"])]
 for _ in range(2):
     run("sam-jail-gui", "asks.AppImage")
     see("Add This App?", lambda _: may == list(dict.fromkeys(p.get_name() for p in parts() if p.get_name() in may)))

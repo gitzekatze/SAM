@@ -109,7 +109,7 @@ fn main() {
         assert!(noise(&filled, 256, true, &["-C", "zstd:level=1", "-S", "26"]) < 192 << 20);
         assert!(noise(&raw, 384, false, &["-C", "null"]) > 384 << 20);
         for (image, memory, answer, size) in [
-            (&filled, 64 << 20, Some("stopped at a limit"), 0),
+            (&filled, 64 << 20, Some("over-limit"), 0),
             (&filled, 1 << 30, None, 256 << 20),
             (&raw, 256 << 20, None, 384 << 20),
         ] {
@@ -130,7 +130,7 @@ fn main() {
     // reason holds none of the unpacker's words.
     let why = if tool { "refuses" } else { "not installed" };
     for (says, yes, answer, words) in [
-        ("", false, "asks to unpack itself", why),
+        ("", false, "needs-self-unpack", why),
         ("claims a limit\n", true, "damaged", "SAM keeps nothing"),
     ] {
         match add(&[b"DWARFS\x02\x05\n", says.as_bytes()].concat(), yes) {

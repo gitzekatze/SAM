@@ -15,5 +15,5 @@ format = 1
 files = { extra_folders = [{ path = "{home}/cfg", access = "read-write" }] }
 
 [expect]
-added = "refused by a place rule"
+added = "refused-place"
 rule = 2

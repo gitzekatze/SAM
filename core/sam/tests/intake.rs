@@ -87,18 +87,15 @@ fn an_add_stores_the_app_whole_or_nothing() {
     assert_eq!(size, used as u64);
     let damaged = [starter(native), image[..96].to_vec(), vec![0; used - 96]].concat();
     let answers = [
-        (at("note.txt", b"a note\n"), "not an AppImage"),
-        (
-            at("other.AppImage", &starter(other)),
-            "for another processor",
-        ),
+        (at("note.txt", b"a note\n"), "not-appimage"),
+        (at("other.AppImage", &starter(other)), "other-processor"),
         (
             at("cut", &fs::read(&whole).unwrap()[..127 + used]),
             "incomplete",
         ),
         (at("Damaged.AppImage", &damaged), "damaged"),
         (at("Device.AppImage", &device), "damaged"),
-        (at("Names.AppImage", &names), "stopped at a limit"),
+        (at("Names.AppImage", &names), "over-limit"),
     ];
     let permissions = at("permissions.toml", b"format = 1 # all off\n");
     let apps = host.home().join(".local/share/sam-core/apps");
@@ -300,7 +297,7 @@ fn an_unpacking_stops_at_its_limits() {
     );
     for (name, file_size, seconds) in [("big", 1 << 20, 60), ("late", 4 << 20, 0)] {
         match unpack(name, file_size, seconds) {
-            Err(Error::Declined { answer, .. }) => assert_eq!(answer, "stopped at a limit"),
+            Err(Error::Declined { answer, .. }) => assert_eq!(answer, "over-limit"),
             other => panic!("{name}: {other:?}"),
         }
     }
@@ -407,7 +404,7 @@ fn the_cleaning_pass_keeps_no_special_bit_or_link_out() {
     assert!(matches!(
         late,
         Err(Error::Declined {
-            answer: "stopped at a limit",
+            answer: "over-limit",
             ..
         })
     ));
