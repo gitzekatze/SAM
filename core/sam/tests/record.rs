@@ -341,7 +341,7 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
     assert_eq!(data["name"], "Toy\" is harmless");
     assert_eq!(data.get("app"), Some(&Value::Null));
     assert_eq!(
-        data["may"][7],
+        data["may"][8],
         json!({"rating": "Think twice", "words": words})
     );
     let [text, sum] = ["permissions", "checksum"].map(|k| data[k].as_str().unwrap());
@@ -418,7 +418,7 @@ files.extra_folders = [{{ path = \"{at}/\\u200f\", access = 'read-write' }}]\n"
     ];
     let list = format!(
         "With these permissions, the app may
-- [Harmless] read its AppImage,\"{at}/\\u{{1b}}\\u{{200f}}\"
+- [Harmless] read its AppImage, \"{at}/\\u{{1b}}\\u{{200f}}\"
 - [Harmless] show windows
 - [Think twice] read and change \"{at}/\\u{{200f}}\", which leads to \"{at}/to\" now
 "
