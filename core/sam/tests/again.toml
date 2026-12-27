@@ -19,7 +19,7 @@
 tools = '''
 exec 2>&1
 unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
-app=appimage-app-1 apps=.local/share/sam-core/apps
+app=appimage-app-1 apps=.local/share/sam-jail/apps
 at=$apps/$app entry=.local/share/applications/sam-$app.desktop
 head -c 128 App.AppImage >starter
 version() {
@@ -122,7 +122,7 @@ echo '# mine' >>$at/permissions.toml; cp $at/permissions.toml mine.toml
 version 3; brief "$0" add App.AppImage --yes
 short "$0" review $app --yes; short "$0" add App.AppImage --yes; look mine.toml
 ''', '''
-SAM added the app appimage-app-1, unpacked into "{root}/kept/.local/share/sam-core/apps/appimage-app-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/kept/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
 version 1
 Name=App 1
@@ -147,7 +147,7 @@ With its private home kept, it may
 - [Harmless] read its AppImage, "App.AppImage"
 - [Harmless] read files you open with it
 - [Think twice] read and change all the app saved, so agree only if you replaced the file yourself or know who did
-SAM added the app appimage-app-1, unpacked into "{root}/kept/.local/share/sam-core/apps/appimage-app-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/kept/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = ["org.example.App"]
 version 2
 saved
@@ -160,7 +160,7 @@ The app calls itself "App 2".
 With its private home kept, it may
 - [Harmless] read its AppImage, "App.AppImage"
 - [Harmless] read files you open with it
-SAM added the app appimage-app-1, unpacked into "{root}/kept/.local/share/sam-core/apps/appimage-app-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/kept/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = ["org.example.App"]
 version 2
 saved
@@ -168,7 +168,7 @@ Name=App 2
 settings changed outside SAM:
 sam-jail: The settings of appimage-app-1 were changed outside SAM (by a script, another program or a damaged file)
 SAM confirmed the settings of the app appimage-app-1
-SAM added the app appimage-app-1, unpacked into "{root}/kept/.local/share/sam-core/apps/appimage-app-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/kept/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = ["org.example.App"]
 version 3
 saved
@@ -204,7 +204,7 @@ brief "$0" run $app
 printf 'format = 1\nfiles.opened_files = "read-write"\n' >new.toml; seal 32-bit
 "$0" add App.AppImage --permissions new.toml --checksum $(sum) --yes; look new.toml
 ''', '''
-SAM added the app appimage-app-1, unpacked into "{root}/risky/.local/share/sam-core/apps/appimage-app-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/risky/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
 version 1
 Name=App 1
@@ -234,7 +234,7 @@ With its private home kept, it may
 - [Harmless] read its AppImage, "App.AppImage"
 - [Some access] read and change files you open with it
 - [Think twice] read and change all the app saved, so agree only if you replaced the file yourself or know who did
-SAM added the app appimage-app-1, unpacked into "{root}/risky/.local/share/sam-core/apps/appimage-app-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/risky/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
 version 2
 Name=App 1
@@ -283,12 +283,12 @@ short "$0" add App.AppImage --yes; look mine.toml; ls -A $apps
 echo "a remove:"
 seal mark; short "$0" remove $app --yes; ls -A $apps
 ''', '''
-SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam-core/apps/appimage-app-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam-jail/apps/appimage-app-1/app"
 version 1
 old file back:
 sam-jail: SAM did not start appimage-app-1: SAM was stopped while it took the changed AppImage
 sam-jail: SAM did not start appimage-app-1: SAM was stopped while it took the changed AppImage
-SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam-core/apps/appimage-app-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
 version after old file back
 saved
@@ -296,7 +296,7 @@ Name=App 1
 no file:
 sam-jail: SAM did not start appimage-app-1: SAM was stopped while it took the changed AppImage
 sam-jail: SAM did not start appimage-app-1: SAM was stopped while it took the changed AppImage
-SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam-core/apps/appimage-app-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
 version after no file
 saved
@@ -304,7 +304,7 @@ Name=App 1
 no program:
 sam-jail: SAM did not start appimage-app-1: SAM was stopped while it took the changed AppImage
 sam-jail: SAM did not start appimage-app-1: SAM was stopped while it took the changed AppImage
-SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam-core/apps/appimage-app-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
 version after no program
 saved
@@ -312,7 +312,7 @@ Name=App 1
 new program:
 sam-jail: SAM did not start appimage-app-1: SAM was stopped while it took the changed AppImage
 sam-jail: SAM did not start appimage-app-1: SAM was stopped while it took the changed AppImage
-SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam-core/apps/appimage-app-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
 version after new program
 saved
@@ -321,7 +321,7 @@ a later step failed:
 adding = true
 echo "version after a failure"
 sam-jail: SAM did not start appimage-app-1: SAM was stopped while it took the changed AppImage
-SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam-core/apps/appimage-app-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
 version after a failure
 saved
@@ -331,7 +331,7 @@ sam-jail: The settings of appimage-app-1 were changed outside SAM (by a script, 
 sam-jail: The settings of appimage-app-1 were changed outside SAM (by a script, another program or a damaged file)
 SAM confirmed the settings of the app appimage-app-1
 sam-jail: SAM did not start appimage-app-1: SAM was stopped while it took the changed AppImage
-SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam-core/apps/appimage-app-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
 version after a failure
 saved
@@ -359,12 +359,12 @@ chmod a-w $at/app; "$0" add App.AppImage --yes 2>&1 | grep '^sam-jail: "'; brief
 mv App.AppImage new; mv old App.AppImage; short "$0" run $app
 mv new App.AppImage; chmod u+w $at/app; short "$0" add App.AppImage --yes; look; ls -A $apps
 ''', '''
-SAM added the app appimage-app-1, unpacked into "{root}/undone/.local/share/sam-core/apps/appimage-app-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/undone/.local/share/sam-jail/apps/appimage-app-1/app"
 version 1
-sam-jail: "{root}/undone/.local/share/sam-core/apps/appimage-app-1": Permission denied (os error 13); the app stays as it was
+sam-jail: "{root}/undone/.local/share/sam-jail/apps/appimage-app-1": Permission denied (os error 13); the app stays as it was
 sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at
 version 1
-SAM added the app appimage-app-1, unpacked into "{root}/undone/.local/share/sam-core/apps/appimage-app-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/undone/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
 version 2
 Name=App 1
@@ -387,7 +387,7 @@ Icon=app
 version 1; new App.AppImage; short "$0" run $app
 cp App.AppImage Other.AppImage; new Other.AppImage
 echo "while the app runs:"
-runs="flock -s $XDG_RUNTIME_DIR/sam-core/.$app.lock"
+runs="flock -s $XDG_RUNTIME_DIR/sam-jail/.$app.lock"
 $runs "$0" add App.AppImage --yes; $runs "$0" add Other.AppImage --yes 2>/dev/null
 echo "while SAM asks:"
 meanwhile='"$0" run appimage-app-1; "$0" add App.AppImage --checksum other --yes'
@@ -397,12 +397,12 @@ for answer in "$(printf '\003')" "" y; do
 done
 ls -A $apps
 ''', '''
-SAM added the app appimage-app-1, unpacked into "{root}/locked/.local/share/sam-core/apps/appimage-app-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/locked/.local/share/sam-jail/apps/appimage-app-1/app"
 version 1
-SAM added the app appimage-other-1, unpacked into "{root}/locked/.local/share/sam-core/apps/appimage-other-1/app"
+SAM added the app appimage-other-1, unpacked into "{root}/locked/.local/share/sam-jail/apps/appimage-other-1/app"
 while the app runs:
 sam-jail: appimage-app-1 is running (maybe only in the system tray). Close it first, then add its AppImage again.
-SAM added the app appimage-other-1, unpacked into "{root}/locked/.local/share/sam-core/apps/appimage-other-1/app"
+SAM added the app appimage-other-1, unpacked into "{root}/locked/.local/share/sam-jail/apps/appimage-other-1/app"
 while SAM asks:
 sam-jail: appimage-app-1 is being changed, removed, reviewed or added again
 sam-jail: appimage-app-1 is being changed, removed, reviewed or added again
@@ -448,7 +448,7 @@ echo "a folder that is gone:"
 rmdir two; short "$0" add App.AppImage --yes; grep granted $at/record.toml; short "$0" run $app
 mkdir two; short "$0" run $app
 ''', '''
-SAM added the app appimage-app-1, unpacked into "{root}/turned/.local/share/sam-core/apps/appimage-app-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/turned/.local/share/sam-jail/apps/appimage-app-1/app"
 sam-jail: SAM did not start appimage-app-1: the extra folder "{root}/turned/shared" led to "{root}/turned/one" when you granted it and now leads to "{root}/turned/two"
 with --yes alone:
 sam-jail: The app has no internet, as "Internet and local network" is off for it (network.access)
@@ -467,7 +467,7 @@ on a terminal:
 granted = ["{root}/turned/two"]
 version 1
 a folder that is gone:
-SAM added the app appimage-app-1, unpacked into "{root}/turned/.local/share/sam-core/apps/appimage-app-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/turned/.local/share/sam-jail/apps/appimage-app-1/app"
 granted = ["{root}/turned/two"]
 version 1
 version 1
@@ -487,12 +487,12 @@ cp -r $at $apps/appimage-app-2; sed -i 's/appimage-app-1/appimage-app-2/' $apps/
 version 2; "$0" add App.AppImage --yes; ls -A $apps
 "$0" remove appimage-app-2 --yes; short "$0" add App.AppImage --yes; look
 ''', '''
-SAM added the app appimage-app-1, unpacked into "{root}/two/.local/share/sam-core/apps/appimage-app-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/two/.local/share/sam-jail/apps/appimage-app-1/app"
 sam-jail: SAM has two apps from "{root}/two/App.AppImage", appimage-app-1 and appimage-app-2: remove the one you do not need, then add the AppImage again.
 appimage-app-1
 appimage-app-2
 SAM removed the app appimage-app-2
-SAM added the app appimage-app-1, unpacked into "{root}/two/.local/share/sam-core/apps/appimage-app-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/two/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
 version 2
 Name=App 1

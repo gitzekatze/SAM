@@ -26,7 +26,7 @@ before = '''
 row=${PWD##*/service-}
 echo "$0" > real
 ls -l "/proc/$PPID/fd" | grep -c socket: > sockets
-home=home/.local/share/sam-core/apps/app/home
+home=home/.local/share/sam-jail/apps/app/home
 mkdir -m 700 "$home"
 echo "$row" > "$home/row"
 echo kept > "$home/kept"
@@ -207,7 +207,7 @@ chmod +x bwrap
 cat > outside.py <<'END'
 import os, signal, sys, time
 
-HOME = "home/.local/share/sam-core/apps/app/home/"
+HOME = "home/.local/share/sam-jail/apps/app/home/"
 row, launcher = sys.argv[1:]
 
 def wait_for(name):
@@ -273,18 +273,18 @@ esac
 # the log; and only where it is so, that a program asked for ran, or that the
 # start left a process or a folder.
 after = '''
-home=home/.local/share/sam-core/apps/app/home
+home=home/.local/share/sam-jail/apps/app/home
 cat "$home/app"
 [ ! -e outside ] || cat outside
 case $PWD in
-*-builds | *-few | *-missing) cat home/.local/state/sam-core/logs/app/1.log ;;
+*-builds | *-few | *-missing) cat home/.local/state/sam-jail/logs/app/1.log ;;
 esac
 [ -z "$(find "$home" -name ran)" ] || echo "a program ran"
 left() { cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' ' ' | grep -q "$PWD/[h]ome\|inside --room[s]"; }
 i=0
 while left && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
 left && echo "a process is left"
-[ -z "$(ls -A run/sam-core/app)" ] || echo "a folder is left"
+[ -z "$(ls -A run/sam-jail/app 2>&1)" ] || echo "a folder is left"
 '''
 
 # What the helper gets in the second box, by the name of the start: what

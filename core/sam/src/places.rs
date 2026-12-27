@@ -117,7 +117,7 @@
 
 use crate::boxes::{self, Mount};
 use crate::permissions::{Access, Permissions, UserFolder};
-use crate::record::{DATA, STATE};
+use crate::record::{DATA, STARTS, STATE};
 use crate::{quoted, Error};
 use rustix::fs::{openat2, Mode, OFlags, ResolveFlags, CWD};
 use std::ffi::{OsStr, OsString};
@@ -347,7 +347,7 @@ impl Host {
         let states = moved.chain([home.join(".local/state")]);
         start.extend(states.map(|p| (p, false)));
         let mut own = vec![home.join(DATA), home.join(STATE)];
-        own.extend([runtime.join("sam-core"), runtime.join(TODAYS_SAM)]);
+        own.extend([STARTS, TODAYS_SAM].map(|f| runtime.join(f)));
         own.extend(configs.iter().chain(&datas).map(|f| f.join(TODAYS_SAM)));
         // A user name that is one name of a path: not empty, no "/", not
         // "." or "..".

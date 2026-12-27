@@ -22,7 +22,7 @@ fedora) rpm -q glycin-loaders glycin-libs gdk-pixbuf2 ;;
 arch) pacman -Q glycin gdk-pixbuf2 ;;
 *) echo "no versions known for $ID" ;;
 esac > measured 2>&1
-cd home/.local/share/sam-core/apps/app
+cd home/.local/share/sam-jail/apps/app
 mkdir -m 700 home
 cd home
 base64 -d > picture.png <<'END'
@@ -67,8 +67,8 @@ END
 # trials, whose program is true. What the app's programs and the log said in
 # full goes to the test's errors.
 after = '''
-home=home/.local/share/sam-core/apps/app/home
-log=home/.local/state/sam-core/logs/app/1.log
+home=home/.local/share/sam-jail/apps/app/home
+log=home/.local/state/sam-jail/logs/app/1.log
 cat "$home/errors" "$log" >> measured 2>&1
 cat "$home/app"
 echo "without a sandbox: $(grep -ci 'without sandbox' measured)"

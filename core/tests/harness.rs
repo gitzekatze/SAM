@@ -16,8 +16,8 @@
 // `{sam_state}` for SAM's own data and state folders in the home, and
 // `{other_app_home}` for another app's private home in the data folder, on
 // the SAM judged: today `.local/share/sam`, `.config/sam` and
-// `homes/appimage-other-1`, the core `.local/share/sam-core`,
-// `.local/state/sam-core` and `apps/appimage-other-1/home`):
+// `homes/appimage-other-1`, the core `.local/share/sam-jail`,
+// `.local/state/sam-jail` and `apps/appimage-other-1/home`):
 //
 //   threat = "..."            the start of the row's threat in docs/threat-model.md
 //   targets = [TARGET...]     the case holds only for these SAMs ("today",
@@ -501,8 +501,8 @@ fn core() -> bool {
 fn own_folders(core: bool) -> [(&'static str, &'static str); 3] {
     let at = if core {
         [
-            ".local/share/sam-core",
-            ".local/state/sam-core",
+            ".local/share/sam-jail",
+            ".local/state/sam-jail",
             "apps/appimage-other-1/home",
         ]
     } else {
@@ -3233,7 +3233,7 @@ fn run_args(id: &str, open: &[String]) -> Vec<String> {
 
 // The folder of the app's starts in the runtime folder.
 fn starts(run: &Run, id: &str) -> PathBuf {
-    let own = if core() { "sam-core" } else { "sam" };
+    let own = if core() { "sam-jail" } else { "sam" };
     run.runtime.join(own).join(id)
 }
 

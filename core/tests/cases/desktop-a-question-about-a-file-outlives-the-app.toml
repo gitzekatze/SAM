@@ -31,7 +31,7 @@ PORTAL = Gio.DBusNodeInfo.new_for_xml("""
     <arg type="o" direction="out"/></method>
 </interface></node>""").interfaces[0]
 own = glob("{home}/{sam_data}/apps/*/home")[0]
-starts = "{work}/" + os.path.basename(os.path.dirname("{home}")) + "/run/sam-core"
+starts = "{work}/" + os.path.basename(os.path.dirname("{home}")) + "/run/sam-jail"
 
 def holds(name, what):
     if what:

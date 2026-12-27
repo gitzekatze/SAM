@@ -303,6 +303,10 @@ fn sams_own_folders_and_todays_sams_stay_hidden_wherever_they_are() {
     // folder XDG_CONFIG_HOME names.
     let todays = "[extraction]\nlocation = '~/Unpacked'";
     h.file(".config/sam/config.toml", todays);
+    // SAM's own folders, kept on another drive: what holds the apps and the
+    // logs there is refused as SAM's own, by no other rule.
+    h.link("loc/share/sam-jail", "disk/apps");
+    h.link("loc/state/sam-jail", "disk/logs");
     // Today's SAM's folder in the moved data folder lies in a place of rule
     // 2, which is judged first.
     let own = [
@@ -310,13 +314,18 @@ fn sams_own_folders_and_todays_sams_stay_hidden_wherever_they_are() {
         ("data/sam/homes", 2),
         ("Unpacked/app", 3),
         ("{run}", 3),
-        ("{run}/sam-core", 3),
+        ("{run}/sam-jail", 3),
         ("{run}/sam", 3),
-        ("loc/share/sam-core", 2),
+        ("loc/share", 2),
+        ("disk/apps", 3),
+        ("disk/logs", 3),
     ];
-    for (path, rule) in own {
-        assert_eq!(refused(h.grant(path, "read-only")), rule, "{path}");
-    }
+    // The rule that refuses each, or 0 where SAM would show it.
+    let rule = |(path, _)| {
+        h.grant(path, "read-only")
+            .map_or_else(|e| refused(Err(e)), |_| 0)
+    };
+    assert_eq!(own.map(rule), own.map(|(_, rule)| rule));
     // A damaged settings file of today's SAM stops only a start that
     // judges a place.
     h.file("cfg/sam/config.toml", "[extraction");
@@ -744,7 +753,7 @@ fn only_fonts_and_themes_without_links_that_hold_no_keys_are_shown() {
         ("{home}/.local/other", "{home}/k"),
         ("{home}/k/share", "{home}/k"),
         ("{home}/k/share", "{home}/k/share"),
-        ("{home}/.local/share/sam-core/share", "{home}/k"),
+        ("{home}/.local/share/sam-jail/share", "{home}/k"),
         ("{home}/Unpacked/share", "{home}/k"),
         ("{run}/share", "{home}/k"),
     ] {
@@ -768,7 +777,7 @@ fn only_fonts_and_themes_without_links_that_hold_no_keys_are_shown() {
 // of a linked dot file is refused.
 #[test]
 fn a_home_in_tmp_keeps_the_real_places_of_its_dot_links() {
-    let root = PathBuf::from(format!("/tmp/sam-core-places-{}", std::process::id()));
+    let root = PathBuf::from(format!("/tmp/sam-places-{}", std::process::id()));
     let (home, run) = (root.join("home"), root.join("run"));
     fs::create_dir_all(home.join("dotfiles")).unwrap();
     fs::create_dir_all(&run).unwrap();
