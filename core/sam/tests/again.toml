@@ -397,14 +397,14 @@ while the app runs:
 sam-jail: appimage-app-1 is running (maybe only in the system tray). Close it first, then add its AppImage again.
 SAM added the app appimage-other-1, unpacked into "{root}/locked/.local/share/sam-core/apps/appimage-other-1/app"
 while SAM asks:
-sam-jail: appimage-app-1 is being removed, reviewed or added again
-sam-jail: appimage-app-1 is being removed, reviewed or added again
+sam-jail: appimage-app-1 is being changed, removed, reviewed or added again
+sam-jail: appimage-app-1 is being changed, removed, reviewed or added again
 version 1
-sam-jail: appimage-app-1 is being removed, reviewed or added again
-sam-jail: appimage-app-1 is being removed, reviewed or added again
+sam-jail: appimage-app-1 is being changed, removed, reviewed or added again
+sam-jail: appimage-app-1 is being changed, removed, reviewed or added again
 version 1
-sam-jail: appimage-app-1 is being removed, reviewed or added again
-sam-jail: appimage-app-1 is being removed, reviewed or added again
+sam-jail: appimage-app-1 is being changed, removed, reviewed or added again
+sam-jail: appimage-app-1 is being changed, removed, reviewed or added again
 version 2
 appimage-app-1
 appimage-other-1

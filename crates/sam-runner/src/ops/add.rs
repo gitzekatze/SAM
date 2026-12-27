@@ -78,7 +78,7 @@ impl Sam {
                 return Err(sam_core::error::CodedError::new(
                     "tmp-grant-refused",
                     sam_core::i18n::trf(
-                        "SAM does not add {app} with {path}: programs outside the sandbox listen there, and the app could use them to run commands outside its sandbox. Nothing was added. Add the app without it, then give it a folder of its own on its page.",
+                        "SAM does not add {app} with {path}: programs outside the sandbox listen there, and the app could use them to run commands outside its sandbox. Nothing was added. Add the app without it, then give it a folder of its own: `sam-jail set` names it when you ask for this place.",
                         &[
                             ("app", &sam_core::util::display_safe(&name, 80)),
                             ("path", &sam_core::util::display_safe(grant, 200)),

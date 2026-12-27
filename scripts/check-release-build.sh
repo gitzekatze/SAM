@@ -17,9 +17,9 @@
 # a fresh home folder; a program that follows the switches would follow
 # every other developer variable too, and the build is refused.
 #
-# The other programs of a release (sam-jail-run, sam-jail-gui) come from the
-# same build and share the crate that reads the variables (sam-core), so
-# the answer holds for them, unless a Cargo configuration changes the
+# The other program of a release (sam-jail-run) comes from the same build
+# and shares the crate that reads the variables (sam-core), so
+# the answer holds for it, unless a Cargo configuration changes the
 # release profile of one package only.
 #
 # The check cannot reach the real home folder or the real SAM folders, even

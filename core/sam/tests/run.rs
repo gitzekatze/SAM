@@ -214,7 +214,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     let removing = fs::File::open(runtime.join("sam-core/.app-64.lock")).unwrap();
     removing.lock().unwrap();
     let busy = start("app-64").unwrap_err().to_string();
-    assert!(busy.contains("app-64 is being removed"), "{busy}");
+    assert!(busy.contains("app-64 is being changed, removed"), "{busy}");
     drop(removing);
     // A folder granted read-write, which the box shows in the home. A
     // running copy of the app swaps the folder on its way in the app's home

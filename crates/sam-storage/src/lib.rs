@@ -907,7 +907,7 @@ impl PresetStore {
             return Err(sam_core::error::CodedError::new(
                 "tmp-grant-refused",
                 sam_core::i18n::trf(
-                    "SAM does not save {path} in the preset “{preset}”: programs outside the sandbox listen there, and an app could use them to run commands outside its sandbox. Nothing was saved. Give each app a folder of its own in /tmp instead; SAM offers one on the app's page.",
+                    "SAM does not save {path} in the preset “{preset}”: programs outside the sandbox listen there, and an app could use them to run commands outside its sandbox. Nothing was saved. Give each app a folder of its own in /tmp instead: `sam-jail set` names it when you ask for this place for one app.",
                     &[
                         ("path", &sam_core::util::display_safe(path, 200)),
                         ("preset", &sam_core::util::display_safe(&preset.name, 80)),

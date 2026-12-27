@@ -6,11 +6,9 @@ file per language, and `po/LINGUAS` lists the languages.
 
 ## What is translated
 
-- **Everything in the window:** headings, buttons, menus, tooltips, the start
-  page, toasts and dialogs.
 - **Every message from SAM's core:** permission titles and explanations,
   warnings, hints, repair advice, check results, update and error messages.
-  The window shows these, so they are translated where they are made
+  They are translated where they are made
   (`sam-core`, `sam-runner`, `sam-sandbox` and the other crates).
 - **The command line's sentences,** such as confirmations and error messages.
 
@@ -31,7 +29,7 @@ msginit -i po/sam.pot -o po/it.po -l it   # start a new language, then add "it" 
 python3 scripts/i18n.py stats             # how much of each language is done
 python3 scripts/i18n.py check             # complete, and placeholders kept
 make mo                                   # compile into target/locale
-cargo build && LANGUAGE=it target/debug/sam-jail-gui   # try it in a developer build
+cargo build && LANGUAGE=it target/debug/sam-jail permissions   # try it in a developer build
 ```
 
 Edit a `.po` file with any PO editor (Poedit, Lokalize, GNOME Translation
@@ -61,7 +59,7 @@ Address the user informally, as a friend would: du in German, tú in Spanish, tu
 ## Marking texts in the code
 
 Every text a person reads goes through one of these functions from
-`sam_core::i18n` (in the window also `crate::i18n`):
+`sam_core::i18n`:
 
 - `tr("Text")` for a plain text;
 - `trf("Copied {name}", &[("name", &name)])` for a text with values; give
@@ -77,5 +75,5 @@ error happened, give the error a code (`sam_core::error::CodedError`) instead
 of comparing its text.
 
 `scripts/i18n.py` finds the texts. Some helpers translate their arguments
-themselves (`Warning::new`, `perm!`, `opt` and others); the `CALLS` table at
+themselves (`Warning::new`, `perm!` and others); the `CALLS` table at
 the top of the script lists them.

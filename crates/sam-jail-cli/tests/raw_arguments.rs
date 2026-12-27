@@ -193,7 +193,7 @@ fn preset(name: &str, advanced: &str) -> String {
 
 /// Every way of starting the app `id` stops before anything runs, with
 /// [`CODE`], naming the setting, the app and the command that removes the
-/// arguments; the window's evaluation of its settings shows the same text
+/// arguments; `sam-jail evaluate` of its settings shows the same text
 /// as a warning on the setting. What went wrong, one line each.
 fn stops(root: &Path, case: &str, id: &str) -> Vec<String> {
     let mut failures = Vec::new();
@@ -202,9 +202,7 @@ fn stops(root: &Path, case: &str, id: &str) -> Vec<String> {
     let names_it = |said: &str| {
         said.contains("Raw Bubblewrap arguments are no longer supported, and the settings of ")
             && said.contains(" still have 1 of them. SAM does not start the app with them.")
-            && said.contains(&format!(
-                "Remove them on the app's page, or with `sam-jail set {id} {KEY} '[]'`."
-            ))
+            && said.contains(&format!("Remove them with `sam-jail set {id} {KEY} '[]'`."))
     };
     let cli = env!("CARGO_BIN_EXE_sam-jail");
     for (what, args) in [
@@ -253,7 +251,7 @@ fn stops(root: &Path, case: &str, id: &str) -> Vec<String> {
     if calls.lines().any(|l| l.contains(id)) {
         failures.push(format!("{case}: Bubblewrap ran for the app:\n{calls}"));
     }
-    // The window's evaluation of these settings.
+    // The evaluation of these settings.
     let o = sam_at(
         cli,
         root,
@@ -265,7 +263,7 @@ fn stops(root: &Path, case: &str, id: &str) -> Vec<String> {
         w["key"] == KEY && w["code"] == CODE && names_it(w["message"].as_str().unwrap_or_default())
     });
     if !shown {
-        failures.push(format!("{case}: the window shows no warning: {warnings}"));
+        failures.push(format!("{case}: evaluate shows no warning: {warnings}"));
     }
     failures
 }
@@ -274,16 +272,15 @@ fn stops(root: &Path, case: &str, id: &str) -> Vec<String> {
 /// start from the command line and from the menu, the sandbox check and
 /// the generated command each stop before any Bubblewrap runs for the app,
 /// with the code `raw-arguments-removed`, naming the app, the setting and
-/// the command that removes them, and the window shows the same text as a
+/// the command that removes them, and `evaluate` shows the same text as a
 /// warning on the setting. The arguments get there through an app record
 /// changed by hand (and confirmed), a whole set saved through
 /// `profile set`, the same as JSON under SAM 0.1.0's name
 /// `extra_backend_args`, and a hand-written preset applied to the app, once
 /// under `extra_bwrap_args` and once under `extra_backend_args`. Settings
-/// checked before an app is added (`verify PATH --permissions-stdin`, also
-/// the window's Test there) stop the same way, under either name, and the
-/// stop names the settings being checked, since there is no app and no app
-/// page yet.
+/// checked before an app is added (`verify PATH --permissions-stdin`) stop
+/// the same way, under either name, and the stop names the settings being
+/// checked, since there is no app yet.
 #[test]
 fn settings_with_raw_bubblewrap_arguments_do_not_start_and_name_the_setting() {
     if !bwrap_works() {
@@ -365,10 +362,9 @@ fn settings_with_raw_bubblewrap_arguments_do_not_start_and_name_the_setting() {
     }
 
     // Settings checked before the app is added (`verify PATH
-    // --permissions-stdin`, the call the window's Test makes on the page
-    // of an AppImage not yet added), under each name: the check stops
-    // before any Bubblewrap runs, naming the settings being checked, never
-    // an app ID or an app page, which do not exist yet.
+    // --permissions-stdin`), under each name: the check stops before any
+    // Bubblewrap runs, naming the settings being checked, never an app ID
+    // or a command for one, which does not exist yet.
     let img = fixture(root, "NotAdded");
     for name in ["extra_bwrap_args", "extra_backend_args"] {
         let case = format!("settings checked before adding, under {name}");
@@ -392,7 +388,7 @@ fn settings_with_raw_bubblewrap_arguments_do_not_start_and_name_the_setting() {
             || v["code"] != CODE
             || !said.contains("the settings you are checking still have 1 of them")
             || said.contains("sam-check-preview")
-            || said.contains("app's page")
+            || said.contains("sam-jail set")
         {
             failures.push(format!(
                 "{case}: {:?}: {v} {}",
@@ -438,11 +434,9 @@ fn settings_with_raw_bubblewrap_arguments_do_not_start_and_name_the_setting() {
 
 /// Raw Bubblewrap arguments are removed with the one command the stop
 /// names: `sam-jail set <app> advanced.extra_bwrap_args '[]'` succeeds and
-/// reads the setting back as an empty list. The app page's *Remove raw
-/// arguments* removes them through the call the page makes for every
-/// change, `sam-jail profile change <app> --yes` with the settings before
-/// and after, the list emptied and nothing else changed (the page's side:
-/// `the_page_offers_removing_raw_arguments`). Each way starts from a preset
+/// reads the setting back as an empty list. `sam-jail profile change <app>
+/// --yes`, with the settings before and after, the list emptied and nothing
+/// else changed, removes them too. Each way starts from a preset
 /// that put the arguments into the app's settings, so that the app stops;
 /// afterwards `get` reads an empty list, the settings hold none, and the
 /// app starts.
@@ -460,7 +454,7 @@ fn raw_bubblewrap_arguments_are_removed_with_one_command() {
         preset("Raw", "extra_bwrap_args = [\"--unshare-net\"]\n"),
     )
     .unwrap();
-    for (i, way) in ["the command the stop names", "the app page's change"]
+    for (i, way) in ["the command the stop names", "a change of the settings"]
         .into_iter()
         .enumerate()
     {
