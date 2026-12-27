@@ -195,16 +195,21 @@ run("sam-jail", "set", "appimage-calm-1", "files.user_folders.documents=read-onl
 key("F5")
 gone("app has no internet")
 
-# The app runs on without the window, which finds it again, and closes it.
+# The app runs on without the window, which finds it again, and closes it. The
+# person reads on undisturbed where they are as it starts.
+go("local network: Off")
 press("Start calm")
 see("The app runs")
+see("local network: Off", lambda part: has(part, "FOCUSED"))
 back("calm")
 key("F10 Up Return")
 assert gui.wait(20) == 0
 gui = subprocess.Popen(["sam-jail-gui"])
 press("Details of calm, appimage-calm-1")
-press("Close the App")
+go("Close the App")
+key("Return")
 gone("The app runs")
+see("calm", lambda part: has(part, "FOCUSED"))
 
 # Where the app fails and SAM knows no reason, it says so, and all that is off.
 write(f"{apps}calm-1/home/fails", "")

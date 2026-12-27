@@ -11,11 +11,11 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
-// By an app's ID: what SAM said at its last add, and the rows of its first page
-// after that; and how many of its starts this window waits for, and what SAM
-// said of them, the last first.
+// By an app's ID, what SAM said at its last add, and the rows of its first page
+// after that. And each thing SAM said of a start that this window waits for,
+// with the app's ID and a mark of the start's own.
 type Hints = HashMap<String, (Vec<String>, Option<Vec<Row>>)>;
-pub type Runs = HashMap<String, (u32, Vec<String>)>;
+pub type Run = (String, Rc<()>, String);
 
 pub struct Main {
     pub window: adw::ApplicationWindow,
@@ -27,7 +27,7 @@ pub struct Main {
     pub shown: RefCell<Option<List>>,
     pub last: RefCell<String>,
     pub hints: RefCell<Hints>,
-    pub runs: RefCell<Runs>,
+    pub runs: RefCell<Vec<Run>>,
     // An add is under way: one at a time, as each may ask.
     pub adds: Cell<bool>,
     // What the check of this computer shows; whether one is under way; and

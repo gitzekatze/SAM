@@ -3,19 +3,21 @@
 // each. The page knows no permission by its name: sam-jail names them all, with
 // their words, their ratings and what they can be set to.
 //
-// While the app runs, whatever SAM said of its start stands at the top of the
-// page, above all a protection that this computer lacks: at once where this
-// window started it, and from the app's log whoever did.
+// While the app runs, a protection that it lacks stands at the top of the page,
+// whoever started it, by what sam-jail says of the starts that run. Where this
+// window started it, whatever else SAM says of that start stands there too,
+// until that very start has ended, and all of it at once.
 
-use crate::call::{in_terminal, sam, until, Ended, Info, Log, Row};
+use crate::call::{in_terminal, sam, until, Ended, Info, Row};
 use crate::list::icon;
-use crate::window::{below, focus, page, Main, Runs};
+use crate::window::{below, focus, page, Main, Run};
 use crate::{ask, pages};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use glib::clone;
 use serde::de::IgnoredAny;
 use std::cell::{Cell, RefCell};
+use std::mem::take;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -23,6 +25,9 @@ pub struct AppPage {
     main: Rc<Main>,
     id: String,
     pub page: adw::NavigationPage,
+    // Says that the app runs. It comes and goes beside the content, which so
+    // stays as it is, with the person's place in it.
+    banner: gtk::Widget,
     content: adw::Bin,
     // What the page shows, to leave it alone where nothing changed, unless it
     // is to be built `again`, for the keyboard's focus.
@@ -59,19 +64,29 @@ pub fn open(main: &Rc<Main>, id: &str) {
     }
     main.last.replace(id.to_owned());
     let content = adw::Bin::new();
-    let page = page(id, &content, None);
+    let banner = ask::banner("The app runs");
+    banner.set_revealed(false);
+    banner.set_button_label(Some("_Close the App"));
+    let page = page(id, &below(&banner, &content), None);
     main.pages.push(&page);
-    main.open.replace(Some(Rc::new(AppPage {
+    let app = Rc::new(AppPage {
         main: main.clone(),
         id: id.to_owned(),
         page,
+        banner: banner.clone().upcast(),
         content,
         shown: RefCell::default(),
         again: Cell::default(),
         changes: Cell::default(),
         last: RefCell::default(),
         rare: Cell::default(),
-    })));
+    });
+    banner.connect_button_clicked(clone!(
+        #[weak]
+        app,
+        move |_| app.stop()
+    ));
+    main.open.replace(Some(app));
     main.refresh();
 }
 
@@ -82,27 +97,24 @@ impl AppPage {
         let args = ["info".as_ref(), self.id.as_ref()];
         let window = self.main.window.clone();
         let info = sam::<Info>(&window, &args, stop).await;
-        // What SAM said of the last start, also of one from a menu or in a
-        // terminal. Each line there names who wrote it.
-        let mut log = Ok(Log::default());
-        if info.as_ref().is_ok_and(|info| info.app.running) {
-            log = sam::<Log>(&window, &["logs".as_ref(), self.id.as_ref()], stop).await;
-        }
         match info {
             // A change makes this answer an old one, and is read after it.
             _ if self.changes.get() || self.main.asked.get() => {}
             // The person went back meanwhile.
             _ if !matches!(&*self.main.open.borrow(), Some(open) if Rc::ptr_eq(open, self)) => {}
-            Ok(info) => {
-                let runs = self.main.runs.borrow().get(&self.id).cloned();
-                let mut warns = runs.unwrap_or_default().1;
-                match &log {
-                    Ok(log) => (log.text.lines())
-                        .filter_map(|line| line.strip_prefix("SAM: "))
-                        .for_each(|line| first(&mut warns, line)),
-                    // Nobody may take that for a start without a warning.
-                    Err(e) => first(&mut warns, &e.why),
+            Ok(mut info) => {
+                // Both have their place, and are no change of the rest.
+                let running = take(&mut info.app.running);
+                // The focus does not go with the button that closed the app.
+                if !running && self.banner.focus_child().is_some() {
+                    self.again.set(true);
                 }
+                self.banner.set_property("revealed", running);
+                let (lost, mut warns) = (take(&mut info.lost), vec![]);
+                let runs = self.main.runs.borrow();
+                let said = runs.iter().filter(|run| run.0 == self.id);
+                said.for_each(|run| first(&mut warns, &run.2));
+                lost.iter().for_each(|lost| first(&mut warns, lost));
                 let hints = self.hints(&info);
                 let now = Shown { info, warns, hints };
                 if self.again.get() || self.shown.borrow().as_ref() != Some(&now) {
@@ -148,23 +160,17 @@ impl AppPage {
             }
             let starts = ask::toast(&format!("SAM starts {id}"));
             main.toasts.add_toast(starts.clone());
-            // What the page says of an earlier start stays, as that may run on.
-            let warns = |shown: &Shown| shown.warns.clone();
-            let warns = app.shown.borrow().as_ref().map(warns).unwrap_or_default();
-            let begins = |runs: &mut Runs| runs.entry(id.clone()).or_insert((0, warns)).0 += 1;
-            begins(&mut main.runs.borrow_mut());
+            let own = Rc::new(());
             let heard = |note: Option<&str>| {
                 if let Some(note) = note {
-                    app.hears(note);
+                    app.hears(&own, note);
                 }
             };
             let (args, never) = (["run".as_ref(), id.as_ref()], gio::Cancellable::new());
             let ended = until::<Ended>(window, &args, &never, &mut vec![], &heard).await;
             starts.dismiss();
-            main.runs.borrow_mut().retain(|of, (count, _)| {
-                *count -= u32::from(of == id);
-                *count > 0
-            });
+            let others = |run: &Run| !Rc::ptr_eq(&run.1, &own);
+            main.runs.borrow_mut().retain(others);
             let (title, why, check) = match &ended {
                 Ok(end) if end.success => ("", String::new(), false),
                 // The person may have used it, and closed it: some apps end
@@ -174,7 +180,9 @@ impl AppPage {
                     ("", String::new(), false)
                 }
                 Ok(end) => ("Stopped", app.failure(end), false),
-                Err(e) => ("Did Not Start", e.why.clone(), e.answer == "no box"),
+                Err(e) if e.reply => ("Did Not Start", e.why.clone(), e.answer == "no box"),
+                // It may have run for long, or run on.
+                Err(e) => ("Is in an Unknown State", e.why.clone(), false),
             };
             if !title.is_empty() {
                 let way = match check {
@@ -194,14 +202,15 @@ impl AppPage {
     }
 
     // Shows at once, on the page of the app that is open, what SAM says of its
-    // start: the next read may take long.
-    fn hears(&self, note: &str) {
-        if let Some((_, warns)) = self.main.runs.borrow_mut().get_mut(&self.id) {
-            first(warns, note);
-        }
+    // start with the mark `own`, if that is new there: the next read may take
+    // long. Why the app failed is not among it: SAM says that in its reply.
+    fn hears(&self, own: &Rc<()>, note: &str) {
+        let run = (self.id.clone(), own.clone(), note.to_owned());
+        self.main.runs.borrow_mut().push(run);
         let open = self.main.open.borrow().clone();
         if let Some(open) = open.filter(|open| open.id == self.id) {
-            let shown = open.shown.take();
+            let new = |now: &mut Shown| !now.warns.iter().any(|one| one == note);
+            let shown = open.shown.borrow_mut().take_if(new);
             if let Some(mut now) = shown {
                 first(&mut now.warns, note);
                 open.show(now);
@@ -373,14 +382,7 @@ impl AppPage {
         let last = ask::group("");
         last.add(&self.button("Show the _Log", "", |app| pages::log(&app.main, &app.id)));
         shown.add(&last);
-        let banner = ask::banner(if app.running { "The app runs" } else { "" });
-        banner.set_button_label(Some("_Close the App"));
-        banner.connect_button_clicked(clone!(
-            #[weak(rename_to = app)]
-            self,
-            move |_| app.stop()
-        ));
-        self.content.set_child(Some(&below(&banner, &shown)));
+        self.content.set_child(Some(&shown));
         self.content.set_sensitive(true);
         // Beneath the log it would take the keyboard from there: it is built
         // again as the person comes back.

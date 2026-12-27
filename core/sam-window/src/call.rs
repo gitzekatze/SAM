@@ -91,6 +91,8 @@ pub struct Info {
     pub path: String,
     pub shown: String,
     pub terminal: bool,
+    // What the starts that run lack of SAM's protection.
+    pub lost: Vec<String>,
     pub rows: Vec<Row>,
 }
 
@@ -106,7 +108,7 @@ pub struct Ended {
     pub soon: bool,
 }
 
-#[derive(serde::Deserialize, Default)]
+#[derive(serde::Deserialize)]
 pub struct Log {
     pub text: String,
 }
@@ -130,16 +132,18 @@ pub struct Choice {
 }
 
 // Why SAM did not do it, in SAM's words, and SAM's word for that, if it has
-// one.
+// one. Without a reply it is the window's word, and SAM may have done it.
 pub struct Failed {
     pub why: String,
     pub answer: String,
+    pub reply: bool,
 }
 
 fn failed(why: impl Into<String>) -> Failed {
     Failed {
         why: why.into(),
         answer: String::new(),
+        reply: false,
     }
 }
 
@@ -263,6 +267,7 @@ pub async fn until<T: DeserializeOwned>(
             return Err(Failed {
                 why: String::deserialize(&line["error"]).map_err(misread)?,
                 answer: answer.unwrap_or_default().into(),
+                reply: true,
             });
         }
     }
