@@ -449,6 +449,7 @@
 // videos; access is "read-only" or "read-write".
 
 mod bus;
+mod desktop;
 mod noise;
 mod sound;
 mod terminal_model;

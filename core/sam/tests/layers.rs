@@ -10,6 +10,8 @@
 // SAM's error where SAM refuses it and EXDEV where SAM lets it through, and
 // none reaches the kernel. These tests run in CI only, never on a desktop.
 
+mod common;
+
 use landlock::{LandlockStatus, RulesetStatus, ABI};
 use libseccomp::{check_version, ScmpArch, ScmpSyscall, ScmpVersion};
 use sam::boxes::Kind;
