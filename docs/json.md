@@ -40,6 +40,7 @@ fields and codes do not change it, so skip what you do not know.
 | `incomplete` | The end of the file is missing, as in a download that stopped |
 | `other-processor` | The AppImage is for another kind of processor |
 | `damaged` | The AppImage does not unpack to an app |
+| `something-stays` | `uninstall` could not delete all that SAM made: `error` says what stays and why |
 
 ## Data
 
@@ -58,6 +59,7 @@ window or for people, and may change or go at any time.
 | `doctor` | `can_run` | `points` |
 | `version` | `version`, `contract` | |
 | `help` | | `help` |
+| `uninstall` | `removed`, `kept` | |
 
 - `app` is the app's ID, which the other commands take. `name` is the app's own
   word, so it may be empty or pass for another app's.
@@ -76,6 +78,12 @@ window or for people, and may change or go at any time.
   own, and where SAM was asked to close, even before the app ran (`exit_code`
   is then 143). Read `exit_code` too.
 - `asked` is how many running starts SAM asked to close.
+- `removed` and `kept` are lists of IDs: the apps that are gone, and those that
+  SAM could not remove, for example because they run. Both are also there with
+  the answer `something-stays`. Where `kept` is empty then, all apps are gone,
+  and something else stays, such as a menu entry whose command the person
+  changed, or a folder that is a link. SAM names a menu entry only this once.
+  Once the cause is gone, a second `uninstall` ends the work.
 
 ## Adding an app without a person at the screen
 

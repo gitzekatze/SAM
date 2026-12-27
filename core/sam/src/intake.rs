@@ -1683,7 +1683,7 @@ fn staging(apps: &Path) -> Result<Stage, Error> {
 
 // Removes the staging folders in SAM's apps folder `apps` that no running
 // add holds: what adds that were killed left.
-pub(crate) fn sweep(apps: &Path) {
+pub fn sweep(apps: &Path) {
     for entry in fs::read_dir(apps).into_iter().flatten().flatten() {
         let path = entry.path();
         if !entry.file_name().as_bytes().starts_with(b".adding-") {

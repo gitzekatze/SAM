@@ -4751,6 +4751,27 @@ the list does not show it as running, and a stop does not reach it; a remove
 and a review refuse all the same. `sam-jail logs ID` shows the log of the
 last start, and `sam-jail logs ID 2` to `5` the ones before.
 
+The core's `sam-jail uninstall` removes every app as `sam-jail remove` does,
+after one question that names them all, also what an add that was stopped left,
+and then the core's own folders, `~/.local/share/sam-jail` and
+`~/.local/state/sam-jail`. It goes on past what it cannot delete, such as an app
+that runs, names it with the reason and ends with an error; a second uninstall
+ends the work
+(`sam_lists_every_app_and_stops_and_removes_the_one_named_alone`):
+
+- It never touches your AppImages or the folders of today's SAM.
+- It deletes a folder among its apps only where that holds a record of the
+  core's or nothing at all, and its own folders only once they are empty. So
+  what you put there yourself stays.
+- Where you keep one of these folders elsewhere through a link, the apps there
+  go, but the link and the folder it leads to stay. Behind a link in the place
+  of a single app's folder nothing is deleted.
+- *Not covered:* the logs and the menu entry of an app whose folder you deleted
+  by hand stay, and the core names only the folder of the logs; the empty lock
+  files of the apps stay in the session's runtime folder until you log out;
+  and where `~/.local/share` or `~/.local/state` lies on a drive that is not
+  there, the core finds nothing in it and does not say so.
+
 Nobody reads what a program from the menu writes to its errors, so where
 `sam-jail open` fails there, or the app runs without Landlock or a part of it,
 the core has the desktop show a notification, with SAM's own sentence and the
