@@ -1,5 +1,6 @@
 // The window's one way to SAM: it runs sam-jail and reads what that answers.
-// The window opens none of SAM's files and none of an app's.
+// The window opens none of an app's files, and of SAM's only the icons it keeps
+// of its apps (icon() in list.rs).
 //
 // `sam-jail --ask` answers in lines of JSON (the top of sam-jail.rs). A line
 // `note` is a sentence for the person. A line `ask` is a question: the window
@@ -56,6 +57,33 @@ pub struct App {
 }
 
 #[derive(serde::Deserialize, PartialEq)]
+pub struct List {
+    pub apps: Vec<App>,
+    pub found: Vec<Found>,
+}
+
+// An AppImage that SAM found, and the ID of the app it would update, if any.
+#[derive(serde::Deserialize, PartialEq)]
+pub struct Found {
+    pub path: String,
+    pub shown: String,
+    #[serde(rename = "for")]
+    pub of: String,
+}
+
+#[derive(serde::Deserialize)]
+pub struct Added {
+    pub app: String,
+    pub entry: Entry,
+}
+
+// What the AppImage says of itself: its name, which may be empty.
+#[derive(serde::Deserialize)]
+pub struct Entry {
+    pub name: String,
+}
+
+#[derive(serde::Deserialize, PartialEq)]
 pub struct Info {
     #[serde(flatten)]
     pub app: App,
@@ -103,17 +131,26 @@ fn misread(e: impl Display) -> Failed {
 
 // Runs sam-jail with `args` and gives its reply's data. Its questions show
 // above `parent`, each with what it said before; what it says after the last
-// one shows after the reply.
-// `stop` asks sam-jail to end, which then replies that it did not finish.
+// one shows after the reply, but not to who stopped it in time. Both name the
+// file or the app they are about, the second of `args`.
+// `stop` asks sam-jail to end, which then replies that it did not finish, or
+// not at all; `agreed` is called at the person's yes.
 pub async fn sam<T: DeserializeOwned>(
     parent: &impl IsA<gtk::Widget>,
     args: &[&OsStr],
     stop: &gio::Cancellable,
+    agreed: impl Fn(),
 ) -> Result<T, Failed> {
     let mut notes = vec![];
-    let done = answer(parent, args, stop, &mut notes).await;
-    if !notes.is_empty() {
-        ask::tell(parent, "SAM Has Something to Say", &notes.join("\n\n")).await;
+    let of = args.get(1).map(|of| ask::named(of.as_ref()));
+    let of = of.unwrap_or_default();
+    let done = answer(parent, args, stop, agreed, &of, &mut notes).await;
+    if !notes.is_empty() && (done.is_ok() || !stop.is_cancelled()) {
+        let title = match &of[..] {
+            "" => "SAM Has Something to Say".into(),
+            of => format!("SAM Has Something to Say About {of}"),
+        };
+        ask::tell(parent, &title, &notes.join("\n\n")).await;
     }
     done
 }
@@ -122,6 +159,8 @@ async fn answer<T: DeserializeOwned>(
     parent: &impl IsA<gtk::Widget>,
     args: &[&OsStr],
     stop: &gio::Cancellable,
+    agreed: impl Fn(),
+    of: &str,
     notes: &mut Vec<String>,
 ) -> Result<T, Failed> {
     // The sam-jail that was installed with this window, beside it: never one
@@ -157,13 +196,17 @@ async fn answer<T: DeserializeOwned>(
                     // What SAM said before stands above, as on a terminal.
                     notes.push(question.says);
                     question.says = std::mem::take(notes).join("\n\n");
-                    ask::agreed(parent, &question).await
+                    // One that grants nothing takes something away.
+                    ask::agreed(parent, &question, of, question.may.is_empty()).await
                 }
                 Err(e) => {
                     unread = Some(misread(e));
                     false
                 }
             };
+            if yes {
+                agreed();
+            }
             let word = if yes { "yes\n" } else { "no\n" };
             // Where sam-jail is gone, its reply is missing too.
             let _ = input.write_all_future(word, glib::Priority::DEFAULT).await;
