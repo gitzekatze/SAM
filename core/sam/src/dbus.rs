@@ -125,7 +125,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::thread::{self, JoinHandle};
 
-const PROXY: &str = "/usr/bin/xdg-dbus-proxy";
+pub const PROXY: &str = "/usr/bin/xdg-dbus-proxy";
 
 // The desktop portal's functions an app may call, beside the link portal,
 // which has a switch of its own, and those that need the network.
@@ -257,8 +257,10 @@ fn rules(permissions: &Permissions, id: &AppId) -> Vec<String> {
 // The first 40 characters of what the filter answers to --version, as it
 // says them, for the system check (doctor.rs); it has 5 s to answer.
 pub fn version() -> String {
-    let mut ask = Command::new("/usr/bin/timeout");
-    let said = ask.args(["5", PROXY, "--version"]).env_clear().output();
+    let said = Command::new("/usr/bin/timeout")
+        .args(["5", PROXY, "--version"])
+        .env_clear()
+        .output();
     let said = said.map(|o| o.stdout).unwrap_or_default();
     let said = String::from_utf8_lossy(&said);
     said.trim().chars().take(40).collect()

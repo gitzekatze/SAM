@@ -8,18 +8,21 @@
 // point and says what failed, but passes on no advice to weaken the computer
 // and no code a terminal obeys, and sends nobody to the check itself, and a
 // Bubblewrap that hangs does not hang it, and one that builds no box is
-// named with its version. So is the D-Bus filter, with what to look for, as
-// the number alone does not tell whether the copy has every fix; an odd
-// answer, of which it shows the start, is no failure, nor is a filter that does
-// not end after it. Asked to close before its box ran, it says that it did not
-// finish.
+// named with its version. So is the D-Bus filter, with what to look for
+// where its number does not tell that it is repaired: before 0.1.9, and with
+// an odd answer, of which it shows the start. Neither is a failure, nor is a
+// filter that does not end after it. Asked to close before its box ran, it says
+// that it did not finish.
 // This test runs Bubblewrap, PipeWire and SAM's D-Bus filter, so it runs in
 // CI only, never on a desktop.
 
 mod common;
 
 use common::{host, INSIDE};
-use sam::boxes::Bubblewrap;
+use sam::{
+    boxes::Bubblewrap,
+    dbus::{version, PROXY},
+};
 use std::{fs, os::unix::net::UnixListener, process::Command};
 
 // Checks in the new namespaces `new`, after the shell's `change`, with a
@@ -52,15 +55,17 @@ fn bwrap() -> String {
     bwrap.path().display().to_string()
 }
 
-// Has the program `at` be the shell script `script`.
+// Has the program `at` be the shell script `script`, and keeps it as `old`
+// in the home.
 fn over(at: &str, script: &str) -> String {
-    format!("echo '#!/bin/sh\n{script}; exit 1' > new; chmod +x new; mount --bind new {at}")
+    format!(
+        "cp {at} old; echo '#!/bin/sh\n{script}; exit 1' > new; chmod +x new; \
+         mount --bind new {at}"
+    )
 }
 
 // The start of a Bubblewrap that says its version, but builds no box.
 const VERSION: &str = "[ $1 = --version ] && exec echo bubblewrap 0.12.0\n";
-
-const FILTER: &str = "/usr/bin/xdg-dbus-proxy";
 
 // Its Bubblewrap has SAM asked to close, and never builds the box.
 #[test]
@@ -101,22 +106,36 @@ fn the_check_of_the_computer_passes_where_a_start_works_and_fails_where_it_would
     let left = "set -- --json; \
                 mkdir -p ../run/sam-doctor-$$/.local/share/sam-core/apps/doctor/app/AppRun";
     // A list in its order; Landlock comes before sound.
-    let says = r#""can_run":true*"ok"},{"name":"sound"*"ok"},{"name":"desktop bus"*xdg-dbus-proxy 0.*"not checked"}]"#;
-    check("doctor", "--", left, 0, says);
-    // The computer's own filter, but that its version is too long to show in
-    // full, and that it goes on after it.
-    let hangs = "[ $1 = --version ] && \
-                 echo \"\x1b[31m0.1234567890123456789012345678901234567890\" && exec sleep 100\n\
-                 exec '\"$PWD\"'/filter \"$@\"";
-    let change = format!("cp {FILTER} filter; {}", over(FILTER, hangs));
     let says =
-        "ok: desktop bus: *\"\\u{1b}[31m0.123456789012345678901234567890123\"*CVE-2026-94422";
-    check("doctor", "-Urm", &change, 0, says);
+        r#""can_run":true*"ok"},{"name":"sound"*"ok"},{"name":"desktop bus"*"not checked"}]*"#;
+    // Debian 13 has the filter 0.1.6 and Ubuntu 26.04 has 0.1.7, so there it
+    // says what to look for; the other systems have 0.1.9 or newer.
+    let hint = if version().ends_with(['6', '7']) {
+        "CVE"
+    } else {
+        "\". Only"
+    };
+    check("doctor", "--", left, 0, &(says.to_owned() + hint));
+    // The computer's own filter, but that it goes on after its version, which
+    // is newer, or none and too long to show in full.
+    for (version, says) in [
+        ("xdg-dbus-proxy 0.1.10", "10\". Only"),
+        (
+            "\x1b[31m0.1234567890123456789012345678901234567890",
+            "ok: desktop bus: *\"\\u{1b}[31m0.123456789012345678901234567890123\"*CVE-2026-94422",
+        ),
+    ] {
+        let hangs = format!(
+            "[ $1 = --version ] && echo \"{version}\" && exec sleep 100\n\
+             exec '\"$PWD\"'/old \"$@\""
+        );
+        check("doctor", "-Urm", &over(PROXY, &hangs), 0, says);
+    }
 
     let bwrap = &bwrap();
     let refuses = VERSION.to_owned() + "echo \"No \x1b[31mright. Use sysctl\" >&2";
     // Nor a PipeWire.
-    let no_filter = over(FILTER, ":") + "; rm ../run/pipewire-0";
+    let no_filter = over(PROXY, ":") + "; rm ../run/pipewire-0";
     for (change, says) in [
         (
             over(bwrap, "exec sleep 100"),
