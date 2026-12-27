@@ -115,7 +115,7 @@ impl AppPage {
             // A change makes this answer an old one, and is read after it.
             _ if self.changes.get() || self.main.asked.get() => {}
             // The person went back meanwhile.
-            _ if !matches!(&*self.main.open.borrow(), Some(open) if Rc::ptr_eq(open, self)) => {}
+            _ if !self.stays() => {}
             Ok(mut info) => {
                 // Both have their place, and are no change of the rest.
                 let running = take(&mut info.app.running);
@@ -150,6 +150,11 @@ impl AppPage {
                 });
             }
         }
+    }
+
+    // Whether this page is open still, and not another app's.
+    fn stays(&self) -> bool {
+        matches!(&*self.main.open.borrow(), Some(open) if open.page == self.page)
     }
 
     // What SAM said at the app's last add, but for what it says each time. It
@@ -325,12 +330,20 @@ impl AppPage {
             match done {
                 Ok(_) if args[0] == "remove" => {
                     app.main.toast(&format!("SAM removed {}", app.id));
-                    app.main.pages.pop_to_tag("apps");
+                    if app.stays() {
+                        app.main.pages.pop_to_tag("apps");
+                    }
                 }
-                // Who said no knows.
+                // Who said no knows. SAM may have done a part of it.
                 Err(e) if e.answer != "needs your yes" => {
-                    let way = way(&e.answer);
-                    if ask::offer(window, "SAM Did Not Do That", &e.why, way).await {
+                    let title = if args[0] == "set" {
+                        "SAM Did Not Finish the Change"
+                    } else if args[0] == "review" {
+                        "SAM Did Not Finish the Review"
+                    } else {
+                        "SAM Did Not Finish the Removal"
+                    };
+                    if ask::offer(window, title, &e.why, way(&e.answer)).await {
                         app.leads(&e.answer);
                     }
                 }
@@ -465,8 +478,9 @@ impl AppPage {
     // folder more.
     fn permission(self: &Rc<Self>, one: &Row) -> gtk::Widget {
         let about = match (&one.rating[..], &one.value[..]) {
-            ("", _) => one.words.clone(),
-            (rating, "off") => format!("If on, {rating}: {}", one.words),
+            // For "Refused" they say why SAM refuses the folder.
+            ("" | "Refused", _) => one.words.clone(),
+            (rating, "off") => format!("Would let the app {} ({rating})", one.words),
             (rating, _) => format!("{rating}: {}", one.words),
         };
         let (key, choices) = (one.key.clone(), &one.choices);

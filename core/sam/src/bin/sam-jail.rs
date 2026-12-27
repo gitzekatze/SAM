@@ -758,10 +758,12 @@ fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
     let next = "Give it on a terminal or with --yes";
     let did = if review {
         let (host, yes) = (Host::new(var)?, yes.then_some(true));
-        let at = Record::read(host.home(), &AppId::new(id)?)?.appimage;
-        let (.., says) = sam::menu::others(&host, &at);
-        says.iter().for_each(|line| told(line));
-        run::review(&host, id, |asked| agreed(yes, next, asked))?;
+        run::review(&host, id, |asked| {
+            let at = Record::read(host.home(), &AppId::new(id)?)?.appimage;
+            let (.., says) = sam::menu::others(&host, &at);
+            says.iter().for_each(|line| told(line));
+            agreed(yes, next, asked)
+        })?;
         "confirmed the settings of"
     } else {
         let home = needed("HOME")?;

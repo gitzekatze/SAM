@@ -205,9 +205,10 @@ impl Main {
         self.toasts.add_toast(ask::toast(says));
     }
 
-    // Reads the apps anew, and the one whose page is open: one read at a time,
-    // and one more where somebody asked for it meanwhile, so that no older
-    // answer shows over a newer one. One that takes long says so, and Cancel
+    // Reads the app anew whose page is open, first, as it waits for that after a
+    // change, and then all apps: one read at a time, and one more where
+    // somebody asked for it meanwhile, so that no older answer shows over a
+    // newer one. One that takes long says so, and Cancel
     // ends it, also for whoever waits for the next one.
     pub fn refresh(self: &Rc<Self>) {
         self.asked.set(true);
@@ -227,10 +228,12 @@ impl Main {
                     move || main.toasts.add_toast(waits)
                 );
                 glib::timeout_add_local_once(Duration::from_secs(2), late);
-                main.read(&stop).await;
                 let open = main.open.borrow().clone();
-                if let Some(open) = open.filter(|_| !stop.is_cancelled()) {
+                if let Some(open) = open {
                     open.read(&stop).await;
+                }
+                if !stop.is_cancelled() {
+                    main.read(&stop).await;
                 }
                 if stop.is_cancelled() {
                     main.asked.set(false);

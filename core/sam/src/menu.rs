@@ -193,7 +193,7 @@ pub fn others(host: &Host, appimage: &Path) -> (Vec<String>, bool, Vec<String>) 
     let all = all && rx.try_recv().is_err();
     let entry = |other| {
         format!(
-            "the entry {} starts this AppImage without SAM's box; delete it, or switch it off \
+            "the menu or autostart entry {} starts this AppImage without SAM's box; delete it, or switch it off \
              with the line Hidden=true. SAM's own entry is marked \"(sandboxed by SAM)\"",
             quoted(other)
         )

@@ -167,8 +167,8 @@ pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
 
 // The rows of an app with `permissions`. `value` is what is set. `rating` and
 // `words` tell what the setting gives the app beside all others that are on,
-// and for one that is off, what its first choice would give; or why a place
-// rule refuses the folder. A row without choices only says something, but for
+// and for one that is off, what its first choice would give; or "Refused", and
+// why a place rule refuses the folder. A row without choices only says something, but for
 // the last, by which the person adds a folder. The links in the settings
 // folders are followed once for all rows; where that fails, each folder's row
 // tries it itself and says why.
@@ -182,18 +182,18 @@ fn rows(host: &Host, record: &Record, permissions: &Permissions) -> Vec<Value> {
     let setting = |group: &str, key: &str, title: &str, on: Choices, rare: bool, value: &str| {
         let gives = if value == "off" { on[0].0 } else { value };
         let changes = [(key, "off"), (key, gives)];
-        let (risk, words) = match Change::new(host, permissions, &record.granted, &changes) {
+        let (rating, words) = match Change::new(host, permissions, &record.granted, &changes) {
             Ok(with) => {
                 let all = Question::new("", "", String::new(), with.may);
                 let words: Vec<_> = all.may.iter().map(|(_, words)| &words[..]).collect();
-                (all.risk(), words.join("; "))
+                (all.risk().to_string(), words.join("; "))
             }
-            Err(e) => (Risk::Dangerous, e.to_string()),
+            Err(e) => ("Refused".into(), e.to_string()),
         };
         let choices = iter::once(&("off", "Off")).chain(on);
         let choices = choices.map(|(value, title)| json!({"value": value, "title": title}));
         json!({"group": group, "key": key, "title": title, "value": value,
-               "rating": risk.to_string(), "words": words, "rare": rare,
+               "rating": rating, "words": words, "rare": rare,
                "choices": choices.collect::<Vec<_>>()})
     };
     let always = always(&record.appimage, record.x86_32);
