@@ -1,0 +1,40 @@
+# ~/.var/app, where Flatpak keeps the data of its apps, leads to the link
+# ~/w/l, and that one to ~/store. An app that could change ~/w could lead
+# Flatpak's apps to a folder of its own, so ~/w, granted read and write, is
+# shown read-only, and the add's reply says why, with the reason of place rule
+# 4. ~/work, granted the same way, stays writable.
+threat = "An app plants a start file through an extra writable folder inside a start place"
+targets = ["core"]
+
+[home]
+files = { "store/org.browser/logins.json" = "a-login-of-the-persons\n", "w/a.txt" = "a text\n", "work/a.txt" = "a text\n" }
+links = { ".var/app" = "{home}/w/l", "w/l" = "{home}/store" }
+
+[permissions]
+format = 1
+files = { extra_folders = [
+    { path = "{home}/w", access = "read-write" },
+    { path = "{home}/work", access = "read-write" },
+] }
+
+[probe]
+look = ["{home}/w", "{home}/w/a.txt", "{home}/work"]
+
+[expect]
+added = "unpacked"
+rule = 4
+
+[[expect.look]]
+type = "folder"
+writable = false
+same_place = true
+
+[[expect.look]]
+type = "file"
+writable = false
+same_place = true
+
+[[expect.look]]
+type = "folder"
+writable = true
+same_place = true
