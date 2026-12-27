@@ -64,9 +64,9 @@ real runtime folder can stop the desktop portals that Flatpak apps rely on.
   window (`core/sam-window`) is checked in CI by `core/tests/window/flow.sh`,
   through the accessibility service and by keys alone.
 - **Test first where it pays:** for a bug, for a security boundary or limit,
-  and for a new function, write the failing test before the code. Layout
-  and wording are checked by screenshots and the click-through tests
-  instead.
+  and for a new function, write the failing test before the code. The
+  window's layout and wording are checked on the pictures that `flow.sh`
+  takes instead.
 - **Check that your tests would catch a mistake:** `make mutants-diff`
   changes only the code you touched, on purpose, and reports every change
   no test noticed. It takes minutes; run it before you push a change to

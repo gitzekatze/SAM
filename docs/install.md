@@ -122,6 +122,20 @@ sudo make install PREFIX=/usr
 `sam-jail --help` then lists SAM's commands. To remove SAM later, see
 [Removing SAM](guide.md#removing-sam).
 
+If you installed SAM's earlier window, `sam-jail-gui` and its menu entry stay
+after `make install`, keep working and get no more repairs; to delete them:
+
+```sh
+sudo rm /usr/bin/sam-jail-gui \
+  /usr/share/applications/io.github.gitzekatze.SAM.desktop \
+  /usr/share/metainfo/io.github.gitzekatze.SAM.metainfo.xml \
+  /usr/share/icons/hicolor/scalable/apps/io.github.gitzekatze.SAM.svg \
+  /usr/share/man/man1/sam-jail-gui.1
+```
+
+A package `sam-jail` that you built by hand has to be removed before the new
+`sam-jail-cli` goes in.
+
 SAM reads its translations only from a folder that only the system can
 change, as `sudo make install PREFIX=/usr` installs them, or from inside
 its own AppImage, mounted read-only: every app with write access to your

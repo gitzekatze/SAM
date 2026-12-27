@@ -33,6 +33,7 @@ If .debs are made later, make the same package as on Arch:
 | Package | Contents | Depends |
 |---|---|---|
 | `sam-jail-cli` | `sam-jail`, `sam-jail-run` | `bubblewrap`, `libarchive-tools` (bsdtar); recommends `xdg-dbus-proxy`, `passt`; suggests `strace`, `squashfs-tools` |
+
 ## Ubuntu: user namespaces
 
 Since 23.10, Ubuntu restricts unprivileged user namespaces with AppArmor;

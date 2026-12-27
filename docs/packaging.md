@@ -7,6 +7,7 @@ Native packages come first: SAM needs the host's sandbox tools.
 | Package | Contents | Requires |
 |---|---|---|
 | `sam-jail-cli` | `/usr/bin/sam-jail`, `/usr/bin/sam-jail-run`, docs | bubblewrap, libarchive (`bsdtar`), glibc |
+
 Optional dependencies of `sam-jail-cli`:
 
 - `xdg-dbus-proxy` (recommended): filtered session D-Bus. A package uses the

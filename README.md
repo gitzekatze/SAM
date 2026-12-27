@@ -67,8 +67,8 @@ the same tool Flatpak uses.
    instead of the app and confirms from the inside that it shows your home
    and folders as SAM decided for this start, never more than your settings
    and SAM's own rules allow, and that the network, display, sound, device,
-   D-Bus, socket, environment and protection-layer settings apply. Then it
-   starts the app for a few seconds to see that it runs.
+   D-Bus, socket, environment and protection-layer settings apply.
+   `sam-jail selftest` starts the app for a few seconds to see that it runs.
 
 > [!NOTE]
 > SAM makes AppImages much safer, but no sandbox makes every app perfectly
@@ -442,6 +442,7 @@ remove the packages or the AppImage.
 | `sam-sandbox` | the Bubblewrap command builder |
 | `sam-runner` | everything that runs: launch, D-Bus proxy, Landlock and seccomp, "this computer only" network, sandbox check, repair, diagnostics |
 | `sam-jail-cli` | the `sam-jail` and `sam-jail-run` programs |
+
 Also: `data/` (menu entry, AppStream metainfo, icon, man pages),
 `packaging/` (Arch, Fedora, notes for other distributions), `scripts/`
 (release and AppImage builds) and `tests/` (real-app harness).
