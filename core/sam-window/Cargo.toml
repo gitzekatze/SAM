@@ -1,0 +1,30 @@
+# SAM's window, the program sam-jail-gui: a thin front in GTK 4 with
+# libadwaita. It starts the sam-jail beside it as a child, shows what that
+# says and asks what that asks, and does nothing else. So it depends neither
+# on SAM's library nor on more than the toolkit and what reads JSON
+# (core/sam/tests/crates.rs), and clippy.toml here says what its code may not
+# call. The jobs that need no window leave it out (`default-members` in
+# ../Cargo.toml), so only those that build it need GTK (libadwaita-1-dev).
+[package]
+name = "sam-window"
+version = "0.0.0"
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "sam-jail-gui"
+path = "src/main.rs"
+
+[dependencies]
+# Of the features only what the code uses, so that it cannot come to need a
+# newer libadwaita or GTK than Debian 13 has (1.7 and 4.18) without a change
+# here.
+adw = { package = "libadwaita", version = "0.9.2", features = ["v1_5", "gtk_v4_10"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints]
+workspace = true

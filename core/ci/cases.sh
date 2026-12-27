@@ -96,11 +96,14 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     # glycin-loaders and gdk-pixbuf are the picture loader that the core's
     # loader test opens pictures with, but on Debian 13, whose gdk-pixbuf does
     # not use its glycin: there the test reads the version alone.
+    # libadwaita-1-dev, with GTK, builds SAM's window; the rest is for its
+    # test (core/tests/window/flow.sh).
     scripts/ci-packages.sh bubblewrap xdg-dbus-proxy squashfs-tools libarchive-tools dbus-daemon \
         meson ninja-build gcc pkg-config libcap-dev python3-seccomp python3-tap strace gnu-coreutils \
         libseccomp-dev flatpak-xdg-utils apparmor sway wayland-utils xauth python3-gi \
         libglib2.0-dev pipewire-pulse wireplumber pulseaudio-utils desktop-file-utils \
-        glycin-loaders gir1.2-gdkpixbuf-2.0
+        glycin-loaders gir1.2-gdkpixbuf-2.0 \
+        libadwaita-1-dev adwaita-icon-theme at-spi2-core gir1.2-atspi-2.0 libglib2.0-bin wtype grim
     sudo "$0" cards
     rule=kernel.apparmor_restrict_unprivileged_userns
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
@@ -235,6 +238,16 @@ EOF
     HOME=$c/home /usr/bin/sam-jail add "$c/probe.AppImage" --yes ||
         fail "sam-jail, started by an ordinary program, did not unpack in its box"
     result=0
+    # SAM's window and its test, with the installed sam-jail and Ubuntu's rule
+    # on; WINDOW_ROUNDS says how many times in a row.
+    cargo build --manifest-path core/Cargo.toml --locked -p sam-window
+    sudo install -m 0755 "$debug/sam-jail-gui" /usr/bin/
+    window=$RUNNER_TEMP/window
+    for round in $(seq "$WINDOW_ROUNDS"); do
+        core/tests/window/flow.sh "$window/$round" || result=1
+    done
+    # Also where WINDOW_ROUNDS is no number.
+    [ -e "$window/1/passed" ] || result=1
     SAM_JAIL=/usr/bin/sam-jail "$0" cases || result=$?
     # The tests end some memory groups of unpackings at their limits: none
     # stays with the service manager as a unit that failed.
@@ -280,7 +293,7 @@ in-debian)
     apt-get install -y --no-install-recommends bubblewrap xdg-dbus-proxy squashfs-tools \
         libarchive-tools dbus-daemon rustup gcc libc6-dev ca-certificates libseccomp-dev systemd \
         flatpak-xdg-utils sway wayland-utils xauth python3-gi libglib2.0-dev pkg-config \
-        pipewire-pulse wireplumber pulseaudio-utils desktop-file-utils glycin-loaders
+        pipewire-pulse wireplumber pulseaudio-utils desktop-file-utils glycin-loaders libadwaita-1-dev
     "$0" cards
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
     export SAM_TEST_DWARFS="no dwarfsextract, no group"
@@ -288,7 +301,10 @@ in-debian)
     useradd -m tester
     chown -R tester /src
     # Debian 13's own Rust is older than the core's; rustup brings stable.
-    exec su tester -c "rustup toolchain install stable --profile minimal && rustup default stable && core/ci/cases.sh cases"
+    su tester -c "rustup toolchain install stable --profile minimal && rustup default stable"
+    # SAM's window builds with the oldest GTK and libadwaita that it promises.
+    su tester -c "cargo build --manifest-path core/Cargo.toml --locked -p sam-window"
+    exec su tester -c "core/ci/cases.sh cases"
     ;;
 in-arch)
     # Every package is the one Arch's mirrors have today, as on an Arch

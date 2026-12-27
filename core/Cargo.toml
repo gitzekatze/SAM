@@ -1,10 +1,13 @@
 # A Cargo workspace of its own, apart from today's crates in crates/, with
 # its own lock file. It holds the new SAM, the library in sam/ with its two
 # programs, and SAM's attack tests: the probe and the harness in tests/,
-# which judge the sam-jail that SAM_JAIL names.
+# which judge the sam-jail that SAM_JAIL names. SAM's window, in sam-window/,
+# needs GTK to build, so a command builds it only where it names it
+# (-p sam-window).
 [workspace]
 resolver = "2"
-members = ["sam", "tests"]
+members = ["sam", "sam-window", "tests"]
+default-members = ["sam", "tests"]
 
 [workspace.package]
 edition = "2021"

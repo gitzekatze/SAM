@@ -1,0 +1,8 @@
+{"ok": true, "data": {
+  "apps": [
+    {"app": "appimage-example-1", "name": "Example", "icon": "", "running": false, "state": "ready", "says": ""}
+  ],
+  "found": [
+    {"path": "/home/u/Downloads/Example-2.AppImage", "shown": "/home/u/Downloads/Example-2.AppImage", "for": "appimage-example-1"}
+  ]
+}}
