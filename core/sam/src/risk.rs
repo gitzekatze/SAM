@@ -7,14 +7,14 @@
 // as a link or a file may start a program outside the box; it is listed
 // without the desktop bus too, where it gives nothing yet. show_in_folder
 // adds little where the app has the network, and is a way out where it has
-// none, as the file manager opens any address it is handed: there it is
-// "Think twice", like the network itself, which gives more. A folder is rated
-// as it was granted, also where a place rule shows it read-only: the rule is
-// judged anew at each start. It is Dangerous where it leads into the system's
-// own folders that rule 5 lets through, /var and the administrator's home
-// /root: programs outside the box may listen there, and a connection to one
-// needs no right to write. What is worse together than apart has a line of
-// its own.
+// none, as the file manager opens any address it is handed: there it has a
+// second line, "Think twice", like the network itself, which gives more. A
+// folder is rated as it was granted, also where a place rule shows it
+// read-only: the rule is judged anew at each start. It is Dangerous where it
+// leads into the system's own folders that rule 5 lets through, /var and the
+// administrator's home /root: programs outside the box may listen there, and a
+// connection to one needs no right to write. What is worse together than apart
+// has a line of its own.
 
 use crate::permissions::{
     Access, Desktop, Devices, Engine, Files, Network, NetworkAccess, Permissions,
@@ -190,7 +190,7 @@ impl Permissions {
                 "answer media keys, lock the screen or keep it on",
             ),
             (
-                *show_in_folder && network,
+                *show_in_folder,
                 Harmless,
                 "open folders in your file manager",
             ),

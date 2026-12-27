@@ -20,19 +20,71 @@
 // In the reply no field is ever missing or null; an empty text means none. The
 // `path` of a file found and the `icon` are exact paths, to open and not to
 // show. An app's `name` and what is `shown` of a path are cleaned for showing
-// (inspect::clean). What `says` quotes, of a broken record or a path, is
-// escaped, on one line, but may still pass for markup. All else is SAM's own.
-// A path that is no valid text is left out, as SAM's record could not hold it.
+// (inspect::clean). What `says` and a row of info() quote, of a broken record
+// or a path, is escaped, on one line, but may still pass for markup. All else
+// is SAM's own. A path that is no valid text is left out, as SAM's record could
+// not hold it.
+//
+// And what one app may do, switch by switch (info()), and the change of that
+// (set()). The words and ratings are those of risk.rs, for a switch beside all
+// else that is on, as one can be worse with another, but for one line that only
+// a change can give (Change::new). A change is compared by what the settings
+// let the app do before and after it, never by its keys.
 
 use crate::inspect::{clean, NAME};
-use crate::places::downloads;
+use crate::permissions::{Access, ExtraFolder, Permissions};
+use crate::places::{self, downloads, Host};
 use crate::record::{self, AppId, Record, DATA};
-use crate::{intake, open_read_only, run, Error};
+use crate::risk::{always, Question, Risk};
+use crate::{escaped, intake, open_read_only, quoted, replace, run, Error};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::os::unix::fs::MetadataExt;
-use std::path::Path;
-use std::{fs, io};
+use std::path::{Path, PathBuf};
+use std::{fs, io, iter};
+
+// What a setting can be beside "off": each value with its title.
+type Choices = &'static [(&'static str, &'static str)];
+const ON: Choices = &[("true", "On")];
+const FULL: Choices = &[("full", "On")];
+const LEVELS: Choices = &[("read-only", "Read"), ("read-write", "Read and change")];
+
+// What a person can set, in the order of an app's page: its key in the
+// permissions file, its title, its choices, and whether it is rarely needed. An
+// extra folder's key is "folder:" and its path. Game controllers have no row,
+// as SAM gives no app any yet (intake::store).
+const ROWS: [(&str, &str, Choices, bool); 19] = [
+    (
+        "files.opened_files",
+        "Files you open with it",
+        LEVELS,
+        false,
+    ),
+    ("files.user_folders.documents", "Documents", LEVELS, false),
+    ("files.user_folders.downloads", "Downloads", LEVELS, false),
+    ("files.user_folders.pictures", "Pictures", LEVELS, false),
+    ("files.user_folders.music", "Music", LEVELS, false),
+    ("files.user_folders.videos", "Videos", LEVELS, false),
+    ("files.user_folders.desktop", "Desktop", LEVELS, false),
+    ("network.access", "Internet and local network", FULL, false),
+    ("desktop.wayland", "Windows", ON, false),
+    ("desktop.x11", "Older windows (X11)", ON, false),
+    ("desktop.gpu", "Graphics card", ON, false),
+    ("desktop.sound", "Sound and microphone", ON, false),
+    ("desktop.dbus", "Desktop services", ON, false),
+    ("desktop.saved_logins", "Saved passwords", ON, false),
+    (
+        "desktop.links_unasked",
+        "Open links without asking",
+        ON,
+        true,
+    ),
+    ("desktop.input_method", "Input method", ON, true),
+    ("desktop.media_keys", "Media keys", ON, true),
+    ("desktop.show_in_folder", "Show in folder", ON, true),
+    ("engine.nested_sandboxes", "Sandboxes of its own", ON, true),
+];
+const EXTRA: &str = "Other Folders";
 
 // Where people keep AppImages, below the home; found() adds Downloads.
 const FOLDERS: [&str; 4] = ["Applications", "AppImages", ".local/bin", "bin"];
@@ -87,6 +139,314 @@ fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
         "state": state,
         "says": says,
     })
+}
+
+// All an app's page shows of the app `id`: what the list says of it; its
+// AppImage, by its exact path and as it may be `shown`; whether it is a
+// terminal program; and its rows, one for each thing it may always do and for
+// each setting, on or off. An app that is broken has no rows.
+pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
+    let id = AppId::there(host.home(), id)?;
+    let mut data = app(host.home(), host.runtime(), &id);
+    let record = Record::read(host.home(), &id).ok();
+    let at = record.as_ref().and_then(|r| r.appimage.to_str());
+    let at = at.unwrap_or_default();
+    data["path"] = at.into();
+    data["shown"] = clean(at, 4096).into();
+    data["terminal"] = record.is_some_and(|r| r.terminal).into();
+    let kept = Record::kept(host.home(), &id, false).ok();
+    let rows = kept.map(|(record, permissions, _)| rows(host, &record, &permissions));
+    data["rows"] = rows.unwrap_or_default().into();
+    Ok(data)
+}
+
+// The rows of an app with `permissions`. `value` is what is set. `rating` and
+// `words` tell what the setting gives the app beside all others that are on,
+// and for one that is off, what its first choice would give; or why a place
+// rule refuses the folder. A row without choices only says something, but for
+// the last, by which the person adds a folder. The links in the settings
+// folders are followed once for all rows; where that fails, each folder's row
+// tries it itself and says why.
+fn rows(host: &Host, record: &Record, permissions: &Permissions) -> Vec<Value> {
+    let followed = host.followed();
+    let host = followed.as_ref().unwrap_or(host);
+    let line = |group: &str, key: &str, title: &str| {
+        json!({"group": group, "key": key, "title": title, "value": "", "rating": "",
+               "words": "", "rare": false, "choices": []})
+    };
+    let setting = |group: &str, key: &str, title: &str, on: Choices, rare: bool, value: &str| {
+        let gives = if value == "off" { on[0].0 } else { value };
+        let changes = [(key, "off"), (key, gives)];
+        let (risk, words) = match Change::new(host, permissions, &record.granted, &changes) {
+            Ok(with) => {
+                let all = Question::new("", "", String::new(), with.may);
+                let words: Vec<_> = all.may.iter().map(|(_, words)| &words[..]).collect();
+                (all.risk(), words.join("; "))
+            }
+            Err(e) => (Risk::Dangerous, e.to_string()),
+        };
+        let choices = iter::once(&("off", "Off")).chain(on);
+        let choices = choices.map(|(value, title)| json!({"value": value, "title": title}));
+        json!({"group": group, "key": key, "title": title, "value": value,
+               "rating": risk.to_string(), "words": words, "rare": rare,
+               "choices": choices.collect::<Vec<_>>()})
+    };
+    let always = always(&record.appimage, record.x86_32);
+    let always = always
+        .split("\n- ")
+        .skip(1)
+        .map(|says| line("Always", "", says));
+    let mut rows: Vec<_> = always.collect();
+    for (key, title, on, rare) in ROWS {
+        let value = value(permissions, key, on);
+        let group = match key.split('.').next() {
+            Some("files") => "Files",
+            Some("network") => "Internet",
+            _ => "Desktop",
+        };
+        rows.push(setting(group, key, title, on, rare, value));
+    }
+    for folder in &permissions.files.extra_folders {
+        let path = folder.path.to_string_lossy();
+        let (key, value) = (format!("folder:{path}"), LEVELS[folder.access as usize].0);
+        rows.push(setting(EXTRA, &key, &escaped(&path), LEVELS, false, value));
+    }
+    rows.push(line(EXTRA, "folder:", "Add a _Folder…"));
+    rows
+}
+
+// Which of its choices `on` the setting `key` has in `permissions`, or "off":
+// the one that changes nothing there.
+fn value(permissions: &Permissions, key: &str, on: Choices) -> &'static str {
+    let same = |value: &&str| {
+        let mut then = permissions.clone();
+        put(&mut then, key, value).is_ok() && then == *permissions
+    };
+    on.iter().map(|c| c.0).find(same).unwrap_or("off")
+}
+
+// Sets `key` to `value` in `permissions`, both as a row holds them. It fails
+// with what is possible for a key or a value that SAM does not know, and where
+// the folder to take away is not there.
+fn put(permissions: &mut Permissions, key: &str, value: &str) -> Result<(), Error> {
+    let path = key.strip_prefix("folder:").map(Path::new);
+    let known = ROWS.iter().find(|row| row.0 == key).map(|row| row.2);
+    let Some(on) = known.or(path.map(|_| LEVELS)) else {
+        return Err(failed(format!(
+            "SAM can set no {}. It can set {}, and folder:PATH for the folder PATH",
+            quoted(key),
+            ROWS.map(|row| row.0).join(", ")
+        )));
+    };
+    let values: Vec<_> = iter::once("off").chain(on.iter().map(|c| c.0)).collect();
+    if !values.contains(&value) {
+        return Err(failed(format!(
+            "{} can be one of these: {}; not {}",
+            quoted(key),
+            values.join(", "),
+            quoted(value)
+        )));
+    }
+    if let Some(path) = path {
+        let folders = &mut permissions.files.extra_folders;
+        let access = match value {
+            "read-write" => Access::ReadWrite,
+            _ => Access::ReadOnly,
+        };
+        let there = folders.iter().any(|f| f.path == path);
+        match (value, there) {
+            ("off", false) => {
+                let path = quoted(path);
+                return Err(failed(format!(
+                    "the app has no folder {path} that SAM could take away"
+                )));
+            }
+            ("off", true) => folders.retain(|f| f.path != path),
+            (_, true) => {
+                let same = folders.iter_mut().filter(|f| f.path == path);
+                same.for_each(|f| f.access = access);
+            }
+            (_, false) => {
+                let path = path.into();
+                folders.push(ExtraFolder { path, access });
+            }
+        }
+        return Ok(());
+    }
+    let mut all = toml::Value::try_from(&*permissions).map_err(failed)?;
+    let (table, name) = key.rsplit_once('.').unwrap_or_default();
+    let table = table.split('.').fold(&mut all, |all, part| &mut all[part]);
+    if let Some(table) = table.as_table_mut() {
+        // What is missing is off.
+        table.remove(name);
+        if value != "off" {
+            let value = value.parse().map_or(value.into(), toml::Value::Boolean);
+            table.insert(name.into(), value);
+        }
+    }
+    *permissions = all.try_into().map_err(failed)?;
+    Ok(())
+}
+
+// An error that says `why`.
+fn failed(why: impl ToString) -> Error {
+    Error::Failed(why.to_string())
+}
+
+// The folders `permissions` grant, in the order of Judged::granted: a user
+// folder by its name, which no extra folder's path can be, as that is
+// absolute.
+fn folders(permissions: &Permissions) -> Vec<(PathBuf, Access)> {
+    let files = &permissions.files;
+    let user = files.user_folders.iter();
+    let user = user.map(|(folder, access)| (format!("{folder:?}").into(), *access));
+    let extra = files.extra_folders.iter();
+    user.chain(extra.map(|e| (e.path.clone(), e.access)))
+        .collect()
+}
+
+// An app's settings after a change: the text SAM stores, where each granted
+// folder leads (Record::granted), and what the app may do that it could not
+// before. `moved` says whether a folder whose access rises leads elsewhere than
+// the person confirmed, or the record lacks a folder's place, and `read_only`
+// why a folder newly granted read-write is shown read-only all the same.
+struct Change {
+    text: String,
+    places: Vec<String>,
+    may: Vec<(Risk, String)>,
+    moved: bool,
+    read_only: Vec<String>,
+}
+
+impl Change {
+    // `changes`, each a key and its value, to the settings `was`, whose folders
+    // led to `led` when the person confirmed them. New is what the app may do
+    // after the change, but for what it could do before with only the lowering
+    // parts of the change made: so nothing that a change only takes away is
+    // new, whatever its words are by then. One thing is, and has a line of its
+    // own: a folder that the app could only read, and no longer has so, lies in
+    // or is one that it may change, as the box kept it read-only there. The
+    // places tell, not the names, and one that is no path, as the record keeps
+    // a name that is no valid text or lacks a place, counts as inside. The
+    // folder's own rise is no such case, but where a file by hand names it a
+    // second time, to change.
+    //
+    // The place rules judge each folder that is newly granted or whose access
+    // rises. Any other keeps the place the person confirmed, also where it
+    // leads elsewhere by now or a rule refuses it: a start judges it again and
+    // refuses it (run.rs), and the person can still take it away.
+    fn new(
+        host: &Host,
+        was: &Permissions,
+        led: &[String],
+        changes: &[(&str, &str)],
+    ) -> Result<Change, Error> {
+        let (mut then, mut less) = (was.clone(), was.clone());
+        for (key, to) in changes {
+            put(&mut then, key, to)?;
+            // Never more than `was`, also where a key comes twice.
+            if *to == "off" || *to == "read-only" && value(&less, key, LEVELS) == "read-write" {
+                let _ = put(&mut less, key, to);
+            }
+        }
+        let text = toml::to_string(&then).map_err(failed)?;
+        let then = Permissions::parse(&text)?;
+        let lacks = led.len() < folders(was).len();
+        let led: Vec<_> = folders(was).into_iter().zip(led.iter().cloned()).collect();
+        let led = |folder: &Path| led.iter().find(|l| l.0 .0 == folder).map(|l| l.1.clone());
+        let kept = folders(&less);
+        let mut anew = then.clone();
+        let files = &mut anew.files;
+        let same = |folder, access: &Access| kept.contains(&(folder, *access));
+        files
+            .user_folders
+            .retain(|f, access| !same(format!("{f:?}").into(), access));
+        files
+            .extra_folders
+            .retain(|e| !same(e.path.clone(), &e.access));
+        let judged = places::judge(host, &anew, &[])?;
+        let mut now = judged.granted().into_iter();
+        let (mut before, mut places) = (vec![], vec![]);
+        let after = folders(&then);
+        for folder in &after {
+            let was = led(&folder.0);
+            // A place that the record does not hold fits none: a start refuses.
+            let place = match kept.contains(folder) {
+                true => was.clone(),
+                false => now.next(),
+            };
+            let place = place.unwrap_or_default();
+            before.push(was.unwrap_or_else(|| place.clone()));
+            places.push(place);
+        }
+        let had: Vec<_> = kept.iter().map(|f| led(&f.0).unwrap_or_default()).collect();
+        let had = less.grants(host.home(), &[], &had);
+        let mut may = then.grants(host.home(), &before, &places);
+        may.retain(|grant| !had.contains(grant));
+        for lost in folders(was) {
+            let at = led(&lost.0).unwrap_or_default();
+            let opens = |(folder, place): (&(PathBuf, Access), &String)| {
+                let paths = at.starts_with('/') && place.starts_with('/');
+                folder.1 == Access::ReadWrite
+                    && (folder.0 != lost.0 || kept.contains(folder))
+                    && (!paths || Path::new(&at).starts_with(place))
+            };
+            let gone = lost.1 == Access::ReadOnly && !after.contains(&lost);
+            if gone && after.iter().zip(&places).any(opens) {
+                let words = format!("change what it could only read in {}", quoted(&lost.0));
+                may.push((Risk::ThinkTwice, words));
+            }
+        }
+        Ok(Change {
+            text,
+            moved: before != places || lacks,
+            places,
+            may,
+            read_only: judged
+                .shown
+                .into_iter()
+                .filter_map(|s| s.read_only_because)
+                .collect(),
+        })
+    }
+}
+
+// Changes what the app `id` may do by `changes`, each a key and its value as
+// info() gives them, once `agreed` returns the person's yes. SAM needs one where
+// something new is rated "Think twice" or worse, or where a folder whose access
+// rises leads elsewhere than the person confirmed, and for anything new where
+// the record lacks a folder's place. Else `agreed` only shows what is new, with
+// the yes known (`Some(true)`), and is not called where nothing is. It gives the
+// reasons for which a folder granted read-write is shown read-only.
+//
+// SAM holds the app's lock alone from before it reads until all is stored
+// (run::locked), so no copy of the app runs, and stores the very text and the
+// very places it asked about. It changes nothing where the settings were
+// changed outside SAM (Record::kept). The text is SAM's own: comments, and the
+// order of a file handed in, are not in it. A SAM that is killed between the
+// two files, or cannot write the record after the text, which is an error,
+// leaves the new text in an app that needs a review.
+pub fn set(
+    host: &Host,
+    id: &str,
+    changes: &[(&str, &str)],
+    agreed: impl FnOnce(Option<bool>, &Question) -> Result<(), Error>,
+) -> Result<Vec<String>, Error> {
+    let id = AppId::there(host.home(), id)?;
+    let _held = run::locked(host.runtime(), &id, Some("change what it may do"))?;
+    let (mut record, was, _) = Record::kept(host.home(), &id, true)?;
+    let change = Change::new(host, &was, &record.granted, changes)?;
+    let says = format!("With this change, {} may", id.as_str());
+    let question = Question::new("Let the App Do This?", "Allow", says, change.may);
+    let known = (question.risk() < Risk::ThinkTwice && !change.moved).then_some(true);
+    if !question.may.is_empty() {
+        agreed(known, &question)?;
+    }
+    record.granted = change.places;
+    let folder = id.folder(host.home());
+    replace(&folder.join("permissions.toml"), &change.text)?;
+    record.write(&folder, &change.text)?;
+    Ok(change.read_only)
 }
 
 // The AppImages in the usual folders of `home`, each once, but for those SAM

@@ -107,11 +107,12 @@
 //   it was.
 //
 // A start holds the app's lock (locked()) shared, from before it reads the
-// record until it ends, and a remove (remove()), a review (review()) and an
-// add of its changed AppImage (intake::Known) hold it alone, so neither begins
-// under the other. A changed app starts only after a review, and a review
-// refuses while a copy of the app runs, so two copies of an app that share
-// this lock never run with different settings.
+// record until it ends, and a remove (remove()), a review (review()), a change
+// of its settings (apps::set) and an add of its changed AppImage
+// (intake::Known) hold it alone, so neither begins under the other. An app
+// whose settings changed outside SAM starts only after a review, and a review
+// and a change refuse while a copy of the app runs, so two copies of an app
+// that share this lock never run with different settings.
 // While it runs, the start has a folder of its own in the runtime folder,
 // sam-core/ID/PID, which goes when the start ends, and with the app where a
 // launcher that was killed left it. By that folder and the lock SAM finds the
@@ -994,9 +995,9 @@ pub(crate) fn kill(held: &OwnedFd) {
 // app's lock open, as a start does from before it makes that folder until it
 // ends, and nothing it starts does (locked()). SAM looks at that only once it
 // has the handle, so neither a process that got the number of a killed start
-// counts, unless it is a remove, a review or an add of this very app, nor one
-// that gets it later. It goes by no program's name or file, so
-// it finds a start also after an update replaced SAM; and it takes no lock, as
+// counts, unless it is a remove, a review, a change or an add of this very
+// app, nor one that gets it later. It goes by no program's name or file, so it
+// finds a start also after an update replaced SAM; and it takes no lock, as
 // that would refuse a start of the same instant.
 pub(crate) fn running(runtime: &Path, id: &AppId) -> Vec<OwnedFd> {
     let lock = lock(runtime, id);
@@ -1017,10 +1018,7 @@ pub(crate) fn running(runtime: &Path, id: &AppId) -> Vec<OwnedFd> {
 // runtime folder `runtime`. The app gets its time to quit, so it may still run
 // for a while.
 pub fn stop(home: &Path, runtime: &Path, id: &str) -> Result<usize, Error> {
-    let id = AppId::new(id)?;
-    if !id.folder(home).exists() {
-        return Err(Error::Failed(format!("SAM has no app {}", id.as_str())));
-    }
+    let id = AppId::there(home, id)?;
     let running = running(runtime, &id).into_iter();
     let asked = running.filter(|start| pidfd_send_signal(start, Signal::TERM).is_ok());
     Ok(asked.count())
@@ -1103,13 +1101,13 @@ pub fn review(
 }
 
 // The app `id`'s lock in the runtime folder `runtime`, taken shared for a
-// start, or alone for what `alone` names, a remove, a review or an add of its
-// changed AppImage, without waiting: while one of these holds it, all others
-// refuse, and while a start does, these refuse in today's SAM's words, as the
-// app is running. Its file, sam-core/.ID.lock, lies beside the app's folder of
-// starts, never in it (an id never starts with a dot), so that removing that
-// folder never removes it, as today's SAM keeps its lock: made 0600, never a
-// link, closed in what SAM starts, and never deleted.
+// start, or alone for what `alone` names, a remove, a review, a change of its
+// settings or an add of its changed AppImage, without waiting: while one of
+// these holds it, all others refuse, and while a start does, these refuse in
+// today's SAM's words, as the app is running. Its file, sam-core/.ID.lock, lies
+// beside the app's folder of starts, never in it (an id never starts with a
+// dot), so that removing that folder never removes it, as today's SAM keeps its
+// lock: made 0600, never a link, closed in what SAM starts, and never deleted.
 pub(crate) fn locked(runtime: &Path, id: &AppId, alone: Option<&str>) -> Result<File, Error> {
     let at = lock(runtime, id);
     let mut open = OpenOptions::new();
@@ -1130,7 +1128,7 @@ pub(crate) fn locked(runtime: &Path, id: &AppId, alone: Option<&str>) -> Result<
         (_, Some(then)) if file.try_lock_shared().is_ok() => {
             format!("is running (maybe only in the system tray). Close it first, then {then}.")
         }
-        _ => "is being removed, reviewed or added again".into(),
+        _ => "is being changed, removed, reviewed or added again".into(),
     };
     Err(Error::Failed(format!("{} {busy}", id.as_str())))
 }

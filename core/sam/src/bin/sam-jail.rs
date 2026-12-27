@@ -7,6 +7,8 @@
 //   sam-jail [--json] review ID [--yes]
 //   sam-jail [--json] remove ID [--yes]
 //   sam-jail [--json] list
+//   sam-jail [--json] info ID
+//   sam-jail [--json] set ID KEY=VALUE...
 //   sam-jail [--json] stop ID
 //   sam-jail [--json] logs ID [N]
 //   sam-jail [--json] doctor
@@ -40,12 +42,18 @@
 // read the app's record; an entry whose command the person changed stays, and
 // SAM names it. These two refuse while the app runs. list shows SAM's apps,
 // with what each needs before it starts, and the AppImages in the usual
-// folders that SAM does not have (sam::apps). stop asks each running start of
-// an app to close, as a logout does, and does not wait for its end
+// folders that SAM does not have (sam::apps). info shows all an app's page
+// holds: what list says of the app, and a row for each thing it may do or be
+// allowed (apps::info). set changes such rows, all of them or none, by their
+// KEY: VALUE is one of the row's choices, and "off" takes away; folder:PATH is
+// the folder PATH, one the app has or a new one (apps::set). It refuses while
+// the app runs, and where the settings changed outside SAM until a review. It
+// writes the permissions file anew, without comments. stop asks each running
+// start of an app to close, as a logout does, and does not wait for its end
 // (run::stop). logs shows what SAM kept of the app's last start, or with N of
-// the Nth last, up to 5. doctor checks whether this computer can run SAM's boxes, with a box
-// started as an app's is, and says of each point it checks what it found and
-// what is lost without it (sam::doctor).
+// the Nth last, up to 5. doctor checks whether this computer can run SAM's
+// boxes, with a box started as an app's is, and says of each point it checks
+// what it found and what is lost without it (sam::doctor).
 //
 // --yes is the person's yes. Without it, each of the three first shows on
 // stderr what it is about to do and asks on the terminal (agreed()): add
@@ -65,6 +73,13 @@
 // when the person confirmed it. To any others it is none: SAM's answer hands
 // them over, to be read and handed in. Also with --yes, add lists on stderr
 // what the app may do.
+// set has no --yes. It asks where the change lets the app do something new that
+// is rated "Think twice" or "Dangerous", also by what was on before, or where a
+// folder whose access rises leads elsewhere than the person confirmed. What
+// takes away needs no yes, but for a folder that the app may only read inside
+// one that it may change, as it could then change that too. On stderr it shows
+// all that is new, also where it does not ask. Where it needs a yes and can ask
+// nobody, it changes nothing and says how a script hands in a whole file.
 // --allow-self-unpack is a yes of its own, to let an AppImage with a DwarFS
 // image run its own unpacker, its own code, in the unpack box.
 //
@@ -105,8 +120,19 @@
 // `icon` (a file), whether it is `running`, its `state` ("ready", "review",
 // "add again" or "broken") and what that `says`; and `found`, each with its
 // exact `path`, the path as it may be `shown`, and the ID it may be another
-// version of (`for`). No field there is missing or null; an empty text means
-// none. stop's reply holds how many starts it `asked`, and logs' the `text`.
+// version of (`for`). info's reply holds the fields of an app there, the exact
+// `path` of its AppImage and as it may be `shown`, whether it is a `terminal`
+// program, and its `rows` in the page's order, each with its `group`, its
+// `key` for set, its `title`, its `value`, its `rating` and `words`
+// (sam::risk), which say what it gives the app beside the rest, and for one
+// that is off what its first choice would give, or why a place rule refuses
+// it, whether it is `rare`ly needed, and its `choices`, a list of `value` and
+// `title`, "off" first. A row without choices only tells something, but for
+// the one with the key "folder:", which adds a folder. The `path` and the
+// `key` are exact, to hand back and not to show; the rest may be shown. A
+// broken app has no rows. No field of list's or info's reply is missing or
+// null; an empty text means none. set's reply holds the ID (`app`), and stop's
+// how many starts it `asked`, and logs' the `text`.
 // doctor's reply holds `can_run` and its `points`, a list in
 // their order, each with its `name`, its `state` ("ok", "warning", "missing",
 // and for the last one "not checked") and what it `says`; it ends with 3, as
@@ -172,6 +198,7 @@ fn main() -> ExitCode {
                      sam-jail [--json] open ID [PATH]..., \
                      sam-jail [--json] review ID [--yes], \
                      sam-jail [--json] remove ID [--yes], sam-jail [--json] list, \
+                     sam-jail [--json] info ID, sam-jail [--json] set ID KEY=VALUE..., \
                      sam-jail [--json] stop ID, sam-jail [--json] logs ID [N], \
                      or sam-jail [--json] doctor; --ask in place of --json is for a program that \
                      asks the person for SAM";
@@ -222,6 +249,11 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
         ("stop", []) => return ended(stopped(&id)),
         ("logs", []) => return ended(logged(&id, 1)),
         ("logs", [n]) => return ended(logged(&id, n.to_str()?.parse().ok()?)),
+        ("info", []) => return ended(informed(&id)),
+        ("set", [_, ..]) => {
+            let changes: Option<Vec<_>> = rest.iter().map(|c| c.to_str()).collect();
+            return ended(changed(&id, &changes?));
+        }
         _ => {}
     }
     let mut rest = rest.iter();
@@ -281,28 +313,89 @@ fn needed(name: &str) -> Result<PathBuf, Error> {
 // what SAM found beside them.
 fn listed() -> Result<(String, Value), Error> {
     let data = apps::list(&needed("HOME")?, &needed("XDG_RUNTIME_DIR")?);
-    let each = |list: &str| data[list].as_array().into_iter().flatten();
-    let text = |of: &Value, key: &str| of[key].as_str().unwrap_or_default().to_owned();
-    let mut lines = vec![];
-    for app in each("apps") {
-        let runs = if app["running"] == true {
-            ", running"
-        } else {
-            ""
-        };
-        let [id, state, name, says] = ["app", "state", "name", "says"].map(|key| text(app, key));
-        lines.push(format!("{id} ({state}{runs}): {name}"));
-        lines.extend((!says.is_empty()).then(|| format!("    {says}")));
-    }
-    for file in each("found") {
-        let [mut line, of] = ["shown", "for"].map(|key| text(file, key));
-        line += " can be added";
+    let mut lines: Vec<_> = each(&data["apps"]).flat_map(brief).collect();
+    for file in each(&data["found"]) {
+        let [shown, of] = ["shown", "for"].map(|key| text(file, key));
+        let mut line = format!("{shown} can be added");
         if !of.is_empty() {
             line += &format!("; it may be another version of {of}");
         }
         lines.push(line);
     }
     Ok((lines.join("\n"), data))
+}
+
+// Of the data of a reply: the text `key` in `of`, the entries of the list
+// `of`, and the lines for the app `app`, as the list and its page begin.
+fn text<'a>(of: &'a Value, key: &str) -> &'a str {
+    of[key].as_str().unwrap_or_default()
+}
+
+fn each(of: &Value) -> impl Iterator<Item = &Value> {
+    of.as_array().into_iter().flatten()
+}
+
+fn brief(app: &Value) -> Vec<String> {
+    let runs = if app["running"] == true {
+        ", running"
+    } else {
+        ""
+    };
+    let [id, state, name, says] = ["app", "state", "name", "says"].map(|key| text(app, key));
+    let mut lines = vec![format!("{id} ({state}{runs}): {name}")];
+    lines.extend((!says.is_empty()).then(|| format!("    {says}")));
+    lines
+}
+
+// What the app `id` may do (apps::info), a line for each thing below its
+// block's name, and below each setting its key, what it can be, and what it
+// gives the app, or would give where it is off.
+fn informed(id: &str) -> Result<(String, Value), Error> {
+    let data = apps::info(&Host::new(|name| std::env::var_os(name))?, id)?;
+    let (mut lines, mut block) = (brief(&data), "");
+    for row in each(&data["rows"]) {
+        let [group, key, title, value, rating, words] =
+            ["group", "key", "title", "value", "rating", "words"].map(|key| text(row, key));
+        if key == "folder:" {
+            lines.push(format!(
+                "Change one with `sam-jail set {id} KEY=VALUE`. The key folder:PATH with \
+                 read-only or read-write adds the folder PATH."
+            ));
+            continue;
+        }
+        if block != group {
+            lines.push(group.into());
+            block = group;
+        }
+        if value.is_empty() {
+            lines.push(format!("    {title}"));
+            continue;
+        }
+        let choices: Vec<_> = each(&row["choices"]).map(|c| text(c, "value")).collect();
+        let (key, choices) = (quoted(key), choices.join(", "));
+        let on = if value == "off" { ", if on" } else { "" };
+        lines.push(format!("    {title}: {value}"));
+        lines.push(format!("        {key} ({choices}){on}: [{rating}] {words}"));
+    }
+    Ok((lines.join("\n"), data))
+}
+
+// Changes what the app `id` may do (apps::set) by `changes`, each KEY=VALUE,
+// and shows what is new, also where that needs no yes.
+// No value holds a "=", but a folder's path may. There is no --yes: a script
+// that wants other permissions hands in a file that names them all, with add.
+fn changed(id: &str, changes: &[&str]) -> Result<(String, Value), Error> {
+    let changes = changes
+        .iter()
+        .map(|c| c.rsplit_once('=').unwrap_or((c, "")));
+    let next = "Give it on a terminal. A script hands in all that the app may do: sam-jail add \
+                APPIMAGE --permissions FILE --checksum SUM --yes";
+    let host = Host::new(|name| std::env::var_os(name))?;
+    let changes: Vec<_> = changes.collect();
+    let read_only = apps::set(&host, id, &changes, |yes, asked| agreed(yes, next, asked))?;
+    read_only.iter().for_each(|why| told(why));
+    let said = format!("SAM changed what {id} may do");
+    Ok((said, json!({ "app": id })))
 }
 
 // The starts of the app `id` that SAM asked to close (run::stop).
@@ -621,7 +714,7 @@ fn told(line: &str) {
 // answer to it: SAM then does not ask, and that is a no too, as for a file.
 // Nothing else in SAM reads this input, so none of it waits unseen in a buffer.
 // Meanwhile an add keeps the copy it unpacked, if it has one yet, and an add
-// for an app SAM has, or a review, that app's lock.
+// for an app SAM has, a review, or a set, that app's lock.
 fn agreed(yes: Option<bool>, mut next: &str, question: &Question) -> Result<(), Error> {
     let (input, mut errors) = (std::io::stdin(), std::io::stderr());
     let _ = writeln!(errors, "{}", question.text());
