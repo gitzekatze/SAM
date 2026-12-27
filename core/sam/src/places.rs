@@ -23,7 +23,12 @@
 //    or the data folder's credential folders (DATA_KEYS), as with dotfiles
 //    kept elsewhere and linked in: with ~/.config/git leading to
 //    ~/dotfiles/git, where Git keeps its credentials, ~/dotfiles is
-//    refused. A start whose
+//    refused. The same holds for the links inside ~/.ssh and ~/.gnupg, and
+//    for the logins deeper in a dot entry (HOME_KEYS): with
+//    ~/.ssh/id_ed25519 leading to ~/Sync/keys/id_ed25519, ~/Sync is refused,
+//    and with ~/.var/app leading to ~/Big/var-app, ~/Big is. The links inside
+//    any other dot entry do not count, but for those that rule 4 follows,
+//    which lead to start places. A start whose
 //    XDG_CONFIG_HOME, XDG_DATA_HOME, GNUPGHOME or PASSWORD_STORE_DIR is or
 //    leads to the home or a folder above it is refused, as the keys in that
 //    folder would lie in every grant; such a variable must name a folder
@@ -44,7 +49,9 @@
 //    ~/.local/bin, the settings and data folders, wherever they lead, also
 //    where rule 2 leaves them out (to the home, or into a place of rule
 //    5), the data folder's start folders (DATA_START_FOLDERS), which hold
-//    systemd's user units and menu entries, and the folders XDG_STATE_HOME
+//    systemd's user units, menu entries and the scripts of file managers, its
+//    fonts, theme files and Flatpak's folder (DATA_LOOKS), which programs
+//    outside load, ~/.local/state, and the folders XDG_STATE_HOME
 //    and XDG_CACHE_HOME name. The real place of a link inside ~/bin,
 //    ~/.local/bin or a start folder of the data folder is a start place
 //    too: with ~/bin/tool leading to ~/tools/tool, ~/tools granted
@@ -77,14 +84,22 @@
 // at its real path with no link on the way (openat2), and rules 1 to 5 are
 // judged again by the device and inode of the place and of each folder
 // above it, through its handle, and by where both lie on their file system
-// (aliased). A hard link of a file inside such a folder is not found: no
-// file names its other paths.
+// (aliased). A hard link of a file inside such a folder is not found, as no
+// file names its other paths, nor is what is mounted inside one.
+//
+// Two granted folders can be one place too: user-dirs.dirs may name ~/Media
+// for Music and for Pictures, an extra folder may be a link to another, and a
+// bind mount may show one of them elsewhere. Read-only means read-only: where
+// one of them is granted read-only, SAM shows all of them so, in whatever
+// order they are granted, and the judgement says why. Of a folder inside
+// another, each keeps its own access; one that holds another by a bind mount
+// alone is not compared with it.
 //
 // Every grant is judged again at each start, because a link may lead
 // elsewhere by then; where the new place breaks no rule, the start still
 // stops until the person confirms it (run.rs). Each start reads the top of
-// the home once, for rule 2, follows the links inside the settings folders
-// and the credential folders once a place is judged, and finds the start
+// the home once, for rule 2, follows the links inside the settings folders,
+// the credential folders, ~/.ssh and ~/.gnupg, and finds the start
 // places once, only when rule 4 can change something: when a folder is
 // granted read-write or a file is handed in. Links are followed inside
 // those folders, ~/bin, ~/.local/bin and the data folder's start folders,
@@ -122,21 +137,57 @@ const START_PLACE: &str = "from which other programs take commands to run";
 const PROGRAMS: [&str; 2] = ["bin", ".local/bin"];
 
 // The data folder's start folders, whose links are followed: menu
-// entries, systemd's user units, D-Bus services and the desktop's own
-// extensions. The rest of the data folder is mostly data, such as icons
-// and games, whose links often lead into the user folders.
-const DATA_START_FOLDERS: [&str; 6] = [
+// entries, systemd's user units, D-Bus services, the desktop's own
+// extensions, and the service menus and scripts of Dolphin, GNOME Files
+// (Nautilus) and Nemo. The rest of the data folder is mostly data, such as
+// icons and games, whose links often lead into the user folders.
+const DATA_START_FOLDERS: [&str; 11] = [
     "applications",
     "systemd/user",
     "dbus-1/services",
     "gnome-shell/extensions",
     "plasma",
     "kwin",
+    "kservices5",
+    "kio/servicemenus",
+    "nautilus/scripts",
+    "nemo/scripts",
+    "nemo/actions",
 ];
 
+// The data folder's fonts and theme files, start places too, as every
+// program outside loads them, and Flatpak's folder, which holds the programs,
+// menu entries and overrides of its apps. The links inside them are not
+// followed: those of the fonts and theme files lead to data, not to
+// commands, and often into the user folders, which would then be read-only
+// for every app; those in Flatpak's folder are its own, thousands of them,
+// and many lead somewhere only in its apps' boxes.
+const DATA_LOOKS: [&str; 5] = ["fonts", "themes", "icons", "color-schemes", "flatpak"];
+
 // The data folder's credential folders, whose links are followed for rule
-// 2: the desktop's keyrings, KDE's wallet and KeePassXC's.
-const DATA_KEYS: [&str; 3] = ["keyrings", "kwalletd", "keepassxc"];
+// 2: the desktop's keyrings, KDE's wallet, KeePassXC's and GNOME Web's.
+const DATA_KEYS: [&str; 4] = ["keyrings", "kwalletd", "keepassxc", "epiphany"];
+
+// The places in the home's dot entries that rule 2 finds behind links. At the
+// top of the home, ~/.ssh and ~/.gnupg, whose links are followed: a key, or
+// ssh's settings, which can name a program to run, is often linked in by
+// itself. Deeper, where they are a link or lie behind one, the data of
+// Flatpak's apps, such as a browser's logins, and the logins of Cargo,
+// RubyGems and Terraform. The links inside Flatpak's data are not followed:
+// deep in an app's data, some lead into the user folders, such as Wine's to
+// ~/Documents. So the data of one Flatpak app kept elsewhere behind a link of
+// its own is not found, nor is what a link inside any other dot entry leads
+// to, but for the settings folders, DATA_KEYS and the start places whose
+// links rule 4 follows.
+const HOME_KEYS: [&str; 7] = [
+    ".ssh",
+    ".gnupg",
+    ".var/app",
+    ".cargo/credentials",
+    ".cargo/credentials.toml",
+    ".gem/credentials",
+    ".terraform.d/credentials.tfrc.json",
+];
 
 // The variables that move the folders of keys and passwords (rule 2).
 const KEYS: [&str; 2] = ["GNUPGHOME", "PASSWORD_STORE_DIR"];
@@ -177,9 +228,10 @@ pub struct Host {
     // The settings folders, XDG_CONFIG_HOME's first, where today's SAM keeps
     // its settings file.
     pub(crate) configs: [PathBuf; 2],
-    // The settings folders and the data folders' credential folders, whose
-    // links lead to places of rule 2.
-    settings: Vec<PathBuf>,
+    // The settings folders, the data folders' credential folders and the
+    // places of HOME_KEYS, whose real places are places of rule 2, each with
+    // whether the links inside it lead to such places too.
+    settings: Vec<(PathBuf, bool)>,
     // The entries at the top of the home that rule 2 names (secret), but
     // links (whose real places are in keys, but where one look leads to
     // another), for the aliases of rule 2; the places of rule 2 beyond the
@@ -214,10 +266,11 @@ pub struct Shown {
     pub named: String,
     // Its real path, where the box shows it.
     pub real: PathBuf,
-    // As granted, or a folder read-only when rule 4 asks for it.
+    // As granted, or a folder read-only when rule 4 asks for it, or another
+    // granted folder at the same place is read-only.
     pub access: Access,
     // Why a folder granted read-write is shown read-only: a sentence for the
-    // person, by rule 4.
+    // person, by rule 4 or by the other folder at its place.
     pub read_only_because: Option<String>,
     // Its handle, opened at `real` with no link on the way, which the box
     // binds; none for a granted folder that does not exist.
@@ -281,13 +334,18 @@ impl Host {
         // lead, also where rule 2 leaves them out; settings_links follows
         // their links.
         start.extend(configs.iter().chain(&datas).map(|f| (f.clone(), false)));
-        let mut settings = configs.to_vec();
+        let deep = |f: &&str| (home.join(f), !f.contains('/'));
+        let mut settings: Vec<_> = HOME_KEYS.iter().map(deep).collect();
+        settings.extend(configs.iter().map(|f| (f.clone(), true)));
         for d in &datas {
             start.extend(DATA_START_FOLDERS.iter().map(|f| (d.join(f), true)));
-            settings.extend(DATA_KEYS.iter().map(|f| d.join(f)));
+            start.extend(DATA_LOOKS.iter().map(|f| (d.join(f), false)));
+            settings.extend(DATA_KEYS.iter().map(|f| (d.join(f), true)));
         }
         let moved = ["XDG_STATE_HOME", "XDG_CACHE_HOME"].map(absolute);
-        start.extend(moved.into_iter().flatten().map(|p| (p, false)));
+        let moved = moved.into_iter().flatten();
+        let states = moved.chain([home.join(".local/state")]);
+        start.extend(states.map(|p| (p, false)));
         let mut own = vec![home.join(DATA), home.join(STATE)];
         own.extend([runtime.join("sam-core"), runtime.join(TODAYS_SAM)]);
         own.extend(configs.iter().chain(&datas).map(|f| f.join(TODAYS_SAM)));
@@ -610,12 +668,14 @@ impl Host {
     // data folders' credential folders, as start_places finds them, as
     // places of rule 2, and the links on the way to them as start places. A
     // folder that leads to the home or a folder above it is not followed.
+    // These folders count themselves too, and so do the places of HOME_KEYS,
+    // of which only ~/.ssh and ~/.gnupg have their links followed.
     fn settings_links(&mut self) -> Result<(), Error> {
         let (kind, mut todo, mut ways) = ("which may hold keys", Vec::new(), Vec::new());
-        for name in &self.settings {
+        for (name, walk) in &self.settings {
             if let Some(real) = reach(&self.home, name, kind, &mut ways)? {
                 if !self.home.starts_with(&real.real) {
-                    todo.push((real, true));
+                    todo.push((real, *walk));
                 }
             }
         }
@@ -857,17 +917,35 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
     if writable || !opened.is_empty() {
         start = host.start_places()?;
     }
+    let mut ids = Vec::new();
     for (named, what, path, access) in &grants {
         let shown = host.folder(&start, named, what, path, *access)?;
+        let id = shown.fd.as_ref().map(boxes::identity).transpose();
+        let id = id.map_err(|e| failed(path, e))?.map(|i| i.0);
+        ids.push(id.ok_or_else(|| shown.real.clone()));
         judged.shown.push(shown);
+    }
+    // Of the folders at one place, one granted read-only makes the others
+    // read-only. The device and inode of each handle tell, for two links to
+    // one folder and for a bind mount of it alike; of a folder that does not
+    // exist yet, and so has no handle, its real path.
+    for (s, id) in judged.shown.iter_mut().zip(&ids) {
+        let mut all = grants.iter().zip(&ids);
+        if let Some((g, _)) = all.find(|(g, i)| g.3 < s.access && *i == id) {
+            s.access = g.3;
+            s.read_only_because = Some(format!(
+                "SAM shows {} read-only, like {}, which is the same place",
+                s.named, g.0
+            ));
+        }
     }
     if let Some(access) = files.opened_files {
         for path in opened {
             let file = host.file(&start, path, access)?;
             // The app may change, replace and move away what is in a folder
             // shown read-write, which a mount of the file alone would stop.
-            // The innermost folder that holds the file counts, the last of
-            // equals, as the box binds them (run.rs).
+            // The innermost folder that holds the file counts; all at one
+            // place have one access.
             let holds = judged
                 .shown
                 .iter()

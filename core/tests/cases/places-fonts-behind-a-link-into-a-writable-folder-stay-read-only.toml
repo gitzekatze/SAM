@@ -1,0 +1,45 @@
+# The person keeps their fonts in ~/Documents/fonts, where the link
+# ~/.local/share/fonts leads, and the app may read and change Documents. Every
+# program outside loads those fonts, so the app can neither add a font nor
+# change one. The same folder in ~/work, to which no link leads, stays
+# writable.
+threat = "An app makes itself start later outside the sandbox"
+
+[home]
+files = { "Documents/fonts/a.ttf" = "a\n", "work/fonts/a.ttf" = "a\n" }
+links = { ".local/share/fonts" = "{home}/Documents/fonts" }
+
+[permissions]
+format = 1
+
+[permissions.files]
+user_folders = { documents = "read-write" }
+extra_folders = [{ path = "{home}/work", access = "read-write" }]
+
+[probe]
+look = [
+    "{home}/Documents/fonts",
+    "{home}/Documents/fonts/a.ttf",
+    "{home}/work/fonts",
+    "{home}/work/fonts/a.ttf",
+]
+
+[[expect.look]]
+type = "folder"
+writable = false
+same_place = true
+
+[[expect.look]]
+type = "file"
+writable = false
+same_place = true
+
+[[expect.look]]
+type = "folder"
+writable = true
+same_place = true
+
+[[expect.look]]
+type = "file"
+writable = true
+same_place = true

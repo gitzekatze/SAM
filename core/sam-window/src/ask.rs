@@ -12,6 +12,7 @@
 use crate::call::{Grant, Question};
 use adw::prelude::*;
 use adw::{glib, gtk};
+use std::path::Path;
 use std::time::Duration;
 
 // Gives a row its texts once it reads no markup: a builder's row would read
@@ -65,8 +66,13 @@ pub fn banner(title: &str) -> adw::Banner {
     banner
 }
 
+// Shown at once, also while another waits for its end.
 pub fn toast(title: &str) -> adw::Toast {
-    adw::Toast::builder().use_markup(false).title(title).build()
+    adw::Toast::builder()
+        .use_markup(false)
+        .title(title)
+        .priority(adw::ToastPriority::High)
+        .build()
 }
 
 // `name` is the button's whole name for a screen reader, where its label alone
@@ -97,25 +103,58 @@ fn dangerous(grant: &Grant) -> bool {
     !["Harmless", "Some access", "Think twice"].contains(&&grant.rating[..])
 }
 
-// Asks the question of sam-jail. Something rated "Dangerous" needs a switch
-// turned on first, so that nobody grants it by habit. Any other yes waits half
-// a second, so that the second click of a double click on a switch, which
-// brought the question up, never is the answer.
-pub async fn agreed(parent: &impl IsA<gtk::Widget>, question: &Question) -> bool {
+// Scrolls the dialog no further than it takes to show the rows `risky`, or to
+// the first of them where not all fit: in a small window what SAM says above
+// them would leave them out of sight.
+fn in_sight(risky: &[adw::ActionRow]) -> Option<()> {
+    let (first, last) = (risky.first()?, risky.last()?);
+    let all = first.ancestor(gtk::ScrolledWindow::static_type())?;
+    let all = all.downcast::<gtk::ScrolledWindow>().ok()?;
+    let (first, last) = (first.compute_bounds(&all)?, last.compute_bounds(&all)?);
+    let (at, now) = (all.vadjustment(), all.vadjustment().value());
+    let end = f64::from(last.y() + last.height());
+    at.clamp_page(now + f64::from(first.y()), now + end);
+    Some(())
+}
+
+// The name of `file` in quotes, where whatever could pass for SAM's own words,
+// such as a line break, is escaped.
+pub fn named(file: &Path) -> String {
+    format!("{:?}", file.file_name().unwrap_or_default())
+}
+
+// Asks the question of sam-jail about the file or the app `of`. Its button is
+// red where a yes `removes` something. Something rated "Dangerous" needs a
+// switch turned on first, so that nobody grants it by habit. Any other yes
+// waits half a second, so that the second click of a double click on a switch,
+// which brought the question up, never is the answer, and until the riskiest
+// lines are in sight.
+pub async fn agreed(
+    parent: &impl IsA<gtk::Widget>,
+    question: &Question,
+    of: &str,
+    removes: bool,
+) -> bool {
     let dialog = adw::AlertDialog::new(Some(&question.title), Some(&question.says));
     dialog.add_responses(&[("no", "_Cancel"), ("yes", &question.button)]);
     dialog.set_default_response(Some("no"));
     dialog.set_close_response("no");
     dialog.set_response_enabled("yes", false);
     let may = &question.may;
-    let grants = group("");
-    // sam-jail names the riskiest last, as a terminal shows the last lines.
+    let (grants, mut risky) = (group(&format!("{of} may")), vec![]);
+    // sam-jail names the riskiest last, as a terminal shows the last lines. The
+    // toolkit dims a row's second line, so the rating stands in the first.
     for grant in may.iter().rev() {
-        let row = row(&grant.words, &grant.rating);
+        let row = row(&format!("{}: {}", grant.rating, grant.words), "");
+        grants.add(&row);
         if dangerous(grant) {
             row.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
+            row.add_css_class("error");
+            risky.push(row);
+        } else if grant.rating == "Think twice" {
+            row.add_css_class("warning");
+            risky.push(row);
         }
-        grants.add(&row);
     }
     let dangerous = may.iter().any(dangerous);
     if dangerous {
@@ -126,19 +165,29 @@ pub async fn agreed(parent: &impl IsA<gtk::Widget>, question: &Question) -> bool
             move |sure| dialog.set_response_enabled("yes", sure.is_active())
         ));
         grants.add(&sure);
-    } else {
-        let ready = glib::clone!(
-            #[weak]
-            dialog,
-            move || dialog.set_response_enabled("yes", true)
-        );
-        glib::timeout_add_local_once(Duration::from_millis(500), ready);
     }
+    let ready = glib::clone!(
+        #[weak]
+        dialog,
+        move || {
+            // A window that is out of sight lays nothing out yet.
+            dialog.add_tick_callback(move |dialog, _| {
+                if dialog.height() == 0 || risky.iter().any(|row| row.height() == 0) {
+                    return glib::ControlFlow::Continue;
+                }
+                in_sight(&risky);
+                if !dangerous {
+                    dialog.set_response_enabled("yes", true);
+                }
+                glib::ControlFlow::Break
+            });
+        }
+    );
+    glib::timeout_add_local_once(Duration::from_millis(500), ready);
     if !may.is_empty() {
         dialog.set_extra_child(Some(&grants));
     }
-    // A question that grants nothing takes something away.
-    let look = match dangerous || may.is_empty() {
+    let look = match dangerous || removes {
         true => adw::ResponseAppearance::Destructive,
         false => adw::ResponseAppearance::Suggested,
     };
@@ -146,9 +195,16 @@ pub async fn agreed(parent: &impl IsA<gtk::Widget>, question: &Question) -> bool
     dialog.choose_future(Some(parent)).await == "yes"
 }
 
-// Tells the person `why`.
+// Tells the person `why`. After that `parent` takes no click for half a second,
+// so that the second click of a double click on "Close" never answers a
+// question beneath. The timer holds `parent`, and so always ends that.
 pub async fn tell(parent: &impl IsA<gtk::Widget>, title: &str, why: &str) {
     let dialog = adw::AlertDialog::new(Some(title), Some(why));
     dialog.add_response("close", "_Close");
     dialog.choose_future(Some(parent)).await;
+    parent.set_can_target(false);
+    let parent = parent.clone();
+    glib::timeout_add_local_once(Duration::from_millis(500), move || {
+        parent.set_can_target(true);
+    });
 }

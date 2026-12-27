@@ -140,8 +140,10 @@ fn granted_places_are_shown_where_they_really_are() {
     // A dot link to / is no place of rule 2: it would refuse every grant.
     h.link(".wine", "/");
     // The last line that sets a folder counts; one not in double quotes or
-    // not starting with "$HOME" or "/" sets none.
+    // not starting with "$HOME" or "/" sets none. Music and Videos are one
+    // folder, which does not exist yet: the stricter access counts for both.
     let dirs = r#"
+        XDG_MUSIC_DIR="$HOME/../films"
         XDG_PICTURES_DIR="/old"
         XDG_PICTURES_DIR="$HOME/pics"
         XDG_VIDEOS_DIR="{run}/../films"
@@ -155,6 +157,7 @@ fn granted_places_are_shown_where_they_really_are() {
         opened_files = true
         extra_folders = [{ path = '/run/media/sam:test/stick', access = 'read-write' }]
         [files.user_folders]
+        music = 'read-write'
         videos = 'read-only'
         pictures = 'read-only'
         documents = 'read-write'
@@ -166,6 +169,7 @@ fn granted_places_are_shown_where_they_really_are() {
     let want = [
         (h.path("Desktop"), ro),
         (h.path("Documents"), rw),
+        (h.root.join("films"), ro),
         (h.path("work/pics"), ro),
         (h.root.join("films"), ro),
         (h.path("/run/media/sam:test/stick"), rw),
@@ -346,6 +350,8 @@ fn rule_4_shows_start_places_and_the_folders_that_hold_them_read_only() {
     h.link(".local/share/applications/a.desktop", "menu/a.desktop");
     h.link(".local/share/icons/a.svg", "Pictures/a.svg");
     h.link("dat/icons/b.svg", "Pictures/a.svg");
+    // The state folder at its usual place, beside the one the variable names.
+    h.link(".local/state", "st");
     // Links left out: to the home or above it, in a loop, into rule 5.
     h.link(".config/wine/z:", "/");
     h.link(".config/wine/home", "");
@@ -360,6 +366,7 @@ fn rule_4_shows_start_places_and_the_folders_that_hold_them_read_only() {
         ("units", true),
         ("menu", true),
         ("state", true),
+        ("st/nix", true),
         ("cache", true),
         ("Pictures", false),
         ("Music", false),
@@ -496,6 +503,42 @@ fn links_in_the_settings_folders_and_the_keyrings_lead_to_places_of_rule_2() {
     assert!(h.why("work").is_some());
 }
 
+// The logins that lie deeper in a dot entry or the data folder and a link
+// inside ~/.ssh and ~/.gnupg (rule 2), and what programs outside any box run
+// or load from the data folder (rule 4), one by one, each as a link, but for
+// ~/.local/share/kio, a link on the way to the service menus: the folder it
+// leads to is refused, or shown read-only, and was shown writable before the
+// link was there. Links inside Flatpak's data and the fonts are not followed.
+#[test]
+fn logins_scripts_and_fonts_behind_deeper_links_count_where_they_lead() {
+    let h = home("deeper", &[("XDG_DATA_HOME", "{home}/dat")]);
+    let logins = ".var/app .cargo/credentials .cargo/credentials.toml .gem/credentials \
+                  .terraform.d/credentials.tfrc.json dat/epiphany .ssh/key .gnupg/key";
+    let loaded = "dat/nautilus/scripts .local/share/kio dat/kservices5 .local/share/fonts \
+                  dat/themes dat/icons dat/color-schemes";
+    let mut missed = Vec::new();
+    for (names, rule) in [(logins, 2), (loaded, 4)] {
+        for name in names.split(' ') {
+            let kept = format!("kept/{name}");
+            assert_eq!(h.why(&kept), None);
+            h.link(name, &kept);
+            let by = match h.grant(&kept, "read-write") {
+                Ok(j) if j.shown[0].access == Access::ReadOnly => 4,
+                Err(Error::Refused { rule, .. }) => rule,
+                _ => 0,
+            };
+            if by != rule {
+                missed.push(name);
+            }
+        }
+    }
+    assert!(missed.is_empty(), "{missed:?}");
+    for inside in [".var/app/an.app/Documents", ".local/share/fonts/a"] {
+        h.link(&format!("kept/{inside}"), "mine");
+    }
+    assert_eq!(h.why("mine"), None);
+}
+
 #[test]
 fn a_followed_folder_that_cannot_be_listed_fails_the_start_unless_none_can_enter() {
     let h = home("unlisted", &[]);
@@ -575,12 +618,13 @@ fn a_place_by_another_path_is_judged_as_the_place_it_is() {
 // that mount; ~/.config/git, a folder inside a place of rule 2, mounted at
 // ~/media/git is refused by rule 2 too, and /tmp mounted at ~/media/tmp by
 // rule 5; the folder above the home mounted at ~/media/top holds the home
-// and is refused by rule 1; a folder beside them is shown; and ~/work, which
-// holds ~/bin mounted at ~/work/b, is shown read-only by rule 4, with a reason
-// that names the mount and not ~/work itself as ~/bin. The refusal of a link
-// to ~/media names where it leads and then the mount. Bubblewrap makes
-// the mounts, in a mount namespace of the test's own, where this test runs
-// again to judge them.
+// and is refused by rule 1; a folder beside them, ~/Documents, is shown, and
+// ~/docs, where the same folder is mounted, takes its stricter access and
+// says why; and ~/work, which holds ~/bin mounted at ~/work/b, is shown
+// read-only by rule 4, with a reason that names the mount and not ~/work
+// itself as ~/bin. The refusal of a link to ~/media names where it leads and
+// then the mount. Bubblewrap makes the mounts, in a mount namespace of the
+// test's own, where this test runs again to judge them.
 #[test]
 fn a_bind_mount_is_judged_as_the_place_it_shows() {
     if std::env::var_os("SAM_TEST_MOUNTED").is_some() {
@@ -590,20 +634,29 @@ fn a_bind_mount_is_judged_as_the_place_it_shows() {
         assert_eq!(refused(h.grant("media/git", "read-only")), 2);
         assert_eq!(refused(h.grant("media/tmp", "read-only")), 5);
         assert_eq!(refused(h.grant("media/top", "read-only")), 1);
-        assert!(h.grant("Documents", "read-only").is_ok());
         let e = h.grant("way", "read-only").unwrap_err().to_string();
         assert!(e.contains(&h.at("{home}/media\", which holds")), "{e}");
         let why = "SAM shows the extra folder \"{home}/work\" read-only, because it holds the \
                    mount \"{home}/work/b\", which is, by another path, \"{home}/bin\", from which \
                    other programs take commands to run";
         assert_eq!(h.why("work"), Some(h.at(why)));
+        let both = "
+            format = 1
+            files.user_folders.documents = 'read-only'
+            files.extra_folders = [{ path = '{home}/docs', access = 'read-write' }]
+        ";
+        let docs = &h.judge(both, &[]).unwrap().shown[1];
+        let why = "SAM shows the extra folder \"{home}/docs\" read-only, like the user folder \
+                   Documents, which is the same place";
+        assert_eq!(docs.read_only_because, Some(h.at(why)));
+        assert_eq!(docs.access, Access::ReadOnly);
         return;
     }
     let h = home("mounted", &[]);
     let folders = [".ssh", ".config/git", "media/ssh", "media/git", "media/tmp"];
     for f in folders
         .iter()
-        .chain(&["media/top", "Documents", "bin", "work/b"])
+        .chain(&["media/top", "Documents", "docs", "bin", "work/b"])
     {
         h.folder(f);
     }
@@ -614,6 +667,7 @@ fn a_bind_mount_is_judged_as_the_place_it_shows() {
     for (from, at) in [
         (".ssh", "media/ssh"),
         (".config/git", "media/git"),
+        ("Documents", "docs"),
         ("bin", "work/b"),
     ] {
         c.arg("--bind").args([h.path(from), h.path(at)]);
