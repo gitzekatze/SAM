@@ -1,9 +1,9 @@
 // The app's ID and SAM's record of the app.
 //
-// Each app has a folder of its own, ~/.local/share/sam-core/apps/ID/, which
+// Each app has a folder of its own, ~/.local/share/sam-jail/apps/ID/, which
 // holds its permissions.toml, its record.toml, the unpacked app, its icon, if
-// it has one that SAM takes, and its private home. Today's SAM keeps its apps in ~/.local/share/sam/, so the
-// two never read each other's records.
+// it has one that SAM takes, and its private home. Today's SAM keeps its apps
+// in ~/.local/share/sam/, so the two never read each other's records.
 //
 // The ID names that folder, so it may hold only ASCII letters, digits, "-"
 // and "_", at most 128 of them, and may not start with "-": no "/", no
@@ -70,9 +70,12 @@ use std::fs::{self, File};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-// SAM's own folders below the home: its apps, and its state.
-pub const DATA: &str = ".local/share/sam-core";
-pub const STATE: &str = ".local/state/sam-core";
+// SAM's own folders, named like its program: below the home its apps and its
+// state, and in the runtime folder the starts that run, with the apps' locks
+// (run.rs). No app may see them (places.rs), so each name stands here alone.
+pub const DATA: &str = ".local/share/sam-jail";
+pub const STATE: &str = ".local/state/sam-jail";
+pub const STARTS: &str = "sam-jail";
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AppId(String);
@@ -101,7 +104,7 @@ impl AppId {
     }
 
     // The app's own folder for the home `home`:
-    // HOME/.local/share/sam-core/apps/ID.
+    // HOME/.local/share/sam-jail/apps/ID.
     pub fn folder(&self, home: &Path) -> PathBuf {
         home.join(DATA).join("apps").join(&self.0)
     }

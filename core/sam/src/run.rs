@@ -114,7 +114,7 @@
 // and a change refuse while a copy of the app runs, so two copies of an app
 // that share this lock never run with different settings.
 // While it runs, the start has a folder of its own in the runtime folder,
-// sam-core/ID/PID, which goes when the start ends, and with the app where a
+// sam-jail/ID/PID, which goes when the start ends, and with the app where a
 // launcher that was killed left it. By that folder and the lock SAM finds the
 // starts that run (running()), to show them and to ask them to close (stop()),
 // and there it finds what each lacks of Landlock (lost()): the log holds that
@@ -178,7 +178,7 @@ use crate::names;
 use crate::permissions::{Access, NetworkAccess};
 use crate::places::{self, Host};
 use crate::reasons;
-use crate::record::{self, AppId, Fingerprint, Record, STATE};
+use crate::record::{self, AppId, Fingerprint, Record, STARTS, STATE};
 use crate::risk::{always, Question};
 use crate::{
     failed, layers, menu, new_private_folder, open_read_only, private_folders, quoted, read_text,
@@ -1144,7 +1144,7 @@ pub fn review(
 // start, or alone for what `alone` names, a remove, a review, a change of its
 // settings or an add of its changed AppImage, without waiting: while one of
 // these holds it, all others refuse, and while a start does, these refuse in
-// today's SAM's words, as the app is running. Its file, sam-core/.ID.lock, lies
+// today's SAM's words, as the app is running. Its file, sam-jail/.ID.lock, lies
 // beside the app's folder of starts, never in it (an id never starts with a
 // dot), so that removing that folder never removes it, as today's SAM keeps its
 // lock: made 0600, never a link, closed in what SAM starts, and never deleted.
@@ -1152,7 +1152,7 @@ pub(crate) fn locked(runtime: &Path, id: &AppId, alone: Option<&str>) -> Result<
     let at = lock(runtime, id);
     let mut open = OpenOptions::new();
     open.write(true).create(true).mode(0o600);
-    let file = private_folders(runtime.join("sam-core")).and_then(|()| {
+    let file = private_folders(runtime.join(STARTS)).and_then(|()| {
         open.custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
             .open(&at)
     });
@@ -1175,13 +1175,13 @@ pub(crate) fn locked(runtime: &Path, id: &AppId, alone: Option<&str>) -> Result<
 
 // The file of the app `id`'s lock in the runtime folder `runtime`.
 fn lock(runtime: &Path, id: &AppId) -> PathBuf {
-    let folder = runtime.join("sam-core");
+    let folder = runtime.join(STARTS);
     folder.join(format!(".{}.lock", id.as_str()))
 }
 
 // The folder of the app `id`'s starts in the runtime folder `runtime`.
 fn starts(runtime: &Path, id: &AppId) -> PathBuf {
-    runtime.join("sam-core").join(id.as_str())
+    runtime.join(STARTS).join(id.as_str())
 }
 
 // The folder `name` in the app's folder `folder` as a handle: the app's
