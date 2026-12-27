@@ -419,7 +419,7 @@ impl From<Error> for io::Error {
 
 // An app SAM added: its ID, where it is unpacked and by what, what SAM saw of
 // its programs, its entry and its icon, why each folder granted read-write is
-// shown read-only ("place rule 4: …"), and what else to tell the person.
+// shown read-only, and what else to tell the person.
 #[derive(Debug)]
 pub struct Added {
     pub id: AppId,

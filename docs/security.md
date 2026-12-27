@@ -188,8 +188,10 @@ You cannot grant an app `~/.fonts`, `~/.themes`, `~/.icons`, or `fonts`,
 without
 (`core/tests/cases/places-fonts-that-a-link-in-the-home-leads-to-are-refused-as-a-grant.toml`).
 Where one of the three in your data folder is itself a mount of another folder,
-such as `/data/fonts` bound to `~/.local/share/fonts`, you can grant that other
-folder.
+such as `/data/fonts` bound to `~/.local/share/fonts`, or a link to one, you can
+grant that other folder, but the core shows it read-only, as every program
+outside the sandbox loads what lies there (see *The new core judges the whole
+folder* in [Whole home, with hidden settings](#whole-home-with-hidden-settings-what-stays-guarded-and-what-does-not)).
 
 A program running alongside (also a running copy of the app) that swaps a
 part of the way for a link between SAM's look and the mount makes the
@@ -2778,6 +2780,22 @@ How these stay protected with the home writable:
   as the sandbox: `sam-jail info` names such a folder, read-only or writable,
   as not shown, the read-only one from the start's own plan
   (`the_app_page_names_a_read_grant_inside_sams_folders`).
+- **Read-only means read-only, also for a folder granted twice.** Two folders
+  you grant can be one place: `user-dirs.dirs` may name `~/Media` for Music
+  and for Pictures, an extra folder may be a link to another, and a bind mount
+  may show one of them elsewhere. Where you grant one of them read-only, the
+  new core (`core/`) shows all of them read-only, in whatever order you grant
+  them, and says why when you add the app
+  (`core/tests/cases/places-two-folders-at-one-place-take-the-stricter-access.toml`,
+  `core/tests/cases/places-an-extra-folder-at-the-place-of-a-read-only-one-is-read-only-too.toml`,
+  `a_bind_mount_is_judged_as_the_place_it_shows`). Today's SAM does so for
+  the user folders (`user_folders_at_one_place_take_the_stricter_access`). A
+  folder granted inside another keeps its own access. Not covered: a writable
+  folder that holds a read-only one through a bind mount alone (`/data`
+  writable, and `~/pics`, where `/data/pics` is mounted, read-only): the app
+  can change the pictures through `/data/pics`. On a file system that repeats
+  inode numbers, as some network and FUSE mounts do, two folders can count as
+  one place, which is too strict but never too open.
 - **Extra folders remember where they lead.** When you grant an extra
   folder, read-only or writable, SAM remembers where it really leads,
   links followed (a `~/Music` that is a link to `/data/music` remembers
@@ -3415,6 +3433,50 @@ How these stay protected with the home writable:
   (`/data/u/dots/config`) is covered where the app reaches that place:
   under the home's own name. For your fonts and theme files, see
   [Your fonts and theme files follow no link](#your-fonts-and-theme-files-follow-no-link).
+- **The new core judges the whole folder** (`core/`), and covers nothing inside
+  it. It refuses a folder that is, holds or lies in a place of passwords or
+  keys, and shows one that is, holds or lies in a start place read-only as a
+  whole, and says why when you add the app. Where such a place is a link or
+  lies behind one, it counts where it really is. This holds for every hidden
+  file and folder at the top of your home, and deeper in it for the data of
+  your Flatpak apps with their logins (`~/.var/app` moved to a second disk,
+  say), the logins of
+  GNOME Web, Cargo, RubyGems and Terraform, the scripts, actions and service
+  menus of GNOME Files, Nemo and Dolphin, Flatpak's own folder with its
+  programs and overrides, `~/.local/state`, and the fonts, themes, icons and
+  colour schemes of your data folder
+  (`logins_scripts_and_fonts_behind_deeper_links_count_where_they_lead`,
+  `core/tests/cases/places-flatpaks-app-data-behind-a-link-stops-the-start.toml`,
+  `core/tests/cases/places-flatpaks-app-data-behind-two-links-is-refused.toml`,
+  `core/tests/cases/places-a-link-on-the-way-to-flatpaks-app-data-cannot-be-changed.toml`,
+  `core/tests/cases/places-a-file-managers-scripts-behind-a-link-stay-read-only.toml`,
+  `core/tests/cases/places-fonts-behind-a-link-into-a-writable-folder-stay-read-only.toml`).
+  A link *inside* one of these places counts only in `~/.ssh`, `~/.gnupg`, the
+  settings folders, the folders of the keyrings and of GNOME Web, `~/bin`,
+  `~/.local/bin` and the start folders of your data folder, such as those of
+  the menu entries and the scripts: with `~/.ssh/id_ed25519` a link to
+  `~/Sync/keys/id_ed25519`, the core refuses all of `~/Sync`, also to be read
+  only, and names both paths
+  (`core/tests/cases/places-a-folder-an-ssh-key-is-linked-from-is-refused.toml`,
+  `core/tests/cases/places-scripts-linked-one-by-one-stay-read-only.toml`). It
+  also refuses the folder a linked `~/.ssh/config` lies in, which can name a
+  program that `ssh` runs (`ProxyCommand`).
+  Where `~/.local/share/fonts` is a link to `~/Documents/fonts`, an app you let
+  write Documents can only read it; keep the fonts in a folder outside
+  Documents to avoid that. A font there cannot be opened with an app, wherever
+  the link leads.
+  Not covered: what a link inside any other hidden folder leads to, such as
+  one in `~/.aws`, in a folder `GNUPGHOME` or `PASSWORD_STORE_DIR` names, or in
+  `~/.var/app`, where the data of a single Flatpak app may be kept elsewhere;
+  what a link inside your fonts, your theme files or Flatpak's own folder leads
+  to; a Flatpak folder that `FLATPAK_USER_DIR` names; what is mounted inside
+  one of these places, and a hard link of a file inside one (such a place
+  itself is found where it is mounted elsewhere too, and a file that is one,
+  such as `~/.cargo/credentials.toml`, also when you open a hard link of it);
+  and a place of passwords that is a link to your home itself or a folder
+  above it, as every folder you grant would then be refused. The core looks
+  for these links before each start, without a limit, so a large folder linked
+  into `~/.ssh` makes every start slower.
 
 **What the whole home does not cover.** With read and write access to the
 home, SAM's locks and hiding are a safety net, not a wall. An app can still

@@ -1,23 +1,32 @@
 // sam-jail-gui, SAM's window. It shows what sam-jail says and asks what
 // sam-jail asks; everything it does, it does by running sam-jail (call.rs).
+//
+//   sam-jail-gui [APPIMAGE]...
 
 mod app;
 mod ask;
 mod call;
+mod list;
 mod pages;
 mod window;
 
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
+use std::cell::OnceCell;
+use std::rc::Rc;
 
 const ID: &str = "io.github.gitzekatze.SAM";
 
 fn main() -> glib::ExitCode {
-    let app = adw::Application::builder().application_id(ID).build();
+    let app = adw::Application::builder()
+        .application_id(ID)
+        .flags(gio::ApplicationFlags::HANDLES_OPEN)
+        .build();
     app.connect_startup(|app| {
         gtk::Window::set_default_icon_name(ID);
         // F10 opens the menu, as in every GTK window.
         let keys = [
+            ("win.add", "<Control>o"),
             ("win.refresh", "F5"),
             ("window.close", "<Control>w"),
             ("app.quit", "<Control>q"),
@@ -30,10 +39,15 @@ fn main() -> glib::ExitCode {
             .build();
         app.add_action_entries([quit]);
     });
-    // One window for each person: a second start brings it forward.
-    app.connect_activate(|app| match app.active_window() {
-        Some(window) => window.present(),
-        None => window::open(app),
+    // One window for each person: a second start brings it forward, and hands
+    // it the AppImages it was started with, as a file manager does.
+    let window = Rc::new(OnceCell::new());
+    let opened = window.clone();
+    app.connect_activate(move |app| opened.get_or_init(|| window::open(app)).window.present());
+    app.connect_open(move |app, files, _| {
+        app.activate();
+        let main = window.get_or_init(|| window::open(app));
+        main.add(files.iter().map(|file| file.path()).collect(), "");
     });
     app.run()
 }
