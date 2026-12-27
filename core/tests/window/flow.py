@@ -386,13 +386,14 @@ assert not any("exited normally" in part.get_name() for part in parts())
 run("touch", "stand-in/dies", "stand-in/end")
 press("Start <b> & _x")
 see("Is in an Unknown State")
-go("Close")
-key("Return")
 
 # A reply that lacks a field is an error that the person sees, and never shows
 # as a page that says less; but not to who went back before it came.
 run("sed", "-i", "s/words/word/", "stand-in/info.json")
 run("touch", "stand-in/slow")
+go("Close")
+key("Return")
+gone("Is in an Unknown State")  # Until then, Escape goes to the message.
 key("F5 Escape")
 see("Found, Not in SAM Yet")
 run("rm", "stand-in/slow")
