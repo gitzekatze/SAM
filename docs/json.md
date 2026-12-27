@@ -30,7 +30,7 @@ fields and codes do not change it, so skip what you do not know.
 | `needs-yes` | The person has not agreed. SAM changed nothing |
 | `review` | The app's settings, or where its folders lead, changed outside SAM: `review` |
 | `add-again` | The app's AppImage changed: `add` it again |
-| `refused-place` | SAM never lets an app have this folder |
+| `refused-place` | SAM never lets an app have this folder, or open this file |
 | `no-box` | This computer cannot build SAM's sandbox: `doctor` says why |
 | `usage` | SAM does not know the command or an argument: `help` |
 | `other-checksum` | The AppImage is not the one that `--checksum` names |
@@ -71,20 +71,33 @@ window or for people, and may change or go at any time.
 - `rating` is `harmless`, `some-access`, `think-twice` or `dangerous`; `refused`
   where SAM never allows a folder; and empty where there is nothing to rate.
   Take one you do not know as `dangerous`.
+- `success` is whether the start went as it should, not whether the app did its
+  work. It is also true where a terminal program ended with an error code of its
+  own, and where SAM was asked to close, even before the app ran (`exit_code`
+  is then 143). Read `exit_code` too.
 - `asked` is how many running starts SAM asked to close.
 
 ## Adding an app without a person at the screen
 
-`add APPIMAGE --yes` alone is no yes to a permission rated `think-twice` or
-`dangerous`, nor to a folder that leads elsewhere than when the person confirmed
-it. SAM then adds nothing and answers `needs-yes`, and `data` also holds what
-the person must see and what confirms it, all of it promised:
+**For an app that SAM has, `--yes` alone lets in other content.** A changed
+AppImage, or one named with `--for`, can then read and change all that the app
+saved, and nobody was asked about that. Add `--checksum SUM` to take one content
+only.
+
+`--yes` alone is no yes to a permission rated `think-twice` or `dangerous`, nor
+to a folder that leads elsewhere than when the person confirmed it. SAM then
+adds nothing and answers `needs-yes`, and `data` also holds what the person must
+see and what confirms it, all of it promised:
 
 - `may`: what the app may do, a list of `rating` and `words`. The `words` are
   for the person, and may change.
 - `permissions` and `checksum`: once the person agrees, save the text
   `permissions` as FILE, and run
-  `add APPIMAGE --permissions FILE --checksum CHECKSUM --yes`.
+  `add APPIMAGE --permissions FILE --checksum CHECKSUM --yes`. Repeat `--for`
+  and `--allow-self-unpack` if the first command had them: without `--for` the
+  file becomes a new app with an empty home. SAM takes a folder in FILE where it
+  leads at this second command, so a link that changed in between gives a place
+  that nobody saw, though never one that SAM refuses.
 - `app` and `changed`: of an app that SAM has, its ID and whether the AppImage
   is another than before; null for a new one. `name` is as above.
 

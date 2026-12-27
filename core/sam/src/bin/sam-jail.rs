@@ -177,10 +177,10 @@ SAM runs AppImages in a sandbox. Usage: sam-jail [--json] COMMAND
 
   add APPIMAGE         add an AppImage as an app, or give an app its changed file
       --for ID             as a new version of the app ID
-      --permissions FILE   with these permissions in place of SAM's proposal
+      --permissions FILE   with these permissions, not the proposed or kept ones
       --checksum SUM       only where this is its SHA-256 checksum
       --allow-self-unpack  let the AppImage unpack itself in SAM's box
-      --yes                agree without a question, to a risk only with FILE and SUM
+      --yes                agree unasked, to risky permissions only with FILE and SUM
   list                 show SAM's apps, and AppImages that can be added
   info ID              show what an app may do, and how to change it
   set ID KEY=VALUE...  change what an app may do
