@@ -23,11 +23,12 @@
 //    or the data folder's credential folders (DATA_KEYS), as with dotfiles
 //    kept elsewhere and linked in: with ~/.config/git leading to
 //    ~/dotfiles/git, where Git keeps its credentials, ~/dotfiles is
-//    refused. So do the links inside ~/.ssh and ~/.gnupg, and the logins
-//    deeper in a dot entry (HOME_KEYS): with ~/.ssh/id_ed25519 leading to
-//    ~/Sync/keys/id_ed25519, ~/Sync is refused, and with ~/.var/app leading
-//    to ~/Big/var-app, ~/Big is. What a link inside any other entry leads to
-//    does not count. A start whose
+//    refused. The same holds for the links inside ~/.ssh and ~/.gnupg, and
+//    for the logins deeper in a dot entry (HOME_KEYS): with
+//    ~/.ssh/id_ed25519 leading to ~/Sync/keys/id_ed25519, ~/Sync is refused,
+//    and with ~/.var/app leading to ~/Big/var-app, ~/Big is. The links inside
+//    any other dot entry do not count, but for those that rule 4 follows,
+//    which lead to start places. A start whose
 //    XDG_CONFIG_HOME, XDG_DATA_HOME, GNUPGHOME or PASSWORD_STORE_DIR is or
 //    leads to the home or a folder above it is refused, as the keys in that
 //    folder would lie in every grant; such a variable must name a folder
@@ -83,14 +84,14 @@
 // at its real path with no link on the way (openat2), and rules 1 to 5 are
 // judged again by the device and inode of the place and of each folder
 // above it, through its handle, and by where both lie on their file system
-// (aliased). A hard link of a file inside such a folder is not found: no
-// file names its other paths.
+// (aliased). A hard link of a file inside such a folder is not found, as no
+// file names its other paths, nor is what is mounted inside one.
 //
 // Every grant is judged again at each start, because a link may lead
 // elsewhere by then; where the new place breaks no rule, the start still
 // stops until the person confirms it (run.rs). Each start reads the top of
-// the home once, for rule 2, follows the links inside the settings folders
-// and the credential folders once a place is judged, and finds the start
+// the home once, for rule 2, follows the links inside the settings folders,
+// the credential folders, ~/.ssh and ~/.gnupg, and finds the start
 // places once, only when rule 4 can change something: when a folder is
 // granted read-write or a file is handed in. Links are followed inside
 // those folders, ~/bin, ~/.local/bin and the data folder's start folders,
@@ -165,7 +166,8 @@ const DATA_KEYS: [&str; 4] = ["keyrings", "kwalletd", "keepassxc", "epiphany"];
 // deep in an app's data, some lead into the user folders, such as Wine's to
 // ~/Documents. So the data of one Flatpak app kept elsewhere behind a link of
 // its own is not found, nor is what a link inside any other dot entry leads
-// to, but for the settings folders and DATA_KEYS.
+// to, but for the settings folders, DATA_KEYS and the start places whose
+// links rule 4 follows.
 const HOME_KEYS: [&str; 7] = [
     ".ssh",
     ".gnupg",

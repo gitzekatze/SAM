@@ -3451,8 +3451,8 @@ How these stay protected with the home writable:
 - **The new core judges the whole folder** (`core/`), and covers nothing inside
   it. It refuses a folder that is, holds or lies in a place of passwords or
   keys, and shows one that is, holds or lies in a start place read-only as a
-  whole, and says why. Where such a place is a link or lies behind one, it
-  counts where it really is. This holds for every hidden file and folder at
+  whole, and says why when you add the app. Where such a place is a link or
+  lies behind one, it counts where it really is. This holds for every hidden file and folder at
   the top of your home, and deeper in it for the data of your Flatpak apps
   with their logins (`~/.var/app` moved to a second disk, say), the logins of
   GNOME Web, Cargo, RubyGems and Terraform, the scripts, actions and service
@@ -3469,7 +3469,8 @@ How these stay protected with the home writable:
   settings folders, the folders of the keyrings and of GNOME Web, `~/bin`,
   `~/.local/bin` and the start folders of your data folder, such as those of
   the menu entries and the scripts: with `~/.ssh/id_ed25519` a link to
-  `~/Sync/keys/id_ed25519`, the core refuses `~/Sync`
+  `~/Sync/keys/id_ed25519`, the core refuses all of `~/Sync`, also to be read
+  only, and names both paths
   (`core/tests/cases/places-a-folder-an-ssh-key-is-linked-from-is-refused.toml`,
   `core/tests/cases/places-scripts-linked-one-by-one-stay-read-only.toml`). It
   also refuses the folder a linked `~/.ssh/config` lies in, which can name a
@@ -3482,8 +3483,14 @@ How these stay protected with the home writable:
   one in `~/.aws`, in a folder `GNUPGHOME` or `PASSWORD_STORE_DIR` names, or in
   `~/.var/app`, where the data of a single Flatpak app may be kept elsewhere;
   what a link inside your fonts, your theme files or Flatpak's own folder leads
-  to; and a place of passwords that is a link to your home itself or a folder
-  above it, as every folder you grant would then be refused.
+  to; a Flatpak folder that `FLATPAK_USER_DIR` names; what is mounted inside
+  one of these places, and a hard link of a file inside one (such a place
+  itself is found where it is mounted elsewhere too, and a file that is one,
+  such as `~/.cargo/credentials.toml`, also when you open a hard link of it);
+  and a place of passwords that is a link to your home itself or a folder
+  above it, as every folder you grant would then be refused. The core looks
+  for these links before each start, without a limit, so a large folder linked
+  into `~/.ssh` makes every start slower.
 
 **What the whole home does not cover.** With read and write access to the
 home, SAM's locks and hiding are a safety net, not a wall. An app can still
