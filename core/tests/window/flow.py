@@ -77,6 +77,11 @@ def named():
     see("sam-jail-gui", lambda _: all(part.get_name() for part in parts() if part.get_role_name() in acts))
 
 
+# No part says `text` any more.
+def gone(text):
+    see("sam-jail-gui", lambda _: not any(text in part.get_name() for part in parts()))
+
+
 # What the real sam-jail replies, also where it refuses.
 def sam(*args):
     done = subprocess.run(["sam-jail", "--json", *args], check=False, stdout=subprocess.PIPE)
@@ -104,10 +109,10 @@ key("Escape")
 
 # SAM finds what lies in Downloads. A name that holds markup, a line break or
 # no text breaks no list.
-for name in b"calm.AppImage", b"odd <b>x</b>\nSAM says yes.AppImage", b"\xff.AppImage":
+for name in b"calm.AppImage", b"odd <b>x\nSAM says yes.AppImage", b"\xff.AppImage":
     run("cp", "calm.AppImage", b"home/Downloads/" + name)
 key("F5")
-see("Add odd ‹b›x‹/b› SAM says yes.AppImage")
+see("Add odd ‹b›x SAM says yes.AppImage")
 named()
 
 # A second start opens no window of its own, but hands over its file, and ends.
@@ -122,6 +127,7 @@ for _ in range(2):
     assert sam("list")["apps"] == []
     run("grim", "question.png")
     key("Escape")
+    gone("SAM looks at the app")
 run("sam-jail-gui", "asks.AppImage")
 press("Add")
 see("asks", lambda part: has(part, "FOCUSED"))
@@ -160,6 +166,7 @@ run("wtype", "~/asks-3.AppImage")
 key("Return")
 see("by the same name already")
 key("Escape")
+gone("SAM looks at the app")
 run("swaymsg", "output * resolution 360x294")
 run("sam-jail-gui", "home/asks-3.AppImage")
 see("by the same name already")
@@ -198,6 +205,7 @@ see("SAM looks at the app")
 run("stand-in/sam-jail-gui", "other")
 see("SAM still adds another app")
 press("Cancel")
+gone("SAM looks at the app")
 run("stand-in/sam-jail-gui", "other")
 press("Unpack")
 see("SAM updated appimage-example-1")

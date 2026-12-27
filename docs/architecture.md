@@ -172,9 +172,10 @@ desktop), and saves the scrollable content of the right column as
 The new core has three crates in `core/`: the library with `sam-jail` and the
 helper in the box (`core/sam`), the attack tests (`core/tests`), and a window
 of its own (`core/sam-window`, also called `sam-jail-gui`), which no package
-installs yet. So far this window shows the check of this computer, and it holds
-the page on which an app's permissions are shown and changed, which nothing in
-the window leads to yet.
+installs yet. So far this window lists SAM's apps and the AppImages that SAM
+found (`core/sam-window/src/list.rs`), adds and updates apps, and shows the
+check of this computer. It also holds the page on which an app's permissions are
+shown and changed, which nothing in the window leads to yet.
 
 The window does not call the core's library. It starts the `sam-jail` that lies
 beside it with `--ask` (`core/sam-window/src/call.rs`) and reads one JSON object
@@ -187,7 +188,8 @@ and last the reply. There are three reasons:
 - A command that hangs is a process, which *Cancel* asks to end. The window
   needs no thread for it.
 - The window can do no more than the command line, and what comes from an
-  AppImage is read in `sam-jail` alone.
+  AppImage is read in `sam-jail` alone, but for the app's icon: the window opens
+  the picture that SAM keeps of it, as the desktop's menu does.
 
 A field that is missing or misspelt is an error that the window shows, and in a
 question it is a no. The window depends on the toolkit and on what reads JSON
