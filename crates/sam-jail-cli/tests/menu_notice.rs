@@ -1,11 +1,10 @@
 //! A start from the menu (`sam-jail-run`) has no terminal: when SAM refuses
 //! or fails to start the app, or the app stops right after starting, the
-//! person hears it through a notification, with a "Show the fix" button
-//! that opens SAM at the app's repair page; and the files from the menu
-//! reach the app. A stand-in `notify-send` writes down every notice (and
-//! answers that the button was clicked), a stand-in SAM window writes down
-//! how it was opened. Standard error is a pipe, as from the menu. The
-//! starts that need a sandbox are skipped where Bubblewrap cannot run.
+//! person hears it through a notification, which names the command that
+//! helps; and the files from the menu reach the app. A stand-in
+//! `notify-send` writes down every notice. Standard error is a pipe, as
+//! from the menu. The starts that need a sandbox are skipped where
+//! Bubblewrap cannot run.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::ffi::OsStr;
@@ -36,10 +35,8 @@ fn script(path: &Path, text: &str) {
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-/// SAM's folders under `root`, and the stand-ins in `root/tools`: a
-/// `notify-send` that appends its arguments to `root/notices` and answers
-/// "open" (the button was clicked), and a SAM window that appends its
-/// arguments to `root/window`.
+/// SAM's folders under `root`, and the stand-in in `root/tools`: a
+/// `notify-send` that appends its arguments to `root/notices`.
 fn setup(root: &Path) {
     for d in ["config", "home", "images", "tools"] {
         fs::create_dir_all(root.join(d)).unwrap();
@@ -47,15 +44,8 @@ fn setup(root: &Path) {
     script(
         &root.join("tools/notify-send"),
         &format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\necho open\n",
-            root.join("notices").display()
-        ),
-    );
-    script(
-        &root.join("tools/sam-window"),
-        &format!(
             "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n",
-            root.join("window").display()
+            root.join("notices").display()
         ),
     );
 }
@@ -90,21 +80,16 @@ fn sam(root: &Path, args: &[&str]) -> Output {
 
 /// `sam-jail-run` as the menu starts it, finding the stand-ins first (and
 /// trusting them: SAM runs a tool the user can change only from the folder
-/// a test names). With `window`, SAM runs from that AppImage file: its
-/// runtime sets `$APPIMAGE` and `$APPDIR`, the folder the program lies in.
-fn menu_start(root: &Path, args: &[&OsStr], window: Option<&Path>) -> Output {
+/// a test names).
+fn menu_start(root: &Path, args: &[&OsStr]) -> Output {
     let tools = root.join("tools");
-    let program = env!("CARGO_BIN_EXE_sam-jail-run");
-    let mut c = isolated(program, root);
-    c.args(args)
+    isolated(env!("CARGO_BIN_EXE_sam-jail-run"), root)
+        .args(args)
         .env("PATH", format!("{}:/usr/bin:/bin", tools.display()))
         .env("SAM_TRUST_TOOLS_IN", &tools)
-        .env_remove("APPDIR");
-    if let Some(w) = window {
-        c.env("APPIMAGE", w)
-            .env("APPDIR", Path::new(program).parent().unwrap());
-    }
-    c.output().unwrap()
+        .env_remove("APPDIR")
+        .output()
+        .unwrap()
 }
 
 fn read(path: &Path) -> String {
@@ -141,23 +126,6 @@ fn stand_in_bwrap(tools: &Path, real: &Path, words: &[String]) -> std::path::Pat
     marker
 }
 
-/// What `path` holds once it contains `needle`. The button is waited for
-/// in a process of its own that outlives the start, so its notice and the
-/// window come a moment later; fails after a minute without it.
-fn wait_for(path: &Path, needle: &str) -> String {
-    let start = std::time::Instant::now();
-    loop {
-        let text = read(path);
-        if text.contains(needle) {
-            return text;
-        }
-        if start.elapsed() > std::time::Duration::from_secs(60) {
-            panic!("{} never held {needle:?}: {text:?}", path.display());
-        }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
-}
-
 /// Makes and adds a confirmed app with this start script; returns its id.
 fn add(root: &Path, name: &str, apprun: &str) -> String {
     let s = root.join("apprun");
@@ -191,32 +159,27 @@ fn add(root: &Path, name: &str, apprun: &str) -> String {
 
 /// A start SAM refuses before any sandbox is built (an app it does not
 /// know, a file name that is not text) is told in a notice, naming what
-/// went wrong; the start still ends with an error. An app SAM does not know
-/// has nothing to repair in SAM's window, so that notice does not send the
-/// person there; any other refusal does, in a sentence of its own.
+/// went wrong; the start still ends with an error. No repair step helps
+/// against a refusal, so none of these notices names the repair command.
 #[test]
 fn a_refused_menu_start_is_told_in_a_notice() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     setup(root);
-    let run = menu_start(
-        root,
-        &[OsStr::new("--app-id"), OsStr::new("no-such-app")],
-        None,
-    );
+    let run = menu_start(root, &[OsStr::new("--app-id"), OsStr::new("no-such-app")]);
     assert_eq!(run.status.code(), Some(1));
     let seen = read(&root.join("notices"));
     assert!(
         seen.contains("SAM could not start the app")
             && seen.contains("no-such-app")
-            && !seen.contains("Open SAM to repair it."),
+            && !seen.contains("sam-jail repair"),
         "the notice names the app: {seen:?}\n{}",
         String::from_utf8_lossy(&run.stderr)
     );
 
     fs::remove_file(root.join("notices")).unwrap();
     let odd = OsStr::from_bytes(b"/home/j\xffo.txt");
-    let run = menu_start(root, &[OsStr::new("--app-id"), OsStr::new("x"), odd], None);
+    let run = menu_start(root, &[OsStr::new("--app-id"), OsStr::new("x"), odd]);
     assert_eq!(run.status.code(), Some(1));
     let seen = read(&root.join("notices"));
     assert!(
@@ -225,27 +188,26 @@ fn a_refused_menu_start_is_told_in_a_notice() {
         String::from_utf8_lossy(&run.stderr)
     );
 
-    // Any other refusal (here: settings SAM cannot read) sends the person
-    // to SAM to repair it. The refusal ends with its function, "(SAM
-    // function 19)"; the notice's own sentence starts after a full stop,
-    // never run into it: a notice shows no line breaks.
+    // Any other refusal (here: settings SAM cannot read) ends with its
+    // function and names no repair command either.
     fs::remove_file(root.join("notices")).unwrap();
     fs::create_dir(root.join("config/config.toml")).unwrap();
-    let run = menu_start(root, &[OsStr::new("--app-id"), OsStr::new("x")], None);
+    let run = menu_start(root, &[OsStr::new("--app-id"), OsStr::new("x")]);
     assert_eq!(run.status.code(), Some(1));
     let seen = read(&root.join("notices"));
     assert!(
         seen.contains("SAM could not start the app")
-            && seen.contains("(SAM function 19). Open SAM to repair it."),
-        "the notice sends the person to SAM: {seen:?}\n{}",
+            && seen.contains("(SAM function 19)")
+            && !seen.contains("sam-jail repair"),
+        "the notice says why and names no repair: {seen:?}\n{}",
         String::from_utf8_lossy(&run.stderr)
     );
 }
 
-/// An app that fails right after it started gets a notice saying so, and
-/// its button opens SAM's window at that app's repair page.
+/// An app that fails right after it started gets a notice saying so, which
+/// names that app's repair command.
 #[test]
-fn a_quick_failure_gets_a_notice_with_the_fix_button() {
+fn a_quick_failure_gets_a_notice_with_the_repair_command() {
     if !bwrap_works() {
         sam_runner::contracts::skip("bubblewrap cannot run here").unwrap_or_else(|e| panic!("{e}"));
         return;
@@ -256,28 +218,21 @@ fn a_quick_failure_gets_a_notice_with_the_fix_button() {
     let root = tmp.path();
     setup(root);
     let id = add(root, "Crash", "#!/bin/sh\nexit 1\n");
-    let window = root.join("tools/sam-window");
-    let run = menu_start(
-        root,
-        &[OsStr::new("--app-id"), OsStr::new(&id)],
-        Some(&window),
-    );
+    let run = menu_start(root, &[OsStr::new("--app-id"), OsStr::new(&id)]);
     let err = String::from_utf8_lossy(&run.stderr);
     assert_eq!(run.status.code(), Some(1), "{err}");
-    let seen = wait_for(&root.join("notices"), "stopped right after starting");
-    assert!(seen.contains("Crash"), "{seen:?}");
-    let opened = wait_for(&root.join("window"), "--page app-repair");
-    assert_eq!(
-        opened.trim(),
-        format!("--page app-repair --app {id}"),
-        "the button opens this app's repair page"
+    let seen = read(&root.join("notices"));
+    assert!(
+        seen.contains("Crash stopped right after starting")
+            && seen.contains(&format!("`sam-jail repair {id}`")),
+        "{seen:?}\n{err}"
     );
 }
 
 /// A start the sandbox check refuses (a setting that does not apply) gets
-/// the notice that says where to look: the app's Test.
+/// the notice that says where to look: the check itself.
 #[test]
-fn a_menu_start_the_sandbox_check_refuses_points_to_test() {
+fn a_menu_start_the_sandbox_check_refuses_points_to_the_check() {
     if !bwrap_works() {
         sam_runner::contracts::skip("bubblewrap cannot run here").unwrap_or_else(|e| panic!("{e}"));
         return;
@@ -303,7 +258,7 @@ fn a_menu_start_the_sandbox_check_refuses_points_to_test() {
         &real,
         &["--ro-bind".into(), docs.clone(), docs],
     );
-    let run = menu_start(root, &[OsStr::new("--app-id"), OsStr::new(&id)], None);
+    let run = menu_start(root, &[OsStr::new("--app-id"), OsStr::new(&id)]);
     let err = String::from_utf8_lossy(&run.stderr);
     assert!(
         marker.exists(),
@@ -312,8 +267,9 @@ fn a_menu_start_the_sandbox_check_refuses_points_to_test() {
     assert_eq!(run.status.code(), Some(1), "the start stops: {err}");
     let seen = read(&root.join("notices"));
     assert!(
-        seen.contains("Quick was not started") && seen.contains(". Open SAM → Quick → Test."),
-        "the notice points to Test: {seen:?}\n{err}"
+        seen.contains("Quick was not started")
+            && seen.contains(&format!(". `sam-jail verify {id}` shows the whole check.")),
+        "the notice points to the check: {seen:?}\n{err}"
     );
 }
 
@@ -323,10 +279,10 @@ fn a_menu_start_the_sandbox_check_refuses_points_to_test() {
 /// sets up) is met by the check first, in the preparation it shares with
 /// the start, and the start ends as it ends without the check: the menu's
 /// launcher with SAM's ending for a stopped try (76), its notice with the
-/// stop's own text, which names the link and never points to Test, the
+/// stop's own text, which names the link and never points to the check, the
 /// command line with its code `place-changed`, and the app's record keeps
 /// its last start that ran and holds the try beside it, with the link as
-/// the app's own link and the stop's own text, which the window shows.
+/// the app's own link and the stop's own text.
 /// Never a failed check, which offers a repair and keeps no try. The try's
 /// log shows that the check ran; nothing appears where the link leads, and
 /// the link stays as it is. Control: with the folder itself back in its
@@ -351,7 +307,7 @@ fn a_link_planted_in_the_private_home_that_the_check_meets_first_ends_the_start_
     ] {
         sam(root, &["set", &id, key, value, "--yes"]);
     }
-    let start = || menu_start(root, &[OsStr::new("--app-id"), OsStr::new(&id)], None);
+    let start = || menu_start(root, &[OsStr::new("--app-id"), OsStr::new(&id)]);
     // The JSON envelope: the last line of standard output.
     let envelope = |o: &Output| {
         let line = o.stdout.split(|b| *b == b'\n').rfind(|l| !l.is_empty());
@@ -406,7 +362,7 @@ fn a_link_planted_in_the_private_home_that_the_check_meets_first_ends_the_start_
     // The notice names the link by its path.
     if !seen.contains(link)
         || !seen.contains("is a link")
-        || seen.contains("→ Test")
+        || seen.contains("sam-jail verify")
         || seen.contains("was not started")
     {
         failures.push(format!("the menu's notice: {seen:?}"));
@@ -487,7 +443,7 @@ fn the_files_from_the_menu_reach_the_app() {
         vec![&id, "--", "hello", "two words"],
     ] {
         let given: Vec<&OsStr> = given.iter().map(OsStr::new).collect();
-        let run = menu_start(root, &given, None);
+        let run = menu_start(root, &given);
         let out = String::from_utf8_lossy(&run.stdout);
         assert!(
             run.status.success() && out.lines().any(|l| l == "ARGS:hello two words"),

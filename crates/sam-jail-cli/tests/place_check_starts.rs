@@ -239,8 +239,7 @@ fn a_start_with_more_opened_files_than_the_soft_limit_checks_each_of_them() {
 /// start places while SAM prepares it ends before the app runs, and every
 /// way SAM tells it offers only a new start: from the menu (`sam-jail-run`)
 /// a plain notification without a button, naming the folder, and an exit
-/// code of its own (how SAM's window answers it, from the app's record:
-/// `the_window_answers_a_start_from_sams_record_not_from_the_exit_code`);
+/// code of its own;
 /// on the command line the message without a hint to repair, and with
 /// `--json` its own code. The app's record keeps its last start that ran
 /// and holds the try beside it, naming the folder, so the app list shows

@@ -92,7 +92,6 @@ def skip_space(src, i):
 CALLS = {
     "tr": ([1], None),
     "n_": ([1], None),
-    "opt": ([2, 3], "crates/sam-gtk/src/perms.rs"),
     "trf": ([1], None),
     "trn": ([1, "p2"], None),
     "perm!": ([3, 4], None),

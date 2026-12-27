@@ -26,7 +26,9 @@ fn main() {
     }
     rustc.args(["--edition=2021", "-O", "-Cpanic=abort", "-Cstrip=symbols"]);
     rustc.args(["-Ctarget-feature=+crt-static", "--target", &var("TARGET")]);
-    rustc.args(["src/room.rs", "-o"]).arg(&made);
+    // A number that does not fit ends the program (as in ../Cargo.toml).
+    rustc.args(["-Coverflow-checks=on", "src/room.rs", "-o"]);
+    rustc.arg(&made);
     if !rustc.status().is_ok_and(|status| status.success()) {
         eprintln!(
             "error: SAM's first program of a room, a static program, cannot be built. It needs the \

@@ -6,12 +6,12 @@
 # Writes OUTDIR/SAM-VERSION-ARCH.AppImage and its .zsync update description
 # (default OUTDIR: ./dist), ARCH being this computer's (x86_64 or aarch64).
 #
-# The AppImage holds sam-jail, sam-jail-run and sam-jail-gui, and SAM's own
+# The AppImage holds sam-jail and sam-jail-run, and SAM's own
 # xdg-dbus-proxy (sam-xdg-dbus-proxy), built from upstream's pinned fixed
 # release by scripts/build-dbus-proxy.sh, which SAM uses instead of the
-# distribution's (owner decision of 2026-11-30). It uses the GTK 4 and
-# libadwaita (1.5 or newer) and the GLib installed on the computer, like
-# Bubblewrap, which SAM needs anyway. Nothing else is bundled.
+# distribution's (owner decision of 2026-11-30). It uses the GLib installed
+# on the computer, like Bubblewrap, which SAM needs anyway. Nothing else is
+# bundled.
 #
 # Needs: cargo, mksquashfs (squashfs-tools), objdump (binutils), what
 # scripts/build-dbus-proxy.sh needs (meson, ninja, a C compiler, the GLib
@@ -78,8 +78,8 @@ export CARGO_ENCODED_RUSTFLAGS
 bin="$root/target/appimage/release"
 # The mark: these programs take their D-Bus filter only from
 # sam-xdg-dbus-proxy beside them in the AppImage, never the system's.
-SAM_OWN_DBUS_PROXY=beside cargo build --release --locked --target-dir "$root/target/appimage" -p sam-jail-cli -p sam-gtk
-if grep -q -a -e "$HOME" -e "$root" -e "$cargo_home" "$bin/sam-jail" "$bin/sam-jail-run" "$bin/sam-jail-gui"; then
+SAM_OWN_DBUS_PROXY=beside cargo build --release --locked --target-dir "$root/target/appimage" -p sam-jail-cli
+if grep -q -a -e "$HOME" -e "$root" -e "$cargo_home" "$bin/sam-jail" "$bin/sam-jail-run"; then
     echo "build paths left in the binaries" >&2
     exit 1
 fi
@@ -96,7 +96,6 @@ id=io.github.gitzekatze.SAM
 
 install -Dm755 "$bin/sam-jail"     "$app/usr/bin/sam-jail"
 install -Dm755 "$bin/sam-jail-run" "$app/usr/bin/sam-jail-run"
-install -Dm755 "$bin/sam-jail-gui" "$app/usr/bin/sam-jail-gui"
 # SAM's own D-Bus filter beside them, after upstream's tests passed (the
 # release requires them; a build on a desktop leaves them out and says so), with
 # upstream's license next to SAM's. The glibc check below covers it too.
@@ -117,7 +116,7 @@ ln -s "$id.svg" "$app/.DirIcon"
 cat > "$app/AppRun" <<'EOF'
 #!/bin/sh
 # SAM's AppImage entry point.
-#   SAM.AppImage                  the window (files given are added)
+#   SAM.AppImage                  says that SAM has no window yet
 #   SAM.AppImage --app-id ID ...  start a sandboxed app (used by menu entries)
 #   SAM.AppImage --start-anyway --app-id ID ...  the same, once without a
 #                                 protection that is missing (its notice)
@@ -142,18 +141,14 @@ case "${1:-}" in
     --app-id|--start-anyway) exec "$HERE/usr/bin/sam-jail-run" "$@" ;;
     cli) shift; exec "$HERE/usr/bin/sam-jail" "$@" ;;
 esac
-# The window needs GTK 4 and libadwaita from the system: say so plainly
-# instead of failing with a loader error.
-if ! "$HERE/usr/bin/sam-jail-gui" --version >/dev/null 2>&1; then
-    msg="SAM needs GTK 4 and libadwaita 1.5 or newer. Install them with your package manager (Arch: gtk4 libadwaita; Fedora: gtk4 libadwaita; Debian/Ubuntu: libgtk-4-1 libadwaita-1-0), then start SAM again."
-    echo "$msg" >&2
-    if command -v kdialog >/dev/null; then kdialog --title SAM --error "$msg"
-    elif command -v zenity >/dev/null; then zenity --error --title=SAM --text="$msg"
-    elif command -v notify-send >/dev/null; then notify-send --app-name=SAM "SAM cannot start" "$msg"
-    fi
-    exit 1
+# This build has no window: say so plainly and name the command line.
+msg="SAM has no window at the moment: a new one is being built. SAM works on the command line: start this AppImage in a terminal with the words cli --help to see its commands."
+echo "$msg" >&2
+if command -v kdialog >/dev/null; then kdialog --title SAM --error "$msg"
+elif command -v zenity >/dev/null; then zenity --error --title=SAM --text="$msg"
+elif command -v notify-send >/dev/null; then notify-send --app-name=SAM "SAM has no window" "$msg"
 fi
-exec "$HERE/usr/bin/sam-jail-gui" "$@"
+exit 1
 EOF
 # The newest glibc symbol version any of SAM's programs uses.
 glibc=$(objdump -T "$app"/usr/bin/* | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -n1)

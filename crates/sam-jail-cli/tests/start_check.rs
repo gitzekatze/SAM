@@ -431,7 +431,7 @@ fn a_review_confirms_only_what_was_shown() {
     let err = String::from_utf8_lossy(&late.stderr);
     assert!(!late.status.success(), "not confirmed: {err}");
     assert!(
-        err.contains("changed since this page showed it"),
+        err.contains("changed since it was shown"),
         "and says why: {err}"
     );
     assert_eq!(

@@ -2447,7 +2447,7 @@ mod tests {
         let text = refused(&seccomp);
         assert!(text.contains(&format!("\"{}\"", seccomp.title)), "{text}");
         assert!(text.contains("Turns off"), "says what it changes: {text}");
-        assert!(text.contains("--yes") && text.contains("window"), "{text}");
+        assert!(text.contains("--yes"), "{text}");
         assert!(confirm_step(&game, &cfg, &paths, &seccomp, true).is_ok());
         // Handed in with a lower label, it is the same step.
         let mut low = seccomp.clone();

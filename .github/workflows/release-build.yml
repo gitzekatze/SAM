@@ -75,7 +75,7 @@ jobs:
           # Mirror choice and time limits: see the script.
           # meson, ninja, the GLib headers and dbus-daemon build SAM's own
           # xdg-dbus-proxy and run upstream's tests (scripts/build-dbus-proxy.sh).
-          scripts/ci-packages.sh libgtk-4-dev libadwaita-1-dev pkg-config squashfs-tools xz-utils gettext \
+          scripts/ci-packages.sh pkg-config squashfs-tools xz-utils gettext \
             meson ninja-build libglib2.0-dev dbus-daemon
 
       # One fixed Rust for release builds, so that the same tag aims for the
