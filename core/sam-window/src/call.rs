@@ -132,18 +132,19 @@ pub struct Choice {
 }
 
 // Why SAM did not do it, in SAM's words, and SAM's word for that, if it has
-// one. Without a reply it is the window's word, and SAM may have done it.
+// one. Without a reply it is the window's word, and SAM may have done it. It
+// is `undone` for sure where SAM says so, or never started.
 pub struct Failed {
     pub why: String,
     pub answer: String,
-    pub reply: bool,
+    pub undone: bool,
 }
 
 fn failed(why: impl Into<String>) -> Failed {
     Failed {
         why: why.into(),
         answer: String::new(),
-        reply: false,
+        undone: false,
     }
 }
 
@@ -217,7 +218,10 @@ pub async fn until<T: DeserializeOwned>(
     }
     #[expect(clippy::disallowed_types)] // the one place that starts SAM itself
     let child = gio::Subprocess::newv(&all, flags);
-    let child = child.map_err(|e| failed(format!("SAM did not start: {}.", e.message())))?;
+    let child = child.map_err(|e| Failed {
+        undone: true,
+        ..failed(format!("SAM did not start: {}.", e.message()))
+    })?;
     let (input, Some(output)) = (child.stdin_pipe(), child.stdout_pipe()) else {
         return Err(failed("SAM did not start: it has no pipe."));
     };
@@ -267,7 +271,7 @@ pub async fn until<T: DeserializeOwned>(
             return Err(Failed {
                 why: String::deserialize(&line["error"]).map_err(misread)?,
                 answer: answer.unwrap_or_default().into(),
-                reply: true,
+                undone: true,
             });
         }
     }

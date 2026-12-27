@@ -182,7 +182,7 @@ impl AppPage {
                     ("", String::new(), false)
                 }
                 Ok(end) => ("Stopped", app.failure(end), false),
-                Err(e) if e.reply => ("Did Not Start", e.why.clone(), e.answer == "no box"),
+                Err(e) if e.undone => ("Did Not Start", e.why.clone(), e.answer == "no box"),
                 // It may have run for long, or run on.
                 Err(e) => ("Is in an Unknown State", e.why.clone(), false),
             };
@@ -325,8 +325,7 @@ impl AppPage {
             row.add_prefix(&gtk::Image::from_icon_name(icon));
             row
         };
-        let warn =
-            |says: &String| line("dialog-warning-symbolic", says, "SAM said so at its start");
+        let warn = |says: &String| line("dialog-warning-symbolic", says, "While the app runs");
         let hint = |says: &String| line("dialog-information-symbolic", says, "");
         let mut seen: Vec<_> = now.warns.iter().map(warn).collect();
         if !says.is_empty() {
