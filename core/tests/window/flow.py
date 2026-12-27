@@ -132,7 +132,7 @@ named()
 # The question shows all that the app may do, the riskiest first. A no adds
 # nothing, and after a yes SAM stores what the question showed.
 apps = "home/.local/share/sam-core/apps/appimage-"
-asked = sam("add", "asks.AppImage")
+asked = sam("add", f"{GLib.get_current_dir()}/asks.AppImage")
 may = [f"{one['rating']}: {one['words']}" for one in reversed(asked["may"])]
 for _ in range(2):
     run("sam-jail-gui", "asks.AppImage")
