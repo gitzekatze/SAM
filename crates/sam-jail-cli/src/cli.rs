@@ -302,7 +302,7 @@ pub(crate) enum Cmd {
     Updates {
         app: Option<String>,
         /// Only if `updates.check_on_start` is on, and only apps not checked
-        /// for a day (used by the window at start).
+        /// for a day (for a program that checks at its start).
         #[arg(long)]
         if_due: bool,
     },

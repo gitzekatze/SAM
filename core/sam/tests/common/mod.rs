@@ -3,7 +3,11 @@
 // What the core's tests share: SAM's helper, a fresh folder of a test's own
 // with the host for it, an app there, the parts of an AppImage, the scripts
 // of a file of rows, each run in a home of its own, and starts of an app with
-// a second box beside it.
+// a second box beside it. A file of tests that has this module does not start
+// beside a desktop (desktop.rs), so each that starts a program has it.
+
+#[path = "../../../tests/desktop.rs"]
+mod desktop;
 
 use sam::boxes::Bubblewrap;
 use sam::intake::{self, Added, Asked};

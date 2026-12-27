@@ -134,8 +134,9 @@ pub struct Choice {
 }
 
 // Why SAM did not do it, in SAM's words, and SAM's word for that, if it has
-// one. Without a reply it is the window's word, and SAM may have done it. It
-// is `undone` for sure where SAM says so, or never started.
+// one. Without a reply it is the window's word, and SAM may have done it. For
+// a start of an app alone, `undone` says that the app did not run: SAM says
+// so, or never started. Another command may fail after a part of its work.
 pub struct Failed {
     pub why: String,
     pub answer: String,
