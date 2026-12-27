@@ -429,8 +429,8 @@ impl Unpack {
 /// The marker file SAM writes into an unpack folder it makes.
 const UNPACK_MARKER: &str = ".sam-unpack-folder";
 
-/// The copy of SAM's icon the window writes into SAM's data folder at
-/// every start (`own_icon_dir` in sam-gtk), below `data`.
+/// The copy of SAM's icon that SAM's earlier window wrote into SAM's data
+/// folder at every start, below `data`.
 const THEME_ICON: &str = "theme/hicolor/scalable/apps/io.github.gitzekatze.SAM.svg";
 
 /// Puts SAM onto `c` the way a person uses it: every kind of place SAM

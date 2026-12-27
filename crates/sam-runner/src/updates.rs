@@ -282,7 +282,7 @@ fn check_read(appimage: &Path, unpacked: Option<&Fingerprint>) -> UpdateStatus {
     };
     let changed = || {
         failed(sam_core::i18n::tr(
-            "The AppImage changed outside SAM since it was last unpacked, so SAM does not check it for updates. Use Unpack Again and look at the app first.",
+            "The AppImage changed outside SAM since it was last unpacked, so SAM does not check it for updates. Use Unpack Again (sam-jail reextract) and look at the app first.",
         ))
     };
     // One read: the checksum compared below and the address used later

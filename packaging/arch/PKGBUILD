@@ -1,8 +1,7 @@
 # Maintainer: gitzekatze <206283406+gitzekatze@users.noreply.github.com>
 #
-# SAM - Sandboxed AppImage Manager. Split package:
+# SAM - Sandboxed AppImage Manager. One package:
 #   sam-jail-cli   command line tools and sandbox runner (sam-jail, sam-jail-run)
-#   sam-jail       the GTK 4 / libadwaita window (sam-jail-gui); "sam" is taken on the AUR
 #
 # Builds offline from two release files made by `scripts/make-release.sh`:
 # the source and the vendored Rust crates. To test before a release is
@@ -10,14 +9,14 @@
 # `makepkg -si`.
 
 pkgbase=sam-jail
-pkgname=(sam-jail-cli sam-jail)
+pkgname=(sam-jail-cli)
 pkgver=0.1.0
 pkgrel=1
 pkgdesc="SAM - Sandboxed AppImage Manager: Flatseal-style sandbox manager for AppImages"
 arch=(x86_64 aarch64)
 url="https://github.com/gitzekatze/SAM"
 license=(GPL-3.0-or-later)
-makedepends=(cargo gtk4 libadwaita gettext)
+makedepends=(cargo gettext)
 checkdepends=(bubblewrap xdg-dbus-proxy)
 options=(!lto)
 source=("sam-$pkgver.tar.gz::$url/releases/download/v$pkgver/sam-$pkgver.tar.gz"
@@ -41,7 +40,7 @@ build() {
   cd "sam-$pkgver"
   export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
   _rustflags
-  cargo build --frozen --offline --release -p sam-jail-cli -p sam-gtk
+  cargo build --frozen --offline --release -p sam-jail-cli
   # The programs just built must ignore SAM's developer variables: Cargo
   # settings from outside the source could have turned them on. This runs
   # here and not in check(), because builders often skip check()
@@ -90,19 +89,8 @@ package_sam-jail-cli() {
   install -Dm644 LICENSE            "$pkgdir/usr/share/licenses/sam/LICENSE"
   install -Dm644 THIRD-PARTY-LICENSES.md "$pkgdir/usr/share/licenses/sam/THIRD-PARTY-LICENSES.md"
   for f in data/man/sam-jail*.1; do
-    [ "${f##*/}" = sam-jail-gui.1 ] || install -Dm644 "$f" "$pkgdir/usr/share/man/man1/${f##*/}"
+    install -Dm644 "$f" "$pkgdir/usr/share/man/man1/${f##*/}"
   done
-}
-
-package_sam-jail() {
-  pkgdesc="SAM - Sandboxed AppImage Manager: Flatseal-style sandbox manager for AppImages (GTK 4 / libadwaita window)"
-  depends=("sam-jail-cli=$pkgver" gtk4 libadwaita hicolor-icon-theme)
-  cd "sam-$pkgver"
-  install -Dm755 target/release/sam-jail-gui "$pkgdir/usr/bin/sam-jail-gui"
-  install -Dm644 data/io.github.gitzekatze.SAM.desktop      "$pkgdir/usr/share/applications/io.github.gitzekatze.SAM.desktop"
-  install -Dm644 data/io.github.gitzekatze.SAM.metainfo.xml "$pkgdir/usr/share/metainfo/io.github.gitzekatze.SAM.metainfo.xml"
-  install -Dm644 data/io.github.gitzekatze.SAM.svg          "$pkgdir/usr/share/icons/hicolor/scalable/apps/io.github.gitzekatze.SAM.svg"
-  install -Dm644 data/man/sam-jail-gui.1                    "$pkgdir/usr/share/man/man1/sam-jail-gui.1"
   for f in target/locale/*/LC_MESSAGES/sam.mo; do
     [ -f "$f" ] && install -Dm644 "$f" "$pkgdir/usr/share/locale/${f#target/locale/}"
   done

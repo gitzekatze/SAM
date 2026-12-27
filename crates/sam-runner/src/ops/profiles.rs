@@ -810,11 +810,11 @@ impl Sam {
             if !added.is_empty() && !confirmed {
                 let mut text = match step {
                     Some(s) => sam_core::i18n::trf(
-                        "Switching off the repair step '{step}' of {app} turns on {items}. Look at it, then repeat it with --yes, or switch it off in SAM's window, which asks.",
+                        "Switching off the repair step '{step}' of {app} turns on {items}. Look at it, then repeat it with --yes.",
                         &[("step", &s), ("app", &app), ("items", &added)],
                     ),
                     None => sam_core::i18n::trf(
-                        "Switching off the repair steps of {app} turns on {items}. Look at it, then repeat it with --yes, or switch them off in SAM's window, which asks.",
+                        "Switching off the repair steps of {app} turns on {items}. Look at it, then repeat it with --yes.",
                         &[("app", &app), ("items", &added)],
                     ),
                 };
@@ -888,7 +888,7 @@ impl Sam {
                     return Err(sam_core::error::CodedError::new(
                         "review-out-of-date",
                         sam_core::i18n::trf(
-                            "{app} changed since this page showed it. Look at it again, then confirm.",
+                            "{app} changed since it was shown. Look at it again, then confirm.",
                             &[("app", &sam_core::util::display_safe(e.display_name(), 80))],
                         ),
                     )

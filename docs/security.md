@@ -125,9 +125,9 @@ what a private home showed as the fonts
 - **One note per start** names each such link and where it leads (for a
   link to where programs outside the sandbox listen, that danger) and the
   places SAM keeps read-only. It never says a place is hidden, since
-  another folder may still show it. The app page and `sam-jail info` name
+  another folder may still show it. `sam-jail info` names
   the same links before the start, under *Fonts or theme files behind a
-  link*, and the sandbox check and the app page judge from your settings
+  link*, and the sandbox check and `sam-jail info` judge from your settings
   as the sandbox does. The file chooser's bookmarks and server list are
   kept out only below a theme folder SAM binds
   (`one_note_names_every_font_and_theme_link_and_where_it_leads`,
@@ -281,8 +281,7 @@ place in the app as SAM unpacked it, so no link lies on the way and the
 look checks that real place like every other. A
 folder SAM cannot look into, a part `.` or `..` in a place, and any other
 error stop the start too. A start, the sandbox check and `sam-jail command`
-stop alike. `sam-jail command`, which the app page runs each time it is
-opened, only looks: it makes, moves, settles and registers nothing in your
+stop alike. `sam-jail command` only looks: it makes, moves, settles and registers nothing in your
 home outside SAM's own folders (no start place or start file, no empty
 file at a name of SAM's programs, no record of the home, nothing moved
 aside), so the command it shows is the one for your home as it is now,
@@ -299,7 +298,7 @@ writable), Room service looks the same way, from the folder it shows, at
 every place the room's Bubblewrap makes, before that Bubblewrap starts,
 and refuses the room, naming the link. SAM names what
 stopped it and says what you can do, and never asks you to remove
-anything: the window, the menu's notification and the command line show
+anything: the menu's notification and the command line show
 the stop's own text, and so does a stop by SAM's helper at a link the app
 left in its home. The look changes no argument and makes, moves or changes
 nothing. A start stopped this way is kept beside the last start that ran,
@@ -346,8 +345,7 @@ each from a real sandbox;
 `the_sandbox_check_and_the_preview_stop_too`,
 `a_planted_link_keeps_the_last_start_and_records_a_stopped_try`,
 `each_stop_names_the_exact_place_and_suggests_no_removal`,
-`a_link_the_app_left_in_its_own_home_is_named_when_it_ends_the_start`,
-`the_window_answers_a_start_from_sams_record_not_from_the_exit_code`).
+`a_link_the_app_left_in_its_own_home_is_named_when_it_ends_the_start`).
 
 Starts of one app run side by side only with the same plan. Inside its
 own sandbox, a running copy of the app can neither rename nor replace a
@@ -358,8 +356,7 @@ folder granted) mounts at places where the running copy holds nothing, so
 it stops before its Bubblewrap runs, at once and without waiting. It names
 the running copy by the process of SAM that started it and asks you to
 close that copy first (code `other-copy-running`); nothing is recorded as
-a failed start, and SAM's window says why, without a repair offer, as it
-does for a start refused while the app's sandbox is being changed. Each
+a failed start, and there is no repair offer. Each
 start writes its plan and holds a lock on it until it has ended; a copy
 counts while that lock, or the lock its launch takes when the sandbox
 starts, is held, never by its process number, so a folder that a stopped or
@@ -378,8 +375,7 @@ working
 `the_plan_holds_the_places_in_the_trees_and_nothing_else`,
 `a_running_start_with_another_plan_stops_this_one`,
 `a_plan_left_by_a_killed_sam_stops_no_start_when_its_number_is_reused`,
-`a_start_beside_a_copy_with_another_plan_ends_with_its_own_code`,
-`the_window_answers_a_start_beside_another_copy_or_during_a_change_as_such`).
+`a_start_beside_a_copy_with_another_plan_ends_with_its_own_code`).
 
 **Not covered.**
 - A running copy of the app with the same plan can still plant a link in
@@ -457,11 +453,8 @@ working
 ### Landlock
 
 On by default where the kernel supports it. SAM's runner applies it inside
-the sandbox, just before the app starts. Turning it off for every app in
-Preferences asks first, as turning it off on one app's page does; so does
-turning off the syscall filter (`turning_a_protection_off_for_every_app_asks_first`,
-`tests/gui/flow-atspi.sh`). On the command line, `sam-jail config set` and
-`config put` turn either off only with `--yes`
+the sandbox, just before the app starts. `sam-jail config set` and
+`config put` turn it or the syscall filter off for every app only with `--yes`
 (`turning_a_protection_off_for_every_app_needs_yes`,
 `putting_a_configuration_that_turns_a_protection_off_needs_yes`).
 
@@ -519,8 +512,8 @@ turning off the syscall filter (`turning_a_protection_off_for_every_app_asks_fir
   notification, `sam-jail run --start-anyway`). Such a start runs in its
   Bubblewrap sandbox without that layer (without the security context, with
   the compositor's own socket), never silently: a start from the menu shows
-  a notification while the app runs (with a button to the app's page), the
-  app's page says which layer was missing, and the overview marks the app
+  a notification while the app runs, which names the missing layer as the
+  command line does, and `sam-jail list` marks the app
   *Protection missing* until a start has every layer again. If Landlock
   itself cannot be applied by the kernel at a start, the app starts and is
   marked the same way. A syscall filter that fails to load stops the start.
@@ -537,7 +530,7 @@ turning off the syscall filter (`turning_a_protection_off_for_every_app_asks_fir
   "Landlock partially enforced"; a start with full network that should
   have had it but did not is marked *Protection missing*
   (`a_missing_socket_fence_is_reported_when_the_start_relies_on_it`).
-  Diagnostics warn when the kernel is older than 6.12, and the sandbox
+  `sam-jail doctor` warns when the kernel is older than 6.12, and the sandbox
   check tries to connect to the X server's and an abstract session bus's
   socket (`the_check_tries_the_hosts_abstract_sockets_the_app_must_not_reach`).
 
@@ -586,8 +579,8 @@ cannot use the 32-bit doors.
 
 This includes Bluetooth sockets: such an app with full network access can
 open them even with its *Bluetooth* switch off, because the filter is the
-only place that limits them. SAM says this for each app it applies to: the
-app's page lists *Socket limit incomplete (32-bit)*, and its sandbox check
+only place that limits them. SAM says this for each app it applies to:
+`sam-jail info` lists *Socket limit incomplete (32-bit)*, and its sandbox check
 adds a note, because the test program makes only 64-bit calls
 (`the_app_page_names_the_incomplete_socket_limit_of_a_32_bit_app`,
 `the_sandbox_check_of_a_32_bit_app_says_its_socket_limit_is_incomplete`,
@@ -671,7 +664,8 @@ file). A copy with the same content counts as the AppImage. Anything else
 at that place, a link to a key or any other file, whoever made it and
 whenever, is not shown: no bind, `$APPIMAGE` is not set, the app starts
 from SAM's unpacked copy, and the start says that the file is not the
-AppImage SAM unpacked and that *Unpack Again* takes a new one. SAM opens
+AppImage SAM unpacked and that *Unpack Again* (`sam-jail reextract`) takes a
+new one. SAM opens
 nothing there for reading unless it is a regular file, so a device, a
 named pipe, a socket or a folder there is not shown and makes nothing
 wait; a file SAM cannot open or read is not shown either, and the start
@@ -709,7 +703,7 @@ places to check: the count, the preparation of the home, the home watch
 and the sandbox's command read that plan and decide nothing again.
 Landlock's rules and a terminal app's start line read it too: the user
 folders, the extra folders and the files opened with the app, each as the
-sandbox shows it; the start line names what the plan shows. The app page
+sandbox shows it; the start line names what the plan shows. `sam-jail info`
 decides a plan of its own for the settings it shows, as a preview decides
 it, which makes and holds nothing (it knows no file named on the command
 line). Where SAM's helper checks the start, SAM opens each place the
@@ -790,27 +784,24 @@ again; nothing starts the app past it, and a new start looks and checks
 again. Such a try is no failed start of the app: SAM offers nothing to
 repair, and the record of the app's last start that ran stays as it was,
 with what it says (a missing protection layer, *Broken*, the findings,
-the repair steps on trial), so the badge, the list and the page's header
+the repair steps on trial), so the badge and the list
 still show that start. The try is kept beside it, with its time, the
-place and what SAM moved aside during it; the app's page shows it in a
-line of its own, and the next start that is recorded clears it. A start
+place and what SAM moved aside during it (`sam-jail info --json` holds
+it), and the next start that is recorded clears it. A start
 from the menu names the place and the moved files in its notification,
 as the command line does
 (`a_place_that_changed_during_the_start_offers_only_to_try_again`,
 `a_stopped_try_keeps_the_verdicts_of_the_last_start_that_ran`,
 `a_start_the_place_check_ended_keeps_what_sam_moved_aside_in_the_record`,
 `a_stopped_try_leaves_the_last_start_and_its_verdicts`,
-`a_stopped_try_is_shown_apart_from_the_last_start_that_ran`,
 `a_stopped_try_is_its_own_field_and_leaves_the_last_starts_badge`). The
 same holds where SAM itself stops the start before the sandbox is built,
 because a link lies on the way to a place when SAM opens it or a place to
 check appears that SAM had not expected
 (`a_link_at_the_bind_keeps_the_last_start_and_records_a_stopped_try`,
-`an_unexpected_place_keeps_the_last_start_and_records_a_stopped_try`). SAM's
-window answers such an ending only from the try SAM kept for that very
-start (its launcher's process, begun since the click), never from the
-exit code alone, which an app can end with itself
-(`the_window_answers_a_start_from_sams_record_not_from_the_exit_code`). A place that is not there when
+`an_unexpected_place_keeps_the_last_start_and_records_a_stopped_try`). A
+program that starts apps through SAM must read such an ending from the try
+SAM kept, never from the exit code alone, which an app can end with itself. A place that is not there when
 SAM binds it is not bound, with a note for a place you granted; one the
 sandbox cannot do without (the home, a pin, one of SAM's own binds) stops
 the start and names it, where Bubblewrap ended such a start before. The
@@ -1479,8 +1470,8 @@ lets root make one:
   build a sandbox there, not even with a setuid Bubblewrap
   (`no_bubblewrap_gets_past_a_user_namespace_limit_of_zero`).
 
-`sam-jail doctor` and the window's system check warn about a setuid
-Bubblewrap, name the risk for the whole computer and say how to put back
+`sam-jail doctor` warns about a setuid
+Bubblewrap, names the risk for the whole computer and says how to put back
 the normal Bubblewrap (`doctor_warns_about_a_setuid_bubblewrap`,
 `the_advice_never_names_a_setuid_bubblewrap_as_the_way_out`). SAM never
 changes the system itself.
@@ -1621,8 +1612,8 @@ you picked. The sandbox check confirms that the socket is absent.
   SAM treats as dangerous (KWin, Plasma, KRunner, GNOME Shell, …), no
   service this computer starts on demand (its `dbus-1/services` files, e.g.
   KWallet, also through a wildcard) and no other SAM app's. If the app did
-  not start without it, SAM starts it once more at once; the app's page
-  shows the name, and names SAM did not allow with the reason
+  not start without it, SAM starts it once more at once; the launch log
+  names the name, and names SAM did not allow
   (`an_app_gets_the_name_it_asks_for_only_when_nobody_uses_it`). A media
   player gets its own player's name (`org.mpris.MediaPlayer2.<player>`)
   the same way, with the media controls switch. SAM also allows the name
@@ -1632,8 +1623,8 @@ you picked. The sandbox check confirms that the socket is absent.
   app installed since then or another SAM app has is left out, with a
   warning.
 - **Blocked names always win.** The proxy cannot make exceptions, so a
-  wildcard allow entry that would also reach a blocked name is not used; the
-  app page warns about it.
+  wildcard allow entry that would also reach a blocked name is not used;
+  `sam-jail info` warns about it.
 - **Portals** are reachable only for functions that need you or show what
   happens: opening links, notifications, appearance settings, file dialogs,
   printing, email, inhibit and system monitors. Camera needs the webcam
@@ -1865,7 +1856,7 @@ of them gets it only when you list it in `network.app_ports`. With a pasta
 that cannot offer an app's ports automatically on the loopback addresses
 alone (Ubuntu 26.04's), SAM offers only the ports listed in
 `network.app_ports`, and says so in the app's launch log, in
-`sam-jail command` and in diagnostics.
+`sam-jail command` and in `sam-jail doctor`.
 
 ### Private `/dev/shm`
 
@@ -1875,7 +1866,7 @@ Each sandbox has its own shared memory folder.
 
 ## Your files
 
-`filesystem.files` (*Your files* in the window) shows an app the folders
+`filesystem.files` (*Your files* in SAM's texts) shows an app the folders
 and files you see in your home folder, read-only or read and write,
 except those that hold passwords, keys or other programs' settings. It
 is meant for an app that needs more than the user folders
@@ -2077,7 +2068,7 @@ start of an
 older SAM holds no such lock: SAM also counts it by its start folder. A
 start that meets another one changing the top waits for it a few seconds
 and otherwise stops, asking you to try again. A preview (`sam-jail
-command`, the app page) changes nothing there either.
+command`) changes nothing there either.
 
 **Without the app's own home kept** (`advanced.persistent_home` off), the
 app's home is new at each start: there are no leftovers, and what the app
@@ -2093,20 +2084,14 @@ a writable top: a program outside the sandbox that renames such an entry
 takes the read-only mount with it until the next start, and the app can
 then write a new folder at the old name through the whole home.
 
-**In the window.** *Your files* sits in the *Files* group after the six
-user folders, with *No access*, *Read-only* and *Read & write*; *Whole
-home, with hidden settings* follows right below it, with its access and
-its three key switches.
+**How SAM asks and what it says.**
 - *Your files* also shows your user folders kept outside your home folder
   and the places outside your home folder that links at the top of your
   home folder lead to, at every start; the whole home alone shows
   neither. Every question before *Your files* is turned on or its access
-  raised says so in one sentence: in the window (the Files group, the
-  whole home's question, the app page's change, a preset, *Confirm
-  Settings* after a change made outside SAM, switching off repair steps),
-  in the repair step's offer, and on the command line (the refusal
+  raised says so in one sentence: the repair step's offer, and the refusal
   without `--yes` of `set`, `profile set` and `profile change`, `add`, a
-  group change, `preset apply`, and `repair --undo` and `--undo-step`).
+  group change, `preset apply`, and `repair --undo` and `--undo-step`.
   It names the kind of place, not each place, and a link added later at
   the top is shown at later starts. Two ways put back a higher *Your
   files* without any question: turning compatibility mode off with its
@@ -2117,35 +2102,19 @@ its three key switches.
   of *Your files*; with the whole home too, one in the home that these
   rules restrict or leave out is seen as the whole home shows it, at the
   whole home's access; with only the whole home, the whole home shows it
-  where it lies in your home folder. Its row says so.
-- Turning the whole home on asks first, as before, and the same question
-  offers *Your Files* in its place. It says what each answer gives:
-  *Your files* with its access in words (that of the whole home's access
-  row, read & write unless you changed it, or the higher one *Your files*
-  has) and the places outside the
-  home, and what the whole home adds. Choosing *Your Files* turns *Your
-  files* on at the access the whole home would have had (it keeps a
-  higher one *Your files* already has) and leaves the whole home off.
-  *Cancel* is the default answer and changes nothing.
-- The page of an app that has the whole home shows a note with *Use Your
-  Files*. SAM never makes this change by itself. The click turns the whole
-  home off and *Your files* on at the whole home's access, or the higher
-  one it has (inside the home never a higher access: read-only stays
-  read-only, read & write stays read & write), keeps the key switches as
-  they are (they count only with the whole home), and asks first by the
-  one rule for asking where it adds *Your files* (when the app has no
-  *Your files* at that access yet); the question names the places outside
-  the home and what the change takes away. The app then keeps its own
+  where it lies in your home folder.
+- Turning the whole home on asks first. SAM does not offer *Your files* in
+  its place: `sam-jail set APP filesystem.home false` and `sam-jail set APP
+  filesystem.files rw` (or `ro`) make that change. The app then keeps its own
   settings in its own home, not in yours, so it may start with fresh
   settings; after the whole home read-only, it finds there the settings
   it saved in its own home while SAM kept that home between starts; a
   path into that home that the app saved by its absolute name still
   names `/run/sam/home`, not its home.
 - While SAM keeps the app's own home between starts, after a start that
-  ran without another start of the app, the page names each new visible
-  file or folder the app saved directly at the top of its home (the first
-  five, then how many more; the start's record keeps at most 100 names
-  and counts the rest), as text only: it is in *Files This App Saved*.
+  ran without another start of the app, the launch log names each new visible
+  file or folder the app saved directly at the top of its home (at most
+  100 names, then how many more).
 - When the app reports that it could not open a file or folder directly in
   your home folder whose name does not start with a dot, its repair steps offer
   *Your files, read-only* (*Think twice*; it comes from the app's own
@@ -2195,7 +2164,7 @@ its three key switches.
   numbers come from the path or repeat (elsewhere a swap ends the start
   before the app runs, see [The places SAM binds are checked before the
   app starts](#the-places-sam-binds-are-checked-before-the-app-starts)).
-- The app page judges a font or theme link that leads into an entry of
+- `sam-jail info` judges a font or theme link that leads into an entry of
   *Your files* without that entry, and judges the user folders without
   the hidden links at the top, so it may name a little less as kept
   read-only than the start does.
@@ -2210,15 +2179,12 @@ its three key switches.
 
 ## Whole home, with hidden settings: what stays guarded, and what does not
 
-`filesystem.home` (*Whole home, with hidden settings* in the window, where
-it was called *Full home access* before) shows the app your whole home,
+`filesystem.home` (*Whole home, with hidden settings* in SAM's texts,
+called *Full home access* before) shows the app your whole home,
 also the hidden settings of all your programs. It is meant for apps that
 need other programs' settings, such as development tools and terminals.
 Most apps need only *Your files* (see [Your files](#your-files)), which
-shows no hidden file or folder at the top of your home: the window places
-it right above the whole home and offers it in the question it asks
-when the whole home is turned on, and the page of an app that has the
-whole home offers the change to it (see *Your files*, *In the window*).
+shows no hidden file or folder at the top of your home.
 
 The protections below are a safety net, not a wall. They cover the usual
 password files and the usual places that make your computer run
@@ -2608,7 +2574,7 @@ user folders and extra folders inside the home included, while keys,
 credential stores and SAM's own folders stay hidden as always. Without the
 whole home, an extra folder you allow the app to write inside the home is
 shown read-only. The same holds for a start place (`~/.config/fish`, say)
-that leads to the home. The start, the app page and `sam-jail info` say
+that leads to the home. The start and `sam-jail info` say
 which link leads to the home, and the sandbox check expects the home
 read-only (`a_link_named_like_sams_folder_never_hides_the_home`,
 `the_check_never_takes_the_home_for_sams_folder_through_a_link`). If you
@@ -2624,9 +2590,10 @@ change, rename nor delete them, nor rename the folders above them to put
 its own program in their place: the next click on a menu entry would have
 run its program unsandboxed. The names of SAM's programs that are missing
 there are guarded too, because SAM runs them from that folder once they
-exist: the command line `sam-jail`, the launcher `sam-jail-run`, the
-window `sam-jail-gui` and SAM's D-Bus filter `sam-xdg-dbus-proxy`. The
-window is missing when you installed only the command line, the D-Bus
+exist: the command line `sam-jail`, the launcher `sam-jail-run`, SAM's
+D-Bus filter `sam-xdg-dbus-proxy` and `sam-jail-gui`, the name of SAM's
+window. The window is missing because SAM has none at the moment (a new one
+is being built, and an earlier SAM runs the program at that name), the D-Bus
 filter after `cargo install` (which never runs it), and in a developer
 build any program not built yet. Before a start that shows that folder
 writable, SAM makes each missing name an empty file that cannot run and
@@ -2636,13 +2603,12 @@ a program of its own there
 folder or anything else at one of these names that is not a link is kept
 read-only the same way, so the app can neither remove it nor put a
 program in its place. Wherever SAM takes one of these programs from
-beside its own (menu entries, the window, SAM's helper, the sandbox SAM
-unpacks AppImages in, a menu start's notice and SAM's D-Bus filter), it
+beside its own (menu entries, SAM's helper, the sandbox SAM
+unpacks AppImages in and SAM's D-Bus filter), it
 takes only a program that can run, and never a link at that name
 (`the_lookup_beside_sams_programs_takes_only_a_program_that_can_run`):
 the empty file counts as missing, so SAM uses the copy it would use
-without it or says that the program is missing, and the notice offers no
-button that runs nothing. Where a start does not show that folder
+without it or says that the program is missing. Where a start does not show that folder
 writable (a system-wide install), SAM makes nothing there. Nor where it
 shows the folder writable but neither SAM nor the app can write in it: on
 a read-only filesystem, or in a folder of another user, such as
@@ -2664,8 +2630,8 @@ run as its own. SAM leaves the link as it is, names it and says what to
 do: remove the link, or take back the app's write access to that folder
 (`a_link_at_a_program_name_stops_a_real_start_and_is_left_as_it_is`). In
 both cases the app's record keeps its last start, and nothing is offered
-to repair or to start anyway, also when *Check the sandbox before each
-start* runs its check first
+to repair or to start anyway, also when the sandbox check before each
+start (`security.check_before_launch`) runs first
 (`a_stop_the_check_before_each_start_meets_first_ends_the_start_as_a_stopped_try`).
 The empty files are read-only for everyone whatever your umask
 (`the_empty_files_at_missing_program_names_are_0444_whatever_the_umask`).
@@ -2758,7 +2724,7 @@ How these stay protected with the home writable:
   below `XDG_CONFIG_HOME` and `XDG_DATA_HOME` where they point inside the
   home (start places under an `XDG_CONFIG_HOME` or `XDG_DATA_HOME` outside
   the home are not covered, a known gap older than this rule). The start
-  notes it, and the app page and `sam-jail info` warn before the start;
+  notes it, and `sam-jail info` warns before the start;
   the folder's rating stays as it is. Such a folder is shown read-only
   where it leads also when it lies inside another folder the app may
   write (`conf.d` kept as a link into a granted `~/work`), and the folders
@@ -2803,8 +2769,8 @@ How these stay protected with the home writable:
   SAM keeps its own elsewhere, wherever they lead; inside one that SAM only
   keeps read-only because hiding it would cover too much (see *Hidden
   whenever anything would show them*), it is shown read-only. The sandbox
-  check, the app page and a terminal app's start line take the same answer
-  as the sandbox: the app page names such a folder, read-only or writable,
+  check, `sam-jail info` and a terminal app's start line take the same answer
+  as the sandbox: `sam-jail info` names such a folder, read-only or writable,
   as not shown, the read-only one from the start's own plan
   (`the_app_page_names_a_read_grant_inside_sams_folders`).
 - **Extra folders remember where they lead.** When you grant an extra
@@ -2820,11 +2786,11 @@ How these stay protected with the home writable:
   stops right after SAM's own look at the home, which first puts back a
   link an app changed in a watched place (such as `~/.config`) on the
   way to the folder: such a start stops once as a place that changed,
-  and the next one compares the folder on the home as it is then. The
-  app's page and `sam-jail info` list each such folder with both places
+  and the next one compares the folder on the home as it is then.
+  `sam-jail info` lists each such folder with both places
   and the new place's risk words, from SAM's record of the stopped
-  start, never from a new look; the confirmation (the page's *Confirm
-  New Places*, or `sam-jail review`) stores exactly those places. Put
+  start, never from a new look; the confirmation
+  (`sam-jail review`) stores exactly those places. Put
   the link back instead, and the next start works as before; starting
   again never helps, so there is no *Start anyway*. A folder SAM has not
   remembered yet (granted before this rule) is compared with where it is
@@ -2914,7 +2880,7 @@ How these stay protected with the home writable:
   (below); a folder refused for another reason gets no note, no place of
   its own, and the app sees that place only where the home shows it, with
   the home's protections (key folders, SAM's own folders) as they are for
-  the home. The app page and `sam-jail info` name each granted
+  the home. `sam-jail info` names each granted
   user folder that the launch note names as not shown, before the start,
   from the start's own plan, decided as a preview decides it (a Documents
   set to `/etc`, a Pictures set inside SAM's own folders, one not shown
@@ -2932,7 +2898,7 @@ How these stay protected with the home writable:
   place, such as `/tmp/dl`, is shown as set, above), also where the app
   could have planted the link, as with the whole home writable: that
   reason comes before the planted link's, whose note would say to set
-  the folder to the place the link leads to. The app page takes these
+  the folder to the place the link leads to. `sam-jail info` takes these
   notes from its plan: that it takes its plan at all is proved by a
   Documents set to `/etc`, which only the plan names
   (`the_app_page_says_when_a_user_folder_is_not_shown`), and that these
@@ -2941,7 +2907,7 @@ How these stay protected with the home writable:
   the settings answer of the same words, which a start's own warnings
   still use, is held to them
   (`a_user_folder_the_sandbox_does_not_show_is_named_before_the_start`).
-  Not covered: the app page cannot know the folders a start opens with
+  Not covered: `sam-jail info` cannot know the folders a start opens with
   the app or SAM's own writable binds, which count as folders the app can
   change for that start only, so a user folder left out for a link in one
   of them is named only in the launch log.
@@ -2997,7 +2963,7 @@ How these stay protected with the home writable:
   nothing for it, so where that link leads into the part of the home the
   start shows, the app reaches the place through the home at the home's
   access (a read-only Documents kept as a link to `~/Sync/Docs` is
-  writable through a writable home); the launch log and the app page name
+  writable through a writable home); the launch log and `sam-jail info` name
   the link, and the way out is to set `XDG_DOCUMENTS_DIR` to the real
   place. Otherwise, apart from a home kept behind a link (see
   *Not covered* below), Documents set to read-only is
@@ -3022,13 +2988,13 @@ How these stay protected with the home writable:
   link to `~/Media` in a writable home, and Music read and write at
   `~/Media`, `~/Media` stays writable. The mounts,
   the views, Landlock, the sandbox check and the start take this one
-  answer, and the start, the app page and `sam-jail info` name the
+  answer, and the start and `sam-jail info` name the
   folders and the rule, with the way out: set each to read and write, or
   give them places of their own
   (`user_folders_at_one_place_take_the_stricter_access`,
   `the_check_expects_user_folders_at_one_place_at_one_access`,
-  `user_folders_at_one_place_with_different_access_are_named`). The app
-  page takes these places from its plan, so it never names a place the
+  `user_folders_at_one_place_with_different_access_are_named`).
+  `sam-jail info` takes these places from its plan, so it never names a place the
   start does not show, such as one in SAM's own folders, whose folders it
   names as not shown instead
   (`the_app_page_names_no_shared_place_the_start_does_not_show`).
@@ -3165,11 +3131,7 @@ How these stay protected with the home writable:
   when a link leads there, and no yes lifts the refusal (code
   `tmp-grant-refused`). A new extra folder written relative (without a
   leading `/` or `~`, such as `../../../../tmp`) names a different place
-  at each start and is refused too (code `relative-grant-refused`). In
-  the window, such a name typed in an extra-folder field lists the
-  folders whose name holds it; picking one fills in its full path, and
-  it is checked like a typed one when added
-  (`a_picked_folder_passes_the_checks_a_typed_one_passes`). Both
+  at each start and is refused too (code `relative-grant-refused`). Both
   hold for every change of an app's settings (a dry run of a change for
   several apps shows the refusal), a preset applied, saved or imported,
   and an app added with adjusted settings or a preset
@@ -3180,8 +3142,7 @@ How these stay protected with the home writable:
   `a_preset_holding_tmp_is_not_saved`,
   `set_refuses_tmp_even_with_yes_and_names_a_folder_of_its_own`). SAM
   offers a folder of the app's own instead, `/tmp/sam-<app id>`
-  (`the_folder_of_its_own_is_never_refused_nor_a_socket_folder`,
-  `the_editor_offers_a_folder_of_its_own_instead_of_tmp`). When the app's
+  (`the_folder_of_its_own_is_never_refused_nor_a_socket_folder`). When the app's
   folders name it, SAM makes it at each start, for you only; when `/tmp`
   does not belong to root with the sticky bit, or the folder is not a
   folder, is a link, belongs to another account or others can open it, or
@@ -3198,7 +3159,7 @@ How these stay protected with the home writable:
   replace it; it may become read-only, never writable
   (`an_older_tmp_grant_may_stay_or_be_narrowed_but_not_widened`,
   `turning_compatibility_off_and_undoing_keep_an_older_tmp_grant`). SAM
-  warns about it, diagnostics name the app, and the hint `tmp-own-folder`
+  warns about it, `sam-jail doctor` names the app, and the hint `tmp-own-folder`
   replaces it with the folder of the app's own. That step is never on
   trial: a failed start neither undoes it nor reports it undone, and no
   undo brings the replaced grant back
@@ -3404,7 +3365,7 @@ How these stay protected with the home writable:
   it is renamed in place to a name nothing reads, or deleted; if even that
   fails, the command line and the launch log say so in capitals. When Linux
   refuses to watch a folder while the app runs, that is said too, and the
-  folder is still checked when the app ends. The command line, the launch log and the app's page say so.
+  folder is still checked when the app ends. The command line and the launch log say so.
   The watch costs nothing while nothing changes: it waits for Linux to
   report, without a timer.
   The same holds for `~/.ssh` and `~/.gnupg` when the app was not given them.
@@ -3414,7 +3375,7 @@ How these stay protected with the home writable:
   what that launch saw at its start, not what is there now: a link an app
   planted meanwhile is never taken for yours and put back. If SAM's
   launcher is ended before its last look (killed, or a crash), the next
-  time SAM looks at the running apps (the window, `sam-jail stop`, any
+  time SAM looks at the running apps (`sam-jail stop`, any
   start) it takes that look and writes what it moved into that launch's
   log. A record from before the computer was restarted is dropped without
   that look. Launches take turns to look at the home: a look waits at most
@@ -3426,7 +3387,7 @@ How these stay protected with the home writable:
   looks overlap, and while a launch of an older SAM still runs, the second
   look may also report a link of yours that the first look had just put
   back. A known limit: a start, and the look for a
-  launcher that was ended (from the window, `sam-jail stop` or a start),
+  launcher that was ended (from `sam-jail stop` or a start),
   first wait to read the records of the running apps, one launch at a time,
   and that wait has no time limit yet. A launcher stopped while it starts
   an app (Ctrl+Z) holds the records, so later starts wait until it goes on
@@ -3574,7 +3535,7 @@ C4 are added after every grant (see *No grant undoes these protections*).
   from inside a hidden folder, which leaves its folder at the access you
   chose; a way swapped between SAM's look and the mount on a filesystem
   whose inode numbers come from the path or repeat; a second name (a hard
-  link) of a password file inside a visible folder; the app page's view
+  link) of a password file inside a visible folder; the view `sam-jail info` has
   of a font or theme link into an entry and of the hidden links at the
   top (see [Your files](#your-files)).
 - **C1, keys and credential stores are hidden.** `~/.ssh`, `~/.gnupg` and
@@ -3707,7 +3668,7 @@ never shared this way (the full list, also where `XDG_CONFIG_HOME` or
 `XDG_DATA_HOME` moves these places, is under *Files named on the command
 line*). With a private home, files it saves anywhere else stay there. Each
 start shows one line with what it can see, read from the start's own plan,
-and the app's page shows the same warning. With the whole home allowed, the
+and `sam-jail info` shows the same warning. With the whole home allowed, the
 line names your whole home folder and whether the app can change it or only
 read it, as the start shows it; with the whole home read-only, it also
 names the app's own home by its place ("its own home folder at
@@ -3941,7 +3902,7 @@ gives apps a filtered bus by default.
 
 ## The sandbox check
 
-`sam-jail verify`, or **Test** in the window, proves from inside the sandbox
+`sam-jail verify` proves from inside the sandbox
 that it matches what the start decided, within your settings and SAM's own
 rules.
 
@@ -4137,7 +4098,7 @@ metadata. SAM treats both as untrusted.
   is rated *Dangerous* and asks first.
 - **Names, descriptions and file names** are cleaned (no markup, no control
   characters, limited length) and shown as plain text, so an AppImage cannot
-  inject formatting or remote images into SAM's window or notifications.
+  inject formatting or remote images into SAM's output or notifications.
 - **File types** a menu entry registers are filtered: never URL schemes
   (`https`, `mailto`, …), folders, programs or catch-all types.
 - **An app's name never picks the app a command means.** `sam-jail set vlc …`
@@ -4146,15 +4107,13 @@ metadata. SAM treats both as untrusted.
   "VLC media player" makes the command fail with both IDs, instead of
   taking the app whose name matches exactly
   (`an_apps_own_name_never_captures_a_reference_to_another_app`).
-- **Links the window opens** are https pages only, for an app's update and
-  for SAM's own (`only_an_https_release_page_is_opened`).
-- **What a question was about** is what is applied: the window asks about a
-  preset, then applies it with its fingerprint, and a preset changed while
+- **What a question was about** is what is applied: a program that asks
+  about a preset applies it with its fingerprint, and a preset changed while
   the question was open is refused
   (`a_preset_changed_after_the_question_is_not_applied`).
 - **What was enforced** (Landlock, seccomp) is reported by SAM's runner over
   a private channel that closes before the app starts. It appears in the
-  launch log and on the app page.
+  launch log.
 - **Programs in your home.** The programs SAM itself runs (Bubblewrap,
   pasta, the D-Bus proxy, the unpack tools, GnuPG, its own launcher) run
   outside the sandbox. SAM takes each from `$PATH`, but only a copy that
@@ -4162,8 +4121,8 @@ metadata. SAM treats both as untrusted.
   to you or be writable for you. A copy in `~/.cargo/bin`, `~/go/bin` or
   `~/.nix-profile/bin`, where an app with write access to your home could
   have put it, is skipped (`sam_never_runs_a_helper_the_user_can_change`).
-  For the same reason the window runs only the `sam-jail` next to itself,
-  and menu entries name SAM's launcher by its whole path, so the desktop
+  For the same reason
+  menu entries name SAM's launcher by its whole path, so the desktop
   never looks it up on `$PATH`. A newer helper you installed in your home
   yourself is not used; install it for the whole system instead.
 - **Translations in your home.** Translations word SAM's questions and
@@ -4184,23 +4143,19 @@ metadata. SAM treats both as untrusted.
   build runs SAM's AppImage mounted through FUSE and checks that it speaks
   German when asked, and English when the same AppImage runs unpacked
   (`tests/shipped/on-host.sh`).
-- **Developer variables.** `SAM_CLI` and `SAM_RUN` (another `sam-jail` or
-  `sam-jail-run` for the window), `SAM_LOCALE_DIR` (another folder of
+- **Developer variables.** `SAM_LOCALE_DIR` (another folder of
   translations), `SAM_DBUS_LOG` (a log of every D-Bus call),
   `SAM_DBUS_PROXY` (another copy of SAM's D-Bus filter, by its absolute
   path, for mutation runs) and the test
   hook `SAM_TRUST_TOOLS_IN` (a folder of stand-in tools SAM may run although
   you own them) work only in developer builds. A release build ignores
-  them (the window takes SAM's programs next to it or, without them, a
-  copy on `$PATH` you cannot change), so a forgotten developer setting, or a variable something else put
-  into your desktop's environment, never makes the window run another
-  program outside any sandbox, makes SAM run a tool you (and so every app)
+  them, so a forgotten developer setting, or a variable something else put
+  into your desktop's environment, never makes SAM run a tool you (and so every app)
   can change, gives SAM's questions another wording, or writes every app's
   D-Bus calls into a file. Neither the release profile nor a packaging
   recipe turns on debug assertions, which would make a release build read
   them (`release_builds_never_turn_on_debug_assertions`,
   `a_release_build_ignores_developer_variables`,
-  `an_installed_window_ignores_a_program_named_in_its_environment`,
   `a_release_build_trusts_no_folder_of_test_tools`,
   `a_release_build_ignores_a_translation_folder_from_the_environment`,
   `a_release_build_keeps_no_dbus_log`).
@@ -4210,9 +4165,9 @@ metadata. SAM treats both as untrusted.
 ## Network use by SAM itself
 
 **SAM goes online only when you ask.** That means an update check, an
-update of an app, or an update of SAM itself. It also means once a day when
-the window opens, if you switched on *Check for updates when SAM opens*,
-which is off by default.
+update of an app, or an update of SAM itself. `sam-jail updates --if-due`,
+meant for a program that checks at its start, goes online at most once a day
+and only if you switched on `updates.check_on_start`, which is off by default.
 
 Each time, SAM runs `curl`. For an app whose update information names an
 update description (a `.zsync` address), curl asks for that description,
@@ -4244,9 +4199,8 @@ from the same address. Your DNS server, a proxy set in your environment,
 and anyone on the network path see the servers' names (in the name lookup
 and in the TLS handshake).
 
-**Links.** A web address SAM shows (a download page, SAM's website, the
-licence, a link in the guide) opens in your browser only when you click it.
-Your browser then loads it; SAM sends nothing itself.
+**Links.** SAM only prints a web address (a download page, SAM's website);
+it opens none by itself.
 
 How this is checked, and what the checks do not cover, is in the [privacy
 check](reports/privacy-check-2026-11-28.md). Its build gate is a safety net,
@@ -4267,12 +4221,12 @@ reads the file once, compares its checksum with what it unpacked last and
 takes the update address from exactly the bytes it compared. A file
 replaced outside SAM (for example by another app with access to that
 folder) is not checked, and no server is asked, because its update address
-could carry that app's data out to a server of its choice; the app page
+could carry that app's data out to a server of its choice; SAM
 says that the file changed outside SAM. Use *Unpack Again* and look at the
 app first. Anything that is not a plain file of the unpacked size is not
 read at all, and an app SAM has not unpacked yet is not checked.
 
-**Updating** (*Update Now*, `sam-jail update`) is the one time SAM
+**Updating** (`sam-jail update`) is the one time SAM
 downloads a file, and only when you ask:
 - SAM updates only the AppImage it unpacked. It first copies the installed
   file into its own data folder and compares it with what it unpacked last;
@@ -4291,11 +4245,11 @@ downloads a file, and only when you ask:
   computer's processor are tried first.
 - It must be signed like the installed version. A new or missing key stops
   the update unless you accept it. The refused download waits in SAM's own
-  folder, and accepting it (*Update Anyway*, `sam-jail update --accept-key-change`)
+  folder, and accepting it (`sam-jail update --accept-key-change`)
   installs exactly that file, as long as it is still the published one;
   SAM never downloads again for that answer, so a server cannot hand out a
-  different file under your yes. A yes counts once. Saying no (*Cancel*,
-  `sam-jail update --decline-key-change`) deletes the waiting download; one
+  different file under your yes. A yes counts once. Saying no
+  (`sam-jail update --decline-key-change`) deletes the waiting download; one
   never answered is deleted after a week, when updates are checked or run. When the installed version's signature
   could not be checked when it was added (GnuPG missing), SAM checks the
   installed file again now; a signature that still cannot be checked lets
@@ -4361,7 +4315,7 @@ downloads a file, and only when you ask:
   another app could swap the file in that moment; a file swapped there
   afterwards is noticed like any changed AppImage.
 - The app keeps its sandbox. When the new version asks for more (another
-  category, the network, a folder), the app page shows it, and nothing
+  category, the network, a folder), `sam-jail info` shows it, and nothing
   changes until you switch it on yourself. A reset to the recommendation
   that adds anything rated *Think twice* or *Dangerous* asks first as well
   (`profile_reset_waits_for_a_yes_when_the_recommendation_adds_a_risk`).
@@ -4371,7 +4325,7 @@ downloads a file, and only when you ask:
   downloaded instead. It is written to a new file in SAM's own folder,
   never through a link, and is on the disk before SAM uses it.
 
-SAM's own AppImage updates the same way (*Check for SAM Updates*), from
+SAM's own AppImage updates the same way (`sam-jail self-update`), from
 SAM's GitHub releases. SAM takes a file as its own AppImage only when the
 running program lies inside the folder that AppImage is mounted at while
 it runs (`$APPDIR`), never a
@@ -4381,8 +4335,8 @@ takes of SAM's AppImage at the start, in SAM's own folder: the update
 source, the old version's parts and the running version's signature come
 from that copy. The file in your folder is only moved to the backups at the
 end, kept for going back by hand. Only one
-update of SAM runs at a time; a second one, from the window and the command
-line at once, is refused until the first is done
+update of SAM runs at a time; a second one
+is refused until the first is done
 (`sam_updates_itself_from_its_own_copy_even_if_the_file_is_replaced`,
 `a_second_update_of_sam_is_refused_while_one_runs`).
 
@@ -4401,7 +4355,7 @@ SAM keeps what it learns about you on your computer.
   adds, starts and removes an app without any network
   (`core/tests/cases/sam-itself-adds-starts-and-removes-an-app-without-any-network.toml`).
 - **What stays on your disk:** SAM's settings, the app records and, per app,
-  the last 20 launch logs (Preferences → Diagnostics). A launch log holds
+  the last 20 launch logs. A launch log holds
   what the app printed, which can include personal data; it never leaves your
   computer unless you send it, and older logs are deleted automatically
   (`the_newest_log_survives_pruning_within_one_second`). Logs and app
@@ -4411,18 +4365,8 @@ SAM keeps what it learns about you on your computer.
   new core keeps the logs of an app's last 5 starts, and less in each
   ([Terminal programs](#terminal-programs)).
 - **Your folders:** SAM looks into the folders you add and reads nothing
-  there but the AppImages it lists. It also looks at the file names in your
-  Downloads folder, to offer adding it when AppImages are waiting there;
-  that stays on your computer. When you type a folder's name in an
-  extra-folder field, the window reads the names of the folders in your
-  home and where drives are mounted, two levels deep, leaving out hidden
-  folders, SAM's own and the password and key stores that `GNUPGHOME` and
-  `PASSWORD_STORE_DIR` name, and shows the matching ones to you only; it
-  keeps none of them and reads no settings file
-  (`folder_suggestions_leave_out_hidden_folders_sams_folders_and_below_links`,
-  `folder_suggestions_leave_out_stores_the_home_and_second_names`).
-- **Bug reports** (Diagnostics → *Copy a redacted bug report*, or
-  `sam-jail report`) are made to be shared, so SAM removes what identifies
+  there but the AppImages it lists.
+- **Bug reports** (`sam-jail report`) are made to be shared, so SAM removes what identifies
   you or gives access before you see the text: your home folder and other
   users' folders, your user name and the computer's name, email addresses,
   logins, query strings and the part after `#` in links, parts of a link
@@ -4451,7 +4395,7 @@ the file.
 Because the key comes with the file, a valid signature shows that the file
 is unchanged since signing, not who made it. What it adds is continuity:
 SAM remembers the key, and when an updated AppImage is signed with another
-key, or no longer signed, the app page shows a warning. A signature that
+key, or no longer signed, the update stops until you accept it. A signature that
 could not be checked (GnuPG missing) is no remembered key: SAM checks the
 installed file again when it updates.
 
@@ -4793,7 +4737,7 @@ swapped file is marked
 and such an app is neither checked for updates nor updated
 (`a_never_unpacked_app_is_not_updated`). SAM does not promise this mark
 when an earlier SAM version already saw the swapped file of such an app:
-its record then names that file, and the app page shows that file's
+its record then names that file, and `sam-jail info` shows that file's
 checksum. Moving such a
 file elsewhere does not pass it off as the app's own: SAM follows a moved
 AppImage only when its content is what SAM unpacked for the app; another
@@ -4809,7 +4753,7 @@ the program inside full rights over a fresh network namespace, the usual
 way into kernel bugs
 (`nothing_in_the_unpack_sandbox_can_make_a_user_namespace`).
 
-**Before you agree to anything.** The overview shows the name and icon of
+**Before you agree to anything.** `sam-jail discover` shows the name of
 every AppImage in the folders SAM searches, so it reads them before anyone
 chose to trust them. That reading happens in the same kind of sandbox,
 with at most 15 seconds and 1 GiB of memory: an image crafted to make the
@@ -4829,9 +4773,8 @@ small SVG, at most 1 MiB; XPM is not taken. The format is read from the
 file's start only: a PNG starts with the PNG signature, and an SVG is text
 whose first element is `<svg`, so an XPM, ICO or other image that merely
 contains the text `<svg` is not installed as an SVG for the desktop to
-decode with its own loader (`only_a_real_svg_counts_as_one`). The window
-checks this again before it shows an icon
-(`only_icons_that_are_safe_to_decode_are_taken`).
+decode with its own loader (`only_a_real_svg_counts_as_one`,
+`only_icons_that_are_safe_to_decode_are_taken`).
 The preview and the unpacked app use the same desktop file
 (`preview_and_unpack_take_the_same_desktop_file`).
 
@@ -4847,20 +4790,18 @@ The preview and the unpacked app use the same desktop file
 | **Dangerous** | Dangerous | whole home read/write, full session D-Bus, system D-Bus, raw input and USB devices, exposed keys, compatibility mode, the SSH agent and, as an extra socket, a key agent at its usual places: GnuPG's agent (`S.gpg-agent`), OpenSSH's (`~/.ssh/agent/…` and `/tmp/ssh-…/agent.…`), `ssh-agent` in a name (systemd's, Bitwarden's), `openssh_agent`, GNOME Keyring's (`keyring/ssh`), gcr's (`gcr/ssh`) and 1Password's (`~/.1password/agent.sock`) (the app can decrypt, sign or log in to other computers as you), sound without SAM's relay (also the sound server's socket as an extra socket), a service that can act outside the sandbox allowed by name or one of its functions (a terminal that runs any command it is sent included), a wildcard over the portal, an extra folder that is a system folder, the home, a folder above it or `/tmp` (however it is written), an extra folder that shows a key folder, a credential store or SAM's own folders, a writable one that is or lies in a start place, and the network together with your home, keys (a key agent included) or passwords (it can send what it reads) |
 
 An app's risk is the level of its riskiest permission. SAM shows the level
-with the permission that sets it, for example *High risk · Network +1*. The
-*Overview* group lists every permission above *Low*. The window shows each
-switch with the same word the assessment uses (a test compares them,
-`every_switch_has_one_risk_word`). Each level has words of its own, the same
-in the window and on the command line (`each_risk_level_has_words_of_its_own`,
-`the_window_names_each_risk_level_in_its_own_words`,
+with the permission that sets it. `sam-jail permissions` shows each
+permission with the same word the assessment uses (a test compares them,
+`every_switch_has_one_risk_word`). Each level has words of its own
+(`each_risk_level_has_words_of_its_own`,
 `a_medium_app_reads_some_access_in_list_and_info`): *Medium* reads *Some
 access*, not *Harmless* like *Low*, and `sam-jail list --risk harmless`
 selects Low apps only (`--risk some-access` selects Medium). The words do
 not change when SAM asks first: that stays from *Think twice* on.
 
 **One rule for asking.** A change that adds anything rated *Think twice* or
-*Dangerous* asks first, wherever it is made: a switch in the window, the
-Permission Manager for several apps at once, a preset, or the command line
+*Dangerous* asks first, wherever it is made: for one app, for several
+apps at once, or with a preset
 (`sam-jail set`, `profile set`, `group set` refuse it without `--yes`, and
 so does `add` for settings or a preset handed in that add it to SAM's
 recommendation). A
@@ -4868,24 +4809,22 @@ first-run hint rated *Think twice* or *Dangerous* asks in the same way
 (`sam-jail hints APP --apply ID` and `repair APP --apply ID` refuse it
 without `--yes`), and a hint or repair step is never rated below what
 applying it adds. The rule is worked out from the
-settings themselves, so it holds even when the window's list of
-permissions fails to load. The app page's change from the whole home to *Your files* asks too where it
+settings themselves. A change from the whole home to *Your files* asks too where it
 adds *Your files* (*Think twice*), although it takes the whole home away.
 
 **Settings nobody has confirmed** do not start. SAM's recommendation is
 partly chosen from what the app says about itself (its name and
 description decide its category, and with that for example the network),
 so an app added on the command line without `--accept` starts only after
-`sam-jail review APP` or confirming its settings in the window. Changing
-one switch (`sam-jail set`, a group change, a repair step, a switch in the
-window) confirms nothing about the others; applying a preset or setting the
+`sam-jail review APP`. Changing
+one switch (`sam-jail set`, a group change, a repair step) confirms nothing about the others; applying a preset or setting the
 whole profile (`profile set`) replaces them all and does. The check before
 adding (`sam-jail verify FILE`) is not held back by this: it runs only
 SAM's stand-in and test program with the settings shown, never the app's
 own code (`verify_checks_an_appimage_without_a_sandbox`).
 
 For scripts, the JSON output still has a weighted score (`risk.score`, at
-most 100). The window does not show it, because a number next to the level
+most 100). The texts do not show it, because a number next to the level
 was easily misread.
 
 **The new core** (`core/`) uses the same four words for what its permissions
@@ -5096,8 +5035,8 @@ by its switches alone.
 ## Known limitations
 
 - **Icons are drawn outside the sandbox.** SAM copies an AppImage's icon
-  (PNG or SVG, checked as above, at most 1 MiB) into its cache. The window and the menu
-  draw it with the system's image libraries, as every AppImage integration
+  (PNG or SVG, checked as above, at most 1 MiB) into its cache. The menu
+  draws it with the system's image libraries, as every AppImage integration
   tool does.
 - **Some swapped drives before Linux 6.8.** Room service tells a drive
   put in after the app started from the one the app was shown by its
@@ -5142,8 +5081,8 @@ by its switches alone.
 - **Abstract sockets** are blocked only on kernel 6.12+. On older kernels,
   XWayland's socket is reachable for apps with full network (X11
   authorization still applies; many desktops let every program of the
-  same user in), and so is a session bus on an abstract socket. Diagnostics
-  and the sandbox check say so; such a start is not marked *Protection
+  same user in), and so is a session bus on an abstract socket. `sam-jail
+  doctor` and the sandbox check say so; such a start is not marked *Protection
   missing*, because the kernel has nothing SAM could apply.
 - **No filtering by domain.** An app gets no network, only this computer
   (*This computer only*), or the full network.
@@ -5183,9 +5122,9 @@ by its switches alone.
   same field, the later one wins (a list, such as the granted folders,
   counts as one field, and a change that replaces the whole set of settings
   writes that set as one value). Only your confirmation clears a "look at
-  it first" mark. A confirmation from the app's page checks under the lock
-  that the page showed what it confirms; `sam-jail review` without
-  `--seen` confirms what the record holds when it gets the lock. When the
+  it first" mark. `sam-jail review --seen` checks under the lock
+  that what the person saw is what it confirms; without
+  `--seen` it confirms what the record holds when it gets the lock. When the
   AppImage changed other than through a SAM update, *Unpack Again* saves
   that mark before it unpacks and unpacks nothing when it cannot save it
   (`new_content_is_not_unpacked_when_its_mark_cannot_be_saved`), so the

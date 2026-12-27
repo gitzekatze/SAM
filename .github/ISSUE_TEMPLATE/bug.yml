@@ -25,7 +25,7 @@ body:
     id: report
     attributes:
       label: Bug report from SAM
-      description: In the window, Diagnostics → Copy a redacted bug report (or `sam-jail report APP`). Personal paths are removed; check before pasting.
+      description: What `sam-jail report APP` prints. Personal paths are removed; check before pasting.
       render: text
   - type: input
     id: system
