@@ -228,9 +228,11 @@ jobs:
           SEED: ${{ inputs.case_seed }}
           WINDOW_ROUNDS: "1"
         run: |
-          if [ "$SYSTEM" = ubuntu-26.04 ]; then
-            SEED=${SEED:-$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')}
-            echo "Seed $SEED, $ROUNDS rounds of the random case" | tee -a "$GITHUB_STEP_SUMMARY"
-            export SAM_CASE_SEED=$SEED SAM_CASE_ROUNDS=$ROUNDS
-          fi
-          core/ci/cases.sh "$SYSTEM"
+          [ "$SYSTEM" = ubuntu-26.04 ] || exec core/ci/cases.sh "$SYSTEM"
+          SEED=${SEED:-$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')}
+          echo "Seed $SEED, $ROUNDS rounds asked for"
+          export SAM_CASE_SEED=$SEED SAM_CASE_ROUNDS=$ROUNDS
+          core/ci/cases.sh "$SYSTEM" 2>&1 | tee "$RUNNER_TEMP/cases.log"
+          # The harness's own line, for the summary: without it, as where the
+          # seed or the rounds did not reach the harness, the step fails.
+          grep -F "random images of seed $SEED: $ROUNDS rounds" "$RUNNER_TEMP/cases.log" | tee -a "$GITHUB_STEP_SUMMARY"

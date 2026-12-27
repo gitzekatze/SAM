@@ -478,9 +478,7 @@ core relies on. Arch has no releases, so its job starts from a pinned
 image, upgrades all of it and judges the core on the packages Arch's
 mirrors have at that moment; its log lists their versions. It is not
 required for merging, as a change in Arch can turn it red; whoever merges
-past a red one has found the cause in Arch first. Once a week the job
-weekly does the same on Ubuntu 26.04 (x86), with many random rounds, and
-on Fedora Rawhide and Debian testing, in a container too. The two Ubuntu jobs also build SAM's own Bubblewrap from
+past a red one has found the cause in Arch first. The two Ubuntu jobs also build SAM's own Bubblewrap from
 upstream's release 0.13.1, refused unless its checksum is the one
 published with it, run upstream's tests (the job fails unless their
 results and skips are exactly the ones `core/ci/cases.sh` names, each skip
@@ -496,7 +494,10 @@ user namespace and SAM's own Bubblewrap builds no box for one, and that
 sam-jail started by one unpacks in its box; the
 Fedora, Debian and Arch core jobs lift the rule on their runner and take all
 of Ubuntu's AppArmor profiles out of force there, so that none of them stands
-in for a wall of SAM's.
+in for a wall of SAM's. Once a week the job weekly runs the same script on
+Ubuntu 26.04 (x86), with many random rounds, and in a container on Fedora
+Rawhide and Debian testing. Its Ubuntu part fails unless the harness itself
+reports the seed and the number of rounds the job asked for.
 
 The Ubuntu core jobs also test the new core's window (`core/sam-window`), with
 the installed `sam-jail` and Ubuntu's rule on: `core/tests/window/flow.sh`

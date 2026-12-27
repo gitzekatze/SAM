@@ -298,7 +298,12 @@ in-debian)
     "$0" cards
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
     export SAM_TEST_DWARFS="no dwarfsextract, no group"
-    dpkg_at_least 0.1.6-1+deb13u3
+    # Debian 13 has the fixes in a build of its own, any other Debian only
+    # from upstream's 0.1.9 on: a plain 0.1.7 counts as newer and lacks them.
+    case $(cat /etc/debian_version) in
+    13.*) dpkg_at_least 0.1.6-1+deb13u3 ;;
+    *) dpkg_at_least 0.1.9-1 ;;
+    esac
     useradd -m tester
     chown -R tester /src
     # Debian 13's own Rust is older than the core's; rustup brings stable.
