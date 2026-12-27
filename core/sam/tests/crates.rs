@@ -13,3 +13,12 @@ fn the_window_has_the_toolkit_alone_and_the_core_has_none_of_it() {
     let toolkit = "[\n \"libadwaita\",\n \"serde\",\n \"serde_json\",\n]";
     assert!(window.ends_with(toolkit), "{window}");
 }
+
+// Also in a release, a number read from an AppImage that does not fit stops
+// SAM, and the first program of a room, and does not wrap round.
+#[test]
+fn a_release_checks_each_calculation() {
+    let on = "\n[profile.release]\noverflow-checks = true\n";
+    assert!(include_str!("../../Cargo.toml").contains(on));
+    assert!(include_str!("../build.rs").contains("-Coverflow-checks=on"));
+}

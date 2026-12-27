@@ -13,6 +13,8 @@
 // alone, as it sets this program's variables, and so that no other thread
 // holds a program it writes open (ETXTBSY).
 
+mod common;
+
 use sam::record::{AppId, Fingerprint, Record};
 use std::fs;
 use std::os::unix::net::{UnixListener, UnixStream};
