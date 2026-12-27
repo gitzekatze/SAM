@@ -189,7 +189,12 @@ appimage-app-2
 # after 11 seconds, an app that somebody ended, or one that is closed with SAM.
 # A program that asks for SAM (--ask) gets each sentence as a line, but a lost
 # part of Landlock shows all the same, and so does a failure once that program
-# no longer reads.
+# no longer reads. The reason of a failure is in the reply alone.
+# What the starts that run lack of Landlock is in the reply of `info`, once for
+# two that lack the same, and until both have ended: also once a start was
+# refused, which has a log by then, and beside a start that lacks nothing. What
+# another program put there shows cleaned, and what SAM cannot read is named, as
+# is a loss that a start could not write down on a full disk.
 # What stops the start shows in SAM's words: an app without a start program, a
 # data folder that SAM refuses before it looks at the app, and a file whose name
 # holds markup and a code. Last, SAM ends with the same words and the same code
@@ -258,12 +263,15 @@ END
 cat >older.py <<'END'
 import ctypes, os, struct, sys
 # Load the call's number; if it is landlock_create_ruleset (444), answer
-# ENOSYS (38); allow every other call.
-filter = ctypes.create_string_buffer(struct.pack("HBBI" * 4,
-    0x20, 0, 0, 0, 0x15, 0, 1, 444, 0x06, 0, 0, 0x50000 | 38, 0x06, 0, 0, 0x7fff0000))
+# ENOSYS (38); with FULL, if it is fsync, answer ENOSPC (28), as a full disk
+# does; allow every other call.
+fsync = {"x86_64": 74, "aarch64": 82}[os.uname().machine] if "FULL" in os.environ else 444
+filter = ctypes.create_string_buffer(struct.pack("HBBI" * 6,
+    0x20, 0, 0, 0, 0x15, 2, 0, 444, 0x15, 2, 0, fsync, 0x06, 0, 0, 0x7fff0000,
+    0x06, 0, 0, 0x50000 | 38, 0x06, 0, 0, 0x50000 | 28))
 class Program(ctypes.Structure):
     _fields_ = [("length", ctypes.c_ushort), ("filter", ctypes.c_void_p)]
-program = Program(4, ctypes.addressof(filter))
+program = Program(6, ctypes.addressof(filter))
 def prctl(*words):
     if ctypes.CDLL(None, use_errno=True).prctl(*map(ctypes.c_ulong, words)):
         sys.exit("Error: no filter: " + os.strerror(ctypes.get_errno()))
@@ -314,6 +322,26 @@ lacks() {
 opens lacks
 fails() { "$0" --ask run $app 2>/dev/null | $reader >/dev/null; }
 runs 'sleep 2; exit 3'; for reader in cat true; do opens fails; done
+runs 'echo "cannot open display: " >&2; exit 4'
+"$0" --ask run $app 2>/dev/null | grep -o -e '"note":"The app' -e '"reason":"The app'
+echo "what the starts that run lack:"
+begins() {
+    rm -f up; "$@" run $app >up 2>&1 &
+    for i in $(seq 100); do grep -qs "$sign" up || sleep 0.1; done
+}
+lack() {
+    "$0" --json info $app |
+        grep -o -e '"running":[a-z]*' -e 'this kernel lacks' -e 'cannot read' -e 'other \[31mwords'
+}
+runs 'echo up; exec sleep 60'
+sign=up; begins "$0"; full=$!; lack
+sign=Landlock; begins python3 older.py "$0"; one=$!; begins python3 older.py "$0"; two=$!; lack
+"$0" run $app --open "$PWD/.dot/<b>a &amp; b" 2>&1 | cut -c-23; lack
+kill $one; wait $one; lack; kill $two; wait $two; lack
+left=$XDG_RUNTIME_DIR/sam-core/$app/$full/lost
+printf 'other \033[31mwords' >$left; lack; rm $left; mkfifo $left; lack
+kill $full; wait $full; lack
+begins env FULL=1 python3 older.py "$0"; one=$!; lack; kill $one; wait $one
 echo "stopped by SAM:"
 rm .local/share/sam-core/apps/$app/app/AppRun; opens python3 journal.py "$0" open $app
 opens env XDG_DATA_HOME="$HOME" "$0" open $app
@@ -351,6 +379,24 @@ SAM | 0 | dialog-warning | appimage-app-1 is running without some of its protect
 code 0
 code 0
 SAM | 0 | dialog-warning | appimage-app-1 stopped right after starting | exited with code 3 (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1
+"reason":"The app
+what the starts that run lack:
+"running":true
+this kernel lacks
+"running":true
+sam-jail: place rule 2:
+this kernel lacks
+"running":true
+this kernel lacks
+"running":true
+"running":true
+other [31mwords
+"running":true
+cannot read
+"running":true
+"running":false
+cannot read
+"running":true
 stopped by SAM:
 code 127
 SAM | 0 | dialog-warning | The start of appimage-app-1 failed | SAM could not set up the app's box or start the app in it, so the app did not run: any error printed says why, and `sam-jail doctor` checks this computer (logs: ~/.local/state/sam-core/logs/appimage-app-1) | [] | {} | -1

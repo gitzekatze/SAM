@@ -3,9 +3,9 @@
 // add one. Nothing here decides: sam-jail looks at each file, asks
 // before it adds it, and adds nothing without the person's yes.
 
-use crate::call::{sam, Added, List, Question};
+use crate::call::{sam, until, Added, List, Question};
 use crate::window::{below, focus, Main};
-use crate::{ask, pages};
+use crate::{app, ask, pages};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use glib::clone;
@@ -13,28 +13,25 @@ use std::cell::Cell;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Duration;
 
 // The icon SAM keeps of an app, the one file the window opens itself, which
 // the core has checked, or a general one.
 #[expect(clippy::disallowed_methods)]
-fn icon(file: &str) -> gtk::Image {
+pub fn icon(file: &str, size: i32) -> gtk::Image {
     let image = match file {
         "" => gtk::Image::from_icon_name("application-x-executable"),
         file => gtk::Image::from_file(file),
     };
-    image.set_pixel_size(32);
+    image.set_pixel_size(size);
     image
 }
 
 impl Main {
     // Reads the apps anew and shows them, where something changed: else the
     // place in the list and the keyboard's focus would move. The app `last` is
-    // to get the focus, so it needs the list anew.
-    pub async fn read(self: &Rc<Self>) {
-        let stop = gio::Cancellable::new();
-        glib::timeout_add_local_once(Duration::from_secs(1), self.waits(&stop));
-        match sam::<List>(&self.window, &["list".as_ref()], &stop, || {}).await {
+    // to get the focus, so it needs the list anew. `stop` ends the read.
+    pub async fn read(self: &Rc<Self>, stop: &gio::Cancellable) {
+        match sam::<List>(&self.window, &["list".as_ref()], stop).await {
             Ok(list)
                 if self.last.borrow().is_empty() && self.shown.borrow().as_ref() == Some(&list) => {
             }
@@ -49,28 +46,10 @@ impl Main {
         }
     }
 
-    // Says, where the first list takes long, that SAM reads it, and offers to
-    // `stop` that.
-    fn waits(self: &Rc<Self>, stop: &gio::Cancellable) -> impl FnOnce() + 'static {
-        let (main, stop) = (self.clone(), stop.clone());
-        move || {
-            if main.list.child().is_none() {
-                let cancel = ask::button("_Cancel", "Stop looking for apps");
-                let says = "This takes longer than usual.";
-                let waits = ask::status("Looking for Your Apps…", says, &cancel);
-                main.list.set_child(Some(&waits));
-                cancel.connect_clicked(move |_| {
-                    main.asked.set(false);
-                    stop.cancel();
-                });
-            }
-        }
-    }
-
-    // Shows `list`; the app `last`, which was added just now, gets the focus,
-    // but not in a list read before that, while another read was asked for.
+    // Shows `list`; the app `last` gets the focus, once its page is closed, and
+    // not while another read was asked for.
     fn show(self: &Rc<Self>, list: List) {
-        let last = match self.asked.get() {
+        let last = match self.asked.get() || !self.shows("apps") {
             true => String::new(),
             false => self.last.take(),
         };
@@ -104,7 +83,21 @@ impl Main {
                 let about = [broken, &app.app, runs, &app.says];
                 let about: Vec<_> = about.into_iter().filter(|a| !a.is_empty()).collect();
                 let row = ask::row(&app.name, &about.join("\n"));
-                row.add_prefix(&icon(&app.icon));
+                row.add_prefix(&icon(&app.icon, 32));
+                let more = format!("Details of {}, {}", app.name, app.app);
+                let more = ask::button("Details", &more);
+                more.set_valign(gtk::Align::Center);
+                more.connect_clicked(clone!(
+                    #[weak(rename_to = main)]
+                    self,
+                    #[strong(rename_to = id)]
+                    app.app,
+                    move |_| app::open(&main, &id)
+                ));
+                row.add_suffix(&more);
+                row.set_activatable_widget(Some(&more));
+                // The row just named its button after itself alone.
+                more.reset_relation(gtk::AccessibleRelation::LabelledBy);
                 apps.add(&row);
                 if app.app == last {
                     focus(&row);
@@ -180,15 +173,7 @@ impl Main {
     // The same for one; `itself` is the person's yes to let it unpack itself.
     async fn add_one(self: &Rc<Self>, file: &Path, of: &str, itself: bool) {
         let stop = gio::Cancellable::new();
-        let waits = ask::toast("SAM looks at the app…");
-        waits.set_timeout(0);
-        waits.set_button_label(Some("_Cancel"));
-        // Its button dismisses it, and so does its ×.
-        let cancel = waits.connect_dismissed(clone!(
-            #[strong]
-            stop,
-            move |_| stop.cancel()
-        ));
+        let (waits, cancel) = ask::waits("SAM looks at the app…", &stop);
         let cancel = Cell::new(Some(cancel));
         self.toasts.add_toast(waits.clone());
         let mut args: Vec<&OsStr> = vec!["add".as_ref(), file.as_ref()];
@@ -206,10 +191,17 @@ impl Main {
             }
         };
         let window = &self.window;
-        let done = sam::<Added>(window, &args, &stop, agreed).await;
+        let heard = |note: Option<&str>| {
+            if note.is_none() {
+                agreed();
+            }
+        };
+        let mut notes = vec![];
+        let done = until::<Added>(window, &args, &stop, &mut notes, &heard).await;
         agreed();
         waits.dismiss();
         match done {
+            // Its page opens, with what SAM said.
             Ok(Added { app, entry }) => {
                 let had = |list: &List| list.apps.iter().any(|a| a.app == app);
                 let did = match self.shown.borrow().as_ref().is_some_and(had) {
@@ -218,24 +210,29 @@ impl Main {
                 };
                 let name = Some(entry.name).filter(|name| !name.is_empty());
                 self.toast(&format!("SAM {did} {}", name.as_ref().unwrap_or(&app)));
-                self.last.replace(app);
+                self.hints.borrow_mut().insert(app.clone(), (notes, None));
                 self.pages.pop_to_tag("apps");
+                app::open(self, &app);
             }
             // Who said no, or stopped it, knows.
             Err(e) if e.answer == "needs your yes" || stop.is_cancelled() => {}
             Err(e) if e.answer == "asks to unpack itself" => {
+                notes.push(e.why);
                 let question = Question {
                     title: "Let the App Unpack Itself?".into(),
                     button: "Unpack".into(),
                     // It names the file, and what the app's own code may do.
-                    says: e.why,
+                    says: notes.join("\n\n"),
                     may: vec![],
                 };
                 if ask::agreed(window, &question, "", false).await {
                     Box::pin(self.add_one(file, of, true)).await;
                 }
             }
-            Err(e) => ask::tell(window, "SAM Did Not Take the File", &e.why).await,
+            Err(e) => {
+                notes.push(e.why);
+                ask::tell(window, "SAM Did Not Take the File", &notes.join("\n\n")).await;
+            }
         }
         self.refresh();
     }

@@ -11,7 +11,7 @@
 
 use crate::call::{Grant, Question};
 use adw::prelude::*;
-use adw::{glib, gtk};
+use adw::{gio, glib, gtk};
 use std::path::Path;
 use std::time::Duration;
 
@@ -73,6 +73,18 @@ pub fn toast(title: &str) -> adw::Toast {
         .title(title)
         .priority(adw::ToastPriority::High)
         .build()
+}
+
+// A toast that stays while SAM does what it `says`, with the way to `stop`
+// that: its button dismisses it, and so does its ×. Also gives what then stops
+// it.
+pub fn waits(says: &str, stop: &gio::Cancellable) -> (adw::Toast, glib::SignalHandlerId) {
+    let waits = toast(says);
+    waits.set_timeout(0);
+    waits.set_button_label(Some("_Cancel"));
+    let stop = stop.clone();
+    let stops = waits.connect_dismissed(move |_| stop.cancel());
+    (waits, stops)
 }
 
 // `name` is the button's whole name for a screen reader, where its label alone
@@ -195,16 +207,35 @@ pub async fn agreed(
     dialog.choose_future(Some(parent)).await == "yes"
 }
 
-// Tells the person `why`. After that `parent` takes no click for half a second,
-// so that the second click of a double click on "Close" never answers a
-// question beneath. The timer holds `parent`, and so always ends that.
 pub async fn tell(parent: &impl IsA<gtk::Widget>, title: &str, why: &str) {
+    offer(parent, title, why, None).await;
+}
+
+// Tells the person `why`, and gives whether they took the button `way`, if
+// there is one. After that `parent` takes no click for half a second, so that
+// the second click of a double click on "Close" never answers a question
+// beneath. The way itself begins only then: a page that opens while the message
+// still closes does not get the keyboard's focus.
+pub async fn offer(
+    parent: &impl IsA<gtk::Widget>,
+    title: &str,
+    why: &str,
+    way: Option<&str>,
+) -> bool {
     let dialog = adw::AlertDialog::new(Some(title), Some(why));
     dialog.add_response("close", "_Close");
-    dialog.choose_future(Some(parent)).await;
+    if let Some(way) = way {
+        dialog.add_response("way", way);
+    }
+    let took = dialog.choose_future(Some(parent)).await == "way";
     parent.set_can_target(false);
     let parent = parent.clone();
-    glib::timeout_add_local_once(Duration::from_millis(500), move || {
+    let ends = glib::spawn_future_local(async move {
+        glib::timeout_future(Duration::from_millis(500)).await;
         parent.set_can_target(true);
     });
+    if took {
+        let _ = ends.await;
+    }
+    took
 }

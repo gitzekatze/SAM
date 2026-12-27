@@ -16,6 +16,7 @@ use serde::de::{Deserialize, DeserializeOwned};
 use serde_json::Value;
 use std::ffi::OsStr;
 use std::fmt::Display;
+use std::path::PathBuf;
 
 const SIGTERM: i32 = 15;
 
@@ -90,10 +91,29 @@ pub struct Info {
     pub path: String,
     pub shown: String,
     pub terminal: bool,
+    // What the starts that run lack of SAM's protection.
+    pub lost: Vec<String>,
     pub rows: Vec<Row>,
 }
 
-#[derive(serde::Deserialize, PartialEq)]
+// How a start ended: in a few words, why the app failed, if SAM found that,
+// and whether it failed by itself right after its start.
+#[derive(serde::Deserialize)]
+pub struct Ended {
+    pub success: bool,
+    pub summary: String,
+    // Without this a field that is missing would pass for null.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub reason: Option<String>,
+    pub soon: bool,
+}
+
+#[derive(serde::Deserialize)]
+pub struct Log {
+    pub text: String,
+}
+
+#[derive(serde::Deserialize, PartialEq, Clone)]
 pub struct Row {
     pub group: String,
     pub key: String,
@@ -105,23 +125,27 @@ pub struct Row {
     pub choices: Vec<Choice>,
 }
 
-#[derive(serde::Deserialize, PartialEq)]
+#[derive(serde::Deserialize, PartialEq, Clone)]
 pub struct Choice {
     pub value: String,
     pub title: String,
 }
 
 // Why SAM did not do it, in SAM's words, and SAM's word for that, if it has
-// one.
+// one. Without a reply it is the window's word, and SAM may have done it. For
+// a start of an app alone, `undone` says that the app did not run: SAM says
+// so, or never started. Another command may fail after a part of its work.
 pub struct Failed {
     pub why: String,
     pub answer: String,
+    pub undone: bool,
 }
 
 fn failed(why: impl Into<String>) -> Failed {
     Failed {
         why: why.into(),
         answer: String::new(),
+        undone: false,
     }
 }
 
@@ -129,54 +153,78 @@ fn misread(e: impl Display) -> Failed {
     failed(format!("The window cannot read SAM's answer: {e}."))
 }
 
-// Runs sam-jail with `args` and gives its reply's data. Its questions show
-// above `parent`, each with what it said before; what it says after the last
-// one shows after the reply, but not to who stopped it in time. Both name the
-// file or the app they are about, the second of `args`.
-// `stop` asks sam-jail to end, which then replies that it did not finish, or
-// not at all; `agreed` is called at the person's yes.
+// Runs sam-jail with `args` and gives its reply's data. What it says beside
+// that shows after the reply, but not to who stopped it in time.
 pub async fn sam<T: DeserializeOwned>(
     parent: &impl IsA<gtk::Widget>,
     args: &[&OsStr],
     stop: &gio::Cancellable,
-    agreed: impl Fn(),
 ) -> Result<T, Failed> {
     let mut notes = vec![];
-    let of = args.get(1).map(|of| ask::named(of.as_ref()));
-    let of = of.unwrap_or_default();
-    let done = answer(parent, args, stop, agreed, &of, &mut notes).await;
+    let done = until(parent, args, stop, &mut notes, &|_| {}).await;
     if !notes.is_empty() && (done.is_ok() || !stop.is_cancelled()) {
-        let title = match &of[..] {
-            "" => "SAM Has Something to Say".into(),
-            of => format!("SAM Has Something to Say About {of}"),
+        let title = match args.get(1) {
+            None => "SAM Has Something to Say".into(),
+            Some(of) => format!("SAM Has Something to Say About {}", ask::named(of.as_ref())),
         };
         ask::tell(parent, &title, &notes.join("\n\n")).await;
     }
     done
 }
 
-async fn answer<T: DeserializeOwned>(
+// The sam-jail that was installed with this window, beside it: never one that a
+// variable or the search path names.
+fn program() -> Result<PathBuf, Failed> {
+    let own = std::env::current_exe().map_err(|e| failed(e.to_string()))?;
+    Ok(own.with_file_name("sam-jail"))
+}
+
+// Starts the terminal program `id` in the desktop's terminal, to which goes
+// all that SAM says of it. The window hears neither that nor how it ended.
+#[expect(clippy::disallowed_types, clippy::disallowed_methods)]
+pub fn in_terminal(id: &str) -> Result<(), Failed> {
+    let program = glib::shell_quote(program()?);
+    // GLib reads a % there as a code of its own.
+    let line = format!("{} run {id}", program.to_string_lossy()).replace('%', "%%");
+    let flags = gio::AppInfoCreateFlags::NEEDS_TERMINAL;
+    gio::AppInfo::create_from_commandline(line, None, flags)
+        .and_then(|app| app.launch(&[], gio::AppLaunchContext::NONE))
+        .map_err(|e| failed(e.message()))
+}
+
+// The same as sam(), but for what sam-jail says beside its reply: `heard` gets
+// each sentence at once, and none at the person's yes; `notes` gets those since
+// the last question. The questions show above `parent`, each with what it said
+// before, and with the name of the file or the app they are about, the second
+// of `args`. `stop` asks sam-jail to end, which then replies that it did not
+// finish, or not at all.
+pub async fn until<T: DeserializeOwned>(
     parent: &impl IsA<gtk::Widget>,
     args: &[&OsStr],
     stop: &gio::Cancellable,
-    agreed: impl Fn(),
-    of: &str,
     notes: &mut Vec<String>,
+    heard: &dyn Fn(Option<&str>),
 ) -> Result<T, Failed> {
-    // The sam-jail that was installed with this window, beside it: never one
-    // that a variable or the search path names.
-    let own = std::env::current_exe().map_err(|e| failed(e.to_string()))?;
-    let program = own.with_file_name("sam-jail");
+    let of = args.get(1).map(|of| ask::named(of.as_ref()));
+    let of = of.unwrap_or_default();
+    let program = program()?;
     let mut all = vec![program.as_os_str(), "--ask".as_ref()];
     all.extend(args);
-    let flags = gio::SubprocessFlags::STDIN_PIPE
-        | gio::SubprocessFlags::STDOUT_PIPE
-        | gio::SubprocessFlags::STDERR_SILENCE;
-    #[expect(clippy::disallowed_types)] // the one place that starts a program
+    // With its errors in silence, not in a pipe, SAM keeps an app's log.
+    let mut flags = gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE;
+    // An app gets what its start has as input, so that has none. It asks
+    // nothing either.
+    if args.first() != Some(&OsStr::new("run")) {
+        flags |= gio::SubprocessFlags::STDIN_PIPE;
+    }
+    #[expect(clippy::disallowed_types)] // the one place that starts SAM itself
     let child = gio::Subprocess::newv(&all, flags);
-    let child = child.map_err(|e| failed(format!("SAM did not start: {}.", e.message())))?;
-    let (Some(input), Some(output)) = (child.stdin_pipe(), child.stdout_pipe()) else {
-        return Err(failed("SAM did not start: it has no pipes."));
+    let child = child.map_err(|e| Failed {
+        undone: true,
+        ..failed(format!("SAM did not start: {}.", e.message()))
+    })?;
+    let (input, Some(output)) = (child.stdin_pipe(), child.stdout_pipe()) else {
+        return Err(failed("SAM did not start: it has no pipe."));
     };
     stop.connect_cancelled_local(move |_| child.send_signal(SIGTERM));
     let lines = gio::DataInputStream::new(&output);
@@ -189,7 +237,9 @@ async fn answer<T: DeserializeOwned>(
         };
         let line: Value = serde_json::from_slice(&line).map_err(misread)?;
         if let Some(note) = line.get("note") {
-            notes.push(String::deserialize(note).map_err(misread)?);
+            let note = String::deserialize(note).map_err(misread)?;
+            heard(Some(&note));
+            notes.push(note);
         } else if let Some(question) = line.get("ask") {
             let yes = match Question::deserialize(question) {
                 Ok(mut question) => {
@@ -197,7 +247,7 @@ async fn answer<T: DeserializeOwned>(
                     notes.push(question.says);
                     question.says = std::mem::take(notes).join("\n\n");
                     // One that grants nothing takes something away.
-                    ask::agreed(parent, &question, of, question.may.is_empty()).await
+                    ask::agreed(parent, &question, &of, question.may.is_empty()).await
                 }
                 Err(e) => {
                     unread = Some(misread(e));
@@ -205,11 +255,13 @@ async fn answer<T: DeserializeOwned>(
                 }
             };
             if yes {
-                agreed();
+                heard(None);
             }
             let word = if yes { "yes\n" } else { "no\n" };
-            // Where sam-jail is gone, its reply is missing too.
-            let _ = input.write_all_future(word, glib::Priority::DEFAULT).await;
+            if let Some(input) = &input {
+                // Where sam-jail is gone, its reply is missing too.
+                let _ = input.write_all_future(word, glib::Priority::DEFAULT).await;
+            }
         } else if let Some(unread) = unread {
             // Its reply only says that it got no yes.
             return Err(unread);
@@ -220,6 +272,7 @@ async fn answer<T: DeserializeOwned>(
             return Err(Failed {
                 why: String::deserialize(&line["error"]).map_err(misread)?,
                 answer: answer.unwrap_or_default().into(),
+                undone: true,
             });
         }
     }

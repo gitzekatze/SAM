@@ -157,8 +157,13 @@ helper in the box (`core/sam`), the attack tests (`core/tests`), and a window
 of its own (`core/sam-window`, also called `sam-jail-gui`), which no package
 installs yet. So far this window lists SAM's apps and the AppImages that SAM
 found (`core/sam-window/src/list.rs`), adds and updates apps, and shows the
-check of this computer. It also holds the page on which an app's permissions are
-shown and changed, which nothing in the window leads to yet.
+check of this computer. Each app has a page (`core/sam-window/src/app.rs`) that
+starts and closes it, says why it failed, leads to its logs, and shows what the
+app may do, which cannot be changed there yet. While the app runs, a part of
+Landlock that its box lacks stands at the top of the page, whoever started it:
+each start keeps that in its own folder in the runtime folder, and
+`sam-jail info` gives it. What else SAM says of a start stands there only where
+the window started it.
 
 The window does not call the core's library. It starts the `sam-jail` that lies
 beside it with `--ask` (`core/sam-window/src/call.rs`) and reads one JSON object

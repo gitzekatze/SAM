@@ -1,15 +1,23 @@
-// The page of one app: what it may do, a switch or a list for each. The page
-// knows no switch by its name: sam-jail names them all, with their words,
-// their ratings and what they can be set to.
+// The page of one app: start and close it, what must happen before it starts,
+// what SAM said of its start and at its last add, and what it may do, a row for
+// each. The page knows no permission by its name: sam-jail names them all, with
+// their words, their ratings and what they can be set to.
+//
+// While the app runs, a protection that it lacks stands at the top of the page,
+// whoever started it, by what sam-jail says of the starts that run. Where this
+// window started it, whatever else SAM says of that start stands there too,
+// until that very start has ended, and all of it at once.
 
-use crate::ask;
-use crate::call::{sam, Info, Row};
-use crate::window::{below, focus, page, Main};
+use crate::call::{in_terminal, sam, until, Ended, Info, Row};
+use crate::list::icon;
+use crate::window::{below, focus, page, Main, Run};
+use crate::{ask, pages};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use glib::clone;
 use serde::de::IgnoredAny;
 use std::cell::{Cell, RefCell};
+use std::mem::take;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -17,9 +25,14 @@ pub struct AppPage {
     main: Rc<Main>,
     id: String,
     pub page: adw::NavigationPage,
+    // Says that the app runs. It comes and goes beside the content, which so
+    // stays as it is, with the person's place in it.
+    banner: gtk::Widget,
     content: adw::Bin,
-    // What the page shows, to leave it alone where nothing changed.
-    shown: RefCell<Option<Info>>,
+    // What the page shows, to leave it alone where nothing changed, unless it
+    // is to be built `again`, for the keyboard's focus.
+    shown: RefCell<Option<Shown>>,
+    again: Cell<bool>,
     // Whether a change is under way, and the permission changed last: its row
     // has the keyboard's focus once the page is built anew.
     changes: Cell<bool>,
@@ -28,45 +41,236 @@ pub struct AppPage {
     rare: Cell<bool>,
 }
 
+// What sam-jail says of the app; what SAM said of its start, the last first,
+// while it runs; and at its add, while that still holds.
+#[derive(PartialEq)]
+struct Shown {
+    info: Info,
+    warns: Vec<String>,
+    hints: Vec<String>,
+}
+
+// Puts `line` first, once.
+fn first(lines: &mut Vec<String>, line: &str) {
+    if !lines.iter().any(|one| one == line) {
+        lines.insert(0, line.to_owned());
+    }
+}
+
 // Opens the page of the app `id`, in place of another app's.
 pub fn open(main: &Rc<Main>, id: &str) {
     if main.open.take().is_some() {
         main.pages.pop();
     }
+    main.last.replace(id.to_owned());
     let content = adw::Bin::new();
-    let page = page(id, &content, None);
+    let banner = ask::banner("");
+    banner.set_button_label(Some("_Close the App"));
+    let page = page(id, &below(&banner, &content), None);
     main.pages.push(&page);
-    main.open.replace(Some(Rc::new(AppPage {
+    let app = Rc::new(AppPage {
         main: main.clone(),
         id: id.to_owned(),
         page,
+        banner: banner.clone().upcast(),
         content,
         shown: RefCell::default(),
+        again: Cell::default(),
         changes: Cell::default(),
         last: RefCell::default(),
         rare: Cell::default(),
-    })));
+    });
+    banner.connect_button_clicked(clone!(
+        #[weak]
+        app,
+        move |_| app.stop()
+    ));
+    main.open.replace(Some(app));
     main.refresh();
 }
 
 impl AppPage {
     // Reads the app anew and shows it, where something changed. One that
-    // cannot be read loses its page.
-    pub async fn read(self: &Rc<Self>) {
+    // cannot be read loses its page. `stop` ends the read.
+    pub async fn read(self: &Rc<Self>, stop: &gio::Cancellable) {
         let args = ["info".as_ref(), self.id.as_ref()];
-        let window = &self.main.window;
-        match sam::<Info>(window, &args, &gio::Cancellable::new(), || {}).await {
+        let window = self.main.window.clone();
+        let info = sam::<Info>(&window, &args, stop).await;
+        match info {
             // A change makes this answer an old one, and is read after it.
             _ if self.changes.get() || self.main.asked.get() => {}
             // The person went back meanwhile.
             _ if !matches!(&*self.main.open.borrow(), Some(open) if Rc::ptr_eq(open, self)) => {}
-            Ok(info) if self.shown.borrow().as_ref() == Some(&info) => {}
-            Ok(info) => self.show(info),
+            Ok(mut info) => {
+                // Both have their place, and are no change of the rest.
+                let running = take(&mut info.app.running);
+                // The focus does not go with the button that closed the app.
+                if !running && self.banner.focus_child().is_some() {
+                    self.again.set(true);
+                }
+                // Hidden, it would still tell a screen reader its title.
+                let title = if running { "The app runs" } else { "" };
+                self.banner.set_property("title", title);
+                self.banner.set_property("revealed", running);
+                let (lost, mut warns) = (take(&mut info.lost), vec![]);
+                let runs = self.main.runs.borrow();
+                let said = runs.iter().filter(|run| run.0 == self.id);
+                said.for_each(|run| first(&mut warns, &run.2));
+                lost.iter().for_each(|lost| first(&mut warns, lost));
+                let hints = self.hints(&info);
+                let now = Shown { info, warns, hints };
+                if self.again.get() || self.shown.borrow().as_ref() != Some(&now) {
+                    self.show(now);
+                }
+            }
             Err(e) => {
-                self.main.pages.pop();
-                ask::tell(window, "SAM Cannot Show the App", &e.why).await;
+                self.main.pages.pop_to_tag("apps");
+                // Not waited for: that would hold up the next read.
+                glib::spawn_future_local(async move {
+                    ask::tell(&window, "SAM Cannot Show the App", &e.why).await;
+                });
             }
         }
+    }
+
+    // What SAM said at the app's last add. It holds as long as the app may do
+    // what it might on its first page after that.
+    fn hints(&self, info: &Info) -> Vec<String> {
+        let mut all = self.main.hints.borrow_mut();
+        if let Some((hints, rows)) = all.get_mut(&self.id) {
+            let rows = rows.get_or_insert_with(|| info.rows.clone());
+            if *rows == info.rows && info.app.state != "broken" {
+                return hints.clone();
+            }
+        }
+        all.remove(&self.id);
+        vec![]
+    }
+
+    // Starts the app, which goes on when the window closes, shows at once what
+    // SAM says of the start, and says why where it fails.
+    fn start(self: &Rc<Self>, terminal: bool) {
+        let app = self.clone();
+        glib::spawn_future_local(async move {
+            let (main, id, window) = (&app.main, &app.id, &app.main.window);
+            main.soon();
+            if terminal {
+                if let Err(e) = in_terminal(id) {
+                    ask::tell(window, "No Terminal Opened", &e.why).await;
+                }
+                return;
+            }
+            let starts = ask::toast(&format!("SAM starts {id}"));
+            main.toasts.add_toast(starts.clone());
+            let own = Rc::new(());
+            let heard = |note: Option<&str>| {
+                if let Some(note) = note {
+                    app.hears(&own, note);
+                }
+            };
+            let (args, never) = (["run".as_ref(), id.as_ref()], gio::Cancellable::new());
+            let ended = until::<Ended>(window, &args, &never, &mut vec![], &heard).await;
+            starts.dismiss();
+            let others = |run: &Run| !Rc::ptr_eq(&run.1, &own);
+            main.runs.borrow_mut().retain(others);
+            let (title, why, check) = match &ended {
+                Ok(end) if end.success => ("", String::new(), false),
+                // The person may have used it, and closed it: some apps end
+                // with an error then.
+                Ok(end) if !end.soon && end.reason.is_none() => {
+                    main.toast(&format!("{id} {}", end.summary));
+                    ("", String::new(), false)
+                }
+                Ok(end) => ("Stopped", app.failure(end), false),
+                Err(e) if e.undone => ("Did Not Start", e.why.clone(), e.answer == "no box"),
+                // It may have run for long, or run on.
+                Err(e) => ("Is in an Unknown State", e.why.clone(), false),
+            };
+            if !title.is_empty() {
+                let way = match check {
+                    true => "_Check This Computer",
+                    false => "Show the _Log",
+                };
+                let title = format!("{id} {title}");
+                match ask::offer(window, &title, &why, Some(way)).await {
+                    true if check => main.check(),
+                    true => pages::log(main, id),
+                    false => {}
+                }
+                app.again.set(true);
+            }
+            main.refresh();
+        });
+    }
+
+    // Shows at once, on the page of the app that is open, what SAM says of its
+    // start with the mark `own`, if that is new there: the next read may take
+    // long. Why the app failed is not among it: SAM says that in its reply.
+    fn hears(&self, own: &Rc<()>, note: &str) {
+        let run = (self.id.clone(), own.clone(), note.to_owned());
+        self.main.runs.borrow_mut().push(run);
+        let open = self.main.open.borrow().clone();
+        if let Some(open) = open.filter(|open| open.id == self.id) {
+            let new = |now: &mut Shown| !now.warns.iter().any(|one| one == note);
+            let shown = open.shown.borrow_mut().take_if(new);
+            if let Some(mut now) = shown {
+                first(&mut now.warns, note);
+                open.show(now);
+            }
+        }
+    }
+
+    // Why the app failed: the reason SAM found, or else how it ended and all
+    // that is off for it, without a guess what of that the app misses.
+    fn failure(&self, end: &Ended) -> String {
+        if let Some(reason) = &end.reason {
+            return reason.clone();
+        }
+        let (mut off, mut group) = (String::new(), "");
+        let shown = self.shown.borrow();
+        let rows = shown.iter().flat_map(|shown| &shown.info.rows);
+        for row in rows.filter(|row| row.value == "off") {
+            match row.group == group {
+                true => off.push_str(", "),
+                false => off.push_str(&format!("\n{}: ", row.group)),
+            }
+            off.push_str(&row.title);
+            group = &row.group;
+        }
+        format!(
+            "The app {}. SAM found no reason in what it printed.\n\nThese are off for it, and \
+             some apps need them:{off}",
+            end.summary
+        )
+    }
+
+    // Asks the app to close, which may take its time for that.
+    fn stop(self: &Rc<Self>) {
+        let app = self.clone();
+        glib::spawn_future_local(async move {
+            let (args, window) = (["stop".as_ref(), app.id.as_ref()], &app.main.window);
+            let done = sam::<IgnoredAny>(window, &args, &gio::Cancellable::new()).await;
+            if let Err(e) = done {
+                ask::tell(window, "SAM Did Not Close the App", &e.why).await;
+            }
+            app.main.soon();
+        });
+    }
+
+    // The button `label`, whose whole name is `name`, and what it `does`.
+    fn button(
+        self: &Rc<Self>,
+        label: &str,
+        name: &str,
+        does: impl Fn(&Rc<Self>) + 'static,
+    ) -> gtk::Button {
+        let button = ask::button(label, name);
+        button.connect_clicked(clone!(
+            #[weak(rename_to = app)]
+            self,
+            move |_| does(&app)
+        ));
+        button
     }
 
     // Changes one permission; the page waits meanwhile, as SAM changes one at
@@ -79,7 +283,7 @@ impl AppPage {
         glib::spawn_future_local(async move {
             let args = ["set".as_ref(), app.id.as_ref(), change.as_ref()];
             let window = &app.main.window;
-            let done = sam::<IgnoredAny>(window, &args, &gio::Cancellable::new(), || {}).await;
+            let done = sam::<IgnoredAny>(window, &args, &gio::Cancellable::new()).await;
             // Who said no knows.
             match done {
                 Err(e) if e.answer != "needs your yes" => {
@@ -88,19 +292,52 @@ impl AppPage {
                 _ => {}
             }
             app.changes.set(false);
-            app.shown.take();
+            app.again.set(true);
             app.main.refresh();
         });
     }
 
-    fn show(self: &Rc<Self>, info: Info) {
-        let app = &info.app;
-        let head = ask::group("");
-        head.add(&ask::row(
-            &app.name,
-            &format!("{}\n{}", app.app, info.shown),
-        ));
+    // Shows `now`. What SAM said gets the focus, if no change does: first the
+    // warnings, above the app, then the hints of its add.
+    fn show(self: &Rc<Self>, now: Shown) {
+        let (info, app) = (&now.info, &now.info.app);
         let shown = adw::PreferencesPage::new();
+        let says = match &app.state[..] {
+            "broken" => format!("Damaged: {}", app.says),
+            _ => app.says.clone(),
+        };
+        let (first, head) = (ask::group(""), ask::group(""));
+        let about = format!("{}\n{}", app.app, info.shown);
+        let named = ask::row(&app.name, about.trim_end());
+        named.add_prefix(&icon(&app.icon, 48));
+        if app.state != "broken" {
+            let terminal = info.terminal;
+            let start = format!("Start {}", app.name);
+            let start = self.button("_Start", &start, move |app| app.start(terminal));
+            start.set_valign(gtk::Align::Center);
+            start.set_sensitive(app.state == "ready");
+            named.add_suffix(&start);
+        }
+        head.add(&named);
+        // In a row a long sentence is whole, which a bar would cut off.
+        let line = |icon: &str, says: &str, about: &str| {
+            let row = ask::row(says, about);
+            row.add_prefix(&gtk::Image::from_icon_name(icon));
+            row
+        };
+        let warn = |says: &String| line("dialog-warning-symbolic", says, "While the app runs");
+        let hint = |says: &String| line("dialog-information-symbolic", says, "");
+        let mut seen: Vec<_> = now.warns.iter().map(warn).collect();
+        if !says.is_empty() {
+            seen.insert(0, line("dialog-warning-symbolic", &says, ""));
+        }
+        if !seen.is_empty() {
+            shown.add(&first);
+        }
+        seen.iter().for_each(|row| first.add(row));
+        let hints: Vec<_> = now.hints.iter().map(hint).collect();
+        hints.iter().for_each(|row| head.add(row));
+        seen.extend(hints);
         shown.add(&head);
         let rare = ask::expander("Rarely Needed");
         rare.set_expanded(self.rare.get());
@@ -113,13 +350,19 @@ impl AppPage {
         let last = self.last.take();
         let last = last.as_deref().unwrap_or("-");
         let (mut title, mut group, mut changed) = ("", head, None);
+        // The page only shows them yet: no switch may stand there that does
+        // nothing.
+        let changes = false;
         for one in &info.rows {
+            if one.key == "folder:" && !changes {
+                continue;
+            }
             if one.group != title && !one.rare {
                 title = &one.group;
                 group = ask::group(title);
                 shown.add(&group);
             }
-            let row = self.permission(one, app.running);
+            let row = self.permission(one, changes);
             match one.rare {
                 true => rare.add_row(&row),
                 false => group.add(&row),
@@ -137,39 +380,42 @@ impl AppPage {
             more.add(&rare);
             shown.add(&more);
         }
-        let banner = ask::banner(match app.running {
-            true => "The app runs. Close it to change what it may do.",
-            false => &app.says,
-        });
-        self.content.set_child(Some(&below(&banner, &shown)));
+        let last = ask::group("");
+        last.add(&self.button("Show the _Log", "", |app| pages::log(&app.main, &app.id)));
+        shown.add(&last);
+        self.content.set_child(Some(&shown));
         self.content.set_sensitive(true);
-        if let Some(row) = changed {
-            focus(&row);
+        // Beneath the log it would take the keyboard from there: it is built
+        // again as the person comes back.
+        let on_top = self.main.pages.visible_page().as_ref() == Some(&self.page);
+        self.again.set(!on_top);
+        if on_top {
+            focus(&changed.unwrap_or_else(|| seen.into_iter().next().unwrap_or(named).upcast()));
         }
-        self.shown.replace(Some(info));
+        self.shown.replace(Some(now));
     }
 
-    // The row of one permission: a line where it cannot be changed, a switch
-    // where it is on or off, else a list. The key "folder:" is the button for
-    // one folder more.
-    fn permission(self: &Rc<Self>, one: &Row, running: bool) -> gtk::Widget {
+    // The row of one permission: a line where it cannot be changed, or while
+    // none `changes`, a switch where it is on or off, else a list. The key
+    // "folder:" is the button for one folder more.
+    fn permission(self: &Rc<Self>, one: &Row, changes: bool) -> gtk::Widget {
         let about = match &one.rating[..] {
             "" => one.words.clone(),
             rating => format!("{rating}: {}", one.words),
         };
         let (key, choices) = (one.key.clone(), &one.choices);
         let values: Vec<_> = choices.iter().map(|c| c.value.clone()).collect();
-        let row = if key == "folder:" {
-            let add = ask::button(&one.title, "");
-            add.connect_clicked(clone!(
-                #[weak(rename_to = app)]
-                self,
-                move |_| app.folder()
-            ));
-            add.upcast()
+        if key == "folder:" {
+            self.button(&one.title, "", |app| app.folder()).upcast()
         } else if choices.is_empty() {
-            return ask::row(&one.title, &about).upcast();
+            ask::row(&one.title, &about).upcast()
         } else if let Some(now) = values.iter().position(|v| *v == one.value) {
+            if !changes {
+                // What it would give, where it is off, reads as if it did.
+                let about = if one.value == "off" { "" } else { &about };
+                let title = format!("{}: {}", one.title, choices[now].title);
+                return ask::row(&title, about).upcast();
+            }
             if choices.len() == 2 {
                 let row = ask::switch(&one.title, &about, now == 1);
                 row.connect_active_notify(clone!(
@@ -190,10 +436,8 @@ impl AppPage {
             }
         } else {
             let why = format!("The window does not know SAM's answer \"{}\".", one.value);
-            return ask::row(&one.title, &why).upcast();
-        };
-        row.set_sensitive(!running);
-        row
+            ask::row(&one.title, &why).upcast()
+        }
     }
 
     // Lets the person choose a folder that the app may read.

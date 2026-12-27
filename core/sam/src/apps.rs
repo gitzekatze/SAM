@@ -143,8 +143,9 @@ fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
 
 // All an app's page shows of the app `id`: what the list says of it; its
 // AppImage, by its exact path and as it may be `shown`; whether it is a
-// terminal program; and its rows, one for each thing it may always do and for
-// each setting, on or off. An app that is broken has no rows.
+// terminal program; what its starts that run lack of Landlock (run::lost); and
+// its rows, one for each thing it may always do and for each setting, on or
+// off. An app that is broken has no rows.
 pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     let id = AppId::there(host.home(), id)?;
     let mut data = app(host.home(), host.runtime(), &id);
@@ -154,6 +155,7 @@ pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     data["path"] = at.into();
     data["shown"] = clean(at, 4096).into();
     data["terminal"] = record.is_some_and(|r| r.terminal).into();
+    data["lost"] = json!(run::lost(host.runtime(), &id));
     let kept = Record::kept(host.home(), &id, false).ok();
     let rows = kept.map(|(record, permissions, _)| rows(host, &record, &permissions));
     data["rows"] = rows.unwrap_or_default().into();
