@@ -301,10 +301,9 @@ in-debian)
     useradd -m tester
     chown -R tester /src
     # Debian 13's own Rust is older than the core's; rustup brings stable.
-    su tester -c "rustup toolchain install stable --profile minimal && rustup default stable"
     # SAM's window builds with the oldest GTK and libadwaita that it promises.
-    su tester -c "cargo build --manifest-path core/Cargo.toml --locked -p sam-window"
-    exec su tester -c "core/ci/cases.sh cases"
+    exec su tester -c "rustup toolchain install stable --profile minimal && rustup default stable &&
+        cargo build --manifest-path core/Cargo.toml --locked -p sam-window && core/ci/cases.sh cases"
     ;;
 in-arch)
     # Every package is the one Arch's mirrors have today, as on an Arch

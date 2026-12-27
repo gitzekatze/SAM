@@ -12,45 +12,43 @@ use crate::call::{Grant, Question};
 use adw::prelude::*;
 use adw::{glib, gtk};
 
+// Gives a row its texts once it reads no markup: a builder's row would read
+// them as markup first.
+fn plain<Row>(row: Row, title: &str, subtitle: &str) -> Row
+where
+    Row: IsA<adw::PreferencesRow> + IsA<adw::ActionRow>,
+{
+    row.set_use_markup(false);
+    row.set_title(title);
+    row.set_subtitle(subtitle);
+    row
+}
+
 #[expect(clippy::disallowed_methods)]
 pub fn row(title: &str, subtitle: &str) -> adw::ActionRow {
-    adw::ActionRow::builder()
-        .use_markup(false)
-        .title(title)
-        .subtitle(subtitle)
-        .build()
+    plain(adw::ActionRow::new(), title, subtitle)
 }
 
 #[expect(clippy::disallowed_methods)]
 pub fn switch(title: &str, subtitle: &str, on: bool) -> adw::SwitchRow {
-    adw::SwitchRow::builder()
-        .use_markup(false)
-        .title(title)
-        .subtitle(subtitle)
-        .active(on)
-        .build()
+    let row = plain(adw::SwitchRow::new(), title, subtitle);
+    row.set_active(on);
+    row
 }
 
 // A list of `choices`, of which the one of the number `now` holds.
 #[expect(clippy::disallowed_methods)]
 pub fn choice(title: &str, subtitle: &str, choices: &[&str], now: usize) -> adw::ComboRow {
-    let row = adw::ComboRow::builder()
-        .use_markup(false)
-        .title(title)
-        .subtitle(subtitle)
-        .model(&gtk::StringList::new(choices))
-        .build();
+    let row = plain(adw::ComboRow::new(), title, subtitle);
+    row.set_model(Some(&gtk::StringList::new(choices)));
     row.set_selected(now as u32);
     row
 }
 
-// A row that opens to show more rows.
+// A row that opens to show more rows; `title` is the window's own.
 #[expect(clippy::disallowed_methods)]
 pub fn expander(title: &str) -> adw::ExpanderRow {
-    adw::ExpanderRow::builder()
-        .use_markup(false)
-        .title(title)
-        .build()
+    adw::ExpanderRow::builder().title(title).build()
 }
 
 #[expect(clippy::disallowed_methods)]
@@ -62,11 +60,11 @@ pub fn group(title: &str) -> adw::PreferencesGroup {
 
 #[expect(clippy::disallowed_methods)]
 pub fn banner(title: &str) -> adw::Banner {
-    adw::Banner::builder()
-        .use_markup(false)
-        .title(title)
-        .revealed(!title.is_empty())
-        .build()
+    let banner = adw::Banner::new("");
+    banner.set_use_markup(false);
+    banner.set_title(title);
+    banner.set_revealed(!title.is_empty());
+    banner
 }
 
 #[expect(clippy::disallowed_methods)]
@@ -75,10 +73,11 @@ pub fn toast(title: &str) -> adw::Toast {
 }
 
 // `name` is the button's whole name for a screen reader, where its label alone
-// says too little.
+// says too little. The toolkit names a button by its label first.
 pub fn button(label: &str, name: &str) -> gtk::Button {
     let button = gtk::Button::with_mnemonic(label);
     if !name.is_empty() {
+        button.reset_relation(gtk::AccessibleRelation::LabelledBy);
         button.update_property(&[gtk::accessible::Property::Label(name)]);
     }
     button

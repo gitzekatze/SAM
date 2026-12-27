@@ -75,14 +75,14 @@ pub fn open(app: &adw::Application) {
         reads: Cell::default(),
         asked: Cell::default(),
     });
-    main.actions();
+    main.actions(app);
     main.window.present();
     pages::check(&main);
 }
 
 impl Main {
     // What the menu and the keys do, and the way back and to the window.
-    fn actions(self: &Rc<Self>) {
+    fn actions(self: &Rc<Self>, app: &adw::Application) {
         let action = |name: &str, does: fn(&Rc<Main>)| {
             let main = self.clone();
             gio::ActionEntry::builder(name)
@@ -91,15 +91,15 @@ impl Main {
         };
         let main = self.clone();
         // Opens the page of the app whose ID it is given.
-        let app = gio::ActionEntry::builder("app")
+        let page = gio::ActionEntry::builder("app")
             .parameter_type(Some(glib::VariantTy::STRING))
-            .activate(move |_: &adw::ApplicationWindow, _, id| {
+            .activate(move |_: &adw::Application, _, id| {
                 let id = id.and_then(|id| id.str());
                 app::open(&main, id.unwrap_or_default());
             })
             .build();
+        app.add_action_entries([page]);
         self.window.add_action_entries([
-            app,
             action("refresh", |main| match main.open.borrow().is_some() {
                 true => main.refresh(),
                 false => pages::check(main),

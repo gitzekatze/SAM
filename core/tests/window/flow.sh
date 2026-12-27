@@ -11,23 +11,23 @@
 # stand-in.sh, as the window starts the sam-jail that lies beside it. CI only,
 # never on a desktop.
 set -eu
-here=$(dirname "$(realpath "$0")")
-mkdir -p "$1/home" "$1/stand-in"
-mkdir -m 700 "$1/run"
+here=$(realpath "${0%/*}")
+mkdir -p "$1"
 cd "$1"
-cp /usr/bin/sam-jail-gui stand-in
+mkdir -m 700 home run stand-in
+cp /usr/bin/sam-jail-gui "$here/replies/info.json" stand-in
 cp "$here/stand-in.sh" stand-in/sam-jail
-sed 's|"Example"|"<b>A</b> \& B"|' "$here/replies/info.json" >stand-in/info.json
 # The seat keeps a keyboard between two keys, so that none is lost.
 cat >sway.conf <<EOF
 output * resolution 480x860
 default_border none
 exec wtype -s 900000
-exec python3 -I $here/flow.py >flow.log 2>&1 && touch passed; swaymsg exit
+exec "python3 -uI $here/flow.py >flow.log 2>&1 && touch passed; swaymsg exit"
 EOF
 unset XDG_CONFIG_HOME XDG_DATA_HOME
-export HOME="$PWD/home" XDG_RUNTIME_DIR="$PWD/run" LANG=C.UTF-8 GSK_RENDERER=cairo
-export WLR_BACKENDS=headless WLR_RENDERER=pixman
+export HOME="$PWD/home" XDG_RUNTIME_DIR="$PWD/run"
+export WLR_BACKENDS=headless WLR_RENDERER=pixman GSK_RENDERER=cairo
 dbus-run-session -- timeout 600 sway --config sway.conf 2>sway.log || true
 cat flow.log
-[ -e passed ]
+# The toolkit warns about a text that it could not read as markup, too.
+[ -e passed ] && ! grep -q "^(sam-jail-gui" flow.log
