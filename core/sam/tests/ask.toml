@@ -292,7 +292,7 @@ new: [Think twice] read and change "{root}/same/bin"
 With its private home kept, it may
 - [Harmless] read its AppImage, "App.AppImage"
 - [Think twice] read and change "{root}/same/bin"
-note: SAM shows the extra folder "{root}/same/bin" read-only, because it is "{root}/same/bin", from which other programs take commands to run
+note: SAM shows the extra folder "{root}/same/bin" read-only, because it is "{root}/same/bin", from which other programs load files or run commands
 done: appimage-app-1
 ''']
 

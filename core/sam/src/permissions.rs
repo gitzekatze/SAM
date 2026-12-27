@@ -81,7 +81,8 @@ pub enum UserFolder {
     Videos,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+// The stricter access comes first (places::judge).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Access {
     ReadOnly,
