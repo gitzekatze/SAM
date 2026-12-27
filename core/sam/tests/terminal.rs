@@ -22,11 +22,7 @@ mod noise;
 mod terminal_model;
 
 // What a terminal gets of `pieces`, and what the filter adds at the end.
-fn core(pieces: &[&[u8]]) -> [String; 2] {
-    asked(false, pieces)
-}
-
-// The same, where SAM reads what the terminal answers if `asks` says so.
+// `asks` says whether SAM reads what the terminal answers.
 fn asked(asks: bool, pieces: &[&[u8]]) -> [String; 2] {
     let mut filter = Filter::default();
     filter.asks(asks);
@@ -40,13 +36,8 @@ fn asked(asks: bool, pieces: &[&[u8]]) -> [String; 2] {
 fn the_filter_shows_what_the_tables_say_wherever_the_output_is_cut() {
     let tables: BTreeMap<String, BTreeMap<String, String>> =
         toml::from_str(include_str!("terminal.toml")).unwrap();
-    for (asks, table) in [
-        (false, "shown"),
-        (true, "asked"),
-        (false, "either"),
-        (true, "either"),
-    ] {
-        for (output, shown) in &tables[table] {
+    for (asks, table) in [(false, "shown"), (true, "asked")] {
+        for (output, shown) in tables[table].iter().chain(&tables["either"]) {
             let whole = asked(asks, &[output.as_bytes()]);
             assert_eq!(&whole.concat(), shown, "{output:?}");
             for cut in 0..=output.len() {
@@ -56,7 +47,7 @@ fn the_filter_shows_what_the_tables_say_wherever_the_output_is_cut() {
         }
     }
     // vte 0.15.0 loses the `a` where it gets these pieces as they are.
-    let bytes = core(&[b"\xc3", b"\xa9a\xc3\xa9\x9b\xff\xe2\x82"]);
+    let bytes = asked(false, &[b"\xc3", b"\xa9a\xc3\xa9\x9b\xff\xe2\x82"]);
     assert_eq!(bytes, ["éaé\u{fffd}", ""]);
     // Nor does a request pass that ends only once SAM no longer reads what
     // the terminal answers.
@@ -75,11 +66,11 @@ fn what_is_too_long_is_dropped_whole() {
     let parts = |many: usize| format!("\x1b]0{}\x07", ";a".repeat(many - 1));
     let colour = |last| format!("\x1b[{}{last}m", "1;".repeat(31));
     for code in [title(4095), parts(15), colour("1")] {
-        assert_eq!(core(&[code.as_bytes()])[0], code);
+        assert_eq!(asked(false, &[code.as_bytes()])[0], code);
     }
     let long = [title(4096), title(9000), parts(16), parts(40)];
     for code in long.iter().chain(&["11", "1;1"].map(colour)) {
-        assert_eq!(core(&[code.as_bytes(), b"."])[0], ".", "{code:?}");
+        assert_eq!(asked(false, &[code.as_bytes(), b"."])[0], ".", "{code:?}");
     }
 }
 
