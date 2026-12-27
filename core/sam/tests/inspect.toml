@@ -29,6 +29,11 @@ rows = [
   ["env", "programs=1 toolkit x11", { app = ["here", "", "libgtk-3.so.0"], ".env" = ["text", "GDK_BACKEND=x11"] }, ""],
   ["choice", "programs=1 toolkit wayland", { app = ["here", "", "libgtk-3.so.0"], AppRun = ["text", "#!/bin/sh\n# GDK_BACKEND=x11\nexport GDK_BACKEND=${GDK_BACKEND:-x11}\n"] }, ""],
 
+  # A script beside the program that always starts it on X11, and one that
+  # does so under a condition, with a text that is no script.
+  ["always", "electron engine gpu network programs=1 sound toolkit x11", { "app.asar" = ["text", ""], app-bin = ["here", "", "libgtk-3.so.0"], app = ["text", "#!/bin/sh\nexec \"$0-bin\" --ozone-platform=x11 \"$@\"\n"] }, ""],
+  ["sometimes", "electron engine gpu network programs=1 sound toolkit wayland x11", { "app.asar" = ["text", ""], app-bin = ["here", "", "libgtk-3.so.0"], app = ["text", "#!/bin/sh\nif [ \"$SNAP\" ]; then\n  exec \"$0-bin\" --ozone-platform=x11 \"$@\"\nfi\nexec \"$0-bin\" \"$@\"\n"], README = ["text", "exec app-bin --ozone-platform=x11\n"] }, ""],
+
   ["electron", "electron electron_version=[13,1] engine gpu network programs=2 sound toolkit x11", { chrome-sandbox = ["text", ""], app = ["here", "Electron/30.0.1 "], old = ["here", "Electron/%s Electron/13.1.2 "] }, ""],
   ["java", "java programs=1 toolkit x11", { "lib/libjvm.so" = ["here", ""] }, ""],
 
