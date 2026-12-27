@@ -112,6 +112,7 @@ desktop = { saved_logins = true, show_in_folder = true }
 reply = { ok = true }
 tells = { contains = '''
 - run 32-bit programs
+- [Harmless] open folders in your file manager
 - [Think twice] read and change all passwords in your keyring
 - [Think twice] have your file manager open any address, also on the network
 - [Dangerous] send all passwords in your keyring to anyone

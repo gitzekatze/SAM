@@ -91,6 +91,15 @@ impl AppId {
         Ok(AppId(id.to_owned()))
     }
 
+    // The ID `id` of an app that SAM has below `home`, by its folder alone.
+    pub fn there(home: &Path, id: &str) -> Result<AppId, Error> {
+        let id = AppId::new(id)?;
+        match id.folder(home).exists() {
+            true => Ok(id),
+            false => Err(Error::Failed(format!("SAM has no app {}", id.0))),
+        }
+    }
+
     // The app's own folder for the home `home`:
     // HOME/.local/share/sam-core/apps/ID.
     pub fn folder(&self, home: &Path) -> PathBuf {
