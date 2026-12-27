@@ -64,8 +64,8 @@ window or for people, and may change or go at any time.
 - `state` is `ready`, `review`, `add-again`, or `broken` where SAM cannot use
   what it stored.
 - `path` is exact, to hand back to SAM, or empty where SAM cannot tell it. In
-  `found`, `for` is the ID of the app
-  that the file may be a newer version of, or empty.
+  `found`, `for` is the ID of the app that the file may be a newer version of,
+  or empty.
 - `key` and `value` are what `set` takes. A row with an empty `value` is no
   setting.
 - `rating` is `harmless`, `some-access`, `think-twice` or `dangerous`; `refused`

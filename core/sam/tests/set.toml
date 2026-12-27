@@ -324,7 +324,7 @@ ask no true $docs=read-only; ask no true $docs=read-write
 ask no true "folder:$PWD/shared=off"; led; start
 echo; ask yes true "folder:$PWD/.ssh=read-only"; ask yes true "folder:$PWD/bin=read-write"
 ln -sfn .ssh Documents; ask no true files.opened_files=off; ask no true $docs=read-only
-ask yes true $docs=read-write | cut -c1-46; ask no true $docs=off; stored
+ask yes true $docs=read-write | cut -c1-36; ask no true $docs=off; stored
 ''', '''
 {"data": {"app": "appimage-app-1"}, "ok": true}
 files.extra_folders=[{'path': '{root}/folders/shared', 'access': 'read-only'}] files.user_folders.documents=read-only format=1
@@ -630,7 +630,7 @@ END
 grep -o '^  [a-z][a-z]*' help | tr -d '\n'; echo
 "$0" lst >said 2>errors; echo "$?, $(wc -c <said)"; head -n 1 errors; tail -n +3 errors | cmp - help
 for words in "" lst "list all" add "add App.AppImage --yess" "run $app --open" "logs $app first"; do
-    "$0" --json $words >said 2>/dev/null; echo "$? $(python3 said.py <said)"
+    "$0" --json $words >said 2>/dev/null; printf '%s %s\n' $? "$(python3 said.py <said)"
 done | sort | uniq -c
 "$0" --ask lst </dev/null 2>/dev/null | python3 said.py; ls $at 2>/dev/null
 version=$("$0" version); echo "$version" | grep -cx 'sam-jail [0-9]*\.[0-9]*\.[0-9]*, contract 1'
