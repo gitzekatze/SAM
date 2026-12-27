@@ -27,8 +27,9 @@
 // two names for X11 in place of 23, as every other library that shows
 // windows there loads one of the two.
 //
-// It reads the start scripts, then goes through the files by their paths,
-// sorted, and leaves out what passes a limit, as it leaves out a file goblin
+// It reads the start scripts, among them each file at the app's top that
+// begins as a script, then goes through the files by their paths, sorted, and
+// leaves out what passes a limit, as it leaves out a file goblin
 // cannot read: a program file past the first 4,000, what a file holds past
 // its first 512 MiB, and what is left after 45 s. Of a larger file goblin
 // reads no library's name, as the table of its sections is mostly at its end.
@@ -256,6 +257,8 @@ const ELECTRON: [&str; 4] = [
 const LOADED: [&str; 4] = ["libEGL.so", "libGL.so", "libGLX.so", "libvulkan.so"];
 
 // The variables that choose a toolkit's display, and their values for X11.
+// Electron's is not among them: the versions that choose Wayland by themselves
+// no longer read it.
 const DISPLAYS: [(&str, &str); 3] = [
     ("GDK_BACKEND", "x11"),
     ("QT_QPA_PLATFORM", "xcb"),
@@ -498,13 +501,16 @@ fn electron_version(data: &[u8]) -> Option<(u32, u32)> {
     })
 }
 
-// Whether AppRun, a file of variables beside it or one of its hooks sets the
-// app to X11, as far as it reads them before `until`.
+// Whether AppRun, a file of variables beside it, one of its hooks or another
+// script beside it, as Electron's packagers put one before the program, sets
+// the app to X11, as far as it reads them before `until`.
 fn scripts_set_x11(top: &Path, until: Instant) -> bool {
-    let hooks = fs::read_dir(top.join("apprun-hooks"));
-    let hooks = hooks.into_iter().flatten().flatten().map(|e| e.path());
+    let within = |folder| fs::read_dir(folder).into_iter().flatten().flatten();
+    let hooks = within(top.join("apprun-hooks")).map(|e| e.path());
+    let beside = within(top.to_owned()).map(|e| e.path());
+    let beside = beside.filter(|f| start(f, 2) == b"#!");
     let scripts = ["AppRun", "AppRun.env", ".env"].map(|s| top.join(s));
-    let scripts = scripts.into_iter().chain(hooks);
+    let scripts = scripts.into_iter().chain(hooks).chain(beside);
     let scripts = scripts.take_while(|_| Instant::now() < until);
     let texts = scripts.map(|s| start(&s, SCRIPT));
     let mut texts = texts.filter(|t| !t.starts_with(b"\x7fELF"));
@@ -513,10 +519,16 @@ fn scripts_set_x11(top: &Path, until: Instant) -> bool {
 
 // Whether a line of a start script sets a display to X11, whole words only:
 // VAR=x11, or VAR=${OTHER:-x11}, but not VAR=${VAR:-x11}, which keeps what
-// the session chose.
+// the session chose. Or whether it starts the program with Electron's option
+// for X11. Only a line that is not moved in counts for that: one that is
+// stands under a condition, as in scripts that do so in a Snap alone.
 fn line_sets_x11(line: &str) -> bool {
     let code = line.split('#').next().unwrap_or_default();
     let code = code.replace(['"', '\''], "");
+    let mut words = code.split_whitespace();
+    if code.starts_with("exec ") && words.any(|w| w == "--ozone-platform=x11") {
+        return true;
+    }
     code.split_whitespace().any(|word| {
         DISPLAYS.iter().any(|(variable, x11)| {
             let other = word.starts_with(&format!("{variable}=${{"))
