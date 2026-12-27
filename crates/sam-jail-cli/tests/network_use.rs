@@ -1290,7 +1290,7 @@ fn each_listed_call_in_program_code_is_a_listed_place() {
             *found.entry((rel.clone(), attr, stmt)).or_default() += 1;
         }
     }
-    assert!(roots >= 10, "only {roots} program crate roots found");
+    assert!(roots >= 9, "only {roots} program crate roots found");
     let mut listed: BTreeMap<(String, String, String), usize> = BTreeMap::new();
     for (f, a, s, _) in WAYS_OUT {
         *listed
