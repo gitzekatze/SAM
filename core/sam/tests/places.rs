@@ -638,7 +638,7 @@ fn a_bind_mount_is_judged_as_the_place_it_shows() {
         assert!(e.contains(&h.at("{home}/media\", which holds")), "{e}");
         let why = "SAM shows the extra folder \"{home}/work\" read-only, because it holds the \
                    mount \"{home}/work/b\", which is, by another path, \"{home}/bin\", from which \
-                   other programs take commands to run";
+                   other programs load files or run commands";
         assert_eq!(h.why("work"), Some(h.at(why)));
         let both = "
             format = 1

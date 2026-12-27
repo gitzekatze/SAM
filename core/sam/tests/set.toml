@@ -363,7 +363,7 @@ granted = ["{root}/folders/two"]
 {"data": {"answer": "refused by a place rule"}, "error": "place rule 2: the extra folder \"{root}/folders/.ssh\" is \"{root}/folders/.ssh\", an entry at the top of the home whose name starts with a dot; SAM never shows those", "ok": false}
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] read and change "{root}/folders/bin"
-{"note": "SAM shows the extra folder \"{root}/folders/bin\" read-only, because it is \"{root}/folders/bin\", from which other programs take commands to run"}
+{"note": "SAM shows the extra folder \"{root}/folders/bin\" read-only, because it is \"{root}/folders/bin\", from which other programs load files or run commands"}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 {"data": {"app": "appimage-app-1"}, "ok": true}

@@ -129,7 +129,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 // What a start place is, in a sentence for the person.
-const START_PLACE: &str = "from which other programs take commands to run";
+const START_PLACE: &str = "from which other programs load files or run commands";
 
 // The folders of the person's own programs, start places whose links are
 // followed. The start files at the top of the home need no list: their
