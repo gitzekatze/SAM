@@ -19,7 +19,8 @@ checks a person still does by hand.
 | Install tests | the finished AppImage on fresh distributions, as a new user meets it: a test app added on the command line is refused until its settings are confirmed, then starts in its sandbox and passes the sandbox check; and mounted through FUSE on the runner itself, where it must use its own translations (`tests/shipped/on-host.sh`) | `scripts/test-shipped.sh APPIMAGE`, only on GitHub-hosted runners (it refuses to run anywhere else) | every release build |
 | Contract checks | SAM's assumptions about the outside world hold here (`sam-jail doctor --contracts`) | see [contracts](contracts.toml) | every change |
 | Early warning | the contracts and sandbox tests on tomorrow's distributions (`tests/canary/`); a broken contract or a failed test group fails the run | Actions → Early warning | every night |
-| Weekly fuzz run | a long fuzz run of the parsers of untrusted data (`.github/workflows/fuzz.yml`), and the attack cases with many random changes to an AppImage handed to `add` (the job random-rounds in `.github/workflows/core.yml`), each with a random seed drawn at the start and named in the log | Actions → Weekly fuzz run, and Actions → Core | every week |
+| Weekly fuzz run | a long fuzz run of the parsers of untrusted data (`.github/workflows/fuzz.yml`), with a random seed drawn at the start and named in the log | Actions → Weekly fuzz run | every week |
+| Weekly run of the core | all cases and tests of the new core (the job weekly in `.github/workflows/core.yml`): on Ubuntu 26.04 with 2,000 random changes to an AppImage handed to `add`, from a random seed drawn at the start and named in the log, and on Fedora Rawhide and Debian testing, as an early warning about the tools SAM uses; beside it, the check of the core's dependencies for new security advisories (the job core-deny) | Actions → Core, by hand with a number of rounds and, to repeat a run, its seed | every week |
 | Manual checks | what needs a real desktop or a person (this page, below) | by hand | before a release |
 
 "Every code change" means every push to `main` and every pull request that
@@ -346,7 +347,8 @@ file may hold the victim file's bytes, an icon SAM would copy were it to
 follow a link. One such case is a property test: 64 random changes to
 the AppImage from a fixed seed, each refused with one of the listed
 answers or unpacked without harm, within a minute, each listed answer
-coming at least once; core.yml's weekly run repeats it with 2,000 rounds
+coming at least once. Today's SAM and the core each have a case of this
+kind, and core.yml's weekly run repeats the core's with 2,000 rounds
 and a new seed (`SAM_CASE_ROUNDS`, `SAM_CASE_SEED`). A case may have
 the probe ask for rooms as a program in the app does, through the
 `bwrap` the box provides, with the probe's looks and attempts again in
@@ -476,7 +478,9 @@ core relies on. Arch has no releases, so its job starts from a pinned
 image, upgrades all of it and judges the core on the packages Arch's
 mirrors have at that moment; its log lists their versions. It is not
 required for merging, as a change in Arch can turn it red; whoever merges
-past a red one has found the cause in Arch first. The two Ubuntu jobs also build SAM's own Bubblewrap from
+past a red one has found the cause in Arch first. Once a week the job
+weekly does the same on Ubuntu 26.04 (x86), with many random rounds, and
+on Fedora Rawhide and Debian testing, in a container too. The two Ubuntu jobs also build SAM's own Bubblewrap from
 upstream's release 0.13.1, refused unless its checksum is the one
 published with it, run upstream's tests (the job fails unless their
 results and skips are exactly the ones `core/ci/cases.sh` names, each skip

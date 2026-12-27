@@ -12,9 +12,9 @@
 # (core/ci/cases.sh), on the systems the core supports. A case the core
 # does not reach yet is on core/tests/waiting.toml. A case that cannot run
 # fails; none is skipped. Once a week (and when started by hand with a
-# number of rounds), the job random-rounds runs the cases against today's
-# SAM with many rounds of each random case and a new seed; the other jobs
-# do not run on the schedule.
+# number of rounds), the job weekly judges the core with many rounds of its
+# random case and a new seed, and on the next Fedora and Debian. On the
+# schedule, core-deny runs beside it, and no other job.
 name: Core
 
 on:
@@ -27,7 +27,7 @@ on:
   workflow_dispatch:
     inputs:
       case_rounds:
-        description: "Rounds of each random attack case (empty: no long run)"
+        description: "Rounds of the core's random attack case (empty: no weekly job)"
         required: false
       case_seed:
         description: "Seed, to repeat a run (default: a new random one)"
@@ -50,9 +50,9 @@ defaults:
 jobs:
   # The core's dependencies: security advisories, licences, banned crates,
   # sources (core/deny.toml), with ci.yml's cargo-deny release, checked
-  # against the checksum GitHub lists for this file of its release.
+  # against the checksum GitHub lists for this file of its release. It runs
+  # on the schedule too: a new advisory comes without a change of SAM's.
   core-deny:
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -202,47 +202,35 @@ jobs:
             ${{ runner.temp }}/window/*/*.png
             ${{ runner.temp }}/window/*/*.log
 
-  # The cases against today's SAM, as in the job ubuntu, with many rounds
-  # of each random case (only those read SAM_CASE_ROUNDS and SAM_CASE_SEED)
-  # and a seed drawn when the run starts, named in the log, so a failure
-  # can be repeated: every week tries inputs nobody knew in advance. A
-  # round takes about 1.5 s, so 2,000 rounds take about an hour.
-  random-rounds:
+  # The core once a week, as the job core judges it. On Ubuntu the case of
+  # random changes to an AppImage runs many rounds, with a seed drawn when
+  # the run starts and named in the log, so a failure can be repeated: every
+  # week tries inputs nobody knew in advance. The harness refuses a count or
+  # a seed that is no number. Fedora Rawhide and Debian testing run that
+  # case as each pull request does: they warn early of a change in the tools
+  # SAM uses. No pull request waits for this job.
+  weekly:
     if: github.event_name == 'schedule' || inputs.case_rounds != ''
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-26.04, fedora-rawhide, debian-testing]
+    runs-on: ${{ startsWith(matrix.system, 'ubuntu') && matrix.system || 'ubuntu-26.04' }}
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: System packages
-        timeout-minutes: 20
-        run: scripts/ci-packages.sh bubblewrap squashfs-tools libarchive-tools dbus-daemon meson ninja-build libglib2.0-dev pkg-config libseccomp-dev pipewire-pulse wireplumber pulseaudio-utils
-      - name: Allow user namespaces for Bubblewrap
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Rust (stable)
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-      - name: Today's SAM
-        run: cargo build --locked -p sam-jail-cli
-      - name: SAM's own D-Bus filter
+      - name: The cases against the core
         env:
-          SAM_DBUS_PROXY_TESTS: required
-        run: scripts/build-dbus-proxy.sh target/debug
-      # The rounds and the seed are used in the shell: only digits pass.
-      - name: The cases, with many random rounds
-        env:
+          SYSTEM: ${{ matrix.system }}
           ROUNDS: ${{ inputs.case_rounds || '2000' }}
           SEED: ${{ inputs.case_seed }}
+          WINDOW_ROUNDS: "1"
         run: |
-          case "$ROUNDS" in
-            ''|*[!0-9]*) echo "case_rounds must be a number, not: $ROUNDS" >&2; exit 1 ;;
-          esac
-          case "$SEED" in
-            ''|*[!0-9]*) seed=$(od -An -N4 -tu4 /dev/urandom | tr -d ' ') ;;
-            *) seed=$SEED ;;
-          esac
-          echo "Seed $seed, $ROUNDS rounds per random case" | tee -a "$GITHUB_STEP_SUMMARY"
-          SAM_CASE_SEED=$seed SAM_CASE_ROUNDS=$ROUNDS SAM_TARGET=today SAM_JAIL="$PWD/target/debug/sam-jail" \
-            cargo test --manifest-path core/Cargo.toml --locked --test cases -- --nocapture
+          if [ "$SYSTEM" = ubuntu-26.04 ]; then
+            SEED=${SEED:-$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')}
+            echo "Seed $SEED, $ROUNDS rounds of the random case" | tee -a "$GITHUB_STEP_SUMMARY"
+            export SAM_CASE_SEED=$SEED SAM_CASE_ROUNDS=$ROUNDS
+          fi
+          core/ci/cases.sh "$SYSTEM"

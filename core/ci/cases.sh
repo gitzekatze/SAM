@@ -1,16 +1,17 @@
 #!/bin/sh
 # The attack cases against SAM's core (SAM_TARGET=core), as core.yml's
-# core jobs run them on a throwaway CI machine:
+# jobs core and weekly run them on a throwaway CI machine:
 #
 #     core/ci/cases.sh SYSTEM
 #
 # SYSTEM is ubuntu-26.04 or ubuntu-26.04-arm, on the runner, or fedora-44,
-# debian-13 or arch, in a container on an ubuntu-26.04 runner, whose kernel
-# it shares. Each uses its distribution's Bubblewrap and D-Bus filter
-# (xdg-dbus-proxy), the filter at least in the release whose security
-# fixes the core relies on, so a runner image or a container that lags
-# fails here, and its PipeWire, for the sound relay and, with WirePlumber,
-# for the sound server of the cases with sound. The Ubuntu ones also build
+# fedora-rawhide, debian-13, debian-testing or arch, in a container on an
+# ubuntu-26.04 runner, whose kernel it shares. Each uses its
+# distribution's Bubblewrap and D-Bus filter (xdg-dbus-proxy), the filter
+# at least in the release whose security fixes the core relies on, so a
+# runner image or a container that lags fails here, and its PipeWire, for
+# the sound relay and, with WirePlumber, for the sound server of the cases
+# with sound. The Ubuntu ones also build
 # SAM's own Bubblewrap from upstream's pinned release, pass upstream's tests
 # and install it as /usr/libexec/sam/bwrap, and they keep Ubuntu's AppArmor
 # rule for user namespaces, with SAM's profile for /usr/bin/sam-jail. The
@@ -68,7 +69,7 @@ dwarfs() {
 }
 
 case "$1" in
-ubuntu-26.04 | ubuntu-26.04-arm | fedora-44 | debian-13 | arch)
+ubuntu-* | fedora-* | debian-* | arch)
     # The core's fence against abstract sockets needs Linux 6.12; a
     # container has the runner's kernel.
     kernel=$(uname -r)
@@ -255,13 +256,13 @@ EOF
     [ -z "$left" ] || fail "SAM left failed units: $left"
     exit "$result"
     ;;
-fedora-44)
+fedora-44 | fedora-rawhide)
     # Fedora, Debian and Arch have neither DwarFS's tools nor, in their
     # containers, a user service manager.
-    contained registry.fedoraproject.org/fedora:44 in-fedora
+    contained "registry.fedoraproject.org/fedora:${1#fedora-}" in-fedora
     ;;
-debian-13)
-    contained docker.io/library/debian:13 in-debian
+debian-13 | debian-testing)
+    contained "docker.io/library/debian:${1#debian-}" in-debian
     ;;
 arch)
     # Arch has no releases, only today's packages. The image, pinned to one
