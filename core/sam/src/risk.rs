@@ -13,8 +13,9 @@
 // read-only: the rule is judged anew at each start. It is Dangerous where it
 // leads into the system's own folders that rule 5 lets through, /var and the
 // administrator's home /root: programs outside the box may listen there, and a
-// connection to one needs no right to write. What is worse together than apart
-// has a line of its own.
+// connection to one needs no right to write. One that leads elsewhere than the
+// person confirmed is at least "Think twice", as they never said yes to that
+// place. What is worse together than apart has a line of its own.
 
 use crate::permissions::{
     Access, Desktop, Devices, Engine, Files, Network, NetworkAccess, Permissions,
@@ -52,6 +53,17 @@ fn systems(place: &str) -> bool {
     let place = Path::new(place.trim_start_matches('"'));
     let lies_in = |folders: &[&str]| folders.iter().any(|f| place.starts_with(f));
     lies_in(&["/root", "/var"]) && !lies_in(&["/var/home", "/var/mnt", "/var/srv"])
+}
+
+// What the changed AppImage of an app SAM has may do with the app's private
+// home, and when to agree: `there`, it lies where the old one did.
+pub fn saved(there: bool) -> (Risk, String) {
+    let only = match there {
+        true => "you replaced the file yourself or know who did",
+        false => "you know who made this file",
+    };
+    let words = format!("read and change all the app saved, so agree only if {only}");
+    (Risk::ThinkTwice, words)
 }
 
 // What an app may do whatever its permissions say, as the first lines of the
@@ -114,7 +126,7 @@ impl Permissions {
         });
         let folders = user.chain(extra).enumerate();
         let folders = folders.map(|(i, (access, named, path, read, write))| {
-            let (verb, risk) = match access {
+            let (verb, mut risk) = match access {
                 Access::ReadOnly => ("read", read),
                 Access::ReadWrite => ("read and change", write),
             };
@@ -124,6 +136,7 @@ impl Permissions {
                 (Some(was), Some(now)) if was != now => {
                     let (was, now) = (quoted(was), quoted(now));
                     words += &format!(", which led to {was} and leads to {now} now");
+                    risk = risk.max(ThinkTwice);
                 }
                 (_, Some(now)) if path != Path::new(now) => {
                     words += &format!(", which leads to {} now", quoted(now));
@@ -218,11 +231,13 @@ impl Permissions {
 // What SAM asks the person, on a terminal or through the program that asks
 // for it (sam-jail.rs): its title, the word that means yes, what SAM says,
 // and what the app may do after a yes, each with its rating, the riskiest
-// last, right above where they answer; nothing where it grants nothing.
+// last, right above where they answer; nothing where it grants nothing. What
+// it may do anyway (`always`) has no rating.
 pub struct Question {
     pub title: &'static str,
     pub button: &'static str,
     pub says: String,
+    pub always: String,
     pub may: Vec<(Risk, String)>,
 }
 
@@ -238,8 +253,14 @@ impl Question {
             title,
             button,
             says,
+            always: String::new(),
             may,
         }
+    }
+
+    pub fn add(&mut self, grant: (Risk, String)) {
+        self.may.push(grant);
+        self.may.sort_by_key(|g| g.0);
     }
 
     // The highest rating of all.
@@ -251,14 +272,22 @@ impl Question {
     pub fn text(&self) -> String {
         let may = self.may.iter();
         let may = may.map(|(risk, words)| format!("\n- [{risk}] {words}"));
-        self.says.clone() + &may.collect::<String>()
+        format!("{}{}", self.says, self.always) + &may.collect::<String>()
     }
 
-    // For a program, no field of which may ever be missing.
+    // For a program, no field of which may ever be missing. It shows `may` as a
+    // list of its own, so lines above that would pass for the whole list: what
+    // has no rating is there only where nothing else is.
     pub fn json(&self) -> Value {
+        let always = if self.may.is_empty() {
+            &self.always
+        } else {
+            ""
+        };
         let may = self.may.iter();
         let may = may.map(|(risk, words)| json!({"rating": risk.to_string(), "words": words}));
-        json!({"title": self.title, "button": self.button, "says": self.says,
+        json!({"title": self.title, "button": self.button,
+               "says": format!("{}{always}", self.says),
                "may": may.collect::<Vec<_>>()})
     }
 }

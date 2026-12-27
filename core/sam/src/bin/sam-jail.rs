@@ -168,7 +168,7 @@ use sam::permissions::NetworkAccess;
 use sam::places::{self, Host};
 use sam::propose::propose;
 use sam::record::{AppId, Record, STATE};
-use sam::risk::{always, Question, Risk};
+use sam::risk::{always, saved, Question, Risk};
 use sam::run::{self, Start};
 use sam::{apps, notice, quoted, record, terminal, Error};
 use serde_json::{json, Value};
@@ -464,11 +464,19 @@ fn add(
         }
     };
     let granted = &asked.permissions;
+    // On the command line with the key that changes it.
+    let lacks = |says: &str, key: &str| match ASKS.load(SeqCst) {
+        true => told(says),
+        false => told(&format!("{says} ({key})")),
+    };
     if granted.network.access == NetworkAccess::None {
-        told("the app has no internet, as its permissions leave the network off");
+        let says = "The app has no internet, as SAM keeps the network off for it";
+        lacks(says, "network.access");
     }
     if !granted.desktop.saved_logins {
-        told("the app may not remember logins, as its permissions leave saved_logins off");
+        let says =
+            "The app may forget your logins, as it cannot read the passwords in your keyring";
+        lacks(says, "desktop.saved_logins");
     }
     let ids = record::ids(host.home()).filter(|id| intake::alike(id, appimage));
     let alike: Vec<_> = ids.map(|id| id.as_str().to_owned()).collect();
@@ -505,11 +513,7 @@ fn add(
     let mut what = String::new();
     if let Some(p) = &prepared {
         let (name, sum) = (&p.seen.entry.name, &p.fingerprint.sha256);
-        let now = &question.may;
         let changed = known.map(|k| k.record.fingerprint.sha256 != *sum);
-        *more = json!({"app": known.map(|k| k.record.id.as_str()), "changed": changed,
-                       "name": name, "permissions": asked.text(), "checksum": sum,
-                       "may": question.json()["may"]});
         // The command holds no name of a file: a shell may run what an
         // AppImage's author wrote into one.
         if !harmless {
@@ -525,30 +529,31 @@ fn add(
         if let Some(k) = known {
             let (id, called) = (k.record.id.as_str(), k.record.name.replace('"', "'"));
             let there = std::path::absolute(appimage).is_ok_and(|at| at == k.record.appimage);
-            let (content, warning) = match changed {
-                Some(true) if !there => (
-                    "is another file than the one SAM unpacked as",
-                    "Agree only if you know who made it: it can read all the app saved.\n",
-                ),
-                Some(true) => (
-                    "changed since SAM unpacked it as",
-                    "Agree only if you replaced the file yourself or know who did: it can read \
-                     all the app saved.\n",
-                ),
-                _ => ("is the same as when SAM unpacked it as", ""),
+            let content = match changed {
+                Some(true) if !there => "is another file than the one SAM unpacked as",
+                Some(true) => "changed since SAM unpacked it as",
+                _ => "is the same as when SAM unpacked it as",
             };
-            what = format!(
-                "This AppImage {content} {id}, which called itself \"{called}\".\n{warning}{what}"
-            );
+            what =
+                format!("This AppImage {content} {id}, which called itself \"{called}\".\n{what}");
             if file.is_some() {
                 let had = k.permissions.grants(host.home(), &[], &k.record.granted);
+                let now = &question.may;
                 for (change, of, not) in [("no longer", &had, now), ("new", now, &had)] {
                     for (risk, words) in of.iter().filter(|g| !not.contains(g)) {
                         what += &format!("{change}: [{risk}] {words}\n");
                     }
                 }
             }
+            // A warning beside the grants: whether SAM asks, and whether --yes
+            // is enough, was settled above without it.
+            if changed == Some(true) {
+                question.add(saved(there));
+            }
         }
+        *more = json!({"app": known.map(|k| k.record.id.as_str()), "changed": changed,
+                       "name": name, "permissions": asked.text(), "checksum": sum,
+                       "may": question.json()["may"]});
     }
     what += match (known, file) {
         (Some(_), _) => "With its private home kept, it",
@@ -558,7 +563,8 @@ fn add(
     // Of a file handed in for a new app, SAM asks before it knows the app's
     // programs.
     let x86_32 = prepared.as_ref().is_some_and(|p| p.x86_32);
-    question.says = format!("{what} may{}", always(appimage, x86_32));
+    question.says = format!("{what} may");
+    question.always = always(appimage, x86_32);
     agreed(yes, &next, &question)?;
     let prepared = match prepared {
         Some(prepared) => prepared,
@@ -574,7 +580,7 @@ fn add(
     } = intake::store(prepared, known, asked)?;
     // The app may start while SAM looks through the entries of others.
     drop(held);
-    tell.iter().for_each(|line| told(line));
+    tell.iter().chain(&read_only).for_each(|line| told(line));
     let (others, all) = sam::menu::others(&host, appimage);
     for other in &others {
         told(&format!(
@@ -590,10 +596,7 @@ fn add(
         );
     }
     let (named, into) = (id.as_str(), quoted(&copy));
-    let mut said = format!("SAM added the app {named}, unpacked into {into}");
-    for why in &read_only {
-        said.push_str(&format!("\n{why}"));
-    }
+    let said = format!("SAM added the app {named}, unpacked into {into}");
     let data = json!({
         "app": id.as_str(),
         "answer": "unpacked",

@@ -1085,18 +1085,15 @@ pub fn review(
         none if none.is_empty() => none,
         called => format!("SAM's record says that the app calls itself \"{called}\".\n"),
     };
-    let (name, always) = (id.as_str(), always(&record.appimage, record.x86_32));
     let says = format!(
         "SAM cannot always tell what was changed outside it, and never by whom. Confirm a change \
          only if you made it yourself or know who did.\n{called}\
-         With its settings now, {name} may{always}"
+         With its settings now, {} may",
+        id.as_str()
     );
-    agreed(&Question::new(
-        "Confirm Its Settings?",
-        "Confirm",
-        says,
-        may,
-    ))?;
+    let mut question = Question::new("Confirm Its Settings?", "Confirm", says, may);
+    question.always = always(&record.appimage, record.x86_32);
+    agreed(&question)?;
     record.write(&id.folder(host.home()), &text)
 }
 
