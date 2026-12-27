@@ -124,12 +124,12 @@
 // `path` of its AppImage and as it may be `shown`, whether it is a `terminal`
 // program, what its starts that run lack of Landlock (`lost`, a list of
 // sentences), which entries of `others` start its AppImage without SAM (the
-// same, as add and review tell it), and its `rows` in the page's order, each with its `group`, its
-// `key` for set, its `title`, its `value`, its `rating` and `words`
-// (sam::risk), which say what it gives the app beside the rest, and for one
-// that is off what its first choice would give, or why a place rule refuses
-// it, whether it is `rare`ly needed, and its `choices`, a list of `value` and
-// `title`, "off" first. A row without choices only tells something, but for
+// same, as add and review tell it), and its `rows` in the page's order, each
+// with its `group`, its `key` for set, its `title`, its `value`, its `rating`
+// and `words` (sam::risk), which say what it gives the app beside the rest, and
+// for one that is off what its first choice would give, or "Refused" and why a
+// place rule refuses it, whether it is `rare`ly needed, and its `choices`, a
+// list of `value` and `title`, "off" first. A row without choices only tells something, but for
 // the one with the key "folder:", which adds a folder. The `path` and the
 // `key` are exact, to hand back and not to show; the rest may be shown. A
 // broken app has no rows. No field of list's or info's reply is missing or
