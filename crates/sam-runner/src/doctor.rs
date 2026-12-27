@@ -1190,7 +1190,7 @@ fn tmp_grants(apps: &[AppEntry]) -> DiagnosticCheck {
         &tr("Folders in /tmp"),
         CheckStatus::Warn,
         sam_core::i18n::trf(
-            "These apps see /tmp or a known socket folder in it (tmux, SSH, the X server …), where programs outside the sandbox listen: {apps}. Replace each grant with a folder of the app's own on the app's page, or with sam-jail hints APP --apply tmp-own-folder.",
+            "These apps see /tmp or a known socket folder in it (tmux, SSH, the X server …), where programs outside the sandbox listen: {apps}. Replace each grant with a folder of the app's own with sam-jail hints APP --apply tmp-own-folder.",
             &[("apps", &names.join(", "))],
         ),
     )

@@ -1289,7 +1289,7 @@ pub fn raw_arguments_stop(p: &PermissionSet, app: &str, id: &str) -> Option<Code
         CodedError::new(
             RAW_ARGUMENTS_REMOVED,
             crate::i18n::trf(
-                "Raw Bubblewrap arguments are no longer supported, and the settings of {app} still have {count} of them. SAM does not start the app with them. Remove them on the app's page, or with `sam-jail set {id} advanced.extra_bwrap_args '[]'`.",
+                "Raw Bubblewrap arguments are no longer supported, and the settings of {app} still have {count} of them. SAM does not start the app with them. Remove them with `sam-jail set {id} advanced.extra_bwrap_args '[]'`.",
                 &[("app", &app), ("count", &count), ("id", &id)],
             ),
         )

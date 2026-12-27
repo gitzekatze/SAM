@@ -10,6 +10,24 @@ that says what changes for them, then short points in plain words.
 
 ## Unreleased
 
+### SAM works on the command line only, as its window is being rewritten
+
+- SAM's window is being rewritten, and the earlier one is no longer part of
+  SAM. It stays in the history under the tag `archive/todays-window`. Notes
+  below that speak of the window or of an app's page describe that earlier
+  window.
+- The whole command line stays: `sam-jail --help` lists the commands, and the
+  user guide explains them. Sandboxes and their settings stay as they are.
+- SAM's notifications name the command that helps instead of offering a
+  button that opens the window.
+- SAM's packages no longer need GTK 4 and libadwaita, and there is one
+  package, `sam-jail-cli`. SAM's AppImage takes a command after the word
+  `cli`; started without one, it says so.
+- An installed `sam-jail-gui` and its menu entry stay after an update by
+  `make install`, until you delete their files, which docs/install.md lists.
+  They keep working for now and get no more repairs. A package `sam-jail`
+  built by hand has to be removed before the new `sam-jail-cli` goes in.
+
 ### The contracts link to their file on GitHub
 
 - `sam-jail doctor --contracts`, its man page and the contracts section of a

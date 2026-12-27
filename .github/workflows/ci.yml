@@ -47,8 +47,8 @@ defaults:
 
 jobs:
   # Does the change touch anything but documents? Text cannot break SAM's
-  # code, so for a change that only touches documents the build, test,
-  # window and sandbox steps are skipped; the linters and the size check
+  # code, so for a change that only touches documents the build, test
+  # and sandbox steps are skipped; the linters and the size check
   # still run. GitHub counts a skipped job as passed, so such a pull
   # request can be merged in about a minute. Some documents are part of the
   # code:
@@ -259,7 +259,7 @@ jobs:
     env:
       CODE: ${{ needs.changes.outputs.code != 'false' }}
       # One job per system and processor, pass 1 of part 1, also runs what
-      # is needed once (fmt, Clippy, the window and the file checks) and
+      # is needed once (fmt, Clippy and the file checks) and
       # alone saves the cache, at night too.
       ONCE: ${{ matrix.pass == 1 && matrix.part == 1 }}
     steps:
@@ -443,8 +443,8 @@ jobs:
         if: env.CODE == 'true' && env.ONCE == 'true'
         run: cargo fmt --all --check
 
-      # clippy.toml's gate of the privacy check (disallowed-methods and
-      # disallowed-types): a path there that names nothing is only a
+      # clippy.toml's gate of the privacy check (disallowed-methods): a
+      # path there that names nothing is only a
       # warning, which -D warnings does not stop, so the step fails on it
       # (crates/sam-jail-cli/tests/network_use.rs).
       - name: Clippy
@@ -518,25 +518,6 @@ jobs:
         run: |
           desktop-file-validate data/io.github.gitzekatze.SAM.desktop
           appstreamcli validate --no-net data/io.github.gitzekatze.SAM.metainfo.xml
-
-      # Opens every page of the window on GTK's Broadway backend (no
-      # desktop needed) and fails on GTK criticals, warnings or panics.
-      - name: Window smoke test
-        if: env.CODE == 'true' && env.ONCE == 'true'
-        # session.sh, like the other window tests: a bus without service
-        # files (dbus-run-session's default one can start desktop services),
-        # its own home and settings.
-        run: tests/gui/session.sh "$RUNNER_TEMP/gui-session" tests/gui/smoke.sh "$RUNNER_TEMP/gui"
-
-      - name: Window screenshots
-        if: always() && env.CODE == 'true' && env.ONCE == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: window-screenshots-${{ matrix.runner }}
-          path: |
-            ${{ runner.temp }}/gui/*.png
-            ${{ runner.temp }}/gui/*.log
-          if-no-files-found: ignore
 
       - name: Shell scripts parse
         if: env.ONCE == 'true'
@@ -719,13 +700,9 @@ jobs:
           path: ${{ runner.temp }}/test-record
           if-no-files-found: error
 
-  # The sandbox tests (breakout, evil AppImages, permission matrix, end to
-  # end) on Fedora as well: another distribution, other versions of
-  # Bubblewrap, the kernel interfaces and the D-Bus proxy.
-  # The window as a person uses it, through the accessibility interface in
-  # a hidden nested KWin: the main flow (Create Sandbox, Launch), the app
-  # page, the Permission Manager, keyboard and screen-reader names, and the
-  # window in German and English (tests/gui/*-atspi.sh).
+  # The sandbox tests in a desktop session: a hidden KWin with sound
+  # (tests/gui/desktop-sandbox.sh). The name is older than that: main
+  # requires a job of this name.
   window-flows:
     needs: changes
     # Runs unless the change is known to touch documents only (fail-safe).
@@ -742,15 +719,13 @@ jobs:
         run: |
           # Mirror choice and time limits: see the script.
           scripts/ci-packages.sh \
-            libgtk-4-dev libadwaita-1-dev pkg-config \
-            bubblewrap xdg-dbus-proxy passt squashfs-tools python3 gettext dbus \
-            kwin-wayland at-spi2-core python3-gi gir1.2-atspi-2.0 locales adwaita-icon-theme \
+            pkg-config bubblewrap xdg-dbus-proxy passt squashfs-tools python3 gettext dbus \
+            kwin-wayland \
             pipewire pipewire-pulse pulseaudio-utils libglib2.0-bin \
             meson ninja-build libglib2.0-dev dbus-daemon \
             --if-available kwin-wayland-backend-virtual
           # Older Ubuntu packages put KWin's virtual backend in its own package
           # (installed above where it exists; a failed install fails the step).
-          sudo locale-gen en_US.UTF-8
 
       - name: Allow user namespaces for Bubblewrap
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -787,16 +762,7 @@ jobs:
           SAM_DBUS_PROXY_TESTS: required
         run: scripts/build-dbus-proxy.sh target/debug
 
-      - name: Window tests
-        run: |
-          rc=0
-          for t in flow app-page permissions a11y; do
-            echo "== $t"
-            sh tests/gui/$t-atspi.sh "$RUNNER_TEMP/gui-$t" || rc=1
-          done
-          exit $rc
-
-      # The sandbox tests inside this desktop session: a hidden KWin with
+      # The sandbox tests inside a desktop session: a hidden KWin with
       # PipeWire and its PulseAudio server, in the session's own folders. The
       # matrix must find Wayland and sound here (SAM_REQUIRE_DESKTOP/SOUND),
       # so the display and sound checks that bare CI machines skip run on
@@ -822,95 +788,17 @@ jobs:
           path: ${{ runner.temp }}/test-record
           if-no-files-found: error
 
-      - name: Window test logs
+      - name: Logs of the desktop session
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: window-flows
-          path: |
-            ${{ runner.temp }}/gui-*/*.log
-            ${{ runner.temp }}/gui-*/*.png
+          path: ${{ runner.temp }}/gui-*/*.log
           if-no-files-found: ignore
 
-
-  # The same window tests under GNOME: a headless Mutter, GNOME's
-  # compositor, instead of KWin. Ubuntu and Fedora use GNOME by default.
-  window-flows-gnome:
-    needs: changes
-    # Runs unless the change is known to touch documents only (fail-safe).
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: System packages
-        timeout-minutes: 20
-        run: |
-          # Mirror choice and time limits: see the script.
-          scripts/ci-packages.sh \
-            libgtk-4-dev libadwaita-1-dev pkg-config \
-            bubblewrap xdg-dbus-proxy passt squashfs-tools python3 gettext dbus \
-            mutter gsettings-desktop-schemas at-spi2-core python3-gi gir1.2-atspi-2.0 locales adwaita-icon-theme \
-            meson ninja-build libglib2.0-dev dbus-daemon
-          sudo locale-gen en_US.UTF-8
-
-      - name: Allow user namespaces for Bubblewrap
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-
-      - name: Rust
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: cargo-${{ runner.os }}-${{ runner.arch }}-
-
-      - name: Build and translations
-        run: |
-          cargo build --workspace --locked
-          make mo
-
-      # SAM's own xdg-dbus-proxy (owner decision of 2026-11-30): a developer
-      # build takes it from its own build folder (nothing here sets
-      # SAM_DBUS_PROXY), so it is built into
-      # target/debug before any test. The script builds it again every
-      # time and fails unless the copy prints the pinned version, so a
-      # stale or missing copy (also from the cache of target/) fails this
-      # step, never a test.
-      - name: SAM's own D-Bus filter
-        # Upstream's tests must run here (scripts/build-dbus-proxy.sh).
-        env:
-          SAM_DBUS_PROXY_TESTS: required
-        run: scripts/build-dbus-proxy.sh target/debug
-
-      - name: Window tests
-        run: |
-          rc=0
-          for t in flow app-page permissions a11y; do
-            echo "== $t"
-            SAM_SESSION=mutter sh tests/gui/$t-atspi.sh "$RUNNER_TEMP/gui-$t" || rc=1
-          done
-          exit $rc
-
-      - name: Window test logs
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: window-flows-gnome
-          path: |
-            ${{ runner.temp }}/gui-*/*.log
-            ${{ runner.temp }}/gui-*/*.png
-            ${{ runner.temp }}/gui-*/mutter.log
-          if-no-files-found: ignore
+  # The sandbox tests (breakout, evil AppImages, permission matrix, end to
+  # end) on Fedora as well: another distribution, other versions of
+  # Bubblewrap, the kernel interfaces and the D-Bus proxy.
   sandbox-fedora:
     needs: changes
     # Runs unless the change is known to touch documents only (fail-safe).

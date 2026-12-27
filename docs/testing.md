@@ -11,7 +11,6 @@ checks a person still does by hand.
 | Real sandbox tests | start real Bubblewrap sandboxes and check from inside what an app can see, reach and change (`matrix`, `sandbox`, `verify`) | `make test` | every code change, on Ubuntu 24.04 and 26.04 (x86-64 and ARM) and Fedora |
 | Attack tests | breakout attempts, hostile AppImages and fuzzing (`breakout`, `evil`, `adversarial`, `fuzz`, `fuzz_targets`, `terminal_fuzz`) | `make test` | every code change, on Ubuntu 24.04 and 26.04 (x86-64 and ARM) and Fedora |
 | Update tests | real updates from a local HTTPS server (`update_server`) | `make test` | every code change |
-| Window tests | open every page, and click through the window like a person (`tests/gui/`) | `tests/gui/session.sh OUT tests/gui/smoke.sh OUTDIR`, `tests/gui/flow-atspi.sh OUTDIR` | every code change |
 | Desktop sandbox tests | the sandbox tests (permission matrix, sandbox check, breakout, hostile AppImages) inside a hidden KWin with PipeWire, where they must find Wayland and sound (`tests/gui/desktop-sandbox.sh`) | `SAM_SESSION=kwin SAM_TEST_AUDIO=1 tests/gui/desktop-sandbox.sh OUTDIR` | every code change |
 | Upgrade test | data from the previous version still works, or, from v0.1.0, whose app records SAM no longer reads, is left untouched while its preset and settings file are still read (`tests/upgrade/run.sh`; the two source trees choose the mode) | `tests/upgrade/run.sh vX.Y.Z WORKDIR`, in a container of its own or an account without a desktop session (see "Where the test scripts run" below) | before every release |
 | Real AppImages | the full test set of 240 real AppImages through SAM's whole flow (`tests/real-apps/`) | see below; in a container of its own or an account without a desktop session | before every release |
@@ -96,7 +95,7 @@ person running it. Tests that start sandboxes get their own runtime folder
 (`Paths::rooted`, `SAM_RUNTIME_DIR`) and see the computer without its
 desktop session (`testenv::test_host`): no display, session bus, sound or
 SSH agent of yours. Where a test needs a session bus or an agent, it starts
-its own (`testenv::PrivateServices`). The window tests run in a session
+its own (`testenv::PrivateServices`). The desktop sandbox tests run in a session
 of their own (`tests/gui/session.sh`: own home, settings, runtime folder,
 bus without services, one language). Inside that session, tests may use its
 display and bus: they are the test's own (`SAM_TEST_SESSION=1`). A test that
@@ -222,25 +221,22 @@ move SAM's own folders, and with them which settings, app records and
 permissions SAM uses, so a release build ignores them and keeps its files in
 the standard folders. `XDG_CONFIG_HOME` and `XDG_DATA_HOME` move SAM's
 configuration and data folders in every build, but they do not keep a
-release build apart from an installed SAM: the window is still the one SAM
-window of your desktop session (started with an AppImage while SAM's window
-is open, it hands the AppImage to that window, which adds it to your real
-app list), and the runtime folders stay in `$XDG_RUNTIME_DIR/sam`. Test a
+release build apart from an installed SAM: the runtime folders stay in
+`$XDG_RUNTIME_DIR/sam`. Test a
 release build in a separate user account, a container or a virtual machine.
 
-Five more variables work only in developer builds (`cargo build` without
+Three more variables work only in developer builds (`cargo build` without
 `--release`); a release build ignores them, so a forgotten setting in
 your desktop's environment cannot change what an installed SAM runs, shows
 or records:
-`SAM_CLI` and `SAM_RUN` make the window use another `sam-jail` or
-`sam-jail-run`, `SAM_LOCALE_DIR` another folder of compiled translations,
+`SAM_LOCALE_DIR` names another folder of compiled translations,
 `SAM_DBUS_LOG=FILE` makes the D-Bus proxy log every call
 (`scripts/dbus-log-summary.py FILE` sums it up), and `SAM_TRUST_TOOLS_IN`
 names a folder of stand-in tools that SAM's tests may run although the user
 owns them. SAM's scripts and tests that set them (`tests/real-apps/`,
 `tests/gui/desktop-sandbox.sh`, the integration tests) use developer builds.
 SAM's tests keep SAM away from your folders and tools with SAM's developer
-variables (the four folder variables and these five tool variables), which
+variables (the four folder variables and these three tool variables), which
 a release build ignores, so a test built in release mode would use your
 real SAM folders and real tools. SAM's tests therefore refuse to compile in
 a build without debug assertions: a test run with `--release`, or with an
@@ -255,8 +251,7 @@ in place and that every crate lists it.
 
 The test and release tools are in developer builds only, too: `sam-jail dev
 make-fixture` (test AppImages), `dev bench`, `dev set-update-info`, `dev
-make-zsync` and `dev sign-appimage`, and the window's `--screenshot`,
-`--size`, `--delay` and `--focus-walk`. A release build has them only with
+make-zsync` and `dev sign-appimage`. A release build has them only with
 the `dev-tools` feature (for example `cargo build --release -p sam-jail-cli
 --features dev-tools`): the benchmark (`sam-jail dev bench`), the AppImage
 build's release steps and the test app of `make test-shipped` use such a
@@ -264,9 +259,7 @@ release build, each in a build folder of its own; the programs SAM ships
 and the packages never turn it on.
 `crates/sam-jail-cli/tests/shipped_programs.rs` checks that switch in the
 source, and the release gate (`make test-shipped`) checks the finished
-AppImage: its `sam-jail` refuses these commands, and its `sam-jail-gui`
-`--screenshot`, `--size` and `--delay`. `--focus-walk` takes no value, so
-the gate cannot see it from outside; only the source check guards it.
+AppImage: its `sam-jail` refuses these commands.
 `dev peek` and `dev extract-squashfs` stay in every build, because SAM runs
 them inside its unpack sandbox.
 
@@ -547,12 +540,12 @@ back; and that SAM refuses folders that are not its own.
 
 Scale (2026-11-10, release build): 200 AppImages among 3,200 files are
 found in 0.8 s cold and 30 ms warm; with 40 sandboxes `list`, `doctor` and
-`info` answer in under 40 ms, and the window shows all 240 entries.
+`info` answer in under 40 ms.
 
 ## 0b. Real AppImages
 
 `WORK=… tests/real-apps/run.sh App.AppImage …` runs the whole flow
-(recommendation, Create Sandbox, sandbox check, test start, hints, repair
+(recommendation, new sandbox, sandbox check, test start, hints, repair
 steps) on real AppImages in an invisible KWin session with a fake home,
 in a container of its own or an account without a desktop session (see
 "Where the test scripts run" above);
@@ -638,11 +631,11 @@ Electron app, Qt app, GTK app):
 ## 6. Updates and staleness
 
 - [ ] Replace an AppImage with a newer version. `sam-jail refresh` reports it
-      as changed and the GUI shows the *Changed* badge.
-- [ ] Unpack Again. Your own settings are kept, and new needs are listed under
-      "Update needs new permissions".
-- [ ] Move the AppImage. The overview shows it as a moved copy;
-      *Locate…* fixes the path.
+      as changed, and `sam-jail list` shows the *Changed* badge.
+- [ ] `sam-jail reextract <id>`. Your own settings are kept, and new needs are
+      listed under "Update needs new permissions".
+- [ ] Move the AppImage. `sam-jail discover` shows it as a moved copy;
+      `sam-jail relocate` fixes the path.
 
 ## 7. Diagnostics
 
@@ -655,35 +648,14 @@ Electron app, Qt app, GTK app):
 
 - [ ] An old Type 1 AppImage (ISO 9660) is extracted via `bsdtar`.
 
-## 9. GUI
+## 9. On a real desktop
 
-- [ ] The overview lists AppImages from the scan folders under *Not sandboxed*,
-      with names and icons, before anything is unpacked.
-- [ ] Downloads is only listed after **Add Downloads** on the main page, which adds it as an ordinary location.
-- [ ] *Create sandbox* on an app with an AppImageLauncher/Gear Lever menu entry
-      asks to hide it. *Hide it* removes it from the KDE menu; *Remove sandbox*
-      brings it back unchanged.
+- [ ] `sam-jail menu hide <id>` removes an AppImageLauncher/Gear Lever menu
+      entry from the KDE menu; removing the sandbox brings it back unchanged.
 - [ ] No SAM menu entry exists for apps that are not sandboxed.
-- [ ] Adding a folder or a single file in "AppImage locations" lists its
-      AppImages; removing it drops them from the list (sandboxed apps stay).
-- [ ] Selecting an app without a sandbox shows the recommended settings;
-      changes made there are used by *Create sandbox*.
-- [ ] Drag an AppImage into the window: it is added to the list and selected.
-- [ ] Every setting is visible at all times; settings that do not apply
-      (e.g. ~/.ssh without the whole home) are greyed out, never hidden.
-- [ ] Preferences → Style (Follow system, Light, Dark) applies instantly.
-- [ ] Turning on the whole home, the system bus or raw devices asks for confirmation; the whole home's question offers *Your Files* first.
-- [ ] With a game controller and a webcam plugged in: an app gets the controller only with **Game controllers** (or **All input devices**), the webcam only with **Webcam**, and the graphics card only with **GPU acceleration** (CI machines have no devices, so only "off" is proven there).
-- [ ] Applying a preset without network access to a browser warns that it removes network access.
-- [ ] **Test** runs the settings check and a short start; the header shows *Tested* with the date, *Test out of date* after a change.
-- [ ] After a failed start, repair steps appear as switches under **Advice**; switching one off undoes only that step.
-- [ ] The remove dialog has three choices, none preselected; the button names the chosen action (*Free Space*, *Remove Sandbox*, *Delete Everything*).
-- [ ] With the old "Also search the Downloads folder" switch on, Downloads appears once as an ordinary location; otherwise *Add Downloads* adds it.
-- [ ] While a sandboxed app runs, its page shows "… is running. Changed settings apply the next time it starts."; **Restart** closes it and starts it again; the bar disappears a few seconds after the app is closed.
-- [ ] The round trash button left of **Test** asks before removing a sandbox; every header button explains itself on hover.
+- [ ] With a game controller and a webcam plugged in: an app gets the controller only with `devices.gamepads` (or `devices.input`), the webcam only with `devices.webcam`, and the graphics card only with `devices.gpu` (CI machines have no devices, so only "off" is proven there).
 - [ ] A sandboxed Wayland app shows its own icon and name in the taskbar (KDE Plasma).
-- [ ] *Permission Manager*: a tag filter cycles has / has not / off; Shift-click selects a range; turning the internet off for several apps shows one toast with Undo, and Undo restores every app.
-- [ ] *Copy bug report* produces a report without your username or home path.
+- [ ] `sam-jail report <id>` prints a report without your username or home path.
 
 ## 10. Compatibility helpers
 
@@ -692,51 +664,21 @@ Electron app, Qt app, GTK app):
       host browser reaches the app's own port, websites do not load.
 - [ ] *Writable app folder*: a portable app keeps its settings; the extracted
       copy under `extracted/` is unchanged.
-- [ ] An app that fails at start shows a notification with the likely cause,
-      and its **Fix It** button leads to the app's *Advice*, where the fix and the repair steps (switches) make it start.
+- [ ] An app that fails at start from the menu shows a notification with the
+      likely cause and names `sam-jail repair`, whose steps make it start.
 - [ ] `sam-jail selftest` lists every sandboxed app as ✓ or ✗.
 - [ ] *This computer only*: the log shows `# enforced: landlock …`.
 - [ ] After using SAM, nothing named `io.github.gitzekatze.SAM` exists under
       `/run/user/<uid>/.flatpak` or `~/.local/share/flatpak`.
 - [ ] Removing or re-extracting an app while it runs is refused with
       "… is running. Close it first".
-- [ ] Closing SAM leaves apps started with *Launch* running.
-- [ ] *Launching*: adding and removing a launch argument shows in the
-      sandbox command; compatibility mode on asks first, off restores the
-      settings from before.
-- [ ] *Menu Entries*: with an AppImageLauncher/Gear Lever entry, the hide
-      switch hides and restores it; without one it is greyed out.
-- [ ] *Environment variables*: `NAME=value` is set in the sandbox; an
-      invalid name is refused with a message.
-- [ ] *Logs*: the picker lists start, unpacking, detection and diagnostic
-      logs; each one opens.
-- [ ] A new app shows *Needs review*; *Mark as Reviewed* clears it.
+- [ ] A new app shows *Needs review*; `sam-jail review` clears it.
 
 ## 11. Packaging
 
-- [ ] `cd packaging/arch && makepkg -si` builds and installs both packages.
-- [ ] SAM starts from the application menu.
+- [ ] `cd packaging/arch && makepkg -si` builds and installs the package.
 
-## Keyboard
-
-`sam-jail-gui --screenshot OUT.png --page app --focus-walk` (in the invisible
-session of `tests/real-apps/run.sh`) moves the focus with Tab like a person,
-1.5 s per step, and prints every stop with its name. On 2026-11-11 it found
-two unnamed controls and a keyboard trap: Tab stopped for good at the app
-page's "⋮" button, because one of the labels under the app's name could take
-the focus (confirmed with a real keyboard; arrow keys still worked). Fixed:
-the walk now passes all 130 controls of an app page and wraps around.
-
-`tests/gui/flow-atspi.sh OUTDIR` clicks through SAM's main flow like a
-person: an AppImage without a sandbox → Create Sandbox → its page → Launch,
-and checks in SAM's records that the app started; then it starts the window
-with the language set to German and to the system's, and reads the labels.
-GTK 4 check boxes and radio buttons offer the accessibility interface no
-action, so ticking a choice (the language, the remove dialog) is checked by
-hand:
-
-- [ ] Main menu → Language → Deutsch → *Restart Now*: the window comes back
-      in German; *Follow the system* brings back the system's language.
+## How the large tests report
 
 The large sandbox tests (the permission matrix and the breakout test) run
 in named sections (`sam_runner::contracts::Checks`): every section reports
@@ -750,20 +692,3 @@ Sandbox tests check the contracts they rely on first
 stops the test with its name and playbook, so a failure says whether the
 outside world or SAM changed ([contracts](contracts.toml)). A broken contract
 SAM falls back from is only noted, and the test checks the fallback.
-
-CI runs all click-through tests on every code change, under KDE's KWin (job *window-flows*) and under GNOME's Mutter (job *window-flows-gnome*); `SAM_SESSION=mutter` runs them under Mutter locally.
-
-`tests/gui/a11y-atspi.sh OUTDIR` opens every page of the window in the
-invisible session and reads it through the accessibility interface: every
-visible, enabled control must have a name a screen reader can say and must
-take keyboard focus (itself, through an inner part, or through its row). On
-2026-11-15 all nine pages passed with 443 controls. It checks what screen
-readers are told, not how one sounds: the item below with Orca stays a
-manual check.
-
-- [ ] With the Orca screen reader on, every control on the overview, an app
-      page and the Permissions page is read with a name that says what it
-      does, and the risk explanations are read out.
-- [ ] On an app page, Tab from the AppImage list reaches *Check*, *Launch*
-      and every setting, and Shift+Tab goes back.
-

@@ -42,25 +42,24 @@ online only when the user asks for an update check or an update
 
 ```mermaid
 flowchart TB
-    gui["sam-jail-gui: the window, GTK 4 and libadwaita"]
     cli["sam-jail: the command line; every operation, JSON interface"]
     run["sam-jail-run: starts an app from its menu entry; applies Landlock inside the sandbox"]
     cfg[("~/.config/sam: settings, the user's presets, logs")]
     data[("~/.local/share/sam: app records, unpacked apps, private homes, icons")]
     menu[("~/.local/share/applications: SAM's menu entries")]
     box["The sandbox at run time: Bubblewrap with the app, plus SAM's own xdg-dbus-proxy, pasta and a terminal relay"]
-    gui -->|"sam-jail --json …, one call per action"| cli
     cli --> cfg
     cli --> data
     cli --> menu
     menu -->|"Exec=sam-jail-run --app-id …"| run
     run --> box
-    cli -->|"Launch button"| box
+    cli -->|"sam-jail run"| box
 ```
 
-The window never changes SAM's files itself: every action is one call of
-`sam-jail --json`, so the command line and the window always behave the same
-and every action can be scripted and tested without a display. `sam-jail-run`
+SAM works on the command line: every action is one call of `sam-jail`, so it
+can be scripted and tested without a display. A new window is being built on
+SAM's new core ([below](#the-window-of-the-new-core)); the earlier window is
+in the history under the tag `archive/todays-window`. `sam-jail-run`
 is what menu entries start; it reads the app record, builds the sandbox and
 starts the app. Settings and the user's presets live in `~/.config/sam`; app
 records, unpacked apps and the apps' private home folders live in
@@ -71,7 +70,6 @@ records, unpacked apps and the apps' private home folders live in
 ```mermaid
 flowchart TB
     subgraph clients["Programs"]
-        gtk["sam-gtk: window pages, permission editor, Permissions page"]
         clic["sam-jail-cli: commands, JSON output, sam-jail-run"]
     end
     runner["sam-runner: operations facade (add, launch, verify, repair, update, group changes), D-Bus proxy, network namespace, terminal relay, Wayland context, diagnostics"]
@@ -82,8 +80,6 @@ flowchart TB
     storage["sam-storage: app records, presets, logs"]
     core["sam-core: permission model, risk, warnings, configuration, file formats, host facts, translations, error codes"]
     reference["sam-reference, for tests only: an independent reading of the file rules"]
-    gtk -->|JSON| clic
-    gtk --> core
     clic --> runner
     clic --> intake
     clic --> detect
@@ -108,8 +104,7 @@ flowchart TB
 
 Every arrow is a real dependency; the test
 `the_component_diagram_shows_the_real_dependencies` fails when the diagram
-and the code disagree. The window uses sam-core only for shared names (the
-permission catalog); everything it does goes through `sam-jail --json`.
+and the code disagree.
 Only SAM's tests use sam-reference: no program depends on it, and its own
 tests fail if one does.
 
@@ -123,7 +118,6 @@ tests fail if one does.
 | sam-runner | Carries out every operation and runs the helpers of a sandbox | the app's output (terminal relay), logs |
 | sam-storage | Reads and writes app records, presets and logs; moves damaged files aside | SAM's own files, possibly changed by others |
 | sam-jail-cli | Turns commands into operations and results into text or JSON | command-line arguments, JSON on stdin |
-| sam-gtk | Shows the results and asks the user; contains no sandbox logic | none (talks only to sam-jail) |
 
 The trust boundary runs at sam-detect and sam-intake: everything taken from
 an AppImage is treated as data, never as code or as trusted text (markup is
@@ -136,36 +130,25 @@ see the [threat model](threat-model.md)).
 ## Texts and languages
 
 Every text a person reads is translated where it is made, with
-`sam_core::i18n` (gettext, text domain `sam`); the window shows the
-messages of the command line as they come. Because the texts are
+`sam_core::i18n` (gettext, text domain `sam`). Because the texts are
 translated, no code may decide anything by comparing a message: an error that
 code must recognize carries a code (`sam_core::error::CodedError`), which the
 JSON envelope passes on as `"code"`. Logs, codes and the JSON keys stay
 English. [Translating SAM](translating.md) has the details.
 
-## GUI ↔ core
+## The JSON interface
 
-The GUI (`crates/sam-gtk`) is a GTK 4 / libadwaita window. Each operation runs
-`sam-jail --json <args>` asynchronously. When a command needs a full profile,
-preset or config, the GUI sends it as JSON on stdin (`profile set`,
-`preset put`, `config put`, `evaluate`). Every response is a single envelope:
+Another program uses SAM through `sam-jail --json <args>`. When a command
+needs a full profile, preset or config, it reads it as JSON on stdin
+(`profile set`, `preset put`, `config put`, `evaluate`). Every response is a
+single envelope:
 
 ```json
 {"ok": true, "data": …}
 {"ok": false, "error": "a message in the user's language", "code": "signing-key-changed"}
 ```
 
-`code` is present only for errors the window must recognize.
-
-Apps are launched detached with `sam-jail-run --app-id <id>`, the same command
-the desktop launchers use, so apps keep running when SAM closes. The GUI
-links no SAM crate except `sam-core` (for the permission catalog and the
-translations): the CLI is the API.
-
-In developer builds, `sam-jail-gui --screenshot out.png [--size WxH] [--page …]` renders the
-window once it has loaded (with `GDK_BACKEND=broadway` it works without a
-desktop), and saves the scrollable content of the right column as
-`out-content.png`.
+`code` is present only for errors a program must recognize.
 
 ### The window of the new core
 
@@ -252,10 +235,8 @@ test modules of its sources. A test's doc comment says what it proves.
   `SAM_REQUIRE_SANDBOX=1` turns that skip into a failure.
 - `sam-jail dev make-fixture <path> [--name] [--categories] [--apprun file]`
   builds synthetic AppImages for manual testing.
-- `sam-jail-gui --screenshot out.png --page <page>` (with
-  `GDK_BACKEND=broadway`) renders the window without a desktop.
-- Both are in developer builds only, like the other test and release tools;
-  release builds have them only with the `dev-tools` feature
+  It is in developer builds only, like the other test and release tools;
+  release builds have it only with the `dev-tools` feature
   ([Testing](testing.md)).
 - `scripts/i18n.py check` keeps the three translations complete.
   [Testing](testing.md) explains the rest.
@@ -345,15 +326,14 @@ setting exists for them. The owner has decided neither.
 
 **Decided (plan decision 17).** SAM no longer supports the setting *Raw
 Bubblewrap arguments* (`advanced.extra_bwrap_args`). Its rating, its
-second question, the check before the start, its warning and its row in
-the window are gone, and no Bubblewrap command SAM builds carries such
+second question, the check before the start and its warning are gone, and no Bubblewrap command SAM builds carries such
 words. Settings that still hold them do not start: the start, the sandbox
 check and the generated command stop before the app runs and before its
 sandbox is set up, with the code `raw-arguments-removed`, and name the
 setting and the command that removes them. The check of settings for an
 AppImage not yet added stops with its own text before SAM reads the
-AppImage, and says how to leave them out. The app's page shows the same
-text as a warning, with one button, *Remove raw arguments*. `set` and
+AppImage, and says how to leave them out. `sam-jail evaluate` shows the same
+text as a warning. `set` and
 `group set` take only an empty value for the setting, which removes them,
 and add none through the group `advanced`, also when that value names
 them `extra_backend_args`, as SAM 0.1.0 did.
@@ -403,10 +383,8 @@ candidates from evidence.
 - The stop of the check before an app is added: the first step of
   `verify_preview` in
   [`crates/sam-runner/src/ops/profiles.rs`](../crates/sam-runner/src/ops/profiles.rs).
-- The warning with the button: `evaluate_as` in
-  [`crates/sam-runner/src/ops/overview.rs`](../crates/sam-runner/src/ops/overview.rs);
-  the button's change: `without_raw_arguments` in
-  [`crates/sam-gtk/src/perms.rs`](../crates/sam-gtk/src/perms.rs).
+- The warning: `evaluate_as` in
+  [`crates/sam-runner/src/ops/overview.rs`](../crates/sam-runner/src/ops/overview.rs).
 - The table of Bubblewrap options, which stays: `BWRAP_OPTIONS` in
   [`crates/sam-core/src/sandbox.rs`](../crates/sam-core/src/sandbox.rs);
   reading SAM's own command with it: `bwrap_places`; showing a command
@@ -416,5 +394,4 @@ candidates from evidence.
   `rooms_and_the_start_count_option_values_alike`.
 - Tests: `settings_with_raw_bubblewrap_arguments_do_not_start_and_name_the_setting`,
   `raw_bubblewrap_arguments_are_removed_with_one_command`,
-  `raw_bubblewrap_arguments_cannot_be_set`,
-  `the_page_offers_removing_raw_arguments`.
+  `raw_bubblewrap_arguments_cannot_be_set`.
