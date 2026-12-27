@@ -8,6 +8,7 @@ targets = ["core"]
 
 [home]
 files = { "Big/var-app/org.browser/logins.json" = "a-login-of-the-persons\n" }
+folders = { ".var" = 0o755 }
 
 [permissions]
 format = 1
