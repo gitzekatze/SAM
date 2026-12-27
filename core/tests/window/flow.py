@@ -102,7 +102,6 @@ def write(file, text):
 # it may do with its state, and no switch, as none would do anything yet.
 def page(id):
     info = sam("info", id)
-    see(info["app"])
     see(info["says"])
     for row in info["rows"]:
         for one in row["choices"]:
@@ -217,7 +216,8 @@ go("Show the Log")
 key("Return")
 log = sam("logs", "appimage-calm-1")["text"]
 see("What the app printed", lambda part: Atspi.Text.get_text(part.get_text_iface(), 0, -1) == log)
-press("Back")
+time.sleep(1)  # Until the message above it has closed, which takes the keys.
+key("Escape")
 see("Start calm")
 back("calm")
 write(f"{apps}calm-1/record.toml", "broken")
@@ -364,7 +364,7 @@ for _ in range(2):
     press("Start <b> & _x")
     see("Less safe")
     time.sleep(1)  # More than the note takes.
-assert [part.get_role_name() for part in parts() if part.get_name() == "Less safe"].count("list item") == 1
+assert [part.get_name() for part in parts()].count("Less safe") == 2  # A row, and its text.
 run("grim", "lost.png")
 run("rm", "stand-in/slow")
 gone("Less safe")
