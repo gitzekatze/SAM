@@ -108,10 +108,10 @@
 // `other_entries_all` says whether those are all; the person is told of both
 // as well (told()). run's reply holds the app's exit code, whether it succeeded, a
 // summary of how it ended in a few words, the reason it failed as far as its
-// output tells (a sentence, also told as below; else null, as always where
-// stderr is a file or a pipe, which SAM does not read), whether it failed
-// within 10 seconds (`soon`), and what the helper in the box reported of
-// Landlock; with --json the app's own output goes to stderr, so that stdout
+// output tells (a sentence, also on stderr, but not with --ask; else null, as
+// always where stderr is a file or a pipe, which SAM does not read), whether
+// it failed within 10 seconds (`soon`), and what the helper in the box
+// reported of Landlock; with --json the app's own output goes to stderr, so that stdout
 // holds the reply alone. It ends with 0 when the command did its work, 1 when
 // it did not, and 2 for arguments it does not know; run ends with the app's own
 // exit code, or with 127 when the app never ran in its box (SAM's helper never
@@ -122,7 +122,8 @@
 // exact `path`, the path as it may be `shown`, and the ID it may be another
 // version of (`for`). info's reply holds the fields of an app there, the exact
 // `path` of its AppImage and as it may be `shown`, whether it is a `terminal`
-// program, and its `rows` in the page's order, each with its `group`, its
+// program, what its starts that run lack of Landlock (`lost`, a list of
+// sentences), and its `rows` in the page's order, each with its `group`, its
 // `key` for set, its `title`, its `value`, its `rating` and `words`
 // (sam::risk), which say what it gives the app beside the rest, and for one
 // that is off what its first choice would give, or why a place rule refuses
@@ -353,6 +354,8 @@ fn brief(app: &Value) -> Vec<String> {
 fn informed(id: &str) -> Result<(String, Value), Error> {
     let data = apps::info(&Host::new(|name| std::env::var_os(name))?, id)?;
     let (mut lines, mut block) = (brief(&data), "");
+    let lost = each(&data["lost"]).filter_map(Value::as_str);
+    lines.extend(lost.map(|lost| format!("    {lost}")));
     for row in each(&data["rows"]) {
         let [group, key, title, value, rating, words] =
             ["group", "key", "title", "value", "rating", "words"].map(|key| text(row, key));
@@ -651,6 +654,11 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool, read: bo
             return (1, Err(e));
         }
     };
+    // Who asks for SAM has it from the reply, and must not take it for a note
+    // about an app that runs.
+    if let (Some(why), false) = (&ended.reason, asks) {
+        told(why);
+    }
     if ended.soon {
         let why = ended.reason.as_ref().unwrap_or(&ended.summary);
         shows(&format!("{id} stopped right after starting"), why);

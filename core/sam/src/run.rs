@@ -116,7 +116,9 @@
 // While it runs, the start has a folder of its own in the runtime folder,
 // sam-core/ID/PID, which goes when the start ends, and with the app where a
 // launcher that was killed left it. By that folder and the lock SAM finds the
-// starts that run (running()), to show them and to ask them to close (stop()).
+// starts that run (running()), to show them and to ask them to close (stop()),
+// and there it finds what each lacks of Landlock (lost()): the log holds that
+// too, but the last one may be that of a later start.
 //
 // SAM alone holds the writing end of a pipe to the box (Base::stays). So
 // nothing that runs in the box outlives SAM, however SAM ends and at
@@ -179,12 +181,13 @@ use crate::reasons;
 use crate::record::{self, AppId, Fingerprint, Record, STATE};
 use crate::risk::{always, Question};
 use crate::{
-    failed, layers, menu, new_private_folder, open_read_only, private_folders, quoted, rooms,
-    terminal, Error,
+    failed, layers, menu, new_private_folder, open_read_only, private_folders, quoted, read_text,
+    replace, rooms, terminal, Error,
 };
 use rustix::io::Errno;
 use rustix::process::{pidfd_open, pidfd_send_signal, Pid, PidfdFlags, Signal};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read, Seek, Write};
@@ -226,6 +229,9 @@ const BY_SOMEBODY: [i32; 4] = [129, 130, 137, 143];
 
 // How a start ended that SAM was asked to close, in today's SAM's words.
 const CLOSED: &str = "closed by SAM";
+
+// The file in a start's folder with what the start lacks of Landlock.
+const LOST: &str = "lost";
 
 // Why an app did not run whose box was not set up, or whose start program
 // could not be started in it. Bubblewrap and SAM's helper print their errors
@@ -341,11 +347,12 @@ fn closed() -> Ended {
 // only, and the answer is that second start's. `tell` gets each line for the
 // person at once, so what the first start had to tell comes before the
 // second one begins, whatever becomes of that. Each start's log (log.rs)
-// holds its lines too, and at last how it ended or why it did not begin. At
-// the end the person hears once why the app failed, where the last start's
-// output tells (reasons.rs), and if that start's log lacks something, but
-// neither of the first one where SAM started the app again. What is lost of
-// Landlock `app.lost` gets from the first start alone.
+// holds its lines too, and at last how it ended or why it did not begin. The
+// last start's log also gets why the app failed, where its output tells
+// (reasons.rs), which the person hears from the answer (Ended::reason), and
+// `tell` gets if that log lacks something; neither is so of the first start
+// where SAM started the app again. What is lost of Landlock `app.lost` gets
+// from the first start alone.
 pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<Ended, Error> {
     closes(&[libc::SIGTERM, libc::SIGHUP]);
     let log = Arc::new(Log::default());
@@ -370,7 +377,7 @@ pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<End
         });
     }
     if let Some(why) = ended.as_ref().ok().and_then(|e| e.reason.as_ref()) {
-        tell(why);
+        log.line("SAM", why.as_bytes());
     }
     if let Some(why) = log.lost() {
         tell(&format!(
@@ -612,6 +619,9 @@ pub fn start(
             let _ = report.read_to_string(&mut said);
         }
         if let Some(lost) = layers::lost(&said) {
+            if let Err(e) = replace(&mine.0.join(LOST), &lost) {
+                tell(&format!("SAM can say the next only now, not later: {e}"));
+            }
             tell(&lost);
             (app.lost)(&lost);
         }
@@ -990,16 +1000,16 @@ pub(crate) fn kill(held: &OwnedFd) {
     let _ = pidfd_send_signal(held, Signal::KILL);
 }
 
-// The starts of the app `id` that run now, each as the handle of its process:
-// one whose number names a folder of the app's starts and which holds the
-// app's lock open, as a start does from before it makes that folder until it
-// ends, and nothing it starts does (locked()). SAM looks at that only once it
-// has the handle, so neither a process that got the number of a killed start
-// counts, unless it is a remove, a review, a change or an add of this very
-// app, nor one that gets it later. It goes by no program's name or file, so it
-// finds a start also after an update replaced SAM; and it takes no lock, as
-// that would refuse a start of the same instant.
-pub(crate) fn running(runtime: &Path, id: &AppId) -> Vec<OwnedFd> {
+// The starts of the app `id` that run now, each as the handle of its process
+// and its folder: one whose number names a folder of the app's starts and
+// which holds the app's lock open, as a start does from before it makes that
+// folder until it ends, and nothing it starts does (locked()). SAM looks at
+// that only once it has the handle, so neither a process that got the number
+// of a killed start counts, unless it is a remove, a review, a change or an
+// add of this very app, nor one that gets it later. It goes by no program's
+// name or file, so it finds a start also after an update replaced SAM; and it
+// takes no lock, as that would refuse a start of the same instant.
+pub(crate) fn running(runtime: &Path, id: &AppId) -> Vec<(OwnedFd, PathBuf)> {
     let lock = lock(runtime, id);
     let starts = fs::read_dir(starts(runtime, id)).into_iter().flatten();
     let running = starts.flatten().filter_map(|start| {
@@ -1008,9 +1018,38 @@ pub(crate) fn running(runtime: &Path, id: &AppId) -> Vec<OwnedFd> {
         let held = process(pid).ok()?;
         let mut open = fs::read_dir(format!("/proc/{pid}/fd")).ok()?.flatten();
         let holds = open.any(|fd| fs::read_link(fd.path()).is_ok_and(|to| to == lock));
-        holds.then_some(held)
+        holds.then(|| (held, start.path()))
     });
     running.collect()
+}
+
+// What the starts of the app `id` that run now lack of Landlock, each sentence
+// once, as each start wrote it into its folder (LOST): right after its app
+// began, once the helper's report is there, and before it tells the person. No
+// box shows that folder: the app's gets single sockets from there, and the
+// sound relay's a folder of its own in it. But the D-Bus filter runs in no
+// box, so it could write there, as any program of the person could. So SAM
+// reads only a small regular file, follows no link to it and waits for nothing
+// (read_text()), shows the text cleaned and cut, and says so where it cannot
+// read one or nothing is left of it. Such a program can still take the file
+// away; it could as well end SAM. Where a start got the number of one that was
+// killed, SAM may name what that one lacked for the moment until the new start
+// clears the folder: too much, never too little.
+pub(crate) fn lost(runtime: &Path, id: &AppId) -> BTreeSet<String> {
+    let starts = running(runtime, id).into_iter();
+    let lost = starts.filter_map(|(_, start)| {
+        let read = read_text(&start.join(LOST), false).map(|text| inspect::clean(&text, 1000));
+        let why = match read {
+            Ok(text) if !text.is_empty() => return Some(text),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return None,
+            Ok(_) => "it says nothing".into(),
+            Err(e) => e.to_string(),
+        };
+        Some(format!(
+            "SAM cannot read which protection this app lacks: {why}"
+        ))
+    });
+    lost.collect()
 }
 
 // Asks each start of the app `id` that SAM added below `home` to close, as a
@@ -1020,7 +1059,7 @@ pub(crate) fn running(runtime: &Path, id: &AppId) -> Vec<OwnedFd> {
 pub fn stop(home: &Path, runtime: &Path, id: &str) -> Result<usize, Error> {
     let id = AppId::there(home, id)?;
     let running = running(runtime, &id).into_iter();
-    let asked = running.filter(|start| pidfd_send_signal(start, Signal::TERM).is_ok());
+    let asked = running.filter(|(start, _)| pidfd_send_signal(start, Signal::TERM).is_ok());
     Ok(asked.count())
 }
 
