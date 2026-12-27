@@ -494,6 +494,16 @@ Fedora, Debian and Arch core jobs lift the rule on their runner and take all
 of Ubuntu's AppArmor profiles out of force there, so that none of them stands
 in for a wall of SAM's.
 
+The Ubuntu core jobs also test the new core's window (`core/sam-window`), with
+the installed `sam-jail` and Ubuntu's rule on: `core/tests/window/flow.sh`
+starts a hidden sway, and `flow.py` finds the window's parts by their names
+through the accessibility service, and presses them there or by keys alone. For
+what the real `sam-jail` does not do yet, or never does there, a copy of the
+window lies beside a stand-in (`stand-in.sh`). The jobs keep pictures of the
+window with the run. Started by hand, `window_rounds` says how many times the
+test runs in a row. The Debian 13 job builds the window, with the oldest GTK and
+libadwaita that it is made for.
+
 By hand: `sam-jail verify <app>` on a few real apps should report every check
 as passed. That `sam-jail run` with `security.check_before_launch` on
 refuses to start a sandbox that shows a hidden folder, with "sandbox check

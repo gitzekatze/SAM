@@ -167,6 +167,37 @@ window once it has loaded (with `GDK_BACKEND=broadway` it works without a
 desktop), and saves the scrollable content of the right column as
 `out-content.png`.
 
+### The window of the new core
+
+The new core has three crates in `core/`: the library with `sam-jail` and the
+helper in the box (`core/sam`), the attack tests (`core/tests`), and a window
+of its own (`core/sam-window`, also called `sam-jail-gui`), which no package
+installs yet. So far this window shows the check of this computer, and it holds
+the page on which an app's permissions are shown and changed, which nothing in
+the window leads to yet.
+
+The window does not call the core's library. It starts the `sam-jail` that lies
+beside it with `--ask` (`core/sam-window/src/call.rs`) and reads one JSON object
+a line: notes, which it shows, questions, which it answers with `yes` or `no`,
+and last the reply. There are three reasons:
+
+- On Ubuntu only `/usr/bin/sam-jail` may make the user namespaces that a box
+  needs, so adding an app from the window's own process would fail. A profile
+  for the window too would give that right to a large graphical program.
+- A command that hangs is a process, which *Cancel* asks to end. The window
+  needs no thread for it.
+- The window can do no more than the command line, and what comes from an
+  AppImage is read in `sam-jail` alone.
+
+A field that is missing or misspelt is an error that the window shows, and in a
+question it is a no. The window depends on the toolkit and on what reads JSON
+alone, and the library and the helper have nothing of the toolkit
+(`the_window_has_the_toolkit_alone_and_the_core_has_none_of_it`).
+`core/sam-window/clippy.toml` forbids its code to open files, to start a program
+anywhere but in `call.rs`, and to make a part that reads its text as markup
+anywhere but in `ask.rs`; it is a net for mistakes, as it knows only the calls
+it lists.
+
 ## Sandbox command builder
 
 SAM has one sandbox: Bubblewrap. `sam_sandbox::Bubblewrap` has two
