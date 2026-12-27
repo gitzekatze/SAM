@@ -608,9 +608,10 @@ fn a_place_by_another_path_is_judged_as_the_place_it_is() {
 // that mount; ~/.config/git, a folder inside a place of rule 2, mounted at
 // ~/media/git is refused by rule 2 too, and /tmp mounted at ~/media/tmp by
 // rule 5; the folder above the home mounted at ~/media/top holds the home
-// and is refused by rule 1; a folder beside them is shown. Bubblewrap makes
-// the mounts, in a mount namespace of the test's own, where this test runs
-// again to judge them.
+// and is refused by rule 1; a folder beside them, ~/Documents, is shown, and
+// ~/docs, where the same folder is mounted, takes its stricter access and
+// says why. Bubblewrap makes the mounts, in a mount namespace of the test's
+// own, where this test runs again to judge them.
 #[test]
 fn a_bind_mount_is_judged_as_the_place_it_shows() {
     if std::env::var_os("SAM_TEST_MOUNTED").is_some() {
@@ -620,12 +621,20 @@ fn a_bind_mount_is_judged_as_the_place_it_shows() {
         assert_eq!(refused(h.grant("media/git", "read-only")), 2);
         assert_eq!(refused(h.grant("media/tmp", "read-only")), 5);
         assert_eq!(refused(h.grant("media/top", "read-only")), 1);
-        assert!(h.grant("Documents", "read-only").is_ok());
+        let both = "
+            format = 1
+            files.user_folders.documents = 'read-only'
+            files.extra_folders = [{ path = '{home}/docs', access = 'read-write' }]
+        ";
+        let docs = h.judge(both, &[]).unwrap().shown.pop().unwrap();
+        assert_eq!(docs.access, Access::ReadOnly);
+        let why = "the same place as the user folder Documents, which is granted read-only";
+        assert!(docs.read_only_because.unwrap().ends_with(why));
         return;
     }
     let h = home("mounted", &[]);
     let folders = [".ssh", ".config/git", "media/ssh", "media/git", "media/tmp"];
-    for f in folders.iter().chain(&["media/top", "Documents"]) {
+    for f in folders.iter().chain(&["media/top", "Documents", "docs"]) {
         h.folder(f);
     }
     let bwrap = Bubblewrap::find().unwrap();
@@ -634,6 +643,7 @@ fn a_bind_mount_is_judged_as_the_place_it_shows() {
     for (from, at) in [(".ssh", "media/ssh"), (".config/git", "media/git")] {
         c.arg("--bind").args([h.path(from), h.path(at)]);
     }
+    c.arg("--bind").args([h.path("Documents"), h.path("docs")]);
     c.args(["--bind", "/tmp"]).arg(h.path("media/tmp"));
     c.arg("--bind").args([h.root.clone(), h.path("media/top")]);
     c.arg("--").arg(std::env::current_exe().unwrap());
