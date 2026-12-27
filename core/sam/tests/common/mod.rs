@@ -165,8 +165,9 @@ pub fn rows(name: &str, text: &str) {
     assert_eq!(shown, want);
 }
 
-// Starts the app "app", whose start program is the shell, with "view" and
-// "app" for its arguments, once for each `service` of the tables `text`: the
+// Starts the app "app", whose start program is the shell, with "./view" (a
+// file in its home, never a program of that name on this computer) and "app"
+// for its arguments, once for each `service` of the tables `text`: the
 // arguments of the second box beside it, by the start's name. Its Bubblewrap
 // is the program `bwrap` in the start's folder. What SAM says, how the app
 // ended and what the script `after` shows is what `shown` holds. The script
@@ -214,7 +215,7 @@ pub fn beside(text: &str) {
         let app = Start {
             id: "app",
             opened: &[],
-            args: &["view", "app"].map(OsString::from),
+            args: &["./view", "app"].map(OsString::from),
             to_errors: false,
             portal: |_, _| Ok(()),
             lost: &|_| (),

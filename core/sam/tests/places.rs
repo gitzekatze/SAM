@@ -307,6 +307,11 @@ fn sams_own_folders_and_todays_sams_stay_hidden_wherever_they_are() {
     // logs there is refused as SAM's own, by no other rule.
     h.link("loc/share/sam-jail", "disk/apps");
     h.link("loc/state/sam-jail", "disk/logs");
+    // So is the place of the folder of all apps, or of one app's, where that
+    // folder alone is a link: what holds it, and an app's home in it.
+    h.link("disk/apps/apps", "big/all");
+    h.link("big/all/one", "far");
+    h.folder("far/home");
     // Today's SAM's folder in the moved data folder lies in a place of rule
     // 2, which is judged first.
     let own = [
@@ -319,6 +324,9 @@ fn sams_own_folders_and_todays_sams_stay_hidden_wherever_they_are() {
         ("loc/share", 2),
         ("disk/apps", 3),
         ("disk/logs", 3),
+        ("big", 3),
+        ("big/all/two/home", 3),
+        ("far/home", 3),
     ];
     // The rule that refuses each, or 0 where SAM would show it.
     let rule = |(path, _)| {
@@ -632,8 +640,9 @@ fn a_place_by_another_path_is_judged_as_the_place_it_is() {
 // says why; and ~/work, which holds ~/bin mounted at ~/work/b, is shown
 // read-only by rule 4, with a reason that names the mount and not ~/work
 // itself as ~/bin. The refusal of a link to ~/media names where it leads and
-// then the mount. Bubblewrap makes the mounts, in a mount namespace of the
-// test's own, where this test runs again to judge them.
+// then the mount. ~/big, where the folder of SAM's apps leads, mounted at
+// ~/media/apps is refused by rule 3. Bubblewrap makes the mounts, in a mount
+// namespace of the test's own, where this test runs again to judge them.
 #[test]
 fn a_bind_mount_is_judged_as_the_place_it_shows() {
     if std::env::var_os("SAM_TEST_MOUNTED").is_some() {
@@ -659,6 +668,7 @@ fn a_bind_mount_is_judged_as_the_place_it_shows() {
                    Documents, which is the same place";
         assert_eq!(docs.read_only_because, Some(h.at(why)));
         assert_eq!(docs.access, Access::ReadOnly);
+        assert_eq!(refused(h.grant("media/apps", "read-only")), 3);
         return;
     }
     let h = home("mounted", &[]);
@@ -666,10 +676,12 @@ fn a_bind_mount_is_judged_as_the_place_it_shows() {
     for f in folders
         .iter()
         .chain(&["media/top", "Documents", "docs", "bin", "work/b"])
+        .chain(&["media/apps", "big"])
     {
         h.folder(f);
     }
     h.link("way", "media");
+    h.link(".local/share/sam-jail/apps", "big");
     let bwrap = Bubblewrap::find().unwrap();
     let mut c = Command::new(bwrap.path());
     c.args(["--dev-bind", "/", "/"]);
@@ -678,6 +690,7 @@ fn a_bind_mount_is_judged_as_the_place_it_shows() {
         (".config/git", "media/git"),
         ("Documents", "docs"),
         ("bin", "work/b"),
+        ("big", "media/apps"),
     ] {
         c.arg("--bind").args([h.path(from), h.path(at)]);
     }
