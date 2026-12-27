@@ -413,10 +413,10 @@ impl Change {
 // Changes what the app `id` may do by `changes`, each a key and its value as
 // info() gives them, once `agreed` returns the person's yes. SAM needs one where
 // something new is rated "Think twice" or worse, or where a folder whose access
-// rises leads elsewhere than the person confirmed. Else `agreed` only shows what
-// is new, with the yes known (`Some(true)`), and is not called where nothing is.
-// It gives the reasons for which a folder granted read-write is shown
-// read-only.
+// rises leads elsewhere than the person confirmed, and for anything new where
+// the record lacks a folder's place. Else `agreed` only shows what is new, with
+// the yes known (`Some(true)`), and is not called where nothing is. It gives the
+// reasons for which a folder granted read-write is shown read-only.
 //
 // SAM holds the app's lock alone from before it reads until all is stored
 // (run::locked), so no copy of the app runs, and stores the very text and the

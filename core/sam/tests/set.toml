@@ -1,11 +1,12 @@
 # The rows of set.rs, in the form of common/mod.rs.
 
 # `add` adds the row's AppImage with its permissions. `change` changes them on
-# no terminal, and shows what SAM lists. `ask` does so through a program that asks for SAM: it shows each
-# question, runs a script, gives an answer, and shows each other line; a "no"
-# with no question before the reply shows that SAM did not ask. `stored` shows
-# what is on in the permissions file, or with "all" each key, and `led` where
-# the granted folders led when the person confirmed them.
+# no terminal, and shows what SAM lists. `ask` does so through a program that
+# asks for SAM: it shows each question, runs a script, gives an answer, and
+# shows each other line; a "no" with no question before the reply shows that SAM
+# did not ask. `stored` shows what is on in the permissions file, or with "all"
+# each key, and `led` where the granted folders led when the person confirmed
+# them.
 tools = '''
 exec 2>&1
 unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
@@ -234,12 +235,13 @@ devices.game_controllers=True format=1
 ''']
 
 # SAM asks where something is new and risky, and only there. A harmless change
-# is listed, but needs no question; a risky one is refused where nobody can be asked, also with
-# a harmless one beside it, and after a no. The question holds what is worse
-# together with what is on already: the network sends the passwords out. What
-# only takes away is never asked about, also where a rating rises by it, as the
-# file manager's does without the network; with the passwords it is asked about.
-# A comment of the file handed in is not in SAM's own text.
+# is listed, but needs no question; a risky one is refused where nobody can be
+# asked, also with a harmless one beside it, and after a no. The question holds
+# what is worse together with what is on already: the network sends the passwords
+# out. What only takes away is not asked about, also where a rating rises by it,
+# as the file manager's does without the network; with the passwords it is asked
+# about. The one exception, a folder inside one the app may change, is in the
+# row `inside`. A comment of the file handed in is not in SAM's own text.
 asks = ['''
 format = 1 # mine
 desktop.saved_logins = true
