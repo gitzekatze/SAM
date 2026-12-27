@@ -9,7 +9,9 @@
 // supports ships a fixed copy, Debian and Ubuntu under their older version
 // numbers (Arch and Fedora ship 0.1.9; Debian 13's 0.1.6-1+deb13u3 and
 // Ubuntu 26.04's 0.1.7-1ubuntu0.1 carry its fixes), so SAM does not judge
-// the copy by its number.
+// the copy by its number. The system check names it (version()), with what
+// to look for in the package, as the copy itself does not tell whether its
+// distribution added the fixes.
 //
 // The filter shows the app a name only as its rules (rules()) say. Each
 // switch of the permissions file adds today's SAM's list for it, but for the
@@ -250,6 +252,16 @@ fn rules(permissions: &Permissions, id: &AppId) -> Vec<String> {
         rules.push(format!("--own=io.github.gitzekatze.SAM.{own}.*"));
     }
     rules
+}
+
+// The first 40 characters of what the filter answers to --version, as it
+// says them, for the system check (doctor.rs); it has 5 s to answer.
+pub fn version() -> String {
+    let mut ask = Command::new("/usr/bin/timeout");
+    let said = ask.args(["5", PROXY, "--version"]).env_clear().output();
+    let said = said.map(|o| o.stdout).unwrap_or_default();
+    let said = String::from_utf8_lossy(&said);
+    said.trim().chars().take(40).collect()
 }
 
 // A start's filter while it runs (filter()), and the thread that reads its
