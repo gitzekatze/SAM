@@ -7,7 +7,7 @@
 // pages as markup, but an app's name or a file's may hold markup of its own.
 // So the parts here show every text as it is, and clippy.toml forbids to make
 // such a part elsewhere.
-#![expect(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(clippy::disallowed_types)]
 
 use crate::call::{Grant, Question};
 use adw::prelude::*;
@@ -16,6 +16,7 @@ use std::time::Duration;
 
 // Gives a row its texts once it reads no markup: a builder's row would read
 // them as markup first.
+#[expect(clippy::disallowed_methods)]
 fn plain<Row>(row: Row, title: &str, subtitle: &str) -> Row
 where
     Row: IsA<adw::PreferencesRow> + IsA<adw::ActionRow>,
@@ -55,6 +56,7 @@ pub fn group(title: &str) -> adw::PreferencesGroup {
         .build()
 }
 
+#[expect(clippy::disallowed_methods)]
 pub fn banner(title: &str) -> adw::Banner {
     let banner = adw::Banner::new("");
     banner.set_use_markup(false);
