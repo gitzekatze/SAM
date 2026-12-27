@@ -4949,9 +4949,13 @@ these points:
 
 `sam-jail add` and `sam-jail review` print the same list: each grant with its
 rating, the riskiest last, right above the question, and where a folder leads
-when that is not its own path. An add asks about every grant rated *Think
-twice* or *Dangerous*, whether SAM proposed it or the person handed it in, and
-adds a new app without any such grant without a question.
+when that is not its own path. An add asks once about each new app, whatever the
+ratings, and whether SAM proposed the grants or the person handed them in: an
+app's own words choose what SAM proposes, so one that calls itself a recorder
+gets the Music and Documents folders and the microphone, and nothing of that is
+rated *Think twice*. A script adds such an app with `--yes`. Without `--yes`,
+and where SAM can ask nobody, it adds nothing
+(`core/tests/cases/sam-itself-adds-no-app-without-a-yes-also-where-nothing-is-risky.toml`).
 
 What the core stores is what it showed. `sam-jail add APPIMAGE` copies the
 AppImage, unpacks and looks at that copy, and then shows its proposal, below

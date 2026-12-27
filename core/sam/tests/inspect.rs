@@ -132,11 +132,10 @@ fn an_add_goes_by_a_good_answer_of_the_look_alone() {
             fs::write(&helper, script).unwrap();
             fs::set_permissions(helper, Permissions::from_mode(0o755)).unwrap();
         }
-        let out = Command::new(sam)
-            .args(["--json", "add"])
-            .arg(app)
-            .arg("--permissions")
-            .arg(&permissions)
+        let add = r#"sum=$(sha256sum "$1" | cut -d' ' -f1)
+            exec "$0" --json add "$1" --permissions "$2" --checksum "$sum" --yes"#;
+        let out = Command::new("/bin/sh")
+            .args([Path::new("-c"), Path::new(add), &sam, &app, &permissions])
             .env("HOME", &dir)
             .env("XDG_RUNTIME_DIR", host.runtime())
             .output()

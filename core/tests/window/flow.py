@@ -181,11 +181,18 @@ key("F5")
 time.sleep(1)  # More than SAM's answer takes.
 see("asks", lambda part: has(part, "FOCUSED"))
 
-# An app that wants nothing risky needs no question. What SAM says of it stands
-# on its page, and has the focus. An app that SAM cannot read any more is in the
-# list all the same, and has a page, with why.
+# SAM asks about an app that wants nothing risky too, with what it said before.
+# What it finds after the yes, here an entry that starts the file without SAM,
+# stands on the app's page, and has the focus. An app that SAM cannot read any
+# more is in the list all the same, and has a page, with why.
+entry = f"[Desktop Entry]\nExec={GLib.get_home_dir()}/Downloads/calm.AppImage\n"
+write("home/.local/share/applications/calm.desktop", entry)
 press("Add calm.AppImage")
-see("app has no internet", lambda part: has(part, "FOCUSED"))
+see("Add This App?")
+see("The app has no internet")
+see("Some access: read and change files you open with it")
+press("Add")
+see("starts this AppImage without SAM's box", lambda part: has(part, "FOCUSED"))
 see("SAM added calm")
 page("appimage-calm-1")
 run("grim", "app.png")
@@ -193,7 +200,7 @@ run("grim", "app.png")
 # That goes once the app may do something else, here by the command line.
 run("sam-jail", "set", "appimage-calm-1", "files.user_folders.documents=read-only")
 key("F5")
-gone("app has no internet")
+gone("without SAM's box")
 
 # The app runs on without the window, which finds it again, and closes it. The
 # person reads on undisturbed where they are as it starts.

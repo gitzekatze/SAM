@@ -122,9 +122,9 @@
 //                             ended, with its process group, and fails;
 //                             self_unpack = true: with an image, SAM may let
 //                             the AppImage unpack itself (the person agreed);
-//                             no_yes = true: SAM adds the app without the
-//                             person's yes (--yes), and off a terminal, so
-//                             it cannot ask;
+//                             no_yes = true: the add gets no --yes and runs
+//                             off a terminal, where SAM cannot ask, so the
+//                             core adds nothing;
 //                             end = "term", "logout" or "kill": once the
 //                             probe's line came, the harness sends SIGTERM to
 //                             SAM alone, or to every process of the start, as
