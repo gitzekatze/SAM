@@ -2809,6 +2809,20 @@ How these stay protected with the home writable:
   as the sandbox: the app page names such a folder, read-only or writable,
   as not shown, the read-only one from the start's own plan
   (`the_app_page_names_a_read_grant_inside_sams_folders`).
+- **Read-only means read-only, also for a folder granted twice.** Two folders
+  you grant can be one place: `user-dirs.dirs` may name `~/Media` for Music
+  and for Pictures, an extra folder may be a link to another, and a bind mount
+  may show one of them elsewhere. Where you grant one of them read-only, the
+  new core (`core/`) shows all of them read-only, in whatever order you grant
+  them, and says why when you add the app
+  (`core/tests/cases/places-two-folders-at-one-place-take-the-stricter-access.toml`,
+  `core/tests/cases/places-an-extra-folder-at-the-place-of-a-read-only-one-is-read-only-too.toml`,
+  `a_bind_mount_is_judged_as_the_place_it_shows`). The SAM of today does so for
+  the user folders (`user_folders_at_one_place_take_the_stricter_access`). A
+  folder granted inside another keeps its own access. Not covered: a writable
+  folder that holds a read-only one through a bind mount alone (`/data`
+  writable, and `~/pics`, where `/data/pics` is mounted, read-only): the app
+  can change the pictures through `/data/pics`.
 - **Extra folders remember where they lead.** When you grant an extra
   folder, read-only or writable, SAM remembers where it really leads,
   links followed (a `~/Music` that is a link to `/data/music` remembers

@@ -84,6 +84,14 @@
 // (aliased). A hard link of a file inside such a folder is not found: no
 // file names its other paths.
 //
+// Two granted folders can be one place too: user-dirs.dirs may name ~/Media
+// for Music and for Pictures, an extra folder may be a link to another, and a
+// bind mount may show one of them elsewhere. Read-only means read-only: where
+// one of them is granted read-only, SAM shows all of them so, in whatever
+// order they are granted, and the judgement says why. Of a folder inside
+// another, each keeps its own access; one that holds another by a bind mount
+// alone is not compared with it.
+//
 // Every grant is judged again at each start, because a link may lead
 // elsewhere by then; where the new place breaks no rule, the start still
 // stops until the person confirms it (run.rs). Each start reads the top of
@@ -241,10 +249,11 @@ pub struct Shown {
     pub named: String,
     // Its real path, where the box shows it.
     pub real: PathBuf,
-    // As granted, or a folder read-only when rule 4 asks for it.
+    // As granted, or a folder read-only when rule 4 asks for it, or another
+    // granted folder at the same place is read-only.
     pub access: Access,
     // Why a folder granted read-write is shown read-only: the reason of
-    // rule 4, starting "place rule 4:".
+    // rule 4, starting "place rule 4:", or the other folder at its place.
     pub read_only_because: Option<String>,
     // Its handle, opened at `real` with no link on the way, which the box
     // binds; none for a granted folder that does not exist.
@@ -876,17 +885,35 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
     if writable || !opened.is_empty() {
         start = host.start_places()?;
     }
+    let mut ids = Vec::new();
     for (named, what, path, access) in &grants {
         let shown = host.folder(&start, named, what, path, *access)?;
+        let id = shown.fd.as_ref().map(boxes::identity).transpose();
+        let id = id.map_err(|e| failed(path, e))?.map(|i| i.0);
+        ids.push(id.ok_or_else(|| shown.real.clone()));
         judged.shown.push(shown);
+    }
+    // Of the folders at one place, one granted read-only makes the others
+    // read-only. The device and inode of each handle tell, for two links to
+    // one folder and for a bind mount of it alike; of a folder that does not
+    // exist yet, and so has no handle, its real path.
+    for (s, id) in judged.shown.iter_mut().zip(&ids) {
+        let mut all = grants.iter().zip(&ids);
+        if let Some((g, _)) = all.find(|(g, i)| g.3 < s.access && *i == id) {
+            s.access = g.3;
+            s.read_only_because = Some(format!(
+                "SAM shows {} read-only, like {}, which is the same place",
+                s.named, g.0
+            ));
+        }
     }
     if let Some(access) = files.opened_files {
         for path in opened {
             let file = host.file(&start, path, access)?;
             // The app may change, replace and move away what is in a folder
             // shown read-write, which a mount of the file alone would stop.
-            // The innermost folder that holds the file counts, the last of
-            // equals, as the box binds them (run.rs).
+            // The innermost folder that holds the file counts; all at one
+            // place have one access.
             let holds = judged
                 .shown
                 .iter()
