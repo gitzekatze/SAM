@@ -59,11 +59,12 @@ window or for people, and may change or go at any time.
 | `version` | `version`, `contract` | |
 | `help` | | `help` |
 
-- `app` is the app's ID, which every command takes. `name` is the app's own
+- `app` is the app's ID, which the other commands take. `name` is the app's own
   word, so it may be empty or pass for another app's.
 - `state` is `ready`, `review`, `add-again`, or `broken` where SAM cannot use
   what it stored.
-- `path` is exact, to hand back to SAM. In `found`, `for` is the ID of the app
+- `path` is exact, to hand back to SAM, or empty where SAM cannot tell it. In
+  `found`, `for` is the ID of the app
   that the file may be a newer version of, or empty.
 - `key` and `value` are what `set` takes. A row with an empty `value` is no
   setting.
@@ -74,9 +75,10 @@ window or for people, and may change or go at any time.
 
 ## Adding an app without a person at the screen
 
-`add APPIMAGE --yes` is enough where nothing is rated `think-twice` or
-`dangerous`. Else SAM adds nothing and answers `needs-yes`, and `data` also
-holds what the person must see and what confirms it, all of it promised:
+`add APPIMAGE --yes` alone is no yes to a permission rated `think-twice` or
+`dangerous`, nor to a folder that leads elsewhere than when the person confirmed
+it. SAM then adds nothing and answers `needs-yes`, and `data` also holds what
+the person must see and what confirms it, all of it promised:
 
 - `may`: what the app may do, a list of `rating` and `words`. The `words` are
   for the person, and may change.
@@ -85,6 +87,9 @@ holds what the person must see and what confirms it, all of it promised:
   `add APPIMAGE --permissions FILE --checksum CHECKSUM --yes`.
 - `app` and `changed`: of an app that SAM has, its ID and whether the AppImage
   is another than before; null for a new one. `name` is as above.
+
+For a new app with `--permissions` but without `--yes`, `data` holds `answer`
+alone, as SAM asks before it looks at the AppImage.
 
 `--ask` in place of `--json` is how SAM's window asks the person. It is not
 promised.
