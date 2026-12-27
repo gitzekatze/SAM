@@ -32,6 +32,9 @@ on:
       case_seed:
         description: "Seed, to repeat a run (default: a new random one)"
         required: false
+      window_rounds:
+        description: "How many times the window's test runs in a row"
+        default: "1"
 
 permissions:
   contents: read
@@ -87,9 +90,10 @@ jobs:
       # filter (scripts/build-dbus-proxy.sh); libseccomp-dev builds the
       # core, whose syscall filter libseccomp makes; pipewire-pulse (with
       # PipeWire) and wireplumber are the sound server of the cases with
-      # sound, and pulseaudio-utils what the probe plays with.
+      # sound, and pulseaudio-utils what the probe plays with;
+      # libadwaita-1-dev lets Clippy read SAM's window (--workspace below).
       - name: System packages
-        run: scripts/ci-packages.sh bubblewrap squashfs-tools libarchive-tools dbus-daemon meson ninja-build libglib2.0-dev pkg-config libseccomp-dev pipewire-pulse wireplumber pulseaudio-utils
+        run: scripts/ci-packages.sh bubblewrap squashfs-tools libarchive-tools dbus-daemon meson ninja-build libglib2.0-dev pkg-config libseccomp-dev pipewire-pulse wireplumber pulseaudio-utils libadwaita-1-dev
       # Ubuntu's AppArmor rule for user namespaces stops Bubblewrap; it is
       # lifted on this throwaway machine only.
       - name: Allow user namespaces for Bubblewrap
@@ -104,7 +108,7 @@ jobs:
       - name: Format and Clippy for core/
         run: |
           cargo fmt --manifest-path core/Cargo.toml --all --check
-          cargo clippy --manifest-path core/Cargo.toml --all-targets --locked -- -D warnings
+          cargo clippy --manifest-path core/Cargo.toml --workspace --all-targets --locked -- -D warnings
           cd core
           rustfmt --check --edition 2021 sam/src/room.rs
           clippy-driver --edition 2021 --emit metadata -o "$RUNNER_TEMP/room" sam/src/room.rs -D warnings -Dclippy::{undocumented_unsafe_blocks,unwrap_used,panic}
@@ -187,7 +191,16 @@ jobs:
       - name: The cases against the core
         env:
           SYSTEM: ${{ matrix.system }}
+          WINDOW_ROUNDS: ${{ inputs.window_rounds || '1' }}
         run: core/ci/cases.sh "$SYSTEM"
+      # What the window's test leaves on Ubuntu, with its pictures.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always() && startsWith(matrix.system, 'ubuntu')
+        with:
+          name: window-${{ matrix.system }}
+          path: |
+            ${{ runner.temp }}/window/*/*.png
+            ${{ runner.temp }}/window/*/*.log
 
   # The cases against today's SAM, as in the job ubuntu, with many rounds
   # of each random case (only those read SAM_CASE_ROUNDS and SAM_CASE_SEED)

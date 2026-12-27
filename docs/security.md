@@ -4710,10 +4710,17 @@ start, so the core may still refuse to start an app that is listed as ready:
 for example where its AppImage changed and kept its size, or where a granted
 folder leads elsewhere now or is one that a place rule refuses. Below its apps
 the list names the AppImages in `~/Applications`, `~/AppImages`,
-`~/.local/bin` and `~/bin` that the core has no app from, each with the app it
-may be another version of: the one app of the same name, if there is exactly
-one. A file from before the version the core has is left out, by the time the
-file system last changed anything about it, so one that you moved or whose
+`~/.local/bin`, `~/bin` and your Downloads folder that the core has no app
+from, each with the app it may be another version of: the one app of the same
+name, if there is exactly one. The Downloads folder is the one that
+`user-dirs.dirs` sets, which may be your home itself, and `~/Downloads` where
+that file sets none or the core cannot read it. The core looks into it last, so
+a full Downloads folder takes no place in the list from a file in the other
+four, unless it is set to one of them. A half-finished download is left out
+where the AppImage holds a SquashFS image, as most do, unless the file has its
+full size already; one of the two rarer kinds, DwarFS and ISO 9660, may be
+listed. A file from before the version the core has is left out, by the time
+the file system last changed anything about it, so one that you moved or whose
 mode you changed since is offered all the same. The other way round, a newer
 version is not offered where you changed the mode of the AppImage your app is
 from after that version came, and then started the app, as the start notes the

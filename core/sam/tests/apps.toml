@@ -130,6 +130,61 @@ for n in $(seq 120); do cp App.AppImage AppImages/Many$n.AppImage; done; list | 
 100
 ''']
 
+# The Downloads folder is looked into too: under its usual name; where
+# user-dirs.dirs puts it, also through a link, in a folder looked into already,
+# on a drive that is not there or in the home itself, and all the same with a
+# setting under which SAM starts no app; where the one in XDG_CONFIG_HOME puts
+# it; and under its usual name where SAM cannot read that file. A file there
+# that may be a newer version of an app is offered for it, half a download is
+# not, and however many lie there, those in the other folders come first.
+downloads = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Icon=app
+''', '''
+files() { echo "$1:"; "$0" list | grep 'can be added'; }
+mkdir -p .config Applications Downloads Loads; ln -s Loads Link; dirs=.config/user-dirs.dirs
+add App.AppImage; sleep 0.1; head -c 200 App.AppImage >Downloads/Half.AppImage
+for to in New Applications/Mine Downloads/App-2 Loads/Two; do cp App.AppImage $to.AppImage; done
+files usual
+for to in '$HOME/Link' '$HOME/Applications' /gone '$HOME'; do
+    echo "XDG_DOWNLOAD_DIR=\"$to\"" >$dirs; files "$to"
+done
+(export XDG_DATA_HOME="$HOME"; files 'no start')
+mkdir cfg; echo 'XDG_DOWNLOAD_DIR="$HOME/Loads"' >cfg/user-dirs.dirs
+(export XDG_CONFIG_HOME="$HOME/cfg"; files moved)
+rm $dirs; mkdir $dirs; files unreadable
+for n in $(seq 120); do cp App.AppImage Downloads/Many$n.AppImage; done
+files many >many; grep -c added many; grep Applications many
+''', '''
+usual:
+{root}/downloads/Applications/Mine.AppImage can be added
+{root}/downloads/Downloads/App-2.AppImage can be added; it may be another version of appimage-app-1
+$HOME/Link:
+{root}/downloads/Applications/Mine.AppImage can be added
+{root}/downloads/Link/Two.AppImage can be added
+$HOME/Applications:
+{root}/downloads/Applications/Mine.AppImage can be added
+/gone:
+{root}/downloads/Applications/Mine.AppImage can be added
+$HOME:
+{root}/downloads/Applications/Mine.AppImage can be added
+{root}/downloads/New.AppImage can be added
+no start:
+{root}/downloads/Applications/Mine.AppImage can be added
+{root}/downloads/New.AppImage can be added
+moved:
+{root}/downloads/Applications/Mine.AppImage can be added
+{root}/downloads/Loads/Two.AppImage can be added
+unreadable:
+{root}/downloads/Applications/Mine.AppImage can be added
+{root}/downloads/Downloads/App-2.AppImage can be added; it may be another version of appimage-app-1
+100
+{root}/downloads/Applications/Mine.AppImage can be added
+''']
+
 # Three starts, two of one app, one of these by a program that an update
 # replaces while it runs. In the first app's folder of starts lie also the
 # number of the test's own shell, which is no start, that of the other app's

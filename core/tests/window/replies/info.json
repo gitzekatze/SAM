@@ -1,5 +1,5 @@
 {"ok": true, "data": {
-  "app": "appimage-example-1", "name": "Example", "icon": "", "running": false, "state": "ready", "says": "",
+  "app": "appimage-example-1", "name": "<b> & _x", "icon": "", "running": false, "state": "ready", "says": "",
   "path": "/home/u/Example-1.AppImage", "shown": "/home/u/Example-1.AppImage", "terminal": false,
   "rows": [
     {"group": "Always", "key": "", "title": "read its AppImage, \"/home/u/Example-1.AppImage\"", "value": "", "rating": "", "words": "", "rare": false, "choices": []},
