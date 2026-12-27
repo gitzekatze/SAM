@@ -1,7 +1,7 @@
 # The rows of set.rs, in the form of common/mod.rs.
 
 # `add` adds the row's AppImage with its permissions. `change` changes them on
-# no terminal. `ask` does so through a program that asks for SAM: it shows each
+# no terminal, and shows what SAM lists. `ask` does so through a program that asks for SAM: it shows each
 # question, runs a script, gives an answer, and shows each other line; a "no"
 # with no question before the reply shows that SAM did not ask. `stored` shows
 # what is on in the permissions file, or with "all" each key, and `led` where
@@ -148,7 +148,7 @@ Files
         "files.user_folders.desktop" (off, read-only, read-write), if on: [Harmless] read your Desktop folder
 Internet
     Internet and local network: full
-        "network.access" (off, full): [Think twice] open folders in your file manager; use every network, and services on this computer
+        "network.access" (off, full): [Think twice] use every network, and services on this computer
 Desktop
     Windows: off
         "desktop.wayland" (off, true), if on: [Harmless] show windows
@@ -188,8 +188,9 @@ sam-jail: SAM has no app appimage-none-1
 ''']
 
 # Every permission of the format can be set and has a row, but for the game
-# controllers, which stay as they are: with all of them on, the file holds no
-# key that is off, and turning all off again asks nothing.
+# controllers, which stay as they are: with all of them on, the question names
+# each, the file holds no key that is off, and turning all off again asks
+# nothing.
 every = ['''
 format = 1
 devices.game_controllers = true
@@ -203,8 +204,29 @@ for row in json.load(sys.stdin)["data"]["rows"]:
     if row["choices"]:
         print(row["key"] + "=" + row["choices"][int(sys.argv[1])]["value"])' $1
 }
-add; ask yes true $(all -1) | tail -n 1; stored all; ask no true $(all 0); stored
+add; ask yes true $(all -1); stored all; ask no true $(all 0); stored
 ''', '''
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Harmless] show windows
+- [Harmless] open links, use dialogs, notifications and the tray
+- [Harmless] use your input method
+- [Harmless] answer media keys, lock the screen or keep it on
+- [Harmless] open folders in your file manager
+- [Some access] read and change your Desktop folder
+- [Some access] read and change your Documents folder
+- [Some access] read and change your Downloads folder
+- [Some access] read and change your Music folder
+- [Some access] read and change your Pictures folder
+- [Some access] read and change your Videos folder
+- [Some access] read and change files you open with it
+- [Some access] use the graphics cards
+- [Some access] play sound and record the microphone
+- [Some access] build sandboxes, with more of the kernel in reach
+- [Think twice] use every network, and services on this computer
+- [Think twice] read your typing in all X11 apps, capture and control them
+- [Think twice] read and change all passwords in your keyring
+- [Dangerous] start other programs and send data out by links, without a question
+- [Dangerous] send all passwords in your keyring to anyone
 {"data": {"app": "appimage-app-1"}, "ok": true}
 desktop.dbus=True desktop.gpu=True desktop.input_method=True desktop.links_unasked=True desktop.media_keys=True desktop.saved_logins=True desktop.show_in_folder=True desktop.sound=True desktop.wayland=True desktop.x11=True devices.game_controllers=True engine.nested_sandboxes=True files.extra_folders=[] files.opened_files=read-write files.user_folders.desktop=read-write files.user_folders.documents=read-write files.user_folders.downloads=read-write files.user_folders.music=read-write files.user_folders.pictures=read-write files.user_folders.videos=read-write format=1 network.access=full
 {"data": {"app": "appimage-app-1"}, "ok": true}
@@ -212,7 +234,7 @@ devices.game_controllers=True format=1
 ''']
 
 # SAM asks where something is new and risky, and only there. A harmless change
-# needs no question; a risky one is refused where nobody can be asked, also with
+# is listed, but needs no question; a risky one is refused where nobody can be asked, also with
 # a harmless one beside it, and after a no. The question holds what is worse
 # together with what is on already: the network sends the passwords out. What
 # only takes away is never asked about, also where a rating rises by it, as the
@@ -236,6 +258,8 @@ ask no true desktop.saved_logins=true
 ask no true desktop.show_in_folder=off desktop.sound=off; stored
 ''', '''
 1
+With this change, appimage-app-1 may
+- [Some access] use the graphics cards
 SAM changed what appimage-app-1 may do
 desktop.gpu=True desktop.saved_logins=True format=1
 0
@@ -344,6 +368,106 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 {"data": {"answer": "refused by a place rule"}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 files.extra_folders=[{'path': '{root}/folders/bin', 'access': 'read-write'}] format=1
+''']
+
+# A folder that an app may only read stays so inside one that it may change. So
+# taking the first away gives the app more, and SAM asks: about a place in a
+# granted folder, but not where that one may only be read too, as after the one
+# change in between; about a folder that a file names twice, first to change;
+# about a user folder in a granted folder, and one of two paths to one place;
+# beside a user folder that the app may change from then on, which alone needs
+# no question; and wherever SAM's record cannot tell the places apart, as one
+# whose name is no valid text.
+inside = ['''
+format = 1
+files.user_folders.documents = "read-only"
+files.extra_folders = [
+    { path = "/work", access = "read-write" }, { path = "/work/kept", access = "read-only" },
+    { path = "/twice", access = "read-write" }, { path = "/twice", access = "read-only" },
+]
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+docs=files.user_folders.documents raw=$(printf 'raw\377')
+mkdir -p all/docs/kept same "$raw/kept"; ln -s all/docs Documents; ln -s same link
+ln -s "$raw" open; ln -s "$raw/kept" shut; add
+ask no true folder:/work/kept=off
+ask no true folder:/work=read-only; ask no true folder:/work/kept=off
+echo; ask no true folder:/twice=read-write
+ask yes true "folder:$PWD/all=read-write" "folder:$PWD/link=read-write" \
+    "folder:$PWD/same=read-only" | tail -n 1
+ask no true $docs=off; ask no true "folder:$PWD/same=off"
+echo; ask no true "folder:$PWD/all=off" "folder:$PWD/all/docs/kept=read-only"
+ask no true $docs=read-write "folder:$PWD/all/docs/kept=off"; ask no true $docs=read-write
+echo; ask yes true "folder:$PWD/open=read-write" "folder:$PWD/shut=read-only" | tail -n 1
+ask no true "folder:$PWD/shut=off"
+''', '''
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] change what it could only read in "/work/kept"
+{"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"app": "appimage-app-1"}, "ok": true}
+{"data": {"app": "appimage-app-1"}, "ok": true}
+
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] change what it could only read in "/twice"
+{"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"app": "appimage-app-1"}, "ok": true}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] change what it could only read in "Documents"
+{"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] change what it could only read in "{root}/inside/same"
+{"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+
+{"data": {"app": "appimage-app-1"}, "ok": true}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Some access] read and change your Documents folder, which leads to "{root}/inside/all/docs" now
+- [Think twice] change what it could only read in "{root}/inside/all/docs/kept"
+{"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"app": "appimage-app-1"}, "ok": true}
+
+{"data": {"app": "appimage-app-1"}, "ok": true}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] change what it could only read in "{root}/inside/shut"
+{"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+''']
+
+# Folders that moved. The page names both places. SAM asks where a folder goes
+# off and on again in one change, and names each folder's own two places where
+# two are changed. In two changes the second lists where the folder leads. And
+# where SAM cannot read what the place rules need, the page still comes, with
+# the reason in the row of each of the six user folders.
+moved = ['''
+format = 1
+files.user_folders = { documents = "read-only", pictures = "read-only" }
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+docs=files.user_folders.documents
+mkdir one two three four; ln -s one Documents; ln -s three Pictures; add
+ln -sfn two Documents; ln -sfn four Pictures; "$0" info $app | grep -A1 '^    Documents'
+ask no true $docs=off $docs=read-only
+ask no true $docs=read-write files.user_folders.pictures=read-write
+change $docs=off; change $docs=read-only; led
+mkdir -p .config/sam; echo = >.config/sam/config.toml; "$0" info $app | grep -c config.toml
+''', '''
+    Documents: read-only
+        "files.user_folders.documents" (off, read-only, read-write): [Harmless] read your Documents folder, which led to "{root}/moved/one" and leads to "{root}/moved/two" now
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Harmless] read your Documents folder, which led to "{root}/moved/one" and leads to "{root}/moved/two" now
+{"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Some access] read and change your Documents folder, which led to "{root}/moved/one" and leads to "{root}/moved/two" now
+- [Some access] read and change your Pictures folder, which led to "{root}/moved/three" and leads to "{root}/moved/four" now
+{"data": {"answer": "needs your yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+SAM changed what appimage-app-1 may do
+With this change, appimage-app-1 may
+- [Harmless] read your Documents folder, which leads to "{root}/moved/two" now
+SAM changed what appimage-app-1 may do
+granted = ["{root}/moved/two", "{root}/moved/three"]
+6
 ''']
 
 # What SAM stores is what it asked about. While an app runs, SAM changes
