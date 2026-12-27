@@ -101,7 +101,7 @@ fn an_add_stores_the_app_whole_or_nothing() {
         (at("Names.AppImage", &names), "stopped at a limit"),
     ];
     let permissions = at("permissions.toml", b"format = 1 # all off\n");
-    let apps = host.home().join(".local/share/sam-core/apps");
+    let apps = host.home().join(".local/share/sam-jail/apps");
     let stale = apps.join(".adding-appimage-old-1/locked");
     fs::create_dir_all(&stale).unwrap();
     fs::write(stale.join("f"), "x").unwrap();

@@ -263,7 +263,7 @@ fn on_a_small_disk() {
             other => wrong.push(format!("{says}: {other:?}")),
         }
     }
-    let apps = host.home().join(".local/share/sam-core/apps");
+    let apps = host.home().join(".local/share/sam-jail/apps");
     let kept = fs::read_dir(apps).unwrap().count();
     assert!(wrong.is_empty() && kept == 1, "{kept} apps, {wrong:#?}");
 }

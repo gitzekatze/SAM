@@ -12,7 +12,7 @@
 tools = '''
 exec 2>&1
 unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
-app=appimage-app-1 apps=.local/share/sam-core/apps
+app=appimage-app-1 apps=.local/share/sam-jail/apps
 at=$apps/$app
 head -c 128 App.AppImage >starter
 version() {
@@ -140,7 +140,7 @@ done: appimage-app-1
     Documents: read-write
     Music: read-write
     Sound and microphone: true
-SAM added the app appimage-other-1, unpacked into "{root}/recorder/.local/share/sam-core/apps/appimage-other-1/app"
+SAM added the app appimage-other-1, unpacked into "{root}/recorder/.local/share/sam-jail/apps/appimage-other-1/app"
 ''']
 
 # A new version of an app SAM has. SAM asks, though nothing is risky. Every

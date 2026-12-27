@@ -22,6 +22,7 @@ use common::{host, INSIDE};
 use sam::{
     boxes::Bubblewrap,
     dbus::{version, PROXY},
+    record::DATA,
 };
 use std::{fs, os::unix::net::UnixListener, process::Command};
 
@@ -103,8 +104,10 @@ fn settings_that_stop_every_start_stop_the_check() {
 #[test]
 fn the_check_of_the_computer_passes_where_a_start_works_and_fails_where_it_would() {
     // The shell goes on as the check, so it knows the check's number.
-    let left = "set -- --json; \
-                mkdir -p ../run/sam-doctor-$$/.local/share/sam-core/apps/doctor/app/AppRun";
+    // The folder of apps goes by SAM's own name for it: under another, what
+    // the killed check left would be in nobody's way.
+    let left =
+        format!("set -- --json; mkdir -p ../run/sam-doctor-$$/{DATA}/apps/doctor/app/AppRun");
     // A list in its order; Landlock comes before sound.
     let says =
         r#""can_run":true*"ok"},{"name":"sound"*"ok"},{"name":"desktop bus"*"not checked"}]*"#;
@@ -115,7 +118,7 @@ fn the_check_of_the_computer_passes_where_a_start_works_and_fails_where_it_would
     } else {
         "\". Only"
     };
-    check("doctor", "--", left, 0, &(says.to_owned() + hint));
+    check("doctor", "--", &left, 0, &(says.to_owned() + hint));
     // The computer's own filter, but that it goes on after its version, which
     // is newer, or none and too long to show in full.
     for (version, says) in [
