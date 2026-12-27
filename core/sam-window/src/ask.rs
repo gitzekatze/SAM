@@ -12,6 +12,7 @@
 use crate::call::{Grant, Question};
 use adw::prelude::*;
 use adw::{glib, gtk};
+use std::path::Path;
 use std::time::Duration;
 
 // Gives a row its texts once it reads no markup: a builder's row would read
@@ -102,9 +103,9 @@ fn dangerous(grant: &Grant) -> bool {
     !["Harmless", "Some access", "Think twice"].contains(&&grant.rating[..])
 }
 
-// Scrolls the dialog to the rows `risky`, or to the first of them where not all
-// fit: in a small window what SAM says above them would leave them out of
-// sight.
+// Scrolls the dialog no further than it takes to show the rows `risky`, or to
+// the first of them where not all fit: in a small window what SAM says above
+// them would leave them out of sight.
 fn in_sight(risky: &[adw::ActionRow]) -> Option<()> {
     let (first, last) = (risky.first()?, risky.last()?);
     let all = first.ancestor(gtk::ScrolledWindow::static_type())?;
@@ -116,27 +117,35 @@ fn in_sight(risky: &[adw::ActionRow]) -> Option<()> {
     Some(())
 }
 
-// Asks the question of sam-jail. Something rated "Dangerous" needs a switch
-// turned on first, so that nobody grants it by habit. Any other yes waits half
-// a second, so that the second click of a double click on a switch, which
-// brought the question up, never is the answer, and until the riskiest lines
-// are in sight.
-pub async fn agreed(parent: &impl IsA<gtk::Widget>, question: &Question) -> bool {
+// The name of `file` in quotes, where whatever could pass for SAM's own words,
+// such as a line break, is escaped.
+pub fn named(file: &Path) -> String {
+    format!("{:?}", file.file_name().unwrap_or_default())
+}
+
+// Asks the question of sam-jail, whose button is red where a yes `removes`
+// something. Something rated "Dangerous" needs a switch turned on first, so
+// that nobody grants it by habit. Any other yes waits half a second, so that
+// the second click of a double click on a switch, which brought the question
+// up, never is the answer, and until the riskiest lines are in sight.
+pub async fn agreed(parent: &impl IsA<gtk::Widget>, question: &Question, removes: bool) -> bool {
     let dialog = adw::AlertDialog::new(Some(&question.title), Some(&question.says));
     dialog.add_responses(&[("no", "_Cancel"), ("yes", &question.button)]);
     dialog.set_default_response(Some("no"));
     dialog.set_close_response("no");
     dialog.set_response_enabled("yes", false);
     let may = &question.may;
-    let (grants, mut risky) = (group(""), vec![]);
+    let (grants, mut risky) = (group("The app may"), vec![]);
     // sam-jail names the riskiest last, as a terminal shows the last lines.
     for grant in may.iter().rev() {
         let row = row(&grant.words, &grant.rating);
+        grants.add(&row);
         if dangerous(grant) {
             row.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
-        }
-        grants.add(&row);
-        if dangerous(grant) || grant.rating == "Think twice" {
+            row.add_css_class("error");
+            risky.push(row);
+        } else if grant.rating == "Think twice" {
+            row.add_css_class("warning");
             risky.push(row);
         }
     }
@@ -154,18 +163,24 @@ pub async fn agreed(parent: &impl IsA<gtk::Widget>, question: &Question) -> bool
         #[weak]
         dialog,
         move || {
-            in_sight(&risky);
-            if !dangerous {
-                dialog.set_response_enabled("yes", true);
-            }
+            // A window that is out of sight lays nothing out yet.
+            dialog.add_tick_callback(move |dialog, _| {
+                if dialog.height() == 0 || risky.iter().any(|row| row.height() == 0) {
+                    return glib::ControlFlow::Continue;
+                }
+                in_sight(&risky);
+                if !dangerous {
+                    dialog.set_response_enabled("yes", true);
+                }
+                glib::ControlFlow::Break
+            });
         }
     );
     glib::timeout_add_local_once(Duration::from_millis(500), ready);
     if !may.is_empty() {
         dialog.set_extra_child(Some(&grants));
     }
-    // A question that grants nothing takes something away.
-    let look = match dangerous || may.is_empty() {
+    let look = match dangerous || removes {
         true => adw::ResponseAppearance::Destructive,
         false => adw::ResponseAppearance::Suggested,
     };

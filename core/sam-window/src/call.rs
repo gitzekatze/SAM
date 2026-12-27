@@ -1,5 +1,6 @@
 // The window's one way to SAM: it runs sam-jail and reads what that answers.
-// The window opens none of SAM's files and none of an app's.
+// The window opens none of an app's files, and of SAM's only the icons it keeps
+// of its apps (icon() in list.rs).
 //
 // `sam-jail --ask` answers in lines of JSON (the top of sam-jail.rs). A line
 // `note` is a sentence for the person. A line `ask` is a question: the window
@@ -73,6 +74,13 @@ pub struct Found {
 #[derive(serde::Deserialize)]
 pub struct Added {
     pub app: String,
+    pub entry: Entry,
+}
+
+// What the AppImage says of itself: its name, which may be empty.
+#[derive(serde::Deserialize)]
+pub struct Entry {
+    pub name: String,
 }
 
 #[derive(serde::Deserialize, PartialEq)]
@@ -123,7 +131,8 @@ fn misread(e: impl Display) -> Failed {
 
 // Runs sam-jail with `args` and gives its reply's data. Its questions show
 // above `parent`, each with what it said before; what it says after the last
-// one shows after the reply.
+// one shows after the reply, with the file or the app it is about, the second
+// of `args`; but not to who stopped it.
 // `stop` asks sam-jail to end, which then replies that it did not finish, or
 // not at all; `agreed` is called at the person's yes.
 pub async fn sam<T: DeserializeOwned>(
@@ -134,8 +143,13 @@ pub async fn sam<T: DeserializeOwned>(
 ) -> Result<T, Failed> {
     let mut notes = vec![];
     let done = answer(parent, args, stop, agreed, &mut notes).await;
-    if !notes.is_empty() {
-        ask::tell(parent, "SAM Has Something to Say", &notes.join("\n\n")).await;
+    if !notes.is_empty() && !stop.is_cancelled() {
+        let about = args.get(1).map(|of| ask::named(of.as_ref()));
+        let title = match about {
+            Some(about) => format!("SAM Has Something to Say About {about}"),
+            None => "SAM Has Something to Say".into(),
+        };
+        ask::tell(parent, &title, &notes.join("\n\n")).await;
     }
     done
 }
@@ -180,7 +194,8 @@ async fn answer<T: DeserializeOwned>(
                     // What SAM said before stands above, as on a terminal.
                     notes.push(question.says);
                     question.says = std::mem::take(notes).join("\n\n");
-                    ask::agreed(parent, &question).await
+                    // One that grants nothing takes something away.
+                    ask::agreed(parent, &question, question.may.is_empty()).await
                 }
                 Err(e) => {
                     unread = Some(misread(e));

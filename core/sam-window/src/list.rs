@@ -9,9 +9,11 @@ use crate::{ask, pages};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use glib::clone;
+use std::cell::Cell;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 // The icon SAM keeps of an app, the one file the window opens itself, which
 // the core has checked, or a general one.
@@ -27,13 +29,16 @@ fn icon(file: &str) -> gtk::Image {
 
 impl Main {
     // Reads the apps anew and shows them, where something changed: else the
-    // place in the list and the keyboard's focus would move.
+    // place in the list and the keyboard's focus would move. The app `last` is
+    // to get the focus, so it needs the list anew.
     pub async fn read(self: &Rc<Self>) {
-        let last = self.last.take();
         let stop = gio::Cancellable::new();
+        glib::timeout_add_local_once(Duration::from_secs(1), self.waits(&stop));
         match sam::<List>(&self.window, &["list".as_ref()], &stop, || {}).await {
-            Ok(list) if self.shown.borrow().as_ref() == Some(&list) => {}
-            Ok(list) => self.show(list, &last),
+            Ok(list)
+                if self.last.borrow().is_empty() && self.shown.borrow().as_ref() == Some(&list) => {
+            }
+            Ok(list) => self.show(list),
             Err(e) => {
                 let again = ask::button("Look _Again", "");
                 again.set_action_name(Some("win.refresh"));
@@ -44,24 +49,41 @@ impl Main {
         }
     }
 
-    // Shows `list`; the app `last`, which was added just now, gets the focus.
-    fn show(self: &Rc<Self>, list: List, last: &str) {
+    // Says, where the first list takes long, that SAM reads it, and offers to
+    // `stop` that.
+    fn waits(self: &Rc<Self>, stop: &gio::Cancellable) -> impl FnOnce() + 'static {
+        let (main, stop) = (self.clone(), stop.clone());
+        move || {
+            if main.list.child().is_none() {
+                let cancel = ask::button("_Cancel", "Stop looking for apps");
+                let says = "This takes longer than usual.";
+                let waits = ask::status("Looking for Your Apps…", says, &cancel);
+                main.list.set_child(Some(&waits));
+                cancel.connect_clicked(move |_| {
+                    main.asked.set(false);
+                    stop.cancel();
+                });
+            }
+        }
+    }
+
+    // Shows `list`; the app `last`, which was added just now, gets the focus,
+    // but not in a list read before that.
+    fn show(self: &Rc<Self>, list: List) {
         let none = list.apps.is_empty();
         // Looks once, for somebody new to SAM, whether apps can run here.
         if none && self.computer.child().is_none() {
             pages::check(self);
         }
-        let banner = ask::banner(match none && self.lacks.get() {
-            true => "Apps cannot run on this computer yet",
-            false => "",
-        });
+        let banner = ask::banner(if none { self.warns.get() } else { "" });
         banner.set_button_label(Some("See _Why"));
         banner.set_action_name(Some("win.computer"));
         let add = ask::button("_Add…", "Add an app");
         add.set_action_name(Some("win.add"));
         if none && list.found.is_empty() {
             let says = "Choose an AppImage, or drop one here. SAM runs each app in a box of its \
-                        own and asks you before it gets anything risky.";
+                        own, and asks you before the app may do anything rated \"Think twice\" \
+                        or \"Dangerous\".";
             let empty = ask::status("No Apps Yet", says, &add);
             self.list.set_child(Some(&below(&banner, &empty)));
         } else {
@@ -72,13 +94,18 @@ impl Main {
             for app in &list.apps {
                 // The name is the app's own word, the ID is SAM's.
                 let runs = if app.running { "It runs." } else { "" };
-                let about = [&app.app[..], runs, &app.says];
+                let broken = match &app.state[..] {
+                    "broken" => "Damaged",
+                    _ => "",
+                };
+                let about = [broken, &app.app, runs, &app.says];
                 let about: Vec<_> = about.into_iter().filter(|a| !a.is_empty()).collect();
                 let row = ask::row(&app.name, &about.join("\n"));
                 row.add_prefix(&icon(&app.icon));
                 apps.add(&row);
-                if app.app == last {
+                if app.app == *self.last.borrow() && !self.asked.get() {
                     focus(&row);
+                    self.last.take();
                 }
             }
             if !list.found.is_empty() {
@@ -128,11 +155,15 @@ impl Main {
     // Adds AppImages, one after the other, as each may ask a question; or
     // gives the app `of` the one there is as its newer version.
     pub fn add(self: &Rc<Self>, files: Vec<Option<PathBuf>>, of: &str) {
-        if self.adds.replace(true) {
-            return self.toast("SAM still adds another app");
-        }
         let (main, of) = (self.clone(), of.to_owned());
         glib::spawn_future_local(async move {
+            if main.adds.replace(true) {
+                // Above the other's question, which this is no answer to.
+                let names: Vec<_> = files.iter().flatten().map(|f| ask::named(f)).collect();
+                let why = "SAM still adds another app. Add this one again after that:";
+                let why = format!("{why}\n{}", names.join("\n"));
+                return ask::tell(&main.window, "SAM Did Not Take the File", &why).await;
+            }
             for file in files {
                 match file {
                     Some(file) => main.add_one(&file, &of, false).await,
@@ -150,11 +181,13 @@ impl Main {
         let waits = ask::toast("SAM looks at the app…");
         waits.set_timeout(0);
         waits.set_button_label(Some("_Cancel"));
-        waits.connect_button_clicked(clone!(
+        // Its button dismisses it, and so does its ×.
+        let cancel = waits.connect_dismissed(clone!(
             #[strong]
             stop,
             move |_| stop.cancel()
         ));
+        let cancel = Cell::new(Some(cancel));
         self.toasts.add_toast(waits.clone());
         let mut args: Vec<&OsStr> = vec!["add".as_ref(), file.as_ref()];
         if !of.is_empty() {
@@ -164,18 +197,25 @@ impl Main {
             args.push("--allow-self-unpack".as_ref());
         }
         // After a yes, a stop could leave the app half replaced.
-        let agreed = || waits.set_button_label(None);
+        let agreed = || {
+            waits.set_button_label(None);
+            if let Some(cancel) = cancel.take() {
+                waits.disconnect(cancel);
+            }
+        };
         let window = &self.window;
         let done = sam::<Added>(window, &args, &stop, agreed).await;
+        agreed();
         waits.dismiss();
         match done {
-            Ok(Added { app }) => {
+            Ok(Added { app, entry }) => {
                 let had = |list: &List| list.apps.iter().any(|a| a.app == app);
                 let did = match self.shown.borrow().as_ref().is_some_and(had) {
                     true => "updated",
                     false => "added",
                 };
-                self.toast(&format!("SAM {did} {app}"));
+                let name = Some(entry.name).filter(|name| !name.is_empty());
+                self.toast(&format!("SAM {did} {}", name.as_ref().unwrap_or(&app)));
                 self.last.replace(app);
                 self.pages.pop_to_tag("apps");
             }
@@ -185,13 +225,11 @@ impl Main {
                 let question = Question {
                     title: "Let the App Unpack Itself?".into(),
                     button: "Unpack".into(),
-                    says: "No program on this computer can unpack this AppImage. It brings one \
-                           of its own, which is the app's own code. SAM runs it in a closed box, \
-                           without your files and without the network."
-                        .into(),
+                    // It names the file, and what the app's own code may do.
+                    says: e.why,
                     may: vec![],
                 };
-                if ask::agreed(window, &question).await {
+                if ask::agreed(window, &question, false).await {
                     Box::pin(self.add_one(file, of, true)).await;
                 }
             }

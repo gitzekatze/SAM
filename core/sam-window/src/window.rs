@@ -21,10 +21,10 @@ pub struct Main {
     // An add is under way: one at a time, as each may ask.
     pub adds: Cell<bool>,
     // What the check of this computer shows; whether one is under way; and
-    // whether the last one found that apps cannot run here.
+    // what the first page says of the last one, if not all is well.
     pub computer: adw::Bin,
     pub checks: Cell<bool>,
-    pub lacks: Cell<bool>,
+    pub warns: Cell<&'static str>,
     // The app page that is open, to read it anew.
     pub open: RefCell<Option<Rc<AppPage>>>,
     // A read is under way; somebody asked for one.
@@ -113,7 +113,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         adds: Cell::default(),
         computer,
         checks: Cell::default(),
-        lacks: Cell::default(),
+        warns: Cell::default(),
         open: RefCell::default(),
         reads: Cell::default(),
         asked: Cell::default(),
