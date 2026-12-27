@@ -32,7 +32,8 @@ pub struct AppPage {
     // Says that the app runs. It comes and goes beside the content, which so
     // stays as it is, with the person's place in it.
     banner: gtk::Widget,
-    content: adw::Bin,
+    // Grey as long as it waits for a look at the app.
+    pub content: adw::Bin,
     // What the page shows, to leave it alone where nothing changed, unless it
     // is to be built `again`, for the keyboard's focus.
     shown: RefCell<Option<Shown>>,
@@ -79,6 +80,7 @@ pub fn open(main: &Rc<Main>, id: &str) {
     }
     main.last.replace(id.to_owned());
     let content = adw::Bin::new();
+    content.set_sensitive(false);
     let banner = ask::banner("");
     banner.set_button_label(Some("_Close the App"));
     let page = page(id, &below(&banner, &content), None);

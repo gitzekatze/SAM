@@ -208,8 +208,8 @@ impl Main {
     // Reads the app anew whose page is open, first, as it waits for that after a
     // change, and then all apps: one read at a time, and one more where
     // somebody asked for it meanwhile, so that no older answer shows over a
-    // newer one. One that takes long says so, and Cancel
-    // ends it, also for whoever waits for the next one.
+    // newer one. One that takes long says so, and Cancel ends it, also for
+    // whoever waits for the next one, but not for a page that would stay grey.
     pub fn refresh(self: &Rc<Self>) {
         self.asked.set(true);
         if self.reads.replace(true) {
@@ -236,7 +236,9 @@ impl Main {
                     main.read(&stop).await;
                 }
                 if stop.is_cancelled() {
-                    main.asked.set(false);
+                    let open = main.open.borrow();
+                    let grey = open.iter().any(|open| !open.content.get_sensitive());
+                    main.asked.set(grey);
                 }
                 waits.dismiss();
             }
