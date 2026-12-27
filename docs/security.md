@@ -3790,9 +3790,10 @@ only those it lists. Some make the terminal report by itself, at once and
 from then on: the focus (1004), dark or light colours (2031) and its size
 (2048) can be switched on only on SAM's own terminal, and SAM switches them
 off at the end; whether the window can be seen (2033) never passes. Today's filter passes all
-of them everywhere. Tests hold the core's filter against today's and against
-the model of a terminal, with random output too
-(`the_filter_shows_what_todays_does_wherever_the_output_is_cut`,
+of them everywhere. Tests hold the core's filter against tables of codes that
+pass and codes that never do, and against the model of a terminal, with
+random output too
+(`the_filter_shows_what_the_tables_say_wherever_the_output_is_cut`,
 `random_output_never_reaches_past_the_terminal`). When the app's output ends,
 SAM switches off the private modes, key codes, colours and links it left on,
 but not every setting (character sets and margins stay), and nothing after

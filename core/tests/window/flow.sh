@@ -9,9 +9,10 @@
 # leaves lie in OUT, a new folder, with the pictures that grim takes. It needs
 # sam-jail and sam-jail-gui in /usr/bin, and puts a copy of the window beside
 # stand-in.sh, as the window starts the sam-jail that lies beside it. CI only,
-# never on a desktop.
+# never on a desktop (desktop.sh).
 set -eu
 here=$(realpath "${0%/*}")
+sh "$here/../desktop.sh"
 mkdir -p "$1"
 cd "$1"
 mkdir -m 700 home run stand-in
