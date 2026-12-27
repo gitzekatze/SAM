@@ -172,15 +172,19 @@ desktop), and saves the scrollable content of the right column as
 The new core has three crates in `core/`: the library with `sam-jail` and the
 helper in the box (`core/sam`), the attack tests (`core/tests`), and a window
 of its own (`core/sam-window`, also called `sam-jail-gui`), which no package
-installs yet. So far this window lists SAM's apps and the AppImages that SAM
-found (`core/sam-window/src/list.rs`), adds and updates apps, and shows the
-check of this computer. Each app has a page (`core/sam-window/src/app.rs`) that
-starts and closes it, says why it failed, leads to its logs, and shows what the
-app may do, which cannot be changed there yet. While the app runs, a part of
-Landlock that its box lacks stands at the top of the page, whoever started it:
-each start keeps that in its own folder in the runtime folder, and
-`sam-jail info` gives it. What else SAM says of a start stands there only where
-the window started it.
+installs yet. This window lists SAM's apps and the AppImages that SAM found
+(`core/sam-window/src/list.rs`), adds apps, and shows the check of this
+computer. Each app has a page (`core/sam-window/src/app.rs`) that starts and
+closes it, says why it failed, leads to its logs, shows what the app may do and
+changes it, and updates or removes the app. While the app runs, all but its
+start, its close and its logs is grey, as `sam-jail` would refuse it.
+
+A part of Landlock that the box of a running app lacks stands at the top of its
+page, whoever started it: each start keeps that in its own folder in the runtime
+folder, and `sam-jail info` gives it. What else SAM says of a start stands there
+only where the window started it. `sam-jail info` also names each menu or
+autostart entry that starts the same AppImage without SAM, for which it reads
+the menu's entries each time.
 
 The window does not call the core's library. It starts the `sam-jail` that lies
 beside it with `--ask` (`core/sam-window/src/call.rs`) and reads one JSON object

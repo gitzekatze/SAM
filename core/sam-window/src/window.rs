@@ -149,7 +149,7 @@ impl Main {
                 .build()
         };
         self.window.add_action_entries([
-            action("add", |main| main.choose()),
+            action("add", |main| main.choose("")),
             action("refresh", |main| match main.shows("computer") {
                 true => pages::check(main),
                 false => main.refresh(),

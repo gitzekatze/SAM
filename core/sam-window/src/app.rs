@@ -1,7 +1,10 @@
 // The page of one app: start and close it, what must happen before it starts,
 // what SAM said of its start and at its last add, and what it may do, a row for
-// each. The page knows no permission by its name: sam-jail names them all, with
-// their words, their ratings and what they can be set to.
+// each; and the ways to update and to remove it. The page knows no permission
+// by its name: sam-jail names them all, with their words, their ratings and
+// what they can be set to. It decides nothing either: sam-jail changes the app
+// or refuses to, and asks the person where it needs their yes. While the app
+// runs, sam-jail would refuse all of that, so it is grey then.
 //
 // While the app runs, a protection that it lacks stands at the top of the page,
 // whoever started it, by what sam-jail says of the starts that run. Where this
@@ -17,8 +20,9 @@ use adw::{gio, glib, gtk};
 use glib::clone;
 use serde::de::IgnoredAny;
 use std::cell::{Cell, RefCell};
+use std::ffi::OsString;
 use std::mem::take;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 pub struct AppPage {
@@ -54,6 +58,17 @@ struct Shown {
 fn first(lines: &mut Vec<String>, line: &str) {
     if !lines.iter().any(|one| one == line) {
         lines.insert(0, line.to_owned());
+    }
+}
+
+// The button that leads on from SAM's word `to` for what must happen first, if
+// one does.
+fn way(to: &str) -> Option<&'static str> {
+    match to {
+        "review" => Some("_Review…"),
+        "add again" => Some("_Add Again…"),
+        "no box" => Some("_Check This Computer"),
+        _ => None,
     }
 }
 
@@ -112,6 +127,10 @@ impl AppPage {
                 let title = if running { "The app runs" } else { "" };
                 self.banner.set_property("title", title);
                 self.banner.set_property("revealed", running);
+                // It was on a row that is grey now, and would be nowhere.
+                if gtk::prelude::GtkWindowExt::focus(&window).is_none() {
+                    self.again.set(true);
+                }
                 let (lost, mut warns) = (take(&mut info.lost), vec![]);
                 let runs = self.main.runs.borrow();
                 let said = runs.iter().filter(|run| run.0 == self.id);
@@ -133,13 +152,15 @@ impl AppPage {
         }
     }
 
-    // What SAM said at the app's last add. It holds as long as the app may do
-    // what it might on its first page after that.
+    // What SAM said at the app's last add, but for what it says each time. It
+    // holds as long as the app may do what it might on its first page after
+    // that.
     fn hints(&self, info: &Info) -> Vec<String> {
         let mut all = self.main.hints.borrow_mut();
         if let Some((hints, rows)) = all.get_mut(&self.id) {
             let rows = rows.get_or_insert_with(|| info.rows.clone());
             if *rows == info.rows && info.app.state != "broken" {
+                hints.retain(|hint| !info.others.contains(hint));
                 return hints.clone();
             }
         }
@@ -173,34 +194,42 @@ impl AppPage {
             starts.dismiss();
             let others = |run: &Run| !Rc::ptr_eq(&run.1, &own);
             main.runs.borrow_mut().retain(others);
-            let (title, why, check) = match &ended {
-                Ok(end) if end.success => ("", String::new(), false),
+            let (title, why, to) = match &ended {
+                Ok(end) if end.success => ("", String::new(), ""),
                 // The person may have used it, and closed it: some apps end
                 // with an error then.
                 Ok(end) if !end.soon && end.reason.is_none() => {
                     main.toast(&format!("{id} {}", end.summary));
-                    ("", String::new(), false)
+                    ("", String::new(), "")
                 }
-                Ok(end) => ("Stopped", app.failure(end), false),
-                Err(e) if e.undone => ("Did Not Start", e.why.clone(), e.answer == "no box"),
+                Ok(end) => ("Stopped", app.failure(end), ""),
+                Err(e) if e.undone => ("Did Not Start", e.why.clone(), &e.answer[..]),
                 // It may have run for long, or run on.
-                Err(e) => ("Is in an Unknown State", e.why.clone(), false),
+                Err(e) => ("Is in an Unknown State", e.why.clone(), ""),
             };
             if !title.is_empty() {
-                let way = match check {
-                    true => "_Check This Computer",
-                    false => "Show the _Log",
-                };
-                let title = format!("{id} {title}");
-                match ask::offer(window, &title, &why, Some(way)).await {
-                    true if check => main.check(),
-                    true => pages::log(main, id),
-                    false => {}
+                let way = way(to).unwrap_or("Show the _Log");
+                if ask::offer(window, &format!("{id} {title}"), &why, Some(way)).await {
+                    app.leads(to);
                 }
                 app.again.set(true);
             }
             main.refresh();
         });
+    }
+
+    // Goes the way that leads on from SAM's word `to`, or to the app's log.
+    fn leads(self: &Rc<Self>, to: &str) {
+        match to {
+            "review" => self.change(&["review", &self.id]),
+            "add again" => {
+                let shown = self.shown.borrow();
+                let path = shown.as_ref().map(|now| PathBuf::from(&now.info.path));
+                self.main.add(vec![path], &self.id);
+            }
+            "no box" => self.main.check(),
+            _ => pages::log(&self.main, &self.id),
+        }
     }
 
     // Shows at once, on the page of the app that is open, what SAM says of its
@@ -265,6 +294,7 @@ impl AppPage {
         does: impl Fn(&Rc<Self>) + 'static,
     ) -> gtk::Button {
         let button = ask::button(label, name);
+        button.set_valign(gtk::Align::Center);
         button.connect_clicked(clone!(
             #[weak(rename_to = app)]
             self,
@@ -273,28 +303,48 @@ impl AppPage {
         button
     }
 
-    // Changes one permission; the page waits meanwhile, as SAM changes one at
-    // a time. After a no, or a refusal, it shows again what holds.
+    // Changes one permission, whose row then gets the keyboard's focus.
     fn set(self: &Rc<Self>, key: &str, value: &str) {
-        let (app, change) = (self.clone(), format!("{key}={value}"));
         self.last.replace(Some(key.to_owned()));
+        self.change(&["set", &self.id, &format!("{key}={value}")]);
+    }
+
+    // Has sam-jail change the app by `args`; the page waits meanwhile, as SAM
+    // changes one thing at a time. After a no, or a refusal, it shows again
+    // what holds. An app that SAM removed loses its page.
+    fn change(self: &Rc<Self>, args: &[&str]) {
+        let app = self.clone();
+        let args: Vec<_> = args.iter().map(OsString::from).collect();
         self.changes.set(true);
         self.content.set_sensitive(false);
         glib::spawn_future_local(async move {
-            let args = ["set".as_ref(), app.id.as_ref(), change.as_ref()];
             let window = &app.main.window;
-            let done = sam::<IgnoredAny>(window, &args, &gio::Cancellable::new()).await;
-            // Who said no knows.
+            let all: Vec<_> = args.iter().map(|arg| &arg[..]).collect();
+            let done = sam::<IgnoredAny>(window, &all, &gio::Cancellable::new()).await;
+            app.changes.set(false);
             match done {
+                Ok(_) if args[0] == "remove" => {
+                    app.main.toast(&format!("SAM removed {}", app.id));
+                    app.main.pages.pop_to_tag("apps");
+                }
+                // Who said no knows.
                 Err(e) if e.answer != "needs your yes" => {
-                    ask::tell(window, "SAM Did Not Change That", &e.why).await;
+                    let way = way(&e.answer);
+                    if ask::offer(window, "SAM Did Not Do That", &e.why, way).await {
+                        app.leads(&e.answer);
+                    }
                 }
                 _ => {}
             }
-            app.changes.set(false);
             app.again.set(true);
             app.main.refresh();
         });
+    }
+
+    // Keeps `row` grey while the app runs.
+    fn waits(&self, row: &impl IsA<gtk::Widget>) {
+        let runs = self.banner.bind_property("revealed", row, "sensitive");
+        runs.invert_boolean().sync_create().build();
     }
 
     // Shows `now`. What SAM said gets the focus, if no change does: first the
@@ -314,7 +364,6 @@ impl AppPage {
             let terminal = info.terminal;
             let start = format!("Start {}", app.name);
             let start = self.button("_Start", &start, move |app| app.start(terminal));
-            start.set_valign(gtk::Align::Center);
             start.set_sensitive(app.state == "ready");
             named.add_suffix(&start);
         }
@@ -328,8 +377,17 @@ impl AppPage {
         let warn = |says: &String| line("dialog-warning-symbolic", says, "While the app runs");
         let hint = |says: &String| line("dialog-information-symbolic", says, "");
         let mut seen: Vec<_> = now.warns.iter().map(warn).collect();
+        let others = info.others.iter();
+        seen.extend(others.map(|says| line("dialog-warning-symbolic", says, "")));
         if !says.is_empty() {
-            seen.insert(0, line("dialog-warning-symbolic", &says, ""));
+            let row = line("dialog-warning-symbolic", &says, "");
+            if let Some(way) = way(&app.state) {
+                let to = app.state.clone();
+                let way = self.button(way, "", move |app| app.leads(&to));
+                self.waits(&way);
+                row.add_suffix(&way);
+            }
+            seen.insert(0, row);
         }
         if !seen.is_empty() {
             shown.add(&first);
@@ -350,19 +408,16 @@ impl AppPage {
         let last = self.last.take();
         let last = last.as_deref().unwrap_or("-");
         let (mut title, mut group, mut changed) = ("", head, None);
-        // The page only shows them yet: no switch may stand there that does
-        // nothing.
-        let changes = false;
         for one in &info.rows {
-            if one.key == "folder:" && !changes {
-                continue;
-            }
             if one.group != title && !one.rare {
                 title = &one.group;
                 group = ask::group(title);
                 shown.add(&group);
             }
-            let row = self.permission(one, changes);
+            let row = self.permission(one);
+            if !one.key.is_empty() {
+                self.waits(&row);
+            }
             match one.rare {
                 true => rare.add_row(&row),
                 false => group.add(&row),
@@ -382,6 +437,15 @@ impl AppPage {
         }
         let last = ask::group("");
         last.add(&self.button("Show the _Log", "", |app| pages::log(&app.main, &app.id)));
+        if app.state != "broken" {
+            let update = |app: &Rc<Self>| app.main.choose(&app.id);
+            let update = self.button("_Update from a File…", "", update);
+            self.waits(&update);
+            last.add(&update);
+        }
+        let remove = self.button("Re_move…", "", |app| app.change(&["remove", &app.id]));
+        self.waits(&remove);
+        last.add(&remove);
         shown.add(&last);
         self.content.set_child(Some(&shown));
         self.content.set_sensitive(true);
@@ -395,13 +459,15 @@ impl AppPage {
         self.shown.replace(Some(now));
     }
 
-    // The row of one permission: a line where it cannot be changed, or while
-    // none `changes`, a switch where it is on or off, else a list. The key
-    // "folder:" is the button for one folder more.
-    fn permission(self: &Rc<Self>, one: &Row, changes: bool) -> gtk::Widget {
-        let about = match &one.rating[..] {
-            "" => one.words.clone(),
-            rating => format!("{rating}: {}", one.words),
+    // The row of one permission: a line where it cannot be changed, a switch
+    // where it is on or off, else a list. What it would give, where it is off,
+    // must not read as if it did. The key "folder:" is the button for one
+    // folder more.
+    fn permission(self: &Rc<Self>, one: &Row) -> gtk::Widget {
+        let about = match (&one.rating[..], &one.value[..]) {
+            ("", _) => one.words.clone(),
+            (rating, "off") => format!("If on, {rating}: {}", one.words),
+            (rating, _) => format!("{rating}: {}", one.words),
         };
         let (key, choices) = (one.key.clone(), &one.choices);
         let values: Vec<_> = choices.iter().map(|c| c.value.clone()).collect();
@@ -410,12 +476,6 @@ impl AppPage {
         } else if choices.is_empty() {
             ask::row(&one.title, &about).upcast()
         } else if let Some(now) = values.iter().position(|v| *v == one.value) {
-            if !changes {
-                // What it would give, where it is off, reads as if it did.
-                let about = if one.value == "off" { "" } else { &about };
-                let title = format!("{}: {}", one.title, choices[now].title);
-                return ask::row(&title, about).upcast();
-            }
             if choices.len() == 2 {
                 let row = ask::switch(&one.title, &about, now == 1);
                 row.connect_active_notify(clone!(

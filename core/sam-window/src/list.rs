@@ -109,6 +109,10 @@ impl Main {
             }
             self.list.set_child(Some(&below(&banner, &page)));
         }
+        // The app was removed.
+        if !last.is_empty() && !list.apps.iter().any(|app| app.app == last) {
+            focus(&add);
+        }
         self.shown.replace(Some(list));
     }
 
@@ -136,14 +140,20 @@ impl Main {
         page.add(&found);
     }
 
-    // Lets the person choose an AppImage.
-    pub fn choose(self: &Rc<Self>) {
-        let main = self.clone();
+    // Lets the person choose an AppImage, to add it or as the newer version of
+    // the app `of`.
+    pub fn choose(self: &Rc<Self>, of: &str) {
+        let (main, of) = (self.clone(), of.to_owned());
         glib::spawn_future_local(async move {
-            let dialog = gtk::FileDialog::builder().title("Add an App").build();
+            let title = if of.is_empty() {
+                "Add an App"
+            } else {
+                "Update an App"
+            };
+            let dialog = gtk::FileDialog::builder().title(title).build();
             // No file chosen is an error here, and needs no word.
             if let Ok(file) = dialog.open_future(Some(&main.window)).await {
-                main.add(vec![file.path()], "");
+                main.add(vec![file.path()], &of);
             }
         });
     }

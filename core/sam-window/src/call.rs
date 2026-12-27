@@ -91,8 +91,10 @@ pub struct Info {
     pub path: String,
     pub shown: String,
     pub terminal: bool,
-    // What the starts that run lack of SAM's protection.
+    // What the starts that run lack of SAM's protection, and which entries of
+    // others start the app without SAM.
     pub lost: Vec<String>,
+    pub others: Vec<String>,
     pub rows: Vec<Row>,
 }
 
