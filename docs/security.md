@@ -3464,25 +3464,40 @@ How these stay protected with the home writable:
   [Your fonts and theme files follow no link](#your-fonts-and-theme-files-follow-no-link).
 - **The new core judges the whole folder** (`core/`), and covers nothing inside
   it. It refuses a folder that is, holds or lies in a place of passwords or
-  keys, wherever a link leads to that place, and shows one that is, holds or
-  lies in a start place read-only as a whole, and says why. A link counts at
-  the place itself and on the way to it, also deeper in your home: for the
-  data of your Flatpak apps with their logins (`~/.var/app` moved to a second
-  disk, say), the logins of GNOME Web, Cargo, RubyGems and Terraform, the
-  scripts and service menus of the file managers, and the fonts, themes, icons
-  and colour schemes of your data folder
+  keys, and shows one that is, holds or lies in a start place read-only as a
+  whole, and says why. Where such a place is a link or lies behind one, it
+  counts where it really is. This holds for every hidden file and folder at
+  the top of your home, and deeper in it for the data of your Flatpak apps
+  with their logins (`~/.var/app` moved to a second disk, say), the logins of
+  GNOME Web, Cargo, RubyGems and Terraform, the scripts, actions and service
+  menus of GNOME Files, Nemo and Dolphin, Flatpak's own folder with its
+  programs and overrides, `~/.local/state`, and the fonts, themes, icons and
+  colour schemes of your data folder
   (`logins_scripts_and_fonts_behind_deeper_links_count_where_they_lead`,
   `core/tests/cases/places-flatpaks-app-data-behind-a-link-stops-the-start.toml`,
+  `core/tests/cases/places-flatpaks-app-data-behind-two-links-is-refused.toml`,
+  `core/tests/cases/places-a-link-on-the-way-to-flatpaks-app-data-cannot-be-changed.toml`,
   `core/tests/cases/places-a-file-managers-scripts-behind-a-link-stay-read-only.toml`,
   `core/tests/cases/places-fonts-behind-a-link-into-a-writable-folder-stay-read-only.toml`).
-  So where `~/.local/share/fonts` is a link to `~/Documents/fonts`, an app you
-  let write Documents can only read it, and a font from there cannot be opened
-  with an app; keep the fonts in a folder outside Documents to avoid that.
-  Not covered: what a link *inside* Flatpak's data, your fonts or your theme
-  files leads to, such as the data of one Flatpak app kept elsewhere, as such
-  links often lead into your user folders; and a place of passwords that is a
-  link to your home itself or a folder above it, as every folder you grant
-  would then be refused.
+  A link *inside* one of these places counts only in `~/.ssh`, `~/.gnupg`, the
+  settings folders, the folders of the keyrings and of GNOME Web, `~/bin`,
+  `~/.local/bin` and the start folders of your data folder, such as those of
+  the menu entries and the scripts: with `~/.ssh/id_ed25519` a link to
+  `~/Sync/keys/id_ed25519`, the core refuses `~/Sync`
+  (`core/tests/cases/places-a-folder-an-ssh-key-is-linked-from-is-refused.toml`,
+  `core/tests/cases/places-scripts-linked-one-by-one-stay-read-only.toml`). It
+  also refuses the folder a linked `~/.ssh/config` lies in, which can name a
+  program that `ssh` runs (`ProxyCommand`).
+  Where `~/.local/share/fonts` is a link to `~/Documents/fonts`, an app you let
+  write Documents can only read it; keep the fonts in a folder outside
+  Documents to avoid that. A font there cannot be opened with an app, wherever
+  the link leads.
+  Not covered: what a link inside any other hidden folder leads to, such as
+  one in `~/.aws`, in a folder `GNUPGHOME` or `PASSWORD_STORE_DIR` names, or in
+  `~/.var/app`, where the data of a single Flatpak app may be kept elsewhere;
+  what a link inside your fonts, your theme files or Flatpak's own folder leads
+  to; and a place of passwords that is a link to your home itself or a folder
+  above it, as every folder you grant would then be refused.
 
 **What the whole home does not cover.** With read and write access to the
 home, SAM's locks and hiding are a safety net, not a wall. An app can still

@@ -344,6 +344,8 @@ fn rule_4_shows_start_places_and_the_folders_that_hold_them_read_only() {
     h.link(".local/share/applications/a.desktop", "menu/a.desktop");
     h.link(".local/share/icons/a.svg", "Pictures/a.svg");
     h.link("dat/icons/b.svg", "Pictures/a.svg");
+    // The state folder at its usual place, beside the one the variable names.
+    h.link(".local/state", "st");
     // Links left out: to the home or above it, in a loop, into rule 5.
     h.link(".config/wine/z:", "/");
     h.link(".config/wine/home", "");
@@ -358,6 +360,7 @@ fn rule_4_shows_start_places_and_the_folders_that_hold_them_read_only() {
         ("units", true),
         ("menu", true),
         ("state", true),
+        ("st/nix", true),
         ("cache", true),
         ("Pictures", false),
         ("Music", false),
@@ -494,16 +497,17 @@ fn links_in_the_settings_folders_and_the_keyrings_lead_to_places_of_rule_2() {
     assert!(h.why("work").is_some());
 }
 
-// The logins that lie deeper in a dot entry or the data folder (rule 2), and
-// what programs outside any box run or load from the data folder (rule 4),
-// one by one, each as a link or behind one: the folder that holds its real
-// place is refused, or shown read-only, and was shown writable before the
+// The logins that lie deeper in a dot entry or the data folder and a link
+// inside ~/.ssh and ~/.gnupg (rule 2), and what programs outside any box run
+// or load from the data folder (rule 4), one by one, each as a link, but for
+// ~/.local/share/kio, a link on the way to the service menus: the folder it
+// leads to is refused, or shown read-only, and was shown writable before the
 // link was there. Links inside Flatpak's data and the fonts are not followed.
 #[test]
 fn logins_scripts_and_fonts_behind_deeper_links_count_where_they_lead() {
     let h = home("deeper", &[("XDG_DATA_HOME", "{home}/dat")]);
     let logins = ".var/app .cargo/credentials .cargo/credentials.toml .gem/credentials \
-                  .terraform.d/credentials.tfrc.json dat/epiphany";
+                  .terraform.d/credentials.tfrc.json dat/epiphany .ssh/key .gnupg/key";
     let loaded = "dat/nautilus/scripts .local/share/kio dat/kservices5 .local/share/fonts \
                   dat/themes dat/icons dat/color-schemes";
     let mut missed = Vec::new();
