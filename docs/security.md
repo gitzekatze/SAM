@@ -1488,9 +1488,14 @@ may advise a kernel setting or a setuid Bubblewrap
 (`the_check_of_the_computer_passes_where_a_start_works_and_fails_where_it_would`).
 A setuid Bubblewrap counts as missing, as Bubblewrap has not supported it
 since 0.12.0, and SAM says to put back the distribution's normal one
-(`a_setuid_bubblewrap_is_no_bubblewrap_for_the_check`). The check also ends
-with 3 where a settings folder of yours can be entered but not listed, which
-stops every start
+(`a_setuid_bubblewrap_is_no_bubblewrap_for_the_check`). Of the D-Bus filter
+the check shows the version it names, and calls no copy bad by its number:
+before 0.1.9 a copy is safe only where your distribution repaired it, as
+Debian 13 and Ubuntu 26.04 did under their older numbers. Such a copy does
+not tell, nor does one with an odd answer, so there SAM says what to look for
+in the changes of its package, CVE-2026-94422. From 0.1.9 on the repair is
+in, and SAM leaves this out. The check also ends with 3 where a settings
+folder of yours can be entered but not listed, which stops every start
 (`settings_that_stop_every_start_stop_the_check`). A check that is asked to
 close ends with 1, as it found out nothing about the computer
 (`a_check_asked_to_close_before_its_box_ran_says_that_it_did_not_finish`).

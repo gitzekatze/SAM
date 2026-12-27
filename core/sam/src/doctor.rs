@@ -19,7 +19,11 @@
 // - Landlock, with its fence: what that report lacks (layers::lost);
 // - sound: the relay of a start (sound::started). SAM never connects an app
 //   to PulseAudio itself, and says so in any case;
-// - desktop bus: run::run again, with SAM's D-Bus filter.
+// - desktop bus: run::run again, with SAM's D-Bus filter, and the version the
+//   filter names (dbus::version). From 0.1.9 on it is repaired. Of an older
+//   copy, or one with an odd answer, the number does not tell whether the
+//   distribution repaired it, so the point is "ok" with any, and says for
+//   such a copy what to look for.
 //
 // A point is "ok", or a "warning" where apps run, but with less or less
 // safely, or "missing" where no app starts, or none with that permission.
@@ -41,11 +45,11 @@
 // boxes write to the errors goes to a memory file from here on, and SAM
 // shows its first sentence alone, escaped.
 
-use crate::boxes::{Bubblewrap, OWN_BUBBLEWRAP, SYSTEM_BUBBLEWRAP};
+use crate::boxes::{numbers, Bubblewrap, OWN_BUBBLEWRAP, SYSTEM_BUBBLEWRAP};
 use crate::places::Host;
 use crate::record::{AppId, Fingerprint, Record};
 use crate::run::{self, Ended, Start};
-use crate::{layers, quoted, sound, Error};
+use crate::{dbus, layers, quoted, sound, Error};
 use rustix::{io::fcntl_dupfd_cloexec, stdio::dup2_stderr};
 use std::os::unix::fs::{symlink, MetadataExt};
 use std::path::{Path, PathBuf};
@@ -189,5 +193,15 @@ fn checked(host: &Host, helper: &Path, at: &Path, tx: &mpsc::Sender<Found>) -> C
         format!("{says}. SAM connects no app to PulseAudio, which could load code outside its box"),
     ))?;
     start("format = 1\ndesktop.dbus = true")?;
-    Ok("its filter starts; only an app shows if the desktop answers".into())
+    let filter = dbus::version();
+    let hint = if numbers("xdg-dbus-proxy ", &filter) < Some(vec![0, 1, 9]) {
+        "Before 0.1.9 it is safe only where your distribution repaired it: look for \
+         CVE-2026-94422 in the changes of its package. "
+    } else {
+        ""
+    };
+    Ok(format!(
+        "its filter starts and calls itself {}. {hint}Only an app shows if the desktop answers",
+        quoted(filter)
+    ))
 }
