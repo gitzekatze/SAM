@@ -4,7 +4,7 @@
 
 use crate::ask;
 use crate::call::{sam, Info, Row};
-use crate::window::{page, Main};
+use crate::window::{below, focus, page, Main};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use glib::clone;
@@ -55,7 +55,7 @@ impl AppPage {
     pub async fn read(self: &Rc<Self>) {
         let args = ["info".as_ref(), self.id.as_ref()];
         let window = &self.main.window;
-        match sam::<Info>(window, &args, &gio::Cancellable::new()).await {
+        match sam::<Info>(window, &args, &gio::Cancellable::new(), || {}).await {
             // A change makes this answer an old one, and is read after it.
             _ if self.changes.get() || self.main.asked.get() => {}
             // The person went back meanwhile.
@@ -79,7 +79,7 @@ impl AppPage {
         glib::spawn_future_local(async move {
             let args = ["set".as_ref(), app.id.as_ref(), change.as_ref()];
             let window = &app.main.window;
-            let done = sam::<IgnoredAny>(window, &args, &gio::Cancellable::new()).await;
+            let done = sam::<IgnoredAny>(window, &args, &gio::Cancellable::new(), || {}).await;
             // Who said no knows.
             match done {
                 Err(e) if e.answer != "needs your yes" => {
@@ -112,7 +112,7 @@ impl AppPage {
         // Once only: a later page is built anew without a change of this row.
         let last = self.last.take();
         let last = last.as_deref().unwrap_or("-");
-        let (mut title, mut group, mut focus) = ("", head, None);
+        let (mut title, mut group, mut changed) = ("", head, None);
         for one in &info.rows {
             if one.group != title && !one.rare {
                 title = &one.group;
@@ -127,9 +127,9 @@ impl AppPage {
             // A folder that is gone, or never came, leaves its place to the
             // button that adds one.
             if one.key == last
-                || focus.is_none() && one.key == "folder:" && last.starts_with("folder:")
+                || changed.is_none() && one.key == "folder:" && last.starts_with("folder:")
             {
-                focus = Some(row);
+                changed = Some(row);
             }
         }
         if info.rows.iter().any(|one| one.rare) {
@@ -141,21 +141,10 @@ impl AppPage {
             true => "The app runs. Close it to change what it may do.",
             false => &app.says,
         });
-        shown.set_vexpand(true);
-        let below = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        below.append(&banner);
-        below.append(&shown);
-        self.content.set_child(Some(&below));
+        self.content.set_child(Some(&below(&banner, &shown)));
         self.content.set_sensitive(true);
-        // The page scrolls to the row with the focus only once it has a layout.
-        if let Some(row) = focus {
-            row.add_tick_callback(|row, _| {
-                if row.height() == 0 {
-                    return glib::ControlFlow::Continue;
-                }
-                row.grab_focus();
-                glib::ControlFlow::Break
-            });
+        if let Some(row) = changed {
+            focus(&row);
         }
         self.shown.replace(Some(info));
     }

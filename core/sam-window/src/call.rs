@@ -56,6 +56,26 @@ pub struct App {
 }
 
 #[derive(serde::Deserialize, PartialEq)]
+pub struct List {
+    pub apps: Vec<App>,
+    pub found: Vec<Found>,
+}
+
+// An AppImage that SAM found, and the ID of the app it would update, if any.
+#[derive(serde::Deserialize, PartialEq)]
+pub struct Found {
+    pub path: String,
+    pub shown: String,
+    #[serde(rename = "for")]
+    pub of: String,
+}
+
+#[derive(serde::Deserialize)]
+pub struct Added {
+    pub app: String,
+}
+
+#[derive(serde::Deserialize, PartialEq)]
 pub struct Info {
     #[serde(flatten)]
     pub app: App,
@@ -104,14 +124,16 @@ fn misread(e: impl Display) -> Failed {
 // Runs sam-jail with `args` and gives its reply's data. Its questions show
 // above `parent`, each with what it said before; what it says after the last
 // one shows after the reply.
-// `stop` asks sam-jail to end, which then replies that it did not finish.
+// `stop` asks sam-jail to end, which then replies that it did not finish, or
+// not at all; `agreed` is called at the person's yes.
 pub async fn sam<T: DeserializeOwned>(
     parent: &impl IsA<gtk::Widget>,
     args: &[&OsStr],
     stop: &gio::Cancellable,
+    agreed: impl Fn(),
 ) -> Result<T, Failed> {
     let mut notes = vec![];
-    let done = answer(parent, args, stop, &mut notes).await;
+    let done = answer(parent, args, stop, agreed, &mut notes).await;
     if !notes.is_empty() {
         ask::tell(parent, "SAM Has Something to Say", &notes.join("\n\n")).await;
     }
@@ -122,6 +144,7 @@ async fn answer<T: DeserializeOwned>(
     parent: &impl IsA<gtk::Widget>,
     args: &[&OsStr],
     stop: &gio::Cancellable,
+    agreed: impl Fn(),
     notes: &mut Vec<String>,
 ) -> Result<T, Failed> {
     // The sam-jail that was installed with this window, beside it: never one
@@ -164,6 +187,9 @@ async fn answer<T: DeserializeOwned>(
                     false
                 }
             };
+            if yes {
+                agreed();
+            }
             let word = if yes { "yes\n" } else { "no\n" };
             // Where sam-jail is gone, its reply is missing too.
             let _ = input.write_all_future(word, glib::Priority::DEFAULT).await;

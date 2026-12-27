@@ -29,7 +29,7 @@ pub fn check(main: &Rc<Main>) {
     main.computer.set_child(Some(&waits));
     let main = main.clone();
     glib::spawn_future_local(async move {
-        let found = sam::<Doctor>(&main.window, &["doctor".as_ref()], &stop).await;
+        let found = sam::<Doctor>(&main.window, &["doctor".as_ref()], &stop, || {}).await;
         main.checks.set(false);
         let found = match found {
             Ok(found) => found,
@@ -42,6 +42,11 @@ pub fn check(main: &Rc<Main>) {
                 return;
             }
         };
+        if main.lacks.replace(!found.can_run) == found.can_run {
+            // The first page says so while it has no apps.
+            main.shown.take();
+            main.refresh();
+        }
         let group = ask::group(match found.can_run {
             true => "Apps Can Run Here",
             false => "Something Apps Need Is Missing",
