@@ -12,12 +12,18 @@ on:
 
 permissions: {}
 
+# One after the other: else an older release could be ready after a newer one.
+concurrency: pages
+
 jobs:
   # The signed tag names the checksum of the folder as it was signed. So a tag
   # without the release key's signature stops here, as GitHub makes one itself
   # where somebody publishes a draft that has none; and so does a folder that
   # somebody put into the draft instead. A run for any tag but the newest stops
   # too: started again, it would bring back an old release.
+  # The key comes from the tag that it judges, and so does this file. So all this
+  # helps only while nobody but the maintainer can make a tag v..., which is a
+  # rule on GitHub (docs/releasing.md).
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -38,6 +44,8 @@ jobs:
           path: site
 
   # The only job with a right, so it runs nothing but this action of GitHub's.
+  # Whoever can write can start it again alone, without the job check, for the
+  # one day that GitHub keeps its folder: an old release would come back.
   deploy:
     needs: check
     runs-on: ubuntu-24.04

@@ -48,7 +48,8 @@ gh release view "$tag" 2>&1 | grep -x "release not found" ||
 
 git clone -q --bare "$url" sam
 export GIT_DIR=$work/sam
-[ -z "$(git tag -l "$tag")" ] || stop "The tag $tag is taken: use a new version."
+taken=$(git tag -l "$tag")
+[ -z "$taken" ] || stop "The tag $tag is taken: use a new version."
 commit=$(git rev-parse refs/heads/main)
 # The change log, the app data and Debian's change log, each with a date or,
 # in the last, no longer UNRELEASED.
@@ -61,18 +62,34 @@ key=$(gpg --show-keys --with-colons "$pub" | grep -m 1 ^fpr | tr -dc 0-9A-F)
 
 run=$(gh run list --workflow core.yml --branch main --event push --commit "$commit" --status success \
     --json databaseId --jq '.[0].databaseId // empty')
-[ -n "$run" ] || stop "The checks of $commit have not all passed, or not yet."
-gh run download "$run" --name release
+[ -n "$run" ] || stop "The checks of $commit have not all passed."
+# The download can bring any file of any name, also a program that git would run
+# if it lay in the repository beside. So it gets a folder of its own, and only
+# the two files that are checked next leave it.
+gh run download "$run" --name release --dir new
+mv "new/$name" new/packages.tar .
 for file in "$name" packages.tar; do
     gh attestation verify "$file" --repo "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/core.yml" \
         --source-ref refs/heads/main --source-digest "$commit" --deny-self-hosted-runners
 done
 tar -xf packages.tar packages
+# GnuPG writes a signature beside the file that it signs. Through a link that
+# lies there it would write somewhere else. So everything has to be a folder, or
+# a plain file with one name; for anything else, find runs false, and fails.
+find packages -type d -o -type f -links 1 -o -exec false {} + ||
+    stop "packages.tar holds a link or a special file."
 # The one job that may fail and leave the run green.
 [ -d packages/arch ] || stop "Arch's package is missing: its job failed."
 
-last=$(git describe --tags --abbrev=0 --match 'v*' "$commit")
-echo "SAM $version is $commit. All that changed: $url/compare/$last...$commit"
+# Not a tag with a slash: GitHub's rule for tags v... leaves those out, so
+# everybody who can write could make one and hide what came before it. In full,
+# so that no branch of the same name is meant.
+last=refs/tags/$(git describe --tags --abbrev=0 --match 'v*' --exclude '*/*' "$commit")
+# GitHub shows no more than 300 files of a comparison. The command shows all,
+# also the text of a file that passes for a binary one (--text), and characters
+# that would hide others in a terminal (cat -v).
+echo "SAM $version is $commit. See what changed: $url/compare/$last...$commit"
+echo "All of it: git --git-dir=$GIT_DIR diff --text $last $commit | cat -v | less"
 echo "Enter signs it, Ctrl-C stops."
 read -r _
 
@@ -81,12 +98,13 @@ GPG_TTY=$(tty || true)
 export GPG_TTY
 gpgconf --reload gpg-agent
 "$own/core/packaging/seal.sh" packages "$key"
-gpg --no-options --local-user "$key" --armor --detach-sign "$name"
+gpg --batch --no-options --local-user "$key" --armor --detach-sign "$name"
 # No name of this computer's goes into a public file, nor into the tag. The tag
 # names the checksum of what was signed, and pages.yml publishes nothing else.
 tar --owner=0 --group=0 -cf "$pages" packages
+sum=$(sha256sum "$pages")
 GIT_COMMITTER_NAME=gitzekatze GIT_COMMITTER_EMAIL=206283406+gitzekatze@users.noreply.github.com \
-    git tag --local-user "$key" --message "SAM $version" --message "$(sha256sum "$pages")" "$tag" "$commit"
+    git tag --local-user "$key" --message "SAM $version" --message "$sum" "$tag" "$commit"
 gpgconf --reload gpg-agent
 
 gh release create "$tag" --draft --prerelease --target "$commit" --title "SAM $version" \
