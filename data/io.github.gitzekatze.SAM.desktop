@@ -2,9 +2,10 @@
 Type=Application
 Name=SAM - Sandboxed AppImage Manager
 GenericName=AppImage Permissions
-Comment=Sandbox AppImages and manage their permissions
-Exec=sam-jail
+Comment=Run AppImages in a sandbox and decide what each may do
+Exec=/usr/bin/sam-jail-gui %F
 Icon=io.github.gitzekatze.SAM
-Terminal=true
+Terminal=false
 Categories=System;Security;
 Keywords=AppImage;sandbox;permissions;bubblewrap;security;flatseal;
+MimeType=application/vnd.appimage;
