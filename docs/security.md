@@ -4771,10 +4771,13 @@ that runs, names it with the reason and ends with an error
 - It deletes a folder among its apps only where that is empty, or holds a
   regular file `record.toml` and beside it only names that the core gives, such
   as `app` and `home`. It looks at that again right before it deletes each
-  folder, so a file you put there while it asks stays too. Its own folders go
-  only once they are empty; else it names what they still hold, and
-  `sam-jail remove ID` deletes an app among that
-  (`a_program_asks_for_sam_and_only_the_full_word_is_a_yes`).
+  folder, so a folder in which you put a file of your own while it asks stays
+  (`a_program_asks_for_sam_and_only_the_full_word_is_a_yes`). What you put into
+  an app's private home goes with the app.
+- Its own folders go only once they are empty. Where every app it knows is gone
+  and such a folder is no link, it names what that still holds. Look into each
+  folder it names among the apps before you use `sam-jail remove ID`, which
+  deletes an app's folder with all in it, also files of yours.
 - Where you keep one of these folders elsewhere through a link, the apps there
   go, but the link and the folder it leads to stay. Behind a link in the place
   of a single app's folder nothing is deleted.

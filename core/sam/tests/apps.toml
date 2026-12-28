@@ -351,9 +351,9 @@ code 0
 # both go, also with what a killed SAM left of a file. A menu entry whose
 # command the person changed stays, and so do the folder of an add that runs,
 # for which its lock stands, and a folder that SAM cannot look into, one with a
-# file named as a record beside others, one with a folder so named, and an app
-# without its record, which a remove still takes. The next uninstall, once they
-# are gone, ends the work.
+# file named as a record beside others, one with a folder so named, an app
+# without its record, which a remove still takes, and the logs of an app that is
+# gone. The next uninstall, once they are gone, ends the work.
 uninstall-again = ['''
 format = 1
 ''', '''
@@ -366,8 +366,9 @@ flock -s $starts/.$app.lock "$0" --json uninstall --yes; echo "code $?"; ls -A $
 rm -r $at/app; touch $at/record.123; cd $apps
 mkdir -p appimage-empty-1 .adding-1-1 appimage-lost-1/home closed/old notes photos/record.toml
 echo mine | tee notes/record.toml >notes/file; chmod 0 closed; cd - >/dev/null
-sed -i 's/^Exec=.*/& more/' .local/share/applications/sam-$app.desktop
+sed -i 's/^Exec=.*/& more/' .local/share/applications/sam-$app.desktop; mkdir .local/state/sam-jail/logs/old
 flock $apps/.adding-1-1 "$0" uninstall --yes; echo "code $?"; look; chmod 700 $apps/closed
+rm -r .local/state/sam-jail/logs/old
 (cd $apps; ls -d closed/old photos/record.toml; cat notes/record.toml notes/file; rm -r closed notes photos)
 "$0" remove appimage-lost-1 --yes; "$0" uninstall --yes; echo "code $?"; look
 ''', '''
@@ -376,7 +377,8 @@ code 1
 appimage-app-1
 sam-jail: SAM removed appimage-app-1, appimage-empty-1. Not all is gone:
 - the menu entry "{root}/uninstall-again/.local/share/applications/sam-appimage-app-1.desktop" stays: its command was changed
-- "{root}/uninstall-again/.local/share/sam-jail/apps" stays: it still holds ".adding-1-1", "appimage-lost-1", "closed", "notes", "photos". Where that is an app, as one added meanwhile or without its record, "sam-jail remove ID" deletes it. A name that begins with ".adding" is an add under way
+- "{root}/uninstall-again/.local/share/sam-jail/apps" stays: it still holds ".adding-1-1", "appimage-lost-1", "closed", "notes", "photos". Look into each first, and move what is yours elsewhere. Where it is an app, "sam-jail remove ID" deletes its folder with all in it. A name that begins with ".adding" is an add under way, or what one left that SAM cannot delete
+- "{root}/uninstall-again/.local/state/sam-jail/logs" stays: it still holds "old", which SAM does not delete
 code 1
 .local/share/applications/sam-appimage-app-1.desktop
 .local/share/sam-jail
@@ -386,6 +388,9 @@ code 1
 .local/share/sam-jail/apps/closed
 .local/share/sam-jail/apps/notes
 .local/share/sam-jail/apps/photos
+.local/state/sam-jail
+.local/state/sam-jail/logs
+.local/state/sam-jail/logs/old
 closed/old
 photos/record.toml
 mine

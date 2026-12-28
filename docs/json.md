@@ -87,11 +87,13 @@ window or for people, and may change or go at any time.
   while SAM asked is in neither list and stays, and so does one without a
   record, with a file beside its record that SAM did not make, or whose folder
   SAM cannot look into. Where `kept` is empty, `error` names what the folder of
-  the apps still holds, unless that folder is a link, and `sam-jail remove ID`
-  deletes such an app. A second `uninstall` deletes only the one added
-  meanwhile.
+  the apps still holds, unless that folder is a link. Some of it may be the
+  person's own, so they should look into each folder first: `remove` deletes an
+  app's folder with all in it, or fails where SAM cannot look into it. A second
+  `uninstall` deletes only the app added meanwhile.
 - What else may stay is a menu entry whose command the person changed, which SAM
-  names only this once, or a folder that is a link.
+  names only this once, the logs of an app whose folder was deleted by hand, or
+  a folder that is a link.
 
 ## Adding an app without a person at the screen
 

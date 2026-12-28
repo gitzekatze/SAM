@@ -396,7 +396,7 @@ SAM deletes all its apps, each with its menu entry, its logs and its private hom
 refused, needs-yes: SAM changed nothing without your yes.
 appimage-app-1
 refused, something-stays: SAM removed appimage-app-1. Not all is gone:
-- "{root}/others/.local/share/sam-jail/apps" stays: it still holds "photos". Where that is an app, as one added meanwhile or without its record, "sam-jail remove ID" deletes it. A name that begins with ".adding" is an add under way
+- "{root}/others/.local/share/sam-jail/apps" stays: it still holds "photos". Look into each first, and move what is yours elsewhere. Where it is an app, "sam-jail remove ID" deletes its folder with all in it. A name that begins with ".adding" is an add under way, or what one left that SAM cannot delete
 mine
 done: {'kept': [], 'removed': ['appimage-app-1']}
 .local/share/sam-jail/apps*

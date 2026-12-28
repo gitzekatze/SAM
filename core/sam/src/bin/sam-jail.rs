@@ -834,9 +834,11 @@ fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
 // person may have put files there while it asked. What another SAM removed
 // meanwhile is gone all the same. SAM's own folders go only where nothing is
 // left in them, and never by a link in their place; else SAM names what they
-// hold. What lies in the first is why the one around it stays, so that is not
-// named too. The runtime folder keeps the empty files of the apps' locks,
-// which no SAM may delete (run::locked), until the session ends.
+// hold. Among the apps that may be the person's own, so SAM has them look
+// before a remove, which deletes a folder whole. What lies in the first is why
+// the one around it stays, so that is not named too. The runtime folder keeps
+// the empty files of the apps' locks, which no SAM may delete (run::locked),
+// until the session ends.
 fn uninstalled(yes: bool, more: &mut Value) -> Result<(String, Value), Error> {
     let (home, runtime) = (needed("HOME")?, needed("XDG_RUNTIME_DIR")?);
     let data = places::data(|name| std::env::var_os(name), &home);
@@ -899,12 +901,16 @@ fn uninstalled(yes: bool, more: &mut Value) -> Result<(String, Value), Error> {
                     let all = at.read_dir().into_iter().flatten().flatten();
                     let mut all: Vec<_> = all.map(|one| quoted(one.file_name())).collect();
                     all.sort();
-                    format!(
-                        "it still holds {}. Where that is an app, as one added meanwhile or \
-                         without its record, \"sam-jail remove ID\" deletes it. A name that begins \
-                         with \".adding\" is an add under way",
-                        all.join(", ")
-                    )
+                    let next = match at == home.join(APPS) {
+                        true => {
+                            ". Look into each first, and move what is yours elsewhere. Where it is \
+                             an app, \"sam-jail remove ID\" deletes its folder with all in it. A \
+                             name that begins with \".adding\" is an add under way, or what one \
+                             left that SAM cannot delete"
+                        }
+                        false => ", which SAM does not delete",
+                    };
+                    format!("it still holds {}{next}", all.join(", "))
                 }
                 Err((_, e)) => e.to_string(),
             };
