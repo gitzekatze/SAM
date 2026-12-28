@@ -1,18 +1,13 @@
-# Every syscall of the Linux kernel, reviewed for SAM's baseline filter.
-# The filter is a deny list: a syscall the kernel adds later is allowed
-# until it is reviewed. The test every_known_syscall_has_been_reviewed
-# fails when the kernel headers name a syscall missing here, so a new one
-# is looked at: block it in crates/sam-runner/src/kernel.rs if it can harm
-# the host or reach outside the sandbox, then add it below. The test
-# the_review_list_matches_the_filter checks every status against
-# the filter itself. SAM's core (core/sam/src/layers.rs) is held to this
-# list as well: the_review_list_says_what_the_filter_decides checks that
-# the list says of each call what the core's filter decides (a 32-bit
-# form such as stime counted as its call, settimeofday), and
+# Every syscall of the Linux kernel, reviewed for SAM's syscall filter
+# (core/sam/src/layers.rs). The filter is a deny list: a syscall the kernel
+# adds later is allowed until it is reviewed. The test
 # every_call_the_kernel_or_libseccomp_names_is_reviewed fails for a call
-# the kernel's headers or libseccomp's tables name that is missing here.
-# Today's strict filter has no counterpart in the core, which refuses one
-# of its calls, pidfd_getfd, always (core/sam/src/layers.rs says why).
+# that the kernel's headers or libseccomp's tables name and that is missing
+# here, so a new one is looked at: refuse it in core/sam/src/layers.rs if it
+# can harm the computer or reach outside the sandbox, then add it below. The
+# test the_review_list_says_what_the_filter_decides checks that the list
+# says of each call what the filter decides (a 32-bit form such as stime
+# counted as its call, settimeofday).
 #
 # name<TAB>status, one of:
 #   allowed                          the filter lets it through
@@ -20,32 +15,30 @@
 #   blocked unless nested sandboxes  refused unless the app may run nested
 #                                    sandboxes (Chromium, Electron, WebKit),
 #                                    which need namespaces and mounts
-#   blocked by the strict filter     refused only with the strict filter on
-#                                    (off by default)
+#   blocked by the strict filter     allowed, as SAM has no stricter filter
+#                                    that would refuse it; but pidfd_getfd
+#                                    is always refused (EPERM), for the
+#                                    reason that layers.rs gives
 #   limited                          some uses refused: ioctl typing into the
 #                                    terminal (TIOCSTI, TIOCLINUX); socket
 #                                    and socketpair families other than
-#                                    local, internet and netlink (Bluetooth
-#                                    with its switch);
+#                                    local, internet and netlink;
 #                                    clone into a new user namespace, unless
 #                                    the app may run nested sandboxes
 # clone3 keeps its flags in memory no filter can read, so without nested
 # sandboxes it is refused as a whole, answering "not implemented" (ENOSYS)
-# so the C library falls back to clone (review K-2, as in Flatpak).
-# Apart from this list, every call through the x32 ABI is refused. 32-bit
-# x86 calls end the process, except for an app whose start program is
-# 32-bit: there they get the same statuses through their own numbers
-# (review K-3), apart from socketcall, whose socket family the filter
-# cannot read.
-# These are the statuses of an app's filter. SAM's unpack sandboxes use
-# the default one and also refuse memfd_create, memfd_secret and shmget,
-# answering "not implemented" (ENOSYS), since the unpacking's address-space
-# limit does not count the memory they keep (spec B1-1); apps keep all three.
-# Reviewed 2026-11-16 against the headers of Linux 6.x (x86_64 and the
-# generic table aarch64 uses); statuses made exact 2026-11-19 (audit
-# S-F10), with clock_adjtime, quotactl_fd, fspick and mount_setattr now
-# blocked like their siblings; open_tree_attr (Linux 6.15) on 2026-11-25
-# (review R67).
+# so the C library falls back to clone (as in Flatpak).
+# Apart from this list, every call through the x32 ABI is refused (EPERM),
+# and so is every 32-bit x86 call, except for an app whose start program is
+# 32-bit: there they get the same statuses through their own numbers, apart
+# from socketcall, whose socket family the filter cannot read.
+# These are the statuses of an app's filter. The filter of SAM's unpack
+# sandboxes, always without nested sandboxes, also refuses memfd_create,
+# memfd_secret and shmget, answering "not implemented" (ENOSYS), since the
+# unpacking's address-space limit does not count the memory they keep, and a
+# second process (EPERM), unless the AppImage unpacks itself.
+# Reviewed against the headers of Linux 6.x (x86_64 and the generic table
+# aarch64 uses), open_tree_attr (Linux 6.15) included.
 _sysctl	allowed
 accept	allowed
 accept4	allowed
