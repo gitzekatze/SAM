@@ -177,7 +177,7 @@ fn granted_places_are_shown_where_they_really_are() {
     assert_eq!(shown.collect::<Vec<_>>(), want);
     // A file opened from a folder that the app may only read is shown by that
     // folder alone, so it stays read-only.
-    assert!(judged.opened.iter().all(|file| file.fd.is_none()));
+    assert!(judged.opened[0].fd.is_none());
     // The level of opened files; on means what it always meant.
     for (level, access) in [("true", rw), ("'read-write'", rw), ("'read-only'", ro)] {
         let text = format!("format = 1\nfiles.opened_files = {level}");
@@ -417,7 +417,7 @@ fn rule_4_shows_start_places_and_the_folders_that_hold_them_read_only() {
     let tools = "[{ path = '{home}/tools', access = 'read-write' }]";
     let tools = format!("format = 1\nfiles = {{ opened_files = true, extra_folders = {tools} }}");
     let opened = h.judge(&tools, &["tools/other"]).unwrap().opened;
-    assert!(opened.iter().all(|file| file.fd.is_none()));
+    assert!(opened[0].fd.is_none());
     // user-dirs.dirs is read from XDG_CONFIG_HOME.
     h.file("cfg/user-dirs.dirs", r#"XDG_MUSIC_DIR="$HOME/Sound""#);
     let music = "format = 1\nfiles.user_folders.music = 'read-only'";
@@ -548,7 +548,10 @@ fn logins_scripts_and_fonts_behind_deeper_links_count_where_they_lead() {
                   dat/themes dat/icons dat/color-schemes dat/user-tmpfiles.d \
                   dat/nautilus-python/extensions dat/nemo-python/extensions \
                   dat/caja-python/extensions dat/thunarx-python/extensions \
-                  dat/file-manager/actions";
+                  dat/file-manager/actions dat/cinnamon/applets dat/cinnamon/desklets \
+                  dat/cinnamon/extensions dat/budgie-desktop/plugins dat/contractor \
+                  dat/xfce4/helpers dat/thumbnailers dat/bash-completion/completions \
+                  dat/fish/vendor_conf.d dat/nushell/vendor/autoload";
     let mut missed = Vec::new();
     for (names, rule) in [(logins, 2), (loaded, 4)] {
         for name in names.split(' ') {

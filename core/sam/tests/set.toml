@@ -462,11 +462,11 @@ ask no true files.opened_files=read-only; opened Music/b | grep -c 'opened file'
 SAM: exited normally
 
 SAM: SAM shows the user folder Documents at "{root}/saving/Documents" read-only, because it holds "{root}/saving/Documents/fonts", where "{root}/saving/.local/share/fonts" leads, from which other programs load files or run commands
-SAM: SAM shows the opened file "{root}/saving/Documents/a" read-only, because it lies in the user folder Documents, which the app may only read. To save it, open it from another folder, or take this one away from the app.
+SAM: SAM shows the opened file "{root}/saving/Documents/a" read-only, because it lies in the user folder Documents, which the app may only read. To save changes, open a copy from a folder that the app has no access to, or take this one away from the app.
 SAM: exited normally
 
 SAM: SAM shows the user folder Documents at "{root}/saving/Documents" read-only, because it holds "{root}/saving/Documents/fonts", where "{root}/saving/.local/share/fonts" leads, from which other programs load files or run commands
-SAM: SAM shows the opened file "{root}/saving/Music/b", which leads to "{root}/saving/Media/b", read-only, because it lies in the user folder Music, which the app may only read. To save it, let the app change that folder.
+SAM: SAM shows the opened file "{root}/saving/Music/b", which leads to "{root}/saving/Media/b", read-only, because it lies in the user folder Music, which the app may only read. To save changes, open a copy from a folder that the app has no access to, or let the app change this one.
 SAM: exited normally
 
 SAM: SAM shows the user folder Documents at "{root}/saving/Documents" read-only, because it holds "{root}/saving/Documents/fonts", where "{root}/saving/.local/share/fonts" leads, from which other programs load files or run commands
@@ -479,7 +479,7 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
         "files.user_folders.documents" (off, read-only, read-write): [Some access] read and change your Documents folder; SAM shows the user folder Documents at "{root}/saving/Documents" read-only, because it holds "{root}/saving/Documents/fonts", where "{root}/saving/.local/share/fonts" leads, from which other programs load files or run commands
         "folder:{root}/saving/Media" (off, read-only, read-write): [Think twice] read and change "{root}/saving/Media"; SAM shows the extra folder "{root}/saving/Media" read-only, like the user folder Music, which is the same place
 
-because it lies in the user folder Music, which the app may only read. To save it, let the app change that folder.
+because it lies in the user folder Music, which the app may only read. To save changes, open a copy from a folder that the app has no access to, or let the app change this one.
 {"data": {"app": "appimage-app-1"}, "ok": true}
 0
 ''']
