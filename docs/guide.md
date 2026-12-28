@@ -198,9 +198,9 @@ with an empty home.
 **In a script,** `--yes` answers the question, for an app without anything rated
 *Think twice* or *Dangerous*. For any other, name the permissions and the exact
 file: `sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes`. The
-checksum is what `sha256sum` prints for the AppImage. `--checksum` works without
-the other two as well, and SAM then takes no other file.
-[SAM for scripts](json.md) describes SAM's answers.
+checksum is what `sha256sum` prints for the AppImage. When a script updates an
+app, name the checksum in every case: with `--yes` alone, any file at that path
+gets what the app saved. [SAM for scripts](json.md) describes SAM's answers.
 
 ## When an app does not work
 

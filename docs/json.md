@@ -1,8 +1,8 @@
-# What SAM's new core replies to scripts
+# SAM for scripts
 
-`sam-jail --json COMMAND` ends its output with one line of JSON, the reply. This
-page is the contract of the new core in `core/`; until that core takes its
-place, today's `sam-jail` replies as `json-interface.md` says.
+`sam-jail --json COMMAND` ends its output with one line of JSON, a text format
+that programs read easily: the reply. This page is the contract for it, so it
+says what a script may rely on.
 
 ```json
 {"ok": true, "data": {"app": "appimage-example-1"}}
