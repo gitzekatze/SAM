@@ -6,29 +6,40 @@
 #
 # The package is built from the archive in out/ (source.sh) with the network
 # cut, and needs nothing but what its recipe names, beside the system's own
-# tools for building packages. It then lies in out/packages.
+# tools for building packages. It then lies in out/packages/SYSTEM, with the
+# index that the system's own tool makes of it. For a release the maintainer
+# signs that folder (sign.sh), and people's computers read it.
 set -eu
 . /etc/os-release
 out=$PWD/out
+folder=$out/packages/$ID-${VERSION_ID-}
 
 # required() prints the packages that need the one with the program $1.
 case $ID in
 fedora)
     dnf -y install dnf5-plugins rpm-build
     dnf -y builddep core/packaging/sam-jail.spec
-    unshare --net rpmbuild -bb -D "_sourcedir $out" -D "_rpmdir $out/packages" core/packaging/sam-jail.spec
-    dnf -y install "$out"/packages/*/*.rpm
+    unshare --net rpmbuild -bb -D "_sourcedir $out" -D "_rpmdir $folder" core/packaging/sam-jail.spec
+    dnf -y install "$folder"/*/*.rpm createrepo_c
+    createrepo_c "$folder"
     required() { rpm -q --whatrequires "$(rpm -qf --qf '%{NAME}' "$1")"; }
     ;;
 arch)
-    # makepkg refuses to run as root, and only root installs what it needs.
+    # Arch has no versions. makepkg refuses to run as root, and only root
+    # installs what it needs. It also wants the signature of the archive, which
+    # is made only for a release, from what was judged here.
+    folder=$out/packages/arch
     useradd -m builder
     cp core/packaging/PKGBUILD "$out"/*.tar.xz /home/builder
+    cd /home/builder
+    for archive in *.tar.xz; do touch "$archive.asc"; done
     su - builder -c "makepkg --printsrcinfo" | sed -nE 's/^\t(make)?depends = //p' |
         xargs pacman -S --noconfirm --needed
-    unshare --net su - builder -c makepkg
-    install -D -t "$out/packages" /home/builder/*.pkg.tar.zst
-    pacman -U --noconfirm "$out"/packages/*
+    unshare --net su - builder -c "makepkg --skippgpcheck"
+    repo-add sam-jail.db.tar.gz ./*.pkg.tar.zst
+    # The two names that pacman asks for are links here, and files there.
+    install -D -t "$folder" ./*.pkg.tar.zst sam-jail.db sam-jail.files
+    pacman -U --noconfirm "$folder"/*.zst
     required() { pacman -Qi "$(pacman -Qqo "$1")" | grep '^Required By'; }
     ;;
 debian | ubuntu)
@@ -44,8 +55,13 @@ debian | ubuntu)
     for file in core/packaging/debian.*; do cp "$file" "debian/${file##*.}"; done
     apt-get build-dep -y ./
     unshare --net dpkg-buildpackage -b -us -uc
-    install -D -t "$out/packages" ../sam-jail_*.deb
-    apt-get install -y "$out"/packages/*.deb
+    install -D -t "$folder" ../sam-jail_*.deb
+    cd "$folder"
+    apt-get install -y ./*.deb apt-utils
+    apt-ftparchive packages . >Packages
+    # The origin is there from the first release on: apt asks everybody before
+    # it accepts another one.
+    apt-ftparchive -o APT::FTPArchive::Release::Origin=SAM release . >Release
     required() { apt-cache rdepends --no-recommends "$(dpkg-query -S "$1" | cut -d : -f 1)"; }
     ;;
 *)
