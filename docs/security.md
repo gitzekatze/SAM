@@ -198,8 +198,8 @@ shown and stops nothing.
 - A file can have a second name in another folder (a hard link). Where a key
   file has one in a folder you grant, SAM does not notice, and the app can
   read the key there. SAM notices it only for a file that you open with the
-  app, and only where that file is itself one of the places named above, such
-  as `~/.netrc`; not where it lies inside one, such as a key in `~/.ssh`.
+  app, and only where that file is itself a protected place, such as
+  `~/.netrc`; not where it lies inside one, such as a key in `~/.ssh`.
 - A folder can also show another one inside it (a bind mount). SAM does not
   notice where a folder that the app may change shows one in this way that you
   granted read-only: the app can change it there. Nor does it recognise
