@@ -1,7 +1,6 @@
 #!/bin/sh
-# Builds SAM's package for the system that it runs on, Fedora or Arch, and
-# installs it, as root in a throwaway container (core/ci/cases.sh, before the
-# attack cases):
+# Builds SAM's package for the system that it runs on and installs it, as root
+# in a throwaway container (core/ci/cases.sh, before the attack cases):
 #
 #     core/packaging/package.sh
 #
@@ -32,12 +31,35 @@ arch)
     pacman -U --noconfirm "$out"/packages/*
     required() { pacman -Qi "$(pacman -Qqo "$1")" | grep '^Required By'; }
     ;;
+debian | ubuntu)
+    # No package brings what it only recommends.
+    echo 'APT::Install-Recommends "false";' >/etc/apt/apt.conf.d/sam
+    apt-get update
+    apt-get install -y build-essential
+    version=$(sed -n '1s/.*(\(.*\)-.*/\1/p' core/packaging/debian.changelog)
+    work=$(mktemp -d)
+    tar -xJf "$out/sam-jail-$version.tar.xz" -C "$work"
+    cd "$work/sam-jail-$version"
+    mkdir debian
+    for file in core/packaging/debian.*; do cp "$file" "debian/${file##*.}"; done
+    apt-get build-dep -y ./
+    unshare --net dpkg-buildpackage -b -us -uc
+    install -D -t "$out/packages" ../sam-jail_*.deb
+    apt-get install -y "$out"/packages/*.deb
+    required() { apt-cache rdepends --no-recommends "$(dpkg-query -S "$1" | cut -d : -f 1)"; }
+    ;;
+*)
+    echo "::error::core/packaging has no recipe for this system, $ID"
+    exit 1
+    ;;
 esac
 
 # GTK's picture loaders bring Bubblewrap, and others systemd, also where the
 # recipe forgot them. So the package is asked for each program that SAM needs,
-# apart from coreutils and the shell.
+# apart from coreutils and the shell, and on Ubuntu from the Bubblewrap that it
+# brings itself.
 for program in bsdtar busctl bwrap unsquashfs xdg-dbus-proxy; do
+    [ "$ID $program" != "ubuntu bwrap" ] || continue
     required "/usr/bin/$program" | grep -w sam-jail || {
         echo "::error::SAM's package does not require the one with $program"
         exit 1

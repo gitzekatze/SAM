@@ -1,0 +1,8 @@
+# Ubuntu lets a program make user namespaces, which every box of SAM's needs,
+# only where an AppArmor profile allows it. This one allows it to sam-jail and
+# to what that starts, and limits nothing: SAM's boxes do that (docs/design.md,
+# section 8).
+abi <abi/4.0>,
+profile sam-jail /usr/bin/sam-jail flags=(unconfined) {
+  userns,
+}

@@ -1,0 +1,24 @@
+# SAM's package for Debian 13 and Ubuntu 26.04 and later. In a build, the files
+# debian.* of this folder are the folder debian/ (package.sh). What differs
+# between the two systems is in debian.rules.
+Source: sam-jail
+Section: utils
+Priority: optional
+Maintainer: gitzekatze <206283406+gitzekatze@users.noreply.github.com>
+Homepage: https://github.com/gitzekatze/SAM
+Standards-Version: 4.7.2
+# The last three are for what Ubuntu's package has besides.
+Build-Depends: debhelper-compat (= 13), cargo (>= 1.92), libadwaita-1-dev, libseccomp-dev, pkgconf,
+ dh-apparmor, libcap-dev, meson
+
+# The libraries of its programs the build finds itself; these are the programs
+# that SAM starts. Every Debian and Ubuntu has coreutils.
+Package: sam-jail
+Architecture: amd64 arm64
+Depends: ${shlibs:Depends}, ${misc:Depends}, ${sam:Depends}, libarchive-tools, squashfs-tools, systemd
+# For the file manager, which then offers SAM for AppImages, and for sound.
+Recommends: desktop-file-utils, pipewire-pulse
+Description: runs AppImages in a sandbox with only the permissions you allow
+ SAM adds an AppImage by unpacking it in a sealed box, proposes the fewest
+ permissions it needs, and gives it a menu entry that always starts it in a
+ Bubblewrap sandbox with only those permissions.

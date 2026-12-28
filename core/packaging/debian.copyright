@@ -1,0 +1,30 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: SAM
+Source: https://github.com/gitzekatze/SAM
+
+Files: *
+Copyright: SAM contributors
+License: GPL-3+
+ The full text is in /usr/share/common-licenses/GPL-3.
+Comment: One of SAM's programs is static, so parts of the GNU C Library are in
+ it. They are under the LGPL, version 2.1 or later, whose full text is in
+ /usr/share/common-licenses/LGPL-2.1.
+
+Files: data/io.github.gitzekatze.SAM.svg
+Copyright: Microsoft Corporation
+License: Expat
+ The full text is in /usr/share/licenses/sam-jail/ICON-LICENSE.md.
+
+Files: core/vendor/*
+Copyright: the authors that /usr/share/licenses/sam-jail/THIRD-PARTY-LICENSES names
+License: Expat
+ Each crate that is part of SAM's programs offers this licence, most beside
+ another. The full texts are in
+ /usr/share/licenses/sam-jail/THIRD-PARTY-LICENSES.
+
+Files: bubblewrap/*
+Copyright: the authors of Bubblewrap
+License: LGPL-2+ and LGPL-2.1+
+ The full texts are in /usr/share/common-licenses/LGPL-2 and
+ /usr/share/common-licenses/LGPL-2.1.
+Comment: Only the package for Ubuntu has this program.
