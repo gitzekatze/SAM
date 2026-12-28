@@ -94,8 +94,9 @@
 // starter's ELF header there makes libarchive 3.8.11 take the image for a
 // self-extracting 7-Zip archive, and on a pipe libarchive finds no format
 // whose index lies at a file's end, such as zip, so bsdtar reads nothing
-// of a type 1 AppImage but its ISO 9660 image. An image of which
-// bsdtar finds nothing, which it then reads as an empty tar archive, unpacks to nothing and so is damaged.
+// of a type 1 AppImage but its ISO 9660 image. An image of which bsdtar
+// finds nothing, which it then reads as an empty tar archive, unpacks to
+// nothing and so is damaged.
 //
 // dwarfsextract is the first runnable file of that name in /usr/local/bin,
 // /usr/bin or /bin, links followed (found()). The box shows neither

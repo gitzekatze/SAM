@@ -2,7 +2,8 @@
 //
 // Each app has a folder of its own, ~/.local/share/sam-jail/apps/ID/, which
 // holds its permissions.toml, its record.toml, the unpacked app, its icon, if
-// it has one that SAM takes, and its private home.
+// it has one that SAM takes, and its private home. The earlier SAM kept its
+// apps in ~/.local/share/sam/, so the two never read each other's records.
 //
 // The ID names that folder, so it may hold only ASCII letters, digits, "-"
 // and "_", at most 128 of them, and may not start with "-": no "/", no
@@ -224,10 +225,10 @@ impl Record {
 
     // What SAM keeps of the app `id`, each file read once: its record, its
     // permissions, and their text, which the check covers. With `checked`
-    // it fails with the answer "review" (Error::Declined), where the check does not fit, and
-    // without it the record then comes without its places `granted`, which
-    // prove nothing and may belong to other grants. Each error names its
-    // file, and for an app that is there, what to do.
+    // it fails with the answer "review" (Error::Declined), where the check
+    // does not fit, and without it the record then comes without its places
+    // `granted`, which prove nothing and may belong to other grants. Each
+    // error names its file, and for an app that is there, what to do.
     pub fn kept(
         home: &Path,
         id: &AppId,

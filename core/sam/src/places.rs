@@ -237,10 +237,10 @@ const DEVICES: [&str; 4] = ["/dev", "/proc", "/run", "/sys"];
 // The name of the folder the earlier SAM kept in the settings folder, the
 // data folder and the runtime folder. Rule 3 covers these three, and the
 // folder its settings file moved the unpacked apps to (todays_unpack), so
-// no app reaches what the earlier SAM and its apps left. That file is read
-// only where a grant or an opened file is judged, whose start a damaged one
-// stops, and for the fonts and theme files every box shows, none of which
-// a damaged one lets the box show.
+// no app reaches what lies there. That file is read only where a grant or
+// an opened file is judged, whose start a damaged one stops, and for the
+// fonts and theme files every box shows, none of which a damaged one lets
+// the box show.
 const TODAYS_SAM: &str = "sam";
 
 // resolve's error after 40 links on the way: a loop, or as good as one.
