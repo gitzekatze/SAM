@@ -13,10 +13,10 @@
 # does not reach yet is on core/tests/waiting.toml. A case that cannot run
 # fails; none is skipped. Once a week (and when started by hand with a
 # number of rounds), the job weekly judges the core with many rounds of its
-# random case and a new seed, and on the next Fedora and Debian. On the
-# schedule, core-deny runs beside it, and no other job. core-lint checks what
-# needs no box, and every-check, the last job, stands for all others: a new
-# job joins the list `needs` there, or every-check fails.
+# random case and a new seed, and on the next Fedora and Debian, and Arch.
+# On the schedule, core-deny runs beside it, and no other job. core-lint checks
+# what needs no box, and every-check, the last job, stands for all others: a
+# new job joins the list `needs` there, or every-check fails.
 name: Core
 
 on:
@@ -90,18 +90,27 @@ jobs:
           git ls-files -z '*.sh' | xargs -0 shellcheck -S warning
           pipx run ruff==0.17.5 check .
           pipx run zizmor==1.31.1 --offline --min-severity medium --config .github/zizmor.yml .github/workflows
+      # Wrong names in the workflows' expressions, which GitHub reads as empty,
+      # and the shell in their run: lines. The release build, checked against
+      # the checksum its release lists for this file.
+      - name: actionlint
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
       # The limits and the script are the base's, so a pull request can change
       # neither its limits nor its rules (core/ci/size-check.py). The base is
-      # the commit before a push, and else HEAD^1: for a pull request, the
-      # first parent of the merge commit it is tested as. A base that is
-      # missing, or has no script, fails.
+      # the commit before a push; for a pull request HEAD^1, the first parent
+      # of the merge commit it is tested as; and main where the run was started
+      # by hand. A base that is missing, or has no script, fails.
       - name: The size
         env:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
         run: |
           python3 -I core/ci/tests/size_check_self_test.py
-          if [ "$EVENT" = push ]; then base=$BEFORE; else base=HEAD^1; fi
+          case "$EVENT" in push) base=$BEFORE ;; pull_request) base=HEAD^1 ;; *) base=origin/main ;; esac
           git show "$base:core/ci/size-check.py" > "$RUNNER_TEMP/size-check.py"
           python3 -I "$RUNNER_TEMP/size-check.py" --check "$base"
       - name: Packages and Rust
@@ -242,7 +251,8 @@ jobs:
         system: [ubuntu-26.04, ubuntu-26.04-arm, fedora-44, fedora-45, debian-13, arch]
     runs-on: ${{ startsWith(matrix.system, 'ubuntu') && matrix.system || 'ubuntu-26.04' }}
     timeout-minutes: 40
-    # Arch changes daily, so its failure shows, and stops no pull request.
+    # Arch changes daily, so its failure shows, and stops no pull request. The
+    # job weekly has Arch too, and there a failure turns the run red.
     continue-on-error: ${{ matrix.system == 'arch' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -269,15 +279,15 @@ jobs:
   # random changes to an AppImage runs many rounds, with a seed drawn when
   # the run starts and named in the log, so a failure can be repeated: every
   # week tries inputs nobody knew in advance. The harness refuses a count or
-  # a seed that is no number. Fedora Rawhide and Debian testing run that
-  # case as each pull request does: they warn early of a change in the tools
-  # SAM uses. No pull request waits for this job.
+  # a seed that is no number. Fedora Rawhide, Debian testing and Arch run
+  # that case as each pull request does: they warn early of a change in the
+  # tools SAM uses. No pull request waits for this job.
   weekly:
     if: github.event_name == 'schedule' || inputs.case_rounds != ''
     strategy:
       fail-fast: false
       matrix:
-        system: [ubuntu-26.04, fedora-rawhide, debian-testing]
+        system: [ubuntu-26.04, fedora-rawhide, debian-testing, arch]
     runs-on: ${{ startsWith(matrix.system, 'ubuntu') && matrix.system || 'ubuntu-26.04' }}
     timeout-minutes: 150
     steps:

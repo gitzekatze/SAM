@@ -19,7 +19,7 @@ checks a person still does by hand.
 | Contract checks | SAM's assumptions about the outside world hold here (`sam-jail doctor --contracts`) | see [contracts](contracts.toml) | every change |
 | Early warning | the contracts and sandbox tests on tomorrow's distributions (`tests/canary/`); a broken contract or a failed test group fails the run | Actions → Early warning | every night |
 | Weekly fuzz run | a long fuzz run of the parsers of untrusted data (`.github/workflows/fuzz.yml`), with a random seed drawn at the start and named in the log | Actions → Weekly fuzz run | every week |
-| Weekly run of the core | all cases and tests of the new core (the job weekly in `.github/workflows/core.yml`): on Ubuntu 26.04 with 2,000 random changes to an AppImage handed to `add`, from a random seed drawn at the start and named in the log, and on Fedora Rawhide and Debian testing, as an early warning about the tools SAM uses; beside it, the check of the core's dependencies for new security advisories (the job core-deny) | Actions → Core, by hand with a number of rounds and, to repeat a run, its seed | every week |
+| Weekly run of the core | all cases and tests of the new core (the job weekly in `.github/workflows/core.yml`): on Ubuntu 26.04 with 2,000 random changes to an AppImage handed to `add`, from a random seed drawn at the start and named in the log, and on Fedora Rawhide, Debian testing and Arch Linux, as an early warning about the tools SAM uses; beside it, the check of the core's dependencies for new security advisories (the job core-deny) | Actions → Core, by hand with a number of rounds and, to repeat a run, its seed | every week |
 | Manual checks | what needs a real desktop or a person (this page, below) | by hand | before a release |
 
 "Every code change" means every push to `main` and every pull request that
@@ -489,7 +489,7 @@ Fedora, Debian and Arch core jobs lift the rule on their runner and take all
 of Ubuntu's AppArmor profiles out of force there, so that none of them stands
 in for a wall of SAM's. Once a week the job weekly runs the same script on
 Ubuntu 26.04 (x86), with many random rounds, and in a container on Fedora
-Rawhide and Debian testing. Its Ubuntu part fails unless the harness itself
+Rawhide, Debian testing and Arch Linux. Its Ubuntu part fails unless the harness itself
 reports the seed and the number of rounds the job asked for.
 
 The job core-lint in the same workflow checks what needs no box: the format
@@ -499,7 +499,7 @@ others: it is green only if each of them succeeded, so one that failed, was
 cancelled or was left out makes it red, and so does a new job that its list
 `needs` does not name. Two are no part of it: the weekly job, which a pull
 request leaves out, and a failure of the core job on Arch, which shows on
-that job alone.
+that job alone and turns the weekly run red.
 
 The Ubuntu core jobs also test the new core's window (`core/sam-window`), with
 the installed `sam-jail` and Ubuntu's rule on: `core/tests/window/flow.sh`
