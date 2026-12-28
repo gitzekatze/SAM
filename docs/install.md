@@ -1,12 +1,12 @@
 # Install SAM
 
-The new SAM has no release yet, so there is no package and nothing to download. This
-page shows how to build SAM from its source code and install it. You need a
+The new SAM has no release yet, so there is no package and nothing to download.
+This page shows how to build SAM from its source code and install it. You need a
 terminal, the right to install software (`sudo`), and an internet connection.
 
-> **If you had the earlier SAM** on this computer, stop here and first follow the
-> steps in the [changelog](../CHANGELOG.md#if-you-had-the-earlier-sam). They save
-> the files of your apps before anything is removed.
+> **If you had the earlier SAM** on this computer, stop here and first follow
+> the steps in the [changelog](../CHANGELOG.md#if-you-had-the-earlier-sam). They
+> save the files of your apps before anything is removed.
 
 ## Which systems
 
@@ -192,8 +192,8 @@ sam-jail doctor
 The command starts a test app in a sandbox and tells for each part whether it
 works. If a line begins with `missing`, it says what does not work and why. The
 command does not try `unsquashfs` and `bsdtar`: SAM says that one of them is
-missing only when you add an app. [The guide](guide.md#check-this-computer) explains the answer, and goes
-on with your first app.
+missing only when you add an app. [The guide](guide.md#check-this-computer)
+explains the answer, and goes on with your first app.
 
 ## Update SAM
 

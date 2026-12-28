@@ -103,8 +103,8 @@ swap a part of its path for a link. So SAM opens a folder once without following
 any link, judges it, and hands Bubblewrap the open handle, not the path. Before
 the app runs, SAM also reads the mounts of the finished box and compares them.
 
-*Price:* SAM needs Bubblewrap 0.12.0 or newer, as an older one follows links that
-an app planted.
+*Price:* SAM needs Bubblewrap 0.12.0 or newer, as an older one follows links
+that an app planted.
 
 ### 3. Place rules go by structure, not by a list of secrets (ADR 0003)
 
@@ -117,9 +117,9 @@ forgotten cover would be an open door. `places.rs` has all rules.
 *Price:* an editor does not see `~/.gitconfig`. A folder such as `~/dotfiles`
 cannot be allowed at all if entries at the top of the home lead into it.
 Sometimes a whole folder is read-only because of one file in it. A key that lies
-in a visible folder such as Documents is shown with that folder. The folders from
-which other programs load files are a list all the same: an app can change one
-that the list lacks, if it may change the folder around it.
+in a visible folder such as Documents is shown with that folder. The folders
+from which other programs load files are a list all the same: an app can change
+one that the list lacks, if it may change the folder around it.
 
 ### 4. Standard tools unpack, inside a box (ADR 0004)
 
@@ -134,12 +134,12 @@ start the app before the file was added again.
 
 ### 5. Filter and Landlock, without a switch to turn them off (ADR 0005)
 
-libseccomp builds the syscall filter, in the way in which Flatpak builds its own,
-and Bubblewrap loads it. The helper applies Landlock in the box, before any code
-of the app runs. No setting turns either off, as such a switch weakens an app for
-good and seldom helps it. If the filter does not load, no app starts. If the
-kernel has no Landlock, or only a part of it, the app starts, and SAM says what
-is missing.
+libseccomp builds the syscall filter, in the way in which Flatpak builds its
+own, and Bubblewrap loads it. The helper applies Landlock in the box, before any
+code of the app runs. No setting turns either off, as such a switch weakens an
+app for good and seldom helps it. If the filter does not load, no app starts. If
+the kernel has no Landlock, or only a part of it, the app starts, and SAM says
+what is missing.
 
 *Price:* the filter is a list of refused calls, because a list of allowed ones
 would break many apps. A call that the kernel adds later is allowed until
@@ -151,9 +151,9 @@ sockets.
 Some apps start a risky part, such as the reader of a picture, in a sandbox of
 its own by running `bwrap`. That cannot work inside SAM's box. So `bwrap` is a
 stand-in there, which asks SAM's *Room service* for a sandbox. This service runs
-in a second box beside the app's, with the app's view and no more, so that an app
-that takes it over has gained little. If no such sandbox can be built, the part
-does not start; it never runs without one.
+in a second box beside the app's, with the app's view and no more, so that an
+app that takes it over has gained little. If no such sandbox can be built, the
+part does not start; it never runs without one.
 
 *Price:* every start builds a second box. The service needs Linux 6.12. It
 refuses some honest requests that it cannot tell from harmful ones.
@@ -175,10 +175,10 @@ package manager updates it. So the menu entries start `/usr/bin/sam-jail` and
 nothing else, and SAM does not update itself. Packages do not exist yet; until
 then people [build SAM from source](install.md) into the same place.
 
-Ubuntu lets a program build sandboxes only if an AppArmor profile names it. SAM's
-profile names `/usr/bin/sam-jail` alone. Bubblewrap inherits the right as its
-child and has no profile of its own. SAM never advises to switch Ubuntu's rule
-off, as that would open user namespaces to every program.
+Ubuntu lets a program build sandboxes only if an AppArmor profile names it.
+SAM's profile names `/usr/bin/sam-jail` alone. Bubblewrap inherits the right as
+its child and has no profile of its own. SAM never advises to switch Ubuntu's
+rule off, as that would open user namespaces to every program.
 
 *Price:* through `sam-jail`, any program of the same person can get a sandbox
 with user namespaces.
@@ -189,9 +189,9 @@ SAM runs both from fixed paths, never from the search path. The filter is always
 the copy of the distribution, `/usr/bin/xdg-dbus-proxy`. Its version number does
 not tell whether the distribution repaired it, so SAM does not refuse an
 unrepaired one; `sam-jail doctor` names the version and what to look for. SAM
-does refuse a Bubblewrap that is too old. Bubblewrap is `/usr/libexec/sam/bwrap` where that
-exists, and else `/usr/bin/bwrap`. The first is for Ubuntu, whose own copy is too
-old. It replaces nothing of the system's.
+does refuse a Bubblewrap that is too old. Bubblewrap is `/usr/libexec/sam/bwrap`
+where that exists, and else `/usr/bin/bwrap`. The first is for Ubuntu, whose own
+copy is too old. It replaces nothing of the system's.
 
 *Price:* somebody must keep that extra copy up to date. Who builds SAM from
 source must see to it themselves.

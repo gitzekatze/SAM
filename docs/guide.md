@@ -82,10 +82,10 @@ copy.
 > app without its sandbox by mistake.
 
 **An AppImage that only its own code can unpack.** A few AppImages are packed
-in the format DwarFS. Where the program `dwarfsextract` is missing or fails, only
-the AppImage itself can unpack them, and SAM lets its code run for that only if
-you allow it, inside a sandbox. The window asks you; on the command line you add
-`--allow-self-unpack`.
+in the format DwarFS. Where the program `dwarfsextract` is missing or fails,
+only the AppImage itself can unpack them, and SAM lets its code run for that
+only if you allow it, inside a sandbox. The window asks you; on the command line
+you add `--allow-self-unpack`.
 
 ## Start and close an app
 
@@ -96,20 +96,23 @@ sam-jail run appimage-example-1
 ```
 
 - **To open a file with it,** use "Open With" in your file manager, or
-  `sam-jail open appimage-example-1 ~/Downloads/picture.png`. Name the file by its
-  full path. The app gets this one file, and nothing else of its folder.
+  `sam-jail open appimage-example-1 ~/Downloads/picture.png`. The app gets this
+  one file, and nothing else of its folder.
 - **To give an app arguments,** put them behind `--`, for example
   `sam-jail run appimage-example-1 -- --new-window`. If an argument names a
-  file, hand the app that file as well, with `--open` and its full path before
-  the `--`.
+  file, write its full path there, as SAM hands the arguments on as you typed
+  them. Hand the app that file as well, with `--open` before the `--`; there
+  the file's name is enough if you are in its folder.
 - **To close it,** use the app itself, *Close the App* in the window, or
   `sam-jail stop appimage-example-1`. SAM asks the app to close and ends it
   after ten seconds. This also helps with an app that hides in the tray.
+- **To unplug a drive that an app uses,** close the app first: until then your
+  computer refuses to unmount the drive.
 
 When an app opens a web or mail link, SAM opens it for the app in your browser
 or mail program. Your desktop asks you first if the app has no network, as a
-web link can carry data out. It also asks where the app opens a file or a link of
-another kind, as that starts another program. Only the permission "Open links
+web link can carry data out. It also asks where the app opens a file or a link
+of another kind, as that starts another program. Only the permission "Open links
 without asking" takes these questions away.
 
 ## See and change what an app may do
@@ -146,9 +149,9 @@ or with:
 sam-jail review appimage-example-1
 ```
 
-If you did not make the change, do not confirm it: answer no. As long as settings
-that were changed outside SAM are not confirmed, SAM also refuses to change them
-with `set` and to add the app again. You have two ways on:
+If you did not make the change, do not confirm it: answer no. As long as
+settings that were changed outside SAM are not confirmed, SAM also refuses to
+change them with `set` and to add the app again. You have two ways on:
 
 - **Keep the app and its files:** correct its file `permissions.toml` by hand
   ([where it lies](#where-sam-keeps-its-files), [how it is
@@ -193,7 +196,16 @@ What helps is a folder of its own: put the app's work into a folder such as
 - where other programs load files or run commands from;
 - below `/dev`, `/proc`, `/run` and `/sys`, but not on your drives in
   `/run/media`;
-- where it is not an ordinary file, but for example a folder or a device.
+- where it is not an ordinary file, but for example a folder or a device;
+- where a link on the way to it lies in a folder that the app may change, or in
+  the app's private home. The app could have made that link, to get a file that
+  it is not shown. If you want the app to have the file, open it by the path
+  that it leads to, which SAM names. A file in a folder that you allowed is not
+  refused for this, as the app sees it anyway.
+
+SAM cannot tell your own link in such a folder from one of the app's. If you
+keep a link to a folder there, such as `~/Documents/Work` to `/data/Work`, allow
+the app the folder it leads to, and its files open again.
 
 The app gets any other file that you open with it, also one in `/etc`, `/usr`,
 `/boot` or `/tmp`.
@@ -218,23 +230,24 @@ new file gets everything that the app saved. Agree only if you know where the
 file comes from. Without `--for`, a file with another name becomes a new app
 with an empty home.
 
-**In a script,** `--yes` answers SAM's question. How much a script must name with
-it depends on what the app gets:
+**In a script,** `--yes` answers SAM's question. How much a script must name
+with it depends on what the app gets:
 
 - **A new app without anything rated *Think twice* or *Dangerous*:** `--yes`
   alone is enough.
 - **A changed AppImage, or another one named with `--for`:** when a script
   updates an app, it must name the checksum: with `--yes` alone SAM refuses a
   changed AppImage. The command is `sam-jail add APPIMAGE --checksum SUM --yes`.
-- **Any app with something rated *Think twice* or *Dangerous*,** or with a folder
-  that leads to another place than before: the script must name the permissions
-  as well, with `sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes`.
+- **Any app with something rated *Think twice* or *Dangerous*,** or with a
+  folder that leads to another place than before: the script must name the
+  permissions as well, with
+  `sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes`.
 
 SUM is the SHA-256 checksum of the AppImage, a number that fits only this exact
 file. Take it from the people who publish the app, if they name it; `sha256sum`
 prints it for a file that you have. SAM's refusal names it, too, but a script
-that takes it from there agrees to whatever file lies there. [SAM for scripts](json.md) describes SAM's
-answers.
+that takes it from there agrees to whatever file lies there.
+[SAM for scripts](json.md) describes SAM's answers.
 
 ## When an app does not work
 
@@ -292,8 +305,8 @@ sam-jail uninstall
 
 This removes every app as described above, and then SAM's own folders. SAM asks
 once before that. Outside the apps' private homes it leaves every file that it
-did not make, and so your AppImages. If something cannot go, for example because an app still runs, SAM goes on
-with the rest and names what stays and why.
+did not make, and so your AppImages. If something cannot go, for example because
+an app still runs, SAM goes on with the rest and names what stays and why.
 
 SAM's programs stay, because SAM cannot know how they were installed.
 [Install SAM](install.md#remove-sam) says how to delete them.

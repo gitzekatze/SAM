@@ -65,18 +65,19 @@ Run the tests in one of these places, never in your desktop session:
 - in a virtual machine that you reach over SSH;
 - in a container of its own.
 
-In your own machine, the tests need the packages that `core/ci/cases.sh` installs
-for its system. Do not run that script itself on a machine that you want to keep:
-it installs packages and changes security settings, and is made for machines that
-are thrown away. On Ubuntu the tests also need what it sets up there. Then:
+In your own machine, the tests need the packages that `core/ci/cases.sh`
+installs for its system. Do not run that script itself on a machine that you
+want to keep: it installs packages and changes security settings, and is made
+for machines that are thrown away. On Ubuntu the tests also need what it sets up
+there. Then:
 
 ```sh
 cargo build --manifest-path core/Cargo.toml --locked
 SAM_JAIL=$PWD/core/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml --locked --no-fail-fast
 ```
 
-The tests stop at once where they see a desktop. `core/tests/desktop.sh` says how
-they recognize one, and what they miss. On the desktop of a virtual machine,
+The tests stop at once where they see a desktop. `core/tests/desktop.sh` says
+how they recognize one, and what they miss. On the desktop of a virtual machine,
 where a lost session does no harm, set `SAM_TESTS_MAY_END_THIS_SESSION=1`.
 
 There are three kinds of tests:
@@ -92,14 +93,14 @@ There are three kinds of tests:
 - **One topic.** Several small pull requests are easier to judge than a large
   one.
 - **A test that fails without the change.** For a repaired bug this is a test
-  that shows the bug. For a change to the sandbox it is an attack case, or a test
-  beside the library where no case can reach it.
+  that shows the bug. For a change to the sandbox it is an attack case, or a
+  test beside the library where no case can reach it.
 - **The same result every time.** A test that sometimes fails is a bug.
 - **No weaker tests.** A test that proves a security promise goes only together
   with the feature that it tests, and the pull request says so.
-- **Room in the size budget.** Less code is easier to judge, so SAM's code has an
-  upper limit. `size-budget.toml` holds the limits for the shipped code and for
-  the tests, with the reasons. `python3 -I core/ci/size-check.py` prints the
+- **Room in the size budget.** Less code is easier to judge, so SAM's code has
+  an upper limit. `size-budget.toml` holds the limits for the shipped code and
+  for the tests, with the reasons. `python3 -I core/ci/size-check.py` prints the
   present numbers. Pages like this one do not count. A pull request cannot raise
   its own limit; a raise is a pull request of its own, which the maintainer
   decides.
@@ -117,8 +118,8 @@ There are three kinds of tests:
   directly.
 - SAM and Flatpak are separate. SAM never changes Flatpak's files, and never
   poses as Flatpak.
-- SAM's words are plain and exact: whole sentences that say what happens and what
-  to do.
+- SAM's words are plain and exact: whole sentences that say what happens and
+  what to do.
 - What [SAM for scripts](docs/json.md) promises stays. If a change breaks a
   promise there, the number of the contract rises.
 - The version changes only when a version is published. Before 1.0, a change of

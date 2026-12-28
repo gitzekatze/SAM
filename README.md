@@ -11,7 +11,8 @@ SAM is for people who use AppImages on a Linux desktop and want to decide what
 each one may do. Apps from Flatpak come with a sandbox; AppImages do not.
 
 > [!NOTE]
-> The new SAM has no release yet. You can [build it from its source code](docs/install.md).
+> The new SAM has no release yet. You can
+> [build it from its source code](docs/install.md).
 
 ## What SAM does
 
@@ -43,8 +44,8 @@ SAM does not protect you from everything:
   app can read what you type in other X11 apps and control them.
 - **A flaw in what SAM is built on** can be a way out: in the Linux kernel, in
   Bubblewrap, or in the services of your desktop.
-- **SAM does not judge apps.** It does not know whether an app is harmful, and it
-  is no virus scanner.
+- **SAM does not judge apps.** It does not know whether an app is harmful, and
+  it is no virus scanner.
 - **An AppImage that you start without SAM** has no sandbox. SAM tells you of
   menu entries that would do that.
 
@@ -73,8 +74,8 @@ The [guide](docs/guide.md) goes through all of it.
 SAM is tested on Ubuntu 26.04 (x86-64 and 64-bit ARM) and, on x86-64, on Fedora
 44 and 45, Debian 13 and Arch Linux. Another system needs Linux 6.12,
 Bubblewrap 0.12.0 and a repaired xdg-dbus-proxy, or newer ones. The tests run on
-GitHub's machines. SAM is developed on CachyOS, which is based on Arch; the other
-systems have not been tried on real computers yet.
+GitHub's machines. SAM is developed on CachyOS, which is based on Arch; the
+other systems have not been tried on real computers yet.
 
 ## Build it from source
 
@@ -83,9 +84,10 @@ commands to build, install, update and remove SAM.
 
 ## How SAM is built and tested
 
-SAM puts proven tools together: [Bubblewrap](https://github.com/containers/bubblewrap)
-builds the sandbox, as it does for Flatpak, and a filter for calls to the kernel,
-Landlock and xdg-dbus-proxy guard it further.
+SAM puts proven tools together:
+[Bubblewrap](https://github.com/containers/bubblewrap) builds the sandbox, as it
+does for Flatpak, and a filter for calls to the kernel, Landlock and
+xdg-dbus-proxy guard it further.
 [How SAM is built, and why](docs/design.md) names the parts and the decisions.
 
 The tests attack SAM. A test program plays a hostile app in a real sandbox and
@@ -94,17 +96,17 @@ these cases stands for a threat from the threat model, and each fails if the
 attack succeeds. They run for every change on the systems named above, and
 [everyone can see the results](https://github.com/gitzekatze/SAM/actions). A
 failure on Arch, whose packages change daily, is looked into but does not stop a
-change. Once a week more of them run, with damaged AppImages made at random, also
-on the next versions of Fedora and Debian.
+change. Once a week more of them run, with damaged AppImages made at random,
+also on the next versions of Fedora and Debian.
 
 ## How SAM is made
 
-SAM is a one-person project, built with [Claude](https://www.anthropic.com/claude),
-Anthropic's AI model, as a coding assistant; the commits it helped with say
-so. The maintainer decides what SAM does and how far each permission may go,
-sets the priorities and tries SAM on a real desktop. Claude writes most of the
-code and the tests, and a change goes in only when the tests that it must pass
-are green.
+SAM is a one-person project, built with
+[Claude](https://www.anthropic.com/claude), Anthropic's AI model, as a coding
+assistant; the commits it helped with say so. The maintainer decides what SAM
+does and how far each permission may go, sets the priorities and tries SAM on a
+real desktop. Claude writes most of the code and the tests, and a change goes in
+only when the tests that it must pass are green.
 
 The next step is a pair of fresh eyes: an outside security review, planned
 before the first public beta. If you find a way out of the sandbox, please
