@@ -181,7 +181,7 @@ pub fn others(host: &Host, appimage: &Path) -> (Vec<String>, bool, Vec<String>) 
         let Ok(appimage) = fs::canonicalize(appimage) else {
             return done.send(()).ok();
         };
-        let login = vec![host.configs[0].join("autostart")];
+        let login = vec![host.config.join("autostart")];
         let all = [login, menus(&host)].into_iter().flat_map(entries);
         for (_, at) in all.filter(|(_, at)| starts(at, &appimage)) {
             tx.send(at.to_string_lossy().into()).ok()?;

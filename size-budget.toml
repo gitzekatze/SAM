@@ -7,13 +7,6 @@
 # states its reason, and every later raise is written down here with its
 # reason.
 
-# core/ci/size-check.py does not read these three any more. The script before
-# it, which judged the change that replaced it, refuses a file without them,
-# so a later change takes them out.
-total = 29665
-legacy_paths = []
-legacy_allowance = 0
-
 # Core: SAM's shipped code, as folders or single files, named by its design,
 # and all of .github: the workflow that judges it, the issue forms and the
 # settings of Dependabot and zizmor.

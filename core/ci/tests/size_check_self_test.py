@@ -120,6 +120,8 @@ def main():
          "a file with no code line is not outside")
     for raised, grown in [(dict(budget, core_budget=99), tree(core=7)),
                           (dict(budget, core_test_budget=99), tree(core_tests=5)),
+                          (dict(budget, core_test_paths=["core/tests", "core/b.rs"]),
+                           {**tree(core=4), "core/b.rs": b"x\n" * (PER_UNIT * 3)}),
                           (dict(budget, core_paths=["core", "one.rs", "tools"]), tree(core=2, outside=1))]:
         same(verdict(tree(core=2), {**grown, BUDGET: budget_text(raised)}), False,
              ("a raise, or a new path, in the change itself does not count", raised))
