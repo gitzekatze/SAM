@@ -100,14 +100,16 @@ sam-jail run appimage-example-1
   one file, and nothing else of its folder.
 - **To give an app arguments,** put them behind `--`, for example
   `sam-jail run appimage-example-1 -- --new-window`. If an argument names a
-  file, write its full path there, as SAM hands the arguments on as you typed
-  them. Hand the app that file as well, with `--open` before the `--`; there
-  the file's name is enough if you are in its folder.
+  file, write its full path there, without a link on the way (`realpath FILE`
+  prints it), as SAM hands the arguments on as you typed them. Hand the app that
+  file as well, with `--open` before the `--`; there the file's name is enough
+  if you are in its folder.
 - **To close it,** use the app itself, *Close the App* in the window, or
   `sam-jail stop appimage-example-1`. SAM asks the app to close and ends it
   after ten seconds. This also helps with an app that hides in the tray.
-- **To unplug a drive that an app uses,** close the app first: until then your
-  computer refuses to unmount the drive.
+- **To unplug a drive that an app uses,** close the app first. Until then your
+  computer usually refuses to unmount the drive, but do not rely on that: a
+  drive inside a folder that you allowed may unmount while the app still runs.
 
 When an app opens a web or mail link, SAM opens it for the app in your browser
 or mail program. Your desktop asks you first if the app has no network, as a
