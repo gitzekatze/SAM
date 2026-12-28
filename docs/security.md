@@ -83,8 +83,8 @@ covers this.
 You decide which folders an app gets: your user folders (Desktop, Documents,
 Downloads, Music, Pictures, Videos), any other folder by its path, and
 whether it may get files you open with it. Seven rules hold on top of that,
-because some folders give away more than they seem to. **No yes lifts a
-rule.**
+because some folders give away more than they seem to. **No yes lifts a rule**
+for a folder that you grant or a file that you open.
 
 | Rule | SAM refuses |
 |---|---|
@@ -94,7 +94,7 @@ rule.**
 | 4 | To let an app **change** a start place: a place from which programs outside the box load files or run commands. SAM shows such a folder read-only, and says why. It refuses to hand over a file from one. |
 | 5 | For folders: `/`, `/boot`, `/dev`, `/etc`, `/proc`, `/run`, `/sys`, `/tmp`, `/usr`, `/var/tmp` and the runtime folder, where the system keeps itself or programs outside the box listen. Your drives in `/run/media` are allowed. |
 | 6 | For opened files: anything but an ordinary file, and anything below `/dev`, `/proc`, `/run` or `/sys`, again except your drives. |
-| 7 | For opened files: one that you reach through a link that the app could have made, as the link lies in a folder that the app may change or in its private home. One such link on the way is enough. A file in a folder that you granted is not refused, as the app sees it anyway. |
+| 7 | For opened files: one that you reach through a link that the app could have made, as the link lies in a folder that the app may change or in its private home. One such link on the way is enough. A file in a folder that you granted is not refused by this rule, as the app sees it anyway. |
 
 A refused grant stops the add, the change or the start, and SAM names the
 rule. The only granted folder that SAM leaves out is one that is not there.
@@ -191,13 +191,13 @@ file that it is not shown. So SAM does not start the app, and names the link
 and the file. If you want the app to have the file, open it by the path that it
 leads to. SAM looks at every link on the way, also where a folder on the way is
 the link, and finds the app's folder also by a second path (a link or a bind
-mount). If you name a file without its path, SAM takes the path by which your
-shell entered the folder, so it sees a link there too. Where that path no
-longer leads to the folder, SAM opens nothing until you name the file by its
-full path. SAM cannot tell your own link in such a folder from one of the
-app's, so it refuses that too, each time. Where your link leads to a folder,
-such as `~/Documents/Work` to `/data/Work`, grant the app the folder it leads
-to, and its files open again.
+mount); the limits below name where it cannot. If you name a file without its
+path, SAM takes the path by which your shell entered the folder, so it sees a
+link there too. Where that path no longer leads to the folder, SAM opens nothing
+until you name the file by its full path. SAM cannot tell your own link in such
+a folder from one of the app's, so it refuses that too, each time. Where your
+link leads to a folder, such as `~/Documents/Work` to `/data/Work`, grant the
+app the folder it leads to, and its files open again.
 
 **Folders that moved.** SAM remembers where each granted folder led when you
 agreed to it. Where one leads elsewhere now, the app does not start until you
@@ -241,7 +241,8 @@ shown and stops nothing.
   the link or a folder with it (`~/Downloads/trip` to `~/Pictures`), or a
   read-only folder inside a writable one was missing at an earlier start, so
   that the app could make it. Nor is a link that one app left and you open with
-  another, which then gets the file.
+  another that may not change that folder, which then gets the file. SAM also
+  cannot help where you open such a link with a program outside any box.
 - SAM cannot always tell that two paths are one folder, as can happen with a
   network share that is mounted twice, or with a pool of disks beside its disk.
   Rule 7 does not see a link in a writable folder that you reach by such a
@@ -431,10 +432,12 @@ signals its whole group of processes reaches only the box.
   the unmount, as with `umount -l`, data that is not written yet can be lost.
   The same holds for a network share or an encrypted folder that the app was
   given: one that is unmounted by itself when nobody uses it stays mounted.
-- A drive below a granted folder can be unmounted while the app runs and has no
-  file open on it. If a sandbox of one of the app's own programs shows it, the
-  drive stays in use until that sandbox ends, although the computer reports it
-  as unmounted.
+- This does not hold for a drive that lies below a granted folder, unless you
+  granted the drive, or a folder on it, by itself, or the AppImage lies on it.
+  It can be unmounted while the app runs and has no file open on it, also where
+  you opened a file from it with the app. If a sandbox of one of the app's own
+  programs shows it, the drive stays in use until that sandbox ends, although
+  the computer reports it as unmounted.
 - If SAM is killed in the instant in which Bubblewrap makes the box's first
   process, that one process can stay. It has started nothing, but it keeps
   the granted folders open, so a drive with one of them may refuse to
@@ -854,8 +857,9 @@ only for a new app, or for the same AppImage added again, where no permission
 is rated *Think twice* or *Dangerous* and no folder leads elsewhere than you
 confirmed. For another AppImage than before it needs the file's checksum too
 (`--checksum`), and for any other permissions the checksum and a permissions
-file. A permissions file always needs the checksum beside it. Otherwise SAM
-adds nothing and hands over the text, the ratings and the checksum to confirm.
+file. Otherwise SAM adds nothing and hands over the text, the ratings and the
+checksum to confirm. With `--yes`, a permissions file always needs the checksum
+beside it; without the checksum SAM refuses at once and hands over nothing.
 [How SAM replies to
 scripts](json.md#adding-an-app-without-a-person-at-the-screen) has the
 details. `sam-jail set` has no `--yes`. `sam-jail review ID --yes` alone
@@ -911,8 +915,9 @@ start whether a program outside every box changed it. An app in its box cannot,
 as no grant shows SAM's own folders. The record also names the app's AppImage,
 which the app can read. Where something changed the record to name another file
 or folder, with the size, time and numbers that fit it, the app can read that
-one after your yes. The review shows its path but rates it *Harmless*, so look
-at the path before you confirm.
+one after your yes. The place rules do not check this path, so it can also be
+one that they refuse as a granted folder, such as `~/.ssh`. The review shows the
+path but rates it *Harmless*, so look at the path before you confirm.
 
 *Proven by:* `what_changed_outside_sam_starts_nothing_until_the_person_says_yes`, `a_program_asks_for_sam_and_only_the_full_word_is_a_yes`, `life-cycle-a-changed-app-does-not-start-until-reviewed`, `life-cycle-an-app-that-runs-is-not-reviewed`.
 
