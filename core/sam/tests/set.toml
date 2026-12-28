@@ -435,6 +435,55 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 ''']
 
+# Why the app cannot save. Each start's log says why a folder that the app may
+# change is shown read-only, here since the person's fonts lie in it, and why a
+# file opened from a folder that the app may only read stays so, and what helps:
+# nothing before the fonts lie there, nor of a file outside those folders, nor
+# where opened files are only to be read. Where two folders are one place, `set`
+# says why the one it raised stays read-only, the page says it in the rows of
+# both kinds, and the file's reason names the one that keeps it so.
+saving = ['''
+format = 1
+files.opened_files = "read-write"
+files.user_folders = { documents = "read-write", music = "read-only" }
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+opened() { "$0" open $app "$PWD/$1" >/dev/null 2>&1; "$0" logs $app | grep -e 'SAM shows' -e exited; }
+mkdir -p Documents/fonts Media other; ln -s Media Music
+for file in Documents/a Media/b other/c; do echo >$file; done
+add; opened Documents/a; ln -s "$PWD/Documents/fonts" .local/share/fonts
+echo; opened Documents/a; echo; opened Music/b; echo; opened other/c
+echo; ask yes true "folder:$PWD/Media=read-write"; "$0" info $app | grep 'only read it now'
+echo; opened Music/b | grep -o 'because it lies in .*'
+ask no true files.opened_files=read-only; opened Music/b | grep -c 'opened file'
+''', '''
+SAM: exited normally
+
+SAM: SAM shows the user folder Documents at "{root}/saving/Documents" read-only, because it holds "{root}/saving/Documents/fonts", where "{root}/saving/.local/share/fonts" leads, from which other programs load files or run commands
+SAM: SAM shows the opened file "{root}/saving/Documents/a" read-only, because it lies in the user folder Documents, which the app may only read. To let the app save it, open it from another folder, or take that folder away from the app.
+SAM: exited normally
+
+SAM: SAM shows the user folder Documents at "{root}/saving/Documents" read-only, because it holds "{root}/saving/Documents/fonts", where "{root}/saving/.local/share/fonts" leads, from which other programs load files or run commands
+SAM: SAM shows the opened file "{root}/saving/Music/b", which leads to "{root}/saving/Media/b", read-only, because it lies in the user folder Music, which the app may only read. To let the app save it, let the app change that folder.
+SAM: exited normally
+
+SAM: SAM shows the user folder Documents at "{root}/saving/Documents" read-only, because it holds "{root}/saving/Documents/fonts", where "{root}/saving/.local/share/fonts" leads, from which other programs load files or run commands
+SAM: exited normally
+
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] read and change "{root}/saving/Media"
+{"note": "SAM shows the extra folder \"{root}/saving/Media\" read-only, like the user folder Music, which is the same place"}
+{"data": {"app": "appimage-app-1"}, "ok": true}
+        "files.user_folders.documents" (off, read-only, read-write): [Some access] read and change your Documents folder, but only read it now. SAM shows the user folder Documents at "{root}/saving/Documents" read-only, because it holds "{root}/saving/Documents/fonts", where "{root}/saving/.local/share/fonts" leads, from which other programs load files or run commands
+        "folder:{root}/saving/Media" (off, read-only, read-write): [Think twice] read and change "{root}/saving/Media", but only read it now. SAM shows the extra folder "{root}/saving/Media" read-only, like the user folder Music, which is the same place
+
+because it lies in the user folder Music, which the app may only read. To let the app save it, let the app change that folder.
+{"data": {"app": "appimage-app-1"}, "ok": true}
+0
+''']
+
 # Folders that moved. The page names both places. SAM asks where a folder goes
 # off and on again in one change, and names each folder's own two places where
 # two are changed. In two changes the second lists where the folder leads. And
