@@ -267,9 +267,9 @@
 //                             permissions, or change = { home = {...} }: more
 //                             of the home, as [home] makes it, a link that is
 //                             there already pointed elsewhere; with review =
-//                             VALUES: SAM reviews the app with --yes, and
-//                             VALUES holds the reply and what it tells (SAM's
-//                             errors); and with
+//                             VALUES: SAM reviews the app with --yes and the
+//                             checksum that SAM names, and VALUES holds the
+//                             reply and what it tells (SAM's errors); and with
 //                             expect = {...}, a start judged as [expect]
 //                             says, with the case's looks or its own (look =
 //                             [PATH...]), the case's requests on the session

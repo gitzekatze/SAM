@@ -5102,9 +5102,9 @@ than not: it does so also where a third folder keeps the place read-only, and
 where the record cannot tell the places apart. `sam-jail review`, and an add
 for an app the core has, have no such line: they ask in any case unless `--yes`
 is given and enough, and list every folder the app may change; an add with a
-file also lists what that takes away. There is no `--yes` for a change: where a yes is
-needed and nobody can be asked, the core changes nothing, and a script hands in
-the whole file with `sam-jail add` (above).
+file also lists what that takes away. There is no `--yes` for a change: where a
+yes is needed and nobody can be asked, the core changes nothing, and a script
+hands in the whole file with `sam-jail add` (above).
 
 A place rule refuses a folder before the question. The core holds the app's lock
 alone from before it reads the settings until the new ones are stored, and
