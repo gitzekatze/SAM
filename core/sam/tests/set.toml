@@ -502,7 +502,8 @@ ln -sfn two Documents; ln -sfn four Pictures; "$0" info $app | grep -A1 '^    Do
 ask no true $docs=off $docs=read-only
 ask no true $docs=read-write files.user_folders.pictures=read-write
 change $docs=off; change $docs=read-only; led
-mkdir -p .config/sam; echo = >.config/sam/config.toml; "$0" info $app | grep -c config.toml
+mkdir -p .config/x; chmod 0100 .config/x; "$0" info $app | grep -c 'cannot read .*/\.config/x"'
+chmod 0700 .config/x
 ''', '''
     Documents: read-only
         "files.user_folders.documents" (off, read-only, read-write): [Think twice] read your Documents folder, which led to "{root}/moved/one" and leads to "{root}/moved/two" now

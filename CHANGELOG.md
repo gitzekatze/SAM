@@ -29,7 +29,13 @@ The new SAM takes over nothing from it, and both call their program
 2. Close your apps, then copy what you need of the files they saved. They are
    in the private homes, one folder for each app in
    `~/.local/share/sam/homes`, and for an app with a writable app folder also
-   in `~/.local/share/sam/overlays`.
+   in `~/.local/share/sam/overlays`. If you moved this folder `sam` with
+   `XDG_DATA_HOME`, or `~/.config/sam` with `XDG_CONFIG_HOME`, in version 0.1.0
+   also with `SAM_DATA_DIR` or `SAM_CONFIG_DIR`, look there. An app can have
+   left links in its folders. Look where a link leads before you open or copy
+   it, or a folder that holds it, as it may lead to a file of yours that the
+   app was never shown. This lists the links in a folder:
+   `find FOLDER -type l -printf '%p leads to %l\n'`.
 3. Run `sam-jail uninstall --keep-data --yes`. It removes the menu entries SAM
    made and brings back those of other programs that it hid. Where SAM does
    not know `uninstall`, as in version 0.1.0, run
@@ -39,11 +45,35 @@ The new SAM takes over nothing from it, and both call their program
 4. Remove its package, or the files that `make install` or `cargo install`
    put on your system.
 5. Install the new SAM and add your apps again. Each gets a new, empty private
-   home.
-6. The new SAM leaves `~/.local/share/sam` and `~/.config/sam` alone. The
-   first still holds the old private homes and the changes to writable app
-   folders, so all that your apps saved: delete it only once you have copied
-   out what you need.
+   home. Until step 6 is done, allow no app a folder in which the earlier SAM's
+   files lie, such as the one that `~/.local/share/sam` leads to.
+6. The new SAM leaves the earlier one's folders alone. Once you have copied out
+   all that you need, delete them at the places from step 2. First look at each
+   of the three below, at the folders directly in it, such as `homes`, and at
+   each app's folder in `homes` and `overlays`. Where one is a link or a mount,
+   its files lie elsewhere, and they stay there when you delete the link or
+   unmount. `readlink -f FOLDER` prints where a link leads, or the same path
+   where there is no link. `findmnt FOLDER` names a mount's drive, with the
+   folder on it in brackets, or prints nothing where there is no mount. Then, in
+   this order:
+   1. Delete the earlier SAM's files in each folder that such a link or mount
+      shows.
+   2. Unmount all that is mounted in the three, so that nothing of yours in it
+      is deleted with them.
+   3. Delete the three themselves:
+      - The unpacked apps, if `location` in `~/.config/sam/config.toml` names a
+        folder: they are in it, and in the one it named before, if you changed
+        it. Delete only the folders named like `appimage-krita-9f3c`, each with
+        a folder `AppDir` in it.
+      - `~/.local/share/sam`: all that your apps saved, and the earlier version
+        of each AppImage that SAM updated.
+      - `~/.config/sam`: your presets and the logs, which the new SAM cannot
+        use.
+
+   If another program called `sam` uses one of the last two, keep that folder.
+   In its folders `homes`, `overlays`, `extracted`, `update-backups`, `apps` and
+   `logs`, delete only what has a name that begins like `appimage-krita-9f3c`,
+   and in `presets` only the presets that you made with the earlier SAM.
 
 ## 0.1.0 - 2026-11-10
 

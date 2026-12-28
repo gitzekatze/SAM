@@ -135,11 +135,14 @@ instead, and SAM names the place at the start.
 They are called `sam-jail` and lie in `~/.local/share`, in `~/.local/state`
 and in the runtime folder. The rule follows them where a link leads, down to
 the folder of a single app, also while that folder's drive is not plugged in.
-It covers what the earlier SAM left as well: the folders called `sam` in the
-settings, data and runtime folders, and the folder to which its settings file
-moved the unpacked apps.
 
-*Proven by:* `sams_own_folders_and_todays_sams_stay_hidden_wherever_they_are`, `places-a-dot-folder-that-holds-sams-own-folders-is-refused`, `places-dot-folders-that-hold-sams-own-folders-are-refused-read-only-too`.
+SAM does not hide what the earlier SAM left in folders that you moved or linked
+to a visible place, so an app can reach it there like any other file. Nor does
+rule 7 refuse a file that you open through a link which one of the earlier
+SAM's apps left. The [changelog](../CHANGELOG.md#if-you-had-the-earlier-sam)
+says how to delete all of it.
+
+*Proven by:* `sams_own_folders_stay_hidden_wherever_they_are`, `places-a-dot-folder-that-holds-sams-own-folders-is-refused`, `places-dot-folders-that-hold-sams-own-folders-are-refused-read-only-too`.
 
 ### Start places (rule 4)
 
