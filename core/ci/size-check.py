@@ -87,8 +87,7 @@ RUST = (".rs", ".rs.in")
 HASH = (".sh", ".bash", ".py", ".yml", ".yaml", ".spec", ".rpmlintrc", ".mk", "/Makefile", "/PKGBUILD")
 PLAIN = (".css",)  # every line that is not blank counts
 NON_CODE = (".md", ".1", ".po", ".pot", ".json", ".txt", ".asc", ".sig", ".golden", ".svg", ".png", ".toml",
-            ".lock", ".xml", ".desktop", ".SRCINFO", ".AppImage", "/.gitignore", "/.git-blame-ignore-revs",
-            "/LICENSE", "/po/LINGUAS")
+            ".lock", ".xml", ".desktop", ".SRCINFO", ".AppImage", "/.gitignore", "/LICENSE", "/po/LINGUAS")
 
 
 def comment_mark(path, data):
