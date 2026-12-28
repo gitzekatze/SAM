@@ -6,8 +6,8 @@
 #     core/packaging/package.sh
 #
 # The package is built from the archive in out/ (source.sh) with the network
-# cut, and needs nothing but what its recipe names. It then lies in
-# out/packages.
+# cut, and needs nothing but what its recipe names, beside the system's own
+# tools for building packages. It then lies in out/packages.
 set -eu
 . /etc/os-release
 out=$PWD/out
