@@ -1,0 +1,30 @@
+#!/usr/bin/make -f
+# SAM's own settings for a release hold (core/Cargo.toml), as in every package.
+export RUSTFLAGS =
+
+%:
+	dh $@ --sourcedirectory=core --buildsystem=makefile
+
+# An older xdg-dbus-proxy lets an app past the filter (CVE-2026-94422). Each
+# system repaired its own, under a number of its own.
+ifeq ($(shell dpkg-vendor --query Vendor),Ubuntu)
+depends = xdg-dbus-proxy (>= 0.1.7-1ubuntu0.1)
+
+# Ubuntu's Bubblewrap follows links that an app planted, and its AppArmor
+# profile keeps programs in a box from building boxes of their own, as browsers
+# do. So the package brings one that SAM alone uses, and a profile for sam-jail.
+execute_after_dh_auto_build:
+	meson setup build bubblewrap --buildtype=release -Dselinux=disabled -Dman=disabled \
+		-Dbash_completion=disabled -Dzsh_completion=disabled -Dtests=false
+	meson compile -C build
+
+execute_after_dh_auto_install:
+	install -D -t debian/sam-jail/usr/libexec/sam build/bwrap
+	install -D -m 644 core/packaging/sam-jail.apparmor debian/sam-jail/etc/apparmor.d/sam-jail
+	dh_apparmor --profile-name=sam-jail
+else
+depends = xdg-dbus-proxy (>= 0.1.6-1+deb13u3), bubblewrap (>= 0.12.0)
+endif
+
+override_dh_gencontrol:
+	dh_gencontrol -- '-Vsam:Depends=$(depends)'

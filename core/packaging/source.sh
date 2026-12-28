@@ -4,11 +4,12 @@
 #     core/packaging/source.sh COMMIT FOLDER
 #
 # FOLDER/sam-jail-VERSION.tar.xz holds the commit, the crates that
-# core/Cargo.lock names (core/vendor) and their licences, so no build needs the
-# network. The same commit and the same version of cargo, which chooses the
-# files of a crate, give the same content on every computer, so that everybody
-# can compare it, and no code of a crate runs for it. VERSION is the one in
-# core/Cargo.toml: a package that names another finds no archive.
+# core/Cargo.lock names (core/vendor), the Bubblewrap that Ubuntu's package
+# brings (bubblewrap) and the licences of both, so no build needs the network.
+# The same commit and the same version of cargo, which chooses the files of a
+# crate, give the same content on every computer, so that everybody can compare
+# it, and no code of a crate runs for it. VERSION is the one in core/Cargo.toml:
+# a package that names another finds no archive.
 set -eu
 out=$(realpath "$2")
 commit=$(git rev-parse --verify "$1^{commit}")
@@ -20,9 +21,14 @@ stamp=$(git log -1 --format=%ct "$commit")
 git archive --prefix="$name/" "$commit" | tar -x -C "$work"
 cd "$work/$name"
 
-mkdir core/.cargo
+mkdir core/.cargo bubblewrap
 (cd core && cargo vendor --locked vendor >.cargo/config.toml)
-find core/vendor -maxdepth 3 -type f \( -iname 'licen[cs]e*' -o -iname 'copy[ir]*' \) |
+# Upstream's release, refused unless it has the checksum published with it.
+curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 --max-time 300 --retry 3 -o "$work/bw" \
+    https://github.com/containers/bubblewrap/releases/download/v0.13.1/bubblewrap-0.13.1.tar.xz
+echo "0e85c8702248b8dd64144f594147553650cdd0e4c951690345faace79c217c4d  $work/bw" | sha256sum -c -
+tar -xJf "$work/bw" -C bubblewrap --strip-components=1
+find core/vendor bubblewrap -maxdepth 3 -type f \( -iname 'licen[cs]e*' -o -iname 'copy[ir]*' \) |
     LC_ALL=C sort | xargs tail -v -n +1 >THIRD-PARTY-LICENSES
 
 tar --format=gnu --sort=name --mtime="@$stamp" --owner=0 --group=0 --numeric-owner --mode=u+rwX,go+rX,go-w \
