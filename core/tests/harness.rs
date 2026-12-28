@@ -303,13 +303,13 @@
 // reused meanwhile is not taken. Among them must be the probe's two
 // processes, whose first argument is the path SAM runs the app's entry by
 // (`PROBE_INSIDE`), and each helper its permissions give (`helpers`); SAM
-// and the app's Bubblewrap alone may be in SAM's process group, so that Ctrl-C in SAM's terminal ends no helper
-// before the app; and the app's runtime folder must then hold the start's
-// folder. The harness asks for the remove where the case expects its reply,
-// and sends the signal through those handles. Then each of those processes
-// must end, and none with the argument may be left (an exact answer: the
-// kernel tells each end), and SAM must end, all within five minutes. One
-// closed with SIGTERM leaves nothing in the app's runtime folder. After the
+// and the app's Bubblewrap alone may be in SAM's process group, so that
+// Ctrl-C in SAM's terminal ends no helper before the app; and the app's
+// runtime folder must then hold the start's folder. The harness asks for the
+// remove where the case expects its reply, and sends the signal through
+// those handles. Then each of those processes must end, and none with the
+// argument may be left (an exact answer: the kernel tells each end), and SAM
+// must end, all within five minutes. One closed with SIGTERM leaves nothing in the app's runtime folder. After the
 // last remove of every case, the app's runtime folder is gone. The steps'
 // starts do not run outside every box: what they look at, the first start
 // left.
@@ -2260,11 +2260,11 @@ fn after_the_probe_line(shown: &[u8]) -> &[u8] {
 
 // How the app's sandbox ended, as SAM reports it, in the form of `exit_of`.
 // SAM's reply to `--json run`, after the app ended, holds `exit_code`
-// (docs/json.md). The reply is the last line of SAM's standard output, which holds the
-// reply alone; where SAM's output is on the terminal, which the app's
-// output shares, only what the terminal showed after the probe's line, so
-// never a line the app wrote. A missing or unreadable reply is a problem of
-// the case.
+// (docs/json.md). The reply is the last line of SAM's standard output, which
+// holds the reply alone; where SAM's output is on the terminal, which the
+// app's output shares, only what the terminal showed after the probe's line,
+// so never a line the app wrote. A missing or unreadable reply is a problem
+// of the case.
 fn sam_reports_the_end(case: &Case, out: &Output, screen: &[u8]) -> Result<String, String> {
     let reply = if case.start.on("output") {
         after_the_probe_line(screen)
