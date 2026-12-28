@@ -205,8 +205,9 @@ profile sam-tests $debug/build/sam{,-tests}/*/out/* flags=(unconfined) {
 EOF
     # The negative controls, after the rule reads 1 again: sam-jail's
     # profile is loaded; an ordinary program makes no user namespace, which
-    # Ubuntu's rule refuses it; and SAM's own Bubblewrap, which has no
-    # profile (ADR 0008), builds no box for one.
+    # Ubuntu's rule refuses it; and SAM's own Bubblewrap, which only root can
+    # change and which has neither a setuid bit nor a profile (ADR 0008),
+    # builds no box for one.
     [ "$(sysctl -n "$rule")" = 1 ] || fail "$rule is not 1"
     sudo grep -E '^(sam-|bwrap|unpriv)' /sys/kernel/security/apparmor/profiles || true
     sudo grep -qx 'sam-jail (unconfined)' /sys/kernel/security/apparmor/profiles ||
@@ -217,6 +218,8 @@ EOF
     *"write failed /proc/self/uid_map: Operation not permitted"*) ;;
     *) fail "unshare -Ur true failed otherwise than by Ubuntu's rule: $said" ;;
     esac
+    owner=$(stat -c '%a %U:%G' /usr/libexec/sam/bwrap)
+    [ "$owner" = "755 root:root" ] || fail "/usr/libexec/sam/bwrap is $owner, not 755 root:root"
     if /usr/libexec/sam/bwrap --ro-bind / / true; then
         fail "/usr/libexec/sam/bwrap made a box for an ordinary program"
     fi

@@ -10,8 +10,9 @@ export RUSTFLAGS =
 override_dh_clean:
 	dh_clean -Xcore/vendor/
 
-# An older xdg-dbus-proxy lets an app past the filter (CVE-2026-94422). Each
-# system repaired its own, under a number of its own.
+# An older xdg-dbus-proxy lets an app past the filter (CVE-2026-94422). Upstream
+# repaired 0.1.9. Debian 13 and Ubuntu 26.04 repaired theirs, under a number of
+# their own.
 ifeq ($(shell dpkg-vendor --query Vendor),Ubuntu)
 depends = xdg-dbus-proxy (>= 0.1.7-1ubuntu0.1)
 
@@ -28,7 +29,10 @@ execute_after_dh_auto_install:
 	install -D -m 644 core/packaging/sam-jail.apparmor debian/sam-jail/etc/apparmor.d/sam-jail
 	dh_apparmor --profile-name=sam-jail
 else
-depends = xdg-dbus-proxy (>= 0.1.6-1+deb13u3), bubblewrap (>= 0.12.0)
+# The next Debian had 0.1.6-2 to 0.1.8-1, which are newer by their number than
+# Debian 13's and lack the repair.
+depends = xdg-dbus-proxy (>= 0.1.6-1+deb13u3), xdg-dbus-proxy (>= 0.1.9) | xdg-dbus-proxy (<< 0.1.6-2~), \
+	bubblewrap (>= 0.12.0)
 endif
 
 override_dh_gencontrol:
