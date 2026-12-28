@@ -52,13 +52,15 @@
 // - the app's private home, home/ in its folder, made 0700 at its first
 //   start: writable, at the home's real path, by its handle, with the
 //   folders every home has (HOME_FOLDERS);
-// - the person's fonts and theme files, the granted folders as judged, the
-//   files handed in that no granted folder holds, as the permissions say, and
-//   the AppImage file, read-only, with APPIMAGE naming it, where it is the one
-//   SAM unpacked: each by its handle at its real path (the looks at theirs),
-//   the shallowest first, so that none hides another. Why a folder or a file
-//   that the app may change is read-only all the same goes into the start's
-//   log alone, as each start would tell the person the same again;
+// - the person's fonts and theme files, but for those in whose place the
+//   app's home holds a file or a link, which SAM names, the granted folders as
+//   judged, the files handed in that no granted folder holds, as the
+//   permissions say, and the AppImage file, read-only, with APPIMAGE naming
+//   it, where it is the one SAM unpacked: each by its handle at its real path
+//   (the looks at theirs), the shallowest first, so that none hides another.
+//   Why a folder or a file that the app may change is read-only all the same
+//   goes into the start's log alone, as each start would tell the person the
+//   same again;
 // - with them the pins: each folder between a place the app may write and one
 //   in it that it may only read, writable, at its own path, by its handle.
 //   The kernel neither renames nor removes a folder with a mount of its own.
@@ -466,17 +468,43 @@ pub fn start(
         _ => {}
     }
     let home = handle(&folder, "home")?;
+    for folder in HOME_FOLDERS {
+        let place = at.join(folder);
+        made(&home, Path::new(folder)).map_err(|e| {
+            Error::Failed(format!(
+                "the app's home holds no plain folder at {} ({e}), where its box shows one, so \
+                 SAM does not start the app",
+                quoted(&place)
+            ))
+        })?;
+    }
     // Each place shown: its handle, where, whether writable.
     let looks = host.looks()?.into_iter().map(|(fd, p)| (fd, p, false));
     let mut shown: Vec<_> = looks.collect();
     let linked = host.linked_looks(&shown).into_iter();
     let linked: Vec<_> = linked.map(quoted).collect();
-    if !linked.is_empty() {
-        let linked = linked.join(", ");
-        tell(&format!(
-            "SAM does not show the app your fonts or theme files at {linked}, as a link there \
-             leads to a folder that it does not show in that place."
-        ));
+    // Where the app's home holds a file or a link in the place of one, the app
+    // keeps that: Bubblewrap would mount nothing there, or where the link
+    // leads. SAM looks by the home's handle, with no link followed.
+    let mut own = vec![];
+    shown.retain(|(_, place, _)| {
+        let there = places::open_beneath(&home, place.strip_prefix(at).unwrap_or(place));
+        let free = !there.is_err_and(|e| e.kind() != io::ErrorKind::NotFound);
+        own.extend((!free).then(|| quoted(place)));
+        free
+    });
+    let holds = format!(
+        "its private home {} holds a file or a link there. Move that away to show them.",
+        quoted(folder.join("home"))
+    );
+    let leads = "a link there leads to a folder that it does not show in that place.";
+    for (left_out, why) in [(linked, leads), (own, &holds)] {
+        if !left_out.is_empty() {
+            let left_out = left_out.join(", ");
+            tell(&format!(
+                "SAM does not show the app your fonts or theme files at {left_out}, as {why}"
+            ));
+        }
     }
     for s in judged.shown.into_iter().chain(judged.opened) {
         if let Some(why) = &s.read_only_because {
@@ -502,16 +530,6 @@ pub fn start(
     }
     shown.extend(pins);
     shown.sort_by_key(|s| s.1.components().count());
-    for folder in HOME_FOLDERS {
-        let place = at.join(folder);
-        made(&home, Path::new(folder)).map_err(|e| {
-            Error::Failed(format!(
-                "the app's home holds no plain folder at {} ({e}), where its box shows one, so \
-                 SAM does not start the app",
-                quoted(&place)
-            ))
-        })?;
-    }
     b.place(home, at, true);
     let mut writes = Vec::new();
     for (fd, place, writable) in shown {
