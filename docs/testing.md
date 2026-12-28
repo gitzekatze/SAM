@@ -499,7 +499,7 @@ others: it is green only if each of them succeeded, so one that failed, was
 cancelled or was left out makes it red, and so does a new job that its list
 `needs` does not name. Two are no part of it: the weekly job, which a pull
 request leaves out, and a failure of the core job on Arch, which shows on
-that job alone and turns the weekly run red.
+that job alone; the weekly run has Arch too and turns red there.
 
 The Ubuntu core jobs also test the new core's window (`core/sam-window`), with
 the installed `sam-jail` and Ubuntu's rule on: `core/tests/window/flow.sh`
