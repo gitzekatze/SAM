@@ -93,6 +93,12 @@ pub fn starter(machine: u16) -> Vec<u8> {
     elf
 }
 
+// What SAM takes for an AppImage by its first bytes, as a start does: one for
+// no processor in particular, whose DwarFS image holds `text` alone.
+pub fn appimage(text: &str) -> Vec<u8> {
+    [&starter(0)[..], b"DWARFS", text.as_bytes()].concat()
+}
+
 // The folder of the app `name` with `permissions`, a terminal program whose
 // start program is the system's shell, as SAM stores one on `host`.
 pub fn shell(host: &Host, name: &str, permissions: &str) -> PathBuf {
