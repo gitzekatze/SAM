@@ -114,6 +114,16 @@ impl Home {
         shown.read_only_because
     }
 
+    // The rule that refuses the folder `path`, granted read-write, or shows
+    // it read-only; 0 where neither does.
+    fn rule(&self, path: &str) -> u8 {
+        match self.grant(path, "read-write") {
+            Ok(j) if j.shown[0].access == Access::ReadOnly => 4,
+            Err(Error::Refused { rule, .. }) => rule,
+            _ => 0,
+        }
+    }
+
     fn open(&self, file: &str) -> Result<Judged, Error> {
         self.judge("format = 1\nfiles.opened_files = true", &[file])
     }
@@ -211,11 +221,26 @@ fn granted_places_are_shown_where_they_really_are() {
 
 #[test]
 fn each_rule_refuses_the_places_it_never_shows_with_its_number() {
+    each_rule_refuses("refused", "{home}");
+}
+
+// The rules and their reasons are the same where HOME names a link to the
+// home, as /home/ann may lead to /data/ann.
+#[test]
+fn a_home_behind_a_link_keeps_the_rules() {
+    each_rule_refuses("behind", "{run}/../alias");
+}
+
+// Each rule on the home of the test `name`, which HOME names as `named` and
+// the link ../alias leads to.
+fn each_rule_refuses(name: &str, named: &'static str) {
     let vars = [
+        ("HOME", named),
         ("GNUPGHOME", "{home}/Keys/gpg"),
         ("PASSWORD_STORE_DIR", "{home}/Pass/store"),
     ];
-    let h = home("refused", &vars);
+    let h = home(name, &vars);
+    symlink(h.path(""), h.root.join("alias")).unwrap();
     h.file("work/a.txt", "");
     h.file(".netrc", "");
     h.link("link", ".local");
@@ -240,6 +265,7 @@ fn each_rule_refuses_the_places_it_never_shows_with_its_number() {
         (".gnupg/keys", 2),
         ("link", 2),
         ("Sync", 2),
+        ("../alias/Sync", 2),
         ("dots", 2),
         ("vault", 2),
         ("Keys", 2),
@@ -551,12 +577,7 @@ fn logins_scripts_and_fonts_behind_deeper_links_count_where_they_lead() {
             let kept = format!("kept/{name}");
             assert_eq!(h.why(&kept), None);
             h.link(name, &kept);
-            let by = match h.grant(&kept, "read-write") {
-                Ok(j) if j.shown[0].access == Access::ReadOnly => 4,
-                Err(Error::Refused { rule, .. }) => rule,
-                _ => 0,
-            };
-            if by != rule {
+            if h.rule(&kept) != rule {
                 missed.push(name);
             }
         }
@@ -566,6 +587,26 @@ fn logins_scripts_and_fonts_behind_deeper_links_count_where_they_lead() {
         h.link(&format!("kept/{inside}"), "mine");
     }
     assert_eq!(h.why("mine"), None);
+}
+
+// A folder that SAM cannot enter now, on the way to a place of rule 2 or to a
+// start place: an app that may change the folder above could open it again.
+// So the place counts as named, whether a link at the top of the home leads
+// there, one inside a settings folder, or one in ~/bin.
+#[test]
+fn a_place_behind_a_folder_that_cannot_be_entered_counts_as_named() {
+    let h = home("shut", &[]);
+    h.folder("kept/shut");
+    let mode = |mode| fs::set_permissions(h.path("kept/shut"), PermissionsExt::from_mode(mode));
+    mode(0o000).unwrap();
+    let ruled = [".mozilla", ".config/git", "bin/tool"].map(|name| {
+        h.link(name, "kept/shut/it");
+        let rule = h.rule("kept");
+        fs::remove_file(h.path(name)).unwrap();
+        rule
+    });
+    mode(0o755).unwrap();
+    assert_eq!(ruled, [2, 2, 4]);
 }
 
 #[test]
