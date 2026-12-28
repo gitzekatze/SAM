@@ -5105,12 +5105,15 @@ name has no Latin letters, or begins with a digit or a word such as `linux`.
 - The core reads no signature of an AppImage, so it cannot say whether the new
   content comes from whoever made the old one. Today's SAM does (under
   *Signatures*).
-- `--yes` alone confirms kept settings only without a grant rated *Think
-  twice* or *Dangerous*, for which the line about a changed file does not count;
-  else it needs the text and the checksum, as for a new app. A changed file, or one named with `--for`, then gets the app's private
-  home by `--yes` without anybody having named its checksum; a script that must
-  take one content only adds `--checksum SUM`. Without a yes, the reply with
-  `--json` names the app's ID and whether the content changed.
+- `--yes` alone confirms neither changed content, also not that of a file named
+  with `--for`, nor kept settings with a grant rated *Think twice* or
+  *Dangerous*. For changed content alone a script adds its checksum:
+  `--checksum SUM --yes`. For such settings it needs the text too, as for a new
+  app. The refusal names the checksum of the file that the core looked at, and
+  what to type, and nothing that the core stored for the app changes. With
+  `--json` the reply also names the app's ID and whether the content changed.
+  Not covered: a script that passes on the checksum from the refusal, without
+  anybody looking at the file, confirms whatever lies there.
 - A permissions file handed in takes the place of the kept settings, and the
   core lists what is no longer granted and what is new.
 - Where a kept folder leads elsewhere than when you last confirmed it, the list
