@@ -780,10 +780,11 @@ runs all the same, and SAM says that its programs get no sandbox.
   of the app's with a place in it that the app may not change; one that lays
   a folder of the app's over such places; and one with a read-only place of
   its own inside such a folder.
-- A program in a room cannot move a file from one folder to another, also where
-  it may change both: as the second box has no Landlock rules for files, the
-  kernel answers as between two drives (EXDEV). Many programs, such as `mv`,
-  then copy the file and delete the old one.
+- On a kernel without a fix that Linux 7.4 and later releases of 6.12, 6.18 and
+  7.3 have, a program in a room cannot move a file from one folder to another,
+  also where it may change both. The kernel answers as between two drives
+  (EXDEV), and many programs, such as `mv`, then copy the file and delete the
+  old one.
 - A kernel before Linux 6.12 gets no rooms, as it cannot list the mounts
   safely.
 - A program that calls `/usr/bin/bwrap` by its full path does not reach the

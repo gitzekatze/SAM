@@ -243,9 +243,10 @@ grants() {
     room "a room of two/a" $base --bind "$h/two/a" /x grep -q text /x/text
     room "one that writes there" $base --bind "$h/two/a" /x touch /x/made
     room "one of all of two that writes in p" $base --bind "$h/two" /x touch /x/p/made
-    room "one that moves p" $base --bind "$h/two" /x /usr/bin/python3 -c "$rename" /x/p /x/a/moved
-    room "one that moves a file to another folder" $base --bind "$h/two" /x \
-        /usr/bin/python3 -c "$rename" /x/a/text /x/text
+    # The kernel says that p is a mount, or, without a fix of its own, that the
+    # two folders are on two drives (docs/security.md, Room service).
+    room "one that moves p" $base --bind "$h/two" /x /usr/bin/python3 -c "$rename" /x/p /x/a/moved |
+        sed 's/Device or resource busy\|Invalid cross-device link/refused/'
     room "one that moves p and writes in p/kept" $base --bind "$h/two" /x sh -c \
         'mv /x/p /x/a/moved; touch /x/p/kept/made'
     room "one that writes to the app's home" --bind / / touch "$h/.local/share/made"
@@ -739,8 +740,7 @@ the app writes there itself
 a room of two/a: code 0
 one that writes there: code 0
 one of all of two that writes in p: code 0
-one that moves p: Invalid cross-device link, code 0
-one that moves a file to another folder: Invalid cross-device link, code 0
+one that moves p: refused, code 0
 one that moves p and writes in p/kept: Read-only file system, code 1
 one that writes to the app's home: code 0
 one that writes to the fonts there: Read-only file system, code 1
