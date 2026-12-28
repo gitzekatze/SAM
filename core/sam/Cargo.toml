@@ -5,7 +5,7 @@
 # library's static part (libc6-dev, or glibc-static on Fedora) to build.
 [package]
 name = "sam"
-version = "0.0.0"
+version.workspace = true
 publish = false
 edition.workspace = true
 license.workspace = true
