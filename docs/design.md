@@ -31,7 +31,8 @@ All code lies in `core/`, in three Rust packages:
 
 `core/sam/src/lib.rs` names the library's modules with a line for each, and
 each module begins with a comment that explains it. `core/ci` holds what the
-continuous integration runs.
+continuous integration runs, and `core/packaging` what SAM's packages are made
+from.
 
 ## What happens when an app is added
 
