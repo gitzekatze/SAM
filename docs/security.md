@@ -39,7 +39,7 @@ places to it.
 | `/opt/app` | The unpacked app, read-only. |
 | `/usr/bin`, `/usr/lib` and the other program and library folders | The system's programs and libraries, read-only. `/usr/local/lib` is there only where no link lies on the way to it; Fedora Atomic's own link is allowed. |
 | Listed folders of `/usr/share`, listed files of `/etc`, the system's font cache | Fonts, icons, languages, certificates and similar data that programs need, read-only. |
-| `/run/sam` | SAM's own small programs for the box, read-only. |
+| `/run/sam` | SAM's own small programs for the box, read-only, and the sockets by which they reach SAM. |
 | `/etc/passwd`, `/etc/group` | Written by SAM: they name you and `nobody`, and no other user of the computer. |
 | `/tmp`, `/var/tmp`, `/dev/shm`, the session's runtime folder (`/run/user/…`) | Empty folders in memory, the app's own. They hold only the sockets SAM puts there, and vanish with the box. |
 | `/proc`, `/dev` | The box's own: only the app's processes, and only harmless devices such as `/dev/null`. |
@@ -73,7 +73,8 @@ covers this.
 - Every system program below `/usr/bin` is visible. It runs in the same box,
   with the app's rights.
 - The app learns the computer's name, your user name, the language, the
-  desktop, the distribution and its installed libraries.
+  desktop, the distribution and its installed libraries. `/proc` also tells
+  every app about the hardware, such as the processor and the memory.
 
 *Proven by:* `the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers`, `usr_local_lib_is_shown_only_without_a_link_on_its_way_but_fedora_atomics`, `places-the-apps-own-home-holds-nothing-of-yours`, `places-only-granted-folders-are-shown`, `layers-the-box-shows-nothing-of-the-computers-users-login-files-and-processes`, `layers-the-box-keeps-its-root-its-shared-memory-and-the-sessions-variables`, `layers-the-box-keeps-its-programs-and-temporary-folders-to-itself`.
 
@@ -196,8 +197,9 @@ shown and stops nothing.
   The rules know the usual places, not the content of files.
 - A file can have a second name in another folder (a hard link). Where a key
   file has one in a folder you grant, SAM does not notice, and the app can
-  read the key there. Only of a file that you open with the app does SAM
-  notice that it is one of the protected files itself under another name.
+  read the key there. SAM notices it only for a file that you open with the
+  app, and only where that file is itself one of the places named above, such
+  as `~/.netrc`; not where it lies inside one, such as a key in `~/.ssh`.
 - A folder can also show another one inside it (a bind mount). SAM does not
   notice where a folder that the app may change shows one in this way that you
   granted read-only: the app can change it there. Nor does it recognise
@@ -443,7 +445,8 @@ twice*. The box then shows the one X11 display you use, with a copy of its
 key.
 
 **Graphics card.** The app may use the graphics cards and read their drivers'
-files, and sees no other hardware.
+files. Of `/sys` it then also sees the cards' own folders, but not the
+computer's lists of disks, USB devices and network interfaces.
 
 An app without these switches finds no window system and no card in its box.
 One way past that is the first limit here.
@@ -814,7 +817,7 @@ only for a new app, or for the same AppImage added again, where no permission
 is rated *Think twice* or *Dangerous* and no folder leads elsewhere than you
 confirmed. For another AppImage than before it needs the file's checksum too
 (`--checksum`), and for any other permissions the checksum and a permissions
-file. Otherwise SAM adds nothing and hands over the text, the ratings and the
+file. A permissions file always needs the checksum beside it. Otherwise SAM adds nothing and hands over the text, the ratings and the
 checksum to confirm. [How SAM replies to
 scripts](json.md#adding-an-app-without-a-person-at-the-screen) has the
 details. `sam-jail set` has no `--yes`.
