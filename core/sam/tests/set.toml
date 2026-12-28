@@ -142,7 +142,7 @@ Files
     Pictures: off
         "files.user_folders.pictures" (off, read-only, read-write), if on: [Harmless] read your Pictures folder
     Music: off
-        "files.user_folders.music" (off, read-only, read-write), if on: [Dangerous] place rule 2: the user folder Music at "{root}/page/Music", which leads to "{root}/page/.secret", is "{root}/page/.secret", an entry at the top of the home whose name starts with a dot; SAM never shows those
+        "files.user_folders.music" (off, read-only, read-write), if on: [Refused] place rule 2: the user folder Music at "{root}/page/Music", which leads to "{root}/page/.secret", is "{root}/page/.secret", an entry at the top of the home whose name starts with a dot; SAM never shows those
     Videos: off
         "files.user_folders.videos" (off, read-only, read-write), if on: [Harmless] read your Videos folder
     Desktop: off
@@ -182,7 +182,7 @@ ready False {root}/page/App.AppImage {root}/page/App.AppImage 22
 appimage-app-1 (review): App
     Older windows (X11): true
 appimage-app-1 (broken): appimage-app-1
-    SAM cannot read what it stored of this app: "{root}/page/.local/share/sam-jail/apps/appimage-app-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or add the AppImage again under another path, as a new app; `sam-jail remove appimage-app-1` deletes this one
+    SAM cannot read what it stored of this app: "{root}/page/.local/share/sam-jail/apps/appimage-app-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app
 broken False   0
 
 sam-jail: SAM has no app appimage-none-1
@@ -514,7 +514,7 @@ appimage-app-1 (ready): App
 {"data": {"answer": "review"}, "error": "The settings of appimage-app-1 were changed
 desktop.gpu=True files.extra_folders=[{'path': '{root}/held/shared', 'access': 'read-write'}] format=1
 {"data": {"app": "appimage-app-1"}, "ok": true}
-sam-jail: SAM cannot read what it stored of this app: "{root}/held/.local/share/sam-jail/apps/appimage-app-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or add the AppImage again under another path, as a new app; `sam-jail remove appimage-app-1` deletes this one
+sam-jail: SAM cannot read what it stored of this app: "{root}/held/.local/share/sam-jail/apps/appimage-app-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app
 files.extra_folders=[{'path': '{root}/held/shared', 'access': 'read-write'}] format=1
 ''']
 

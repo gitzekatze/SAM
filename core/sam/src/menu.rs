@@ -167,16 +167,20 @@ pub(crate) fn remove(data: &Path, id: &AppId) -> Option<String> {
 }
 
 // The entries of others that start the AppImage `appimage` without SAM (see
-// the top of this file), those that start it at the login first, and whether
-// SAM looked at every entry: not where the 5 s were over, or where there are
-// more than the 20 it names. The thread that looks may then go on until the
-// program ends, so one that lives long must not ask again and again. What
-// shows the entries must escape them, as whoever wrote a file chose its name.
-pub fn others(host: &Host, appimage: &Path) -> (Vec<String>, bool) {
+// the top of this file), those that start it at the login first; whether SAM
+// looked at every entry: not where the 5 s were over, or where there are more
+// than the 20 it names; and what SAM tells the person of both, a sentence
+// each. Nothing starts an AppImage that is gone. The thread that looks may go
+// on until the program ends, so one that lives long must not ask again and
+// again. What shows the entries themselves must escape them, as whoever wrote
+// a file chose its name.
+pub fn others(host: &Host, appimage: &Path) -> (Vec<String>, bool, Vec<String>) {
     let (host, appimage) = (host.clone(), appimage.to_owned());
     let ((tx, rx), (done, ended)) = (mpsc::channel(), mpsc::channel());
     thread::spawn(move || {
-        let appimage = fs::canonicalize(appimage).ok()?;
+        let Ok(appimage) = fs::canonicalize(appimage) else {
+            return done.send(()).ok();
+        };
         let login = vec![host.configs[0].join("autostart")];
         let all = [login, menus(&host)].into_iter().flat_map(entries);
         for (_, at) in all.filter(|(_, at)| starts(at, &appimage)) {
@@ -185,8 +189,20 @@ pub fn others(host: &Host, appimage: &Path) -> (Vec<String>, bool) {
         done.send(()).ok()
     });
     let all = ended.recv_timeout(Duration::from_secs(5)).is_ok();
-    let others = rx.try_iter().take(20).collect();
-    (others, all && rx.try_recv().is_err())
+    let others: Vec<String> = rx.try_iter().take(20).collect();
+    let all = all && rx.try_recv().is_err();
+    let entry = |other| {
+        format!(
+            "The menu or autostart entry {} starts this AppImage without SAM's box; delete it, or switch it off \
+             with the line Hidden=true. SAM's own entry is marked \"(sandboxed by SAM)\"",
+            quoted(other)
+        )
+    };
+    let more = "SAM did not get through every menu and autostart entry, so more of them may start \
+                this AppImage without its box";
+    let more = (!all).then(|| more.into());
+    let says = others.iter().map(entry).chain(more).collect();
+    (others, all, says)
 }
 
 // The menu folders of the person and of this computer, the person's first.

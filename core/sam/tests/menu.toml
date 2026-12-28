@@ -406,12 +406,12 @@ SAM | 0 | dialog-warning | The start of appimage-app-1 failed | XDG_DATA_HOME na
 sam-jail: place rule 2: the opened file "{root}/notice/.dot/<b>a &amp; b" lies in "{root}/notice/.dot", an entry at the top of the home whose name starts with a dot; SAM never shows those
 code 1
 SAM | 0 | dialog-warning | The start of appimage-app-1 failed | place rule 2: the opened file "{root}/notice/.dot/‹b›a ＆amp; b" lies in "{root}/notice/.dot", an entry at the top of the home whose name starts with a dot; SAM never shows those (logs: ~/.local/state/sam-jail/logs/appimage-app-1) | [] | {} | -1
-sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. `sam-jail add PATH` takes the file as it is now, after a question, and keeps the app's settings and private home. PATH is "{root}/notice/App.AppImage"
+sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. Add it again to take the file as it is now: SAM asks first, and keeps the app's settings and private home. The file is "{root}/notice/App.AppImage"
 code 1
-SAM | 0 | dialog-warning | The start of appimage-app-1 failed | SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. `sam-jail add PATH` takes the file as it is now, after a question, and keeps the app's settings and private home. PATH is "{root}/notice/App.AppImage" (logs: ~/.local/state/sam-jail/logs/appimage-app-1) | [] | {} | -1
-sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. `sam-jail add PATH` takes the file as it is now, after a question, and keeps the app's settings and private home. PATH is "{root}/notice/App.AppImage"
+SAM | 0 | dialog-warning | The start of appimage-app-1 failed | SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. Add it again to take the file as it is now: SAM asks first, and keeps the app's settings and private home. The file is "{root}/notice/App.AppImage" (logs: ~/.local/state/sam-jail/logs/appimage-app-1) | [] | {} | -1
+sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. Add it again to take the file as it is now: SAM asks first, and keeps the app's settings and private home. The file is "{root}/notice/App.AppImage"
 code 1
-sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. `sam-jail add PATH` takes the file as it is now, after a question, and keeps the app's settings and private home. PATH is "{root}/notice/App.AppImage"
+sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. Add it again to take the file as it is now: SAM asks first, and keeps the app's settings and private home. The file is "{root}/notice/App.AppImage"
 code 1
 ''']
 
@@ -463,7 +463,10 @@ SAM removed the app appimage-app-3
 # AppImage's, also one that is gone; that starts the AppImage through SAM; or
 # that is no entry. The reply names them too, for an add by a link and with the
 # settings elsewhere, and says that those are all. An app added again ends the
-# same way, the warnings and the reply.
+# same way, the warnings and the reply. What the app may do (info, in both
+# forms) and a review name them too, but none once the AppImage is gone. A
+# review of an app that runs is refused before that, and one of an app whose
+# record is damaged says what to do.
 'an other' = ['''
 format = 1
 ''', '''
@@ -513,8 +516,15 @@ put set/autostart/app "Exec=\"$image\""
     grep -o '"other_entries":[^]]*],[^,]*'
 "$0" --json add link --yes 2>said | grep -o '"other_entries":[^]]*],[^,]*'
 grep -c "without SAM's box" said
+others() { "$0" "$@" 2>&1 | grep -o -e "without SAM's box" -e 'through every' | wc -l; }
+others info $app; others --json info $app; others review $app --yes
+flock -s "$XDG_RUNTIME_DIR/sam-jail/.$app.lock" "$0" review $app --yes 2>&1 |
+    grep -o -e "without SAM's box" -e 'is running'
+rm "$image"; others info $app; others --json info $app
+echo "format = 2" >.local/share/sam-jail/apps/$app/record.toml
+"$0" review $app --yes 2>&1 | grep -o 'or remove the app'
 ''', '''
-sam-jail: the entry "{root}/an other/.config/autostart/double.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
+sam-jail: The menu or autostart entry "{root}/an other/.config/autostart/double.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
 .config/autostart/double.desktop
 .local/share/applications/action.desktop
 .local/share/applications/argument.desktop
@@ -534,6 +544,13 @@ sys/applications/paint.desktop
 "other_entries":["{root}/an other/set/autostart/app.desktop","{root}/an other/sys/applications/masked.desktop","{root}/an other/sys/applications/other.desktop","{root}/an other/sys/applications/paint.desktop"],"other_entries_all":true
 "other_entries":["{root}/an other/set/autostart/app.desktop","{root}/an other/sys/applications/masked.desktop","{root}/an other/sys/applications/other.desktop","{root}/an other/sys/applications/paint.desktop"],"other_entries_all":true
 4
+4
+4
+4
+is running
+0
+0
+or remove the app
 ''']
 
 # Files that are no entry, or whose names look like SAM's words: SAM names the
@@ -572,9 +589,9 @@ grep -c "without SAM's box" said; grep through said
 rm $menu/slow.desktop; anew; for i in $(seq 18); do put $menu/c$i "$run"; done
 add >said; grep -c "without SAM's box" said; grep through said
 ''', '''
-sam-jail: the entry "{root}/hostile/.local/share/applications/a\nsam-jail: no entry starts this app\u{1b}[2J.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
-sam-jail: the entry "{root}/hostile/.local/share/applications/b�.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
-sam-jail: the entry "{root}/hostile/.local/share/applications/z.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
+sam-jail: The menu or autostart entry "{root}/hostile/.local/share/applications/a\nsam-jail: no entry starts this app\u{1b}[2J.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
+sam-jail: The menu or autostart entry "{root}/hostile/.local/share/applications/b�.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
+sam-jail: The menu or autostart entry "{root}/hostile/.local/share/applications/z.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
 "other_entries":["{root}/hostile/.local/share/applications/a\nsam-jail: no entry starts this app\u001b[2J.desktop","{root}/hostile/.local/share/applications/b�.desktop","{root}/hostile/.local/share/applications/z.desktop"],"other_entries_all":true
 "other_entries":["{root}/hostile/.local/share/applications/a\nsam-jail: no entry starts this app\u001b[2J.desktop","{root}/hostile/.local/share/applications/b�.desktop"],"other_entries_all":false
 2

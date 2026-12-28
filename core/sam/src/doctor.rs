@@ -10,16 +10,16 @@
 // - Bubblewrap: the one a start takes, whether it is setuid (upstream
 //   removed that in 0.12.0, so such a copy starts no box, and an older one
 //   SAM refuses), and Bubblewrap::find, with its version;
-// - test box: the walk of the person's settings folders that every start
+// - Test box: the walk of the person's settings folders that every start
 //   makes (Host::looks), as the test app's home has none, and run::run, for
 //   an app without any permission, whose start program and AppImage are the
 //   system's shell (not `true`, which is part of one program with many names
 //   on some systems and needs its own). Only a start whose helper reported
 //   counts, and it reports nothing without the syscall filter;
 // - Landlock, with its fence: what that report lacks (layers::lost);
-// - sound: the relay of a start (sound::started). SAM never connects an app
+// - Sound: the relay of a start (sound::started). SAM never connects an app
 //   to PulseAudio itself, and says so in any case;
-// - desktop bus: run::run again, with SAM's D-Bus filter, and the version the
+// - Desktop bus: run::run again, with SAM's D-Bus filter, and the version the
 //   filter names (dbus::version). From 0.1.9 on it is repaired. Of an older
 //   copy, or one with an odd answer, the number does not tell whether the
 //   distribution repaired it, so the point is "ok" with any, and says for
@@ -28,7 +28,7 @@
 // A point is "ok", or a "warning" where apps run, but with less or less
 // safely, or "missing" where no app starts, or none with that permission.
 // The first one missing is the last one told, as what comes after it was
-// not checked; after it "the rest" names everything not checked. Bubblewrap
+// not checked; after it "The rest" names everything not checked. Bubblewrap
 // need never answer, and a start would wait for it, so each point has 90 s,
 // more than the time limits of a start's own together, after which it is
 // missing. What only an app can show, such as whether a sound is heard, its
@@ -94,7 +94,7 @@ pub fn check(helper: PathBuf) -> Result<Vec<(&'static str, &'static str, String)
     });
     let mut points = vec![];
     // As checked() tells them.
-    for name in ["Bubblewrap", "test box", "Landlock", "sound", "desktop bus"] {
+    for name in ["Bubblewrap", "Test box", "Landlock", "Sound", "Desktop bus"] {
         let found = rx.recv_timeout(Duration::from_secs(90));
         let (state, says) = found.unwrap_or(("missing", "no answer in 90 s".into()));
         points.push((name, state, says));
@@ -111,7 +111,7 @@ pub fn check(helper: PathBuf) -> Result<Vec<(&'static str, &'static str, String)
     }
     let rest = "the tools that unpack an AppImage, network, graphics cards, Wayland, X11, 32-bit \
                 apps, room in your home, points after a missing one";
-    points.push(("the rest", "not checked", rest.into()));
+    points.push(("The rest", "not checked", rest.into()));
     Ok(points)
 }
 

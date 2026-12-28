@@ -36,7 +36,7 @@ use crate::permissions::{Access, ExtraFolder, Permissions};
 use crate::places::{self, downloads, Host};
 use crate::record::{self, AppId, Record, APPS};
 use crate::risk::{always, Question, Risk};
-use crate::{escaped, intake, open_read_only, quoted, replace, run, Error};
+use crate::{escaped, intake, menu, open_read_only, quoted, replace, run, Error};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::os::unix::fs::MetadataExt;
@@ -143,9 +143,11 @@ fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
 
 // All an app's page shows of the app `id`: what the list says of it; its
 // AppImage, by its exact path and as it may be `shown`; whether it is a
-// terminal program; what its starts that run lack of Landlock (run::lost); and
-// its rows, one for each thing it may always do and for each setting, on or
-// off. An app that is broken has no rows.
+// terminal program; what its starts that run lack of Landlock (run::lost); what
+// SAM tells of the entries of others that start its AppImage (menu::others),
+// for which each call reads the menu's entries; and its rows, one for each
+// thing it may always do and for each setting, on or off. An app that is broken
+// has no rows.
 pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     let id = AppId::there(host.home(), id)?;
     let mut data = app(host.home(), host.runtime(), &id);
@@ -154,8 +156,9 @@ pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     let at = at.unwrap_or_default();
     data["path"] = at.into();
     data["shown"] = clean(at, 4096).into();
-    data["terminal"] = record.is_some_and(|r| r.terminal).into();
     data["lost"] = json!(run::lost(host.runtime(), &id));
+    data["others"] = json!(menu::others(host, Path::new(at)).2);
+    data["terminal"] = record.is_some_and(|r| r.terminal).into();
     let kept = Record::kept(host.home(), &id, false).ok();
     let rows = kept.map(|(record, permissions, _)| rows(host, &record, &permissions));
     data["rows"] = rows.unwrap_or_default().into();
@@ -164,8 +167,8 @@ pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
 
 // The rows of an app with `permissions`. `value` is what is set. `rating` and
 // `words` tell what the setting gives the app beside all others that are on,
-// and for one that is off, what its first choice would give; or why a place
-// rule refuses the folder. A row without choices only says something, but for
+// and for one that is off, what its first choice would give; or "Refused", and
+// why a place rule refuses the folder. A row without choices only says something, but for
 // the last, by which the person adds a folder. The links in the settings
 // folders are followed once for all rows; where that fails, each folder's row
 // tries it itself and says why.
@@ -179,18 +182,18 @@ fn rows(host: &Host, record: &Record, permissions: &Permissions) -> Vec<Value> {
     let setting = |group: &str, key: &str, title: &str, on: Choices, rare: bool, value: &str| {
         let gives = if value == "off" { on[0].0 } else { value };
         let changes = [(key, "off"), (key, gives)];
-        let (risk, words) = match Change::new(host, permissions, &record.granted, &changes) {
+        let (rating, words) = match Change::new(host, permissions, &record.granted, &changes) {
             Ok(with) => {
                 let all = Question::new("", "", String::new(), with.may);
                 let words: Vec<_> = all.may.iter().map(|(_, words)| &words[..]).collect();
-                (all.risk(), words.join("; "))
+                (all.risk().to_string(), words.join("; "))
             }
-            Err(e) => (Risk::Dangerous, e.to_string()),
+            Err(e) => ("Refused".into(), e.to_string()),
         };
         let choices = iter::once(&("off", "Off")).chain(on);
         let choices = choices.map(|(value, title)| json!({"value": value, "title": title}));
         json!({"group": group, "key": key, "title": title, "value": value,
-               "rating": risk.to_string(), "words": words, "rare": rare,
+               "rating": rating, "words": words, "rare": rare,
                "choices": choices.collect::<Vec<_>>()})
     };
     let always = always(&record.appimage, record.x86_32);

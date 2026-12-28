@@ -4690,7 +4690,9 @@ AppImageLauncher, Gear Lever or appimaged made, one you wrote, or one the app
 itself wrote to start at each login. Once the core has added an app, or added
 it again, it looks through your autostart folder (`~/.config/autostart`, or
 where `XDG_CONFIG_HOME` leads) and the menu folders of you and of the system,
-and names each such entry by its path. It changes and hides none
+and names each such entry by its path. `sam-jail review` does so before its
+question, and `sam-jail info`, by which SAM's window shows an app's page, each
+time. The core changes and hides none
 (`sams_menu_entry_starts_the_app_only_through_sam`):
 
 - An entry counts where the AppImage's path stands anywhere in its `Exec` or
@@ -4714,10 +4716,11 @@ and names each such entry by its path. It changes and hides none
   of `sam-jail`: where an entry or a path in it lies on a FUSE disk whose
   server no longer answers (`sshfs`), the command may end only when the disk
   answers or is unmounted. The app is added by then.
-- *Not covered:* an entry made after the add; one in a folder inside a menu
-  folder; the system's autostart folder; your autostart folder where only the
-  terminal in which you add the app sets `XDG_CONFIG_HOME`, as the core then
-  looks into that one alone; an icon in the desktop folder; a systemd user
+- *Not covered:* an entry made after the add, until you look at the app or
+  review it: a start does not look for one, and neither does `sam-jail list`;
+  one in a folder inside a menu folder; the system's autostart folder; your
+  autostart folder where only the terminal in which you add the app sets
+  `XDG_CONFIG_HOME`, as the core then looks into that one alone; an icon in the desktop folder; a systemd user
   service; one that names a command without its path, or its path with `~` or
   `$HOME`; an AppImage whose path holds a backslash, or a `'` that the entry
   writes as a shell does (`'"'"'` or `'\''`); an entry that starts a script or

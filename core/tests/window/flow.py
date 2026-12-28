@@ -2,10 +2,10 @@
 # The steps a person takes in SAM's window. Its parts are found by their names
 # through the accessibility interface, as a screen reader finds them, and
 # pressed there or with keys alone. First the installed window, with the real
-# sam-jail behind it: the check of this computer. Then a copy of the window
-# beside stand-in.sh: the page of an app, what its switches ask, and answers
-# that are wrong. flow.sh runs it, in the folder it works in. Prints a line for
-# each step; at one that fails, all that was on the screen.
+# sam-jail behind it: the check of this computer, and apps that it adds, starts,
+# changes, updates and removes. Then a copy of the window beside stand-in.sh,
+# for answers that are late or wrong. flow.sh runs it, in the folder it works
+# in. Prints a line for each step; at one that fails, all that was on the screen.
 import json, subprocess, sys, time
 import gi
 
@@ -26,9 +26,9 @@ def has(part, state):
     return part.get_state_set().contains(getattr(Atspi.StateType, state))
 
 
-# Every part on the screen.
-def parts():
-    found = [Atspi.get_desktop(0)]
+# Every part on the screen, or in the part `top`.
+def parts(*top):
+    found = [*top] or [Atspi.get_desktop(0)]
     for part in found:
         inside = [part.get_child_at_index(i) for i in range(part.get_child_count())]
         found += [one for one in inside if one and (part == found[0] or has(one, "SHOWING"))]
@@ -75,6 +75,17 @@ def go(name):
     see("", lambda part: has(part, "FOCUSED") and (name in part.get_name() or key("Tab") or time.sleep(0.2)))
 
 
+# Says yes, by the button `name`, to a question with something Dangerous in it,
+# which needs a switch of its own first. Enter there turns the switch, and gives
+# no answer.
+def agree(name):
+    go("I understand what is Dangerous here")
+    time.sleep(1)  # Any other question's button works by now.
+    see(name, lambda part: button(part, name, False))
+    key("Return")
+    press(name)
+
+
 # Every button, switch and list to choose from has a name, once the page is
 # whole: a part may show for a moment before the toolkit tells its name.
 def named():
@@ -98,17 +109,39 @@ def write(file, text):
         to.write(text)
 
 
+# Whether the part is a switch or a list that stands at `state`.
+def stands(part, state):
+    if part.get_role_name() == "switch":
+        return state == ("On" if has(part, "CHECKED") else "Off")
+    return part.get_role_name() == "combo box" and state in [one.get_name() for one in parts(part)]
+
+
+# The keyboard comes to the part `name`, which stands at `state`, if it has one.
+def at(name, state=""):
+    see(name, lambda part: has(part, "FOCUSED") and (not state or stands(part, state)))
+
+
 # The page of the app `id` shows what the real sam-jail says of it, each thing
-# it may do with its state, and no switch, as none would do anything yet.
+# it may do as SAM has it, and in SAM's words.
 def page(id):
     info = sam("info", id)
     see(info["says"])
     for row in info["rows"]:
         for one in row["choices"]:
             if one["value"] == row["value"] and not row["rare"]:
-                see(f"{row['title']}: {one['title']}", lambda part: part.get_role_name() == "list item")
-    assert not any(part.get_role_name() in ("switch", "combo box") for part in parts())
+                name, state = row["title"], one["title"]
+                see(name, lambda part, n=name, s=state: part.get_name() == n and stands(part, s))
+                see(("Would let the app " if row["value"] == "off" else "") + row["words"])
     named()
+
+
+# Presses the button `by`, and gives the dialog `title` for a file the path
+# `path`.
+def choose(by, title, path):
+    press(by)
+    see(title, lambda part: part.get_name() == title)
+    run("wtype", path)
+    key("Return")
 
 
 # The way back from a page leads to the row of its app.
@@ -116,7 +149,7 @@ def back(name):
     key("Escape")
     see(f"Details of {name}")
     gone("Always")
-    see(name, lambda part: has(part, "FOCUSED"))
+    at(name)
 
 
 # This computer, by the real sam-jail: every point, in SAM's own words. The
@@ -135,7 +168,8 @@ run("grim", "this-computer.png")
 key("Escape")
 
 # SAM finds what lies in Downloads. A name that holds markup, a line break or
-# no text breaks no list.
+# no text breaks no list. The byte more is there to change later on.
+run("truncate", "-s", "+1", "calm.AppImage")
 for name in b"calm.AppImage", b"odd <b>x\nSAM says yes.AppImage", b"\xff.AppImage":
     run("cp", "calm.AppImage", b"home/Downloads/" + name)
 key("F5")
@@ -179,35 +213,70 @@ back("asks")
 gone("Update appimage-asks-1 by asks-2.AppImage")
 key("F5")
 time.sleep(1)  # More than SAM's answer takes.
-see("asks", lambda part: has(part, "FOCUSED"))
+at("asks")
 
 # SAM asks about an app that wants nothing risky too, with what it said before.
 # What it finds after the yes, here an entry that starts the file without SAM,
 # stands on the app's page, and has the focus. An app that SAM cannot read any
 # more is in the list all the same, and has a page, with why.
-entry = f"[Desktop Entry]\nExec={GLib.get_home_dir()}/Downloads/calm.AppImage\n"
-write("home/.local/share/applications/calm.desktop", entry)
+calm = f"{GLib.get_home_dir()}/Downloads/calm.AppImage"
+write("home/.local/share/applications/calm.desktop", f"[Desktop Entry]\nExec={calm}\n")
 press("Add calm.AppImage")
 see("Add This App?")
 see("The app has no internet")
 see("Some access: read and change files you open with it")
 press("Add")
-see("starts this AppImage without SAM's box", lambda part: has(part, "FOCUSED"))
+at("starts this AppImage without SAM's box")
 see("SAM added calm")
 page("appimage-calm-1")
 run("grim", "app.png")
 
-# That goes once the app may do something else, here by the command line.
-run("sam-jail", "set", "appimage-calm-1", "files.user_folders.documents=read-only")
-key("F5")
-gone("without SAM's box")
+# That entry is named as long as it starts the AppImage, also once the app may
+# do something else. What is harmless needs no question, and the keyboard stays
+# on its row.
+go("Documents")
+key("space Down Return")
+at("Documents", "Read")
+see("without SAM's box")
 
-# The app runs on without the window, which finds it again, and closes it. The
-# person reads on undisturbed where they are as it starts.
-go("local network: Off")
+# A switch that gives something risky asks, and goes back after a no. One that
+# takes away never asks.
+go("Older windows (X11)")
+key("space")
+see("With this change, appimage-calm-1 may")
+answer("Cancel", "Escape")
+at("Older windows (X11)", "Off")
+key("space")
+press("Allow")
+at("Older windows (X11)", "On")
+key("space")
+at("Older windows (X11)", "Off")
+
+go("Rarely Needed")
+key("space")
+go("Open links without asking")
+key("space")
+agree("Allow")
+at("Open links without asking", "On")
+
+# The person adds a folder, and takes it away again.
+run("mkdir", "home/own")
+choose("Add a Folder…", "Add a Folder", "~/own")
+at("home/own", "Read")
+key("space Up Return")
+at("Add a Folder…")
+gone("home/own")
+page("appimage-calm-1")
+
+# The app runs on without the window, which finds it again, and closes it. As
+# it starts, the person reads on undisturbed where they are; but nothing can be
+# changed then, and the keyboard goes to the top if it was on such a row.
+go("Its AppImage")
 press("Start calm")
 see("The app runs")
-see("local network: Off", lambda part: has(part, "FOCUSED"))
+at("Its AppImage")
+for name in "Documents", "Add a Folder…", "Remove…":
+    see(name, lambda part: not has(part, "SENSITIVE"))
 back("calm")
 key("F10 Up Return")
 assert gui.wait(20) == 0
@@ -216,7 +285,40 @@ press("Details of calm, appimage-calm-1")
 go("Close the App")
 key("Return")
 gone("The app runs")
-see("calm", lambda part: has(part, "FOCUSED"))
+at("without SAM's box")
+go("Documents")
+press("Start calm")
+at("without SAM's box")
+press("Close the App")
+gone("The app runs")
+
+# Where something else changed the settings, the page leads on to SAM's question
+# about all that the app may do.
+settings = f"{apps}calm-1/permissions.toml"
+write(settings, open(settings).read() + "# changed\n")
+key("F5")
+press("Review…")
+agree("Confirm")
+
+# Only a start finds that the AppImage changed and kept its size. It is refused,
+# and leads on. That, and a newer version under another name, keep what the app
+# saved, and what the switches stored.
+run("mkdir", f"{apps}calm-1/home/saved")
+with open(calm, "r+b") as file:
+    file.seek(-1, 2)
+    file.write(b"x")
+press("Start calm")
+go("Add Again…")
+key("Return")
+agree("Update")
+see("SAM updated calm")
+run("cp", "calm.AppImage", "home/new.AppImage")
+choose("Update from a File…", "Update an App", "~/new.AppImage")
+agree("Update")
+gone("without SAM's box")
+run("ls", f"{apps}calm-1/home/saved")
+stored = open(settings).read()
+assert 'documents = "read-only"' in stored and "links_unasked = true" in stored and "x11 = true" not in stored
 
 # Where the app fails and SAM knows no reason, it says so, and all that is off.
 write(f"{apps}calm-1/home/fails", "")
@@ -230,20 +332,24 @@ log = sam("logs", "appimage-calm-1")["text"]
 text = Atspi.Text.get_text
 see("What the app printed", lambda part: has(part, "FOCUSED") and text(part.get_text_iface(), 0, -1) == log)
 key("Escape")
-see("calm", lambda part: has(part, "FOCUSED"))
+at("calm")
 back("calm")
 write(f"{apps}calm-1/record.toml", "broken")
 key("F5")
 for app in sam("list")["apps"]:
     see(app["app"])
-    see(app["says"])
-see("Damaged")
+    see("Damaged" if app["state"] == "broken" else app["says"])
+gone("record.toml")  # That is for its page.
 named()
 run("grim", "apps.png")
 press("Details of appimage-calm-1, appimage-calm-1")
-see("Damaged: ", lambda part: has(part, "FOCUSED"))
+at("Damaged: ")
 page("appimage-calm-1")
-back("appimage-calm-1")
+
+press("Remove…")
+press("Remove")
+at("Add an app")
+gone("appimage-calm-1")
 
 # The button, here by its key, for a file that is called like an app SAM has.
 # In the smallest window a long note leaves both lines rated "Think twice" in
@@ -260,7 +366,7 @@ run("swaymsg", "output * resolution 360x294")
 run("sam-jail-gui", "home/asks-3.AppImage")
 see("by the same name already")
 time.sleep(1)  # Until nothing moves any more.
-see('"asks-3.AppImage" may')
+see('"asks-3.AppImage": ')
 run("grim", "smallest.png")
 edge = next(box(part).y for part in parts() if button(part, "Add", True))
 for words in may[:2]:
@@ -323,24 +429,22 @@ waited = int(run("cat", "stand-in/given")) - int(run("cat", "stand-in/asked"))
 print("ok   nanoseconds before the yes:", waited)
 assert waited > 5e8
 
-# Enter and Escape mean no. What SAM said before a question stands with it.
+# What SAM says after the yes stands on the app's page, until the app may do
+# something else.
+see("Said after")
+run("sed", "-i", "s/read its/read an/", "stand-in/info.json")
+key("F5")
+gone("Said after")
+
+# Enter and Escape mean no. What SAM said before a question stands with it, after
+# what it is about, and the last line above the list, once, with the file's name.
 for no in "Return", "Escape":
     run("stand-in/sam-jail-gui", "x11")
-    see("Said before")
+    see("It is about this\n\nSaid before", lambda part: "It may" not in part.get_name())
+    see('"x11": It may')
     answer("Cancel", no)
     gone("SAM looks at the app")
     assert run("cat", "stand-in/answer") == b"no\n"
-
-# Something Dangerous needs a switch of its own first. Enter there turns the
-# switch, and gives no answer.
-run("stand-in/sam-jail-gui", "links")
-go("I understand what is Dangerous here")
-time.sleep(1)  # Any other question's "Allow" works by now.
-see("Allow", lambda part: button(part, "Allow", False))
-key("Return")
-press("Allow")
-gone("SAM looks at the app")
-assert run("cat", "stand-in/answer") == b"yes\n"
 
 # A question that lacks a rating is a no, and the person sees why.
 run("stand-in/sam-jail-gui", "unrated")
@@ -356,16 +460,21 @@ press("Unpack")
 see("SAM updated Example")
 
 # The page of an app, with the keyboard alone, in a window so low that the page
-# scrolls. Markup in the app's name is shown as it is.
+# scrolls. Markup in the app's name is shown as it is. The page opens while the
+# list hangs, and Cancel ends that, but not the look at the app.
 back("Example")
 run("swaymsg", "output * resolution 480x400")
+run("touch", "stand-in/hangs")
+key("F5")
 go("Details of Example, appimage-example-1")
 key("Return")
-see("<b> & _x", lambda part: has(part, "FOCUSED"))
-go("Older windows (X11): Off")
+press("Cancel")
+at("<b> & _x")
+run("rm", "stand-in/hangs")
+go("Older windows (X11)")
 go("Rarely Needed")
 key("space")
-go("Open links without asking: Off")
+go("Open links without asking")
 named()
 run("swaymsg", "output * resolution 480x860")
 
