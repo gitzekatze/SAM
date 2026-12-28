@@ -1,0 +1,108 @@
+# The app's permissions, the script of the third test in opened.rs, and what it
+# shows.
+
+permissions = "format = 1\n"
+
+# `grants` gives the app these user folders and confirms that. `says` has the
+# app show the file from which programs learn where such folders are.
+#
+# The file names each folder that the app is shown, also one it may only read,
+# where it is shown, after every link, and no other: not one that is missing or
+# not granted, nor one whose path programs would read differently, as it holds a
+# sign of the shell's or is longer than Chromium reads. GLib finds the folders by
+# it. Two names of one folder are both there, and no name stays of a folder that
+# the app no longer has. Where nothing changed, SAM does not write it again.
+#
+# What the app puts in its place, a link or a file of its own, SAM replaces, and
+# what the link leads to stays as it is, both what the app may only read and what
+# only the person has. A folder there stops no start, and the log says why the app
+# is not told.
+script = '''
+unset XDG_CONFIG_HOME
+file=.config/user-dirs.dirs; private=.local/share/sam-jail/apps/app
+app() { "$0" run app -- -c "$1"; }
+grants() {
+    printf 'format = 1\n[files]\nuser_folders = { %s }\n' "$1" >$private/permissions.toml
+    sum=$("$0" --json review app 2>/dev/null | sed 's/.*"checksum":"\([0-9a-f]*\)".*/\1/')
+    "$0" review app --checksum $sum --yes >/dev/null 2>&1
+}
+says() { echo "== $1"; app "cat $file"; }
+mkdir -p .config Dokumente 'Meine Downloads' Fotos 'Filme `a`' Secret; ln -s Fotos Bilder
+cat >$file <<'END'
+XDG_DESKTOP_DIR="$HOME/Dokumente"
+XDG_DOCUMENTS_DIR="$HOME/Dokumente"
+XDG_DOWNLOAD_DIR="$HOME/Meine Downloads"
+XDG_MUSIC_DIR="$HOME/Musik"
+XDG_PICTURES_DIR="$HOME/Bilder"
+XDG_VIDEOS_DIR="$HOME/Filme `a`"
+END
+most='documents = "read-only", downloads = "read-write", music = "read-write", pictures = "read-only", videos = "read-only"'
+
+grants "$most"; says "what is granted and there"
+echo "== GLib"
+app 'python3 -c "
+from gi.repository import GLib
+d = GLib.UserDirectory
+for f in d.DIRECTORY_DOCUMENTS, d.DIRECTORY_PICTURES, d.DIRECTORY_MUSIC:
+    print(GLib.get_user_special_dir(f))"'
+long=$(printf %0200d 0); mkdir -p Musik $long/$long/$long
+sed -i "s,Filme.*,$long/$long/$long\"," $file
+grants "$most"; says "one that came, and one with a long path"
+was=$(stat -c %i $private/home/$file); app true
+[ "$was" = "$(stat -c %i $private/home/$file)" ] && echo "not written again"
+grants 'desktop = "read-only", documents = "read-write"'; says "two names of one folder"
+
+echo "a note" >Dokumente/note; echo "a secret" >Secret/note
+for to in Dokumente Secret; do
+    app "ln -sf $PWD/$to/note $file"; says "a link to $to"; cat $to/note
+done
+app "echo own >$file"; says "a file of the app's"
+echo "== a folder of the app's"
+app "rm $file; mkdir $file"; app "echo started; ls .config"
+grep user-dirs .local/state/sam-jail/logs/app/1.log | sed 's,fd/[0-9]*,fd/N,'
+app "rmdir $file"
+grants ''; says "nothing granted"
+'''
+
+shown = '''
+== what is granted and there
+# SAM writes this file at each start of the app: the folders that it may use.
+XDG_DOCUMENTS_DIR="{home}/Dokumente"
+XDG_DOWNLOAD_DIR="{home}/Meine Downloads"
+XDG_PICTURES_DIR="{home}/Fotos"
+== GLib
+{home}/Dokumente
+{home}/Fotos
+None
+== one that came, and one with a long path
+# SAM writes this file at each start of the app: the folders that it may use.
+XDG_DOCUMENTS_DIR="{home}/Dokumente"
+XDG_DOWNLOAD_DIR="{home}/Meine Downloads"
+XDG_MUSIC_DIR="{home}/Musik"
+XDG_PICTURES_DIR="{home}/Fotos"
+not written again
+== two names of one folder
+# SAM writes this file at each start of the app: the folders that it may use.
+XDG_DESKTOP_DIR="{home}/Dokumente"
+XDG_DOCUMENTS_DIR="{home}/Dokumente"
+== a link to Dokumente
+# SAM writes this file at each start of the app: the folders that it may use.
+XDG_DESKTOP_DIR="{home}/Dokumente"
+XDG_DOCUMENTS_DIR="{home}/Dokumente"
+a note
+== a link to Secret
+# SAM writes this file at each start of the app: the folders that it may use.
+XDG_DESKTOP_DIR="{home}/Dokumente"
+XDG_DOCUMENTS_DIR="{home}/Dokumente"
+a secret
+== a file of the app's
+# SAM writes this file at each start of the app: the folders that it may use.
+XDG_DESKTOP_DIR="{home}/Dokumente"
+XDG_DOCUMENTS_DIR="{home}/Dokumente"
+== a folder of the app's
+started
+user-dirs.dirs
+SAM: SAM did not tell the app where its folders are, in .config/user-dirs.dirs: "/proc/self/fd/N/user-dirs.dirs": Is a directory (os error 21)
+== nothing granted
+# SAM writes this file at each start of the app: the folders that it may use.
+'''

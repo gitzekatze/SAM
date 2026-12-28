@@ -3,9 +3,10 @@
 // An app leaves something of its own where SAM looks or mounts later: links to
 // files of the person's in places it may change, which the person then opens
 // with it (place rule 7), and a file or a link in its private home where SAM
-// shows the person's fonts or theme files. opened.toml and left.toml hold the
-// app's permissions, the script and what it shows. They run Bubblewrap, so they
-// run in CI only, never on a desktop.
+// shows the person's fonts or theme files, or where SAM names the folders that
+// the app is granted. opened.toml, left.toml and dirs.toml hold the app's
+// permissions, the script and what it shows. They run Bubblewrap, so they run
+// in CI only, never on a desktop.
 
 mod common;
 
@@ -19,6 +20,11 @@ fn a_link_that_an_app_left_hands_it_no_file() {
 #[test]
 fn what_an_app_left_in_the_place_of_the_fonts_stops_no_start() {
     shows("left", include_str!("left.toml"));
+}
+
+#[test]
+fn an_app_learns_where_the_folders_are_that_it_is_granted() {
+    shows("dirs", include_str!("dirs.toml"));
 }
 
 fn shows(name: &str, test: &str) {
