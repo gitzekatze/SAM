@@ -3,7 +3,7 @@
 # the sam-jail named by SAM_JAIL. Test code only; nothing here ships.
 [package]
 name = "sam-tests"
-version = "0.0.0"
+version.workspace = true
 publish = false
 edition.workspace = true
 license.workspace = true
