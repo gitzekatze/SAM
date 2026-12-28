@@ -326,6 +326,12 @@ not its apps, not their files, not its settings. Follow the steps in the
 **before you install the new SAM**. They begin with saving the files of your
 apps, because a step left out can delete them.
 
+If you kept the earlier SAM's apps somewhere else, through a link in the place
+of `~/.local/share/sam` or its setting for unpacked apps, the new SAM treats
+that place like any other. An app that you allow that place can read what the
+earlier SAM left there, and change it if you allow changes. Step 6 says how to
+delete it.
+
 Did you remove the earlier SAM's programs without these steps? Then its menu
 entries are left over. They start nothing any more, and never an app without a
 sandbox. This command names their files, which you can delete:
