@@ -101,11 +101,17 @@ folder", because it could then send every password away.
 
 - **You can plug a controller in, or switch it on, while the app runs.** One that
   you unplug or that falls asleep goes from the app, and comes back with the
-  controller. A program that looks for controllers only when it starts must be
-  started again.
-- **Not every program finds a controller yet.** Games find it that look for it
-  the way the current SDL, Godot and GLFW do, which many games are built with.
-  Electron apps, Windows games in Wine, and games with an older SDL do not.
+  controller. Games find it that are built with SDL 2.0.16 or newer, Godot or
+  GLFW, as many games are.
+- **Some programs find only a controller that is there when they start:**
+  Electron apps, RetroArch with its usual settings, Dolphin, and games built with
+  an SDL older than 2.0.16 or with gilrs. Once you unplug it, or it falls asleep,
+  they find none until you start the app again, not even the same one.
+- **Windows games in Wine** find most controllers the way SDL does, as Wine uses
+  SDL for them. They do not find those of the PlayStation 4 and 5, some flight
+  sticks, and with newer versions of Wine the Switch's Pro Controller. For these
+  Wine wants another way to the device (`hidraw`), by which an app could send it
+  any command, so SAM gives it to no app.
 - The app gets the buttons, sticks and triggers. A controller's motion sensors,
   touchpad and lights stay out of its reach.
 - SAM gives no device that has keys to type with or that is also a mouse, as the

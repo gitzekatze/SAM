@@ -107,7 +107,7 @@ sam-jail run appimage-example-1
 - **To play with a game controller,** allow the app "Game controllers". You can
   plug the controller in or switch it on before you start the app or while it
   runs. Electron apps and some others
-  [do not find it yet](permissions.md#game-controllers).
+  [find only one that is there when they start](permissions.md#game-controllers).
 - **To close it,** use the app itself, *Close the App* in the window, or
   `sam-jail stop appimage-example-1`. SAM asks the app to close and ends it
   after ten seconds. This also helps with an app that hides in the tray.

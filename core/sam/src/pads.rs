@@ -31,6 +31,12 @@
 // screen on through the desktop portal alone, and Godot opens the desktop's file
 // dialog, not its own.
 //
+// Chromium, so Electron too, RetroArch, Dolphin and SDL before 2.0.16 ask udev's
+// library instead. For them the box shows, for each controller that is there at
+// the start, what that library reads (Pad::describe). A later one they do not
+// find: the library listens for no messages in a box, as it finds no
+// /run/udev/control there.
+//
 // Once a controller goes, its node opens nothing any more: before the kernel
 // gives its number to another device, it takes the node's rights from all but
 // root. That holds for the node itself, so for each handle, mount and copy of
@@ -49,7 +55,7 @@ use rustix::fs::{major, minor, open, Mode, OFlags, CWD};
 use rustix::io::Errno;
 use rustix::mount::{move_mount, open_tree, MoveMountFlags as Move, OpenTreeFlags};
 use std::collections::BTreeSet;
-use std::fs::{self, File, Permissions};
+use std::fs::{self, File, Metadata, Permissions};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -92,6 +98,11 @@ enum Hears {
     Person,
 }
 
+// The number of the device that the node `seen` stands for.
+fn number(seen: &Metadata) -> String {
+    format!("{}:{}", major(seen.rdev()), minor(seen.rdev()))
+}
+
 // The node `at`, where an app may have it, or why not. What cannot be read is
 // refused.
 fn allowed(at: PathBuf) -> Result<Pad, (Hears, String)> {
@@ -102,7 +113,7 @@ fn allowed(at: PathBuf) -> Result<Pad, (Hears, String)> {
     let opened = open_read_only(by(&node), libc::O_NONBLOCK | libc::O_NOCTTY);
     let seen = node.metadata().map_err(log)?;
     // What is no device has the number 0:0, of which udev has no record.
-    let number = format!("{}:{}", major(seen.rdev()), minor(seen.rdev()));
+    let number = number(&seen);
     let udev = read_text(format!("/run/udev/data/c{number}").as_ref(), false);
     let udev = udev.unwrap_or_default();
     let is = |what| udev.lines().any(|l| l == format!("E:ID_INPUT_{what}=1"));
@@ -167,6 +178,9 @@ pub fn show(
         ..Pads::default()
     };
     pads.look(true, log, tell);
+    for pad in &pads.pads {
+        pad.describe(b);
+    }
     Ok(pads)
 }
 
@@ -216,8 +230,7 @@ impl Pads {
     // moment udev has no record of a new device, or nobody the right to it.
     fn look(&mut self, speaks: bool, log: &Log, tell: &mut dyn FnMut(&str)) {
         self.pads.retain(|pad| {
-            let seen = fs::symlink_metadata(&pad.at);
-            let there = seen.is_ok_and(|seen| (seen.dev(), seen.ino()) == pad.id);
+            let there = pad.number().is_some();
             if !there {
                 let _ = fs::remove_file(pad.place(&self.folder));
             }
@@ -290,6 +303,48 @@ impl Pad {
     // The file for the node in SAM's folder `folder`.
     fn place(&self, folder: &Path) -> PathBuf {
         folder.join(self.at.file_name().unwrap_or_default())
+    }
+
+    // The number of the node, while it is there and no other one is.
+    fn number(&self) -> Option<String> {
+        let seen = fs::symlink_metadata(&self.at).ok()?;
+        ((seen.dev(), seen.ino()) == self.id).then(|| number(&seen))
+    }
+
+    // Shows the box `b` what a program finds the node by that asks udev: the
+    // node's link in /sys/class/input, its device's own folder, and udev's mark
+    // of a joystick. The record is SAM's own, as udev's may hold more. The folder
+    // is the kernel's, as udev's library wants, and lies where it does on this
+    // computer. That names the ports and hubs on the way to the controller, but
+    // the box's mount table names them wherever the folder lies.
+    //
+    // The folder is the node's own, as the node is the same before SAM opens
+    // it and after. The kernel gives its number to no other device, and empties
+    // it once the controller goes, so it never shows another one. The folders
+    // above it are Bubblewrap's and hold only what the box shows, so the
+    // kernel's links out of it lead to nothing else. Where a controller goes
+    // before Bubblewrap mounts its folder, Bubblewrap ends, and the start fails.
+    fn describe(&self, b: &mut Base) -> Option<()> {
+        let node = self.at.file_name()?;
+        let number = self.number()?;
+        let folder = fs::canonicalize(format!("/sys/dev/char/{number}/device")).ok()?;
+        let opened = open_file(&folder).ok()?;
+        self.number()?;
+        let link = Path::new("/sys/class/input").join(node);
+        b.args(["--symlink".into(), folder.join(node), link]);
+        // The event node and the js node have the same, and a graphics card's
+        // folder that the box shows would have it in it.
+        if !b.shows(&folder) {
+            b.bind(opened, folder);
+        }
+        let record = format!("/run/udev/data/c{number}");
+        // Two nodes can have one number, and a second record at one place would
+        // stop the start.
+        if !b.shows(record.as_ref()) {
+            let mark = "E:ID_INPUT=1\nE:ID_INPUT_JOYSTICK=1\n";
+            b.data(record, "0444", mark).ok()?;
+        }
+        Some(())
     }
 
     // Lays the node into the mounts `space` of a box, on the new empty file
