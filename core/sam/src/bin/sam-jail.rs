@@ -125,12 +125,14 @@
 //   that run lack of Landlock (`lost`, a list of sentences), which entries of
 //   `others` start its AppImage without SAM, and its `rows` in the page's
 //   order. A row's `words` (sam::risk) say what it gives the app beside the
-//   rest, for one that is off what its first choice would give, and for one
-//   rated "refused" why a place rule refuses it. A row without choices only
-//   tells something, but for the one with the key "folder:", which adds a
-//   folder. A broken app has no rows. The `path` and the `key` are exact, to
-//   hand back and not to show; the rest may be shown. No field of list's or
-//   info's reply is missing or null; an empty text means none.
+//   rest, for one that is off what its first choice would give, and at the
+//   end why SAM shows its folder read-only although the app may change it;
+//   for one rated "refused" they say why a place rule refuses it. A row
+//   without choices only tells something, but for the one with the key
+//   "folder:", which adds a folder. A broken app has no rows. The `path` and
+//   the `key` are exact, to hand back and not to show; the rest may be shown.
+//   No field of list's or info's reply is missing or null; an empty text
+//   means none.
 // - doctor: its `points`, a list in their order, each with its `name`, its
 //   `state` ("ok", "warning", "missing", and for the last one "not checked")
 //   and what it `says`. It ends with 1 where the check did not finish.
