@@ -17,7 +17,7 @@
 # elsewhere, runs a script once SAM asks there, and then types an answer, or
 # closes the terminal where there is none. reply.py shows what a script gets for
 # its yes with SAM's reply, and the rating of the last thing the app may do.
-# `all` shows the names and the contents of all that SAM stored.
+# `all` shows the names of all that SAM stored, and each file with its checksum.
 tools = '''
 exec 2>&1
 unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
@@ -200,7 +200,7 @@ files.opened_files = "read-only"
 Name=App
 Icon=app
 ''', '''
-version 1; new App.AppImage; echo saved >$at/home/note
+version 1; new App.AppImage; short "$0" run $app; echo saved >$at/home/note
 version 2; cp App.AppImage Newer.AppImage; all >before
 "$0" add App.AppImage --yes 2>&1 | tail -n 1 | sed "s/$(sum)/SUM/"
 "$0" --json add App.AppImage --yes >reply 2>/dev/null; echo "code $?"
@@ -208,12 +208,13 @@ python3 reply.py <reply | sed "s/$(sum)/SUM/"
 "$0" --json add Newer.AppImage --for $app --yes 2>/dev/null | python3 reply.py | sed "s/$(sum)/SUM/"
 "$0" --json add App.AppImage --checksum $(sha256sum <starter | cut -d' ' -f1) --yes 2>/dev/null |
     grep -o '"answer":"[^"]*"'
-all >after; cmp before after && echo "nothing changed"
+all >after; same before after; grep -c /home/note after
 short "$0" add App.AppImage --checksum $(sum) --yes; look
 version 3; mv App.AppImage Newer.AppImage; cp Newer.AppImage App.AppImage
 short "$0" add Newer.AppImage --for $app --checksum $(sum) --yes; look
 ''', '''
 SAM added the app appimage-app-1, unpacked into "{root}/unnamed/.local/share/sam-jail/apps/appimage-app-1/app"
+version 1
 sam-jail: SAM changed nothing without your yes. --yes alone is not enough to give an app another AppImage than before, which can read and change all the app saved. To add it, run the command again on a terminal without --yes, read the list and answer there. In a script, once you know that this is the file you want, run the same command with --checksum SUM --yes
 code 1
 False, needs-yes, appimage-app-1, True, App 2, SUM, think-twice
@@ -223,7 +224,7 @@ False, needs-yes, appimage-app-1, True, App 2, SUM, think-twice
 format = 1
 files.opened_files = "read-only"
 "answer":"other-checksum"
-nothing changed
+2
 SAM added the app appimage-app-1, unpacked into "{root}/unnamed/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
 version 2
