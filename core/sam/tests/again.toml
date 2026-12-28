@@ -18,6 +18,7 @@
 # closes the terminal where there is none. reply.py shows what a script gets for
 # its yes with SAM's reply, and the rating of the last thing the app may do.
 # `all` shows the names of all that SAM stored, and each file with its checksum.
+# `review` confirms the app's settings as a script does.
 tools = '''
 exec 2>&1
 unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
@@ -46,6 +47,10 @@ look() {
 }
 all() { find .local | LC_ALL=C sort; find .local -type f -exec sha256sum {} + | LC_ALL=C sort; }
 seal() { python3 seal.py $at "$1"; }
+review() {
+    seen=$("$0" --json review $app 2>/dev/null | sed 's/.*"checksum":"\([0-9a-f]*\)".*/\1/')
+    short "$0" review $app --checksum $seen --yes
+}
 cat >reply.py <<'END'
 import json, sys
 reply = json.load(sys.stdin)
@@ -131,7 +136,7 @@ echo "the same content:"; rm $entry; "$0" add App.AppImage --yes; look
 echo "settings changed outside SAM:"
 echo '# mine' >>$at/permissions.toml; cp $at/permissions.toml mine.toml
 version 3; brief "$0" add App.AppImage --yes
-short "$0" review $app --yes; short "$0" add App.AppImage --checksum $(sum) --yes; look mine.toml
+review; short "$0" add App.AppImage --checksum $(sum) --yes; look mine.toml
 ''', '''
 SAM added the app appimage-app-1, unpacked into "{root}/kept/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
@@ -334,7 +339,7 @@ short "$0" add App.AppImage --checksum $(sum) --yes; look
 echo "a review:"
 seal mark; echo '# mine' >>$at/permissions.toml; cp $at/permissions.toml mine.toml
 brief "$0" run $app; brief "$0" add App.AppImage --yes
-short "$0" review $app --yes; brief "$0" run $app
+review; brief "$0" run $app
 short "$0" add App.AppImage --yes; look mine.toml; ls -A $apps
 echo "a remove:"
 seal mark; short "$0" remove $app --yes; ls -A $apps
