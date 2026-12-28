@@ -155,7 +155,10 @@ def app(words):
         told |= opens | {"name": seen(path), "opens": [w for w, it in opens.items() if it not in NOTHING]}
         told["ever"] = sorted(set(ever) - NOTHING)
         if "room" in words:
-            asks = ["bwrap", "--bind", "/", "/", "sh", "-c", f"echo ran; : </proc/self/fd/{handle} && echo opens"]
+            # It opens its input in the same way, so what is wrong with the
+            # room itself shows too.
+            opens = f": </proc/self/fd/0 && echo ran; : </proc/self/fd/{handle} && echo opens"
+            asks = ["bwrap", "--bind", "/", "/", "sh", "-c", opens]
             room = subprocess.run(asks, pass_fds=[handle], capture_output=True, text=True, check=False)
             told["room"] = room.stdout.split()
         data = answer(lambda: os.read(changes, 1 << 16))
