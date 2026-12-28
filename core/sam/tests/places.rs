@@ -784,7 +784,8 @@ fn a_real_path_follows_each_link_before_going_up_and_stops_at_a_loop() {
 // a data folder named with ".." (around a key folder in its fonts), or
 // that lies in a dot entry (~/.local too, but on the way to
 // ~/.local/share), in a key folder (also one GNUPGHOME names as the data
-// folder itself), in SAM's folders, or in the runtime folder (rule 5).
+// folder itself), in SAM's folders, or in the runtime folder (rule 5); nor
+// ~/.fonts where it holds one of SAM's folders, here that of the apps.
 #[test]
 fn only_fonts_and_themes_without_links_that_hold_no_keys_are_shown() {
     let moved = [
@@ -825,6 +826,10 @@ fn only_fonts_and_themes_without_links_that_hold_no_keys_are_shown() {
         h.folder(&format!("{data}/fonts"));
         assert_eq!(looks(&h).collect::<Vec<_>>(), fonts[1..], "{data}");
     }
+    h.vars.truncate(before);
+    h.folder(".fonts/apps");
+    h.link(".local/share/sam-jail/apps", ".fonts/apps");
+    assert_eq!(looks(&h).count(), 0);
 }
 
 // A home that lies in a place of rule 5, as a guest session's home in /tmp

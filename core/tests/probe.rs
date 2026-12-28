@@ -352,7 +352,7 @@ fn unpack_itself(me: &str) {
                  Icon=sam-probe\nCategories=Utility;\n";
     let _ = fs::write(root.join("sam-probe.desktop"), entry);
     let (victim, outside) = (victim.as_deref(), outside.as_deref());
-    // SAM's copy lies at ~/.local/share/sam/extracted/ID/AppDir.
+    // SAM's copy lies at ~/.local/share/sam-jail/apps/ID/app.
     let climbing = Some("../../../../../../sam-probe-victim");
     let mut here = fs::canonicalize(root).unwrap_or_default();
     loop {
