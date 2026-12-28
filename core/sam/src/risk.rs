@@ -228,7 +228,7 @@ impl Permissions {
             (
                 *game_controllers,
                 SomeAccess,
-                "use game controllers (no effect yet)",
+                "use and recognise your game controllers, and fake their presses for other programs",
             ),
             (
                 *nested_sandboxes,

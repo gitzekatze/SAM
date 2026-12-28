@@ -341,7 +341,7 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
     assert_eq!(data["name"], "Toy\" is harmless");
     assert_eq!(data.get("app"), Some(&Value::Null));
     assert_eq!(
-        data["may"][8],
+        data["may"][9],
         json!({"rating": "think-twice", "words": words})
     );
     let [text, sum] = ["permissions", "checksum"].map(|k| data[k].as_str().unwrap());

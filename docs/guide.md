@@ -104,6 +104,11 @@ sam-jail run appimage-example-1
   prints it), as SAM hands the arguments on as you typed them. Hand the app that
   file as well, with `--open` before the `--`; there the file's name is enough
   if you are in its folder.
+- **To play with a game controller,** allow the app "Game controllers", and plug
+  the controller in or switch it on before you start the app. If you unplug it
+  or it falls asleep, close the app and start it again once the controller is
+  back. Electron apps and some others
+  [do not find it yet](permissions.md#game-controllers).
 - **To close it,** use the app itself, *Close the App* in the window, or
   `sam-jail stop appimage-example-1`. SAM asks the app to close and ends it
   after ten seconds. This also helps with an app that hides in the tray.
@@ -284,6 +289,7 @@ that takes it from there agrees to whatever file lies there.
    | No window appears | Older windows (X11) |
    | It complains about a sandbox and ends | Sandboxes of its own |
    | It does not see your files | The folder, or open the file with the app |
+   | It does not find your game controller | Game controllers. Plug it in before you start the app |
    | It forgets your login | Saved passwords. Read [what that means](permissions.md#desktop) first |
 
    An app can print anything, also a false reason. Allow only what fits the

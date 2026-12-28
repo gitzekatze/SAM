@@ -45,8 +45,9 @@ places to it.
 | `/proc`, `/dev` | The box's own: only the app's processes, and only harmless devices such as `/dev/null`. |
 
 A permission adds what it needs: the network the computer's own files for
-finding names, such as `/etc/hosts`, and the graphics card its devices, their
-folders in `/sys` and its drivers' files.
+finding names, such as `/etc/hosts`, the graphics card its devices, their
+folders in `/sys` and its drivers' files, and game controllers theirs in
+`/dev/input`.
 
 Everything else is missing. The login and administration files such as
 `/etc/shadow` are not in the box, nor are your other apps' data, and of
@@ -296,9 +297,11 @@ with what it asked for: the place, read-only or not, and the very folder or
 file. A box with any other mount, or with one missing, is ended. The system's
 own places, which no app can change, go by their path, and SAM compares of
 them only the place and whether it is read-only. It does not compare what lies
-inside the box's `/proc` and `/dev`, where nothing of yours is. SAM holds
-the syscall filter back until then, and Bubblewrap starts nothing without it,
-so a box that SAM has not checked cannot run.
+inside the box's `/proc` and `/dev`, where nothing of yours is then. The nodes
+of your [game controllers](#game-controllers) go into `/dev` after this, each
+compared by itself. SAM holds the syscall filter back until all this is done,
+and Bubblewrap starts nothing without it, so a box that SAM has not checked
+cannot run.
 
 **Is the AppImage the same?** SAM stores the file's size, its time of last
 change, its numbers on the file system and its SHA-256 checksum when it
@@ -556,6 +559,57 @@ connection.
   supports has a newer one; SAM does not check the version.
 
 *Proven by:* `desktop-sound-plays-through-sams-relay-which-loads-no-module`, `desktop-an-app-without-sound-reaches-no-sound-server`, `desktop-an-app-gets-no-sound-where-sams-relay-cannot-run`, `the_sound_relay_runs_in_a_box_that_shows_nothing_of_the_person`.
+
+## Game controllers
+
+Linux shows a controller as files in `/dev/input` (*nodes*), beside those of
+your keyboard and mouse, and who can read a keyboard's node reads all that you
+type. An app with *Game controllers* gets the nodes `event*` and `js*` of a
+device only where all of this holds:
+
+- The system's device manager, udev, calls the device a joystick, and neither a
+  keyboard nor a mouse, touchpad, touchscreen, tablet or pointing stick.
+- The kernel lists no key of it to type with (letters, digits, Enter and their
+  neighbours, or the number pad) and no button of a mouse. SAM does not go by
+  the name, which a device gives itself.
+- You may open it. SAM changes no rights of a device.
+
+SAM lays these nodes into a read-only folder of the box before the app starts,
+and compares each with the one it chose. It adds none later. Without the
+permission the box has no `/dev/input` at all, and no [room](#room-service) shows
+a controller.
+
+After a controller was unplugged, its node opens nothing any more, also where
+the app kept it: the kernel takes everybody's rights from it but the
+administrator's, before a new device can get its number.
+
+**Limits**
+
+- The app can fake presses on a controller that it gets, which other programs
+  see too, and can take it for itself alone. Some controllers also have keys
+  such as arrows, volume, Sleep or Power. Your desktop and the text console act
+  on such keys, and the system's login service on Sleep and Power, so the app
+  can press them too. An app that you run directly can do the same.
+- udev's word on a device can be, for a moment, that on an earlier one: where a
+  device goes just after it came, the next one may get its number, its record
+  and its rights before udev puts them right. The kernel's list of keys is never
+  the earlier one's, so SAM refuses a keyboard or a mouse then too, but it could
+  give the app another device, such as a touchscreen.
+- It can recognise you by a controller's name and serial number, and over
+  Bluetooth also by an address of your computer.
+- SAM relies on a `/dev` that the kernel keeps itself (*devtmpfs*), as every
+  system that SAM supports has it. Where something else makes the nodes, nobody
+  may take the rights from an unplugged controller's, and an app that kept it
+  could read the next device with its number. SAM does not check this.
+- A controller's motion sensors and touchpad have nodes of their own, which are
+  no joystick's, so the app does not get them. Nor does it get the nodes
+  `hidraw*`, by which a program can set a controller's lights but also send a
+  device any command.
+
+*Proven by:* `an_app_gets_the_game_controllers_alone`,
+`a_node_goes_only_where_it_and_its_place_are_the_ones_meant`, and with a
+controller and keyboards that the kernel makes for the test, on Ubuntu alone,
+[uinput.py](../core/sam/tests/uinput.py).
 
 ## Desktop services
 
@@ -840,11 +894,9 @@ as your fonts, has none.
 | Rating | What has it |
 |---|---|
 | **Harmless** | Reading a user folder or a file you open; windows on Wayland; desktop services; input method; media keys; *Show in folder* with the network; reading its own AppImage |
-| **Some access** | Changing a user folder or files you open; reading another folder; graphics card; sound and microphone; sandboxes of its own; 32-bit programs |
+| **Some access** | Changing a user folder or files you open; reading another folder; graphics card; sound and microphone; game controllers; sandboxes of its own; 32-bit programs |
 | **Think twice** | Changing another folder; the network; X11; saved passwords; *Show in folder* without the network; a folder that leads elsewhere than you confirmed; another AppImage than before, which can read what the app saved |
 | **Dangerous** | Opening links without asking; saved passwords together with a way out (the network, links without asking or *Show in folder*); a folder in `/var` or `/root`, where the system or the administrator keeps things. The homes and drives that Fedora Atomic keeps in `/var` are excepted |
-
-The setting for game controllers has no effect yet: no app gets one.
 
 *Proven by:* `every_permission_has_its_rating`.
 
@@ -1044,8 +1096,9 @@ Besides these:
   protection, nor to give Bubblewrap the administrator's rights (a *setuid*
   copy), which SAM refuses.
 - **Apps that need more than SAM can give**, such as the administrator's
-  rights, drivers of their own, game controllers or USB devices, do not work,
-  or only in part.
+  rights, drivers of their own or USB devices, do not work, or only in part.
+  Some programs do not find a [game controller](permissions.md#game-controllers)
+  yet.
 - **What an app saves in its private home** is not in your real home. It goes
   when you remove the app. So that apps find the user folders you grant, SAM
   names those that a start shows, and no others, in a `user-dirs.dirs` in the
