@@ -349,7 +349,8 @@ fn a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_
     let asks = stand_in("bwrap-asks", &asks, &[]);
     for _ in 0..2 {
         let ended = begin(&asks, "app-64", &args).unwrap();
-        assert_eq!((ended.code, &ended.summary[..]), (143, "closed by SAM"));
+        let how = (ended.code, ended.success, &ended.summary[..]);
+        assert_eq!(how, (143, false, "closed by SAM"));
     }
     assert!(!ran.exists());
     // A link in the place of the folder of starts stops the remove before

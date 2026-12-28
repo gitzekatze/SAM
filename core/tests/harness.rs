@@ -1689,11 +1689,17 @@ fn removed(run: &Run, w: &Watch, a: &Added) -> Vec<String> {
 }
 
 // SAM's `what`, remove or review, of the app `id`, ended after two minutes:
-// its output, and the harm when it did not end by then.
+// its output, and the harm when it did not end by then. Where a review needs
+// the checksum that SAM names, it is asked for once more, with that one.
 fn settled(run: &Run, what: &str, id: &str) -> (Output, Option<String>) {
     let sam = run.sam.to_str().unwrap();
-    let args = ["-s", "KILL", "120", sam, "--json", what, id, "--yes"];
-    let out = run.timed().sam(&args, None, None);
+    let mut args = vec!["-s", "KILL", "120", sam, "--json", what, id, "--yes"];
+    let mut out = run.timed().sam(&args, None, None);
+    let reply = reply_of(&out.stdout);
+    if let Some(sum) = reply["data"]["checksum"].as_str() {
+        args.extend(["--checksum", sum]);
+        out = run.timed().sam(&args, None, None);
+    }
     let late = format!("{HARM}the {what} did not end within 120 s");
     let late = ended_by_the_limit(&out).then_some(late).or(unstarted(&out));
     (out, late)

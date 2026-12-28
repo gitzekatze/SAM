@@ -542,7 +542,8 @@ meanwhile='"$0" run appimage-app-1; "$0" set appimage-app-1 desktop.gpu=off
 ask yes "$meanwhile" "folder:$PWD/shared=read-write"; stored; led; grep -c other $at/permissions.toml
 "$0" list | head -n 1; "$0" --json run $app 2>/dev/null | grep -o '"answer":"[^"]*"'
 echo "# mine" >>$at/permissions.toml; ask yes true desktop.gpu=off | cut -c1-84; stored
-"$0" review $app --yes >/dev/null 2>&1; ask no true desktop.gpu=off
+sum=$("$0" --json review $app --yes 2>/dev/null | sed -n 's/.*"checksum":"\([0-9a-f]*\)".*/--checksum \1/p')
+"$0" review $app $sum --yes >/dev/null 2>&1; ask no true desktop.gpu=off
 echo "format = 2" >$at/record.toml; change desktop.sound=true; stored
 ''', '''
 {"data": null, "error": "appimage-app-1 is running (maybe only in the system tray). Close it first, then change what it may do.", "ok": false}
