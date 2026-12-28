@@ -21,9 +21,10 @@
 // Each line of the file begins with who wrote it, whatever the app prints; on
 // a screen the rest of a long line may look like a line of its own. Each is
 // its text alone (Text), read on its own, so that no code the app leaves open
-// hides the lines after it, and a terminal may show the file. What the app
-// was handed, its arguments and files, SAM does not write down, but a reason
-// why it did not start may name a file.
+// hides the lines after it, and a terminal may show the file. SAM does not
+// list what the app was handed, its arguments and files. But a reason names
+// the granted folder or the opened file it is about: why the app did not
+// start, or why it may only read what the person lets it change.
 //
 // The log is private: SAM makes its folders 0700 and its files 0600, whatever
 // the umask, and no box shows them, as they lie in a folder of SAM's own

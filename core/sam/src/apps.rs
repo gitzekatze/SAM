@@ -168,7 +168,8 @@ pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
 // The rows of an app with `permissions`. `value` is what is set. `rating` and
 // `words` tell what the setting gives the app beside all others that are on,
 // and for one that is off, what its first choice would give; or "refused", and
-// why a place rule refuses the folder. A row without choices only says something, but for
+// why a place rule refuses the folder. For a folder that the app may change but
+// SAM shows read-only, `words` say so, and why. A row without choices only says something, but for
 // the last, by which the person adds a folder. The links in the settings
 // folders are followed once for all rows; where that fails, each folder's row
 // tries it itself and says why.
@@ -185,7 +186,8 @@ fn rows(host: &Host, record: &Record, permissions: &Permissions) -> Vec<Value> {
         let (rating, words) = match Change::new(host, permissions, &record.granted, &changes) {
             Ok(with) => {
                 let all = Question::new("", "", String::new(), with.may);
-                let words: Vec<_> = all.may.iter().map(|(_, words)| &words[..]).collect();
+                let words = all.may.iter().map(|(_, words)| words);
+                let words: Vec<_> = words.chain(&with.read_only).cloned().collect();
                 (json!(all.risk()), words.join("; "))
             }
             Err(e) => ("refused".into(), e.to_string()),
@@ -411,16 +413,21 @@ impl Change {
                 may.push((Risk::ThinkTwice, words));
             }
         }
+        // Another folder at the place of one that rises can keep that one
+        // read-only, so all are judged for the reason, as a start does. Where
+        // a rule refuses another, no start comes that far.
+        let writes = folders(&anew).iter().any(|f| f.1 == Access::ReadWrite);
+        let all = writes
+            .then(|| places::judge(host, &then, &[]).ok())
+            .flatten();
+        let shown = all.as_ref().unwrap_or(&judged).shown.iter();
+        let shown = shown.filter(|s| judged.shown.iter().any(|j| j.named == s.named));
         Ok(Change {
             text,
             moved: before != places || lacks,
             places,
             may,
-            read_only: judged
-                .shown
-                .into_iter()
-                .filter_map(|s| s.read_only_because)
-                .collect(),
+            read_only: shown.filter_map(|s| s.read_only_because.clone()).collect(),
         })
     }
 }
