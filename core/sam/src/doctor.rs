@@ -12,10 +12,10 @@
 //   SAM refuses), and Bubblewrap::find, with its version;
 // - Test box: the walk of the person's settings folders that every start
 //   makes (Host::looks), as the test app's home has none, and run::run, for
-//   an app without any permission, whose start program and AppImage are the
-//   system's shell (not `true`, which is part of one program with many names
-//   on some systems and needs its own). Only a start whose helper reported
-//   counts, and it reports nothing without the syscall filter;
+//   an app without any permission, whose AppImage is gone and whose start
+//   program is the system's shell (not `true`, which is part of one program
+//   with many names on some systems and needs its own). Only a start whose
+//   helper reported counts, and it reports nothing without the syscall filter;
 // - Landlock, with its fence: what that report lacks (layers::lost);
 // - Sound: the relay of a start (sound::started). SAM never connects an app
 //   to PulseAudio itself, and says so in any case;
@@ -137,7 +137,7 @@ fn checked(host: &Host, helper: &Path, at: &Path, tx: &mpsc::Sender<Found>) -> C
     symlink(SHELL, app.join("app/AppRun"))?;
     let record = Record {
         id,
-        appimage: SHELL.into(),
+        appimage: at.join("gone"),
         fingerprint: Fingerprint::of(&fs::metadata(SHELL)?),
         x86_32: false,
         terminal: false,

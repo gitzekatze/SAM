@@ -9,9 +9,10 @@
 // folder goes with the start, with all in it and no link in it followed; a
 // link in the place of the app's home, of its files, of the folder of its
 // starts or of a folder that the box shows in the home, and an AppImage that
-// holds something else since it was unpacked, stop the start; a link in the
-// place of the app's folder does not, nor an AppImage that is gone, nor one
-// that holds the same as another file or with another device number in the
+// holds something else since it was unpacked, stop the start, as does, also
+// after the person's yes, a record changed to name what is no AppImage; a link
+// in the place of the app's folder does not, nor an AppImage that is gone, nor
+// one that holds the same as another file or with another device number in the
 // record, which then gets its numbers. The app's lock
 // keeps a start and a remove apart, in either order, a running start holds
 // it until it ends, so a second start that finds other settings starts
@@ -58,11 +59,11 @@ fn a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_
     };
     let host = Host::new(var).unwrap();
     let appimage = root.join("App.AppImage");
-    fs::write(&appimage, "an AppImage").unwrap();
-    // The numbers of `file`, and the content SAM unpacked, "an AppImage",
-    // worked out apart from SAM. The record holds another device number, as
-    // after a restart on btrfs.
-    let unpacked = "919a3c0eb68ba51684274462f9c9e6444a38bd5087a30ac621c5b06506a20a6c";
+    fs::write(&appimage, common::appimage("an AppImage")).unwrap();
+    // The numbers of `file`, and the content SAM unpacked, that of "an
+    // AppImage", worked out apart from SAM. The record holds another device
+    // number, as after a restart on btrfs.
+    let unpacked = "b21a30b1b86b4b380ef784e08cdd6b1265a77c6ea8e82205e1eaba88f2f1c164";
     let numbers = |file: &Path| Fingerprint {
         sha256: unpacked.into(),
         ..Fingerprint::of(&fs::metadata(file).unwrap())
@@ -72,8 +73,10 @@ fn a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_
     let x86 = cfg!(target_arch = "x86_64");
     let hex = |i| u8::from_str_radix(&EXIT_32[i..i + 2], 16).unwrap();
     let elf: Vec<u8> = (0..EXIT_32.len()).step_by(2).map(hex).collect();
+    // It reads no pipe, which would wait for a writer.
     let script =
-        "#!/bin/sh\nprintf '%s\\n' \"$APPDIR\" \"$ARGV0\" \"$APPIMAGE\" \"$(cat \"$APPIMAGE\")\" \"$PWD\" \"$@\" \
+        "#!/bin/sh\nholds=$([ -p \"$APPIMAGE\" ] || tail -c 11 \"$APPIMAGE\")\n\
+                  printf '%s\\n' \"$APPDIR\" \"$ARGV0\" \"$APPIMAGE\" \"$holds\" \"$PWD\" \"$@\" \
                   > \"$HOME/said\"\n\
                   [ \"$1\" = wait ] && { printf '' > \"$HOME/waiting\"; i=0; while [ ! -e \"$HOME/go\" ] \
                   && [ $i -lt 600 ]; do sleep 0.1; i=$((i + 1)); done; }\n\
@@ -186,15 +189,41 @@ fn a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_
     };
     let file = fs::File::open(&copy).unwrap();
     let time = file.metadata().unwrap().modified().unwrap();
-    fs::write(&copy, "no AppImage").unwrap();
+    fs::write(&copy, common::appimage("no AppImage")).unwrap();
     file.set_modified(time).unwrap();
     changed();
     let mut other = numbers(&copy);
     other.device = 0;
     Record::update(&home, &id, |r| r.fingerprint = other).unwrap();
     changed();
-    fs::write(&appimage, "another program").unwrap();
+    fs::write(&appimage, common::appimage("another program")).unwrap();
     changed();
+    // The record changed outside SAM to name something else, with the numbers
+    // that fit it and a file's checksum, and the person's yes to that: only an
+    // AppImage starts, which differs from the file in its first bytes alone.
+    let file = "919a3c0eb68ba51684274462f9c9e6444a38bd5087a30ac621c5b06506a20a6c";
+    let named = [
+        ("folder", ""),
+        ("pipe", ""),
+        ("file", file),
+        ("image", unpacked),
+    ];
+    fs::create_dir(root.join("folder")).unwrap();
+    rustix::fs::mkfifoat(rustix::fs::CWD, root.join("pipe"), 0o600.into()).unwrap();
+    fs::write(root.join("file"), "an AppImage").unwrap();
+    fs::write(root.join("image"), common::appimage("an AppImage")).unwrap();
+    let started = named.map(|(name, sum)| {
+        let mut changed = stored.clone();
+        changed.appimage = root.join(name);
+        changed.fingerprint = numbers(&changed.appimage);
+        changed.fingerprint.sha256 = sum.into();
+        // Sealed with other permissions than those there.
+        changed.write(&id.folder(&home), "").unwrap();
+        run::review(&host, "app-64", |_, _, _| Ok(())).unwrap();
+        start("app-64").is_ok()
+    });
+    assert_eq!(started, [false, false, false, true]);
+    stored.write(&id.folder(&home), "format = 1\n").unwrap();
     fs::remove_file(&appimage).unwrap();
     assert_eq!(start("app-64").unwrap().code, refused);
     // A start holds the app's lock until it ends: a remove while its app

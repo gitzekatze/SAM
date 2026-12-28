@@ -78,8 +78,8 @@ fn the_sound_relay_runs_in_a_box_that_shows_nothing_of_the_person() {
     assert!(silent(true) && limited(begun), "PipeWire hangs");
     // Nor does a start wait on that is asked to close meanwhile: it ends at
     // the same limit, and its app, which has no start program, never runs.
-    // While SAM still reads the AppImage, here one of 4 TiB, all of it a
-    // hole, it ends within 15 seconds, long before it could have read it.
+    // While SAM still reads the AppImage, here one of 4 TiB, nearly all of it
+    // a hole, it ends within 15 seconds, long before it could have read it.
     let id = AppId::new("app").unwrap();
     let folder = id.folder(host.home());
     fs::create_dir_all(folder.join("app")).unwrap();
@@ -88,7 +88,9 @@ fn the_sound_relay_runs_in_a_box_that_shows_nothing_of_the_person() {
     let large = root.join("large");
     let mut fingerprint = Fingerprint::of(&fs::metadata(&root).unwrap());
     fingerprint.size = 1 << 42;
-    fs::File::create(&large).unwrap().set_len(1 << 42).unwrap();
+    fs::write(&large, common::appimage("")).unwrap();
+    let hole = fs::File::options().append(true).open(&large).unwrap();
+    hole.set_len(1 << 42).unwrap();
     let record = Record {
         id,
         appimage: large.clone(),
