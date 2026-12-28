@@ -22,7 +22,12 @@
 #
 # At last what the app may do in the folder, what a sandbox of its own shows, and
 # an app without the permission.
+#
+# The script is root in its namespace, for its mounts. SAM runs as another user
+# (`sam`), as at a person's start: the kernel lets a root without rights, as in
+# the box, make no user namespace for a sandbox of the app's.
 script = '''
+sam() { unshare --map-user=1000 --map-group=1000 "$0" "$@" 2>&1; }
 in=/dev/input
 mkdir in udev sys
 mount --bind in $in
@@ -41,9 +46,9 @@ nodes() {
     done
 }
 start() {
-    "$0" run pads -- -c 'echo $(for node in /dev/input/*; do
+    sam run pads -- -c 'echo $(for node in /dev/input/*; do
         echo "${node##*/} $(stat -c %t:%T "$node") $(head -c 4 "$node" | wc -c)"
-    done)' 2>&1
+    done)'
     grep '^SAM: .*/dev/input' .local/state/sam-jail/logs/pads/1.log | sort
 }
 all=ffffffffffffffff
@@ -71,15 +76,15 @@ device 1:7 "Locked keyboard" KEYBOARD 2; start
 device 1:7 "Locked" JOYSTICK 0; start
 nodes 1 /dev/full; start
 
-"$0" run pads -- -c '
+sam run pads -- -c '
     cat /run/host/container-manager
     for does in "mv /dev/input /dev/other" "mv /dev/input/js0 /dev/js0" "rm /dev/input/js0" "touch /dev/input/js2"; do
         $does 2>/dev/null && echo "done: $does" || echo "refused: $does"
     done
-    see="ls /dev/input || echo none"
+    see="ls /dev/input 2>/dev/null || echo none"
     echo the app sees $(sh -c "$see")
-    echo a sandbox of its own sees $(bwrap --bind / / sh -c "$see" 2>/dev/null)' 2>&1
-"$0" run off -- -c 'ls -d /dev/input /run/host 2>/dev/null || echo neither' 2>&1
+    echo a sandbox of its own sees $(bwrap --bind / / sh -c "$see" 2>&1)'
+sam run off -- -c 'ls -d /dev/input /run/host 2>/dev/null || echo neither'
 '''
 
 shown = '''
