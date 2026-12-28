@@ -75,7 +75,7 @@ use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
-    // A place rule refuses a place: the rule's number (1 to 6) and why.
+    // A place rule refuses a place: the rule's number (1 to 7) and why.
     // Shown as "place rule N: why".
     Refused { rule: u8, reason: String },
     // SAM does not do it: its answer, a code that docs/json.md names, and

@@ -30,7 +30,7 @@ fields and codes do not change it, so skip what you do not know.
 | `needs-yes` | The person has not agreed. SAM changed nothing |
 | `review` | The app's settings, or where its folders lead, changed outside SAM: `review` |
 | `add-again` | The app's AppImage changed: `add` it again |
-| `refused-place` | SAM never lets an app have this folder, or open this file |
+| `refused-place` | A place rule refuses this folder, or this file by this path: `error` says why |
 | `no-box` | This computer cannot build SAM's sandbox: `doctor` says why |
 | `usage` | SAM does not know the command or an argument: `help` |
 | `other-checksum` | The AppImage is not the one that `--checksum` names |
