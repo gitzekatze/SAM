@@ -59,7 +59,7 @@ done
 app "echo own >$file"; says "a file of the app's"
 echo "== a folder of the app's"
 app "rm $file; mkdir $file"; app "echo started; ls .config"
-grep user-dirs .local/state/sam-jail/logs/app/1.log | sed 's,fd/[0-9]*,fd/N,'
+grep '^SAM: .*user-dirs' .local/state/sam-jail/logs/app/1.log | sed 's,fd/[0-9]*,fd/N,'
 app "rmdir $file"
 grants ''; says "nothing granted"
 '''
