@@ -269,6 +269,10 @@ that takes it from there agrees to whatever file lies there.
    before the last. For a program that you start in a terminal the log holds
    only SAM's own lines, as you saw the rest there.
 
+   If SAM says that the app has something of its own in the way of a folder or a
+   file, move that out of the app's private home, to the path that you like, and
+   start the app again. SAM names it, and it may hold what the app saved.
+
 2. **Look at what is off** with `sam-jail info`. Often one of these is the
    reason:
 

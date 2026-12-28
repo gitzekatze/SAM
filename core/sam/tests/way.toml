@@ -34,7 +34,7 @@ files.extra_folders = [
 ]
 END
 sum=$(sha256sum apps/App.AppImage | cut -d' ' -f1)
-"$0" add apps/App.AppImage --permissions permissions.toml --checksum "$sum" --yes >added || cat added
+"$0" add apps/App.AppImage --permissions permissions.toml --checksum "$sum" --yes >added 2>&1 || cat added
 ln -sf /bin/sh $at/app/AppRun
 mkdir -p $at/home/own/deep; echo "its own" | tee $at/home/own/a >$at/home/own/deep/a
 left() {
@@ -77,45 +77,45 @@ my taxes
 its AppImage
 ended with 0
 == echo own >Documents
-sam-jail: SAM did not start appimage-app-1: it cannot show the app "{root}/way/Documents", as the app has something of its own in the way. To start it, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/Documents".
+sam-jail: SAM cannot show the app "{root}/way/Documents", as the app has something of its own in the way. To start the app, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/Documents".
 ended with 1
 == ln -s own Documents
-sam-jail: SAM did not start appimage-app-1: it cannot show the app "{root}/way/Documents", as the app has something of its own in the way. To start it, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/Documents".
+sam-jail: SAM cannot show the app "{root}/way/Documents", as the app has something of its own in the way. To start the app, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/Documents".
 ended with 1
 == ln -s nowhere Documents
-sam-jail: SAM did not start appimage-app-1: it cannot show the app "{root}/way/Documents", as the app has something of its own in the way. To start it, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/Documents".
+sam-jail: SAM cannot show the app "{root}/way/Documents", as the app has something of its own in the way. To start the app, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/Documents".
 ended with 1
 == mkdir Work; ln -s ../own Work/deep
-sam-jail: SAM did not start appimage-app-1: it cannot show the app "{root}/way/Work/deep", as the app has something of its own in the way. To start it, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/Work/deep".
+sam-jail: SAM cannot show the app "{root}/way/Work/deep", as the app has something of its own in the way. To start the app, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/Work/deep".
 ended with 1
 == echo own >Work
-sam-jail: SAM did not start appimage-app-1: it cannot show the app "{root}/way/Work/deep", as the app has something of its own in the way. To start it, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/Work".
+sam-jail: SAM cannot show the app "{root}/way/Work/deep", as the app has something of its own in the way. To start the app, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/Work".
 ended with 1
 == ln -s own Work
-sam-jail: SAM did not start appimage-app-1: it cannot show the app "{root}/way/Work/deep", as the app has something of its own in the way. To start it, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/Work".
+sam-jail: SAM cannot show the app "{root}/way/Work/deep", as the app has something of its own in the way. To start the app, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/Work".
 ended with 1
 == mkdir -p Taxes/a
-sam-jail: SAM did not start appimage-app-1: it cannot show the app "{root}/way/Taxes/a", as the app has something of its own in the way. To start it, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/Taxes/a".
+sam-jail: SAM cannot show the app "{root}/way/Taxes/a", as the app has something of its own in the way. To start the app, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/Taxes/a".
 ended with 1
 == mkdir Taxes; ln -s ../own/a Taxes/a
-sam-jail: SAM did not start appimage-app-1: it cannot show the app "{root}/way/Taxes/a", as the app has something of its own in the way. To start it, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/Taxes/a".
+sam-jail: SAM cannot show the app "{root}/way/Taxes/a", as the app has something of its own in the way. To start the app, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/Taxes/a".
 ended with 1
 == echo own >Taxes
-sam-jail: SAM did not start appimage-app-1: it cannot show the app "{root}/way/Taxes/a", as the app has something of its own in the way. To start it, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/Taxes".
+sam-jail: SAM cannot show the app "{root}/way/Taxes/a", as the app has something of its own in the way. To start the app, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/Taxes".
 ended with 1
 == ln -s own Taxes
-sam-jail: SAM did not start appimage-app-1: it cannot show the app "{root}/way/Taxes/a", as the app has something of its own in the way. To start it, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/Taxes".
+sam-jail: SAM cannot show the app "{root}/way/Taxes/a", as the app has something of its own in the way. To start the app, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/Taxes".
 ended with 1
 == mkdir -p apps/App.AppImage
-sam-jail: SAM did not start appimage-app-1: it cannot show the app "{root}/way/apps/App.AppImage", as the app has something of its own in the way. To start it, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/apps/App.AppImage".
+sam-jail: SAM cannot show the app "{root}/way/apps/App.AppImage", as the app has something of its own in the way. To start the app, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/apps/App.AppImage".
 ended with 1
 == mkdir apps; ln -s ../own/a apps/App.AppImage
-sam-jail: SAM did not start appimage-app-1: it cannot show the app "{root}/way/apps/App.AppImage", as the app has something of its own in the way. To start it, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/apps/App.AppImage".
+sam-jail: SAM cannot show the app "{root}/way/apps/App.AppImage", as the app has something of its own in the way. To start the app, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/apps/App.AppImage".
 ended with 1
 == echo own >apps
-sam-jail: SAM did not start appimage-app-1: it cannot show the app "{root}/way/apps/App.AppImage", as the app has something of its own in the way. To start it, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/apps".
+sam-jail: SAM cannot show the app "{root}/way/apps/App.AppImage", as the app has something of its own in the way. To start the app, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/apps".
 ended with 1
 == ln -s own apps
-sam-jail: SAM did not start appimage-app-1: it cannot show the app "{root}/way/apps/App.AppImage", as the app has something of its own in the way. To start it, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/apps".
+sam-jail: SAM cannot show the app "{root}/way/apps/App.AppImage", as the app has something of its own in the way. To start the app, move away "{root}/way/.local/share/sam-jail/apps/appimage-app-1/home/apps".
 ended with 1
 ''']

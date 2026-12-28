@@ -26,6 +26,9 @@
 // - its home or its unpacked app is a link, or its home holds a link or
 //   anything but a folder at a folder every home has (HOME_FOLDERS), or on
 //   its way: SAM would make that folder through such a link;
+// - its home holds a link, or a file for a folder or the other way round, where
+//   the box is to show a granted folder, a file handed in or the AppImage, or
+//   on the way there;
 // - the box Bubblewrap built holds a mount other than SAM asked for
 //   (boxes::astray): while it builds the box, Bubblewrap finds each place
 //   by its path, also where it makes a bind read-only, so a folder on the
@@ -504,20 +507,32 @@ pub fn start(
     let mut shown: Vec<_> = looks.collect();
     let linked = host.linked_looks(&shown).into_iter();
     let linked: Vec<_> = linked.map(quoted).collect();
-    // Where the app's home holds a file or a link in the place of one, the app
-    // keeps that, as Bubblewrap mounts no folder there and would end. SAM looks
-    // by the home's handle, with no link followed. Where it cannot look, as in a
-    // folder without rights, Bubblewrap may still mount.
+    // What the app left in its home where Bubblewrap is to mount `fd` at
+    // `place`, or on the way there: a link, a file in a folder's place, or a
+    // folder in a file's. Bubblewrap would end there, or mount elsewhere. SAM
+    // looks by the home's handle, with no link followed. Where it cannot look, as
+    // in a folder without rights, Bubblewrap may still mount.
+    let in_the_way = |fd: &OwnedFd, place: &Path| {
+        let (inside, dir) = (place.strip_prefix(at).ok()?, boxes::identity(fd).ok()?.3);
+        let blocks = |part: &&Path| {
+            let dir = dir || *part != inside;
+            match places::open_beneath(&home, part).map_err(|e| e.raw_os_error()) {
+                Ok(_) => !dir,
+                Err(e) => e == Some(libc::ELOOP) || dir && e == Some(libc::ENOTDIR),
+            }
+        };
+        let first = inside.ancestors().filter(blocks).last();
+        first.map(|part| quoted(folder.join("home").join(part)))
+    };
+    // The app keeps what it has in the place of a look, and goes without that.
     let (mut own, mut there) = (vec![], vec![]);
-    shown.retain(|(_, place, _)| {
-        let inside = place.strip_prefix(at).unwrap_or(place);
-        let taken = places::open_beneath(&home, inside)
-            .is_err_and(|e| matches!(e.raw_os_error(), Some(libc::ENOTDIR | libc::ELOOP)));
-        if taken {
+    shown.retain(|(fd, place, _)| {
+        if let Some(part) = in_the_way(fd, place) {
             own.push(quoted(place));
-            there.push(quoted(folder.join("home").join(inside)));
+            there.push(part);
+            return false;
         }
-        !taken
+        true
     });
     let holds = format!(
         "the app has a file or a link of its own there. To show them, move away {}.",
@@ -556,6 +571,23 @@ pub fn start(
     }
     shown.extend(pins);
     shown.sort_by_key(|s| s.1.components().count());
+    // Without any other place the app would save into its own home unnoticed, so
+    // it does not start. A place inside another shown one lies in that.
+    for (fd, place, _) in &shown {
+        if shown
+            .iter()
+            .any(|s| s.1 != *place && place.starts_with(&s.1))
+        {
+            continue;
+        }
+        if let Some(part) = in_the_way(fd, place) {
+            return Err(Error::Failed(format!(
+                "SAM cannot show the app {}, as the app has something of its own in the way. To \
+                 start the app, move away {part}.",
+                quoted(place)
+            )));
+        }
+    }
     b.place(home, at, true);
     let mut writes = Vec::new();
     for (fd, place, writable) in shown {
