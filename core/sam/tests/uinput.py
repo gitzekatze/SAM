@@ -14,7 +14,10 @@ writes one for who sits at the computer, the keyboards too. STARTER is any
 program, for the start of the AppImage.
 
 The app finds the controller at its first look, reads a press of it, cannot
-change what its buttons mean, and finds no keyboard. While nothing changes, SAM
+change what its buttons mean, and finds no keyboard. It asks udev's library too,
+with the calls that Chromium makes, which finds the same controller, and once
+that is unplugged nothing any more, not even the controller that comes back.
+While nothing changes, SAM
 waits without an end, so it opens none of the keyboards that it left out. Then
 the controller goes and a keyboard gets its number. SAM's safety rests on what
 the kernel does then: it takes the rights from the old node, so nobody but root
@@ -39,8 +42,8 @@ of it. The same program outside the box opens all of that at first, and after th
 controller went all but the copies of /dev. In the box the app opens its own
 handle at first, and the one from its namespace that still runs. The rest only
 shows that it opens nothing later, as Landlock may refuse it from the start: the
-copies, what is left of the ended namespace, and the handle in a sandbox of the
-Room service.
+copies and what is left of the ended namespace. A sandbox of the Room service
+opens the handle at no time.
 
 At last another file there changes without a pause, as an app can have it by
 touching its controller. SAM still says why it leaves a keyboard out, and a
@@ -137,6 +140,39 @@ def copies(path):
     return held, sockets
 
 
+def by_udev():
+    """The joysticks that udev's library finds: the kind of each node, and the
+    name and the maker of its device."""
+    library, pointer = ctypes.CDLL("libudev.so.1"), ctypes.c_void_p
+
+    def ask(what, *of, gives=pointer):
+        function = library[f"udev_{what}"]
+        function.restype = gives
+        return function(*(pointer(it) if isinstance(it, int) else it for it in of))
+
+    def text(what, *of):
+        return (ask(what, *of, gives=ctypes.c_char_p) or b"").decode()
+
+    udev, found = ask("new"), []
+    monitor = ask("monitor_new_from_netlink", udev, b"udev")
+    if not monitor or ask("monitor_enable_receiving", monitor, gives=ctypes.c_int):
+        return "no monitor"
+    every = ask("enumerate_new", udev)
+    ask("enumerate_add_match_subsystem", every, b"input", gives=ctypes.c_int)
+    if ask("enumerate_scan_devices", every, gives=ctypes.c_int):
+        return "no scan"
+    entry = ask("enumerate_get_list_entry", every)
+    while entry:
+        device = ask("device_new_from_syspath", udev, ask("list_entry_get_name", entry, gives=ctypes.c_char_p))
+        if device and text("device_get_property_value", device, b"ID_INPUT_JOYSTICK") == "1":
+            parent = ask("device_get_parent_with_subsystem_devtype", device, b"input", None)
+            about = [text("device_get_sysattr_value", parent, what) for what in (b"name", b"id/vendor")]
+            found.append([text("device_get_devnode", device).rstrip("0123456789"), *about])
+        entry = ask("list_entry_get_next", entry)
+    ask("monitor_unref", monitor)
+    return sorted(found)
+
+
 def app(words):
     """For each line of its input, the path of a node, it tells what it sees."""
     path = sys.stdin.readline().strip()
@@ -160,7 +196,8 @@ def app(words):
     node, handle = opened(), os.open(path, os.O_PATH)
     held, _sockets = copies(path) if "copies" in words else ({}, [])
     held["handle"] = f"/proc/self/fd/{handle}"
-    told = {"remap": answer(lambda: fcntl.ioctl(node, SET_KEY, struct.pack("ii", 0, KEY_A)))}
+    remap = answer(lambda: fcntl.ioctl(node, SET_KEY, struct.pack("ii", 0, KEY_A)))
+    told = {}
     threading.Thread(target=hunt, daemon=True).start()
     while True:
         told["all"] = [seen(at) for at in sorted(glob.glob("/dev/input/*[0-9]"))]
@@ -168,11 +205,14 @@ def app(words):
         told |= opens | {"name": seen(path), "opens": [w for w, it in opens.items() if it not in NOTHING]}
         # Outside, a mouse of the computer's own can be there too.
         told["ever"] = sorted(it for it in set(ever) - NOTHING if "ours" not in words or it.startswith("SAM test"))
+        if "udev" in words:
+            told["udev"] = by_udev()
+            told["folder"] = answer(lambda: os.listdir(f"/sys/class/input/{os.path.basename(path)}") and "there")
         if "room" in words:
             # It opens its input in the same way, a pipe of the app's own, and
             # says that the handle is there, so what is wrong with the room
-            # itself shows too. It has no /dev, as Landlock lets each room open
-            # what that shows, and the stand-in /dev/full is there.
+            # itself shows too. It has no /dev, as Landlock lets a room open the
+            # nodes of a writable one, and the stand-in /dev/full is there.
             tries = ": <$0 && echo ran; [ -e $1 ] && echo there; : <$1 && echo opens"
             shows = ["--ro-bind", "/usr", "/usr", "--proc", "/proc"]
             for folder in ("/bin", "/lib", "/lib64"):
@@ -186,7 +226,7 @@ def app(words):
             if data[16:16 + size].rstrip(bytes(1)).decode() == os.path.basename(path):
                 heard.append(CHANGES[mask])
             data = data[16 + size:]
-        print(json.dumps(told | {"heard": heard}), flush=True)
+        print(json.dumps({"remap": remap} | told | {"heard": heard}), flush=True)
         if not sys.stdin.readline():
             return
         told = {"press": press(node)}
@@ -319,7 +359,7 @@ def main():
     # Ubuntu gives an ordinary program no rights in a namespace of its own, so
     # there are no copies outside.
     programs = Programs(path, {
-        "in the box": ["/usr/bin/sam-jail", "run", "appimage-pad-1", "--", "app", "copies", "room"],
+        "in the box": ["/usr/bin/sam-jail", "run", "appimage-pad-1", "--", "app", "copies", "room", "udev"],
         "outside": [f"{folder}/files/AppRun", "app", "ours"]}, **user)
 
     def pressed(when):
@@ -330,8 +370,11 @@ def main():
 
     # The answer outside is the driver's own, which has no map to change.
     there = {"name": pad, "handle": pad}
+    udev = {"folder": "there", "udev": [["/dev/input/event", pad, "1234"], ["/dev/input/js", pad, "1234"]]}
+    gone = {"folder": "ENOENT", "udev": []}
     programs.expect("the controller is there", {
-        "in the box": there | {"all": [pad, pad], "nested": pad, "remap": "EPERM", "heard": []},
+        "in the box": there | udev | {
+            "all": [pad, pad], "nested": pad, "remap": "EPERM", "room": ["ran", "there"], "heard": []},
         "outside": there | {"remap": "EINVAL"}})
     pressed("a button is pressed")
     sam = programs.all["in the box"].pid
@@ -340,13 +383,14 @@ def main():
     fcntl.ioctl(device, DESTROY)
     other = again(path, *typing)
     programs.expect("a keyboard has the controller's number", {
-        "in the box": {"name": "ENOENT", "all": [], "opens": [], "room": ["ran", "there"], "heard": ["DELETE"]},
+        "in the box": gone | {
+            "name": "ENOENT", "all": [], "opens": [], "room": ["ran", "there"], "heard": ["DELETE"]},
         "outside": {"name": keyboard, "handle": "EACCES"}})
     fcntl.ioctl(other, DESTROY)
     device = again(path, *controller, uid)
     back = {"name": pad, "handle": "EACCES", "press": "EAGAIN"}
     programs.expect("the controller is back", {
-        "in the box": back | {"all": [pad, pad], "opens": [], "heard": ["DELETE", "CREATE", "ATTRIB"]},
+        "in the box": back | gone | {"all": [pad, pad], "opens": [], "heard": ["DELETE", "CREATE", "ATTRIB"]},
         "outside": back})
     pressed("a button is pressed again")
     fcntl.ioctl(device, DESTROY)
@@ -380,9 +424,13 @@ def stand_ins(sam):
         subprocess.run(["mount", "--bind", name, place], check=True)
 
     def device(number, called, marks):
-        os.makedirs(f"sys/{number}/device/capabilities", exist_ok=True)
-        for file, text in ((f"sys/{number}/device/name", called), (f"udev/c{number}", marks),
-                           (f"sys/{number}/device/capabilities/key", "0")):
+        own = f"input{number.removeprefix('1:')}"
+        os.makedirs(f"sys/{own}/capabilities", exist_ok=True)
+        os.makedirs(f"sys/{number}", exist_ok=True)
+        if not os.path.islink(f"sys/{number}/device"):
+            os.symlink(f"../{own}", f"sys/{number}/device")
+        for file, text in ((f"sys/{own}/name", called), (f"udev/c{number}", marks),
+                           (f"sys/{own}/capabilities/key", "0")):
             with open(file, "w", encoding="ascii") as to:
                 to.write(text)
 
@@ -415,7 +463,8 @@ def stand_ins(sam):
     nodes = ["nested", "nested copy", "ended", "ended copy", "handle"]
     every = ["nested", "nested copy", "nested dev", "ended", "ended copy", "ended dev", "handle"]
     programs.expect("both are there", {
-        "in the box": {"name": "1:7", "handle": "1:7", "nested": "1:7", "all": both, "heard": []},
+        "in the box": {
+            "name": "1:7", "handle": "1:7", "nested": "1:7", "all": both, "room": ["ran", "there"], "heard": []},
         "outside": {"name": "1:7", "opens": every}})
     kept = {"opens": nodes}
     gone = {"name": "ENOENT", "all": one, "opens": [], "room": ["ran", "there"]}
