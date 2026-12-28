@@ -44,7 +44,7 @@ start() {
     "$0" run pads -- -c 'echo $(for node in /dev/input/*; do
         echo "${node##*/} $(stat -c %t:%T "$node") $(head -c 4 "$node" | wc -c)"
     done)' 2>&1
-    grep '^SAM: .*/dev/input' .local/state/sam-jail/logs/pads/1.log
+    grep '^SAM: .*/dev/input' .local/state/sam-jail/logs/pads/1.log | sort
 }
 device 1:5 "Honest" JOYSTICK "fffffffefff0007f 1"
 nodes 0 /dev/zero

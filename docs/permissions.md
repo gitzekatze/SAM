@@ -77,6 +77,7 @@ app has no network at all.
 | `desktop.x11` | Older windows (X11) | Think twice | Show windows through X11, the older way. Every X11 app can read what you type in all other X11 apps, take pictures of their windows and control them. |
 | `desktop.gpu` | Graphics card | Some access | Use the graphics cards for drawing and computing. |
 | `desktop.sound` | Sound and microphone | Some access | Play sound and record the microphone. |
+| `devices.game_controllers` | Game controllers | Some access | Use and recognise your [game controllers](#game-controllers), and fake their presses for other games. |
 | `desktop.dbus` | Desktop services | Harmless | Open links, and use file dialogs, printing, notifications and the tray. |
 | `desktop.saved_logins` | Saved passwords | Think twice | Read and change every password in your keyring, the store where programs keep logins; not only the app's own. |
 
@@ -96,6 +97,23 @@ Two permissions are worse together: "Saved passwords" is rated Dangerous as
 soon as the app also has the network, "Open links without asking" or "Show in
 folder", because it could then send every password away.
 
+### Game controllers
+
+- **Plug the controller in, or switch it on, before you start the app.** The
+  app gets the controllers that are there when it starts, and none that comes
+  later.
+- **After a controller was unplugged or fell asleep, start the app again.** A
+  controller that comes back works only in an app that you started after that.
+- **Not every program finds a controller yet.** Games find it that look for it
+  the way the current SDL, Godot and GLFW do, which many games are built with.
+  Electron apps, Windows games in Wine, and games with an older SDL do not.
+- The app gets the buttons, sticks and triggers. A controller's motion sensors,
+  touchpad and lights stay out of its reach.
+- SAM gives no device that has keys to type with or that is also a mouse, as the
+  app could then read what you type. Some controllers report such keys over
+  Bluetooth, and the same one may work with a cable. SAM says at the start which
+  controller it left out.
+
 ## What an app has in every case
 
 `sam-jail info` lists this under "Always":
@@ -111,10 +129,6 @@ SAM has no permission for cameras, screen sharing, USB and Bluetooth devices,
 the system's own message bus or your SSH agent. An app that needs one of these
 cannot use it under SAM.
 
-Game controllers have a key in the permissions file,
-`devices.game_controllers`, which has no effect yet. SAM says so when a file
-turns it on.
-
 ## What SAM proposes for a new app
 
 SAM looks at the app's programs and at the categories in its desktop entry, the
@@ -128,8 +142,8 @@ proposal but never a permission, as you decide.
   network, sound, the graphics card, changes in your Downloads folder, and "Show
   in folder". A program that controls another computer gets neither the folder
   nor "Show in folder".
-- Games: sound and the graphics card, and the network where the game contains
-  libraries for it.
+- Games: sound, the graphics card and game controllers, and the network where the
+  game contains libraries for it.
 - Players and editors for pictures, sound, video and documents: the folders
   that fit, for example Pictures and Documents for a picture editor. A player
   also gets the media keys.
@@ -163,6 +177,9 @@ x11 = false
 gpu = true
 sound = true
 dbus = true
+
+[devices]
+game_controllers = true
 
 [engine]
 nested_sandboxes = false
