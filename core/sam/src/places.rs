@@ -32,9 +32,9 @@
 //    XDG_CONFIG_HOME, XDG_DATA_HOME, GNUPGHOME or PASSWORD_STORE_DIR is or
 //    leads to the home or a folder above it is refused, as the keys in that
 //    folder would lie in every grant; such a variable must name a folder
-//    of its own. A variable whose path cannot be followed (a loop of
-//    links, or a path below a file) counts as the place it names, and the
-//    links on the way to the loop as links on the way to it. The one
+//    of its own. A variable whose path ends in a loop of links counts as
+//    the place it names, and the links on the way to the loop as links on
+//    the way to it. The one
 //    exception, from SAM's own list and never from a grant: the person's
 //    fonts and theme files, shown read-only (Host::looks). They are six
 //    folders: ~/.fonts, ~/.themes, ~/.icons, and fonts, themes and icons in
@@ -72,7 +72,12 @@
 // as one of SAM's folders, but for the home and the folders above it,
 // where every place lies: an app that could change such a link could move
 // the place. A link on the way to a place of rule 5 or 6 counts as that
-// place too, which only refuses more. A grant that breaks rule 1, 2, 3, 5
+// place too, which only refuses more. A place of rule 2 or 4, and the folder
+// of each app, counts also where SAM cannot look at it now, as behind a
+// folder that it cannot enter: at the path that its name and the links up to
+// there give, as a place that does not exist does, since an app that may
+// change the folder above could open that folder again. Where SAM cannot look
+// at its other own folders, no app starts. A grant that breaks rule 1, 2, 3, 5
 // or 6 is refused with an error that names the rule. The rules are checked
 // in the order 1, 2, 3, then 5 or 6, then 4, so a place that breaks
 // several is refused by the first. After rule 3, and before the others, a
@@ -417,8 +422,8 @@ impl Host {
                 Some(v) => format!("the folder {v} names, which may hold keys"),
                 None => "which may hold keys".to_owned(),
             };
-            // A place that cannot be followed counts as named, and the links
-            // followed on the way, before a loop, count as ways to it.
+            // A place that ends in a loop of links counts as named, and the
+            // links followed on the way to the loop count as ways to it.
             let named = || Place {
                 real: name.clone(),
                 named: format!("{}, {kind}", quoted(&name)),
@@ -438,8 +443,8 @@ impl Host {
             host.ways.extend(ways);
             // A look that is a link to exactly another look, such as ~/.fonts
             // to ~/.local/share/fonts, does not make that one a place of keys.
-            // One that cannot be followed is left out too: it shows nothing,
-            // and its name with a dot refuses it.
+            // One that ends in a loop is left out too: it shows nothing, and
+            // its name with a dot refuses it.
             let look = |p: &Path| host.looks.iter().any(|(named, _)| named == p);
             let other = by.is_none() && look(&name) && look(&real.real);
             if !other && host.keep(&real.real) {
@@ -654,8 +659,8 @@ impl Host {
     // Every start place and every link on the way to one: the named ones,
     // and the real places of the links inside those whose links are
     // followed and inside the places those links lead to, but for the two
-    // kinds the top of this file leaves out. A place that leads nowhere
-    // (nowhere) is left out too.
+    // kinds the top of this file leaves out. One that ends in a loop of
+    // links is left out too.
     fn start_places(&self) -> Result<Vec<Place>, Error> {
         let (mut found, mut todo) = (self.ways.clone(), Vec::new());
         for (name, walk) in &self.start {
@@ -1047,14 +1052,15 @@ fn found(
     Ok(Place { real, named })
 }
 
-// found, but none where `name` leads nowhere.
+// found, with a part that SAM cannot look at now kept as named, but none
+// where `name` ends in a loop of links.
 fn reach(
     home: &Path,
     name: &Path,
     kind: &str,
     ways: &mut Vec<Place>,
 ) -> Result<Option<Place>, Error> {
-    match found(home, name, kind, false, ways) {
+    match found(home, name, kind, true, ways) {
         Err(e) if nowhere(&e) => Ok(None),
         found => found.map(Some).map_err(|e| failed(name, e)),
     }
@@ -1114,9 +1120,9 @@ fn entries(folder: &Path) -> Result<Vec<(PathBuf, fs::FileType)>, Error> {
     Ok(all)
 }
 
-// Whether `e` says that a place leads nowhere a program of the person's
-// could read: it is gone, cannot be searched, lies below a file, or ends
-// in a loop of links (resolve's own error, LOOP).
+// Whether `e` says that a program of the person's can read nothing at a
+// place now: it is gone, cannot be searched, lies below a file, or ends in
+// a loop of links (resolve's own error, LOOP).
 fn nowhere(e: &io::Error) -> bool {
     use io::ErrorKind::{NotADirectory, NotFound, PermissionDenied};
     matches!(e.kind(), NotFound | PermissionDenied | NotADirectory) || e.to_string() == LOOP
