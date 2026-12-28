@@ -13,7 +13,7 @@ permissions = "format = 1\n"
 # it. Two names of one folder are both there, and no name stays of a folder that
 # the app no longer has. Where nothing changed, SAM does not write it again.
 #
-# What the app puts in its place, a link or a file of its own, SAM replaces, and
+# What the app puts in its place, a link, a file or a pipe, SAM replaces, and
 # what the link leads to stays as it is, both what the app may only read and what
 # only the person has. A folder there stops no start, and the log says why the app
 # is not told.
@@ -57,10 +57,21 @@ for to in Dokumente Secret; do
     app "ln -sf $PWD/$to/note $file"; says "a link to $to"; cat $to/note
 done
 app "echo own >$file"; says "a file of the app's"
+app "rm $file; mkfifo $file"; says "a pipe of the app's"
 echo "== a folder of the app's"
 app "rm $file; mkdir $file"; app "echo started; ls .config"
 grep '^SAM: .*user-dirs' .local/state/sam-jail/logs/app/1.log | sed 's,fd/[0-9]*,fd/N,'
 app "rmdir $file"
+
+mkdir 'a$' 'a"' 'a\'
+cat >$file <<'END'
+XDG_DESKTOP_DIR="$HOME/Fotos"
+XDG_DOCUMENTS_DIR="$HOME/a$"
+XDG_MUSIC_DIR="$HOME/a""
+XDG_VIDEOS_DIR="$HOME/a\"
+END
+grants 'desktop = "read-only", documents = "read-only", music = "read-only", videos = "read-only"'
+says "three more that are there, whose names hold a sign"; app 'ls -d a? | wc -l'
 grants ''; says "nothing granted"
 '''
 
@@ -99,10 +110,18 @@ a secret
 # SAM writes this file at each start of the app: the folders that it may use.
 XDG_DESKTOP_DIR="{home}/Dokumente"
 XDG_DOCUMENTS_DIR="{home}/Dokumente"
+== a pipe of the app's
+# SAM writes this file at each start of the app: the folders that it may use.
+XDG_DESKTOP_DIR="{home}/Dokumente"
+XDG_DOCUMENTS_DIR="{home}/Dokumente"
 == a folder of the app's
 started
 user-dirs.dirs
 SAM: SAM did not tell the app where its folders are, in .config/user-dirs.dirs: "/proc/self/fd/N/user-dirs.dirs": Is a directory (os error 21)
+== three more that are there, whose names hold a sign
+# SAM writes this file at each start of the app: the folders that it may use.
+XDG_DESKTOP_DIR="{home}/Fotos"
+3
 == nothing granted
 # SAM writes this file at each start of the app: the folders that it may use.
 '''

@@ -488,8 +488,10 @@ pub fn start(
     let told = made(&home, Path::new(".config")).map_err(fail);
     let told = told.and_then(|config| {
         let at = by(&config).join("user-dirs.dirs");
-        let same = read_text(&at, false).is_ok_and(|there| there == dirs);
-        (!same).then(|| replace(&at, &dirs)).transpose()
+        match read_text(&at, false) {
+            Ok(there) if there == dirs => Ok(()),
+            _ => replace(&at, &dirs),
+        }
     });
     if let Err(e) = told {
         let why = format!(

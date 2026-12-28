@@ -1041,8 +1041,9 @@ Besides these:
   or only in part.
 - **What an app saves in its private home** is not in your real home. It goes
   when you remove the app. So that apps find the user folders you grant, SAM
-  names those, and no others, in a `user-dirs.dirs` in the private home at each
-  start.
+  names those that a start shows, and no others, in a `user-dirs.dirs` in the
+  private home at each start. It leaves out one whose path programs would read
+  differently, as with a quote or a dollar sign in it.
 - **An app can use up memory, processor time and disk space** while it runs.
   SAM limits only an unpacking.
 
