@@ -40,6 +40,7 @@ fields and codes do not change it, so skip what you do not know.
 | `incomplete` | The end of the file is missing, as in a download that stopped |
 | `other-processor` | The AppImage is for another kind of processor |
 | `damaged` | The AppImage does not unpack to an app |
+| `something-stays` | `uninstall` could not delete all that SAM made: `error` says what stays and why |
 
 ## Data
 
@@ -58,6 +59,7 @@ window or for people, and may change or go at any time.
 | `doctor` | `can_run` | `points` |
 | `version` | `version`, `contract` | |
 | `help` | | `help` |
+| `uninstall` | `removed`, `kept` | |
 
 - `app` is the app's ID, which the other commands take. `name` is the app's own
   word, so it may be empty or pass for another app's.
@@ -76,6 +78,22 @@ window or for people, and may change or go at any time.
   own, and where SAM was asked to close, even before the app ran (`exit_code`
   is then 143). Read `exit_code` too.
 - `asked` is how many running starts SAM asked to close.
+- `removed` and `kept` are lists of IDs: the apps that this `uninstall` removed,
+  and those that it could not remove, for example because they run. Both are
+  also there with the answer `something-stays`. An app in `kept` is still whole,
+  except where its removal stopped half-way, as at a file that SAM may not
+  delete.
+- An empty `kept` does not mean that all apps are gone. An app that was added
+  while SAM asked is in neither list and stays, and so does one without a
+  record, with a file beside its record that SAM did not make, or whose folder
+  SAM cannot look into. Where `kept` is empty, `error` names what the folder of
+  the apps still holds, unless that folder is a link. Some of it may be the
+  person's own, so they should look into each folder first: `remove` deletes an
+  app's folder with all in it, or fails where SAM cannot look into it. A second
+  `uninstall` deletes only the app added meanwhile.
+- What else may stay is a menu entry whose command the person changed, which SAM
+  names only this once, the logs of an app whose folder was deleted by hand, or
+  a folder that is a link.
 
 ## Adding an app without a person at the screen
 

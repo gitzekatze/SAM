@@ -2,7 +2,8 @@
 
 # `add` adds an AppImage. `list` shows SAM's list, each app and each AppImage
 # found on a line of its own with all its fields, letters beyond ASCII and
-# signs that show as nothing as numbers.
+# signs that show as nothing as numbers. `look` names what SAM has in the home,
+# down to its apps' folders and their logs, and today's SAM.
 tools = '''
 exec 2>&1
 unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
@@ -13,6 +14,7 @@ add() {
         --checksum "$(sha256sum "$1" | cut -d' ' -f1)" >said 2>&1 || cat said
 }
 list() { "$0" --json list | python3 show.py; }
+look() { find .local -maxdepth 4 -path '*/sam*' | LC_ALL=C sort; }
 cat >show.py <<'END'
 import json, sys
 
@@ -299,6 +301,149 @@ appimage-app-1
 SAM removed the app appimage-app-1
 sam-jail: "{root}/removes/.local/share/sam-jail/apps/appimage-app-1/record.toml": No such file or directory (os error 2)
 sam-jail: "{root}/removes/.local/share/sam-jail/apps/appimage-app-1": No such file or directory (os error 2)
+''']
+
+# An uninstall takes every app, with what an add that was ended left, and the
+# folders SAM made; it asks once, and not where there is no app. The AppImages
+# and all of today's SAM stay.
+uninstall = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add App.AppImage; cp App.AppImage Other.AppImage; add Other.AppImage
+"$0" run $app >/dev/null 2>&1; mkdir -p $apps/.adding-1-1/app .local/share/sam/apps/old .config/sam
+look; "$0" uninstall </dev/null; ls -A $apps
+"$0" --json uninstall --yes; echo "code $?"; look; echo *.AppImage .config/*
+"$0" uninstall </dev/null; echo "code $?"
+''', '''
+.local/share/applications/sam-appimage-app-1.desktop
+.local/share/applications/sam-appimage-other-1.desktop
+.local/share/sam
+.local/share/sam-jail
+.local/share/sam-jail/apps
+.local/share/sam-jail/apps/.adding-1-1
+.local/share/sam-jail/apps/appimage-app-1
+.local/share/sam-jail/apps/appimage-other-1
+.local/share/sam/apps
+.local/share/sam/apps/old
+.local/state/sam-jail
+.local/state/sam-jail/logs
+.local/state/sam-jail/logs/appimage-app-1
+SAM deletes all its apps, each with its menu entry, its logs and its private home, with all the app saved there: appimage-app-1, appimage-other-1. This cannot be undone. The AppImages they came from stay.
+sam-jail: SAM changed nothing without your yes. Give it on a terminal or with --yes
+appimage-app-1
+appimage-other-1
+{"data":{"kept":[],"removed":["appimage-app-1","appimage-other-1"]},"ok":true}
+code 0
+.local/share/sam
+.local/share/sam/apps
+.local/share/sam/apps/old
+App.AppImage Other.AppImage .config/sam
+SAM removed no app. Its folders in your home are gone. Its programs stay until you remove them the way you installed them
+code 0
+''']
+
+# What an uninstall leaves, it names. An app that runs, for which its lock
+# stands, stays, and one whose record SAM cannot read goes. A remove that was
+# killed leaves an app that lacks a part, or at its very end an empty folder:
+# both go, also with what a killed SAM left of a file. A menu entry whose
+# command the person changed stays, and so do the folder of an add that runs,
+# for which its lock stands, and a folder that SAM cannot look into, one with a
+# file named as a record beside others, one with a folder so named, an app
+# without its record, which a remove still takes, and the logs of an app that is
+# gone. The next uninstall, once they are gone, ends the work.
+uninstall-again = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add App.AppImage; cp App.AppImage Other.AppImage; add Other.AppImage; "$0" run $app >/dev/null 2>&1
+echo "format = 2" >$apps/appimage-other-1/record.toml
+flock -s $starts/.$app.lock "$0" --json uninstall --yes; echo "code $?"; ls -A $apps
+rm -r $at/app; touch $at/record.123; cd $apps
+mkdir -p appimage-empty-1 .adding-1-1 appimage-lost-1/home closed/old notes photos/record.toml
+echo mine | tee notes/record.toml >notes/file; chmod 0 closed; cd - >/dev/null
+sed -i 's/^Exec=.*/& more/' .local/share/applications/sam-$app.desktop; mkdir .local/state/sam-jail/logs/old
+flock $apps/.adding-1-1 "$0" uninstall --yes; echo "code $?"; look; chmod 700 $apps/closed
+rm -r .local/state/sam-jail/logs/old
+(cd $apps; ls -d closed/old photos/record.toml; cat notes/record.toml notes/file; rm -r closed notes photos)
+"$0" remove appimage-lost-1 --yes; "$0" uninstall --yes; echo "code $?"; look
+''', '''
+{"data":{"answer":"something-stays","kept":["appimage-app-1"],"removed":["appimage-other-1"]},"error":"SAM removed appimage-other-1. Not all is gone:\n- appimage-app-1 is running (maybe only in the system tray). Close it first, then remove its sandbox.","ok":false}
+code 1
+appimage-app-1
+sam-jail: SAM removed appimage-app-1, appimage-empty-1. Not all is gone:
+- the menu entry "{root}/uninstall-again/.local/share/applications/sam-appimage-app-1.desktop" stays: its command was changed
+- "{root}/uninstall-again/.local/share/sam-jail/apps" stays: it still holds ".adding-1-1", "appimage-lost-1", "closed", "notes", "photos". Look into each first, and move what is yours elsewhere. Where it is an app, "sam-jail remove ID" deletes its folder with all in it. A name that begins with ".adding" is an add under way, or what one left that SAM cannot delete
+- "{root}/uninstall-again/.local/state/sam-jail/logs" stays: it still holds "old", which SAM does not delete
+code 1
+.local/share/applications/sam-appimage-app-1.desktop
+.local/share/sam-jail
+.local/share/sam-jail/apps
+.local/share/sam-jail/apps/.adding-1-1
+.local/share/sam-jail/apps/appimage-lost-1
+.local/share/sam-jail/apps/closed
+.local/share/sam-jail/apps/notes
+.local/share/sam-jail/apps/photos
+.local/state/sam-jail
+.local/state/sam-jail/logs
+.local/state/sam-jail/logs/old
+closed/old
+photos/record.toml
+mine
+mine
+SAM removed the app appimage-lost-1
+SAM removed no app. Its folders in your home are gone. Its programs stay until you remove them the way you installed them
+code 0
+.local/share/applications/sam-appimage-app-1.desktop
+''']
+
+# Where the person keeps SAM's folders elsewhere through links, the apps behind
+# them go, but neither a link nor the folder it leads to. Behind a link in the
+# place of one app's folder nothing goes, nor does that app's menu entry or log.
+uninstall-linked = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+mkdir -p all state .local/share/sam-jail .local/state
+ln -s "$PWD/all" $apps; ln -s "$PWD/state" .local/state/sam-jail
+add App.AppImage; cp App.AppImage Other.AppImage; add Other.AppImage; "$0" run $app >/dev/null 2>&1
+ls -d all/* state/logs/*
+mv $at far; ln -s "$PWD/far" $at
+"$0" uninstall --yes; echo "code $?"; ls -A all
+ls -d .local/share/applications/sam-*; ls -d far/app far/record.toml state/logs/*
+rm $at; mv far $at; "$0" uninstall --yes; echo "code $?"
+find all state .local/share/sam-jail .local/state/sam-jail
+rm $apps .local/state/sam-jail; "$0" uninstall --yes; look; ls -d all state
+''', '''
+all/appimage-app-1
+all/appimage-other-1
+state/logs/appimage-app-1
+sam-jail: SAM removed appimage-other-1. Not all is gone:
+- "{root}/uninstall-linked/.local/share/sam-jail/apps/appimage-app-1": Not a directory (os error 20)
+code 1
+appimage-app-1
+.local/share/applications/sam-appimage-app-1.desktop
+far/app
+far/record.toml
+state/logs/appimage-app-1
+sam-jail: SAM removed appimage-app-1. Not all is gone:
+- "{root}/uninstall-linked/.local/share/sam-jail/apps" stays: it is a link or a file that SAM did not make, and what a link leads to stays too
+- "{root}/uninstall-linked/.local/state/sam-jail" stays: it is a link or a file that SAM did not make, and what a link leads to stays too
+code 1
+all
+state
+.local/share/sam-jail
+.local/share/sam-jail/apps
+.local/state/sam-jail
+SAM removed no app. Its folders in your home are gone. Its programs stay until you remove them the way you installed them
+all
+state
 ''']
 
 # What the person mounted in an app's folder is not SAM's to delete: a folder of
