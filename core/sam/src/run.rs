@@ -26,6 +26,9 @@
 // - its home or its unpacked app is a link, or its home holds a link or
 //   anything but a folder at a folder every home has (HOME_FOLDERS), or on
 //   its way: SAM would make that folder through such a link;
+// - its home holds a link, or a file for a folder or the other way round, where
+//   the box is to show a granted folder, a file handed in or the AppImage, or
+//   on the way there;
 // - the box Bubblewrap built holds a mount other than SAM asked for
 //   (boxes::astray): while it builds the box, Bubblewrap finds each place
 //   by its path, also where it makes a bind read-only, so a folder on the
@@ -94,6 +97,9 @@
 //   box of its own beside the app's and ends with the start (sound.rs);
 // - with desktop.wayland, desktop.x11 and desktop.gpu, the display and the
 //   graphics cards (display.rs); without one, nothing of what it gives;
+// - with devices.game_controllers, the game controllers that are there, which
+//   SAM lays into the box itself, right before it lets the box go on and
+//   while the app runs (pads.rs);
 // - SAM's helper as the box's first process (Bubblewrap's --as-pid-1, so
 //   that the app shares the helper's Landlock domain, which signals within
 //   the box need): it lets the app write /dev (devices' own requests need
@@ -199,8 +205,8 @@ use crate::reasons;
 use crate::record::{self, AppId, Fingerprint, Record, STARTS, STATE};
 use crate::risk::{always, Question};
 use crate::{
-    failed, layers, menu, new_private_folder, open_read_only, private_folders, quoted, read_text,
-    replace, rooms, terminal, Error,
+    failed, layers, menu, new_private_folder, open_read_only, pads, private_folders, quoted,
+    read_text, replace, rooms, terminal, Error,
 };
 use rustix::io::Errno;
 use rustix::process::{pidfd_open, pidfd_send_signal, Pid, PidfdFlags, Signal};
@@ -504,23 +510,35 @@ pub fn start(
     let mut shown: Vec<_> = looks.collect();
     let linked = host.linked_looks(&shown).into_iter();
     let linked: Vec<_> = linked.map(quoted).collect();
-    // Where the app's home holds a file or a link in the place of one, the app
-    // keeps that, as Bubblewrap mounts no folder there and would end. SAM looks
-    // by the home's handle, with no link followed. Where it cannot look, as in a
-    // folder without rights, Bubblewrap may still mount.
+    // What the app left in its home where Bubblewrap is to mount `fd` at
+    // `place`, or on the way there: a link, a file in a folder's place, or a
+    // folder in a file's. Bubblewrap would end there, or mount elsewhere. SAM
+    // looks by the home's handle, with no link followed. Where it cannot look, as
+    // in a folder without rights, Bubblewrap may still mount.
+    let in_the_way = |fd: &OwnedFd, place: &Path| {
+        let (inside, dir) = (place.strip_prefix(at).ok()?, boxes::identity(fd).ok()?.3);
+        let blocks = |part: &&Path| {
+            let dir = dir || *part != inside;
+            match places::open_beneath(&home, part).map_err(|e| e.raw_os_error()) {
+                Ok(_) => !dir,
+                Err(e) => e == Some(libc::ELOOP) || dir && e == Some(libc::ENOTDIR),
+            }
+        };
+        let first = inside.ancestors().filter(blocks).last();
+        first.map(|part| quoted(folder.join("home").join(part)))
+    };
+    // The app keeps what it has in the place of a look, and goes without that.
     let (mut own, mut there) = (vec![], vec![]);
-    shown.retain(|(_, place, _)| {
-        let inside = place.strip_prefix(at).unwrap_or(place);
-        let taken = places::open_beneath(&home, inside)
-            .is_err_and(|e| matches!(e.raw_os_error(), Some(libc::ENOTDIR | libc::ELOOP)));
-        if taken {
+    shown.retain(|(fd, place, _)| {
+        if let Some(part) = in_the_way(fd, place) {
             own.push(quoted(place));
-            there.push(quoted(folder.join("home").join(inside)));
+            there.push(part);
+            return false;
         }
-        !taken
+        true
     });
     let holds = format!(
-        "the app has a file or a link of its own there. To show them, move away {}.",
+        "the app has a file or a link of its own there. To show them, rename {}.",
         there.join(", ")
     );
     let leads = "a link there leads to a folder that it does not show in that place.";
@@ -556,6 +574,24 @@ pub fn start(
     }
     shown.extend(pins);
     shown.sort_by_key(|s| s.1.components().count());
+    // Without a granted folder the app would save into its own home unnoticed, and
+    // without a file it would miss that, so it does not start. A place inside
+    // another shown one lies in that.
+    for (fd, place, _) in &shown {
+        if shown
+            .iter()
+            .any(|s| s.1 != *place && place.starts_with(&s.1))
+        {
+            continue;
+        }
+        if let Some(part) = in_the_way(fd, place) {
+            return Err(Error::Failed(format!(
+                "SAM cannot show the app {}, as the app has something of its own in the way. To \
+                 start the app, rename {part}.",
+                quoted(place)
+            )));
+        }
+    }
     b.place(home, at, true);
     let mut writes = Vec::new();
     for (fd, place, writable) in shown {
@@ -597,8 +633,13 @@ pub fn start(
         let mut twin = b.twin(record.x86_32)?;
         rooms::show(&mut twin).map(|()| twin)
     });
-    // After the twin, so that no room could ask for a room.
+    // After the twin, so that no room could ask for a room or shows a
+    // controller.
     let asks = links::socket(&mut b, &mine.0, "rooms")?;
+    let mut pads = None;
+    if permissions.devices.game_controllers {
+        pads = Some(pads::show(&mut b, mine.0.join("input"), log, tell)?);
+    }
     let mut inside = Vec::new();
     let errors = io::stderr().as_fd().try_clone_to_owned().map_err(fail)?;
     let output = match app.to_errors {
@@ -675,7 +716,13 @@ pub fn start(
                 self::asked(libc::SIGTERM);
             }
         };
-        let released = released(&mut child, held, NO_BOX, &mut || ASKED.load(SeqCst), runs);
+        let last = |pid| {
+            if let Some(pads) = &mut pads {
+                pads.enter(pid, tell);
+            }
+        };
+        let stop = &mut || ASKED.load(SeqCst);
+        let released = released(&mut child, held, NO_BOX, stop, last, runs);
         // The helper closes its report once the app runs, or as it ends. A
         // box that SAM stopped has none, and its first process may hold the
         // report's pipe for ever.
@@ -711,6 +758,12 @@ pub fn start(
         // across what the app shows.
         if !raw {
             lacks();
+        }
+        if let (Some(pads), Ok(None)) = (&mut pads, child.try_wait()) {
+            if let Err(e) = pads.watch(child.id() as i32, log) {
+                let line = pads::could_not("later game controllers", &e);
+                log.line("SAM", line.as_bytes());
+            }
         }
         let status = child.wait();
         streams.ended(|| ASKED.load(SeqCst));
@@ -926,7 +979,7 @@ fn settled((mut beside, held): (Beside, Held), app: &mut Child) -> Result<Option
     let mut runs = waited(&held.0, &mut over);
     if runs {
         let child = &mut beside.child;
-        beside.sam = released(child, held, NO_SECOND, &mut over, |_, _| {})?;
+        beside.sam = released(child, held, NO_SECOND, &mut over, |_| {}, |_, _| {})?;
         // The helper reports once its program runs.
         runs = waited(&beside.end, &mut over) && matches!(beside.end.read(&mut [0]), Ok(1));
     }
@@ -953,13 +1006,16 @@ pub(crate) fn waited(end: &PipeReader, stop: &mut dyn FnMut() -> bool) -> bool {
 // its mount table holds no mount astray of those SAM asked for
 // (boxes::astray), and gives the pipe back that holds the box from here on. A
 // start whose box ended by itself first ends with Bubblewrap's own code.
-// Right after the release `runs` gets the pipe and the box's root, which SAM
-// opens before: afterwards the kernel shows SAM the helper's no more.
+// Right before the release `last` gets the number of Bubblewrap's process in
+// the box, to add what Bubblewrap could not. Right after it `runs` gets the pipe
+// and the box's root, which SAM opens before: afterwards the kernel shows SAM
+// the helper's no more.
 fn released(
     child: &mut Child,
     (info, stays, mut expected): Held,
     no_box: &str,
     stop: &mut dyn FnMut() -> bool,
+    mut last: impl FnMut(i32),
     runs: impl FnOnce(&PipeWriter, io::Result<File>),
 ) -> Result<Option<PipeWriter>, Error> {
     let mut root = None;
@@ -970,7 +1026,10 @@ fn released(
         root = Some(File::open(format!("/proc/{pid}/root")));
         // Taken out, as a box that is built is judged once.
         match boxes::astray(boxes::shown(pid, points), std::mem::take(&mut expected)) {
-            None => Ok(true),
+            None => {
+                last(pid);
+                Ok(true)
+            }
             Some(place) => Err(Error::Failed(format!(
                 "SAM's box did not hold exactly the mounts SAM asked for at {} (one missing, one \
                  not asked for, not read-only where asked, or from another place), so SAM \

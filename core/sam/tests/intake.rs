@@ -308,10 +308,9 @@ fn an_unpacking_stops_at_its_limits() {
 // with the starter's ELF header there, libarchive 3.8.11 takes the image
 // for a self-extracting 7-Zip archive. A link in it that leads out of the
 // app is cleaned away. Its header states its size too, so zeros after it
-// count for nothing. The add says that game controllers have no effect
-// yet. An image of which bsdtar finds nothing, here one whose volume
-// descriptor has no version, which libarchive then reads as an empty tar
-// archive, is damaged.
+// count for nothing. An image of which bsdtar finds nothing, here one whose
+// volume descriptor has no version, which libarchive then reads as an empty
+// tar archive, is damaged.
 #[test]
 fn a_type_1_appimage_unpacks_with_bsdtar() {
     let (root, host) = host("type-1");
@@ -345,8 +344,7 @@ fn a_type_1_appimage_unpacks_with_bsdtar() {
     fs::write(&permissions, pads).unwrap();
     let asked = || Asked::read(&host, &permissions).unwrap();
     let added = add(&host, &old, asked(), false).unwrap();
-    let why = "SAM gives no app the game controllers yet, so game_controllers = true has no effect";
-    assert_eq!(added.tell, [why]);
+    assert!(added.tell.is_empty(), "{:?}", added.tell);
     assert_eq!(added.by.name(), "bsdtar");
     assert_eq!(fs::read(added.copy.join("AppRun")).unwrap(), b"#!/bin/sh\n");
     assert!(fs::symlink_metadata(added.copy.join("out")).is_err());

@@ -18,6 +18,10 @@ words.
 - Presets, repair tools, translations and updates by SAM itself were parts of
   the earlier SAM and are not in this one. Its whole code and its notes stay
   in the history under the tag `archive/todays-sam`.
+- An app can use your game controllers with a permission of its own, also one
+  that you plug in or switch on while the app runs.
+  [Permissions](docs/permissions.md#game-controllers) says which programs find
+  it.
 
 ### If you had the earlier SAM
 
