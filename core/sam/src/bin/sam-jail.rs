@@ -6,6 +6,7 @@
 //   sam-jail [--json] open ID [PATH]...
 //   sam-jail [--json] review ID [--yes]
 //   sam-jail [--json] remove ID [--yes]
+//   sam-jail [--json] uninstall [--yes]
 //   sam-jail [--json] list
 //   sam-jail [--json] info ID
 //   sam-jail [--json] set ID KEY=VALUE...
@@ -45,9 +46,13 @@
 // folder and all in it, its menu entry, the logs of its starts
 // (sam::log), and what they left in the runtime folder, also where SAM cannot
 // read the app's record; an entry whose command the person changed stays, and
-// SAM names it. These two refuse while the app runs. list shows SAM's apps,
-// with what each needs before it starts, and the AppImages in the usual
-// folders that SAM does not have (sam::apps). info shows all an app's page
+// SAM names it. These two refuse while the app runs. uninstall clears what
+// adds that were ended left, removes each app as remove does, going on past one
+// that it cannot remove, and deletes SAM's own folders in the home; where
+// anything of all that stays, it says what and why, and fails (uninstalled()).
+// It leaves the AppImages, SAM's programs and all of today's SAM. list shows
+// SAM's apps, with what each needs before it starts, and the AppImages in the
+// usual folders that SAM does not have (sam::apps). info shows all an app's page
 // holds: what list says of the app, and a row for each thing it may do or be
 // allowed (apps::info). set changes such rows, all of them or none, by their
 // KEY: VALUE is one of the row's choices, and "off" takes away; folder:PATH is
@@ -60,11 +65,11 @@
 // boxes, with a box started as an app's is, and says of each point it checks
 // what it found and what is lost without it (sam::doctor).
 //
-// --yes is the person's yes. Without it, each of the three first shows on
+// --yes is the person's yes. Without it, each of the four first shows on
 // stderr what it is about to do and asks on the terminal (agreed()): add
 // and review what the app may do, the riskiest last, right above the
-// question (sam::risk), and remove what it deletes. add asks about each new
-// app once, whatever the ratings, as the app's own words choose what SAM
+// question (sam::risk), and remove and uninstall what they delete, uninstall
+// only where there is an app. add asks about each new app once, whatever the ratings, as the app's own words choose what SAM
 // proposes: one that calls itself a recorder gets the person's music, documents
 // and microphone, all of it only "Some access". About a file handed in it asks
 // before anything of the AppImage is unpacked; what it proposes, it knows only
@@ -160,13 +165,14 @@ use sam::intake::{self, Added, Asked, Known};
 use sam::permissions::NetworkAccess;
 use sam::places::{self, Host};
 use sam::propose::propose;
-use sam::record::{AppId, Record, STATE};
+use sam::record::{AppId, Record, APPS, DATA, STATE};
 use sam::risk::{always, saved, Question, Risk};
 use sam::run::{self, Start};
 use sam::{apps, notice, quoted, record, terminal, Error};
 use serde_json::{json, Value};
 use std::ffi::OsString;
-use std::io::{BufRead, IsTerminal, Read, Write};
+use std::fs::DirEntry;
+use std::io::{BufRead, ErrorKind, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
@@ -193,6 +199,7 @@ SAM runs AppImages in a sandbox. Usage: sam-jail [--json] COMMAND
   stop ID              ask an app to close
   logs ID [N]          show what an app printed at its last start, or the Nth last
   remove ID [--yes]    delete an app and all it saved
+  uninstall [--yes]    delete all apps, all they saved, and SAM's folders
   doctor               check whether this computer can run SAM's apps
   version              show the versions of SAM and of the JSON contract
   help                 show this text
@@ -250,6 +257,7 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
         return match word.to_str()? {
             "doctor" => Some(checked()),
             "list" => ended(listed()),
+            "uninstall" => ended(uninstalled(false, more)),
             "version" => {
                 let (version, contract) = (env!("CARGO_PKG_VERSION"), 1);
                 let said = format!("sam-jail {version}, contract {contract}");
@@ -265,6 +273,7 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
     };
     let id = target.to_string_lossy();
     match (what.to_str()?, rest) {
+        ("uninstall", []) if target == "--yes" => return ended(uninstalled(true, more)),
         ("stop", []) => return ended(stopped(&id)),
         ("logs", []) => return ended(logged(&id, 1)),
         ("logs", [n]) => return ended(logged(&id, n.to_str()?.parse().ok()?)),
@@ -814,4 +823,120 @@ fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
         "removed"
     };
     Ok((format!("SAM {did} the app {id}"), json!({ "app": id })))
+}
+
+// Removes all that SAM made in the person's folders (see the top of this
+// file). An app is a folder with an app's ID for its name that holds a regular
+// file record.toml, whatever that says, and beside it only names that SAM
+// gives, also with a number at the end, as a SAM that was killed leaves one
+// (sam::replace); or that holds nothing, as a remove that was killed at its
+// very end leaves it. Any other may be the person's own, most of all where
+// `apps` is a link to a folder of theirs, and stays, as does one that SAM
+// cannot look into. SAM looks again right before it removes each, as the
+// person may have put files there while it asked. What another SAM removed
+// meanwhile is gone all the same. SAM's own folders go only where nothing is
+// left in them, and never by a link in their place; else SAM names what they
+// hold. Among the apps that may be the person's own, so SAM has them look
+// before a remove, which deletes a folder whole. What lies in the first is why
+// the one around it stays, so that is not named too. The runtime folder keeps
+// the empty files of the apps' locks, which no SAM may delete (run::locked),
+// until the session ends.
+fn uninstalled(yes: bool, more: &mut Value) -> Result<(String, Value), Error> {
+    let (home, runtime) = (needed("HOME")?, needed("XDG_RUNTIME_DIR")?);
+    let data = places::data(|name| std::env::var_os(name), &home);
+    intake::sweep(&home.join(APPS));
+    let own = |id: &AppId| {
+        let at = id.folder(&home);
+        let record = at.join("record.toml").symlink_metadata();
+        let all = at
+            .read_dir()
+            .and_then(Iterator::collect::<Result<Vec<_>, _>>);
+        let sams = "app home icon.png icon.svg permissions.toml permissions. record.toml record.";
+        let known = |one: &DirEntry| {
+            let name = one.file_name();
+            let name = name.to_string_lossy();
+            let name = name.trim_end_matches(char::is_numeric);
+            sams.split(' ').any(|own| own == name)
+        };
+        let record = record.is_ok_and(|m| m.is_file());
+        all.is_ok_and(|all| all.is_empty() || record && all.iter().all(known))
+    };
+    let mut ids: Vec<_> = record::ids(&home).filter(own).collect();
+    ids.sort();
+    if !yes && !ids.is_empty() {
+        let all: Vec<_> = ids.iter().map(AppId::as_str).collect();
+        let says = format!(
+            "SAM deletes all its apps, each with its menu entry, its logs and its private home, \
+             with all the app saved there: {}. This cannot be undone. The AppImages they came from \
+             stay.",
+            all.join(", ")
+        );
+        let question = Question::new("Remove All Apps?", "Remove All", says, vec![]);
+        agreed(None, "Give it on a terminal or with --yes", &question)?;
+    }
+    let (mut removed, mut kept, mut stays) = (vec![], vec![], vec![]);
+    for id in ids.iter().filter(|id| own(id)) {
+        match run::remove(&home, &data, &runtime, id.as_str()) {
+            Ok(entry) => {
+                removed.push(id.as_str());
+                stays.extend(entry);
+            }
+            Err(_) if !id.folder(&home).exists() => removed.push(id.as_str()),
+            Err(e) => {
+                kept.push(id.as_str());
+                stays.push(e.to_string());
+            }
+        }
+    }
+    let logs = format!("{STATE}/logs");
+    let folders = [[APPS, DATA], [&logs, STATE]];
+    for folders in folders.iter().filter(|_| kept.is_empty()) {
+        for at in folders.map(|folder| home.join(folder)) {
+            let why = match std::fs::remove_dir(&at).map_err(|e| (e.kind(), e)) {
+                Ok(()) | Err((ErrorKind::NotFound, _)) => continue,
+                Err((ErrorKind::NotADirectory, _)) => {
+                    "it is a link or a file that SAM did not make, and what a link leads to stays \
+                     too"
+                    .into()
+                }
+                Err((ErrorKind::DirectoryNotEmpty, _)) => {
+                    let all = at.read_dir().into_iter().flatten().flatten();
+                    let mut all: Vec<_> = all.map(|one| quoted(one.file_name())).collect();
+                    all.sort();
+                    let next = match at == home.join(APPS) {
+                        true => {
+                            ". Look into each first, and move what is yours elsewhere. Where it is \
+                             an app, \"sam-jail remove ID\" deletes its folder with all in it. A \
+                             name that begins with \".adding\" is an add under way, or what one \
+                             left that SAM cannot delete"
+                        }
+                        false => ", which SAM does not delete",
+                    };
+                    format!("it still holds {}{next}", all.join(", "))
+                }
+                Err((_, e)) => e.to_string(),
+            };
+            stays.push(format!("{} stays: {why}", quoted(at)));
+            break;
+        }
+    }
+    let gone = match removed[..] {
+        [] => "no app".into(),
+        _ => removed.join(", "),
+    };
+    let data = json!({ "removed": removed, "kept": kept });
+    if stays.is_empty() {
+        let said = format!(
+            "SAM removed {gone}. Its folders in your home are gone. Its programs stay until you \
+             remove them the way you installed them"
+        );
+        return Ok((said, data));
+    }
+    *more = data;
+    let why = format!(
+        "SAM removed {gone}. Not all is gone:\n- {}",
+        stays.join("\n- ")
+    );
+    let answer = "something-stays";
+    Err(Error::Declined { answer, why })
 }

@@ -4,8 +4,9 @@
 // of those that cannot start, and of the AppImages it could add; which runs,
 // and that a stop reaches its starts and nothing else; its logs; and that an
 // app goes whatever became of its record, and however much it holds, but not
-// while something is mounted in its folder. The test runs Bubblewrap and
-// mksquashfs, so it runs in CI only, never on a desktop.
+// while something is mounted in its folder; and that an uninstall takes all
+// that SAM made and nothing else, and names what stays. The test runs
+// Bubblewrap and mksquashfs, so it runs in CI only, never on a desktop.
 
 mod common;
 

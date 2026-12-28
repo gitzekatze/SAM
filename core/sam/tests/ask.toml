@@ -47,7 +47,7 @@ for line in sam.stdout:
         if not answer.endswith(r"\n"):
             sam.stdin.close()
     elif said["ok"]:
-        print("done:", said["data"]["app"])
+        print("done:", said["data"].get("app") or said["data"])
     else:
         print(f"refused, {said['data'] and said['data']['answer']}: {said['error']}")
 sam.wait()
@@ -358,8 +358,9 @@ appimage-app-1
 ''']
 
 # The questions before a review, which shows what the app may do, and before a
-# remove, which grants nothing. A yes to a review is one to the settings shown:
-# after a change meanwhile the app needs another.
+# remove and an uninstall, which grant nothing. A yes to a review is one to the
+# settings shown: after a change meanwhile the app needs another. A yes to an
+# uninstall deletes no folder that was empty then and holds a file by now.
 others = ['''
 format = 1
 files.opened_files = "read-write"
@@ -373,6 +374,9 @@ ask 'yes\n' "echo '# other' >>$at/permissions.toml" "$0" review $app | tail -n 1
 "$0" run $app 2>&1 | cut -d' ' -f1-9
 ask 'y\n' true "$0" remove $app; ls -A $apps
 ask 'yes\n' true "$0" remove $app | tail -n 1; ls -A $apps
+add App.AppImage; ask 'y\n' true "$0" uninstall; ls -A $apps
+mkdir $apps/photos; ask 'yes\n' "echo mine >$apps/photos/file" "$0" uninstall | tail -n 2; cat $apps/photos/file
+rm -r $apps/photos; add App.AppImage; ask 'yes\n' true "$0" uninstall | tail -n 1; echo $apps*
 ''', '''
 Confirm Its Settings? [Confirm]
 SAM cannot always tell what was changed outside it, and never by whom. Confirm a change only if you made it yourself or know who did.
@@ -390,6 +394,15 @@ SAM deletes the app appimage-app-1, its menu entry, its logs and its private hom
 refused, needs-yes: SAM changed nothing without your yes.
 appimage-app-1
 done: appimage-app-1
+Remove All Apps? [Remove All]
+SAM deletes all its apps, each with its menu entry, its logs and its private home, with all the app saved there: appimage-app-1. This cannot be undone. The AppImages they came from stay.
+refused, needs-yes: SAM changed nothing without your yes.
+appimage-app-1
+refused, something-stays: SAM removed appimage-app-1. Not all is gone:
+- "{root}/others/.local/share/sam-jail/apps" stays: it still holds "photos". Look into each first, and move what is yours elsewhere. Where it is an app, "sam-jail remove ID" deletes its folder with all in it. A name that begins with ".adding" is an add under way, or what one left that SAM cannot delete
+mine
+done: {'kept': [], 'removed': ['appimage-app-1']}
+.local/share/sam-jail/apps*
 ''']
 
 # A record that something else than SAM changed, to name another AppImage and to
