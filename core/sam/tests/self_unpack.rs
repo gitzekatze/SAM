@@ -97,13 +97,12 @@ fn main() {
         fs::remove_dir_all(added.copy.parent().unwrap()).unwrap();
         // DwarFS's images of one file that repeats nowhere. One of 256 MiB
         // of letters in zstd blocks of 64 MiB: dwarfsextract decompresses a
-        // whole block into its own memory, so with 64 MiB beside the image it maps it stops at the limit, in
-        // its words, which asks no yes, and with 1 GiB it unpacks the file
-        // whole. One of
-        // 384 MiB of bytes stored as they are, larger than its limit of
-        // 256 MiB: dwarfsextract maps the image whole and reads the blocks
-        // there, so it unpacks only where its box holds the image beside
-        // that limit.
+        // whole block into its own memory, so with 64 MiB beside the image it
+        // maps it stops at the limit, in its words, which asks no yes, and
+        // with 1 GiB it unpacks the file whole. One of 384 MiB of bytes
+        // stored as they are, larger than its limit of 256 MiB: dwarfsextract
+        // maps the image whole and reads the blocks there, so it unpacks only
+        // where its box holds the image beside that limit.
         let (filled, raw) = (root.join("filled.dwarfs"), root.join("raw.dwarfs"));
         assert!(noise(&filled, 256, true, &["-C", "zstd:level=1", "-S", "26"]) < 192 << 20);
         assert!(noise(&raw, 384, false, &["-C", "null"]) > 384 << 20);

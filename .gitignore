@@ -2,4 +2,7 @@
 # checkout: gigabytes that `git add` must not take in.
 /target
 /dist/
+
+# What Python keeps beside a script that another one loads, as the size
+# check's self-test loads the size check.
 __pycache__/
