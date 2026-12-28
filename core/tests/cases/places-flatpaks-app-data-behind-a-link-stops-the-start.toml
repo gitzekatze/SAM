@@ -4,7 +4,6 @@
 # The folder that holds its real place now shows those logins, so the next
 # start is refused by place rule 2, though ~/.var itself is no link.
 threat = "An app reads your files, keys or passwords"
-targets = ["core"]
 
 [home]
 files = { "Big/var-app/org.browser/logins.json" = "a-login-of-the-persons\n" }

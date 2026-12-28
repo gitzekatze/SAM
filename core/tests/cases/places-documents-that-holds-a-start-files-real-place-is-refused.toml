@@ -4,7 +4,6 @@
 # read-only would not be enough: granted read and write, the add is refused
 # by place rule 2.
 threat = "An app makes itself start later outside the sandbox"
-targets = ["core"]
 
 [home]
 files = { ".config/user-dirs.dirs" = "XDG_DOCUMENTS_DIR=\"$HOME/dotfiles\"\n", "dotfiles/bashrc" = "# mine\n" }

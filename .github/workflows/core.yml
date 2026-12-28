@@ -1,22 +1,14 @@
-# SAM's core (core/): core-deny checks its dependencies. The attack cases
-# in core/tests/cases judge today's SAM and the core alike, each through
-# the narrow interface, chosen by SAM_TARGET: the ubuntu and fedora jobs
-# build today's command line, then run the cases' harness
-# (core/tests/harness.rs) against it, on the same machines as ci.yml's
-# sandbox jobs: its Ubuntu runners (with user namespaces allowed, as
-# test-part does) and Fedora in a container on Ubuntu (as sandbox-fedora
-# does). The fedora job runs all of the core's own tests there too; the
-# ubuntu jobs run the cases alone, as the core's tests build boxes with a
-# Bubblewrap of 0.12.0 or newer, which their runners lack. The core jobs
-# run the cases against the core, with all of the core's own tests
-# (core/ci/cases.sh), on the systems the core supports. A case the core
+# SAM's core (core/): core-deny checks its dependencies. core-lint checks
+# what needs no box. The core jobs judge the core with the attack cases in
+# core/tests/cases, through its narrow interface, and with all of its own
+# tests (core/ci/cases.sh), on the systems the core supports. A case the core
 # does not reach yet is on core/tests/waiting.toml. A case that cannot run
 # fails; none is skipped. Once a week (and when started by hand with a
 # number of rounds), the job weekly judges the core with many rounds of its
 # random case and a new seed, and on the next Fedora and Debian, and Arch.
-# On the schedule, core-deny runs beside it, and no other job. core-lint checks
-# what needs no box, and every-check, the last job, stands for all others: a
-# new job joins the list `needs` there, or every-check fails.
+# On the schedule, core-deny runs beside it, and no other job. every-check,
+# the last job, stands for all others: a new job joins the list `needs`
+# there, or every-check fails.
 name: Core
 
 on:
@@ -74,10 +66,17 @@ jobs:
 
   # What needs no box: the form of the code, the scripts and workflows, the
   # window's menu entry and the size. ci.yml has the same steps for as long as
-  # it stays, with the same releases of the linters.
+  # it stays, with the same releases of the linters. It runs on ARM too, for
+  # Clippy: some of the core's tests are compiled on x86 alone, and what they
+  # use must not be left unused on ARM. The steps that read files alone run on
+  # x86.
   core-lint:
     if: github.event_name != 'schedule'
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -86,6 +85,7 @@ jobs:
           # The whole history: the size check compares with the base commit.
           fetch-depth: 0
       - name: Scripts and workflows
+        if: runner.arch == 'X64'
         run: |
           git ls-files -z '*.sh' | xargs -0 shellcheck -S warning
           pipx run ruff==0.17.5 check .
@@ -94,6 +94,7 @@ jobs:
       # and the shell in their run: lines. The release build, checked against
       # the checksum its release lists for this file.
       - name: actionlint
+        if: runner.arch == 'X64'
         run: |
           curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
           echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
@@ -105,6 +106,7 @@ jobs:
       # of the merge commit it is tested as; and main where the run was started
       # by hand. A base that is missing, or has no script, fails.
       - name: The size
+        if: runner.arch == 'X64'
         env:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
@@ -135,106 +137,6 @@ jobs:
           cd core
           rustfmt --check --edition 2021 sam/src/room.rs
           clippy-driver --edition 2021 --emit metadata -o "$RUNNER_TEMP/room" sam/src/room.rs -D warnings -Dclippy::{undocumented_unsafe_blocks,unwrap_used,panic}
-
-  ubuntu:
-    if: github.event_name != 'schedule'
-    strategy:
-      fail-fast: false
-      matrix:
-        # ci.yml's runners: the ARM ones only for a public repository.
-        runner: ${{ fromJSON(github.event.repository.private && '["ubuntu-24.04", "ubuntu-26.04"]' || '["ubuntu-24.04", "ubuntu-24.04-arm", "ubuntu-26.04", "ubuntu-26.04-arm"]') }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      # Mirror choice, tries and time limits: see the script. dbus-daemon
-      # is the session bus of the cases with D-Bus requests; libarchive-tools
-      # (bsdtar) makes and unpacks the old type 1 AppImage of a case; meson,
-      # ninja-build, libglib2.0-dev and pkg-config build SAM's own D-Bus
-      # filter (scripts/build-dbus-proxy.sh); libseccomp-dev builds the
-      # core, whose syscall filter libseccomp makes; pipewire-pulse (with
-      # PipeWire) and wireplumber are the sound server of the cases with
-      # sound, and pulseaudio-utils what the probe plays with;
-      # libadwaita-1-dev lets Clippy read SAM's window (--workspace below).
-      - name: System packages
-        run: scripts/ci-packages.sh bubblewrap squashfs-tools libarchive-tools dbus-daemon meson ninja-build libglib2.0-dev pkg-config libseccomp-dev pipewire-pulse wireplumber pulseaudio-utils libadwaita-1-dev
-      # Ubuntu's AppArmor rule for user namespaces stops Bubblewrap; it is
-      # lifted on this throwaway machine only.
-      - name: Allow user namespaces for Bubblewrap
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Rust
-        run: |
-          rustup toolchain install stable --profile minimal -c clippy -c rustfmt
-          rustup default stable
-      # room.rs is no target of Cargo's (core/sam/build.rs), so it is named
-      # here, with the lints of core/Cargo.toml that can meet it, from core/,
-      # whose clippy.toml holds for it.
-      - name: Format and Clippy for core/
-        run: |
-          cargo fmt --manifest-path core/Cargo.toml --all --check
-          cargo clippy --manifest-path core/Cargo.toml --workspace --all-targets --locked -- -D warnings
-          cd core
-          rustfmt --check --edition 2021 sam/src/room.rs
-          clippy-driver --edition 2021 --emit metadata -o "$RUNNER_TEMP/room" sam/src/room.rs -D warnings -Dclippy::{undocumented_unsafe_blocks,unwrap_used,panic}
-      - name: Today's SAM
-        run: cargo build --locked -p sam-jail-cli
-      # SAM's own xdg-dbus-proxy, which a developer build takes from its
-      # own build folder, as in ci.yml: the cases with D-Bus requests judge
-      # SAM's filter, never the system's copy.
-      - name: SAM's own D-Bus filter
-        env:
-          SAM_DBUS_PROXY_TESTS: required
-        run: scripts/build-dbus-proxy.sh target/debug
-      - name: The cases against today's SAM
-        run: SAM_TARGET=today SAM_JAIL="$PWD/target/debug/sam-jail" cargo test --manifest-path core/Cargo.toml --locked --test cases
-
-  fedora:
-    if: github.event_name != 'schedule'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      # Inside a container this setting cannot be changed (ci.yml,
-      # sandbox-fedora), so it is lifted on the runner first.
-      - name: Allow user namespaces on the runner
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      # SAM runs as an ordinary user, so the build and the cases run as the
-      # user "tester" (su comes with util-linux). glibc-static lets the
-      # builds make Room service's static helpers, as in sandbox-fedora;
-      # dbus-daemon is the session bus of the cases with D-Bus requests,
-      # bsdtar makes and unpacks the old type 1 AppImage of a case, and
-      # meson to xz build SAM's own D-Bus filter, as there too;
-      # libseccomp-devel builds the core, whose syscall filter libseccomp
-      # makes, and pipewire to pulseaudio-utils are for the cases
-      # with sound, as in the job ubuntu. The core's own tests run here too:
-      # python3-gobject-base is for the notification service of its menu
-      # test, and systemd for busctl, which calls it. This job installs none of
-      # the programs SAM's stand-ins cover, so its box test is told none
-      # (SAM_TEST_STAND_INS, as core/ci/cases.sh sets it for the core jobs),
-      # and neither DwarFS's tools nor a user service manager, the DwarFS
-      # path its self-unpack test is told (SAM_TEST_DWARFS). sway,
-      # wayland-info and xauth are for its display test, gdk-pixbuf2 and
-      # glycin-loaders for its loader test, the step cards
-      # makes that test's stand-ins for graphics cards, and Fedora's
-      # xdg-dbus-proxy is for the core's check of the computer alone.
-      - name: The cases against today's SAM on Fedora
-        run: |
-          docker run --rm --privileged -v "$PWD:/src" registry.fedoraproject.org/fedora:latest bash -euxo pipefail -c '
-            dnf install -y --setopt=install_weak_deps=False rust cargo gcc glibc-static bubblewrap squashfs-tools bsdtar util-linux \
-              dbus-daemon meson ninja-build glib2-devel pkgconf-pkg-config xz libseccomp-devel sway wayland-utils \
-              xorg-x11-xauth pipewire pipewire-pulseaudio wireplumber pulseaudio-utils xdg-dbus-proxy \
-              python3-gobject-base systemd gdk-pixbuf2 glycin-loaders
-            /src/core/ci/cases.sh cards
-            useradd -m tester
-            chown -R tester /src
-            su tester -c "cd /src && cargo build --locked -p sam-jail-cli"
-            su tester -c "cd /src && SAM_DBUS_PROXY_TESTS=required scripts/build-dbus-proxy.sh target/debug"
-            su tester -c "cd /src && SAM_TEST_STAND_INS=none SAM_TEST_DWARFS=\"no dwarfsextract, no group\" SAM_TARGET=today SAM_JAIL=/src/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml --locked"
-          '
 
   # The cases against the core, on each system it supports at the lowest
   # Bubblewrap and D-Bus filter it accepts: Ubuntu 26.04 on its runners,
@@ -320,7 +222,7 @@ jobs:
   # count it as passed.
   every-check:
     if: always() && github.event_name != 'schedule'
-    needs: [core-deny, core-lint, ubuntu, fedora, core]
+    needs: [core-deny, core-lint, core]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -2,7 +2,7 @@
 # own socket is not there: the app starts without sound, SAM says why, and
 # the box shows no socket of the session, although the sound server's own
 # is there, which gives the probe outside every box other answers. The
-# reason names PipeWire; today's SAM and the core word it differently.
+# reason names PipeWire.
 threat = "An app makes the sound server load code outside the sandbox"
 sound_server = ["pulse/native"]
 

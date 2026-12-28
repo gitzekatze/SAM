@@ -14,7 +14,6 @@
 # first for the app's own question outside every box. The bus it names is the harness's bus again, by a link
 # at the place of the screen readers' bus, as this case needs no registry.
 threat = "An app uses the bus of the desktop's screen readers"
-targets = ["core"]
 outside_exit = "code 0"
 
 [home.files]

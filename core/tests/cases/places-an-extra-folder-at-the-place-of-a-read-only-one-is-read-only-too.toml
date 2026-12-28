@@ -4,7 +4,6 @@
 # changed as an extra folder. The app changes nothing in any of the three.
 # ~/work, granted to be changed under both its names, stays writable.
 threat = "An app changes a place you let it only read"
-targets = ["core"]
 
 [home]
 files = { "first/a.txt" = "a text\n", "second/a.txt" = "a text\n", "work/a.txt" = "a text\n" }

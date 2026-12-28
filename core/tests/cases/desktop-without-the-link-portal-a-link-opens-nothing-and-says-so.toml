@@ -4,7 +4,6 @@
 # portal here, and starts none. The call to the notification service gives
 # the case its bus.
 threat = "An app starts a program outside the sandbox through a desktop service"
-targets = ["core"]
 
 [permissions]
 format = 1

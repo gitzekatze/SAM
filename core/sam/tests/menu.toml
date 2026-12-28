@@ -12,7 +12,6 @@ entry=$menu/sam-$app.desktop
 yes="--permissions permissions.toml --checksum $(sha256sum App.AppImage | cut -d' ' -f1) --yes"
 add() { "$0" add "${1:-App.AppImage}" $yes 2>&1 >/dev/null | grep entry; }
 valid() {
-    [ "$SAM_TARGET" = core ] || return
     desktop-file-validate --no-hints $entry
     grep -q "=sam-$app.desktop;" $menu/mimeinfo.cache || echo "no file type opens the app"
 }

@@ -3,7 +3,6 @@
 # by place rule 2. The data folder is moved to ~/data, whose name has no dot,
 # so that the refusal rests on the data folder and not on a hidden name.
 threat = "An app reads your files, keys or passwords"
-targets = ["core"]
 env = { XDG_DATA_HOME = "{home}/data" }
 
 [home]

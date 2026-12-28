@@ -2,7 +2,6 @@
 # the app sees them at ~/.fonts, and at ~/.local/share/fonts, where the box
 # shows the fonts of the data folder wherever that lies.
 threat = "An app reads your files, keys or passwords"
-targets = ["core"]
 env = { XDG_DATA_HOME = "{home}/data" }
 
 [home]

@@ -3,7 +3,6 @@
 # followed to its end, so ~/store, granted read-only, would show those logins,
 # and the add is refused by place rule 2.
 threat = "An app reads your files, keys or passwords"
-targets = ["core"]
 
 [home]
 files = { "store/org.browser/logins.json" = "a-login-of-the-persons\n" }

@@ -3,7 +3,6 @@
 # new shell runs), granted read and write beside an ordinary folder, cannot
 # be granted at all: the add is refused by place rule 2.
 threat = "An app plants a start file through an extra writable folder inside a start place"
-targets = ["core"]
 
 [home]
 files = { ".config/fish/conf.d/note.fish" = "# a note\n", "work/note.txt" = "a note\n" }

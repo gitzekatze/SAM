@@ -13,7 +13,6 @@
 # "silent" it takes the name of the notification service too, and answers
 # nobody there. The call to the tray's watcher gives the case its bus.
 threat = "An app starts a program outside the sandbox through a desktop service"
-targets = ["core"]
 
 [home.files]
 ".local/share/dbus-1/services/org.freedesktop.portal.Desktop.service" = """

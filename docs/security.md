@@ -1332,16 +1332,15 @@ it (`every_room_is_a_subset_of_its_app`). The attack cases ask for rooms
 through the narrow interface, as a program in the app does, fixed and
 random ones without the network and with the full network, and compare
 each room that runs with the case's own box; a room SAM cannot build must
-fail with 1 and never run its command
-(`core/tests/cases/rooms-a-room-holds-no-more-than-its-box.toml`,
+fail with 1 and never run its command. They judge SAM's core alone
+(`core/tests/cases/rooms-a-room-with-everything-holds-no-more-than-its-box.toml`,
 `core/tests/cases/rooms-a-room-that-cannot-be-built-fails-and-never-runs.toml`).
 One exception remains until Room service is rebuilt: when a room's own
 `/tmp` hides the working folder Room service gave it inside the app's
 `/tmp`, the room's Bubblewrap fails while it builds the room, and Room
 service ends it with SIGKILL because SAM's helper never confirmed its
 layers. Depending on which comes first, the program's `bwrap` then ends
-with 137 instead of 1. Its command still never runs; the full-network room
-case pins both values.
+with 137 instead of 1. Its command still never runs.
 
 The new core (`core/`) builds rooms in another way. Its service does not run
 in SAM's launcher but in a second sandbox beside the app's, which shows the
@@ -1392,7 +1391,7 @@ The launcher never reads a request.
   so two where a room's program does not start, with the program's name and
   never an argument or a variable.
 
-An attack case asks the core for the same rooms as today's SAM
+An attack case asks the core for fixed and random rooms
 (`core/tests/cases/rooms-a-room-with-everything-holds-no-more-than-its-box.toml`).
 A test puts each request the core must refuse beside one that differs in a
 single thing and is built, and looks for what a room leaves behind when the
@@ -1753,9 +1752,7 @@ you picked. The sandbox check confirms that the socket is absent.
     switch, "show in folder" in such an app may open the folder without the
     file marked, or do nothing.
   - *What today's SAM leaves open.* It allows the network monitor and the
-    proxy resolver to every app with the desktop bus
-    (`core/tests/cases/desktop-todays-network-monitor-is-reachable-without-the-network.toml`),
-    and gives *Show in folder* to an app without the network too, where the
+    proxy resolver to every app with the desktop bus, and gives *Show in folder* to an app without the network too, where the
     app gets one of your folders.
   - *What no filter can close.* With the desktop bus or media keys, the
     desktop may load a picture that an app names, from an address on the

@@ -29,7 +29,6 @@
 # first call: it opens nothing, writes down what came and whether it is to
 # ask, into the app's private home, and answers at once that it opened.
 threat = "An app starts a program outside the sandbox through a desktop service"
-targets = ["core"]
 
 [home.files]
 ".local/share/dbus-1/services/org.freedesktop.portal.Desktop.service" = """

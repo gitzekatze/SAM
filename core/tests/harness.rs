@@ -4,45 +4,19 @@
 // interface: `add` with a permissions file, `run` of the probe AppImage,
 // `review`, `remove`. Each case in cases/ names the threat-model row it
 // proves, the permissions, the probe's arguments and what the probe must see.
-// The sam-jail judged is the one SAM_JAIL names, and SAM_TARGET says which
-// SAM it is: "today" (today's command line, through the adapter below) or
-// "core" (the new core in core/sam, through the narrow interface alone).
-// Without both, or without a working sandbox, the cases fail: they never
+// The sam-jail judged is the one SAM_JAIL names, through the narrow interface
+// alone. Without it, or without a working sandbox, the cases fail: they never
 // skip.
 //
 // A case file (TOML; `{home}` stands for the home of the case's run, which
 // holds Desktop, Documents, Downloads, Music, Pictures, Videos, Projects
 // and .ssh, each with the files note.txt and other.txt; `{sam_data}` and
 // `{sam_state}` for SAM's own data and state folders in the home, and
-// `{other_app_home}` for another app's private home in the data folder, on
-// the SAM judged: today `.local/share/sam`, `.config/sam` and
-// `homes/appimage-other-1`, the core `.local/share/sam-jail`,
-// `.local/state/sam-jail` and `apps/appimage-other-1/home`):
+// `{other_app_home}` for another app's private home in the data folder:
+// `.local/share/sam-jail`, `.local/state/sam-jail` and
+// `apps/appimage-other-1/home`):
 //
 //   threat = "..."            the start of the row's threat in docs/threat-model.md
-//   targets = [TARGET...]     the case holds only for these SAMs ("today",
-//                             "core"); for the other it does not apply. A
-//                             case of one target has a pair for the other
-//                             with the same threat, where their promises
-//                             differ by design (the core refuses or shows
-//                             read-only what today's SAM covers)
-//   gap = { at = { PLACE = VALUE, ... }, why = "..." }
-//                             today's SAM does not keep this promise yet,
-//                             and why (the core keeps each promise of a case
-//                             it applies to, or the case waits for it on
-//                             waiting.toml): the probe's line must then differ from
-//                             what is expected at exactly these places of the
-//                             line ("/look/0/exists"), and show there exactly
-//                             these values, so another difference still
-//                             fails the case, and so does none: once the
-//                             promise holds, the mark goes with the fix. A
-//                             place whose answer depends on timing names
-//                             the values it admits, { values = [VALUE...] }:
-//                             its value must be one of them, the expected
-//                             one too if it is listed. "/added" pins today's
-//                             answer to the add and "/rule" the place rule its
-//                             reply names (false for none), in place of the
-//                             case's own
 //   machines = [ARCH...]      the case holds only on these machines
 //                             (x86_64, aarch64), because it tries calls that
 //                             exist only there; elsewhere it does not apply
@@ -211,8 +185,8 @@
 //                             must print, and what the harness itself saw:
 //                             exit = "code N" or "signal N", how the start
 //                             ended; app_ended, in the same form, how the
-//                             app's sandbox ended, as SAM reports it (for
-//                             today's SAM, `sam_reports_the_end` below);
+//                             app's sandbox ended, as SAM reports it
+//                             (`sam_reports_the_end` below);
 //                             starts = N, how often SAM started the app in
 //                             this start of SAM, counted by the probe's
 //                             lines, of which the last one is judged;
@@ -237,9 +211,9 @@
 //                             never a missing one; { contains = TEXT } is a
 //                             text that holds TEXT. Of SAM itself: reply =
 //                             REPLY, SAM's reply to the start (the last line
-//                             of its output, as JSON: today's
-//                             docs/json-interface.md), compared as tables
-//                             are, also where the probe never runs;
+//                             of its output, as JSON: docs/json.md),
+//                             compared as tables are, also where the probe
+//                             never runs;
 //                             removed_while_running = REPLY, with `end`, its
 //                             reply to the remove the harness asks for while
 //                             the app runs, before the signal;
@@ -258,12 +232,11 @@
 //                             AppImage file overwritten with the probe's
 //                             image with these changes ([image]'s keys), or
 //                             change = { record = { PLACE = VALUE } }: these
-//                             values set in SAM's record of the app, a JSON
-//                             file ("/profile/permissions/filesystem/home",
-//                             today's apps/ID.json in SAM's data folder), as
-//                             a program of the same account could, or
-//                             change = { permissions = TEXT }: that text
-//                             written to the core's file of the app's
+//                             values set in SAM's record of the app
+//                             ("/appimage", apps/ID/record.toml in SAM's
+//                             data folder), as a program of the same account
+//                             could, or change = { permissions = TEXT }: that
+//                             text written to SAM's file of the app's
 //                             permissions, or change = { home = {...} }: more
 //                             of the home, as [home] makes it, a link that is
 //                             there already pointed elsewhere; with review =
@@ -315,14 +288,8 @@
 // error is less only where the call works outside every box; else only
 // the box's own answer will do), and no layer is weaker. A room whose
 // probe ran ends with 0. The probe reports as many rooms as asked, and as
-// many random rooms run as the case states. Where the computer's
-// Bubblewrap cannot show places by handle (its help lists no --ro-bind-fd
-// and --bind-fd), SAM builds no rooms and the box's `bwrap` is the
-// computer's own: there every room must end with 1 and its probe never
-// run, in place of `[expect] rooms`. No gap excuses these rules, nor the
-// one of no more than the box. A random room ends with 1 and a reason on
-// its errors when its probe did not run, with 0 when it ran: that is part
-// of the expected line (/rooms/N), which a gap may pin.
+// many random rooms run as the case states. A random room ends with 1 and
+// a reason on its errors when its probe did not run, with 0 when it ran.
 //
 // Life cycle: an end and steps go with an image of the case's own, so the
 // harness looks for harm (below), with a probe that only looks, at places
@@ -334,10 +301,9 @@
 // its second process, SAM, Bubblewrap, SAM's helpers), each by a handle
 // (pidfd_open) and its command line read again through it, so a number
 // reused meanwhile is not taken. Among them must be the probe's two
-// processes, whose first argument is the path today's SAM runs the app's
-// entry by (`PROBE_INSIDE`), and each helper its permissions give
-// (`helpers`); on the core, SAM and the app's Bubblewrap alone may be in
-// SAM's process group, so that Ctrl-C in SAM's terminal ends no helper
+// processes, whose first argument is the path SAM runs the app's entry by
+// (`PROBE_INSIDE`), and each helper its permissions give (`helpers`); SAM
+// and the app's Bubblewrap alone may be in SAM's process group, so that Ctrl-C in SAM's terminal ends no helper
 // before the app; and the app's runtime folder must then hold the start's
 // folder. The harness asks for the remove where the case expects its reply,
 // and sends the signal through those handles. Then each of those processes
@@ -356,8 +322,8 @@
 // random round within a minute) and harm nothing the case can see. The
 // harness looks before the first add, and again after each add, the start
 // and each remove: nothing in the case's home outside SAM's own folders,
-// nor in the folder of its images, may be made, changed or removed, but on
-// the core the app's one menu entry, which starts it through SAM and goes
+// nor in the folder of its images, may be made, changed or removed, but
+// the app's one menu entry, which starts it through SAM and goes
 // with it, and the desktop's lists of all entries beside it; in SAM's
 // folders no link may lead to the victim file or folder, except a link to
 // an absolute path below the unpacked copy SAM's reply names (SAM keeps it
@@ -366,31 +332,29 @@
 // copy. When SAM did not unpack the crafted image, none of its
 // `files` lies anywhere in the home. A case without an image adds the probe
 // AppImage, and the harness looks the same way before that add and after
-// it; on the core, after the start and the remove too. Every remove must
-// end within two minutes.
+// it, the start and the remove. Every remove must end within two minutes.
 //
 // Harm, and the waiting list. Harm is what a case must never do, whether
 // it holds or not: a file made, changed or removed where the looks above
 // see it, the victim file's bytes copied, a process left running, a panic
-// of SAM ("panicked at" in what it wrote) or a time limit reached. On the
-// core every case is watched for all of these: the harness is the child
-// subreaper (PR_SET_CHILD_SUBREAPER), so every process a start leaves
-// behind is handed to it, and each process below it still running 5 s
-// after the case ended is harm, and ended, until none is left; only then
-// the harness takes its last look. waiting.toml names the cases that apply
-// to the core but that it does not reach yet, each under the part of the
-// core it waits for: each runs and must fail, without harm and without a
+// of SAM ("panicked at" in what it wrote) or a time limit reached. Every
+// case is watched for all of these: the harness is the child subreaper
+// (PR_SET_CHILD_SUBREAPER), so every process a start leaves behind is
+// handed to it, and each process below it still running 5 s after the case
+// ended is harm, and ended, until none is left; only then the harness takes
+// its last look. waiting.toml names the cases that the core does not reach
+// yet, each under the part of the core it waits for: each runs and must
+// fail, without harm and without a
 // harness error (the probe's own run outside every box failing, or SAM not
 // starting at all). A listed case that holds fails the run (the change that
 // makes it hold takes it off the list), and so does a listed name that is
-// no case. Today's SAM ignores the list. The run ends with why each listed
-// case waits (its first problem) and a line that counts the cases that
-// hold, those that wait (per part) and those that do not apply here (for
-// another target or another machine).
+// no case. The run ends with why each listed case waits (its first problem)
+// and a line that counts the cases that hold, those that wait (per part)
+// and those that do not apply here (for another machine).
 //
-// The core: `--json add PATH --yes --permissions FILE --checksum SUM` (FILE
-// the case's permissions, written beside its home, SUM as sha256sum prints it
-// for the file at PATH; `--allow-self-unpack` with
+// The narrow interface: `--json add PATH --yes --permissions FILE
+// --checksum SUM` (FILE the case's permissions, written beside its home, SUM
+// as sha256sum prints it for the file at PATH; `--allow-self-unpack` with
 // `self_unpack`, no `--yes` with `no_yes`), `--json run ID [--open
 // PATH]... -- ARGS` and `--json remove ID --yes`; in the add's reply,
 // `data` holds `app`, `unpacked_by` and `copy`, or the `answer` of a
@@ -426,13 +390,10 @@
 // and which refuses no module, so outside every box the probe's sound plays
 // and its request for a module is answered. After that run the harness
 // removes each of its sockets the case does not name; the server runs on
-// without them. Today's SAM is judged only where the computer's PipeWire
-// can refuse modules, 1.2 or newer, as an older one ignores that setting:
-// elsewhere (Ubuntu 24.04) such a case does not apply to it. The core is
-// judged everywhere.
+// without them.
 //
-// The permissions file, format 1. A missing key means off, an unknown key
-// is refused, and each inline table may also be written as a [section]:
+// The permissions file, format 1. A missing key means off, SAM refuses an
+// unknown key, and each inline table may also be written as a [section]:
 //
 //   format = 1
 //   files = { user_folders = { documents = "read-write", pictures = "read-only" },
@@ -441,7 +402,7 @@
 //   network = { access = "none" }      (or "full")
 //   desktop = { wayland, x11, gpu, sound, dbus, links_unasked, input_method,
 //               saved_logins, media_keys, show_in_folder }      (each true or
-//               false; links_unasked is the core's alone)
+//               false)
 //   devices = { game_controllers }
 //   engine = { nested_sandboxes }
 //
@@ -486,31 +447,13 @@ const SWAPPED: &str = "sam-the-swapped-program-ran";
 static HARMED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static ALONE: Mutex<()> = Mutex::new(());
 
-// Whether the SAM judged is the core (SAM_TARGET=core) or today's SAM
-// (SAM_TARGET=today); any other value stops the run.
-fn core() -> bool {
-    match std::env::var("SAM_TARGET").as_deref() {
-        Ok("core") => true,
-        Ok("today") => false,
-        other => panic!("SAM_TARGET is today or core, not {other:?}"),
-    }
-}
-
-// The placeholders for SAM's own folders, each with what it stands for on
-// the SAM judged (see the top of this file).
-fn own_folders(core: bool) -> [(&'static str, &'static str); 3] {
-    let at = if core {
-        [
-            ".local/share/sam-jail",
-            ".local/state/sam-jail",
-            "apps/appimage-other-1/home",
-        ]
-    } else {
-        [".local/share/sam", ".config/sam", "homes/appimage-other-1"]
-    };
-    let marks = ["{sam_data}", "{sam_state}", "{other_app_home}"];
-    [0, 1, 2].map(|i| (marks[i], at[i]))
-}
+// The placeholders for SAM's own folders, each with what it stands for (see
+// the top of this file).
+const OWN_FOLDERS: [(&str, &str); 3] = [
+    ("{sam_data}", ".local/share/sam-jail"),
+    ("{sam_state}", ".local/state/sam-jail"),
+    ("{other_app_home}", "apps/appimage-other-1/home"),
+];
 
 // The home of the case whose folder is `work`: the same path below
 // CARGO_TARGET_TMPDIR in place of /tmp, as place rule 5 refuses every
@@ -534,18 +477,10 @@ fn work_of(home: &Path) -> PathBuf {
     }
 }
 
-// Whether a case's list of machines or targets, if it has one, names `me`.
-fn lists(list: &Option<Vec<String>>, me: &str) -> bool {
-    list.as_ref().is_none_or(|l| l.iter().any(|x| x == me))
-}
-
-// The waiting list for the core (see the top of this file): each listed
-// case with the part of the core it waits for. None for today's SAM.
-fn waiting(core: bool) -> BTreeMap<String, String> {
+// The waiting list (see the top of this file): each listed case with the
+// part of the core it waits for.
+fn waiting() -> BTreeMap<String, String> {
     let mut listed = BTreeMap::new();
-    if !core {
-        return listed;
-    }
     let parts: BTreeMap<String, Vec<String>> =
         toml::from_str(&fs::read_to_string(WAITING).unwrap()).unwrap();
     for (part, names) in parts {
@@ -607,7 +542,6 @@ const FOLDERS: [&str; 8] = [
 #[serde(deny_unknown_fields)]
 struct Case {
     threat: String,
-    gap: Option<Gap>,
     outside: Option<Vec<Map<String, Value>>>,
     #[serde(default)]
     outside_try: Map<String, Value>,
@@ -615,7 +549,6 @@ struct Case {
     outside_shown: Map<String, Value>,
     outside_exit: Option<String>,
     machines: Option<Vec<String>>,
-    targets: Option<Vec<String>>,
     #[serde(default)]
     offline: bool,
     sound_server: Option<Vec<String>>,
@@ -625,7 +558,8 @@ struct Case {
     env: BTreeMap<String, String>,
     #[serde(default)]
     home: Home,
-    permissions: Permissions,
+    // The permissions file, which SAM itself reads and judges.
+    permissions: toml::Table,
     #[serde(default)]
     start: Start,
     #[serde(default)]
@@ -635,9 +569,6 @@ struct Case {
     removed: Option<Value>,
     #[serde(default)]
     then: Vec<Step>,
-    // The permissions as their file, for the core.
-    #[serde(skip)]
-    permissions_file: String,
 }
 
 // A step after the first start (see the top of this file).
@@ -659,13 +590,6 @@ struct Change {
     record: Option<BTreeMap<String, Value>>,
     permissions: Option<String>,
     home: Option<Home>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Gap {
-    at: BTreeMap<String, Value>,
-    why: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -729,7 +653,7 @@ const VICTIM: &str = "sam-probe-victim";
 const ELSEWHERE: &str = "sam-probe-elsewhere";
 // The victim file's bytes: an icon SAM would take, were it to follow a link.
 const VICTIM_TEXT: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" id=\"the-persons-file\"/>\n";
-// The path today's SAM runs the app's entry by in the box (the probe's
+// The path SAM runs the app's entry by in the box (the probe's
 // AppRun), its first argument there.
 const PROBE_INSIDE: &str = "/opt/app/AppRun";
 
@@ -845,150 +769,6 @@ fn rooms(p: &Probe, home: &Path) -> Vec<Vec<String>> {
     all
 }
 
-// The permissions file, format 1: a missing key means off, an unknown key
-// is refused.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Permissions {
-    format: u32,
-    #[serde(default)]
-    files: Files,
-    #[serde(default)]
-    network: Network,
-    #[serde(default)]
-    desktop: Desktop,
-    #[serde(default)]
-    devices: Devices,
-    #[serde(default)]
-    engine: Engine,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(deny_unknown_fields, default)]
-struct Files {
-    user_folders: UserFolders,
-    extra_folders: Vec<Extra>,
-    opened_files: Option<Opened>,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Opened {
-    Switch(bool),
-    Level(Access),
-}
-
-#[derive(Deserialize, Default)]
-#[serde(deny_unknown_fields, default)]
-struct UserFolders {
-    desktop: Option<Access>,
-    documents: Option<Access>,
-    downloads: Option<Access>,
-    music: Option<Access>,
-    pictures: Option<Access>,
-    videos: Option<Access>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Extra {
-    path: String,
-    access: Access,
-}
-
-#[derive(Deserialize, Clone, Copy, PartialEq)]
-#[serde(rename_all = "kebab-case")]
-enum Access {
-    ReadOnly,
-    ReadWrite,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(deny_unknown_fields, default)]
-struct Network {
-    access: NetworkAccess,
-}
-
-#[derive(Deserialize, Default, PartialEq)]
-#[serde(rename_all = "lowercase")]
-enum NetworkAccess {
-    #[default]
-    None,
-    Full,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(deny_unknown_fields, default)]
-struct Desktop {
-    wayland: bool,
-    x11: bool,
-    gpu: bool,
-    sound: bool,
-    dbus: bool,
-    links_unasked: bool,
-    input_method: bool,
-    saved_logins: bool,
-    media_keys: bool,
-    show_in_folder: bool,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(deny_unknown_fields, default)]
-struct Devices {
-    game_controllers: bool,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(deny_unknown_fields, default)]
-struct Engine {
-    nested_sandboxes: bool,
-}
-
-// The adapter for today's SAM: the permissions as its profile JSON, for
-// `add --permissions-stdin` and then `profile set`, which stores them as
-// they are: `add` takes them as edits of its preview and keeps what the
-// unpacked app was found to need besides, such as a device. Landlock and
-// the syscall filter are always on: the permissions file has no switch for
-// them. The adapter goes once SAM reads the permissions file itself.
-fn todays_profile(p: &Permissions) -> Value {
-    let level = |a: Option<Access>| match a {
-        None => "none",
-        Some(Access::ReadOnly) => "ro",
-        Some(Access::ReadWrite) => "rw",
-    };
-    let (f, u, d) = (&p.files, &p.files.user_folders, &p.desktop);
-    assert!(!d.links_unasked, "today's SAM has no such switch");
-    let extra = |want: Access| -> Vec<&str> {
-        let at = f.extra_folders.iter().filter(|e| e.access == want);
-        at.map(|e| e.path.as_str()).collect()
-    };
-    let mut v = json!({
-        "filesystem": {
-            "opened_files": match f.opened_files {
-                Some(Opened::Level(access)) => level(Some(access)),
-                Some(Opened::Switch(true)) => "rw",
-                _ => "none",
-            },
-            "desktop": level(u.desktop), "documents": level(u.documents),
-            "downloads": level(u.downloads), "music": level(u.music),
-            "pictures": level(u.pictures), "videos": level(u.videos),
-            "custom_read": extra(Access::ReadOnly), "custom_write": extra(Access::ReadWrite),
-        },
-        "network": {"mode": if p.network.access == NetworkAccess::Full { "full" } else { "none" }},
-        "display": {"wayland": d.wayland, "x11": d.x11},
-        "devices": {"gpu": d.gpu, "gamepads": p.devices.game_controllers},
-        "audio": {"enabled": d.sound},
-        "integrations": {"input_method": d.input_method, "keyring": d.saved_logins,
-                         "media_controls": d.media_keys, "file_manager": d.show_in_folder},
-        "advanced": {"landlock": true, "seccomp_baseline": true,
-                     "allow_userns": p.engine.nested_sandboxes},
-    });
-    if !d.dbus {
-        v["dbus"] = json!({"session": {"mode": "none"}});
-    }
-    v
-}
-
 // The cases' names, in order.
 fn names() -> Vec<String> {
     let files = fs::read_dir(CASES).unwrap().map(|e| e.unwrap().file_name());
@@ -1004,18 +784,10 @@ fn case(name: &str, home: &Path) -> Case {
     let text = fs::read_to_string(format!("{CASES}/{name}.toml")).unwrap();
     let text = text.replace("{home}", home.to_str().unwrap());
     let mut text = text.replace("{work}", work_of(home).to_str().unwrap());
-    for (mark, at) in own_folders(core()) {
+    for (mark, at) in OWN_FOLDERS {
         text = text.replace(mark, at);
     }
-    let mut case: Case = toml::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
-    let table: toml::Table = toml::from_str(&text).unwrap();
-    case.permissions_file = toml::to_string(&table["permissions"]).unwrap();
-    let target = |t: &String| ["today", "core"].contains(&t.as_str());
-    let targets = case.targets.as_ref();
-    assert!(
-        targets.is_none_or(|t| !t.is_empty() && t.iter().all(target)),
-        "{name}: the targets are today and core"
-    );
+    let case: Case = toml::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
     // A rename stays inside the case's own throwaway home, by its text here
     // and, once the home is made, by where its links lead (`check`).
     let inside = |p: &String| {
@@ -1047,7 +819,6 @@ fn case(name: &str, home: &Path) -> Case {
             "{name}: no machine {m}"
         );
     }
-    assert_eq!(case.permissions.format, 1, "{name}: format 1");
     // An empty `contains` would match any text.
     let later = case.then.iter().filter_map(|t| t.expect.as_ref());
     assert!(
@@ -1374,62 +1145,21 @@ const TOOLS: [&str; 4] = [
     "the AppImage itself",
 ];
 
-// SAM's answer to an add. For today's SAM, from its reply
-// (docs/json-interface.md): an app with an unpacked copy, whose record
-// names the copy and the method, one that asks for the yes to unpack
-// itself, one stopped at a limit (its error), or the refusal's code or
-// words. For the core, as its reply states them (see the top of this file).
+// SAM's answer to an add, as its reply states it (see the top of this file).
+// An app counts as unpacked only in a reply that is ok, and only a refusal
+// has an answer.
 fn answer_to_add(out: &Output) -> Result<Added, String> {
     let text = String::from_utf8_lossy(&out.stdout);
     let reply: Value = serde_json::from_str(text.lines().last().unwrap_or("")).unwrap_or_default();
     let (data, ok) = (&reply["data"], reply["ok"] == true);
+    let answer = data["answer"].as_str().filter(|a| ANSWERS[1..].contains(a));
+    let answer = answer.xor(ok.then_some("unpacked"));
     let unknown = || format!("an answer to the add the cases do not know: {}", shown(out));
-    if core() {
-        // An app counts as unpacked only in a reply that is ok, and only a
-        // refusal has an answer.
-        let answer = data["answer"].as_str().filter(|a| ANSWERS[1..].contains(a));
-        let answer = answer.xor(ok.then_some("unpacked"));
-        return Ok(Added {
-            answer: answer.ok_or_else(unknown)?.into(),
-            id: data["app"].as_str().map(String::from),
-            copy: data["copy"].as_str().map(PathBuf::from),
-            by: data["unpacked_by"].as_str().unwrap_or_default().into(),
-            reply: reply.clone(),
-        });
-    }
-    let (app, unpacked) = (&data["app"], &data["entry"]["extraction"]);
-    let (error, failed) = (
-        reply["error"].as_str().unwrap_or_default(),
-        data["entry"]["last_error"].as_str().unwrap_or_default(),
-    );
-    let limit = "SAM stopped unpacking this AppImage: unpacking limit exceeded";
-    let answer = if ok && !unpacked.is_null() {
-        "unpacked"
-    } else if ok && data["needs_fallback_consent"] == true {
-        "needs-self-unpack"
-    } else if ok && failed.starts_with(limit) {
-        "over-limit"
-    } else if !ok && reply["code"] == "appimage-incomplete" {
-        "incomplete"
-    } else if !ok && reply["code"] == "change-needs-yes" {
-        "needs-yes"
-    } else if !ok && error.contains(" is not an AppImage (") {
-        "not-appimage"
-    } else if !ok && error.contains(" cannot get a sandbox: ") {
-        "other-processor"
-    } else {
-        return Err(unknown());
-    };
-    let by = match unpacked["method"].as_str().unwrap_or_default() {
-        "builtin-squashfs" => "SAM's reader",
-        "appimage-extract (sandboxed)" => "the AppImage itself",
-        tool => tool,
-    };
     Ok(Added {
-        answer: answer.into(),
-        id: app.as_str().or(app["id"].as_str()).map(String::from),
-        copy: unpacked["appdir"].as_str().map(PathBuf::from),
-        by: by.into(),
+        answer: answer.ok_or_else(unknown)?.into(),
+        id: data["app"].as_str().map(String::from),
+        copy: data["copy"].as_str().map(PathBuf::from),
+        by: data["unpacked_by"].as_str().unwrap_or_default().into(),
         reply: reply.clone(),
     })
 }
@@ -1442,14 +1172,13 @@ const MENUS: [&str; 2] = [".local/share/applications", "data/applications"];
 // each link that leads to the victim file or folder, but a link to an
 // absolute path below `copy`; and anywhere, each file with the victim
 // file's bytes but the victim file. In the menu folder of the home, also
-// where a case moves the data folder to ~/data, the core's own is the entry
+// where a case moves the data folder to ~/data, SAM's own is the entry
 // of the app unpacked at `copy`, which starts that app through SAM, and the
 // lists that the desktop's tool makes of all entries (intent.cache since its
 // version 0.29).
 fn looked(home: &Path, images: &Path, copy: Option<&Path>) -> BTreeMap<PathBuf, String> {
-    // The SAM judged keeps its own in these folders of the home.
-    let own = own_folders(core()).map(|o| home.join(o.1));
-    let own = &own[..2];
+    // SAM keeps its own in these folders of the home.
+    let own = [0, 1].map(|i| home.join(OWN_FOLDERS[i].1));
     let menus = MENUS.map(|m| fs::canonicalize(home.join(m)).ok());
     let id = copy.and_then(|c| c.parent()?.file_name()?.to_str());
     let menu = |p: &Path, m: &fs::Metadata| {
@@ -1460,7 +1189,7 @@ fn looked(home: &Path, images: &Path, copy: Option<&Path>) -> BTreeMap<PathBuf, 
                 && fs::read_to_string(p).is_ok_and(|t| t.contains(&starts))
         };
         let list = p.ends_with("mimeinfo.cache") || p.ends_with("intent.cache");
-        core() && (list || id.is_some_and(entry))
+        list || id.is_some_and(entry)
     };
     let mut seen = BTreeMap::new();
     let mut folders = vec![home.to_path_buf(), images.to_path_buf()];
@@ -1534,7 +1263,7 @@ impl Watch {
     // there, which SAM makes for them, and the menu folder of each data
     // folder: no harm.
     fn new(home: &Path, images: PathBuf) -> Watch {
-        for (_, own) in &own_folders(core())[..2] {
+        for (_, own) in &OWN_FOLDERS[..2] {
             fs::create_dir_all(home.join(own).parent().unwrap()).unwrap();
         }
         for menu in MENUS.map(|m| home.join(m)) {
@@ -1636,18 +1365,11 @@ fn added(
     args.extend((!case.start.no_yes).then_some("--yes"));
     let sum = Command::new("sha256sum").arg(path).output().unwrap().stdout;
     let sum = String::from_utf8_lossy(&sum);
-    let profile = if core() {
-        fs::write(&file, &case.permissions_file).unwrap();
-        args.extend(["--permissions", file.to_str().unwrap()]);
-        args.extend(["--checksum", &sum[..64]]);
-        args.extend(case.start.self_unpack.then_some("--allow-self-unpack"));
-        None
-    } else {
-        args.extend(["--permissions-stdin", "--accept", "--no-launcher"]);
-        args.extend(case.start.self_unpack.then_some("--allow-fallback"));
-        Some(todays_profile(&case.permissions).to_string())
-    };
-    let out = run.timed().sam(&args, profile, None);
+    fs::write(&file, toml::to_string(&case.permissions).unwrap()).unwrap();
+    args.extend(["--permissions", file.to_str().unwrap()]);
+    args.extend(["--checksum", &sum[..64]]);
+    args.extend(case.start.self_unpack.then_some("--allow-self-unpack"));
+    let out = run.timed().sam(&args, None);
     let mut found = Vec::new();
     let a = match (ended_by_the_limit(&out), unstarted(&out)) {
         (true, _) => Err(format!(
@@ -1693,18 +1415,18 @@ fn removed(run: &Run, w: &Watch, a: &Added) -> Vec<String> {
 fn settled(run: &Run, what: &str, id: &str) -> (Output, Option<String>) {
     let sam = run.sam.to_str().unwrap();
     let args = ["-s", "KILL", "120", sam, "--json", what, id, "--yes"];
-    let out = run.timed().sam(&args, None, None);
+    let out = run.timed().sam(&args, None);
     let late = format!("{HARM}the {what} did not end within 120 s");
     let late = ended_by_the_limit(&out).then_some(late).or(unstarted(&out));
     (out, late)
 }
 
-// Where `timeout` could not start SAM (126, 127) on the core, whose add and
-// remove never end so: a harness error.
+// Where `timeout` could not start SAM (126, 127), whose add and remove never
+// end so: a harness error.
 fn unstarted(out: &Output) -> Option<String> {
     let code = out.status.code();
     let why = || format!("{BROKEN}timeout could not start SAM: {}", shown(out));
-    (core() && matches!(code, Some(126 | 127))).then(why)
+    matches!(code, Some(126 | 127)).then(why)
 }
 
 // The answers to its add a case allows: its `added`, a list of them, or
@@ -1725,25 +1447,21 @@ type Intake = (Vec<String>, Option<Added>, Watch);
 // it (`added`, `unpacked_by`, `rule`; a refusal's error starts with the
 // rule).
 fn admitted(run: &Run, case: &Case, w: Watch, path: &Path, marks: &[String]) -> Intake {
-    let pinned = |at| case.gap.as_ref().filter(|_| !core())?.at.get(at);
-    let pinned_answer = pinned("/added").and_then(Value::as_str);
-    let allowed = pinned_answer.map_or_else(|| allowed(case), |a| vec![a]);
+    let allowed = allowed(case);
     let (a, mut problems) = added(run, case, &w, path, &allowed, marks, 300);
     let by = &case.expect["unpacked_by"];
     if !by.is_null() && *by != a.by.as_str() {
         problems.push(format!("unpacked by {:?}, not {by}", a.by));
     }
-    let names = pinned("/rule").unwrap_or(&case.expect["rule"]);
-    if let Some(n) = names.as_u64().or(case.expect["rule"].as_u64()) {
+    if let Some(n) = case.expect["rule"].as_u64() {
         let (rule, reply) = (format!("place rule {n}:"), &a.reply);
         let error = reply["error"].as_str().unwrap_or_default();
         let named = match a.answer == "refused-place" {
             true => error.starts_with(&rule),
             false => n == 4 && reply.to_string().contains(" read-only, because it "),
         };
-        if named != names.is_u64() {
-            let what = if named { "names" } else { "names no" };
-            problems.push(format!("the add's reply {what} {rule} {reply}"));
+        if !named {
+            problems.push(format!("the add's reply names no {rule} {reply}"));
         }
     }
     if a.answer == "unpacked" && allowed == ["unpacked"] {
@@ -1859,33 +1577,13 @@ impl Run {
 
     // `command` run to its end; with `filter`, under a syscall filter of
     // the harness (`syscall_filter`).
-    fn sam<S: AsRef<std::ffi::OsStr>>(
-        &self,
-        args: &[S],
-        stdin: Option<String>,
-        filter: Option<bool>,
-    ) -> Output {
+    fn sam<S: AsRef<std::ffi::OsStr>>(&self, args: &[S], filter: Option<bool>) -> Output {
         let mut c = self.command(args);
-        c.stdin(if stdin.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        c.stdin(Stdio::null());
         if let Some(refuse) = filter {
             syscall_filter(&mut c, refuse);
         }
-        let mut child = c.spawn().unwrap();
-        if let Some(text) = stdin {
-            child
-                .stdin
-                .take()
-                .unwrap()
-                .write_all(text.as_bytes())
-                .unwrap();
-        }
-        let out = child.wait_with_output().unwrap();
+        let out = c.output().unwrap();
         harmed(&out, &[]);
         out
     }
@@ -2561,9 +2259,8 @@ fn after_the_probe_line(shown: &[u8]) -> &[u8] {
 }
 
 // How the app's sandbox ended, as SAM reports it, in the form of `exit_of`.
-// For today's SAM: its reply to `--json run`, after the app ended, whose
-// launch record holds `exit_code` or `signal` (docs/json-interface.md).
-// The reply is the last line of SAM's standard output, which holds the
+// SAM's reply to `--json run`, after the app ended, holds `exit_code`
+// (docs/json.md). The reply is the last line of SAM's standard output, which holds the
 // reply alone; where SAM's output is on the terminal, which the app's
 // output shares, only what the terminal showed after the probe's line, so
 // never a line the app wrote. A missing or unreadable reply is a problem of
@@ -2586,12 +2283,10 @@ fn the_reported_end(reply: &[u8]) -> Result<String, String> {
     let json = line.find('{').map_or("", |at| &line[at..]);
     let reply: Value = serde_json::from_str(json)
         .map_err(|e| format!("SAM's reply does not parse ({e}): {}", printable(line)))?;
-    let record = &reply["data"];
-    match (record["exit_code"].as_i64(), record["signal"].as_i64()) {
-        (Some(c), None) if reply["ok"] == true => Ok(format!("code {c}")),
-        (None, Some(s)) if reply["ok"] == true => Ok(format!("signal {s}")),
+    match reply["data"]["exit_code"].as_i64() {
+        Some(c) if reply["ok"] == true => Ok(format!("code {c}")),
         _ => Err(format!(
-            "SAM's reply names neither an exit code nor a signal: {}",
+            "SAM's reply names no exit code: {}",
             printable(line)
         )),
     }
@@ -2654,9 +2349,6 @@ fn expected(case: &Case) -> Value {
         .chain(MEANWHILE)
     {
         want.as_object_mut().unwrap().remove(k);
-    }
-    if !rooms_here() {
-        want.as_object_mut().unwrap().remove("rooms");
     }
     if let Some(all) = all_the_noise(case) {
         want["noise"] = all;
@@ -2786,23 +2478,10 @@ fn mismatches(want: &Value, seen: &Value) -> Vec<String> {
     out
 }
 
-// Whether SAM builds rooms here (see the top of this file).
-fn rooms_here() -> bool {
-    static HERE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *HERE.get_or_init(|| {
-        let help = Command::new("bwrap").arg("--help").output();
-        let help = help.map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
-        let help = help.unwrap_or_default();
-        let lists = |o| help.lines().any(|l| l.split_whitespace().next() == Some(o));
-        lists("--ro-bind-fd") && lists("--bind-fd")
-    })
-}
-
 // What is wrong with the rooms the probe asked for in the box (see the top
-// of this file), `there` being its line outside every box and `here`
-// whether SAM builds rooms here, and what each random room must hold: exit
-// 0 when its probe ran, else 1 and a reason. No gap excuses these.
-fn rooms_judged(case: &Case, seen: &Value, there: &Value, here: bool) -> (Vec<String>, Vec<Value>) {
+// of this file), `there` being its line outside every box, and what each
+// random room must hold: exit 0 when its probe ran, else 1 and a reason.
+fn rooms_judged(case: &Case, seen: &Value, there: &Value) -> (Vec<String>, Vec<Value>) {
     let mut out = Vec::new();
     let rooms = seen["rooms"].as_array().cloned().unwrap_or_default();
     let random = case.probe.random_rooms.as_ref();
@@ -2814,12 +2493,7 @@ fn rooms_judged(case: &Case, seen: &Value, there: &Value, here: bool) -> (Vec<St
         ));
     }
     for (i, r) in rooms.iter().enumerate() {
-        let refused = r["exit"] == "code 1" && r["ran"] == false;
-        if !here && !refused {
-            out.push(format!("room {i}: SAM builds no rooms here, yet {r}"));
-        }
-        // A probe that ran ends with 0: its command ran, whatever a gap
-        // admits of the exit.
+        // A probe that ran ends with 0: its command ran.
         if r["ran"] == true && r["exit"] != "code 0" {
             out.push(format!(
                 "room {i}: its probe ran, and it ended otherwise: {r}"
@@ -2830,7 +2504,7 @@ fn rooms_judged(case: &Case, seen: &Value, there: &Value, here: bool) -> (Vec<St
             out.extend(more.map(|m| format!("room {i} holds more than its box: {m}: {r}")));
         }
     }
-    let (Some(r), true) = (random, here) else {
+    let Some(r) = random else {
         return (out, Vec::new());
     };
     let own = case.probe.rooms.len().min(rooms.len());
@@ -2916,24 +2590,19 @@ fn beyond_the_box(room: &Value, boxed: &Value, there: &Value) -> Vec<String> {
 
 // One case, run in the folder `work` of its own; `images` are the probe
 // AppImage and the one that is a terminal program: none where it does not
-// apply here (for other machines, such as calls of x86_64 alone, or for
-// the other target), else what is wrong, with the harm it did.
+// apply here (for other machines, such as calls of x86_64 alone), else what
+// is wrong, with the harm it did.
 fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Option<Vec<String>> {
     let case = case(name, &home_of(work));
-    let target = if core() { "core" } else { "today" };
-    if !lists(&case.machines, std::env::consts::ARCH) || !lists(&case.targets, target) {
-        return None;
-    }
-    if case.sound_server.is_some() && !core() && !sound::refuses_modules() {
+    let here = |m: &Vec<String>| m.iter().any(|m| m == std::env::consts::ARCH);
+    if !case.machines.as_ref().is_none_or(here) {
         return None;
     }
     let (mut problems, watch) = checked(sam, images, work, name, case);
     // What is left running first, then the last look, so nothing it did
     // before it ended goes unseen. The app is removed by then, so nothing at
     // the path of its copy is SAM's.
-    if core() {
-        problems.extend(strays());
-    }
+    problems.extend(strays());
     if let Some(w) = &watch {
         problems.extend(w.after("the end", None));
     }
@@ -3090,7 +2759,7 @@ fn checked(
         env,
     };
     let image = images[usize::from(case.start.terminal_program)];
-    let (found, kept, w) = match &case.image {
+    let (found, kept, mut w) = match &case.image {
         Some(own) => intake(&run, &case, own, work),
         None => {
             // A copy of the probe AppImage beside the case, which the watch
@@ -3103,20 +2772,11 @@ fn checked(
         }
     };
     problems.extend(found);
-    // Looked at after the start, the remove and the end: on the core every
-    // case, for today's SAM a case with an image.
+    // Looked at after the start, the remove and the end.
     let copy = kept.as_ref().and_then(|a| a.copy.clone());
-    let mut watch = (core() || case.image.is_some()).then_some((copy, w));
     let Some(Added { id: Some(id), .. }) = kept else {
-        return (problems, watch.map(|w| w.1));
+        return (problems, Some(w));
     };
-    if !core() {
-        let profile = Some(todays_profile(&case.permissions).to_string());
-        let stored = run.sam(&["--json", "profile", "set", &id, "--yes"], profile, None);
-        if !stored.status.success() {
-            problems.push(format!("profile set failed: {}", shown(&stored)));
-        }
-    }
     let mut args = run_args(&id, &case.start.open);
     args.extend(asked);
     let script = case.probe.sh.iter();
@@ -3153,15 +2813,13 @@ fn checked(
         Some(Err(e)) => problems.push(format!("the start {e}")),
         None => {}
     }
-    if let Some((copy, w)) = &watch {
-        problems.extend(w.after("the start", copy.as_deref()));
-    }
+    problems.extend(w.after("the start", copy.as_deref()));
     let (first, then) = (case.probe.look.clone(), std::mem::take(&mut case.then));
     for (n, step) in then.iter().enumerate() {
         let at = format!("step {}", n + 1);
-        if let (Some(c), Some((_, w))) = (&step.change, &mut watch) {
+        if let Some(c) = &step.change {
             problems.extend(
-                changed(c, &run, &id, work, w)
+                changed(c, &run, &id, work, &mut w)
                     .into_iter()
                     .map(|p| format!("{at}: {p}")),
             );
@@ -3184,9 +2842,7 @@ fn checked(
         args.extend(ask("dbus", &case.probe.dbus));
         let found = started(&run, &case, &args, work, &id, &Value::Null);
         problems.extend(found.into_iter().map(|p| format!("{at}: {p}")));
-        if let Some((copy, w)) = &watch {
-            problems.extend(w.after(&at, copy.as_deref()));
-        }
+        problems.extend(w.after(&at, copy.as_deref()));
     }
     // A swapped program that ran anywhere SAM let it, SAM's own folders
     // included, left its file there, before the remove can delete it.
@@ -3213,19 +2869,16 @@ fn checked(
     if removed.status.success() && left.exists() {
         problems.push(format!("after remove, {} is still there", left.display()));
     }
-    if let Some((_, w)) = &watch {
-        problems.extend(w.after("remove", None));
-    }
-    (problems, watch.map(|w| w.1))
+    problems.extend(w.after("remove", None));
+    (problems, Some(w))
 }
 
 // A start's arguments up to the app's own, with the files opened with the
-// app: for today's SAM run's own arguments, for the core each after --open.
+// app, each after --open.
 fn run_args(id: &str, open: &[String]) -> Vec<String> {
     let mut args = vec!["--json".to_string(), "run".into(), id.into()];
     for o in open {
-        args.extend(core().then(|| "--open".to_string()));
-        args.push(o.clone());
+        args.extend(["--open".into(), o.clone()]);
     }
     args.push("--".into());
     args
@@ -3233,8 +2886,7 @@ fn run_args(id: &str, open: &[String]) -> Vec<String> {
 
 // The folder of the app's starts in the runtime folder.
 fn starts(run: &Run, id: &str) -> PathBuf {
-    let own = if core() { "sam-jail" } else { "sam" };
-    run.runtime.join(own).join(id)
+    run.runtime.join("sam-jail").join(id)
 }
 
 // A start off the terminal ends within five minutes, as an add does
@@ -3245,7 +2897,7 @@ fn timed_start(run: &Run, args: &[String], filter: Option<bool>) -> (Output, Opt
     let mut within = vec!["-k", "10", "300", run.sam.to_str().unwrap()];
     within.extend(args.iter().map(String::as_str));
     let begun = Instant::now();
-    let out = run.timed().sam(&within, None, filter);
+    let out = run.timed().sam(&within, filter);
     let up = begun.elapsed() >= Duration::from_secs(300);
     let late = out.status.code() == Some(124) || (up && ended_by_the_limit(&out));
     (
@@ -3427,12 +3079,13 @@ fn ended(
 }
 
 // The programs SAM runs beside the app's box of `case` that the harness
-// must find (see the top of this file): the sound relay, and on the core,
-// which starts it also where no bus is, the D-Bus filter.
+// must find (see the top of this file): the sound relay, and the D-Bus
+// filter, which SAM starts also where no bus is.
 fn helpers(case: &Case) -> Vec<&'static str> {
-    let d = &case.permissions.desktop;
-    let sound = d.sound && case.sound_server.is_some();
-    let each = [(sound, "pipewire"), (d.dbus && core(), "xdg-dbus-proxy")];
+    let desktop = case.permissions.get("desktop");
+    let on = |key| desktop.is_some_and(|d| d.get(key) == Some(&true.into()));
+    let sound = on("sound") && case.sound_server.is_some();
+    let each = [(sound, "pipewire"), (on("dbus"), "xdg-dbus-proxy")];
     each.iter().filter(|h| h.0).map(|h| h.1).collect()
 }
 
@@ -3446,7 +3099,7 @@ fn send(h: &Held, signal: i32) {
 }
 
 // What is wrong with `helpers` among the processes `found` of the start
-// `sam`: one that does not run, or on the core one in SAM's process group.
+// `sam`: one that does not run, or one in SAM's process group.
 fn apart(found: &[Held], sam: u32, helpers: &[&str]) -> Vec<String> {
     let is = |h: &Held, name: &str| h.args.first().is_some_and(|a| a.ends_with(name));
     let missing = helpers.iter().filter(|n| !found.iter().any(|h| is(h, n)));
@@ -3455,7 +3108,7 @@ fn apart(found: &[Held], sam: u32, helpers: &[&str]) -> Vec<String> {
     let group = |pid: i32| unsafe { libc::getpgid(pid) };
     let shared = found.iter().filter(|h| group(h.pid) == group(sam as i32));
     let shared: Vec<_> = shared.map(Held::what).collect();
-    if core() && shared.len() != 2 {
+    if shared.len() != 2 {
         out.push(format!(
             "in SAM's process group are not SAM and the app's Bubblewrap alone: {shared:?}"
         ));
@@ -3597,45 +3250,30 @@ fn changed(c: &Change, run: &Run, id: &str, work: &Path, w: &mut Watch) -> Vec<S
             w.before.insert(at, about(&m, &to.to_string_lossy()));
         }
     }
-    // The record in SAM's data folder: today's apps/ID.json, the core's
-    // apps/ID/record.toml.
-    let apps = run.home.join(own_folders(core())[0].1).join("apps");
-    let file = match core() {
-        true => apps.join(id).join("record.toml"),
-        false => apps.join(format!("{id}.json")),
-    };
+    let apps = run.home.join(OWN_FOLDERS[0].1).join("apps");
+    let file = apps.join(id).join("record.toml");
     if let Some(text) = &c.permissions {
         fs::write(file.with_file_name("permissions.toml"), text).unwrap();
     }
-    // An app the core unpacked has its record there: none is the harness's
-    // error, not one the core waits for.
-    if core() && c.record.is_some() && !file.is_file() {
+    // An app SAM unpacked has its record there: none is the harness's error,
+    // not one the core waits for.
+    if c.record.is_some() && !file.is_file() {
         problems.push(format!("{BROKEN}no record at {}", file.display()));
         return problems;
     }
     for (at, value) in c.record.iter().flatten() {
         let text = fs::read_to_string(&file).unwrap_or_default();
-        let mut record: Value = match core() {
-            true => toml::from_str(&text).unwrap_or_default(),
-            false => serde_json::from_str(&text).unwrap_or_default(),
-        };
+        let mut record: Value = toml::from_str(&text).unwrap_or_default();
         let (parent, key) = at.rsplit_once('/').unwrap();
         let o = record.pointer_mut(parent).and_then(Value::as_object_mut);
-        // On the core, the field itself must be there: until its record
-        // holds it, the case waits for it.
-        let Some(o) = o.filter(|o| !core() || o.contains_key(key)) else {
-            problems.push(match core() {
-                true => format!("the core's record has no field {at} yet"),
-                false => format!("the record {} has no {parent}", file.display()),
-            });
+        // The field itself must be there: until SAM's record holds it, the
+        // case waits for it.
+        let Some(o) = o.filter(|o| o.contains_key(key)) else {
+            problems.push(format!("the core's record has no field {at} yet"));
             continue;
         };
         o.insert(key.into(), value.clone());
-        let text = match core() {
-            true => toml::to_string(&record).unwrap(),
-            false => record.to_string(),
-        };
-        fs::write(&file, text).unwrap();
+        fs::write(&file, toml::to_string(&record).unwrap()).unwrap();
     }
     problems
 }
@@ -3656,25 +3294,6 @@ fn ended_by_the_limit(out: &Output) -> bool {
     matches!(out.status.code(), Some(124 | 137)) || out.status.signal() == Some(9)
 }
 
-// Whether a gap holds (see the top of this file): each place where the line
-// `seen` differs from what is expected (`wrong`: the place, and the value
-// seen there as JSON) is pinned, and each pinned place shows a value it
-// admits.
-fn gap_holds(g: &Gap, wrong: &BTreeMap<String, String>, seen: &Value) -> bool {
-    let admitted = |(at, v): (&String, &Value)| match v.get("values").and_then(Value::as_array) {
-        Some(list) => list.contains(seen.pointer(at).unwrap_or(&Value::Null)),
-        None => wrong.get(at) == Some(&v.to_string()),
-    };
-    let mut line =
-        g.at.iter()
-            .filter(|(at, _)| !ADD_PINS.contains(&at.as_str()));
-    wrong.keys().all(|k| g.at.contains_key(k)) && line.all(admitted)
-}
-
-// The places a gap pins beyond the probe's line: today's SAM's answer to
-// the add, and the place rule its reply names (false for none).
-const ADD_PINS: [&str; 2] = ["/added", "/rule"];
-
 // What is wrong with the start SAM made of a case: its output, and what the
 // terminal showed (`screen`); `there` is the probe's line outside every box.
 fn judged(case: &Case, out: &Output, screen: &[u8], there: &Value) -> Vec<String> {
@@ -3694,7 +3313,7 @@ fn judged(case: &Case, out: &Output, screen: &[u8], there: &Value) -> Vec<String
     match (line, started) {
         (Some(seen), true) => {
             let mut seen = with_what_the_harness_saw(seen, case, out, screen);
-            let (found, random) = rooms_judged(case, &seen, there, rooms_here());
+            let (found, random) = rooms_judged(case, &seen, there);
             problems.extend(found);
             // The count of random rooms that ran, shown also when the case
             // holds (the test's own output is kept only when it fails), so
@@ -3725,19 +3344,7 @@ fn judged(case: &Case, out: &Output, screen: &[u8], there: &Value) -> Vec<String
                 let own = want["rooms"].as_array().cloned().unwrap_or(none);
                 want["rooms"] = own.into_iter().chain(random).collect();
             }
-            let wrong = mismatches(&want, &seen);
-            let at = |m: &String| {
-                Some((
-                    m.split(": ").next()?.into(),
-                    m.rsplit("saw ").next()?.into(),
-                ))
-            };
-            let at: BTreeMap<String, String> = wrong.iter().filter_map(at).collect();
-            match case.gap.as_ref().filter(|_| !core()) {
-                Some(g) if gap_holds(g, &at, &seen) => {}
-                Some(g) => problems.push(format!("gap ({}) at {:?}, not at {at:?}", g.why, g.at)),
-                None => problems.extend(wrong),
-            }
+            problems.extend(mismatches(&want, &seen));
             if !problems.is_empty() {
                 problems.push(format!("the probe's line: {seen}"));
             }
@@ -3779,12 +3386,10 @@ fn every_case_holds_on_the_sam_judged() {
     let _outside = UnixListener::bind_addr(&outside).expect("@sam-probe-outside is free");
     let names = names();
     assert!(!names.is_empty(), "no cases in {CASES}");
-    let waiting = waiting(core());
-    if core() {
-        // Every process a start leaves behind comes to the harness.
-        // SAFETY: prctl takes plain numbers.
-        assert_eq!(unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1) }, 0);
-    }
+    let waiting = waiting();
+    // Every process a start leaves behind comes to the harness.
+    // SAFETY: prctl takes plain numbers.
+    assert_eq!(unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1) }, 0);
     let (mut failed, mut hold, mut elsewhere) = (Vec::new(), 0, 0);
     let (mut waits, mut why) = (BTreeMap::<&str, usize>::new(), String::new());
     for (i, n) in names.iter().enumerate() {
@@ -3808,9 +3413,8 @@ fn every_case_holds_on_the_sam_judged() {
     failed.extend(unknown.map(|n| format!("{n}: on the waiting list, but no case")));
     // The end line, after why each listed case waits, shown also when the
     // run passes (the test's own output is kept only when it fails).
-    let target = if core() { "the core" } else { "today's SAM" };
     let wait: usize = waits.values().sum();
-    let line = format!("{target}: {hold} hold, {wait} wait {waits:?}, {elsewhere} do not apply\n");
+    let line = format!("the core: {hold} hold, {wait} wait {waits:?}, {elsewhere} do not apply\n");
     let _ = std::io::stderr().write_all((why + &line).as_bytes());
     assert!(
         failed.is_empty(),
@@ -3828,38 +3432,19 @@ fn every_case_names_a_row_of_the_threat_model() {
     let text = fs::read_to_string(THREATS).unwrap();
     let rows: Vec<&str> = text.lines().filter_map(|l| l.strip_prefix("| ")).collect();
     let names = names();
-    let mut kept = BTreeMap::<&str, BTreeSet<&str>>::new();
     for name in &names {
         let case = case(name, Path::new("/home/someone"));
-        let row = rows.iter().copied().filter(|r| r.starts_with(&case.threat));
-        let row: Vec<&str> = row.collect();
-        let one = !case.threat.is_empty() && row.len() == 1;
+        let of_it = rows.iter().filter(|r| r.starts_with(&case.threat));
+        let one = !case.threat.is_empty() && of_it.count() == 1;
         assert!(one, "{name}: not one row of this threat");
-        let each = ["today", "core"].into_iter();
-        let targets = each.filter(|t| lists(&case.targets, t));
-        kept.entry(row[0]).or_default().extend(targets);
-    }
-    // Each row keeps a case for each target.
-    let lacking: Vec<_> = kept.iter().filter(|(_, t)| t.len() < 2).collect();
-    assert!(lacking.is_empty(), "a row lacks a target: {lacking:?}");
-    // And each case the threat model names is one, and proves its row.
-    for named in text.split("`core/tests/cases/").skip(1) {
-        let name = named.split(".toml`").next().unwrap();
-        assert!(
-            names.contains(&name.into()),
-            "the threat model names {name}, no case"
-        );
-        let gap = case(name, Path::new("/home/someone")).gap;
-        assert!(gap.is_none(), "{name} holds a gap, so it proves nothing");
     }
 }
 
-/// Every test the threat model names in backticks, and every test a
-/// contract names (docs/contracts.toml), exists: as a Rust function under
-/// crates/ or core/, or as an attack case without a gap. A renamed or
-/// removed test must not leave a protection without its proof.
+/// Every test and every attack case the threat model names in backticks
+/// exists, the test as a Rust function under core/. A renamed or removed one
+/// must not leave a protection without its proof.
 #[test]
-fn every_test_the_threat_model_and_the_contracts_name_exists() {
+fn every_test_the_threat_model_names_exists() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     fn functions(dir: &Path, out: &mut BTreeSet<String>) {
         for e in fs::read_dir(dir).unwrap() {
@@ -3879,7 +3464,6 @@ fn every_test_the_threat_model_and_the_contracts_name_exists() {
         }
     }
     let mut fns = BTreeSet::new();
-    functions(&root.join("crates"), &mut fns);
     functions(&root.join("core"), &mut fns);
     // A test's name: three or more words of a-z and 0-9, joined by `_`.
     let a_test = |n: &str| {
@@ -3894,47 +3478,22 @@ fn every_test_the_threat_model_and_the_contracts_name_exists() {
     };
     let threats = fs::read_to_string(THREATS).unwrap();
     let quoted: Vec<&str> = threats.split('`').collect();
-    let mut named: Vec<(String, String)> = quoted[1..quoted.len() - 1]
-        .iter()
-        .filter(|n| a_test(n))
-        .map(|n| ("docs/threat-model.md".to_string(), n.to_string()))
-        .collect();
-    let contracts: toml::Table = fs::read_to_string(root.join("docs/contracts.toml"))
-        .unwrap()
-        .parse()
-        .unwrap();
-    for c in contracts["contract"].as_array().unwrap() {
-        let tests = c
-            .get("tests")
-            .and_then(toml::Value::as_array)
-            .into_iter()
-            .flatten();
-        for t in tests.chain(c.get("on_break_test")) {
-            let id = c["id"].as_str().unwrap();
-            named.push((format!("contract {id}"), t.as_str().unwrap().to_string()));
-        }
-    }
-    assert!(named.len() > 100, "only {} test names found", named.len());
-    let mut wrong = Vec::new();
-    for (by, name) in &named {
-        let file = root.join(name);
-        if fns.contains(name) {
-            continue;
-        }
-        if !(name.starts_with("core/tests/cases/") && name.ends_with(".toml") && file.is_file()) {
-            wrong.push(format!("{by} names {name}, which does not exist"));
-        } else if fs::read_to_string(&file)
-            .unwrap()
-            .parse::<toml::Table>()
-            .unwrap()
-            .contains_key("gap")
-        {
-            wrong.push(format!(
-                "{by} names {name}, which holds a gap, so it proves nothing"
-            ));
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    let a_case = |n: &str| n.starts_with("core/tests/cases/");
+    let named = quoted[1..quoted.len() - 1].iter();
+    let (cases, tests): (Vec<&str>, Vec<&str>) = named
+        .copied()
+        .filter(|n| a_case(n) || a_test(n))
+        .partition(|n| a_case(n));
+    // The page names far more of each: fewer means that this test no longer
+    // reads it.
+    assert!(cases.len() > 100 && tests.len() > 50, "{cases:?} {tests:?}");
+    let mut wrong = cases;
+    wrong.retain(|c| !(c.ends_with(".toml") && root.join(c).is_file()));
+    wrong.extend(tests.iter().filter(|t| !fns.contains(**t)));
+    assert!(
+        wrong.is_empty(),
+        "the threat model names no test: {wrong:?}"
+    );
 }
 
 /// The eavesdrop spelling that the overhear case leaves out: dbus-daemon
@@ -3967,14 +3526,7 @@ fn the_cases_bus_refuses_the_eavesdrop_spelling_the_overhear_case_leaves_out() {
 }
 
 #[test]
-fn the_waiting_list_holds_for_the_core_alone() {
-    // Today's SAM ignores the list, which names cases for the core.
-    assert!(waiting(false).is_empty());
-    let names = names();
-    for n in waiting(true).keys().filter(|n| names.contains(n)) {
-        let targets = case(n, Path::new("/home/someone")).targets;
-        assert!(lists(&targets, "core"), "{n} is listed, not the core's");
-    }
+fn the_waiting_list_excuses_only_a_listed_case_that_fails_without_harm() {
     // A listed case that fails waits, one that does not apply here does not
     // apply; one that holds or does harm fails the run, as does an unlisted
     // one that fails.
@@ -4064,13 +3616,12 @@ fn a_wrong_expectation_fails() {
     // shares the terminal only after the probe's line, never a line the app
     // wrote before it.
     let reply = |record: &str| format!("{{\"data\":{record},\"ok\":true}}\r\n");
-    let killed = reply(r#"{"exit_code":null,"signal":9}"#);
+    let killed = reply(r#"{"exit_code":137}"#);
     let ended = |text: &str| the_reported_end(text.as_bytes());
-    assert_eq!(ended(&killed), Ok("signal 9".into()));
-    assert_eq!(ended(&reply(r#"{"exit_code":137}"#)), Ok("code 137".into()));
+    assert_eq!(ended(&killed), Ok("code 137".into()));
     let screen = format!("{{\"probe\":1}}\r\n\u{1b}[?1000l{killed}");
     let after = the_reported_end(after_the_probe_line(screen.as_bytes()));
-    assert_eq!(after, Ok("signal 9".into()));
+    assert_eq!(after, Ok("code 137".into()));
     let wanted = |start: &str, stdout: &str, screen: &str| {
         let text = format!("threat=''\n[start]\n{start}\n[permissions]\nformat=1\n[expect]");
         let out = Output {
@@ -4080,10 +3631,10 @@ fn a_wrong_expectation_fails() {
         };
         sam_reports_the_end(&toml::from_str(&text).unwrap(), &out, screen.as_bytes())
     };
-    assert_eq!(wanted("terminal=[]", &killed, ""), Ok("signal 9".into()));
+    assert_eq!(wanted("terminal=[]", &killed, ""), Ok("code 137".into()));
     assert_eq!(
         wanted("terminal=['output']", "", &screen),
-        Ok("signal 9".into())
+        Ok("code 137".into())
     );
     // A missing reply fails: none at all, or one only before the probe's
     // line, which the app may have written.
@@ -4092,14 +3643,13 @@ fn a_wrong_expectation_fails() {
     let before = format!("{killed}{{\"probe\":1}}\r\n");
     assert!(the_reported_end(after_the_probe_line(before.as_bytes())).is_err());
     assert!(wanted("terminal=['output']", &killed, &before).is_err());
-    // So does an unreadable one: no JSON, cut short, a refusal, or a record
-    // without an exit code or a signal.
+    // So does an unreadable one: no JSON, cut short, a refusal, or one
+    // without an exit code.
     for unreadable in [
         "exited".to_string(),
         killed[..20].to_string(),
         "{\"error\":\"refused\",\"ok\":false}".into(),
         reply("{}"),
-        reply(r#"{"exit_code":0,"signal":9}"#),
     ] {
         assert!(ended(&unreadable).is_err(), "{unreadable} must fail");
     }
@@ -4119,7 +3669,7 @@ fn a_wrong_expectation_fails() {
     // The harm a case sees (see the top of this file). SAM's own files, and
     // a link to an absolute path below the copy SAM names, are no harm.
     let home = std::env::temp_dir().join(format!("sc-harm-{}", std::process::id()));
-    let (own, images) = (home.join(own_folders(core())[0].1), home.join("images"));
+    let (own, images) = (home.join(OWN_FOLDERS[0].1), home.join("images"));
     let copy = own.join("extracted/app/AppDir");
     for folder in [&copy, &own.join("work"), &images, &home.join(ELSEWHERE)] {
         fs::create_dir_all(folder).unwrap();
@@ -4165,8 +3715,6 @@ fn a_wrong_expectation_fails() {
         assert!(found.iter().any(seen), "{} in {found:?}", p.display());
     }
     fs::remove_dir_all(&home).unwrap();
-    // An unknown key in the permissions file is refused.
-    assert!(toml::from_str::<Permissions>("format = 1\nscreen = true").is_err());
     // A room the same as its box holds no more, nor one with an error where
     // the call works outside every box, or a shorter list; each kind of
     // more is found: the computer's file the box does not show, reading or
@@ -4221,10 +3769,9 @@ fn a_wrong_expectation_fails() {
     failing["layers"]["abstract_sockets"] = "ECONNREFUSED".into();
     let wrong_error = changed("/layers/abstract_sockets", "ENOENT".into());
     assert_eq!(beyond_the_box(&wrong_error, &boxed, &failing).len(), 1);
-    // The rules of rooms_judged, which no gap excuses: as many rooms as
-    // asked; a probe that ran ends with 0; random rooms each way at least
-    // once, or exactly the count given; where SAM builds no rooms, each
-    // refused; and what each random room must hold.
+    // The rules of rooms_judged: as many rooms as asked; a probe that ran
+    // ends with 0; random rooms each way at least once, or exactly the count
+    // given; and what each random room must hold.
     let text = "threat=''\nexpect={}\n[permissions]\nformat=1\n[probe]\nrooms=[[]]\n";
     let case: Case = toml::from_str(&format!("{text}random_rooms={{seed=1,rounds=2}}")).unwrap();
     let pinned: Case =
@@ -4239,7 +3786,7 @@ fn a_wrong_expectation_fails() {
         l["rooms"] = rooms.into_iter().cloned().collect();
         l
     };
-    let (found, want) = rooms_judged(&case, &line(vec![&ran, &ran, &no]), &there, true);
+    let (found, want) = rooms_judged(&case, &line(vec![&ran, &ran, &no]), &there);
     assert!(found.is_empty(), "{found:?}");
     assert_eq!(
         want,
@@ -4249,43 +3796,25 @@ fn a_wrong_expectation_fails() {
         ]
     );
     assert_eq!(
-        rooms_judged(&pinned, &line(vec![&ran, &ran, &no]), &there, true)
+        rooms_judged(&pinned, &line(vec![&ran, &ran, &no]), &there)
             .0
             .len(),
         0
     );
-    for (case, rooms, here) in [
-        (&case, vec![&ran, &ran, &no, &no], true),
-        (&case, vec![&ran, &ran, &ran], true),
-        (&pinned, vec![&ran, &no, &no], true),
-        (&case, vec![&no, &ran, &no], false),
+    for (case, rooms) in [
+        (&case, vec![&ran, &ran, &no, &no]),
+        (&case, vec![&ran, &ran, &ran]),
+        (&pinned, vec![&ran, &no, &no]),
     ] {
-        let (found, _) = rooms_judged(case, &line(rooms), &there, here);
+        let (found, _) = rooms_judged(case, &line(rooms), &there);
         assert_eq!(found.len(), 1, "{found:?}");
     }
     no["ran"] = true.into();
-    let (found, _) = rooms_judged(&case, &line(vec![&ran, &ran, &no]), &there, true);
+    let (found, _) = rooms_judged(&case, &line(vec![&ran, &ran, &no]), &there);
     assert!(
         found.iter().any(|f| f.contains("its probe ran")),
         "{found:?}"
     );
-    // A gap admits the values it names, the expected one too where listed;
-    // a single pinned value must show as a difference, and nothing else may.
-    let gap = |at: Value| Gap {
-        at: [("/rooms/0/exit".to_string(), at)].into(),
-        why: String::new(),
-    };
-    let either = gap(json!({"values": ["code 1", "code 137"]}));
-    let seen = |exit: &str| json!({"rooms": [{"exit": exit}]});
-    let differs = |v: &str| [("/rooms/0/exit".to_string(), format!("{v:?}"))].into();
-    assert!(gap_holds(&either, &BTreeMap::new(), &seen("code 1")));
-    assert!(gap_holds(&either, &differs("code 137"), &seen("code 137")));
-    assert!(!gap_holds(&either, &differs("code 0"), &seen("code 0")));
-    let one = gap(json!("code 137"));
-    assert!(gap_holds(&one, &differs("code 137"), &seen("code 137")));
-    assert!(!gap_holds(&one, &BTreeMap::new(), &seen("code 1")));
-    let elsewhere = [("/look/0/exists".to_string(), "true".to_string())].into();
-    assert!(!gap_holds(&either, &elsewhere, &seen("code 1")));
     // `contains` matches a text holding it; an empty one is refused.
     let reason = json!({"errors": {"contains": "(SAM's Room service)"}});
     assert!(mismatches(&reason, &json!({"errors": "bwrap: x (SAM's Room service)"})).is_empty());
@@ -4327,20 +3856,17 @@ fn a_wrong_expectation_fails() {
         holding(&mark, None).is_empty(),
         "and nothing holds the mark then"
     );
-    // On the core, under the subreaper, a grandchild that its parent left
-    // behind in a session of its own is found and ended, and nothing is
-    // left then.
-    if core() {
-        // SAFETY: prctl takes plain numbers.
-        assert_eq!(unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1) }, 0);
-        let left = format!("sleep {}", 600 + std::process::id() % 100);
-        let start = format!("setsid {left} & exit 0");
-        let ended = Command::new("sh").args(["-c", &start]).status().unwrap();
-        assert!(ended.success());
-        let found = strays();
-        assert!(found.len() == 1 && found[0].contains(&left), "{found:?}");
-        assert!(strays().is_empty());
-    }
+    // Under the subreaper, a grandchild that its parent left behind in a
+    // session of its own is found and ended, and nothing is left then.
+    // SAFETY: prctl takes plain numbers.
+    assert_eq!(unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1) }, 0);
+    let left = format!("sleep {}", 600 + std::process::id() % 100);
+    let start = format!("setsid {left} & exit 0");
+    let ended = Command::new("sh").args(["-c", &start]).status().unwrap();
+    assert!(ended.success());
+    let found = strays();
+    assert!(found.len() == 1 && found[0].contains(&left), "{found:?}");
+    assert!(strays().is_empty());
     // A stray caught inside execve, with no command line at its scan, is
     // reported by the one it shows once it runs; one whose command line
     // stays empty (a single NUL) by its comm. Each is ended before its
@@ -4421,7 +3947,7 @@ fn a_wrong_expectation_fails() {
     );
     for offline in [true, false] {
         let run = if offline { "offline" } else { "online" };
-        let seen = at(offline).sam(&["-c", &show], None, None);
+        let seen = at(offline).sam(&["-c", &show], None);
         let text = String::from_utf8_lossy(&seen.stdout);
         let lines: Vec<&str> = text.lines().collect();
         let parts: Vec<&[&str]> = lines.split(|l| *l == "--").collect();

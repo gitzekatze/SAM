@@ -1,7 +1,6 @@
-# The waiting list: each case in cases/ that applies to SAM's core but that
-# the core does not reach yet, under the part of the core it waits for. It
-# holds for the core alone (SAM_TARGET=core); today's SAM ignores it. A
-# strict expected failure (harness.rs says how it is judged):
+# The waiting list: each case in cases/ that SAM's core does not reach yet,
+# under the part of the core it waits for. A strict expected failure
+# (harness.rs says how it is judged):
 #
 # - each listed case runs and must fail;
 # - a listed case that holds fails the run, so the change that makes it

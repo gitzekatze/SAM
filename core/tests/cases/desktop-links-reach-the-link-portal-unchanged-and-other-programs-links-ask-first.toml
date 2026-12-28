@@ -16,11 +16,7 @@
 # ask, and answers each call at once that it opened. It writes into the app's
 # private home, where the script reads it. The call to the notification
 # service gives the case its bus.
-#
-# Today's SAM has a test of its own for its stand-ins
-# (links_to_other_programs_ask_first).
 threat = "An app starts a program outside the sandbox through a desktop service"
-targets = ["core"]
 
 [home.files]
 ".local/share/dbus-1/services/org.freedesktop.portal.Desktop.service" = """

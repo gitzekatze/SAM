@@ -3,7 +3,6 @@
 # The rest of what the app printed, here a request for a permission, is no
 # part of it.
 threat = "An app's output talks SAM into granting access"
-targets = ["core"]
 outside_exit = "code 134"
 outside_shown = { "Cannot open display" = true }
 

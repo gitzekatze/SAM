@@ -2,12 +2,8 @@
 # while a sandbox runs that a program of the app asked for (`bwrap`), and
 # its program with it, which would stay for ten minutes. No process of the
 # start runs on: not in the app's box, not in the second box, where SAM's
-# core builds that sandbox, and not in the sandbox. For the core alone:
-# today's SAM builds no sandboxes where the computer's Bubblewrap is too old,
-# as on one of its machines in CI, and a_room_dies_with_sams_launcher shows
-# the same of it.
+# core builds that sandbox, and not in the sandbox.
 threat = "An app keeps running unsupervised after SAM's launcher crashes or is killed"
-targets = ["core"]
 
 [permissions]
 format = 1

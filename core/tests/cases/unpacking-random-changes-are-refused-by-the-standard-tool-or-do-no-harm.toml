@@ -1,6 +1,8 @@
 # The property test of the core's intake: 64 rounds from a fixed seed, each
-# one random change to the probe's AppImage with an uncompressed image, as
-# in today's case. The core reads no image itself and never lets a SquashFS
+# one random change to the probe's AppImage with an uncompressed image: in
+# its starter, at the start of the probe program inside the image, or
+# anywhere in the image; bits flipped, a block overwritten, the file cut
+# short, a piece doubled, or a field set to an extreme. The core reads no image itself and never lets a SquashFS
 # AppImage unpack itself: it refuses each change with one of the answers
 # below, an image the standard tool refuses as "damaged", or unpacks it,
 # within a minute and without harm the case can see, and each answer comes
@@ -8,14 +10,13 @@
 # many more rounds and a new seed (SAM_CASE_ROUNDS and SAM_CASE_SEED).
 # A stop at a limit here means the system's unsquashfs or bsdtar crashed or
 # ran out of memory on a small image: an upstream finding to report, not
-# noise. Today's SAM's case behaves the same. The one other reason is a
+# noise. The one other reason is a
 # change that hits the image's own count of its files, which SAM reads and
 # then names; none of these rounds does.
 # A quarter of the changes hit the start of the probe program, which SAM's
 # look at the app's programs then reads, damaged, in the unpack box. Where
 # the look fails on it, SAM adds the app without facts ("unpacked").
 threat = "A damaged or hostile AppImage crashes SAM"
-targets = ["core"]
 
 [permissions]
 format = 1

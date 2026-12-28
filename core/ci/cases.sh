@@ -1,6 +1,6 @@
 #!/bin/sh
-# The attack cases against SAM's core (SAM_TARGET=core), as core.yml's
-# jobs core and weekly run them on a throwaway CI machine:
+# The attack cases against SAM's core, as core.yml's jobs core and weekly run
+# them on a throwaway CI machine:
 #
 #     core/ci/cases.sh SYSTEM
 #
@@ -383,7 +383,7 @@ cases)
     [ -n "${SAM_TEST_DWARFS:-}" ] || fail "SAM_TEST_DWARFS names no DwarFS path for the self-unpack test"
     cargo build --manifest-path core/Cargo.toml --locked
     # All of the tests run, also after one that fails.
-    SAM_TARGET=core SAM_JAIL="${SAM_JAIL:-$PWD/core/target/debug/sam-jail}" exec cargo test --manifest-path core/Cargo.toml --locked --no-fail-fast
+    SAM_JAIL="${SAM_JAIL:-$PWD/core/target/debug/sam-jail}" exec cargo test --manifest-path core/Cargo.toml --locked --no-fail-fast
     ;;
 *)
     fail "core/ci/cases.sh: no system $1"
