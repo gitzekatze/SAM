@@ -1,5 +1,6 @@
-// What SAM is built from.
+// What SAM is built from, and the manual page that comes with it.
 
+use sam::record::{APPS, STATE};
 use std::fs;
 use std::path::Path;
 
@@ -51,4 +52,17 @@ fn a_release_checks_each_calculation() {
     let on = "\n[profile.release]\noverflow-checks = true\n";
     assert!(include_str!("../../Cargo.toml").contains(on));
     assert!(include_str!("../build.rs").contains("-Coverflow-checks=on"));
+}
+
+// The manual page shows what `sam-jail help` does, word for word, and names
+// the folders that SAM uses.
+#[test]
+fn the_manual_page_says_what_help_says() {
+    let page = include_str!("../../packaging/sam-jail.1").replace("\\-", "-");
+    let code = include_str!("../src/bin/sam-jail.rs");
+    let help = code.split_once("const HELP: &str = \"\\\n").unwrap().1;
+    let help = help.split_once("\";\n").unwrap().0;
+    assert!(page.contains(&format!("\n{help}\n.EE\n")), "{help}");
+    let folders = [format!("{APPS}/ID"), format!("{STATE}/logs/ID")];
+    assert!(folders.iter().all(|at| page.contains(at)), "{folders:?}");
 }
