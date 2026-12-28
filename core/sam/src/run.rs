@@ -122,6 +122,16 @@
 // and there it finds what each lacks of Landlock (lost()): the log holds that
 // too, but the last one may be that of a later start.
 //
+// Until it ends, a start also keeps its own handle of each of the app's
+// places (Base::handles), so that the computer refuses to unmount a drive
+// that is such a place or holds one, as it does where an app without a box
+// has a file open. The box alone does not count for that: its mounts are its
+// own, so the unmount would succeed while the drive stays in use, and who
+// then unplugs it can lose what is not written yet. A drive mounted below a
+// granted folder has no handle: while the app has no file open on it, the box
+// lets it go with the unmount, but a room that shows it keeps it until the
+// room ends (rooms.rs). A forced unmount (`umount -l`) succeeds all the same.
+//
 // SAM alone holds the writing end of a pipe to the box (Base::stays). So
 // nothing that runs in the box outlives SAM, however SAM ends and at
 // whatever point: before the release the box starts nothing, and after it
@@ -509,6 +519,9 @@ pub fn start(
         writes.extend(writable.then_some(place));
     }
     b.bind(handle(&folder, "app")?, APP);
+    // Until this function returns, both boxes gone, so that nobody unmounts a
+    // drive in use; before any pipe or socket is in the box.
+    let _in_use = b.handles();
     if network {
         b.args(["--share-net"]);
         b.bind_try(Path::new("/run/systemd/resolve"));
@@ -591,11 +604,13 @@ pub fn start(
     boxes::on_closing(&mut command, libc::SIG_IGN);
     let begun = Instant::now();
     let started = command.spawn();
-    // The box keeps what it was handed; SAM's own copies close now.
+    // The box keeps what it was handed; SAM's own copies close now, but for
+    // those of its places.
     drop(command);
     let mut said = String::new();
     let ended = started.map(|mut child| {
-        // The second box, of which no handle stays with SAM either.
+        // The second box, of which no handle stays with SAM either, but for
+        // those of its places, which are the same.
         let beside = twin.map(|b| {
             let (mut command, end, held) = boxed(b?, &service, host)?;
             boxes::on_closing(&mut command, libc::SIG_IGN);
