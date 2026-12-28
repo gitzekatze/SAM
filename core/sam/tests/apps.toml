@@ -345,13 +345,15 @@ SAM removed no app. Its folders in your home are gone. Its programs stay until y
 code 0
 ''']
 
-# What an uninstall leaves, it names, and the next one ends the work. An app
-# that runs, for which its lock stands, stays, and one whose record SAM cannot
-# read goes. A remove that was killed leaves an app that lacks a part, or at its
-# very end an empty folder: both go. A menu entry whose command the person
-# changed stays, and so do the folder of an add that runs, for which its lock
-# stands, and a folder without a record of SAM's, though its name could be an
-# app's.
+# What an uninstall leaves, it names. An app that runs, for which its lock
+# stands, stays, and one whose record SAM cannot read goes. A remove that was
+# killed leaves an app that lacks a part, or at its very end an empty folder:
+# both go, also with what a killed SAM left of a file. A menu entry whose
+# command the person changed stays, and so do the folder of an add that runs,
+# for which its lock stands, and a folder that SAM cannot look into, one with a
+# file named as a record beside others, one with a folder so named, and an app
+# without its record, which a remove still takes. The next uninstall, once they
+# are gone, ends the work.
 uninstall-again = ['''
 format = 1
 ''', '''
@@ -361,23 +363,34 @@ Name=App
 add App.AppImage; cp App.AppImage Other.AppImage; add Other.AppImage; "$0" run $app >/dev/null 2>&1
 echo "format = 2" >$apps/appimage-other-1/record.toml
 flock -s $starts/.$app.lock "$0" --json uninstall --yes; echo "code $?"; ls -A $apps
-rm -r $at/app; mkdir -p $apps/appimage-empty-1 $apps/.adding-1-1 $apps/photos/old
+rm -r $at/app; touch $at/record.123; cd $apps
+mkdir -p appimage-empty-1 .adding-1-1 appimage-lost-1/home closed/old notes photos/record.toml
+echo mine | tee notes/record.toml >notes/file; chmod 0 closed; cd - >/dev/null
 sed -i 's/^Exec=.*/& more/' .local/share/applications/sam-$app.desktop
-flock $apps/.adding-1-1 "$0" uninstall --yes; echo "code $?"; look
-rm -r $apps/photos; "$0" uninstall --yes; echo "code $?"; look
+flock $apps/.adding-1-1 "$0" uninstall --yes; echo "code $?"; look; chmod 700 $apps/closed
+(cd $apps; ls -d closed/old photos/record.toml; cat notes/record.toml notes/file; rm -r closed notes photos)
+"$0" remove appimage-lost-1 --yes; "$0" uninstall --yes; echo "code $?"; look
 ''', '''
 {"data":{"answer":"something-stays","kept":["appimage-app-1"],"removed":["appimage-other-1"]},"error":"SAM removed appimage-other-1. Not all is gone:\n- appimage-app-1 is running (maybe only in the system tray). Close it first, then remove its sandbox.","ok":false}
 code 1
 appimage-app-1
 sam-jail: SAM removed appimage-app-1, appimage-empty-1. Not all is gone:
 - the menu entry "{root}/uninstall-again/.local/share/applications/sam-appimage-app-1.desktop" stays: its command was changed
-- "{root}/uninstall-again/.local/share/sam-jail/apps" stays: it is not empty, as an add may be under way, or something in it belongs to no app that SAM knows
+- "{root}/uninstall-again/.local/share/sam-jail/apps" stays: it still holds ".adding-1-1", "appimage-lost-1", "closed", "notes", "photos". Where that is an app, as one added meanwhile or without its record, "sam-jail remove ID" deletes it. A name that begins with ".adding" is an add under way
 code 1
 .local/share/applications/sam-appimage-app-1.desktop
 .local/share/sam-jail
 .local/share/sam-jail/apps
 .local/share/sam-jail/apps/.adding-1-1
+.local/share/sam-jail/apps/appimage-lost-1
+.local/share/sam-jail/apps/closed
+.local/share/sam-jail/apps/notes
 .local/share/sam-jail/apps/photos
+closed/old
+photos/record.toml
+mine
+mine
+SAM removed the app appimage-lost-1
 SAM removed no app. Its folders in your home are gone. Its programs stay until you remove them the way you installed them
 code 0
 .local/share/applications/sam-appimage-app-1.desktop
