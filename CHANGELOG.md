@@ -48,20 +48,27 @@ The new SAM takes over nothing from it, and both call their program
    home. Until step 6 is done, allow no app a folder in which the earlier SAM's
    files lie, such as the one that `~/.local/share/sam` leads to.
 6. The new SAM leaves the earlier one's folders alone. Once you have copied out
-   all that you need, delete them at the places from step 2, in the order below.
-   Where one of them, or a folder directly in it such as `homes`, is a link or a
-   mount, deleting or unmounting it leaves the files where they are. So look
-   first which folder it shows, and delete the earlier SAM's files there too:
-   `readlink -f FOLDER` follows a link, and `findmnt FOLDER` names a mount's
-   drive, with the folder on it in brackets. Unmount all that is mounted in them
-   before you delete.
-   - The unpacked apps, if `location` in `~/.config/sam/config.toml` names a
-     folder: they are in it, and in the one it named before, if you changed it.
-     Delete only the folders named like `appimage-krita-9f3c`, each with a
-     folder `AppDir` in it.
-   - `~/.local/share/sam`: all that your apps saved, and the earlier version
-     of each AppImage that SAM updated.
-   - `~/.config/sam`: your presets and the logs, which the new SAM cannot use.
+   all that you need, delete them at the places from step 2. First look at each
+   of the three below, at the folders directly in it, such as `homes`, and at
+   each app's folder in `homes` and `overlays`. Where one is a link or a mount,
+   its files lie elsewhere, and they stay there when you delete the link or
+   unmount. `readlink -f FOLDER` prints where a link leads, or the same path
+   where there is no link. `findmnt FOLDER` names a mount's drive, with the
+   folder on it in brackets, or prints nothing where there is no mount. Then, in
+   this order:
+   1. Delete the earlier SAM's files in each folder that such a link or mount
+      shows.
+   2. Unmount all that is mounted in the three, so that nothing of yours in it
+      is deleted with them.
+   3. Delete the three themselves:
+      - The unpacked apps, if `location` in `~/.config/sam/config.toml` names a
+        folder: they are in it, and in the one it named before, if you changed
+        it. Delete only the folders named like `appimage-krita-9f3c`, each with
+        a folder `AppDir` in it.
+      - `~/.local/share/sam`: all that your apps saved, and the earlier version
+        of each AppImage that SAM updated.
+      - `~/.config/sam`: your presets and the logs, which the new SAM cannot
+        use.
 
    If another program called `sam` uses one of the last two, keep that folder.
    In its folders `homes`, `overlays`, `extracted`, `update-backups`, `apps` and
