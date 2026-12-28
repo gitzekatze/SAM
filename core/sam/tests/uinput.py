@@ -196,7 +196,8 @@ def app(words):
     node, handle = opened(), os.open(path, os.O_PATH)
     held, _sockets = copies(path) if "copies" in words else ({}, [])
     held["handle"] = f"/proc/self/fd/{handle}"
-    told = {"remap": answer(lambda: fcntl.ioctl(node, SET_KEY, struct.pack("ii", 0, KEY_A)))}
+    remap = answer(lambda: fcntl.ioctl(node, SET_KEY, struct.pack("ii", 0, KEY_A)))
+    told = {}
     threading.Thread(target=hunt, daemon=True).start()
     while True:
         told["all"] = [seen(at) for at in sorted(glob.glob("/dev/input/*[0-9]"))]
@@ -225,7 +226,7 @@ def app(words):
             if data[16:16 + size].rstrip(bytes(1)).decode() == os.path.basename(path):
                 heard.append(CHANGES[mask])
             data = data[16 + size:]
-        print(json.dumps(told | {"heard": heard}), flush=True)
+        print(json.dumps({"remap": remap} | told | {"heard": heard}), flush=True)
         if not sys.stdin.readline():
             return
         told = {"press": press(node)}

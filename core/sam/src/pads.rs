@@ -337,9 +337,14 @@ impl Pad {
         if !b.shows(&folder) {
             b.bind(opened, folder);
         }
-        let mark = "E:ID_INPUT=1\nE:ID_INPUT_JOYSTICK=1\n";
-        b.data(format!("/run/udev/data/c{number}"), "0444", mark)
-            .ok()
+        let record = format!("/run/udev/data/c{number}");
+        // Two nodes can have one number, and a second record at one place would
+        // stop the start.
+        if !b.shows(record.as_ref()) {
+            let mark = "E:ID_INPUT=1\nE:ID_INPUT_JOYSTICK=1\n";
+            b.data(record, "0444", mark).ok()?;
+        }
+        Some(())
     }
 
     // Lays the node into the mounts `space` of a box, on the new empty file
