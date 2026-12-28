@@ -1,8 +1,0 @@
-# The reviewed texts of the privacy check (crates/sam-jail-cli/tests/network_use.rs,
-# `the_update_module_and_apprun_are_as_reviewed`): SHA-256 of
-# each text without its comment lines. A changed text fails CI until its hash
-# here is renewed in the review that checks the change against
-# docs/security.md, "Network use by SAM itself". This file is not protected:
-# renewing a hash is routine review, not a change of the promise.
-update_module = "b10b4f66e090e27ef0a89148c3ca827aa005500e3396918b200bd28fdb2b6a0a"
-apprun = "acc4bf56211cc8cc010f7b4ec31f7fd7d5c3b73b8f8baecaf23bc65988c6cd2b"

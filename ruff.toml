@@ -1,12 +1,8 @@
-# The Python scripts and test helpers (CI: "Scripts and workflows pass their
-# linters"). Mistakes that are real bugs or hide a failed check: unused
-# results (F), syntax (E9), loop variables (B007, B023), `except: pass`
-# without a reason (S110: a silent one can turn a failed check green), and
-# subprocess.run without check= (PLW1510: a failed command that nobody
-# looks at can do the same; check=False says its status is read).
+# The Python scripts and test helpers (core.yml's core-lint job). Mistakes
+# that are real bugs or hide a failed check: unused results (F), syntax (E9),
+# loop variables (B007, B023), `except: pass` without a reason (S110: a silent
+# one can turn a failed check green), and subprocess.run without check=
+# (PLW1510: a failed command that nobody looks at can do the same;
+# check=False says its status is read).
 [lint]
 select = ["F", "E9", "B007", "B023", "S110", "PLW1510"]
-
-[lint.per-file-ignores]
-# PLW1510: cargo_test() reads the command's status itself.
-"scripts/flaky-check.py" = ["PLW1510"]

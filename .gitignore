@@ -1,7 +1,5 @@
+# What building the earlier SAM left in a checkout, for as long as one may
+# still hold it.
 /target
-
-/packaging/arch/src/
-/packaging/arch/pkg/
-/packaging/arch/*.pkg.tar.*
 /dist/
 __pycache__/
