@@ -34,19 +34,19 @@ left .local/share/icons 'mkdir .local/share/icons; echo "its own" >.local/share/
 
 shown = '''
 == .fonts: echo text >.fonts
-sam-jail: SAM does not show the app your fonts or theme files at "{home}/.fonts", as its private home "{home}/.local/share/sam-jail/apps/app/home" holds a file or a link there. Move that away to show them.
+sam-jail: SAM does not show the app your fonts or theme files at "{home}/.fonts", as the app has a file or a link of its own there. To show them, move away "{home}/.local/share/sam-jail/apps/app/home/.fonts".
 a theme
 nothing
 == .themes: ln -s own .themes
-sam-jail: SAM does not show the app your fonts or theme files at "{home}/.themes", as its private home "{home}/.local/share/sam-jail/apps/app/home" holds a file or a link there. Move that away to show them.
+sam-jail: SAM does not show the app your fonts or theme files at "{home}/.themes", as the app has a file or a link of its own there. To show them, move away "{home}/.local/share/sam-jail/apps/app/home/.themes".
 a theme
 its own
 == .icons: ln -s "$HOME/Secret" .icons
-sam-jail: SAM does not show the app your fonts or theme files at "{home}/.icons", as its private home "{home}/.local/share/sam-jail/apps/app/home" holds a file or a link there. Move that away to show them.
+sam-jail: SAM does not show the app your fonts or theme files at "{home}/.icons", as the app has a file or a link of its own there. To show them, move away "{home}/.local/share/sam-jail/apps/app/home/.icons".
 a theme
 nothing
 == .local/share/fonts: ln -s nowhere .local/share/fonts
-sam-jail: SAM does not show the app your fonts or theme files at "{home}/.local/share/fonts", as its private home "{home}/.local/share/sam-jail/apps/app/home" holds a file or a link there. Move that away to show them.
+sam-jail: SAM does not show the app your fonts or theme files at "{home}/.local/share/fonts", as the app has a file or a link of its own there. To show them, move away "{home}/.local/share/sam-jail/apps/app/home/.local/share/fonts".
 a theme
 nothing
 == .local/share/icons: mkdir .local/share/icons; echo "its own" >.local/share/icons/b

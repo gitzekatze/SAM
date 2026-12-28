@@ -504,17 +504,22 @@ pub fn start(
     let linked: Vec<_> = linked.map(quoted).collect();
     // Where the app's home holds a file or a link in the place of one, the app
     // keeps that, as Bubblewrap mounts no folder there and would end. SAM looks
-    // by the home's handle, with no link followed.
-    let mut own = vec![];
+    // by the home's handle, with no link followed. Where it cannot look, as in a
+    // folder without rights, Bubblewrap may still mount.
+    let (mut own, mut there) = (vec![], vec![]);
     shown.retain(|(_, place, _)| {
-        let there = places::open_beneath(&home, place.strip_prefix(at).unwrap_or(place));
-        let free = !there.is_err_and(|e| e.kind() != io::ErrorKind::NotFound);
-        own.extend((!free).then(|| quoted(place)));
-        free
+        let inside = place.strip_prefix(at).unwrap_or(place);
+        let taken = places::open_beneath(&home, inside)
+            .is_err_and(|e| matches!(e.raw_os_error(), Some(libc::ENOTDIR | libc::ELOOP)));
+        if taken {
+            own.push(quoted(place));
+            there.push(quoted(folder.join("home").join(inside)));
+        }
+        !taken
     });
     let holds = format!(
-        "its private home {} holds a file or a link there. Move that away to show them.",
-        quoted(folder.join("home"))
+        "the app has a file or a link of its own there. To show them, move away {}.",
+        there.join(", ")
     );
     let leads = "a link there leads to a folder that it does not show in that place.";
     for (left_out, why) in [(linked, leads), (own, &holds)] {
