@@ -43,7 +43,8 @@
 // 3. SAM's own folders, which hold every app's record and private home,
 //    wherever they lead, also where the person keeps only the folder of the
 //    apps, or that of one app, elsewhere through a link, such as on a drive
-//    that is not there now;
+//    that is not there now, and, while today's SAM still lives beside the
+//    core, today's SAM's folders too;
 // 4. a start place, or a folder that is, holds or lies in the real place
 //    of one, unless it is shown read-only. Start places are where programs
 //    outside any box read commands from when they start: ~/bin and
@@ -234,6 +235,16 @@ const SYSTEM: [&str; 9] = [
 ];
 const DEVICES: [&str; 4] = ["/dev", "/proc", "/run", "/sys"];
 
+// The folder today's SAM keeps in the settings folder, the data folder
+// and the runtime folder, and the folder it unpacks apps into when its
+// settings file moves it there (todays_unpack). That file is read only
+// where a grant or an opened file is judged, whose start a damaged one
+// stops, and for the fonts and theme files every box shows, none of which
+// a damaged one lets the box show. Rule 3 covers them while today's SAM
+// lives beside the core, so no app in the core's box reaches the apps of
+// today's boxes; the cut-over removes them.
+const TODAYS_SAM: &str = "sam";
+
 // resolve's error after 40 links on the way: a loop, or as good as one.
 const LOOP: &str = "more than 40 links on the way";
 
@@ -247,7 +258,8 @@ pub struct Host {
     // /run/media/USER, the person's own drives; None without a usable USER.
     drives: Option<PathBuf>,
     user_dirs: PathBuf,
-    // The settings folders, XDG_CONFIG_HOME's first.
+    // The settings folders, XDG_CONFIG_HOME's first, where today's SAM keeps
+    // its settings file.
     pub(crate) configs: [PathBuf; 2],
     // The settings folders, the data folders' credential folders and the
     // places of HOME_KEYS, whose real places are places of rule 2, each with
@@ -382,9 +394,11 @@ impl Host {
         // start refuses one in the place of an app's home, of its files or of
         // the folder of its starts (run::handle, links::socket), and writes no
         // log through one (log::folder), so SAM keeps nothing behind those.
-        let own = [DATA, APPS, STATE].map(|f| home.join(f));
+        let mut own = vec![home.join(DATA), home.join(APPS), home.join(STATE)];
+        own.extend([STARTS, TODAYS_SAM].map(|f| runtime.join(f)));
+        own.extend(configs.iter().chain(&datas).map(|f| f.join(TODAYS_SAM)));
         let ours = "a folder of SAM's own";
-        let mut own = all(&home, own.into_iter().chain([runtime.join(STARTS)]), ours)?;
+        let mut own = all(&home, own, ours)?;
         // One app's folder must not stop the others where its drive is not
         // there or fails: its place counts as far as SAM can follow the way,
         // and as named from there on, as the drive may come back while an app
@@ -509,9 +523,15 @@ impl Host {
     // ~/.local only on the way to the usual data folder, ~/.local/share
     // (XDG_DATA_HOME=~/.gnupg/share or ~/.local/other shows nothing); nor
     // where it is such a place by another path (plain). Each comes as its
-    // handle, with where the box shows it.
+    // handle, with where the box shows it. Today's SAM's unpack folder is
+    // read here, as for a grant; where today's settings file cannot be
+    // read, no look is shown.
     pub fn looks(&self) -> Result<Vec<(OwnedFd, PathBuf)>, Error> {
         let mut host = self.clone();
+        let Ok(unpack) = host.todays_unpack() else {
+            return Ok(Vec::new());
+        };
+        host.own.extend(unpack);
         host.settings_links()?;
         let mut shown = Vec::new();
         for (name, at) in &host.looks {
@@ -689,12 +709,14 @@ impl Host {
         Ok(found)
     }
 
-    // The host as judge takes it: with the settings folders' links
+    // The host as judge takes it: with today's SAM's unpack folder, which is
+    // read only now that a place is judged, and the settings folders' links
     // followed, which a second call does not do again. Only what shows many
     // places at once (apps::info) hands judge such a host; all else has each
     // judging look anew.
     pub(crate) fn followed(&self) -> Result<Host, Error> {
         let mut host = self.clone();
+        host.own.extend(host.todays_unpack()?);
         host.settings_links()?;
         host.settings.clear();
         Ok(host)
@@ -765,6 +787,32 @@ impl Host {
 
     fn in_drives(&self, real: &Path) -> bool {
         self.drives.as_ref().is_some_and(|d| real.starts_with(d))
+    }
+
+    // The folders today's SAM unpacks its apps into where the settings
+    // file in a settings folder moves that folder with extraction.location
+    // ("~", "~/…", "$HOME/…" or an absolute path, as today's SAM reads it),
+    // as folders of SAM's own.
+    fn todays_unpack(&self) -> Result<Vec<Place>, Error> {
+        let mut found = Vec::new();
+        for config in &self.configs {
+            let file = config.join(TODAYS_SAM).join("config.toml");
+            let text = match crate::read_text(&file, true) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                text => text.map_err(|e| failed(&file, e))?,
+            };
+            let what = quoted(&file);
+            let table: toml::Table =
+                toml::from_str(&text).map_err(|e| crate::toml_error(&what, &text, &e))?;
+            let at = table.get("extraction").and_then(|e| e.get("location"));
+            let at = Path::new(at.and_then(toml::Value::as_str).unwrap_or_default().trim());
+            match at.strip_prefix("~").or_else(|_| at.strip_prefix("$HOME")) {
+                Ok(rest) => found.push(self.home.join(rest)),
+                Err(_) if at.is_absolute() => found.push(at.to_path_buf()),
+                Err(_) => {}
+            }
+        }
+        all(&self.home, found, "a folder of SAM's own")
     }
 
     // Rules 1, 2 and 3, for folders and opened files alike, then the place

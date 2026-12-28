@@ -315,7 +315,7 @@ fn each_rule_refuses(name: &str, named: &'static str) {
 }
 
 #[test]
-fn sams_own_folders_stay_hidden_wherever_they_are() {
+fn sams_own_folders_and_todays_sams_stay_hidden_wherever_they_are() {
     let vars = [
         ("XDG_DATA_HOME", "{home}/data"),
         ("XDG_CONFIG_HOME", "{home}/cfg"),
@@ -323,6 +323,10 @@ fn sams_own_folders_stay_hidden_wherever_they_are() {
     let h = home("own", &vars);
     h.link(".local", "work/l");
     h.link("work/l", "loc");
+    // Today's settings file is read from ~/.config too, not only from the
+    // folder XDG_CONFIG_HOME names.
+    let todays = "[extraction]\nlocation = '~/Unpacked'";
+    h.file(".config/sam/config.toml", todays);
     // SAM's own folders, kept on another drive: what holds the apps and the
     // logs there is refused as SAM's own, by no other rule.
     h.link("loc/share/sam-jail", "disk/apps");
@@ -339,17 +343,15 @@ fn sams_own_folders_stay_hidden_wherever_they_are() {
     h.file("shut/file", "");
     h.link("big/all/shut", "shut/file/app");
     h.link("big/all/loop", "big/all/loop");
-    // The folders of the earlier SAM, called `sam`, lie in places of the
-    // rules 2 and 5.
+    // Today's SAM's folder in the moved data folder lies in a place of rule
+    // 2, which is judged first.
     let own = [
         ("work", 3),
-        ("cfg/sam", 2),
-        (".config/sam", 2),
         ("data/sam/homes", 2),
-        (".local/share/sam/homes", 2),
-        ("{run}/sam", 5),
+        ("Unpacked/app", 3),
         ("{run}", 3),
         ("{run}/sam-jail", 3),
+        ("{run}/sam", 3),
         ("loc/share", 2),
         ("disk/apps", 3),
         ("disk/logs", 3),
@@ -371,6 +373,13 @@ fn sams_own_folders_stay_hidden_wherever_they_are() {
     h.file("near/permissions.toml", "");
     assert_eq!(refused(h.open("far/permissions.toml")), 3);
     assert_eq!(h.open("near/permissions.toml").unwrap().opened.len(), 1);
+    // A damaged settings file of today's SAM stops only a start that
+    // judges a place.
+    h.file("cfg/sam/config.toml", "[extraction");
+    assert!(h.judge("format = 1", &[]).is_ok());
+    let e = h.grant("work", "read-only").unwrap_err().to_string();
+    let damaged = h.at("\"{home}/cfg/sam/config.toml\", line 1: ");
+    assert!(e.starts_with(&damaged), "{e}");
 }
 
 #[test]
@@ -784,7 +793,9 @@ fn a_real_path_follows_each_link_before_going_up_and_stops_at_a_loop() {
 // a data folder named with ".." (around a key folder in its fonts), or
 // that lies in a dot entry (~/.local too, but on the way to
 // ~/.local/share), in a key folder (also one GNUPGHOME names as the data
-// folder itself), in SAM's folders, or in the runtime folder (rule 5).
+// folder itself), in SAM's folders or today's unpack folder, or in the
+// runtime folder (rule 5); nor ~/.fonts where it holds the unpack folder;
+// nor any look where today's settings file is damaged.
 #[test]
 fn only_fonts_and_themes_without_links_that_hold_no_keys_are_shown() {
     let moved = [
@@ -810,6 +821,10 @@ fn only_fonts_and_themes_without_links_that_hold_no_keys_are_shown() {
     h.link("linked", "data");
     h.vars.push(("XDG_DATA_HOME", "{home}/linked"));
     assert_eq!(looks(&h).collect::<Vec<_>>(), fonts[1..]);
+    h.file(
+        ".config/sam/config.toml",
+        "[extraction]\nlocation = '~/Unpacked'",
+    );
     let before = h.vars.len();
     for (data, key) in [
         ("{home}/x/../data", "{home}/data/fonts/gpg"),
@@ -818,6 +833,7 @@ fn only_fonts_and_themes_without_links_that_hold_no_keys_are_shown() {
         ("{home}/k/share", "{home}/k"),
         ("{home}/k/share", "{home}/k/share"),
         ("{home}/.local/share/sam-jail/share", "{home}/k"),
+        ("{home}/Unpacked/share", "{home}/k"),
         ("{run}/share", "{home}/k"),
     ] {
         h.vars.truncate(before);
@@ -825,6 +841,14 @@ fn only_fonts_and_themes_without_links_that_hold_no_keys_are_shown() {
         h.folder(&format!("{data}/fonts"));
         assert_eq!(looks(&h).collect::<Vec<_>>(), fonts[1..], "{data}");
     }
+    h.vars.truncate(before);
+    h.file(
+        ".config/sam/config.toml",
+        "[extraction]\nlocation = '~/.fonts/apps'",
+    );
+    assert_eq!(looks(&h).count(), 0);
+    h.file(".config/sam/config.toml", "[extraction");
+    assert_eq!(looks(&h).count(), 0);
 }
 
 // A home that lies in a place of rule 5, as a guest session's home in /tmp
