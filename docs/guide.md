@@ -270,8 +270,10 @@ that takes it from there agrees to whatever file lies there.
    only SAM's own lines, as you saw the rest there.
 
    If SAM says that the app has something of its own in the way of a folder or a
-   file, move that out of the app's private home, to the path that you like, and
-   start the app again. SAM names it, and it may hold what the app saved.
+   file, close the app, give that thing another name where it lies, and start
+   the app again. SAM names it, and it may hold what the app saved. Take out of
+   the private home only files that you know, and never a link: the app could
+   have made one that leads to a file of yours.
 
 2. **Look at what is off** with `sam-jail info`. Often one of these is the
    reason:
@@ -305,8 +307,9 @@ sam-jail remove appimage-example-1
 This deletes the app's unpacked copy, its menu entry, its logs, and its private
 home **with everything that the app saved there**. It cannot be undone, so save
 what you need first. The home is the folder
-`~/.local/share/sam-jail/apps/appimage-example-1/home`. The AppImage and the
-files in your own folders stay.
+`~/.local/share/sam-jail/apps/appimage-example-1/home`. Take out of it only
+files that you know, and never a link, as the app could have made one that leads
+to a file of yours. The AppImage and the files in your own folders stay.
 
 ## Remove all of SAM
 

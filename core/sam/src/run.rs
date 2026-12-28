@@ -535,7 +535,7 @@ pub fn start(
         true
     });
     let holds = format!(
-        "the app has a file or a link of its own there. To show them, move away {}.",
+        "the app has a file or a link of its own there. To show them, rename {}.",
         there.join(", ")
     );
     let leads = "a link there leads to a folder that it does not show in that place.";
@@ -571,8 +571,9 @@ pub fn start(
     }
     shown.extend(pins);
     shown.sort_by_key(|s| s.1.components().count());
-    // Without any other place the app would save into its own home unnoticed, so
-    // it does not start. A place inside another shown one lies in that.
+    // Without a granted folder the app would save into its own home unnoticed, and
+    // without a file it would miss that, so it does not start. A place inside
+    // another shown one lies in that.
     for (fd, place, _) in &shown {
         if shown
             .iter()
@@ -583,7 +584,7 @@ pub fn start(
         if let Some(part) = in_the_way(fd, place) {
             return Err(Error::Failed(format!(
                 "SAM cannot show the app {}, as the app has something of its own in the way. To \
-                 start the app, move away {part}.",
+                 start the app, rename {part}.",
                 quoted(place)
             )));
         }
