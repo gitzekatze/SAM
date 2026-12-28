@@ -33,8 +33,8 @@ ignore = true
 multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
-# deny.toml's ban of rust-lzo is not repeated: its licence, GPL-2.0-only, is
-# not on the allow-list above, so the licence check refuses it already.
+# rust-lzo needs no ban here: its licence, GPL-2.0-only, is not on the
+# allow-list above, so the licence check refuses it already.
 
 [sources]
 unknown-registry = "deny"
