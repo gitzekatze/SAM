@@ -53,7 +53,7 @@ use std::fs::{self, File, Permissions};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::{ffi::CString, io, io::Read, os::fd::AsRawFd, process::Command};
+use std::{ffi::CString, io, io::Read, os::fd::AsRawFd, process::Command, thread, time::Duration};
 
 // Where the nodes are, on this computer and in the box.
 const AT: &str = "/dev/input";
@@ -71,9 +71,9 @@ const OTHER: [&str; 6] = [
 // The keys to type with and a mouse's, as bits by their codes, 64 in each: 1 to
 // 63 (letters, digits, Enter and their neighbours), 71 to 83 and 96 (the number
 // pad), 0x110 to 0x117 (a mouse's buttons), and 0x200 to 0x209 (a telephone's
-// digits). A controller may have others, such as arrows and "Home". The kernel's
-// common driver (hid-input) and those for the controllers of Sony, Nintendo,
-// Valve and Microsoft give no joystick a mouse's button.
+// digits). A controller may have others, such as arrows and "Home". No
+// controller with a stick is lost to the mouse's buttons: udev calls no device
+// with ABS_X, ABS_Y and one of them a joystick (udev-builtin-input_id.c, v259).
 const TYPED: [u64; 9] = [!1, 0x1_000F_FF80, 0, 0, 0xFF_0000, 0, 0, 0, 0x3FF];
 
 // A node to show: where it is, its device and inode, and what its device is
@@ -179,31 +179,33 @@ impl Pads {
             Err(e) => tell(&could_not("your game controllers", &e)),
         }
         for pad in std::mem::take(&mut self.pads) {
-            self.lay(pad, tell);
+            if let Err((_, why)) = self.lay(pad) {
+                self.once(why, tell);
+            }
         }
     }
 
-    // Keeps the node `pad`, and lays it into the box, if there is one. Then SAM
+    // Lays the node `pad` into the box, if there is one, and keeps it. Then SAM
     // sets the rights of the file below it, as a game that heard of the new file
-    // looks once more when these change. Of a controller's two nodes that both
-    // fail, `tell` gets one.
-    fn lay(&mut self, pad: Pad, tell: &mut dyn FnMut(&str)) {
+    // looks once more when these change. One that fails leaves nothing behind,
+    // so the next look tries it again.
+    fn lay(&mut self, pad: Pad) -> Result<(), (Hears, String)> {
         if let Some(space) = &self.space {
             let place = pad.place(&self.folder);
-            let put = pad.put(space, &place);
-            let put = put.and_then(|()| fs::set_permissions(&place, Permissions::from_mode(0o400)));
-            if let Err(e) = put {
-                self.once(could_not(&pad.called, &e), tell);
+            let rights = |()| fs::set_permissions(&place, Permissions::from_mode(0o400));
+            if let Err(e) = pad.put(space, &place).and_then(rights) {
+                let _ = fs::remove_file(place);
+                return Err((Hears::Person, could_not(&pad.called, &e)));
             }
         }
         self.pads.push(pad);
+        Ok(())
     }
 
     // Has `tell` say `why`, once in a start.
     fn once(&mut self, why: String, tell: &mut dyn FnMut(&str)) {
-        if !self.told.contains(&why) {
+        if self.told.insert(why.clone()) {
             tell(&why);
-            self.told.insert(why);
         }
     }
 
@@ -227,13 +229,12 @@ impl Pads {
             if known || !name.starts_with("event") && !name.starts_with("js") {
                 continue;
             }
-            match allowed(node.path()) {
-                Ok(pad) => self.lay(pad, tell),
+            match allowed(node.path()).and_then(|pad| self.lay(pad)) {
                 Err((Hears::Log, why)) if speaks => {
                     self.once(why, &mut |why| log.line("SAM", why.as_bytes()));
                 }
                 Err((Hears::Person, why)) if speaks => self.once(why, tell),
-                Err(_) => {}
+                _ => {}
             }
         }
     }
@@ -245,16 +246,34 @@ impl Pads {
     // wake a device. The log alone gets what there is to say, as the app may
     // have the terminal. Where the last device of all goes, the kernel deletes
     // the folder /dev/input, and SAM sees none that comes after that.
+    //
+    // An app can touch its controllers' nodes without a pause, and each time is
+    // a change. So SAM looks 20 times a second at most. It speaks a second after
+    // the last change, when a new device has its record, and also at each 50th
+    // change with no such second before it, so that no app keeps it silent.
     pub fn watch(&mut self, pid: i32, log: &Log) -> io::Result<()> {
         let process = process(pid)?;
-        let changes = inotify::init(CreateFlags::NONBLOCK | CreateFlags::CLOEXEC)?;
-        let kinds = WatchFlags::CREATE | WatchFlags::DELETE | WatchFlags::ATTRIB;
-        inotify::add_watch(&changes, AT, kinds)?;
-        let (mut changes, mut ended, mut changed) = (File::from(changes), false, true);
+        let mut changes = File::from(inotify::init(CreateFlags::NONBLOCK | CreateFlags::CLOEXEC)?);
+        inotify::add_watch(
+            &changes,
+            AT,
+            WatchFlags::CREATE | WatchFlags::DELETE | WatchFlags::ATTRIB,
+        )?;
+        // How many pauses of 50 ms passed since the last change, 20 for the
+        // second, and how many changes came without that second. A signal ends
+        // the wait without an end, but no pause.
+        let (mut ended, mut changed, mut quiet, mut count) = (false, true, 0, 0);
         while !ended {
-            let _ = changes.read(&mut [0; 4096]);
-            self.look(!changed, log, &mut |why| log.line("SAM", why.as_bytes()));
-            let wait = if changed { 1000 } else { -1 };
+            quiet = if changed { 0 } else { quiet + 1 };
+            if changed || quiet == 20 {
+                count = if changed { count + 1 } else { 0 };
+                let _ = changes.read(&mut [0; 4096]);
+                self.look(count % 50 == 0, log, &mut |why| {
+                    log.line("SAM", why.as_bytes());
+                });
+            }
+            thread::sleep(Duration::from_millis(50));
+            let wait = if quiet < 20 { 0 } else { -1 };
             [ended, changed] = ready([process.as_raw_fd(), changes.as_raw_fd()], wait);
         }
         Ok(())
