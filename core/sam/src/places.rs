@@ -43,8 +43,7 @@
 // 3. SAM's own folders, which hold every app's record and private home,
 //    wherever they lead, also where the person keeps only the folder of the
 //    apps, or that of one app, elsewhere through a link, such as on a drive
-//    that is not there now, and, while today's SAM still lives beside the
-//    core, today's SAM's folders too;
+//    that is not there now, and the earlier SAM's folders too (TODAYS_SAM);
 // 4. a start place, or a folder that is, holds or lies in the real place
 //    of one, unless it is shown read-only. Start places are where programs
 //    outside any box read commands from when they start: ~/bin and
@@ -235,14 +234,13 @@ const SYSTEM: [&str; 9] = [
 ];
 const DEVICES: [&str; 4] = ["/dev", "/proc", "/run", "/sys"];
 
-// The folder today's SAM keeps in the settings folder, the data folder
-// and the runtime folder, and the folder it unpacks apps into when its
-// settings file moves it there (todays_unpack). That file is read only
-// where a grant or an opened file is judged, whose start a damaged one
+// The name of the folder the earlier SAM kept in the settings folder, the
+// data folder and the runtime folder. Rule 3 covers these three, and the
+// folder its settings file moved the unpacked apps to (todays_unpack), so
+// no app reaches what the earlier SAM and its apps left. That file is read
+// only where a grant or an opened file is judged, whose start a damaged one
 // stops, and for the fonts and theme files every box shows, none of which
-// a damaged one lets the box show. Rule 3 covers them while today's SAM
-// lives beside the core, so no app in the core's box reaches the apps of
-// today's boxes; the cut-over removes them.
+// a damaged one lets the box show.
 const TODAYS_SAM: &str = "sam";
 
 // resolve's error after 40 links on the way: a loop, or as good as one.
@@ -258,8 +256,8 @@ pub struct Host {
     // /run/media/USER, the person's own drives; None without a usable USER.
     drives: Option<PathBuf>,
     user_dirs: PathBuf,
-    // The settings folders, XDG_CONFIG_HOME's first, where today's SAM keeps
-    // its settings file.
+    // The settings folders, XDG_CONFIG_HOME's first, where the earlier SAM
+    // kept its settings file.
     pub(crate) configs: [PathBuf; 2],
     // The settings folders, the data folders' credential folders and the
     // places of HOME_KEYS, whose real places are places of rule 2, each with
@@ -523,9 +521,9 @@ impl Host {
     // ~/.local only on the way to the usual data folder, ~/.local/share
     // (XDG_DATA_HOME=~/.gnupg/share or ~/.local/other shows nothing); nor
     // where it is such a place by another path (plain). Each comes as its
-    // handle, with where the box shows it. Today's SAM's unpack folder is
-    // read here, as for a grant; where today's settings file cannot be
-    // read, no look is shown.
+    // handle, with where the box shows it. The earlier SAM's unpack folder is
+    // read here, as for a grant; where the earlier SAM's settings file cannot
+    // be read, no look is shown.
     pub fn looks(&self) -> Result<Vec<(OwnedFd, PathBuf)>, Error> {
         let mut host = self.clone();
         let Ok(unpack) = host.todays_unpack() else {
@@ -709,8 +707,8 @@ impl Host {
         Ok(found)
     }
 
-    // The host as judge takes it: with today's SAM's unpack folder, which is
-    // read only now that a place is judged, and the settings folders' links
+    // The host as judge takes it: with the earlier SAM's unpack folder, which
+    // is read only now that a place is judged, and the settings folders' links
     // followed, which a second call does not do again. Only what shows many
     // places at once (apps::info) hands judge such a host; all else has each
     // judging look anew.
@@ -789,10 +787,10 @@ impl Host {
         self.drives.as_ref().is_some_and(|d| real.starts_with(d))
     }
 
-    // The folders today's SAM unpacks its apps into where the settings
-    // file in a settings folder moves that folder with extraction.location
-    // ("~", "~/…", "$HOME/…" or an absolute path, as today's SAM reads it),
-    // as folders of SAM's own.
+    // The folders the earlier SAM unpacked its apps into where the settings
+    // file in a settings folder moved that folder with extraction.location
+    // ("~", "~/…", "$HOME/…" or an absolute path, as the earlier SAM read
+    // it), as folders of SAM's own.
     fn todays_unpack(&self) -> Result<Vec<Place>, Error> {
         let mut found = Vec::new();
         for config in &self.configs {

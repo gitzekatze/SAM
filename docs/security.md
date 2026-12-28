@@ -133,8 +133,9 @@ link from one of these folders to exactly another is followed.
 They are called `sam-jail` and lie in `~/.local/share`, in `~/.local/state`
 and in the runtime folder. The rule follows them where a link leads, down to
 the folder of a single app, also while that folder's drive is not plugged in.
-It covers folders called `sam` in the settings, data and runtime folders as
-well.
+It covers what the earlier SAM left as well: the folders called `sam` in the
+settings, data and runtime folders, and the folder to which its settings file
+moved the unpacked apps.
 
 *Proven by:* `sams_own_folders_and_todays_sams_stay_hidden_wherever_they_are`, `places-a-dot-folder-that-holds-sams-own-folders-is-refused`, `places-dot-folders-that-hold-sams-own-folders-are-refused-read-only-too`.
 
