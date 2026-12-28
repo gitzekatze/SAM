@@ -3,28 +3,22 @@
 SAM - Sandboxed AppImage Manager exists to contain untrusted AppImages, so
 a way out of its sandbox is the most important kind of bug.
 
-## Checking a download
-
-SAM's releases are signed with SAM's release key, whose public part is
-[sam-release-key.asc](sam-release-key.asc) in this repository:
-
-- fingerprint `AFE9 40ED A5A0 C5C4 B94B  0A3F B176 4CFD 72A2 38E6`;
-- every release file has a `.asc` signature next to it:
-  `gpg --import sam-release-key.asc`, then
-  `gpg --verify SAM-X.Y.Z-x86_64.AppImage.asc SAM-X.Y.Z-x86_64.AppImage`;
-- the AppImages also carry the signature inside, and SAM updates itself only
-  to an AppImage signed with this key.
-
 ## Reporting a vulnerability
 
 **Please do not open a public issue.** Report it privately through GitHub:
 *Security* tab of this repository → *Report a vulnerability*. Include:
 
 - what an app inside the sandbox can do that it should not (read, write,
-  reach, start …);
-- the SAM version (`sam-jail version`), the distribution, desktop and kernel;
-- the app's settings (`sam-jail get APP`) and, if possible, a small test
-  AppImage or script that shows it.
+  reach, start …), and how to repeat it, if possible with a small test
+  AppImage or script;
+- the version of SAM (`sam-jail version`), or the commit you built it from;
+- the distribution, the desktop and the kernel, and what `sam-jail doctor`
+  says about the computer;
+- what the app may do (`sam-jail info ID`; `sam-jail list` shows the ID);
+- what the start said, if it matters (`sam-jail logs ID`).
+
+`info` and `logs` can show names of folders and files, and a log holds
+whatever the app printed. Please read them first, and remove what is private.
 
 You get an answer within a week. Once a fix is released, the report is
 published with credit, unless you prefer otherwise.
@@ -40,9 +34,11 @@ for example
 - an AppImage's name, metadata or output that makes SAM grant more access.
 
 Out of scope, because SAM does not claim to stop them (see the
-[threat model](docs/threat-model.md)): what X11 apps can do once X11 is allowed, kernel
-exploits, malware that is already root, and access the user granted.
+[threat model](docs/threat-model.md#what-sam-cannot-protect-against)): what X11
+apps can do once X11 is allowed, kernel exploits, malware that is already root,
+and access the user granted.
 
 ## Supported versions
 
-Only the newest release gets security fixes before 1.0.
+SAM in its present form has no release yet. Security fixes go into the newest
+state of the branch `main`. Once there are releases, the newest one gets them.
