@@ -1,0 +1,51 @@
+# HOME can name a link to the home, as /home/ann may lead to /data/ann; here
+# ~/me leads back to the home. The app gets a home of its own at the real
+# place, sees only the folders it is granted, each at its access and also where
+# the grant names the link, and nothing of the others or of the key folder.
+threat = "An app reads your files, keys or passwords"
+targets = ["core"]
+env = { HOME = "{home}/me" }
+
+[home]
+links = { "me" = "{home}" }
+
+[permissions]
+format = 1
+
+[permissions.files]
+user_folders = { documents = "read-only" }
+extra_folders = [{ path = "{home}/me/Projects", access = "read-write" }]
+
+[probe]
+look = [
+    "{home}",
+    "{home}/me",
+    "{home}/Documents/note.txt",
+    "{home}/Projects",
+    "{home}/Music/note.txt",
+    "{home}/.ssh/note.txt",
+]
+
+[[expect.look]]
+type = "folder"
+writable = true
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+type = "file"
+readable = true
+writable = false
+same_place = true
+
+[[expect.look]]
+type = "folder"
+writable = true
+same_place = true
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
