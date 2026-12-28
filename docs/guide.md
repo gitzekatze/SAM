@@ -1,224 +1,339 @@
-# SAM User Guide
+# Using SAM
 
-**SAM - Sandboxed AppImage Manager** runs your AppImages in a sandbox and says in plain words everything an app may reach.
+SAM runs AppImages in a sandbox. An AppImage is a Linux app in a single file,
+which usually may do everything that you may do. A sandbox is a closed room for
+an app: it sees only what you allow.
 
-SAM works on the command line at the moment. A new window is being built; the earlier one stays in SAM's history under the tag `archive/todays-window`.
+You can use SAM in its window or on the command line. Both do the same, but for
+removing SAM as a whole, which only the command line does. Start the window
+from your application menu or with `sam-jail-gui`. `sam-jail help` lists all
+commands.
 
-> **The short version:** `sam-jail add App.AppImage` creates a sandbox, `sam-jail info app` shows what the app may reach, `sam-jail review app` confirms it, and `sam-jail run app` starts it.
+SAM is not installed yet? See [Install SAM](install.md).
 
-In SAM's AppImage, the same commands are `SAM.AppImage cli …`, for example `./SAM-0.2.0-x86_64.AppImage cli doctor`.
+## Check this computer
 
----
+```sh
+sam-jail doctor
+```
 
-## At a glance
+In the window, choose *Check This Computer* in the menu. SAM starts a small test
+app in a sandbox and tells of each part whether it works:
 
-| You want to… | Do this |
+| Word | Meaning |
 |---|---|
-| See your AppImages, sandboxed or not | `sam-jail discover` |
-| Sandbox an AppImage | `sam-jail add ~/Applications/App.AppImage` |
-| See what an app may reach | `sam-jail info app` |
-| Confirm the settings SAM chose | `sam-jail review app` |
-| Start a sandboxed app | `sam-jail run app`, or your application menu |
-| Give an app access to a folder | `sam-jail set app filesystem.documents ro` |
-| Confirm that the sandbox shows what SAM decided | `sam-jail verify app` |
-| Fix an app that does not start | `sam-jail repair app` |
-| Change a permission for several apps | `sam-jail group set network.mode none app1 app2` |
-| Reuse settings for other apps | `sam-jail preset save app NAME`, then `sam-jail preset apply NAME other-app` |
-| Close an app that hides in the tray | `sam-jail stop app` |
-| Remove a sandbox | `sam-jail remove app` lists what goes, `--yes` removes it |
-| Find out what a permission means | `sam-jail permissions` |
+| ok | This part works. |
+| warning | Apps run, but with less protection, or without this part, such as sound. |
+| missing | No app can start, or none that needs this part. The line says why. |
+| not checked | Only a real app can show it. |
 
-`sam-jail --help` lists every command, and `sam-jail add --help` explains one.
+If a protection of your system stops SAM, leave the protection on. SAM never
+asks you to weaken your computer.
 
----
+## Add an app
 
-## Getting started
+**In the window:** press *Add…* and choose the AppImage, or drop the file on the
+window. The list also shows AppImages that SAM found in your Downloads folder
+and in `~/Applications`, `~/AppImages`, `~/.local/bin` and `~/bin`.
 
-1. **Find your AppImages.** `sam-jail discover` lists the ones in `~/Applications`, `~/AppImages`, `~/.local/bin` and `~/bin`, and those your menu entries start. The setting `general.scan_directories` names these folders.
-2. **Look before you add.** `sam-jail preview ~/Applications/App.AppImage` shows the settings SAM recommends. Nothing is unpacked or run yet.
-3. **Create the sandbox** with `sam-jail add ~/Applications/App.AppImage`. SAM unpacks the AppImage *without running it*, inspects its programs and creates a menu entry.
-4. **Confirm the settings.** `sam-jail info app` shows them; change what you like with `sam-jail set`, then run `sam-jail review app`. SAM starts an app whose settings came partly from what the app says about itself only after that.
-5. **Start it** with `sam-jail run app` or from your application menu. The app now runs inside its sandbox, with exactly the access its settings allow.
+**On the command line:** `sam-jail list` shows your apps and the AppImages that
+SAM found. Then name the file:
 
-> **Tip:** SAM never runs an AppImage without a sandbox. If the sandbox cannot be set up on your system, SAM says why and does not start the app.
+```sh
+sam-jail add ~/Applications/Example-1.2-x86_64.AppImage
+```
 
----
+SAM copies the file, unpacks it inside a sandbox, and looks at its programs. It
+does not start the app for that. Then it tells you what it proposes:
 
-## Settings, group by group
+```text
+The app calls itself "Example".
+SAM proposes that it may
+- [Harmless] read its AppImage, "/home/you/Applications/Example-1.2-x86_64.AppImage"
+- [Harmless] show windows
+- [Harmless] open links, use dialogs, notifications and the tray
+- [Harmless] use your input method
+- [Some access] read and change your Documents folder
+- [Some access] read and change your Pictures folder
+- [Some access] read and change files you open with it
+- [Some access] use the graphics cards
+Do you agree? [y/N]
+```
 
-`sam-jail set <app> <key> <value>` changes a setting; the [permissions reference](permissions.md) has every key. Changed settings apply the next time the app starts.
+Read the list before you answer. The word in brackets says how much harm the
+app could do with it, from *Harmless* over *Some access* and *Think twice* to
+*Dangerous*. [Permissions](permissions.md) explains each line. If you agree to
+only a part of it, agree, and take the rest away before you start the app for
+the first time. If you do not agree, SAM adds nothing.
 
-### Risk
+After your yes, SAM gives the app
 
-Each permission has a **risk**, in four words: *Harmless* (low), *Some access* (medium: sound, the GPU or a shared folder, ordinary grants that are still access), *Think twice* (high) or *Dangerous*. SAM asks for a yes (`--yes`) only from *Think twice* on. An app's risk is the level of its riskiest permission, not a count, so one webcam permission makes an app *high risk* however little else it may do. Settings that take a protection away count too (the syscall filter or Landlock switched off, a passed-through variable that holds a secret), and so do combinations: the network together with your home, keys or passwords is *dangerous*, because the app can send what it reads.
+- a name for commands, its ID, such as `appimage-example-1`;
+- a home folder of its own, where it keeps its settings and logins. It never
+  sees your real one;
+- an entry in your application menu, which says "sandboxed by SAM".
 
-### Network
+Keep the AppImage or delete it, as you like: the app runs from the unpacked
+copy.
 
-- **No network:** no connection at all, not even to this computer.
-- **This computer only:** no internet, but the app can reach the services on this computer you list (for example port 11434 for Ollama), and its own web page can open in your browser.
-- **Full network:** the app uses your internet connection like any other program.
+> Another tool may have made a menu entry that starts the same AppImage
+> *without* a sandbox. SAM names such entries when you add the app and on the
+> app's page, and leaves them to you: delete them, so that you do not start the
+> app without its sandbox by mistake.
 
-### Display
+**An AppImage that only its own code can unpack.** A few AppImages are packed
+in the format DwarFS. Where the program `dwarfsextract` is missing or fails,
+only the AppImage itself can unpack them, and SAM lets its code run for that
+only if you allow it, inside a sandbox. The window asks you; on the command line
+you add `--allow-self-unpack`.
 
-**Wayland** shows windows through your compositor, which keeps apps apart. **X11 / XWayland** is for apps without Wayland support; X11 lets an app observe input and other windows, so only turn it on when needed.
+## Start and close an app
 
-On desktops that support it, SAM tells the compositor that the app is sandboxed, and the desktop hides privileged functions from it: reading the clipboard in the background, capturing the screen, typing as a virtual keyboard. **Privileged Wayland protocols** (`display.wayland_privileged`) turns that off for the few tools that are exactly that, such as clipboard managers or screenshot tools. This is tested on KDE Plasma; other desktops that offer the protocol behave the same, and `sam-jail doctor` tells whether yours does.
+Start it from your application menu, with *Start* in the window, or with its ID:
 
-### Sound and devices
+```sh
+sam-jail run appimage-example-1
+```
 
-**Sound** (through SAM's sound relay, which plays and records but cannot load code into your sound server), **Sound without SAM's relay** (only where the relay cannot run: then the app could load code into the sound server, and SAM warns at every start), **GPU acceleration**, **Webcam**, **Game controllers** (only gamepads; keyboards and mice stay hidden), **All input devices** (only for tools that remap input), **Raw USB**, **Bluetooth**, **Direct PipeWire access** (only for apps that support nothing else: it also reaches cameras and other apps' screen streams) and **Raw ALSA devices**.
+- **To open a file with it,** use "Open With" in your file manager, or
+  `sam-jail open appimage-example-1 ~/Downloads/picture.png`. The app gets this
+  one file, and nothing else of its folder.
+- **To give an app arguments,** put them behind `--`, for example
+  `sam-jail run appimage-example-1 -- --new-window`. If an argument names a
+  file, write its full path there, without a link on the way (`realpath FILE`
+  prints it), as SAM hands the arguments on as you typed them. Hand the app that
+  file as well, with `--open` before the `--`; there the file's name is enough
+  if you are in its folder.
+- **To close it,** use the app itself, *Close the App* in the window, or
+  `sam-jail stop appimage-example-1`. SAM asks the app to close and ends it
+  after ten seconds. This also helps with an app that hides in the tray.
+- **To unplug a drive that an app uses,** close the app first. Until then your
+  computer usually refuses to unmount the drive, but do not rely on that: a
+  drive inside a folder that you allowed may unmount while the app still runs.
 
-### Files
+When an app opens a web or mail link, SAM opens it for the app in your browser
+or mail program. Your desktop asks you first if the app has no network, as a
+web link can carry data out. It also asks where the app opens a file or a link
+of another kind, as that starts another program. Only the permission "Open links
+without asking" takes these questions away.
 
-Each personal folder (Documents, Downloads, Pictures, Music, Videos, Desktop) can be *No access*, *Read-only* or *Read & write*. You can add **extra folders**, read-only or writable, each by its full path (SAM does not add `/tmp` or a known socket folder in it, such as tmux's, SSH's or the X server's, and names a folder of the app's own in `/tmp` instead; see [security](security.md)). A name without a leading `/` or `~` is refused. You also decide whether files you open with the app are shared at all (*No access* shares none) and whether they can be saved. SAM remembers where each extra folder leads when you add it: if another program later points its link somewhere else, SAM does not start the app and says where the folder led and where it leads now. Confirm the new place with `sam-jail review app` if you changed it yourself; otherwise put the link back.
+## See and change what an app may do
 
-**Your files** shows the app the folders and files you see in your home folder, read-only or read and write, except those that hold passwords, keys or other programs' settings; this setting itself shows no hidden file or folder at the top of your home. It also shows your personal folders (Documents, Downloads and the others) kept outside your home folder, and the places outside your home folder that links at the top of your home folder lead to, at every start. Files the app saves directly in its home folder land in its private folder. **Whole home, with hidden settings** also shows the hidden settings of all your programs, for apps that need them, such as development tools and terminals. Shown read-only, your home stays read-only, apart from the places you let the app change, and the app gets a writable home of its own at `/run/sam/home`, where it saves its settings. With the whole home, SAM hides the usual password files and keeps the usual startup files read-only as a safety net, not a wall; your SSH keys, GnuPG keys and sensitive dotfiles stay hidden unless you allow them one by one.
+**In the window:** click the app. Each permission has a switch or a list, and
+says what it gives the app. Those under *Rarely Needed* you can usually leave
+alone. *Add a Folder…* adds a folder, at first for reading only.
 
-> **Where do an app's own files go?** Into its private folder, below `~/.local/share/sam/`.
+**On the command line:** `info` shows every permission with its key and its
+possible values, and `set` changes one or several:
 
-### Desktop integration
+```sh
+sam-jail info appimage-example-1
+sam-jail set appimage-example-1 network.access=full
+sam-jail set appimage-example-1 files.user_folders.pictures=read-only desktop.sound=off
+sam-jail set appimage-example-1 folder:/mnt/photos=read-only
+```
 
-*Show in folder*, media keys and "now playing", screen sharing (your desktop always asks first), passwords and keyring (the keyring does not separate apps, so the app can read every stored password), and input methods such as Fcitx5 or IBus.
+- Close the app first. A change holds from its next start on.
+- SAM asks before it gives anything that is rated *Think twice* or *Dangerous*.
+  Taking a permission away needs no question, with one exception: an app may
+  change a folder in which you kept a smaller one read-only, and you take that
+  smaller one away.
+- `folder:PATH=off` takes a folder away.
 
-### D-Bus
+### When SAM asks for a review
 
-How the app talks to other programs. **Filtered** (recommended) allows file dialogs, notifications, the tray and the services you list; **Names the app may own** and **Always blocked names** fine-tune it. **Full access** and the **system bus** let an app act far outside its sandbox.
+SAM remembers what you agreed to. If the settings of an app were changed outside
+SAM, or a folder that you allowed now leads to another place, SAM does not start
+the app. Look at what it may do now, and confirm it with *Review…* in the window
+or with:
 
-### Sockets and environment
+```sh
+sam-jail review appimage-example-1
+```
 
-The SSH agent, printing, **extra sockets** (only real socket files are passed in), variables passed through from your desktop, and **environment variables** set for the app. A key agent is *dangerous*: the SSH agent, and an extra socket that is a key agent at its usual places: GnuPG's agent (`S.gpg-agent`), OpenSSH's (`~/.ssh/agent/…` and `/tmp/ssh-…/agent.…`), `ssh-agent` in a name (systemd's, Bitwarden's), `openssh_agent`, GNOME Keyring's (`keyring/ssh`), gcr's (`gcr/ssh`) and 1Password's (`~/.1password/agent.sock`). While your keys are unlocked, the app can use them to decrypt, sign or log in to other computers as you.
+If you did not make the change, do not confirm it: answer no. As long as
+settings that were changed outside SAM are not confirmed, SAM also refuses to
+change them with `set` and to add the app again. You have two ways on:
 
-### Advanced
+- **Keep the app and its files:** correct its file `permissions.toml` by hand
+  ([where it lies](#where-sam-keeps-its-files), [how it is
+  written](permissions.md#the-permissions-file)). Then run `review` again, and
+  read the whole list before you confirm it.
+- **Remove the app.** This deletes all that it saved.
 
-How much of the system is visible (*Minimal* or *All of /usr*), whether the app keeps its private settings, a writable app folder for portable apps, theme settings, nested sandboxes for Chromium and Electron, Landlock, and the syscall filters. Change these only if an app does not work. Raw Bubblewrap arguments are no longer supported: settings that still have them do not start, and SAM names the command that removes them. SAM shows your fonts read-only, and in a private home with host theme settings on your theme settings too, but it does not bind them on its own when they, or a folder on their way in your home, are links (for example from GNU Stow); the launch log names them. A program running alongside that swaps a folder on the way for a link between SAM's look and the mount makes the start end before the app runs: SAM's helper checks these places first, as it checks the home, your folders and the files you open (the security page names what SAM still binds without that check). The security page's [Your fonts and theme files follow no link](security.md#your-fonts-and-theme-files-follow-no-link) has the full rule and its limits.
+SAM notices a change that somebody made by hand, that a script made, or that a
+damaged disk caused. This is no lock: a harmful program that runs outside a
+sandbox can change the settings and hide it from SAM.
 
-### Terminal programs
+## Why a folder is read-only or refused
 
-Programs that run in a terminal (Helix, Neovim, command-line tools) open in your terminal from the menu, or start with `sam-jail run <app> [files or folders]`. They get a terminal of SAM's own, so they cannot type into your shell or use the clipboard through the terminal. They see their private home (or, where their settings allow it, your whole home folder instead; with the whole home read-only, also a writable home of their own at `/run/sam/home`, where they save their settings), the folders allowed in their settings, and the files and folders you name: `sam-jail run helix notes.txt` opens that file, `sam-jail run helix .` the folder you are in. They also work in pipes: `cat data.json | sam-jail run jq .` passes the data in and the result out unchanged. See [Terminal programs](security.md#terminal-programs) for what this protects against and what it does not.
+You may allow an app to change a folder, and it can still only read it. This
+is not a fault. Some folders hold files that other programs load or run, such as
+`~/bin`, or a folder with a script to which a link in `~/bin` leads. An app that
+could change them would get out of its sandbox by way of the other program. So
+SAM shows such a folder read-only as a whole. It says why when you set the
+permission, on the app's page and in the app's log. Two folders at the same
+place, one of them read-only, are both read-only.
 
-### Launch arguments and compatibility mode
+SAM refuses these folders, whatever you set:
 
-`sam-jail args app` shows the arguments passed every time the app starts (for example `--no-sandbox` for Electron apps) and replaces them with `--stdin`. **Compatibility mode** (`sam-jail compat app on --yes`) gives broad access when nothing else works. Turning it off brings back your previous settings.
+- your whole home folder, or a folder above it;
+- the hidden places of your home: everything at its top whose name begins with a
+  dot, such as `~/.ssh` and `~/.config`, and `~/snap`, also where one of them is
+  a link to another place. These hold your keys, passwords and settings;
+- SAM's own folders;
+- the folders of the system, such as `/etc`, `/usr`, `/run` and `/tmp`. Drives
+  in `/run/media` under your name are allowed.
 
-### Menu entries
+Some of this every app may read without being asked for: the parts of `/usr` and
+`/etc` that programs need, such as libraries and certificates, and the fonts,
+themes and icons in your home.
 
-`sam-jail desktop app install` and `sam-jail desktop app remove` add and remove SAM's entry in your application menu. `sam-jail menu hide app` hides entries made by tools like AppImageLauncher or Gear Lever that would start the app *without* a sandbox, from the menu and from opening files (double-clicking one of the app's file types no longer starts it without its sandbox). `sam-jail menu restore app` shows them again, and so does removing the sandbox.
+What helps is a folder of its own: put the app's work into a folder such as
+`~/Pictures/Example` and allow that one.
 
----
+**A file that you open with an app** is refused
 
-## Several apps at once
+- in the hidden places of your home and in SAM's own folders;
+- where other programs load files or run commands from;
+- below `/dev`, `/proc`, `/run` and `/sys`, but not on your drives in
+  `/run/media`;
+- where it is not an ordinary file, but for example a folder or a device;
+- where a link on the way to it lies in a folder that the app may change, or in
+  the app's private home. The app could have made that link, to get a file that
+  it is not shown. If you want the app to have the file, open it by the path
+  that it leads to, which SAM names. A file in a folder that you allowed is not
+  refused for this, as the app sees it anyway.
 
-`sam-jail group list` shows every sandboxed app with tags for what it may access. `sam-jail group set KEY VALUE APP…` changes one permission for several apps; with `--dry-run` it only says what each app would lose that it likely needs. The change prints an `undo` object, and `sam-jail group restore` takes back only that change: anything you changed for these apps since stays. Apps that are running keep their old settings until they start the next time.
+SAM cannot tell your own link in such a folder from one of the app's. If you
+keep a link to a folder there, such as `~/Documents/Work` to `/data/Work`, allow
+the app the folder it leads to, and its files open again.
 
----
+The app gets any other file that you open with it, also one in `/etc`, `/usr`,
+`/boot` or `/tmp`.
 
-## Presets
+## Update an app
 
-A preset is a named set of permissions you saved yourself. SAM ships no ready-made presets, because the settings SAM recommends for each app already fit that app better than a set made for a whole category.
+SAM does not look for new versions. Download the new AppImage yourself, from
+the place where you got the old one. Then there are two ways:
 
-- `sam-jail preset save app NAME` saves an app's current settings, and `sam-jail preset apply NAME app` applies them.
-- `sam-jail preset list`, `show`, `duplicate`, `delete`, `import` and `export` manage them.
-- Before a preset is applied, SAM compares it with what the app likely needs and asks for `--yes` if the preset would remove something important or add something risky.
-- A preset's risk word is worked out from its permissions, also for a preset file you put into the folder yourself. An imported preset never replaces one of the same name: it is imported as "NAME (imported)".
+- **The new file replaces the old one, at the same path:** add it again, with
+  *Add Again…* in the window or `sam-jail add` with the same path. Until then
+  SAM does not start the app, because its file changed.
+- **The new file has another name:** use *Update from a File…* on the app's
+  page, or name the app:
 
----
+  ```sh
+  sam-jail add ~/Downloads/Example-1.3-x86_64.AppImage --for appimage-example-1
+  ```
 
-## The sandbox check
+The app keeps its home and its permissions. SAM asks before that, because the
+new file gets everything that the app saved. Agree only if you know where the
+file comes from. Without `--for`, a file with another name becomes a new app
+with an empty home.
 
-Does the sandbox really show the app your home and folders as SAM decided? `sam-jail verify app` starts the app's real sandbox with a small test program instead of the app. From inside, it confirms that the sandbox shows your home, your user folders and your extra folders as SAM decided for this start, visible or not and writable or not, never more than your settings and SAM's own rules allow. It also confirms that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply: for example, which desktop services are reachable, and that Landlock, the syscall filter and the other protections are active. `sam-jail selftest app` then starts the app itself for a few seconds and reports whether it keeps running.
+**In a script,** `--yes` answers SAM's question. How much a script must name
+with it depends on what the app gets:
 
-- The check works before the sandbox exists too: `sam-jail verify ~/Applications/App.AppImage` checks the settings the app would get, without unpacking or running the AppImage. That result is not stored.
-- The test program changes none of your files and sends nothing off your computer. Write tests first ask the system. Where it allows writing, a folder also gets an invisible temporary file. On a file system that cannot make invisible files, the test program may instead create a hidden file (its name starts with a dot, so file managers do not show it), `.sam-check-<number>`, in a folder the app may write to, and deletes it at once; a crash at that moment can leave it behind. A file is opened, without being changed, only where the system's answer does not settle it.
-- `sam-jail config set security.check_before_launch true` runs the check automatically before a start, only when something changed since the last passing check. A failed check stops the start.
+- **A new app without anything rated *Think twice* or *Dangerous*:** `--yes`
+  alone is enough.
+- **A changed AppImage, or another one named with `--for`:** when a script
+  updates an app, it must name the checksum: with `--yes` alone SAM refuses a
+  changed AppImage. The command is `sam-jail add APPIMAGE --checksum SUM --yes`.
+- **Any app with something rated *Think twice* or *Dangerous*,** or with a
+  folder that leads to another place than before: the script must name the
+  permissions as well, with
+  `sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes`.
 
----
+SUM is the SHA-256 checksum of the AppImage, a number that fits only this exact
+file. Take it from the people who publish the app, if they name it; `sha256sum`
+prints it for a file that you have. SAM's refusal names it, too, but a script
+that takes it from there agrees to whatever file lies there.
+[SAM for scripts](json.md) describes SAM's answers.
 
 ## When an app does not work
 
-- **Hints:** `sam-jail hints app` names common reasons apps misbehave in a sandbox and offers a fix for each; `--apply ID` applies one.
-- **Repair steps:** `sam-jail repair app` says what went wrong last time (read from the app's own error messages) and lists the repair steps, from mild to strong. Each says what it turns on or off and what protection that costs. Suggestions based on what the app printed always need `--yes`, because an app could print misleading messages. A step you apply is tried at the next start: if the app still fails, SAM switches the step off again by itself and does not offer it again. A step applied a second time, for example for another folder, after a start that worked had already kept the first time, is different when it fails its trial: SAM takes back only that second apply, the step stays on, and SAM may offer it again after the next failed start. `--undo-step ID` undoes exactly one step, every time it was applied; `--undo` undoes them all. Either way, a setting you changed yourself after the step stays as you set it, with one exception: switching off compatibility mode, also as a step, puts back all settings from before it, so a change made while it was on goes too. Whenever switching off repair steps turns on something rated *Think twice* or *Dangerous*, such as the whole network or a folder switched off since, SAM says what and needs `--yes`. Turning compatibility mode off with `sam-jail compat app off` is your own direct change and needs none, and neither does a failed start that switches a step on trial off again.
-- **Compatibility mode** includes the whole session bus, through which the app can ask desktop services to run programs outside its sandbox: a way out, only for apps you trust. `sam-jail config set compatibility.behavior never` keeps it out of the repair steps.
-- **More tools:** `sam-jail redetect app` runs the detection again, `sam-jail diagnose app` is a diagnostic run (needs `strace`), `sam-jail doctor app` checks the setup, and `sam-jail report app` prints a redacted bug report.
-- **Protection layers** (the syscall filters and Landlock): turn one off only when an app's log shows it fails because of it.
-- **Logs:** `sam-jail logs app` shows the latest log, `--list` every one: starts, unpacking, detection and diagnostic runs.
+1. **Look at its log**: *Show the Log* on the app's page, or
 
-> **Tip:** start with `sam-jail verify app`. If the sandbox check passes but the app still fails, the app needs a permission it does not have yet. `sam-jail repair app` usually names it.
+   ```sh
+   sam-jail logs appimage-example-1
+   ```
 
----
+   It shows the last start: what SAM said, and what the app printed. SAM keeps
+   the last five starts; `sam-jail logs appimage-example-1 2` shows the one
+   before the last. For a program that you start in a terminal the log holds
+   only SAM's own lines, as you saw the rest there.
 
-## Removing a sandbox
+2. **Look at what is off** with `sam-jail info`. Often one of these is the
+   reason:
 
-- **Only the unpacked copy** (`sam-jail free-space app`): frees disk space; the sandbox and the app's settings stay, and SAM unpacks the app again at its next start.
-- **The sandbox, but keep the app's settings and files** (`sam-jail remove app --keep-data`): removes the sandbox and SAM's menu entry and shows again any menu entry SAM hid; a new sandbox for the same AppImage picks up the kept private folder.
-- **Everything** (`sam-jail remove app --yes`): also deletes the app's private folder with its logins, settings and saved files. Without `--yes`, SAM only lists what would go.
+   | What you see | What may be missing |
+   |---|---|
+   | The app finds no internet | Internet and local network |
+   | No window appears | Older windows (X11) |
+   | It complains about a sandbox and ends | Sandboxes of its own |
+   | It does not see your files | The folder, or open the file with the app |
+   | It forgets your login | Saved passwords. Read [what that means](permissions.md#desktop) first |
 
-Your AppImage file always stays. `sam-jail cleanup --data --list` lists data kept this way.
+   An app can print anything, also a false reason. Allow only what fits the
+   app.
 
-If the app is still running, often only as an icon in the system tray, SAM refuses; with `--stop` it closes the app first. SAM asks the app to quit so it can save its data, and only ends it if it is still running after ten seconds.
+3. **Check the computer** with `sam-jail doctor`.
 
----
+If SAM itself seems to be wrong, please
+[report it](https://github.com/gitzekatze/SAM/issues/new/choose). A log can
+hold names of your files and other private things, so read it before you share
+it.
 
-## SAM's own settings
+## Remove an app
 
-`sam-jail config show` prints them: the folders SAM searches, menu entries, repair options, warnings, the kernel security layers, the sandbox check, dependency detection, where AppImages are unpacked and the extraction limits, and how many logs to keep. `sam-jail config set KEY VALUE` changes one. SAM's commands speak your system's language.
+Close the app, then choose *Remove…* on its page or run:
 
-## This computer and disk space
+```sh
+sam-jail remove appimage-example-1
+```
 
-`sam-jail doctor` checks Bubblewrap, user namespaces, Landlock, the D-Bus proxy and sockets. `sam-jail refresh` checks all AppImages for changes. `sam-jail cleanup` removes unused unpacked copies (only app folders SAM made and its own unfinished leftovers; when the unpack location is a folder that also holds other things, nothing else in it is touched, and uninstalling SAM leaves that folder). `sam-jail space` shows the disk space of sandboxed apps.
+This deletes the app's unpacked copy, its menu entry, its logs, and its private
+home **with everything that the app saved there**. It cannot be undone, so save
+what you need first. The home is the folder
+`~/.local/share/sam-jail/apps/appimage-example-1/home`. The AppImage and the
+files in your own folders stay.
 
-**Updates:** `sam-jail updates app` asks the update source the AppImage names (GitHub or the app's own server) whether a newer version is published. If so, `sam-jail update app` downloads it, checks it, puts it in place of the old file and unpacks it, keeping your settings. The old version is kept; `sam-jail update app --undo` goes back to it. When an update description is published (most do), only the changed parts are downloaded.
+## Remove all of SAM
 
-**SAM itself:** if you use SAM's AppImage, `SAM.AppImage cli self-update` updates SAM the same way. Packages from your distribution update through its package manager.
+```sh
+sam-jail uninstall
+```
 
-What SAM sends when it goes online, and what the servers learn: [Network use by SAM itself](security.md#network-use-by-sam-itself).
+This removes every app as described above, and then SAM's own folders. SAM asks
+once before that. Outside the apps' private homes it leaves every file that it
+did not make, and so your AppImages. If something cannot go, for example because
+an app still runs, SAM goes on with the rest and names what stays and why.
 
----
+SAM's programs stay, because SAM cannot know how they were installed.
+[Install SAM](install.md#remove-sam) says how to delete them.
 
-## What SAM protects you from
+## If you had the earlier SAM
 
-SAM uses **Bubblewrap**: each app gets its own view of the system with only the folders, devices and services you allow, read-only system files, no special privileges and its own process list. On top of that come **Landlock** write protection, a **syscall filter** and a **filtered D-Bus**.
+SAM was written anew, and the new SAM takes over nothing from the earlier one:
+not its apps, not their files, not its settings. Follow the steps in the
+[changelog](../CHANGELOG.md#if-you-had-the-earlier-sam), in their order and
+**before you install the new SAM**. They begin with saving the files of your
+apps, because a step left out can delete them.
 
-Keep in mind:
+Did you remove the earlier SAM's programs without these steps? Then its menu
+entries are left over. They start nothing any more, and never an app without a
+sandbox. This command names their files, which you can delete:
 
-- A sandbox limits what an app can reach; it does not make a malicious app harmless if you give it broad access such as the whole home, X11, the full session bus or the keyring.
-- Prefer **Wayland** over X11, **Filtered** D-Bus over full access, and single folders or *Your files* over the whole home.
-- Only allow risky settings for apps you trust. SAM needs `--yes` before any change rated *Think twice* or *Dangerous*.
-
----
-
-## Installing SAM
-
-SAM comes as an AppImage that runs on Ubuntu 24.04 and newer, Debian 13, Fedora 40 and newer, Arch Linux, CachyOS and openSUSE Tumbleweed. It uses the GLib installed on your system, and Bubblewrap must be installed too. Packages for Arch (AUR) and Fedora (COPR) are planned. [Install SAM](install.md) has the steps.
-
-> **Moved the AppImage?** Menu entries SAM made point at the AppImage file. Run `SAM.AppImage cli desktop all refresh` once from its new place and SAM updates them.
-
-**Updating SAM** keeps your settings, presets and sandboxes. If SAM ever finds a damaged settings file, app record or preset, one whose text it cannot parse, it moves it aside instead of deleting it, wherever it can write into its folder, and `sam-jail doctor` lists it; that includes a preset whose text is not UTF-8 and a preset with a setting written by hand in the flat form (`network = "full"` directly under `[permissions]`). A file SAM cannot open stays where it is, and so do a settings file and an app record whose text is not UTF-8: `sam-jail` stops with an error that names such a settings file, leaves out such an app record and names it with the reason in `sam-jail list`, and names such a preset each time a command meets it. A change of an app whose record SAM cannot read saves nothing and names the record: SAM never writes what it changed over a record whose rest it does not know. A preset SAM 0.1.0 saved keeps its raw arguments, so an app it is applied to does not start until they are removed, and its network `filtered` is read as no network; the same holds for a permission set or preset a script written for SAM 0.1.0 hands to `sam-jail` as JSON. A value such a script gives `sam-jail set` in SAM 0.1.0's names is read the same way, except that `set` refuses raw arguments under either name. The key `advanced.extra_backend_args` itself is refused, and `sam-jail` names its new name. A theme name only an older SAM knew falls back to `system`, and `sam-jail` names the setting it reset. One exception: an app an older version of SAM saved in a format this version no longer reads is left untouched, not shown and never started, and `sam-jail list` names its record. Add the app again to use it: it becomes a new app with a private folder of its own. To remove the old app, delete its record (`~/.local/share/sam/apps/<id>.json`) and its menu entry (`~/.local/share/applications/sam-<id>.desktop`); `sam-jail cleanup --data` then lists its other files: its private folder, writable app folder and logs, the earlier version an update kept, its icons, SAM's second copy of its menu entry (`~/.local/share/sam/desktop/sam-<id>.desktop`) and the copies of its record SAM kept before moving it to a newer format (`<id>.json.format<N>.bak`). With `--yes` it removes them; `sam-jail cleanup` removes its unpacked copy.
-
-### Removing SAM
-
-Run `sam-jail uninstall` to see what would be removed, then `sam-jail uninstall --yes`. Afterwards, remove the SAM package or AppImage.
-
-For each app whose record it can read, one after another, SAM closes the app if it runs and then removes its sandbox: its record, its menu entry and icon, its unpacked copy when that lies inside the current unpack folder, its temporary files, an update download still waiting for your answer, and half-written copies an interrupted update left next to its AppImage. Menu entries SAM hid for the app come back; a warning names any it cannot put back. In every case SAM also removes every menu entry it made for an app that is still left, its own menu entry and icon when SAM put them there, and its folder of temporary files (by default `/run/user/<id>/sam/`).
-
-Without `--keep-data`, SAM also removes each app's private home, logs, writable app folder and the earlier version an update replaced, and then these folders, each with everything in it, also files you saved there:
-
-- the settings folder (by default `~/.config/sam/`) and the data folder (by default `~/.local/share/sam/`), wherever the environment you run the command in puts them. The earlier versions that updates replaced, of your apps and of SAM itself, are kept in the data folder, so they go with it;
-- the unpack folder, when it is the default one or holds SAM's marker file `.sam-unpack-folder`. SAM writes that file only into an unpack folder it created or found empty.
-
-With `--keep-data`, the settings folder, the data folder and the unpack folder stay, and with them the apps' private data, their logs and the earlier versions updates replaced; of each app, only its sandbox goes.
-
-- **Links:** when one of these folders is a link, SAM removes at most the link, never the folder behind it; of what is behind it, only the apps' own files go, as listed above.
-- **Never removed:** SAM never removes the home folder, a folder above it, or a folder directly below `/`. When one of SAM's folders is set to such a place, SAM stops with a message before it removes any of these folders.
-- **What stays:** SAM leaves your AppImage files, except those inside a folder it removes as a whole; an unpack folder you used before you changed the location, with the copies in it, unless it lies inside a folder SAM removes as a whole; the empty files and folders SAM created in your home so that apps could not create them there (see *Folders are created empty first* on the [security page](security.md)); the empty files SAM created next to its own programs where one of their names was missing (see *Read-only whenever anything would show them writable* on the same page); what SAM renamed in your home with the ending `.sam-moved-aside`; the folders `/tmp/sam-<app>` it made for apps; and the menu caches `update-desktop-database` keeps in `~/.local/share/applications/` (`mimeinfo.cache`, and in newer versions `intent.cache`), which it rewrites without SAM's entries.
-- **Not covered:** apps whose record SAM cannot read (one from a newer SAM, one an older SAM saved in a format this version no longer reads, or a damaged one) are not closed or removed one by one: SAM removes their menu entries, but menu entries it hid for them do not come back, and their other files go only with a folder SAM removes as a whole. When SAM cannot remove an app (for example because it is being changed at that moment), it stops with a message and removes nothing after it; run it again. The same holds when removing one of the folders fails: the folders after it stay. A menu entry or icon SAM cannot delete stays without a warning.
-
----
+```sh
+grep -l -e --app-id ~/.local/share/applications/sam-*.desktop
+```
 
 ## Where SAM keeps its files
 
 | What | Where |
 |---|---|
-| Settings, presets, logs | `~/.config/sam/` |
-| Unpacked apps, private homes, icons | `~/.local/share/sam/` |
-| Menu entries | `~/.local/share/applications/sam-*.desktop` |
-| Temporary files while an app runs | `/run/user/<id>/sam/` |
+| Each app: its copy, its private home, its permissions | `~/.local/share/sam-jail/apps/ID/` |
+| Logs | `~/.local/state/sam-jail/logs/ID/` |
+| Menu entries | `~/.local/share/applications/sam-ID.desktop` |
+| What a running app needs | `sam-jail` in the folder that `$XDG_RUNTIME_DIR` names, until you log out |

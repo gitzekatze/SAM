@@ -4,20 +4,19 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>SAM - Sandboxed AppImage Manager</name>
-  <summary>Sandbox AppImages and manage their permissions</summary>
+  <summary>Run AppImages in a sandbox and decide what each may do</summary>
   <description>
     <p>
-      SAM - Sandboxed AppImage Manager is a Flatseal-style permission manager for AppImages. It unpacks
-      AppImages without running them, recommends safe permissions, and launches
-      them inside a Bubblewrap sandbox.
+      An AppImage is an app in a single file, which can usually reach everything
+      that you can reach. SAM runs each AppImage in a sandbox, which shows the
+      app only what you allow.
     </p>
     <ul>
-      <li>A command line, sam-jail, with permissions in plain language, their risk levels and warnings</li>
-      <li>Recommended profiles and reusable presets</li>
-      <li>Desktop launchers that always start apps through the sandbox</li>
-      <li>A sandbox check that confirms from inside that the sandbox shows your home and folders as SAM decided, never more than your settings and SAM's own rules allow, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply</li>
-      <li>Repair tools, logs and diagnostics</li>
-      <li>Bubblewrap sandbox with Landlock and seccomp defense in depth</li>
+      <li>SAM unpacks and looks at an AppImage without starting it, proposes the few permissions that it seems to need, and asks you</li>
+      <li>Every permission has a plain sentence and a rating, from Harmless to Dangerous</li>
+      <li>Each app gets a private home folder and an entry in the application menu that starts it in its sandbox</li>
+      <li>A check tells whether your computer can run the sandboxes, and a log tells what an app said</li>
+      <li>The command line sam-jail does the same as the window, and answers scripts</li>
     </ul>
   </description>
   <launchable type="desktop-id">io.github.gitzekatze.SAM.desktop</launchable>
@@ -27,6 +26,10 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.1.0" date="2026-11-10"/>
+    <release version="0.1.0" date="2026-11-10">
+      <description>
+        <p>This is a release of the earlier SAM. The new SAM has no release yet.</p>
+      </description>
+    </release>
   </releases>
 </component>
