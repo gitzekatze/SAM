@@ -166,18 +166,19 @@ def app(words):
         told["all"] = [seen(at) for at in sorted(glob.glob("/dev/input/*[0-9]"))]
         opens = {what: seen(at) for what, at in held.items()}
         told |= opens | {"name": seen(path), "opens": [w for w, it in opens.items() if it not in NOTHING]}
-        told["ever"] = sorted(set(ever) - NOTHING)
+        # Outside, a mouse of the computer's own can be there too.
+        told["ever"] = sorted(it for it in set(ever) - NOTHING if "ours" not in words or it.startswith("SAM test"))
         if "room" in words:
-            # It opens its input in the same way, and says that the handle is
-            # there, so what is wrong with the room itself shows too. It has no
-            # /dev, as Landlock lets each room open what that shows, and the
-            # stand-in /dev/full is there.
+            # It opens its input in the same way, a pipe of the app's own, and
+            # says that the handle is there, so what is wrong with the room
+            # itself shows too. It has no /dev, as Landlock lets each room open
+            # what that shows, and the stand-in /dev/full is there.
             tries = ": <$0 && echo ran; [ -e $1 ] && echo there; : <$1 && echo opens"
             shows = ["--ro-bind", "/usr", "/usr", "--proc", "/proc"]
             for folder in ("/bin", "/lib", "/lib64"):
                 shows += ["--ro-bind-try", folder, folder]
             asks = ["bwrap", *shows, "sh", "-c", tries, "/proc/self/fd/0", held["handle"]]
-            room = subprocess.run(asks, pass_fds=[handle], capture_output=True, text=True, check=False)
+            room = subprocess.run(asks, pass_fds=[handle], input="", capture_output=True, text=True, check=False)
             told["room"] = room.stdout.split()
         data = answer(lambda: os.read(changes, 1 << 16))
         while isinstance(data, bytes) and data:
@@ -319,7 +320,7 @@ def main():
     # there are no copies outside.
     programs = Programs(path, {
         "in the box": ["/usr/bin/sam-jail", "run", "appimage-pad-1", "--", "app", "copies", "room"],
-        "outside": [f"{folder}/files/AppRun", "app"]}, **user)
+        "outside": [f"{folder}/files/AppRun", "app", "ours"]}, **user)
 
     def pressed(when):
         for event in ((EV_KEY, BUTTON, 1), (0, 0, 0)):
