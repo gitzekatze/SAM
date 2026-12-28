@@ -75,12 +75,16 @@ for that reason:
 - the links and files that the app wants opened outside (`links.rs`);
 - the record that the D-Bus filter keeps of the names the app asked for
   (`names.rs`);
-- what the app prints on a terminal (`terminal.rs`).
+- what the app prints on a terminal (`terminal.rs`);
+- the end of what the app printed, in which SAM looks for the reason of a failed
+  start (`reasons.rs`);
+- the app's icon. SAM checks its size and its format, but does not draw it. The
+  window and the desktop do, with the system's code and outside SAM's boxes.
 
 ## The main decisions
 
-The code names some decisions by number, as in "ADR 0008". ADR stands for
-architecture decision record. The numbers are those of the headings below.
+Each decision has a number, as in "ADR 0008", by which the code names one of
+them. ADR stands for architecture decision record.
 
 ### 1. One library, thin programs (ADR 0001)
 
@@ -113,7 +117,9 @@ forgotten cover would be an open door. `places.rs` has all rules.
 *Price:* an editor does not see `~/.gitconfig`. A folder such as `~/dotfiles`
 cannot be allowed at all if entries at the top of the home lead into it.
 Sometimes a whole folder is read-only because of one file in it. A key that lies
-in a visible folder such as Documents is shown with that folder.
+in a visible folder such as Documents is shown with that folder. The folders from
+which other programs load files are a list all the same: an app can change one
+that the list lacks, if it may change the folder around it.
 
 ### 4. Standard tools unpack, inside a box (ADR 0004)
 
@@ -181,8 +187,9 @@ with user namespaces.
 
 SAM runs both from fixed paths, never from the search path. The filter is always
 the copy of the distribution, `/usr/bin/xdg-dbus-proxy`. Its version number does
-not tell whether the distribution repaired it, so `sam-jail doctor` names the
-version and what to look for. Bubblewrap is `/usr/libexec/sam/bwrap` where that
+not tell whether the distribution repaired it, so SAM does not refuse an
+unrepaired one; `sam-jail doctor` names the version and what to look for. SAM
+does refuse a Bubblewrap that is too old. Bubblewrap is `/usr/libexec/sam/bwrap` where that
 exists, and else `/usr/bin/bwrap`. The first is for Ubuntu, whose own copy is too
 old. It replaces nothing of the system's.
 

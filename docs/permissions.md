@@ -21,7 +21,10 @@ app that means harm could do with it.
 | Think twice | SAM asks before it gives it. |
 | Dangerous | SAM asks, and a plain "y" is not enough: you type `yes` in full, or turn on a switch in the window first. |
 
-SAM asks about a new app in every case, whatever the ratings are.
+SAM asks about a new app in every case, whatever the ratings are. It also asks
+when you give an app a changed AppImage, and rates that "Think twice", because
+the new file can read and change all that the app saved. The
+[guide](guide.md#update-an-app) says how a script answers these questions.
 
 ## Files
 
@@ -122,11 +125,15 @@ proposal but never a permission, as you decide.
 - Every app with a window: windows, desktop services, the input method, and
   the files that you open with it.
 - Browsers, chat and mail programs and other apps for the internet: the
-  network, sound, the graphics card, and changes in your Downloads folder.
+  network, sound, the graphics card, changes in your Downloads folder, and "Show
+  in folder". A program that controls another computer gets neither the folder
+  nor "Show in folder".
 - Games: sound and the graphics card, and the network where the game contains
   libraries for it.
 - Players and editors for pictures, sound, video and documents: the folders
-  that fit, for example Music and Videos for a player.
+  that fit, for example Pictures and Documents for a picture editor. A player
+  also gets the media keys.
+- Apps that contain a browser engine: "Sandboxes of its own".
 - X11: only where the app cannot use Wayland, as far as SAM can tell.
 - Programs for the terminal: nothing of the desktop's but sound, where the
   program seems to use it.
@@ -173,4 +180,6 @@ nested_sandboxes = false
 SAM keeps the permissions of an app in such a file of its own, at
 `~/.local/share/sam-jail/apps/ID/permissions.toml`. Change them with
 `sam-jail set` or in the window. After a change by hand, SAM does not start the
-app before you confirmed the change with `sam-jail review ID`.
+app before you confirmed the change with `sam-jail review ID`. The
+[guide](guide.md#when-sam-asks-for-a-review) says which changes SAM notices, and
+which not.
