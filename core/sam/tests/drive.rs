@@ -25,7 +25,7 @@ fn a_drive_the_app_was_given_stays_mounted_until_the_app_ends() {
     common::shell(&host, "app", &permissions);
     let script = r#"mount --make-rshared /; mkdir stick card wide wide/below; mkfifo go
         for d in stick card wide/below; do mount -t tmpfs none $d; echo $d >$d/file; done
-        "$0" review app --yes >/dev/null
+        "$0" review app --yes >/dev/null 2>&1
         "$0" run app --open "$PWD/card/file" -- -c 'cat stick/file card/file wide/below/file
             read -r _; ls wide/below; echo later >stick/file' <go >said &
         soon() { for i in $(seq 300); do [ "$($1)" = "$2" ] && break; sleep 0.1; done; }
