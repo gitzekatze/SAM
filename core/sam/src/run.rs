@@ -146,9 +146,9 @@
 // the box with it, as that pipe ends. Before the release SAM looks at the
 // request as it waits, and once more right after it, as no byte may count as
 // the release: it starts nothing, nor the app once more for a name it
-// learned. Either way the start counts as a success, "closed by SAM".
-// Further requests change nothing. A SAM that is stopped, as by Ctrl-Z,
-// holds the pipe, so the app runs on.
+// learned. Either way it was "closed by SAM", and a success only where the
+// app ran. Further requests change nothing. A SAM that is stopped, as by
+// Ctrl-Z, holds the pipe, so the app runs on.
 //
 // A second box runs beside the app's, for the service that builds boxes for
 // the app's own programs (rooms.rs): with the app's view and never more than
@@ -268,9 +268,9 @@ pub struct Start<'a> {
 // report of Landlock ("landlock full, version 7, fence on"). Where the
 // helper never reported, the app never ran: `layers` is none, the code 127,
 // so that a script never goes on as if it had, and the summary says why. A
-// start that SAM was asked to close succeeded, however the app ended; where
-// SAM never let its box go on, the code is 143, as for a program that
-// SIGTERM ended, and `layers` is empty.
+// start that SAM was asked to close succeeded, however the app ended; but not
+// where SAM never let its box go on: there the code is 143, as for a program
+// that SIGTERM ended, and `layers` is empty.
 #[derive(Debug)]
 pub struct Ended {
     pub code: i32,
@@ -334,7 +334,7 @@ pub(crate) fn put(pipe: i32, byte: libc::c_int) {
 fn closed() -> Ended {
     Ended {
         code: 128 + libc::SIGTERM,
-        success: true,
+        success: false,
         summary: CLOSED.into(),
         layers: Some(String::new()),
         reason: None,
@@ -1123,10 +1123,16 @@ pub fn remove(home: &Path, data: &Path, runtime: &Path, id: &str) -> Result<Opti
 // the question, as the start would refuse it after a yes too. SAM holds the
 // app's lock in the runtime folder alone throughout, so no copy of the app
 // runs (locked()).
+//
+// For a script's yes `agreed` also gets whether each folder leads where the
+// person confirmed it, which is no where the record cannot vouch for that, the
+// text of the settings, and the check that the record gets with a yes. That
+// covers all that a yes confirms, the places too, so who names it has seen
+// exactly this.
 pub fn review(
     host: &Host,
     id: &str,
-    agreed: impl FnOnce(&Question) -> Result<(), Error>,
+    agreed: impl FnOnce(&Question, bool, &str, &str) -> Result<(), Error>,
 ) -> Result<(), Error> {
     let id = AppId::new(id)?;
     let _held = locked(host.runtime(), &id, Some("review its settings"))?;
@@ -1149,7 +1155,8 @@ pub fn review(
         id.as_str()
     );
     let question = Question::new("Confirm Its Settings?", "Confirm", says, may);
-    agreed(&question)?;
+    let stayed = before == record.granted;
+    agreed(&question, stayed, &text, &record.sealed(&text)?.check)?;
     record.write(&id.folder(host.home()), &text)
 }
 

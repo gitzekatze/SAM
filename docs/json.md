@@ -75,8 +75,8 @@ window or for people, and may change or go at any time.
   Take one you do not know as `dangerous`.
 - `success` is whether the start went as it should, not whether the app did its
   work. It is also true where a terminal program ended with an error code of its
-  own, and where SAM was asked to close, even before the app ran (`exit_code`
-  is then 143). Read `exit_code` too.
+  own, and where SAM was asked to close while the app ran. Where that came
+  before the app ran, it is false, and `exit_code` is 143. Read `exit_code` too.
 - `asked` is how many running starts SAM asked to close.
 - `removed` and `kept` are lists of IDs: the apps that this `uninstall` removed,
   and those that it could not remove, for example because they run. Both are
@@ -123,6 +123,15 @@ keeps need no yes of their own, and SAM takes no other content.
 
 For a new app with `--permissions` but without `--yes`, `data` holds `answer`
 alone, as SAM asks before it looks at the AppImage.
+
+`review ID --yes` confirms settings by the same measure. After a change outside
+SAM it also confirms none that open a folder, as SAM then cannot tell where the
+folder led before. For all others SAM confirms nothing and answers `needs-yes`,
+and `data` also holds `may`, `permissions` and `checksum`, all promised. Here
+`checksum` is not that of a file: it stands for the settings and for where their
+folders lead. Once the person agrees, run `review ID --checksum CHECKSUM --yes`.
+Where one of them changed in between, SAM confirms nothing and answers the same
+way again, with what is there now.
 
 `--ask` in place of `--json` is how SAM's window asks the person. It is not
 promised.

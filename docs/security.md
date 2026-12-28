@@ -5073,7 +5073,7 @@ folder that a file written by hand names twice. It asks once too often rather
 than not: it does so also where a third folder keeps the place read-only, and
 where the record cannot tell the places apart. `sam-jail review`, and an add
 for an app the core has, have no such line: they ask in any case unless `--yes`
-is given, and list every folder the app may change; an add with a file also
+is given and enough, and list every folder the app may change; an add with a file also
 lists what that takes away. There is no `--yes` for a change: where a yes is
 needed and nobody can be asked, the core changes nothing, and a script hands in
 the whole file with `sam-jail add` (above).
@@ -5307,7 +5307,16 @@ read-write.
   what the settings let the app do now, not what changed, and it does not
   run while the app does, so no two copies of an app run with different
   settings, as long as both use the same runtime folder and SAM's lock file
-  there stays in place.
+  there stays in place. `--yes` alone confirms there nothing rated *Think
+  twice* or *Dangerous*, and no folder unless the core knows that it leads
+  where you last confirmed it, which after a change outside SAM it does not.
+  The refusal hands over the settings with their ratings and a checksum of the
+  settings and of where their folders lead; with `--checksum SUM --yes` the
+  core confirms exactly those (`a_program_asks_for_sam_and_only_the_full_word_is_a_yes`).
+  Not covered: a script that passes that checksum on without anybody reading
+  the settings confirms whatever they hold. And `--yes` alone also confirms a
+  record that was changed to name another AppImage, unless the settings need
+  the checksum; what starts is still the copy that SAM unpacked at the add.
 - **App records saved by two SAM processes at once.** Every save of an app
   record takes one short record lock (the file `.records.lock` in SAM's apps folder), held
   only while the record is read, changed and written. Each save writes only

@@ -416,8 +416,8 @@ done: {'kept': [], 'removed': ['appimage-app-1']}
 
 # A script's yes to a review. --yes alone confirms settings that hold nothing
 # rated "Think twice" or worse. For others SAM says what to type, and hands over
-# the settings, what they allow and a checksum of both, which it then holds in
-# the app's record. Without that checksum, or with one from before another
+# the settings, what they allow and a checksum, which it then holds in the
+# app's record. Without that checksum, or with one from before another
 # change, it confirms nothing. The checksum covers where each folder leads too,
 # and is needed where that is another place than the person confirmed, and after
 # a change outside SAM, as SAM then cannot tell; but not where each folder leads
