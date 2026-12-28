@@ -26,12 +26,12 @@ The new SAM takes over nothing from it, and both call their program
 
 1. Note your apps and what each may do: `sam-jail list`, and
    `sam-jail info APP` for each app. Step 3 deletes these records.
-2. Copy what you need of the files your apps saved. They are in the private
-   homes, one folder for each app in `~/.local/share/sam/homes`, and for an
-   app with a writable app folder also in `~/.local/share/sam/overlays`.
-3. Close your apps and run `sam-jail uninstall --keep-data --yes`. It removes
-   the menu entries SAM made and brings back those of other programs that it
-   hid. Where SAM does not know `uninstall`, as in version 0.1.0, run
+2. Close your apps, then copy what you need of the files they saved. They are
+   in the private homes, one folder for each app in
+   `~/.local/share/sam/homes`, and for an app with a writable app folder also
+   in `~/.local/share/sam/overlays`.
+3. Run `sam-jail uninstall --keep-data --yes`. It removes the menu entries SAM
+   made and brings back those of other programs that it hid. Where SAM does not know `uninstall`, as in version 0.1.0, run
    `sam-jail remove APP --keep-data` for each app. Never leave out
    `--keep-data`: without it SAM deletes the private homes, and the `remove`
    of version 0.1.0 does so without asking.
@@ -40,8 +40,9 @@ The new SAM takes over nothing from it, and both call their program
 5. Install the new SAM and add your apps again. Each gets a new, empty private
    home.
 6. The new SAM leaves `~/.local/share/sam` and `~/.config/sam` alone. The
-   first still holds the old private homes, with all that your apps saved in
-   them: delete it only once you have copied out what you need.
+   first still holds the old private homes and the changes to writable app
+   folders, so all that your apps saved: delete it only once you have copied
+   out what you need.
 
 ## 0.1.0 - 2026-11-10
 
