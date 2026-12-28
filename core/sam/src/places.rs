@@ -99,7 +99,8 @@
 // one of them is granted read-only, SAM shows all of them so, in whatever
 // order they are granted, and the judgement says why. Of a folder inside
 // another, each keeps its own access; one that holds another by a bind mount
-// alone is not compared with it.
+// alone is not compared with it. An opened file that lies in a granted folder
+// is shown by that folder alone, with its access.
 //
 // Every grant is judged again at each start, because a link may lead
 // elsewhere by then; where the new place breaks no rule, the start still
@@ -291,7 +292,7 @@ pub struct Judged {
     // in the order granted.
     pub shown: Vec<Shown>,
     // Each file handed in, in the order handed in, which the box binds of its
-    // own; not one that a folder shown read-write shows already.
+    // own; not one that a granted folder shows already.
     pub opened: Vec<Shown>,
 }
 
@@ -962,16 +963,13 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
     if let Some(access) = files.opened_files {
         for path in opened {
             let file = host.file(&start, path, access)?;
-            // The app may change, replace and move away what is in a folder
-            // shown read-write, which a mount of the file alone would stop.
-            // The innermost folder that holds the file counts; all at one
-            // place have one access.
-            let holds = judged
-                .shown
-                .iter()
-                .filter(|s| file.real.starts_with(&s.real));
-            let inner = holds.max_by_key(|s| s.real.components().count());
-            if inner.is_none_or(|s| s.access == Access::ReadOnly) {
+            // A file in a folder that the box shows has that folder's access,
+            // of folders inside one another the innermost's. In one shown
+            // read-only it stays read-only, as the stricter counts. In one
+            // shown read-write the app may change, replace and move it away,
+            // which a mount of the file alone would stop.
+            let shown = &judged.shown;
+            if !shown.iter().any(|s| file.real.starts_with(&s.real)) {
                 judged.opened.push(file);
             }
         }
