@@ -326,6 +326,25 @@ impl Judged {
         self.shown.iter().map(kept).collect()
     }
 
+    // The text of the user-dirs.dirs of the app's own: the user folders of
+    // `permissions`, which this judges, that this start shows, each where the
+    // box shows it. A path is left out that programs would read differently: one
+    // that is no UTF-8 or holds a sign that the shell, by which xdg-user-dir
+    // reads the file, or one of the others takes for more than itself, and one
+    // too long for Chromium, which reads 511 bytes of a line.
+    pub(crate) fn user_dirs(&self, permissions: &Permissions) -> String {
+        let mut text = String::from(
+            "# SAM writes this file at each start of the app: the folders that it may use.\n",
+        );
+        for (folder, s) in permissions.files.user_folders.keys().zip(&self.shown) {
+            let alike = |r: &&str| r.len() < 480 && !r.contains(|c| "\"\\$`\n\r".contains(c));
+            if let (Some(real), Some(_)) = (s.real.to_str().filter(alike), &s.fd) {
+                text += &format!("XDG_{}_DIR=\"{real}\"\n", names(*folder).0);
+            }
+        }
+        text
+    }
+
     // Of the granted folders, the innermost that holds `at`, whose access the
     // box gives it. Of folders at one place it is the one granted read-only,
     // as that one decides.
