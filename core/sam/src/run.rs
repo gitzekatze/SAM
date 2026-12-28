@@ -1124,15 +1124,14 @@ pub fn remove(home: &Path, data: &Path, runtime: &Path, id: &str) -> Result<Opti
 // app's lock in the runtime folder alone throughout, so no copy of the app
 // runs (locked()).
 //
-// For a script's yes `agreed` also gets whether each folder leads where the
-// person confirmed it, which is no where the record cannot vouch for that, the
-// text of the settings, and the check that the record gets with a yes. That
-// covers all that a yes confirms, the places too, so who names it has seen
-// exactly this.
+// For a script's yes `agreed` also gets the text of the settings, and the check
+// that the record gets with a yes. That covers all that a yes confirms, the
+// AppImage that the record names and the places too, so it stands for exactly
+// this.
 pub fn review(
     host: &Host,
     id: &str,
-    agreed: impl FnOnce(&Question, bool, &str, &str) -> Result<(), Error>,
+    agreed: impl FnOnce(&Question, &str, &str) -> Result<(), Error>,
 ) -> Result<(), Error> {
     let id = AppId::new(id)?;
     let _held = locked(host.runtime(), &id, Some("review its settings"))?;
@@ -1155,8 +1154,7 @@ pub fn review(
         id.as_str()
     );
     let question = Question::new("Confirm Its Settings?", "Confirm", says, may);
-    let stayed = before == record.granted;
-    agreed(&question, stayed, &text, &record.sealed(&text)?.check)?;
+    agreed(&question, &text, &record.sealed(&text)?.check)?;
     record.write(&id.folder(host.home()), &text)
 }
 

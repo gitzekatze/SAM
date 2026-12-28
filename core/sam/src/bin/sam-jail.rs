@@ -85,10 +85,10 @@
 // a changed AppImage only together with --checksum too. To any others it is
 // none: SAM's answer hands them over, to be read and handed in, or the
 // checksum alone. Also with --yes, add lists on stderr what the app may do.
-// With review, --yes alone is a yes to settings by the same measure, where the
-// record can vouch for where each folder led. To any others it is one only with
-// --checksum, which is there no file's: SAM's answer names it beside the
-// settings, and it stands for them and for where their folders lead.
+// With review, --yes is a yes only together with --checksum, which is there no
+// file's: SAM's answer names it beside the settings, and it stands for them and
+// for where their folders lead. One of other settings is a no, without --yes
+// too.
 // set has no --yes. It asks where the change lets the app do something new that
 // is rated "Think twice" or "Dangerous", also by what was on before, or where a
 // folder whose access rises leads elsewhere than the person confirmed. What
@@ -197,9 +197,9 @@ SAM runs AppImages in a sandbox. Usage: sam-jail [--json] COMMAND
   list                 show SAM's apps, and AppImages that can be added
   info ID              show what an app may do, and how to change it
   set ID KEY=VALUE...  change what an app may do
-  review ID [--checksum SUM] [--yes]
-                       confirm settings that changed outside SAM, with --yes
-                       unasked, but risky ones only with the SUM that SAM names
+  review ID            confirm settings that changed outside SAM
+      --checksum SUM       only those that SAM showed with this checksum
+      --yes                agree unasked, only with SUM
   run ID [--open PATH]... [-- ARG...]
                        start an app, with files and arguments
   open ID [PATH]...    start an app with these files
@@ -800,8 +800,9 @@ fn agreed(yes: Option<bool>, mut next: &str, question: &Question) -> Result<(), 
 
 // Removes the app `id` (run::remove), with the person's yes to what that
 // deletes, or shows what it may do and confirms that with their yes
-// (run::review), once no start of it runs. A yes given with `checksum` is one
-// to the settings with that check alone. `more` is as for add().
+// (run::review), once no start of it runs. With `checksum` it confirms only the
+// settings with that check, and `yes` is a yes to those alone. `more` is as for
+// add().
 fn closed(
     id: &str,
     review: bool,
@@ -810,23 +811,21 @@ fn closed(
     more: &mut Value,
 ) -> Result<(String, Value), Error> {
     let var = |name: &str| std::env::var_os(name);
-    let next = "Give it on a terminal or with --yes";
     let did = if review {
         let host = Host::new(var)?;
-        run::review(&host, id, |asked, stayed, text, sum| {
+        run::review(&host, id, |asked, text, sum| {
             let at = Record::read(host.home(), &AppId::new(id)?)?.appimage;
             let (.., says) = sam::menu::others(&host, &at);
             says.iter().for_each(|line| told(line));
             *more = json!({"permissions": text, "checksum": sum, "may": asked.json()["may"]});
-            let harmless = stayed && asked.risk() < Risk::ThinkTwice;
-            let enough = checksum.map_or(harmless, |c| c == sum);
-            let exact = format!(
-                "For these settings --yes is enough only with their checksum. Read the list and \
-                 answer on a terminal, without --yes. In a script, once you agree with the list, \
-                 run: sam-jail review {id} --checksum {sum} --yes"
+            let next = format!(
+                "Read the list and answer on a terminal, without --yes and --checksum. In a \
+                 script, once you agree with the list, run this, where the checksum stands for \
+                 exactly these settings: sam-jail review {id} --checksum {sum} --yes"
             );
-            let next = if enough { next } else { &exact };
-            agreed(yes.then_some(enough), next, asked)
+            let right = checksum.is_some_and(|c| c.eq_ignore_ascii_case(sum));
+            let known = yes || checksum.is_some() && !right;
+            agreed(known.then_some(right), &next, asked)
         })?;
         "confirmed the settings of"
     } else {
@@ -846,7 +845,7 @@ fn closed(
             );
             // It grants nothing, so a "y" is enough.
             let question = Question::new("Remove This App?", "Remove", says, vec![]);
-            agreed(None, next, &question)?;
+            agreed(None, "Give it on a terminal or with --yes", &question)?;
         }
         let (data, runtime) = (places::data(var, &home), needed("XDG_RUNTIME_DIR")?);
         let stays = run::remove(&home, &data, &runtime, id)?;

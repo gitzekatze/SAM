@@ -124,13 +124,12 @@ keeps need no yes of their own, and SAM takes no other content.
 For a new app with `--permissions` but without `--yes`, `data` holds `answer`
 alone, as SAM asks before it looks at the AppImage.
 
-`review ID --yes` confirms settings by the same measure. After a change outside
-SAM it also confirms none that open a folder, as SAM then cannot tell where the
-folder led before. For all others SAM confirms nothing and answers `needs-yes`,
-and `data` also holds `may`, `permissions` and `checksum`, all promised. Here
-`checksum` is not that of a file: it stands for the settings and for where their
-folders lead. Once the person agrees, run `review ID --checksum CHECKSUM --yes`.
-Where one of them changed in between, SAM confirms nothing and answers the same
+For `review`, `--yes` alone is never a yes. `review ID` confirms nothing in a
+script and answers `needs-yes`, and `data` also holds `may`, `permissions` and
+`checksum`, all promised. Here `checksum` is not that of a file: it stands for
+the settings, for where their folders lead and for the rest of the app's record.
+Once the person agrees, run `review ID --checksum CHECKSUM --yes`. Where
+something of it changed in between, SAM confirms nothing and answers the same
 way again, with what is there now.
 
 `--ask` in place of `--json` is how SAM's window asks the person. It is not
