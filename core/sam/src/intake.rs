@@ -199,7 +199,7 @@ use crate::run::locked;
 use crate::{escaped, failed, menu, new_private_folder, no_box, open_read_only};
 use crate::{private_folders, quoted, Error};
 use goblin::elf::{header, Elf};
-use rustix::fs::{fstatvfs, renameat_with, syncfs, RenameFlags, CWD};
+use rustix::fs::{fstatvfs, renameat_with, syncfs, OFlags, RenameFlags, ResolveFlags, CWD};
 use rustix::io::Errno;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions, TryLockError};
@@ -1473,13 +1473,17 @@ pub fn clean(top: &Path, until: Instant, room: u64) -> Result<(), Error> {
 // handle and depth and its name, with None). `held` counts along and ends
 // the walk at a limit, with that as the error; and where a climb reaches
 // another folder than the one it came down from, the walk ends with an
-// error.
+// error. So it does at a mount, `top` itself among them, before it changes or
+// reads anything there (open_in()): what is mounted is not SAM's.
 fn each_entry(
     top: &File,
     mode: Option<u32>,
     mut held: Option<&mut Held<'_>>,
     each: Each<'_>,
 ) -> io::Result<()> {
+    if boxes::identity(top)?.2 {
+        return Err(mounted(fs::read_link(by(top))?));
+    }
     let mut here = top.try_clone()?;
     let id = |m: &fs::Metadata| (m.dev(), m.ino());
     // Each folder on the way down from `top`: its name, the names in it not
@@ -1496,14 +1500,14 @@ fn each_entry(
             let Some((.., up)) = way.last() else {
                 return Ok(());
             };
-            here = open_in(&here, OsStr::new(".."), libc::O_DIRECTORY)?;
+            here = open_in(&here, OsStr::new(".."), OFlags::DIRECTORY)?;
             if id(&here.metadata()?) != *up {
                 return Err(io::Error::other("a folder moved while SAM walked it"));
             }
             each(&here, way.len() - 1, &walked, None)?;
             continue;
         };
-        let it = match open_in(&here, &name, 0) {
+        let it = match open_in(&here, &name, OFlags::empty()) {
             Err(e) if mode.is_none() && e.kind() == io::ErrorKind::NotFound => continue,
             it => it?,
         };
@@ -1583,14 +1587,14 @@ fn walk(mut here: File, mut depth: usize, to: &Path) -> Way {
         } else if part == ".." && depth == 0 {
             return Way::Out;
         } else if part == ".." {
-            let Ok(up) = open_in(&here, &part, libc::O_DIRECTORY) else {
+            let Ok(up) = open_in(&here, &part, OFlags::DIRECTORY) else {
                 return Way::Out;
             };
             (here, depth) = (up, depth - 1);
         } else if below > 0 {
             (below, file) = (below + 1, None);
         } else {
-            let it = open_in(&here, &part, 0).and_then(|f| Ok((f.metadata()?, f)));
+            let it = open_in(&here, &part, OFlags::empty()).and_then(|f| Ok((f.metadata()?, f)));
             match it {
                 Ok((m, _)) if m.is_symlink() => {
                     links += 1;
@@ -1636,10 +1640,31 @@ pub(crate) fn by(it: &impl AsFd) -> PathBuf {
 
 // The handle of `name` in the folder of the handle `folder`, which no link
 // it is leads elsewhere, with the open flags `flags` (O_DIRECTORY: a
-// folder only).
-fn open_in(folder: &File, name: &OsStr, flags: i32) -> io::Result<File> {
-    let flags = libc::O_PATH | libc::O_NOFOLLOW | flags;
-    open_read_only(by(folder).join(name), flags)
+// folder only). Where something is mounted there, a drive or a single file, it
+// gives an error that names the place: the kernel tells (RESOLVE_NO_XDEV), as
+// a folder of the same drive mounted there has the same device number.
+fn open_in(folder: &File, name: &OsStr, flags: OFlags) -> io::Result<File> {
+    let (flags, stay) = (OFlags::NOFOLLOW | flags, ResolveFlags::NO_XDEV);
+    match places::opened(folder, name.as_ref(), flags, stay) {
+        Err(e) if e.kind() == io::ErrorKind::CrossesDevices => {
+            Err(mounted(fs::read_link(by(folder))?.join(name)))
+        }
+        it => Ok(it?.into()),
+    }
+}
+
+// The error of a walk that meets a mount at `at`.
+fn mounted(at: PathBuf) -> io::Error {
+    io::Error::other(format!(
+        "something is mounted at {}, such as a drive. Unmount it first",
+        quoted(at)
+    ))
+}
+
+// Fails where anything is mounted at the folder of the handle `folder` or in
+// it, as far as one walk sees (names()), and deletes nothing.
+pub(crate) fn unmounted(folder: &File) -> io::Result<()> {
+    each_entry(folder, None, None, &mut |_, _, _, _| Ok(()))
 }
 
 // The folder `path`, never a link, opened with the flags `flags`, O_PATH
@@ -1704,7 +1729,8 @@ pub(crate) fn sweep(apps: &Path) {
 // beyond the names it takes (names()), it walks again until a walk removes
 // nothing more. An app's record, record.toml right in the folder, goes last,
 // once all else is gone: until then SAM knows the app by its name and its
-// AppImage, also where a remove failed.
+// AppImage, also where a remove failed. It stops at a mount: what is mounted
+// stays, and so does what it had not reached yet.
 pub(crate) fn removed(path: &Path, folder: &File) -> io::Result<()> {
     loop {
         let (mut first, mut some) = (Ok(()), false);
