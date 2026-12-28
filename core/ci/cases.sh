@@ -34,12 +34,33 @@ at_most() {
 # /usr/bin/bwrap takes every capability from what runs in a box, so no box
 # could build one of its own; Fedora, Debian and Arch do not have it in force
 # by default.
+# At the end SAM's package is compared with what root noted before the cases
+# (judged). By then the container is gone, and with it every program that a test
+# left behind. exit, because a test could have written to this file too.
 contained() {
     sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
     sudo aa-teardown
     loaded=$(sudo cat /sys/kernel/security/apparmor/profiles)
     [ -z "$loaded" ] || fail "AppArmor profiles are still in force on the runner: $loaded"
-    exec docker run --rm --privileged -v "$PWD:/src" -w /src "$1" core/ci/cases.sh "$2"
+    docker run --rm --privileged -v "$PWD:/src" -v "$RUNNER_TEMP/made:/made" -w /src "$1" core/ci/cases.sh "$2"
+    packed | diff "$RUNNER_TEMP/made/packages" - || fail "a test changed SAM's package or its index"
+    exit
+}
+
+# The checksum and name of each file in out/packages.
+packed() {
+    find out/packages ! -type d -exec sha256sum {} + | LC_ALL=C sort
+}
+
+# In a container, as root, once SAM's package is installed: the cases judge it
+# as the ordinary user "tester". The whole folder is that user's while they run,
+# with the package that is uploaded after them, so root first notes its
+# checksums in /made, where that user cannot write.
+judged() {
+    packed >/made/packages
+    useradd -m tester
+    chown -R tester /src
+    exec su tester -c "core/ci/cases.sh cases"
 }
 
 # Arch's packages $@, and all others too, in the version Arch's mirrors have
@@ -105,7 +126,7 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     # loader test opens pictures with, but on Debian 13, whose gdk-pixbuf does
     # not use its glycin: there the test reads the version alone.
     # The rest is for the test of SAM's window (core/tests/window/flow.sh).
-    "$0" packages ./out/packages/*.deb dbus-daemon gcc pkg-config libseccomp-dev libglib2.0-dev \
+    "$0" packages ./out/packages/*/*.deb dbus-daemon gcc pkg-config libseccomp-dev libglib2.0-dev \
         flatpak-xdg-utils sway wayland-utils xauth python3-gi \
         pipewire-pulse wireplumber pulseaudio-utils desktop-file-utils \
         glycin-loaders gir1.2-gdkpixbuf-2.0 \
@@ -224,9 +245,7 @@ in-fedora)
     "$0" cards
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/bin/flatpak-spawn"
     export SAM_TEST_DWARFS="no dwarfsextract, no group"
-    useradd -m tester
-    chown -R tester /src
-    exec su tester -c "core/ci/cases.sh cases"
+    judged
     ;;
 in-debian)
     # SAM's package comes first, so nothing stands in for what it forgot.
@@ -236,9 +255,7 @@ in-debian)
     "$0" cards
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
     export SAM_TEST_DWARFS="no dwarfsextract, no group"
-    useradd -m tester
-    chown -R tester /src
-    exec su tester -c "core/ci/cases.sh cases"
+    judged
     ;;
 in-arch)
     # The image leaves out the local key that pacman signs new ones with. SAM's
@@ -256,9 +273,7 @@ in-arch)
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/bin/flatpak-spawn"
     export SAM_TEST_DWARFS="no dwarfsextract, no group"
     pacman -Q
-    useradd -m tester
-    chown -R tester /src
-    exec su tester -c "core/ci/cases.sh cases"
+    judged
     ;;
 packages)
     # Ubuntu's packages, named after the step. A package list that does not
