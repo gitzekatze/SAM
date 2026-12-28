@@ -53,6 +53,7 @@ SAM proposes that it may
 - [Harmless] show windows
 - [Harmless] open links, use dialogs, notifications and the tray
 - [Harmless] use your input method
+- [Some access] read and change your Documents folder
 - [Some access] read and change your Pictures folder
 - [Some access] read and change files you open with it
 - [Some access] use the graphics cards
@@ -107,8 +108,9 @@ sam-jail run appimage-example-1
 
 When an app opens a web or mail link, SAM opens it for the app in your browser
 or mail program. Your desktop asks you first if the app has no network, as a
-web link can carry data out, and in every case where the app opens a file or a
-link of another kind, as that starts another program.
+web link can carry data out. It also asks where the app opens a file or a link of
+another kind, as that starts another program. Only the permission "Open links
+without asking" takes these questions away.
 
 ## See and change what an app may do
 
@@ -135,17 +137,28 @@ sam-jail set appimage-example-1 folder:/mnt/photos=read-only
 
 ### When SAM asks for a review
 
-SAM remembers what you agreed to. If the settings of an app were changed by
-something else than SAM, or a folder that you allowed now leads to another
-place, SAM does not start the app. Look at what it may do now, and confirm it
-with *Review…* in the window or with:
+SAM remembers what you agreed to. If the settings of an app were changed outside
+SAM, or a folder that you allowed now leads to another place, SAM does not start
+the app. Look at what it may do now, and confirm it with *Review…* in the window
+or with:
 
 ```sh
 sam-jail review appimage-example-1
 ```
 
-If you did not make the change, do not confirm it. Correct the settings with
-`sam-jail add APPIMAGE --permissions FILE`, or remove the app.
+If you did not make the change, do not confirm it: answer no. As long as settings
+that were changed outside SAM are not confirmed, SAM also refuses to change them
+with `set` and to add the app again. You have two ways on:
+
+- **Keep the app and its files:** correct its file `permissions.toml` by hand
+  ([where it lies](#where-sam-keeps-its-files), [how it is
+  written](permissions.md#the-permissions-file)). Then run `review` again, and
+  read the whole list before you confirm it.
+- **Remove the app.** This deletes all that it saved.
+
+SAM notices a change that somebody made by hand, that a script made, or that a
+damaged disk caused. This is no lock: a harmful program that runs outside a
+sandbox can change the settings and hide it from SAM.
 
 ## Why a folder is read-only or refused
 
@@ -157,25 +170,33 @@ SAM shows such a folder read-only as a whole. It says why when you set the
 permission, on the app's page and in the app's log. Two folders at the same
 place, one of them read-only, are both read-only.
 
-SAM never shows an app these places, whatever you set:
+SAM refuses these folders, whatever you set:
 
 - your whole home folder, or a folder above it;
-- everything at the top of your home whose name begins with a dot, such as
-  `~/.ssh` and `~/.config`, and `~/snap`, also where one of them is a link to
-  another place: these hold your keys, passwords and settings. The exception
-  is your fonts, themes and icons, which every app may read;
+- the hidden places of your home: everything at its top whose name begins with a
+  dot, such as `~/.ssh` and `~/.config`, and `~/snap`, also where one of them is
+  a link to another place. These hold your keys, passwords and settings;
 - SAM's own folders;
 - the folders of the system, such as `/etc`, `/usr`, `/run` and `/tmp`. Drives
   in `/run/media` under your name are allowed.
 
+Some of this every app may read without being asked for: the parts of `/usr` and
+`/etc` that programs need, such as libraries and certificates, and the fonts,
+themes and icons in your home.
+
 What helps is a folder of its own: put the app's work into a folder such as
 `~/Pictures/Example` and allow that one.
 
-**A file that you open with an app** can be refused too:
+**A file that you open with an app** is refused
 
-- a file that lies in one of the places above;
-- a file that lies where other programs load files or run commands from;
-- anything that is not an ordinary file, such as a folder or a device.
+- in the hidden places of your home and in SAM's own folders;
+- where other programs load files or run commands from;
+- below `/dev`, `/proc`, `/run` and `/sys`, but not on your drives in
+  `/run/media`;
+- where it is not an ordinary file, but for example a folder or a device.
+
+The app gets any other file that you open with it, also one in `/etc`, `/usr`,
+`/boot` or `/tmp`.
 
 ## Update an app
 
@@ -197,12 +218,23 @@ new file gets everything that the app saved. Agree only if you know where the
 file comes from. Without `--for`, a file with another name becomes a new app
 with an empty home.
 
-**In a script,** `--yes` answers the question, for an app without anything rated
-*Think twice* or *Dangerous*. For any other, name the permissions and the exact
-file: `sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes`. The
-checksum is what `sha256sum` prints for the AppImage. When a script updates an
-app, name the checksum in every case: with `--yes` alone, any file at that path
-gets what the app saved. [SAM for scripts](json.md) describes SAM's answers.
+**In a script,** `--yes` answers SAM's question. How much a script must name with
+it depends on what the app gets:
+
+- **A new app without anything rated *Think twice* or *Dangerous*:** `--yes`
+  alone is enough.
+- **A changed AppImage, or another one named with `--for`:** when a script
+  updates an app, it must name the checksum: with `--yes` alone SAM refuses a
+  changed AppImage. The command is `sam-jail add APPIMAGE --checksum SUM --yes`.
+- **Any app with something rated *Think twice* or *Dangerous*,** or with a folder
+  that leads to another place than before: the script must name the permissions
+  as well, with `sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes`.
+
+SUM is the SHA-256 checksum of the AppImage, a number that fits only this exact
+file. Take it from the people who publish the app, if they name it; `sha256sum`
+prints it for a file that you have. SAM's refusal names it, too, but a script
+that takes it from there agrees to whatever file lies there. [SAM for scripts](json.md) describes SAM's
+answers.
 
 ## When an app does not work
 
@@ -259,8 +291,8 @@ sam-jail uninstall
 ```
 
 This removes every app as described above, and then SAM's own folders. SAM asks
-once before that. It leaves your AppImages alone, and every file that it did not
-make. If something cannot go, for example because an app still runs, SAM goes on
+once before that. Outside the apps' private homes it leaves every file that it
+did not make, and so your AppImages. If something cannot go, for example because an app still runs, SAM goes on
 with the rest and names what stays and why.
 
 SAM's programs stay, because SAM cannot know how they were installed.
