@@ -55,8 +55,9 @@ def main():
         ("core/ci/a.sh", b""), ("core/ci/a.py", b""), (".github/workflows/ci.yaml", b""),
         (".github/actions/x/action.yml", b""), ("Makefile", b""), ("packaging/arch/PKGBUILD", b""),
         ("packaging/fedora/sam-jail.spec", b""), ("a/style.css", b""), ("docs/x.md", b"text"),
-        ("data/man/sam.1", b""), ("LICENSE", b""), ("a/.gitignore", b""), ("notes.txt", b"#!/bin/sh\n")]],
-        ["//", "//", "#", "#", "#", "#", "#", "#", "#", "#", "", None, None, None, None, "#"],
+        ("data/man/sam.1", b""), ("LICENSE", b""), ("a/.gitignore", b""), ("notes.txt", b"#!/bin/sh\n"),
+        ("a/debian.control", b""), ("a/x.apparmor", b""), ("a/debian.changelog", b""), ("a/debian.copyright", b"")]],
+        ["//", "//", "#", "#", "#", "#", "#", "#", "#", "#", "", None, None, None, None, "#", "#", "#", None, None],
         "code and non-code kinds; a #! line makes any file code")
     for path in ("core/ci/env", "data/x.ini", "Makefile.local", "x/LICENSE.rs.orig"):
         fails(f"an unknown kind of file: {path}", comment_mark, path, b"x\n")
