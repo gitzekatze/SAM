@@ -5,6 +5,11 @@ export RUSTFLAGS =
 %:
 	dh $@ --sourcedirectory=core --buildsystem=makefile
 
+# dh_clean removes files by their names alone, as Cargo.toml.orig, and Cargo
+# builds no crate that lacks one.
+override_dh_clean:
+	dh_clean -Xcore/vendor/
+
 # An older xdg-dbus-proxy lets an app past the filter (CVE-2026-94422). Each
 # system repaired its own, under a number of its own.
 ifeq ($(shell dpkg-vendor --query Vendor),Ubuntu)

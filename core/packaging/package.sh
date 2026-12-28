@@ -1,7 +1,6 @@
 #!/bin/sh
 # Builds SAM's package for the system that it runs on and installs it, as root
-# on a throwaway machine or in a throwaway container (core/ci/cases.sh, before
-# the attack cases):
+# in a throwaway container (core/ci/cases.sh, before the attack cases):
 #
 #     core/packaging/package.sh
 #
@@ -33,10 +32,9 @@ arch)
     required() { pacman -Qi "$(pacman -Qqo "$1")" | grep '^Required By'; }
     ;;
 debian | ubuntu)
-    # The system's own Rust builds it, not one that a machine has besides, and
-    # no package brings what it only recommends.
-    export PATH=/usr/sbin:/usr/bin
+    # No package brings what it only recommends.
     echo 'APT::Install-Recommends "false";' >/etc/apt/apt.conf.d/sam
+    apt-get update
     apt-get install -y build-essential
     version=$(sed -n '1s/.*(\(.*\)-.*/\1/p' core/packaging/debian.changelog)
     work=$(mktemp -d)

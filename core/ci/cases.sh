@@ -87,9 +87,15 @@ esac
 
 case "$1" in
 ubuntu-26.04 | ubuntu-26.04-arm)
-    # The tries: see the step packages below. These are for the tests alone:
-    # what SAM and its build need comes with its package. The packages from
-    # python3-seccomp to gnu-coreutils run upstream's tests of Bubblewrap;
+    # SAM's package is built in a container of plain Ubuntu, for every
+    # processor: the x86-64 runner takes Ubuntu's packages for newer ones alone
+    # (amd64v3), and parts of those, as of Rust's own library, get into the
+    # programs that are built with them.
+    docker run --rm --privileged -v "$PWD:/src" -w /src docker.io/library/ubuntu:26.04 core/packaging/package.sh
+    # The tries: see the step packages below. It installs SAM's package, which
+    # brings what SAM needs, and what only the tests need. The packages from
+    # gcc to libglib2.0-dev build them, and those from meson to gnu-coreutils
+    # build and run upstream's tests of Bubblewrap;
     # python3-tap gives each test of test-seccomp.py a result of its own,
     # so a skip there shows too. flatpak-xdg-utils brings the
     # flatpak-spawn that SAM's stand-in covers in every box, so the core's
@@ -103,12 +109,12 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     # loader test opens pictures with, but on Debian 13, whose gdk-pixbuf does
     # not use its glycin: there the test reads the version alone.
     # The rest is for the test of SAM's window (core/tests/window/flow.sh).
-    "$0" packages dbus-daemon python3-seccomp python3-tap strace gnu-coreutils \
+    "$0" packages ./out/packages/*.deb dbus-daemon gcc pkg-config libseccomp-dev libglib2.0-dev \
+        meson libcap-dev python3-seccomp python3-tap strace gnu-coreutils \
         flatpak-xdg-utils sway wayland-utils xauth python3-gi \
         pipewire-pulse wireplumber pulseaudio-utils desktop-file-utils \
         glycin-loaders gir1.2-gdkpixbuf-2.0 \
         adwaita-icon-theme at-spi2-core gir1.2-atspi-2.0 libglib2.0-bin wtype grim
-    sudo core/packaging/package.sh
     sudo "$0" cards
     rule=kernel.apparmor_restrict_unprivileged_userns
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
@@ -275,7 +281,6 @@ in-fedora)
     ;;
 in-debian)
     # SAM's package comes first, so nothing stands in for what it forgot.
-    apt-get update
     core/packaging/package.sh
     apt-get install -y --no-install-recommends dbus-daemon ca-certificates flatpak-xdg-utils sway \
         wayland-utils xauth python3-gi pipewire-pulse wireplumber pulseaudio-utils desktop-file-utils glycin-loaders
