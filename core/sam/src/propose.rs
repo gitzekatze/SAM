@@ -158,6 +158,7 @@ fn fewest(entry: &Entry, facts: Option<&Facts>, wayland: bool) -> Permissions {
         granted.desktop.dbus = true;
         granted.desktop.input_method = true;
         granted.desktop.media_keys = kind == Kind::Player;
+        granted.devices.game_controllers = kind == Kind::Game;
     }
     granted
 }

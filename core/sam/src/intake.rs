@@ -773,17 +773,13 @@ pub fn store(mut prepared: Prepared, known: Option<&Known>, asked: Asked) -> Res
     let entry = there.or_else(|_| menu::write(&prepared.data, &id, &seen.entry, icon, files));
     let missing = |e| format!("SAM added the app without a menu entry: {e}");
     let read_only = asked.judged.shown.into_iter();
-    let pads =
-        "SAM gives no app the game controllers yet, so game_controllers = true has no effect";
-    let tell = asked.permissions.devices.game_controllers;
-    let tell = tell.then(|| pads.to_owned()).into_iter();
     Ok(Added {
         copy: folder.join("app"),
         id,
         by: prepared.by,
         seen,
         read_only: read_only.filter_map(|s| s.read_only_because).collect(),
-        tell: tell.chain(entry.err().map(missing)).collect(),
+        tell: entry.err().map(missing).into_iter().collect(),
     })
 }
 
