@@ -99,11 +99,10 @@ folder", because it could then send every password away.
 
 ### Game controllers
 
-- **Plug the controller in, or switch it on, before you start the app.** The
-  app gets the controllers that are there when it starts, and none that comes
-  later.
-- **After a controller was unplugged or fell asleep, start the app again.** A
-  controller that comes back works only in an app that you started after that.
+- **You can plug a controller in, or switch it on, while the app runs.** One that
+  you unplug or that falls asleep goes from the app, and comes back with the
+  controller. A program that looks for controllers only when it starts must be
+  started again.
 - **Not every program finds a controller yet.** Games find it that look for it
   the way the current SDL, Godot and GLFW do, which many games are built with.
   Electron apps, Windows games in Wine, and games with an older SDL do not.
@@ -112,7 +111,8 @@ folder", because it could then send every password away.
 - SAM gives no device that has keys to type with or that is also a mouse, as the
   app could then read what you type or where you point. Some controllers report
   such keys over Bluetooth, and the same one may work with a cable. SAM says at
-  the start which controller it left out.
+  the start which controller it left out, and of one that comes later in the
+  app's log.
 
 ## What an app has in every case
 

@@ -3,9 +3,10 @@
 // The game controllers that an app's box shows, on every system, with other
 // devices of the computer in their place: which SAM gives the app and why not
 // the others, and that the app can change nothing there and no sandbox of its
-// own shows them. pads.toml holds the script and what it shows. It runs
-// Bubblewrap, so it runs in CI only, never on a desktop. Real devices, and
-// what the kernel does once one goes, are in uinput.py.
+// own shows them. pads.toml holds the script and what it shows. Then what goes
+// and comes while an app runs. All run Bubblewrap or make namespaces, so they
+// run in CI only, never on a desktop. Real devices, and what the kernel does
+// once one goes, are in uinput.py.
 
 mod common;
 
@@ -14,6 +15,7 @@ use sam::pads::Pad;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 #[test]
@@ -23,6 +25,23 @@ fn an_app_gets_the_game_controllers_alone() {
     common::shell(&host, "off", "format = 1");
     let test: BTreeMap<String, String> = toml::from_str(include_str!("pads.toml")).unwrap();
     assert_eq!(common::shown(&host, &test["script"]), test["shown"]);
+}
+
+// While an app runs, SAM takes out a controller that goes, so that nothing that
+// the app kept of it opens it, and puts in one that comes, but no keyboard
+// (stand_ins() of uinput.py, which says what it tries).
+#[test]
+fn controllers_go_and_come_while_an_app_runs() {
+    let (_, host) = common::host("later");
+    let may = "format = 1\ndevices.game_controllers = true\nengine.nested_sandboxes = true";
+    common::shell(&host, "later", may);
+    let script = concat!(
+        "exec timeout 300 python3 -I '",
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/uinput.py' stand-ins \"$0\""
+    );
+    let shown = common::shown(&host, script);
+    assert!(shown.ends_with("all as it must be\n"), "{shown}");
 }
 
 // SAM lays a node into the mounts of another process only where the node is the
@@ -57,9 +76,10 @@ fn a_node_goes_only_where_it_and_its_place_are_the_ones_meant() {
     // Once it answers, its mounts are there.
     assert_eq!(there(), "holds: ");
     let id = identity(&File::open(&at).unwrap()).unwrap().0;
-    let mut put = |id, folder| {
+    let mut put = |id, folder: &Path| {
         let (at, called) = (at.clone(), String::new());
-        let put = Pad { at, id, called }.put(shell.id() as i32, folder);
+        let space = File::open(format!("/proc/{}/ns/mnt", shell.id())).unwrap();
+        let put = Pad { at, id, called }.put(&space, &folder.join("event0"));
         (put.map_err(|e| e.raw_os_error().unwrap()), there())
     };
     let nothing = String::from("holds: ");
