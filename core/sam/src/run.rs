@@ -171,7 +171,7 @@
 use crate::boxes::{self, Base, Beside, Bubblewrap, Expected, Mount};
 use crate::dbus::Filter;
 use crate::inspect;
-use crate::intake::{self, by, open_folder, removed};
+use crate::intake::{self, by, open_folder, removed, unmounted};
 use crate::links::{self, Portal};
 use crate::log::{self, Log};
 use crate::names;
@@ -745,12 +745,12 @@ fn unpacked(home: &Path, record: &Record) -> Result<Option<(OwnedFd, PathBuf)>, 
 }
 
 // Why SAM did not start the app of `record`, for `why`, where adding its
-// AppImage again is the way out. The command holds no path, as a shell may run
-// what somebody wrote into a file's name.
+// AppImage again is the way out. It names no command, as SAM's window has a
+// button for that, and a shell may run what somebody wrote into a file's name.
 fn again(record: &Record, why: &str) -> Error {
     let why = format!(
-        "SAM did not start {}: {why}. `sam-jail add PATH` takes the file as it is now, after a \
-         question, and keeps the app's settings and private home. PATH is {}",
+        "SAM did not start {}: {why}. Add it again to take the file as it is now: SAM asks first, \
+         and keeps the app's settings and private home. The file is {}",
         record.id.as_str(),
         quoted(&record.appimage)
     );
@@ -1074,10 +1074,18 @@ pub fn stop(home: &Path, runtime: &Path, id: &str) -> Result<usize, Error> {
 // (intake::remove), last, as a remove that failed can be asked for again as
 // long as that is there; holding the app's lock alone throughout (locked()).
 // Where the person keeps the logs on a drive that is not there, SAM finds
-// none, and says nothing of them.
+// none, and says nothing of them. It looks through the app's folder before it
+// deletes anything: where something is mounted there, or that folder is a link
+// or cannot be read, the app stays whole. One that comes in between stops the
+// remove half-way, but loses nothing either (intake::removed).
 pub fn remove(home: &Path, data: &Path, runtime: &Path, id: &str) -> Result<Option<String>, Error> {
     let id = AppId::new(id)?;
     let _held = locked(runtime, &id, Some("remove its sandbox"))?;
+    let app = id.folder(home);
+    match open_folder(&app, 0).and_then(|f| unmounted(&f)) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(failed(&app, e)),
+        _ => {}
+    }
     let entry = menu::remove(data, &id);
     let starts = starts(runtime, &id);
     let logs = home.join(STATE).join("logs").join(id.as_str());

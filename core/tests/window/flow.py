@@ -243,6 +243,7 @@ see("without SAM's box")
 # takes away never asks.
 go("Older windows (X11)")
 key("space")
+see("With this change, appimage-calm-1 may")
 answer("Cancel", "Escape")
 at("Older windows (X11)", "Off")
 key("space")
@@ -337,8 +338,8 @@ write(f"{apps}calm-1/record.toml", "broken")
 key("F5")
 for app in sam("list")["apps"]:
     see(app["app"])
-    see(app["says"])
-see("Damaged")
+    see("Damaged" if app["state"] == "broken" else app["says"])
+gone("record.toml")  # That is for its page.
 named()
 run("grim", "apps.png")
 press("Details of appimage-calm-1, appimage-calm-1")
@@ -365,7 +366,7 @@ run("swaymsg", "output * resolution 360x294")
 run("sam-jail-gui", "home/asks-3.AppImage")
 see("by the same name already")
 time.sleep(1)  # Until nothing moves any more.
-see('"asks-3.AppImage" may')
+see('"asks-3.AppImage": ')
 run("grim", "smallest.png")
 edge = next(box(part).y for part in parts() if button(part, "Add", True))
 for words in may[:2]:
@@ -435,10 +436,12 @@ run("sed", "-i", "s/read its/read an/", "stand-in/info.json")
 key("F5")
 gone("Said after")
 
-# Enter and Escape mean no. What SAM said before a question stands with it.
+# Enter and Escape mean no. What SAM said before a question stands with it, after
+# what it is about, and the last line above the list, once, with the file's name.
 for no in "Return", "Escape":
     run("stand-in/sam-jail-gui", "x11")
-    see("Said before")
+    see("It is about this\n\nSaid before", lambda part: "It may" not in part.get_name())
+    see('"x11": It may')
     answer("Cancel", no)
     gone("SAM looks at the app")
     assert run("cat", "stand-in/answer") == b"no\n"

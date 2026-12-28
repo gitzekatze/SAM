@@ -72,7 +72,7 @@ ls -A $apps | grep adding; list
 ''', '''
 appimage-app-1 (ready): Tom & ‹b›Jerry‹/b›
 appimage-broken-1 (broken): appimage-broken-1
-    SAM cannot read what it stored of this app: "{root}/states/.local/share/sam-jail/apps/appimage-broken-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or add the AppImage again under another path, as a new app; `sam-jail remove appimage-broken-1` deletes this one
+    SAM cannot read what it stored of this app: "{root}/states/.local/share/sam-jail/apps/appimage-broken-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app
 appimage-changed-1 (add again): Tom & ‹b›Jerry‹/b›
     Its AppImage changed since SAM unpacked it, or SAM cannot look at it.
 appimage-gone-1 (ready): Tom & ‹b›Jerry‹/b›
@@ -84,7 +84,7 @@ appimage-stopped-1 (add again): Tom & ‹b›Jerry‹/b›
 .adding-1-2
 apps:
 {"app": "appimage-app-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-app-1/icon.png", "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "", "state": "ready"}
-{"app": "appimage-broken-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-broken-1/icon.png", "name": "appimage-broken-1", "running": false, "says": "SAM cannot read what it stored of this app: \"{root}/states/.local/share/sam-jail/apps/appimage-broken-1/record.toml\": the record is in format 2; this SAM reads format 1. Put this right, or add the AppImage again under another path, as a new app; `sam-jail remove appimage-broken-1` deletes this one", "state": "broken"}
+{"app": "appimage-broken-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-broken-1/icon.png", "name": "appimage-broken-1", "running": false, "says": "SAM cannot read what it stored of this app: \"{root}/states/.local/share/sam-jail/apps/appimage-broken-1/record.toml\": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app", "state": "broken"}
 {"app": "appimage-changed-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-changed-1/icon.png", "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "Its AppImage changed since SAM unpacked it, or SAM cannot look at it.", "state": "add-again"}
 {"app": "appimage-gone-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-gone-1/icon.png", "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "Its AppImage is gone. The app starts all the same.", "state": "ready"}
 {"app": "appimage-review-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-review-1/icon.png", "name": "X YZ", "running": false, "says": "The settings of appimage-review-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-review-1`.", "state": "review"}
@@ -299,6 +299,55 @@ appimage-app-1
 SAM removed the app appimage-app-1
 sam-jail: "{root}/removes/.local/share/sam-jail/apps/appimage-app-1/record.toml": No such file or directory (os error 2)
 sam-jail: "{root}/removes/.local/share/sam-jail/apps/appimage-app-1": No such file or directory (os error 2)
+''']
+
+# What the person mounted in an app's folder is not SAM's to delete: a folder of
+# the same drive, another file system, a single file, and what lies at the
+# place of the app's folder itself. The remove names the mount, and nothing is
+# gone, of the app neither, nor its menu entry and its log. Nor does SAM empty
+# a folder mounted in what a killed add left, which each list clears. Without a
+# mount the app goes, and what was mounted stays.
+mounted = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add App.AppImage; "$0" run $app >/dev/null 2>&1; mkdir -p drive/in other $apps/.adding-1-1/at $at/home/a/at
+echo mine >drive/in/file; echo own >$at/home/a/file; cp -a $at copy
+unshare -Urm /bin/sh -c '
+    mount --bind drive $1/.adding-1-1/at; "$0" list >/dev/null; cat drive/in/file; umount $1/.adding-1-1/at
+    mount -t tmpfs none other; echo theirs >other/file
+    try() {
+        mount --bind $1 $2; was=$(find .local | LC_ALL=C sort); cat $2$3
+        "$0" remove $app --yes; [ "$(find .local | LC_ALL=C sort)" = "$was" ] && echo "all is there"
+        umount $2; cat $1$3
+    }
+    app=$2 at=$1/$2
+    try drive $at/home/a/at /in/file; try other $at/home/a/at /file; try drive/in/file $at/home/a/file
+    try copy $at /home/a/file; "$0" remove $app --yes; ls -A $1; cat drive/in/file other/file' "$0" $apps $app
+''', '''
+mine
+mine
+sam-jail: "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1": something is mounted at "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1/home/a/at", such as a drive. Unmount it first
+all is there
+mine
+theirs
+sam-jail: "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1": something is mounted at "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1/home/a/at", such as a drive. Unmount it first
+all is there
+theirs
+mine
+sam-jail: "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1": something is mounted at "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1/home/a/file", such as a drive. Unmount it first
+all is there
+mine
+own
+sam-jail: "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1": something is mounted at "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1", such as a drive. Unmount it first
+all is there
+own
+SAM removed the app appimage-app-1
+.adding-1-1
+mine
+theirs
 ''']
 
 # An app filled a folder with 450,000 files of the longest names, about 140 MB

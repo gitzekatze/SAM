@@ -505,10 +505,10 @@ fn add(
     let ids = record::ids(host.home()).filter(|id| intake::alike(id, appimage));
     let alike: Vec<_> = ids.map(|id| id.as_str().to_owned()).collect();
     if known.is_none() && !alike.is_empty() {
+        let how = if ASKS.load(SeqCst) { "" } else { " (--for ID)" };
         told(&format!(
             "SAM has {} by the same name already. This file becomes an app of its own, with an \
-             empty home. If it is a newer version, `sam-jail add APPIMAGE --for ID` gives it to \
-             that app instead",
+             empty home. If it is a newer version, update that app from this file instead{how}",
             alike.join(", ")
         ));
     }

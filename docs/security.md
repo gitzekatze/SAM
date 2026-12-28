@@ -2790,12 +2790,17 @@ How these stay protected with the home writable:
   `core/tests/cases/places-an-extra-folder-at-the-place-of-a-read-only-one-is-read-only-too.toml`,
   `a_bind_mount_is_judged_as_the_place_it_shows`). Today's SAM does so for
   the user folders (`user_folders_at_one_place_take_the_stricter_access`). A
-  folder granted inside another keeps its own access. Not covered: a writable
-  folder that holds a read-only one through a bind mount alone (`/data`
-  writable, and `~/pics`, where `/data/pics` is mounted, read-only): the app
-  can change the pictures through `/data/pics`. On a file system that repeats
-  inode numbers, as some network and FUSE mounts do, two folders can count as
-  one place, which is too strict but never too open.
+  folder granted inside another keeps its own access. A file you open from a
+  folder that the app may only read stays read-only in both SAMs, also where
+  the app may change the files you open
+  (`core/tests/cases/places-a-file-opened-from-a-read-only-folder-stays-read-only.toml`).
+  Not covered: a writable folder that holds a read-only one through a bind
+  mount alone (`/data` writable, and `~/pics`, where `/data/pics` is mounted,
+  read-only): the app can change the pictures through `/data/pics`. The same
+  holds for a file you open by a second name (a bind mount or a hard link) that
+  lies outside the read-only folder. On a file system that repeats inode
+  numbers, as some network and FUSE mounts do, two folders can count as one
+  place, which is too strict but never too open.
 - **Extra folders remember where they lead.** When you grant an extra
   folder, read-only or writable, SAM remembers where it really leads,
   links followed (a `~/Music` that is a link to `/data/music` remembers
@@ -4657,7 +4662,16 @@ app only gives words to show, to sort by and to know its windows by
 - No rule can tell whose window class an app names: one that names another
   app's class, such as `firefox`, may have GNOME show that app's windows under
   its own name and icon, and "New Window" there then starts it, in its box.
-- A remove deletes the entry first, unless the app still runs. An entry whose
+- A remove deletes nothing where something is mounted in the app's folder, such
+  as a drive, an `sshfs` folder or a folder of the same drive in its private
+  home: the core looks for that first and names the place, and the app stays
+  whole until you unmount it. What stopped adds left is cleared by the same
+  rule (`sam_lists_every_app_and_stops_and_removes_the_one_named_alone`). *Not
+  covered:* a mount that comes while the remove runs, or that lies in a folder
+  with more than 200,000 names, may stop the remove half-way; what is mounted
+  loses nothing then either.
+- A remove deletes the entry first, unless the app still runs or the look
+  before it finds a reason to stop. An entry whose
   command you changed in any way stays, and so do a link in its place and one
   that SAM cannot delete; the core names it. Where the remove then fails at
   another step, the entry is gone already although the app is still there, or
@@ -4948,7 +4962,9 @@ these points:
   and *Harmless* where it may only read them; today's SAM gives that setting
   no rating of its own. A file opened from a granted folder that the app may
   change stays changeable like the rest of that folder
-  (`core/tests/cases/places-a-file-opened-from-a-folder-the-app-may-change-stays-changeable.toml`).
+  (`core/tests/cases/places-a-file-opened-from-a-folder-the-app-may-change-stays-changeable.toml`),
+  and one from a folder that the app may only read stays read-only
+  (`core/tests/cases/places-a-file-opened-from-a-read-only-folder-stays-read-only.toml`).
 
 `sam-jail add` and `sam-jail review` print the same list: each grant with its
 rating, the riskiest last, right above the question, and where a folder leads

@@ -114,7 +114,7 @@ pub fn check(main: &Rc<Main>) {
                 "ok" => "object-select-symbolic",
                 "warning" => "dialog-warning-symbolic",
                 "missing" => "dialog-error-symbolic",
-                _ => "dialog-question-symbolic",
+                _ => "content-loading-symbolic",
             };
             let row = ask::row(&format!("{}: {}", point.name, point.state), &point.says);
             row.add_prefix(&gtk::Image::from_icon_name(icon));
