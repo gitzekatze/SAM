@@ -175,17 +175,15 @@ fn granted_places_are_shown_where_they_really_are() {
         (h.path("/run/media/sam:test/stick"), rw),
     ];
     assert_eq!(shown.collect::<Vec<_>>(), want);
-    let opened: Vec<_> = judged
-        .opened
-        .into_iter()
-        .map(|o| (o.real, o.access))
-        .collect();
-    assert_eq!(opened, [(h.path("work/pics/a.png"), rw)]);
+    // A file opened from a folder that the app may only read is shown by that
+    // folder alone, so it stays read-only.
+    assert_eq!(judged.opened.len(), 0);
     // The level of opened files; on means what it always meant.
     for (level, access) in [("true", rw), ("'read-write'", rw), ("'read-only'", ro)] {
         let text = format!("format = 1\nfiles.opened_files = {level}");
-        let judged = h.judge(&text, &["notes"]).unwrap();
-        assert_eq!(judged.opened[0].access, access, "{level}");
+        let opened = h.judge(&text, &["notes"]).unwrap().opened;
+        let want = (&h.path("work/pics/a.png"), access);
+        assert_eq!((&opened[0].real, opened[0].access), want, "{level}");
     }
     let off = "the app may not be handed files to open: its permissions leave opened_files off";
     for text in ["format = 1", "format = 1\nfiles.opened_files = false"] {
@@ -414,6 +412,11 @@ fn rule_4_shows_start_places_and_the_folders_that_hold_them_read_only() {
     let read_only = h.grant("tools", "read-only").unwrap();
     assert_eq!(read_only.shown[0].read_only_because, None);
     assert_eq!(refused(h.open("bin/run")), 4);
+    // Another file of a folder that this rule makes read-only stays so too.
+    h.file("tools/other", "");
+    let tools = "[{ path = '{home}/tools', access = 'read-write' }]";
+    let tools = format!("format = 1\nfiles = {{ opened_files = true, extra_folders = {tools} }}");
+    assert_eq!(h.judge(&tools, &["tools/other"]).unwrap().opened.len(), 0);
     // user-dirs.dirs is read from XDG_CONFIG_HOME.
     h.file("cfg/user-dirs.dirs", r#"XDG_MUSIC_DIR="$HOME/Sound""#);
     let music = "format = 1\nfiles.user_folders.music = 'read-only'";
