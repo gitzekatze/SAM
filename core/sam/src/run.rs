@@ -484,8 +484,8 @@ pub fn start(
     let linked = host.linked_looks(&shown).into_iter();
     let linked: Vec<_> = linked.map(quoted).collect();
     // Where the app's home holds a file or a link in the place of one, the app
-    // keeps that: Bubblewrap would mount nothing there, or where the link
-    // leads. SAM looks by the home's handle, with no link followed.
+    // keeps that, as Bubblewrap mounts no folder there and would end. SAM looks
+    // by the home's handle, with no link followed.
     let mut own = vec![];
     shown.retain(|(_, place, _)| {
         let there = places::open_beneath(&home, place.strip_prefix(at).unwrap_or(place));
