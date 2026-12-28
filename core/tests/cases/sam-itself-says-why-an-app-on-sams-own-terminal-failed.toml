@@ -2,7 +2,6 @@
 # log: SAM keeps the end of it in memory alone, and says why the app failed
 # once the person has the terminal back.
 threat = "An app's output talks SAM into granting access"
-targets = ["core"]
 outside_exit = "code 134"
 
 [permissions]

@@ -70,15 +70,3 @@ pub fn server(work: &Path, runtime: &Path) -> [Daemon; 2] {
     }
     [pipewire, start("/usr/bin/wireplumber", ["-p", "policy"])]
 }
-
-// Whether the computer's PipeWire can refuse to load modules: 1.2 or newer
-// ("Linked with libpipewire 1.6.2").
-pub fn refuses_modules() -> bool {
-    let out = Command::new("/usr/bin/pipewire").arg("--version").output();
-    let said = String::from_utf8(out.unwrap().stdout).unwrap();
-    let mut version = said.split_whitespace().last().unwrap_or("").split('.');
-    let mut number = || version.next().and_then(|n| n.parse::<u32>().ok());
-    let version = (number(), number());
-    assert!(version.1.is_some(), "PipeWire's version: {said}");
-    version >= (Some(1), Some(2))
-}

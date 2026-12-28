@@ -5,7 +5,6 @@
 # the filter's own refusal, while outside every box the harness's stand-in
 # portal answers it on any object.
 threat = "An app uses a function of the desktop portal that SAM refuses"
-targets = ["core"]
 
 [permissions]
 format = 1

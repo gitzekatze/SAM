@@ -3,7 +3,6 @@
 # in ~/dotfiles and linked, as stow makes them), fails before the app runs,
 # with the reason of place rule 6 for the first folder: the app never runs.
 threat = "An app makes itself start later outside the sandbox"
-targets = ["core"]
 
 [home]
 files = { "dotfiles/bashrc" = "# mine\n", "work/notes.txt" = "notes\n" }

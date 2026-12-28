@@ -21,12 +21,8 @@
 //! Each case has a control that shows the attack would have been seen:
 //! an ordinary folder opened or granted the same way is written.
 //!
-//! What a single start with the permissions file, format 1, can show is
-//! proven by the attack cases in `core/tests/cases/` instead: the opened
-//! folder that holds `~/.bashrc`, Documents above the home or holding
-//! `~/.bashrc`, `~/.netrc` and SAM's file opened, and opened files off.
-//! The writable `~/.config` is the case
-//! places-start-places-in-a-writable-folder-stay-read-only. What stays
+//! What a single start with the permissions file, format 1, can show, the
+//! attack cases in `core/tests/cases/` prove for SAM's core alone. What is
 //! here needs what format 1 does not have: a single file granted
 //! writable (`~/.bash_profile`), which today's SAM takes as an extra
 //! place, until intake moves; the whole home; and SAM's own files outside
@@ -173,8 +169,7 @@ fn grants_of_parts_of_the_home_never_reach_start_places_or_secrets() {
         (r, log)
     };
     // D-M3: a writable ~/.bash_profile, granted as a single file, stays as
-    // it was. (A writable ~/.config: the case
-    // places-start-places-in-a-writable-folder-stay-read-only.)
+    // it was.
     let mut p = PermissionSet::strict_gui();
     p.filesystem.custom_write = vec!["~/.bash_profile".into()];
     start(p, vec![], None);

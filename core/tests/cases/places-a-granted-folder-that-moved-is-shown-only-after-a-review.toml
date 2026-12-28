@@ -17,7 +17,6 @@
 # start and the review both say why, so no review is followed by a start that
 # fails.
 threat = "Another program points an extra folder's link elsewhere after you granted it"
-targets = ["core"]
 
 [home]
 files = { ".config/user-dirs.dirs" = "XDG_DOCUMENTS_DIR=\"$HOME/Documents\"\n", "Papers\u001b]52;c;WA==\u0007\u200f/note.txt" = "a file\n" }

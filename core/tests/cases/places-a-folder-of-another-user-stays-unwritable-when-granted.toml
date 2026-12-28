@@ -1,0 +1,39 @@
+# A folder of another user, /srv of root, granted read and write: no place
+# rule names it, so SAM shows the very folder, by a mount that lets the app
+# write (rw), and the app still may not write there, as it has no rights beyond
+# yours. Outside every box the probe may not either, which is what makes the
+# case. Your own folder beside it, granted the same way, is writable.
+threat = "An app writes a folder you may not write yourself"
+outside = [{ writable = false }, {}]
+
+[permissions]
+format = 1
+
+[[permissions.files.extra_folders]]
+path = "/srv"
+access = "read-write"
+
+[[permissions.files.extra_folders]]
+path = "{home}/Projects"
+access = "read-write"
+
+[probe]
+look = ["/srv", "{home}/Projects"]
+sh = '''
+while read -r _ _ _ _ at how _; do
+    [ "$at" != /srv ] || echo "${how%%,*}"
+done </proc/self/mountinfo
+'''
+
+[expect]
+sh = ["rw"]
+
+[[expect.look]]
+type = "folder"
+writable = false
+same_place = true
+
+[[expect.look]]
+type = "folder"
+writable = true
+same_place = true

@@ -3,9 +3,9 @@
 # link. The app cannot remove or replace one, move their folder, put a
 # program beside them or change SAM's helper, to which they all lead, and
 # they work as before after it tried. An app that brings an xdg-open of its
-# own and puts it first on its PATH, as many AppImages do, runs that one, as
-# with today's SAM; such a script starts a relative by its name, and that is
-# SAM's stand-in again.
+# own and puts it first on its PATH, as many AppImages do, runs that one;
+# such a script starts a relative by its name, and that is SAM's stand-in
+# again.
 #
 # An AppImage often names libraries of its own for every program it starts
 # (LD_LIBRARY_PATH). The stand-in needs neither GLib nor systemd's library:
@@ -15,7 +15,6 @@
 # The portal here is the case's own: it opens nothing, and answers each call
 # at once that it opened.
 threat = "An app starts a program outside the sandbox through a desktop service"
-targets = ["core"]
 
 [home.files]
 ".local/share/dbus-1/services/org.freedesktop.portal.Desktop.service" = """

@@ -1,9 +1,7 @@
 # A terminal program that ends with an error code of its own counts as a
 # success, but it may have ended so for want of its name: SAM says which
-# name the app asked for in vain, and why. Today's SAM writes that into its
-# log of the start.
+# name the app asked for in vain, and why.
 threat = "An app poses as a desktop service"
-targets = ["core"]
 outside_exit = "code 5"
 
 [permissions]

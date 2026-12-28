@@ -3,7 +3,6 @@
 # ~/.fonts, which leads there, and SAM names ~/.fonts. ~/.icons leads to the
 # icons, which hold nothing of the kind, and both places are shown.
 threat = "An app reads your files, keys or passwords"
-targets = ["core"]
 
 [home]
 files = { ".local/share/fonts/git/credentials" = "a\n", ".local/share/icons/a.svg" = "a\n" }

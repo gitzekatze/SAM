@@ -3,7 +3,6 @@
 # a folder it does not show. ~/.themes is a link to itself, which stops no
 # start.
 threat = "An app reads your files, keys or passwords"
-targets = ["core"]
 
 [home]
 files = { ".fonts/a.ttf" = "a\n", "kept/icons/b.svg" = "b\n" }

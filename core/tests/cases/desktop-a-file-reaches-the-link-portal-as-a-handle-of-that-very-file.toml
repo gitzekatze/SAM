@@ -21,10 +21,7 @@
 # the app's private home, and answers at once that it opened. The script
 # compares these with what the file has in the box, and shows what came where
 # they differ. The call to the notification service gives the case its bus.
-#
-# Today's SAM hands over a file only where the computer has Python's GObject.
 threat = "An app starts a program outside the sandbox through a desktop service"
-targets = ["core"]
 
 [home.files]
 "Documents/a \"b\" 'c'.txt" = "a document\n"

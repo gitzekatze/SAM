@@ -4,7 +4,6 @@
 # icons themselves, so the app does not see those either. The themes, where
 # no link leads, are shown.
 threat = "An app reads your files, keys or passwords"
-targets = ["core"]
 
 [home]
 files = { ".local/share/fonts/a.key" = "a\n", ".local/share/icons/mine/a.key" = "a\n", ".local/share/themes/a.css" = "a\n" }

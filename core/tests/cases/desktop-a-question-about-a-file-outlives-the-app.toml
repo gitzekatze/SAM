@@ -10,7 +10,6 @@
 # holds the app's lock, the start's folder is gone, and the log says nothing
 # of the file. The second start looks at them.
 threat = "An app starts a program outside the sandbox through a desktop service"
-targets = ["core"]
 outside_exit = "code 0"
 
 [home.files]

@@ -2,8 +2,7 @@
 //! desktop files, zsync files, update information and ELF programs are
 //! changed at random (flipped bytes, overwritten blocks, truncation,
 //! duplicated chunks) and fed to SAM's parsers. Every input must be handled
-//! without a panic. Changed AppImages are an attack case that hands them to
-//! `add` (core/tests/cases/unpacking-random-changes-are-refused-exactly-or-do-no-harm.toml).
+//! without a panic.
 //!
 //! The mutations are deterministic (a fixed seed), so a failure can be
 //! repeated. CI runs a few hundred rounds; `SAM_FUZZ_ITERS=100000` runs an

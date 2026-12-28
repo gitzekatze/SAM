@@ -120,10 +120,8 @@
 // first case that asks one: the harness compares only the keys a case
 // lists, so a new key needs no new version of the line.
 //
-// The flags have the form --flag=VALUE, because today's SAM shares every
-// argument that names a file or folder and does not start with "-" as a
-// file opened with the app. Other arguments (the opened files, a "--") are
-// not looked at.
+// The flags have the form --flag=VALUE. Other arguments (the opened files, a
+// "--") are not looked at.
 
 mod bus;
 mod noise;

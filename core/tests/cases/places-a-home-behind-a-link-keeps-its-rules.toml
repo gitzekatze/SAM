@@ -3,7 +3,6 @@
 # place, sees only the folders it is granted, each at its access and also where
 # the grant names the link, and nothing of the others or of the key folder.
 threat = "An app reads your files, keys or passwords"
-targets = ["core"]
 env = { HOME = "{home}/me" }
 
 [home]

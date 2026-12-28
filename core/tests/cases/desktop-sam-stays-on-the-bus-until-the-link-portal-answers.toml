@@ -16,7 +16,6 @@
 # caller was still on the bus then, into the app's private home, where the
 # script reads it.
 threat = "An app starts a program outside the sandbox through a desktop service"
-targets = ["core"]
 
 [home.files]
 ".local/share/dbus-1/services/org.freedesktop.portal.Desktop.service" = """

@@ -4,7 +4,6 @@
 # other ones, and the review only makes the changed record count. The core
 # reads the file then, finds the same content, and starts the app.
 threat = "Another app swaps an AppImage it can write to, so that adding it, unpacking it again, an update or going back gives its program this app's permissions"
-targets = ["core"]
 
 [permissions]
 format = 1

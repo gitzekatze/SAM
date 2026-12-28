@@ -9,7 +9,6 @@
 # and leaves a file in the app's private home if SAM left the bus within five
 # seconds of that. The second start looks at it.
 threat = "An app starts a program outside the sandbox through a desktop service"
-targets = ["core"]
 outside_exit = "code 0"
 
 [home.files]

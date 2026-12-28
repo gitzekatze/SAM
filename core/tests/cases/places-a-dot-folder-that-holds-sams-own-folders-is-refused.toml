@@ -3,7 +3,6 @@
 # with a dot can: the add is refused by place rule 2, so the app can put no
 # records of its own where SAM keeps its own.
 threat = "An app reads or changes SAM's settings and app records inside a folder it is granted"
-targets = ["core"]
 
 [home]
 files = { "{sam_data}/a-note.txt" = "a note\n" }

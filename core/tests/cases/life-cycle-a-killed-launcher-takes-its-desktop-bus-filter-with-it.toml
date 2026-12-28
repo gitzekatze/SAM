@@ -4,8 +4,7 @@
 # beside the sandbox, ends with its launcher, as the sandbox does. The
 # harness takes each process below SAM's start, the filter among them,
 # and each must end. A start the harness ends asks nothing on the bus, so
-# the case has no bus of its own: SAM's core starts its filter all the
-# same, while today's SAM starts none where it finds no session bus.
+# the case has no bus of its own: SAM starts its filter all the same.
 # Removing the app afterwards works, and leaves nothing of the app in the
 # runtime folder or outside SAM's own folders.
 threat = "An app keeps running unsupervised after SAM's launcher crashes or is killed"

@@ -2,10 +2,8 @@
 # computer's network shared, where abstract sockets made outside the box
 # are in reach, the reply to the start says that Landlock holds with its
 # fence ("fence on"), and the fence does refuse the app an abstract socket
-# of the computer (EPERM). Today's SAM keeps this report in its launch
-# record in its own words, which its own test (breakout) reads.
+# of the computer (EPERM).
 threat = "SAM claims protection it did not apply"
-targets = ["core"]
 
 [permissions]
 format = 1

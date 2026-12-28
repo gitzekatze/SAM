@@ -10,11 +10,9 @@
 # program (`/`) is refused with the filter's own refusal, while outside
 # every box the stand-in answers it on any object. So the other portal
 # cases show the filter refusing single functions, not the portal as a
-# whole or the bus. The link portal is not among them, as SAM's core
-# refuses it and today's SAM does not:
-# desktop-the-link-portal-is-refused-without-its-switch and
-# desktop-todays-link-portal-is-reachable. Without the network the core
-# refuses the network and proxy monitors too:
+# whole or the bus. The link portal is not among them, as SAM refuses it:
+# desktop-the-link-portal-is-refused-without-its-switch. Without the network
+# SAM refuses the network and proxy monitors too:
 # desktop-an-app-without-the-network-asks-the-portal-nothing-about-it.
 threat = "An app uses a function of the desktop portal that SAM refuses"
 

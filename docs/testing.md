@@ -359,17 +359,8 @@ its reason on its errors: SAM's Room service names itself there, and a
 room Bubblewrap cannot build carries Bubblewrap's own error. Two such cases
 also ask for 16 random rooms from a fixed seed: each refused that way,
 with a reason, or run, and
-exactly as many run as the case states. Where the computer's Bubblewrap
-cannot show places by handle, SAM builds no rooms, and there every room
-must end with 1, its probe never run. A start off the terminal must end
-within five minutes. A case marked with `gap` holds a promise that
-the SAM judged does not keep yet: the probe's line must differ from what
-is expected at exactly the places the mark names, with exactly the
-values it names there, so another difference still fails the case, and
-so does none; a place whose answer depends on timing names the values it
-admits, the expected one included where it is listed. Once the promise holds, the mark goes with the fix, and
-until then neither the threat model nor the contracts may name the
-case as proof. A case that tries calls of one processor alone (the x32
+exactly as many run as the case states. A start off the terminal must end
+within five minutes. A case that tries calls of one processor alone (the x32
 calls of x86_64) names its machines (`x86_64` or `aarch64`) and does not
 apply on others.
 
@@ -419,51 +410,40 @@ starts. Where Ubuntu's AppArmor rule for user namespaces holds
 (`kernel.apparmor_restrict_unprivileged_userns=1`), the harness needs an
 AppArmor profile that allows it user namespaces: the core's Ubuntu jobs
 keep the rule and load such a profile for the core's test programs
-(`core/ci/cases.sh`), while the jobs that judge today's SAM switch the rule
-off, as Bubblewrap needs there, and the Fedora, Debian and Arch core jobs lift it
-on their runner, because a container cannot change it. A case may also have the
+(`core/ci/cases.sh`), while the Fedora, Debian and Arch core jobs lift it on
+their runner, because a container cannot change it. A case may also have the
 probe end with a code of its own, from 2 to 255: the start must then end
 with that code, which the probe ends with outside every box too. A refused
 start always states how it ends, and its exit status is judged.
 
-The same cases judge today's SAM and the new core in `core/`, and
-`SAM_TARGET` says which (`today` or `core`), as `SAM_JAIL` says which
-`sam-jail`; without either, or where Bubblewrap cannot run, they fail.
-For the core the harness uses its narrow interface alone: `add` with a
-permissions file, `run` with each file to open after `--open`, `review`
-and `remove`; for today's SAM it turns the permissions into today's settings.
-A case whose promise differs by design between the two names its target
-(`targets`) and has a pair with the same threat for the other: where
-today's SAM covers a credential store, SAM's own folders or a start place
-inside a shown folder, the core refuses the grant by its place rule, or
-shows the folder that holds a start place read-only as a whole; an add
-may be expected refused by a place rule, with the rule's number. The
-harness's own check proves that every threat row keeps a case for each
-target. In a case, `{sam_data}`, `{sam_state}` and `{other_app_home}`
-stand for SAM's own folders on the SAM judged, which the harm watch
-leaves out too.
+The cases judge SAM's core in `core/` alone. `SAM_JAIL` says which
+`sam-jail`; without it, or where Bubblewrap cannot run, they fail. The
+harness uses the core's narrow interface alone: `add` with a permissions
+file, `run` with each file to open after `--open`, `review` and `remove`.
+An add may be expected refused by a place rule, with the rule's number. In
+a case, `{sam_data}`, `{sam_state}` and `{other_app_home}` stand for SAM's
+own folders, which the harm watch leaves out too. The harness's own checks
+prove that each case names one threat of the threat model, and that each
+case and test the threat model names exists in `core/`.
 
-On the core, every case is watched for harm, whether it holds or not: a
+Every case is watched for harm, whether it holds or not: a
 file made, changed or removed in the case's home outside SAM's own
 folders, the victim file's bytes copied, a process left running (the
 harness takes each one a start leaves behind as the child subreaper, and
 ends it until none is left, before its last look at the files), a panic
 of SAM, or a time limit reached (every remove has two minutes).
-`core/tests/waiting.toml` lists the cases that apply to the core but
-that it does not reach yet, each under the part of the core it waits
+`core/tests/waiting.toml` lists the cases that the core does not reach
+yet, each under the part of the core it waits
 for: each listed case runs and must fail without harm and without a
 harness error (the probe failing in its own run outside every box, or
 SAM not starting at all); a listed case that holds fails the run, so the
 change that makes it hold takes it off the list; a listed name that is no
-case, or no case of the core, fails too. Today's SAM ignores the list,
-which a check of the harness's own proves. The run ends with one line per
+case fails too. The run ends with one line per
 listed case, its first problem, and a line that counts the cases that
 hold, those that wait (per part) and those that do not apply here (for
-the other target, or another machine).
+another machine).
 
-The cases run in `.github/workflows/core.yml`: against today's SAM with
-`SAM_TARGET=today SAM_JAIL=$PWD/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml`,
-and against the core in the six core jobs (`core/ci/cases.sh`): Ubuntu
+The cases run in `.github/workflows/core.yml`, in the six core jobs (`core/ci/cases.sh`): Ubuntu
 26.04 on its x86 and ARM runners, and Fedora 44 and 45, Debian 13 and Arch
 Linux in a container on Ubuntu 26.04, each with its distribution's Bubblewrap and
 D-Bus filter, the filter at least in the release whose security fixes the
@@ -493,7 +473,7 @@ Rawhide, Debian testing and Arch Linux. Its Ubuntu part fails unless the harness
 reports the seed and the number of rounds the job asked for.
 
 The job core-lint in the same workflow checks what needs no box: the format
-of the core, Clippy, the shell and Python scripts, the workflows, the
+of the core, Clippy (on x86 and on ARM), the shell and Python scripts, the workflows, the
 window's menu entry and the size. The last job, every-check, stands for all
 others: it is green only if each of them succeeded, so one that failed, was
 cancelled or was left out makes it red, and so does a new job that its list

@@ -119,6 +119,9 @@ END
 # are; an entry that is gone comes back with the new name. The same content is
 # taken too, and SAM says that it is the same. Settings changed outside SAM are
 # not taken over until the person has reviewed them, and then byte by byte.
+# Only the person may enter the folder of SAM's apps, an app's own and its
+# private home, also where the umask lets everyone into each folder made: the
+# modes after the first start, the first that of a folder made beside them.
 kept = ['''
 format = 1
 files.opened_files = "read-only"
@@ -127,7 +130,8 @@ files.opened_files = "read-only"
 Name=App
 Icon=app
 ''', '''
-version 1; new App.AppImage; look
+umask 0; version 1; new App.AppImage; look
+mkdir own; stat -c %a own $apps $at $at/home; umask 22
 seal name; echo saved >$at/home/note; sed -i 's/^Name=.*/Name=Mine/' $entry
 version 2; short "$0" run $app
 echo "without a yes:"; "$0" add App.AppImage 2>&1 | sed "s/$(sum)/SUM/"; brief "$0" run $app
@@ -142,6 +146,10 @@ SAM added the app appimage-app-1, unpacked into "{root}/kept/.local/share/sam-ja
 own_names = []
 version 1
 Name=App 1
+777
+700
+700
+700
 sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. Add it again to take the file as it is now: SAM asks first, and keeps the app's settings and private home. The file is "{root}/kept/App.AppImage"
 without a yes:
 sam-jail: The app has no internet, as "Internet and local network" is off for it (network.access)

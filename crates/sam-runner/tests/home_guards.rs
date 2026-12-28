@@ -199,8 +199,6 @@ fn the_home_protections_hold_whatever_else_is_granted() {
     // place is shown read-only, with or without the whole home; without
     // it, `conf.d/evil.fish` ran at the next shell outside the sandbox.
     // (The start with the whole home writable above wrote `~/work` too.)
-    // Without the whole home: the case
-    // places-a-writable-folder-inside-a-start-place-stays-read-only.
     let _ = fs::remove_file(home.join("work/ok.txt"));
     for access in [Access::Ro, Access::Rw] {
         let whole_home = Some(access);
@@ -222,8 +220,7 @@ fn the_home_protections_hold_whatever_else_is_granted() {
     // A folder inside a start place kept through a link into a writable
     // folder (stow), granted itself: read-only where it leads, also below
     // the writable home, where the start place's own lock does not reach
-    // it, and the folder between pinned. Without the whole home: the case
-    // places-a-start-place-kept-as-a-link-into-a-writable-folder-stays-read-only.
+    // it, and the folder between pinned.
     fs::write(home.join("work/STOW"), "").unwrap();
     let mut p = PermissionSet::strict_gui();
     p.filesystem.home = true;

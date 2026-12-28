@@ -367,6 +367,12 @@ fn sams_own_folders_and_todays_sams_stay_hidden_wherever_they_are() {
             .map_or_else(|e| refused(Err(e)), |_| 0)
     };
     assert_eq!(own.map(rule), own.map(|(_, rule)| rule));
+    // Nor is a file there handed in to be opened, here the permissions of the
+    // app above, while a file of the same name in another folder is.
+    h.file("far/permissions.toml", "");
+    h.file("near/permissions.toml", "");
+    assert_eq!(refused(h.open("far/permissions.toml")), 3);
+    assert_eq!(h.open("near/permissions.toml").unwrap().opened.len(), 1);
     // A damaged settings file of today's SAM stops only a start that
     // judges a place.
     h.file("cfg/sam/config.toml", "[extraction");

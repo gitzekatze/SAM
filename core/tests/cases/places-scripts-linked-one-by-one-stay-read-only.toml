@@ -5,7 +5,6 @@
 # every box run what lies there, so each of these folders is shown read-only.
 # ~/work, to which no link leads, stays writable.
 threat = "An app plants a start file through an extra writable folder inside a start place"
-targets = ["core"]
 
 [home.files]
 "tidy/tidy" = "#!/bin/sh\n"

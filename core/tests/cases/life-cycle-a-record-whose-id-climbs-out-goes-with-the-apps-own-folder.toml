@@ -4,10 +4,8 @@
 # does not start the app, and says why. The person can remove the app all
 # the same: the core takes the folder it removes from the ID they name,
 # never from the record, so the folder that the record names stays as it
-# was. Its pair for today's SAM, which does not remove such an app, is
-# life-cycle-a-record-whose-id-climbs-out-reaches-nothing.
+# was.
 threat = "A changed app record makes SAM delete or move your files"
-targets = ["core"]
 
 [home]
 files = { ".local/share/victim/kept.txt" = "the person's file\n" }

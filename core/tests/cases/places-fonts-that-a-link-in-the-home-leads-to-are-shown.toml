@@ -4,7 +4,6 @@
 # leads to a folder that is none of these: SAM does not show it and names the
 # link, and the icons in the data folder stay shown.
 threat = "An app reads your files, keys or passwords"
-targets = ["core"]
 
 [home]
 files = { ".local/share/fonts/a.ttf" = "a\n", ".local/share/icons/a.svg" = "a\n", "kept/icons/b.svg" = "b\n" }
