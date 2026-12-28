@@ -2812,15 +2812,17 @@ How these stay protected with the home writable:
   app starts, where SAM reaches it through a link in a folder that this start
   shows writable, or in the app's private home, also where only one link of
   several on the way lies there, where a folder on the way is the link, and
-  where that folder has a second name (a link or a bind mount). SAM names the
-  link and the file, and you open the file by the path that it leads to if you
-  want the app to have it. SAM cannot tell your own link in such a folder from
-  one of the app's, so it refuses that too, each time. Where your link leads to
-  a folder, such as `~/Documents/Work` to `/data/Work`, grant the app the folder
-  it leads to, and its files open again. SAM refuses nothing where the file lies
-  in a folder that you granted, as the app gains nothing by the link, and
-  nothing where your link lies in a folder that the app cannot change
-  (`a_link_that_an_app_left_hands_it_no_file`).
+  where that folder has a second name (a link or a bind mount). It does so too
+  where you name a file without its path, in a folder that your shell entered
+  through such a link; where that link is gone or leads elsewhere by then, SAM
+  wants the file's full path. SAM names the link and the file, and you open the
+  file by the path that it leads to if you want the app to have it. SAM cannot
+  tell your own link in such a folder from one of the app's, so it refuses that
+  too, each time. Where your link leads to a folder, such as `~/Documents/Work`
+  to `/data/Work`, grant the app the folder it leads to, and its files open
+  again. SAM refuses nothing where the file lies in a folder that you granted,
+  as the app gains nothing by the link, and nothing where your link lies in a
+  folder that the app cannot change (`a_link_that_an_app_left_hands_it_no_file`).
   Not covered: a link the app left that now lies where the app can change
   nothing: you took the folder away or made it read-only, you moved or copied
   the link or a folder with it (`~/Downloads/trip` to `~/Pictures`), or a
@@ -2829,10 +2831,13 @@ How these stay protected with the home writable:
   second path which SAM cannot tell to be the same folder, as can happen with a
   network share that is mounted twice, or with a pool of disks beside its disk;
   a link that one app left and you open with another, which then gets the file;
-  and files that you open with a program outside any box. Where a folder granted
-  read-only inside a writable one is reached by a second mount, a link in it
-  counts as one the app could have made, which is too strict but never too open.
-  Today's SAM follows a link in a granted folder.
+  a file named without its path, where your shell knows only the real path of the
+  folder, as after `cd -P`, in a terminal that was started in it, or in a script
+  that was started there after the link was gone; and files that you open with a
+  program outside any box. Where a folder granted read-only inside a writable
+  one is reached by a second mount, a link in it counts as one the app could
+  have made, which is too strict but never too open. Today's SAM follows a link
+  in a granted folder.
 - **Extra folders remember where they lead.** When you grant an extra
   folder, read-only or writable, SAM remembers where it really leads,
   links followed (a `~/Music` that is a link to `/data/music` remembers

@@ -285,9 +285,18 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
         }
         _ => {}
     }
+    // A file named without its path lies in the folder that the person is in, by
+    // the path that their shell came there (PWD), as SAM must see a link on it
+    // that the app could have made (place rule 7). Where that path leads there
+    // no more, the app may have taken its link away: then the name stays as it
+    // is, and the start refuses it.
+    let here = std::env::current_dir().ok();
+    let came = std::env::var_os("PWD").map(PathBuf::from);
+    let came = came.filter(|at| at.canonicalize().ok() == here);
+    let full = |file: &OsString| came.as_ref().map_or(file.into(), |at| at.join(file));
     let mut rest = rest.iter();
     if what == "open" {
-        let opened: Vec<_> = rest.map(PathBuf::from).collect();
+        let opened: Vec<_> = rest.map(full).collect();
         // The box shows a file at its real path; one that has none stops the
         // start (places::judge).
         let real = opened.iter().flat_map(|p| places::real_path(p));
@@ -304,7 +313,7 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
         let mut opened = Vec::new();
         while let Some(arg) = rest.next() {
             match arg.to_str() {
-                Some("--open") => opened.push(PathBuf::from(rest.next()?)),
+                Some("--open") => opened.push(full(rest.next()?)),
                 Some("--") => break,
                 _ => return None,
             }
