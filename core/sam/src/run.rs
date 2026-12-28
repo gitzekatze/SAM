@@ -51,7 +51,11 @@
 //
 // - the app's private home, home/ in its folder, made 0700 at its first
 //   start: writable, at the home's real path, by its handle, with the
-//   folders every home has (HOME_FOLDERS);
+//   folders every home has (HOME_FOLDERS), and in .config the user-dirs.dirs
+//   that names the granted user folders which this start shows, as the person's
+//   own is not there: without it an app saves to its private home, or finds no
+//   such folder. Of two starts at once, the later one's names stay. An app that
+//   changes the file fools only itself, until the next start;
 // - the person's fonts and theme files, but for those in whose place the
 //   app's home holds a file or a link, which SAM names, the granted folders as
 //   judged, the files handed in that no granted folder holds, as the
@@ -477,6 +481,21 @@ pub fn start(
                 quoted(&place)
             ))
         })?;
+    }
+    // Where the app's granted folders are, for programs that look there. What
+    // the app left in the file's place is replaced, not followed.
+    let dirs = judged.user_dirs(&permissions);
+    let told = made(&home, Path::new(".config")).map_err(fail);
+    let told = told.and_then(|config| {
+        let at = by(&config).join("user-dirs.dirs");
+        let same = read_text(&at, false).is_ok_and(|there| there == dirs);
+        (!same).then(|| replace(&at, &dirs)).transpose()
+    });
+    if let Err(e) = told {
+        let why = format!(
+            "SAM did not tell the app where its folders are, in .config/user-dirs.dirs: {e}"
+        );
+        log.line("SAM", why.as_bytes());
     }
     // Each place shown: its handle, where, whether writable.
     let looks = host.looks()?.into_iter().map(|(fd, p)| (fd, p, false));
