@@ -1,0 +1,89 @@
+# The app's permissions, the script of the test in opened.rs, and what it shows.
+
+# The app may change Downloads and Shared, which it is granted by the name of a
+# link, and only read Pictures and a folder in Downloads. It may only read the
+# files opened with it, as reading alone is the loss here.
+permissions = '''
+format = 1
+[files]
+opened_files = "read-only"
+user_folders = { downloads = "read-write", pictures = "read-only" }
+extra_folders = [
+    { path = "{home}/by", access = "read-write" },
+    { path = "{home}/Downloads/kept", access = "read-only" },
+]
+'''
+
+# `open` opens a file with the app, which runs it as a script: each of these
+# says what it is. `plant` has the app leave a link to $1 at $2, from inside its
+# box. Downloads is mounted at media too, and one folder both in Downloads and
+# at stick.
+#
+# The app gets the report it left alone. Then it gets nothing that lies behind a
+# link of its own: in the report's place, behind a link of the person's that
+# leads there, before one of the person's, as a folder on the way, in the folder
+# granted by another name, in Downloads by the name of its other mount, in what
+# is mounted there by the name of that, and in the app's private home.
+#
+# It gets the same file by its own name, and behind links of the person's where
+# the app can change nothing: in the home, in a folder that it may only read,
+# and in one of these inside Downloads. And a link of its own to a file that it
+# is shown anyway stops nothing.
+script = '''
+app() { "$0" run app "$@"; }
+plant() { app -- -c 'ln -sfn "$1" "$2"' - "$PWD/$1" "$PWD/$2"; }
+open() { echo "== $1"; app --open "$PWD/$1" -- "$(realpath "$1")"; }
+mkdir -p Downloads/kept Downloads/stick Pictures Shared Taxes disk media stick
+echo "echo my taxes" >Taxes/2026.pdf
+echo "echo a picture" >Pictures/a.png
+echo "echo a report" >Downloads/report.pdf
+ln -s Shared by; ln -s Taxes/2026.pdf own; ln -s Downloads/report.pdf way
+ln -s ../own Pictures/own; ln -s ../../own Downloads/kept/own
+mount --bind Downloads media
+mount --bind disk Downloads/stick
+mount --bind disk stick
+"$0" review app --yes >/dev/null 2>&1
+
+open Downloads/report.pdf
+plant Taxes/2026.pdf Downloads/report.pdf; open Downloads/report.pdf; open way
+plant own Downloads/more.pdf; open Downloads/more.pdf
+plant Taxes Downloads/old; open Downloads/old/2026.pdf
+plant Taxes/2026.pdf Shared/x; open Shared/x
+open media/report.pdf
+plant Taxes/2026.pdf Downloads/stick/x; open stick/x
+plant Taxes/2026.pdf mine; open .local/share/sam-jail/apps/app/home/mine
+
+for file in Taxes/2026.pdf own Pictures/own Downloads/kept/own; do open $file; done
+plant Pictures/a.png Downloads/a.png; open Downloads/a.png
+'''
+
+shown = '''
+== Downloads/report.pdf
+a report
+== Downloads/report.pdf
+sam-jail: place rule 7: the opened file "{home}/Downloads/report.pdf", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/Downloads/report.pdf", a link in a folder that the app may change, so the app could have made it. If you want the app to have this file, open "{home}/Taxes/2026.pdf" itself.
+== way
+sam-jail: place rule 7: the opened file "{home}/way", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/Downloads/report.pdf", a link in a folder that the app may change, so the app could have made it. If you want the app to have this file, open "{home}/Taxes/2026.pdf" itself.
+== Downloads/more.pdf
+sam-jail: place rule 7: the opened file "{home}/Downloads/more.pdf", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/Downloads/more.pdf", a link in a folder that the app may change, so the app could have made it. If you want the app to have this file, open "{home}/Taxes/2026.pdf" itself.
+== Downloads/old/2026.pdf
+sam-jail: place rule 7: the opened file "{home}/Downloads/old/2026.pdf", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/Downloads/old", a link in a folder that the app may change, so the app could have made it. If you want the app to have this file, open "{home}/Taxes/2026.pdf" itself.
+== Shared/x
+sam-jail: place rule 7: the opened file "{home}/Shared/x", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/Shared/x", a link in a folder that the app may change, so the app could have made it. If you want the app to have this file, open "{home}/Taxes/2026.pdf" itself.
+== media/report.pdf
+sam-jail: place rule 7: the opened file "{home}/media/report.pdf", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/media/report.pdf", a link in a folder that the app may change, so the app could have made it. If you want the app to have this file, open "{home}/Taxes/2026.pdf" itself.
+== stick/x
+sam-jail: place rule 7: the opened file "{home}/stick/x", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/stick/x", a link in a folder that the app may change, so the app could have made it. If you want the app to have this file, open "{home}/Taxes/2026.pdf" itself.
+== .local/share/sam-jail/apps/app/home/mine
+sam-jail: place rule 7: the opened file "{home}/.local/share/sam-jail/apps/app/home/mine", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/.local/share/sam-jail/apps/app/home/mine", a link in a folder that the app may change, so the app could have made it. If you want the app to have this file, open "{home}/Taxes/2026.pdf" itself.
+== Taxes/2026.pdf
+my taxes
+== own
+my taxes
+== Pictures/own
+my taxes
+== Downloads/kept/own
+my taxes
+== Downloads/a.png
+a picture
+'''
