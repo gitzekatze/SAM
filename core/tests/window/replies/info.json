@@ -3,10 +3,10 @@
   "path": "/home/u/Example-1.AppImage", "shown": "/home/u/Example-1.AppImage", "terminal": false,
   "lost": [], "others": [],
   "rows": [
-    {"group": "Always", "key": "", "title": "Its AppImage", "value": "", "rating": "Harmless", "words": "read its AppImage, \"/home/u/Example-1.AppImage\"", "rare": false, "choices": []},
-    {"group": "Files", "key": "files.user_folders.documents", "title": "Documents", "value": "read-only", "rating": "Harmless", "words": "read your Documents folder", "rare": false, "choices": [{"value": "off", "title": "Off"}, {"value": "read-only", "title": "Read"}, {"value": "read-write", "title": "Read and change"}]},
-    {"group": "Desktop", "key": "desktop.x11", "title": "Older windows (X11)", "value": "off", "rating": "Think twice", "words": "read your typing in all X11 apps, capture and control them", "rare": false, "choices": [{"value": "off", "title": "Off"}, {"value": "true", "title": "On"}]},
-    {"group": "Desktop", "key": "desktop.links_unasked", "title": "Open links without asking", "value": "off", "rating": "Dangerous", "words": "start other programs and send data out by links, without a question", "rare": true, "choices": [{"value": "off", "title": "Off"}, {"value": "true", "title": "On"}]},
+    {"group": "Always", "key": "", "title": "Its AppImage", "value": "", "rating": "harmless", "words": "read its AppImage, \"/home/u/Example-1.AppImage\"", "rare": false, "choices": []},
+    {"group": "Files", "key": "files.user_folders.documents", "title": "Documents", "value": "read-only", "rating": "harmless", "words": "read your Documents folder", "rare": false, "choices": [{"value": "off", "title": "Off"}, {"value": "read-only", "title": "Read"}, {"value": "read-write", "title": "Read and change"}]},
+    {"group": "Desktop", "key": "desktop.x11", "title": "Older windows (X11)", "value": "off", "rating": "think-twice", "words": "read your typing in all X11 apps, capture and control them", "rare": false, "choices": [{"value": "off", "title": "Off"}, {"value": "true", "title": "On"}]},
+    {"group": "Desktop", "key": "desktop.links_unasked", "title": "Open links without asking", "value": "off", "rating": "dangerous", "words": "start other programs and send data out by links, without a question", "rare": true, "choices": [{"value": "off", "title": "Off"}, {"value": "true", "title": "On"}]},
     {"group": "Other Folders", "key": "folder:", "title": "Add a _Folder…", "value": "", "rating": "", "words": "", "rare": false, "choices": []}
   ]
 }}

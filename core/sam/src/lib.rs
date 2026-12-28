@@ -78,11 +78,13 @@ pub enum Error {
     // A place rule refuses a place: the rule's number (1 to 6) and why.
     // Shown as "place rule N: why".
     Refused { rule: u8, reason: String },
-    // SAM does not add an AppImage: its answer, one of those the top of
-    // intake.rs names, and why; or a command needs the person's yes first
-    // ("needs your yes", sam-jail.rs), or their review of an app's settings
-    // ("review", record.rs, run.rs), or its AppImage added again ("add
-    // again", run.rs); or no box can be built here ("no box", no_box()).
+    // SAM does not do it: its answer, a code that docs/json.md names, and
+    // why. For an AppImage it does not add, the top of intake.rs names them.
+    // A command may need the person's yes first ("needs-yes", sam-jail.rs), or
+    // their review of an app's settings ("review", record.rs, run.rs), or its
+    // AppImage added again ("add-again", run.rs); or no box can be built here
+    // ("no-box", no_box()); or SAM does not know the command ("usage",
+    // sam-jail.rs).
     Declined { answer: &'static str, why: String },
     // Any other failure, such as a file that cannot be read or is not
     // well formed.
@@ -107,7 +109,7 @@ fn failed(at: &Path, e: impl fmt::Display) -> Error {
 
 // SAM's answer where this computer builds no box, or not this one, and why.
 pub fn no_box(why: String) -> Error {
-    let answer = "no box";
+    let answer = "no-box";
     Error::Declined { answer, why }
 }
 

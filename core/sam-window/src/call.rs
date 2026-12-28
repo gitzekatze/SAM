@@ -72,15 +72,10 @@ pub struct Found {
     pub of: String,
 }
 
+// The app that SAM added, and what it calls itself, which may be empty.
 #[derive(serde::Deserialize)]
 pub struct Added {
     pub app: String,
-    pub entry: Entry,
-}
-
-// What the AppImage says of itself: its name, which may be empty.
-#[derive(serde::Deserialize)]
-pub struct Entry {
     pub name: String,
 }
 

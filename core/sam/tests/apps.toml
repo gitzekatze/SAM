@@ -85,10 +85,10 @@ appimage-stopped-1 (add again): Tom & ‹b›Jerry‹/b›
 apps:
 {"app": "appimage-app-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-app-1/icon.png", "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "", "state": "ready"}
 {"app": "appimage-broken-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-broken-1/icon.png", "name": "appimage-broken-1", "running": false, "says": "SAM cannot read what it stored of this app: \"{root}/states/.local/share/sam-jail/apps/appimage-broken-1/record.toml\": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app", "state": "broken"}
-{"app": "appimage-changed-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-changed-1/icon.png", "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "Its AppImage changed since SAM unpacked it, or SAM cannot look at it.", "state": "add again"}
+{"app": "appimage-changed-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-changed-1/icon.png", "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "Its AppImage changed since SAM unpacked it, or SAM cannot look at it.", "state": "add-again"}
 {"app": "appimage-gone-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-gone-1/icon.png", "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "Its AppImage is gone. The app starts all the same.", "state": "ready"}
 {"app": "appimage-review-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-review-1/icon.png", "name": "X YZ", "running": false, "says": "The settings of appimage-review-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-review-1`.", "state": "review"}
-{"app": "appimage-stopped-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-stopped-1/icon.png", "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "SAM has not finished taking its changed AppImage.", "state": "add again"}
+{"app": "appimage-stopped-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-stopped-1/icon.png", "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "SAM has not finished taking its changed AppImage.", "state": "add-again"}
 found:
 ''']
 
@@ -256,7 +256,7 @@ Icon=app
 add App.AppImage; "$0" logs $app
 for files in /dev/null "/dev/null /dev/null"; do "$0" run $app -- $files >/dev/null 2>&1; done
 "$0" logs $app; "$0" logs $app 2; "$0" --json logs $app 2; "$0" --json logs $app 3
-"$0" logs $app first 2>&1 | cut -c-16; "$0" logs ../$app 2>&1 | cut -c-40
+"$0" logs $app first 2>&1 | head -n 1; "$0" logs ../$app 2>&1 | cut -c-40
 cd .local/state/sam-jail/logs/$app
 printf 'SAM: \033[31mred\302\205\342\200\256 \377\ttab\n' >1.log; "$0" --json logs $app
 rm 1.log; mkfifo 1.log; "$0" logs $app
@@ -271,7 +271,7 @@ app: /dev/null
 SAM: exited normally
 {"data":{"text":"app: 1 files\napp: /dev/null\nSAM: exited normally\n"},"ok":true}
 {"data":null,"error":"SAM keeps no log 3 of appimage-app-1","ok":false}
-sam-jail: usage:
+sam-jail: SAM does not know this command, or one of its arguments.
 sam-jail: "../appimage-app-1" is not a s
 {"data":{"text":"SAM: [31mred  �\ttab\n"},"ok":true}
 sam-jail: "{root}/logs/.local/state/sam-jail/logs/appimage-app-1/1.log": not a regular file of at most 1024 KiB

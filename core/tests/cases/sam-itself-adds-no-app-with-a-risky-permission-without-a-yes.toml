@@ -16,4 +16,4 @@ no_yes = true
 files = { "usr/share/unpacked-without-a-yes" = "a file of the AppImage\n" }
 
 [expect]
-added = "needs your yes"
+added = "needs-yes"

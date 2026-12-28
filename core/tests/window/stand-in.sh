@@ -21,7 +21,7 @@ gone() {
 }
 cd "${0%/*}" || exit
 rating=
-done='{"ok": true, "data": {"app": "appimage-example-1", "entry": {"name": "Example"}}}'
+done='{"ok": true, "data": {"app": "appimage-example-1", "name": "Example"}}'
 case "$2 $3 $4" in
 doctor*)
     [ ! -e doctor.json ] || exec cat doctor.json
@@ -48,10 +48,10 @@ add*/stuck*) exec sleep 600 ;;
 add*--allow-self-unpack) exec echo "$done" ;;
 add*/x11*)
     echo '{"note": "Said before"}'
-    rating='"rating": "Think twice", '
+    rating='"rating": "think-twice", '
     ;;
 add*/unrated*) ;;
-add*) exec echo '{"ok": false, "error": "It asks", "data": {"answer": "asks to unpack itself"}}' ;;
+add*) exec echo '{"ok": false, "error": "It asks", "data": {"answer": "needs-self-unpack"}}' ;;
 esac
 date +%s%N >asked
 says='"title": "A question", "button": "Allow", "says": "It is about this\nIt may"'
@@ -59,7 +59,7 @@ printf '{"ask": {%s, "may": [{%s"words": "<b> & x"}]}}\n' "$says" "$rating"
 read -r answer
 date +%s%N >given
 echo "$answer" >answer
-[ "$answer" = yes ] || exec echo '{"ok": false, "error": "No", "data": {"answer": "needs your yes"}}'
+[ "$answer" = yes ] || exec echo '{"ok": false, "error": "No", "data": {"answer": "needs-yes"}}'
 gone slow
 echo '{"note": "Said after"}'
 echo "$done"

@@ -393,9 +393,9 @@
 // for the file at PATH; `--allow-self-unpack` with
 // `self_unpack`, no `--yes` with `no_yes`), `--json run ID [--open
 // PATH]... -- ARGS` and `--json remove ID --yes`; in the add's reply,
-// `data` holds `app`, `answer`,
-// `unpacked_by` and `copy`, and a refusal's `error` starts with "place
-// rule N:".
+// `data` holds `app`, `unpacked_by` and `copy`, or the `answer` of a
+// refusal (docs/json.md), whose `error` starts with "place rule N:" where a
+// place rule refused.
 //
 // A case with requests on the session bus gets a bus of its own: a
 // dbus-daemon of the harness in the case's runtime folder (never the bus of
@@ -713,14 +713,14 @@ impl Image {
 // SAM's answers to an add the cases know (`answer_to_add`).
 const ANSWERS: [&str; 9] = [
     "unpacked",
-    "asks to unpack itself",
-    "stopped at a limit",
-    "not an AppImage",
+    "needs-self-unpack",
+    "over-limit",
+    "not-appimage",
     "incomplete",
-    "for another processor",
+    "other-processor",
     "damaged",
-    "refused by a place rule",
-    "needs your yes",
+    "refused-place",
+    "needs-yes",
 ];
 
 // The victim file and folder in a case's home that a hostile unpacker aims
@@ -1385,9 +1385,10 @@ fn answer_to_add(out: &Output) -> Result<Added, String> {
     let (data, ok) = (&reply["data"], reply["ok"] == true);
     let unknown = || format!("an answer to the add the cases do not know: {}", shown(out));
     if core() {
-        // An app counts as unpacked only in a reply that is ok.
-        let known = |a: &&str| ANSWERS.contains(a) && (*a != "unpacked" || ok);
-        let answer = data["answer"].as_str().filter(known);
+        // An app counts as unpacked only in a reply that is ok, and only a
+        // refusal has an answer.
+        let answer = data["answer"].as_str().filter(|a| ANSWERS[1..].contains(a));
+        let answer = answer.xor(ok.then_some("unpacked"));
         return Ok(Added {
             answer: answer.ok_or_else(unknown)?.into(),
             id: data["app"].as_str().map(String::from),
@@ -1405,17 +1406,17 @@ fn answer_to_add(out: &Output) -> Result<Added, String> {
     let answer = if ok && !unpacked.is_null() {
         "unpacked"
     } else if ok && data["needs_fallback_consent"] == true {
-        "asks to unpack itself"
+        "needs-self-unpack"
     } else if ok && failed.starts_with(limit) {
-        "stopped at a limit"
+        "over-limit"
     } else if !ok && reply["code"] == "appimage-incomplete" {
         "incomplete"
     } else if !ok && reply["code"] == "change-needs-yes" {
-        "needs your yes"
+        "needs-yes"
     } else if !ok && error.contains(" is not an AppImage (") {
-        "not an AppImage"
+        "not-appimage"
     } else if !ok && error.contains(" cannot get a sandbox: ") {
-        "for another processor"
+        "other-processor"
     } else {
         return Err(unknown());
     };
@@ -1736,7 +1737,7 @@ fn admitted(run: &Run, case: &Case, w: Watch, path: &Path, marks: &[String]) -> 
     if let Some(n) = names.as_u64().or(case.expect["rule"].as_u64()) {
         let (rule, reply) = (format!("place rule {n}:"), &a.reply);
         let error = reply["error"].as_str().unwrap_or_default();
-        let named = match a.answer == "refused by a place rule" {
+        let named = match a.answer == "refused-place" {
             true => error.starts_with(&rule),
             false => n == 4 && reply.to_string().contains(" read-only, because it "),
         };

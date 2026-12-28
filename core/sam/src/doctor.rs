@@ -168,7 +168,7 @@ fn checked(host: &Host, helper: &Path, at: &Path, tx: &mpsc::Sender<Found>) -> C
             Ok(_) => "the box did not run its program".into(),
             // Its words for a start send the person to this check.
             Err(Error::Declined {
-                answer: "no box", ..
+                answer: "no-box", ..
             }) => "SAM could not set up its box".into(),
             Err(e) => e.to_string(),
         };

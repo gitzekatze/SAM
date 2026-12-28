@@ -14,5 +14,5 @@ format = 1
 files = { extra_folders = [{ path = "{home}/Sync", access = "read-only" }] }
 
 [expect]
-added = "refused by a place rule"
+added = "refused-place"
 rule = 2
