@@ -159,7 +159,8 @@ def by_udev():
         return "no monitor"
     every = ask("enumerate_new", udev)
     ask("enumerate_add_match_subsystem", every, b"input", gives=ctypes.c_int)
-    ask("enumerate_scan_devices", every, gives=ctypes.c_int)
+    if ask("enumerate_scan_devices", every, gives=ctypes.c_int):
+        return "no scan"
     entry = ask("enumerate_get_list_entry", every)
     while entry:
         device = ask("device_new_from_syspath", udev, ask("list_entry_get_name", entry, gives=ctypes.c_char_p))
