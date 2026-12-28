@@ -9,8 +9,9 @@ Name: sam-jail
 Version: 0.2.0
 Release: 1%{?dist}
 Summary: Runs AppImages in a sandbox with only the permissions you allow
-# SAM's own, and the one that its icon has and every crate in it offers.
-License: GPL-3.0-or-later AND MIT
+# SAM's own; the one that its icon has and every crate in it offers; and that of
+# glibc, which is part of SAM's one static program.
+License: GPL-3.0-or-later AND MIT AND LGPL-2.1-or-later
 URL: https://github.com/gitzekatze/SAM
 Source0: %{url}/releases/download/v%{version}/%{name}-%{version}.tar.xz
 
@@ -26,6 +27,7 @@ BuildRequires: make
 # SAM starts. An older Bubblewrap follows links that an app planted.
 Requires: bubblewrap >= 0.12.0
 Requires: bsdtar
+Requires: coreutils
 Requires: squashfs-tools
 Requires: systemd
 # An older one lets an app past the filter (CVE-2026-94422).

@@ -250,7 +250,7 @@ EOF
     done
     # Also where WINDOW_ROUNDS is no number.
     [ -e "$window/1/passed" ] || result=1
-    "$0" cases || result=$?
+    SAM_JAIL=/usr/bin/sam-jail "$0" cases || result=$?
     # The tests end some memory groups of unpackings at their limits: none
     # stays with the service manager as a unit that failed.
     left=$(XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user --state=failed --no-legend list-units 'sam-unpack-*')
@@ -277,7 +277,7 @@ in-fedora)
     # SAM's package comes first, and no package brings what it only recommends,
     # so nothing stands in for what the spec file forgot. GTK's picture loaders
     # still bring Bubblewrap, and others systemd, so the package is asked for
-    # each program that SAM starts.
+    # each program that SAM needs, apart from coreutils and the shell.
     echo install_weak_deps=False >>/etc/dnf/dnf.conf
     core/packaging/package.sh
     for program in bsdtar busctl bwrap unsquashfs xdg-dbus-proxy; do
@@ -292,7 +292,7 @@ in-fedora)
     export SAM_TEST_DWARFS="no dwarfsextract, no group"
     useradd -m tester
     chown -R tester /src
-    exec su tester -c "core/ci/cases.sh cases"
+    exec su tester -c "SAM_JAIL=/usr/bin/sam-jail core/ci/cases.sh cases"
     ;;
 in-debian)
     apt-get update
@@ -387,13 +387,12 @@ cases)
     [ -n "${SAM_TEST_STAND_INS:-}" ] || fail "SAM_TEST_STAND_INS names no program for the box test"
     [ -n "${SAM_TEST_DWARFS:-}" ] || fail "SAM_TEST_DWARFS names no DwarFS path for the self-unpack test"
     cargo build --manifest-path core/Cargo.toml --locked
-    # The installed sam-jail is judged, or where none is installed yet, on
-    # Debian and Arch, the one just built.
-    jail=/usr/bin/sam-jail
-    [ -e "$jail" ] || jail=$PWD/core/target/debug/sam-jail
-    echo "The cases judge $jail"
+    # A system that installs SAM names the installed sam-jail, and the harness
+    # fails where there is none. The others judge the one just built.
+    export SAM_JAIL="${SAM_JAIL:-$PWD/core/target/debug/sam-jail}"
+    echo "The cases judge $SAM_JAIL"
     # All of the tests run, also after one that fails.
-    SAM_JAIL=$jail exec cargo test --manifest-path core/Cargo.toml --locked --no-fail-fast
+    exec cargo test --manifest-path core/Cargo.toml --locked --no-fail-fast
     ;;
 *)
     fail "core/ci/cases.sh: no system $1"
