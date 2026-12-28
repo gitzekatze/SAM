@@ -36,7 +36,7 @@ fn controllers_go_and_come_while_an_app_runs() {
     let may = "format = 1\ndevices.game_controllers = true\nengine.nested_sandboxes = true";
     common::shell(&host, "later", may);
     let script = concat!(
-        "exec python3 -I '",
+        "exec timeout 300 python3 -I '",
         env!("CARGO_MANIFEST_DIR"),
         "/tests/uinput.py' stand-ins \"$0\""
     );

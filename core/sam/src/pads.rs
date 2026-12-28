@@ -9,14 +9,16 @@
 //
 // - udev, the system's device manager, calls it a joystick, and no keyboard or
 //   pointer (OTHER);
-// - its own keys, as the kernel lists them, hold none to type with (TYPED). For
-//   udev a device with a few letters beside its buttons is no keyboard;
+// - its own keys, as the kernel lists them, hold none to type with and no
+//   mouse's (TYPED). For udev a device with a few letters beside its buttons is
+//   no keyboard;
 // - the person may open it. SAM gives nobody a right to a device.
 //
-// It opens the node first and reads the rest then. udev deletes the record of a
-// device that went before it handles the next one of that number, and until
-// then a new node belongs to root alone. So who can open a node never reads the
-// record of the device before it.
+// It opens the node first and reads the rest then, so the keys are never those
+// of a device that had the number before. udev's record may be, for a moment:
+// where a device goes while udev still handles its arrival, udev writes its
+// record, and sets the rights by the node's name, when the next device may have
+// both. The keys refuse a keyboard and a mouse then too, but no touchscreen.
 //
 // In the box /dev/input is a folder of SAM's, from the start's own folder and
 // read-only, which SAM binds as one, after the second box took its view of the
@@ -25,7 +27,9 @@
 // (run::released), each on an empty file of its own in that folder (Pad::put).
 // Later ones follow while SAM waits for the app's end (Pads::watch). SDL reads
 // that folder, and not what udev says, where a file says that a container's
-// manager runs it, so the box has that file too.
+// manager runs it, so the box has that file too. By it SDL 3 also keeps the
+// screen on through the desktop portal alone, and Godot opens the desktop's file
+// dialog, not its own.
 //
 // Once a controller goes, its node opens nothing any more: before the kernel
 // gives its number to another device, it takes the node's rights from all but
@@ -49,8 +53,7 @@ use std::fs::{self, File, Permissions};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
-use std::{ffi::CString, io, io::Read, os::fd::AsRawFd, process::Command, thread};
+use std::{ffi::CString, io, io::Read, os::fd::AsRawFd, process::Command};
 
 // Where the nodes are, on this computer and in the box.
 const AT: &str = "/dev/input";
@@ -65,10 +68,13 @@ const OTHER: [&str; 6] = [
     "POINTINGSTICK",
 ];
 
-// The keys to type with, as bits by their codes, from 0 and from 64 on: 1 to 63
-// (letters, digits, Enter and their neighbours), and 71 to 83 and 96 (the
-// number pad). A controller may have others, such as arrows and "Home".
-const TYPED: [u64; 2] = [!1, 0x1_000F_FF80];
+// The keys to type with and a mouse's, as bits by their codes, 64 in each: 1 to
+// 63 (letters, digits, Enter and their neighbours), 71 to 83 and 96 (the number
+// pad), 0x110 to 0x117 (a mouse's buttons), and 0x200 to 0x209 (a telephone's
+// digits). A controller may have others, such as arrows and "Home". The kernel's
+// common driver (hid-input) and those for the controllers of Sony, Nintendo,
+// Valve and Microsoft give no joystick a mouse's button.
+const TYPED: [u64; 9] = [!1, 0x1_000F_FF80, 0, 0, 0xFF_0000, 0, 0, 0, 0x3FF];
 
 // A node to show: where it is, its device and inode, and what its device is
 // called, in quotes.
@@ -79,12 +85,10 @@ pub struct Pad {
 }
 
 // Who hears why a node is not shown: nobody, as of the computer's own keyboard,
-// which the person may not open; the log; or the person, where it may be over
-// in a moment, or for good.
+// which the person may not open; the log; or the person.
 enum Hears {
     Nobody,
     Log,
-    Later,
     Person,
 }
 
@@ -108,9 +112,9 @@ fn allowed(at: PathBuf) -> Result<Pad, (Hears, String)> {
     match (is("JOYSTICK"), opened) {
         (true, Ok(_)) => {}
         (true, Err(_)) => {
-            let why = "so the app cannot use it.";
-            let why = format!("Your account may not open the game controller {called}, {why}");
-            return Err((Hears::Later, why));
+            let why = "as your account may not open it.";
+            let why = format!("SAM does not give the app {called}, {why}");
+            return Err((Hears::Person, why));
         }
         (false, Ok(_)) => {
             let why = "udev does not call it a game controller";
@@ -148,9 +152,7 @@ pub struct Pads {
 }
 
 // Has the box `b` show SAM's folder `folder`, which this makes, and looks which
-// nodes go in. udev writes its record of a device before it gives the person the
-// right to open it, so of one that they may not open SAM is sure only after a
-// second.
+// nodes go in.
 pub fn show(
     b: &mut Base,
     folder: PathBuf,
@@ -164,10 +166,7 @@ pub fn show(
         folder,
         ..Pads::default()
     };
-    let until = Instant::now() + Duration::from_secs(1);
-    while pads.look(Instant::now() >= until, log, tell) {
-        thread::sleep(Duration::from_millis(50));
-    }
+    pads.look(true, log, tell);
     Ok(pads)
 }
 
@@ -179,28 +178,41 @@ impl Pads {
             Ok(space) => self.space = Some(space),
             Err(e) => tell(&could_not("your game controllers", &e)),
         }
-        self.pads.iter().for_each(|pad| self.lay(pad, tell));
+        for pad in std::mem::take(&mut self.pads) {
+            self.lay(pad, tell);
+        }
     }
 
-    // Lays the node `pad` into the box, if there is one. Then SAM sets the rights
-    // of the file below it, as a game that heard of the new file looks once more
-    // when these change.
-    fn lay(&self, pad: &Pad, tell: &mut dyn FnMut(&str)) {
-        let Some(space) = &self.space else { return };
-        let place = pad.place(&self.folder);
-        let put = pad.put(space, &place);
-        let put = put.and_then(|()| fs::set_permissions(&place, Permissions::from_mode(0o400)));
-        if let Err(e) = put {
-            tell(&could_not(&pad.called, &e));
+    // Keeps the node `pad`, and lays it into the box, if there is one. Then SAM
+    // sets the rights of the file below it, as a game that heard of the new file
+    // looks once more when these change. Of a controller's two nodes that both
+    // fail, `tell` gets one.
+    fn lay(&mut self, pad: Pad, tell: &mut dyn FnMut(&str)) {
+        if let Some(space) = &self.space {
+            let place = pad.place(&self.folder);
+            let put = pad.put(space, &place);
+            let put = put.and_then(|()| fs::set_permissions(&place, Permissions::from_mode(0o400)));
+            if let Err(e) = put {
+                self.once(could_not(&pad.called, &e), tell);
+            }
+        }
+        self.pads.push(pad);
+    }
+
+    // Has `tell` say `why`, once in a start.
+    fn once(&mut self, why: String, tell: &mut dyn FnMut(&str)) {
+        if !self.told.contains(&why) {
+            tell(&why);
+            self.told.insert(why);
         }
     }
 
     // Takes out each node that is gone, or another one by now, by deleting the
     // file below it, with which the kernel takes the node's mount from every
     // mount namespace. Then it lays in each new one. Why one does not go in,
-    // `log` or `tell` gets, once in a start. It says whether one may not be
-    // opened yet, of which it tells the person only on the `last` look.
-    fn look(&mut self, last: bool, log: &Log, tell: &mut dyn FnMut(&str)) -> bool {
+    // `log` or `tell` gets, once in a start and only where it `speaks`, as for a
+    // moment udev has no record of a new device, or nobody the right to it.
+    fn look(&mut self, speaks: bool, log: &Log, tell: &mut dyn FnMut(&str)) {
         self.pads.retain(|pad| {
             let seen = fs::symlink_metadata(&pad.at);
             let there = seen.is_ok_and(|seen| (seen.dev(), seen.ino()) == pad.id);
@@ -209,7 +221,6 @@ impl Pads {
             }
             there
         });
-        let mut waits = false;
         for node in fs::read_dir(AT).into_iter().flatten().flatten() {
             let name = node.file_name().into_string().unwrap_or_default();
             let known = self.pads.iter().any(|pad| pad.at == node.path());
@@ -217,18 +228,14 @@ impl Pads {
                 continue;
             }
             match allowed(node.path()) {
-                Ok(pad) => {
-                    self.lay(&pad, tell);
-                    self.pads.push(pad);
+                Ok(pad) => self.lay(pad, tell),
+                Err((Hears::Log, why)) if speaks => {
+                    self.once(why, &mut |why| log.line("SAM", why.as_bytes()));
                 }
-                Err((Hears::Nobody, _)) => {}
-                Err((Hears::Later, _)) if !last => waits = true,
-                Err((_, why)) if !self.told.insert(why.clone()) => {}
-                Err((Hears::Log, why)) => log.line("SAM", why.as_bytes()),
-                Err((_, why)) => tell(&why),
+                Err((Hears::Person, why)) if speaks => self.once(why, tell),
+                Err(_) => {}
             }
         }
-        waits
     }
 
     // Looks again at each change in /dev/input until the process `pid` ends, and
@@ -265,11 +272,11 @@ impl Pad {
     // ENODEV where another node is there by now, and with ESTALE where the box
     // shows another file, which no step here gives else.
     //
-    // A process of its own does it, with no more rights than SAM has. It enters
-    // the user namespace that owns the box's mounts, in which SAM's user is root
-    // and which no process of the box is in, and copies the node's mount alone,
-    // from mounts of its own. It enters no other namespace of the box, has no
-    // right on this computer, runs no program and ends at once.
+    // A process of its own does it, as SAM's user and with no capability on this
+    // computer. It enters the user namespace that owns the box's mounts, in
+    // which SAM's user is root and which no process of the box is in, and copies
+    // the node's mount alone, from mounts of its own. It enters no other
+    // namespace of the box, runs no program and ends at once.
     pub fn put(&self, space: &File, place: &Path) -> io::Result<()> {
         let space = space.as_raw_fd();
         let file = identity(&File::create_new(place)?)?.0;

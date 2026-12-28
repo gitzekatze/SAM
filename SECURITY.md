@@ -11,7 +11,8 @@ a way out of its sandbox is the most important kind of bug.
 - what an app inside the sandbox can do that it should not (read, write,
   reach, start …), and how to repeat it, if possible with a small test
   AppImage or script;
-- the version of SAM (`sam-jail version`), or the commit you built it from;
+- the version of SAM (`sam-jail version`) and, if you built it from source, the
+  commit;
 - the distribution, the desktop and the kernel, and what `sam-jail doctor`
   says about the computer;
 - what the app may do (`sam-jail info ID`; `sam-jail list` shows the ID);
