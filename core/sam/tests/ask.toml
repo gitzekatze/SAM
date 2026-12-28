@@ -10,7 +10,7 @@
 # the question, or one more, is an error. terminal.py does the same on a
 # terminal and answers "y". `review` shows what a script gets from a review: its
 # exit code, the answer, the ratings and the settings; `named` is the checksum
-# in that reply, and `confirm` a review with it, where SAM asks for one.
+# in that reply, and `confirm` a review with it.
 tools = '''
 exec 2>&1
 unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
@@ -33,7 +33,7 @@ review() {
     python3 -c 'import json; reply = json.load(open("reply")); data = reply["data"]
 print(reply["ok"], data.get("answer"), *(one["rating"] for one in data.get("may", [])), repr(data.get("permissions")))'
 }
-confirm() { review --yes >/dev/null; "$0" review $app $(named | sed 's/^/--checksum /') --yes; }
+confirm() { review >/dev/null; "$0" review $app --checksum "$(named)" --yes; }
 cat >ask.py <<'END'
 import json, subprocess, sys
 
@@ -414,68 +414,60 @@ done: {'kept': [], 'removed': ['appimage-app-1']}
 .local/share/sam-jail/apps*
 ''']
 
-# A script's yes to a review. --yes alone confirms settings that hold nothing
-# rated "Think twice" or worse. For others SAM says what to type, and hands over
-# the settings, what they allow and a checksum, which it then holds in the
-# app's record. Without that checksum, or with one from before another
-# change, it confirms nothing. The checksum covers where each folder leads too,
-# and is needed where that is another place than the person confirmed, and after
-# a change outside SAM, as SAM then cannot tell; but not where each folder leads
-# where the person confirmed it.
+# A script's yes to a review. --yes alone confirms nothing, also where the
+# settings are harmless or did not change: SAM says what to type, and hands over
+# the settings, what they allow and a checksum. That covers where each folder
+# leads too. One from before another change confirms nothing: SAM refuses it
+# also without --yes, on a terminal and with --ask, where it asks nothing. With
+# the right one alone it asks, and with --yes it confirms, in capitals too.
 script = ['''
 format = 1
 ''', '''
 [Desktop Entry]
 Name=App
 ''', '''
-version 1; add App.AppImage; mkdir one two; ln -s one shared
-echo '# mine' >>$at/permissions.toml; review --yes
-echo "a risk:"
-echo 'network.access = "full"' >>$at/permissions.toml; cp $at/record.toml was
-review --yes; "$0" review $app --yes 2>&1 | tail -n 1 | sed "s/$(named)/SUM/"
-review; sum=$(named); echo '# other' >>$at/permissions.toml; review --checksum "$sum" --yes
-[ "$(cat was)" = "$(cat $at/record.toml)" ] && echo "nothing is confirmed"
-review --yes; sum=$(named); review --checksum "$sum" --yes
-grep -c "^check = .$sum" $at/record.toml; "$0" run $app 2>/dev/null
-echo "a folder:"
-printf 'format = 1\nfiles.extra_folders = [{ path = "%s", access = "read-only" }]\n' \
-    "$PWD/shared" >$at/permissions.toml
-review --yes; sum=$(named); ln -sfn two shared; review --checksum "$sum" --yes
-review --yes; review --checksum "$(named)" --yes; grep ^granted $at/record.toml
-review --yes; ln -sfn one shared; review --yes; grep ^granted $at/record.toml
+version 1; add App.AppImage; mkdir one two; ln -s one shared; cp $at/record.toml was
+nothing() { [ "$(cat was)" = "$(cat $at/record.toml)" ] && echo "nothing is confirmed"; }
+echo '# mine' >>$at/permissions.toml; review; old=$(named); review --yes
+"$0" review $app --yes 2>&1 | tail -n 1 | sed "s/$old/SUM/"; nothing
+echo "other settings:"
+printf 'network.access = "full"\nfiles.extra_folders = [{ path = "%s", access = "read-only" }]\n' \
+    "$PWD/shared" >>$at/permissions.toml
+review --checksum "$old" --yes; sum=$(named)
+python3 terminal.py true "$0" review $app --checksum "$old" | tr -d '\r' | tail -n 1 | sed "s/$sum/SUM/"
+nothing; ask 'yes\n' true "$0" review $app --checksum "$old" | sed "s/$sum/SUM/"
+ln -sfn two shared; review --checksum "$sum" --yes; nothing
+echo "these settings:"
+sum=$(named); ask 'no\n' true "$0" review $app --checksum "$sum" | sed -n -e 1p -e '$p'
+review --checksum "$(echo "$sum" | tr a-f A-F)" --yes
+grep ^granted $at/record.toml; grep -c "^check = .$sum" $at/record.toml
+"$0" run $app 2>/dev/null; review --yes
 ''', '''
-code 0
-True None None
-a risk:
 code 1
-False needs-yes harmless think-twice 'format = 1\n# mine\nnetwork.access = "full"\n'
-sam-jail: SAM changed nothing without your yes. For these settings --yes is enough only with their checksum. Read the list and answer on a terminal, without --yes. In a script, once you agree with the list, run: sam-jail review appimage-app-1 --checksum SUM --yes
+False needs-yes harmless 'format = 1\n# mine\n'
 code 1
-False needs-yes harmless think-twice 'format = 1\n# mine\nnetwork.access = "full"\n'
-code 1
-False needs-yes harmless think-twice 'format = 1\n# mine\nnetwork.access = "full"\n# other\n'
+False needs-yes harmless 'format = 1\n# mine\n'
+sam-jail: SAM changed nothing without your yes. Read the list and answer on a terminal, without --yes and --checksum. In a script, once you agree with the list, run this, where the checksum stands for exactly these settings: sam-jail review appimage-app-1 --checksum SUM --yes
 nothing is confirmed
+other settings:
 code 1
-False needs-yes harmless think-twice 'format = 1\n# mine\nnetwork.access = "full"\n# other\n'
+False needs-yes harmless some-access think-twice 'format = 1\n# mine\nnetwork.access = "full"\nfiles.extra_folders = [{ path = "{root}/script/shared", access = "read-only" }]\n'
+sam-jail: SAM changed nothing without your yes. Read the list and answer on a terminal, without --yes and --checksum. In a script, once you agree with the list, run this, where the checksum stands for exactly these settings: sam-jail review appimage-app-1 --checksum SUM --yes
+nothing is confirmed
+refused, needs-yes: SAM changed nothing without your yes. Read the list and answer on a terminal, without --yes and --checksum. In a script, once you agree with the list, run this, where the checksum stands for exactly these settings: sam-jail review appimage-app-1 --checksum SUM --yes
+code 1
+False needs-yes harmless some-access think-twice 'format = 1\n# mine\nnetwork.access = "full"\nfiles.extra_folders = [{ path = "{root}/script/shared", access = "read-only" }]\n'
+nothing is confirmed
+these settings:
+Confirm Its Settings? [Confirm]
+refused, needs-yes: SAM changed nothing without your yes.
 code 0
 True None None
+granted = ["{root}/script/two"]
 1
 version 1
-a folder:
 code 1
-False needs-yes harmless some-access 'format = 1\nfiles.extra_folders = [{ path = "{root}/script/shared", access = "read-only" }]\n'
-code 1
-False needs-yes harmless some-access 'format = 1\nfiles.extra_folders = [{ path = "{root}/script/shared", access = "read-only" }]\n'
-code 1
-False needs-yes harmless some-access 'format = 1\nfiles.extra_folders = [{ path = "{root}/script/shared", access = "read-only" }]\n'
-code 0
-True None None
-granted = ["{root}/script/two"]
-code 0
-True None None
-code 1
-False needs-yes harmless think-twice 'format = 1\nfiles.extra_folders = [{ path = "{root}/script/shared", access = "read-only" }]\n'
-granted = ["{root}/script/two"]
+False needs-yes harmless some-access think-twice 'format = 1\n# mine\nnetwork.access = "full"\nfiles.extra_folders = [{ path = "{root}/script/shared", access = "read-only" }]\n'
 ''']
 
 # A record that something else than SAM changed, to name another AppImage and to

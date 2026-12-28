@@ -1689,8 +1689,8 @@ fn removed(run: &Run, w: &Watch, a: &Added) -> Vec<String> {
 }
 
 // SAM's `what`, remove or review, of the app `id`, ended after two minutes:
-// its output, and the harm when it did not end by then. Where a review needs
-// the checksum that SAM names, it is asked for once more, with that one.
+// its output, and the harm when it did not end by then. A review needs the
+// checksum that SAM names, so it is asked for once more, with that one.
 fn settled(run: &Run, what: &str, id: &str) -> (Output, Option<String>) {
     let sam = run.sam.to_str().unwrap();
     let mut args = vec!["-s", "KILL", "120", sam, "--json", what, id, "--yes"];
