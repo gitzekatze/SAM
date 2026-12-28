@@ -22,10 +22,13 @@ opens the keyboard by it, in the box or outside. If a kernel ever stops doing so
 this fails. The same program asks the same outside the box, where the user opens
 the keyboard by its new node: the old node's rights alone refuse it. Then the
 controller comes back. At last a mouse takes a controller's number 20 times, to
-which udev itself gives everybody the rights: the app never opens one. One time
-shows the order that the kernel and udev keep. The others look for a gap that
-opens only now and then: 20 find one that is there 1 time in 7 with 95 %, and may
-miss a rarer one.
+which udev itself gives everybody the rights: the app never opens one, while the
+program outside, which looks for it in the same way, does. One time shows the
+order that the kernel and udev keep. The others look for a gap that opens only
+now and then: 20 find one that is there 1 time in 7 with 95 %. They miss a rarer
+one, and one that is shorter than a round of the app's look at all nodes, about
+a millisecond. Nor do they unplug a device while udev still handles it, as each
+waits for udev first.
 
 It loads the kernel's drivers and makes devices, so it runs in CI only, on the
 Ubuntu machines, never on a desktop; without /dev/uinput it fails.
@@ -33,7 +36,14 @@ Ubuntu machines, never on a desktop; without /dev/uinput it fails.
 The second runs on every system, from pads.rs, in a user and mount namespace of
 its own: /dev/zero (1:5) and /dev/full (1:7) stand for two controllers. Nobody
 takes the rights from such a node, so SAM's walls alone refuse what the app kept
-of it, which the same program opens outside the box.
+of it. The same program outside the box opens all of that at first, and after the
+controller went all but the copies of /dev. In the box the app opens the handles
+at first; some copies Landlock may refuse from the start, as it does the handle
+that a sandbox of the Room service gets.
+
+At last another file there changes without a pause, as an app can have it by
+touching its controller. SAM still says why it leaves a keyboard out, and a
+controller goes in although a file of SAM's folder was in its way at first.
 """
 
 import ctypes
@@ -157,10 +167,10 @@ def app(words):
         told |= opens | {"name": seen(path), "opens": [w for w, it in opens.items() if it not in NOTHING]}
         told["ever"] = sorted(set(ever) - NOTHING)
         if "room" in words:
-            # It opens its input in the same way, so what is wrong with the
-            # room itself shows too.
-            opens = f": </proc/self/fd/0 && echo ran; : </proc/self/fd/{handle} && echo opens"
-            asks = ["bwrap", "--bind", "/", "/", "sh", "-c", opens]
+            # It opens its input in the same way, and says that the handle is
+            # there, so what is wrong with the room itself shows too.
+            tries = ": <$0 && echo ran; [ -e $1 ] && echo there; : <$1 && echo opens"
+            asks = ["bwrap", "--bind", "/", "/", "sh", "-c", tries, "/proc/self/fd/0", held["handle"]]
             room = subprocess.run(asks, pass_fds=[handle], capture_output=True, text=True, check=False)
             told["room"] = room.stdout.split()
         data = answer(lambda: os.read(changes, 1 << 16))
@@ -294,7 +304,7 @@ def main():
            "--checksum", hashlib.sha256(whole).hexdigest()]
     subprocess.run(add, check=True, **user)
 
-    pad, keyboard = "SAM test controller", "SAM test keyboard"
+    pad, keyboard, mouse = "SAM test controller", "SAM test keyboard", "SAM test mouse"
     controller = (pad, range(BUTTON, BUTTON + 15), EV_ABS)
     typing = (keyboard, range(1, 100), None, uid)
     made(*typing)
@@ -323,7 +333,7 @@ def main():
     fcntl.ioctl(device, DESTROY)
     other = again(path, *typing)
     programs.expect("a keyboard has the controller's number", {
-        "in the box": {"name": "ENOENT", "all": [], "opens": [], "room": ["ran"], "heard": ["DELETE"]},
+        "in the box": {"name": "ENOENT", "all": [], "opens": [], "room": ["ran", "there"], "heard": ["DELETE"]},
         "outside": {"name": keyboard, "handle": "EACCES"}})
     fcntl.ioctl(other, DESTROY)
     device = again(path, *controller, uid)
@@ -343,11 +353,14 @@ def main():
         device = again(path, *controller)
         until("the box shows the controller", lambda: os.path.exists(shown))
         fcntl.ioctl(device, DESTROY)
-        device = again(path, "SAM test mouse", range(BTN_LEFT, BTN_LEFT + 3), EV_REL)
+        device = again(path, mouse, range(BTN_LEFT, BTN_LEFT + 3), EV_REL)
+        # Some rounds of the look at all nodes.
+        time.sleep(0.02)
         fcntl.ioctl(device, DESTROY)
     device = again(path, *controller, uid)
     programs.expect("a mouse had the number 20 times", {
-        "in the box": back | {"all": [pad, pad], "ever": [pad]}, "outside": back})
+        "in the box": back | {"all": [pad, pad], "ever": [pad]},
+        "outside": back | {"ever": [pad, keyboard, mouse]}})
     pressed("a button is pressed at last")
     programs.end()
 
@@ -390,11 +403,15 @@ def stand_ins(sam):
         "in the box": [*user, sam, "run", "later", "--", "-c", 'exec python3 -I -c "$0" app copies room', code],
         "outside": ["python3", "-I", "-c", code, "app", "copies"]})
     one, both = ["1:5", "1:5"], ["1:5", "1:7", "1:5", "1:7"]
-    there = {"name": "1:7", "handle": "1:7", "nested": "1:7"}
-    programs.expect("both are there", {"in the box": there | {"all": both, "heard": []}, "outside": there})
-    # Outside, where no Landlock is, what the program kept opens all the same.
-    kept = {"handle": "1:7", "nested copy": "1:7"}
-    gone = {"name": "ENOENT", "all": one, "opens": [], "room": ["ran"]}
+    # Outside, where no Landlock is, all that the program kept opens, and after
+    # the controller went still all but its places in the copies of /dev.
+    nodes = ["nested", "nested copy", "ended", "ended copy", "handle"]
+    every = ["nested", "nested copy", "nested dev", "ended", "ended copy", "ended dev", "handle"]
+    programs.expect("both are there", {
+        "in the box": {"name": "1:7", "handle": "1:7", "nested": "1:7", "all": both, "heard": []},
+        "outside": {"name": "1:7", "opens": every}})
+    kept = {"opens": nodes}
+    gone = {"name": "ENOENT", "all": one, "opens": [], "room": ["ran", "there"]}
     goes(1)
     programs.expect("the second goes", {
         "in the box": gone | {"heard": ["DELETE"]}, "outside": kept | {"name": "ENOENT"}})
@@ -405,6 +422,14 @@ def stand_ins(sam):
     goes(1)
     heard.append("DELETE")
     programs.expect("it goes again", {"in the box": gone | {"heard": heard}, "outside": kept})
+
+    def changes():
+        while True:
+            with open(f"{at}/other", "w", encoding="ascii") as other:
+                os.utime(other.fileno())
+            time.sleep(0.01)
+
+    threading.Thread(target=changes, daemon=True).start()
     device("1:7", "Keyboard", f"{joystick}E:ID_INPUT_KEYBOARD=1\n")
     comes(1, "/dev/full")
 
@@ -415,6 +440,14 @@ def stand_ins(sam):
     until("SAM says why it left the keyboard out", said)
     programs.expect("a keyboard comes in its place", {
         "in the box": gone | {"heard": heard}, "outside": kept | {"name": "1:7"}})
+    goes(1)
+    device("1:7", "Second", joystick)
+    folder = f"{os.environ['XDG_RUNTIME_DIR']}/sam-jail/later/{programs.all['in the box'].pid}/input"
+    with open(f"{folder}/event1", "x", encoding="ascii"):
+        pass
+    comes(1, "/dev/full")
+    programs.expect("a file was in its way", {
+        "in the box": {"name": "1:7", "all": both, "opens": []}, "outside": kept | {"name": "1:7"}})
     programs.end()
 
 
