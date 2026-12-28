@@ -1217,8 +1217,8 @@ fn case(name: &str, home: &Path) -> Case {
     );
     let rule = &case.expect["rule"];
     assert!(
-        rule.is_null() || rule.as_u64().is_some_and(|n| (1..=6).contains(&n)),
-        "{name}: rule is a place rule's number, 1 to 6"
+        rule.is_null() || rule.as_u64().is_some_and(|n| (1..=7).contains(&n)),
+        "{name}: rule is a place rule's number, 1 to 7"
     );
     case
 }

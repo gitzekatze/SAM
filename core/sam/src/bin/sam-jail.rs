@@ -80,11 +80,11 @@
 // can read all the app saved, rated "Think twice", and when to agree (sam::risk::saved). With add,
 // --yes is a yes to what the person could read: to a file handed in, together
 // with --checksum, as another AppImage may lie at that path by now; and to a
-// proposal, or settings kept, without anything rated "Think twice" or worse but
-// that warning, and without a folder that leads elsewhere than when the person
-// confirmed it. To any others it is none: SAM's answer hands
-// them over, to be read and handed in. Also with --yes, add lists on stderr
-// what the app may do.
+// proposal, or settings kept, that grant nothing rated "Think twice" or worse
+// and no folder that leads elsewhere than when the person confirmed it, but of
+// a changed AppImage only together with --checksum too. To any others it is
+// none: SAM's answer hands them over, to be read and handed in, or the
+// checksum alone. Also with --yes, add lists on stderr what the app may do.
 // set has no --yes. It asks where the change lets the app do something new that
 // is rated "Think twice" or "Dangerous", also by what was on before, or where a
 // folder whose access rises leads elsewhere than the person confirmed. What
@@ -188,7 +188,8 @@ SAM runs AppImages in a sandbox. Usage: sam-jail [--json] COMMAND
       --permissions FILE   with these permissions, not the proposed or kept ones
       --checksum SUM       only where this is its SHA-256 checksum
       --allow-self-unpack  let the AppImage unpack itself in SAM's box
-      --yes                agree unasked, to risky permissions only with FILE and SUM
+      --yes                agree unasked, to a changed file only with SUM, and to
+                           risky permissions only with FILE and SUM
   list                 show SAM's apps, and AppImages that can be added
   info ID              show what an app may do, and how to change it
   set ID KEY=VALUE...  change what an app may do
@@ -542,7 +543,7 @@ fn add(
     let may = [always(appimage, x86_32), may].concat();
     let mut question = Question::new(title, button, String::new(), may);
     let harmless = question.risk() < Risk::ThinkTwice && *before == places;
-    let yes = yes.then_some(harmless || file.is_some());
+    let mut enough = harmless || file.is_some();
     let mut next = "Give it on a terminal or with --yes, which needs --checksum too for a \
                     permissions file"
         .to_owned();
@@ -559,6 +560,14 @@ fn add(
                  a terminal without --yes, read the list and answer there. In a script, take the \
                  permissions text from SAM's reply with --json, save it as FILE once you agree \
                  with it, and run: sam-jail add APPIMAGE --permissions FILE --checksum {sum} --yes"
+            );
+        } else if changed == Some(true) && checksum.is_none() {
+            enough = false;
+            next = format!(
+                "--yes alone is not enough to give an app another AppImage than before, which can \
+                 read and change all the app saved. To add it, run the command again on a terminal \
+                 without --yes, read the list and answer there. In a script, once you know that \
+                 this is the file you want, run the same command with --checksum {sum} --yes"
             );
         }
         what = format!("The app calls itself \"{}\".\n", name.replace('"', "'"));
@@ -584,8 +593,8 @@ fn add(
                     }
                 }
             }
-            // A warning beside the grants: whether SAM asks, and whether --yes
-            // is enough, was settled above without it.
+            // Beside the grants, as the checksum alone is a script's yes to it,
+            // settled above.
             if changed == Some(true) {
                 question.add(saved(there));
             }
@@ -600,7 +609,7 @@ fn add(
         _ => "With these permissions, the app",
     };
     question.says = format!("{what} may");
-    agreed(yes, &next, &question)?;
+    agreed(yes.then_some(enough), &next, &question)?;
     let prepared = match prepared {
         Some(prepared) => prepared,
         None => prepare()?,

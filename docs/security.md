@@ -2805,6 +2805,34 @@ How these stay protected with the home writable:
   lies outside the read-only folder. On a file system that repeats inode
   numbers, as some network and FUSE mounts do, two folders can count as one
   place, which is too strict but never too open.
+- **A link that an app left hands it no other file.** An app that may change
+  a folder can leave a link there: `~/Downloads/report.pdf` that leads to
+  `~/Taxes/2026.pdf`. Opening that name with the app would hand it a file it
+  is not shown. So the new core (`core/`) refuses a file you open, before the
+  app starts, where SAM reaches it through a link in a folder that this start
+  shows writable, or in the app's private home, also where only one link of
+  several on the way lies there, where a folder on the way is the link, and
+  where that folder has a second name (a link or a bind mount). SAM names the
+  link and the file, and you open the file by the path that it leads to if you
+  want the app to have it. SAM cannot tell your own link in such a folder from
+  one of the app's, so it refuses that too, each time. Where your link leads to
+  a folder, such as `~/Documents/Work` to `/data/Work`, grant the app the folder
+  it leads to, and its files open again. SAM refuses nothing where the file lies
+  in a folder that you granted, as the app gains nothing by the link, and
+  nothing where your link lies in a folder that the app cannot change
+  (`a_link_that_an_app_left_hands_it_no_file`).
+  Not covered: a link the app left that now lies where the app can change
+  nothing: you took the folder away or made it read-only, you moved or copied
+  the link or a folder with it (`~/Downloads/trip` to `~/Pictures`), or a
+  read-only folder inside a writable one was missing at an earlier start, so
+  that the app could make it; a link in a writable folder that you reach by a
+  second path which SAM cannot tell to be the same folder, as can happen with a
+  network share that is mounted twice, or with a pool of disks beside its disk;
+  a link that one app left and you open with another, which then gets the file;
+  and files that you open with a program outside any box. Where a folder granted
+  read-only inside a writable one is reached by a second mount, a link in it
+  counts as one the app could have made, which is too strict but never too open.
+  Today's SAM follows a link in a granted folder.
 - **Extra folders remember where they lead.** When you grant an extra
   folder, read-only or writable, SAM remembers where it really leads,
   links followed (a `~/Music` that is a link to `/data/music` remembers
@@ -5130,12 +5158,15 @@ name has no Latin letters, or begins with a digit or a word such as `linux`.
 - The core reads no signature of an AppImage, so it cannot say whether the new
   content comes from whoever made the old one. Today's SAM does (under
   *Signatures*).
-- `--yes` alone confirms kept settings only without a grant rated *Think
-  twice* or *Dangerous*, for which the line about a changed file does not count;
-  else it needs the text and the checksum, as for a new app. A changed file, or one named with `--for`, then gets the app's private
-  home by `--yes` without anybody having named its checksum; a script that must
-  take one content only adds `--checksum SUM`. Without a yes, the reply with
-  `--json` names the app's ID and whether the content changed.
+- `--yes` alone confirms neither changed content, also not that of a file named
+  with `--for`, nor kept settings with a grant rated *Think twice* or
+  *Dangerous*. For changed content alone a script adds its checksum:
+  `--checksum SUM --yes`. For such settings it needs the text too, as for a new
+  app. The refusal names the checksum of the file that the core looked at, and
+  what to type, and nothing that the core stored for the app changes. With
+  `--json` the reply also names the app's ID and whether the content changed.
+  Not covered: a script that passes on the checksum from the refusal, without
+  anybody looking at the file, confirms whatever lies there.
 - A permissions file handed in takes the place of the kept settings, and the
   core lists what is no longer granted and what is new.
 - Where a kept folder leads elsewhere than when you last confirmed it, the list

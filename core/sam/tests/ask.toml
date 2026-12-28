@@ -430,8 +430,9 @@ refused, needs-yes: SAM changed nothing without your yes.
 # The words of a refusal, for a start and for an add. There is no box where the
 # system's Bubblewrap is too old or cannot build one, and none for the look at
 # an app alone, here by a Bubblewrap that refuses that one: SAM then adds
-# nothing, rather than an app it knows too little of. The last add shows that
-# the same file and the same Bubblewrap are taken but for that.
+# nothing, rather than an app it knows too little of. The add after it shows
+# that the same file and the same Bubblewrap are taken but for that. A new file
+# needs its checksum beside --yes.
 words = ['''
 format = 1
 ''', '''
@@ -469,5 +470,5 @@ changed settings: "answer":"review", "answer":"review"
 SAM confirmed the settings of the app appimage-app-1
 a folder elsewhere: "answer":"review", "answer":"needs-yes"
 SAM confirmed the settings of the app appimage-app-1
-a new file: "answer":"add-again", "ok":true
+a new file: "answer":"add-again", "answer":"needs-yes"
 ''']
