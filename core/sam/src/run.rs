@@ -127,10 +127,10 @@
 // that is such a place or holds one, as it does where an app without a box
 // has a file open. The box alone does not count for that: its mounts are its
 // own, so the unmount would succeed while the drive stays in use, and who
-// then unplugs it loses what is not written yet. A drive mounted below a
-// granted folder has no handle: the box lets it go with the unmount, but a
-// room that shows it keeps it until the room ends (rooms.rs). A forced
-// unmount (`umount -l`) succeeds all the same.
+// then unplugs it can lose what is not written yet. A drive mounted below a
+// granted folder has no handle: while the app has no file open on it, the box
+// lets it go with the unmount, but a room that shows it keeps it until the
+// room ends (rooms.rs). A forced unmount (`umount -l`) succeeds all the same.
 //
 // SAM alone holds the writing end of a pipe to the box (Base::stays). So
 // nothing that runs in the box outlives SAM, however SAM ends and at
@@ -609,7 +609,8 @@ pub fn start(
     drop(command);
     let mut said = String::new();
     let ended = started.map(|mut child| {
-        // The second box, of which no handle stays with SAM either.
+        // The second box, of which no handle stays with SAM either, but for
+        // those of its places, which are the same.
         let beside = twin.map(|b| {
             let (mut command, end, held) = boxed(b?, &service, host)?;
             boxes::on_closing(&mut command, libc::SIG_IGN);

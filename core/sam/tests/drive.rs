@@ -10,7 +10,7 @@ mod common;
 // shared, as systemd makes them: "stick" is a folder the person granted,
 // "card" holds a file handed in, and "wide/below" lies below a granted
 // folder. While the app runs, nobody can unmount the first two, and the third
-// goes at once, from both boxes. Of all programs SAM alone holds "stick" open,
+// goes at once, from the app's box too. Of all programs SAM alone holds "stick" open,
 // once Bubblewrap has built the second box, for which the test waits 30 s at
 // most: no handle of SAM's stays with a box or a program that SAM started.
 // With the app the first two are free.
@@ -23,7 +23,7 @@ fn a_drive_the_app_was_given_stays_mounted_until_the_app_ends() {
     let grants = "files.opened_files = \"read-only\"\nfiles.extra_folders";
     let permissions = format!("format = 1\n{grants} = [{folders}]");
     common::shell(&host, "app", &permissions);
-    let script = r#"mount --make-rshared /; mkdir stick card wide wide/below; mkfifo go
+    let script = r#"mount --make-rshared /; mkdir stick card wide wide/below; mkfifo go; : >said
         for d in stick card wide/below; do mount -t tmpfs none $d; echo $d >$d/file; done
         "$0" review app --yes >/dev/null 2>&1
         "$0" run app --open "$PWD/card/file" -- -c 'cat stick/file card/file wide/below/file
