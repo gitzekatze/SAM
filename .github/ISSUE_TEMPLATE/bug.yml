@@ -16,7 +16,7 @@ body:
     id: steps
     attributes:
       label: Steps to reproduce
-      placeholder: "1. Add Krita-6.0.4-x86_64.AppImage\n2. Create sandbox\n3. Launch …"
+      placeholder: "1. Add Example-1.2-x86_64.AppImage\n2. Agree to what SAM proposes\n3. Start …"
   - type: input
     id: app
     attributes:
@@ -24,13 +24,13 @@ body:
   - type: textarea
     id: report
     attributes:
-      label: Bug report from SAM
-      description: What `sam-jail report APP` prints. Personal paths are removed; check before pasting.
+      label: What SAM says
+      description: What `sam-jail version`, `sam-jail doctor`, `sam-jail info ID` and `sam-jail logs ID` print; `sam-jail list` shows the ID. SAM removes nothing private from it, such as names of files, so read it before you paste it.
       render: text
   - type: input
     id: system
     attributes:
       label: Distribution and desktop
-      placeholder: CachyOS, KDE Plasma 6.5, Wayland
+      placeholder: Fedora 45, GNOME, Wayland
     validations:
       required: true
