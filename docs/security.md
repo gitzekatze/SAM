@@ -622,8 +622,8 @@ the app kept it. Two things see to that, each without the other:
   kept.
 - It can recognise you by a controller's name and serial number, and over
   Bluetooth also by an address of your computer. The controller's folder also
-  tells it the whole way by which the controller is connected, with its ports
-  and hubs, how many input devices, and for many controllers how many devices of
+  tells it the way by which the controller is connected, often with its ports and
+  hubs, how many input devices, and for many controllers how many devices of
   their kind (HID), your computer has counted since it started, and what the
   kernel notes of the controller's power saving.
 - Where a controller goes in the short time between SAM's look and the moment
