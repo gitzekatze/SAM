@@ -168,12 +168,29 @@ pub const OPEN_TREE_ATTR: u32 = 467;
 // that it compares no call these lists leave out.
 pub const LIMITED: [&str; 4] = ["ioctl", "clone", "socket", "socketpair"];
 
-// ioctl's requests that give a key or button of an input device another
-// meaning, which then holds for every program until the device goes:
-// EVIOCSKEYCODE and EVIOCSKEYCODE_V2 (linux/input.h), which the libc crate
-// lacks. Whoever may read the device may ask them. They have the same numbers
-// on every processor SAM supports, 32-bit x86 too.
-const SET_KEYS: [u64; 2] = [0x4008_4504, 0x4028_4504];
+// The requests that ioctl refuses, each as the bits the kernel compares and
+// their value. After the two that type into a terminal come those that change
+// what an input device means or reports for every program, until it goes:
+// EVIOCSKEYCODE, EVIOCSKEYCODE_V2 and EVIOCSABS (linux/input.h), JSIOCSAXMAP,
+// JSIOCSBTNMAP and JSIOCSCORR (linux/joystick.h). The libc crate lacks them.
+// Whoever may read the device may ask them. The kernel ignores the size that
+// three of them state, and EVIOCSABS has a number for each axis. They are the
+// same on every processor SAM supports, 32-bit x86 too. Others that write to
+// a device are left: EVIOCSFF is rumble, EVIOCGRAB, EVIOCSMASK and
+// EVIOCSCLOCKID end with the app's own handle, EVIOCSREP needs a device that
+// repeats keys, and JS_SET_CAL and JS_SET_ALL reach only programs that still
+// read a joystick by its driver's first protocol.
+const REQUESTS: [(u64, u64); 8] = [
+    (WHOLE, libc::TIOCSTI),
+    (WHOLE, libc::TIOCLINUX),
+    (WHOLE, 0x4008_4504),
+    (WHOLE, 0x4028_4504),
+    (0xC000_FFC0, 0x4000_45C0),
+    (0xC000_FFFF, 0x4000_6A31),
+    (0xC000_FFFF, 0x4000_6A33),
+    (WHOLE, 0x4024_6A21),
+];
+const WHOLE: u64 = 0xFFFF_FFFF;
 
 // Refused (ENOSYS) in the unpack box alone, never for an app: browsers and
 // Electron need them. A memory file (memfd_secret's pages stay in it after
@@ -275,8 +292,8 @@ fn rules(arch: ScmpArch, kind: Kind) -> Result<ScmpFilterContext, libseccomp::er
             f.add_rule_conditional(eperm, call(clone)?, &[has(0, thread, 0)])?;
         }
     }
-    for request in [libc::TIOCSTI, libc::TIOCLINUX].into_iter().chain(SET_KEYS) {
-        f.add_rule_conditional(eperm, call(ioctl)?, &[has(1, u32::MAX.into(), request)])?;
+    for (bits, request) in REQUESTS {
+        f.add_rule_conditional(eperm, call(ioctl)?, &[has(1, bits, request)])?;
     }
     if !nested {
         let user = libc::CLONE_NEWUSER as u64;
