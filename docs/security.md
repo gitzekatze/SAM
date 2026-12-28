@@ -575,13 +575,18 @@ device only where all of this holds:
 - You may open it. SAM changes no rights of a device.
 
 SAM lays these nodes into a read-only folder of the box before the app starts,
-and compares each with the one it chose. It adds none later. Without the
-permission the box has no `/dev/input` at all, and no [room](#room-service) shows
-a controller.
+and compares each with the one it chose. While the app runs, SAM does the same
+with a controller that comes. While nothing in `/dev/input` changes, SAM looks at
+no device. Without the permission the box has no `/dev/input` at all, and no
+[room](#room-service) shows a controller.
 
 After a controller was unplugged, its node opens nothing any more, also where
-the app kept it: the kernel takes everybody's rights from it but the
-administrator's, before a new device can get its number.
+the app kept it. Two things see to that, each without the other:
+
+- The kernel takes everybody's rights from the node but the administrator's,
+  before a new device can get its number.
+- SAM takes the node out of the box, and out of each sandbox in it.
+  [Landlock](#landlock) then refuses to open what the app kept of it.
 
 **Limits**
 
@@ -595,21 +600,31 @@ administrator's, before a new device can get its number.
   and its rights before udev puts them right. The kernel's list of keys is never
   the earlier one's, so SAM refuses a keyboard or a mouse then too, but it could
   give the app another device, such as a touchscreen.
+- udev holds a node open while it sets the rights to it. Where a controller goes
+  at that very instant, udev can give its old node the rights back that the
+  kernel just took. This is very rare, and what SAM does refuses the node a
+  moment later: it takes it out, and Landlock keeps the app from opening what it
+  kept.
 - It can recognise you by a controller's name and serial number, and over
   Bluetooth also by an address of your computer.
 - SAM relies on a `/dev` that the kernel keeps itself (*devtmpfs*), as every
   system that SAM supports has it. Where something else makes the nodes, nobody
-  may take the rights from an unplugged controller's, and an app that kept it
-  could read the next device with its number. SAM does not check this.
+  may take the rights from an unplugged controller's. An app that kept it could
+  then read the next device with its number until SAM takes the node out, and
+  without Landlock also after that. SAM does not check this.
+- A sandbox that the app built for itself before a controller came does not get
+  that one. Where your computer had no input device left at all, not even a
+  keyboard or a power button, an app that runs gets none that comes after that.
 - A controller's motion sensors and touchpad have nodes of their own, which are
   no joystick's, so the app does not get them. Nor does it get the nodes
   `hidraw*`, by which a program can set a controller's lights but also send a
   device any command.
 
 *Proven by:* `an_app_gets_the_game_controllers_alone`,
+`controllers_go_and_come_while_an_app_runs`,
 `a_node_goes_only_where_it_and_its_place_are_the_ones_meant`, and with a
-controller and keyboards that the kernel makes for the test, on Ubuntu alone,
-[uinput.py](../core/sam/tests/uinput.py).
+controller, keyboards and mice that the kernel makes for the test, on Ubuntu
+alone, [uinput.py](../core/sam/tests/uinput.py).
 
 ## Desktop services
 
