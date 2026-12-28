@@ -30,8 +30,8 @@ the top of the script says what counts and when it fails.
 # (documents, translations, data, images, signatures); a file of any other
 # kind fails the check, so no new kind of code goes uncounted. Code is Rust,
 # any file whose first line is `#!`, shell, Python, YAML, build files
-# (Makefile, PKGBUILD, the RPM files) and style sheets. Tests count like the
-# rest.
+# (Makefile, PKGBUILD, the RPM files, Debian's control file), AppArmor
+# profiles and style sheets. Tests count like the rest.
 #
 # Each counted file belongs to one area, by the longest path in
 # size-budget.toml it lies under (a path names a folder or a single file,
@@ -84,10 +84,11 @@ TOKEN = re.compile(r"\w+|[^\w\s]")
 
 # File kinds, matched against "/" + the path's end.
 RUST = (".rs", ".rs.in")
-HASH = (".sh", ".bash", ".py", ".yml", ".yaml", ".spec", ".rpmlintrc", ".mk", "/Makefile", "/PKGBUILD")
+HASH = (".sh", ".bash", ".py", ".yml", ".yaml", ".spec", ".rpmlintrc", ".mk", ".control", ".apparmor", "/Makefile",
+        "/PKGBUILD")
 PLAIN = (".css",)  # every line that is not blank counts
 NON_CODE = (".md", ".1", ".po", ".pot", ".json", ".txt", ".asc", ".sig", ".golden", ".svg", ".png", ".toml",
-            ".lock", ".xml", ".desktop", ".SRCINFO", ".AppImage", "/.gitignore", "/.git-blame-ignore-revs",
+            ".lock", ".xml", ".desktop", ".SRCINFO", ".AppImage", ".changelog", ".copyright", "/.gitignore",
             "/LICENSE", "/po/LINGUAS")
 
 

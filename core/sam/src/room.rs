@@ -35,7 +35,8 @@
 //
 // In this order it
 //
-// 1. makes sure that the strict syscall filter holds: unshare without a flag
+// 1. makes sure that the room's syscall filter holds, which allows no further
+//    sandbox inside, whatever the app's own box allows: unshare without a flag
 //    does nothing, and only that filter refuses it. The core's count of
 //    filters needs a /proc, which a room may lack;
 // 2. reads the service's order;
@@ -133,7 +134,7 @@ fn start(report: &mut Option<File>) -> io::Result<Infallible> {
     // SAFETY: unshare without a flag changes nothing.
     let shared = unsafe { unshare(0) };
     if shared == 0 || io::Error::last_os_error().raw_os_error() != Some(EPERM) {
-        return Err(wrong("SAM's strict syscall filter is not loaded"));
+        return Err(wrong("the room's syscall filter is not loaded"));
     }
     let mut args = env::args_os().skip(1);
     let mut file = || handed(args.next().unwrap_or_default().as_bytes());

@@ -55,8 +55,9 @@ def main():
         ("core/ci/a.sh", b""), ("core/ci/a.py", b""), (".github/workflows/ci.yaml", b""),
         (".github/actions/x/action.yml", b""), ("Makefile", b""), ("packaging/arch/PKGBUILD", b""),
         ("packaging/fedora/sam-jail.spec", b""), ("a/style.css", b""), ("docs/x.md", b"text"),
-        ("data/man/sam.1", b""), ("LICENSE", b""), ("a/.gitignore", b""), ("notes.txt", b"#!/bin/sh\n")]],
-        ["//", "//", "#", "#", "#", "#", "#", "#", "#", "#", "", None, None, None, None, "#"],
+        ("data/man/sam.1", b""), ("LICENSE", b""), ("a/.gitignore", b""), ("notes.txt", b"#!/bin/sh\n"),
+        ("a/debian.control", b""), ("a/x.apparmor", b""), ("a/debian.changelog", b""), ("a/debian.copyright", b"")]],
+        ["//", "//", "#", "#", "#", "#", "#", "#", "#", "#", "", None, None, None, None, "#", "#", "#", None, None],
         "code and non-code kinds; a #! line makes any file code")
     for path in ("core/ci/env", "data/x.ini", "Makefile.local", "x/LICENSE.rs.orig"):
         fails(f"an unknown kind of file: {path}", comment_mark, path, b"x\n")
@@ -120,6 +121,8 @@ def main():
          "a file with no code line is not outside")
     for raised, grown in [(dict(budget, core_budget=99), tree(core=7)),
                           (dict(budget, core_test_budget=99), tree(core_tests=5)),
+                          (dict(budget, core_test_paths=["core/tests", "core/b.rs"]),
+                           {**tree(core=4), "core/b.rs": b"x\n" * (PER_UNIT * 3)}),
                           (dict(budget, core_paths=["core", "one.rs", "tools"]), tree(core=2, outside=1))]:
         same(verdict(tree(core=2), {**grown, BUDGET: budget_text(raised)}), False,
              ("a raise, or a new path, in the change itself does not count", raised))

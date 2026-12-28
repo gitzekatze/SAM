@@ -138,7 +138,7 @@ p/bin/echo
 pran
 ''', '''
 Some(1), report ""
-SAM's first program of a room: SAM's strict syscall filter is not loaded
+SAM's first program of a room: the room's syscall filter is not loaded
 ''']
 
 # The program's part names a writable place, which only the order may.
