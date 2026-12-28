@@ -246,9 +246,8 @@ pub struct Host {
     runtime: PathBuf,
     // /run/media/USER, the person's own drives; None without a usable USER.
     drives: Option<PathBuf>,
-    user_dirs: PathBuf,
-    // The settings folders, XDG_CONFIG_HOME's first.
-    pub(crate) configs: [PathBuf; 2],
+    // The settings folder in use, XDG_CONFIG_HOME or ~/.config.
+    pub(crate) config: PathBuf,
     // The settings folders, the data folders' credential folders and the
     // places of HOME_KEYS, whose real places are places of rule 2, each with
     // whether the links inside it lead to such places too.
@@ -422,8 +421,7 @@ impl Host {
         let devices = DEVICES.map(PathBuf::from);
         let mut host = Host {
             drives: drives.transpose()?,
-            user_dirs: config.join("user-dirs.dirs"),
-            configs,
+            config,
             settings,
             tops: Vec::new(),
             keys: Vec::new(),
@@ -685,9 +683,10 @@ impl Host {
 
     // The bytes of user-dirs.dirs, or none where there is no such file.
     fn user_dirs_text(&self) -> Result<Vec<u8>, Error> {
-        match crate::read_file(&self.user_dirs, true) {
+        let at = self.config.join("user-dirs.dirs");
+        match crate::read_file(&at, true) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
-            text => text.map_err(|e| failed(&self.user_dirs, e)),
+            text => text.map_err(|e| failed(&at, e)),
         }
     }
 
