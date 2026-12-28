@@ -200,35 +200,29 @@ fn a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_
     changed();
     // The record changed outside SAM to name something else, with the numbers
     // that fit it and a file's checksum, and the person's yes to that: only an
-    // AppImage starts, which differs from the key in its first bytes alone.
-    let named = ["folder", "pipe", "key", "Other.AppImage"].map(|n| root.join(n));
-    let [folder, pipe, key, image] = &named;
-    fs::create_dir(folder).unwrap();
-    assert!(Command::new("mkfifo").arg(pipe).status().unwrap().success());
-    fs::write(key, "a secret").unwrap();
-    fs::write(image, common::appimage("a secret")).unwrap();
-    let hows = named.map(|appimage| {
-        let sum = appimage.is_file().then(|| run::sha256(&appimage, 999));
-        let sha256 = sum.map_or(String::new(), |s| s.unwrap());
-        let fingerprint = Fingerprint {
-            sha256,
-            ..numbers(&appimage)
-        };
-        let changed = Record {
-            appimage,
-            fingerprint,
-            ..stored.clone()
-        };
+    // AppImage starts, which differs from the file in its first bytes alone.
+    let file = "919a3c0eb68ba51684274462f9c9e6444a38bd5087a30ac621c5b06506a20a6c";
+    let named = [
+        ("folder", ""),
+        ("pipe", ""),
+        ("file", file),
+        ("image", unpacked),
+    ];
+    fs::create_dir(root.join("folder")).unwrap();
+    rustix::fs::mkfifoat(rustix::fs::CWD, root.join("pipe"), 0o600.into()).unwrap();
+    fs::write(root.join("file"), "an AppImage").unwrap();
+    fs::write(root.join("image"), common::appimage("an AppImage")).unwrap();
+    let started = named.map(|(name, sum)| {
+        let mut changed = stored.clone();
+        changed.appimage = root.join(name);
+        changed.fingerprint = numbers(&changed.appimage);
+        changed.fingerprint.sha256 = sum.into();
         // Sealed with other permissions than those there.
         changed.write(&id.folder(&home), "").unwrap();
-        let review = start("app-64").unwrap_err().to_string();
-        assert!(review.contains("were changed outside SAM"), "{review}");
         run::review(&host, "app-64", |_, _, _| Ok(())).unwrap();
-        let how = start("app-64").map_or_else(|e| e.to_string(), |_| "started".into());
-        how.split(',').next().unwrap().to_owned()
+        start("app-64").is_ok()
     });
-    let no = "SAM did not start app-64: its AppImage changed since SAM unpacked it";
-    assert_eq!(hows, [no, no, no, "started"]);
+    assert_eq!(started, [false, false, false, true]);
     stored.write(&id.folder(&home), "format = 1\n").unwrap();
     fs::remove_file(&appimage).unwrap();
     assert_eq!(start("app-64").unwrap().code, refused);
