@@ -997,8 +997,8 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
             if let Some(s) = around.max_by_key(|s| (&s.real, s.read_only_because.is_none())) {
                 if s.access < access {
                     let helps = match s.read_only_because {
-                        None => "let the app change this one",
-                        _ => "take this one away from the app",
+                        None => format!("let the app change {}", s.named),
+                        _ => format!("take {} away from the app", s.named),
                     };
                     file.read_only_because = Some(format!(
                         "SAM shows {} read-only, because it lies in {}, which the app may only \
