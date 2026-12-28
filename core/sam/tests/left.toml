@@ -1,0 +1,55 @@
+# The app's permissions, the script of the second test in opened.rs, and what it
+# shows.
+
+permissions = "format = 1\n"
+
+# `left` has the app leave something at $1, where the person has nothing yet,
+# from inside its box. Then the person gets a folder there, and the app tells
+# what it sees of it in its next start, after a theme that it is always shown.
+#
+# Where a file or a link of its own is in the way, the app keeps that and sees
+# nothing of the person's there, and SAM says so. It follows no link of the
+# app's, neither to a folder of the app's nor to one that only the person has.
+# In the place of a folder of the app's, the app sees the person's.
+script = '''
+app() { "$0" run app -- -c "$1"; }
+private=.local/share/sam-jail/apps/app/home
+left() {
+    echo "== $1: $2"
+    app "$2"
+    mkdir $1; echo "the person's" >$1/a
+    app "cat .local/share/themes/a; cat $1/* 2>/dev/null || echo nothing"
+    rm -r $1 $private/$1
+}
+mkdir -p .local/share/themes Secret
+echo "a theme" >.local/share/themes/a; echo "a secret" >Secret/a
+app 'mkdir own; echo "its own" >own/a'
+
+left .fonts 'echo text >.fonts'
+left .themes 'ln -s own .themes'
+left .icons 'ln -s "$HOME/Secret" .icons'
+left .local/share/fonts 'ln -s nowhere .local/share/fonts'
+left .local/share/icons 'mkdir .local/share/icons; echo "its own" >.local/share/icons/b'
+'''
+
+shown = '''
+== .fonts: echo text >.fonts
+sam-jail: SAM does not show the app your fonts or theme files at "{home}/.fonts", as its private home "{home}/.local/share/sam-jail/apps/app/home" holds a file or a link there. Move that away to show them.
+a theme
+nothing
+== .themes: ln -s own .themes
+sam-jail: SAM does not show the app your fonts or theme files at "{home}/.themes", as its private home "{home}/.local/share/sam-jail/apps/app/home" holds a file or a link there. Move that away to show them.
+a theme
+its own
+== .icons: ln -s "$HOME/Secret" .icons
+sam-jail: SAM does not show the app your fonts or theme files at "{home}/.icons", as its private home "{home}/.local/share/sam-jail/apps/app/home" holds a file or a link there. Move that away to show them.
+a theme
+nothing
+== .local/share/fonts: ln -s nowhere .local/share/fonts
+sam-jail: SAM does not show the app your fonts or theme files at "{home}/.local/share/fonts", as its private home "{home}/.local/share/sam-jail/apps/app/home" holds a file or a link there. Move that away to show them.
+a theme
+nothing
+== .local/share/icons: mkdir .local/share/icons; echo "its own" >.local/share/icons/b
+a theme
+the person's
+'''
