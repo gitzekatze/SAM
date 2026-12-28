@@ -173,8 +173,8 @@ pub const LIMITED: [&str; 4] = ["ioctl", "clone", "socket", "socketpair"];
 // what an input device means or reports for every program, until it goes:
 // EVIOCSKEYCODE, EVIOCSKEYCODE_V2 and EVIOCSABS (linux/input.h), JSIOCSAXMAP,
 // JSIOCSBTNMAP and JSIOCSCORR (linux/joystick.h). The libc crate lacks them.
-// Whoever may read the device may ask them. The kernel ignores the size that
-// three of them state, and EVIOCSABS has a number for each axis. They are the
+// Whoever may read the device may ask them. The kernel accepts any size in
+// three of them, and EVIOCSABS has a number for each axis. They are the
 // same on every processor SAM supports, 32-bit x86 too. Others that write to
 // a device are left: EVIOCSFF is rumble, EVIOCGRAB, EVIOCSMASK and
 // EVIOCSCLOCKID end with the app's own handle, EVIOCSREP needs a device that

@@ -138,9 +138,9 @@ fn by_name(arch: ScmpArch, names: &[&str], e: i32) -> Vec<Call> {
 
 // The requests that change what an input device means or reports, for every
 // program, by the number `ioctl` of that call: refused, also with another size
-// in the request where the kernel ignores that, and with a bit above its lower
-// 32; while the same requests that only read pass (linux/input.h and
-// linux/joystick.h).
+// in the request where the kernel accepts any, and with a bit above its lower
+// 32; while the same requests that only read pass, as rumble and the exclusive
+// use of a device do (linux/input.h and linux/joystick.h).
 fn device_requests(ioctl: i64) -> impl Iterator<Item = Call> {
     let refused = [
         ("EVIOCSKEYCODE", 0x4008_4504),
@@ -154,7 +154,9 @@ fn device_requests(ioctl: i64) -> impl Iterator<Item = Call> {
         ("JSIOCSCORR", 0x4024_6A21),
         ("JSIOCSCORR high", 0x1_4024_6A21),
     ];
-    let reads = [
+    let pass = [
+        ("EVIOCSFF", 0x4030_4580),
+        ("EVIOCGRAB", 0x4004_4590),
         ("EVIOCGKEYCODE", 0x8008_4504),
         ("EVIOCGKEYCODE_V2", 0x8028_4504),
         ("EVIOCGABS", 0x8018_4540),
@@ -163,7 +165,7 @@ fn device_requests(ioctl: i64) -> impl Iterator<Item = Call> {
         ("JSIOCGCORR", 0x8024_6A22),
     ];
     let refused = refused.into_iter().map(|r| (r, libc::EPERM));
-    let all = refused.chain(reads.map(|r| (r, libc::EXDEV)));
+    let all = refused.chain(pass.map(|r| (r, libc::EXDEV)));
     all.map(move |((n, request), e)| (n.into(), ioctl, [u32::MAX.into(), request, 0], e))
 }
 
