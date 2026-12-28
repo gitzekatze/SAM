@@ -452,9 +452,8 @@ One way past that is the first limit here.
 
 - Before Linux 6.12, or without Landlock, an app with the network can reach
   the X11 server through its abstract socket, also without the permission for
-  X11. The server decides whether it lets the app in, and on many desktops it
-  lets in every program of yours. The app can then do all that X11 allows (see
-  below). The same holds for a session bus that listens on an abstract socket,
+  X11. The server decides whether it lets the app in, and may let in every
+  program of yours. The app can then do all that X11 allows (see below). The same holds for a session bus that listens on an abstract socket,
   with no filter between. SAM says at the start that this protection is
   missing.
 - Which functions a desktop withholds is the desktop's own choice. A desktop
