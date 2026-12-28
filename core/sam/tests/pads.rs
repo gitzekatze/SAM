@@ -15,6 +15,7 @@ use sam::pads::Pad;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 #[test]
@@ -75,9 +76,10 @@ fn a_node_goes_only_where_it_and_its_place_are_the_ones_meant() {
     // Once it answers, its mounts are there.
     assert_eq!(there(), "holds: ");
     let id = identity(&File::open(&at).unwrap()).unwrap().0;
-    let mut put = |id, folder| {
+    let mut put = |id, folder: &Path| {
         let (at, called) = (at.clone(), String::new());
-        let put = Pad { at, id, called }.put(shell.id() as i32, folder);
+        let space = File::open(format!("/proc/{}/ns/mnt", shell.id())).unwrap();
+        let put = Pad { at, id, called }.put(&space, &folder.join("event0"));
         (put.map_err(|e| e.raw_os_error().unwrap()), there())
     };
     let nothing = String::from("holds: ");

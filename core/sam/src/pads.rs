@@ -1,8 +1,8 @@
 // The game controllers that an app's box shows, where its permissions give it
-// them (devices.game_controllers): those that are there when it starts, each as
-// the nodes event* and js* that the kernel has for it in /dev/input. Its other
-// ways to a controller stay out: by hidraw an app could send a device any
-// command, and by uinput it could make a keyboard.
+// them (devices.game_controllers): those that are there, also later while it
+// runs, each as the nodes event* and js* that the kernel has for it in
+// /dev/input. Its other ways to a controller stay out: by hidraw an app could
+// send a device any command, and by uinput it could make a keyboard.
 //
 // A node shows an app all that its device reports, and a keyboard's all that
 // the person types. So SAM goes by the device, never by its name (allowed()):
@@ -23,8 +23,9 @@
 // app's: so no room shows a controller (rooms.rs). SAM lays the nodes in
 // itself, once the box is checked and before anything in it runs
 // (run::released), each on an empty file of its own in that folder (Pad::put).
-// SDL reads that folder, and not what udev says, where a file says that a
-// container's manager runs it, so the box has that file too.
+// Later ones follow while SAM waits for the app's end (Pads::watch). SDL reads
+// that folder, and not what udev says, where a file says that a container's
+// manager runs it, so the box has that file too.
 //
 // Once a controller goes, its node opens nothing any more: before the kernel
 // gives its number to another device, it takes the node's rights from all but
@@ -38,13 +39,18 @@ use crate::inspect::{clean, NAME};
 use crate::log::Log;
 use crate::places::open_file;
 use crate::{failed, intake::by, new_private_folder, open_read_only, quoted, read_text, Error};
+use crate::{run::process, terminal::ready};
+use rustix::fs::inotify::{self, CreateFlags, WatchFlags};
 use rustix::fs::{major, minor, open, Mode, OFlags, CWD};
 use rustix::io::Errno;
 use rustix::mount::{move_mount, open_tree, MoveMountFlags as Move, OpenTreeFlags};
-use std::os::unix::{fs::MetadataExt, process::CommandExt};
+use std::collections::BTreeSet;
+use std::fs::{self, File, Permissions};
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use std::{ffi::CString, fs, fs::File, io, os::fd::AsRawFd, process::Command, thread};
+use std::{ffi::CString, io, io::Read, os::fd::AsRawFd, process::Command, thread};
 
 // Where the nodes are, on this computer and in the box.
 const AT: &str = "/dev/input";
@@ -85,7 +91,9 @@ enum Hears {
 // The node `at`, where an app may have it, or why not. What cannot be read is
 // refused.
 fn allowed(at: PathBuf) -> Result<Pad, (Hears, String)> {
-    let log = |e| (Hears::Log, format!("{e}"));
+    let shown = at.display();
+    let not = |why: &str| format!("SAM does not show the app {shown}: {why}");
+    let log = |e: io::Error| (Hears::Log, not(&e.to_string()));
     let node = File::from(open_file(&at).map_err(log)?);
     let opened = open_read_only(by(&node), libc::O_NONBLOCK | libc::O_NOCTTY);
     let seen = node.metadata().map_err(log)?;
@@ -106,7 +114,7 @@ fn allowed(at: PathBuf) -> Result<Pad, (Hears, String)> {
         }
         (false, Ok(_)) => {
             let why = "udev does not call it a game controller";
-            return Err((Hears::Log, why.into()));
+            return Err((Hears::Log, not(why)));
         }
         (false, Err(_)) => return Err((Hears::Nobody, String::new())),
     }
@@ -129,65 +137,142 @@ pub fn could_not(called: &str, why: &io::Error) -> String {
     format!("SAM could not give the app {called}: {why}.")
 }
 
-// Has the box `b` show SAM's folder `folder`, which this makes, and gives the
-// nodes that go in. Why another one does not, `log` or `tell` gets, the person
-// once for each controller, by its event node, as each has one. udev writes its
-// record of a device before it gives the person the right to open it, so of one
-// that they may not open SAM is sure only after a second.
+// The nodes `pads` that the app is to have, in its folder `folder`, once there is
+// its box, whose mounts are `space`. `told` is what was said already.
+#[derive(Default)]
+pub struct Pads {
+    folder: PathBuf,
+    space: Option<File>,
+    pads: Vec<Pad>,
+    told: BTreeSet<String>,
+}
+
+// Has the box `b` show SAM's folder `folder`, which this makes, and looks which
+// nodes go in. udev writes its record of a device before it gives the person the
+// right to open it, so of one that they may not open SAM is sure only after a
+// second.
 pub fn show(
     b: &mut Base,
-    folder: &Path,
+    folder: PathBuf,
     log: &Log,
     tell: &mut dyn FnMut(&str),
-) -> Result<Vec<Pad>, Error> {
-    let made = new_private_folder(folder).and_then(|()| open_file(folder));
-    b.bind(made.map_err(|e| failed(folder, e))?, AT);
+) -> Result<Pads, Error> {
+    let made = new_private_folder(&folder).and_then(|()| open_file(&folder));
+    b.bind(made.map_err(|e| failed(&folder, e))?, AT);
     b.data("/run/host/container-manager", "0444", "SAM\n")?;
+    let mut pads = Pads {
+        folder,
+        ..Pads::default()
+    };
     let until = Instant::now() + Duration::from_secs(1);
-    let mut pads = Vec::new();
-    for node in fs::read_dir(AT).into_iter().flatten().flatten() {
-        let name = node.file_name().into_string().unwrap_or_default();
-        let event = name.starts_with("event");
-        if !event && !name.starts_with("js") {
-            continue;
-        }
-        let pad = loop {
-            match allowed(node.path()) {
-                Err((Hears::Later, _)) if Instant::now() < until => {
-                    thread::sleep(Duration::from_millis(50));
-                }
-                pad => break pad,
-            }
-        };
-        match pad {
-            Ok(pad) => pads.push(pad),
-            Err((Hears::Nobody, _)) => {}
-            Err((Hears::Log, why)) => {
-                let why = format!("SAM does not show the app {AT}/{name}: {why}");
-                log.line("SAM", why.as_bytes());
-            }
-            Err((_, why)) if event => tell(&why),
-            Err((_, why)) => log.line("SAM", why.as_bytes()),
-        }
+    while pads.look(Instant::now() >= until, log, tell) {
+        thread::sleep(Duration::from_millis(50));
     }
     Ok(pads)
 }
 
+impl Pads {
+    // Lays the nodes into the box of the process `pid`, in which nothing of the
+    // app runs yet.
+    pub fn enter(&mut self, pid: i32, tell: &mut dyn FnMut(&str)) {
+        match File::open(format!("/proc/{pid}/ns/mnt")) {
+            Ok(space) => self.space = Some(space),
+            Err(e) => tell(&could_not("your game controllers", &e)),
+        }
+        self.pads.iter().for_each(|pad| self.lay(pad, tell));
+    }
+
+    // Lays the node `pad` into the box, if there is one. Then SAM sets the rights
+    // of the file below it, as a game that heard of the new file looks once more
+    // when these change.
+    fn lay(&self, pad: &Pad, tell: &mut dyn FnMut(&str)) {
+        let Some(space) = &self.space else { return };
+        let place = pad.place(&self.folder);
+        let put = pad.put(space, &place);
+        let put = put.and_then(|()| fs::set_permissions(&place, Permissions::from_mode(0o400)));
+        if let Err(e) = put {
+            tell(&could_not(&pad.called, &e));
+        }
+    }
+
+    // Takes out each node that is gone, or another one by now, by deleting the
+    // file below it, with which the kernel takes the node's mount from every
+    // mount namespace. Then it lays in each new one. Why one does not go in,
+    // `log` or `tell` gets, once in a start. It says whether one may not be
+    // opened yet, of which it tells the person only on the `last` look.
+    fn look(&mut self, last: bool, log: &Log, tell: &mut dyn FnMut(&str)) -> bool {
+        self.pads.retain(|pad| {
+            let seen = fs::symlink_metadata(&pad.at);
+            let there = seen.is_ok_and(|seen| (seen.dev(), seen.ino()) == pad.id);
+            if !there {
+                let _ = fs::remove_file(pad.place(&self.folder));
+            }
+            there
+        });
+        let mut waits = false;
+        for node in fs::read_dir(AT).into_iter().flatten().flatten() {
+            let name = node.file_name().into_string().unwrap_or_default();
+            let known = self.pads.iter().any(|pad| pad.at == node.path());
+            if known || !name.starts_with("event") && !name.starts_with("js") {
+                continue;
+            }
+            match allowed(node.path()) {
+                Ok(pad) => {
+                    self.lay(&pad, tell);
+                    self.pads.push(pad);
+                }
+                Err((Hears::Nobody, _)) => {}
+                Err((Hears::Later, _)) if !last => waits = true,
+                Err((_, why)) if !self.told.insert(why.clone()) => {}
+                Err((Hears::Log, why)) => log.line("SAM", why.as_bytes()),
+                Err((_, why)) => tell(&why),
+            }
+        }
+        waits
+    }
+
+    // Looks again at each change in /dev/input until the process `pid` ends, and
+    // once more a second after the last one: udev may give a group the right to
+    // a node before it writes its record, of which nothing tells. Then SAM waits
+    // without an end, as each look opens the nodes that it left out, which can
+    // wake a device. The log alone gets what there is to say, as the app may
+    // have the terminal. Where the last device of all goes, the kernel deletes
+    // the folder /dev/input, and SAM sees none that comes after that.
+    pub fn watch(&mut self, pid: i32, log: &Log) -> io::Result<()> {
+        let process = process(pid)?;
+        let changes = inotify::init(CreateFlags::NONBLOCK | CreateFlags::CLOEXEC)?;
+        let kinds = WatchFlags::CREATE | WatchFlags::DELETE | WatchFlags::ATTRIB;
+        inotify::add_watch(&changes, AT, kinds)?;
+        let (mut changes, mut ended, mut changed) = (File::from(changes), false, true);
+        while !ended {
+            let _ = changes.read(&mut [0; 4096]);
+            self.look(!changed, log, &mut |why| log.line("SAM", why.as_bytes()));
+            let wait = if changed { 1000 } else { -1 };
+            [ended, changed] = ready([process.as_raw_fd(), changes.as_raw_fd()], wait);
+        }
+        Ok(())
+    }
+}
+
 impl Pad {
-    // Lays the node into the box of the process `pid`, on a new empty file in
-    // the folder `folder` that the box shows where this computer has the node.
-    // It fails with ENODEV where another node is there by now, and with ESTALE
-    // where the box shows another file, which no step here gives else.
+    // The file for the node in SAM's folder `folder`.
+    fn place(&self, folder: &Path) -> PathBuf {
+        folder.join(self.at.file_name().unwrap_or_default())
+    }
+
+    // Lays the node into the mounts `space` of a box, on the new empty file
+    // `place` that the box shows where this computer has the node. It fails with
+    // ENODEV where another node is there by now, and with ESTALE where the box
+    // shows another file, which no step here gives else.
     //
     // A process of its own does it, with no more rights than SAM has. It enters
     // the user namespace that owns the box's mounts, in which SAM's user is root
     // and which no process of the box is in, and copies the node's mount alone,
     // from mounts of its own. It enters no other namespace of the box, has no
     // right on this computer, runs no program and ends at once.
-    pub fn put(&self, pid: i32, folder: &Path) -> io::Result<()> {
-        let space = File::open(format!("/proc/{pid}/ns/mnt"))?;
-        let file = folder.join(self.at.file_name().unwrap_or_default());
-        let file = identity(&File::create_new(file)?)?.0;
+    pub fn put(&self, space: &File, place: &Path) -> io::Result<()> {
+        let space = space.as_raw_fd();
+        let file = identity(&File::create_new(place)?)?.0;
         let at = CString::new(self.at.as_os_str().as_encoded_bytes())?;
         let id = self.id;
         let did = |answer| match answer {
@@ -197,7 +282,7 @@ impl Pad {
         let steps = move || {
             // SAFETY: these calls take numbers alone.
             unsafe {
-                let user = did(libc::ioctl(space.as_raw_fd(), libc::NS_GET_USERNS))?;
+                let user = did(libc::ioctl(space, libc::NS_GET_USERNS))?;
                 did(libc::setns(user, libc::CLONE_NEWUSER))?;
                 did(libc::unshare(libc::CLONE_NEWNS))?;
             }
@@ -206,7 +291,7 @@ impl Pad {
                 return Err(Errno::NODEV.into());
             }
             // SAFETY: as above.
-            did(unsafe { libc::setns(space.as_raw_fd(), libc::CLONE_NEWNS) })?;
+            did(unsafe { libc::setns(space, libc::CLONE_NEWNS) })?;
             let place = open(&at, OFlags::PATH, Mode::empty())?;
             if identity(&place)?.0 != file {
                 return Err(Errno::STALE.into());

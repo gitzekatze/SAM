@@ -97,9 +97,9 @@
 //   box of its own beside the app's and ends with the start (sound.rs);
 // - with desktop.wayland, desktop.x11 and desktop.gpu, the display and the
 //   graphics cards (display.rs); without one, nothing of what it gives;
-// - with devices.game_controllers, the game controllers that are there now,
-//   which SAM lays into the box itself right before it lets the box go on
-//   (pads.rs);
+// - with devices.game_controllers, the game controllers that are there, which
+//   SAM lays into the box itself, right before it lets the box go on and
+//   while the app runs (pads.rs);
 // - SAM's helper as the box's first process (Bubblewrap's --as-pid-1, so
 //   that the app shares the helper's Landlock domain, which signals within
 //   the box need): it lets the app write /dev (devices' own requests need
@@ -636,9 +636,9 @@ pub fn start(
     // After the twin, so that no room could ask for a room or shows a
     // controller.
     let asks = links::socket(&mut b, &mine.0, "rooms")?;
-    let (input, mut pads) = (mine.0.join("input"), vec![]);
+    let mut pads = None;
     if permissions.devices.game_controllers {
-        pads = pads::show(&mut b, &input, log, tell)?;
+        pads = Some(pads::show(&mut b, mine.0.join("input"), log, tell)?);
     }
     let mut inside = Vec::new();
     let errors = io::stderr().as_fd().try_clone_to_owned().map_err(fail)?;
@@ -717,10 +717,8 @@ pub fn start(
             }
         };
         let last = |pid| {
-            for pad in &pads {
-                if let Err(e) = pad.put(pid, &input) {
-                    tell(&pads::could_not(&pad.called, &e));
-                }
+            if let Some(pads) = &mut pads {
+                pads.enter(pid, tell);
             }
         };
         let stop = &mut || ASKED.load(SeqCst);
@@ -760,6 +758,12 @@ pub fn start(
         // across what the app shows.
         if !raw {
             lacks();
+        }
+        if let (Some(pads), Ok(None)) = (&mut pads, child.try_wait()) {
+            if let Err(e) = pads.watch(child.id() as i32, log) {
+                let line = pads::could_not("later game controllers", &e);
+                log.line("SAM", line.as_bytes());
+            }
         }
         let status = child.wait();
         streams.ended(|| ASKED.load(SeqCst));
