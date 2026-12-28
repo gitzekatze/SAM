@@ -23,9 +23,9 @@
 // that app alone: SAM reads a part, or ends the box after 60 s and adds the
 // app without facts.
 //
-// It looks for no more than a permission needs, and for X11 by two names
-// alone, as every other library that shows windows there loads one of the
-// two.
+// Of the libraries and words in the files it looks only for what a
+// permission needs, and for X11 by two names alone, as every other library
+// that shows windows there loads one of the two.
 //
 // It reads the start scripts, among them each file at the app's top that
 // begins as a script, then goes through the files by their paths, sorted, and

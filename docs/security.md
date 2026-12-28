@@ -134,10 +134,11 @@ They are called `sam-jail` and lie in `~/.local/share`, in `~/.local/state`
 and in the runtime folder. The rule follows them where a link leads, down to
 the folder of a single app, also while that folder's drive is not plugged in.
 
-It does not cover what the earlier SAM left. Rule 2 covers that in
-`~/.local/share/sam` and `~/.config/sam`, but not in a folder elsewhere to
-which `~/.local/share/sam` is a link, or to which you moved the earlier SAM's
-unpacked apps.
+SAM does not hide what the earlier SAM left in folders that you moved or linked
+to a visible place, so an app can reach it there like any other file. Nor does
+rule 7 refuse a file that you open through a link which one of the earlier
+SAM's apps left. The [changelog](../CHANGELOG.md#if-you-had-the-earlier-sam)
+says how to delete all of it.
 
 *Proven by:* `sams_own_folders_stay_hidden_wherever_they_are`, `places-a-dot-folder-that-holds-sams-own-folders-is-refused`, `places-dot-folders-that-hold-sams-own-folders-are-refused-read-only-too`.
 
@@ -291,10 +292,10 @@ so a box that SAM has not checked cannot run.
 
 **Is the AppImage the same?** SAM stores the file's size, its time of last
 change, its numbers on the file system and its SHA-256 checksum when it
-unpacks it. At a start it compares the numbers, and where one differs, the
-content. A file with the same content starts; any other stops the start. A
-missing AppImage stops nothing, as SAM runs what it unpacked and never the
-AppImage itself.
+unpacks it. At a start it looks whether the file is an AppImage, as when you add
+one, and compares the numbers, and where one differs, the content. A file with
+the same content starts; any other stops the start. A missing AppImage stops
+nothing, as SAM runs what it unpacked and never the AppImage itself.
 
 **Fixed tools.** SAM never looks for a tool in the folders of `PATH`, where an
 app could have put its own. It runs Bubblewrap only from
@@ -917,14 +918,16 @@ does not start until you have looked at its settings with
 **Limits.** A program of your account that aims at SAM can compute the checksum
 too. The checksum does not cover the unpacked app: SAM does not check at a
 start whether a program outside every box changed it. An app in its box cannot,
-as no grant shows SAM's own folders. The record also names the app's AppImage,
-which the app can read. Where something changed the record to name another file
-or folder, with the size, time and numbers that fit it, the app can read that
-one after your yes. The place rules do not check this path, so it can also be
-one that they refuse as a granted folder, such as `~/.ssh`. The review shows the
-path but rates it *Harmless*, so look at the path before you confirm.
+as no grant shows SAM's own folders. The record also holds the path of the app's
+AppImage, and the app can read the file there. Something that changed this path
+can at most make it name another file that begins as an AppImage does, with the
+size, time and numbers that fit it: the app can read that one after your yes,
+wherever it lies, as the place rules do not check this path. A folder there, or
+any other file, stops the start, also after your yes. The review rates the path
+*Harmless* and does not look at what is there, so look at the path before you
+confirm.
 
-*Proven by:* `what_changed_outside_sam_starts_nothing_until_the_person_says_yes`, `a_program_asks_for_sam_and_only_the_full_word_is_a_yes`, `life-cycle-a-changed-app-does-not-start-until-reviewed`, `life-cycle-an-app-that-runs-is-not-reviewed`.
+*Proven by:* `what_changed_outside_sam_starts_nothing_until_the_person_says_yes`, `a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_32_bit_app`, `a_program_asks_for_sam_and_only_the_full_word_is_a_yes`, `life-cycle-a-changed-app-does-not-start-until-reviewed`, `life-cycle-an-app-that-runs-is-not-reviewed`.
 
 ### Removing
 

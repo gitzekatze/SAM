@@ -3,27 +3,29 @@
 // `review` show and ask about, on a terminal or through a program (Question).
 //
 // links_unasked is Dangerous, as a link or a file may start a program
-// outside the box; it is listed without the desktop bus too, where it gives nothing yet. show_in_folder
-// adds little where the app has the network, and is a way out where it has
-// none, as the file manager opens any address it is handed: there it has a
-// second line, "Think twice", like the network itself, which gives more. A
-// folder is rated as it was granted, also where a place rule shows it
-// read-only: the rule is judged anew at each start. It is Dangerous where it
-// leads into the system's own folders that rule 5 lets through, /var and the
-// administrator's home /root: programs outside the box may listen there, and a
-// connection to one needs no right to write. One that leads elsewhere than the
-// person confirmed is at least "Think twice", as they never said yes to that
-// place. What is worse together than apart has a line of its own.
+// outside the box; it is listed without the desktop bus too, where it gives
+// nothing yet. show_in_folder adds little where the app has the network, and
+// is a way out where it has none, as the file manager opens any address it is
+// handed: there it has a second line, "Think twice", like the network itself,
+// which gives more. A folder is rated as it was granted, also where a place
+// rule shows it read-only: the rule is judged anew at each start. It is
+// Dangerous where it leads into the system's own folders that rule 5 lets
+// through, /var and the administrator's home /root: programs outside the box
+// may listen there, and a connection to one needs no right to write. One that
+// leads elsewhere than the person confirmed is at least "Think twice", as they
+// never said yes to that place. What is worse together than apart has a line
+// of its own.
 //
-// Two lines hold whatever the permissions say (always()). An app may
-// read its own AppImage, which holds nothing of the person's: Harmless. In a review the record may name another file, so
-// there the path in that line is what counts. An app whose start program is a
-// 32-bit one gets the kernel's 32-bit calls too, a second way into the kernel,
-// and through them kinds of sockets that the filter cannot refuse (layers.rs):
-// one of them (AF_VSOCK) reaches this computer's virtual machines, also
-// without the network. The filter refuses the same calls there, and no file of
-// the person's is in reach by that alone, so it is "Some access", as nested
-// sandboxes are, which also put more of the kernel in reach.
+// Two lines hold whatever the permissions say (always()). An app may read its
+// own AppImage, which holds nothing of the person's: Harmless. In a review the
+// record may name another file, so there the path in that line is what counts.
+// An app whose start program is a 32-bit one gets the kernel's 32-bit calls
+// too, a second way into the kernel, and through them kinds of sockets that
+// the filter cannot refuse (layers.rs): one of them (AF_VSOCK) reaches this
+// computer's virtual machines, also without the network. The filter refuses
+// the same calls there, and no file of the person's is in reach by that alone,
+// so it is "Some access", as nested sandboxes are, which also put more of the
+// kernel in reach.
 
 use crate::permissions::{
     Access, Desktop, Devices, Engine, Files, Network, NetworkAccess, Permissions,

@@ -33,7 +33,10 @@ row=${PWD##*/built-}
 top=$PWD
 ln -s "$0" bwrap
 mkdir -p home/far home/.local/share/fonts home/one/a home/one/kept home/two/a home/two/p/kept home/apps/a home/apps/of
-for file in one/kept/note two/p/kept/note apps/of/App.AppImage; do echo kept > "home/$file"; done
+for file in one/kept/note two/p/kept/note; do echo kept > "home/$file"; done
+# By its first bytes an AppImage, with "kept" for its last line.
+{ printf '\177ELF\2\1\1'; head -c 33 /dev/zero; printf @; head -c 23 /dev/zero; printf 'DWARFS\nkept\n'; } \
+    > home/apps/of/App.AppImage
 ln -s far home/near
 cd home/.local/share/sam-jail/apps/app
 mkdir -m 700 home
@@ -219,7 +222,7 @@ moved() {
     move "$1" "$2"
     wait
     for at in "$1/$2/$3" "$1/a/$2/$3"; do
-        [ ! -e "$at" ] || echo "$2/$3 of $1: $(cat "$at"), beside it:" $(ls "${at%/*}")
+        [ ! -e "$at" ] || echo "$2/$3 of $1: $(tail -n 1 "$at"), beside it:" $(ls "${at%/*}")
     done
 }
 grants() {

@@ -91,7 +91,7 @@ def main():
     for bad in [dict(budget, core_budget="6"), dict(budget, core_budget=-1), dict(budget, core_test_budget=-1),
                 dict(budget, core_paths="core"), dict(budget, core_paths=["/"]), dict(budget, core_test_paths=[""]),
                 *({k: v for k, v in budget.items() if k != gone} for gone in budget),
-                dict(budget, core_test_paths=["core"]), dict(budget, core_paths=["core", "core"])]:
+                dict(budget, core_paths=[]), dict(budget, core_test_paths=[]), dict(budget, core_test_paths=["core"]), dict(budget, core_paths=["core", "core"])]:
         fails(("a bad budget file", bad), read_budget, budget_text(bad))
     for bad in [dict(budget, core_test_paths=["tools/tests"]),
                 dict(budget, core_paths=["core/sam"], core_test_paths=["core"])]:
@@ -118,8 +118,10 @@ def main():
          "code outside every area fails, and the failure names the file")
     same(verdict(tree(core=2), {**tree(core=2), "tools/x.py": b"# only a comment\n"}), True,
          "a file with no code line is not outside")
-    for raised in [dict(budget, core_budget=99), dict(budget, core_paths=["core", "one.rs", "tools"])]:
-        same(verdict(tree(core=2), {**tree(core=7, outside=1), BUDGET: budget_text(raised)}), False,
+    for raised, grown in [(dict(budget, core_budget=99), tree(core=7)),
+                          (dict(budget, core_test_budget=99), tree(core_tests=5)),
+                          (dict(budget, core_paths=["core", "one.rs", "tools"]), tree(core=2, outside=1))]:
+        same(verdict(tree(core=2), {**grown, BUDGET: budget_text(raised)}), False,
              ("a raise, or a new path, in the change itself does not count", raised))
     same(verdict(tree(core=2), {"core/a.rs": b"x\n"}), False, "the budget file is removed")
     fails("the change breaks the budget file", check, tree(core=2), {**tree(core=2), BUDGET: b"core_budget = 6\n"})

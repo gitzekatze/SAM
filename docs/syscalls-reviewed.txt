@@ -56,7 +56,7 @@ chmod	allowed
 chown	allowed
 chroot	blocked unless nested sandboxes
 clock_adjtime	blocked
-clock_adjtime64	allowed
+clock_adjtime64	blocked
 clock_getres	allowed
 clock_getres_time64	allowed
 clock_gettime	allowed
@@ -64,7 +64,7 @@ clock_gettime64	allowed
 clock_nanosleep	allowed
 clock_nanosleep_time64	allowed
 clock_settime	blocked
-clock_settime64	allowed
+clock_settime64	blocked
 clone	limited
 clone3	blocked unless nested sandboxes
 close	allowed

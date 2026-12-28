@@ -95,11 +95,11 @@ const PAUSE: Duration = Duration::from_millis(50);
 
 // The stand-in's names: `bwrap`, which asks for a sandbox instead (rooms.rs),
 // xdg-open and its relatives, and one of GLib's: GLib starts the program of
-// a desktop entry through a small one of its own, gio-launch-desktop. GLib 2.58 to 2.62 looks for that
-// on the PATH, 2.64 to 2.72 uses /bin/sh instead, and since 2.74 GLib takes
-// its distribution's, or else looks on the PATH. This computer may have none
-// where the GLib that an AppImage brings along looks, so the box has one on
-// the PATH.
+// a desktop entry through a small one of its own, gio-launch-desktop. GLib
+// 2.58 to 2.62 looks for that on the PATH, 2.64 to 2.72 uses /bin/sh instead,
+// and since 2.74 GLib takes its distribution's, or else looks on the PATH.
+// This computer may have none where the GLib that an AppImage brings along
+// looks, so the box has one on the PATH.
 const NAMES: [&str; 11] = [
     "bwrap",
     "gio-launch-desktop",

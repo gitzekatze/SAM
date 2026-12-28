@@ -158,7 +158,7 @@ def read_budget(data):
     if budget["core_budget"] < 0 or budget["core_test_budget"] < 0:
         raise ValueError(f"{BUDGET}: no number may be below 0")
     for key in AREAS:
-        if not all(isinstance(p, str) and p.strip("/") for p in budget[key]):
+        if not budget[key] or not all(isinstance(p, str) and p.strip("/") for p in budget[key]):
             raise ValueError(f"{BUDGET}: `{key}` must name folders or files")
         budget[key] = [p.strip("/") for p in budget[key]]
     named = [p for key in AREAS for p in budget[key]]
