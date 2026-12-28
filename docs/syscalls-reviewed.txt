@@ -16,9 +16,14 @@
 #                                    sandboxes (Chromium, Electron, WebKit),
 #                                    which need namespaces and mounts
 #   limited                          some uses refused: ioctl typing into the
-#                                    terminal (TIOCSTI, TIOCLINUX); socket
-#                                    and socketpair families other than
-#                                    local, internet and netlink;
+#                                    terminal (TIOCSTI, TIOCLINUX) or
+#                                    changing what an input device means or
+#                                    reports for every program
+#                                    (EVIOCSKEYCODE, EVIOCSKEYCODE_V2,
+#                                    EVIOCSABS, JSIOCSAXMAP, JSIOCSBTNMAP,
+#                                    JSIOCSCORR); socket and socketpair
+#                                    families other than local, internet and
+#                                    netlink;
 #                                    clone into a new user namespace, unless
 #                                    the app may run nested sandboxes
 # clone3 keeps its flags in memory no filter can read, so without nested

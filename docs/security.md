@@ -388,6 +388,11 @@ or reach beyond the app:
   keyrings, opening files by their handle, moving memory between processors,
   hardware ports, taking another program's open files;
 - typing into a terminal (`TIOCSTI` and `TIOCLINUX`);
+- changing what a keyboard, a controller or another input device means or
+  reports, which would then hold for every program (`EVIOCSKEYCODE`,
+  `EVIOCSKEYCODE_V2`, `EVIOCSABS`, `JSIOCSAXMAP`, `JSIOCSBTNMAP` and
+  `JSIOCSCORR`). Tools that calibrate a joystick need this, so they cannot do
+  it under SAM;
 - every kind of socket but local ones, internet ones and the kernel's status
   channel (netlink), so no Bluetooth, virtual-machine or kernel-crypto
   sockets;
