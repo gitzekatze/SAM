@@ -124,9 +124,11 @@ folder above it, as the keys would then lie in every grant.
 The one exception is your fonts and theme files, which SAM shows read-only by
 itself. It leaves out each of these folders that a link leads elsewhere, and
 names it at the start, and each that holds or lies in a place with keys. A
-link from one of these folders to exactly another is followed.
+link from one of these folders to exactly another is followed. Where the app's
+private home holds a file or a link in the place of one, the app sees that
+instead, and SAM names the place at the start.
 
-*Proven by:* `each_rule_refuses_the_places_it_never_shows_with_its_number`, `a_home_behind_a_link_keeps_the_rules`, `moved_settings_and_data_folders_are_never_shown_as_they_may_hold_keys`, `links_in_the_settings_folders_and_the_keyrings_lead_to_places_of_rule_2`, `logins_scripts_and_fonts_behind_deeper_links_count_where_they_lead`, `only_fonts_and_themes_without_links_that_hold_no_keys_are_shown`, `a_home_in_tmp_keeps_the_real_places_of_its_dot_links`, `places-a-folder-an-ssh-key-is-linked-from-is-refused`, `places-a-settings-folder-moved-to-a-visible-folder-is-refused`, `places-flatpaks-app-data-behind-a-link-stops-the-start`, `places-fonts-and-themes-kept-behind-links-are-named`.
+*Proven by:* `each_rule_refuses_the_places_it_never_shows_with_its_number`, `a_home_behind_a_link_keeps_the_rules`, `moved_settings_and_data_folders_are_never_shown_as_they_may_hold_keys`, `links_in_the_settings_folders_and_the_keyrings_lead_to_places_of_rule_2`, `logins_scripts_and_fonts_behind_deeper_links_count_where_they_lead`, `only_fonts_and_themes_without_links_that_hold_no_keys_are_shown`, `a_home_in_tmp_keeps_the_real_places_of_its_dot_links`, `places-a-folder-an-ssh-key-is-linked-from-is-refused`, `places-a-settings-folder-moved-to-a-visible-folder-is-refused`, `places-flatpaks-app-data-behind-a-link-stops-the-start`, `places-fonts-and-themes-kept-behind-links-are-named`, `what_an_app_left_in_the_place_of_the_fonts_stops_no_start`.
 
 ### SAM's own folders (rule 3)
 
