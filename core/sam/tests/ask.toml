@@ -449,11 +449,11 @@ True None None
 a risk:
 code 1
 False needs-yes harmless think-twice 'format = 1\n# mine\nnetwork.access = "full"\n'
-sam-jail: SAM changed nothing without your yes. --yes alone is not enough for what is rated "Think twice" or "Dangerous", nor where a folder may lead elsewhere than when you confirmed it. Run the command again on a terminal without --yes, read the list and answer there. In a script, once you agree with the settings in SAM's reply with --json, run: sam-jail review appimage-app-1 --checksum SUM --yes
+sam-jail: SAM changed nothing without your yes. For these settings --yes is enough only with their checksum. Read the list and answer on a terminal, without --yes. In a script, once you agree with the list, run: sam-jail review appimage-app-1 --checksum SUM --yes
 code 1
 False needs-yes harmless think-twice 'format = 1\n# mine\nnetwork.access = "full"\n'
 code 1
-False other-checksum None
+False needs-yes harmless think-twice 'format = 1\n# mine\nnetwork.access = "full"\n# other\n'
 nothing is confirmed
 code 1
 False needs-yes harmless think-twice 'format = 1\n# mine\nnetwork.access = "full"\n# other\n'
@@ -465,7 +465,7 @@ a folder:
 code 1
 False needs-yes harmless some-access 'format = 1\nfiles.extra_folders = [{ path = "{root}/script/shared", access = "read-only" }]\n'
 code 1
-False other-checksum None
+False needs-yes harmless some-access 'format = 1\nfiles.extra_folders = [{ path = "{root}/script/shared", access = "read-only" }]\n'
 code 1
 False needs-yes harmless some-access 'format = 1\nfiles.extra_folders = [{ path = "{root}/script/shared", access = "read-only" }]\n'
 code 0
