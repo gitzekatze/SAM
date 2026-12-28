@@ -912,8 +912,9 @@ impl Host {
         };
         let alias = |p| matches!(self.same(&ids, folder, p), Some("is" | "lies in"));
         let writes = |p: &Path| {
-            let holds = judged.innermost(p);
-            holds.is_some_and(|s| s.access == Access::ReadWrite)
+            judged
+                .innermost(p)
+                .is_some_and(|s| s.access == Access::ReadWrite)
         };
         let mounts = self.table.iter().map(|m| &m.at);
         let mut all = judged.shown.iter().map(|s| &s.real).chain(mounts);
@@ -1050,14 +1051,15 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
                     ));
                 }
                 file.fd = None;
-            // Rule 7, for a file that the app does not see anyway.
+            // Rule 7, for a file that the app does not see anyway. What helps
+            // comes before the paths, as a notification cuts a long text.
             } else if let Some(link) = ways.iter().find(|l| host.plantable(&judged, l)) {
                 let why = format!(
-                    "{} lies behind {}, a link in a folder that the app may change, so the app \
-                     could have made it. If you want the app to have this file, open {} itself.",
+                    "the app could have made a link on the way to this file. If you want the app \
+                     to have it, open it by the path that it leads to: {} lies behind {}, a link \
+                     in a folder that the app may change.",
                     file.named,
-                    quoted(link),
-                    quoted(&file.real)
+                    quoted(link)
                 );
                 return refuse(7, why);
             }

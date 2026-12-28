@@ -61,21 +61,21 @@ shown = '''
 == Downloads/report.pdf
 a report
 == Downloads/report.pdf
-sam-jail: place rule 7: the opened file "{home}/Downloads/report.pdf", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/Downloads/report.pdf", a link in a folder that the app may change, so the app could have made it. If you want the app to have this file, open "{home}/Taxes/2026.pdf" itself.
+sam-jail: place rule 7: the app could have made a link on the way to this file. If you want the app to have it, open it by the path that it leads to: the opened file "{home}/Downloads/report.pdf", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/Downloads/report.pdf", a link in a folder that the app may change.
 == way
-sam-jail: place rule 7: the opened file "{home}/way", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/Downloads/report.pdf", a link in a folder that the app may change, so the app could have made it. If you want the app to have this file, open "{home}/Taxes/2026.pdf" itself.
+sam-jail: place rule 7: the app could have made a link on the way to this file. If you want the app to have it, open it by the path that it leads to: the opened file "{home}/way", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/Downloads/report.pdf", a link in a folder that the app may change.
 == Downloads/more.pdf
-sam-jail: place rule 7: the opened file "{home}/Downloads/more.pdf", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/Downloads/more.pdf", a link in a folder that the app may change, so the app could have made it. If you want the app to have this file, open "{home}/Taxes/2026.pdf" itself.
+sam-jail: place rule 7: the app could have made a link on the way to this file. If you want the app to have it, open it by the path that it leads to: the opened file "{home}/Downloads/more.pdf", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/Downloads/more.pdf", a link in a folder that the app may change.
 == Downloads/old/2026.pdf
-sam-jail: place rule 7: the opened file "{home}/Downloads/old/2026.pdf", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/Downloads/old", a link in a folder that the app may change, so the app could have made it. If you want the app to have this file, open "{home}/Taxes/2026.pdf" itself.
+sam-jail: place rule 7: the app could have made a link on the way to this file. If you want the app to have it, open it by the path that it leads to: the opened file "{home}/Downloads/old/2026.pdf", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/Downloads/old", a link in a folder that the app may change.
 == Shared/x
-sam-jail: place rule 7: the opened file "{home}/Shared/x", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/Shared/x", a link in a folder that the app may change, so the app could have made it. If you want the app to have this file, open "{home}/Taxes/2026.pdf" itself.
+sam-jail: place rule 7: the app could have made a link on the way to this file. If you want the app to have it, open it by the path that it leads to: the opened file "{home}/Shared/x", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/Shared/x", a link in a folder that the app may change.
 == media/report.pdf
-sam-jail: place rule 7: the opened file "{home}/media/report.pdf", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/media/report.pdf", a link in a folder that the app may change, so the app could have made it. If you want the app to have this file, open "{home}/Taxes/2026.pdf" itself.
+sam-jail: place rule 7: the app could have made a link on the way to this file. If you want the app to have it, open it by the path that it leads to: the opened file "{home}/media/report.pdf", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/media/report.pdf", a link in a folder that the app may change.
 == stick/x
-sam-jail: place rule 7: the opened file "{home}/stick/x", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/stick/x", a link in a folder that the app may change, so the app could have made it. If you want the app to have this file, open "{home}/Taxes/2026.pdf" itself.
+sam-jail: place rule 7: the app could have made a link on the way to this file. If you want the app to have it, open it by the path that it leads to: the opened file "{home}/stick/x", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/stick/x", a link in a folder that the app may change.
 == .local/share/sam-jail/apps/app/home/mine
-sam-jail: place rule 7: the opened file "{home}/.local/share/sam-jail/apps/app/home/mine", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/.local/share/sam-jail/apps/app/home/mine", a link in a folder that the app may change, so the app could have made it. If you want the app to have this file, open "{home}/Taxes/2026.pdf" itself.
+sam-jail: place rule 7: the app could have made a link on the way to this file. If you want the app to have it, open it by the path that it leads to: the opened file "{home}/.local/share/sam-jail/apps/app/home/mine", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/.local/share/sam-jail/apps/app/home/mine", a link in a folder that the app may change.
 == Taxes/2026.pdf
 my taxes
 == own
