@@ -121,6 +121,7 @@ jobs:
           rustup toolchain install stable --profile minimal -c clippy -c rustfmt
           rustup default stable
       - name: The window's menu entry
+        if: runner.arch == 'X64'
         run: |
           desktop-file-validate data/io.github.gitzekatze.SAM.desktop
           appstreamcli validate --no-net data/io.github.gitzekatze.SAM.metainfo.xml

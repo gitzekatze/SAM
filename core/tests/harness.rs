@@ -3484,7 +3484,7 @@ fn every_test_the_threat_model_names_exists() {
         .copied()
         .filter(|n| a_case(n) || a_test(n))
         .partition(|n| a_case(n));
-    // The page names 166 cases and 117 tests of the core, some twice: far
+    // The page names 167 cases and 119 tests of the core, some twice: far
     // fewer means that this test no longer reads it.
     assert!(cases.len() > 100 && tests.len() > 50, "{cases:?} {tests:?}");
     let mut wrong = cases;
