@@ -82,7 +82,7 @@ covers this.
 
 You decide which folders an app gets: your user folders (Desktop, Documents,
 Downloads, Music, Pictures, Videos), any other folder by its path, and
-whether it may get files you open with it. Six rules hold on top of that,
+whether it may get files you open with it. Seven rules hold on top of that,
 because some folders give away more than they seem to. **No yes lifts a
 rule.**
 
@@ -94,11 +94,12 @@ rule.**
 | 4 | To let an app **change** a start place: a place from which programs outside the box load files or run commands. SAM shows such a folder read-only, and says why. It refuses to hand over a file from one. |
 | 5 | For folders: `/`, `/boot`, `/dev`, `/etc`, `/proc`, `/run`, `/sys`, `/tmp`, `/usr`, `/var/tmp` and the runtime folder, where the system keeps itself or programs outside the box listen. Your drives in `/run/media` are allowed. |
 | 6 | For opened files: anything but an ordinary file, and anything below `/dev`, `/proc`, `/run` or `/sys`, again except your drives. |
+| 7 | For opened files: one that you reach through a link that the app could have made, as the link lies in a folder that the app may change or in its private home. One such link on the way is enough. A file in a folder that you granted is not refused, as the app sees it anyway. |
 
 A refused grant stops the add, the change or the start, and SAM names the
 rule. The only granted folder that SAM leaves out is one that is not there.
 SAM also refuses `/opt`, and `/opt/app` and what lies in it, for a reason
-outside the six rules: the box shows the unpacked app there.
+outside the seven rules: the box shows the unpacked app there.
 
 ### Places that may hold keys (rule 2)
 
@@ -183,13 +184,28 @@ shown alone, read-only or to change, as the setting for opened files says.
 Where that setting is off, a start with a file does not begin, and SAM says
 why.
 
+**Links that an app left (rule 7).** An app that may change a folder can leave
+a link there, such as `~/Downloads/report.pdf` that leads to
+`~/Taxes/2026.pdf`. If you opened that name with the app, you would hand it a
+file that it is not shown. So SAM does not start the app, and names the link
+and the file. If you want the app to have the file, open it by the path that it
+leads to. SAM looks at every link on the way, also where a folder on the way is
+the link, and finds the app's folder also by a second path (a link or a bind
+mount). If you name a file without its path, SAM takes the path by which your
+shell entered the folder, so it sees a link there too. Where that path no
+longer leads to the folder, SAM opens nothing until you name the file by its
+full path. SAM cannot tell your own link in such a folder from one of the
+app's, so it refuses that too, each time. Where your link leads to a folder,
+such as `~/Documents/Work` to `/data/Work`, grant the app the folder it leads
+to, and its files open again.
+
 **Folders that moved.** SAM remembers where each granted folder led when you
 agreed to it. Where one leads elsewhere now, the app does not start until you
 have looked at both places with `sam-jail review ID` and confirmed the new
 one. A folder that is missing, as on a drive that is not plugged in, is not
 shown and stops nothing.
 
-*Proven by:* `a_place_by_another_path_is_judged_as_the_place_it_is`, `a_bind_mount_is_judged_as_the_place_it_shows`, `every_grant_is_judged_again_at_each_start`, `a_place_behind_a_folder_that_cannot_be_entered_counts_as_named`, `places-two-folders-at-one-place-take-the-stricter-access`, `places-the-folders-above-a-read-only-folder-cannot-be-moved`, `without_landlock_too_an_app_moves_nothing_out_from_under_its_read_only_mount`, `places-a-file-opened-from-a-read-only-folder-stays-read-only`, `places-a-file-opened-read-only-cannot-be-changed`, `places-a-file-handed-in-with-opened-files-off-stops-the-start`, `places-an-extra-folder-pointed-elsewhere-since-it-was-granted-stops-the-start`, `places-a-granted-folder-that-moved-is-shown-only-after-a-review`.
+*Proven by:* `a_place_by_another_path_is_judged_as_the_place_it_is`, `a_bind_mount_is_judged_as_the_place_it_shows`, `every_grant_is_judged_again_at_each_start`, `a_place_behind_a_folder_that_cannot_be_entered_counts_as_named`, `places-two-folders-at-one-place-take-the-stricter-access`, `places-the-folders-above-a-read-only-folder-cannot-be-moved`, `without_landlock_too_an_app_moves_nothing_out_from_under_its_read_only_mount`, `places-a-file-opened-from-a-read-only-folder-stays-read-only`, `places-a-file-opened-read-only-cannot-be-changed`, `places-a-file-handed-in-with-opened-files-off-stops-the-start`, `places-an-extra-folder-pointed-elsewhere-since-it-was-granted-stops-the-start`, `places-a-granted-folder-that-moved-is-shown-only-after-a-review`, `a_link_that_an_app_left_hands_it_no_file`.
 
 ### Limits of the place rules
 
@@ -219,10 +235,24 @@ shown and stops nothing.
   protected from being read.
 - SAM compares where a granted folder leads, not what it holds: another folder
   put at the same path is not noticed.
-- A file that you open with an app is judged by where it lies at that moment.
-  SAM follows a link on the way to it, also one that an app with write access
-  to that folder could have made. The rules still hold for the place the link
-  leads to.
+- Rule 7 knows a link that an app left only by where it lies when you open it.
+  Not covered is a link the app left that now lies where the app can change
+  nothing: you took the folder away or made it read-only, you moved or copied
+  the link or a folder with it (`~/Downloads/trip` to `~/Pictures`), or a
+  read-only folder inside a writable one was missing at an earlier start, so
+  that the app could make it. Nor is a link that one app left and you open with
+  another, which then gets the file.
+- SAM cannot always tell that two paths are one folder, as can happen with a
+  network share that is mounted twice, or with a pool of disks beside its disk.
+  Rule 7 does not see a link in a writable folder that you reach by such a
+  second path.
+- Where you name a file without its path, and your shell knows only the real
+  path of its folder, SAM does not see a link that led there. That is so after
+  `cd -P`, in a terminal that was started in the folder, and in a script that
+  was started there after the link was gone.
+- Where a read-only folder inside a writable one is reached by a second mount,
+  a link in it counts as one that the app could have made. That is too strict,
+  never too open.
 - A program listening at a socket file inside a folder that you grant can be
   reached by the app, also where the folder is read-only. That is why folders
   in `/var`, where such programs listen, are rated *Dangerous* (see
@@ -395,16 +425,23 @@ signals its whole group of processes reaches only the box.
 
 - **Close the app before you unplug a drive that it uses.** A drive that you
   granted, or that holds a granted folder, an opened file or the AppImage,
-  stays in use by the box until the app ends, although the computer already
-  reports it as unmounted. Data that is not written yet can be lost if you
-  unplug the drive then. SAM does not warn of this, and no test covers it.
+  stays in use until the app ends, also while the app does nothing with it.
+  Until then your computer refuses to unmount it, and may name `sam-jail` as
+  the program that uses it; `sam-jail list` shows which apps run. If you force
+  the unmount, as with `umount -l`, data that is not written yet can be lost.
+  The same holds for a network share or an encrypted folder that the app was
+  given: one that is unmounted by itself when nobody uses it stays mounted.
+- A drive below a granted folder can be unmounted while the app runs and has no
+  file open on it. If a sandbox of one of the app's own programs shows it, the
+  drive stays in use until that sandbox ends, although the computer reports it
+  as unmounted.
 - If SAM is killed in the instant in which Bubblewrap makes the box's first
   process, that one process can stay. It has started nothing, but it keeps
   the granted folders open, so a drive with one of them may refuse to
   unmount.
 - The sound of an app may end before the app does at a logout.
 
-*Proven by:* `life-cycle-a-killed-launcher-takes-its-sandbox-with-it`, `life-cycle-a-killed-launcher-takes-its-desktop-bus-filter-with-it`, `life-cycle-a-killed-launcher-takes-its-sound-relay-with-it`, `life-cycle-a-killed-launcher-takes-the-sandboxes-of-an-apps-programs-with-it`, `life-cycle-closing-a-start-asks-the-app-to-quit-then-ends-it`, `life-cycle-logging-out-gives-the-app-its-time-to-save`, `terminal-an-app-on-sams-terminal-that-signals-its-group-ends-only-itself`, `terminal-an-app-with-no-stream-on-a-terminal-that-signals-its-group-ends-only-itself`.
+*Proven by:* `life-cycle-a-killed-launcher-takes-its-sandbox-with-it`, `life-cycle-a-killed-launcher-takes-its-desktop-bus-filter-with-it`, `life-cycle-a-killed-launcher-takes-its-sound-relay-with-it`, `life-cycle-a-killed-launcher-takes-the-sandboxes-of-an-apps-programs-with-it`, `life-cycle-closing-a-start-asks-the-app-to-quit-then-ends-it`, `life-cycle-logging-out-gives-the-app-its-time-to-save`, `terminal-an-app-on-sams-terminal-that-signals-its-group-ends-only-itself`, `terminal-an-app-with-no-stream-on-a-terminal-that-signals-its-group-ends-only-itself`, `a_drive_the_app_was_given_stays_mounted_until_the_app_ends`.
 
 ## Network
 
@@ -817,10 +854,14 @@ only for a new app, or for the same AppImage added again, where no permission
 is rated *Think twice* or *Dangerous* and no folder leads elsewhere than you
 confirmed. For another AppImage than before it needs the file's checksum too
 (`--checksum`), and for any other permissions the checksum and a permissions
-file. A permissions file always needs the checksum beside it. Otherwise SAM adds nothing and hands over the text, the ratings and the
-checksum to confirm. [How SAM replies to
+file. A permissions file always needs the checksum beside it. Otherwise SAM
+adds nothing and hands over the text, the ratings and the checksum to confirm.
+[How SAM replies to
 scripts](json.md#adding-an-app-without-a-person-at-the-screen) has the
-details. `sam-jail set` has no `--yes`.
+details. `sam-jail set` has no `--yes`. `sam-jail review ID --yes` alone
+confirms nothing: SAM hands over the settings, their ratings and a checksum
+that stands for them, and `--checksum SUM --yes` confirms exactly those. SAM
+refuses any other checksum, also where it could ask you.
 
 **For SAM's window** and other programs that ask you for SAM, `--ask` hands
 the question over with every rating, and only the word "yes" in full, given
@@ -829,9 +870,9 @@ after the question, is a yes. SAM's window decides nothing itself: it runs
 
 **Limits**
 
-- `sam-jail review ID --yes` confirms all that the settings hold at that
-  moment, what is *Dangerous* too, whether or not somebody read it. Look at
-  `sam-jail info ID` first.
+- A script that hands back the checksum from SAM's refusal of a review, without
+  anybody reading the settings, confirms whatever they hold, what is
+  *Dangerous* too.
 - Any program that runs as you outside a box can give these answers itself. It
   gains nothing by that, as it could change SAM's files as well (see the
   [threat model](threat-model.md#what-sam-cannot-protect-against)).
@@ -867,9 +908,13 @@ does not start until you have looked at its settings with
 **Limits.** A program of your account that aims at SAM can compute the checksum
 too. The checksum does not cover the unpacked app: SAM does not check at a
 start whether a program outside every box changed it. An app in its box cannot,
-as no grant shows SAM's own folders.
+as no grant shows SAM's own folders. The record also names the app's AppImage,
+which the app can read. Where something changed the record to name another file
+or folder, with the size, time and numbers that fit it, the app can read that
+one after your yes. The review shows its path but rates it *Harmless*, so look
+at the path before you confirm.
 
-*Proven by:* `what_changed_outside_sam_starts_nothing_until_the_person_says_yes`, `life-cycle-a-changed-app-does-not-start-until-reviewed`, `life-cycle-an-app-that-runs-is-not-reviewed`.
+*Proven by:* `what_changed_outside_sam_starts_nothing_until_the_person_says_yes`, `a_program_asks_for_sam_and_only_the_full_word_is_a_yes`, `life-cycle-a-changed-app-does-not-start-until-reviewed`, `life-cycle-an-app-that-runs-is-not-reviewed`.
 
 ### Removing
 
