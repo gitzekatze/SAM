@@ -301,7 +301,7 @@ jobs:
           grep -F "random images of seed $SEED: $ROUNDS rounds" "$RUNNER_TEMP/cases.log" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The one check that stands for all others, so that main can require this
-  # name alone. It lays two lists side by side: every job of this file with
+  # name alone. It compares two lists: every job of this file with
   # "success", and every job of `needs` as it ended. So a job that failed,
   # was cancelled or was left out makes it red, and so does a new job that is
   # not in `needs`. Two jobs are not on the lists: this one, and weekly, which
@@ -317,10 +317,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Every job passed (left what must be, right what was)
+      # Where the lists differ, "-" shows what must be, and "+" what was.
+      - name: Every job passed
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           sed -n '/^jobs:/,$s/^  \([^ #][^:]*\):.*/\1 success/p' .github/workflows/core.yml |
             grep -vE '^(every-check|weekly) ' | sort > "$RUNNER_TEMP/must"
-          jq -r 'to_entries[] | "\(.key) \(.value.result)"' <<< "$NEEDS" | sort | diff -y -W 80 "$RUNNER_TEMP/must" -
+          jq -r 'to_entries[] | "\(.key) \(.value.result)"' <<< "$NEEDS" | sort | diff -U99 "$RUNNER_TEMP/must" -
