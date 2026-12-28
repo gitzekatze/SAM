@@ -8,4 +8,4 @@ Icon=io.github.gitzekatze.SAM
 Terminal=false
 Categories=System;Security;
 Keywords=AppImage;sandbox;permissions;bubblewrap;security;flatseal;
-MimeType=application/vnd.appimage;
+MimeType=application/vnd.appimage;application/x-iso9660-appimage;

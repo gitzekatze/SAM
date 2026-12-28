@@ -25,7 +25,7 @@ body:
     id: report
     attributes:
       label: What SAM says
-      description: What `sam-jail version`, `sam-jail doctor`, `sam-jail info ID` and `sam-jail logs ID` print; `sam-jail list` shows the ID. SAM removes nothing private from it, such as names of files, so read it before you paste it.
+      description: What `sam-jail version`, `sam-jail doctor`, `sam-jail info ID` and `sam-jail logs ID` print; `sam-jail list` shows the ID. If you built SAM from source, add the commit, which `git log -1 --format=%h` prints in the folder of the source code. SAM removes nothing private from it, such as names of files, so read it before you paste it.
       render: text
   - type: input
     id: system
