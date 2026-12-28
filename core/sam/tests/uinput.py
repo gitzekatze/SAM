@@ -169,9 +169,14 @@ def app(words):
         told["ever"] = sorted(set(ever) - NOTHING)
         if "room" in words:
             # It opens its input in the same way, and says that the handle is
-            # there, so what is wrong with the room itself shows too.
+            # there, so what is wrong with the room itself shows too. It has no
+            # /dev, as Landlock lets each room open what that shows, and the
+            # stand-in /dev/full is there.
             tries = ": <$0 && echo ran; [ -e $1 ] && echo there; : <$1 && echo opens"
-            asks = ["bwrap", "--bind", "/", "/", "sh", "-c", tries, "/proc/self/fd/0", held["handle"]]
+            shows = ["--ro-bind", "/usr", "/usr", "--proc", "/proc"]
+            for folder in ("/bin", "/lib", "/lib64"):
+                shows += ["--ro-bind-try", folder, folder]
+            asks = ["bwrap", *shows, "sh", "-c", tries, "/proc/self/fd/0", held["handle"]]
             room = subprocess.run(asks, pass_fds=[handle], capture_output=True, text=True, check=False)
             told["room"] = room.stdout.split()
         data = answer(lambda: os.read(changes, 1 << 16))
