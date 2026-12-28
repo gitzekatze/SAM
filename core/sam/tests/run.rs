@@ -7,10 +7,12 @@
 // terminal program that a signal ends did not succeed, and one that ends
 // by itself with an error code did; the start's folder in the runtime
 // folder goes with the start, with all in it and no link in it followed; a
-// link in the home where the box shows a folder, and an AppImage that holds
-// something else since it was unpacked, stop the start; an AppImage that is
-// gone does not, nor one that holds the same as another file or with another
-// device number in the record, which then gets its numbers. The app's lock
+// link in the place of the app's home, of its files, of the folder of its
+// starts or of a folder that the box shows in the home, and an AppImage that
+// holds something else since it was unpacked, stop the start; a link in the
+// place of the app's folder does not, nor an AppImage that is gone, nor one
+// that holds the same as another file or with another device number in the
+// record, which then gets its numbers. The app's lock
 // keeps a start and a remove apart, in either order, a running start holds
 // it until it ends, so a second start that finds other settings starts
 // nothing, and the remove takes the app and its folder of starts once it is
@@ -31,7 +33,7 @@ use sam::run::{self, Start};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, Permissions};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::Path;
 use std::process::Command;
 use std::sync::Mutex;
@@ -42,7 +44,7 @@ use std::time::{Duration, Instant};
 // runs the 32-bit program (on x86_64), and "app-32", whose start program is
 // the 32-bit program itself.
 #[test]
-fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
+fn a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_32_bit_app() {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("run");
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("home")).unwrap();
@@ -133,7 +135,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     let starts = runtime.join("sam-jail/app-64");
     let left = starts.join(std::process::id().to_string()).join("sound");
     fs::create_dir_all(&left).unwrap();
-    std::os::unix::fs::symlink(&apps, left.join("link")).unwrap();
+    symlink(&apps, left.join("link")).unwrap();
     let ended = start("app-64").unwrap();
     assert_eq!((ended.code, ended.success), (refused, !x86));
     assert!(ended.layers.unwrap().starts_with("landlock full"));
@@ -145,23 +147,33 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     let want = format!("/opt/app\nApp.AppImage\n{shown}\nan AppImage\n{at}\na b\nc\n");
     assert_eq!(said, want);
     assert_eq!(fs::read_dir(&starts).unwrap().count(), 0);
-    // The first start made .cache, as every start does.
-    let link = apps.join("app-64/home/.cache");
-    fs::remove_dir(&link).unwrap();
-    std::os::unix::fs::symlink(&root, &link).unwrap();
-    let linked = start("app-64").unwrap_err().to_string();
-    assert!(
-        linked.contains(".cache") && linked.contains("no plain folder"),
-        "{linked}"
-    );
-    fs::remove_file(&link).unwrap();
+    // The person may keep the app's folder elsewhere, through a link in its
+    // place. A start goes through none in the place of the app's home, of its
+    // files, of the folder of its starts or of .cache, which the first start
+    // made, as every start does.
+    let kept = root.join("kept");
+    for (at, why) in [
+        ("app-64", "started"),
+        ("app-64/home", "Too many"),
+        ("app-64/app", "Too many"),
+        (starts.to_str().unwrap(), "Too many"),
+        ("app-64/home/.cache", "no plain folder"),
+    ] {
+        let link = apps.join(at);
+        fs::rename(&link, &kept).unwrap();
+        symlink(&kept, &link).unwrap();
+        let ended = start("app-64").map_or_else(|e| e.to_string(), |_| "started".into());
+        assert!(ended.contains(why), "{at}: {ended}");
+        fs::remove_file(&link).unwrap();
+        fs::rename(&kept, &link).unwrap();
+    }
     // A copy that a link leads to since starts too, and the record gets its
     // numbers.
     let id = AppId::new("app-64").unwrap();
     let copy = root.join("copy");
     fs::copy(&appimage, &copy).unwrap();
     fs::remove_file(&appimage).unwrap();
-    std::os::unix::fs::symlink(&copy, &appimage).unwrap();
+    symlink(&copy, &appimage).unwrap();
     assert_eq!(start("app-64").unwrap().code, refused);
     let stored = Record::read(&home, &id).unwrap();
     assert_eq!(stored.fingerprint, numbers(&copy));
@@ -270,10 +282,10 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     });
     let (was, now) = (at(b"\xc4\xee\xec"), at(b"\xcc\xe8\xf0"));
     fs::create_dir(&now).unwrap();
-    std::os::unix::fs::symlink(&was, &link).unwrap();
+    symlink(&was, &link).unwrap();
     grant(&link);
     fs::remove_file(&link).unwrap();
-    std::os::unix::fs::symlink(&now, &link).unwrap();
+    symlink(&now, &link).unwrap();
     let moved = start("app-64").unwrap_err().to_string();
     let to = r"\\xCC\\xE8\\xF0";
     assert!(
@@ -343,7 +355,7 @@ fn a_start_runs_the_app_in_its_home_with_32_bit_calls_only_for_a_32_bit_app() {
     // A link in the place of the folder of starts stops the remove before
     // the app goes, so that it can be asked for again.
     fs::remove_dir(&starts).unwrap();
-    std::os::unix::fs::symlink(&root, &starts).unwrap();
+    symlink(&root, &starts).unwrap();
     run::remove(&home, &home, &runtime, "app-64").unwrap_err();
     fs::remove_file(&starts).unwrap();
     run::remove(&home, &home, &runtime, "app-64").unwrap();

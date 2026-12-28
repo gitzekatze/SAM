@@ -301,6 +301,55 @@ sam-jail: "{root}/removes/.local/share/sam-jail/apps/appimage-app-1/record.toml"
 sam-jail: "{root}/removes/.local/share/sam-jail/apps/appimage-app-1": No such file or directory (os error 2)
 ''']
 
+# What the person mounted in an app's folder is not SAM's to delete: a folder of
+# the same drive, another file system, a single file, and what lies at the
+# place of the app's folder itself. The remove names the mount, and nothing is
+# gone, of the app neither, nor its menu entry and its log. Nor does SAM empty
+# a folder mounted in what a killed add left, which each list clears. Without a
+# mount the app goes, and what was mounted stays.
+mounted = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add App.AppImage; "$0" run $app >/dev/null 2>&1; mkdir -p drive/in other $apps/.adding-1-1/at $at/home/a/at
+echo mine >drive/in/file; echo own >$at/home/a/file; cp -a $at copy
+unshare -Urm /bin/sh -c '
+    mount --bind drive $1/.adding-1-1/at; "$0" list >/dev/null; cat drive/in/file; umount $1/.adding-1-1/at
+    mount -t tmpfs none other; echo theirs >other/file
+    try() {
+        mount --bind $1 $2; was=$(find .local | LC_ALL=C sort); cat $2$3
+        "$0" remove $app --yes; [ "$(find .local | LC_ALL=C sort)" = "$was" ] && echo "all is there"
+        umount $2; cat $1$3
+    }
+    app=$2 at=$1/$2
+    try drive $at/home/a/at /in/file; try other $at/home/a/at /file; try drive/in/file $at/home/a/file
+    try copy $at /home/a/file; "$0" remove $app --yes; ls -A $1; cat drive/in/file other/file' "$0" $apps $app
+''', '''
+mine
+mine
+sam-jail: "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1": something is mounted at "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1/home/a/at", such as a drive. Unmount it first
+all is there
+mine
+theirs
+sam-jail: "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1": something is mounted at "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1/home/a/at", such as a drive. Unmount it first
+all is there
+theirs
+mine
+sam-jail: "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1": something is mounted at "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1/home/a/file", such as a drive. Unmount it first
+all is there
+mine
+own
+sam-jail: "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1": something is mounted at "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1", such as a drive. Unmount it first
+all is there
+own
+SAM removed the app appimage-app-1
+.adding-1-1
+mine
+theirs
+''']
+
 # An app filled a folder with 450,000 files of the longest names, about 140 MB
 # to hold at once. The remove gets 110 MB of address space, SAM's program and
 # its libraries included, which holds about 200,000 of them, but not all. The

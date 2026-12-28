@@ -4657,7 +4657,16 @@ app only gives words to show, to sort by and to know its windows by
 - No rule can tell whose window class an app names: one that names another
   app's class, such as `firefox`, may have GNOME show that app's windows under
   its own name and icon, and "New Window" there then starts it, in its box.
-- A remove deletes the entry first, unless the app still runs. An entry whose
+- A remove deletes nothing where something is mounted in the app's folder, such
+  as a drive, an `sshfs` folder or a folder of the same drive in its private
+  home: the core looks for that first and names the place, and the app stays
+  whole until you unmount it. What stopped adds left is cleared by the same
+  rule (`sam_lists_every_app_and_stops_and_removes_the_one_named_alone`). *Not
+  covered:* a mount that comes while the remove runs, or that lies in a folder
+  with more than 200,000 names, may stop the remove half-way; what is mounted
+  loses nothing then either.
+- A remove deletes the entry first, unless the app still runs or the look
+  before it finds a reason to stop. An entry whose
   command you changed in any way stays, and so do a link in its place and one
   that SAM cannot delete; the core names it. Where the remove then fails at
   another step, the entry is gone already although the app is still there, or
