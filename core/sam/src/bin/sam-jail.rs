@@ -126,12 +126,13 @@
 // the ID it may be another version of (`for`). info's reply holds the fields of an app there, the exact
 // `path` of its AppImage and as it may be `shown`, whether it is a `terminal`
 // program, what its starts that run lack of Landlock (`lost`, a list of
-// sentences), and its `rows` in the page's order, each with its `group`, its
-// `key` for set, its `title`, its `value`, its `rating` and `words`
-// (sam::risk), which say what it gives the app beside the rest, and for one
-// that is off what its first choice would give, or why a place rule refuses
-// it, whether it is `rare`ly needed, and its `choices`, a list of `value` and
-// `title`, "off" first. A row without choices only tells something, but for
+// sentences), which entries of `others` start its AppImage without SAM (the
+// same, as add and review tell it), and its `rows` in the page's order, each
+// with its `group`, its `key` for set, its `title`, its `value`, its `rating`
+// and `words` (sam::risk), which say what it gives the app beside the rest, and
+// for one that is off what its first choice would give, or "Refused" and why a
+// place rule refuses it, whether it is `rare`ly needed, and its `choices`, a
+// list of `value` and `title`, "off" first. A row without choices only tells something, but for
 // the one with the key "folder:", which adds a folder. The `path` and the
 // `key` are exact, to hand back and not to show; the rest may be shown. A
 // broken app has no rows. No field of list's or info's reply is missing or
@@ -357,8 +358,9 @@ fn brief(app: &Value) -> Vec<String> {
 fn informed(id: &str) -> Result<(String, Value), Error> {
     let data = apps::info(&Host::new(|name| std::env::var_os(name))?, id)?;
     let (mut lines, mut block) = (brief(&data), "");
-    let lost = each(&data["lost"]).filter_map(Value::as_str);
-    lines.extend(lost.map(|lost| format!("    {lost}")));
+    let says = each(&data["lost"]).chain(each(&data["others"]));
+    let says = says.filter_map(Value::as_str);
+    lines.extend(says.map(|says| format!("    {says}")));
     for row in each(&data["rows"]) {
         let [group, key, title, value, rating, words] =
             ["group", "key", "title", "value", "rating", "words"].map(|key| text(row, key));
@@ -487,10 +489,10 @@ fn add(
     let ids = record::ids(host.home()).filter(|id| intake::alike(id, appimage));
     let alike: Vec<_> = ids.map(|id| id.as_str().to_owned()).collect();
     if known.is_none() && !alike.is_empty() {
+        let how = if ASKS.load(SeqCst) { "" } else { " (--for ID)" };
         told(&format!(
             "SAM has {} by the same name already. This file becomes an app of its own, with an \
-             empty home. If it is a newer version, `sam-jail add APPIMAGE --for ID` gives it to \
-             that app instead",
+             empty home. If it is a newer version, update that app from this file instead{how}",
             alike.join(", ")
         ));
     }
@@ -587,20 +589,8 @@ fn add(
     // The app may start while SAM looks through the entries of others.
     drop(held);
     tell.iter().chain(&read_only).for_each(|line| told(line));
-    let (others, all) = sam::menu::others(&host, appimage);
-    for other in &others {
-        told(&format!(
-            "the entry {} starts this AppImage without SAM's box; delete it, or switch it off \
-             with the line Hidden=true. SAM's own entry is marked \"(sandboxed by SAM)\"",
-            quoted(other)
-        ));
-    }
-    if !all {
-        told(
-            "SAM did not get through every menu and autostart entry, so more of them may start \
-             this AppImage without its box",
-        );
-    }
+    let (others, all, says) = sam::menu::others(&host, appimage);
+    says.iter().for_each(|line| told(line));
     let (named, into) = (id.as_str(), quoted(&copy));
     let said = format!("SAM added the app {named}, unpacked into {into}");
     let data = json!({
@@ -773,8 +763,13 @@ fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
     let var = |name: &str| std::env::var_os(name);
     let next = "Give it on a terminal or with --yes";
     let did = if review {
-        let yes = yes.then_some(true);
-        run::review(&Host::new(var)?, id, |asked| agreed(yes, next, asked))?;
+        let (host, yes) = (Host::new(var)?, yes.then_some(true));
+        run::review(&host, id, |asked| {
+            let at = Record::read(host.home(), &AppId::new(id)?)?.appimage;
+            let (.., says) = sam::menu::others(&host, &at);
+            says.iter().for_each(|line| told(line));
+            agreed(yes, next, asked)
+        })?;
         "confirmed the settings of"
     } else {
         let home = needed("HOME")?;

@@ -64,6 +64,7 @@ impl Main {
         let add = ask::button("_Add…", "Add an app");
         add.set_action_name(Some("win.add"));
         if none && list.found.is_empty() {
+            add.add_css_class("suggested-action");
             let says = "Choose an AppImage, or drop one here. SAM runs each app in a box of its \
                         own. Before it adds one, it shows you what the app may do, and asks.";
             let empty = ask::status("No Apps Yet", says, &add);
@@ -75,12 +76,14 @@ impl Main {
             page.add(&apps);
             for app in &list.apps {
                 // The name is the app's own word, the ID is SAM's.
+                let id = if app.app == app.name { "" } else { &app.app };
                 let runs = if app.running { "It runs." } else { "" };
-                let broken = match &app.state[..] {
+                // Why it is damaged is long, and stands on its page.
+                let says = match &app.state[..] {
                     "broken" => "Damaged",
-                    _ => "",
+                    _ => &app.says,
                 };
-                let about = [broken, &app.app, runs, &app.says];
+                let about = [id, runs, says];
                 let about: Vec<_> = about.into_iter().filter(|a| !a.is_empty()).collect();
                 let row = ask::row(&app.name, &about.join("\n"));
                 row.add_prefix(&icon(&app.icon, 32));
@@ -107,6 +110,10 @@ impl Main {
                 self.found(&page, &list);
             }
             self.list.set_child(Some(&below(&banner, &page)));
+        }
+        // The app was removed.
+        if !last.is_empty() && !list.apps.iter().any(|app| app.app == last) {
+            focus(&add);
         }
         self.shown.replace(Some(list));
     }
@@ -135,14 +142,20 @@ impl Main {
         page.add(&found);
     }
 
-    // Lets the person choose an AppImage.
-    pub fn choose(self: &Rc<Self>) {
-        let main = self.clone();
+    // Lets the person choose an AppImage, to add it or as the newer version of
+    // the app `of`.
+    pub fn choose(self: &Rc<Self>, of: &str) {
+        let (main, of) = (self.clone(), of.to_owned());
         glib::spawn_future_local(async move {
-            let dialog = gtk::FileDialog::builder().title("Add an App").build();
+            let title = if of.is_empty() {
+                "Add an App"
+            } else {
+                "Update an App"
+            };
+            let dialog = gtk::FileDialog::builder().title(title).build();
             // No file chosen is an error here, and needs no word.
             if let Ok(file) = dialog.open_future(Some(&main.window)).await {
-                main.add(vec![file.path()], "");
+                main.add(vec![file.path()], &of);
             }
         });
     }
