@@ -4,9 +4,9 @@ SAM has no release yet, so there is no package and nothing to download. This
 page shows how to build SAM from its source code and install it. You need a
 terminal, the right to install software (`sudo`), and an internet connection.
 
-> **If you had the earlier SAM** on this computer, remove it first, while its
-> own `sam-jail` is still there: see
-> [If you had the earlier SAM](guide.md#if-you-had-the-earlier-sam).
+> **If you had the earlier SAM** on this computer, stop here and first follow the
+> steps in the [changelog](../CHANGELOG.md#if-you-had-the-earlier-sam). They save
+> the files of your apps before anything is removed.
 
 ## Which systems
 

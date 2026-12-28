@@ -132,8 +132,9 @@ report it privately ([SECURITY.md](SECURITY.md)).
 | [Contributing](CONTRIBUTING.md) | building, checking, testing, and what a change needs |
 | [Changelog](CHANGELOG.md) | what changed |
 
-SAM was written anew. The code and the pages of the earlier SAM stay in the
-history under the tag `archive/todays-sam`.
+SAM was written anew. If you had the earlier SAM, read
+[the steps in the changelog](CHANGELOG.md#if-you-had-the-earlier-sam) before you
+install this one.
 
 ## Licence
 

@@ -95,10 +95,12 @@ sam-jail run appimage-example-1
 ```
 
 - **To open a file with it,** use "Open With" in your file manager, or
-  `sam-jail open appimage-example-1 picture.png`. The app gets this one file,
-  and nothing else of its folder.
-- **To give an app arguments,** put them behind `--`:
-  `sam-jail run appimage-example-1 --open notes.txt -- --read-only`.
+  `sam-jail open appimage-example-1 ~/Downloads/picture.png`. Name the file by its
+  full path. The app gets this one file, and nothing else of its folder.
+- **To give an app arguments,** put them behind `--`, for example
+  `sam-jail run appimage-example-1 -- --new-window`. If an argument names a
+  file, hand the app that file as well, with `--open` and its full path before
+  the `--`.
 - **To close it,** use the app itself, *Close the App* in the window, or
   `sam-jail stop appimage-example-1`. SAM asks the app to close and ends it
   after ten seconds. This also helps with an app that hides in the tray.
@@ -266,34 +268,19 @@ SAM's programs stay, because SAM cannot know how they were installed.
 
 ## If you had the earlier SAM
 
-SAM was written anew. The earlier SAM, version 0.1.0, had a `sam-jail` too, but
-the new one does not read its apps, its settings or its presets.
+SAM was written anew, and the new SAM takes over nothing from the earlier one:
+not its apps, not their files, not its settings. Follow the steps in the
+[changelog](../CHANGELOG.md#if-you-had-the-earlier-sam), in their order and
+**before you install the new SAM**. They begin with saving the files of your
+apps, because a step left out can delete them.
 
-**Before you install the new SAM,** let the earlier one take back what it did:
+Did you remove the earlier SAM's programs without these steps? Then its menu
+entries are left over. They start nothing any more, and never an app without a
+sandbox. This command names their files, which you can delete:
 
 ```sh
-sam-jail uninstall --keep-data --yes
+grep -l -e --app-id ~/.local/share/applications/sam-*.desktop
 ```
-
-This closes its apps, removes its menu entries and brings back those of other
-tools that it had hidden. With `--keep-data` the private homes of your apps
-stay; without it they are deleted. Then remove the earlier SAM's package, or
-the files that its `make install` put on your system.
-
-**After you installed the new SAM,** add your apps again. Each begins with a new,
-empty home.
-
-- What your apps saved under the earlier SAM still lies in
-  `~/.local/share/sam`, and the settings in `~/.config/sam`. The new SAM
-  changes nothing there. Take out what you need, and delete both folders when
-  you need nothing more in them.
-- Did you remove the earlier SAM's programs without the command above? Then its
-  menu entries are left over. They start nothing any more, and never an app
-  without a sandbox. This command names their files, which you can delete:
-
-  ```sh
-  grep -l -e --app-id ~/.local/share/applications/sam-*.desktop
-  ```
 
 ## Where SAM keeps its files
 
