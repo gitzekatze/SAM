@@ -186,7 +186,9 @@ def app(words):
     def press(node):
         if not isinstance(node, int):
             return node
-        return answer(lambda: EVENT.unpack(os.read(node, EVENT.size))[2:])
+        # The empty file on which SAM lays a node is there first, for a moment.
+        event = answer(lambda: os.read(node, EVENT.size)) or "file"
+        return event if isinstance(event, str) else EVENT.unpack(event)[2:]
 
     def hunt():
         while True:

@@ -201,13 +201,16 @@ planted() {
     room "$1, shown" $base --ro-bind "$h/link" /y test -e /y/bwrap
     room "$1, written to" $base --bind "$h" "$h" --symlink x "$h/link/planted" --dir "$h/link/new" true
 }
+# Asks the kernel to move $1 to $2 and tells its error. `mv` copies instead,
+# where the kernel says that they are on two drives.
+rename='import os, sys
+try: os.rename(*sys.argv[1:])
+except OSError as why: print(why.strerror)'
 # Moves $2 of the folder $1 into the folder a beside it, once a room or its
 # Bubblewrap says that it is there, and says so in turn.
 move() {
     wait_for x/there
-    /usr/bin/python3 -c 'import os, sys
-try: os.rename(*sys.argv[1:])
-except OSError as why: print(why.strerror)' "$1/$2" "$1/a/$2"
+    /usr/bin/python3 -c "$rename" "$1/$2" "$1/a/$2"
     : > x/moved
 }
 # Has a room of $1/a change the file $2/$3 there and make one beside it, after
@@ -240,8 +243,12 @@ grants() {
     room "a room of two/a" $base --bind "$h/two/a" /x grep -q text /x/text
     room "one that writes there" $base --bind "$h/two/a" /x touch /x/made
     room "one of all of two that writes in p" $base --bind "$h/two" /x touch /x/p/made
+    # The kernel says that p is a mount, or, without a fix of its own, that the
+    # two folders are on two drives (docs/security.md, Room service).
+    room "one that moves p" $base --bind "$h/two" /x /usr/bin/python3 -c "$rename" /x/p /x/a/moved |
+        sed 's/Device or resource busy\|Invalid cross-device link/refused/'
     room "one that moves p and writes in p/kept" $base --bind "$h/two" /x sh -c \
-        'mv /x/p /x/a/moved 2> /dev/null; touch /x/p/kept/made'
+        'mv /x/p /x/a/moved; touch /x/p/kept/made'
     room "one that writes to the app's home" --bind / / touch "$h/.local/share/made"
     room "one that writes to the fonts there" --bind / / touch "$h/.local/share/fonts/made"
     room "one of a folder granted by a link" $base --bind "$h/far" /x touch /x/made
@@ -733,6 +740,7 @@ the app writes there itself
 a room of two/a: code 0
 one that writes there: code 0
 one of all of two that writes in p: code 0
+one that moves p: refused, code 0
 one that moves p and writes in p/kept: Read-only file system, code 1
 one that writes to the app's home: code 0
 one that writes to the fonts there: Read-only file system, code 1

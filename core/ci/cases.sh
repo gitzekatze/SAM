@@ -11,7 +11,8 @@
 # at least in the release whose security fixes the core relies on, so a
 # runner image or a container that lags fails here, and its PipeWire, for
 # the sound relay and, with WirePlumber, for the sound server of the cases
-# with sound. The Ubuntu ones also build
+# with sound. Fedora and Arch build SAM's package and install it
+# (core/packaging), and the cases judge its sam-jail. The Ubuntu ones also build
 # SAM's own Bubblewrap from upstream's pinned release, pass upstream's tests
 # and install it as /usr/libexec/sam/bwrap, and they keep Ubuntu's AppArmor
 # rule for user namespaces, with SAM's profile for /usr/bin/sam-jail. The
@@ -50,6 +51,20 @@ contained() {
     loaded=$(sudo cat /sys/kernel/security/apparmor/profiles)
     [ -z "$loaded" ] || fail "AppArmor profiles are still in force on the runner: $loaded"
     exec docker run --rm --privileged -v "$PWD:/src" -w /src "$1" core/ci/cases.sh "$2"
+}
+
+# Arch's packages $@, and all others too, in the version Arch's mirrors have
+# today, as on an Arch user's computer: a full upgrade, as Arch supports no
+# partial one. Its keys come first, from the same package lists, as the pinned
+# image may not know a newer packager's. A mirror that changes or fails midway
+# gets two more tries, each with fresh lists.
+upgraded() {
+    tries=3
+    until pacman -Sy --noconfirm --needed archlinux-keyring && pacman -Su --noconfirm --needed "$@"; do
+        tries=$((tries - 1))
+        [ "$tries" -gt 0 ] || fail "Arch's packages did not install: Arch or its mirrors, not SAM"
+        sleep 30
+    done
 }
 
 # DwarFS's tools in $1/bin, which no Debian, Ubuntu or Fedora release
@@ -260,6 +275,8 @@ EOF
     exit "$result"
     ;;
 fedora-44 | fedora-45 | fedora-rawhide)
+    mkdir out
+    core/packaging/source.sh HEAD out
     # Fedora, Debian and Arch have neither DwarFS's tools nor, in their
     # containers, a user service manager.
     contained "registry.fedoraproject.org/fedora:${1#fedora-}" in-fedora
@@ -268,29 +285,27 @@ debian-13 | debian-testing)
     contained "docker.io/library/debian:${1#debian-}" in-debian
     ;;
 arch)
+    mkdir out
+    core/packaging/source.sh HEAD out
     # Arch has no releases, only today's packages. The image, pinned to one
     # weekly build, is only the start (pacman and Arch's keys); in-arch
     # upgrades all of it.
     contained docker.io/library/archlinux:base-20261220.0.641360@sha256:ff915a70e9b20e35d4bd0b596df4d5955ad252c3df03b9fcc8f71890ea5ae334 in-arch
     ;;
 in-fedora)
-    # glibc-static is for the core's static program (core/sam/build.rs).
-    dnf install -y --setopt=install_weak_deps=False rust cargo gcc glibc-static bubblewrap xdg-dbus-proxy \
-        squashfs-tools bsdtar util-linux dbus-daemon rpmdevtools libseccomp-devel systemd flatpak-spawn \
+    # SAM's package comes first, and no package brings what it only recommends,
+    # so nothing stands in for what the spec file forgot.
+    echo install_weak_deps=False >>/etc/dnf/dnf.conf
+    core/packaging/package.sh
+    dnf install -y util-linux dbus-daemon flatpak-spawn \
         sway wayland-utils xorg-x11-xauth pipewire pipewire-pulseaudio wireplumber pulseaudio-utils \
-        python3-gobject-base glib2-devel pkgconf-pkg-config desktop-file-utils gdk-pixbuf2 glycin-loaders
+        python3-gobject-base desktop-file-utils gdk-pixbuf2 glycin-loaders
     "$0" cards
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/bin/flatpak-spawn"
     export SAM_TEST_DWARFS="no dwarfsextract, no group"
-    have=$(rpm -q --qf '%{VERSION}-%{RELEASE}' xdg-dbus-proxy)
-    echo "xdg-dbus-proxy $have"
-    # 0: the same, 11: newer, 12: older; anything else an error.
-    rc=0
-    rpmdev-vercmp "$have" 0.1.9-1.fc44 >/dev/null || rc=$?
-    [ "$rc" -eq 0 ] || [ "$rc" -eq 11 ] || fail "xdg-dbus-proxy $have is older than 0.1.9-1.fc44"
     useradd -m tester
     chown -R tester /src
-    exec su tester -c "core/ci/cases.sh cases"
+    exec su tester -c "SAM_JAIL=/usr/bin/sam-jail core/ci/cases.sh cases"
     ;;
 in-debian)
     apt-get update
@@ -315,35 +330,24 @@ in-debian)
         cargo build --manifest-path core/Cargo.toml --locked -p sam-window && core/ci/cases.sh cases"
     ;;
 in-arch)
-    # Every package is the one Arch's mirrors have today, as on an Arch
-    # user's computer: a full upgrade, as Arch supports no partial one. Its
-    # keys come first, from the same package lists, as the pinned image may
-    # not know a newer packager's; the image leaves out the local key that
-    # pacman signs new ones with. A mirror that changes or fails midway gets
-    # two more tries, each with fresh lists. The log names each version
-    # installed, so a failure that came with Arch's packages can be told
-    # from one of SAM's.
+    # The image leaves out the local key that pacman signs new ones with. SAM's
+    # package comes before what only the tests need, so none of that stands in
+    # for what the PKGBUILD forgot; base-devel is what every Arch package may
+    # take for granted to build. The log names each version installed, so a
+    # failure that came with Arch's packages can be told from one of SAM's.
     pacman-key --init
-    tries=3
-    until pacman -Sy --noconfirm --needed archlinux-keyring &&
-        pacman -Su --noconfirm --needed rust gcc bubblewrap xdg-dbus-proxy squashfs-tools libarchive \
-            util-linux dbus libseccomp systemd flatpak-xdg-utils sway wayland-utils xorg-xauth \
-            pipewire pipewire-pulse wireplumber libpulse python-gobject glib2-devel pkgconf \
-            desktop-file-utils gdk-pixbuf2 glycin; do
-        tries=$((tries - 1))
-        [ "$tries" -gt 0 ] || fail "Arch's packages did not install: Arch or its mirrors, not SAM"
-        sleep 30
-    done
+    upgraded base-devel
+    core/packaging/package.sh
+    upgraded util-linux dbus flatpak-xdg-utils sway wayland-utils xorg-xauth pipewire pipewire-pulse \
+        wireplumber libpulse python-gobject desktop-file-utils gdk-pixbuf2 glycin
     "$0" cards
     # /usr/bin/flatpak-spawn is a link there; the stand-in covers its target.
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/bin/flatpak-spawn"
     export SAM_TEST_DWARFS="no dwarfsextract, no group"
     pacman -Q
-    have=$(pacman -Q xdg-dbus-proxy | cut -d ' ' -f 2)
-    [ "$(vercmp "$have" 0.1.9-1)" -ge 0 ] || fail "xdg-dbus-proxy $have is older than 0.1.9-1"
     useradd -m tester
     chown -R tester /src
-    exec su tester -c "core/ci/cases.sh cases"
+    exec su tester -c "SAM_JAIL=/usr/bin/sam-jail core/ci/cases.sh cases"
     ;;
 packages)
     # Ubuntu's packages, named after the step. A package list that does not
@@ -386,8 +390,12 @@ cases)
     [ -n "${SAM_TEST_STAND_INS:-}" ] || fail "SAM_TEST_STAND_INS names no program for the box test"
     [ -n "${SAM_TEST_DWARFS:-}" ] || fail "SAM_TEST_DWARFS names no DwarFS path for the self-unpack test"
     cargo build --manifest-path core/Cargo.toml --locked
+    # A system that installs SAM names the installed sam-jail, and the harness
+    # fails where there is none. The others judge the one just built.
+    export SAM_JAIL="${SAM_JAIL:-$PWD/core/target/debug/sam-jail}"
+    echo "The cases judge $SAM_JAIL"
     # All of the tests run, also after one that fails.
-    SAM_JAIL="${SAM_JAIL:-$PWD/core/target/debug/sam-jail}" exec cargo test --manifest-path core/Cargo.toml --locked --no-fail-fast
+    exec cargo test --manifest-path core/Cargo.toml --locked --no-fail-fast
     ;;
 *)
     fail "core/ci/cases.sh: no system $1"

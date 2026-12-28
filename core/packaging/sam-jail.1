@@ -1,0 +1,66 @@
+.TH SAM\-JAIL 1 "" SAM
+.SH NAME
+sam\-jail \- run AppImages in a sandbox and decide what each may do
+.SH SYNOPSIS
+.B sam\-jail
+.RB [ \-\-json ]
+.I COMMAND
+.SH DESCRIPTION
+An AppImage is an app in a single file, which can usually reach everything that
+you can reach.
+SAM runs each AppImage in a sandbox, which shows the app only what you allow.
+.P
+.B sam\-jail
+unpacks and looks at an AppImage without starting it, proposes the few
+permissions that it seems to need, and asks you.
+Then it gives the app a private home folder, and an entry in the application
+menu that starts it in its sandbox.
+.B sam\-jail\-gui
+does the same in a window.
+.SH COMMANDS
+.\" What "sam-jail help" shows, word for word: a test in
+.\" core/sam/tests/crates.rs holds the two together, and the two folders below.
+.EX
+.in 0
+SAM runs AppImages in a sandbox. Usage: sam\-jail [\-\-json] COMMAND
+
+  add APPIMAGE         add an AppImage as an app, or give an app its changed file
+      \-\-for ID             as a new version of the app ID
+      \-\-permissions FILE   with these permissions, not the proposed or kept ones
+      \-\-checksum SUM       only where this is its SHA\-256 checksum
+      \-\-allow\-self\-unpack  let the AppImage unpack itself in SAM's box
+      \-\-yes                agree unasked, to a changed file only with SUM, and to
+                           risky permissions only with FILE and SUM
+  list                 show SAM's apps, and AppImages that can be added
+  info ID              show what an app may do, and how to change it
+  set ID KEY=VALUE...  change what an app may do
+  review ID            confirm settings that changed outside SAM
+      \-\-checksum SUM       only those that SAM showed with this checksum
+      \-\-yes                agree unasked, only with SUM
+  run ID [\-\-open PATH]... [\-\- ARG...]
+                       start an app, with files and arguments
+  open ID [PATH]...    start an app with these files
+  stop ID              ask an app to close
+  logs ID [N]          show what an app printed at its last start, or the Nth last
+  remove ID [\-\-yes]    delete an app and all it saved
+  uninstall [\-\-yes]    delete all apps, all they saved, and SAM's folders
+  doctor               check whether this computer can run SAM's apps
+  version              show the versions of SAM and of the JSON contract
+  help                 show this text
+
+With \-\-json, the last line of the output is a reply for scripts:
+https://github.com/gitzekatze/SAM/blob/main/docs/json.md
+.EE
+.SH FILES
+.TP
+.I \(ti/.local/share/sam\-jail/apps/ID
+An app: its unpacked copy, its permissions, and its private home with all that
+it saved.
+.TP
+.I \(ti/.local/state/sam\-jail/logs/ID
+What it printed at its last starts.
+.SH SEE ALSO
+.UR https://github.com/gitzekatze/SAM/blob/main/docs/guide.md
+The guide
+.UE
+explains each step, and what the permissions mean.
