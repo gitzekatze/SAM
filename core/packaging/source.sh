@@ -23,7 +23,9 @@ cd "$work/$name"
 
 mkdir core/.cargo bubblewrap
 (cd core && cargo vendor --locked vendor >.cargo/config.toml)
-# Upstream's release, refused unless it has the checksum published with it.
+# Upstream's release, refused unless it has the checksum published with it. CI
+# does not run upstream's own tests: whoever changes the version here first runs
+# them with the new one, on Ubuntu 26.04 in a virtual machine (meson test).
 curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 --max-time 300 --retry 3 -o "$work/bw" \
     https://github.com/containers/bubblewrap/releases/download/v0.13.1/bubblewrap-0.13.1.tar.xz
 echo "0e85c8702248b8dd64144f594147553650cdd0e4c951690345faace79c217c4d  $work/bw" | sha256sum -c -

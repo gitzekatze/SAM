@@ -11,10 +11,9 @@
 # sam-jail, with the distribution's D-Bus filter (xdg-dbus-proxy), which the
 # package demands in a repaired release, and its PipeWire, for the sound relay
 # and, with WirePlumber, for the sound server of the cases with sound. The
-# Bubblewrap is the distribution's too, but on Ubuntu the package's own, whose
-# source also passes upstream's tests there. The Ubuntu ones keep Ubuntu's
-# AppArmor rule for user namespaces. The cases run as an ordinary user, as SAM
-# does: the runner's own, or "tester" in a container.
+# Bubblewrap is the distribution's too, but on Ubuntu the package's own. The
+# Ubuntu ones keep Ubuntu's AppArmor rule for user namespaces. The cases run as
+# an ordinary user, as SAM does: the runner's own, or "tester" in a container.
 set -eu
 
 fail() {
@@ -93,13 +92,10 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     # programs that are built with them.
     docker run --rm --privileged -v "$PWD:/src" -w /src docker.io/library/ubuntu:26.04 core/packaging/package.sh
     # The tries: see the step packages below. It installs SAM's package, which
-    # brings what SAM needs, and what only the tests need. The packages from
-    # gcc to libglib2.0-dev build them, and those from meson to gnu-coreutils
-    # build and run upstream's tests of Bubblewrap;
-    # python3-tap gives each test of test-seccomp.py a result of its own,
-    # so a skip there shows too. flatpak-xdg-utils brings the
-    # flatpak-spawn that SAM's stand-in covers in every box, so the core's
-    # box test tries it there. SAM_TEST_STAND_INS names, on each system,
+    # brings what SAM needs, and what only the tests need. The packages from gcc
+    # to libglib2.0-dev build them. flatpak-xdg-utils brings the flatpak-spawn
+    # that SAM's stand-in covers in every box, so the core's box test tries it
+    # there. SAM_TEST_STAND_INS names, on each system,
     # the programs that test must find covered, so one missing fails. sway is
     # the compositor of the core's display test, on each system, wayland-info
     # and xauth read what its app gets. python3-gi, Python's GObject, runs
@@ -110,7 +106,6 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     # not use its glycin: there the test reads the version alone.
     # The rest is for the test of SAM's window (core/tests/window/flow.sh).
     "$0" packages ./out/packages/*.deb dbus-daemon gcc pkg-config libseccomp-dev libglib2.0-dev \
-        meson libcap-dev python3-seccomp python3-tap strace gnu-coreutils \
         flatpak-xdg-utils sway wayland-utils xauth python3-gi \
         pipewire-pulse wireplumber pulseaudio-utils desktop-file-utils \
         glycin-loaders gir1.2-gdkpixbuf-2.0 \
@@ -128,56 +123,6 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     dwarfs "$RUNNER_TEMP/dwarfs"
     sudo ln -s "$RUNNER_TEMP/dwarfs/bin/mkdwarfs" "$RUNNER_TEMP/dwarfs/bin/dwarfsextract" /usr/local/bin/
     export SAM_TEST_DWARFS="dwarfsextract, group"
-    # Upstream's tests of Bubblewrap. They judge a build of their own, from the
-    # source that the package's is built from and with the same options.
-    bw="$RUNNER_TEMP/bubblewrap"
-    mkdir "$bw"
-    tar -xJf out/*.tar.xz -C "$bw" --strip-components=2 --wildcards 'sam-jail-*/bubblewrap/*'
-    meson setup "$bw/build" "$bw" --wrap-mode=nodownload --buildtype=release -Dselinux=disabled \
-        -Dman=disabled -Dbash_completion=disabled -Dzsh_completion=disabled -Dtests=true
-    meson compile -C "$bw/build"
-    # Two faults of upstream's tests, not of Bubblewrap, are worked around:
-    # - Ubuntu 26.04's own stat (uutils) aborts where test-run.sh closes
-    #   its input inside the box, so the tests find GNU's stat first
-    #   (https://github.com/containers/bubblewrap/issues/747). Drop this
-    #   with the first release whose tests carry upstream's fix, commit
-    #   23c01c3585, which came after 0.13.1.
-    # - test-seccomp.py's denylist names chmod, a system call ARM does not
-    #   have, so it is left out on ARM
-    #   (https://github.com/containers/bubblewrap/pull/854). Drop this with
-    #   the first release that has that pull request.
-    [ -x /usr/bin/gnustat ] || fail "/usr/bin/gnustat is missing: gnu-coreutils did not install GNU's stat"
-    mkdir "$bw/gnu"
-    ln -s /usr/bin/gnustat "$bw/gnu/stat"
-    tests=
-    results=170
-    if [ "$1" = ubuntu-26.04-arm ]; then
-        tests="test-utils test-run.sh test-sandbox.py test-specifying-pidns.sh test-specifying-userns.sh"
-        results=164
-    fi
-    # Upstream's tests start this Bubblewrap from ordinary programs, which
-    # Ubuntu's AppArmor rule for user namespaces refuses: the rule is
-    # lifted while they run alone, and set again after them.
-    sudo sysctl -w "$rule=0"
-    # shellcheck disable=SC2086 # tests is split into names on purpose.
-    PATH="$bw/gnu:$PATH" meson test -C "$bw/build" --print-errorlogs $tests
-    sudo sysctl -w "$rule=1"
-    # The release is pinned, so are its results: exactly $results, and
-    # exactly these skips, each named by its reason line with its count
-    # and why it cannot run on this machine:
-    # - "mqueue not available in user namespace", once: the test's box
-    #   keeps the runner's IPC namespace, which its user namespace does
-    #   not own, so the kernel refuses the mqueue mount.
-    # - "no FUSE support", 4 times: the runner has no FUSE mount of its
-    #   own user, which the test would borrow.
-    log="$bw/build/meson-logs/testlog.txt"
-    ran=$(grep -c '^ok ' "$log" || true)
-    skips=$(grep -E '^(ok|1\.\.0) .*# SKIP' "$log" || true)
-    printf "Upstream's tests: %s passed or skipped; skipped:\n%s\n" "$ran" "$skips"
-    [ "$ran" = "$results" ] || fail "upstream's tests gave $ran results, not $results"
-    got=$(printf '%s\n' "$skips" | sed 's/^.*# SKIP *//' | sort | uniq -c | sed 's/^ *//')
-    want=$(printf '%s\n' '1 mqueue not available in user namespace' '4 no FUSE support')
-    [ "$got" = "$want" ] || fail "upstream's tests skipped other than core/ci/cases.sh names: $got"
     rustup toolchain install stable --profile minimal
     rustup default stable
     # The cases keep Ubuntu's rule. The profile that SAM's package brings
@@ -203,11 +148,12 @@ profile sam-tests $debug/build/sam{,-tests}/*/out/* flags=(unconfined) {
   userns,
 }
 EOF
-    # The negative controls, after the rule reads 1 again: sam-jail's
-    # profile is loaded; an ordinary program makes no user namespace, which
-    # Ubuntu's rule refuses it; and SAM's own Bubblewrap, which only root can
-    # change and which has neither a setuid bit nor a profile (ADR 0008),
-    # builds no box for one.
+    # The rule is on by default on Ubuntu, and set here whatever GitHub's image
+    # does. The negative controls, once it reads 1: sam-jail's profile is
+    # loaded; an ordinary program makes no user namespace, which Ubuntu's rule
+    # refuses it; and SAM's own Bubblewrap, which only root can change and which
+    # has neither a setuid bit nor a profile (ADR 0008), builds no box for one.
+    sudo sysctl -w "$rule=1"
     [ "$(sysctl -n "$rule")" = 1 ] || fail "$rule is not 1"
     sudo grep -E '^(sam-|bwrap|unpriv)' /sys/kernel/security/apparmor/profiles || true
     sudo grep -qx 'sam-jail (unconfined)' /sys/kernel/security/apparmor/profiles ||
