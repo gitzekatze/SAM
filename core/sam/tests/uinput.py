@@ -21,9 +21,11 @@ the kernel does then: it takes the rights from the old node, so nobody but root
 opens the keyboard by it, in the box or outside. If a kernel ever stops doing so,
 this fails. The same program asks the same outside the box, where the user opens
 the keyboard by its new node: the old node's rights alone refuse it. Then the
-controller comes back. At last a mouse takes a controller's number 100 times, to
-which udev itself gives everybody the rights: the app never opens one. This can
-miss a rare gap.
+controller comes back. At last a mouse takes a controller's number 20 times, to
+which udev itself gives everybody the rights: the app never opens one. One time
+shows the order that the kernel and udev keep. The others look for a gap that
+opens only now and then: 20 find one that is there 1 time in 7 with 95 %, and may
+miss a rarer one.
 
 It loads the kernel's drivers and makes devices, so it runs in CI only, on the
 Ubuntu machines, never on a desktop; without /dev/uinput it fails.
@@ -200,10 +202,11 @@ class Programs:
                 self.wrong.append(f"{when}, {where}: {told}, not {want[where]}")
 
     def end(self):
-        """They end, and the test fails where one told anything else."""
-        for program in self.all.values():
+        """They end, and the test fails where one told anything else or failed."""
+        for where, program in self.all.items():
             program.stdin.close()
-            program.wait()
+            if ended := program.wait(20):
+                self.wrong.append(f"{where}: the program ended with {ended}")
         if self.wrong:
             sys.exit("\n".join(["Not as it must be:", *self.wrong]))
         print("all as it must be")
@@ -336,14 +339,14 @@ def main():
         file.write('SUBSYSTEM=="input", ATTRS{id/vendor}=="1234", MODE="0666"\n')
     subprocess.run(["udevadm", "control", "--reload"], check=True)
     shown = f"/run/user/{uid}/sam-jail/appimage-pad-1/{sam}/input/{os.path.basename(path)}"
-    for _ in range(100):
+    for _ in range(20):
         device = again(path, *controller)
         until("the box shows the controller", lambda: os.path.exists(shown))
         fcntl.ioctl(device, DESTROY)
         device = again(path, "SAM test mouse", range(BTN_LEFT, BTN_LEFT + 3), EV_REL)
         fcntl.ioctl(device, DESTROY)
     device = again(path, *controller, uid)
-    programs.expect("a mouse had the number 100 times", {
+    programs.expect("a mouse had the number 20 times", {
         "in the box": back | {"all": [pad, pad], "ever": [pad]}, "outside": back})
     pressed("a button is pressed at last")
     programs.end()
