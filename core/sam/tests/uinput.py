@@ -384,8 +384,10 @@ def stand_ins(sam):
     comes(1, "/dev/full")
     with open(__file__, encoding="ascii") as this:
         code = this.read()
+    # As no root without rights, who could make no sandbox in the box (pads.toml).
+    user = ["unshare", "--map-user=1000", "--map-group=1000"]
     programs = Programs(f"{at}/event1", {
-        "in the box": [sam, "run", "later", "--", "-c", 'exec python3 -I -c "$0" app copies room', code],
+        "in the box": [*user, sam, "run", "later", "--", "-c", 'exec python3 -I -c "$0" app copies room', code],
         "outside": ["python3", "-I", "-c", code, "app", "copies"]})
     one, both = ["1:5", "1:5"], ["1:5", "1:7", "1:5", "1:7"]
     there = {"name": "1:7", "handle": "1:7", "nested": "1:7"}
