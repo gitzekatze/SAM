@@ -2,7 +2,6 @@
 # /etc, which a place rule never lets an app see. No yes could lift that
 # rule, so SAM does not ask for one: it refuses the add by the rule.
 threat = "A script or a pasted command deletes an app's private data, or adds an app with more than SAM recommends, without anyone saying yes"
-targets = ["core"]
 
 [permissions]
 format = 1

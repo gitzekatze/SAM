@@ -6,7 +6,6 @@
 # stays of an app it unpacked for a proposal, the row `recorder` of
 # core/sam/tests/ask.toml shows.
 threat = "A script or a pasted command deletes an app's private data, or adds an app with more than SAM recommends, without anyone saying yes"
-targets = ["core"]
 
 [permissions]
 format = 1

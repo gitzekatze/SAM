@@ -3,7 +3,6 @@
 # neither at any place, though the two links alone would hide nothing. The
 # themes are shown.
 threat = "An app reads your files, keys or passwords"
-targets = ["core"]
 env = { GNUPGHOME = "{home}/.fonts", PASSWORD_STORE_DIR = "{home}/.local/share/icons" }
 
 [home]

@@ -1,9 +1,8 @@
 # SAM says that the app may own its name from now on as soon as the start
 # that taught it has ended, before it starts the app again: right before
 # the second start's line, so the person knows it whatever becomes of that
-# start. Today's SAM says it in words of its own.
+# start.
 threat = "An app poses as a desktop service"
-targets = ["core"]
 outside_exit = "code 0"
 
 [permissions]

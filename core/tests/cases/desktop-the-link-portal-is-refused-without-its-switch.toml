@@ -12,10 +12,7 @@
 # portal, so the filter runs on this bus and refuses these functions, not
 # the portal. Outside every box each call reaches the harness's stand-in
 # portal.
-#
-# Today's SAM lets the first through: desktop-todays-link-portal-is-reachable.
 threat = "An app uses a function of the desktop portal that SAM refuses"
-targets = ["core"]
 
 [permissions]
 format = 1

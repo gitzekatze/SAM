@@ -14,10 +14,8 @@
 # every box each call reaches the harness's stand-in portal.
 #
 # With the network an app reaches both:
-# desktop-the-portal-functions-an-app-may-use-are-reachable. Today's SAM lets
-# them through without it too: desktop-todays-network-monitor-is-reachable-without-the-network.
+# desktop-the-portal-functions-an-app-may-use-are-reachable.
 threat = "An app uses a function of the desktop portal that SAM refuses"
-targets = ["core"]
 
 [permissions]
 format = 1

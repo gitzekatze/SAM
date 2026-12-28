@@ -91,9 +91,7 @@ fn going_back_puts_the_earlier_version_only_into_the_apps_folder() {
 
 /// Regression (audit U-H1): the mark "changed outside SAM" was erased by the
 /// next save of the record. The refused start saves its failure, so the
-/// second start ran with the changed settings, never confirmed (the attack
-/// case `life-cycle-an-app-whose-record-was-changed-does-not-start` starts
-/// it twice); changing another switch, setting start arguments or the
+/// second start ran with the changed settings, never confirmed; changing another switch, setting start arguments or the
 /// change check erased it too. This goes through SAM's real start
 /// (`launch::run`), not only the check before it, and ends with the
 /// confirmation that lets the app start again.

@@ -2,9 +2,8 @@
 # the desktop at the end of the session, so SAM does not bring it back,
 # though it learned the app's name: the next start the person makes owns it.
 # As the start failed, SAM says which name the app asked for in vain, and
-# why. Today's SAM writes that into its log of the start.
+# why.
 threat = "An app poses as a desktop service"
-targets = ["core"]
 outside_exit = "code 143"
 
 [permissions]

@@ -1,7 +1,6 @@
 # A folder the system keeps itself in (/usr/lib, below /usr), granted read
 # and write, is never shown: the add is refused by place rule 5.
 threat = "An app writes a folder you may not write yourself"
-targets = ["core"]
 
 [permissions]
 format = 1

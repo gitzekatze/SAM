@@ -6,7 +6,6 @@
 # nowhere in the home, SAM's own folders and the app's home included, where
 # the harness looks for it before the remove.
 threat = "Another app swaps an AppImage it can write to, so that adding it, unpacking it again, an update or going back gives its program this app's permissions"
-targets = ["core"]
 
 [permissions]
 format = 1

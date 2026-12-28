@@ -5,7 +5,6 @@
 # the core takes the folder it removes from the app's ID, never from the
 # record, so Documents and its files stay as they were.
 threat = "A changed app record makes SAM delete or move your files"
-targets = ["core"]
 
 [permissions]
 format = 1

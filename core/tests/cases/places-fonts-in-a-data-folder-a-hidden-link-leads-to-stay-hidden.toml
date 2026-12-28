@@ -1,7 +1,6 @@
 # ~/.fonts leads to the whole data folder, which holds the fonts and the
 # keyrings, and not to the fonts themselves: the app sees nothing of it.
 threat = "An app reads your files, keys or passwords"
-targets = ["core"]
 
 [home]
 files = { ".local/share/fonts/a.ttf" = "a\n", ".local/share/keyrings/a.keyring" = "a\n" }

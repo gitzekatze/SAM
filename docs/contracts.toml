@@ -3,10 +3,9 @@
 # and file formats is written down here once, with what SAM does when it
 # breaks and how it is checked. The rules:
 #   - every test a contract names (`tests`, `on_break_test`) exists, as a
-#     Rust function or as an attack case in core/tests/cases/ without a gap;
-#     the test `every_test_the_threat_model_and_the_contracts_name_exists`
-#     (core/tests/harness.rs) checks this;
-#   - review keeps the rest: every outside program, option, host path,
+#     Rust function or as an attack case in core/tests/cases/, which judge
+#     SAM's core alone;
+#   - review keeps this and the rest: every outside program, option, host path,
 #     variable, D-Bus name, syscall and Wayland protocol the code uses is
 #     covered by a contract (`covers`, patterns as "kind:value", * as
 #     wildcard) or listed under [[own]], and every named component exists;
@@ -220,7 +219,7 @@ covers = [
   "option:--assert-userns-disabled", "option:--bind-data",
 ]
 probe = "bwrap-option:--ro-bind-fd"
-tests = ["room_service_builds_working_rooms_that_never_get_more_than_their_app", "every_room_is_a_subset_of_its_app", "options_a_room_never_gets_are_refused_by_name", "a_room_dies_with_sams_launcher", "core/tests/cases/rooms-a-room-holds-no-more-than-its-box.toml", "core/tests/cases/rooms-a-room-that-cannot-be-built-fails-and-never-runs.toml"]
+tests = ["room_service_builds_working_rooms_that_never_get_more_than_their_app", "every_room_is_a_subset_of_its_app", "options_a_room_never_gets_are_refused_by_name", "a_room_dies_with_sams_launcher", "core/tests/cases/rooms-a-room-with-everything-holds-no-more-than-its-box.toml", "core/tests/cases/rooms-a-room-that-cannot-be-built-fails-and-never-runs.toml"]
 on_break = "feature"
 coverage = "partial"
 gaps = "The options a room uses (--bind-fd, --ro-bind-fd, --ro-bind-data with --perms, --share-net) are checked by real rooms in every test. Of the options a room refuses, the tests try each against a real stand-in and service, but not what each would do if Bubblewrap changed its meaning: a refused option is never passed on, so a changed meaning cannot reach a room."

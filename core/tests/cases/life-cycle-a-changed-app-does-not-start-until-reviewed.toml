@@ -20,7 +20,6 @@
 # question. The app can still be removed. Each refused start ends with 1, an
 # error, so a script does not go on as if the app had run.
 threat = "A script, another tool or a damaged disk changes an app's settings"
-targets = ["core"]
 
 [permissions]
 format = 1

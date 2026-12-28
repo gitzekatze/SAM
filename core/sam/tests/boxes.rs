@@ -124,9 +124,9 @@ fn run(nested: bool, twin: bool, limits: Limits, name: &str) -> (String, PathBuf
 // new user namespace unless the app may build its own inner box or the box is
 // a twin (Base::twin), which shows the same otherwise, the fonts
 // and themes read-only without the link out, and SAM's stand-ins. Each
-// machine names in SAM_TEST_STAND_INS the programs it has ("none" where it
-// has none), so a stand-in whose program is missing there fails rather
-// than goes untried; a run that names nothing fails.
+// machine names in SAM_TEST_STAND_INS the programs it has, so a stand-in
+// whose program is missing there fails rather than goes untried; a run that
+// names nothing fails.
 #[test]
 fn the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers() {
     // SAFETY: getuid and getgid only read this process's ids.
@@ -136,9 +136,9 @@ fn the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers() {
         file_size: Some(1 << 20),
     };
     let named = std::env::var("SAM_TEST_STAND_INS")
-        .unwrap_or_else(|_| panic!("SAM_TEST_STAND_INS names no program, not even none"));
+        .unwrap_or_else(|_| panic!("SAM_TEST_STAND_INS names no program"));
     let places = STAND_INS.map(|s| s.0);
-    for t in named.split_whitespace().filter(|t| *t != "none") {
+    for t in named.split_whitespace() {
         assert!(places.contains(&t) && Path::new(t).exists(), "{t}");
     }
     let (small, unlimited) = (

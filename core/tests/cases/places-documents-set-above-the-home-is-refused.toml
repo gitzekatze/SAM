@@ -2,7 +2,6 @@
 # read and write, holds the home: the add is refused by place rule 1, which
 # never shows the home or a folder above it.
 threat = "An app reads your files, keys or passwords"
-targets = ["core"]
 
 [home]
 files = { ".config/user-dirs.dirs" = "XDG_DOCUMENTS_DIR=\"$HOME/docs\"\n" }

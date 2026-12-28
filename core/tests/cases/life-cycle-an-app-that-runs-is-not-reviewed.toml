@@ -4,7 +4,6 @@
 # start with other settings than the first. Once no copy runs, the review
 # works, also after a launcher that was killed hard.
 threat = "A script, another tool or a damaged disk changes an app's settings"
-targets = ["core"]
 
 [permissions]
 format = 1

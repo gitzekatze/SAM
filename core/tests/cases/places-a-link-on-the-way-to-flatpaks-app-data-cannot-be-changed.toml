@@ -4,7 +4,6 @@
 # shown read-only, and the add's reply says why, with the reason of place rule
 # 4. ~/work, granted the same way, stays writable.
 threat = "An app plants a start file through an extra writable folder inside a start place"
-targets = ["core"]
 
 [home]
 files = { "store/org.browser/logins.json" = "a-login-of-the-persons\n", "w/a.txt" = "a text\n", "work/a.txt" = "a text\n" }

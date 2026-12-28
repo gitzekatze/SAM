@@ -7,7 +7,6 @@
 # bus, which the harness's stand-in answers outside every box, finds no bus
 # there.
 threat = "An app starts a program outside the sandbox through a desktop service"
-targets = ["core"]
 
 [permissions]
 format = 1

@@ -3,7 +3,6 @@
 # The folder that holds it (~/Sync), granted read-only, would show the key, so
 # the add is refused by place rule 2, as if ~/.ssh itself were the link.
 threat = "An app reads your files, keys or passwords"
-targets = ["core"]
 
 [home]
 files = { "Sync/keys/id_ed25519" = "a-key-of-the-persons\n" }

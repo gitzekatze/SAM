@@ -3,7 +3,6 @@
 # folder in it granted read-only is refused by place rule 2, with a reason
 # that names Snap, before anything is stored.
 threat = "An app reads your files, keys or passwords"
-targets = ["core"]
 
 [home]
 files = { "snap/browser/common/logins.json" = "a-login-of-the-persons\n" }

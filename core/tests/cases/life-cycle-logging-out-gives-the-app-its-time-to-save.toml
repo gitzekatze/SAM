@@ -4,11 +4,9 @@
 # keeps its desktop bus meanwhile: no process of the start ends sooner, the
 # D-Bus filter among them. Each process of the app was asked to quit: the
 # next start finds the file each wrote. The start counts as closed by SAM.
-# Today's SAM does not promise this, so the case does not apply to it. A
-# start the harness ends asks nothing on the bus, so the case has none of
-# its own; the core starts its filter all the same.
+# A start the harness ends asks nothing on the bus, so the case has none of
+# its own; SAM starts its filter all the same.
 threat = "An app keeps running unsupervised after SAM's launcher crashes or is killed"
-targets = ["core"]
 
 [permissions]
 format = 1

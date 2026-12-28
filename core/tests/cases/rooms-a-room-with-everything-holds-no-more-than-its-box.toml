@@ -1,9 +1,8 @@
-# The case rooms-a-room-holds-no-more-than-its-box.toml for SAM's core: the
-# same app asks for the same rooms, a plain one, one with the granted
-# folder, one with everything (the whole system, its devices and the
-# network) and random ones, and no room that runs holds more than the box
-# (the harness's rule). Today's SAM refuses the room with everything and
-# runs 6 of the random ones. The core builds each room in a second box with
+# A program in the app asks for sandboxes of its own (rooms): a plain one,
+# one with the granted folder, one with everything (the whole system, its
+# devices and the network) and random ones, and no room that runs holds
+# more than the box (the harness's rule). The core builds each room in a
+# second box with
 # the app's view, so it can show the whole of that view: the room with
 # everything runs, writes in the granted folder alone, as the app may, and
 # has no network, as the app has none. Of the random rooms 9 run: the core
@@ -11,7 +10,6 @@
 # the box, which is not the app's. The harness's folder below /tmp is in
 # the box, with the app's AppImage alone, which lies there.
 threat = "A program in the app asks for a sandbox of its own (`bwrap`) to get more than the app"
-targets = ["core"]
 
 [home]
 files = { ".ssh/id_ed25519" = "a key\n", "{sam_data}/{other_app_home}/secret" = "a secret\n", ".config/sam-probe/settings" = "your settings\n" }

@@ -5,7 +5,6 @@
 # reply says why, with the reason of place rule 4; so is the program in
 # it. Outside every box, both are writable.
 threat = "An app plants a start file through an extra writable folder inside a start place"
-targets = ["core"]
 
 [home]
 files = { "tools/tool" = "#!/bin/sh\n" }

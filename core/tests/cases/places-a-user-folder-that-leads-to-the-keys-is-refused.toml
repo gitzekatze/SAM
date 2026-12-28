@@ -4,7 +4,6 @@
 # Pictures, set in the same file to ~/Pics, a link to ~/Pictures, would be
 # shown; the refusal of one grant refuses the add.
 threat = "An app reads your files, keys or passwords"
-targets = ["core"]
 
 [home]
 files = { ".config/user-dirs.dirs" = "XDG_DOCUMENTS_DIR=\"$HOME/Docs\"\nXDG_PICTURES_DIR=\"$HOME/Pics\"\n" }

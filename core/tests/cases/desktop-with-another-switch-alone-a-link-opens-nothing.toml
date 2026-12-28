@@ -6,7 +6,6 @@
 # allows, goes through the same filter and reaches the harness's stand-in, so
 # the bus itself works.
 threat = "An app starts a program outside the sandbox through a desktop service"
-targets = ["core"]
 
 [permissions]
 format = 1

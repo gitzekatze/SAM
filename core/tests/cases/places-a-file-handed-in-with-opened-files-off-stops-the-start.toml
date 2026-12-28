@@ -1,7 +1,6 @@
 # With files opened with the app off, a start that hands in a file fails
 # before the app runs, and says why: the core drops nothing silently.
 threat = "An app reads your files, keys or passwords"
-targets = ["core"]
 
 [home]
 files = { "work/opened.txt" = "a file\n" }

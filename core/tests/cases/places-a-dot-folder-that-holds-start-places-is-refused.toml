@@ -3,7 +3,6 @@
 # are), granted read and write, cannot be granted at all: the add is
 # refused by place rule 2.
 threat = "An app makes itself start later outside the sandbox"
-targets = ["core"]
 
 [home]
 files = { ".config/user-dirs.dirs" = "XDG_DOCUMENTS_DIR=\"$HOME/Documents\"\n" }
