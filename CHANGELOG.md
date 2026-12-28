@@ -31,7 +31,8 @@ The new SAM takes over nothing from it, and both call their program
    `~/.local/share/sam/homes`, and for an app with a writable app folder also
    in `~/.local/share/sam/overlays`.
 3. Run `sam-jail uninstall --keep-data --yes`. It removes the menu entries SAM
-   made and brings back those of other programs that it hid. Where SAM does not know `uninstall`, as in version 0.1.0, run
+   made and brings back those of other programs that it hid. Where SAM does
+   not know `uninstall`, as in version 0.1.0, run
    `sam-jail remove APP --keep-data` for each app. Never leave out
    `--keep-data`: without it SAM deletes the private homes, and the `remove`
    of version 0.1.0 does so without asking.
