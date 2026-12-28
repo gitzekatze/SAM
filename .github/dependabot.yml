@@ -1,6 +1,6 @@
-# Weekly update proposals for the GitHub Actions and the Rust crates, of
-# today's workspace and of the core's (core/, with its own lock file). Each
-# waits a week after a release, so a broken or hostile one is found first.
+# Weekly update proposals for the GitHub Actions and for the Rust crates that
+# SAM uses (core/). Each waits a week after a release, so a broken or hostile
+# one is found first.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -10,21 +10,12 @@ updates:
     cooldown:
       default-days: 7
   - package-ecosystem: cargo
-    directory: /
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 7
-    groups:
-      # One pull request for all patch and minor updates.
-      crates:
-        update-types: [minor, patch]
-  - package-ecosystem: cargo
     directory: /core
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
     groups:
+      # One pull request for all patch and minor updates.
       core-crates:
         update-types: [minor, patch]

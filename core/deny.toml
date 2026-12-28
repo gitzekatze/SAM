@@ -1,5 +1,5 @@
-# cargo-deny: checks every Rust dependency of SAM's core in CI (core.yml's
-# core-deny job), as deny.toml does for today's crates.
+# cargo-deny: checks every Rust dependency of SAM in CI (core.yml's
+# core-deny job).
 #   advisories  known security problems (RustSec), unmaintained crates
 #   licenses    only licences that can be combined with GPL-3.0-or-later
 #               (SAM's own crates are not published and not checked)

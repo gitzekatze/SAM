@@ -53,7 +53,7 @@ contained() {
 }
 
 # DwarFS's tools in $1/bin, which no Debian, Ubuntu or Fedora release
-# packages: upstream's static build of the release ci.yml pins, refused
+# packages: upstream's static build of one pinned release, refused
 # unless it has the SHA-256 that upstream's release notes list.
 dwarfs() {
     case $(uname -m) in
@@ -108,11 +108,11 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     sudo "$0" cards
     rule=kernel.apparmor_restrict_unprivileged_userns
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
-    # A user service manager, as ci.yml starts one, for the memory group of
-    # the box in which an AppImage unpacks itself. SAM_TEST_DWARFS names
-    # each system's DwarFS path for the self-unpack test: here with
-    # DwarFS's tools and the group. The tools are links in /usr/local/bin
-    # into the runner's temporary folder, neither of which a box shows.
+    # A user service manager, for the memory group of the box in which an
+    # AppImage unpacks itself. SAM_TEST_DWARFS names each system's DwarFS
+    # path for the self-unpack test: here with DwarFS's tools and the group.
+    # The tools are links in /usr/local/bin into the runner's temporary
+    # folder, neither of which a box shows.
     sudo loginctl enable-linger "$(id -un)"
     sudo systemctl start "user@$(id -u).service"
     dwarfs "$RUNNER_TEMP/dwarfs"

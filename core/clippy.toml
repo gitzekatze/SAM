@@ -1,6 +1,5 @@
 # Clippy's settings for core/: Clippy reads the nearest clippy.toml, so
-# the rules of today's crates (../clippy.toml) do not reach core/, and these
-# here reach neither SAM's window nor the attack tests, which have their own.
+# these reach neither SAM's window nor the attack tests, which have their own.
 allow-unwrap-in-tests = true
 allow-panic-in-tests = true
 

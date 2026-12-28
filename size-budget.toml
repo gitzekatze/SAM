@@ -7,46 +7,38 @@
 # states its reason, and every later raise is written down here with its
 # reason.
 
-# The most that legacy, core and core_tests may hold together. It is
-# legacy's count when the unit changed from lines to tokens (249,547), plus
-# a transition allowance of 15,514 for the parts the core builds beside
-# today's code (the start path with its layers, intake and Room service:
-# 13,500 weighted lines, restated with the same ratio as the core budget).
-# Today's crates depend on one another, so none can be removed until all
-# are. Legacy still may only shrink, and the core's shipped code and its
-# tests each stay within their own budget. The change that deletes today's
-# crates sets this back to the tree's count; until then the allowance
-# stands.
-total = 265061
+# The most that legacy, core and core_tests may hold together: the sum of
+# the core's two budgets below, 14,365 and 15,300, as legacy is empty. It
+# was 265,061 while the earlier SAM stood beside the core.
+total = 29665
 
-# Legacy: today's code, tests, scripts, workflows and build files, as
-# folders or single files. It may only shrink.
-legacy_paths = ["crates", "tests", "scripts", ".github", "packaging", "Makefile"]
+# Legacy: the code of the earlier SAM, as folders or single files. It is
+# deleted, and the tag archive/todays-sam keeps it, so no path is left.
+legacy_paths = []
 
-# How much legacy may grow by, for a fix to a security hole that cannot be
-# made without growing it. It is raised in a pull request of its own; the
-# fix that uses it sets it back to 0.
+# How much legacy may grow by. A pull request of its own raises it, and the
+# change that uses it sets it back to 0.
 legacy_allowance = 0
 
-# Core: the new SAM's shipped code, as folders or single files, named by
-# its design. The Dependabot configuration moved here with the core's
-# first dependencies, those of its library in core/sam.
+# Core: SAM's shipped code, as folders or single files, named by its design,
+# and all of .github: the workflow that judges it, the issue forms and the
+# settings of Dependabot and zizmor.
 #
 # The budget is the design's product share, 12,500 in the unit the design
 # measured with, the old rule's weighted lines (one per 100 characters
-# begun), restated in code units with the ratio of today's tree in both
-# units (217,152 weighted lines, 249,547 code units): 14,365. It is kept
+# begun), restated in code units with the ratio of the earlier SAM's tree in
+# both units (217,152 weighted lines, 249,547 code units): 14,365. It is kept
 # tight on purpose, because this is the code an attacker meets.
 #
 # Moved and moved back (the owner's decisions): after the core's first seven
 # pull requests, 1,000 of it went to the core's tests. In those seven,
 # shipped code came in about 14% under its estimates, because the libraries
-# the core reuses (libseccomp, landlock, goblin) do work today's SAM does by
-# hand, which put the shipped code's end at about 11,700. The parts built
+# the core reuses (libseccomp, landlock, goblin) do work the earlier SAM did
+# by hand, which put the shipped code's end at about 11,700. The parts built
 # since then are mostly SAM's own logic, which no library does. Re-estimated
 # from what the first fifteen pull requests cost, shipped code ends at about
 # 14,200, so the 1,000 is back here; the two budgets together stay at 29,665.
-core_paths = ["core", ".github/workflows/core.yml", ".github/dependabot.yml"]
+core_paths = ["core", ".github"]
 core_budget = 14365
 
 # Core tests: the core's tests, kept apart from its shipped code so that
