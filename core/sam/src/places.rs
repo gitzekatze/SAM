@@ -141,12 +141,15 @@ const PROGRAMS: [&str; 2] = ["bin", ".local/bin"];
 
 // The data folder's start folders, whose links are followed: menu
 // entries, systemd's user units, what systemd-tmpfiles makes and removes at
-// each login, D-Bus services, the desktop's own extensions, and the service
-// menus, scripts, actions and Python extensions of the file managers Dolphin,
-// GNOME Files (Nautilus), Nemo, Caja, Thunar and PCManFM. The rest of the data
-// folder is mostly data, such as icons and games, whose links often lead into
-// the user folders.
-const DATA_START_FOLDERS: [&str; 17] = [
+// each login, D-Bus services, the extensions of the desktops GNOME, KDE Plasma,
+// Cinnamon and Budgie, elementary's contracts (commands for its menus), Xfce's
+// helpers (the commands of the preferred browser and others), the programs that
+// draw a file's preview, the service menus, scripts, actions and Python
+// extensions of the file managers Dolphin, GNOME Files (Nautilus), Nemo, Caja,
+// Thunar and PCManFM, and what the shells Bash, fish and Nushell load. The rest
+// of the data folder is mostly data, such as icons and games, whose links often
+// lead into the user folders.
+const DATA_START_FOLDERS: [&str; 25] = [
     "applications",
     "systemd/user",
     "user-tmpfiles.d",
@@ -155,6 +158,14 @@ const DATA_START_FOLDERS: [&str; 17] = [
     "plasma",
     "kwin",
     "kservices5",
+    "cinnamon",
+    "budgie-desktop",
+    "contractor",
+    "xfce4/helpers",
+    "thumbnailers",
+    "bash-completion",
+    "fish",
+    "nushell/vendor/autoload",
     "kio/servicemenus",
     "nautilus/scripts",
     "nemo/scripts",
@@ -981,12 +992,13 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
             if let Some(s) = around.max_by_key(|s| (&s.real, s.read_only_because.is_none())) {
                 if s.access < access {
                     let helps = match s.read_only_because {
-                        None => "let the app change that folder",
-                        _ => "open it from another folder, or take this one away from the app",
+                        None => "let the app change this one",
+                        _ => "take this one away from the app",
                     };
                     file.read_only_because = Some(format!(
                         "SAM shows {} read-only, because it lies in {}, which the app may only \
-                         read. To save it, {helps}.",
+                         read. To save changes, open a copy from a folder that the app has no \
+                         access to, or {helps}.",
                         file.named, s.named
                     ));
                 }

@@ -3453,8 +3453,12 @@ How these stay protected with the home writable:
   say), the logins of
   GNOME Web, Cargo, RubyGems and Terraform, the scripts, actions and service
   menus of GNOME Files, Nemo, Dolphin and PCManFM, the Python extensions of
-  GNOME Files, Nemo, Caja and Thunar, what systemd makes and removes at each
-  login (`~/.local/share/user-tmpfiles.d`), Flatpak's own folder with its
+  GNOME Files, Nemo, Caja and Thunar, the add-ons of the desktops GNOME, KDE
+  Plasma, Cinnamon and Budgie, the commands of elementary's menus
+  (`contractor`) and of Xfce's preferred programs (`xfce4/helpers`), the
+  programs that draw previews of files (`thumbnailers`), what the shells Bash,
+  fish and Nushell load from your data folder, what systemd makes and removes at
+  each login (`~/.local/share/user-tmpfiles.d`), Flatpak's own folder with its
   programs and overrides, `~/.local/state`, and the fonts, themes, icons and
   colour schemes of your data folder
   (`logins_scripts_and_fonts_behind_deeper_links_count_where_they_lead`,
@@ -3893,6 +3897,10 @@ the last start and `5.log` the oldest one kept. It holds what SAM said about
 the start and how the start ended, and what the app printed, where that goes
 to the journal, as when you start the app from a menu, to nowhere
 (`/dev/null`), or to a terminal in a start without a terminal of SAM's own.
+SAM's lines can name a folder you granted or a file you opened, by its path:
+where the app did not start because of it, or may only read it although you
+allow it changes. SAM makes the logs for your account alone (files of the mode
+0600 in folders of the mode 0700), and the core shows them to no app.
 What the app shows on SAM's own terminal is in no log, as you read it there
 and may type passwords, and neither is what goes to a file or a pipe, which
 gets it unchanged. Today's SAM keeps more: 20 logs, of 16 MiB each at most,
