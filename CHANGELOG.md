@@ -21,17 +21,27 @@ words.
 
 ### If you had the earlier SAM
 
-- Run the earlier SAM's `sam-jail uninstall --keep-data --yes` before you
-  install the new one, as both programs have the same name. It closes apps
-  that run, removes the menu entries SAM made and brings back those of other
-  tools that it hid. Without `--keep-data` it also deletes the private homes
-  of your apps.
-- Then remove its package, or the files that its `make install` put on your
-  system. The new SAM removes neither.
-- Add your apps again. Each gets a new private home; SAM moves nothing out of
-  the old ones.
-- The new SAM leaves your old folders `~/.local/share/sam` and
-  `~/.config/sam` alone. Delete them when you need nothing in them.
+The new SAM takes over nothing from it, and both call their program
+`sam-jail`. So do steps 1 to 4 before you install the new one:
+
+1. Note your apps and what each may do: `sam-jail list`, and
+   `sam-jail info APP` for each app. Step 3 deletes these records.
+2. Copy what you need of the files your apps saved. They are in the private
+   homes, one folder for each app in `~/.local/share/sam/homes`, and for an
+   app with a writable app folder also in `~/.local/share/sam/overlays`.
+3. Close your apps and run `sam-jail uninstall --keep-data --yes`. It removes
+   the menu entries SAM made and brings back those of other programs that it
+   hid. Where SAM does not know `uninstall`, as in version 0.1.0, run
+   `sam-jail remove APP --keep-data` for each app. Never leave out
+   `--keep-data`: without it SAM deletes the private homes, and the `remove`
+   of version 0.1.0 does so without asking.
+4. Remove its package, or the files that `make install` or `cargo install`
+   put on your system.
+5. Install the new SAM and add your apps again. Each gets a new, empty private
+   home.
+6. The new SAM leaves `~/.local/share/sam` and `~/.config/sam` alone. The
+   first still holds the old private homes, with all that your apps saved in
+   them: delete it only once you have copied out what you need.
 
 ## 0.1.0 - 2026-11-10
 

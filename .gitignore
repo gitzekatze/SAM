@@ -1,1 +1,5 @@
+# What building the earlier SAM left in a checkout, for as long as one may
+# still hold it.
+/target
+/dist/
 __pycache__/
