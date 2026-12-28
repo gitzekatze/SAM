@@ -8,8 +8,9 @@
 # brings (bubblewrap) and the licences of both, so no build needs the network.
 # The same commit and the same version of cargo, which chooses the files of a
 # crate, give the same content on every computer, so that everybody can compare
-# it, and no code of a crate runs for it. VERSION is the one in core/Cargo.toml:
-# a package that names another finds no archive.
+# it, and no code of a crate runs for it. core/.cargo/config.toml names the
+# cargo. VERSION is the one in core/Cargo.toml: a package that names another
+# finds no archive.
 set -eu
 out=$(realpath "$2")
 commit=$(git rev-parse --verify "$1^{commit}")
@@ -22,7 +23,7 @@ git archive --prefix="$name/" "$commit" | tar -x -C "$work"
 cd "$work/$name"
 
 mkdir core/.cargo bubblewrap
-(cd core && cargo vendor --locked vendor >.cargo/config.toml)
+(cd core && (echo "# $(cargo --version)" && cargo vendor --locked vendor) >.cargo/config.toml)
 # Upstream's release, refused unless it has the checksum published with it. CI
 # does not run upstream's own tests: whoever changes the version here first runs
 # them with the new one, on Ubuntu 26.04 in a virtual machine (meson test).

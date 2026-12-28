@@ -49,6 +49,8 @@ Bubblewrap sandbox with only those permissions.
 
 %install
 %make_install -C core
+# With the texts of the glibc that is part of SAM's static program.
+cp -r /usr/share/licenses/glibc %{buildroot}%{_datadir}/licenses/%{name}
 
 %files
 %license %{_datadir}/licenses/%{name}

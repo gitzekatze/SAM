@@ -16,9 +16,11 @@ makedepends=(cargo)
 optdepends=('pipewire-pulse: sound for apps')
 # SAM's own settings for a release hold (core/Cargo.toml), as in every package.
 options=(!buildflags !debug)
-source=("$url/releases/download/v$pkgver/$pkgname-$pkgver.tar.xz")
-# The archive holds this file, so its checksum cannot stand here.
-sha256sums=(SKIP)
+source=("$url/releases/download/v$pkgver/$pkgname-$pkgver.tar.xz"{,.asc})
+# The archive holds this file, so its checksum cannot stand here. SAM's release
+# key signs it instead (sam-release-key.asc).
+sha256sums=(SKIP SKIP)
+validpgpkeys=(AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6)
 
 build() {
   make -C "$pkgname-$pkgver/core"

@@ -124,6 +124,7 @@ report it privately ([SECURITY.md](SECURITY.md)).
 | [How SAM is built, and why](docs/design.md) | the parts and the main decisions |
 | [SAM for scripts](docs/json.md) | the replies of `sam-jail --json` |
 | [Contributing](CONTRIBUTING.md) | building, checking, testing, and what a change needs |
+| [Releasing SAM](docs/releasing.md) | how a release is signed, tried and published, and what protects it on the way |
 | [Changelog](CHANGELOG.md) | what changed |
 
 SAM was written anew. If you had the earlier SAM, read
