@@ -11,7 +11,7 @@ SAM is for people who use AppImages on a Linux desktop and want to decide what
 each one may do. Apps from Flatpak come with a sandbox; AppImages do not.
 
 > [!NOTE]
-> SAM has no release yet. You can [build it from its source code](docs/install.md).
+> The new SAM has no release yet. You can [build it from its source code](docs/install.md).
 
 ## What SAM does
 
@@ -32,15 +32,15 @@ SAM uses no network and collects nothing about you.
 ## What SAM protects from, and what not
 
 Without a permission for it, an app cannot read your files, use the network or
-watch other programs. Whatever you allow, SAM never lets it change your system's
-files, and never shows it `~/.ssh` or the other hidden folders in which your
-programs keep keys and settings.
+watch other programs. Whatever folder you allow, SAM never lets the app change
+`/usr` or `/etc`, and never shows it `~/.ssh` or the other hidden folders in
+which your programs keep keys and settings.
 
 SAM does not protect you from everything:
 
 - **What you allow, the app can do.** An app that may use the network and read
   your Documents can send them away. With X11, the older way to show windows, an
-  app can read what you type in other X11 apps.
+  app can read what you type in other X11 apps and control them.
 - **A flaw in what SAM is built on** can be a way out: in the Linux kernel, in
   Bubblewrap, or in the services of your desktop.
 - **SAM does not judge apps.** It does not know whether an app is harmful, and it
@@ -78,16 +78,8 @@ systems have not been tried on real computers yet.
 
 ## Build it from source
 
-[Install SAM](docs/install.md) names the packages for each system and has two
-steps more for Ubuntu. With them in place:
-
-```sh
-git clone https://github.com/gitzekatze/SAM.git
-cd SAM
-cargo build --release --locked --manifest-path core/Cargo.toml -p sam -p sam-window
-```
-
-The same page says how to install, update and remove what this builds.
+[Install SAM](docs/install.md) names the packages for each system and the
+commands to build, install, update and remove SAM.
 
 ## How SAM is built and tested
 

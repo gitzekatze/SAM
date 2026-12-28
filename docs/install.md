@@ -1,6 +1,6 @@
 # Install SAM
 
-SAM has no release yet, so there is no package and nothing to download. This
+The new SAM has no release yet, so there is no package and nothing to download. This
 page shows how to build SAM from its source code and install it. You need a
 terminal, the right to install software (`sudo`), and an internet connection.
 
@@ -28,7 +28,9 @@ Another system can work if it has what SAM needs:
   planted.
 - **xdg-dbus-proxy** with its security repairs of version 0.1.9, the filter
   between an app and the services of your desktop. Debian 13 and Ubuntu 26.04
-  carry these repairs under older version numbers.
+  carry these repairs under older version numbers. So SAM cannot tell from the
+  number whether they are there, and it also starts apps with a filter that
+  lacks them. `sam-jail doctor` names the version and says what to look for.
 - **unsquashfs** and **bsdtar**, which unpack AppImages.
 - **PipeWire 1.2 or newer**, for sound. Without it apps run silently.
 
@@ -174,7 +176,12 @@ This puts the window into your application menu:
 sudo install -D -m 0644 data/io.github.gitzekatze.SAM.desktop -t /usr/share/applications/
 sudo install -D -m 0644 data/io.github.gitzekatze.SAM.svg -t /usr/share/icons/hicolor/scalable/apps/
 sudo install -D -m 0644 data/io.github.gitzekatze.SAM.metainfo.xml -t /usr/share/metainfo/
+sudo update-desktop-database /usr/share/applications
 ```
+
+The last command makes the desktop's list of which program opens which files
+anew. Without it, your file manager may not offer SAM for AppImages. If your
+system does not know the command, install the package `desktop-file-utils`.
 
 ## 4. Check the computer
 
@@ -183,8 +190,9 @@ sam-jail doctor
 ```
 
 The command starts a test app in a sandbox and tells for each part whether it
-works. If it ends with "missing", no app can start, and the line says what is
-wrong. [The guide](guide.md#check-this-computer) explains the answer, and goes
+works. If a line begins with `missing`, it says what does not work and why. The
+command does not try `unsquashfs` and `bsdtar`: SAM says that one of them is
+missing only when you add an app. [The guide](guide.md#check-this-computer) explains the answer, and goes
 on with your first app.
 
 ## Update SAM
