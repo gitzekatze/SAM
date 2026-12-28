@@ -230,7 +230,7 @@ fn each_rule_refuses_the_places_it_never_shows_with_its_number() {
 // home, as /home/ann may lead to /data/ann.
 #[test]
 fn a_home_behind_a_link_keeps_the_rules() {
-    each_rule_refuses("alias", "{run}/../alias");
+    each_rule_refuses("behind", "{run}/../alias");
 }
 
 // Each rule on the home of the test `name`, which HOME names as `named` and
