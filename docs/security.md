@@ -228,10 +228,12 @@ shown and stops nothing.
   with that link can change where the link leads.
 - A start place that no list names, such as the settings of a program that
   keeps them in an ordinary folder, is not protected.
-- **A folder with code** that an app may change can hold what later runs
-  outside the sandbox: a build script or a Git hook, or a plugin that your
-  editor or shell loads from there. SAM does not look for these. Give an app
-  the one project that it needs, not the folder that holds all of them.
+- **A folder with code** that an app may change is code that the app can
+  change. What you or another program later run from it runs outside the
+  sandbox: a build script, a Git hook, or a plugin that your editor or shell
+  loads from there. SAM does not look for these in the folder. It knows only
+  where the links in the start places and settings folders above lead. Give an
+  app the one project that it needs, not the folder that holds all of them.
 - Links in the settings folders that lead to the home, a folder above it or a
   system folder are passed over, as they would refuse every grant. So is
   `~/.config` or `~/.local/share` itself where it leads there: what programs
@@ -357,9 +359,10 @@ says at the start exactly what is lost, on the terminal or in a notification.
 **Limits**
 
 - A drive, a network folder or an encrypted folder that is mounted at or below
-  a read-only folder **while the app runs** keeps its own access. Landlock
-  still refuses to write there, except where the read-only folder lies in your
-  home or in a folder that the app may change.
+  a read-only folder **while the app runs**, also one that your computer
+  connects by itself at its first use, keeps its own access. Landlock still
+  refuses to write there, except where the read-only folder lies in your home
+  or in a folder that the app may change.
 - Where no notification service runs, a start from the menu tells what is
   lost only in the app's log and the desktop's.
 
