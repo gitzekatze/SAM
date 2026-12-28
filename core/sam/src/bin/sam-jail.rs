@@ -163,7 +163,7 @@ use sam::intake::{self, Added, Asked, Known};
 use sam::permissions::NetworkAccess;
 use sam::places::{self, Host};
 use sam::propose::propose;
-use sam::record::{AppId, Record, DATA, STATE};
+use sam::record::{AppId, Record, APPS, DATA, STATE};
 use sam::risk::{always, saved, Question, Risk};
 use sam::run::{self, Start};
 use sam::{apps, notice, quoted, record, terminal, Error};
@@ -840,7 +840,7 @@ fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
 fn uninstalled(yes: bool, more: &mut Value) -> Result<(String, Value), Error> {
     let (home, runtime) = (needed("HOME")?, needed("XDG_RUNTIME_DIR")?);
     let data = places::data(|name| std::env::var_os(name), &home);
-    intake::sweep(&home.join(DATA).join("apps"));
+    intake::sweep(&home.join(APPS));
     let own = |id: &AppId| {
         let at = id.folder(&home);
         let record = at.join("record.toml").symlink_metadata();
@@ -884,10 +884,10 @@ fn uninstalled(yes: bool, more: &mut Value) -> Result<(String, Value), Error> {
             }
         }
     }
-    let folders = [(DATA, "apps"), (STATE, "logs")];
-    for (folder, inner) in folders.iter().filter(|_| kept.is_empty()) {
-        let folder = home.join(folder);
-        for at in [folder.join(inner), folder] {
+    let logs = format!("{STATE}/logs");
+    let folders = [[APPS, DATA], [&logs, STATE]];
+    for folders in folders.iter().filter(|_| kept.is_empty()) {
+        for at in folders.map(|folder| home.join(folder)) {
             let why = match std::fs::remove_dir(&at).map_err(|e| (e.kind(), e)) {
                 Ok(()) | Err((ErrorKind::NotFound, _)) => continue,
                 Err((ErrorKind::NotADirectory, _)) => {
