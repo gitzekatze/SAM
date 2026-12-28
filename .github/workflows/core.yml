@@ -141,10 +141,9 @@ jobs:
   # Bubblewrap and D-Bus filter it accepts: Ubuntu 26.04 on its runners,
   # Fedora 44 and Debian 13 in a container on Ubuntu 26.04 (core/ci/cases.sh),
   # and in one too on Fedora 45, the newest, and on Arch Linux, with the
-  # packages Arch has on that day.
-  # Fedora and Arch build SAM's package, install it and judge it.
-  # The Ubuntu ones also build SAM's own Bubblewrap there, and keep Ubuntu's
-  # AppArmor rule for user namespaces.
+  # packages Arch has on that day. Each builds SAM's package, installs it and
+  # judges it, the Ubuntu ones with Ubuntu's AppArmor rule for user namespaces
+  # in force.
   core:
     if: github.event_name != 'schedule'
     strategy:

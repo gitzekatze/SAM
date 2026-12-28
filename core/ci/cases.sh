@@ -6,18 +6,14 @@
 #
 # SYSTEM is ubuntu-26.04 or ubuntu-26.04-arm, on the runner, or fedora-44,
 # fedora-45, fedora-rawhide, debian-13, debian-testing or arch, in a
-# container on an ubuntu-26.04 runner, whose kernel it shares. Each uses its
-# distribution's Bubblewrap and D-Bus filter (xdg-dbus-proxy), the filter
-# at least in the release whose security fixes the core relies on, so a
-# runner image or a container that lags fails here, and its PipeWire, for
-# the sound relay and, with WirePlumber, for the sound server of the cases
-# with sound. Fedora and Arch build SAM's package and install it
-# (core/packaging), and the cases judge its sam-jail. The Ubuntu ones also build
-# SAM's own Bubblewrap from upstream's pinned release, pass upstream's tests
-# and install it as /usr/libexec/sam/bwrap, and they keep Ubuntu's AppArmor
-# rule for user namespaces, with SAM's profile for /usr/bin/sam-jail. The
-# cases run as an ordinary user, as SAM does: the runner's own, or "tester"
-# in a container.
+# container on an ubuntu-26.04 runner, whose kernel it shares. Each builds
+# SAM's package and installs it (core/packaging), and the cases judge its
+# sam-jail, with the distribution's D-Bus filter (xdg-dbus-proxy), which the
+# package demands in a repaired release, and its PipeWire, for the sound relay
+# and, with WirePlumber, for the sound server of the cases with sound. The
+# Bubblewrap is the distribution's too, but on Ubuntu the package's own. The
+# Ubuntu ones keep Ubuntu's AppArmor rule for user namespaces. The cases run as
+# an ordinary user, as SAM does: the runner's own, or "tester" in a container.
 set -eu
 
 fail() {
@@ -28,13 +24,6 @@ fail() {
 # Whether version $1 is at most $2.
 at_most() {
     printf '%s\n%s\n' "$1" "$2" | sort -VC
-}
-
-# The D-Bus filter's Debian or Ubuntu package at least at version $1.
-dpkg_at_least() {
-    have=$(dpkg-query -W -f '${Version}' xdg-dbus-proxy)
-    echo "xdg-dbus-proxy $have"
-    dpkg --compare-versions "$have" ge "$1" || fail "xdg-dbus-proxy $have is older than $1"
 }
 
 # A container of the image $1 that runs this script at the step $2.
@@ -90,36 +79,37 @@ ubuntu-* | fedora-* | debian-* | arch)
     kernel=$(uname -r)
     echo "Linux $kernel"
     at_most 6.12 "${kernel%%-*}" || fail "Linux $kernel is older than 6.12"
+    mkdir out
+    core/packaging/source.sh HEAD out
     ;;
 esac
 
 case "$1" in
 ubuntu-26.04 | ubuntu-26.04-arm)
-    # The tries: see the step packages below. The packages
-    # from meson on build SAM's own Bubblewrap and run upstream's tests;
-    # python3-tap gives each test of test-seccomp.py a result of its own,
-    # so a skip there shows too. libseccomp-dev builds the core, whose
-    # syscall filter libseccomp makes; flatpak-xdg-utils brings the
-    # flatpak-spawn that SAM's stand-in covers in every box, so the core's
-    # box test tries it there. SAM_TEST_STAND_INS names, on each system,
-    # the programs that test must find covered, so one missing fails.
-    # apparmor's parser loads SAM's profiles (below). sway is the
-    # compositor of the core's display test, on each system, wayland-info
+    # SAM's package is built in a container of plain Ubuntu, for every
+    # processor: the x86-64 runner takes Ubuntu's packages for newer ones alone
+    # (amd64v3), and parts of those, as of Rust's own library, get into the
+    # programs that are built with them.
+    docker run --rm --privileged -v "$PWD:/src" -w /src docker.io/library/ubuntu:26.04 core/packaging/package.sh
+    # The tries: see the step packages below. It installs SAM's package, which
+    # brings what SAM needs, and what only the tests need. The packages from gcc
+    # to libglib2.0-dev build them. flatpak-xdg-utils brings the flatpak-spawn
+    # that SAM's stand-in covers in every box, so the core's box test tries it
+    # there. SAM_TEST_STAND_INS names, on each system,
+    # the programs that test must find covered, so one missing fails. sway is
+    # the compositor of the core's display test, on each system, wayland-info
     # and xauth read what its app gets. python3-gi, Python's GObject, runs
-    # the link portal of the cases with links, on each system too, and
-    # libglib2.0-dev builds the core, which asks that portal through GLib.
+    # the link portal of the cases with links, on each system too.
     # desktop-file-utils checks the core's menu entries, on each system too.
     # glycin-loaders and gdk-pixbuf are the picture loader that the core's
     # loader test opens pictures with, but on Debian 13, whose gdk-pixbuf does
     # not use its glycin: there the test reads the version alone.
-    # libadwaita-1-dev, with GTK, builds SAM's window; the rest is for its
-    # test (core/tests/window/flow.sh).
-    "$0" packages bubblewrap xdg-dbus-proxy squashfs-tools libarchive-tools dbus-daemon \
-        meson ninja-build gcc pkg-config libcap-dev python3-seccomp python3-tap strace gnu-coreutils \
-        libseccomp-dev flatpak-xdg-utils apparmor sway wayland-utils xauth python3-gi \
-        libglib2.0-dev pipewire-pulse wireplumber pulseaudio-utils desktop-file-utils \
+    # The rest is for the test of SAM's window (core/tests/window/flow.sh).
+    "$0" packages ./out/packages/*.deb dbus-daemon gcc pkg-config libseccomp-dev libglib2.0-dev \
+        flatpak-xdg-utils sway wayland-utils xauth python3-gi \
+        pipewire-pulse wireplumber pulseaudio-utils desktop-file-utils \
         glycin-loaders gir1.2-gdkpixbuf-2.0 \
-        libadwaita-1-dev adwaita-icon-theme at-spi2-core gir1.2-atspi-2.0 libglib2.0-bin wtype grim
+        adwaita-icon-theme at-spi2-core gir1.2-atspi-2.0 libglib2.0-bin wtype grim
     sudo "$0" cards
     rule=kernel.apparmor_restrict_unprivileged_userns
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
@@ -133,74 +123,11 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     dwarfs "$RUNNER_TEMP/dwarfs"
     sudo ln -s "$RUNNER_TEMP/dwarfs/bin/mkdwarfs" "$RUNNER_TEMP/dwarfs/bin/dwarfsextract" /usr/local/bin/
     export SAM_TEST_DWARFS="dwarfsextract, group"
-    # 0.1.7-1ubuntu0.1 came with the security pocket.
-    dpkg_at_least 0.1.7-1ubuntu0.1
-    # SAM's own Bubblewrap: upstream's release, refused unless it has the
-    # checksum published with it, built and tested by upstream's rules,
-    # with every optional part off: the core uses none of SELinux, the
-    # manual page or shell completions.
-    bw="$RUNNER_TEMP/bubblewrap"
-    curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 --max-time 300 --retry 3 \
-        -o "$bw.tar.xz" https://github.com/containers/bubblewrap/releases/download/v0.13.1/bubblewrap-0.13.1.tar.xz
-    echo "0e85c8702248b8dd64144f594147553650cdd0e4c951690345faace79c217c4d  $bw.tar.xz" | sha256sum -c -
-    mkdir "$bw"
-    tar -xJf "$bw.tar.xz" -C "$bw" --strip-components=1
-    meson setup "$bw/build" "$bw" --wrap-mode=nodownload --buildtype=release -Dselinux=disabled \
-        -Dman=disabled -Dbash_completion=disabled -Dzsh_completion=disabled -Ddebug_logging=false -Dtests=true
-    meson compile -C "$bw/build"
-    # Two faults of upstream's tests, not of Bubblewrap, are worked around:
-    # - Ubuntu 26.04's own stat (uutils) aborts where test-run.sh closes
-    #   its input inside the box, so the tests find GNU's stat first
-    #   (https://github.com/containers/bubblewrap/issues/747). Drop this
-    #   with the first release whose tests carry upstream's fix, commit
-    #   23c01c3585, which came after 0.13.1.
-    # - test-seccomp.py's denylist names chmod, a system call ARM does not
-    #   have, so it is left out on ARM
-    #   (https://github.com/containers/bubblewrap/pull/854). Drop this with
-    #   the first release that has that pull request.
-    [ -x /usr/bin/gnustat ] || fail "/usr/bin/gnustat is missing: gnu-coreutils did not install GNU's stat"
-    mkdir "$bw/gnu"
-    ln -s /usr/bin/gnustat "$bw/gnu/stat"
-    tests=
-    results=170
-    if [ "$1" = ubuntu-26.04-arm ]; then
-        tests="test-utils test-run.sh test-sandbox.py test-specifying-pidns.sh test-specifying-userns.sh"
-        results=164
-    fi
-    # Upstream's tests start this Bubblewrap from ordinary programs, which
-    # Ubuntu's AppArmor rule for user namespaces refuses: the rule is
-    # lifted while they run alone, and set again after them.
-    sudo sysctl -w "$rule=0"
-    # shellcheck disable=SC2086 # tests is split into names on purpose.
-    PATH="$bw/gnu:$PATH" meson test -C "$bw/build" --print-errorlogs $tests
-    sudo sysctl -w "$rule=1"
-    # The release is pinned, so are its results: exactly $results, and
-    # exactly these skips, each named by its reason line with its count
-    # and why it cannot run on this machine:
-    # - "mqueue not available in user namespace", once: the test's box
-    #   keeps the runner's IPC namespace, which its user namespace does
-    #   not own, so the kernel refuses the mqueue mount.
-    # - "no FUSE support", 4 times: the runner has no FUSE mount of its
-    #   own user, which the test would borrow.
-    log="$bw/build/meson-logs/testlog.txt"
-    ran=$(grep -c '^ok ' "$log" || true)
-    skips=$(grep -E '^(ok|1\.\.0) .*# SKIP' "$log" || true)
-    printf "Upstream's tests: %s passed or skipped; skipped:\n%s\n" "$ran" "$skips"
-    [ "$ran" = "$results" ] || fail "upstream's tests gave $ran results, not $results"
-    got=$(printf '%s\n' "$skips" | sed 's/^.*# SKIP *//' | sort | uniq -c | sed 's/^ *//')
-    want=$(printf '%s\n' '1 mqueue not available in user namespace' '4 no FUSE support')
-    [ "$got" = "$want" ] || fail "upstream's tests skipped other than core/ci/cases.sh names: $got"
-    sudo install -D -m 0755 "$bw/build/bwrap" /usr/libexec/sam/bwrap
-    owner=$(stat -c '%a %U:%G' /usr/libexec/sam/bwrap)
-    [ "$owner" = "755 root:root" ] || fail "/usr/libexec/sam/bwrap is $owner, not 755 root:root (no setuid bit)"
-    version=$(/usr/libexec/sam/bwrap --version)
-    echo "$version"
-    [ "$version" = "bubblewrap 0.13.1" ] || fail "/usr/libexec/sam/bwrap is $version, not 0.13.1"
     rustup toolchain install stable --profile minimal
     rustup default stable
-    # The cases keep Ubuntu's rule. As SAM's package does (ADR 0008), the
-    # profile sam-jail lets /usr/bin/sam-jail alone make user namespaces;
-    # Bubblewrap and all in its box inherit it as its children. The core's
+    # The cases keep Ubuntu's rule. The profile that SAM's package brings
+    # (core/packaging/sam-jail.apparmor) lets /usr/bin/sam-jail alone make user
+    # namespaces; Bubblewrap and all in its box inherit it as its children. The core's
     # test programs, which Cargo puts in its build folder (the glob also
     # matches the build copies of SAM's programs, which nothing starts from
     # there), get a profile of the same form: the harness makes an offline
@@ -215,20 +142,18 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     # before its box and the harness before a start under its syscall filter.
     cargo build --manifest-path core/Cargo.toml --locked
     debug=$PWD/core/target/debug
-    sudo install -m 0755 "$debug/sam-jail" "$debug/sam-jail-inside" /usr/bin/
     sudo apparmor_parser -r <<EOF
 abi <abi/4.0>,
-profile sam-jail /usr/bin/sam-jail flags=(unconfined) {
-  userns,
-}
 profile sam-tests $debug/build/sam{,-tests}/*/out/* flags=(unconfined) {
   userns,
 }
 EOF
-    # The negative controls, after the rule reads 1 again: sam-jail's
-    # profile is loaded; an ordinary program makes no user namespace, which
-    # Ubuntu's rule refuses it; and SAM's own Bubblewrap, which has no
-    # profile (ADR 0008), builds no box for one.
+    # The rule is on by default on Ubuntu, and set here whatever GitHub's image
+    # does. The negative controls, once it reads 1: sam-jail's profile is
+    # loaded; an ordinary program makes no user namespace, which Ubuntu's rule
+    # refuses it; and SAM's own Bubblewrap, which only root can change and which
+    # has neither a setuid bit nor a profile (ADR 0008), builds no box for one.
+    sudo sysctl -w "$rule=1"
     [ "$(sysctl -n "$rule")" = 1 ] || fail "$rule is not 1"
     sudo grep -E '^(sam-|bwrap|unpriv)' /sys/kernel/security/apparmor/profiles || true
     sudo grep -qx 'sam-jail (unconfined)' /sys/kernel/security/apparmor/profiles ||
@@ -239,6 +164,8 @@ EOF
     *"write failed /proc/self/uid_map: Operation not permitted"*) ;;
     *) fail "unshare -Ur true failed otherwise than by Ubuntu's rule: $said" ;;
     esac
+    owner=$(stat -c '%a %U:%G' /usr/libexec/sam/bwrap)
+    [ "$owner" = "755 root:root" ] || fail "/usr/libexec/sam/bwrap is $owner, not 755 root:root"
     if /usr/libexec/sam/bwrap --ro-bind / / true; then
         fail "/usr/libexec/sam/bwrap made a box for an ordinary program"
     fi
@@ -256,8 +183,6 @@ EOF
     result=0
     # SAM's window and its test, with the installed sam-jail and Ubuntu's rule
     # on; WINDOW_ROUNDS says how many times in a row.
-    cargo build --manifest-path core/Cargo.toml --locked -p sam-window
-    sudo install -m 0755 "$debug/sam-jail-gui" /usr/bin/
     window=$RUNNER_TEMP/window
     for round in $(seq "$WINDOW_ROUNDS"); do
         core/tests/window/flow.sh "$window/$round" || result=1
@@ -267,7 +192,7 @@ EOF
     # A controller and keyboards that the kernel makes, on real udev, with an
     # end where a program there does not answer.
     sudo timeout 300 python3 -I core/sam/tests/uinput.py "$debug/sam-probe" || result=1
-    SAM_JAIL=/usr/bin/sam-jail "$0" cases || result=$?
+    "$0" cases || result=$?
     # The tests end some memory groups of unpackings at their limits: none
     # stays with the service manager as a unit that failed.
     left=$(XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user --state=failed --no-legend list-units 'sam-unpack-*')
@@ -275,8 +200,6 @@ EOF
     exit "$result"
     ;;
 fedora-44 | fedora-45 | fedora-rawhide)
-    mkdir out
-    core/packaging/source.sh HEAD out
     # Fedora, Debian and Arch have neither DwarFS's tools nor, in their
     # containers, a user service manager.
     contained "registry.fedoraproject.org/fedora:${1#fedora-}" in-fedora
@@ -285,8 +208,6 @@ debian-13 | debian-testing)
     contained "docker.io/library/debian:${1#debian-}" in-debian
     ;;
 arch)
-    mkdir out
-    core/packaging/source.sh HEAD out
     # Arch has no releases, only today's packages. The image, pinned to one
     # weekly build, is only the start (pacman and Arch's keys); in-arch
     # upgrades all of it.
@@ -305,29 +226,19 @@ in-fedora)
     export SAM_TEST_DWARFS="no dwarfsextract, no group"
     useradd -m tester
     chown -R tester /src
-    exec su tester -c "SAM_JAIL=/usr/bin/sam-jail core/ci/cases.sh cases"
+    exec su tester -c "core/ci/cases.sh cases"
     ;;
 in-debian)
-    apt-get update
-    apt-get install -y --no-install-recommends bubblewrap xdg-dbus-proxy squashfs-tools \
-        libarchive-tools dbus-daemon rustup gcc libc6-dev ca-certificates libseccomp-dev systemd \
-        flatpak-xdg-utils sway wayland-utils xauth python3-gi libglib2.0-dev pkg-config \
-        pipewire-pulse wireplumber pulseaudio-utils desktop-file-utils glycin-loaders libadwaita-1-dev
+    # SAM's package comes first, so nothing stands in for what it forgot.
+    core/packaging/package.sh
+    apt-get install -y --no-install-recommends dbus-daemon ca-certificates flatpak-xdg-utils sway \
+        wayland-utils xauth python3-gi pipewire-pulse wireplumber pulseaudio-utils desktop-file-utils glycin-loaders
     "$0" cards
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/libexec/flatpak-xdg-utils/flatpak-spawn"
     export SAM_TEST_DWARFS="no dwarfsextract, no group"
-    # Debian 13 has the fixes in a build of its own, any other Debian only
-    # from upstream's 0.1.9 on: a plain 0.1.7 counts as newer and lacks them.
-    case $(cat /etc/debian_version) in
-    13.*) dpkg_at_least 0.1.6-1+deb13u3 ;;
-    *) dpkg_at_least 0.1.9-1 ;;
-    esac
     useradd -m tester
     chown -R tester /src
-    # Debian 13's own Rust is older than the core's; rustup brings stable.
-    # SAM's window builds with the oldest GTK and libadwaita that it promises.
-    exec su tester -c "rustup toolchain install stable --profile minimal && rustup default stable &&
-        cargo build --manifest-path core/Cargo.toml --locked -p sam-window && core/ci/cases.sh cases"
+    exec su tester -c "core/ci/cases.sh cases"
     ;;
 in-arch)
     # The image leaves out the local key that pacman signs new ones with. SAM's
@@ -347,7 +258,7 @@ in-arch)
     pacman -Q
     useradd -m tester
     chown -R tester /src
-    exec su tester -c "SAM_JAIL=/usr/bin/sam-jail core/ci/cases.sh cases"
+    exec su tester -c "core/ci/cases.sh cases"
     ;;
 packages)
     # Ubuntu's packages, named after the step. A package list that does not
@@ -390,10 +301,9 @@ cases)
     [ -n "${SAM_TEST_STAND_INS:-}" ] || fail "SAM_TEST_STAND_INS names no program for the box test"
     [ -n "${SAM_TEST_DWARFS:-}" ] || fail "SAM_TEST_DWARFS names no DwarFS path for the self-unpack test"
     cargo build --manifest-path core/Cargo.toml --locked
-    # A system that installs SAM names the installed sam-jail, and the harness
-    # fails where there is none. The others judge the one just built.
-    export SAM_JAIL="${SAM_JAIL:-$PWD/core/target/debug/sam-jail}"
-    echo "The cases judge $SAM_JAIL"
+    # The one that SAM's package installed, and no other: where there is none,
+    # the harness fails.
+    export SAM_JAIL=/usr/bin/sam-jail
     # All of the tests run, also after one that fails.
     exec cargo test --manifest-path core/Cargo.toml --locked --no-fail-fast
     ;;
