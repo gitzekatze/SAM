@@ -602,8 +602,9 @@ the app kept it. Two things see to that, each without the other:
   give the app another device, such as a touchscreen.
 - udev holds a node open while it sets the rights to it. Where a controller goes
   at that very instant, udev can give its old node the rights back that the
-  kernel just took. This is very rare, and what SAM does refuses the node still:
-  it takes it out, and Landlock keeps the app from opening what it kept.
+  kernel just took. This is very rare, and what SAM does refuses the node a
+  moment later: it takes it out, and Landlock keeps the app from opening what it
+  kept.
 - It can recognise you by a controller's name and serial number, and over
   Bluetooth also by an address of your computer.
 - SAM relies on a `/dev` that the kernel keeps itself (*devtmpfs*), as every

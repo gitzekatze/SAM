@@ -355,8 +355,8 @@ def main():
         until("the box shows the controller", lambda: os.path.exists(shown))
         fcntl.ioctl(device, DESTROY)
         device = again(path, mouse, range(BTN_LEFT, BTN_LEFT + 3), EV_REL)
-        # Time for a round of the look at all nodes.
-        time.sleep(0.05)
+        # Time for SAM's look and for a round of the programs' at all nodes.
+        time.sleep(0.2)
         fcntl.ioctl(device, DESTROY)
     device = again(path, *controller, uid)
     programs.expect("a mouse had the number 20 times", {

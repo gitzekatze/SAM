@@ -266,8 +266,14 @@ impl Pads {
         while !ended {
             quiet = if changed { 0 } else { quiet + 1 };
             if changed || quiet == 20 {
-                count = if changed { count + 1 } else { 0 };
-                let _ = changes.read(&mut [0; 4096]);
+                // The late look reads no change, so one that comes right before
+                // it gets its own.
+                if changed {
+                    count += 1;
+                    let _ = changes.read(&mut [0; 4096]);
+                } else {
+                    count = 0;
+                }
                 self.look(count % 50 == 0, log, &mut |why| {
                     log.line("SAM", why.as_bytes());
                 });
