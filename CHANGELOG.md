@@ -56,9 +56,10 @@ The new SAM takes over nothing from it, and both call their program
      of each AppImage that SAM updated.
    - `~/.config/sam`: your presets and the logs, which the new SAM cannot use.
 
-   Keep either of the last two if another program called `sam` uses it. If you
-   moved them with `XDG_DATA_HOME` or `XDG_CONFIG_HOME`, in version 0.1.0 also
-   with `SAM_DATA_DIR` or `SAM_CONFIG_DIR`, look there.
+   If another program called `sam` uses one of the last two, keep that folder,
+   but delete `homes`, `overlays`, `update-backups`, `presets` and `logs` in
+   it. If you moved them with `XDG_DATA_HOME` or `XDG_CONFIG_HOME`, in version
+   0.1.0 also with `SAM_DATA_DIR` or `SAM_CONFIG_DIR`, look there.
 
 ## 0.1.0 - 2026-11-10
 
