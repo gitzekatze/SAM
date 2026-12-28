@@ -81,7 +81,7 @@ sam run pads -- -c '
     for does in "mv /dev/input /dev/other" "mv /dev/input/js0 /dev/js0" "rm /dev/input/js0" "touch /dev/input/js2"; do
         $does 2>/dev/null && echo "done: $does" || echo "refused: $does"
     done
-    see="ls /dev/input 2>/dev/null || echo none"
+    see="[ ! -e /dev/input ] && echo none || ls /dev/input"
     echo the app sees $(sh -c "$see")
     echo a sandbox of its own sees $(bwrap --bind / / sh -c "$see" 2>&1)'
 sam run off -- -c 'ls -d /dev/input /run/host 2>/dev/null || echo neither'
