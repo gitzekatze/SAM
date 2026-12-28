@@ -228,6 +228,10 @@ shown and stops nothing.
   with that link can change where the link leads.
 - A start place that no list names, such as the settings of a program that
   keeps them in an ordinary folder, is not protected.
+- **A folder with code** that an app may change can hold what later runs
+  outside the sandbox: a build script or a Git hook, or a plugin that your
+  editor or shell loads from there. SAM does not look for these. Give an app
+  the one project that it needs, not the folder that holds all of them.
 - Links in the settings folders that lead to the home, a folder above it or a
   system folder are passed over, as they would refuse every grant. So is
   `~/.config` or `~/.local/share` itself where it leads there: what programs

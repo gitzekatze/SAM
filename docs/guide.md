@@ -110,6 +110,10 @@ sam-jail run appimage-example-1
 - **To unplug a drive that an app uses,** close the app first. Until then your
   computer usually refuses to unmount the drive, but do not rely on that: a
   drive inside a folder that you allowed may unmount while the app still runs.
+- **To open an encrypted folder, or to connect a network folder or a drive,
+  inside a folder that an app may only read,** close the app first. An app that
+  is running may be able to change what appears there. Once you start it again,
+  it can only read it.
 
 When an app opens a web or mail link, SAM opens it for the app in your browser
 or mail program. Your desktop asks you first if the app has no network, as a
