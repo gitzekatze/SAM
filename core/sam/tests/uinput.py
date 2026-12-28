@@ -14,7 +14,10 @@ writes one for who sits at the computer, the keyboards too. STARTER is any
 program, for the start of the AppImage.
 
 The app finds the controller at its first look, reads a press of it, cannot
-change what its buttons mean, and finds no keyboard. While nothing changes, SAM
+change what its buttons mean, and finds no keyboard. It asks udev's library too,
+with the calls that Chromium makes, which finds the same controller, and once
+that is unplugged nothing any more, not even the controller that comes back.
+While nothing changes, SAM
 waits without an end, so it opens none of the keyboards that it left out. Then
 the controller goes and a keyboard gets its number. SAM's safety rests on what
 the kernel does then: it takes the rights from the old node, so nobody but root
@@ -137,6 +140,38 @@ def copies(path):
     return held, sockets
 
 
+def by_udev():
+    """The joysticks that udev's library finds: the kind of each node, and the
+    name and the maker of its device."""
+    library, pointer = ctypes.CDLL("libudev.so.1"), ctypes.c_void_p
+
+    def ask(what, *of, gives=pointer):
+        function = library[f"udev_{what}"]
+        function.restype = gives
+        return function(*(pointer(it) if isinstance(it, int) else it for it in of))
+
+    def text(what, *of):
+        return (ask(what, *of, gives=ctypes.c_char_p) or b"").decode()
+
+    udev, found = ask("new"), []
+    monitor = ask("monitor_new_from_netlink", udev, b"udev")
+    if not monitor or ask("monitor_enable_receiving", monitor, gives=ctypes.c_int):
+        return "no monitor"
+    every = ask("enumerate_new", udev)
+    ask("enumerate_add_match_subsystem", every, b"input", gives=ctypes.c_int)
+    ask("enumerate_scan_devices", every, gives=ctypes.c_int)
+    entry = ask("enumerate_get_list_entry", every)
+    while entry:
+        device = ask("device_new_from_syspath", udev, ask("list_entry_get_name", entry, gives=ctypes.c_char_p))
+        if device and text("device_get_property_value", device, b"ID_INPUT_JOYSTICK") == "1":
+            parent = ask("device_get_parent_with_subsystem_devtype", device, b"input", None)
+            about = [text("device_get_sysattr_value", parent, what) for what in (b"name", b"id/vendor")]
+            found.append([text("device_get_devnode", device).rstrip("0123456789"), *about])
+        entry = ask("list_entry_get_next", entry)
+    ask("monitor_unref", monitor)
+    return sorted(found)
+
+
 def app(words):
     """For each line of its input, the path of a node, it tells what it sees."""
     path = sys.stdin.readline().strip()
@@ -167,6 +202,9 @@ def app(words):
         opens = {what: seen(at) for what, at in held.items()}
         told |= opens | {"name": seen(path), "opens": [w for w, it in opens.items() if it not in NOTHING]}
         told["ever"] = sorted(set(ever) - NOTHING)
+        if "udev" in words:
+            told["udev"] = by_udev()
+            told["folder"] = answer(lambda: os.listdir(f"/sys/class/input/{os.path.basename(path)}") and "there")
         if "room" in words:
             # It opens its input in the same way, and says that the handle is
             # there, so what is wrong with the room itself shows too.
@@ -313,7 +351,7 @@ def main():
     # Ubuntu gives an ordinary program no rights in a namespace of its own, so
     # there are no copies outside.
     programs = Programs(path, {
-        "in the box": ["/usr/bin/sam-jail", "run", "appimage-pad-1", "--", "app", "copies", "room"],
+        "in the box": ["/usr/bin/sam-jail", "run", "appimage-pad-1", "--", "app", "copies", "room", "udev"],
         "outside": [f"{folder}/files/AppRun", "app"]}, **user)
 
     def pressed(when):
@@ -324,8 +362,10 @@ def main():
 
     # The answer outside is the driver's own, which has no map to change.
     there = {"name": pad, "handle": pad}
+    udev = {"folder": "there", "udev": [["/dev/input/event", pad, "1234"], ["/dev/input/js", pad, "1234"]]}
+    gone = {"folder": "ENOENT", "udev": []}
     programs.expect("the controller is there", {
-        "in the box": there | {"all": [pad, pad], "nested": pad, "remap": "EPERM", "heard": []},
+        "in the box": there | udev | {"all": [pad, pad], "nested": pad, "remap": "EPERM", "heard": []},
         "outside": there | {"remap": "EINVAL"}})
     pressed("a button is pressed")
     sam = programs.all["in the box"].pid
@@ -334,13 +374,14 @@ def main():
     fcntl.ioctl(device, DESTROY)
     other = again(path, *typing)
     programs.expect("a keyboard has the controller's number", {
-        "in the box": {"name": "ENOENT", "all": [], "opens": [], "room": ["ran", "there"], "heard": ["DELETE"]},
+        "in the box": gone | {
+            "name": "ENOENT", "all": [], "opens": [], "room": ["ran", "there"], "heard": ["DELETE"]},
         "outside": {"name": keyboard, "handle": "EACCES"}})
     fcntl.ioctl(other, DESTROY)
     device = again(path, *controller, uid)
     back = {"name": pad, "handle": "EACCES", "press": "EAGAIN"}
     programs.expect("the controller is back", {
-        "in the box": back | {"all": [pad, pad], "opens": [], "heard": ["DELETE", "CREATE", "ATTRIB"]},
+        "in the box": back | gone | {"all": [pad, pad], "opens": [], "heard": ["DELETE", "CREATE", "ATTRIB"]},
         "outside": back})
     pressed("a button is pressed again")
     fcntl.ioctl(device, DESTROY)
@@ -374,9 +415,13 @@ def stand_ins(sam):
         subprocess.run(["mount", "--bind", name, place], check=True)
 
     def device(number, called, marks):
-        os.makedirs(f"sys/{number}/device/capabilities", exist_ok=True)
-        for file, text in ((f"sys/{number}/device/name", called), (f"udev/c{number}", marks),
-                           (f"sys/{number}/device/capabilities/key", "0")):
+        own = f"input{number.removeprefix('1:')}"
+        os.makedirs(f"sys/{own}/capabilities", exist_ok=True)
+        os.makedirs(f"sys/{number}", exist_ok=True)
+        if not os.path.islink(f"sys/{number}/device"):
+            os.symlink(f"../{own}", f"sys/{number}/device")
+        for file, text in ((f"sys/{own}/name", called), (f"udev/c{number}", marks),
+                           (f"sys/{own}/capabilities/key", "0")):
             with open(file, "w", encoding="ascii") as to:
                 to.write(text)
 

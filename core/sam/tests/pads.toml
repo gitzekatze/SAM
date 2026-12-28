@@ -21,7 +21,9 @@
 # controller where they may open it.
 #
 # At last what the app may do in the folder, what a sandbox of its own shows, and
-# an app without the permission.
+# an app without the permission. There is also all that the app sees of devices in
+# /sys, but for the processors, and of udev's records, with two controllers and
+# the folder of another device beside theirs.
 #
 # The script is root in its namespace, for its mounts. SAM runs as another user
 # (`sam`), as at a person's start: the kernel lets a root without rights, as in
@@ -34,7 +36,8 @@ mount --bind in $in
 mount --bind udev /run/udev/data
 mount --bind sys /sys/dev/char
 device() {
-    mkdir -p "/sys/dev/char/$1/device/capabilities"
+    mkdir -p "/sys/dev/char/$1" "/sys/dev/char/input${1#1:}/capabilities"
+    ln -sfn "../input${1#1:}" "/sys/dev/char/$1/device"
     echo "$2" >"/sys/dev/char/$1/device/name"
     echo "$4" >"/sys/dev/char/$1/device/capabilities/key"
     for mark in $3; do echo "E:ID_INPUT_$mark=1"; done >"/run/udev/data/c$1"
@@ -76,15 +79,19 @@ device 1:7 "Locked keyboard" KEYBOARD 2; start
 device 1:7 "Locked" JOYSTICK 0; start
 nodes 1 /dev/full; start
 
+device 1:9 "Other" KEYBOARD 2
 sam run pads -- -c '
     cat /run/host/container-manager
-    for does in "mv /dev/input /dev/other" "mv /dev/input/js0 /dev/js0" "rm /dev/input/js0" "touch /dev/input/js2"; do
+    for does in "mv /dev/input /dev/other" "mv /dev/input/js0 /dev/js0" "rm /dev/input/js0" "touch /dev/input/js2" \
+        "touch /sys/devices/5/input5/name" "touch /sys/class/input/js2" "touch /run/udev/data/c1:5"; do
         $does 2>/dev/null && echo "done: $does" || echo "refused: $does"
     done
-    see="[ ! -e /dev/input ] && echo none || ls /dev/input"
+    find /sys/class /sys/devices -path /sys/devices/system -prune -o ! -type d -printf "%p %l\n" | sed "s/ \$//" | sort
+    grep -r . /run/udev | sort
+    see="for at in /dev/input /sys/class/input /sys/devices/5 /run/udev; do [ ! -e \$at ] || echo \$at; done; echo and no more"
     echo the app sees $(sh -c "$see")
     echo a sandbox of its own sees $(bwrap --bind / / sh -c "$see" 2>&1)'
-sam run off -- -c 'ls -d /dev/input /run/host 2>/dev/null || echo neither'
+sam run off -- -c 'ls -d /dev/input /run/host /sys/class/input /run/udev 2>/dev/null || echo neither'
 '''
 
 shown = '''
@@ -137,7 +144,22 @@ refused: mv /dev/input /dev/other
 refused: mv /dev/input/js0 /dev/js0
 refused: rm /dev/input/js0
 refused: touch /dev/input/js2
-the app sees event0 event1 js0 js1
-a sandbox of its own sees none
+refused: touch /sys/devices/5/input5/name
+refused: touch /sys/class/input/js2
+refused: touch /run/udev/data/c1:5
+/sys/class/input/event0 /sys/devices/5/input5/event0
+/sys/class/input/event1 /sys/devices/7/input7/event1
+/sys/class/input/js0 /sys/devices/5/input5/js0
+/sys/class/input/js1 /sys/devices/7/input7/js1
+/sys/devices/5/input5/capabilities/key
+/sys/devices/5/input5/name
+/sys/devices/7/input7/capabilities/key
+/sys/devices/7/input7/name
+/run/udev/data/c1:5:E:ID_INPUT=1
+/run/udev/data/c1:5:E:ID_INPUT_JOYSTICK=1
+/run/udev/data/c1:7:E:ID_INPUT=1
+/run/udev/data/c1:7:E:ID_INPUT_JOYSTICK=1
+the app sees /dev/input /sys/class/input /sys/devices/5 /run/udev and no more
+a sandbox of its own sees and no more
 neither
 '''
