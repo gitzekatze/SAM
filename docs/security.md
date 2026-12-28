@@ -4764,14 +4764,17 @@ The core's `sam-jail uninstall` removes every app as `sam-jail remove` does,
 after one question that names them all, also what an add that was stopped left,
 and then the core's own folders, `~/.local/share/sam-jail` and
 `~/.local/state/sam-jail`. It goes on past what it cannot delete, such as an app
-that runs, names it with the reason and ends with an error; a second uninstall
-ends the work
+that runs, names it with the reason and ends with an error
 (`sam_lists_every_app_and_stops_and_removes_the_one_named_alone`):
 
 - It never touches your AppImages or the folders of today's SAM.
-- It deletes a folder among its apps only where that holds a record of the
-  core's or nothing at all, and its own folders only once they are empty. So
-  what you put there yourself stays.
+- It deletes a folder among its apps only where that is empty, or holds a
+  regular file `record.toml` and beside it only names that the core gives, such
+  as `app` and `home`. It looks at that again right before it deletes each
+  folder, so a file you put there while it asks stays too. Its own folders go
+  only once they are empty; else it names what they still hold, and
+  `sam-jail remove ID` deletes an app among that
+  (`a_program_asks_for_sam_and_only_the_full_word_is_a_yes`).
 - Where you keep one of these folders elsewhere through a link, the apps there
   go, but the link and the folder it leads to stay. Behind a link in the place
   of a single app's folder nothing is deleted.

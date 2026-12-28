@@ -169,6 +169,7 @@ use sam::run::{self, Start};
 use sam::{apps, notice, quoted, record, terminal, Error};
 use serde_json::{json, Value};
 use std::ffi::OsString;
+use std::fs::DirEntry;
 use std::io::{BufRead, ErrorKind, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -823,16 +824,19 @@ fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
 }
 
 // Removes all that SAM made in the person's folders (see the top of this
-// file). An app is a folder with an app's ID for its name that holds a record,
-// whatever that says, or nothing, as a remove that was killed at its very end
-// leaves it: any other may be the person's own, most of all where `apps` is a
-// link to a folder of theirs, and stays; so does one that SAM cannot look into,
-// which its remove then names. What another SAM removed meanwhile is gone all
-// the same. SAM's own folders go only where nothing is left in them, an add
-// that runs included, and never by a link in their place; what lies in the
-// first is why the one around it stays, so that is not named too. The runtime
-// folder keeps the empty files of the apps' locks, which no SAM may delete
-// (run::locked), until the session ends.
+// file). An app is a folder with an app's ID for its name that holds a regular
+// file record.toml, whatever that says, and beside it only names that SAM
+// gives, also with a number at the end, as a SAM that was killed leaves one
+// (sam::replace); or that holds nothing, as a remove that was killed at its
+// very end leaves it. Any other may be the person's own, most of all where
+// `apps` is a link to a folder of theirs, and stays, as does one that SAM
+// cannot look into. SAM looks again right before it removes each, as the
+// person may have put files there while it asked. What another SAM removed
+// meanwhile is gone all the same. SAM's own folders go only where nothing is
+// left in them, and never by a link in their place; else SAM names what they
+// hold. What lies in the first is why the one around it stays, so that is not
+// named too. The runtime folder keeps the empty files of the apps' locks,
+// which no SAM may delete (run::locked), until the session ends.
 fn uninstalled(yes: bool, more: &mut Value) -> Result<(String, Value), Error> {
     let (home, runtime) = (needed("HOME")?, needed("XDG_RUNTIME_DIR")?);
     let data = places::data(|name| std::env::var_os(name), &home);
@@ -840,7 +844,18 @@ fn uninstalled(yes: bool, more: &mut Value) -> Result<(String, Value), Error> {
     let own = |id: &AppId| {
         let at = id.folder(&home);
         let record = at.join("record.toml").symlink_metadata();
-        record.is_ok() || at.read_dir().map_or(true, |mut all| all.next().is_none())
+        let all = at
+            .read_dir()
+            .and_then(Iterator::collect::<Result<Vec<_>, _>>);
+        let sams = "app home icon.png icon.svg permissions.toml permissions. record.toml record.";
+        let known = |one: &DirEntry| {
+            let name = one.file_name();
+            let name = name.to_string_lossy();
+            let name = name.trim_end_matches(char::is_numeric);
+            sams.split(' ').any(|own| own == name)
+        };
+        let record = record.is_ok_and(|m| m.is_file());
+        all.is_ok_and(|all| all.is_empty() || record && all.iter().all(known))
     };
     let mut ids: Vec<_> = record::ids(&home).filter(own).collect();
     ids.sort();
@@ -856,7 +871,7 @@ fn uninstalled(yes: bool, more: &mut Value) -> Result<(String, Value), Error> {
         agreed(None, "Give it on a terminal or with --yes", &question)?;
     }
     let (mut removed, mut kept, mut stays) = (vec![], vec![], vec![]);
-    for id in &ids {
+    for id in ids.iter().filter(|id| own(id)) {
         match run::remove(&home, &data, &runtime, id.as_str()) {
             Ok(entry) => {
                 removed.push(id.as_str());
@@ -881,9 +896,15 @@ fn uninstalled(yes: bool, more: &mut Value) -> Result<(String, Value), Error> {
                     .into()
                 }
                 Err((ErrorKind::DirectoryNotEmpty, _)) => {
-                    "it is not empty, as an add may be under way, or something in it belongs to no \
-                     app that SAM knows"
-                        .into()
+                    let all = at.read_dir().into_iter().flatten().flatten();
+                    let mut all: Vec<_> = all.map(|one| quoted(one.file_name())).collect();
+                    all.sort();
+                    format!(
+                        "it still holds {}. Where that is an app, as one added meanwhile or \
+                         without its record, \"sam-jail remove ID\" deletes it. A name that begins \
+                         with \".adding\" is an add under way",
+                        all.join(", ")
+                    )
                 }
                 Err((_, e)) => e.to_string(),
             };
