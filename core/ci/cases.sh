@@ -34,30 +34,31 @@ at_most() {
 # /usr/bin/bwrap takes every capability from what runs in a box, so no box
 # could build one of its own; Fedora, Debian and Arch do not have it in force
 # by default.
-# At the end SAM's package is compared with what root noted before the cases
-# (judged). By then the container is gone, and with it every program that a test
-# left behind. exit, because a test could have written to this file too.
+# At the end SAM's archive and package are compared with what root noted before
+# the cases (judged). By then the container is gone, and with it every program
+# that a test left behind. exit, because a test could have written to this file.
 contained() {
     sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
     sudo aa-teardown
     loaded=$(sudo cat /sys/kernel/security/apparmor/profiles)
     [ -z "$loaded" ] || fail "AppArmor profiles are still in force on the runner: $loaded"
     docker run --rm --privileged -v "$PWD:/src" -v "$RUNNER_TEMP/made:/made" -w /src "$1" core/ci/cases.sh "$2"
-    packed | diff "$RUNNER_TEMP/made/packages" - || fail "a test changed SAM's package or its index"
+    packed | diff "$RUNNER_TEMP/made/packed" - || fail "a test changed SAM's archive, package or index"
     exit
 }
 
-# The checksum and name of each file in out/packages.
+# The checksum and name of each file in out/: the source archive, and the
+# package that was built from it, with its index.
 packed() {
-    find out/packages ! -type d -exec sha256sum {} + | LC_ALL=C sort
+    find out ! -type d -exec sha256sum {} + | LC_ALL=C sort
 }
 
 # In a container, as root, once SAM's package is installed: the cases judge it
 # as the ordinary user "tester". The whole folder is that user's while they run,
-# with the package that is uploaded after them, so root first notes its
+# with the files that are uploaded after them, so root first notes their
 # checksums in /made, where that user cannot write.
 judged() {
-    packed >/made/packages
+    packed >/made/packed
     useradd -m tester
     chown -R tester /src
     exec su tester -c "core/ci/cases.sh cases"

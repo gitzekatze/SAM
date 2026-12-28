@@ -178,6 +178,15 @@ jobs:
           name: package-${{ matrix.system }}
           path: out/packages/${{ matrix.system }}
           if-no-files-found: error
+      # The archive that Debian's package was built from is the one that a
+      # release offers. Each other system makes its own from the same commit; it
+      # holds the same files unless GitHub's machines differ in their cargo.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: matrix.system == 'debian-13'
+        with:
+          name: archive
+          path: out/*.tar.xz
+          if-no-files-found: error
       # What the window's test leaves on Ubuntu, with its pictures.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always() && startsWith(matrix.system, 'ubuntu')
@@ -232,24 +241,16 @@ jobs:
     needs: core
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    permissions: { contents: read }
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: package-*
+          pattern: "{archive,package-*}"
       - run: |
-          mkdir out
-          core/packaging/source.sh HEAD out
-          tar -cf out/packages.tar --transform 's,^package-,packages/,' package-*/
-          tar -tvf out/packages.tar
+          tar -cvf archive/packages.tar --transform 's,^package-,packages/,' package-*/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release
-          path: out
-          if-no-files-found: error
+          path: archive
 
   # GitHub's signature that this workflow made these files from this commit, on
   # main alone, as a push starts this workflow nowhere else. No other job may
@@ -264,15 +265,14 @@ jobs:
       attestations: write
       id-token: write # proves to the signing service which workflow this is
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: "{release,package-*}"
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
-          # Each package too, so that everybody can check a single one.
-          subject-path: |
-            release/*
-            package-*/**
+          # Each file, also those of each package's folder, so that everybody can
+          # check a single package.
+          subject-path: "**"
 
   # The one check that stands for all others, so that main can require this
   # name alone. It compares two lists: every job of this file with
