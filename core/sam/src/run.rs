@@ -53,10 +53,12 @@
 //   start: writable, at the home's real path, by its handle, with the
 //   folders every home has (HOME_FOLDERS);
 // - the person's fonts and theme files, the granted folders as judged, the
-//   files handed in, read-write, and the AppImage file, read-only, with
-//   APPIMAGE naming it, where it is the one SAM unpacked: each by its
-//   handle at its real path (the looks at theirs), the shallowest first, so
-//   that none hides another;
+//   files handed in that no granted folder holds, as the permissions say, and
+//   the AppImage file, read-only, with APPIMAGE naming it, where it is the one
+//   SAM unpacked: each by its handle at its real path (the looks at theirs),
+//   the shallowest first, so that none hides another. Why a folder or a file
+//   that the app may change is read-only all the same goes into the start's
+//   log alone, as each start would tell the person the same again;
 // - with them the pins: each folder between a place the app may write and one
 //   in it that it may only read, writable, at its own path, by its handle.
 //   The kernel neither renames nor removes a folder with a mount of its own.
@@ -467,6 +469,9 @@ pub fn start(
         ));
     }
     for s in judged.shown.into_iter().chain(judged.opened) {
+        if let Some(why) = &s.read_only_because {
+            log.line("SAM", why.as_bytes());
+        }
         let writable = s.access == Access::ReadWrite;
         shown.extend(s.fd.map(|fd| (fd, s.real, writable)));
     }
