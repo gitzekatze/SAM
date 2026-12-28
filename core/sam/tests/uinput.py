@@ -42,8 +42,8 @@ of it. The same program outside the box opens all of that at first, and after th
 controller went all but the copies of /dev. In the box the app opens its own
 handle at first, and the one from its namespace that still runs. The rest only
 shows that it opens nothing later, as Landlock may refuse it from the start: the
-copies, what is left of the ended namespace, and the handle in a sandbox of the
-Room service.
+copies and what is left of the ended namespace. A sandbox of the Room service
+opens the handle at no time.
 
 At last another file there changes without a pause, as an app can have it by
 touching its controller. SAM still says why it leaves a keyboard out, and a
@@ -210,8 +210,8 @@ def app(words):
         if "room" in words:
             # It opens its input in the same way, a pipe of the app's own, and
             # says that the handle is there, so what is wrong with the room
-            # itself shows too. It has no /dev, as Landlock lets each room open
-            # what that shows, and the stand-in /dev/full is there.
+            # itself shows too. It has no /dev, as Landlock lets a room open the
+            # nodes of a writable one, and the stand-in /dev/full is there.
             tries = ": <$0 && echo ran; [ -e $1 ] && echo there; : <$1 && echo opens"
             shows = ["--ro-bind", "/usr", "/usr", "--proc", "/proc"]
             for folder in ("/bin", "/lib", "/lib64"):
@@ -372,7 +372,8 @@ def main():
     udev = {"folder": "there", "udev": [["/dev/input/event", pad, "1234"], ["/dev/input/js", pad, "1234"]]}
     gone = {"folder": "ENOENT", "udev": []}
     programs.expect("the controller is there", {
-        "in the box": there | udev | {"all": [pad, pad], "nested": pad, "remap": "EPERM", "heard": []},
+        "in the box": there | udev | {
+            "all": [pad, pad], "nested": pad, "remap": "EPERM", "room": ["ran", "there"], "heard": []},
         "outside": there | {"remap": "EINVAL"}})
     pressed("a button is pressed")
     sam = programs.all["in the box"].pid
@@ -461,7 +462,8 @@ def stand_ins(sam):
     nodes = ["nested", "nested copy", "ended", "ended copy", "handle"]
     every = ["nested", "nested copy", "nested dev", "ended", "ended copy", "ended dev", "handle"]
     programs.expect("both are there", {
-        "in the box": {"name": "1:7", "handle": "1:7", "nested": "1:7", "all": both, "heard": []},
+        "in the box": {
+            "name": "1:7", "handle": "1:7", "nested": "1:7", "all": both, "room": ["ran", "there"], "heard": []},
         "outside": {"name": "1:7", "opens": every}})
     kept = {"opens": nodes}
     gone = {"name": "ENOENT", "all": one, "opens": [], "room": ["ran", "there"]}
