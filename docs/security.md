@@ -232,8 +232,8 @@ shown and stops nothing.
   change. What you or another program later run from it runs outside the
   sandbox: a build script, a Git hook, or a plugin that your editor or shell
   loads from there. SAM does not look for these in the folder. It knows only
-  where the links in the start places and settings folders above lead. Give an
-  app the one project that it needs, not the folder that holds all of them.
+  the places to which the links named above lead. Give an app the one project
+  that it needs, not the folder that holds all of them.
 - Links in the settings folders that lead to the home, a folder above it or a
   system folder are passed over, as they would refuse every grant. So is
   `~/.config` or `~/.local/share` itself where it leads there: what programs
