@@ -284,6 +284,8 @@ SAM starts nothing, and says why, where:
   than when you confirmed it;
 - the app's private home, its unpacked files or one of the usual folders in
   its home is a link, through which SAM could be led elsewhere;
+- the app has something of its own in its private home that is in the way of a
+  folder you granted, a file you open with it or its AppImage;
 - Bubblewrap is missing or older than 0.12.0, as an older one follows links
   that an app planted while it builds the box.
 
