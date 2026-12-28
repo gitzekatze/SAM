@@ -796,8 +796,10 @@ fit, a script, another tool or a damaged disk changed something. The app then
 does not start until you have looked at its settings with
 `sam-jail review ID` and confirmed them. SAM stores exactly what it showed.
 
-**Limit.** A program of your account that aims at SAM can compute the checksum
-too.
+**Limits.** A program of your account that aims at SAM can compute the checksum
+too. The checksum does not cover the unpacked app: SAM does not check at a
+start whether a program outside every box changed it. An app in its box cannot,
+as no grant shows SAM's own folders.
 
 *Proven by:* `what_changed_outside_sam_starts_nothing_until_the_person_says_yes`, `life-cycle-a-changed-app-does-not-start-until-reviewed`, `life-cycle-an-app-that-runs-is-not-reviewed`.
 
