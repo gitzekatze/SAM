@@ -1,5 +1,5 @@
-# What building the earlier SAM left in a checkout, for as long as one may
-# still hold it.
+# What building the earlier SAM (the tag archive/todays-sam) leaves in a
+# checkout: gigabytes that `git add` must not take in.
 /target
 /dist/
 __pycache__/

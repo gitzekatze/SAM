@@ -6,11 +6,9 @@
 // files found, and the app's own desktop entry. Of the entry it takes the
 // categories of the desktop standard, in one table (kind()), and whether the
 // app is a terminal program; no word of its name or its comment, as an advert
-// would grant by it, and no list of single apps. The rules are today's SAM's
-// (crates/sam-profile/src/lib.rs) without those two, and the core never
-// proposes more than they do for the same facts and categories, but for one
-// kind of editor that gets another folder (Kind::MediaEditor);
-// core/sam/tests/propose.toml holds what today's gave to 239 apps.
+// would grant by it, and no list of single apps. core/sam/tests/propose.toml
+// holds what SAM proposes for 239 apps, and the most it may, but for one kind
+// of editor that gets another folder (Kind::MediaEditor).
 //
 // Both may be a lie, as the AppImage's author writes them. A lie gets the app
 // a larger proposal, never a grant: the network and X11 are rated "Think
@@ -57,7 +55,7 @@ fn says(entry: &Entry, names: &str) -> bool {
     entry.categories.iter().any(named)
 }
 
-// The kind of the app: the first of these that fits, in today's SAM's order.
+// The kind of the app: the first of these that fits.
 fn kind(entry: &Entry) -> Kind {
     let says = |names| says(entry, names);
     let (edits, network) = (says("AudioVideoEditing"), says("Network"));

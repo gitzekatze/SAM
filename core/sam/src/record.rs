@@ -2,8 +2,7 @@
 //
 // Each app has a folder of its own, ~/.local/share/sam-jail/apps/ID/, which
 // holds its permissions.toml, its record.toml, the unpacked app, its icon, if
-// it has one that SAM takes, and its private home. Today's SAM keeps its apps
-// in ~/.local/share/sam/, so the two never read each other's records.
+// it has one that SAM takes, and its private home.
 //
 // The ID names that folder, so it may hold only ASCII letters, digits, "-"
 // and "_", at most 128 of them, and may not start with "-": no "/", no
@@ -187,8 +186,8 @@ impl Record {
     // fails when the record is missing, not a regular file of its own (a
     // link is refused), not well formed, in another format, holds an
     // unknown key, or names another ID; the last error says "is not a safe
-    // name or does not match the file name; the record is ignored", as
-    // today's SAM says it. It does not look at the check.
+    // name or does not match the file name; the record is ignored". It does
+    // not look at the check.
     pub fn read(home: &Path, id: &AppId) -> Result<Record, Error> {
         Ok(Record::stored(home, id)?.0)
     }
@@ -225,8 +224,7 @@ impl Record {
 
     // What SAM keeps of the app `id`, each file read once: its record, its
     // permissions, and their text, which the check covers. With `checked`
-    // it fails, in today's SAM's words and with the answer "review"
-    // (Error::Declined), where the check does not fit, and
+    // it fails with the answer "review" (Error::Declined), where the check does not fit, and
     // without it the record then comes without its places `granted`, which
     // prove nothing and may belong to other grants. Each error names its
     // file, and for an app that is there, what to do.

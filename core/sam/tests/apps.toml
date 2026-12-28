@@ -3,7 +3,7 @@
 # `add` adds an AppImage. `list` shows SAM's list, each app and each AppImage
 # found on a line of its own with all its fields, letters beyond ASCII and
 # signs that show as nothing as numbers. `look` names what SAM has in the home,
-# down to its apps' folders and their logs, and today's SAM.
+# down to its apps' folders and their logs, and the earlier SAM's folders.
 tools = '''
 exec 2>&1
 unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
@@ -305,7 +305,7 @@ sam-jail: "{root}/removes/.local/share/sam-jail/apps/appimage-app-1": No such fi
 
 # An uninstall takes every app, with what an add that was ended left, and the
 # folders SAM made; it asks once, and not where there is no app. The AppImages
-# and all of today's SAM stay.
+# and the earlier SAM's folders stay.
 uninstall = ['''
 format = 1
 ''', '''

@@ -76,7 +76,7 @@
 //   (links.rs);
 // - with network.access = "full", the computer's network, its resolver
 //   files (RESOLVER), each the regular file its name leads to, by its
-//   handle, and systemd-resolved's folder, as today's SAM shows them;
+//   handle, and systemd-resolved's folder;
 // - with any switch of the desktop bus on, the session bus through SAM's
 //   D-Bus filter, which runs beside the box, its socket in the start's
 //   folder, and ends with the start (dbus.rs); with none on, no session
@@ -103,7 +103,7 @@
 //   what the app prints on one passes SAM's filter first (terminal.rs). What
 //   SAM passes on lies in the start's log too, but for what its own terminal
 //   shows (log.rs). With `to_errors`, the app's output goes to SAM's errors,
-//   so that SAM's output holds its reply alone, as today's SAM keeps it. The
+//   so that SAM's output holds its reply alone. The
 //   box's end is awaited first, then what SAM passes on, so what the app
 //   printed last comes before what SAM has to say, and that on a terminal as
 //   it was.
@@ -239,7 +239,7 @@ const START: Duration = Duration::from_secs(60);
 // SIGTERM ended it.
 const BY_SOMEBODY: [i32; 4] = [129, 130, 137, 143];
 
-// How a start ended that SAM was asked to close, in today's SAM's words.
+// How a start ended that SAM was asked to close.
 const CLOSED: &str = "closed by SAM";
 
 // The file in a start's folder with what the start lacks of Landlock.
@@ -574,7 +574,7 @@ pub fn start(
         inside.extend(["--write".into(), w.to_owned()]);
         service.push(w.to_owned());
     }
-    // The app's variables, as today's SAM sets them: where the app is, the
+    // The app's variables: where the app is, the
     // AppImage's name, where it starts, its own data and settings first, and
     // an AppImage it starts unpacking itself (the box has no FUSE); and the
     // AppImage file, where shown.
@@ -1176,11 +1176,11 @@ pub fn review(
 // The app `id`'s lock in the runtime folder `runtime`, taken shared for a
 // start, or alone for what `alone` names, a remove, a review, a change of its
 // settings or an add of its changed AppImage, without waiting: while one of
-// these holds it, all others refuse, and while a start does, these refuse in
-// today's SAM's words, as the app is running. Its file, sam-jail/.ID.lock, lies
+// these holds it, all others refuse, and while a start does, these refuse,
+// as the app is running. Its file, sam-jail/.ID.lock, lies
 // beside the app's folder of starts, never in it (an id never starts with a
-// dot), so that removing that folder never removes it, as today's SAM keeps its
-// lock: made 0600, never a link, closed in what SAM starts, and never deleted.
+// dot), so that removing that folder never removes it: made 0600, never a
+// link, closed in what SAM starts, and never deleted.
 pub(crate) fn locked(runtime: &Path, id: &AppId, alone: Option<&str>) -> Result<File, Error> {
     let at = lock(runtime, id);
     let mut open = OpenOptions::new();

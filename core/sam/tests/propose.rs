@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used)] // a test: a panic is a failed test
 
 // What SAM proposes for a new app (sam::propose): the rows of propose.toml,
-// which also hold what the SAM of crates/ proposes, so that the core never
-// proposes more; and the folders it leaves out. Nothing here runs an app.
+// which also hold what the earlier SAM proposed (`today` here), so that SAM
+// never proposes more; and the folders it leaves out. Nothing here runs an app.
 
 mod common;
 

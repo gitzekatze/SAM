@@ -20,9 +20,9 @@
 // - the session's variables cleared: the box gets HOME (the app's home,
 //   at the home's real path), USER, LOGNAME, SHELL, PATH and
 //   XDG_RUNTIME_DIR of its own, and the person's language, desktop, theme,
-//   scaling and input method (FORWARDED), as today's SAM passes them on;
-// - the system from SAM's fixed list (SYSTEM and SHARED, today's SAM's
-//   list), read-only, each at its own place where this computer has it: a
+//   scaling and input method (FORWARDED);
+// - the system from SAM's fixed list (SYSTEM and SHARED), read-only,
+//   each at its own place where this computer has it: a
 //   link stays the same link (/bin leading to usr/bin, /etc/localtime to
 //   its zone), anything else is bound; /usr/local/lib by its handle, only
 //   where no link lies on its way (local_libraries) and it is no place of
@@ -77,9 +77,8 @@ pub const SYSTEM_BUBBLEWRAP: &str = "/usr/bin/bwrap";
 // Where the box shows SAM's helper.
 pub const HELPER: &str = "/run/sam/sam-jail-inside";
 
-// The PATH of every box, as today's SAM sets it. No box shows
-// /usr/local/bin; the unpack box shows dwarfsextract by its handle
-// (intake.rs).
+// The PATH of every box. No box shows /usr/local/bin; the unpack box shows
+// dwarfsextract by its handle (intake.rs).
 pub const PATH: &str = "/usr/local/bin:/usr/bin:/bin";
 
 // The system's programs and libraries, the loader's settings, fonts,

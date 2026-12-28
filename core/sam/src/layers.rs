@@ -114,8 +114,7 @@ pub const REFUSED: &[&str] = &[
     // Taking another process's descriptor through its pidfd, which an app
     // can get of SAM's D-Bus filter through its socket: on a kernel without
     // Landlock, where SAM still starts the app, this would hand it the
-    // filter's own connection to the session bus. Today's SAM refuses it
-    // only with its strict filter.
+    // filter's own connection to the session bus.
     "pidfd_getfd",
 ];
 
@@ -174,7 +173,7 @@ pub const LIMITED: [&str; 4] = ["ioctl", "clone", "socket", "socketpair"];
 // munmap) and System V shared memory hold memory that the unpack box's
 // limit on each process's address space does not count; "not implemented"
 // makes a program take its way for an old kernel instead, a file, which the
-// box's limit on each file's size counts. As today's SAM refuses them.
+// box's limit on each file's size counts.
 pub const REFUSED_WHILE_UNPACKING: [&str; 3] = ["memfd_create", "memfd_secret", "shmget"];
 
 // Refused (EPERM) in the unpack box alone, with clone unless it makes a
@@ -190,8 +189,7 @@ pub const SECOND_PROCESS: [&str; 2] = ["fork", "vfork"];
 
 // A sealed memory file that holds the syscall filter's program for a box of
 // this `kind` from its start. It holds the calls of 32-bit x86 only for an
-// app whose start program is 32-bit x86, as today's SAM decides; on aarch64
-// that adds nothing.
+// app whose start program is 32-bit x86; on aarch64 that adds nothing.
 pub fn syscall_filter(kind: Kind) -> Result<File, Error> {
     let fail = |e: &dyn fmt::Display| Error::Failed(format!("the syscall filter: {e}"));
     let arch = std::env::consts::ARCH;

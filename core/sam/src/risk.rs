@@ -1,11 +1,9 @@
 // What an app's permissions let it do, in plain words, and how risky each
-// of it is, in the four words of today's SAM: the one list that `add` and
+// of it is, in four words (Risk): the one list that `add` and
 // `review` show and ask about, on a terminal or through a program (Question).
 //
-// The ratings are today's SAM's (crates/sam-core/src/risk.rs), for what the
-// core gives by the same switch. links_unasked is the core's own: Dangerous,
-// as a link or a file may start a program outside the box; it is listed
-// without the desktop bus too, where it gives nothing yet. show_in_folder
+// links_unasked is Dangerous, as a link or a file may start a program
+// outside the box; it is listed without the desktop bus too, where it gives nothing yet. show_in_folder
 // adds little where the app has the network, and is a way out where it has
 // none, as the file manager opens any address it is handed: there it has a
 // second line, "Think twice", like the network itself, which gives more. A
@@ -17,9 +15,8 @@
 // person confirmed is at least "Think twice", as they never said yes to that
 // place. What is worse together than apart has a line of its own.
 //
-// Two lines hold whatever the permissions say (always()), so today's SAM rates
-// no switch for them. An app may read its own AppImage, which holds nothing of
-// the person's: Harmless. In a review the record may name another file, so
+// Two lines hold whatever the permissions say (always()). An app may
+// read its own AppImage, which holds nothing of the person's: Harmless. In a review the record may name another file, so
 // there the path in that line is what counts. An app whose start program is a
 // 32-bit one gets the kernel's 32-bit calls too, a second way into the kernel,
 // and through them kinds of sockets that the filter cannot refuse (layers.rs):

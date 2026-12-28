@@ -366,8 +366,8 @@ fn start_app(start: Start) -> Result<u8, String> {
 // the whole box: the kernel ends each process of its process namespace. A
 // byte asks the app to quit: each process in the box gets SIGTERM, and
 // SIGCONT, so that one stopped meanwhile can still act on it, and 10
-// seconds, today's SAM's, to save and end; then, or once SAM is gone, the
-// box ends all the same, also where processes ignored it or started since.
+// seconds to save and end; then, or once SAM is gone, the box ends all the
+// same, also where processes ignored it or started since.
 // The byte is the signal that asked SAM to close. Where the app has a
 // `terminal` of SAM's and that was SIGHUP, as when the person's terminal
 // closes, each process gets SIGHUP in place of SIGTERM, as from a shell:

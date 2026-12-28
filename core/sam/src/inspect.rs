@@ -23,9 +23,9 @@
 // that app alone: SAM reads a part, or ends the box after 60 s and adds the
 // app without facts.
 //
-// The rules are today's SAM's, but for what no permission needs, and with
-// two names for X11 in place of 23, as every other library that shows
-// windows there loads one of the two.
+// It looks for no more than a permission needs, and for X11 by two names
+// alone, as every other library that shows windows there loads one of the
+// two.
 //
 // It reads the start scripts, among them each file at the app's top that
 // begins as a script, then goes through the files by their paths, sorted, and
@@ -277,8 +277,8 @@ pub fn look(app: &Path, out: &Path) -> io::Result<()> {
     fs::write(out.join(ANSWER), answer)
 }
 
-// What the app's desktop entry says, and the icon it names. As today's SAM,
-// it goes by the first NAME.desktop, by name, at the top or else in
+// What the app's desktop entry says, and the icon it names. SAM
+// goes by the first NAME.desktop, by name, at the top or else in
 // usr/share/applications, that is a file, and there by the first of each key
 // in the entry's own group.
 fn entry(app: &Path) -> (Entry, String) {
@@ -329,8 +329,8 @@ fn entry(app: &Path) -> (Entry, String) {
 }
 
 // The first icon SAM may take (ending()) of those the app has for the name
-// `named`, in the order of today's SAM: at its top, by size, and then the
-// one the AppImage itself bears.
+// `named`, in this order: at its top, by size, and then the one the
+// AppImage itself bears.
 fn icon(app: &Path, named: &str) -> Option<Vec<u8>> {
     let sizes = "512x512 256x256 scalable 192x192 128x128 96x96 64x64 48x48 32x32";
     let sizes = sizes.split(' ');
@@ -348,12 +348,12 @@ fn icon(app: &Path, named: &str) -> Option<Vec<u8>> {
 }
 
 // The ending for the file of an icon that SAM may hand to the desktop, which
-// decodes it; none for any other file. The rule is today's SAM's, by the
+// decodes it; none for any other file. The rule goes by the
 // file's start, as the desktop chooses its decoder by it: a PNG of 1 to 1,024
 // pixels a side, by its first block, so that no small file asks for the memory
 // of a huge picture; or an SVG of at most half the size, a text without a zero
 // byte whose first element is `<svg`, after nothing but XML's declaration,
-// comments and a document type. Stricter than today's, it takes none that
+// comments and a document type. It takes none that
 // holds, wherever, the word that declares an entity: a few of these, each made
 // of the one before, grow to gigabytes. It looks for the plain letters: a file
 // that says it is written in another encoding, as UTF-7, can hide the word.

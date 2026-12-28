@@ -96,9 +96,8 @@ fn main() {
         // SAM makes no second app from the path of one it has.
         fs::remove_dir_all(added.copy.parent().unwrap()).unwrap();
         // DwarFS's images of one file that repeats nowhere. One of 256 MiB
-        // of letters in zstd blocks of 64 MiB, as today's test builds it:
-        // dwarfsextract decompresses a whole block into its own memory, so
-        // with 64 MiB beside the image it maps it stops at the limit, in
+        // of letters in zstd blocks of 64 MiB: dwarfsextract decompresses a
+        // whole block into its own memory, so with 64 MiB beside the image it maps it stops at the limit, in
         // its words, which asks no yes, and with 1 GiB it unpacks the file
         // whole. One of
         // 384 MiB of bytes stored as they are, larger than its limit of
@@ -146,7 +145,7 @@ fn main() {
         }
     }
     // With the yes, its own unpacker runs, refused a memory file, with
-    // today's cap of tasks, which counts the helper, its thread that watches
+    // SAM's cap of tasks, which counts the helper, its thread that watches
     // for SAM's end, and it, and a memory group with Bubblewrap's outer
     // process too; the helper waits for the process it left. SAM takes
     // AppDir, never the link squashfs-root, and cleans it, so the link out
@@ -167,7 +166,7 @@ fn main() {
     assert!(fs::symlink_metadata(added.copy.join("out")).is_err());
     // The AppImage's own unpacker, which takes 128 MiB, under 64 MiB of
     // memory: the memory group ends it, and the unpacking is damaged;
-    // without one, today's floor of 8 GiB of address space lets it through.
+    // without one, SAM's floor of 8 GiB of address space lets it through.
     let own = |name: &str, says: &[u8], memory| {
         let at = root.join("Own.AppImage");
         fs::write(&at, [&me, &b"DWARFS\x02\x05\n"[..], says].concat()).unwrap();

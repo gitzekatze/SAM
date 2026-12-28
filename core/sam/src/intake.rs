@@ -20,7 +20,7 @@
 //   to, a copy with another ends the add here, before anything reads it;
 // - it reads the copy's ELF header with goblin and finds the image by its
 //   magic (image()). A starter built for a processor this computer cannot
-//   run is refused, as today's SAM refuses it. The image of a type 2
+//   run is refused. The image of a type 2
 //   AppImage starts where the ELF part ends, after its section headers, as
 //   the AppImage's own starter finds it: a SquashFS image, which the file
 //   must hold whole, or a DwarFS image. An old type 1 AppImage is an ISO
@@ -29,7 +29,7 @@
 //   AppImage SAM knows;
 // - it unpacks the copy in the unpack box (unpack()) with the tool for its
 //   image (Tool): unsquashfs for SquashFS, bsdtar for ISO 9660 and
-//   dwarfsextract for DwarFS. In today's SAM's order, a DwarFS image that
+//   dwarfsextract for DwarFS. A DwarFS image that
 //   dwarfsextract does not unpack, as it is not installed (Debian, Ubuntu
 //   and Fedora ship none), cannot start or refuses the image, unpacks with
 //   the AppImage's own unpacker, which is the AppImage's own code: only with
@@ -94,9 +94,8 @@
 // starter's ELF header there makes libarchive 3.8.11 take the image for a
 // self-extracting 7-Zip archive, and on a pipe libarchive finds no format
 // whose index lies at a file's end, such as zip, so bsdtar reads nothing
-// of a type 1 AppImage but its ISO 9660 image, as today's SAM hands it
-// over. An image of which bsdtar finds nothing, which it then reads as an
-// empty tar archive, unpacks to nothing and so is damaged.
+// of a type 1 AppImage but its ISO 9660 image. An image of which
+// bsdtar finds nothing, which it then reads as an empty tar archive, unpacks to nothing and so is damaged.
 //
 // dwarfsextract is the first runnable file of that name in /usr/local/bin,
 // /usr/bin or /bin, links followed (found()). The box shows neither
@@ -109,8 +108,8 @@
 // library's words for ENOMEM, "Out of memory" in upstream's static build
 // ("map: Out of memory" where the image does not fit) and "Cannot
 // allocate memory" with glibc. That stops the add at a limit, as an end
-// by a signal stops every standard tool's, as today's SAM. One that cannot
-// start is a failed way, as today's SAM counts it.
+// by a signal stops every standard tool's. One that cannot start is a
+// failed way.
 //
 // The AppImage's own unpacker writes squashfs-root in OUT, or AppDir, to
 // which uruntime, the starter of DwarFS AppImages, makes squashfs-root a
@@ -120,13 +119,13 @@
 // limit stops it at a limit, and any other failure is damaged, in SAM's
 // words alone. Its box alone may hold more than one process: uruntime
 // starts its unpacker from a file in TMPDIR once a memory file is refused,
-// and a process of its own removes that file. So, as today's SAM, that box
+// and a process of its own removes that file. So that box
 // runs in a memory group (group()) where the person's service manager
 // gives one: all its processes together may use 4 GiB, with no swap, and
-// 64 tasks and 4 more for each processor, today's numbers, and each process
-// 8 GiB of address space, today's floor. The helper caps the tasks in the
+// 64 tasks and 4 more for each processor, and each process
+// 8 GiB of address space. The helper caps the tasks in the
 // box's own user namespace at that number too, the only cap where no
-// manager gives a group (today's SAM has none there); and it stays, as the
+// manager gives a group; and it stays, as the
 // box's process 1, which nothing in the box can stop or end, until every
 // process in it has ended, and SAM stores nothing unless all have; once SAM
 // is gone, it ends the box (Base::stays). The file the unpacker ran
@@ -265,10 +264,9 @@ pub struct Limits {
 }
 
 impl Limits {
-    // For an image of `size` bytes, from now: 4 GiB of address space, the
-    // memory today's SAM gives an unpacking; 8 GiB a file, as today's; as
-    // much room as it takes; 30 s, and 1 s more for each 10 MB, so a 1.5 GB
-    // AppImage gets three minutes, and at most 10 minutes.
+    // For an image of `size` bytes, from now: 4 GiB of address space; 8 GiB
+    // a file; as much room as it takes; 30 s, and 1 s more for each 10 MB,
+    // so a 1.5 GB AppImage gets three minutes, and at most 10 minutes.
     pub fn for_image(size: u64) -> Limits {
         let seconds = (30 + size / 10_000_000).min(600);
         Limits {
@@ -280,7 +278,7 @@ impl Limits {
     }
 }
 
-// The most an app may unpack to, today's SAM's limits: files and folders,
+// The most an app may unpack to: files and folders,
 // its own folder included, and bytes in its files together.
 const MOST_ENTRIES: u64 = 200_000;
 const MOST_BYTES: u64 = 8 << 30;
@@ -1035,12 +1033,12 @@ pub fn found(name: &str) -> Option<File> {
     })
 }
 
-// What the probe of a memory group reads in its own cgroup, as today's SAM
-// reads it: a fixed command of SAM's, with no input from the AppImage.
+// What the probe of a memory group reads in its own cgroup: a fixed command
+// of SAM's, with no input from the AppImage.
 const PROBE: &str = r#"d="/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)"; cat "$d/memory.max" "$d/memory.swap.max""#;
 
-// The memory group of the box in which an AppImage unpacks itself, as
-// today's SAM gives it (see the top of this file): systemd-run's command
+// The memory group of the box in which an AppImage unpacks itself
+// (see the top of this file): systemd-run's command
 // for a scope of the person's service manager, sam-unpack-…, of `memory`
 // bytes, no swap and `tasks` tasks, and the runtime folder by which
 // systemd-run finds the manager: /run/user/UID where it is a real folder of
@@ -1048,7 +1046,7 @@ const PROBE: &str = r#"d="/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)"
 // given. With --collect the manager forgets the scope once it has ended, also
 // one that ended at its limit, which it would else keep as failed. None
 // unless a probe in such a scope finds exactly that limit and no swap in its
-// own cgroup within 10 s, today's check.
+// own cgroup within 10 s.
 fn group(memory: u64, tasks: &str) -> Option<(Vec<String>, Option<OsString>)> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -1154,7 +1152,7 @@ pub fn unpack_box(
         "TMPDIR",
         OUT,
     ]);
-    // Today's floor of address space for an AppImage that unpacks itself,
+    // The floor of address space for an AppImage that unpacks itself,
     // whose processes its memory group counts together.
     let floor = if itself { 8 << 30 } else { 0 };
     b.limits = boxes::Limits {
@@ -1315,7 +1313,7 @@ pub fn unpack(
         // Nor do the look's, which a crafted file may have taken over: they
         // must not pass for a full disk below.
         _ if tool == Tool::Inspection => Err(damaged(String::new())),
-        // As today's SAM, a dwarfsextract that cannot run is a failed way.
+        // A dwarfsextract that cannot run is a failed way.
         Some(127) => {
             let why = format!("{name} could not be started in SAM's unpack box: {last}");
             match tool {
@@ -1409,10 +1407,9 @@ fn kept(pipe: impl Read) -> String {
 // leads out of the app or round in a loop (walk), judged once every folder
 // is open, so that a folder the image locked hides no link on the way. A
 // link to an absolute path stays: only a box gives it a meaning, and SAM
-// never follows it outside one. As today's SAM cleans, but that a link
-// which led out only through another, removed first, stays and leads
-// nowhere. It counts all the app holds, exactly, and stops where that
-// passes a limit or the disk's room `room` (Held).
+// never follows it outside one. A link which led out only through
+// another, removed first, stays and leads nowhere. It counts all the
+// app holds, exactly, and stops where that passes a limit or the disk's room `room` (Held).
 pub fn clean(top: &Path, until: Instant, room: u64) -> Result<(), Error> {
     let failed = |e| {
         let top = quoted(top);
