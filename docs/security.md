@@ -134,10 +134,9 @@ They are called `sam-jail` and lie in `~/.local/share`, in `~/.local/state`
 and in the runtime folder. The rule follows them where a link leads, down to
 the folder of a single app, also while that folder's drive is not plugged in.
 
-It does not cover what the earlier SAM left. Rule 2 covers that in
-`~/.local/share/sam` and `~/.config/sam`, but not in a folder elsewhere to
-which `~/.local/share/sam` is a link, or to which you moved the earlier SAM's
-unpacked apps.
+It does not cover what the earlier SAM left. Rule 2 does, where that lies in
+`~/.local/share/sam` and `~/.config/sam`, but not a folder elsewhere to which
+one of them is a link, or to which you moved the earlier SAM's unpacked apps.
 
 *Proven by:* `sams_own_folders_stay_hidden_wherever_they_are`, `places-a-dot-folder-that-holds-sams-own-folders-is-refused`, `places-dot-folders-that-hold-sams-own-folders-are-refused-read-only-too`.
 
