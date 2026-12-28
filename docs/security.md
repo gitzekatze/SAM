@@ -3466,6 +3466,13 @@ How these stay protected with the home writable:
   `core/tests/cases/places-scripts-linked-one-by-one-stay-read-only.toml`). It
   also refuses the folder a linked `~/.ssh/config` lies in, which can name a
   program that `ssh` runs (`ProxyCommand`).
+  Where one of these places, or such a link inside it, leads through a folder
+  that SAM cannot enter at that moment, it counts where the link says it lies
+  (`a_place_behind_a_folder_that_cannot_be_entered_counts_as_named`). All of
+  this holds too where your home itself is kept behind a link
+  (`a_home_behind_a_link_keeps_the_rules`,
+  `core/tests/cases/places-a-home-behind-a-link-keeps-its-rules.toml`), but
+  that link is not protected itself: grant no app the folder it lies in.
   Where `~/.local/share/fonts` is a link to `~/Documents/fonts`, an app you let
   write Documents can only read it; keep the fonts in a folder outside
   Documents to avoid that. A font there cannot be opened with an app, wherever
@@ -3478,6 +3485,9 @@ How these stay protected with the home writable:
   one of these places, and a hard link of a file inside one (such a place
   itself is found where it is mounted elsewhere too, and a file that is one,
   such as `~/.cargo/credentials.toml`, also when you open a hard link of it);
+  where SAM cannot look at such a place at that moment, as behind a folder it
+  cannot enter or on a drive that does not answer, a further link that lies
+  there, and the same place mounted elsewhere;
   and a place of passwords that is a link to your home itself or a folder
   above it, as every folder you grant would then be refused. The core looks
   for these links before each start, without a limit, so a large folder linked
