@@ -32,7 +32,6 @@ signs the releases has it, on their own computer.
    git -C ~/sam-release fetch --tags
    git -C ~/sam-release diff --text HEAD COMMIT -- \
      core/packaging/sign.sh core/packaging/seal.sh sam-release-key.asc | cat -v
-   git -C ~/sam-release checkout --detach COMMIT
    ```
 
    `COMMIT` is a release, `vVERSION`, and first
@@ -40,7 +39,12 @@ signs the releases has it, on their own computer.
    `VALIDSIG` that ends with the fingerprint of the release key; a good signature
    alone can come from any key. Where no release has the repair yet, as after a
    trial that found a fault in a script, `COMMIT` is one on `main`, by its full
-   number and never by the name of a branch.
+   number and never by the name of a branch. Only once all of the difference is
+   read:
+
+   ```sh
+   git -C ~/sam-release checkout --detach COMMIT
+   ```
 2. `~/.gnupg/gpg-agent.conf` contains the line `no-allow-external-cache`.
    Without it, the prompt for the passphrase offers to store it where every
    program of the same person can use it. `gpgconf --reload gpg-agent` makes a
@@ -63,9 +67,12 @@ signs the releases has it, on their own computer.
 3. **Sign:** `~/sam-release/core/packaging/sign.sh VERSION`. It stops before the
    key is used unless every check of `main`'s newest commit passed, and GitHub
    attests that the workflow Core made the archive and the packages from this
-   commit. It then waits, and names two ways to see what changed since the last
-   release: a page of GitHub's, which stops at 300 files, and a command that
-   shows everything. The result is a draft on GitHub, and the tag.
+   commit. It lists the files of the packages, and each one has to belong there:
+   for Arch the script signs every file it finds, so there may be only the
+   package, `sam-jail.db` and `sam-jail.files`. It then waits, and names two ways
+   to see what changed since the last release: a page of GitHub's, which stops at
+   300 files, and a command that shows everything. The result is a draft on
+   GitHub, and the tag.
 4. **Try the draft,** as described below. This is the only test of the index with
    the real signature, of an upgrade and of a removal.
 5. **Compare the draft once more,** as others may have changed it since. In the
@@ -77,7 +84,8 @@ signs the releases has it, on their own computer.
    ```
 
    It has to print exactly three lines, the names of the three files with `OK`.
-   Read the title and the notes as well.
+   Read the title and the notes as well. The releases page may show only one draft
+   of this version, as the command looks at one alone.
 6. **Publish** the draft with "Publish release", and repeat the command of step
    5: from now on the files stay as they are. The workflow Pages then puts the
    folder `packages/` on the project's page.

@@ -75,8 +75,10 @@ done
 tar -xf packages.tar packages
 # GnuPG writes a signature beside the file that it signs. Through a link that
 # lies there it would write somewhere else. So everything has to be a folder, or
-# a plain file with one name; for anything else, find runs false, and fails.
-find packages -type d -o -type f -links 1 -o -exec false {} + ||
+# a plain file with one name; for anything else, find runs false, and fails. It
+# lists the files, as a signature on one that does not belong there would stay
+# good for ever (docs/releasing.md).
+find packages -type d -o -type f -links 1 -print -o -exec false {} + ||
     stop "packages.tar holds a link or a special file."
 # The one job that may fail and leave the run green.
 [ -d packages/arch ] || stop "Arch's package is missing: its job failed."
