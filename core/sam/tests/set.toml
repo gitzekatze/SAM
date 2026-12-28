@@ -159,7 +159,7 @@ Desktop
     Sound and microphone: off
         "desktop.sound" (off, true), if on: [Some access] play sound and record the microphone
     Game controllers: true
-        "devices.game_controllers" (off, true): [Some access] use and recognise your game controllers, and fake their presses for other games
+        "devices.game_controllers" (off, true): [Some access] use and recognise your game controllers, and fake their presses for other programs
     Desktop services: off
         "desktop.dbus" (off, true), if on: [Harmless] open links, use dialogs, notifications and the tray
     Saved passwords: true
@@ -221,7 +221,7 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] read and change files you open with it
 - [Some access] use the graphics cards
 - [Some access] play sound and record the microphone
-- [Some access] use and recognise your game controllers, and fake their presses for other games
+- [Some access] use and recognise your game controllers, and fake their presses for other programs
 - [Some access] build sandboxes, with more of the kernel in reach
 - [Think twice] use every network, and services on this computer
 - [Think twice] read your typing in all X11 apps, capture and control them

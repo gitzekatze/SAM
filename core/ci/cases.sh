@@ -249,8 +249,9 @@ EOF
     done
     # Also where WINDOW_ROUNDS is no number.
     [ -e "$window/1/passed" ] || result=1
-    # A controller and keyboards that the kernel makes, on real udev.
-    sudo python3 -I core/sam/tests/uinput.py "$debug/sam-probe" || result=1
+    # A controller and keyboards that the kernel makes, on real udev, with an
+    # end where a program there does not answer.
+    sudo timeout 300 python3 -I core/sam/tests/uinput.py "$debug/sam-probe" || result=1
     SAM_JAIL=/usr/bin/sam-jail "$0" cases || result=$?
     # The tests end some memory groups of unpackings at their limits: none
     # stays with the service manager as a unit that failed.

@@ -77,7 +77,7 @@ app has no network at all.
 | `desktop.x11` | Older windows (X11) | Think twice | Show windows through X11, the older way. Every X11 app can read what you type in all other X11 apps, take pictures of their windows and control them. |
 | `desktop.gpu` | Graphics card | Some access | Use the graphics cards for drawing and computing. |
 | `desktop.sound` | Sound and microphone | Some access | Play sound and record the microphone. |
-| `devices.game_controllers` | Game controllers | Some access | Use and recognise your [game controllers](#game-controllers), and fake their presses for other games. |
+| `devices.game_controllers` | Game controllers | Some access | Use and recognise your [game controllers](#game-controllers), and fake their presses for other programs. |
 | `desktop.dbus` | Desktop services | Harmless | Open links, and use file dialogs, printing, notifications and the tray. |
 | `desktop.saved_logins` | Saved passwords | Think twice | Read and change every password in your keyring, the store where programs keep logins; not only the app's own. |
 
@@ -110,9 +110,9 @@ folder", because it could then send every password away.
 - The app gets the buttons, sticks and triggers. A controller's motion sensors,
   touchpad and lights stay out of its reach.
 - SAM gives no device that has keys to type with or that is also a mouse, as the
-  app could then read what you type. Some controllers report such keys over
-  Bluetooth, and the same one may work with a cable. SAM says at the start which
-  controller it left out.
+  app could then read what you type or where you point. Some controllers report
+  such keys over Bluetooth, and the same one may work with a cable. SAM says at
+  the start which controller it left out.
 
 ## What an app has in every case
 

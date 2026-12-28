@@ -9,14 +9,16 @@
 //
 // - udev, the system's device manager, calls it a joystick, and no keyboard or
 //   pointer (OTHER);
-// - its own keys, as the kernel lists them, hold none to type with (TYPED). For
-//   udev a device with a few letters beside its buttons is no keyboard;
+// - its own keys, as the kernel lists them, hold none to type with and no
+//   mouse's (TYPED). For udev a device with a few letters beside its buttons is
+//   no keyboard;
 // - the person may open it. SAM gives nobody a right to a device.
 //
-// It opens the node first and reads the rest then. udev deletes the record of a
-// device that went before it handles the next one of that number, and until
-// then a new node belongs to root alone. So who can open a node never reads the
-// record of the device before it.
+// It opens the node first and reads the rest then, so the keys are never those
+// of a device that had the number before. udev's record may be, for a moment:
+// where a device goes while udev still handles its arrival, udev writes its
+// record, and sets the rights by the node's name, when the next device may have
+// both. The keys refuse a keyboard and a mouse then too, but no touchscreen.
 //
 // In the box /dev/input is a folder of SAM's, from the start's own folder and
 // read-only, which SAM binds as one, after the second box took its view of the
@@ -24,7 +26,9 @@
 // itself, once the box is checked and before anything in it runs
 // (run::released), each on an empty file of its own in that folder (Pad::put).
 // SDL reads that folder, and not what udev says, where a file says that a
-// container's manager runs it, so the box has that file too.
+// container's manager runs it, so the box has that file too. By it SDL 3 also
+// keeps the screen on through the desktop portal alone, and Godot opens the
+// desktop's file dialog, not its own.
 //
 // Once a controller goes, its node opens nothing any more: before the kernel
 // gives its number to another device, it takes the node's rights from all but
@@ -43,8 +47,7 @@ use rustix::io::Errno;
 use rustix::mount::{move_mount, open_tree, MoveMountFlags as Move, OpenTreeFlags};
 use std::os::unix::{fs::MetadataExt, process::CommandExt};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
-use std::{ffi::CString, fs, fs::File, io, os::fd::AsRawFd, process::Command, thread};
+use std::{ffi::CString, fs, fs::File, io, os::fd::AsRawFd, process::Command};
 
 // Where the nodes are, on this computer and in the box.
 const AT: &str = "/dev/input";
@@ -59,10 +62,13 @@ const OTHER: [&str; 6] = [
     "POINTINGSTICK",
 ];
 
-// The keys to type with, as bits by their codes, from 0 and from 64 on: 1 to 63
-// (letters, digits, Enter and their neighbours), and 71 to 83 and 96 (the
-// number pad). A controller may have others, such as arrows and "Home".
-const TYPED: [u64; 2] = [!1, 0x1_000F_FF80];
+// The keys to type with and a mouse's, as bits by their codes, 64 in each: 1 to
+// 63 (letters, digits, Enter and their neighbours), 71 to 83 and 96 (the number
+// pad), 0x110 to 0x117 (a mouse's buttons), and 0x200 to 0x209 (a telephone's
+// digits). A controller may have others, such as arrows and "Home". The kernel's
+// common driver (hid-input) and those for the controllers of Sony, Nintendo,
+// Valve and Microsoft give no joystick a mouse's button.
+const TYPED: [u64; 9] = [!1, 0x1_000F_FF80, 0, 0, 0xFF_0000, 0, 0, 0, 0x3FF];
 
 // A node to show: where it is, its device and inode, and what its device is
 // called, in quotes.
@@ -73,12 +79,10 @@ pub struct Pad {
 }
 
 // Who hears why a node is not shown: nobody, as of the computer's own keyboard,
-// which the person may not open; the log; or the person, where it may be over
-// in a moment, or for good.
+// which the person may not open; the log; or the person.
 enum Hears {
     Nobody,
     Log,
-    Later,
     Person,
 }
 
@@ -100,9 +104,9 @@ fn allowed(at: PathBuf) -> Result<Pad, (Hears, String)> {
     match (is("JOYSTICK"), opened) {
         (true, Ok(_)) => {}
         (true, Err(_)) => {
-            let why = "so the app cannot use it.";
-            let why = format!("Your account may not open the game controller {called}, {why}");
-            return Err((Hears::Later, why));
+            let why = "as your account may not open it.";
+            let why = format!("SAM does not give the app {called}, {why}");
+            return Err((Hears::Person, why));
         }
         (false, Ok(_)) => {
             let why = "udev does not call it a game controller";
@@ -125,15 +129,21 @@ fn allowed(at: PathBuf) -> Result<Pad, (Hears, String)> {
 }
 
 // What the person reads where the controller `called` failed with `why`.
-pub fn could_not(called: &str, why: &io::Error) -> String {
+fn could_not(called: &str, why: &io::Error) -> String {
     format!("SAM could not give the app {called}: {why}.")
 }
 
+// Says why the app does not get the node `at`: to the person once for each
+// controller, by its event node, as each has one, and of its other to the log.
+fn say(at: &Path, why: &str, log: &Log, tell: &mut dyn FnMut(&str)) {
+    match at.to_string_lossy().contains("/event") {
+        true => tell(why),
+        false => log.line("SAM", why.as_bytes()),
+    }
+}
+
 // Has the box `b` show SAM's folder `folder`, which this makes, and gives the
-// nodes that go in. Why another one does not, `log` or `tell` gets, the person
-// once for each controller, by its event node, as each has one. udev writes its
-// record of a device before it gives the person the right to open it, so of one
-// that they may not open SAM is sure only after a second.
+// nodes that go in. Why another one does not, `log` or `tell` gets.
 pub fn show(
     b: &mut Base,
     folder: &Path,
@@ -143,47 +153,43 @@ pub fn show(
     let made = new_private_folder(folder).and_then(|()| open_file(folder));
     b.bind(made.map_err(|e| failed(folder, e))?, AT);
     b.data("/run/host/container-manager", "0444", "SAM\n")?;
-    let until = Instant::now() + Duration::from_secs(1);
     let mut pads = Vec::new();
     for node in fs::read_dir(AT).into_iter().flatten().flatten() {
         let name = node.file_name().into_string().unwrap_or_default();
-        let event = name.starts_with("event");
-        if !event && !name.starts_with("js") {
+        if !name.starts_with("event") && !name.starts_with("js") {
             continue;
         }
-        let pad = loop {
-            match allowed(node.path()) {
-                Err((Hears::Later, _)) if Instant::now() < until => {
-                    thread::sleep(Duration::from_millis(50));
-                }
-                pad => break pad,
-            }
-        };
-        match pad {
+        match allowed(node.path()) {
             Ok(pad) => pads.push(pad),
             Err((Hears::Nobody, _)) => {}
             Err((Hears::Log, why)) => {
                 let why = format!("SAM does not show the app {AT}/{name}: {why}");
                 log.line("SAM", why.as_bytes());
             }
-            Err((_, why)) if event => tell(&why),
-            Err((_, why)) => log.line("SAM", why.as_bytes()),
+            Err((Hears::Person, why)) => say(&node.path(), &why, log, tell),
         }
     }
     Ok(pads)
 }
 
 impl Pad {
+    // Puts the node in, or says that it could not.
+    pub fn lay(&self, pid: i32, folder: &Path, log: &Log, tell: &mut dyn FnMut(&str)) {
+        if let Err(e) = self.put(pid, folder) {
+            say(&self.at, &could_not(&self.called, &e), log, tell);
+        }
+    }
+
     // Lays the node into the box of the process `pid`, on a new empty file in
     // the folder `folder` that the box shows where this computer has the node.
     // It fails with ENODEV where another node is there by now, and with ESTALE
     // where the box shows another file, which no step here gives else.
     //
-    // A process of its own does it, with no more rights than SAM has. It enters
-    // the user namespace that owns the box's mounts, in which SAM's user is root
-    // and which no process of the box is in, and copies the node's mount alone,
-    // from mounts of its own. It enters no other namespace of the box, has no
-    // right on this computer, runs no program and ends at once.
+    // A process of its own does it, as SAM's user and with no capability on this
+    // computer. It enters the user namespace that owns the box's mounts, in
+    // which SAM's user is root and which no process of the box is in, and copies
+    // the node's mount alone, from mounts of its own. It enters no other
+    // namespace of the box, runs no program and ends at once.
     pub fn put(&self, pid: i32, folder: &Path) -> io::Result<()> {
         let space = File::open(format!("/proc/{pid}/ns/mnt"))?;
         let file = folder.join(self.at.file_name().unwrap_or_default());

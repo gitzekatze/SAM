@@ -718,9 +718,7 @@ pub fn start(
         };
         let last = |pid| {
             for pad in &pads {
-                if let Err(e) = pad.put(pid, &input) {
-                    tell(&pads::could_not(&pad.called, &e));
-                }
+                pad.lay(pid, &input, log, tell);
             }
         };
         let stop = &mut || ASKED.load(SeqCst);

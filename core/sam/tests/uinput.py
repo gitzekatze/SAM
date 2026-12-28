@@ -159,8 +159,10 @@ def main():
     gone = {"press": "ENODEV", "name": "EACCES", "handle": "EACCES"}
     expect("a keyboard has the controller's number", {
         "in the box": gone | {"all": ["EACCES", "EACCES"]}, "outside": gone | {"name": keyboard}})
-    for program in both.values():
+    for where, program in both.items():
         program.stdin.close()
+        if ended := program.wait(20):
+            wrong.append(f"{where}: the program ended with {ended}")
     if wrong:
         sys.exit("\n".join(["Not as it must be:", *wrong]))
 
