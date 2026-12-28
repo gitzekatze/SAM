@@ -956,7 +956,9 @@ fn noreplace(from: &Path, to: &Path) -> io::Result<()> {
 
 // What unpacks the image of the AppImage copy `copy`, where its image
 // starts and how large it is, by which its time limit goes (see the top of
-// this file); `named` is the AppImage as the person named it.
+// this file); `named` is the AppImage as the person named it. Each start asks
+// this of the person's own file too (run::same), so a stricter rule here stops
+// apps that were added before.
 pub fn image(copy: &File, named: &Path) -> Result<(Tool, u64, u64), Error> {
     let size = copy.metadata().map_err(|e| failed(named, e))?.len();
     let named = quoted(named);
