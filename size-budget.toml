@@ -7,17 +7,11 @@
 # states its reason, and every later raise is written down here with its
 # reason.
 
-# The most that legacy, core and core_tests may hold together: the sum of
-# the core's two budgets below, 14,365 and 15,300, as legacy is empty. It
-# was 265,061 while the earlier SAM stood beside the core.
+# core/ci/size-check.py does not read these three any more. The script before
+# it, which judged the change that replaced it, refuses a file without them,
+# so a later change takes them out.
 total = 29665
-
-# Legacy: the code of the earlier SAM, as folders or single files. It is
-# deleted, and the tag archive/todays-sam keeps it, so no path is left.
 legacy_paths = []
-
-# How much legacy may grow by. A pull request of its own raises it, and the
-# change that uses it sets it back to 0.
 legacy_allowance = 0
 
 # Core: SAM's shipped code, as folders or single files, named by its design,
@@ -26,15 +20,15 @@ legacy_allowance = 0
 #
 # The budget is the design's product share, 12,500 in the unit the design
 # measured with, the old rule's weighted lines (one per 100 characters
-# begun), restated in code units with the ratio of the earlier SAM's tree in
+# begun), restated in code units with the ratio of SAM's whole tree then in
 # both units (217,152 weighted lines, 249,547 code units): 14,365. It is kept
 # tight on purpose, because this is the code an attacker meets.
 #
 # Moved and moved back (the owner's decisions): after the core's first seven
 # pull requests, 1,000 of it went to the core's tests. In those seven,
 # shipped code came in about 14% under its estimates, because the libraries
-# the core reuses (libseccomp, landlock, goblin) do work the earlier SAM did
-# by hand, which put the shipped code's end at about 11,700. The parts built
+# the core reuses (libseccomp, landlock, goblin) do much of the work,
+# which put the shipped code's end at about 11,700. The parts built
 # since then are mostly SAM's own logic, which no library does. Re-estimated
 # from what the first fifteen pull requests cost, shipped code ends at about
 # 14,200, so the 1,000 is back here; the two budgets together stay at 29,665.
@@ -48,16 +42,14 @@ core_budget = 14365
 # shipped files (no test module inside a source file), and every test
 # folder of the core is listed here. The longest listed path decides a
 # file's area, so a test folder inside a crate under core/ needs its own
-# entry; core/sam-window/tests joins when that crate exists. A test that
-# sits elsewhere counts as shipped code.
+# entry. A test that sits elsewhere counts as shipped code.
 #
-# The budget is the sum of what the core's tests are planned to hold, plus
-# 10% headroom:
-# - the attack harness as it is today: 4,677;
+# The budget is the sum of what the core's tests were planned to hold when
+# it was set, plus 10% headroom:
+# - the attack harness as it was then: 4,677;
 # - its projected growth during the next steps of the core's build-out:
 #   about 1,890;
-# - the tests that pin today's behaviour before each part moves into the
-#   core: 690;
+# - the tests that pin the behaviour of a part before it is built anew: 690;
 # - each part's own tests: 6,665.
 # Together 13,922; with 10% headroom 15,314, rounded down to the hundred:
 # 15,300. The earlier raise of the core budget by 1,100 for the attack

@@ -542,8 +542,8 @@ version 1
 version 1
 ''']
 
-# Two apps of one path, as an earlier SAM made them: SAM cannot know which one
-# is meant, and names both.
+# Two apps of one path, which no add makes: SAM cannot know which one is
+# meant, and names both.
 two = ['''
 format = 1
 ''', '''

@@ -393,18 +393,12 @@ fn the_program_compares_only_the_calls_the_lists_name() {
 }
 
 // The review list says of each call what the filter decides: refused,
-// refused unless nested sandboxes, or limited, a 32-bit form counted as its
-// call; and the filter refuses each call the list refuses, apart from
-// today's strict filter's, which no permission of format 1 turns on, of
-// which it refuses pidfd_getfd always (layers.rs says why).
+// refused unless nested sandboxes, or limited, a 32-bit form that the list
+// does not name counted as its call; and the filter refuses each call the
+// list refuses.
 #[test]
 fn the_review_list_says_what_the_filter_decides() {
-    let forms = [
-        ("stime", "settimeofday"),
-        ("clock_settime64", "clock_settime"),
-        ("clock_adjtime64", "clock_adjtime"),
-        ("umount", "umount2"),
-    ];
+    let forms = [("stime", "settimeofday"), ("umount", "umount2")];
     let unless = "blocked unless nested sandboxes";
     let decisions: [(&[&str], &str); 4] = [
         (REFUSED, "blocked"),
@@ -419,20 +413,9 @@ fn the_review_list_says_what_the_filter_decides() {
             decided.insert(call.to_string(), decision.to_string());
         }
     }
-    let (mut refused, mut strict) = (BTreeMap::new(), vec![]);
-    for (n, d) in reviewed() {
-        match d.as_str() {
-            "allowed" => {}
-            "blocked by the strict filter" if n == "pidfd_getfd" => {
-                drop(refused.insert(n, "blocked".into()));
-            }
-            "blocked by the strict filter" => strict.push(n),
-            _ => drop(refused.insert(n, d)),
-        }
-    }
+    let mut refused = reviewed();
+    refused.retain(|_, d| d != "allowed");
     assert_eq!(refused, decided);
-    let today = "kcmp personality process_madvise process_vm_readv process_vm_writev ptrace";
-    assert_eq!(strict.join(" "), today);
 }
 
 // The filter is a deny list, so a call the kernel or libseccomp adds is

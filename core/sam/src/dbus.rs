@@ -14,8 +14,7 @@
 // as such a copy does not tell whether its distribution added the fixes.
 //
 // The filter shows the app a name only as its rules (rules()) say. Each
-// switch of the permissions file adds today's SAM's list for it, but for the
-// link portal:
+// switch of the permissions file adds a list of its own:
 //
 // - dbus: the desktop portal, on its own object, with only the functions
 //   that need the person or show what happens (PORTAL: notifications,
@@ -41,8 +40,8 @@
 //   filter refuses it, and SAM opens links and files for the app (links.rs);
 // - input_method: the sandbox frontends of Fcitx 5 and IBus, never
 //   Fcitx's controller, which can change its settings, and
-//   IBUS_USE_PORTAL, as today's SAM sets it: IBus's library uses its
-//   frontend only with it or in Flatpak's boxes;
+//   IBUS_USE_PORTAL: IBus's library uses its frontend only with it or in
+//   Flatpak's boxes;
 // - saved_logins: the keyring, as a whole, as it hands out every password
 //   it keeps anyway;
 // - media_keys: the screen saver, and of power management only its
@@ -84,8 +83,8 @@
 // nothing here stops a start: no answer is no bus, and a filter that fails
 // is told and tried again for the session bus alone.
 //
-// The filter runs outside every box, as today's SAM runs it. The app's
-// process namespace hides the filter from /proc and kill; the app can
+// The filter runs outside every box. The app's process namespace hides
+// the filter from /proc and kill; the app can
 // still get a pidfd of the filter through its socket, and its Landlock
 // domain keeps it from tracing the filter or taking its descriptors (Yama
 // too, where set), as the syscall filter's refusal of pidfd_getfd does

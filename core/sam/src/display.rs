@@ -17,8 +17,7 @@
 // - A compositor that offers security contexts but does not set one up, or
 //   one that does not answer within ANSWER, stops the start.
 // - A compositor that offers none leaves nothing to set up: the app gets
-//   the compositor's own socket, and SAM tells the person what that means,
-//   in the words of today's SAM.
+//   the compositor's own socket, and SAM tells the person what that means.
 //
 // X11 (`x11`): every X11 app can read the keys typed into every other one,
 // and its picture, so X11 has a switch of its own. The box shows the one
@@ -30,8 +29,8 @@
 // many AppImages bring give up at that refusal, but not where no such
 // socket is. The box shares the computer's IPC namespace (Base::share_ipc):
 // the server offers its MIT-SHM extension, and GTK and Electron apps end
-// with BadAccess when it then cannot attach their System V shared memory,
-// as today's SAM found. The namespace also holds the computer's semaphores
+// with BadAccess when it then cannot attach their System V shared memory.
+// The namespace also holds the computer's semaphores
 // and message queues, POSIX message queues among them; X11 itself gives an
 // app far more. Without the switch the box holds no socket of an X server;
 // an abstract one lies in the computer's network alone, and an app that has
@@ -70,7 +69,7 @@ use wayland_client::globals::registry_queue_init;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
 use wayland_protocols::wp::security_context::v1::client::wp_security_context_manager_v1::WpSecurityContextManagerV1;
 
-// SAM's name as a sandbox engine, as today's SAM gives it.
+// SAM's name as a sandbox engine.
 const ENGINE: &str = "io.github.gitzekatze.SAM";
 
 // How long the compositor may take; its answers take milliseconds.
@@ -374,10 +373,10 @@ fn graphics(b: &mut Base, host: &Host, tell: &mut dyn FnMut(&str)) {
 // also NVIDIA's own (/dev/nvidia…); of /sys, each card's own folder, which
 // is the device behind an entry of /sys/class/drm, the links of LINKS that
 // lead into one, and NVIDIA's kernel modules, whose version its libraries
-// compare; and PLACES. Today's SAM shows all of /sys/dev, /sys/devices,
-// /sys/bus, /sys/class and udev's database, which name the computer's
-// disks, USB devices and network interfaces with their serial numbers and
-// addresses; no driver needs those, so the core leaves them out. A card's
+// compare; and PLACES. The rest of /sys/dev, /sys/devices, /sys/bus and
+// /sys/class, and udev's database, name the computer's disks, USB devices
+// and network interfaces with their serial numbers and addresses; no
+// driver needs those, so SAM leaves them out. A card's
 // own folder still names each monitor, with its serial number (`edid`).
 pub fn cards(root: &Path) -> Vec<PathBuf> {
     let all = |folder: &str| entries(&root.join(folder));

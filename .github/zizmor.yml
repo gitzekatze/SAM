@@ -1,4 +1,4 @@
-# zizmor (CI job lint): every action, GitHub's own included, is pinned to a
+# zizmor (core.yml's core-lint job): every action, GitHub's own included, is pinned to a
 # full commit hash, never a tag its owner can move.
 rules:
   unpinned-uses:

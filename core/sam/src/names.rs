@@ -3,13 +3,12 @@
 //
 // Some apps end at once where the bus refuses them their own name: a GTK
 // app that runs only once ("Failed to register"), or a KDE one. SAM cannot
-// know the name before the app asks for it, so, as today's SAM does, it
-// reads it from the D-Bus filter's own record of what it refused (asked()),
-// and where nobody else on this computer has the name, keeps it in the
-// app's record (learn()), never in the permissions file, so it goes with
-// the app. The app then owns exactly that name, never a pattern of names,
-// from its next start on; sam-jail starts it again at once, one time, where
-// its first start failed.
+// know the name before the app asks for it, so it reads it from the D-Bus
+// filter's own record of what it refused (asked()), and where nobody else on
+// this computer has the name, keeps it in the app's record (learn()), never
+// in the permissions file, so it goes with the app. The app then owns exactly
+// that name, never a pattern of names, from its next start on; sam-jail
+// starts it again at once, one time, where its first start failed.
 //
 // The filter's record holds text of the app's: a name it asks for may hold
 // line ends and look like further lines. So SAM takes every line for the
@@ -45,17 +44,16 @@
 // from its fixed place; where the bus does not answer, the app gets no
 // name.
 //
-// An app keeps MOST names, 8, the most today's SAM learns in one start: an
-// app has one name of its own, and the few others carry a number (an icon
-// in the tray, a KDE app's process). Where that number changes from start
-// to start, the newest name takes the place of the oldest, so old ones
-// never keep the app from its name. An app that asks for more and more
-// names gains nothing by it: it has 8 at a time, and each has passed every
-// rule above at that very start.
+// An app keeps MOST names, 8: an app has one name of its own, and the few
+// others carry a number (an icon in the tray, a KDE app's process). Where
+// that number changes from start to start, the newest name takes the place of
+// the oldest, so old ones never keep the app from its name. An app that asks
+// for more and more names gains nothing by it: it has 8 at a time, and each
+// has passed every rule above at that very start.
 //
-// What stays open, as with today's SAM: a name nobody can tell belongs to
-// somebody, as its owner does not run now, has no menu entry of that ID and
-// is not started on demand, or is not installed yet. An app that learned it
+// What stays open: a name nobody can tell belongs to somebody, as its owner
+// does not run now, has no menu entry of that ID and is not started on
+// demand, or is not installed yet. An app that learned it
 // and runs before its owner does gets what others send to that name, keeps
 // it from its owner, or calls the owner once it runs, until the app ends.
 
