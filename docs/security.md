@@ -241,8 +241,9 @@ shown and stops nothing.
   the link or a folder with it (`~/Downloads/trip` to `~/Pictures`), or a
   read-only folder inside a writable one was missing at an earlier start, so
   that the app could make it. Nor is a link that one app left and you open with
-  another that may not change that folder, which then gets the file. SAM also
-  cannot help where you open such a link with a program outside any box.
+  another that may not change the folder it lies in, which then gets the file.
+  SAM also cannot help where you open such a link with a program outside any
+  box.
 - SAM cannot always tell that two paths are one folder, as can happen with a
   network share that is mounted twice, or with a pool of disks beside its disk.
   Rule 7 does not see a link in a writable folder that you reach by such a
@@ -432,12 +433,13 @@ signals its whole group of processes reaches only the box.
   the unmount, as with `umount -l`, data that is not written yet can be lost.
   The same holds for a network share or an encrypted folder that the app was
   given: one that is unmounted by itself when nobody uses it stays mounted.
-- This does not hold for a drive that lies below a granted folder, unless you
-  granted the drive, or a folder on it, by itself, or the AppImage lies on it.
-  It can be unmounted while the app runs and has no file open on it, also where
-  you opened a file from it with the app. If a sandbox of one of the app's own
-  programs shows it, the drive stays in use until that sandbox ends, although
-  the computer reports it as unmounted.
+- Close the app first also for a drive that lies below a granted folder: there
+  the computer may not refuse, unless you granted the drive, or a folder on it,
+  by itself, or the AppImage lies on it. Such a drive can be unmounted while the
+  app runs and has no file open on it, also where you opened a file from it with
+  the app. If a sandbox of one of the app's own programs shows it, the drive
+  stays in use until that sandbox ends, although the computer reports it as
+  unmounted.
 - If SAM is killed in the instant in which Bubblewrap makes the box's first
   process, that one process can stay. It has started nothing, but it keeps
   the granted folders open, so a drive with one of them may refuse to
