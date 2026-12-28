@@ -13,8 +13,10 @@
 # does not reach yet is on core/tests/waiting.toml. A case that cannot run
 # fails; none is skipped. Once a week (and when started by hand with a
 # number of rounds), the job weekly judges the core with many rounds of its
-# random case and a new seed, and on the next Fedora and Debian. On the
-# schedule, core-deny runs beside it, and no other job.
+# random case and a new seed, and on the next Fedora and Debian, and Arch.
+# On the schedule, core-deny runs beside it, and no other job. core-lint checks
+# what needs no box, and every-check, the last job, stands for all others: a
+# new job joins the list `needs` there, or every-check fails.
 name: Core
 
 on:
@@ -69,6 +71,70 @@ jobs:
       - name: Advisories, licences, banned crates, sources (core/deny.toml)
         run: |
           "$RUNNER_TEMP/cargo-deny/cargo-deny" --manifest-path core/Cargo.toml --config core/deny.toml --locked check
+
+  # What needs no box: the form of the code, the scripts and workflows, the
+  # window's menu entry and the size. ci.yml has the same steps for as long as
+  # it stays, with the same releases of the linters.
+  core-lint:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # The whole history: the size check compares with the base commit.
+          fetch-depth: 0
+      - name: Scripts and workflows
+        run: |
+          git ls-files -z '*.sh' | xargs -0 shellcheck -S warning
+          pipx run ruff==0.17.5 check .
+          pipx run zizmor==1.31.1 --offline --min-severity medium --config .github/zizmor.yml .github/workflows
+      # Wrong names in the workflows' expressions, which GitHub reads as empty,
+      # and the shell in their run: lines. The release build, checked against
+      # the checksum its release lists for this file.
+      - name: actionlint
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+      # The limits and the script are the base's, so a pull request can change
+      # neither its limits nor its rules (core/ci/size-check.py). The base is
+      # the commit before a push; for a pull request HEAD^1, the first parent
+      # of the merge commit it is tested as; and main where the run was started
+      # by hand. A base that is missing, or has no script, fails.
+      - name: The size
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          python3 -I core/ci/tests/size_check_self_test.py
+          case "$EVENT" in push) base=$BEFORE ;; pull_request) base=HEAD^1 ;; *) base=origin/main ;; esac
+          git show "$base:core/ci/size-check.py" > "$RUNNER_TEMP/size-check.py"
+          python3 -I "$RUNNER_TEMP/size-check.py" --check "$base"
+      - name: Packages and Rust
+        run: |
+          core/ci/cases.sh packages pkg-config libseccomp-dev libadwaita-1-dev desktop-file-utils appstream
+          rustup toolchain install stable --profile minimal -c clippy -c rustfmt
+          rustup default stable
+      - name: The window's menu entry
+        run: |
+          desktop-file-validate data/io.github.gitzekatze.SAM.desktop
+          appstreamcli validate --no-net data/io.github.gitzekatze.SAM.metainfo.xml
+      # room.rs is no target of Cargo's (core/sam/build.rs), so it is named
+      # here, with the lints of core/Cargo.toml that can meet it, from core/,
+      # whose clippy.toml holds for it. A path in a clippy.toml that names
+      # nothing bans nothing, and is only a warning that -D warnings does not
+      # stop, so the step fails on it.
+      - name: Format and Clippy
+        run: |
+          cargo fmt --manifest-path core/Cargo.toml --all --check
+          cargo clippy --manifest-path core/Cargo.toml --workspace --all-targets --locked -- -D warnings 2>&1 | tee "$RUNNER_TEMP/clippy.log"
+          if grep -E "does not refer to|expected a .*, found" "$RUNNER_TEMP/clippy.log"; then exit 1; fi
+          cd core
+          rustfmt --check --edition 2021 sam/src/room.rs
+          clippy-driver --edition 2021 --emit metadata -o "$RUNNER_TEMP/room" sam/src/room.rs -D warnings -Dclippy::{undocumented_unsafe_blocks,unwrap_used,panic}
 
   ubuntu:
     if: github.event_name != 'schedule'
@@ -173,7 +239,8 @@ jobs:
   # The cases against the core, on each system it supports at the lowest
   # Bubblewrap and D-Bus filter it accepts: Ubuntu 26.04 on its runners,
   # Fedora 44 and Debian 13 in a container on Ubuntu 26.04 (core/ci/cases.sh),
-  # and in one too on Arch Linux, with the packages Arch has on that day.
+  # and in one too on Fedora 45, the newest, and on Arch Linux, with the
+  # packages Arch has on that day.
   # The Ubuntu ones also build SAM's own Bubblewrap there, and keep Ubuntu's
   # AppArmor rule for user namespaces.
   core:
@@ -181,14 +248,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        system: [ubuntu-26.04, ubuntu-26.04-arm, fedora-44, debian-13, arch]
+        system: [ubuntu-26.04, ubuntu-26.04-arm, fedora-44, fedora-45, debian-13, arch]
     runs-on: ${{ startsWith(matrix.system, 'ubuntu') && matrix.system || 'ubuntu-26.04' }}
     timeout-minutes: 40
+    # Arch changes daily, so its failure shows, and stops no pull request. The
+    # job weekly has Arch too, and there a failure turns the run red.
+    continue-on-error: ${{ matrix.system == 'arch' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      # A step that runs out of time fails, but a job is cancelled, which the
+      # line above does not cover: so the step's limit comes first.
       - name: The cases against the core
+        timeout-minutes: 35
         env:
           SYSTEM: ${{ matrix.system }}
           WINDOW_ROUNDS: ${{ inputs.window_rounds || '1' }}
@@ -206,15 +279,15 @@ jobs:
   # random changes to an AppImage runs many rounds, with a seed drawn when
   # the run starts and named in the log, so a failure can be repeated: every
   # week tries inputs nobody knew in advance. The harness refuses a count or
-  # a seed that is no number. Fedora Rawhide and Debian testing run that
-  # case as each pull request does: they warn early of a change in the tools
-  # SAM uses. No pull request waits for this job.
+  # a seed that is no number. Fedora Rawhide, Debian testing and Arch run
+  # that case as each pull request does: they warn early of a change in the
+  # tools SAM uses. No pull request waits for this job.
   weekly:
     if: github.event_name == 'schedule' || inputs.case_rounds != ''
     strategy:
       fail-fast: false
       matrix:
-        system: [ubuntu-26.04, fedora-rawhide, debian-testing]
+        system: [ubuntu-26.04, fedora-rawhide, debian-testing, arch]
     runs-on: ${{ startsWith(matrix.system, 'ubuntu') && matrix.system || 'ubuntu-26.04' }}
     timeout-minutes: 150
     steps:
@@ -230,9 +303,35 @@ jobs:
         run: |
           [ "$SYSTEM" = ubuntu-26.04 ] || exec core/ci/cases.sh "$SYSTEM"
           SEED=${SEED:-$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')}
-          echo "Seed $SEED, $ROUNDS rounds asked for"
+          echo "Seed $SEED, $ROUNDS rounds asked for" | tee -a "$GITHUB_STEP_SUMMARY"
           export SAM_CASE_SEED=$SEED SAM_CASE_ROUNDS=$ROUNDS
           core/ci/cases.sh "$SYSTEM" 2>&1 | tee "$RUNNER_TEMP/cases.log"
           # The harness's own line, for the summary: without it, as where the
           # seed or the rounds did not reach the harness, the step fails.
           grep -F "random images of seed $SEED: $ROUNDS rounds" "$RUNNER_TEMP/cases.log" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The one check that stands for all others, so that main can require this
+  # name alone. It compares two lists: every job of this file with
+  # "success", and every job of `needs` as it ended. So a job that failed,
+  # was cancelled or was left out makes it red, and so does a new job that is
+  # not in `needs`. Two jobs are not on the lists: this one, and weekly, which
+  # a pull request leaves out on purpose, as it takes long and tries systems
+  # that change daily. always(): were this job left out itself, GitHub would
+  # count it as passed.
+  every-check:
+    if: always() && github.event_name != 'schedule'
+    needs: [core-deny, core-lint, ubuntu, fedora, core]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # Where the lists differ, "-" shows what must be, and "+" what was.
+      - name: Every job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          sed -n '/^jobs:/,$s/^  \([^ #][^:]*\):.*/\1 success/p' .github/workflows/core.yml |
+            grep -vE '^(every-check|weekly) ' | sort > "$RUNNER_TEMP/must"
+          jq -r 'to_entries[] | "\(.key) \(.value.result)"' <<< "$NEEDS" | sort | diff -U99 "$RUNNER_TEMP/must" -
