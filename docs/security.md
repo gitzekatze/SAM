@@ -586,10 +586,9 @@ it gets at the start:
 
 - the controller's own folder of `/sys`, read-only, with a link to each of its
   nodes. SAM compares the node before and after it opens this folder, so it is
-  never another device's. The box shows no folder above or beside it. It lies at
-  another place than on your computer, as the way to it there names the devices
-  that the controller is plugged into. The links in it that lead to other
-  devices lead nowhere in the box;
+  never another device's. It lies at the same place as on your computer. The
+  folders above it are empty in the box but for what SAM shows the app, so the
+  links in it lead to nothing else;
 - a record that SAM writes in place of udev's. It says that the device is a
   joystick, and nothing else.
 
@@ -623,9 +622,10 @@ the app kept it. Two things see to that, each without the other:
   kept.
 - It can recognise you by a controller's name and serial number, and over
   Bluetooth also by an address of your computer. The controller's folder also
-  tells it what the node does not: how many input devices, and for many
-  controllers how many devices of their kind (HID), your computer has counted
-  since it started, and what the kernel notes of the controller's power saving.
+  tells it the whole way by which the controller is connected, with its ports
+  and hubs, how many input devices, and for many controllers how many devices of
+  their kind (HID), your computer has counted since it started, and what the
+  kernel notes of the controller's power saving.
 - Where a controller goes in the short time between SAM's look and the moment
   when Bubblewrap mounts its folder, the start fails. Start the app again then.
 - SAM relies on a `/dev` that the kernel keeps itself (*devtmpfs*), as every

@@ -108,9 +108,10 @@ folder", because it could then send every password away.
   an SDL older than 2.0.16 or with gilrs. Once you unplug it, or it falls asleep,
   they find none until you start the app again, not even the same one.
 - **Windows games in Wine** find most controllers the way SDL does, as Wine uses
-  SDL for them. They do not find those of the PlayStation 4 and 5 and of the
-  Switch. For these Wine wants another way to the device (`hidraw`), by which an
-  app could send it any command, so SAM gives it to no app.
+  SDL for them. They do not find those of the PlayStation 4 and 5, some flight
+  sticks, and with newer versions of Wine the Switch's Pro Controller. For these
+  Wine wants another way to the device (`hidraw`), by which an app could send it
+  any command, so SAM gives it to no app.
 - The app gets the buttons, sticks and triggers. A controller's motion sensors,
   touchpad and lights stay out of its reach.
 - SAM gives no device that has keys to type with or that is also a mouse, as the

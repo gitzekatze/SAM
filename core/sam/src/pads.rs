@@ -34,7 +34,8 @@
 // Chromium, so Electron too, RetroArch, Dolphin and SDL before 2.0.16 ask udev's
 // library instead. For them the box shows, for each controller that is there at
 // the start, what that library reads (Pad::describe). A later one they do not
-// find, as udev's messages reach no box.
+// find: the library listens for no messages in a box, as it finds no
+// /run/udev/control there.
 //
 // Once a controller goes, its node opens nothing any more: before the kernel
 // gives its number to another device, it takes the node's rights from all but
@@ -312,30 +313,29 @@ impl Pad {
 
     // Shows the box `b` what a program finds the node by that asks udev: the
     // node's link in /sys/class/input, its device's own folder, and udev's mark
-    // of a joystick. The record is SAM's own, as udev's may hold more, such as
-    // the port. The folder is the kernel's, as udev's library wants, and lies
-    // elsewhere than on this computer, where the way to it names other devices.
-    // Chromium takes nodes for one controller's by that way up to "input".
+    // of a joystick. The record is SAM's own, as udev's may hold more. The folder
+    // is the kernel's, as udev's library wants, and lies where it does on this
+    // computer. That names the ports and hubs on the way to the controller, but
+    // the box's mount table names them wherever the folder lies.
     //
     // The folder is the node's own, as the node is the same before SAM opens
     // it and after. The kernel gives its number to no other device, and empties
-    // it once the controller goes, so it never shows another one. The kernel's
-    // links to what lies outside it lead nowhere in the box. Where a controller
-    // goes before Bubblewrap mounts its folder, Bubblewrap ends, and the start
-    // fails.
+    // it once the controller goes, so it never shows another one. The folders
+    // above it are Bubblewrap's and hold only what the box shows, so the
+    // kernel's links out of it lead to nothing else. Where a controller goes
+    // before Bubblewrap mounts its folder, Bubblewrap ends, and the start fails.
     fn describe(&self, b: &mut Base) -> Option<()> {
-        let node = self.at.file_name()?.to_str()?;
+        let node = self.at.file_name()?;
         let number = self.number()?;
         let folder = fs::canonicalize(format!("/sys/dev/char/{number}/device")).ok()?;
         let opened = open_file(&folder).ok()?;
         self.number()?;
-        let name = folder.file_name()?.to_str()?;
-        let at = format!("/sys/devices/{}/{name}", name.trim_start_matches("input"));
-        let link = format!("/sys/class/input/{node}");
-        b.args(["--symlink", &format!("{at}/{node}"), &link]);
-        // The event node and the js node have the same.
-        if !b.shows(at.as_ref()) {
-            b.bind(opened, at);
+        let link = Path::new("/sys/class/input").join(node);
+        b.args(["--symlink".into(), folder.join(node), link]);
+        // The event node and the js node have the same, and a graphics card's
+        // folder that the box shows would have it in it.
+        if !b.shows(&folder) {
+            b.bind(opened, folder);
         }
         let mark = "E:ID_INPUT=1\nE:ID_INPUT_JOYSTICK=1\n";
         b.data(format!("/run/udev/data/c{number}"), "0444", mark)
