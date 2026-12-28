@@ -2805,6 +2805,27 @@ How these stay protected with the home writable:
   lies outside the read-only folder. On a file system that repeats inode
   numbers, as some network and FUSE mounts do, two folders can count as one
   place, which is too strict but never too open.
+- **A link that an app left hands it no other file.** An app that may change
+  a folder can leave a link there: `~/Downloads/report.pdf` that leads to
+  `~/Taxes/2026.pdf`. Opening that name with the app would hand it a file it
+  is not shown. So the new core (`core/`) refuses a file you open, before the
+  app starts, where SAM reaches it through a link in a folder that this start
+  shows writable, or in the app's private home, also where only one link of
+  several on the way lies there, where a folder on the way is the link, and
+  where that folder has a second name (a link or a bind mount). SAM names the
+  link and the file, and you open the file itself by its own name if you want
+  the app to have it. SAM cannot tell your own link in such a folder from one
+  of the app's, so it refuses that too. It refuses nothing where the file lies
+  in a folder that you granted, as the app gains nothing by the link, and
+  nothing where your link lies in a folder that the app cannot change
+  (`a_link_that_an_app_left_hands_it_no_file`).
+  Not covered: a link that the app left while it still had a folder writable
+  which you have taken away or made read-only since; a link that one app left
+  and you open with another, which then gets the file; and files that you open
+  with a program outside any box. Where a folder granted read-only inside a
+  writable one is reached by a second mount, a link in it counts as one the
+  app could have made, which is too strict but never too open. Today's SAM
+  follows a link in a granted folder.
 - **Extra folders remember where they lead.** When you grant an extra
   folder, read-only or writable, SAM remembers where it really leads,
   links followed (a `~/Music` that is a link to `/data/music` remembers

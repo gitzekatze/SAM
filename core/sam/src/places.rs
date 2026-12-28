@@ -65,7 +65,13 @@
 //    runtime folder, where programs outside the box listen or the system
 //    keeps itself;
 // 6. for opened files: anything but a regular file, and anything under
-//    /dev, /proc, /run (except /run/media/USER) or /sys.
+//    /dev, /proc, /run (except /run/media/USER) or /sys;
+// 7. for opened files: one behind a link that the app could have made, as the
+//    link lies in a folder that this start shows writable or in the app's
+//    private home: with ~/Downloads writable, ~/Downloads/report.pdf leading
+//    to ~/Taxes/2026.pdf. One link of several on the way is enough. The person
+//    may mean another file, so they open this one by its real path. A file in
+//    a granted folder is not refused, as the app sees it anyway.
 //
 // Every link on the way to a start place or to a place of rule 2 counts
 // as a start place, and every link on the way to one of SAM's own folders
@@ -77,9 +83,9 @@
 // folder that it cannot enter: at the path that its name and the links up to
 // there give, as a place that does not exist does, since an app that may
 // change the folder above could open that folder again. Where SAM cannot look
-// at its other own folders, no app starts. A grant that breaks rule 1, 2, 3, 5
-// or 6 is refused with an error that names the rule. The rules are checked
-// in the order 1, 2, 3, then 5 or 6, then 4, so a place that breaks
+// at its other own folders, no app starts. What breaks another rule than 4 is
+// refused with an error that names the rule. The rules are checked
+// in the order 1, 2, 3, then 5 or 6, then 4 and 7, so a place that breaks
 // several is refused by the first. After rule 3, and before the others, a
 // place that is, holds or lies in the place where the box shows the app
 // (run::APP) is refused with a reason of its own.
@@ -331,6 +337,14 @@ impl Judged {
             None => format!("{:?}", s.real),
         };
         self.shown.iter().map(kept).collect()
+    }
+
+    // Of the granted folders, the innermost that holds `at`, whose access the
+    // box gives it. Of folders at one place it is the one granted read-only,
+    // as that one decides.
+    fn innermost(&self, at: &Path) -> Option<&Shown> {
+        let around = self.shown.iter().filter(|s| at.starts_with(&s.real));
+        around.max_by_key(|s| (&s.real, s.read_only_because.is_none()))
     }
 }
 
@@ -885,9 +899,39 @@ impl Host {
         Ok(shown)
     }
 
-    // A file handed in: rules 1, 2, 3, 6 and 4.
-    fn file(&self, start: &[Place], path: &Path, access: Access) -> Result<Shown, Error> {
-        let real = real_path(path)?;
+    // Whether the app could have made the link `link` (rule 7): where the box
+    // shows the link's folder writable, of the granted folders in `judged`, or
+    // the link lies in one of SAM's own folders, which hold the app's private
+    // home; also by another path than the link's (same), of these or of what
+    // is mounted in a writable one. A folder that SAM cannot open now, right
+    // after it followed the link there, counts as one that the app changes.
+    fn plantable(&self, judged: &Judged, link: &Path) -> bool {
+        let folder = link.parent().unwrap_or(link);
+        let Ok(ids) = open_plain(folder).and_then(|fd| ids(&fd)) else {
+            return true;
+        };
+        let alias = |p| matches!(self.same(&ids, folder, p), Some("is" | "lies in"));
+        let writes = |p: &Path| {
+            let holds = judged.innermost(p);
+            holds.is_some_and(|s| s.access == Access::ReadWrite)
+        };
+        let mounts = self.table.iter().map(|m| &m.at);
+        let mut all = judged.shown.iter().map(|s| &s.real).chain(mounts);
+        let mut own = self.own.iter().map(|p| &p.real);
+        writes(folder)
+            || all.any(|p| writes(p) && alias(p))
+            || own.any(|p| folder.starts_with(p) || alias(p))
+    }
+
+    // A file handed in, which `path` leads to at `real`: rules 1, 2, 3, 6
+    // and 4.
+    fn file(
+        &self,
+        start: &[Place],
+        path: &Path,
+        real: PathBuf,
+        access: Access,
+    ) -> Result<Shown, Error> {
         let what = leads(&format!("the opened file {}", quoted(path)), path, &real);
         self.common(&what, &real)?;
         let fail = |e| failed(&real, e);
@@ -985,16 +1029,14 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
     }
     if let Some(access) = files.opened_files {
         for path in opened {
-            let mut file = host.file(&start, path, access)?;
-            // A file in a folder that the box shows has that folder's access,
-            // of folders inside one another the innermost's. In one shown
-            // read-only it stays read-only, as the stricter counts. In one
-            // shown read-write the app may change, replace and move it away,
-            // which a mount of the file alone would stop. Of folders at one
-            // place, the one granted read-only is named, as it decides.
-            let holds = |s: &&Shown| file.real.starts_with(&s.real);
-            let around = judged.shown.iter().filter(holds);
-            if let Some(s) = around.max_by_key(|s| (&s.real, s.read_only_because.is_none())) {
+            let mut ways = Vec::new();
+            let real = resolve(path, false, &mut ways).map_err(|e| crate::failed(path, e))?;
+            let mut file = host.file(&start, path, real, access)?;
+            // A file in a folder that the box shows has that folder's access.
+            // In one shown read-only it stays read-only, as the stricter
+            // counts. In one shown read-write the app may change, replace and
+            // move it away, which a mount of the file alone would stop.
+            if let Some(s) = judged.innermost(&file.real) {
                 if s.access < access {
                     let helps = match s.read_only_because {
                         None => format!("let the app change {}", s.named),
@@ -1008,6 +1050,16 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
                     ));
                 }
                 file.fd = None;
+            // Rule 7, for a file that the app does not see anyway.
+            } else if let Some(link) = ways.iter().find(|l| host.plantable(&judged, l)) {
+                let why = format!(
+                    "{} lies behind {}, a link in a folder that the app may change, so the app \
+                     could have made it. If you want the app to have this file, open {} itself.",
+                    file.named,
+                    quoted(link),
+                    quoted(&file.real)
+                );
+                return refuse(7, why);
             }
             judged.opened.push(file);
         }
@@ -1021,11 +1073,7 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
 // place can be judged before it exists. It fails on a relative path, after
 // 40 links (a loop), and when a part on the way cannot be looked at.
 pub fn real_path(path: &Path) -> Result<PathBuf, Error> {
-    let fail = |why: String| crate::failed(path, why);
-    if !path.is_absolute() {
-        return Err(fail("not an absolute path".to_owned()));
-    }
-    resolve(path, false, &mut Vec::new()).map_err(|e| fail(e.to_string()))
+    resolve(path, false, &mut Vec::new()).map_err(|e| crate::failed(path, e))
 }
 
 // real_path's work, with each link followed on the way added to `ways`,
@@ -1034,6 +1082,9 @@ pub fn real_path(path: &Path) -> Result<PathBuf, Error> {
 fn resolve(path: &Path, as_named: bool, ways: &mut Vec<PathBuf>) -> io::Result<PathBuf> {
     fn push(todo: &mut Vec<OsString>, path: &Path) {
         todo.extend(path.components().rev().map(|c| c.as_os_str().to_owned()));
+    }
+    if !path.is_absolute() {
+        return Err(io::Error::other("not an absolute path"));
     }
     let (mut real, mut todo, mut links) = (PathBuf::from("/"), Vec::new(), 0);
     push(&mut todo, path);
