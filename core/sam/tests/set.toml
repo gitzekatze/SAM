@@ -100,11 +100,10 @@ both True
 
 # What a person reads of an app. Each setting is rated beside the others that
 # are on: the passwords are Dangerous where the app has the network, and the
-# file manager is Harmless there. Game controllers have no row. A folder's name
-# is shown on one line, with its codes written out, and its key is exact. A
-# folder that a place rule refuses says why, also one that is only offered.
-# Settings changed outside SAM are shown as they are now, and a broken app has
-# none.
+# file manager is Harmless there. A folder's name is shown on one line, with its
+# codes written out, and its key is exact. A folder that a place rule refuses
+# says why, also one that is only offered. Settings changed outside SAM are
+# shown as they are now, and a broken app has none.
 page = ['''
 format = 1
 network.access = "full"
@@ -159,6 +158,8 @@ Desktop
         "desktop.gpu" (off, true), if on: [Some access] use the graphics cards
     Sound and microphone: off
         "desktop.sound" (off, true), if on: [Some access] play sound and record the microphone
+    Game controllers: true
+        "devices.game_controllers" (off, true): [Some access] use and recognise your game controllers, and fake their presses for other games
     Desktop services: off
         "desktop.dbus" (off, true), if on: [Harmless] open links, use dialogs, notifications and the tray
     Saved passwords: true
@@ -177,7 +178,7 @@ Other Folders
     /var/no\u{1b}\u{202e}\nne: read-only
         "folder:/var/no\u{1b}\u{202e}\nne" (off, read-only, read-write): [Dangerous] read "/var/no\u{1b}\u{202e}\nne", a place of the system or its administrator, and reach any program that listens there
 Change one with `sam-jail set appimage-app-1 KEY=VALUE`. The key folder:PATH with read-only or read-write adds the folder PATH.
-ready False {root}/page/App.AppImage {root}/page/App.AppImage 22
+ready False {root}/page/App.AppImage {root}/page/App.AppImage 23
 "folder:/var/no\u001b\u202e\nne" "folder:"
 appimage-app-1 (review): App
     Older windows (X11): true
@@ -188,13 +189,11 @@ broken False   0
 sam-jail: SAM has no app appimage-none-1
 ''']
 
-# Every permission of the format can be set and has a row, but for the game
-# controllers, which stay as they are: with all of them on, the question names
-# each, the file holds no key that is off, and turning all off again asks
-# nothing.
+# Every permission of the format can be set and has a row: with all of them on,
+# the question names each, the file holds no key that is off, and turning all
+# off again asks nothing.
 every = ['''
 format = 1
-devices.game_controllers = true
 ''', '''
 [Desktop Entry]
 Name=App
@@ -222,6 +221,7 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] read and change files you open with it
 - [Some access] use the graphics cards
 - [Some access] play sound and record the microphone
+- [Some access] use and recognise your game controllers, and fake their presses for other games
 - [Some access] build sandboxes, with more of the kernel in reach
 - [Think twice] use every network, and services on this computer
 - [Think twice] read your typing in all X11 apps, capture and control them
@@ -231,7 +231,7 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 {"data": {"app": "appimage-app-1"}, "ok": true}
 desktop.dbus=True desktop.gpu=True desktop.input_method=True desktop.links_unasked=True desktop.media_keys=True desktop.saved_logins=True desktop.show_in_folder=True desktop.sound=True desktop.wayland=True desktop.x11=True devices.game_controllers=True engine.nested_sandboxes=True files.extra_folders=[] files.opened_files=read-write files.user_folders.desktop=read-write files.user_folders.documents=read-write files.user_folders.downloads=read-write files.user_folders.music=read-write files.user_folders.pictures=read-write files.user_folders.videos=read-write format=1 network.access=full
 {"data": {"app": "appimage-app-1"}, "ok": true}
-devices.game_controllers=True format=1
+format=1
 ''']
 
 # SAM asks where something is new and risky, and only there. A harmless change
@@ -577,13 +577,13 @@ format = 1
 [Desktop Entry]
 Name=App
 ''', '''
-add; change devices.game_controllers=true
+add; change devices.cameras=true
 for word in --yes desktop.wayland=yes desktop.x11 folder:/one=full folder:/one=off folder:one=read-only
 do change $word | cut -c1-114; done
 change desktop.gpu=true desktop.sound=loud; stored
 change | head -n 1; "$0" set appimage-none-1 desktop.gpu=true
 ''', '''
-sam-jail: SAM can set no "devices.game_controllers". It can set files.opened_files, files.user_folders.documents, files.user_folders.downloads, files.user_folders.pictures, files.user_folders.music, files.user_folders.videos, files.user_folders.desktop, network.access, desktop.wayland, desktop.x11, desktop.gpu, desktop.sound, desktop.dbus, desktop.saved_logins, desktop.links_unasked, desktop.input_method, desktop.media_keys, desktop.show_in_folder, engine.nested_sandboxes, and folder:PATH for the folder PATH
+sam-jail: SAM can set no "devices.cameras". It can set files.opened_files, files.user_folders.documents, files.user_folders.downloads, files.user_folders.pictures, files.user_folders.music, files.user_folders.videos, files.user_folders.desktop, network.access, desktop.wayland, desktop.x11, desktop.gpu, desktop.sound, devices.game_controllers, desktop.dbus, desktop.saved_logins, desktop.links_unasked, desktop.input_method, desktop.media_keys, desktop.show_in_folder, engine.nested_sandboxes, and folder:PATH for the folder PATH
 sam-jail: SAM can set no "--yes". It can set files.opened_files, files.user_folders.documents, files.user_folders.
 sam-jail: "desktop.wayland" can be one of these: off, true; not "yes"
 sam-jail: "desktop.x11" can be one of these: off, true; not ""
