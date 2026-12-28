@@ -1,0 +1,50 @@
+# Publishing a release puts the folder of packages that the maintainer signed for
+# it (core/packaging/sign.sh) on the project's page, below /SAM/packages/, where
+# people's computers look for updates. This holds no key and changes nothing in
+# the folder; a computer refuses what SAM's release key did not sign.
+# A web page of the project becomes one more folder in site/ here: every
+# deployment replaces the whole site, so both always go together.
+name: Pages
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  # The signed tag names the checksum of the folder as it was signed. So a tag
+  # without the release key's signature stops here, as GitHub makes one itself
+  # where somebody publishes a draft that has none; and so does a folder that
+  # somebody put into the draft instead. A run for any tag but the newest stops
+  # too: started again, it would bring back an old release.
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - run: |
+          set -x
+          pages=pages-${GITHUB_REF_NAME#v}.tar
+          git clone -q --bare "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" sam
+          cd sam
+          [ "$(git tag -l 'v*' | sort -V | tail -n 1)" = "$GITHUB_REF_NAME" ]
+          git show "$GITHUB_REF_NAME:sam-release-key.asc" | gpg --import
+          curl -fsSLO --retry 3 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$pages"
+          git verify-tag --format='%(contents:body)' "$GITHUB_REF_NAME" | sha256sum -c -
+          mkdir ../site
+          tar -xf "$pages" -C ../site packages
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
+        with:
+          path: site
+
+  # The only job with a right, so it runs nothing but this action of GitHub's.
+  deploy:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: github-pages
+    permissions:
+      pages: write
+      id-token: write # proves to Pages which workflow this is
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
