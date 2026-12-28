@@ -47,7 +47,7 @@ places to it.
 A permission adds what it needs: the network the computer's own files for
 finding names, such as `/etc/hosts`, the graphics card its devices, their
 folders in `/sys` and its drivers' files, and game controllers theirs in
-`/dev/input`.
+`/dev/input` and [some files that describe them](#game-controllers).
 
 Everything else is missing. The login and administration files such as
 `/etc/shadow` are not in the box, nor are your other apps' data, and of
@@ -580,6 +580,22 @@ with a controller that comes. While nothing in `/dev/input` changes, SAM looks a
 no device. Without the permission the box has no `/dev/input` at all, and no
 [room](#room-service) shows a controller.
 
+Some programs do not look into `/dev/input` but ask udev's library, which reads
+`/sys` and udev's records. For them the box also shows, for each controller that
+it gets at the start:
+
+- the controller's own folder of `/sys`, read-only, with a link to each of its
+  nodes. SAM compares the node before and after it opens this folder, so it is
+  never another device's. The box shows no folder above or beside it. It lies at
+  another place than on your computer, as the way to it there names the devices
+  that the controller is plugged into. The links in it that lead to other
+  devices lead nowhere in the box;
+- a record that SAM writes in place of udev's. It says that the device is a
+  joystick, and nothing else.
+
+Once the controller goes, the kernel empties that folder, and never uses it for
+another device.
+
 After a controller was unplugged, its node opens nothing any more, also where
 the app kept it. Two things see to that, each without the other:
 
@@ -606,7 +622,12 @@ the app kept it. Two things see to that, each without the other:
   moment later: it takes it out, and Landlock keeps the app from opening what it
   kept.
 - It can recognise you by a controller's name and serial number, and over
-  Bluetooth also by an address of your computer.
+  Bluetooth also by an address of your computer. The controller's folder also
+  tells it what the node does not: how many input devices, and for many
+  controllers how many devices of their kind (HID), your computer has counted
+  since it started, and what the kernel notes of the controller's power saving.
+- Where a controller goes in the short time between SAM's look and the moment
+  when Bubblewrap mounts its folder, the start fails. Start the app again then.
 - SAM relies on a `/dev` that the kernel keeps itself (*devtmpfs*), as every
   system that SAM supports has it. Where something else makes the nodes, nobody
   may take the rights from an unplugged controller's. An app that kept it could
