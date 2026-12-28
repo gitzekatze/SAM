@@ -393,16 +393,12 @@ fn the_program_compares_only_the_calls_the_lists_name() {
 }
 
 // The review list says of each call what the filter decides: refused,
-// refused unless nested sandboxes, or limited, a 32-bit form counted as its
-// call; and the filter refuses each call the list refuses.
+// refused unless nested sandboxes, or limited, a 32-bit form that the list
+// does not name counted as its call; and the filter refuses each call the
+// list refuses.
 #[test]
 fn the_review_list_says_what_the_filter_decides() {
-    let forms = [
-        ("stime", "settimeofday"),
-        ("clock_settime64", "clock_settime"),
-        ("clock_adjtime64", "clock_adjtime"),
-        ("umount", "umount2"),
-    ];
+    let forms = [("stime", "settimeofday"), ("umount", "umount2")];
     let unless = "blocked unless nested sandboxes";
     let decisions: [(&[&str], &str); 4] = [
         (REFUSED, "blocked"),
