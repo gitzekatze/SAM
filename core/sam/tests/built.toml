@@ -240,8 +240,10 @@ grants() {
     room "a room of two/a" $base --bind "$h/two/a" /x grep -q text /x/text
     room "one that writes there" $base --bind "$h/two/a" /x touch /x/made
     room "one of all of two that writes in p" $base --bind "$h/two" /x touch /x/p/made
+    # This room has no /dev/null, and a shell runs no command that it cannot
+    # redirect there.
     room "one that moves p and writes in p/kept" $base --bind "$h/two" /x sh -c \
-        'mv /x/p /x/a/moved 2> /dev/null; touch /x/p/kept/made'
+        'mv /x/p /x/a/moved 2>&-; touch /x/p/kept/made'
     room "one that writes to the app's home" --bind / / touch "$h/.local/share/made"
     room "one that writes to the fonts there" --bind / / touch "$h/.local/share/fonts/made"
     room "one of a folder granted by a link" $base --bind "$h/far" /x touch /x/made
