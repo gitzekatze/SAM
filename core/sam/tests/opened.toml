@@ -29,6 +29,11 @@ extra_folders = [
 # the app can change nothing: in the home, in a folder that it may only read,
 # and in one of these inside Downloads. And a link of its own to a file that it
 # is shown anyway stops nothing.
+#
+# A name without its path is a file of the folder that the person is in, by the
+# path that they came there: in a folder that is a link of the app's to theirs,
+# the app gets nothing, and in their own folder it gets the file. Where that link
+# is gone by then, SAM wants the full path.
 script = '''
 app() { "$0" run app "$@"; }
 plant() { app -- -c 'ln -sfn "$1" "$2"' - "$PWD/$1" "$PWD/$2"; }
@@ -55,6 +60,9 @@ plant Taxes/2026.pdf mine; open .local/share/sam-jail/apps/app/home/mine
 
 for file in Taxes/2026.pdf own Pictures/own Downloads/kept/own; do open $file; done
 plant Pictures/a.png Downloads/a.png; open Downloads/a.png
+name() { app --open 2026.pdf -- "$(realpath 2026.pdf)"; }
+for at in Downloads/old Taxes; do echo "== in $at"; (cd $at; name); done
+echo "== link gone"; (cd Downloads/old; rm "$PWD"; name)
 '''
 
 shown = '''
@@ -86,4 +94,10 @@ my taxes
 my taxes
 == Downloads/a.png
 a picture
+== in Downloads/old
+sam-jail: place rule 7: the app could have made a link on the way to this file. If you want the app to have it, open it by the path that it leads to: the opened file "{home}/Downloads/old/2026.pdf", which leads to "{home}/Taxes/2026.pdf", lies behind "{home}/Downloads/old", a link in a folder that the app may change.
+== in Taxes
+my taxes
+== link gone
+sam-jail: "2026.pdf": not an absolute path
 '''

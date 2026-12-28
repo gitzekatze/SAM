@@ -26,10 +26,10 @@ valid() {
 # word is SAM's fixed place; the test hands the others to the SAM it judges,
 # with two files, one behind a link, which the app gets by its real path, and
 # one that is named like an option of SAM's. Then with none, and with words
-# that are no whole path, which a menu never hands over: each counts as a file,
-# whatever it looks like. While the app runs, for which its lock stands, a
-# remove leaves the entry; then it goes with the app, and out of the desktop's
-# list of file types.
+# that are no whole path, which a menu never hands over: each counts as a file
+# of the folder that SAM was started in, whatever it looks like. While the app
+# runs, for which its lock stands, a remove leaves the entry; then it goes with
+# the app, and out of the desktop's list of file types.
 whole = ['''
 format = 1
 files.opened_files = "read-write"
@@ -49,7 +49,7 @@ set -- $(sed -n 's/^Exec=//p' $entry); echo "$1, $4 of $#"
 "$0" "$2" "$3" "$PWD/link/a file" "$PWD/--yes" 2>/dev/null
 "$0" "$2" "$3" 2>/dev/null
 for word in --yes --json -- https://example.org/a.png; do
-    "$0" "$2" "$3" "$word" 2>&1 | grep path
+    "$0" "$2" "$3" "$word" 2>&1 | grep -e ^two -e 'No such'
 done
 flock -s "$XDG_RUNTIME_DIR/sam-jail/.$app.lock" "$0" remove $app --yes; echo $menu/*.desktop
 "$0" remove $app --yes; echo $menu/*.desktop; grep -s $app $menu/mimeinfo.cache
@@ -72,10 +72,10 @@ one
 {root}/whole/--yes
 two
 0 files
-sam-jail: "--yes": not an absolute path
-sam-jail: "--json": not an absolute path
-sam-jail: "--": not an absolute path
-sam-jail: "https://example.org/a.png": not an absolute path
+two
+sam-jail: SAM cannot read "{root}/whole/--json": No such file or directory (os error 2)
+sam-jail: SAM cannot read "{root}/whole/--": No such file or directory (os error 2)
+sam-jail: SAM cannot read "{root}/whole/https:/example.org/a.png": No such file or directory (os error 2)
 sam-jail: appimage-app-1 is running (maybe only in the system tray). Close it first, then remove its sandbox.
 .local/share/applications/sam-appimage-app-1.desktop
 SAM removed the app appimage-app-1
