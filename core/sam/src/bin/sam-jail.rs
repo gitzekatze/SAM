@@ -4,7 +4,7 @@
 //                                  [--checksum SUM] [--yes] [--allow-self-unpack]
 //   sam-jail [--json] run ID [--open PATH]... [-- ARG...]
 //   sam-jail [--json] open ID [PATH]...
-//   sam-jail [--json] review ID [--yes]
+//   sam-jail [--json] review ID [--checksum SUM] [--yes]
 //   sam-jail [--json] remove ID [--yes]
 //   sam-jail [--json] uninstall [--yes]
 //   sam-jail [--json] list
@@ -80,11 +80,15 @@
 // can read all the app saved, rated "Think twice", and when to agree (sam::risk::saved). With add,
 // --yes is a yes to what the person could read: to a file handed in, together
 // with --checksum, as another AppImage may lie at that path by now; and to a
-// proposal, or settings kept, without anything rated "Think twice" or worse but
-// that warning, and without a folder that leads elsewhere than when the person
-// confirmed it. To any others it is none: SAM's answer hands
-// them over, to be read and handed in. Also with --yes, add lists on stderr
-// what the app may do.
+// proposal, or settings kept, that grant nothing rated "Think twice" or worse
+// and no folder that leads elsewhere than when the person confirmed it, but of
+// a changed AppImage only together with --checksum too. To any others it is
+// none: SAM's answer hands them over, to be read and handed in, or the
+// checksum alone. Also with --yes, add lists on stderr what the app may do.
+// With review, --yes is a yes only together with --checksum, which is there no
+// file's: SAM's answer names it beside the settings, and it stands for them and
+// for where their folders lead. One of other settings is a no, without --yes
+// too.
 // set has no --yes. It asks where the change lets the app do something new that
 // is rated "Think twice" or "Dangerous", also by what was on before, or where a
 // folder whose access rises leads elsewhere than the person confirmed. What
@@ -188,11 +192,14 @@ SAM runs AppImages in a sandbox. Usage: sam-jail [--json] COMMAND
       --permissions FILE   with these permissions, not the proposed or kept ones
       --checksum SUM       only where this is its SHA-256 checksum
       --allow-self-unpack  let the AppImage unpack itself in SAM's box
-      --yes                agree unasked, to risky permissions only with FILE and SUM
+      --yes                agree unasked, to a changed file only with SUM, and to
+                           risky permissions only with FILE and SUM
   list                 show SAM's apps, and AppImages that can be added
   info ID              show what an app may do, and how to change it
   set ID KEY=VALUE...  change what an app may do
-  review ID [--yes]    confirm settings that changed outside SAM
+  review ID            confirm settings that changed outside SAM
+      --checksum SUM       only those that SAM showed with this checksum
+      --yes                agree unasked, only with SUM
   run ID [--open PATH]... [-- ARG...]
                        start an app, with files and arguments
   open ID [PATH]...    start an app with these files
@@ -325,8 +332,8 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
     }
     ended(match (what.to_str()?, by, file, checksum, itself) {
         ("add", ..) => add(Path::new(target), by, file, checksum, itself, yes, more),
-        ("review", None, None, None, false) => closed(&id, true, yes),
-        ("remove", None, None, None, false) => closed(&id, false, yes),
+        ("review", None, None, sum, false) => closed(&id, true, sum, yes, more),
+        ("remove", None, None, None, false) => closed(&id, false, None, yes, more),
         _ => return None,
     })
 }
@@ -542,7 +549,7 @@ fn add(
     let may = [always(appimage, x86_32), may].concat();
     let mut question = Question::new(title, button, String::new(), may);
     let harmless = question.risk() < Risk::ThinkTwice && *before == places;
-    let yes = yes.then_some(harmless || file.is_some());
+    let mut enough = harmless || file.is_some();
     let mut next = "Give it on a terminal or with --yes, which needs --checksum too for a \
                     permissions file"
         .to_owned();
@@ -559,6 +566,14 @@ fn add(
                  a terminal without --yes, read the list and answer there. In a script, take the \
                  permissions text from SAM's reply with --json, save it as FILE once you agree \
                  with it, and run: sam-jail add APPIMAGE --permissions FILE --checksum {sum} --yes"
+            );
+        } else if changed == Some(true) && checksum.is_none() {
+            enough = false;
+            next = format!(
+                "--yes alone is not enough to give an app another AppImage than before, which can \
+                 read and change all the app saved. To add it, run the command again on a terminal \
+                 without --yes, read the list and answer there. In a script, once you know that \
+                 this is the file you want, run the same command with --checksum {sum} --yes"
             );
         }
         what = format!("The app calls itself \"{}\".\n", name.replace('"', "'"));
@@ -584,8 +599,8 @@ fn add(
                     }
                 }
             }
-            // A warning beside the grants: whether SAM asks, and whether --yes
-            // is enough, was settled above without it.
+            // Beside the grants, as the checksum alone is a script's yes to it,
+            // settled above.
             if changed == Some(true) {
                 question.add(saved(there));
             }
@@ -600,7 +615,7 @@ fn add(
         _ => "With these permissions, the app",
     };
     question.says = format!("{what} may");
-    agreed(yes, &next, &question)?;
+    agreed(yes.then_some(enough), &next, &question)?;
     let prepared = match prepared {
         Some(prepared) => prepared,
         None => prepare()?,
@@ -785,17 +800,32 @@ fn agreed(yes: Option<bool>, mut next: &str, question: &Question) -> Result<(), 
 
 // Removes the app `id` (run::remove), with the person's yes to what that
 // deletes, or shows what it may do and confirms that with their yes
-// (run::review), once no start of it runs.
-fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
+// (run::review), once no start of it runs. With `checksum` it confirms only the
+// settings with that check, and `yes` is a yes to those alone. `more` is as for
+// add().
+fn closed(
+    id: &str,
+    review: bool,
+    checksum: Option<&str>,
+    yes: bool,
+    more: &mut Value,
+) -> Result<(String, Value), Error> {
     let var = |name: &str| std::env::var_os(name);
-    let next = "Give it on a terminal or with --yes";
     let did = if review {
-        let (host, yes) = (Host::new(var)?, yes.then_some(true));
-        run::review(&host, id, |asked| {
+        let host = Host::new(var)?;
+        run::review(&host, id, |asked, text, sum| {
             let at = Record::read(host.home(), &AppId::new(id)?)?.appimage;
             let (.., says) = sam::menu::others(&host, &at);
             says.iter().for_each(|line| told(line));
-            agreed(yes, next, asked)
+            *more = json!({"permissions": text, "checksum": sum, "may": asked.json()["may"]});
+            let next = format!(
+                "Read the list and answer on a terminal, without --yes and --checksum. In a \
+                 script, once you agree with the list, run this, where the checksum stands for \
+                 exactly these settings: sam-jail review {id} --checksum {sum} --yes"
+            );
+            let right = checksum.is_some_and(|c| c.eq_ignore_ascii_case(sum));
+            let known = yes || checksum.is_some() && !right;
+            agreed(known.then_some(right), &next, asked)
         })?;
         "confirmed the settings of"
     } else {
@@ -815,7 +845,7 @@ fn closed(id: &str, review: bool, yes: bool) -> Result<(String, Value), Error> {
             );
             // It grants nothing, so a "y" is enough.
             let question = Question::new("Remove This App?", "Remove", says, vec![]);
-            agreed(None, next, &question)?;
+            agreed(None, "Give it on a terminal or with --yes", &question)?;
         }
         let (data, runtime) = (places::data(var, &home), needed("XDG_RUNTIME_DIR")?);
         let stays = run::remove(&home, &data, &runtime, id)?;
