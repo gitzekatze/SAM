@@ -168,6 +168,13 @@ pub const OPEN_TREE_ATTR: u32 = 467;
 // that it compares no call these lists leave out.
 pub const LIMITED: [&str; 4] = ["ioctl", "clone", "socket", "socketpair"];
 
+// ioctl's requests that give a key or button of an input device another
+// meaning, which then holds for every program until the device goes:
+// EVIOCSKEYCODE and EVIOCSKEYCODE_V2 (linux/input.h), which the libc crate
+// lacks. Whoever may read the device may ask them. They have the same numbers
+// on every processor SAM supports, 32-bit x86 too.
+const SET_KEYS: [u64; 2] = [0x4008_4504, 0x4028_4504];
+
 // Refused (ENOSYS) in the unpack box alone, never for an app: browsers and
 // Electron need them. A memory file (memfd_secret's pages stay in it after
 // munmap) and System V shared memory hold memory that the unpack box's
@@ -268,7 +275,7 @@ fn rules(arch: ScmpArch, kind: Kind) -> Result<ScmpFilterContext, libseccomp::er
             f.add_rule_conditional(eperm, call(clone)?, &[has(0, thread, 0)])?;
         }
     }
-    for request in [libc::TIOCSTI, libc::TIOCLINUX] {
+    for request in [libc::TIOCSTI, libc::TIOCLINUX].into_iter().chain(SET_KEYS) {
         f.add_rule_conditional(eperm, call(ioctl)?, &[has(1, u32::MAX.into(), request)])?;
     }
     if !nested {

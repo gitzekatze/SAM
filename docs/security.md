@@ -386,6 +386,9 @@ or reach beyond the app:
   keyrings, opening files by their handle, moving memory between processors,
   hardware ports, taking another program's open files;
 - typing into a terminal (`TIOCSTI` and `TIOCLINUX`);
+- giving a key of a keyboard or a button of a controller another meaning,
+  which would then hold for every program (`EVIOCSKEYCODE` and
+  `EVIOCSKEYCODE_V2`);
 - every kind of socket but local ones, internet ones and the kernel's status
   channel (netlink), so no Bluetooth, virtual-machine or kernel-crypto
   sockets;
