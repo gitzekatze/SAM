@@ -323,8 +323,8 @@ fn sams_own_folders_and_todays_sams_stay_hidden_wherever_they_are() {
     let h = home("own", &vars);
     h.link(".local", "work/l");
     h.link("work/l", "loc");
-    // Today's settings file is read from ~/.config too, not only from the
-    // folder XDG_CONFIG_HOME names.
+    // The earlier SAM's settings file is read from ~/.config too, not only
+    // from the folder XDG_CONFIG_HOME names.
     let todays = "[extraction]\nlocation = '~/Unpacked'";
     h.file(".config/sam/config.toml", todays);
     // SAM's own folders, kept on another drive: what holds the apps and the
@@ -343,8 +343,8 @@ fn sams_own_folders_and_todays_sams_stay_hidden_wherever_they_are() {
     h.file("shut/file", "");
     h.link("big/all/shut", "shut/file/app");
     h.link("big/all/loop", "big/all/loop");
-    // Today's SAM's folder in the moved data folder lies in a place of rule
-    // 2, which is judged first.
+    // The earlier SAM's folder in the moved data folder lies in a place of
+    // rule 2, which is judged first.
     let own = [
         ("work", 3),
         ("data/sam/homes", 2),
@@ -373,7 +373,7 @@ fn sams_own_folders_and_todays_sams_stay_hidden_wherever_they_are() {
     h.file("near/permissions.toml", "");
     assert_eq!(refused(h.open("far/permissions.toml")), 3);
     assert_eq!(h.open("near/permissions.toml").unwrap().opened.len(), 1);
-    // A damaged settings file of today's SAM stops only a start that
+    // A damaged settings file of the earlier SAM stops only a start that
     // judges a place.
     h.file("cfg/sam/config.toml", "[extraction");
     assert!(h.judge("format = 1", &[]).is_ok());
@@ -793,9 +793,9 @@ fn a_real_path_follows_each_link_before_going_up_and_stops_at_a_loop() {
 // a data folder named with ".." (around a key folder in its fonts), or
 // that lies in a dot entry (~/.local too, but on the way to
 // ~/.local/share), in a key folder (also one GNUPGHOME names as the data
-// folder itself), in SAM's folders or today's unpack folder, or in the
-// runtime folder (rule 5); nor ~/.fonts where it holds the unpack folder;
-// nor any look where today's settings file is damaged.
+// folder itself), in SAM's folders or the earlier SAM's unpack folder, or in
+// the runtime folder (rule 5); nor ~/.fonts where it holds the unpack folder;
+// nor any look where the earlier SAM's settings file is damaged.
 #[test]
 fn only_fonts_and_themes_without_links_that_hold_no_keys_are_shown() {
     let moved = [

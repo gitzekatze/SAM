@@ -215,8 +215,8 @@ pub(crate) fn folder(home: &Path, id: &AppId) -> io::Result<File> {
 // The rule does not depend on the compiler: what Rust itself would escape
 // changes with its version, and 1.100 escapes each accent and each vowel sign
 // of Hindi and Thai too, so that a rule by it damages honest names. The list
-// is that of today's SAM (is_hidden in crates/sam-core/src/util.rs), and what
-// else Unicode says a font may leave out (Default_Ignorable_Code_Point, also
+// holds what turns text around and what shows as nothing, with all else that
+// Unicode says a font may leave out (Default_Ignorable_Code_Point, also
 // the places it keeps free for more): a joiner without a use, two vowels of
 // Khmer and the codes that lay out shorthand and music; and those that lay out
 // hieroglyphs and Khitan, and the blanks. What Unicode has not assigned

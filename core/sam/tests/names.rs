@@ -103,8 +103,7 @@ fn a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers() {
         record
     };
     app("other", "/other.AppImage", "org.example.Other");
-    // Another app of the same AppImage, as an earlier SAM made one where the
-    // file had changed: its names are its own.
+    // Another app of the same AppImage: its names are its own.
     app("before", "/app.AppImage", "org.example.App");
     let record = app("app", "/app.AppImage", "org.example.Mine");
     let (reserved, unknown) = ("reserved by SAM", "the bus does not answer");

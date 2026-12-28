@@ -51,8 +51,7 @@ fn a_missing_key_means_off() {
 }
 
 // Every field is named here, so a new one does not build until it is, and
-// each has its rating: the switches those of today's SAM, but for
-// links_unasked, which it does not have, a folder by its
+// each has its rating: each switch its own, a folder by its
 // access, and one that leads into the system's own folders, also by a name
 // that is no valid text, or to a place nobody judged, Dangerous.
 #[test]

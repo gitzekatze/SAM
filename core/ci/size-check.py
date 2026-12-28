@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Lets SAM's code only shrink while the new core grows in its own place.
-Run it from the repository:
+"""Holds SAM's code to its size budget. Run it from the repository:
 
     core/ci/size-check.py                print this tree's counts per area
     core/ci/size-check.py --check BASE   compare this tree with the commit BASE
@@ -38,16 +37,14 @@ the top of the script says what counts and when it fails.
 # size-budget.toml it lies under (a path names a folder or a single file,
 # and names one area only):
 #
-# - legacy (`legacy_paths`): today's code, which may only shrink;
-# - core (`core_paths`): the new SAM's shipped code, with the paths and the
-#   budget its design names;
+# - core (`core_paths`, `core_budget`): SAM's shipped code;
 # - core_tests (`core_test_paths`, `core_test_budget`): the core's tests,
 #   each folder listed, so a test folder inside a core path counts here.
 #   A test path must lie inside a core path (its area, with the test paths
-#   left out, is `core`), so no code of legacy or outside every area can
-#   be moved into it. The two keys come together or not at all, with at
-#   least one test path; a budget file without them counts all of the
-#   core as `core`.
+#   left out, is `core`), so no code outside every area can be moved into
+#   it.
+#
+# The file needs these four keys. Any other is not read and limits nothing.
 #
 # `--check BASE` reads the limits from size-budget.toml in BASE, never from
 # the tree it checks, and CI runs BASE's copy of this script, so a change
@@ -55,14 +52,13 @@ the top of the script says what counts and when it fails.
 # either is a pull request of its own, merged first. It fails when
 #
 # - a counted file lies outside every area;
-# - legacy has more code units than in BASE (more than `legacy_allowance`
-#   more, when BASE allows some);
 # - core has more than `core_budget`;
 # - core_tests has more than `core_test_budget`;
-# - the three areas together have more than `total` (plus the allowance);
-# - a change that used the allowance does not set it back to 0;
+# - this tree has no size-budget.toml, or a broken one;
 # - BASE is missing, or lacks this script or size-budget.toml: the check
 #   fails closed.
+#
+# So both together never hold more than the sum of the two budgets.
 #
 # A count below a limit never fails, so changes made side by side need no
 # budget edit. git runs without GIT_DIR and GIT_WORK_TREE, so the
@@ -80,9 +76,8 @@ import tomllib
 
 SCRIPT = "core/ci/size-check.py"
 BUDGET = "size-budget.toml"
-FIELDS = {"total": int, "legacy_paths": list, "legacy_allowance": int, "core_paths": list, "core_budget": int}
-TEST_FIELDS = {"core_test_paths": list, "core_test_budget": int}
-AREAS = {"legacy_paths": "legacy", "core_paths": "core", "core_test_paths": "core_tests"}
+FIELDS = {"core_paths": list, "core_budget": int, "core_test_paths": list, "core_test_budget": int}
+AREAS = {"core_paths": "core", "core_test_paths": "core_tests"}
 PER_UNIT = 10
 UNIT = f"code units ({PER_UNIT} tokens each, added up per area, on lines neither blank nor only a comment)"
 TOKEN = re.compile(r"\w+|[^\w\s]")
@@ -93,7 +88,7 @@ HASH = (".sh", ".bash", ".py", ".yml", ".yaml", ".spec", ".rpmlintrc", ".mk", "/
 PLAIN = (".css",)  # every line that is not blank counts
 NON_CODE = (".md", ".1", ".po", ".pot", ".json", ".txt", ".asc", ".sig", ".golden", ".svg", ".png", ".toml",
             ".lock", ".xml", ".desktop", ".SRCINFO", ".AppImage", "/.gitignore", "/.git-blame-ignore-revs",
-            "/LICENSE", "/po/LINGUAS", "/crates/sam-detect/contract/msg")
+            "/LICENSE", "/po/LINGUAS")
 
 
 def comment_mark(path, data):
@@ -129,16 +124,16 @@ def under(path, p):
 
 
 def area_of(path, budget):
-    """"legacy", "core", "core_tests" or None: the area of the longest path
-    the file lies under."""
+    """"core", "core_tests" or None: the area of the longest path the file
+    lies under."""
     found = [(len(p), a) for key, a in AREAS.items() for p in budget[key] if under(path, p)]
     return max(found)[1] if found else None
 
 
 def measure(files, budget):
-    """({"legacy": n, "core": n, "core_tests": n, "outside": n} in code
-    units, [files outside every area]) from {path: bytes}."""
-    counts, outside = {"legacy": 0, "core": 0, "core_tests": 0, "outside": 0}, []
+    """({"core": n, "core_tests": n, "outside": n} in code units, [files
+    outside every area]) from {path: bytes}."""
+    counts, outside = {"core": 0, "core_tests": 0, "outside": 0}, []
     for path, data in sorted(files.items()):
         mark = comment_mark(path, data)
         if mark is None:
@@ -155,26 +150,15 @@ def measure(files, budget):
 
 
 def read_budget(data):
-    budget = tomllib.loads(data.decode("utf-8"))
-    tests = [k for k in TEST_FIELDS if k in budget]
-    if tests and len(tests) < len(TEST_FIELDS):
-        raise ValueError(f"{BUDGET}: `core_test_paths` and `core_test_budget` come together or not at all")
-    if tests and budget["core_test_paths"] == []:
-        raise ValueError(f"{BUDGET}: `core_test_paths`, when given, names at least one folder")
-    if not tests:
-        # A budget file from before the core's tests had an area of their
-        # own: all of the core counts as `core`.
-        budget.update(core_test_paths=[], core_test_budget=0)
-    fields = FIELDS | TEST_FIELDS
-    for key, kind in fields.items():
-        if type(budget.get(key)) is not kind:
+    given = tomllib.loads(data.decode("utf-8"))
+    budget = {key: given.get(key) for key in FIELDS}
+    for key, kind in FIELDS.items():
+        if type(budget[key]) is not kind:
             raise ValueError(f"{BUDGET}: `{key}` must be a {kind.__name__}")
-    if sorted(budget) != sorted(fields):
-        raise ValueError(f"{BUDGET} holds exactly: {', '.join(fields)}")
-    if any(budget[k] < 0 for k in ("total", "legacy_allowance", "core_budget", "core_test_budget")):
+    if budget["core_budget"] < 0 or budget["core_test_budget"] < 0:
         raise ValueError(f"{BUDGET}: no number may be below 0")
     for key in AREAS:
-        if not all(isinstance(p, str) and p.strip("/") for p in budget[key]):
+        if not budget[key] or not all(isinstance(p, str) and p.strip("/") for p in budget[key]):
             raise ValueError(f"{BUDGET}: `{key}` must name folders or files")
         budget[key] = [p.strip("/") for p in budget[key]]
     named = [p for key in AREAS for p in budget[key]]
@@ -191,31 +175,19 @@ def check(base_files, files):
     """(passed, lines to print), comparing {path: bytes} with the base's."""
     if BUDGET not in files:
         return False, [f"Size check: this tree has no {BUDGET}; it stays in the repository."]
-    own = read_budget(files[BUDGET])
+    read_budget(files[BUDGET])  # a broken one stops this change, not the next
     for need in (SCRIPT, BUDGET):
         if need not in base_files:
             return False, [f"Size check: the base has no {need}; the check fails closed."]
     budget = read_budget(base_files[BUDGET])
     (before, _), (after, outside) = measure(base_files, budget), measure(files, budget)
-    allowance = budget["legacy_allowance"]
-    areas = ("legacy", "core", "core_tests")
-    all_before, all_after = sum(before[a] for a in areas), sum(after[a] for a in areas)
-    tests_note = (f"budget {budget['core_test_budget']}" if budget["core_test_paths"]
-                  else "no test paths in the base's budget")
-    rows = [("legacy", before["legacy"], after["legacy"], f"allowance {allowance}"),
-            ("core", before["core"], after["core"], f"budget {budget['core_budget']}"),
-            ("core_tests", before["core_tests"], after["core_tests"], tests_note),
-            ("together", all_before, all_after, f"ceiling {budget['total']}"),
-            ("outside", before["outside"], after["outside"], "must be 0")]
+    notes = {"core": f"budget {budget['core_budget']}", "core_tests": f"budget {budget['core_test_budget']}",
+             "outside": "must be 0"}
     out = [f"Size check, in {UNIT}:", f"{'':11}{'base':>8}{'this tree':>11}{'difference':>12}"]
-    out += [f"{name:11}{b:>8}{a:>11}{a - b:>+12}   {note}" for name, b, a, note in rows]
+    out += [f"{a:11}{before[a]:>8}{after[a]:>11}{after[a] - before[a]:>+12}   {note}" for a, note in notes.items()]
     fails = []
     if outside:
         fails.append(f"Code outside every area ({', '.join(outside[:10])}): place it in an area of {BUDGET}.")
-    if after["legacy"] > before["legacy"] + allowance:
-        fails.append(f"Legacy grew by {after['legacy'] - before['legacy']}; it may only shrink. "
-                     "A fix for a security hole that must grow it needs `legacy_allowance` raised first, "
-                     "in a pull request of its own.")
     if after["core"] > budget["core_budget"]:
         fails.append(f"Core is {after['core'] - budget['core_budget']} above its budget; "
                      "a raise is a pull request of its own, merged first.")
@@ -223,11 +195,6 @@ def check(base_files, files):
         fails.append(f"The core's tests (core_tests) are {after['core_tests'] - budget['core_test_budget']} "
                      "above their budget `core_test_budget`; "
                      "a raise is a pull request of its own, merged first.")
-    if all_after > budget["total"] + allowance:
-        fails.append(f"Legacy, core and core_tests together are {all_after - budget['total'] - allowance} "
-                     "above the ceiling `total`: the core grows only as legacy shrinks.")
-    if after["legacy"] > before["legacy"] and own["legacy_allowance"]:
-        fails.append("This change uses `legacy_allowance`: set it back to 0 in the same change.")
     return not fails, out + fails
 
 

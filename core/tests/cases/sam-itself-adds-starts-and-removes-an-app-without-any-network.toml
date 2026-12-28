@@ -4,7 +4,8 @@
 # without the folders where services of the computer answer for the
 # network (`OFFLINE_HIDDEN` in harness.rs), and each still does all it does
 # elsewhere. So the case proves that they work without the network, not
-# that they never try it: the traced run of today's commands shows that.
+# that they never try it. No test shows that; Clippy refuses the network
+# functions that core/clippy.toml names.
 # The app has the full network, so its box shows the network SAM itself
 # had: the loopback alone, where outside every box this computer's own
 # devices show.

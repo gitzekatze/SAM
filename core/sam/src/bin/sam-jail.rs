@@ -50,7 +50,7 @@
 // adds that were ended left, removes each app as remove does, going on past one
 // that it cannot remove, and deletes SAM's own folders in the home; where
 // anything of all that stays, it says what and why, and fails (uninstalled()).
-// It leaves the AppImages, SAM's programs and all of today's SAM. list shows
+// It leaves the AppImages, SAM's programs and the earlier SAM's folders. list shows
 // SAM's apps, with what each needs before it starts, and the AppImages in the
 // usual folders that SAM does not have (sam::apps). info shows all an app's page
 // holds: what list says of the app, and a row for each thing it may do or be
