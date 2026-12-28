@@ -29,7 +29,11 @@ The new SAM takes over nothing from it, and both call their program
 2. Close your apps, then copy what you need of the files they saved. They are
    in the private homes, one folder for each app in
    `~/.local/share/sam/homes`, and for an app with a writable app folder also
-   in `~/.local/share/sam/overlays`.
+   in `~/.local/share/sam/overlays`. An app can have left links in both. Look
+   where a link leads before you open or copy it, also inside a folder that you
+   copy as a whole, as it may lead to a file of yours that the app was never
+   shown. This lists the links in a folder:
+   `find FOLDER -type l -printf '%p leads to %l\n'`.
 3. Run `sam-jail uninstall --keep-data --yes`. It removes the menu entries SAM
    made and brings back those of other programs that it hid. Where SAM does
    not know `uninstall`, as in version 0.1.0, run
@@ -40,10 +44,21 @@ The new SAM takes over nothing from it, and both call their program
    put on your system.
 5. Install the new SAM and add your apps again. Each gets a new, empty private
    home.
-6. The new SAM leaves `~/.local/share/sam` and `~/.config/sam` alone. The
-   first still holds the old private homes and the changes to writable app
-   folders, so all that your apps saved: delete it only once you have copied
-   out what you need.
+6. The new SAM leaves the earlier one's folders alone. Once you have copied out
+   all that you need, unmount what is mounted in them and delete them, in this
+   order. Where one is a link or was a mount, also delete the earlier SAM's
+   files in the folder that it showed.
+   - The unpacked apps, if `location` in `~/.config/sam/config.toml` names a
+     folder: they are in it, and in the one it named before, if you changed it.
+     Delete only the folders named like `appimage-krita-9f3c`, each with a
+     folder `AppDir` in it.
+   - `~/.local/share/sam`: all that your apps saved, and the earlier version
+     of each AppImage that SAM updated.
+   - `~/.config/sam`: your presets and the logs, which the new SAM cannot use.
+
+   Keep either of the last two if another program called `sam` uses it. If you
+   moved them with `XDG_DATA_HOME` or `XDG_CONFIG_HOME`, in version 0.1.0 also
+   with `SAM_DATA_DIR` or `SAM_CONFIG_DIR`, look there.
 
 ## 0.1.0 - 2026-11-10
 
