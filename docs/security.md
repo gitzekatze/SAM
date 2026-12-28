@@ -88,8 +88,9 @@ rule.**
 | 6 | For opened files: anything but an ordinary file, and anything below `/dev`, `/proc`, `/run` or `/sys`, again except your drives. |
 
 A refused grant stops the add, the change or the start, and SAM names the
-rule. SAM leaves no granted folder out silently. It also refuses `/opt`, and
-`/opt/app` and what lies in it, as the box shows the unpacked app there.
+rule. The only granted folder that SAM leaves out is one that is not there.
+SAM also refuses `/opt`, and `/opt/app` and what lies in it, as the box shows
+the unpacked app there.
 
 ### Places that may hold keys (rule 2)
 
@@ -187,7 +188,11 @@ shown and stops nothing.
 - A second name of a file (a hard link) in a folder you grant is not
   recognised, unless the file itself is one of the places named above.
 - SAM does not follow the links inside other dot folders than those named
-  above, nor a link by which a single Flatpak app's data lies elsewhere.
+  above, such as one in `~/.aws`, nor a link by which a single Flatpak app's
+  data lies elsewhere. What such a link leads to is not protected.
+- Where your home itself is kept behind a link, the rules hold at its real
+  place, but the link is not protected: an app that may change the folder
+  with that link can change where the link leads.
 - A start place that no list names, such as the settings of a program that
   keeps them in an ordinary folder, is not protected.
 - Links in the settings folders that lead to the home, a folder above it or a
@@ -701,7 +706,7 @@ offers it, all of them together get 4 GiB of memory.
 - SAM does not check signatures, so it cannot say who made an AppImage.
 
 *Proven by:* `the_unpack_box_writes_its_output_folder_alone`, `an_unpacking_stops_at_its_limits`, `on_a_small_disk`, `the_unpack_filter_refuses_memory_that_no_limit_counts`, `the_cleaning_pass_keeps_no_special_bit_or_link_out`, `an_add_stores_the_app_whole_or_nothing`, `an_add_goes_by_a_good_answer_of_the_look_alone`, `unpacking-without-the-persons-yes-an-appimage-never-unpacks-itself`, `unpacking-an-appimage-that-unpacks-itself-cannot-reach-past-its-folder`, `unpacking-an-entry-named-dot-dot-is-refused-as-damaged`, `unpacking-one-entry-past-the-file-limit-stops-unpacking`, `unpacking-random-changes-are-refused-by-the-standard-tool-or-do-no-harm`.
-No test covers the case that the service manager gives the memory limit.
+The memory limit from the service manager is tested on Ubuntu alone.
 
 ## Risk levels
 
