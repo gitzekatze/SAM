@@ -23,6 +23,7 @@
 // - options: what such a sandbox may have;
 // - sound: the app's sound, through SAM's sound relay in a box of its own;
 // - display: the display and the graphics cards an app's box shows;
+// - pads: the game controllers an app's box shows;
 // - terminal: the filter for what an app prints on a terminal;
 // - log: the short private log of each start;
 // - reasons: why an app failed, from what it printed;
@@ -52,6 +53,7 @@ pub mod menu;
 pub mod names;
 pub mod notice;
 pub mod options;
+pub mod pads;
 pub mod permissions;
 pub mod places;
 pub mod propose;

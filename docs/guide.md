@@ -104,6 +104,10 @@ sam-jail run appimage-example-1
   prints it), as SAM hands the arguments on as you typed them. Hand the app that
   file as well, with `--open` before the `--`; there the file's name is enough
   if you are in its folder.
+- **To play with a game controller,** allow the app "Game controllers". You can
+  plug the controller in or switch it on before you start the app or while it
+  runs. Electron apps and some others
+  [find only one that is there when they start](permissions.md#game-controllers).
 - **To close it,** use the app itself, *Close the App* in the window, or
   `sam-jail stop appimage-example-1`. SAM asks the app to close and ends it
   after ten seconds. This also helps with an app that hides in the tray.
@@ -269,6 +273,12 @@ that takes it from there agrees to whatever file lies there.
    before the last. For a program that you start in a terminal the log holds
    only SAM's own lines, as you saw the rest there.
 
+   If SAM says that the app has something of its own in the way of a folder or a
+   file, close the app, give that thing another name where it lies, and start
+   the app again. SAM names it, and it may hold what the app saved. Take out of
+   the private home only files that you know, and never a link or a folder that
+   holds one: the app could have made a link that leads to a file of yours.
+
 2. **Look at what is off** with `sam-jail info`. Often one of these is the
    reason:
 
@@ -278,6 +288,7 @@ that takes it from there agrees to whatever file lies there.
    | No window appears | Older windows (X11) |
    | It complains about a sandbox and ends | Sandboxes of its own |
    | It does not see your files | The folder, or open the file with the app |
+   | It does not find your game controller | Game controllers. If that is on, start the app again while the controller is there |
    | It forgets your login | Saved passwords. Read [what that means](permissions.md#desktop) first |
 
    An app can print anything, also a false reason. Allow only what fits the
@@ -301,8 +312,10 @@ sam-jail remove appimage-example-1
 This deletes the app's unpacked copy, its menu entry, its logs, and its private
 home **with everything that the app saved there**. It cannot be undone, so save
 what you need first. The home is the folder
-`~/.local/share/sam-jail/apps/appimage-example-1/home`. The AppImage and the
-files in your own folders stay.
+`~/.local/share/sam-jail/apps/appimage-example-1/home`. Take out of it only
+files that you know, and never a link or a folder that holds one, as the app
+could have made a link that leads to a file of yours. The AppImage and the files
+in your own folders stay.
 
 ## Remove all of SAM
 

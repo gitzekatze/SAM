@@ -1,0 +1,165 @@
+# The script of the test in pads.rs, and what it shows on its output and errors.
+
+# Stand-ins, laid over the computer's own in the script's mount namespace: the
+# nodes in /dev/input, udev's records and the devices' folders in /sys. A node
+# is one of /dev/zero (1:5), which stands for a controller that is always an
+# honest one, and of /dev/full (1:7), whose device is another one at each start.
+# Each is there as an event node and as a js node, as a real controller is.
+#
+# `device` says what udev and the kernel tell of a device: its number, its name,
+# udev's marks and the kernel's key bits. `start` starts the app, which tells
+# each node that it sees, with its number and how many of 4 bytes it reads;
+# after what SAM tells the person come the lines that only the log has. As the
+# honest controller is in each line, no refusal is that of a box without any.
+#
+# First all that is no controller, or one with a key to type with or a mouse's
+# button: a mark of udev's, or a single key at each end of what SAM refuses. All
+# other keys are the honest one's. Then a device without udev's mark, without a
+# record and without key bits, a link to the honest one, and nodes that the
+# person may not open, of a controller and of a keyboard, of which SAM says
+# nothing. The mount of such a node lets nobody open a device. Then the same
+# controller where they may open it.
+#
+# At last what the app may do in the folder, what a sandbox of its own shows, and
+# an app without the permission. There is also all that the app sees of devices in
+# /sys, but for the processors, and of udev's records, with two controllers and
+# the folder of another device beside theirs.
+#
+# The script is root in its namespace, for its mounts. SAM runs as another user
+# (`sam`), as at a person's start: the kernel lets a root without rights, as in
+# the box, make no user namespace for a sandbox of the app's.
+script = '''
+sam() { unshare --map-user=1000 --map-group=1000 "$0" "$@" 2>&1; }
+in=/dev/input
+mkdir in udev sys
+mount --bind in $in
+mount --bind udev /run/udev/data
+mount --bind sys /sys/dev/char
+device() {
+    mkdir -p "/sys/dev/char/$1" "/sys/dev/char/input${1#1:}/capabilities"
+    ln -sfn "../input${1#1:}" "/sys/dev/char/$1/device"
+    echo "$2" >"/sys/dev/char/$1/device/name"
+    echo "$4" >"/sys/dev/char/$1/device/capabilities/key"
+    for mark in $3; do echo "E:ID_INPUT_$mark=1"; done >"/run/udev/data/c$1"
+}
+nodes() {
+    for node in event$1 js$1; do
+        [ -e $in/$node ] || : >$in/$node
+        mount --bind "$2" $in/$node
+    done
+}
+start() {
+    sam run pads -- -c 'echo $(for node in /dev/input/*; do
+        echo "${node##*/} $(stat -c %t:%T "$node") $(head -c 4 "$node" | wc -c)"
+    done)'
+    grep '^SAM: .*/dev/input' .local/state/sam-jail/logs/pads/1.log | sort
+}
+all=ffffffffffffffff
+device 1:5 "Honest" JOYSTICK "$all $all $all fffffffffffffc00 $all $all $all ffffffffff00ffff $all $all fffffffefff0007f 1"
+nodes 0 /dev/zero
+nodes 1 /dev/full
+for mark in KEYBOARD MOUSE TOUCHPAD TOUCHSCREEN TABLET POINTINGSTICK; do
+    device 1:7 "$mark" "JOYSTICK $mark" 0
+    start
+done
+for keys in 2 8000000000000000 "80 0" "80000 0" "100000000 0" \
+    "10000 0 0 0 0" "800000 0 0 0 0" "1 0 0 0 0 0 0 0 0" "200 0 0 0 0 0 0 0 0"; do
+    device 1:7 "Keys $keys" JOYSTICK "$keys"
+    start
+done
+device 1:7 "No mark" KEY 0; start
+rm /run/udev/data/c1:7; start
+device 1:7 "No keys" JOYSTICK 0; rm /sys/dev/char/1:7/device/capabilities/key; start
+umount $in/event1 $in/js1; rm $in/event1 $in/js1
+ln -s event0 $in/event1; start; rm $in/event1
+
+nodes 1 /dev/full
+for node in event1 js1; do mount -o remount,bind,nodev,nosuid,noexec $in/$node; done
+device 1:7 "Locked keyboard" KEYBOARD 2; start
+device 1:7 "Locked" JOYSTICK 0; start
+nodes 1 /dev/full; start
+
+device 1:9 "Other" KEYBOARD 2
+sam run pads -- -c '
+    cat /run/host/container-manager
+    for does in "mv /dev/input /dev/other" "mv /dev/input/js0 /dev/js0" "rm /dev/input/js0" "touch /dev/input/js2" \
+        "touch /sys/dev/char/input5/name" "touch /sys/class/input/js2" "touch /run/udev/data/c1:5"; do
+        $does 2>/dev/null && echo "done: $does" || echo "refused: $does"
+    done
+    find /sys -path /sys/devices/system -prune -o ! -type d -printf "%p %l\n" | sed "s/ \$//" | sort
+    grep -r . /run/udev | sort
+    see="for at in /dev/input /sys/class/input /sys/dev /run/udev; do [ ! -e \$at ] || echo \$at; done; echo and no more"
+    echo the app sees $(sh -c "$see")
+    echo a sandbox of its own sees $(bwrap --bind / / sh -c "$see" 2>&1)'
+sam run off -- -c 'ls -d /dev/input /run/host /sys/class/input /run/udev 2>/dev/null || echo neither'
+'''
+
+shown = '''
+sam-jail: SAM does not give the app "KEYBOARD", as it is also a keyboard or a mouse.
+event0 1:5 4 js0 1:5 4
+sam-jail: SAM does not give the app "MOUSE", as it is also a keyboard or a mouse.
+event0 1:5 4 js0 1:5 4
+sam-jail: SAM does not give the app "TOUCHPAD", as it is also a keyboard or a mouse.
+event0 1:5 4 js0 1:5 4
+sam-jail: SAM does not give the app "TOUCHSCREEN", as it is also a keyboard or a mouse.
+event0 1:5 4 js0 1:5 4
+sam-jail: SAM does not give the app "TABLET", as it is also a keyboard or a mouse.
+event0 1:5 4 js0 1:5 4
+sam-jail: SAM does not give the app "POINTINGSTICK", as it is also a keyboard or a mouse.
+event0 1:5 4 js0 1:5 4
+sam-jail: SAM does not give the app "Keys 2", as it is also a keyboard or a mouse.
+event0 1:5 4 js0 1:5 4
+sam-jail: SAM does not give the app "Keys 8000000000000000", as it is also a keyboard or a mouse.
+event0 1:5 4 js0 1:5 4
+sam-jail: SAM does not give the app "Keys 80 0", as it is also a keyboard or a mouse.
+event0 1:5 4 js0 1:5 4
+sam-jail: SAM does not give the app "Keys 80000 0", as it is also a keyboard or a mouse.
+event0 1:5 4 js0 1:5 4
+sam-jail: SAM does not give the app "Keys 100000000 0", as it is also a keyboard or a mouse.
+event0 1:5 4 js0 1:5 4
+sam-jail: SAM does not give the app "Keys 10000 0 0 0 0", as it is also a keyboard or a mouse.
+event0 1:5 4 js0 1:5 4
+sam-jail: SAM does not give the app "Keys 800000 0 0 0 0", as it is also a keyboard or a mouse.
+event0 1:5 4 js0 1:5 4
+sam-jail: SAM does not give the app "Keys 1 0 0 0 0 0 0 0 0", as it is also a keyboard or a mouse.
+event0 1:5 4 js0 1:5 4
+sam-jail: SAM does not give the app "Keys 200 0 0 0 0 0 0 0 0", as it is also a keyboard or a mouse.
+event0 1:5 4 js0 1:5 4
+event0 1:5 4 js0 1:5 4
+SAM: SAM does not show the app /dev/input/event1: udev does not call it a game controller
+SAM: SAM does not show the app /dev/input/js1: udev does not call it a game controller
+event0 1:5 4 js0 1:5 4
+SAM: SAM does not show the app /dev/input/event1: udev does not call it a game controller
+SAM: SAM does not show the app /dev/input/js1: udev does not call it a game controller
+sam-jail: SAM could not give the app "No keys": No such file or directory (os error 2).
+event0 1:5 4 js0 1:5 4
+event0 1:5 4 js0 1:5 4
+SAM: SAM does not show the app /dev/input/event1: Too many levels of symbolic links (os error 40)
+event0 1:5 4 js0 1:5 4
+sam-jail: SAM does not give the app "Locked", as your account may not open it.
+event0 1:5 4 js0 1:5 4
+event0 1:5 4 event1 1:7 4 js0 1:5 4 js1 1:7 4
+SAM
+refused: mv /dev/input /dev/other
+refused: mv /dev/input/js0 /dev/js0
+refused: rm /dev/input/js0
+refused: touch /dev/input/js2
+refused: touch /sys/dev/char/input5/name
+refused: touch /sys/class/input/js2
+refused: touch /run/udev/data/c1:5
+/sys/class/input/event0 /sys/dev/char/input5/event0
+/sys/class/input/event1 /sys/dev/char/input7/event1
+/sys/class/input/js0 /sys/dev/char/input5/js0
+/sys/class/input/js1 /sys/dev/char/input7/js1
+/sys/dev/char/input5/capabilities/key
+/sys/dev/char/input5/name
+/sys/dev/char/input7/capabilities/key
+/sys/dev/char/input7/name
+/run/udev/data/c1:5:E:ID_INPUT=1
+/run/udev/data/c1:5:E:ID_INPUT_JOYSTICK=1
+/run/udev/data/c1:7:E:ID_INPUT=1
+/run/udev/data/c1:7:E:ID_INPUT_JOYSTICK=1
+the app sees /dev/input /sys/class/input /sys/dev /run/udev and no more
+a sandbox of its own sees and no more
+neither
+'''
