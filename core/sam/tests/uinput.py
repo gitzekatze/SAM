@@ -26,9 +26,8 @@ which udev itself gives everybody the rights: the app never opens one, while the
 program outside, which looks for it in the same way, does. One time shows the
 order that the kernel and udev keep. The others look for a gap that opens only
 now and then: 20 find one that is there 1 time in 7 with 95 %. They miss a rarer
-one, and one that is shorter than a round of the app's look at all nodes, about
-a millisecond. Nor do they unplug a device while udev still handles it, as each
-waits for udev first.
+one, and one that is shorter than a round of the app's look at all nodes. Nor do
+they unplug a device while udev still handles it, as each waits for udev first.
 
 It loads the kernel's drivers and makes devices, so it runs in CI only, on the
 Ubuntu machines, never on a desktop; without /dev/uinput it fails.
@@ -37,9 +36,11 @@ The second runs on every system, from pads.rs, in a user and mount namespace of
 its own: /dev/zero (1:5) and /dev/full (1:7) stand for two controllers. Nobody
 takes the rights from such a node, so SAM's walls alone refuse what the app kept
 of it. The same program outside the box opens all of that at first, and after the
-controller went all but the copies of /dev. In the box the app opens the handles
-at first; some copies Landlock may refuse from the start, as it does the handle
-that a sandbox of the Room service gets.
+controller went all but the copies of /dev. In the box the app opens its own
+handle at first, and the one from its namespace that still runs. The rest only
+shows that it opens nothing later, as Landlock may refuse it from the start: the
+copies, what is left of the ended namespace, and the handle in a sandbox of the
+Room service.
 
 At last another file there changes without a pause, as an app can have it by
 touching its controller. SAM still says why it leaves a keyboard out, and a
@@ -354,8 +355,8 @@ def main():
         until("the box shows the controller", lambda: os.path.exists(shown))
         fcntl.ioctl(device, DESTROY)
         device = again(path, mouse, range(BTN_LEFT, BTN_LEFT + 3), EV_REL)
-        # Some rounds of the look at all nodes.
-        time.sleep(0.02)
+        # Time for a round of the look at all nodes.
+        time.sleep(0.05)
         fcntl.ioctl(device, DESTROY)
     device = again(path, *controller, uid)
     programs.expect("a mouse had the number 20 times", {
