@@ -136,6 +136,21 @@ fn by_name(arch: ScmpArch, names: &[&str], e: i32) -> Vec<Call> {
     each.filter(|c| c.1 >= 0).collect()
 }
 
+// The requests that give a key or button of an input device another meaning,
+// for every program, by the number `ioctl` of that call: refused, while those
+// that only read the meaning pass (linux/input.h, EVIOCSKEYCODE and
+// EVIOCGKEYCODE, each with its second version).
+fn key_requests(ioctl: i64) -> impl Iterator<Item = Call> {
+    let each = [
+        ("EVIOCSKEYCODE", 0x4008_4504, libc::EPERM),
+        ("EVIOCSKEYCODE_V2", 0x4028_4504, libc::EPERM),
+        ("EVIOCGKEYCODE", 0x8008_4504, libc::EXDEV),
+        ("EVIOCGKEYCODE_V2", 0x8028_4504, libc::EXDEV),
+    ];
+    each.into_iter()
+        .map(move |(n, request, e)| (n.into(), ioctl, [u32::MAX.into(), request, 0], e))
+}
+
 // The sentinel: EXDEV for each of `calls`' numbers on `arch`.
 fn sentinel(arch: u32, calls: &[Call]) -> Vec<libc::sock_filter> {
     let step = |code: u32, jt, jf, k| libc::sock_filter {
@@ -465,10 +480,10 @@ fn every_call_the_kernel_or_libseccomp_names_is_reviewed() {
 
 // Under the filter, every refused call of this processor answers EPERM,
 // pidfd_getfd by name too, and each limited one answers as the filter
-// decides only for the uses it refuses: ioctl's typing requests and
-// clone's new user namespace, also with bits set above the lower 32, a
-// socket or a pair of a family not listed, clone3 and open_tree_attr; on
-// x86_64 every x32 call, getpid too. Every other use passes to the
+// decides only for the uses it refuses: ioctl's requests that type or set
+// keys, and clone's new user namespace, also with bits set above the lower
+// 32, a socket or a pair of a family not listed, clone3 and open_tree_attr;
+// on x86_64 every x32 call, getpid too. Every other use passes to the
 // sentinel (EXDEV), getpid itself too.
 #[test]
 fn the_filter_refuses_each_call_with_its_exact_error() {
@@ -530,6 +545,7 @@ fn the_filter_refuses_each_call_with_its_exact_error() {
             .into_iter()
             .map(|(n, nr, a, e)| (n.into(), nr, a, e)),
     );
+    calls.extend(key_requests(ioctl));
     for family in 0..48 {
         let listed = SOCKET_FAMILIES.contains(&(family as i32));
         let e = if listed {
@@ -626,6 +642,7 @@ fn with_nested_sandboxes_the_filter_leaves_namespaces_to_the_kernel() {
         ("socket", libc::SYS_socket, vsock, libc::EAFNOSUPPORT),
     ];
     calls.extend(each.map(|(n, nr, a, e)| (n.into(), nr, a, e)));
+    calls.extend(key_requests(libc::SYS_ioctl));
     judge(program(true, false), NATIVE, calls, call);
 }
 
@@ -671,6 +688,7 @@ fn the_filter_holds_32_bit_calls_only_for_a_32_bit_start() {
             ("socketcall", 102, [1, 0, 0], libc::EXDEV),
         ];
         calls.extend(limited.map(|(n, nr, a, e)| (n.into(), nr, a, e)));
+        calls.extend(key_requests(54));
         judge(start_32, I386, calls, call_32);
     }
 }
@@ -695,6 +713,7 @@ fn with_nested_sandboxes_a_32_bit_start_leaves_namespaces_to_the_kernel() {
         ("TIOCSTI", 54, [fd, libc::TIOCSTI, 0], libc::EPERM),
     ];
     calls.extend(each.map(|(n, nr, a, e)| (n.into(), nr, a, e)));
+    calls.extend(key_requests(54));
     judge(program(true, true), I386, calls, call_32);
 }
 
