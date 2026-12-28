@@ -2785,7 +2785,7 @@ How these stay protected with the home writable:
   and for Pictures, an extra folder may be a link to another, and a bind mount
   may show one of them elsewhere. Where you grant one of them read-only, the
   new core (`core/`) shows all of them read-only, in whatever order you grant
-  them, and says why when you add the app
+  them, and says why when you add the app or let it change one of them
   (`core/tests/cases/places-two-folders-at-one-place-take-the-stricter-access.toml`,
   `core/tests/cases/places-an-extra-folder-at-the-place-of-a-read-only-one-is-read-only-too.toml`,
   `a_bind_mount_is_judged_as_the_place_it_shows`). Today's SAM does so for
@@ -2794,6 +2794,10 @@ How these stay protected with the home writable:
   folder that the app may only read stays read-only in both SAMs, also where
   the app may change the files you open
   (`core/tests/cases/places-a-file-opened-from-a-read-only-folder-stays-read-only.toml`).
+  Where the app cannot save although you allow it changes, the new core tells
+  you why: `sam-jail info` in the row of the folder, and the log of each start
+  for such a folder and for a file you open, there also what helps
+  (`sam_shows_what_an_app_may_do_and_gives_it_more_only_with_a_yes`).
   Not covered: a writable folder that holds a read-only one through a bind
   mount alone (`/data` writable, and `~/pics`, where `/data/pics` is mounted,
   read-only): the app can change the pictures through `/data/pics`. The same
@@ -3441,13 +3445,16 @@ How these stay protected with the home writable:
 - **The new core judges the whole folder** (`core/`), and covers nothing inside
   it. It refuses a folder that is, holds or lies in a place of passwords or
   keys, and shows one that is, holds or lies in a start place read-only as a
-  whole, and says why when you add the app. Where such a place is a link or
+  whole, and says why when you add the app, in `sam-jail info` and in the log of
+  each start. Where such a place is a link or
   lies behind one, it counts where it really is. This holds for every hidden
   file and folder at the top of your home, and deeper in it for the data of
   your Flatpak apps with their logins (`~/.var/app` moved to a second disk,
   say), the logins of
   GNOME Web, Cargo, RubyGems and Terraform, the scripts, actions and service
-  menus of GNOME Files, Nemo and Dolphin, Flatpak's own folder with its
+  menus of GNOME Files, Nemo, Dolphin and PCManFM, the Python extensions of
+  GNOME Files, Nemo, Caja and Thunar, what systemd makes and removes at each
+  login (`~/.local/share/user-tmpfiles.d`), Flatpak's own folder with its
   programs and overrides, `~/.local/state`, and the fonts, themes, icons and
   colour schemes of your data folder
   (`logins_scripts_and_fonts_behind_deeper_links_count_where_they_lead`,

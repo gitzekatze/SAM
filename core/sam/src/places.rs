@@ -140,13 +140,16 @@ const START_PLACE: &str = "from which other programs load files or run commands"
 const PROGRAMS: [&str; 2] = ["bin", ".local/bin"];
 
 // The data folder's start folders, whose links are followed: menu
-// entries, systemd's user units, D-Bus services, the desktop's own
-// extensions, and the service menus and scripts of Dolphin, GNOME Files
-// (Nautilus) and Nemo. The rest of the data folder is mostly data, such as
-// icons and games, whose links often lead into the user folders.
-const DATA_START_FOLDERS: [&str; 11] = [
+// entries, systemd's user units, what systemd-tmpfiles makes and removes at
+// each login, D-Bus services, the desktop's own extensions, and the service
+// menus, scripts, actions and Python extensions of the file managers Dolphin,
+// GNOME Files (Nautilus), Nemo, Caja, Thunar and PCManFM. The rest of the data
+// folder is mostly data, such as icons and games, whose links often lead into
+// the user folders.
+const DATA_START_FOLDERS: [&str; 17] = [
     "applications",
     "systemd/user",
+    "user-tmpfiles.d",
     "dbus-1/services",
     "gnome-shell/extensions",
     "plasma",
@@ -156,6 +159,11 @@ const DATA_START_FOLDERS: [&str; 11] = [
     "nautilus/scripts",
     "nemo/scripts",
     "nemo/actions",
+    "file-manager/actions",
+    "nautilus-python/extensions",
+    "nemo-python/extensions",
+    "caja-python/extensions",
+    "thunarx-python/extensions",
 ];
 
 // The data folder's fonts and theme files, start places too, as every
@@ -273,10 +281,13 @@ pub struct Shown {
     // granted folder at the same place is read-only.
     pub access: Access,
     // Why a folder granted read-write is shown read-only: a sentence for the
-    // person, by rule 4 or by the other folder at its place.
+    // person, by rule 4 or by the other folder at its place. Of a file that
+    // the app could change elsewhere, by the granted folder it lies in, and
+    // what helps.
     pub read_only_because: Option<String>,
     // Its handle, opened at `real` with no link on the way, which the box
-    // binds; none for a granted folder that does not exist.
+    // binds; none for a granted folder that does not exist, and for a file
+    // that a granted folder shows already, at that folder's access.
     pub fd: Option<OwnedFd>,
 }
 
@@ -287,8 +298,8 @@ pub struct Judged {
     // Documents, Downloads, Music, Pictures, Videos, then the extra folders
     // in the order granted.
     pub shown: Vec<Shown>,
-    // Each file handed in, in the order handed in, which the box binds of its
-    // own; not one that a granted folder shows already.
+    // Each file handed in, in the order handed in. The box binds one of its
+    // own only where it has a handle.
     pub opened: Vec<Shown>,
 }
 
@@ -958,16 +969,30 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
     }
     if let Some(access) = files.opened_files {
         for path in opened {
-            let file = host.file(&start, path, access)?;
+            let mut file = host.file(&start, path, access)?;
             // A file in a folder that the box shows has that folder's access,
             // of folders inside one another the innermost's. In one shown
             // read-only it stays read-only, as the stricter counts. In one
             // shown read-write the app may change, replace and move it away,
-            // which a mount of the file alone would stop.
-            let shown = &judged.shown;
-            if !shown.iter().any(|s| file.real.starts_with(&s.real)) {
-                judged.opened.push(file);
+            // which a mount of the file alone would stop. Of folders at one
+            // place, the one granted read-only is named, as it decides.
+            let holds = |s: &&Shown| file.real.starts_with(&s.real);
+            let around = judged.shown.iter().filter(holds);
+            if let Some(s) = around.max_by_key(|s| (&s.real, s.read_only_because.is_none())) {
+                if s.access < access {
+                    let helps = match s.read_only_because {
+                        None => "let the app change that folder",
+                        _ => "open it from another folder, or take this one away from the app",
+                    };
+                    file.read_only_because = Some(format!(
+                        "SAM shows {} read-only, because it lies in {}, which the app may only \
+                         read. To save it, {helps}.",
+                        file.named, s.named
+                    ));
+                }
+                file.fd = None;
             }
+            judged.opened.push(file);
         }
     }
     Ok(judged)
