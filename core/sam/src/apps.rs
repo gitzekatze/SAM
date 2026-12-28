@@ -34,7 +34,7 @@
 use crate::inspect::{clean, NAME};
 use crate::permissions::{Access, ExtraFolder, Permissions};
 use crate::places::{self, downloads, Host};
-use crate::record::{self, AppId, Record, DATA};
+use crate::record::{self, AppId, Record, APPS};
 use crate::risk::{always, Question, Risk};
 use crate::{escaped, intake, menu, open_read_only, quoted, replace, run, Error};
 use serde_json::{json, Value};
@@ -95,7 +95,7 @@ const FOUND: usize = 100;
 // which SAM could not tell what runs. What adds that were killed left goes
 // first.
 pub fn list(home: &Path, runtime: &Path) -> Value {
-    intake::sweep(&home.join(DATA).join("apps"));
+    intake::sweep(&home.join(APPS));
     let mut ids: Vec<_> = record::ids(home).collect();
     ids.sort();
     let apps: Vec<_> = ids.iter().map(|id| app(home, runtime, id)).collect();

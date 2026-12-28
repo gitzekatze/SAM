@@ -194,7 +194,7 @@ use crate::boxes::{self, Bubblewrap};
 use crate::inspect::{self, Answer, Seen};
 use crate::permissions::Permissions;
 use crate::places::{self, Host, Judged};
-use crate::record::{self, AppId, Fingerprint, Record, DATA};
+use crate::record::{self, AppId, Fingerprint, Record, APPS};
 use crate::run::locked;
 use crate::{escaped, failed, menu, new_private_folder, no_box, open_read_only};
 use crate::{private_folders, quoted, Error};
@@ -617,7 +617,7 @@ pub fn prepare(
         let why = format!("{named}: SAM's record keeps only paths in UTF-8; rename it");
         return Err(Error::Failed(why));
     }
-    let apps = host.home().join(DATA).join("apps");
+    let apps = host.home().join(APPS);
     private_folders(&apps).map_err(|e| failed(&apps, e))?;
     sweep(&apps);
     let stage = staging(&apps)?;
