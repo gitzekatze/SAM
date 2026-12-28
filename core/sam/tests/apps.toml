@@ -74,7 +74,7 @@ ls -A $apps | grep adding; list
 ''', '''
 appimage-app-1 (ready): Tom & ‹b›Jerry‹/b›
 appimage-broken-1 (broken): appimage-broken-1
-    SAM cannot read what it stored of this app: "{root}/states/.local/share/sam-jail/apps/appimage-broken-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or add the AppImage again under another path, as a new app; `sam-jail remove appimage-broken-1` deletes this one
+    SAM cannot read what it stored of this app: "{root}/states/.local/share/sam-jail/apps/appimage-broken-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app
 appimage-changed-1 (add again): Tom & ‹b›Jerry‹/b›
     Its AppImage changed since SAM unpacked it, or SAM cannot look at it.
 appimage-gone-1 (ready): Tom & ‹b›Jerry‹/b›
@@ -86,7 +86,7 @@ appimage-stopped-1 (add again): Tom & ‹b›Jerry‹/b›
 .adding-1-2
 apps:
 {"app": "appimage-app-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-app-1/icon.png", "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "", "state": "ready"}
-{"app": "appimage-broken-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-broken-1/icon.png", "name": "appimage-broken-1", "running": false, "says": "SAM cannot read what it stored of this app: \"{root}/states/.local/share/sam-jail/apps/appimage-broken-1/record.toml\": the record is in format 2; this SAM reads format 1. Put this right, or add the AppImage again under another path, as a new app; `sam-jail remove appimage-broken-1` deletes this one", "state": "broken"}
+{"app": "appimage-broken-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-broken-1/icon.png", "name": "appimage-broken-1", "running": false, "says": "SAM cannot read what it stored of this app: \"{root}/states/.local/share/sam-jail/apps/appimage-broken-1/record.toml\": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app", "state": "broken"}
 {"app": "appimage-changed-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-changed-1/icon.png", "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "Its AppImage changed since SAM unpacked it, or SAM cannot look at it.", "state": "add-again"}
 {"app": "appimage-gone-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-gone-1/icon.png", "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "Its AppImage is gone. The app starts all the same.", "state": "ready"}
 {"app": "appimage-review-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-review-1/icon.png", "name": "X YZ", "running": false, "says": "The settings of appimage-review-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-review-1`.", "state": "review"}

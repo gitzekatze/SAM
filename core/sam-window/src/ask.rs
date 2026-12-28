@@ -142,16 +142,16 @@ pub fn named(file: &Path) -> String {
     format!("{:?}", file.file_name().unwrap_or_default())
 }
 
-// Asks the question of sam-jail about the file or the app `of`. Its button is
-// red where a yes `removes` something. Something rated "Dangerous" needs a
-// switch turned on first, so that nobody grants it by habit. Any other yes
-// waits half a second, so that the second click of a double click on a switch,
-// which brought the question up, never is the answer, and until the riskiest
-// lines are in sight.
+// Asks the question of sam-jail, whose words `leads` stand right above the list
+// of what the app may do. Its button is red where a yes `removes` something.
+// Something rated "Dangerous" needs a switch turned on first, so that nobody
+// grants it by habit. Any other yes waits half a second, so that the second
+// click of a double click on a switch, which brought the question up, never is
+// the answer, and until the riskiest lines are in sight.
 pub async fn agreed(
     parent: &impl IsA<gtk::Widget>,
     question: &Question,
-    of: &str,
+    leads: &str,
     removes: bool,
 ) -> bool {
     let dialog = adw::AlertDialog::new(Some(&question.title), Some(&question.says));
@@ -160,7 +160,7 @@ pub async fn agreed(
     dialog.set_close_response("no");
     dialog.set_response_enabled("yes", false);
     let may = &question.may;
-    let (grants, mut risky) = (group(&format!("{of} may")), vec![]);
+    let (grants, mut risky) = (group(leads), vec![]);
     // sam-jail names the riskiest last, as a terminal shows the last lines. The
     // toolkit dims a row's second line, so the rating stands in the first.
     for grant in may.iter().rev() {

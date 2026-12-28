@@ -2790,12 +2790,17 @@ How these stay protected with the home writable:
   `core/tests/cases/places-an-extra-folder-at-the-place-of-a-read-only-one-is-read-only-too.toml`,
   `a_bind_mount_is_judged_as_the_place_it_shows`). Today's SAM does so for
   the user folders (`user_folders_at_one_place_take_the_stricter_access`). A
-  folder granted inside another keeps its own access. Not covered: a writable
-  folder that holds a read-only one through a bind mount alone (`/data`
-  writable, and `~/pics`, where `/data/pics` is mounted, read-only): the app
-  can change the pictures through `/data/pics`. On a file system that repeats
-  inode numbers, as some network and FUSE mounts do, two folders can count as
-  one place, which is too strict but never too open.
+  folder granted inside another keeps its own access. A file you open from a
+  folder that the app may only read stays read-only in both SAMs, also where
+  the app may change the files you open
+  (`core/tests/cases/places-a-file-opened-from-a-read-only-folder-stays-read-only.toml`).
+  Not covered: a writable folder that holds a read-only one through a bind
+  mount alone (`/data` writable, and `~/pics`, where `/data/pics` is mounted,
+  read-only): the app can change the pictures through `/data/pics`. The same
+  holds for a file you open by a second name (a bind mount or a hard link) that
+  lies outside the read-only folder. On a file system that repeats inode
+  numbers, as some network and FUSE mounts do, two folders can count as one
+  place, which is too strict but never too open.
 - **Extra folders remember where they lead.** When you grant an extra
   folder, read-only or writable, SAM remembers where it really leads,
   links followed (a `~/Music` that is a link to `/data/music` remembers
@@ -4984,7 +4989,9 @@ these points:
   and *Harmless* where it may only read them; today's SAM gives that setting
   no rating of its own. A file opened from a granted folder that the app may
   change stays changeable like the rest of that folder
-  (`core/tests/cases/places-a-file-opened-from-a-folder-the-app-may-change-stays-changeable.toml`).
+  (`core/tests/cases/places-a-file-opened-from-a-folder-the-app-may-change-stays-changeable.toml`),
+  and one from a folder that the app may only read stays read-only
+  (`core/tests/cases/places-a-file-opened-from-a-read-only-folder-stays-read-only.toml`).
 
 `sam-jail add` and `sam-jail review` print the same list: each grant with its
 rating, the riskiest last, right above the question, and where a folder leads
