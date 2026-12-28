@@ -288,10 +288,10 @@ so a box that SAM has not checked cannot run.
 
 **Is the AppImage the same?** SAM stores the file's size, its time of last
 change, its numbers on the file system and its SHA-256 checksum when it
-unpacks it. At a start it compares the numbers, and where one differs, the
-content. A file with the same content starts; any other stops the start. A
-missing AppImage stops nothing, as SAM runs what it unpacked and never the
-AppImage itself.
+unpacks it. At a start it looks whether the file is an AppImage, as when you add
+one, and compares the numbers, and where one differs, the content. A file with
+the same content starts; any other stops the start. A missing AppImage stops
+nothing, as SAM runs what it unpacked and never the AppImage itself.
 
 **Fixed tools.** SAM never looks for a tool in the folders of `PATH`, where an
 app could have put its own. It runs Bubblewrap only from
@@ -915,13 +915,13 @@ does not start until you have looked at its settings with
 too. The checksum does not cover the unpacked app: SAM does not check at a
 start whether a program outside every box changed it. An app in its box cannot,
 as no grant shows SAM's own folders. The record also names the app's AppImage,
-which the app can read. Where something changed the record to name another file
-or folder, with the size, time and numbers that fit it, the app can read that
-one after your yes. The place rules do not check this path, so it can also be
-one that they refuse as a granted folder, such as `~/.ssh`. The review shows the
-path but rates it *Harmless*, so look at the path before you confirm.
+which the app can read. Something that changed the record can at most make it
+name another AppImage, with the size, time and numbers that fit it: the app can
+read that one after your yes, wherever it lies, as the place rules do not check
+this path. A folder there, or a file that is no AppImage, stops the start, also
+after your yes. The review shows the path but does not look at what is there.
 
-*Proven by:* `what_changed_outside_sam_starts_nothing_until_the_person_says_yes`, `a_program_asks_for_sam_and_only_the_full_word_is_a_yes`, `life-cycle-a-changed-app-does-not-start-until-reviewed`, `life-cycle-an-app-that-runs-is-not-reviewed`.
+*Proven by:* `what_changed_outside_sam_starts_nothing_until_the_person_says_yes`, `a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_32_bit_app`, `a_program_asks_for_sam_and_only_the_full_word_is_a_yes`, `life-cycle-a-changed-app-does-not-start-until-reviewed`, `life-cycle-an-app-that-runs-is-not-reviewed`.
 
 ### Removing
 

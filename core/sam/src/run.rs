@@ -7,10 +7,10 @@
 // - one of the two was changed outside SAM, so that the record's check does
 //   not fit them: the person looks at the settings first (review());
 // - the AppImage file is not the one SAM unpacked: it holds something else
-//   (same()), as when another program swapped it, so the person adds it
-//   again, which keeps the app's settings and home (intake.rs). A file that
-//   is gone changes nothing: SAM starts what it unpacked, never the AppImage
-//   file;
+//   or is no AppImage (same()), as when another program swapped it or changed
+//   the record to name another place, so the person adds it again, which keeps
+//   the app's settings and home (intake.rs). A file that is gone changes
+//   nothing: SAM starts what it unpacked, never the AppImage file;
 // - the record holds the mark of such an add that has not ended (record.rs),
 //   whatever the AppImage file is by now;
 // - a place rule refuses a grant or a file handed in, judged again at each
@@ -778,10 +778,14 @@ fn again(record: &Record, why: &str) -> Error {
     Error::Declined { answer, why }
 }
 
-// Whether `file` is the AppImage SAM unpacked the app of `record` from: all
-// its numbers are the record's, or its size is and, as SAM reads it only
+// Whether `file` is the AppImage SAM unpacked the app of `record` from. It is
+// a regular file, looked at first, as opening a pipe would wait, and an
+// AppImage by the rule of an add (intake::image), for which SAM reads its
+// first bytes and those where its image starts: numbers alone would fit any
+// place, such as ~/.ssh, that a record changed outside SAM names. And all its
+// numbers are the record's, or its size is and, as SAM reads it whole only
 // then, by the same handle, its content. The record then gets the file's
-// numbers of before the reading, so that the next start need not read it,
+// numbers of before that reading, so that the next start need not do it,
 // unless the file changed since. A program may show SAM the right content
 // once, in a file of its own that a link on the way leads to, and then
 // change it: on most file systems it cannot set back the time they hold.
@@ -792,8 +796,11 @@ fn again(record: &Record, why: &str) -> Error {
 // start reads the file again. Two starts at once store the same, or the next
 // one reads the file once more.
 fn same(home: &Path, record: &Record, file: &File) -> io::Result<bool> {
-    let known = &record.fingerprint;
-    let mut now = Fingerprint::of(&file.metadata()?);
+    let (known, meta) = (&record.fingerprint, file.metadata()?);
+    if !meta.is_file() || intake::image(&File::open(by(file))?, &record.appimage).is_err() {
+        return Ok(false);
+    }
+    let mut now = Fingerprint::of(&meta);
     now.sha256 = known.sha256.clone();
     if now == *known {
         return Ok(true);
