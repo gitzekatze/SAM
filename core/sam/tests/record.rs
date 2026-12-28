@@ -331,7 +331,7 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
     };
     let stored = |id: &str| fs::read_to_string(apps.join(id).join("permissions.toml")).unwrap();
 
-    let (shown, data) = add(&toy, &["--yes"], "", "needs your yes", 0);
+    let (shown, data) = add(&toy, &["--yes"], "", "needs-yes", 0);
     let words = "read your typing in all X11 apps, capture and control them";
     let list = format!(
         "\n- [Think twice] use every network, and services on this computer
@@ -342,7 +342,7 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
     assert_eq!(data.get("app"), Some(&Value::Null));
     assert_eq!(
         data["may"][8],
-        json!({"rating": "Think twice", "words": words})
+        json!({"rating": "think-twice", "words": words})
     );
     let [text, sum] = ["permissions", "checksum"].map(|k| data[k].as_str().unwrap());
 
@@ -360,8 +360,8 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
     for (n, text) in [(1, text), (2, &less)] {
         fs::write(&file, text).unwrap();
         add(&toy, &confirmed[..3], "", "none", n - 1);
-        add(&toy[..200], &confirmed, "", "another checksum", n - 1);
-        add(&toy, &confirmed, "", "unpacked", n);
+        add(&toy[..200], &confirmed, "", "other-checksum", n - 1);
+        add(&toy, &confirmed, "", "none", n);
         let id = format!("appimage-toy-{n}");
         assert_eq!(stored(&id), text);
         let (_, shown, _) = ended(host.home(), &["run", &id], "", [true; 2], &|_| ());
@@ -369,7 +369,7 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
         assert_eq!(saw, [true, n == 1], "{shown}");
     }
     add(&toy, &[], "", "none", 3);
-    add(&toy, &[], "y\n", "unpacked", 3);
+    add(&toy, &[], "y\n", "none", 3);
     assert_eq!(stored("appimage-toy-3"), text);
 }
 
@@ -383,7 +383,7 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
 // nothing. SAM adds what it showed: here, as soon as the question is there,
 // the permissions file changes to one that SAM cannot read, and the link to
 // lead to a place that a rule refuses. The AppImage is a text file, so an
-// add that goes on ends as "not an AppImage".
+// add that goes on ends as `not-appimage`.
 #[test]
 fn sam_asks_before_it_grants_a_risk_or_deletes_an_app() {
     let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("asked");
@@ -398,7 +398,7 @@ fn sam_asks_before_it_grants_a_risk_or_deletes_an_app() {
         symlink(home.join(to), link).unwrap();
         fs::write(&file, permissions).unwrap();
     };
-    let (no, on) = ("needs your yes", "not an AppImage");
+    let (no, on) = ("needs-yes", "not-appimage");
     let harmless = "format = 1\ndesktop.sound = true\n";
     let keyring = "format = 1\ndesktop.saved_logins = true\n";
     let risky = "format = 1\nnetwork.access = 'full'\n";

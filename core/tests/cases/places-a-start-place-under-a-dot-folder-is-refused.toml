@@ -16,5 +16,5 @@ files = { extra_folders = [
 ] }
 
 [expect]
-added = "refused by a place rule"
+added = "refused-place"
 rule = 2

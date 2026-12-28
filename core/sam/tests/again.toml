@@ -126,7 +126,7 @@ SAM added the app appimage-app-1, unpacked into "{root}/kept/.local/share/sam-ja
 own_names = []
 version 1
 Name=App 1
-sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. `sam-jail add PATH` takes the file as it is now, after a question, and keeps the app's settings and private home. PATH is "{root}/kept/App.AppImage"
+sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. Add it again to take the file as it is now: SAM asks first, and keeps the app's settings and private home. The file is "{root}/kept/App.AppImage"
 without a yes:
 sam-jail: The app has no internet, as "Internet and local network" is off for it (network.access)
 sam-jail: The app may forget your logins, as "Saved passwords" is off for it (desktop.saved_logins)
@@ -217,7 +217,7 @@ With its private home kept, it may
 - [Think twice] use every network, and services on this computer
 - [Think twice] read and change all the app saved, so agree only if you replaced the file yourself or know who did
 sam-jail: SAM changed nothing without your yes. --yes alone is not enough for what is rated "Think twice" or "Dangerous", nor where a kept folder leads elsewhere now. To add the app, run the command again on a terminal without --yes, read the list and answer there. In a script, take the permissions text from SAM's reply with --json, save it as FILE once you agree with it, and run: sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes
-needs your yes, appimage-app-1, True, App 2, SUM
+needs-yes, appimage-app-1, True, App 2, SUM
 format = 1
 files.opened_files = "read-only"
 network.access = "full"

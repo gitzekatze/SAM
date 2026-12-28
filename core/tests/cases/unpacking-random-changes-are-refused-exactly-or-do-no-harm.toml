@@ -18,4 +18,4 @@ format = 1
 random = { seed = 1, rounds = 64 }
 
 [expect]
-added = ["unpacked", "asks to unpack itself", "not an AppImage", "incomplete"]
+added = ["unpacked", "needs-self-unpack", "not-appimage", "incomplete"]

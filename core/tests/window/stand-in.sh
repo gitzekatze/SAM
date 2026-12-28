@@ -7,10 +7,10 @@
 # has a note then. run has a note at once, and one run ends for each time that
 # the file `end` appears, without a reply where `dies` is there; by the log the
 # last one ended well. add never ends for a file called "stuck". It asks about
-# one called "x11", rated "Think twice", with a note before it, one called
-# "links", rated "Dangerous", and one called "unrated", without a rating; it
-# writes the answer down and when it asked and got it, and says yes to it once
-# `slow` is gone. Any other file is to unpack itself first.
+# one called "x11", rated "Think twice", with a note before it, and one called
+# "unrated", without a rating; it writes the answer down and when it asked and
+# got it, and after a yes it is done once `slow` is gone, with a note then. Any
+# other file is to unpack itself first.
 stopped() {
     echo '{"note": "A note"}'
     echo '{"ok": false, "error": "It was stopped"}'
@@ -21,7 +21,7 @@ gone() {
 }
 cd "${0%/*}" || exit
 rating=
-done='{"ok": true, "data": {"app": "appimage-example-1", "entry": {"name": "Example"}}}'
+done='{"ok": true, "data": {"app": "appimage-example-1", "name": "Example"}}'
 case "$2 $3 $4" in
 doctor*)
     [ ! -e doctor.json ] || exec cat doctor.json
@@ -48,17 +48,18 @@ add*/stuck*) exec sleep 600 ;;
 add*--allow-self-unpack) exec echo "$done" ;;
 add*/x11*)
     echo '{"note": "Said before"}'
-    rating='"rating": "Think twice", '
+    rating='"rating": "think-twice", '
     ;;
-add*/links*) rating='"rating": "Dangerous", ' ;;
 add*/unrated*) ;;
-add*) exec echo '{"ok": false, "error": "It asks", "data": {"answer": "asks to unpack itself"}}' ;;
+add*) exec echo '{"ok": false, "error": "It asks", "data": {"answer": "needs-self-unpack"}}' ;;
 esac
 date +%s%N >asked
-printf '{"ask": {"title": "A question", "button": "Allow", "says": "", "may": [{%s"words": "<b> & x"}]}}\n' "$rating"
+says='"title": "A question", "button": "Allow", "says": "It is about this\nIt may"'
+printf '{"ask": {%s, "may": [{%s"words": "<b> & x"}]}}\n' "$says" "$rating"
 read -r answer
 date +%s%N >given
 echo "$answer" >answer
-[ "$answer" = yes ] || exec echo '{"ok": false, "error": "No", "data": {"answer": "needs your yes"}}'
+[ "$answer" = yes ] || exec echo '{"ok": false, "error": "No", "data": {"answer": "needs-yes"}}'
 gone slow
+echo '{"note": "Said after"}'
 echo "$done"

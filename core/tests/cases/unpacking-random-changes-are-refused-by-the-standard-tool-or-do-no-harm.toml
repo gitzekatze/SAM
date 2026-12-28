@@ -24,4 +24,4 @@ format = 1
 random = { seed = 1, rounds = 64 }
 
 [expect]
-added = ["unpacked", "not an AppImage", "incomplete", "damaged"]
+added = ["unpacked", "not-appimage", "incomplete", "damaged"]

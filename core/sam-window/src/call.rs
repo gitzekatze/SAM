@@ -72,15 +72,10 @@ pub struct Found {
     pub of: String,
 }
 
+// The app that SAM added, and what it calls itself, which may be empty.
 #[derive(serde::Deserialize)]
 pub struct Added {
     pub app: String,
-    pub entry: Entry,
-}
-
-// What the AppImage says of itself: its name, which may be empty.
-#[derive(serde::Deserialize)]
-pub struct Entry {
     pub name: String,
 }
 
@@ -91,8 +86,10 @@ pub struct Info {
     pub path: String,
     pub shown: String,
     pub terminal: bool,
-    // What the starts that run lack of SAM's protection.
+    // What the starts that run lack of SAM's protection, and which entries of
+    // others start the app without SAM.
     pub lost: Vec<String>,
+    pub others: Vec<String>,
     pub rows: Vec<Row>,
 }
 
@@ -195,9 +192,10 @@ pub fn in_terminal(id: &str) -> Result<(), Failed> {
 // The same as sam(), but for what sam-jail says beside its reply: `heard` gets
 // each sentence at once, and none at the person's yes; `notes` gets those since
 // the last question. The questions show above `parent`, each with what it said
-// before, and with the name of the file or the app they are about, the second
-// of `args`. `stop` asks sam-jail to end, which then replies that it did not
-// finish, or not at all.
+// before. That about a new file has the file's name right above its list, as an
+// app chooses what it calls itself; SAM's words name any other app by its ID.
+// `stop` asks sam-jail to end, which then replies that it did not finish, or
+// not at all.
 pub async fn until<T: DeserializeOwned>(
     parent: &impl IsA<gtk::Widget>,
     args: &[&OsStr],
@@ -205,8 +203,10 @@ pub async fn until<T: DeserializeOwned>(
     notes: &mut Vec<String>,
     heard: &dyn Fn(Option<&str>),
 ) -> Result<T, Failed> {
-    let of = args.get(1).map(|of| ask::named(of.as_ref()));
-    let of = of.unwrap_or_default();
+    let of = match args {
+        [add, file, ..] if *add == "add" => format!("{}: ", ask::named(file.as_ref())),
+        _ => String::new(),
+    };
     let program = program()?;
     let mut all = vec![program.as_os_str(), "--ask".as_ref()];
     all.extend(args);
@@ -243,11 +243,21 @@ pub async fn until<T: DeserializeOwned>(
         } else if let Some(question) = line.get("ask") {
             let yes = match Question::deserialize(question) {
                 Ok(mut question) => {
-                    // What SAM said before stands above, as on a terminal.
-                    notes.push(question.says);
-                    question.says = std::mem::take(notes).join("\n\n");
                     // One that grants nothing takes something away.
-                    ask::agreed(parent, &question, &of, question.may.is_empty()).await
+                    let removes = question.may.is_empty();
+                    // SAM's last line leads to the list, so it stands right
+                    // above that. What SAM said before the question comes
+                    // after what the question is about.
+                    let mut about = question.says;
+                    let last = match about.rfind('\n') {
+                        _ if removes => about.len(),
+                        Some(end) => end + 1,
+                        None => 0,
+                    };
+                    let leads = of.clone() + &about.split_off(last);
+                    notes.insert(0, about.trim_end().into());
+                    question.says = std::mem::take(notes).join("\n\n").trim().into();
+                    ask::agreed(parent, &question, &leads, removes).await
                 }
                 Err(e) => {
                     unread = Some(misread(e));

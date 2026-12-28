@@ -39,7 +39,7 @@ for line in sam.stdout:
         title, button, says, may = map(said["ask"].pop, ("title", "button", "says", "may"))
         print(f"{title} [{button}]\n{says}", *said["ask"])
         for grant in may:
-            print("- [{rating}] {words}".format(**grant))
+            print(f"- [{grant['rating'].replace('-', ' ').capitalize()}] {grant['words']}")
         sys.stdout.flush()
         subprocess.run(["/bin/sh", "-c", script, command[0]])
         sam.stdin.write(answer.encode().decode("unicode_escape").encode())
@@ -47,7 +47,7 @@ for line in sam.stdout:
         if not answer.endswith(r"\n"):
             sam.stdin.close()
     elif said["ok"]:
-        print("done:", said["data"]["app"])
+        print("done:", said["data"].get("app") or said["data"])
     else:
         print(f"refused, {said['data'] and said['data']['answer']}: {said['error']}")
 sam.wait()
@@ -96,7 +96,7 @@ With these permissions, the app may
 - [Harmless] show windows
 - [Think twice] use every network, and services on this computer
 - [Dangerous] start other programs and send data out by links, without a question
-refused, needs your yes: SAM changed nothing without your yes.
+refused, needs-yes: SAM changed nothing without your yes.
 done: appimage-e-b-1
 format = 1 # mine
 network.access = "full"
@@ -134,7 +134,7 @@ SAM proposes that it may
 - [Some access] read and change your Music folder
 - [Some access] read and change files you open with it
 - [Some access] play sound and record the microphone
-refused, needs your yes: SAM changed nothing without your yes.
+refused, needs-yes: SAM changed nothing without your yes.
 sam-jail: SAM changed nothing without your yes. Give it on a terminal or with --yes, which needs --checksum too for a permissions file
 done: appimage-app-1
     Documents: read-write
@@ -165,28 +165,28 @@ meanwhile='"$0" run appimage-app-1; "$0" add App.AppImage --yes; "$0" review app
 ask 'yes\n' "$meanwhile" "$0" add App.AppImage
 grep echo $at/app/AppRun; cat $at/permissions.toml; ls -A $apps
 ''', '''
-refused, needs your yes
+refused, needs-yes
 echo "version 1"
 appimage-app-1
-refused, needs your yes
+refused, needs-yes
 echo "version 1"
 appimage-app-1
-refused, needs your yes
+refused, needs-yes
 echo "version 1"
 appimage-app-1
-refused, needs your yes
+refused, needs-yes
 echo "version 1"
 appimage-app-1
-refused, needs your yes
+refused, needs-yes
 echo "version 1"
 appimage-app-1
-refused, needs your yes
+refused, needs-yes
 echo "version 1"
 appimage-app-1
-refused, needs your yes
+refused, needs-yes
 echo "version 1"
 appimage-app-1
-refused, needs your yes
+refused, needs-yes
 echo "version 1"
 appimage-app-1
 note: The app has no internet, as "Internet and local network" is off for it
@@ -207,7 +207,8 @@ appimage-app-1
 ''']
 
 # A newer file under another name. By itself it becomes an app of its own, and
-# SAM says which app has the same name. With --for that app gets it, after a
+# SAM says which app has the same name, and on the command line how that app
+# gets the file instead. With --for that app gets it, after a
 # question also where nothing is risky, and keeps its private home; its record
 # then names the new file. A file that another app has is refused, and so is an
 # app that SAM does not have; and only an add takes --for. Of a file that changed
@@ -220,6 +221,7 @@ Name=App
 ''', '''
 version 1; add App.AppImage; "$0" run $app; echo saved >$at/home/note
 mkdir new; version 2 new/App-2.AppImage
+"$0" add new/App-2.AppImage </dev/null 2>&1 | grep -o 'from this file instead.*'
 ask 'yes\n' true "$0" add new/App-2.AppImage --permissions permissions.toml | sed 1,2d
 "$0" remove appimage-app-2 --yes
 ask 'no\n' true "$0" add new/App-2.AppImage --for $app | sed 1,2d; "$0" run $app
@@ -234,7 +236,8 @@ version 4 new/App-2.AppImage
 ask 'no\n' true "$0" add new/App-2.AppImage --for $app | grep -e ^This -e saved,
 ''', '''
 version 1
-note: SAM has appimage-app-1 by the same name already. This file becomes an app of its own, with an empty home. If it is a newer version, `sam-jail add APPIMAGE --for ID` gives it to that app instead
+from this file instead (--for ID)
+note: SAM has appimage-app-1 by the same name already. This file becomes an app of its own, with an empty home. If it is a newer version, update that app from this file instead
 Add This App? [Add]
 With these permissions, the app may
 - [Harmless] read its AppImage, "new/App-2.AppImage"
@@ -246,7 +249,7 @@ The app calls itself "App".
 With its private home kept, it may
 - [Harmless] read its AppImage, "new/App-2.AppImage"
 - [Think twice] read and change all the app saved, so agree only if you know who made this file
-refused, needs your yes: SAM changed nothing without your yes.
+refused, needs-yes: SAM changed nothing without your yes.
 version 1
 saved
 done: appimage-app-1
@@ -346,7 +349,7 @@ export HOME="$PWD/other"; mkdir -p elsewhere other/${apps%/*}; ln -s "$PWD/elsew
 ask 'yes\n' true "$0" add App.AppImage --permissions permissions.toml | tail -n 1; ls elsewhere
 ''', '''
 code 1
-"answer":"needs your yes"
+"answer":"needs-yes"
 "ok":false
 done: appimage-app-1
 appimage-app-1
@@ -355,8 +358,9 @@ appimage-app-1
 ''']
 
 # The questions before a review, which shows what the app may do, and before a
-# remove, which grants nothing. A yes to a review is one to the settings shown:
-# after a change meanwhile the app needs another.
+# remove and an uninstall, which grant nothing. A yes to a review is one to the
+# settings shown: after a change meanwhile the app needs another. A yes to an
+# uninstall deletes no folder that was empty then and holds a file by now.
 others = ['''
 format = 1
 files.opened_files = "read-write"
@@ -370,6 +374,9 @@ ask 'yes\n' "echo '# other' >>$at/permissions.toml" "$0" review $app | tail -n 1
 "$0" run $app 2>&1 | cut -d' ' -f1-9
 ask 'y\n' true "$0" remove $app; ls -A $apps
 ask 'yes\n' true "$0" remove $app | tail -n 1; ls -A $apps
+add App.AppImage; ask 'y\n' true "$0" uninstall; ls -A $apps
+mkdir $apps/photos; ask 'yes\n' "echo mine >$apps/photos/file" "$0" uninstall | tail -n 2; cat $apps/photos/file
+rm -r $apps/photos; add App.AppImage; ask 'yes\n' true "$0" uninstall | tail -n 1; echo $apps*
 ''', '''
 Confirm Its Settings? [Confirm]
 SAM cannot always tell what was changed outside it, and never by whom. Confirm a change only if you made it yourself or know who did.
@@ -377,16 +384,25 @@ SAM's record says that the app calls itself "App".
 With its settings now, appimage-app-1 may
 - [Harmless] read its AppImage, "{root}/others/App.AppImage"
 - [Some access] read and change files you open with it
-refused, needs your yes: SAM changed nothing without your yes.
+refused, needs-yes: SAM changed nothing without your yes.
 done: appimage-app-1
 version 1
 done: appimage-app-1
 sam-jail: The settings of appimage-app-1 were changed outside SAM
 Remove This App? [Remove]
 SAM deletes the app appimage-app-1, its menu entry, its logs and its private home, with all the app saved there. This cannot be undone. The AppImage it came from, "{root}/others/App.AppImage", stays.
-refused, needs your yes: SAM changed nothing without your yes.
+refused, needs-yes: SAM changed nothing without your yes.
 appimage-app-1
 done: appimage-app-1
+Remove All Apps? [Remove All]
+SAM deletes all its apps, each with its menu entry, its logs and its private home, with all the app saved there: appimage-app-1. This cannot be undone. The AppImages they came from stay.
+refused, needs-yes: SAM changed nothing without your yes.
+appimage-app-1
+refused, something-stays: SAM removed appimage-app-1. Not all is gone:
+- "{root}/others/.local/share/sam-jail/apps" stays: it still holds "photos". Look into each first, and move what is yours elsewhere. Where it is an app, "sam-jail remove ID" deletes its folder with all in it. A name that begins with ".adding" is an add under way, or what one left that SAM cannot delete
+mine
+done: {'kept': [], 'removed': ['appimage-app-1']}
+.local/share/sam-jail/apps*
 ''']
 
 # A record that something else than SAM changed, to name another AppImage and to
@@ -408,7 +424,7 @@ With its settings now, appimage-app-1 may
 - [Harmless] read its AppImage, "/other/App.AppImage"
 - [Harmless] read files you open with it
 - [Some access] run 32-bit programs, with more of the kernel in reach
-refused, needs your yes: SAM changed nothing without your yes.
+refused, needs-yes: SAM changed nothing without your yes.
 ''']
 
 # The words of a refusal, for a start and for an add. There is no box where the
@@ -426,8 +442,8 @@ mkdir one two; ln -s one shared
 printf 'format = 1\nfiles.extra_folders = [{ path = "%s", access = "read-only" }]\n' \
     "$PWD/shared" >permissions.toml
 cat >word.sh <<'END'
-echo "$1: $("$0" --json run appimage-app-1 2>/dev/null | grep -o '"answer":[^,}]*')," \
-    "$("$0" --json add App.AppImage --yes 2>/dev/null | grep -o '"answer":[^,}]*')"
+said() { "$@" 2>/dev/null | grep -o -e '"answer":[^,}]*' -e '"ok":true'; }
+echo "$1: $(said "$0" --json run appimage-app-1), $(said "$0" --json add App.AppImage --yes)"
 END
 word() { /bin/sh -c "$2; . ./word.sh" "$0" "$1"; }
 bwrap=/usr/libexec/sam/bwrap; [ -e $bwrap ] || bwrap=/usr/bin/bwrap
@@ -445,13 +461,13 @@ echo '# mine' >>$at/permissions.toml; word "changed settings" true
 "$0" review $app --yes 2>/dev/null; word "a folder elsewhere" 'rm shared; ln -s two shared'
 "$0" review $app --yes 2>/dev/null; version 2; word "a new file" true
 ''', '''
-no namespaces: "answer":"no box", "answer":"no box"
-an old Bubblewrap: "answer":"no box", "answer":"no box"
-no look: , "answer":"no box"
-a good Bubblewrap: , "answer":"unpacked"
+no namespaces: "answer":"no-box", "answer":"no-box"
+an old Bubblewrap: "answer":"no-box", "answer":"no-box"
+no look: "ok":true, "answer":"no-box"
+a good Bubblewrap: "ok":true, "ok":true
 changed settings: "answer":"review", "answer":"review"
 SAM confirmed the settings of the app appimage-app-1
-a folder elsewhere: "answer":"review", "answer":"needs your yes"
+a folder elsewhere: "answer":"review", "answer":"needs-yes"
 SAM confirmed the settings of the app appimage-app-1
-a new file: "answer":"add again", "answer":"unpacked"
+a new file: "answer":"add-again", "ok":true
 ''']

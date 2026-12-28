@@ -17,4 +17,4 @@ files = { "Zq/escaped.txt" = "written outside the app\n" }
 rename = ["Zq", ".."]
 
 [expect]
-added = "asks to unpack itself"
+added = "needs-self-unpack"

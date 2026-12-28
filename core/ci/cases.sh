@@ -5,8 +5,8 @@
 #     core/ci/cases.sh SYSTEM
 #
 # SYSTEM is ubuntu-26.04 or ubuntu-26.04-arm, on the runner, or fedora-44,
-# fedora-rawhide, debian-13, debian-testing or arch, in a container on an
-# ubuntu-26.04 runner, whose kernel it shares. Each uses its
+# fedora-45, fedora-rawhide, debian-13, debian-testing or arch, in a
+# container on an ubuntu-26.04 runner, whose kernel it shares. Each uses its
 # distribution's Bubblewrap and D-Bus filter (xdg-dbus-proxy), the filter
 # at least in the release whose security fixes the core relies on, so a
 # runner image or a container that lags fails here, and its PipeWire, for
@@ -80,7 +80,7 @@ esac
 
 case "$1" in
 ubuntu-26.04 | ubuntu-26.04-arm)
-    # Mirror choice, tries and time limits: see the script. The packages
+    # The tries: see the step packages below. The packages
     # from meson on build SAM's own Bubblewrap and run upstream's tests;
     # python3-tap gives each test of test-seccomp.py a result of its own,
     # so a skip there shows too. libseccomp-dev builds the core, whose
@@ -99,7 +99,7 @@ ubuntu-26.04 | ubuntu-26.04-arm)
     # not use its glycin: there the test reads the version alone.
     # libadwaita-1-dev, with GTK, builds SAM's window; the rest is for its
     # test (core/tests/window/flow.sh).
-    scripts/ci-packages.sh bubblewrap xdg-dbus-proxy squashfs-tools libarchive-tools dbus-daemon \
+    "$0" packages bubblewrap xdg-dbus-proxy squashfs-tools libarchive-tools dbus-daemon \
         meson ninja-build gcc pkg-config libcap-dev python3-seccomp python3-tap strace gnu-coreutils \
         libseccomp-dev flatpak-xdg-utils apparmor sway wayland-utils xauth python3-gi \
         libglib2.0-dev pipewire-pulse wireplumber pulseaudio-utils desktop-file-utils \
@@ -256,7 +256,7 @@ EOF
     [ -z "$left" ] || fail "SAM left failed units: $left"
     exit "$result"
     ;;
-fedora-44 | fedora-rawhide)
+fedora-44 | fedora-45 | fedora-rawhide)
     # Fedora, Debian and Arch have neither DwarFS's tools nor, in their
     # containers, a user service manager.
     contained "registry.fedoraproject.org/fedora:${1#fedora-}" in-fedora
@@ -341,6 +341,20 @@ in-arch)
     useradd -m tester
     chown -R tester /src
     exec su tester -c "core/ci/cases.sh cases"
+    ;;
+packages)
+    # Ubuntu's packages, named after the step. A package list that does not
+    # load fails the try (Error-Mode): apt would else go on without it, and
+    # take older packages, without that list's security fixes. A mirror that
+    # fails or changes midway gets two more tries, each with fresh lists.
+    shift
+    tries=3
+    until sudo apt-get update -q -o APT::Update::Error-Mode=any &&
+        sudo apt-get install -q -y --no-install-recommends "$@"; do
+        tries=$((tries - 1))
+        [ "$tries" -gt 0 ] || fail "Ubuntu's packages did not install: apt's own lines above say why"
+        sleep 60
+    done
     ;;
 cards)
     # As root: stand-ins for the device nodes of graphics cards, which CI's

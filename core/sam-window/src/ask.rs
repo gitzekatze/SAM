@@ -109,10 +109,17 @@ pub fn status(title: &str, says: &str, button: &gtk::Button) -> adw::StatusPage 
         .build()
 }
 
-// Whether the app may do something rated "Dangerous", or by a word that this
+// Whether the app may do something rated "Dangerous", or by a code that this
 // window does not know.
 fn dangerous(grant: &Grant) -> bool {
-    !["Harmless", "Some access", "Think twice"].contains(&&grant.rating[..])
+    !["harmless", "some-access", "think-twice"].contains(&&grant.rating[..])
+}
+
+// sam-jail's code for a rating in words: "Think twice" for "think-twice".
+pub fn rated(code: &str) -> String {
+    let mut words = code.replace('-', " ");
+    words.get_mut(..1).map(str::make_ascii_uppercase);
+    words
 }
 
 // Scrolls the dialog no further than it takes to show the rows `risky`, or to
@@ -135,16 +142,16 @@ pub fn named(file: &Path) -> String {
     format!("{:?}", file.file_name().unwrap_or_default())
 }
 
-// Asks the question of sam-jail about the file or the app `of`. Its button is
-// red where a yes `removes` something. Something rated "Dangerous" needs a
-// switch turned on first, so that nobody grants it by habit. Any other yes
-// waits half a second, so that the second click of a double click on a switch,
-// which brought the question up, never is the answer, and until the riskiest
-// lines are in sight.
+// Asks the question of sam-jail, whose words `leads` stand right above the list
+// of what the app may do. Its button is red where a yes `removes` something.
+// Something rated "Dangerous" needs a switch turned on first, so that nobody
+// grants it by habit. Any other yes waits half a second, so that the second
+// click of a double click on a switch, which brought the question up, never is
+// the answer, and until the riskiest lines are in sight.
 pub async fn agreed(
     parent: &impl IsA<gtk::Widget>,
     question: &Question,
-    of: &str,
+    leads: &str,
     removes: bool,
 ) -> bool {
     let dialog = adw::AlertDialog::new(Some(&question.title), Some(&question.says));
@@ -153,17 +160,17 @@ pub async fn agreed(
     dialog.set_close_response("no");
     dialog.set_response_enabled("yes", false);
     let may = &question.may;
-    let (grants, mut risky) = (group(&format!("{of} may")), vec![]);
+    let (grants, mut risky) = (group(leads), vec![]);
     // sam-jail names the riskiest last, as a terminal shows the last lines. The
     // toolkit dims a row's second line, so the rating stands in the first.
     for grant in may.iter().rev() {
-        let row = row(&format!("{}: {}", grant.rating, grant.words), "");
+        let row = row(&format!("{}: {}", rated(&grant.rating), grant.words), "");
         grants.add(&row);
         if dangerous(grant) {
             row.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
             row.add_css_class("error");
             risky.push(row);
-        } else if grant.rating == "Think twice" {
+        } else if grant.rating == "think-twice" {
             row.add_css_class("warning");
             risky.push(row);
         }

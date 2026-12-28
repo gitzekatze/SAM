@@ -248,10 +248,8 @@ impl Record {
         });
         let (mut record, check, permissions, text) = kept.map_err(|e| match folder.exists() {
             true => Error::Failed(format!(
-                "SAM cannot read what it stored of this app: {e}. Put this right, or add the \
-                 AppImage again under another path, as a new app; `sam-jail remove {}` deletes this \
-                 one",
-                id.as_str()
+                "SAM cannot read what it stored of this app: {e}. Put this right, or remove the \
+                 app, or add its AppImage again under another path, as a new app"
             )),
             false => e,
         })?;
