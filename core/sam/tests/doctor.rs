@@ -96,7 +96,7 @@ fn a_setuid_bubblewrap_is_no_bubblewrap_for_the_check() {
 // stops no start. Without new namespaces, in which the test could list it.
 #[test]
 fn settings_that_stop_every_start_stop_the_check() {
-    let says = "\nmissing: test box: *.config/x";
+    let says = "\nmissing: Test box:*.config/x";
     let unlisted = "mkdir -p .config/x; chmod 0100 .config/x";
     check("doctor-settings", "--", unlisted, 3, says);
 }
@@ -110,7 +110,7 @@ fn the_check_of_the_computer_passes_where_a_start_works_and_fails_where_it_would
         format!("set -- --json; mkdir -p ../run/sam-doctor-$$/{DATA}/apps/doctor/app/AppRun");
     // A list in its order; Landlock comes before sound.
     let says =
-        r#""can_run":true*"ok"},{"name":"sound"*"ok"},{"name":"desktop bus"*"not checked"}]*"#;
+        r#""can_run":true*"ok"},{"name":"Sound"*"ok"},{"name":"Desktop bus"*"not checked"}]*"#;
     // Debian 13 has the filter 0.1.6 and Ubuntu 26.04 has 0.1.7, so there it
     // says what to look for; the other systems have 0.1.9 or newer.
     let hint = if version().ends_with(['6', '7']) {
@@ -125,7 +125,7 @@ fn the_check_of_the_computer_passes_where_a_start_works_and_fails_where_it_would
         ("xdg-dbus-proxy 0.1.10", "10\". Only"),
         (
             "\x1b[31m0.1234567890123456789012345678901234567890",
-            "ok: desktop bus: *\"\\u{1b}[31m0.123456789012345678901234567890123\"*CVE-2026-94422",
+            "ok: Desktop bus:*\"\\u{1b}[31m0.123456789012345678901234567890123\"*CVE-2026-94422",
         ),
     ] {
         let hangs = format!(
@@ -150,19 +150,19 @@ fn the_check_of_the_computer_passes_where_a_start_works_and_fails_where_it_would
         ),
         (
             "echo 0 > /proc/sys/user/max_user_namespaces".into(),
-            "\nmissing: test box: SAM could not set up its box: *namespace",
+            "\nmissing: Test box:SAM could not set up its box: *namespace",
         ),
         (
             over(bwrap, &refuses),
-            "ok: Bubblewrap: bubblewrap 0.12.0, not setuid\nmissing: test box: *No \\u{1b}[31mright",
+            "ok: Bubblewrap: bubblewrap 0.12.0, not setuid\nmissing: Test box:*No \\u{1b}[31mright",
         ),
         (
             over(INSIDE, ":"),
-            "\nmissing: test box: *not run its program. If",
+            "\nmissing: Test box:*not run its program. If",
         ),
         (
             no_filter,
-            "\nwarning: sound: none: *\nmissing: desktop bus: SAM's D-Bus filter",
+            "\nwarning: Sound: none: *\nmissing: Desktop bus:SAM's D-Bus filter",
         ),
     ] {
         check("doctor", "-Urm", &change, 3, says);

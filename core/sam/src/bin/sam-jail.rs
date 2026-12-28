@@ -491,8 +491,7 @@ fn add(
     if known.is_none() && !alike.is_empty() {
         told(&format!(
             "SAM has {} by the same name already. This file becomes an app of its own, with an \
-             empty home. If it is a newer version, `sam-jail add APPIMAGE --for ID` gives it to \
-             that app instead",
+             empty home. If it is a newer version, update that app from this file instead",
             alike.join(", ")
         ));
     }

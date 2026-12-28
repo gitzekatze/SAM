@@ -94,7 +94,7 @@ pub fn check(helper: PathBuf) -> Result<Vec<(&'static str, &'static str, String)
     });
     let mut points = vec![];
     // As checked() tells them.
-    for name in ["Bubblewrap", "test box", "Landlock", "sound", "desktop bus"] {
+    for name in ["Bubblewrap", "Test box", "Landlock", "Sound", "Desktop bus"] {
         let found = rx.recv_timeout(Duration::from_secs(90));
         let (state, says) = found.unwrap_or(("missing", "no answer in 90 s".into()));
         points.push((name, state, says));
@@ -111,7 +111,7 @@ pub fn check(helper: PathBuf) -> Result<Vec<(&'static str, &'static str, String)
     }
     let rest = "the tools that unpack an AppImage, network, graphics cards, Wayland, X11, 32-bit \
                 apps, room in your home, points after a missing one";
-    points.push(("the rest", "not checked", rest.into()));
+    points.push(("The rest", "not checked", rest.into()));
     Ok(points)
 }
 

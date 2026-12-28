@@ -64,6 +64,7 @@ impl Main {
         let add = ask::button("_Add…", "Add an app");
         add.set_action_name(Some("win.add"));
         if none && list.found.is_empty() {
+            add.add_css_class("suggested-action");
             let says = "Choose an AppImage, or drop one here. SAM runs each app in a box of its \
                         own. Before it adds one, it shows you what the app may do, and asks.";
             let empty = ask::status("No Apps Yet", says, &add);
@@ -75,12 +76,14 @@ impl Main {
             page.add(&apps);
             for app in &list.apps {
                 // The name is the app's own word, the ID is SAM's.
+                let id = if app.app == app.name { "" } else { &app.app };
                 let runs = if app.running { "It runs." } else { "" };
-                let broken = match &app.state[..] {
+                // Why it is damaged is long, and stands on its page.
+                let says = match &app.state[..] {
                     "broken" => "Damaged",
-                    _ => "",
+                    _ => &app.says,
                 };
-                let about = [broken, &app.app, runs, &app.says];
+                let about = [id, runs, says];
                 let about: Vec<_> = about.into_iter().filter(|a| !a.is_empty()).collect();
                 let row = ask::row(&app.name, &about.join("\n"));
                 row.add_prefix(&icon(&app.icon, 32));

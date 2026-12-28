@@ -372,8 +372,10 @@ impl AppPage {
             _ => app.says.clone(),
         };
         let (first, head) = (ask::group(""), ask::group(""));
-        let about = format!("{}\n{}", app.app, info.shown);
-        let named = ask::row(&app.name, about.trim_end());
+        // Of a damaged app SAM may know no name but its ID.
+        let id = if app.app == app.name { "" } else { &app.app };
+        let about = format!("{id}\n{}", info.shown);
+        let named = ask::row(&app.name, about.trim());
         named.add_prefix(&icon(&app.icon, 48));
         if app.state != "broken" {
             let terminal = info.terminal;
@@ -450,18 +452,22 @@ impl AppPage {
             more.add(&rare);
             shown.add(&more);
         }
-        let last = ask::group("");
-        last.add(&self.button("Show the _Log", "", |app| pages::log(&app.main, &app.id)));
+        // A group for each, as the page puts space between its groups only.
+        let last = |button: &gtk::Button| {
+            let alone = ask::group("");
+            alone.add(button);
+            shown.add(&alone);
+        };
+        last(&self.button("Show the _Log", "", |app| pages::log(&app.main, &app.id)));
         if app.state != "broken" {
             let update = |app: &Rc<Self>| app.main.choose(&app.id);
             let update = self.button("_Update from a File…", "", update);
             self.waits(&update);
-            last.add(&update);
+            last(&update);
         }
         let remove = self.button("Re_move…", "", |app| app.change(&["remove", &app.id]));
         self.waits(&remove);
-        last.add(&remove);
-        shown.add(&last);
+        last(&remove);
         self.content.set_child(Some(&shown));
         self.content.set_sensitive(true);
         // Beneath the log it would take the keyboard from there: it is built

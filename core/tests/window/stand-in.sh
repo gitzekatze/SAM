@@ -54,7 +54,8 @@ add*/unrated*) ;;
 add*) exec echo '{"ok": false, "error": "It asks", "data": {"answer": "asks to unpack itself"}}' ;;
 esac
 date +%s%N >asked
-printf '{"ask": {"title": "A question", "button": "Allow", "says": "", "may": [{%s"words": "<b> & x"}]}}\n' "$rating"
+says='"title": "A question", "button": "Allow", "says": "It is about this\nIt may"'
+printf '{"ask": {%s, "may": [{%s"words": "<b> & x"}]}}\n' "$says" "$rating"
 read -r answer
 date +%s%N >given
 echo "$answer" >answer

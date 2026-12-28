@@ -234,7 +234,7 @@ version 4 new/App-2.AppImage
 ask 'no\n' true "$0" add new/App-2.AppImage --for $app | grep -e ^This -e saved,
 ''', '''
 version 1
-note: SAM has appimage-app-1 by the same name already. This file becomes an app of its own, with an empty home. If it is a newer version, `sam-jail add APPIMAGE --for ID` gives it to that app instead
+note: SAM has appimage-app-1 by the same name already. This file becomes an app of its own, with an empty home. If it is a newer version, update that app from this file instead
 Add This App? [Add]
 With these permissions, the app may
 - [Harmless] read its AppImage, "new/App-2.AppImage"

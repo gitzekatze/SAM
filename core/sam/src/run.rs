@@ -745,12 +745,12 @@ fn unpacked(home: &Path, record: &Record) -> Result<Option<(OwnedFd, PathBuf)>, 
 }
 
 // Why SAM did not start the app of `record`, for `why`, where adding its
-// AppImage again is the way out. The command holds no path, as a shell may run
-// what somebody wrote into a file's name.
+// AppImage again is the way out. It names no command, as SAM's window has a
+// button for that, and a shell may run what somebody wrote into a file's name.
 fn again(record: &Record, why: &str) -> Error {
     let why = format!(
-        "SAM did not start {}: {why}. `sam-jail add PATH` takes the file as it is now, after a \
-         question, and keeps the app's settings and private home. PATH is {}",
+        "SAM did not start {}: {why}. Add it again to take the file as it is now: SAM asks first, \
+         and keeps the app's settings and private home. The file is {}",
         record.id.as_str(),
         quoted(&record.appimage)
     );
