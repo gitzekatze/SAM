@@ -260,7 +260,7 @@ pub async fn until<T: DeserializeOwned>(
                         None => 0,
                     };
                     let leads = of.clone() + &about.split_off(last);
-                    notes.insert(0, about);
+                    notes.insert(0, about.trim_end().into());
                     question.says = std::mem::take(notes).join("\n\n").trim().into();
                     ask::agreed(parent, &question, &leads, removes).await
                 }

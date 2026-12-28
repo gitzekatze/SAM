@@ -243,6 +243,7 @@ see("without SAM's box")
 # takes away never asks.
 go("Older windows (X11)")
 key("space")
+see("With this change, appimage-calm-1 may")
 answer("Cancel", "Escape")
 at("Older windows (X11)", "Off")
 key("space")

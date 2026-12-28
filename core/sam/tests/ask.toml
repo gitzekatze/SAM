@@ -207,7 +207,8 @@ appimage-app-1
 ''']
 
 # A newer file under another name. By itself it becomes an app of its own, and
-# SAM says which app has the same name. With --for that app gets it, after a
+# SAM says which app has the same name, and on the command line how that app
+# gets the file instead. With --for that app gets it, after a
 # question also where nothing is risky, and keeps its private home; its record
 # then names the new file. A file that another app has is refused, and so is an
 # app that SAM does not have; and only an add takes --for. Of a file that changed
@@ -220,6 +221,7 @@ Name=App
 ''', '''
 version 1; add App.AppImage; "$0" run $app; echo saved >$at/home/note
 mkdir new; version 2 new/App-2.AppImage
+"$0" add new/App-2.AppImage </dev/null 2>&1 | grep -o 'from this file instead.*'
 ask 'yes\n' true "$0" add new/App-2.AppImage --permissions permissions.toml | sed 1,2d
 "$0" remove appimage-app-2 --yes
 ask 'no\n' true "$0" add new/App-2.AppImage --for $app | sed 1,2d; "$0" run $app
@@ -234,6 +236,7 @@ version 4 new/App-2.AppImage
 ask 'no\n' true "$0" add new/App-2.AppImage --for $app | grep -e ^This -e saved,
 ''', '''
 version 1
+from this file instead (--for ID)
 note: SAM has appimage-app-1 by the same name already. This file becomes an app of its own, with an empty home. If it is a newer version, update that app from this file instead
 Add This App? [Add]
 With these permissions, the app may
