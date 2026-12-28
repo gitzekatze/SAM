@@ -72,11 +72,12 @@
 // as one of SAM's folders, but for the home and the folders above it,
 // where every place lies: an app that could change such a link could move
 // the place. A link on the way to a place of rule 5 or 6 counts as that
-// place too, which only refuses more. A place of rules 2 to 4 counts also
-// where SAM cannot look at it now, as behind a folder that it cannot enter:
-// at the path that its name and the links up to there give, as a place that
-// does not exist does, since an app that may change the folder above could
-// open that folder again. A grant that breaks rule 1, 2, 3, 5
+// place too, which only refuses more. A place of rule 2 or 4, and the folder
+// of each app, counts also where SAM cannot look at it now, as behind a
+// folder that it cannot enter: at the path that its name and the links up to
+// there give, as a place that does not exist does, since an app that may
+// change the folder above could open that folder again. Where SAM cannot look
+// at its other own folders, no app starts. A grant that breaks rule 1, 2, 3, 5
 // or 6 is refused with an error that names the rule. The rules are checked
 // in the order 1, 2, 3, then 5 or 6, then 4, so a place that breaks
 // several is refused by the first. After rule 3, and before the others, a
