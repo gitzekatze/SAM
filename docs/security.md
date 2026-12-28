@@ -914,12 +914,14 @@ does not start until you have looked at its settings with
 **Limits.** A program of your account that aims at SAM can compute the checksum
 too. The checksum does not cover the unpacked app: SAM does not check at a
 start whether a program outside every box changed it. An app in its box cannot,
-as no grant shows SAM's own folders. The record also names the app's AppImage,
-which the app can read. Something that changed the record can at most make it
-name another AppImage, with the size, time and numbers that fit it: the app can
-read that one after your yes, wherever it lies, as the place rules do not check
-this path. A folder there, or a file that is no AppImage, stops the start, also
-after your yes. The review shows the path but does not look at what is there.
+as no grant shows SAM's own folders. The record also holds the path of the app's
+AppImage, and the app can read the file there. Something that changed this path
+can at most make it name another file that begins as an AppImage does, with the
+size, time and numbers that fit it: the app can read that one after your yes,
+wherever it lies, as the place rules do not check this path. A folder there, or
+any other file, stops the start, also after your yes. The review rates the path
+*Harmless* and does not look at what is there, so look at the path before you
+confirm.
 
 *Proven by:* `what_changed_outside_sam_starts_nothing_until_the_person_says_yes`, `a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_32_bit_app`, `a_program_asks_for_sam_and_only_the_full_word_is_a_yes`, `life-cycle-a-changed-app-does-not-start-until-reviewed`, `life-cycle-an-app-that-runs-is-not-reviewed`.
 
