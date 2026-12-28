@@ -8,7 +8,9 @@
 # each line it gets, runs a script once SAM asks, and then writes an answer; it
 # closes the pipe after one that is no whole line. A field that is missing in
 # the question, or one more, is an error. terminal.py does the same on a
-# terminal and answers "y".
+# terminal and answers "y". `review` shows what a script gets from a review: its
+# exit code, the answer, the ratings and the settings; `named` is the checksum
+# in that reply, and `confirm` a review with it.
 tools = '''
 exec 2>&1
 unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
@@ -25,6 +27,13 @@ add() {
         --checksum "$(sha256sum "$1" | cut -d' ' -f1)" >said 2>&1 || cat said
 }
 ask() { python3 ask.py "$@"; }
+named() { sed -n 's/.*"checksum":"\([0-9a-f]*\)".*/\1/p' reply; }
+review() {
+    "$0" --json review $app "$@" 2>/dev/null >reply; echo "code $?"
+    python3 -c 'import json; reply = json.load(open("reply")); data = reply["data"]
+print(reply["ok"], data.get("answer"), *(one["rating"] for one in data.get("may", [])), repr(data.get("permissions")))'
+}
+confirm() { review >/dev/null; "$0" review $app --checksum "$(named)" --yes; }
 cat >ask.py <<'END'
 import json, subprocess, sys
 
@@ -405,6 +414,62 @@ done: {'kept': [], 'removed': ['appimage-app-1']}
 .local/share/sam-jail/apps*
 ''']
 
+# A script's yes to a review. --yes alone confirms nothing, also where the
+# settings are harmless or did not change: SAM says what to type, and hands over
+# the settings, what they allow and a checksum. That covers where each folder
+# leads too. One from before another change confirms nothing: SAM refuses it
+# also without --yes, on a terminal and with --ask, where it asks nothing. With
+# the right one alone it asks, and with --yes it confirms, in capitals too.
+script = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+version 1; add App.AppImage; mkdir one two; ln -s one shared; cp $at/record.toml was
+nothing() { [ "$(cat was)" = "$(cat $at/record.toml)" ] && echo "nothing is confirmed"; }
+echo '# mine' >>$at/permissions.toml; review; old=$(named); review --yes
+"$0" review $app --yes 2>&1 | tail -n 1 | sed "s/$old/SUM/"; nothing
+echo "other settings:"
+printf 'network.access = "full"\nfiles.extra_folders = [{ path = "%s", access = "read-only" }]\n' \
+    "$PWD/shared" >>$at/permissions.toml
+review --checksum "$old" --yes; sum=$(named)
+python3 terminal.py true "$0" review $app --checksum "$old" | tr -d '\r' | tail -n 1 | sed "s/$sum/SUM/"
+nothing; ask 'yes\n' true "$0" review $app --checksum "$old" | sed "s/$sum/SUM/"
+ln -sfn two shared; review --checksum "$sum" --yes; nothing
+echo "these settings:"
+sum=$(named); ask 'no\n' true "$0" review $app --checksum "$sum" | sed -n -e 1p -e '$p'
+review --checksum "$(echo "$sum" | tr a-f A-F)" --yes
+grep ^granted $at/record.toml; grep -c "^check = .$sum" $at/record.toml
+"$0" run $app 2>/dev/null; review --yes
+''', '''
+code 1
+False needs-yes harmless 'format = 1\n# mine\n'
+code 1
+False needs-yes harmless 'format = 1\n# mine\n'
+sam-jail: SAM changed nothing without your yes. Read the list and answer on a terminal, without --yes and --checksum. In a script, once you agree with the list, run this, where the checksum stands for exactly these settings: sam-jail review appimage-app-1 --checksum SUM --yes
+nothing is confirmed
+other settings:
+code 1
+False needs-yes harmless some-access think-twice 'format = 1\n# mine\nnetwork.access = "full"\nfiles.extra_folders = [{ path = "{root}/script/shared", access = "read-only" }]\n'
+sam-jail: SAM changed nothing without your yes. Read the list and answer on a terminal, without --yes and --checksum. In a script, once you agree with the list, run this, where the checksum stands for exactly these settings: sam-jail review appimage-app-1 --checksum SUM --yes
+nothing is confirmed
+refused, needs-yes: SAM changed nothing without your yes. Read the list and answer on a terminal, without --yes and --checksum. In a script, once you agree with the list, run this, where the checksum stands for exactly these settings: sam-jail review appimage-app-1 --checksum SUM --yes
+code 1
+False needs-yes harmless some-access think-twice 'format = 1\n# mine\nnetwork.access = "full"\nfiles.extra_folders = [{ path = "{root}/script/shared", access = "read-only" }]\n'
+nothing is confirmed
+these settings:
+Confirm Its Settings? [Confirm]
+refused, needs-yes: SAM changed nothing without your yes.
+code 0
+True None None
+granted = ["{root}/script/two"]
+1
+version 1
+code 1
+False needs-yes harmless some-access think-twice 'format = 1\n# mine\nnetwork.access = "full"\nfiles.extra_folders = [{ path = "{root}/script/shared", access = "read-only" }]\n'
+''']
+
 # A record that something else than SAM changed, to name another AppImage and to
 # let the app run 32-bit programs. The review confirms both, so the program that
 # asks for SAM gets both to show, beside what the settings grant.
@@ -459,8 +524,8 @@ over 'echo bubblewrap 0.1.0; exit' "an old Bubblewrap"
 over 'case "$*" in *--look*) exit 1 ;; esac' "no look"
 over '' "a good Bubblewrap"
 echo '# mine' >>$at/permissions.toml; word "changed settings" true
-"$0" review $app --yes 2>/dev/null; word "a folder elsewhere" 'rm shared; ln -s two shared'
-"$0" review $app --yes 2>/dev/null; version 2; word "a new file" true
+confirm 2>/dev/null; word "a folder elsewhere" 'rm shared; ln -s two shared'
+confirm 2>/dev/null; version 2; word "a new file" true
 ''', '''
 no namespaces: "answer":"no-box", "answer":"no-box"
 an old Bubblewrap: "answer":"no-box", "answer":"no-box"

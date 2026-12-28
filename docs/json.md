@@ -30,7 +30,7 @@ fields and codes do not change it, so skip what you do not know.
 | `needs-yes` | The person has not agreed. SAM changed nothing |
 | `review` | The app's settings, or where its folders lead, changed outside SAM: `review` |
 | `add-again` | The app's AppImage changed: `add` it again |
-| `refused-place` | SAM never lets an app have this folder, or open this file |
+| `refused-place` | A place rule refuses this folder, or this file by this path: `error` says why |
 | `no-box` | This computer cannot build SAM's sandbox: `doctor` says why |
 | `usage` | SAM does not know the command or an argument: `help` |
 | `other-checksum` | The AppImage is not the one that `--checksum` names |
@@ -75,8 +75,8 @@ window or for people, and may change or go at any time.
   Take one you do not know as `dangerous`.
 - `success` is whether the start went as it should, not whether the app did its
   work. It is also true where a terminal program ended with an error code of its
-  own, and where SAM was asked to close, even before the app ran (`exit_code`
-  is then 143). Read `exit_code` too.
+  own, and where SAM was asked to close while the app ran. Where that came
+  before the app ran, it is false, and `exit_code` is 143. Read `exit_code` too.
 - `asked` is how many running starts SAM asked to close.
 - `removed` and `kept` are lists of IDs: the apps that this `uninstall` removed,
   and those that it could not remove, for example because they run. Both are
@@ -123,6 +123,14 @@ keeps need no yes of their own, and SAM takes no other content.
 
 For a new app with `--permissions` but without `--yes`, `data` holds `answer`
 alone, as SAM asks before it looks at the AppImage.
+
+For `review`, `--yes` alone is never a yes. `review ID` confirms nothing in a
+script and answers `needs-yes`, and `data` also holds `may`, `permissions` and
+`checksum`, all promised. Here `checksum` is not that of a file: it stands for
+the settings, for where their folders lead and for the rest of the app's record.
+Once the person agrees, run `review ID --checksum CHECKSUM --yes`. Where
+something of it changed in between, SAM confirms nothing and answers the same
+way again, with what is there now.
 
 `--ask` in place of `--json` is how SAM's window asks the person. It is not
 promised.

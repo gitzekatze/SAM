@@ -2802,6 +2802,34 @@ How these stay protected with the home writable:
   lies outside the read-only folder. On a file system that repeats inode
   numbers, as some network and FUSE mounts do, two folders can count as one
   place, which is too strict but never too open.
+- **A link that an app left hands it no other file.** An app that may change
+  a folder can leave a link there: `~/Downloads/report.pdf` that leads to
+  `~/Taxes/2026.pdf`. Opening that name with the app would hand it a file it
+  is not shown. So the new core (`core/`) refuses a file you open, before the
+  app starts, where SAM reaches it through a link in a folder that this start
+  shows writable, or in the app's private home, also where only one link of
+  several on the way lies there, where a folder on the way is the link, and
+  where that folder has a second name (a link or a bind mount). SAM names the
+  link and the file, and you open the file by the path that it leads to if you
+  want the app to have it. SAM cannot tell your own link in such a folder from
+  one of the app's, so it refuses that too, each time. Where your link leads to
+  a folder, such as `~/Documents/Work` to `/data/Work`, grant the app the folder
+  it leads to, and its files open again. SAM refuses nothing where the file lies
+  in a folder that you granted, as the app gains nothing by the link, and
+  nothing where your link lies in a folder that the app cannot change
+  (`a_link_that_an_app_left_hands_it_no_file`).
+  Not covered: a link the app left that now lies where the app can change
+  nothing: you took the folder away or made it read-only, you moved or copied
+  the link or a folder with it (`~/Downloads/trip` to `~/Pictures`), or a
+  read-only folder inside a writable one was missing at an earlier start, so
+  that the app could make it; a link in a writable folder that you reach by a
+  second path which SAM cannot tell to be the same folder, as can happen with a
+  network share that is mounted twice, or with a pool of disks beside its disk;
+  a link that one app left and you open with another, which then gets the file;
+  and files that you open with a program outside any box. Where a folder granted
+  read-only inside a writable one is reached by a second mount, a link in it
+  counts as one the app could have made, which is too strict but never too open.
+  Today's SAM follows a link in a granted folder.
 - **Extra folders remember where they lead.** When you grant an extra
   folder, read-only or writable, SAM remembers where it really leads,
   links followed (a `~/Music` that is a link to `/data/music` remembers
@@ -5070,10 +5098,10 @@ folder that a file written by hand names twice. It asks once too often rather
 than not: it does so also where a third folder keeps the place read-only, and
 where the record cannot tell the places apart. `sam-jail review`, and an add
 for an app the core has, have no such line: they ask in any case unless `--yes`
-is given, and list every folder the app may change; an add with a file also
-lists what that takes away. There is no `--yes` for a change: where a yes is
-needed and nobody can be asked, the core changes nothing, and a script hands in
-the whole file with `sam-jail add` (above).
+is given and enough, and list every folder the app may change; an add with a
+file also lists what that takes away. There is no `--yes` for a change: where a
+yes is needed and nobody can be asked, the core changes nothing, and a script
+hands in the whole file with `sam-jail add` (above).
 
 A place rule refuses a folder before the question. The core holds the app's lock
 alone from before it reads the settings until the new ones are stored, and
@@ -5304,7 +5332,18 @@ read-write.
   what the settings let the app do now, not what changed, and it does not
   run while the app does, so no two copies of an app run with different
   settings, as long as both use the same runtime folder and SAM's lock file
-  there stays in place.
+  there stays in place. `--yes` alone confirms nothing there. The refusal hands
+  over the settings with their ratings and a checksum, which covers the app's
+  record, the settings and where their folders lead. With `--checksum SUM
+  --yes` the core confirms exactly those, and it refuses any other checksum,
+  also where it could ask
+  (`a_program_asks_for_sam_and_only_the_full_word_is_a_yes`). Not covered: a
+  script that passes that checksum on without anybody reading the settings
+  confirms whatever they hold. And the record names the app's AppImage, which
+  the app can read. Where something changed the record to name another file or
+  folder, with the fingerprint that fits it, the app can read that one after a
+  yes. The review shows its path but rates it *Harmless*, so look at the path
+  before you confirm.
 - **App records saved by two SAM processes at once.** Every save of an app
   record takes one short record lock (the file `.records.lock` in SAM's apps folder), held
   only while the record is read, changed and written. Each save writes only
