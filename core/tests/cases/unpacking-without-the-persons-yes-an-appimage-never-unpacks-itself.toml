@@ -15,4 +15,4 @@ unreadable = true
 starter = true
 
 [expect]
-added = "asks to unpack itself"
+added = "needs-self-unpack"

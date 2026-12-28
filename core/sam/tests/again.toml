@@ -217,7 +217,7 @@ With its private home kept, it may
 - [Think twice] use every network, and services on this computer
 - [Think twice] read and change all the app saved, so agree only if you replaced the file yourself or know who did
 sam-jail: SAM changed nothing without your yes. --yes alone is not enough for what is rated "Think twice" or "Dangerous", nor where a kept folder leads elsewhere now. To add the app, run the command again on a terminal without --yes, read the list and answer there. In a script, take the permissions text from SAM's reply with --json, save it as FILE once you agree with it, and run: sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes
-needs your yes, appimage-app-1, True, App 2, SUM
+needs-yes, appimage-app-1, True, App 2, SUM
 format = 1
 files.opened_files = "read-only"
 network.access = "full"

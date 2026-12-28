@@ -215,21 +215,21 @@ impl Main {
         waits.dismiss();
         match done {
             // Its page opens, with what SAM said.
-            Ok(Added { app, entry }) => {
+            Ok(Added { app, name }) => {
                 let had = |list: &List| list.apps.iter().any(|a| a.app == app);
                 let did = match self.shown.borrow().as_ref().is_some_and(had) {
                     true => "updated",
                     false => "added",
                 };
-                let name = Some(entry.name).filter(|name| !name.is_empty());
-                self.toast(&format!("SAM {did} {}", name.as_ref().unwrap_or(&app)));
+                let name = if name.is_empty() { &app } else { &name };
+                self.toast(&format!("SAM {did} {name}"));
                 self.hints.borrow_mut().insert(app.clone(), (notes, None));
                 self.pages.pop_to_tag("apps");
                 app::open(self, &app);
             }
             // Who said no, or stopped it, knows.
-            Err(e) if e.answer == "needs your yes" || stop.is_cancelled() => {}
-            Err(e) if e.answer == "asks to unpack itself" => {
+            Err(e) if e.answer == "needs-yes" || stop.is_cancelled() => {}
+            Err(e) if e.answer == "needs-self-unpack" => {
                 notes.push(e.why);
                 let question = Question {
                     title: "Let the App Unpack Itself?".into(),

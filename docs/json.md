@@ -1,0 +1,108 @@
+# What SAM's new core replies to scripts
+
+`sam-jail --json COMMAND` ends its output with one line of JSON, the reply. This
+page is the contract of the new core in `core/`; until that core takes its
+place, today's `sam-jail` replies as `json-interface.md` says.
+
+```json
+{"ok": true, "data": {"app": "appimage-example-1"}}
+{"ok": false, "error": "SAM changed nothing without your yes. …", "data": {"answer": "needs-yes"}}
+```
+
+- `ok` is true only where the command did its work. Never read anything else as
+  a yes. Of `run`, `open` and `doctor`, read `success` and `can_run` too.
+- `error` is a sentence for a person. Its words may change.
+- `answer` says why SAM did not do it, in a code. `data` is null where no code
+  fits. Take a code you do not know as a refusal.
+- Where `ok` is false, the exit code is never 0: it is 2 for a command or an
+  argument that SAM does not know, 127 where the box of `run` or `open` did not
+  start, and else 1. Where `ok` is true, it is 0, but `run` and `open` end with
+  the app's own code, and `doctor` with 3 where apps cannot run.
+
+`sam-jail --json version` names the number of this contract, `contract`. It is
+now 1. It rises when something promised here changes or goes. New commands,
+fields and codes do not change it, so skip what you do not know.
+
+## Answers
+
+| `answer` | Why, and what helps |
+|---|---|
+| `needs-yes` | The person has not agreed. SAM changed nothing |
+| `review` | The app's settings, or where its folders lead, changed outside SAM: `review` |
+| `add-again` | The app's AppImage changed: `add` it again |
+| `refused-place` | SAM never lets an app have this folder, or open this file |
+| `no-box` | This computer cannot build SAM's sandbox: `doctor` says why |
+| `usage` | SAM does not know the command or an argument: `help` |
+| `other-checksum` | The AppImage is not the one that `--checksum` names |
+| `needs-self-unpack` | Only the AppImage's own code could unpack it: `--allow-self-unpack` allows that |
+| `over-limit` | Unpacking took more room, files, memory or time than SAM allows |
+| `not-appimage` | The file is no AppImage that SAM knows |
+| `incomplete` | The end of the file is missing, as in a download that stopped |
+| `other-processor` | The AppImage is for another kind of processor |
+| `damaged` | The AppImage does not unpack to an app |
+
+## Data
+
+Only the fields in the second column are promised. The others are for SAM's own
+window or for people, and may change or go at any time.
+
+| Command | Promised | Not promised |
+|---|---|---|
+| `add` | `app`, `name` | `copy`, `entry`, `facts`, `icon`, `other_entries`, `other_entries_all`, `read_only`, `unpacked_by` |
+| `set`, `review`, `remove` | `app` | |
+| `list` | `apps`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `shown` |
+| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `lost`, `others`; in `rows` `group`, `title`, `words`, `rare`, and the `title` of a choice |
+| `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
+| `stop` | `asked` | |
+| `logs` | `text` | |
+| `doctor` | `can_run` | `points` |
+| `version` | `version`, `contract` | |
+| `help` | | `help` |
+
+- `app` is the app's ID, which the other commands take. `name` is the app's own
+  word, so it may be empty or pass for another app's.
+- `state` is `ready`, `review`, `add-again`, or `broken` where SAM cannot use
+  what it stored.
+- `path` is exact, to hand back to SAM, or empty where SAM cannot tell it. In
+  `found`, `for` is the ID of the app that the file may be a newer version of,
+  or empty.
+- `key` and `value` are what `set` takes. A row with an empty `value` is no
+  setting.
+- `rating` is `harmless`, `some-access`, `think-twice` or `dangerous`; `refused`
+  where SAM never allows a folder; and empty where there is nothing to rate.
+  Take one you do not know as `dangerous`.
+- `success` is whether the start went as it should, not whether the app did its
+  work. It is also true where a terminal program ended with an error code of its
+  own, and where SAM was asked to close, even before the app ran (`exit_code`
+  is then 143). Read `exit_code` too.
+- `asked` is how many running starts SAM asked to close.
+
+## Adding an app without a person at the screen
+
+**For an app that SAM has, `--yes` alone lets in other content.** A changed
+AppImage, or one named with `--for`, can then read and change all that the app
+saved, and nobody was asked about that. Add `--checksum SUM` to take one content
+only.
+
+`--yes` alone is no yes to a permission rated `think-twice` or `dangerous`, nor
+to a folder that leads elsewhere than when the person confirmed it. SAM then
+adds nothing and answers `needs-yes`, and `data` also holds what the person must
+see and what confirms it, all of it promised:
+
+- `may`: what the app may do, a list of `rating` and `words`. The `words` are
+  for the person, and may change.
+- `permissions` and `checksum`: once the person agrees, save the text
+  `permissions` as FILE, and run
+  `add APPIMAGE --permissions FILE --checksum CHECKSUM --yes`. Repeat `--for`
+  and `--allow-self-unpack` if the first command had them: without `--for` the
+  file becomes a new app with an empty home. SAM takes a folder in FILE where it
+  leads at this second command, so a link that changed in between gives a place
+  that nobody saw, though never one that SAM refuses.
+- `app` and `changed`: of an app that SAM has, its ID and whether the AppImage
+  is another than before; null for a new one. `name` is as above.
+
+For a new app with `--permissions` but without `--yes`, `data` holds `answer`
+alone, as SAM asks before it looks at the AppImage.
+
+`--ask` in place of `--json` is how SAM's window asks the person. It is not
+promised.
