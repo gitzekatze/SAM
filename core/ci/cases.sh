@@ -11,7 +11,8 @@
 # at least in the release whose security fixes the core relies on, so a
 # runner image or a container that lags fails here, and its PipeWire, for
 # the sound relay and, with WirePlumber, for the sound server of the cases
-# with sound. The Ubuntu ones also build
+# with sound. The Fedora ones build SAM's package and install it
+# (core/packaging), and the cases judge its sam-jail. The Ubuntu ones also build
 # SAM's own Bubblewrap from upstream's pinned release, pass upstream's tests
 # and install it as /usr/libexec/sam/bwrap, and they keep Ubuntu's AppArmor
 # rule for user namespaces, with SAM's profile for /usr/bin/sam-jail. The
@@ -260,6 +261,8 @@ EOF
     exit "$result"
     ;;
 fedora-44 | fedora-45 | fedora-rawhide)
+    mkdir out
+    core/packaging/source.sh HEAD out
     # Fedora, Debian and Arch have neither DwarFS's tools nor, in their
     # containers, a user service manager.
     contained "registry.fedoraproject.org/fedora:${1#fedora-}" in-fedora
@@ -274,23 +277,25 @@ arch)
     contained docker.io/library/archlinux:base-20261220.0.641360@sha256:ff915a70e9b20e35d4bd0b596df4d5955ad252c3df03b9fcc8f71890ea5ae334 in-arch
     ;;
 in-fedora)
-    # glibc-static is for the core's static program (core/sam/build.rs).
-    dnf install -y --setopt=install_weak_deps=False rust cargo gcc glibc-static bubblewrap xdg-dbus-proxy \
-        squashfs-tools bsdtar util-linux dbus-daemon rpmdevtools libseccomp-devel systemd flatpak-spawn \
+    # SAM's package comes first, and no package brings what it only recommends,
+    # so nothing stands in for what the spec file forgot. GTK's picture loaders
+    # still bring Bubblewrap, and others systemd, so the package is asked for
+    # each program that SAM needs, apart from coreutils and the shell.
+    echo install_weak_deps=False >>/etc/dnf/dnf.conf
+    core/packaging/package.sh
+    for program in bsdtar busctl bwrap unsquashfs xdg-dbus-proxy; do
+        rpm -q --whatrequires "$(rpm -qf --qf '%{NAME}' "/usr/bin/$program")" | grep '^sam-jail-' ||
+            fail "SAM's package does not require the one with $program"
+    done
+    dnf install -y util-linux dbus-daemon flatpak-spawn \
         sway wayland-utils xorg-x11-xauth pipewire pipewire-pulseaudio wireplumber pulseaudio-utils \
-        python3-gobject-base glib2-devel pkgconf-pkg-config desktop-file-utils gdk-pixbuf2 glycin-loaders
+        python3-gobject-base desktop-file-utils gdk-pixbuf2 glycin-loaders
     "$0" cards
     export SAM_TEST_STAND_INS="/usr/bin/systemd-run /usr/bin/flatpak-spawn"
     export SAM_TEST_DWARFS="no dwarfsextract, no group"
-    have=$(rpm -q --qf '%{VERSION}-%{RELEASE}' xdg-dbus-proxy)
-    echo "xdg-dbus-proxy $have"
-    # 0: the same, 11: newer, 12: older; anything else an error.
-    rc=0
-    rpmdev-vercmp "$have" 0.1.9-1.fc44 >/dev/null || rc=$?
-    [ "$rc" -eq 0 ] || [ "$rc" -eq 11 ] || fail "xdg-dbus-proxy $have is older than 0.1.9-1.fc44"
     useradd -m tester
     chown -R tester /src
-    exec su tester -c "core/ci/cases.sh cases"
+    exec su tester -c "SAM_JAIL=/usr/bin/sam-jail core/ci/cases.sh cases"
     ;;
 in-debian)
     apt-get update
@@ -386,8 +391,12 @@ cases)
     [ -n "${SAM_TEST_STAND_INS:-}" ] || fail "SAM_TEST_STAND_INS names no program for the box test"
     [ -n "${SAM_TEST_DWARFS:-}" ] || fail "SAM_TEST_DWARFS names no DwarFS path for the self-unpack test"
     cargo build --manifest-path core/Cargo.toml --locked
+    # A system that installs SAM names the installed sam-jail, and the harness
+    # fails where there is none. The others judge the one just built.
+    export SAM_JAIL="${SAM_JAIL:-$PWD/core/target/debug/sam-jail}"
+    echo "The cases judge $SAM_JAIL"
     # All of the tests run, also after one that fails.
-    SAM_JAIL="${SAM_JAIL:-$PWD/core/target/debug/sam-jail}" exec cargo test --manifest-path core/Cargo.toml --locked --no-fail-fast
+    exec cargo test --manifest-path core/Cargo.toml --locked --no-fail-fast
     ;;
 *)
     fail "core/ci/cases.sh: no system $1"

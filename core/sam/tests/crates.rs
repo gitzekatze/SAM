@@ -1,5 +1,6 @@
-// What SAM is built from.
+// What SAM is built from, and the manual page that comes with it.
 
+use sam::record::{APPS, STATE};
 use std::fs;
 use std::path::Path;
 
@@ -51,4 +52,19 @@ fn a_release_checks_each_calculation() {
     let on = "\n[profile.release]\noverflow-checks = true\n";
     assert!(include_str!("../../Cargo.toml").contains(on));
     assert!(include_str!("../build.rs").contains("-Coverflow-checks=on"));
+}
+
+// The manual page shows what `sam-jail help` does, word for word, and names
+// the folders that SAM uses. Each "-" is "\-" there, or a reader would copy
+// another sign than the one to type.
+#[test]
+fn the_manual_page_says_what_help_says() {
+    let page = include_str!("../../packaging/sam-jail.1");
+    let code = include_str!("../src/bin/sam-jail.rs");
+    let help = code.split_once("const HELP: &str = \"\\\n").unwrap().1;
+    let help = help.split_once("\";\n").unwrap().0;
+    let (apps, logs) = (format!("/{APPS}/ID\n"), format!("/{STATE}/logs/ID\n"));
+    for text in [format!("\n{help}\n.EE\n"), apps, logs] {
+        assert!(page.contains(&text.replace('-', "\\-")), "{text}");
+    }
 }

@@ -31,7 +31,8 @@ All code lies in `core/`, in three Rust packages:
 
 `core/sam/src/lib.rs` names the library's modules with a line for each, and
 each module begins with a comment that explains it. `core/ci` holds what the
-continuous integration runs.
+continuous integration runs, and `core/packaging` what SAM's packages are made
+from.
 
 ## What happens when an app is added
 
@@ -172,7 +173,7 @@ way. Such tests lie beside the library, in `core/sam/tests`.
 
 SAM belongs into system folders, where no app can change it, and where the
 package manager updates it. So the menu entries start `/usr/bin/sam-jail` and
-nothing else, and SAM does not update itself. Packages do not exist yet; until
+nothing else, and SAM does not update itself. No package is offered yet; until
 then people [build SAM from source](install.md) into the same place.
 
 Ubuntu lets a program build sandboxes only if an AppArmor profile names it.
