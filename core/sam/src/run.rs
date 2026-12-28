@@ -122,6 +122,16 @@
 // and there it finds what each lacks of Landlock (lost()): the log holds that
 // too, but the last one may be that of a later start.
 //
+// Until it ends, a start also keeps its own handle of each of the app's
+// places (Base::handles), so that the computer refuses to unmount a drive
+// that is such a place or holds one, as it does where an app without a box
+// has a file open. The box alone does not count for that: its mounts are its
+// own, so the unmount would succeed while the drive stays in use, and who
+// then unplugs it can lose what is not written yet. A drive mounted below a
+// granted folder has no handle: while the app has no file open on it, the box
+// lets it go with the unmount, but a room that shows it keeps it until the
+// room ends (rooms.rs). A forced unmount (`umount -l`) succeeds all the same.
+//
 // SAM alone holds the writing end of a pipe to the box (Base::stays). So
 // nothing that runs in the box outlives SAM, however SAM ends and at
 // whatever point: before the release the box starts nothing, and after it
@@ -146,9 +156,9 @@
 // the box with it, as that pipe ends. Before the release SAM looks at the
 // request as it waits, and once more right after it, as no byte may count as
 // the release: it starts nothing, nor the app once more for a name it
-// learned. Either way the start counts as a success, "closed by SAM".
-// Further requests change nothing. A SAM that is stopped, as by Ctrl-Z,
-// holds the pipe, so the app runs on.
+// learned. Either way it was "closed by SAM", and a success only where the
+// app ran. Further requests change nothing. A SAM that is stopped, as by
+// Ctrl-Z, holds the pipe, so the app runs on.
 //
 // A second box runs beside the app's, for the service that builds boxes for
 // the app's own programs (rooms.rs): with the app's view and never more than
@@ -268,9 +278,9 @@ pub struct Start<'a> {
 // report of Landlock ("landlock full, version 7, fence on"). Where the
 // helper never reported, the app never ran: `layers` is none, the code 127,
 // so that a script never goes on as if it had, and the summary says why. A
-// start that SAM was asked to close succeeded, however the app ended; where
-// SAM never let its box go on, the code is 143, as for a program that
-// SIGTERM ended, and `layers` is empty.
+// start that SAM was asked to close succeeded, however the app ended; but not
+// where SAM never let its box go on: there the code is 143, as for a program
+// that SIGTERM ended, and `layers` is empty.
 #[derive(Debug)]
 pub struct Ended {
     pub code: i32,
@@ -334,7 +344,7 @@ pub(crate) fn put(pipe: i32, byte: libc::c_int) {
 fn closed() -> Ended {
     Ended {
         code: 128 + libc::SIGTERM,
-        success: true,
+        success: false,
         summary: CLOSED.into(),
         layers: Some(String::new()),
         reason: None,
@@ -509,6 +519,9 @@ pub fn start(
         writes.extend(writable.then_some(place));
     }
     b.bind(handle(&folder, "app")?, APP);
+    // Until this function returns, both boxes gone, so that nobody unmounts a
+    // drive in use; before any pipe or socket is in the box.
+    let _in_use = b.handles();
     if network {
         b.args(["--share-net"]);
         b.bind_try(Path::new("/run/systemd/resolve"));
@@ -591,11 +604,13 @@ pub fn start(
     boxes::on_closing(&mut command, libc::SIG_IGN);
     let begun = Instant::now();
     let started = command.spawn();
-    // The box keeps what it was handed; SAM's own copies close now.
+    // The box keeps what it was handed; SAM's own copies close now, but for
+    // those of its places.
     drop(command);
     let mut said = String::new();
     let ended = started.map(|mut child| {
-        // The second box, of which no handle stays with SAM either.
+        // The second box, of which no handle stays with SAM either, but for
+        // those of its places, which are the same.
         let beside = twin.map(|b| {
             let (mut command, end, held) = boxed(b?, &service, host)?;
             boxes::on_closing(&mut command, libc::SIG_IGN);
@@ -1123,10 +1138,15 @@ pub fn remove(home: &Path, data: &Path, runtime: &Path, id: &str) -> Result<Opti
 // the question, as the start would refuse it after a yes too. SAM holds the
 // app's lock in the runtime folder alone throughout, so no copy of the app
 // runs (locked()).
+//
+// For a script's yes `agreed` also gets the text of the settings, and the check
+// that the record gets with a yes. That covers all that a yes confirms, the
+// AppImage that the record names and the places too, so it stands for exactly
+// this.
 pub fn review(
     host: &Host,
     id: &str,
-    agreed: impl FnOnce(&Question) -> Result<(), Error>,
+    agreed: impl FnOnce(&Question, &str, &str) -> Result<(), Error>,
 ) -> Result<(), Error> {
     let id = AppId::new(id)?;
     let _held = locked(host.runtime(), &id, Some("review its settings"))?;
@@ -1149,7 +1169,7 @@ pub fn review(
         id.as_str()
     );
     let question = Question::new("Confirm Its Settings?", "Confirm", says, may);
-    agreed(&question)?;
+    agreed(&question, &text, &record.sealed(&text)?.check)?;
     record.write(&id.folder(host.home()), &text)
 }
 

@@ -751,6 +751,12 @@ impl Base {
         number
     }
 
+    // The descriptors the box has by now, the same ones, for who keeps them
+    // open longer than the command (run::start).
+    pub fn handles(&self) -> Vec<Arc<OwnedFd>> {
+        self.fds.clone()
+    }
+
     // Has Bubblewrap read the memory file `file` for its option `how`.
     fn reads(&mut self, how: &str, file: File) {
         self.memory.push((self.fds.len(), self.args.len() + 1));

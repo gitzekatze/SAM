@@ -47,7 +47,8 @@ ln -s ../own Pictures/own; ln -s ../../own Downloads/kept/own
 mount --bind Downloads media
 mount --bind disk Downloads/stick
 mount --bind disk stick
-"$0" review app --yes >/dev/null 2>&1
+sum=$("$0" --json review app 2>/dev/null | sed 's/.*"checksum":"\([0-9a-f]*\)".*/\1/')
+"$0" review app --checksum $sum --yes >/dev/null 2>&1
 
 open Downloads/report.pdf
 plant Taxes/2026.pdf Downloads/report.pdf; open Downloads/report.pdf; open way

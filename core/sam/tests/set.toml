@@ -542,7 +542,8 @@ meanwhile='"$0" run appimage-app-1; "$0" set appimage-app-1 desktop.gpu=off
 ask yes "$meanwhile" "folder:$PWD/shared=read-write"; stored; led; grep -c other $at/permissions.toml
 "$0" list | head -n 1; "$0" --json run $app 2>/dev/null | grep -o '"answer":"[^"]*"'
 echo "# mine" >>$at/permissions.toml; ask yes true desktop.gpu=off | cut -c1-84; stored
-"$0" review $app --yes >/dev/null 2>&1; ask no true desktop.gpu=off
+sum=$("$0" --json review $app 2>/dev/null | sed 's/.*"checksum":"\([0-9a-f]*\)".*/\1/')
+"$0" review $app --checksum $sum --yes >/dev/null 2>&1; ask no true desktop.gpu=off
 echo "format = 2" >$at/record.toml; change desktop.sound=true; stored
 ''', '''
 {"data": null, "error": "appimage-app-1 is running (maybe only in the system tray). Close it first, then change what it may do.", "ok": false}
@@ -630,7 +631,7 @@ def reply(*args):
     return json.loads((out.splitlines() or ['{"ok": "no reply"}'])[-1])
 
 args = {"add": ["Other.AppImage", "--yes"], "remove": ["appimage-other-1", "--yes"], "list": [],
-        "set": [app, "files.opened_files=read-only"], "review": [app, "--yes"], "doctor": [],
+        "set": [app, "files.opened_files=read-only"], "doctor": [],
         "version": [], "help": [], "uninstall": ["--yes"]}
 said = reply("add", "App.AppImage", "--permissions", "risky.toml")
 print("add", said["ok"], [name for name in sorted(keys(said["data"])) if f"`{name}`" not in adding + "`answer`"])
@@ -638,6 +639,9 @@ for line in re.findall(r"^\| (`.*) \|$", data, re.M):
     commands, *fields = (re.findall("`([^`]+)`", cell) for cell in line.split(" |"))
     for command in commands:
         said = reply(command, *args.get(command, [app]))
+        if command == "review":
+            print("review", said["ok"], sorted(said["data"]))
+            said = reply("review", app, "--checksum", said["data"]["checksum"], "--yes")
         print(command, said["ok"], sorted(keys(said.get("data")) ^ set(sum(fields, []))))
 END
 ''', '''
@@ -645,6 +649,7 @@ answers []
 add False []
 add True []
 set True []
+review False ['answer', 'checksum', 'may', 'permissions']
 review True []
 remove True []
 list True []

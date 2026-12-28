@@ -296,7 +296,7 @@ impl Record {
     // Stored or Fingerprint may change its place, its name or its form, and
     // one added later is left out while it says nothing
     // (skip_serializing_if), or every record from before would look changed.
-    fn sealed(&self, permissions: &str) -> Result<Stored, Error> {
+    pub(crate) fn sealed(&self, permissions: &str) -> Result<Stored, Error> {
         let mut stored = Stored {
             _format: 1,
             check: String::new(),
@@ -327,12 +327,12 @@ impl Record {
 // record.toml as it is stored; format_1 has read its format.
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Stored {
+pub(crate) struct Stored {
     #[serde(rename = "format")]
     _format: u32,
     // Missing in a record of a SAM that knew no check yet: it fits nothing.
     #[serde(default)]
-    check: String,
+    pub(crate) check: String,
     id: String,
     appimage: PathBuf,
     x86_32: bool,
