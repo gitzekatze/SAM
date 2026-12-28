@@ -1,0 +1,30 @@
+# SAM's package for Arch Linux.
+pkgname=sam-jail
+pkgver=0.2.0
+pkgrel=1
+pkgdesc='Runs AppImages in a sandbox with only the permissions you allow'
+arch=(x86_64)
+url=https://github.com/gitzekatze/SAM
+# SAM's own; the one that its icon has and every crate in it offers; and that of
+# glibc, which is part of SAM's one static program.
+license=('GPL-3.0-or-later AND MIT AND LGPL-2.1-or-later')
+# An older Bubblewrap follows links that an app planted, and an older
+# xdg-dbus-proxy lets an app past the filter (CVE-2026-94422).
+depends=('bubblewrap>=0.12.0' coreutils glib2 glibc graphene gtk4 libadwaita libarchive libgcc
+         libseccomp squashfs-tools systemd 'xdg-dbus-proxy>=0.1.9')
+makedepends=(cargo)
+optdepends=('desktop-file-utils: the file manager offers SAM for AppImages'
+            'pipewire-pulse: sound for apps')
+# SAM's own settings for a release hold (core/Cargo.toml), as in every package.
+options=(!buildflags !debug)
+source=("$url/releases/download/v$pkgver/$pkgname-$pkgver.tar.xz")
+# The archive holds this file, so its checksum cannot stand here.
+sha256sums=(SKIP)
+
+build() {
+  make -C "$pkgname-$pkgver/core"
+}
+
+package() {
+  make -C "$pkgname-$pkgver/core" DESTDIR="$pkgdir" install
+}
