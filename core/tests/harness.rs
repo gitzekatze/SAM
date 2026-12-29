@@ -401,9 +401,9 @@
 //             opened_files = "read-write" }      (true says the same)
 //   network = { access = "none" }      (or "full")
 //   desktop = { wayland, x11, gpu, sound, dbus, links_unasked, input_method,
-//               saved_logins, media_keys, show_in_folder }      (each true or
-//               false)
-//   devices = { game_controllers }
+//               saved_logins, media_keys, show_in_folder, screen_sharing }
+//               (each true or false)
+//   devices = { game_controllers, camera }
 //   engine = { nested_sandboxes }
 //
 // User folders are desktop, documents, downloads, music, pictures and

@@ -1,0 +1,90 @@
+# The script of the test in cameras.rs, and what it shows on its output and
+# errors.
+
+# Stand-ins, laid over the computer's own in the script's mount namespace: a
+# /dev that holds the six nodes that Bubblewrap takes from it and the ones to
+# try, udev's records, and the devices' folders in /sys. /dev/video0 is one of
+# /dev/zero (1:5), which stands for a camera that is always an honest one, and
+# /dev/video1 is one of /dev/full (1:7), of which udev tells something else at
+# each start. The app tells each node that it sees beside Bubblewrap's, with its
+# number and how many of 4 bytes it reads. As the honest camera is in each line,
+# no refusal is that of a box without any.
+#
+# The other names that the kernel has for such devices, and a link, lead to the
+# honest camera, so that the name alone keeps them out. Then /dev/video1 is a
+# device that can do nothing with pictures, that puts them out, that takes and
+# puts them, as a codec does, that is a radio, and that captures and has more to
+# it, as a television card has; and one without a record.
+#
+# At last all that the app sees of devices in /sys, but for the processors, and
+# what a sandbox of its own shows, an app that may share the screen, and one
+# without either permission. The script is root in its namespace, for its mounts.
+# SAM runs as another user (`sam`), as in pads.toml.
+script = '''
+sam() { unshare --map-user=1000 --map-group=1000 "$0" "$@" 2>&1; }
+mkdir dev udev sys
+for node in null zero full random urandom tty; do
+    : >dev/$node
+    mount --bind /dev/$node dev/$node
+done
+for node in video0 media0 radio0 vbi0 swradio0 v4l-subdev0 v4l-touch0; do
+    : >dev/$node
+    mount --bind /dev/zero dev/$node
+done
+: >dev/video1
+mount --bind /dev/full dev/video1
+ln -s video0 dev/video2
+mount --rbind dev /dev
+mount --bind udev /run/udev/data
+mount --bind sys /sys/dev/char
+for number in 1:5 1:7; do
+    mkdir "/sys/dev/char/camera${number#1:}"
+    echo Camera >"/sys/dev/char/camera${number#1:}/name"
+    ln -s "camera${number#1:}" "/sys/dev/char/$number"
+done
+can() { printf 'E:ID_V4L_VERSION=2\nE:ID_V4L_CAPABILITIES=%s\n' "$2" >"/run/udev/data/c$1"; }
+start() {
+    echo "$1 $(sam run camera -- -c '
+        for node in $(ls /dev | grep -vxE "console|core|fd|full|null|ptmx|pts|random|shm|std.*|tty|urandom|zero"); do
+            echo "$node $(stat -c %t:%T "/dev/$node") $(head -c 4 "/dev/$node" | wc -c)"
+        done')" | tr '\n' ' ' | sed 's/ $/\n/'
+}
+can 1:5 :capture:
+for does in : :video_output: :capture:video_output: :radio: :capture:video_overlay:audio:tuner:; do
+    can 1:7 $does
+    start $does
+done
+rm /run/udev/data/c1:7
+start "no record"
+can 1:7 :capture:
+sam run camera -- -c '
+    for at in /sys/dev/char/camera5/name /sys/class/video4linux/video2; do
+        touch $at 2>/dev/null && echo "changed: $at" || echo "refused: $at"
+    done
+    find /sys -path /sys/devices/system -prune -o ! -type d -printf "%p %l\n" | sed "s/ \$//" | sort
+    see="for at in /dev/video0 /sys/class/video4linux /run/udev; do [ ! -e \$at ] || echo \$at; done; echo and no more"
+    echo the app sees $(sh -c "$see")
+    echo a sandbox of its own sees $(bwrap --bind / / sh -c "$see" 2>&1)'
+for app in screen off; do
+    sam run $app -- -c 'ls -d /dev/video* /sys/class/video4linux 2>/dev/null || echo neither'
+done
+'''
+
+shown = '''
+: video0 1:5 4
+:video_output: video0 1:5 4
+:capture:video_output: video0 1:5 4
+:radio: video0 1:5 4
+:capture:video_overlay:audio:tuner: video0 1:5 4 video1 1:7 4
+no record video0 1:5 4
+refused: /sys/dev/char/camera5/name
+refused: /sys/class/video4linux/video2
+/sys/class/video4linux/video0 /sys/dev/char/camera5
+/sys/class/video4linux/video1 /sys/dev/char/camera7
+/sys/dev/char/camera5/name
+/sys/dev/char/camera7/name
+the app sees /dev/video0 /sys/class/video4linux and no more
+a sandbox of its own sees and no more
+neither
+neither
+'''

@@ -1,0 +1,115 @@
+# The scripts of the test in sharing.rs, and what they show on their output and
+# errors.
+
+# In place of the D-Bus filter a program that notes which calls of the portal
+# for the camera, the screen, a session, or mouse and keyboard its rules let
+# through, and is then the computer's own filter; and in place of systemd-run
+# one that notes the unit it is to make, its number as N, does what `does` says,
+# and is then the command it was given. No bus runs: a filter connects to one
+# only when the app does.
+#
+# First the apps for which SAM needs no unit. Then the one that may share the
+# screen but not use the camera: with a service manager that puts it in the unit
+# it asks for, which this systemd-run only says of the kernel's list, in place
+# of the command that reads it; without a menu entry, as the portal then knows no
+# name for it either; and with a manager that puts it nowhere, and none at all.
+script = '''
+cp /usr/bin/xdg-dbus-proxy filter
+cat >proxy <<EOF
+#!/bin/sh
+printf '%s\n' "\$@" | sed -n 's/^--call=org.freedesktop.portal.Desktop=org.freedesktop.portal.\(Camera\|RemoteDesktop\|ScreenCast\|Session\)/lets through \1/p' >>"$PWD/noted"
+exec "$PWD/filter" "\$@"
+EOF
+cat >run <<EOF
+#!/bin/sh
+unit=\${5#--unit=}
+printf 'the unit %s\n' "\$unit" | sed 's/[0-9]*\.scope/N.scope/' >>"$PWD/noted"
+while [ "\$1" != -- ]; do shift; done
+shift
+. "$PWD/does"
+exec "\$@"
+EOF
+chmod +x proxy run
+mount --bind proxy /usr/bin/xdg-dbus-proxy
+mount --bind run /usr/bin/systemd-run
+start() {
+    : >noted
+    echo "== $1, $2"
+    "$0" run $1 -- -c 'echo started' 2>&1
+    cat noted
+}
+entry=.local/share/applications/sam-screen-1.desktop
+mkdir -p .local/share/applications
+: >$entry
+echo 'case $unit in *probe*) printf "0::/app.slice/%s\n" "$unit"; exit; esac' >does
+for app in neither camera both no-bus; do start $app "a name"; done
+start screen-1 "a name"
+rm $entry
+start screen-1 "no entry"
+: >$entry
+: >does
+start screen-1 "another unit"
+echo 'exit 1' >does
+start screen-1 "no manager"
+'''
+
+shown = '''
+== neither, a name
+started
+== camera, a name
+started
+lets through Camera.*@/org/freedesktop/portal/desktop
+== both, a name
+started
+lets through ScreenCast.*@/org/freedesktop/portal/desktop
+lets through Camera.*@/org/freedesktop/portal/desktop
+lets through Session.*@/org/freedesktop/portal/desktop/session/*
+== no-bus, a name
+started
+== screen-1, a name
+started
+the unit app-sam\x2dscreen\x2d1-probeN.scope
+the unit app-sam\x2dscreen\x2d1-N.scope
+lets through ScreenCast.*@/org/freedesktop/portal/desktop
+lets through Session.*@/org/freedesktop/portal/desktop/session/*
+== screen-1, no entry
+sam-jail: The app cannot share your screen: your desktop would not know the app by a name, and might then open your camera to it as well. Allow it the camera too, if it may have both.
+started
+== screen-1, another unit
+sam-jail: The app cannot share your screen: your desktop would not know the app by a name, and might then open your camera to it as well. Allow it the camera too, if it may have both.
+started
+the unit app-sam\x2dscreen\x2d1-probeN.scope
+== screen-1, no manager
+sam-jail: The app cannot share your screen: your desktop would not know the app by a name, and might then open your camera to it as well. Allow it the camera too, if it may have both.
+started
+the unit app-sam\x2dscreen\x2d1-probeN.scope
+'''
+
+# The same app with the computer's own programs: while it runs, whoever is in
+# the unit that names it, which is SAM's filter alone. Where the person has no
+# service manager, SAM says what the app cannot do.
+real = '''
+[ ! -d {run} ] || export XDG_RUNTIME_DIR={run}
+home=.local/share/sam-jail/apps/screen-1/home
+"$0" run screen-1 -- -c '
+    : >~/up
+    n=0
+    until [ -e ~/go ] || [ $n = 600 ]; do sleep 0.1; n=$((n + 1)); done
+    echo started' 2>&1 &
+until [ -e $home/up ] || ! kill -0 $! 2>/dev/null; do sleep 0.1; done
+for process in /proc/[0-9]*; do
+    grep -q 'app-sam.x2dscreen.x2d1-[0-9]*\.scope$' $process/cgroup 2>/dev/null && echo "named: $(cat $process/comm)"
+done
+: >$home/go
+wait
+'''
+
+named = '''
+named: xdg-dbus-proxy
+started
+'''
+
+unnamed = '''
+sam-jail: The app cannot share your screen: your desktop would not know the app by a name, and might then open your camera to it as well. Allow it the camera too, if it may have both.
+started
+'''
