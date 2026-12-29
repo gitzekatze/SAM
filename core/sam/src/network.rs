@@ -90,8 +90,12 @@ pub fn show(
     tell: &mut dyn FnMut(&str),
 ) -> Result<Follows, Error> {
     b.args(["--share-net"]);
-    // It holds the socket by which systemd's name service answers programs.
-    b.bind_try(Path::new("/run/systemd/resolve"));
+    // The one socket by which programs find names with systemd's name service, as
+    // Flatpak shows it. Another in its folder tells what names all programs look
+    // up. Where the service makes a new one while the app runs, as at each start
+    // of its own up to systemd 257, nobody answers at this one, and the C library
+    // goes on with the next way that nsswitch.conf names, at last resolv.conf.
+    b.bind_try(Path::new("/run/systemd/resolve/io.systemd.Resolve"));
     let folder = mine.join("network");
     let made = new_private_folder(&folder).and_then(|()| open_file(&folder));
     b.bind(made.map_err(|e| failed(&folder, e))?, AT);

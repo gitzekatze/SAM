@@ -45,10 +45,10 @@ places to it.
 | `/proc`, `/dev` | The box's own: only the app's processes, and only harmless devices such as `/dev/null`. |
 
 A permission adds what it needs: the network the computer's own files for
-finding names, such as `/etc/hosts`, the graphics card its devices, their
-folders in `/sys` and its drivers' files, a [camera](#camera) its node and its
-folder in `/sys`, and game controllers theirs in `/dev/input` and
-[some files that describe them](#game-controllers).
+finding names, such as `/etc/hosts`, and [one socket](#network) for that, the
+graphics card its devices, their folders in `/sys` and its drivers' files, a
+[camera](#camera) its node and its folder in `/sys`, and game controllers theirs
+in `/dev/input` and [some files that describe them](#game-controllers).
 
 Everything else is missing. The login and administration files such as
 `/etc/shadow` are not in the box, nor are your other apps' data, and of
@@ -68,7 +68,7 @@ its command inside the box, and `flatpak-spawn` is one that refuses.
 program's memory, for anything in a box, as SAM sets its largest size to zero.
 Many systems hand a crash to a program of their own instead. systemd's keeps
 to that size; another one may not, and could store the app's data. No test
-covers this.
+covers such a program.
 
 **Limits**
 
@@ -78,7 +78,7 @@ covers this.
   desktop, the distribution and its installed libraries. `/proc` also tells
   every app about the hardware, such as the processor and the memory.
 
-*Proven by:* `the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers`, `usr_local_lib_is_shown_only_without_a_link_on_its_way_but_fedora_atomics`, `places-the-apps-own-home-holds-nothing-of-yours`, `places-only-granted-folders-are-shown`, `layers-the-box-shows-nothing-of-the-computers-users-login-files-and-processes`, `layers-the-box-keeps-its-root-its-shared-memory-and-the-sessions-variables`, `layers-the-box-keeps-its-programs-and-temporary-folders-to-itself`.
+*Proven by:* `every_case_holds_on_the_sam_judged` (it lists in each case what the box holds in `/`, `/dev`, `/run` and the runtime folder), `the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers`, `usr_local_lib_is_shown_only_without_a_link_on_its_way_but_fedora_atomics`, `places-the-apps-own-home-holds-nothing-of-yours`, `places-only-granted-folders-are-shown`, `layers-the-box-shows-nothing-of-the-computers-users-login-files-and-processes`, `layers-the-box-keeps-its-root-its-shared-memory-and-the-sessions-variables`, `layers-the-box-keeps-its-programs-and-temporary-folders-to-itself`.
 
 ## The place rules
 
@@ -494,8 +494,17 @@ or only through a link that an app could have made, the app has none, not the
 one from before, and in the place of `hosts` one that names `localhost` alone.
 The app's log says why.
 
+On many computers programs also ask systemd's name service (systemd-resolved),
+by a socket. The app has that one socket. The service has a second one, by which
+a program can ask what names all others look up, and the desktop then asks you
+for an administrator's password. SAM does not show it to the app.
+
 **Limits**
 
+- Up to systemd 257, as on Debian 13, the socket is a new one each time the
+  service starts. An app that ran before then finds names by its copies of the
+  files alone, and may not find one that only the service knows, such as a name
+  in your home network, until you start the app again.
 - Sometimes the computer does not tell SAM of a change, as where other programs
   use up what it allows of that. SAM then looks every 5 seconds, and for that
   long the app may still ask the name servers from before, also after a VPN came
@@ -528,7 +537,9 @@ The app's log says why.
 
 *Proven by:* `layers-without-the-network-the-box-has-only-its-own-loopback`,
 `a_running_app_follows_the_name_servers_to_another_network`,
-`desktop-an-app-without-the-network-asks-the-portal-nothing-about-it`.
+`desktop-an-app-without-the-network-asks-the-portal-nothing-about-it`, and, for
+the socket on a computer that has the service,
+`every_case_holds_on_the_sam_judged`.
 
 ## Windows and graphics
 
