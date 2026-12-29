@@ -1384,8 +1384,9 @@ it is as before
 # also names what SAM takes from the app, or a note does where nothing is new and SAM
 # asks nothing, and `undo` takes it all back, for one app and for several, which get
 # it by one question; what another program writes into the preset while SAM asks is
-# not in it. A preset stands beside another app's own change. What becomes of the
-# preset later changes no app.
+# not in it. Both also name what is risky and stays on, as no preset holds it, and are
+# silent where nothing of the kind is on. A preset stands beside another app's own
+# change. What becomes of the preset later changes no app.
 #
 # SAM asks about anything new that a preset gives, also where nothing of it is risky
 # and SAM would not ask about the same change by hand. Where a folder in it is a link
@@ -1435,6 +1436,7 @@ ask no true like=preset:Mine; ask no true like=preset:../Hand | cut -c1-60
 {"data": {"preset": "Mine"}, "ok": true}
 {"data": {"preset": "Mine"}, "ok": true}
 Let the App Do This? [Allow] SAM takes from appimage-app-1: "Network access", "/own"
+No preset changes these, so they stay on where an app has them: "X11 / XWayland"
 With this change, appimage-app-1 may
 - [Harmless] read your Documents folder
 - [Some access] read "/work"
@@ -1442,6 +1444,7 @@ With this change, appimage-app-1 may
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 desktop.x11=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] format=1 network.access=full
 Let the App Do This? [Allow] SAM takes from appimage-app-1: "Network access", "/own"
+No preset changes these, so they stay on where an app has them: "X11 / XWayland"
 With this change, appimage-app-1 may
 - [Harmless] read your Documents folder
 - [Some access] read "/work"
@@ -1454,9 +1457,11 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 {"data": {"app": "appimage-app-1"}, "ok": true}
 desktop.x11=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] format=1 network.access=full
 desktop.saved_logins=True desktop.x11=True files.extra_folders=[{'path': '/work', 'access': 'read-only'}] files.user_folders.documents=read-only format=1
+{"note": "No preset changes these, so they stay on where an app has them: \"X11 / XWayland\""}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 
-Let These Apps Do This? [Allow] With this change, the apps named in each line may
+Let These Apps Do This? [Allow] No preset changes these, so they stay on where an app has them: "X11 / XWayland"
+With this change, the apps named in each line may
 - [Harmless] read your Documents folder: appimage-two-1
 - [Some access] read "/work": appimage-two-1
 - [Think twice] read and change all passwords in your keyring: appimage-two-1
@@ -1488,6 +1493,7 @@ Let the App Do This? [Allow] With this change, appimage-three-1 may
 {"data": {"app": "appimage-three-1"}, "ok": true}
 desktop.sound=True files.user_folders.documents=read-only format=1
 Let These Apps Do This? [Allow] SAM takes from appimage-two-1: "Passwords & keyring", "/work"
+No preset changes these, so they stay on where an app has them: "X11 / XWayland"
 With this change, the apps named in each line may
 - [Harmless] read your Documents folder: appimage-app-1
 - [Some access] play sound and record the microphone: appimage-app-1
@@ -1512,6 +1518,7 @@ desktop.sound=True files.user_folders.documents=read-only format=1
 
 {"data": {"preset": "Keys"}, "ok": true}
 {"note": "SAM takes from appimage-three-1: \"Sound & microphone\", \"Documents\""}
+{"note": "No preset changes these, so they stay on where an app has them: \"X11 / XWayland\""}
 {"data": {"apps": ["appimage-three-1", "appimage-app-1"], "left_out": [], "undo": ["appimage-three-1", "desktop.sound=true", "files.user_folders.documents=read-only"]}, "ok": true}
 {"data": {"app": "appimage-three-1"}, "ok": true}
 {"note": "SAM takes from appimage-three-1: \"Sound & microphone\", \"Documents\""}
@@ -1523,6 +1530,53 @@ Refused] place rule 2
 desktop.x11=True format=1
 {"data": null, "error": "You have no preset \"Mine\"", "ok": false}
 {"data": null, "error": "\"../Hand\" is no name for a preset
+''']
+
+# What is for one app alone gets into no preset and by none into another app: the SSH
+# agent and all of /usr. SAM saves neither, sets neither in a preset, and passes over
+# both in one that a person wrote by hand. An app that gets a preset keeps its own. SAM
+# says so, in the question or in a note, by the titles; and neither what it takes nor
+# `undo` names them.
+apart = ['''
+format = 1
+network.access = "full"
+desktop.ssh_agent = true
+files.all_of_usr = true
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+echo "format = 1" >two.toml; add; add Two two.toml; stored
+preset Mine no true like=$app; preset None no true; cp permissions.toml $presets/Hand.toml
+for word in desktop.ssh_agent=true files.all_of_usr=true; do preset Mine no true $word; done
+held Mine
+for name in Mine Hand; do ask no true $two like=preset:$name; done
+ask yes true $two like=preset:Hand | tail -n 1; stored; each $two
+ask no true $two like=preset:None; stored; each $two
+''', '''
+desktop.ssh_agent=True files.all_of_usr=True format=1 network.access=full
+{"data": {"preset": "Mine"}, "ok": true}
+{"data": {"preset": "None"}, "ok": true}
+{"data": null, "error": "\"desktop.ssh_agent\" depends on the app, so no preset holds it", "ok": false}
+{"data": null, "error": "\"files.all_of_usr\" depends on the app, so no preset holds it", "ok": false}
+format=1 network.access=full
+Let These Apps Do This? [Allow] No preset changes these, so they stay on where an app has them: "SSH agent", "All of /usr"
+With this change, the apps named in each line may
+- [Think twice] use every network, and services on this computer: appimage-two-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Let These Apps Do This? [Allow] No preset changes these, so they stay on where an app has them: "SSH agent", "All of /usr"
+With this change, the apps named in each line may
+- [Think twice] use every network, and services on this computer: appimage-two-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-two-1", "network.access=off"]}, "ok": true}
+desktop.ssh_agent=True files.all_of_usr=True format=1 network.access=full
+format=1 network.access=full
+{"note": "SAM takes from appimage-app-1: \"Network access\""}
+{"note": "SAM takes from appimage-two-1: \"Network access\""}
+{"note": "No preset changes these, so they stay on where an app has them: \"SSH agent\", \"All of /usr\""}
+{"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-app-1", "network.access=full", "appimage-two-1", "network.access=full"]}, "ok": true}
+desktop.ssh_agent=True files.all_of_usr=True format=1
+format=1
 ''']
 
 # What a person types wrong gets a sentence with what is possible, and changes
