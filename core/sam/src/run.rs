@@ -1227,11 +1227,13 @@ pub fn close(home: &Path, runtime: &Path, id: &AppId) -> Result<(), Error> {
 //
 // With `keep` the app's private home stays, with its settings, its record and
 // its icon, for a later add (intake::renew). SAM neither changes nor looks into
-// that home, so a mount there does no harm. First of all it marks the record,
-// which also frees the names the app learned: from then on the app does not
-// start, whatever a remove that was stopped left of it, and the same remove goes
-// on from there. It marks no record that it cannot read, or that something else
-// changed, as its check would then vouch for that: then it fails, and all stays.
+// that home, so of the mounts only one there does no harm, and the app stays
+// whole with one in its program or at the place of its folder. First of all SAM
+// marks the record, which also frees the names the app learned: from then on the
+// app does not start, whatever a remove that was stopped left of it, and the
+// same remove goes on from there. It marks no record that it cannot read, or
+// that something else changed, as its check would then vouch for that: then it
+// fails, and all stays.
 pub fn remove(
     home: &Path,
     data: &Path,
@@ -1251,7 +1253,7 @@ pub fn remove(
     }
     let app = id.folder(home);
     let program = app.join("app");
-    let whole = open_folder(&app, 0).and_then(|f| match keep {
+    let whole = open_folder(&app, 0).and_then(|f| match keep && !boxes::identity(&f)?.2 {
         true => open_folder(&program, 0),
         false => Ok(f),
     });
