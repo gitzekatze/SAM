@@ -141,7 +141,7 @@ Name=App
 Categories=Audio;Recorder;
 ''', '''
 mkdir Music Documents
-ask 'no\n' true "$0" add App.AppImage | sed -e 1,2d -e /^page/d
+ask 'no\n' true "$0" add App.AppImage | sed 1,2d
 "$0" add App.AppImage </dev/null 2>&1 | tail -n 1
 find $apps .local/share/applications -mindepth 1 2>/dev/null
 ask 'yes\n' true "$0" add App.AppImage | tail -n 1
@@ -159,6 +159,7 @@ SAM proposes that it may
 - [Some access] read and change your Music folder
 - [Some access] read and change files you open with it
 - [Some access] play sound and record the microphone
+page: {'calls': 'The app calls itself "App"', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.', 'shown': '{root}/recorder/App.AppImage'}
 refused, needs-yes: SAM changed nothing without your yes.
 sam-jail: SAM changed nothing without your yes. Give it on a terminal or with --yes, which needs --checksum too for a permissions file
 done: appimage-app-1
@@ -239,6 +240,37 @@ grep ^granted $at/record.toml
 - [Harmless] read your Documents folder
 - [Think twice] read "{root}/moved/shared", which led to "{root}/moved/two" and leads to "{root}/moved/one" now
 granted = ["{root}/moved/Documents", "{root}/moved/one"]
+''']
+
+# A folder that leads elsewhere at the second change and is back where it was at
+# the third, which SAM refuses. The same question then comes again, and its list
+# and the page's rows still name the place that a yes stores, not the one where
+# the folder leads by then. The second folder is at that place too, so its row
+# says why SAM shows it read-only.
+back = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+mkdir one two; ln -s one shared
+ask '["folder:'$PWD'/shared","read-only"]\n|["folder:'$PWD'/two","read-write"]\n|["network.access","on"]\n|yes\n' \
+    'echo >>asked; case $(wc -l <asked) in 2) ln -sfn two shared;; 3) ln -sfn one shared;; esac' \
+    "$0" add "$PWD/App.AppImage" | grep -e '^- .*shared' -e '^page.*} ' -e ^done
+python3 -c 'import json
+for row in json.load(open("rows")):
+    if row["key"].endswith(("/shared", "/two")):
+        print(row["rating"], row["words"])'
+readlink shared; grep ^granted $at/record.toml
+''', '''
+- [Some access] read "{root}/back/shared", which leads to "{root}/back/one" now
+- [Think twice] read "{root}/back/shared", which led to "{root}/back/one" and leads to "{root}/back/two" now
+- [Think twice] read "{root}/back/shared", which led to "{root}/back/one" and leads to "{root}/back/two" now
+done: appimage-app-1
+think-twice read "{root}/back/shared", which led to "{root}/back/one" and leads to "{root}/back/two" now
+think-twice read and change "{root}/back/two"; SAM shows the extra folder "{root}/back/two" read-only, like the extra folder "{root}/back/shared", which is the same place
+one
+granted = ["{root}/back/two", "{root}/back/two"]
 ''']
 
 # Changes that SAM refuses, as `set` does: a folder that a place rule refuses,
