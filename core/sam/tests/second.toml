@@ -9,12 +9,18 @@
 # The script gets "app" in the app's box and "second" in the second one,
 # where it begins once the app has looked, and stores what each sees. The app
 # leaves a file in each folder in memory. It ends once the second box has
-# looked too, or after the time in the file `wait`, in tenths of a second;
-# the second one stays until SAM ends it.
+# looked too, or after the time in the file `wait`, in tenths of a second, with
+# the exit code in the file `code`; the second one stays until SAM ends it.
 #
 # The stand-in changes what Bubblewrap is asked for the second box alone, as
 # the start's name says, and stores what it is asked for the app's, each
 # number as N, as the numbers of descriptors differ.
+#
+# At `second-short` the second box ends as at `second-ends`, but the app runs
+# for a moment alone, long enough for SAM to find the box gone while the app
+# still runs, and ends well, so SAM says nothing. At `second-fails` that app ends
+# with an error, which may be for want of a sandbox, so SAM tells of it. At
+# `second-stuck` the app ends with an error too, but no box has failed by then.
 #
 # The app's box alone shows the socket on which its programs ask for a
 # sandbox, so the app leaves that mount out of what the second box is held
@@ -25,11 +31,16 @@ echo "$0" > real
 home=home/.local/share/sam-jail/apps/app/home
 mkdir -m 700 "$home"
 case $PWD in
-*-alone) echo 1 ;;
+*-alone | *-short) echo 1 ;;
+*-fails) echo 5 ;;
 *-hangs | *-stuck) echo 10 ;;
 *-runs) echo 600 ;;
 *) echo 50 ;;
 esac > "$home/wait"
+case $PWD in
+*-fails | *-stuck) echo 1 ;;
+*) echo 0 ;;
+esac > "$home/code"
 cat > "$home/view" <<'END'
 mounts() {
     while read -r _ _ _ _ at how _; do echo "$at ${how%%,*}"; done < /proc/self/mountinfo
@@ -57,6 +68,7 @@ cd "$HOME"
 } > "$1.part" 2>&1
 mv "$1.part" "$1"
 if [ "$1" = app ]; then wait_for second "$(cat wait)"; else sleep 600; fi
+exit "$(cat code)"
 END
 cat > bwrap <<'END'
 #!/bin/bash
@@ -66,7 +78,7 @@ case "$*" in
 --version) ;;
 *"view second"*)
     case $here in
-    *-ends) exit 3 ;;
+    *-ends | *-fails | *-short) exit 3 ;;
     # Before Bubblewrap names its process, with a process below it that hangs.
     *-hangs) (kill -STOP $BASHPID) ;;
     # After it: Bubblewrap waits for a pipe that never says anything or ends,
@@ -104,10 +116,12 @@ left && echo "a process is left"
 [service]
 second-alone = ""
 second-ends = "--write / -- /bin/sh view second"
+second-fails = "--write / -- /bin/sh view second"
 second-hangs = "--write / -- /bin/sh view second"
 second-missing = "--write / -- /nowhere view second"
 second-moved = "--write / -- /bin/sh view second"
 second-runs = "--write / -- /bin/sh view second"
+second-short = "--write / -- /bin/sh view second"
 second-stuck = "--write / -- /bin/sh view second"
 
 # What SAM says, how the app ended, and what the script `after` shows.
@@ -123,6 +137,14 @@ the app's box: as without a second
 second-ends = '''
 SAM can build no sandboxes for this app's own programs (it was not built within a minute, or ended at its start). A program that asks for one is refused.
 ended with 0
+app:
+users: 2
+user namespace: refused
+the app's box: as without a second
+'''
+second-fails = '''
+SAM can build no sandboxes for this app's own programs (it was not built within a minute, or ended at its start). A program that asks for one is refused.
+ended with 1
 app:
 users: 2
 user namespace: refused
@@ -164,9 +186,17 @@ user namespace: made
 mounts: as the app's
 the app's box: as without a second
 '''
-second-stuck = '''
+second-short = '''
 
 ended with 0
+app:
+users: 2
+user namespace: refused
+the app's box: as without a second
+'''
+second-stuck = '''
+
+ended with 1
 app:
 users: 2
 user namespace: refused

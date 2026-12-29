@@ -953,7 +953,8 @@ stand in a box, not in your session. For each room:
 
 A room ends with its program, with the app and, where the request says so,
 with the program that asked for it. If the second box cannot be built, the app
-runs all the same, and SAM says that its programs get no sandbox.
+runs all the same, and SAM says that its programs get no sandbox. It says
+nothing where the app itself ends within a second of that and without an error.
 
 **Limits**
 
