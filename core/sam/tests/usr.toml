@@ -11,12 +11,16 @@
 # SAM's: the computer's own would ask the service manager outside, and fail here.
 # With the permission too, the only menu entry is SAM's, which opens links outside
 # the box, and no program of the computer's takes one. Then a room of the app's
-# shows the same as the app's box, read-only too.
+# shows the same as the app's box, read-only too. And each app, as an editor, is
+# handed one of the computer's menu entries to open, and sees it beside SAM's.
 #
 # A program of the computer's that listens on a socket in /usr/local is out of an
 # app's reach, but for one with the permission: read-only stops no connection. An
 # app with the graphics cards too (`cards`) finds the libraries that the loader
-# knows by a link in /usr/local, as CUDA's may be, which leads out of /usr.
+# knows by a link in /usr/local, as CUDA's may be, which leads out of /usr. But
+# SAM follows none in a granted folder: `lays`, with the graphics cards and a
+# folder in /opt that it may change, puts a link where the loader looks there,
+# and at its next start its box holds no folder of /opt but its own.
 #
 # SAM starts no app with a /usr that shows what no app may see: a folder of keys
 # or one where programs of the computer listen, mounted below it, a folder of keys
@@ -50,6 +54,11 @@ mount -t tmpfs none /usr/share/applications
 echo '[Desktop Entry]' >/usr/share/applications/browser.desktop
 sees
 sam run usr -- -c 'bwrap --bind / / sh -c "sam-tool; touch /usr/local/bin/own" 2>/dev/null || echo and changes nothing'
+for app in off usr; do
+    sam run $app --open /usr/share/applications/browser.desktop -- -c 'cd /usr/share/applications
+        cat browser.desktop
+        echo "beside it:" $(ls -A)'
+done
 
 python3 -c 'import os, socket
 here = socket.socket(socket.AF_UNIX)
@@ -72,6 +81,13 @@ echo "a library for graphics cards" >/opt/cuda/lib/lib
 ln -s /opt/cuda /usr/local/cuda
 echo /usr/local/cuda/lib >/etc/ld.so.conf.d/cuda.conf
 sam run cards -- -c 'cat /usr/local/cuda/lib/lib'
+
+mkdir /opt/mine /opt/other
+echo /opt/mine/lib >/etc/ld.so.conf.d/mine.conf
+sum=$(sam --json review lays | sed -n 's/.*"checksum":"\([0-9a-f]*\)".*/\1/p')
+sam review lays --checksum $sum --yes >/dev/null
+sam run lays -- -c 'ln -s /opt/other /opt/mine/lib'
+sam run lays -- -c 'readlink /opt/mine/lib; echo "in /opt:" $(ls -A /opt)'
 umount /opt /etc/ld.so.conf.d
 
 mkdir .ssh /usr/local/keys /usr/local/home
@@ -121,9 +137,15 @@ menu entries: mimeapps.list sam-links.desktop
 started in the box
 /usr/local/bin/sam-tool runs
 and changes nothing
+[Desktop Entry]
+beside it: browser.desktop mimeapps.list sam-links.desktop
+[Desktop Entry]
+beside it: browser.desktop mimeapps.list sam-links.desktop
 out of reach
 reached
 a library for graphics cards
+/opt/other
+in /opt: app mine
 sam-jail: place rule 2: all of /usr, which holds the mount "/usr/local/keys", is, by another path, "{home}/.ssh", an entry at the top of the home whose name starts with a dot; SAM never shows those
 it runs
 sam-jail: place rule 5: all of /usr, which holds the mount "/usr/local/keys", is, by another path, "/tmp", where programs outside the box listen or the system keeps itself; SAM never shows those
