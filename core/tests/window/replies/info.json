@@ -1,7 +1,7 @@
 {"ok": true, "data": {
   "app": "appimage-example-1", "name": "<b> & _x", "icon": "", "running": false, "state": "ready", "says": "",
   "path": "/home/u/Example-1.AppImage", "shown": "/home/u/Example-1.AppImage", "terminal": false,
-  "lost": [], "others": [],
+  "failed": false, "lost": [], "others": [],
   "risk": "harmless", "raises": "Nothing that is on raises it",
   "groups": [
     {"title": "Overview", "line": "How much this app can reach with the settings below."},
