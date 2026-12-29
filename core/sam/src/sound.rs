@@ -48,7 +48,7 @@
 use crate::boxes::{self, Base, Beside, Bubblewrap};
 use crate::intake::{by, open_folder};
 use crate::places::{self, Host};
-use crate::{new_private_folder, Error};
+use crate::{display, new_private_folder, Error};
 use std::fs;
 use std::io;
 use std::os::fd::OwnedFd;
@@ -102,6 +102,13 @@ const CLIENT: [&str; 4] = [
 ];
 
 const LIBRARY: &str = "/usr/share/pipewire";
+
+// Whether this computer has a PipeWire for the relay, without asking whether it
+// answers, for which SAM would have to wait.
+pub(crate) fn offered(host: &Host) -> bool {
+    let socket = display::socket(&host.runtime().join("pipewire-0"));
+    socket.is_some() && Path::new(PIPEWIRE).is_file()
+}
 
 // Gives the app's box `b` its sound where `sound` says so (see the top of
 // this file): through a relay for this start of the person `host`, in a box

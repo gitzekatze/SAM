@@ -11,7 +11,22 @@ what a removed app saved. Start the window from your application menu or with
 
 SAM's window shows your apps on the left. Click one, or press Enter on it, and
 SAM shows its page on the right. A narrow window shows one side at a time, and
-the arrow at the top leads from an app's page back to the list.
+the arrow at the top leads from an app's page back to the list. The shield at
+the top left leads to the start page.
+
+The list has your apps first, under *Sandboxed*, then the AppImages that SAM
+found and that are not in a sandbox, under *Not sandboxed*. The small line below
+an app's name has the ID that SAM gave it: an app chooses its name itself, but
+not its ID. Above the list stand the folders and AppImages of your own
+[where SAM looks](#where-sam-looks-for-appimages).
+
+- **To see one part alone,** press *Sandboxed* or *Not sandboxed* above the list.
+- **To search,** press Ctrl+F, or type while the keyboard is in the list. SAM
+  looks at names, IDs and files. Escape in the search field ends the search.
+- **To look again,** press the round arrow, F5 or Ctrl+R.
+
+While a filter or the search hides something, a line above the list says how
+many show. It also tells you if SAM warns about an app that is out of sight.
 
 SAM is not installed yet? See [Install SAM](install.md).
 
@@ -36,8 +51,26 @@ asks you to weaken your computer.
 
 ## Add an app
 
-**In the window:** press *Add…* and choose the AppImage, or drop the file on the
-window. The list also shows the AppImages that SAM found on your computer.
+**In the window:** pick the AppImage under *Not sandboxed*. For one that SAM
+[did not find](#where-sam-looks-for-appimages), press the *+* beside *AppImage
+locations*, or drop the file on the window. You can also open it with SAM from
+your file manager.
+
+1. SAM unpacks the file in a sealed box, which takes some seconds, and opens its
+   page. Nothing of the app has run by then.
+2. Read the *Overview* at the top of the page. It names all that the app may do.
+   The riskiest comes first, and the label above the app's name says how risky
+   the settings are as a whole.
+3. Change what you do not agree with, further down on the page. SAM judges the
+   settings anew after each change.
+4. Press *Create Sandbox*. SAM stores exactly the settings that the page shows,
+   and the app's own page opens. The button works once you have come past
+   everything rated *Think twice* or *Dangerous*. In a small window, scroll down
+   for that. For something *Dangerous*, also turn on the switch below the list.
+
+To add nothing, go back or pick something else. SAM then forgets what you
+changed, and keeps nothing of the file. One that you chose, dropped or opened
+with SAM stays under *AppImage locations* until you take it off.
 
 **On the command line:** `sam-jail list` shows your apps and the AppImages that
 SAM found. Then name the file:
@@ -66,8 +99,8 @@ Do you agree? [y/N]
 Read the list before you answer. The word in brackets says how much harm the
 app could do with it, from *Harmless* over *Some access* and *Think twice* to
 *Dangerous*. [Permissions](permissions.md) explains each line. If you agree to
-only a part of it, agree, and take the rest away before you start the app for
-the first time. If you do not agree, SAM adds nothing.
+only a part of it on the command line, agree, and take the rest away before you
+start the app for the first time. If you do not agree, SAM adds nothing.
 
 After your yes, SAM gives the app
 
@@ -96,17 +129,34 @@ you add `--allow-self-unpack`.
 SAM finds the AppImages that your menu or your login starts without SAM,
 wherever they are. It also searches your Downloads folder, `~/Applications`,
 `~/AppImages`, `~/.local/bin` and `~/bin`. If you keep AppImages somewhere else,
-name that folder, or a single AppImage:
+name that folder, or a single AppImage. This only tells SAM where to look. It
+adds no app, and starts nothing.
+
+**In the window,** what you named stands at the top left, under *AppImage
+locations*:
+
+- The button with the folder adds a folder.
+- The *+* adds a single AppImage, and opens its page.
+- You can also drop files and folders on the window, several at once too. They
+  all join the list, and the page of the first AppImage opens. The same holds for
+  AppImages that you open with SAM from your file manager. But SAM takes nothing
+  from there while the page of an app that you have not added yet is open, or
+  while it adds or updates an app.
+- The *×* takes a row off the list. With the keyboard, the arrow keys lead from
+  row to row, and Tab from a row to its *×*.
+
+**On the command line:**
 
 ```sh
 sam-jail locations --add ~/Games
 sam-jail locations --add ~/Desktop/Example.AppImage
 ```
 
-This only tells SAM where to look. It adds no app, and starts nothing.
 `sam-jail locations` shows what you named, and
-`sam-jail locations --remove ~/Games` takes it away again. That deletes no
-AppImage. The five usual folders always stay.
+`sam-jail locations --remove ~/Games` takes it off the list.
+
+To take something off the list deletes no AppImage, and removes no app. The five
+usual folders always stay.
 
 In each folder SAM looks two levels down, so it finds
 `~/Games/Puzzles/New/Example.AppImage`, but nothing deeper. It leaves out:
@@ -123,9 +173,9 @@ In each folder SAM looks two levels down, so it finds
 - folders that are gone, on a drive that is not connected, or that you may not
   read.
 
-On the command line, the list ends with "SAM may not have found every AppImage."
-where the time was over or there are more than 100. It does not say so for a
-folder that is gone or that you may not read.
+SAM says "SAM may not have found every AppImage." where the time was over or there
+are more than 100: in the window above the list, on the command line at its end.
+It does not say so for a folder that is gone or that you may not read.
 
 You can add an AppImage that SAM does not find all the same, by its path.
 
@@ -146,8 +196,8 @@ sam-jail run appimage-example-1
   prints it), as SAM hands the arguments on as you typed them. Hand the app that
   file as well, with `--open` before the `--`; there the file's name is enough
   if you are in its folder.
-- **For a video call,** allow the app "Sound and microphone" and
-  [Camera](permissions.md#camera), and
+- **For a video call,** allow the app "Sound & microphone" and
+  [Webcam](permissions.md#camera), and
   [Screen sharing](permissions.md#screen-sharing) if you want to show your
   screen. SAM proposes neither the camera nor screen sharing by itself. Plug the
   camera in before you start the app. When your desktop asks what to share, untick
@@ -176,10 +226,21 @@ without asking" takes these questions away.
 
 ## See and change what an app may do
 
-**In the window:** click the app on the left. On the right, SAM shows a switch
-or a list for each permission, and says what it gives the app. Those under
-*Rarely Needed* you can usually leave alone. *Add a Folder…* adds a folder, at
-first for reading only.
+**In the window:** click the app on the left. On the right you see:
+
+- **Overview:** how risky the settings of this app are together, and which of
+  them raises that. *What raises the risk* opens a list of all that is on and
+  more than harmless. If your computer lacks something that the app needs, such
+  as PipeWire for sound, SAM says so here.
+- **Advice:** what SAM noticed about the app, such as something that it may miss.
+  Click a line with an arrow to go to its setting. That alone changes nothing.
+- **The settings,** in groups: a switch or a list for each, and what it is for.
+  A setting that is on and rated *Think twice* or *Dangerous* has a label that
+  says so. "SAM recommends" stands where you allowed more than SAM proposed for
+  the app, and "SAM proposed" where you allowed less. Rest the mouse on a setting
+  to read all that it gives the app. *Add a Folder…* adds a folder, at first for
+  reading only.
+- **Always:** what every app may do, whatever you set.
 
 Coloured labels at the top of the page show at a glance how the app is and what
 it may do now. In a low window only the first of them stays.
@@ -415,14 +476,14 @@ that takes it from there agrees to whatever file lies there.
 
    | What you see | What may be missing |
    |---|---|
-   | The app finds no internet | Internet and local network |
-   | No window appears | Older windows (X11) |
+   | The app finds no internet | Network access |
+   | No window appears | X11 / XWayland |
    | It complains about a sandbox and ends | Sandboxes of its own |
    | It does not see your files | The folder, or open the file with the app |
-   | It does not find your camera | Camera. If that is on, start the app again while the camera is plugged in |
+   | It does not find your camera | Webcam. If that is on, start the app again while the camera is plugged in |
    | It cannot share your screen | Screen sharing, and Desktop services. If both are on, start the app from a terminal: SAM says there what your desktop lacks, often a [newer WirePlumber](permissions.md#wireplumber) |
    | It does not find your game controller | Game controllers. If that is on, start the app again while the controller is there |
-   | It forgets your login | Saved passwords. Read [what that means](permissions.md#desktop) first |
+   | It forgets your login | Passwords & keyring. Read [what that means](permissions.md#desktop) first |
 
    An app can print anything, also a false reason. Allow only what fits the
    app.

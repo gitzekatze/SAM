@@ -101,6 +101,7 @@ fn the_sound_relay_runs_in_a_box_that_shows_nothing_of_the_person() {
         granted: Default::default(),
         name: Default::default(),
         adding: false,
+        proposed: Default::default(),
         removed: false,
     };
     record.write(&folder, permissions).unwrap();

@@ -93,7 +93,7 @@ pub fn check(main: &Rc<Main>) {
         move |_| stop.cancel()
     ));
     let says = "SAM starts a box to see what works here. This can take a minute.";
-    let waits = ask::status("Checking This Computer…", says, &cancel);
+    let waits = ask::status("Checking This Computer…", says, Some(&cancel));
     shows(main, &waits);
     let main = main.clone();
     glib::spawn_future_local(async move {
@@ -114,7 +114,7 @@ pub fn check(main: &Rc<Main>) {
             Err(e) => {
                 let again = ask::button("Check _Again", "");
                 again.set_action_name(Some("win.refresh"));
-                let why = ask::status("The Check Did Not Finish", &e.why, &again);
+                let why = ask::status("The Check Did Not Finish", &e.why, Some(&again));
                 return shows(&main, &why);
             }
         };
@@ -129,9 +129,8 @@ pub fn check(main: &Rc<Main>) {
                 "missing" => "dialog-error-symbolic",
                 _ => "content-loading-symbolic",
             };
-            let row = ask::row(&format!("{}: {}", point.name, point.state), &point.says);
-            row.add_prefix(&gtk::Image::from_icon_name(icon));
-            group.add(&row);
+            let title = format!("{}: {}", point.name, point.state);
+            group.add(&ask::signed(icon, &title, &point.says));
         }
         let shown = adw::PreferencesPage::new();
         shown.add(&group);

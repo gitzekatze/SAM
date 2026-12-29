@@ -68,6 +68,7 @@ fn record() -> Record {
         granted: Default::default(),
         name: "App".into(),
         adding: false,
+        proposed: "App".into(),
         removed: false,
     }
 }
@@ -156,6 +157,7 @@ fn a_record_is_read_for_its_own_folder_only() {
         terminal: false,
         own_names: Default::default(),
         name: Default::default(),
+        proposed: Default::default(),
         ..record
     };
     next.write(&id.folder(&home), "").unwrap();
@@ -169,7 +171,7 @@ fn a_record_is_read_for_its_own_folder_only() {
     let unknown = format!(
         "{at}: the record, line 3: unknown field `root`, expected one of `format`, `check`, \
          `id`, `appimage`, `x86_32`, `terminal`, `own_names`, `granted`, \
-         `name`, `adding`, `removed`, `fingerprint`"
+         `name`, `proposed`, `adding`, `removed`, `fingerprint`"
     );
     let other = format!("{at}: the record is in format 2; this SAM reads format 1");
     let not = |id: &str| format!("{at}: the app id {id:?} {ignored}");
@@ -179,7 +181,8 @@ fn a_record_is_read_for_its_own_folder_only() {
         (2, "id = 'app'\nroot = '/'", other),
     ];
     // The record of a SAM that kept none of these yet.
-    let newer = "terminal = true\nown_names = [\"org.example.App\"]\nname = \"App\"\n";
+    let newer = "terminal = true\nown_names = [\"org.example.App\"]\nname = \"App\"\n\
+                 proposed = \"App\"\n";
     let older = written.replace(newer, "");
     assert_ne!(older, written);
     fs::write(&file, older).unwrap();
@@ -209,18 +212,23 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
     let [file, permissions] = ["record.toml", "permissions.toml"].map(|n| folder.join(n));
     fs::write(&permissions, "format = 1\n").unwrap();
     let kept = || Record::kept(&home, id, true);
-    // Of a record from before SAM kept the name, and of the record() above,
-    // worked out apart from SAM.
+    // Of a record from before SAM kept the name, of one from before it kept its
+    // proposal, and of the record() above, worked out apart from SAM.
+    let older = Record {
+        proposed: String::new(),
+        ..record.clone()
+    };
     let nameless = Record {
         name: String::new(),
-        ..record.clone()
+        ..older.clone()
     };
     let checks = [
         "600de7a59804410b3be79839ee4b540a12eed42203ad24b520cfc9b7ad4e0d70",
         "ac80e2ea08eeef25a8abf554babe738a696ab0d6e9bb60d2a57fbbbd18e56a25",
+        "65b8dca1c8d28b75dc21354c4977ca5843d1e0273460dc2226f548eb3433cbaf",
     ];
     let mut written = String::new();
-    for (record, check) in [&nameless, &record].into_iter().zip(checks) {
+    for (record, check) in [&nameless, &older, &record].into_iter().zip(checks) {
         record.write(&folder, "format = 1\n").unwrap();
         assert_eq!(kept().unwrap().0, *record);
         written = fs::read_to_string(&file).unwrap();
@@ -247,7 +255,7 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
             changed += 1;
         }
     }
-    assert_eq!(changed, 12);
+    assert_eq!(changed, 13);
     fs::write(&file, &written).unwrap();
     fs::write(&permissions, "format = 1 # changed\n").unwrap();
     refused("the permissions");
@@ -440,10 +448,11 @@ files.extra_folders = [{{ path = \"{at}/\\u200f\", access = 'read-write' }}]\n"
         let wanted = (want, want == on, want == no && terminal == [true; 2]);
         assert_eq!((&*answer, stored.exists(), short), wanted, "{shown}");
         assert_eq!(shown.contains(&list), permissions == worst, "{shown}");
-        let hints = [("network", "no internet"), ("logins", "forget your logins")];
-        for (switch, hint) in hints {
-            let off = shown.contains("the app may\n") && !permissions.contains(switch);
-            assert_eq!(shown.contains(hint), off, "{shown}");
+        // Nothing of logins without the network.
+        let [net, logins] = ["network", "logins"].map(|switch| permissions.contains(switch));
+        let all = shown.contains("the app may\n");
+        for (hint, off) in [("no internet", !net), ("forget your", net && !logins)] {
+            assert_eq!(shown.contains(hint), all && off, "{shown}");
         }
     }
 

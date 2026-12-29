@@ -1,0 +1,245 @@
+// The page of an AppImage that SAM does not have yet. It is a question of
+// sam-jail's that stays open: sam-jail unpacked the file, looked at it, and
+// waits on this page for the person's word. "Create Sandbox" is their yes to
+// exactly what the page shows; a setting they change is an answer too, after
+// which sam-jail judges all of it anew and asks again; and going elsewhere is a
+// no, by which nothing of the file stays. The page decides nothing: the rows,
+// their words and their ratings all come with the question.
+//
+// All that the app may do stands at the top, the riskiest first (ask::overview).
+// The settings below, the same as on the page of an app, say more of each. Each
+// question has one answer, and the button is one question's alone: it waits
+// half a second, and until the person came past each risky line that is new to
+// them. What is Dangerous needs a switch turned on first, anew each time.
+
+use crate::app::Set;
+use crate::ask;
+use crate::call::{Grant, Page, Row};
+use crate::head::{self, Head};
+use crate::window::{focus, grey, Main};
+use adw::prelude::*;
+use adw::{gio, glib, gtk};
+use glib::clone;
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+pub struct NewPage {
+    main: Rc<Main>,
+    pub file: PathBuf,
+    page: adw::NavigationPage,
+    head: Head,
+    content: adw::Bin,
+    // Ends sam-jail, as long as it asks nothing.
+    stop: gio::Cancellable,
+    // Whether the person left this page before a yes.
+    pub left: Cell<bool>,
+    // The answer to the question that is open, and what tells that it is there:
+    // none while no question is.
+    answer: RefCell<String>,
+    given: RefCell<Option<gio::Cancellable>>,
+    // The settings and the notes of the last question, the setting changed last,
+    // and the risky ones that the person has seen.
+    rows: RefCell<Vec<Row>>,
+    notes: RefCell<Vec<String>>,
+    last: RefCell<String>,
+    seen: RefCell<Vec<Row>>,
+}
+
+// Opens the page of `file` in place of all that is open, above the start page,
+// so that there is a way back. SAM looks at the file meanwhile, until `stop`.
+pub fn open(main: &Rc<Main>, file: &Path, stop: &gio::Cancellable) -> Rc<NewPage> {
+    let content = adw::Bin::new();
+    let (page, head) = head::page(&ask::named(file), &content, true);
+    let new = Rc::new(NewPage {
+        main: main.clone(),
+        file: file.to_owned(),
+        page: page.clone(),
+        head,
+        content,
+        stop: stop.clone(),
+        left: Cell::default(),
+        answer: RefCell::default(),
+        given: RefCell::default(),
+        rows: RefCell::default(),
+        notes: RefCell::default(),
+        last: RefCell::default(),
+        seen: RefCell::default(),
+    });
+    main.open.take();
+    main.new.replace(Some(new.clone()));
+    let start = main.pages.find_page("start");
+    let all: Vec<_> = start.into_iter().chain([page]).collect();
+    main.pages.replace(&all);
+    main.split.set_show_content(true);
+    main.mark();
+    new.waits("SAM unpacks the app in a sealed box and looks at it…");
+    new
+}
+
+impl NewPage {
+    // Whether the person has this page before them.
+    pub fn stays(&self) -> bool {
+        self.main.split.shows_content()
+            && self.main.pages.visible_page().as_ref() == Some(&self.page)
+    }
+
+    // Shows what SAM does now, in a row, which can have the keyboard's focus and
+    // does nothing.
+    pub fn waits(&self, says: &str) {
+        self.head.does.set_sensitive(false);
+        let row = ask::row(says, "");
+        row.add_prefix(&gtk::Spinner::builder().spinning(true).build());
+        let shown = adw::PreferencesPage::new();
+        ask::alone(&shown, &row);
+        self.content.set_child(Some(&shown));
+        self.content.set_sensitive(true);
+        self.content.child_focus(gtk::DirectionType::TabForward);
+        focus(&row);
+    }
+
+    // Gives the question that is open its one answer. Says whether one was.
+    fn says(&self, word: String) -> bool {
+        let given = self.given.take();
+        if let Some(given) = &given {
+            self.answer.replace(word);
+            given.cancel();
+        }
+        given.is_some()
+    }
+
+    // The person goes elsewhere: a no, or the end of SAM's look.
+    pub fn leaves(&self) {
+        self.left.set(true);
+        if !self.says("no".into()) {
+            self.stop.cancel();
+        }
+    }
+
+    // Shows what sam-jail asks, with the settings of `page` and what SAM says
+    // beside them, and gives the person's answer, by which the page turns grey
+    // until sam-jail goes on. The button is `button`. Where SAM refused a change,
+    // it says why first and then all the same as before: that is a message.
+    pub async fn asks(
+        self: &Rc<Self>,
+        button: &str,
+        may: &[Grant],
+        mut page: Page,
+        mut notes: Vec<String>,
+    ) -> String {
+        // The yes is given here, and show() lets the person come past the changed
+        // setting alone. So what is risky says at its setting all that it gives.
+        for row in page.settings.rows.iter_mut().filter(|row| row.risky()) {
+            row.line += &format!("\n{}", row.says());
+        }
+        let given = gio::Cancellable::new();
+        self.given.replace(Some(given.clone()));
+        let same = notes.get(1..) == Some(&self.notes.borrow()[..]);
+        if same && *self.rows.borrow() == page.settings.rows {
+            let why = notes.remove(0);
+            ask::tell(&self.main.window, "SAM Did Not Change the Setting", &why).await;
+        }
+        self.show(button, may, &page, &notes);
+        self.rows.replace(page.settings.rows);
+        self.notes.replace(notes);
+        given.future().await;
+        self.head.does.set_sensitive(false);
+        self.content.set_sensitive(false);
+        grey(self.head.does.upcast_ref());
+        grey(self.content.upcast_ref());
+        self.answer.take()
+    }
+
+    fn show(self: &Rc<Self>, button: &str, may: &[Grant], page: &Page, notes: &[String]) {
+        let last = self.last.take();
+        // Who changed something by the mouse is here, wherever the keyboard is.
+        let aside = last.is_empty() && self.main.aside();
+        self.head
+            .asks(page, may.last().map_or("", |grant| &grant.rating));
+        let create = head::main(button, "security-high-symbolic", "");
+        ask::call(&create, button);
+        // Rather than make the page wider than the window. Its tooltip and its name
+        // for a screen reader stay whole.
+        if let Some(says) = create.child().and_downcast::<adw::ButtonContent>() {
+            says.set_can_shrink(true);
+        }
+        create.set_sensitive(false);
+        create.connect_clicked(clone!(
+            #[weak(rename_to = new)]
+            self,
+            move |_| {
+                new.says("yes".into());
+            }
+        ));
+        let does = &self.head.does;
+        while let Some(old) = does.first_child() {
+            does.remove(&old);
+        }
+        does.append(&create);
+        does.set_sensitive(true);
+        let shown = adw::PreferencesPage::new();
+        let says = format!(
+            "SAM proposed the settings below. Adjust them, then click Create Sandbox. {}",
+            page.says
+        );
+        ask::alone(&shown, &ask::hint("Not sandboxed yet", &says));
+        let (_, mut lines, sure) = ask::overview(&shown, &page.settings, Some(may));
+        let top = lines.first().cloned();
+        // The risky things have a line each, and come first.
+        let on = page.settings.rows.iter().filter(|row| row.risky());
+        let on: Vec<_> = on.cloned().collect();
+        lines.truncate(on.len());
+        let set: Set = Rc::new(clone!(
+            #[weak(rename_to = new)]
+            self,
+            move |key: &str, value: &str| {
+                new.last.replace(key.into());
+                new.says(serde_json::json!([key, value]).to_string());
+            }
+        ));
+        let all = &page.settings;
+        let changed = (self.main).settings(&shown, all, notes, &last, &set, &|_| {});
+        self.content.set_child(Some(&shown));
+        self.content.set_sensitive(true);
+        // What is risky by the change itself stands at the row that was changed,
+        // too, so it is enough to come past that one.
+        let seen = self.seen.borrow();
+        let new: Vec<_> = on.iter().filter(|row| !seen.contains(row)).collect();
+        let changed = changed.filter(|_| new.iter().all(|row| row.key == last));
+        let ends = match &changed {
+            _ if new.is_empty() => vec![],
+            Some(row) => vec![row.clone()],
+            None => lines,
+        };
+        if let Some(row) = changed.or(top).filter(|_| !aside) {
+            focus(&row);
+        }
+        // Its button says what it does, or what has to come before that.
+        let tells = |create: &gtk::Button, works: bool| {
+            let says = match works {
+                true => "Create the sandbox with the settings below",
+                false => {
+                    "First look through everything rated Think twice or Dangerous. What is \
+                     Dangerous also needs its switch."
+                }
+            };
+            create.set_tooltip_text(Some(says));
+            create.update_property(&[gtk::accessible::Property::Description(says)]);
+        };
+        tells(&create, ends.is_empty() && sure.is_none());
+        ask::calm(&shown);
+        let works = clone!(
+            #[weak(rename_to = new)]
+            self,
+            move |yes| {
+                new.seen.replace(on.clone());
+                tells(&create, yes);
+                // Not after an answer that came within the half second: the page is
+                // grey then.
+                let asks = create.parent().is_some_and(|does| does.is_sensitive());
+                create.set_sensitive(yes && asks);
+            }
+        );
+        ask::gate(&shown, ends, false, sure, works);
+    }
+}

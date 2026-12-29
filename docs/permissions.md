@@ -30,11 +30,11 @@ the new file can read and change all that the app saved. The
 
 | Key | Name in SAM | Values | Rating |
 |---|---|---|---|
-| `files.opened_files` | Files you open with it | `off`, `read-only`, `read-write` | read: Harmless; change: Some access |
+| `files.opened_files` | Files you open with the app | `off`, `read-only`, `read-write` | read: Harmless; change: Some access |
 | `files.user_folders.documents`, `.downloads`, `.pictures`, `.music`, `.videos`, `.desktop` | Your folders, by their names | `off`, `read-only`, `read-write` | read: Harmless; change: Some access |
-| `folder:PATH` | Other Folders | `off`, `read-only`, `read-write` | read: Some access; change: Think twice |
+| `folder:PATH` | The folder's path | `off`, `read-only`, `read-write` | read: Some access; change: Think twice |
 
-- **Files you open with it** are the files that you hand to the app, by "Open
+- **Files you open with the app** are the files that you hand to it, by "Open
   With" in the file manager or by `sam-jail open` and `sam-jail run --open`.
   The app gets each of these files and nothing else of its folder.
 - **Your folders** are the ones that your desktop knows by these names, also
@@ -62,7 +62,7 @@ reach; open that file with the app instead, or allow its folder.
 
 | Key | Name in SAM | Values | Rating |
 |---|---|---|---|
-| `network.access` | Internet and local network | `off`, `full` | Think twice |
+| `network.access` | Network access | `off`, `full` | Think twice |
 
 The app then uses the computer's network as any other program does: the
 internet, the devices in your local network and the services that run on this
@@ -71,33 +71,37 @@ app has no network at all.
 
 ## Desktop
 
+In the window these stand under "Display", "Sound and devices" and "Desktop
+integration".
+
 | Key | Name in SAM | Rating | What the app may do |
 |---|---|---|---|
-| `desktop.wayland` | Windows | Harmless | Show windows through Wayland, the way in which current desktops let programs draw. |
-| `desktop.x11` | Older windows (X11) | Think twice | Show windows through X11, the older way. Every X11 app can read what you type in all other X11 apps, take pictures of their windows and control them. |
-| `desktop.gpu` | Graphics card | Some access | Use the graphics cards for drawing and computing. |
-| `desktop.sound` | Sound and microphone | Some access | Play sound and record the microphone. |
-| `devices.camera` | Camera | Think twice | Film you with your [cameras](#camera) at any time while it runs. Nobody asks you again. |
+| `desktop.wayland` | Wayland | Harmless | Show windows through Wayland, the way in which current desktops let programs draw. |
+| `desktop.x11` | X11 / XWayland | Think twice | Show windows through X11, the older way. Every X11 app can read what you type in all other X11 apps, take pictures of their windows and control them. |
+| `desktop.gpu` | GPU acceleration | Some access | Use the graphics cards for drawing and computing. |
+| `desktop.sound` | Sound & microphone | Some access | Play sound and record the microphone. |
+| `devices.camera` | Webcam | Think twice | Film you with your [cameras](#camera) at any time while it runs. Nobody asks you again. |
 | `desktop.screen_sharing` | Screen sharing | Think twice | Record your screens and windows. Your desktop asks you which, but [often only once](#screen-sharing). It has no effect without "Desktop services". |
 | `devices.game_controllers` | Game controllers | Some access | Use and recognise your [game controllers](#game-controllers), and fake their presses for other programs. |
 | `desktop.dbus` | Desktop services | Harmless | Open links, and use file dialogs, printing, notifications and the tray. |
-| `desktop.saved_logins` | Saved passwords | Think twice | Read and change every password in your keyring, the store where programs keep logins; not only the app's own. |
+| `desktop.saved_logins` | Passwords & keyring | Think twice | Read and change every password in your keyring, the store where programs keep logins; not only the app's own. |
 
 The values of each are `off` and `true`.
 
-Five more are rarely needed. They stand under "Rarely Needed" in the window:
+Five more you can usually leave as they are. In the window they stand under "Desktop
+integration", and the last one under "Advanced":
 
 | Key | Name in SAM | Rating | What the app may do |
 |---|---|---|---|
 | `desktop.links_unasked` | Open links without asking | Dangerous | Start other programs with links and files, without a question. It can send data out by a link, also without the network permission. It has no effect without "Desktop services". |
 | `desktop.input_method` | Input method | Harmless | Use Fcitx or IBus, with which you type, for example, Chinese or Japanese. |
-| `desktop.media_keys` | Media keys | Harmless | Answer media keys, lock the screen or keep it on. |
-| `desktop.show_in_folder` | Show in folder | Harmless; without the network Think twice | Open a folder in your file manager. The file manager opens any address that it is handed, also one on the network, so this is a way out for an app without the network. |
+| `desktop.media_keys` | Media controls | Harmless | Answer media keys, lock the screen or keep it on. |
+| `desktop.show_in_folder` | Open the file manager | Harmless; without the network Think twice | Open a folder in your file manager. The file manager opens any address that it is handed, also one on the network, so this is a way out for an app without the network. |
 | `engine.nested_sandboxes` | Sandboxes of its own | Some access | Build sandboxes inside its own. Browsers, and apps that are built on a browser engine, such as Electron apps, usually need this to start. More of the kernel is in the app's reach with it. |
 
-Two permissions are worse together: "Saved passwords" is rated Dangerous as
-soon as the app also has the network, "Open links without asking" or "Show in
-folder", because it could then send every password away.
+Two permissions are worse together: "Passwords & keyring" is rated Dangerous as
+soon as the app also has the network, "Open links without asking" or "Open the
+file manager", because it could then send every password away.
 
 ### Camera
 
@@ -116,7 +120,7 @@ folder", because it could then send every password away.
   your face, and devices that take in the picture of another one, such as a
   television card. SAM leaves out what also puts pictures out, as many virtual
   cameras do.
-- The camera brings no sound: for a call, allow "Sound and microphone" too.
+- The camera brings no sound: for a call, allow "Sound & microphone" too.
 
 ### Screen sharing
 
@@ -134,7 +138,7 @@ folder", because it could then send every password away.
 - **It works through the desktop's own way to share a screen,** which current
   browsers and apps for video calls use on Wayland. An app that can record the
   screen only in the older way of X11 finds no more with this permission.
-- **Without "Camera" it needs two more things:** the app's entry in your
+- **Without "Webcam" it needs two more things:** the app's entry in your
   application menu, which SAM makes when you add the app, and systemd, which
   starts programs in your session. By these your desktop knows the app by its
   name. It would otherwise open your cameras to the app together with the screen,
@@ -186,10 +190,11 @@ notice. An app that opens the camera itself, as most do, still gets it.
 
 ## A setting that is no permission
 
-`sam-jail info` and the app's page also show *Hide other menu entries for this
-AppImage*, with the key `menu.hide_others` and the values `off` and `true`. It
-gives the app nothing, so it has no rating, and it is not in the permissions
-file. [The guide](guide.md#menu-entries-of-other-programs) says what it does.
+Under "Menu Entries", `sam-jail info` and the app's page also show *Hide other
+menu entries for this AppImage*, with the key `menu.hide_others` and the values
+`off` and `true`. It gives the app nothing, so it has no rating, and it is not in
+the permissions file. [The guide](guide.md#menu-entries-of-other-programs) says
+what it does.
 
 ## What SAM gives no app
 
@@ -209,22 +214,28 @@ proposal but never a permission, as you decide.
 - Every app with a window: windows, desktop services, the input method, and
   the files that you open with it.
 - Browsers, chat and mail programs and other apps for the internet: the
-  network, sound, the graphics card, changes in your Downloads folder, and "Show
-  in folder". A program that controls another computer gets neither the folder
-  nor "Show in folder".
+  network, sound, the graphics card, changes in your Downloads folder, and "Open
+  the file manager". A program that controls another computer gets neither the
+  folder nor "Open the file manager".
 - Games: sound, the graphics card and game controllers, and the network where the
   game contains libraries for it.
 - Players and editors for pictures, sound, video and documents: the folders
   that fit, for example Pictures and Documents for a picture editor. A player
-  also gets the media keys.
+  also gets the media controls.
 - Apps that contain a browser engine: "Sandboxes of its own".
 - X11: only where the app cannot use Wayland, as far as SAM can tell.
 - Programs for the terminal: nothing of the desktop's but sound, where the
   program seems to use it.
 
-SAM never proposes a folder of another kind, "Camera", "Screen sharing", "Saved
-passwords", "Open links without asking" or anything that is rated Dangerous. For
-an app for video calls, turn on the first two yourself.
+SAM never proposes a folder of another kind, "Webcam", "Screen sharing",
+"Passwords & keyring", "Open links without asking" or anything that is rated
+Dangerous. For an app for video calls, turn on the first two yourself.
+
+SAM keeps its proposal with the app, also where you decide otherwise, and makes
+a new one when you add the AppImage again or update it. `sam-jail --json info ID`
+says where a setting is another than SAM proposed. SAM has no proposal for an app
+that an older SAM added, for one whose programs it could not look at, and for one
+whose settings changed outside SAM, until you add its AppImage again.
 
 ## The permissions file
 

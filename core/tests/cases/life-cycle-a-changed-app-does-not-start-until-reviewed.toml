@@ -15,7 +15,7 @@
 # what it really gives and how risky that is, the riskiest last, and warns
 # first that SAM cannot always tell what was changed. Without the network the
 # file manager is a way out of the sandbox, as it opens any address the app
-# hands it: "Show in folder" is then riskier, says so, and with the keyring
+# hands it: that permission is then riskier, says so, and with the keyring
 # lets the app send your passwords away. So do links that open without a
 # question. The app can still be removed. Each refused start ends with 1, an
 # error, so a script does not go on as if the app had run.
