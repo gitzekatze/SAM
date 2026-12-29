@@ -50,6 +50,10 @@ words.
   on, and with neither can an app control your mouse and keyboard. Sharing the
   screen needs [WirePlumber](docs/permissions.md#wireplumber) before 0.5.15 or
   from 0.5.20 on, as the versions between would open your microphone with it.
+- An app with the graphics card finds CUDA's libraries in `/opt` and
+  `/usr/local`. Where a link outside `/usr` leads to them that is not root's,
+  SAM leaves them out, as an app could have made it, and names the link.
+  [Security](docs/security.md#windows-and-graphics) says more.
 - SAM finds AppImages in more places: those that your menu or your login starts
   without SAM, wherever they are, and those that you name, one by one or by
   their folder. In the window these stand at the top left, under "AppImage
