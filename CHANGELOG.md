@@ -20,6 +20,21 @@ words.
   and what it may do, for example "Full network". Amber and red ones deserve a
   second look. At the top of an app's page they stay in sight while the rest
   scrolls, beside "Launch" and the red bin that removes the app.
+- The window finds your apps by their name, their ID or their file, and shows
+  all, the sandboxed ones alone, or those without a sandbox. While something is
+  hidden, it says so, and whether SAM warns about one of those.
+- An AppImage without a sandbox opens on a page of its own. It says all that the
+  app may do and how risky these settings are, and you change them there before
+  you press "Create Sandbox". Without that, SAM keeps nothing of the app.
+- The settings of an app have the short names and the groups of the earlier SAM
+  again, such as "Network access" and "Passwords & keyring". The page of an app
+  begins with how risky they are together, what raises that, and what your
+  computer lacks for the app. Then comes SAM's advice, whose arrow leads to the
+  setting. SAM keeps what it proposed for an app when you added it, and says at a
+  setting where you chose something else. `sam-jail --json info` has all of that,
+  too. Do not go back to an older copy of this new SAM after that. It calls each
+  app that this one added or updated, or whose files it keeps, broken and advises
+  to remove it, which deletes what the app saved.
 - Presets, repair tools, translations and updates by SAM itself were parts of
   the earlier SAM and are not in this one. Its whole code and its notes stay
   in the history under the tag `archive/todays-sam`.
@@ -28,9 +43,7 @@ words.
   again, after a question. On a terminal the answer is now the word "delete" or
   "keep" and no longer "y", and a script keeps the files with `--keep-data`. In
   the window, *Remove…* still deletes everything.
-  [The guide](docs/guide.md#remove-an-app) says how it works. Do not go back to
-  an older copy of this new SAM while it keeps such files: that one calls the
-  app broken and advises to remove it, which deletes them.
+  [The guide](docs/guide.md#remove-an-app) says how it works.
 - On the command line, SAM closes an app that runs before it removes it, once you
   said yes. In the window, you still close it yourself first.
 - An app can use your game controllers with a permission of its own, also one
@@ -51,12 +64,13 @@ words.
 - An app that runs follows you to another network or a VPN: it finds names on the
   internet there without a new start, and asks the name servers that your other
   programs ask. [Security](docs/security.md#network) says more.
-
 - SAM finds AppImages in more places: those that your menu or your login starts
   without SAM, wherever they are, and those that you name, one by one or by
-  their folder, with `sam-jail locations --add PATH`. In each folder it looks
-  two levels down. On the command line, the list says when SAM ran out of time or
-  found more than the 100 it shows.
+  their folder. In the window these stand at the top left, under "AppImage
+  locations"; you add more with the two buttons there, or drop them on the
+  window, and take one off the list with its "×". The command for it is
+  `sam-jail locations --add PATH`. In each folder SAM looks two levels down. The
+  list says when SAM ran out of time or found more than the 100 it shows.
   [The guide](docs/guide.md#where-sam-looks-for-appimages) says what it leaves out.
 - When you add an app, SAM hides the menu and autostart entries of other programs
   that start the same AppImage without a sandbox. They come back when you turn

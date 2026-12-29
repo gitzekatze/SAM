@@ -129,7 +129,7 @@
 // or a place of rule 5: that only shows more read-only, which is safe.
 
 use crate::boxes::{self, Mount};
-use crate::permissions::{Access, Permissions, UserFolder};
+use crate::permissions::{Access, Permissions};
 use crate::record::{APPS, DATA, STARTS, STATE};
 use crate::{quoted, Error};
 use rustix::fs::{openat2, readlinkat, Mode, OFlags, ResolveFlags, CWD};
@@ -262,7 +262,8 @@ pub struct Host {
     system: Vec<Place>,
     devices: Vec<Place>,
     // The start places as named, each with whether its links are followed,
-    // and the links on the way to the places of rule 2.
+    // and the links on the way to the places of rule 2, or as judge takes the
+    // host, every start place at its real path (followed()).
     start: Vec<(PathBuf, bool)>,
     ways: Vec<Place>,
     // The fonts and theme files as named, each with where a box shows it,
@@ -339,7 +340,7 @@ impl Judged {
         for (folder, s) in permissions.files.user_folders.keys().zip(&self.shown) {
             let alike = |r: &&str| r.len() < 480 && !r.contains(|c| "\"\\$`\n\r".contains(c));
             if let (Some(real), Some(_)) = (s.real.to_str().filter(alike), &s.fd) {
-                text += &format!("XDG_{}_DIR=\"{real}\"\n", names(*folder).0);
+                text += &format!("XDG_{}_DIR=\"{real}\"\n", xdg(&format!("{folder:?}")));
             }
         }
         text
@@ -707,14 +708,20 @@ impl Host {
         Ok(found)
     }
 
-    // The host as judge takes it: with the settings folders' links
-    // followed, which a second call does not do again. Only what shows many
+    // The host as judge takes it: with the settings folders' links followed,
+    // and where the app `writes`, which rule 4 is about, every start place in
+    // `ways`. A second call follows none of them again, and finds the start
+    // places that a first one without `writes` left out. Only what shows many
     // places at once (apps::info) hands judge such a host; all else has each
     // judging look anew.
-    pub(crate) fn followed(&self) -> Result<Host, Error> {
+    pub(crate) fn followed(&self, writes: bool) -> Result<Host, Error> {
         let mut host = self.clone();
         host.settings_links()?;
         host.settings.clear();
+        if writes {
+            host.ways = host.start_places()?;
+            host.start.clear();
+        }
         Ok(host)
     }
 
@@ -966,9 +973,9 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
     let mut grants = Vec::new();
     if !files.user_folders.is_empty() {
         let text = host.user_dirs_text()?;
-        for (&folder, &access) in &files.user_folders {
-            let path = user_folder(&host.home, folder, &text);
-            let named = format!("the user folder {}", names(folder).1);
+        for (folder, &access) in &files.user_folders {
+            let path = user_folder(&host.home, &format!("{folder:?}"), &text);
+            let named = format!("the user folder {folder:?}");
             let what = format!("{named} at {}", quoted(&path));
             grants.push((named, what, path, access));
         }
@@ -984,15 +991,11 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
     if grants.is_empty() && opened.is_empty() {
         return Ok(judged);
     }
-    let host = host.followed()?;
     let writable = grants.iter().any(|g| g.3 == Access::ReadWrite);
-    let mut start = Vec::new();
-    if writable || !opened.is_empty() {
-        start = host.start_places()?;
-    }
+    let host = host.followed(writable || !opened.is_empty())?;
     let mut ids = Vec::new();
     for (named, what, path, access) in &grants {
-        let shown = host.folder(&start, named, what, path, *access)?;
+        let shown = host.folder(&host.ways, named, what, path, *access)?;
         let id = shown.fd.as_ref().map(boxes::identity).transpose();
         let id = id.map_err(|e| failed(path, e))?.map(|i| i.0);
         ids.push(id.ok_or_else(|| shown.real.clone()));
@@ -1016,7 +1019,7 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
         for path in opened {
             let mut ways = Vec::new();
             let real = resolve(path, false, &mut ways).map_err(|e| crate::failed(path, e))?;
-            let mut file = host.file(&start, path, real, access)?;
+            let mut file = host.file(&host.ways, path, real, access)?;
             // A file in a folder that the box shows has that folder's access.
             // In one shown read-only it stays read-only, as the stricter
             // counts. In one shown read-write the app may change, replace and
@@ -1306,13 +1309,13 @@ fn failed(at: &Path, e: io::Error) -> Error {
     Error::Failed(format!("SAM cannot read {}: {e}", quoted(at)))
 }
 
-// The folder user-dirs.dirs, read as `text`, sets for `folder` in the home
-// `home`: "$HOME/…", "$HOME" or an absolute path, in double quotes, the last
-// such line counting, as GLib and xdg-user-dirs read it, bytes and all;
-// where it sets none, the folder of the usual name in the home.
-fn user_folder(home: &Path, folder: UserFolder, text: &[u8]) -> PathBuf {
-    let (key, name) = names(folder);
-    let key = format!("XDG_{key}_DIR=\"");
+// The folder that user-dirs.dirs, read as `text`, sets in the home `home` for
+// the user folder `name`, by its usual name such as "Music": "$HOME/…", "$HOME"
+// or an absolute path, in double quotes, the last such line counting, as GLib
+// and xdg-user-dirs read it, bytes and all; where it sets none, the folder of
+// the usual name in the home.
+fn user_folder(home: &Path, name: &str, text: &[u8]) -> PathBuf {
+    let key = format!("XDG_{}_DIR=\"", xdg(name));
     let set = text.split(|&b| b == b'\n').rev().find_map(|l| {
         let set = l.trim_ascii().strip_prefix(key.as_bytes())?;
         let set = Path::new(OsStr::from_bytes(set.strip_suffix(b"\"")?));
@@ -1324,29 +1327,25 @@ fn user_folder(home: &Path, folder: UserFolder, text: &[u8]) -> PathBuf {
     set.unwrap_or_else(|| home.join(name))
 }
 
-// The Downloads folder of the person whose home is `home`, as named, judged by
-// no rule: SAM's list looks for AppImages there (apps.rs). It needs no Host,
-// which reads far more. Where user-dirs.dirs cannot be read, it has its usual
-// name.
-pub(crate) fn downloads(home: &Path) -> PathBuf {
+// The user folder `name` of the person whose home is `home`, as named, judged
+// by no rule: SAM's list looks for AppImages in Downloads, and an app's page
+// says where each is (apps.rs). It needs no Host, which reads far more. Where
+// user-dirs.dirs cannot be read, it has its usual name.
+pub(crate) fn unjudged(home: &Path, name: &str) -> PathBuf {
     let set = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
     let set = set.filter(|p| p.is_absolute());
     let file = set
         .unwrap_or_else(|| home.join(".config"))
         .join("user-dirs.dirs");
     let text = crate::read_file(&file, true).unwrap_or_default();
-    user_folder(home, UserFolder::Downloads, &text)
+    user_folder(home, name, &text)
 }
 
-// The XDG name of a user folder and its usual name in the home.
-fn names(folder: UserFolder) -> (&'static str, &'static str) {
-    match folder {
-        UserFolder::Desktop => ("DESKTOP", "Desktop"),
-        UserFolder::Documents => ("DOCUMENTS", "Documents"),
-        UserFolder::Downloads => ("DOWNLOAD", "Downloads"),
-        UserFolder::Music => ("MUSIC", "Music"),
-        UserFolder::Pictures => ("PICTURES", "Pictures"),
-        UserFolder::Videos => ("VIDEOS", "Videos"),
+// The name that the user folder `name` has in user-dirs.dirs.
+fn xdg(name: &str) -> String {
+    match name {
+        "Downloads" => "DOWNLOAD".into(),
+        _ => name.to_uppercase(),
     }
 }
 

@@ -91,12 +91,12 @@ appimage-stopped-1 (add again): Tom & ‹b›Jerry‹/b›
     SAM has not finished taking its changed AppImage.
 .adding-1-2
 apps:
-{"app": "appimage-app-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-app-1/icon.png", "lost": [], "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "", "state": "ready"}
-{"app": "appimage-broken-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-broken-1/icon.png", "lost": [], "name": "appimage-broken-1", "running": false, "says": "SAM cannot read what it stored of this app: \"{root}/states/.local/share/sam-jail/apps/appimage-broken-1/record.toml\": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app", "state": "broken"}
-{"app": "appimage-changed-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-changed-1/icon.png", "lost": [], "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "Its AppImage changed since SAM unpacked it, or SAM cannot look at it.", "state": "add-again"}
-{"app": "appimage-gone-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-gone-1/icon.png", "lost": [], "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "Its AppImage is gone. The app starts all the same.", "state": "ready"}
-{"app": "appimage-review-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-review-1/icon.png", "lost": [], "name": "X YZ", "running": false, "says": "The settings of appimage-review-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-review-1`.", "state": "review"}
-{"app": "appimage-stopped-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-stopped-1/icon.png", "lost": [], "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "SAM has not finished taking its changed AppImage.", "state": "add-again"}
+{"app": "appimage-app-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-app-1/icon.png", "lost": [], "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "path": "{root}/states/App.AppImage", "running": false, "says": "", "shown": "{root}/states/App.AppImage", "state": "ready", "terminal": false}
+{"app": "appimage-broken-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-broken-1/icon.png", "lost": [], "name": "appimage-broken-1", "path": "", "running": false, "says": "SAM cannot read what it stored of this app: \"{root}/states/.local/share/sam-jail/apps/appimage-broken-1/record.toml\": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app", "shown": "", "state": "broken", "terminal": false}
+{"app": "appimage-changed-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-changed-1/icon.png", "lost": [], "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "path": "{root}/states/changed.AppImage", "running": false, "says": "Its AppImage changed since SAM unpacked it, or SAM cannot look at it.", "shown": "{root}/states/changed.AppImage", "state": "add-again", "terminal": false}
+{"app": "appimage-gone-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-gone-1/icon.png", "lost": [], "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "path": "{root}/states/gone.AppImage", "running": false, "says": "Its AppImage is gone. The app starts all the same.", "shown": "{root}/states/gone.AppImage", "state": "ready", "terminal": false}
+{"app": "appimage-review-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-review-1/icon.png", "lost": [], "name": "X YZ", "path": "{root}/states/review.AppImage", "running": false, "says": "The settings of appimage-review-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-review-1`.", "shown": "{root}/states/review.AppImage", "state": "review", "terminal": false}
+{"app": "appimage-stopped-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-stopped-1/icon.png", "lost": [], "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "path": "{root}/states/stopped.AppImage", "running": false, "says": "SAM has not finished taking its changed AppImage.", "shown": "{root}/states/stopped.AppImage", "state": "add-again", "terminal": false}
 found:
 left:
 quiet
@@ -122,7 +122,7 @@ apps:
 found:
 {"for": "", "path": "{root}/left/Applications/App.AppImage", "shown": "{root}/left/Applications/App.AppImage"}
 left:
-{"app": "appimage-app-1", "icon": "{root}/left/.local/share/sam-jail/apps/appimage-app-1/icon.png", "lost": [], "name": "App", "running": false, "says": "You removed it and kept what it saved. Add its AppImage again to use that.", "state": "add-again"}
+{"app": "appimage-app-1", "icon": "{root}/left/.local/share/sam-jail/apps/appimage-app-1/icon.png", "lost": [], "name": "App", "path": "{root}/left/Applications/App.AppImage", "running": false, "says": "You removed it and kept what it saved. Add its AppImage again to use that.", "shown": "{root}/left/Applications/App.AppImage", "state": "add-again", "terminal": false}
 appimage-app-1 (removed, what it saved is kept): App
 {root}/left/Applications/App.AppImage can be added
 appimage-app-1 (add again): App
@@ -164,7 +164,7 @@ done
 ln -s ../App.AppImage link.AppImage; mkfifo pipe.AppImage; mkdir folder.AppImage
 echo text >text.AppImage; head -c 200 ../App.AppImage >half.AppImage; cd ..
 list | sed 1,/^found/d; "$0" list | quick | grep -v '^appimage-'
-for n in $(seq 120); do cp App.AppImage AppImages/Many$n.AppImage; done; list | grep -c '"path"'
+for n in $(seq 120); do cp App.AppImage AppImages/Many$n.AppImage; done; list | grep -c '"for"'
 "$0" list | tail -n 1
 ''', '''
 {"for": "appimage-app-1", "path": "{root}/found/.local/bin/app-2", "shown": "{root}/found/.local/bin/app-2"}
@@ -241,8 +241,9 @@ unreadable:
 ''']
 
 # The person names folders and AppImages of their own, by any way to write one,
-# and again without harm; SAM keeps the real path of each. What is not there, is
-# neither, or has a name that is no text, SAM refuses. SAM looks into such a
+# and again without harm; SAM keeps the real path of each, and says what it added.
+# What is not there, is neither, or has a name that is no text, SAM refuses, and an
+# AppImage that is cut off too, each with its reason. SAM looks into such a
 # folder and two levels down, and shows each AppImage once, also where the whole
 # home is named too. It goes by no link, into no folder whose name begins with a
 # dot, but for one that the person names, nor Snap's, not into an app of its own,
@@ -263,7 +264,7 @@ for to in Own/One Own/a/Two Own/a/b/Three Own/a/b/c/Four Own/.dot/Five Own/snap/
     cp App.AppImage $to.AppImage
 done
 "$0" locations; lists; (cd Own; "$0" locations --add .); "$0" --json locations --add Own/a/../../Own; lists
-for no in Gone text n*; do "$0" locations --add $no; done
+head -c 224 App.AppImage >cut; for no in Gone text cut n*; do "$0" locations --add $no; done
 for no in Far Applications; do "$0" locations --remove $no; done
 ln -s "$HOME/Far" .local/share/sam-jail/searched/one; ln -s ../Far .local/share/sam-jail/searched/two
 echo "file:"; ln -s Far/in/Seven.AppImage by; "$0" --json locations --add by; lists; mv Far Away; lists | wc -l
@@ -278,17 +279,18 @@ for own in Own Own/.dot/ Own/drive; do "$0" locations --remove $own; done; "$0" 
 "$0" --json locations --add x*
 ''', '''
 "{root}/locations/Own/"
-{"data":{"locations":[{"path":"{root}/locations/Own/","shown":"{root}/locations/Own/"}]},"ok":true}
+{"data":{"added":"{root}/locations/Own/","locations":[{"path":"{root}/locations/Own/","shown":"{root}/locations/Own/"}]},"ok":true}
 {root}/locations/Own/One.AppImage can be added
 {root}/locations/Own/a/Two.AppImage can be added
 {root}/locations/Own/a/b/Three.AppImage can be added
 sam-jail: "Gone": No such file or directory (os error 2)
-sam-jail: "text": SAM can read no AppImage or folder there
-sam-jail: "n�": SAM can read no AppImage or folder there
+sam-jail: "{root}/locations/text" is not an AppImage: it does not start with an ELF program
+sam-jail: "{root}/locations/cut" is incomplete: its image is longer than the file, so the download probably broke off; download it again
+sam-jail: "{root}/locations/n�": SAM can read no AppImage or folder there
 sam-jail: "Far": you added no such path, and SAM always looks into the usual folders
 sam-jail: "Applications": you added no such path, and SAM always looks into the usual folders
 file:
-{"data":{"locations":[{"path":"{root}/locations/Far/in/Seven.AppImage","shown":"{root}/locations/Far/in/Seven.AppImage"},{"path":"{root}/locations/Own/","shown":"{root}/locations/Own/"}]},"ok":true}
+{"data":{"added":"{root}/locations/Far/in/Seven.AppImage","locations":[{"path":"{root}/locations/Far/in/Seven.AppImage","shown":"{root}/locations/Far/in/Seven.AppImage"},{"path":"{root}/locations/Own/","shown":"{root}/locations/Own/"}]},"ok":true}
 {root}/locations/Far/in/Seven.AppImage can be added
 {root}/locations/Own/One.AppImage can be added
 {root}/locations/Own/a/Two.AppImage can be added
@@ -314,8 +316,8 @@ gone:
 "{root}/locations/Own/.dot/"
 "{root}/locations/Own/drive/"
 "{root}/locations/Own/drive/"
-{"data":{"locations":[]},"ok":true}
-{"data":{"locations":[{"path":"{root}/locations/x\u001b[31m/","shown":"{root}/locations/x[31m/"}]},"ok":true}
+{"data":{"added":"","locations":[]},"ok":true}
+{"data":{"added":"{root}/locations/x\u001b[31m/","locations":[{"path":"{root}/locations/x\u001b[31m/","shown":"{root}/locations/x[31m/"}]},"ok":true}
 ''']
 
 # An AppImage that an entry of the menu or of the login starts without SAM is

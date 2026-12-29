@@ -1,22 +1,25 @@
-// The window itself: the list on the left, and on the right the page of the app
-// that is open, or what stands there where none is, with the log and the check
-// of this computer above it; its menu, and what it reads anew. A narrow window
-// shows one side at a time: the right one as long as something is open there.
+// The window itself: the list on the left, below what filters and searches it
+// (left.rs), and on the right the page of the app that is open, or of one that SAM
+// does not have yet, or the start page where none is, with the log and the check
+// of this computer above it; its bar with the shield, which leads to the start
+// page, and the menu; and what it reads anew. A narrow window shows one side at a
+// time: the right one as long as something is open there.
 
-use crate::app::AppPage;
-use crate::call::{List, Row};
+use crate::app::{self, AppPage};
+use crate::call::List;
+use crate::left::{sign, Left};
+use crate::new::NewPage;
 use crate::{ask, pages, ID};
 use adw::prelude::*;
 use adw::{gdk, gio, glib, gtk};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
-// By an app's ID, what SAM said at its last add, and the rows of its first page
-// after that. And each thing SAM said of a start that this window waits for,
-// with the app's ID and a mark of the start's own.
-type Hints = HashMap<String, (Vec<String>, Option<Vec<Row>>)>;
+// A thing SAM said of a start that this window waits for, with the app's ID and a
+// mark of the start's own.
 pub type Run = (String, Rc<()>, String);
 
 pub struct Main {
@@ -25,19 +28,23 @@ pub struct Main {
     pub split: adw::NavigationSplitView,
     pub pages: adw::NavigationView,
     pub toasts: adw::ToastOverlay,
-    pub plus: gtk::Button,
-    // What the left side holds, the rows of its apps, the list it shows, and the
-    // app whose page was open last, whose row gets the keyboard's focus.
+    // The left side; in it, what holds the list, all its rows, the list it shows,
+    // and the app or the file whose page was open last, whose row gets the
+    // keyboard's focus.
+    pub left: Left,
     pub list: adw::Bin,
-    pub apps: RefCell<gtk::ListBox>,
+    pub rows: RefCell<Vec<gtk::ListBoxRow>>,
     pub shown: RefCell<Option<List>>,
     pub last: RefCell<String>,
-    // What the right side holds where nothing is open.
-    pub start: adw::Bin,
-    pub hints: RefCell<Hints>,
+    // By an app's ID, what SAM said after the yes to its last add, until the
+    // person changes the app; and what it said of starts.
+    pub notes: RefCell<HashMap<String, Vec<String>>>,
     pub runs: RefCell<Vec<Run>>,
-    // An add is under way: one at a time, as each may ask.
+    // An add is under way: one at a time, as each may ask, but one that got a no
+    // counts no more. And the page of the new app that it is about, if any, until
+    // the person's yes.
     pub adds: Cell<bool>,
+    pub new: RefCell<Option<Rc<NewPage>>>,
     // What the check of this computer shows; whether one is under way; and
     // what the list says of the last one, if not all is well.
     pub computer: adw::Bin,
@@ -71,24 +78,49 @@ pub fn below(banner: &impl IsA<gtk::Widget>, shown: &impl IsA<gtk::Widget>) -> g
 }
 
 // Gives `row` the keyboard's focus, to which its page scrolls, once it has a
-// layout; but never takes it from a dialog.
+// layout; but never takes it from a dialog. As that closes, it gives the focus
+// back to what had it before. That keeps it on the left. On the right the page was
+// built anew: what had it is gone, or is the way back, where the toolkit puts it as
+// a list closes above a page that is grey. There the row gets it.
 pub fn focus(row: &impl IsA<gtk::Widget>) {
-    row.add_tick_callback(|row, _| {
-        if row.height() == 0 {
+    let waited = Cell::new(false);
+    row.add_tick_callback(move |row, _| {
+        let window = row.root().and_downcast::<adw::ApplicationWindow>();
+        let asks = window.is_some_and(|window| window.visible_dialog().is_some());
+        if asks || row.height() == 0 {
+            waited.set(asks || waited.get());
             return glib::ControlFlow::Continue;
         }
-        let window = row.root().and_downcast::<adw::ApplicationWindow>();
-        if window.is_some_and(|window| window.visible_dialog().is_none()) {
+        let at = row.root().and_then(|root| root.focus());
+        let closes = |at: &gtk::Widget| at.ancestor(adw::Dialog::static_type()).is_some();
+        let split = row.ancestor(adw::NavigationSplitView::static_type());
+        let split = split.and_downcast::<adw::NavigationSplitView>();
+        let left = split.and_then(|split| split.sidebar()).map(Cast::upcast);
+        let page = row.ancestor(adw::NavigationPage::static_type());
+        let anew = |at: gtk::Widget| {
+            page != left && at.ancestor(adw::NavigationPage::static_type()) == page
+        };
+        if !waited.get() || at.is_none_or(|at| closes(&at) || anew(at)) {
             row.grab_focus();
         }
         glib::ControlFlow::Break
     });
 }
 
+// Has a screen reader hear of all in `top` whether it works now: the toolkit tells
+// it only of what is grey by itself, not of what is in something grey.
+pub fn grey(top: &gtk::Widget) {
+    top.update_state(&[gtk::accessible::State::Disabled(!top.is_sensitive())]);
+    let mut next = top.first_child();
+    while let Some(one) = next {
+        grey(&one);
+        next = one.next_sibling();
+    }
+}
+
 // Makes the window, which then reads the apps.
 pub fn open(app: &adw::Application) -> Rc<Main> {
     let menu = gio::Menu::new();
-    menu.append(Some("_Look Again"), Some("win.refresh"));
     menu.append(Some("_Check This Computer"), Some("win.check"));
     menu.append(Some("_About SAM"), Some("win.about"));
     menu.append(Some("_Quit"), Some("app.quit"));
@@ -98,19 +130,36 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .menu_model(&menu)
         .primary(true)
         .build();
-    let plus = ask::adds();
-    let header = adw::HeaderBar::new();
-    header.pack_start(&plus);
+    menu.add_css_class("sam-square");
+    let shield = gtk::Image::builder().icon_name(ID).pixel_size(34).build();
+    let shield = sign(&shield, "Start page", "win.start");
+    shield.add_css_class("sam-square");
+    let title = adw::WindowTitle::new("SAM", "Sandboxed AppImage Manager");
+    let header = adw::HeaderBar::builder().title_widget(&title).build();
+    header.pack_start(&shield);
     header.pack_end(&menu);
+    // KDE puts the window's icon into the bar, where the shield is already.
+    let bar = gtk::Settings::default().and_then(|all| all.gtk_decoration_layout());
+    header.set_decoration_layout(bar.map(|bar| bar.replace("icon", "")).as_deref());
     let list = adw::Bin::new();
-    // It stays when the list is built anew, and so does the place in it.
+    let left = Left::new(&list);
+    // It stays when the list is built anew, and so does the place in it. Where
+    // it has not the height it would like, it scrolls, and squeezes no part.
+    let all = gtk::Viewport::builder()
+        .child(&left.all)
+        .vscroll_policy(gtk::ScrollablePolicy::Natural)
+        .build();
     let place = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
-        .child(&list)
+        .child(&all)
         .build();
-    // Until the first list says what to do.
-    let start = ask::start("SAM", "Each app runs in a box of its own.");
-    let start = adw::Bin::builder().child(&start).build();
+    let start = ask::status(
+        "Select an AppImage",
+        "SAM lists your AppImages on the left. Pick one to see and change what it may do, and to \
+         start it, or to create a sandbox for it. Nothing of a new one runs before your yes.",
+        None,
+    );
+    start.set_icon_name(Some(ID));
     let bare = adw::HeaderBar::builder().show_title(false).build();
     let first = page("Apps", &start, &bare);
     first.set_tag(Some("start"));
@@ -123,7 +172,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
     let split = adw::NavigationSplitView::builder()
         .sidebar(&page("SAM", &place, &header))
         .content(&adw::NavigationPage::new(&pages, "App"))
-        .min_sidebar_width(300.0)
+        .min_sidebar_width(340.0)
         .max_sidebar_width(460.0)
         .sidebar_width_fraction(0.38)
         .build();
@@ -139,31 +188,37 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .height_request(294)
         .content(&toasts)
         .build();
-    // Larger text needs more room for both sides, but smaller text no less.
-    let most = |unit| {
-        let width = adw::BreakpointConditionLengthType::MaxWidth;
-        adw::BreakpointCondition::new_length(width, 720.0, unit)
-    };
-    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_or(
-        most(adw::LengthUnit::Sp),
-        most(adw::LengthUnit::Px),
-    ));
-    narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
-    window.add_breakpoint(narrow);
+    // Larger text needs more room for both sides, but smaller text no less; and in
+    // the smallest window it needs more for the three filters, too. Of the
+    // breakpoints that fit, the toolkit takes the last alone.
+    use gtk::Orientation::{Horizontal, Vertical};
+    for (most, filters) in [(720.0, Horizontal), (340.0, Vertical)] {
+        let most = |unit| {
+            let width = adw::BreakpointConditionLengthType::MaxWidth;
+            adw::BreakpointCondition::new_length(width, most, unit)
+        };
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_or(
+            most(adw::LengthUnit::Sp),
+            most(adw::LengthUnit::Px),
+        ));
+        narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+        narrow.add_setter(&left.three, "orientation", Some(&filters.to_value()));
+        window.add_breakpoint(narrow);
+    }
     let main = Rc::new(Main {
         window,
         split,
         pages,
         toasts,
-        plus,
+        left,
         list,
-        apps: RefCell::default(),
+        rows: RefCell::default(),
         shown: RefCell::default(),
         last: RefCell::default(),
-        start,
-        hints: RefCell::default(),
+        notes: RefCell::default(),
         runs: RefCell::default(),
         adds: Cell::default(),
+        new: RefCell::default(),
         computer,
         checks: Cell::default(),
         warns: Cell::default(),
@@ -188,6 +243,9 @@ impl Main {
         };
         self.window.add_action_entries([
             action("add", |main| main.choose("")),
+            action("folder", |main| {
+                app::folder(main, |main, at| main.named(vec![Some(at.into())]));
+            }),
             action("refresh", |main| {
                 main.clear();
                 if main.shows("computer") {
@@ -198,9 +256,38 @@ impl Main {
             action("check", |main| main.check()),
             action("computer", |main| main.computer()),
             action("about", |main| main.about()),
+            action("start", |main| {
+                main.clear();
+                main.split.set_show_content(main.split.is_collapsed());
+            }),
+            // A narrow window goes back to the list for that, but never from
+            // beneath a question.
+            action("search", |main| {
+                if main.window.visible_dialog().is_none() {
+                    if main.split.is_collapsed() {
+                        main.split.set_show_content(false);
+                    }
+                    main.last.take();
+                    focus(&main.left.seeks);
+                }
+            }),
+            action("all", |main| main.left.reset()),
         ]);
+        for filter in &self.left.filters {
+            let main = self.clone();
+            filter.connect_active_notify(move |filter| {
+                if filter.is_active() {
+                    main.again();
+                }
+            });
+        }
+        let main = self.clone();
+        self.left
+            .seeks
+            .connect_search_changed(move |_| main.again());
         let main = self.clone();
         self.pages.connect_popped(move |_, _| {
+            main.leave();
             // Where nothing is left open, the way back leads to the list.
             if main.shows("start") {
                 main.split.set_show_content(false);
@@ -210,6 +297,7 @@ impl Main {
         let main = self.clone();
         self.split.connect_show_content_notify(move |split| {
             if !split.shows_content() {
+                main.leave();
                 // Beside the list the person may be elsewhere in it, and stays
                 // there. A narrow window has just brought them to it.
                 let open = main.open.take();
@@ -232,7 +320,7 @@ impl Main {
             let Ok(files) = files.get::<gdk::FileList>() else {
                 return false;
             };
-            main.add(files.files().iter().map(|file| file.path()).collect(), "");
+            main.named(files.files().iter().map(|file| file.path()).collect());
             true
         });
         self.window.add_controller(drop);
@@ -251,11 +339,15 @@ impl Main {
         page.and_then(|page| page.tag()).as_deref() == Some(tag)
     }
 
+    // What has the keyboard's focus.
+    pub fn keyboard(&self) -> Option<gtk::Widget> {
+        gtk::prelude::GtkWindowExt::focus(&self.window)
+    }
+
     // Whether the keyboard is on the left. What changes on the right by itself
     // leaves it there.
     pub fn aside(&self) -> bool {
-        let at = gtk::prelude::GtkWindowExt::focus(&self.window);
-        let both = at.zip(self.split.sidebar());
+        let both = self.keyboard().zip(self.split.sidebar());
         both.is_some_and(|(at, left)| at.is_ancestor(&left))
     }
 
@@ -268,11 +360,30 @@ impl Main {
         }
     }
 
+    // The person goes elsewhere from the page of an app that SAM does not have
+    // yet, if one is open: that is a no.
+    pub fn leave(&self) {
+        let Some(new) = self.new.take() else { return };
+        new.leaves();
+        self.adds.set(false);
+        self.closes(&new.file);
+    }
+
+    // The page of `file` goes. The keyboard then comes to the file's row, unless
+    // it is in the list already.
+    pub fn closes(&self, file: &Path) {
+        if self.split.is_collapsed() || !self.aside() {
+            self.last.replace(file.to_string_lossy().into());
+        }
+        self.split.set_show_content(false);
+    }
+
     // Shows what the check of this computer found, over what is open. The person
     // asked for that, so the keyboard goes along, at once and to this very page:
     // while it slides in, the page before it can take the focus too, and loses
     // it to the list once it is out of sight.
     fn computer(&self) {
+        self.leave();
         self.clear();
         if !self.shows("computer") {
             self.pages.push_by_tag("computer");
@@ -305,16 +416,7 @@ impl Main {
         let main = self.clone();
         glib::spawn_future_local(async move {
             while main.asked.replace(false) {
-                let stop = gio::Cancellable::new();
-                let (waits, _) = ask::waits("SAM still looks at your apps…", &stop);
-                let late = glib::clone!(
-                    #[weak]
-                    waits,
-                    #[strong]
-                    main,
-                    move || main.toasts.add_toast(waits)
-                );
-                glib::timeout_add_local_once(Duration::from_secs(2), late);
+                let (stop, ends) = main.late("SAM still looks at your apps…");
                 let open = main.open.borrow().clone();
                 if let Some(open) = open {
                     open.read(&stop).await;
@@ -322,15 +424,36 @@ impl Main {
                 if !stop.is_cancelled() {
                     main.read(&stop).await;
                 }
-                if stop.is_cancelled() {
+                if ends() {
                     let open = main.open.borrow();
                     let grey = open.iter().any(|open| !open.content.get_sensitive());
                     main.asked.set(grey);
                 }
-                waits.dismiss();
             }
             main.reads.set(false);
         });
+    }
+
+    // For what may take long: once it does, the window `says` so, and Cancel there
+    // ends it, by the first that this gives. The second is to be called at its end,
+    // and tells whether the person ended it.
+    pub fn late(&self, says: &str) -> (gio::Cancellable, impl FnOnce() -> bool) {
+        let stop = gio::Cancellable::new();
+        let (own, (waits, _)) = (stop.clone(), ask::waits(says, &stop));
+        let late = glib::clone!(
+            #[weak]
+            waits,
+            #[strong(rename_to = toasts)]
+            self.toasts,
+            move || toasts.add_toast(waits)
+        );
+        glib::timeout_add_local_once(Duration::from_secs(2), late);
+        let ends = move || {
+            let ended = own.is_cancelled();
+            waits.dismiss();
+            ended
+        };
+        (stop, ends)
     }
 
     // Reads anew once an app may have started or closed: some take a while.

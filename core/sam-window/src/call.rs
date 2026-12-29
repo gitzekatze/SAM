@@ -5,18 +5,22 @@
 // `sam-jail --ask` answers in lines of JSON (the top of sam-jail.rs). A line
 // `note` is a sentence for the person. A line `ask` is a question: the window
 // shows it and writes the word yes back, or no; a pipe that closes is a no
-// too. The last line is the reply. Each is read into a type of its own here,
-// so that a field that is missing or misspelt is an error the person sees,
-// and never passes for an empty one; in a question it is a no.
+// too. Where the question has a page, a changed setting is an answer as well,
+// and sam-jail asks anew. The last line is the reply. Each is read into a type of
+// its own here, so that a field that is missing or misspelt is an error the
+// person sees, and never passes for an empty one; in a question it is a no.
 
 use crate::ask;
+use crate::new::NewPage;
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use serde::de::{Deserialize, DeserializeOwned};
 use serde_json::Value;
 use std::ffi::OsStr;
 use std::fmt::Display;
+use std::mem::take;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 const SIGTERM: i32 = 15;
 
@@ -26,6 +30,39 @@ pub struct Question {
     pub button: String,
     pub says: String,
     pub may: Vec<Grant>,
+    // Without this a field that is missing would pass for null.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub page: Option<Page>,
+}
+
+// The page of an app that SAM does not have yet (new.rs), which only the
+// question about such an app has: a sentence with what the app calls itself, the
+// path of its AppImage, what SAM did with it so far, and what it may do.
+#[derive(serde::Deserialize)]
+pub struct Page {
+    pub calls: String,
+    pub shown: String,
+    pub says: String,
+    #[serde(flatten)]
+    pub settings: Settings,
+}
+
+// What an app's page shows of what the app may do, the same for both kinds of
+// page: how risky all that is on is together, if anything is, and what raises
+// that; the groups, of which the first is about them all; and a row for each
+// setting, and for each thing that the app may always do.
+#[derive(serde::Deserialize, PartialEq)]
+pub struct Settings {
+    pub risk: String,
+    pub raises: String,
+    pub groups: Vec<Group>,
+    pub rows: Vec<Row>,
+}
+
+#[derive(serde::Deserialize, PartialEq)]
+pub struct Group {
+    pub title: String,
+    pub line: String,
 }
 
 #[derive(serde::Deserialize)]
@@ -55,7 +92,9 @@ pub struct App {
     pub running: bool,
     pub state: String,
     pub says: String,
-    // What its starts that run lack of SAM's protection.
+    // The path of its AppImage, and what its starts that run lack of SAM's
+    // protection.
+    pub shown: String,
     pub lost: Vec<String>,
 }
 
@@ -71,10 +110,37 @@ impl App {
     }
 }
 
+// A folder, whose path ends with "/", or an AppImage where SAM looks because the
+// person named it.
+#[derive(serde::Deserialize)]
+pub struct Location {
+    pub path: String,
+    pub shown: String,
+}
+
+// All of them, and the path of the one that was added, or an empty one.
+#[derive(serde::Deserialize)]
+pub struct Locations {
+    pub locations: Vec<Location>,
+    pub added: String,
+}
+
 #[derive(serde::Deserialize, PartialEq)]
 pub struct List {
     pub apps: Vec<App>,
     pub found: Vec<Found>,
+    // Empty, or that SAM may not have found all.
+    pub says: String,
+}
+
+impl List {
+    // The same, each part by name, whatever its case.
+    pub fn sorted(mut self) -> List {
+        self.apps.sort_by_key(|app| app.name.to_lowercase());
+        let name = |file: &Found| file.shown.rsplit('/').next().map(str::to_lowercase);
+        self.found.sort_by_key(name);
+        self
+    }
 }
 
 // An AppImage that SAM found, and the ID of the app it would update, if any.
@@ -98,11 +164,11 @@ pub struct Info {
     #[serde(flatten)]
     pub app: App,
     pub path: String,
-    pub shown: String,
     pub terminal: bool,
     // Which entries of others start the app without SAM.
     pub others: Vec<String>,
-    pub rows: Vec<Row>,
+    #[serde(flatten)]
+    pub settings: Settings,
 }
 
 // How a start ended: in a few words, why the app failed, if SAM found that,
@@ -127,13 +193,43 @@ pub struct Row {
     pub group: String,
     pub key: String,
     pub title: String,
+    // What it is for, in plain words.
+    pub line: String,
     pub value: String,
     pub rating: String,
     pub words: String,
     // A word or two for a glance at what is on, or none.
     pub label: String,
-    pub rare: bool,
+    // Each empty, or a sentence: that SAM proposed something else, what the app
+    // may miss by this setting, and what this computer lacks for it.
+    pub proposal: String,
+    pub hint: String,
+    pub lacks: String,
     pub choices: Vec<Choice>,
+}
+
+impl Row {
+    // How risky it is (ask::risk), if it is on and rated.
+    pub fn risk(&self) -> Option<usize> {
+        (self.value != "off" && !self.rating.is_empty()).then(|| ask::risk(&self.rating))
+    }
+
+    // Whether it is on, and rated "Think twice" or worse.
+    pub fn risky(&self) -> bool {
+        self.risk() > Some(1)
+    }
+
+    // What it gives the app, in SAM's words. What it would give, where it is off,
+    // must not read as if it did.
+    pub fn says(&self) -> String {
+        let rating = ask::rated(&self.rating);
+        match (&self.rating[..], &self.value[..]) {
+            // For "refused" they say why SAM refuses the folder.
+            ("" | "refused", _) => self.words.clone(),
+            (_, "off") => format!("Would let the app {} ({rating})", self.words),
+            _ => format!("{rating}: {}", self.words),
+        }
+    }
 }
 
 #[derive(serde::Deserialize, PartialEq, Clone)]
@@ -172,7 +268,7 @@ pub async fn sam<T: DeserializeOwned>(
     stop: &gio::Cancellable,
 ) -> Result<T, Failed> {
     let mut notes = vec![];
-    let done = until(parent, args, stop, &mut notes, &|_| {}).await;
+    let done = until(parent, args, stop, &mut notes, None, &|_| {}).await;
     if !notes.is_empty() && (done.is_ok() || !stop.is_cancelled()) {
         let title = match args.get(1) {
             None => "SAM Has Something to Say".into(),
@@ -206,21 +302,16 @@ pub fn in_terminal(id: &str) -> Result<(), Failed> {
 // The same as sam(), but for what sam-jail says beside its reply: `heard` gets
 // each sentence at once, and none at the person's yes; `notes` gets those since
 // the last question. The questions show above `parent`, each with what it said
-// before. That about a new file has the file's name right above its list, as an
-// app chooses what it calls itself; SAM's words name any other app by its ID.
-// `stop` asks sam-jail to end, which then replies that it did not finish, or
-// not at all.
+// before, but one that has a page shows on `new`, if there is one. `stop` asks
+// sam-jail to end, which then replies that it did not finish, or not at all.
 pub async fn until<T: DeserializeOwned>(
     parent: &impl IsA<gtk::Widget>,
     args: &[&OsStr],
     stop: &gio::Cancellable,
     notes: &mut Vec<String>,
+    new: Option<&Rc<NewPage>>,
     heard: &dyn Fn(Option<&str>),
 ) -> Result<T, Failed> {
-    let of = match args {
-        [add, file, ..] if *add == "add" => format!("{}: ", ask::named(file.as_ref())),
-        _ => String::new(),
-    };
     let program = program()?;
     let mut all = vec![program.as_os_str(), "--ask".as_ref()];
     all.extend(args);
@@ -255,8 +346,19 @@ pub async fn until<T: DeserializeOwned>(
             heard(Some(&note));
             notes.push(note);
         } else if let Some(question) = line.get("ask") {
-            let yes = match Question::deserialize(question) {
-                Ok(mut question) => {
+            let word = match (Question::deserialize(question), new) {
+                // What was stopped may have asked just before.
+                _ if stop.is_cancelled() => "no".into(),
+                (
+                    Ok(Question {
+                        page: Some(page),
+                        button,
+                        may,
+                        ..
+                    }),
+                    Some(new),
+                ) => new.asks(&button, &may, page, take(notes)).await,
+                (Ok(mut question), _) => {
                     // One that grants nothing takes something away.
                     let removes = question.may.is_empty();
                     // SAM's last line leads to the list, so it stands right
@@ -268,23 +370,26 @@ pub async fn until<T: DeserializeOwned>(
                         Some(end) => end + 1,
                         None => 0,
                     };
-                    let leads = of.clone() + &about.split_off(last);
+                    let leads = about.split_off(last);
                     notes.insert(0, about.trim_end().into());
-                    question.says = std::mem::take(notes).join("\n\n").trim().into();
-                    ask::agreed(parent, &question, &leads, removes).await
+                    question.says = take(notes).join("\n\n").trim().into();
+                    match ask::agreed(parent, &question, &leads, removes).await {
+                        true => "yes".into(),
+                        false => "no".into(),
+                    }
                 }
-                Err(e) => {
+                (Err(e), _) => {
                     unread = Some(misread(e));
-                    false
+                    "no".into()
                 }
             };
-            if yes {
+            if word == "yes" {
                 heard(None);
             }
-            let word = if yes { "yes\n" } else { "no\n" };
             if let Some(input) = &input {
                 // Where sam-jail is gone, its reply is missing too.
-                let _ = input.write_all_future(word, glib::Priority::DEFAULT).await;
+                let line = input.write_all_future(word + "\n", glib::Priority::DEFAULT);
+                let _ = line.await;
             }
         } else if let Some(unread) = unread {
             // Its reply only says that it got no yes.

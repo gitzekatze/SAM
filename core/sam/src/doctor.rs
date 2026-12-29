@@ -145,6 +145,7 @@ fn checked(host: &Host, helper: &Path, at: &Path, tx: &mpsc::Sender<Found>) -> C
         granted: vec![],
         name: String::new(),
         adding: false,
+        proposed: String::new(),
         removed: false,
     };
     env::set_var("HOME", at);
