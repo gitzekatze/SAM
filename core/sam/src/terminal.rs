@@ -531,7 +531,8 @@ pub struct Streams {
     over: PipeWriter,
     threads: Vec<JoinHandle<()>>,
     relay: Option<Arc<Relay>>,
-    begun: bool,
+    // What Ctrl-Z did before the app ran, once it does (begins()).
+    begun: Option<libc::sighandler_t>,
 }
 
 // Gives `command`, which starts the app's box, its three streams (see the
@@ -592,7 +593,7 @@ pub fn streams(
     command.stdout(output).stderr(errors);
     let nowhere = File::options().write(true).open("/dev/null")?;
     let to_log = way(nowhere.into(), None, false)?;
-    let begun = false;
+    let begun = None;
     let streams = Streams {
         over,
         threads,
@@ -607,15 +608,15 @@ impl Streams {
     // it has one of SAM's own. Each signal that would end or stop SAM with
     // that terminal raw, and that SAM can answer, does something else now:
     // SIGINT and SIGQUIT ask SAM to close, and SIGTSTP, which no key sends
-    // on a raw terminal, does nothing.
+    // on a raw terminal, does nothing until the app has ended.
     pub fn begins(&mut self) {
         let Some(relay) = &self.relay else { return };
         run::closes(&[libc::SIGINT, libc::SIGQUIT]);
-        for signal in [libc::SIGWINCH, libc::SIGCONT, libc::SIGTSTP] {
-            // SAFETY: the handler is async-signal-safe (run::put).
-            unsafe { libc::signal(signal, changed as *const () as usize) };
-        }
-        self.begun = true;
+        // SAFETY: the handler is async-signal-safe (run::put).
+        let hears = |signal| unsafe { libc::signal(signal, changed as *const () as usize) };
+        hears(libc::SIGWINCH);
+        hears(libc::SIGCONT);
+        self.begun = Some(hears(libc::SIGTSTP));
         relay.takes();
         self.threads.iter().for_each(|t| t.thread().unpark());
     }
@@ -634,8 +635,13 @@ impl Streams {
             }
             thread::sleep(Duration::from_millis(2));
         }
-        if let Some(relay) = self.relay.filter(|r| self.begun && front(&r.person)) {
-            relay.gives_back();
+        if let (Some(relay), Some(stops)) = (self.relay, self.begun) {
+            if front(&relay.person) {
+                relay.gives_back();
+            }
+            // SAM may still wait for the desktop's question (portal.rs).
+            // SAFETY: `stops` is what the signal did before.
+            unsafe { libc::signal(libc::SIGTSTP, stops) };
         }
     }
 }
