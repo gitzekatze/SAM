@@ -14,16 +14,17 @@
 // window started it, whatever else SAM says of that start stands there too,
 // until that very start has ended, and all of it at once.
 
-use crate::call::{in_terminal, sam, until, Ended, Info, Row, Settings};
+use crate::call::{in_terminal, sam, until, Ended, Failed, Info, Row, Settings};
 use crate::head::{self, Head};
 use crate::window::{below, focus, Main, Run};
 use crate::{ask, pages};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use glib::clone;
-use serde::de::IgnoredAny;
+use serde::de::{DeserializeOwned, IgnoredAny};
 use std::cell::{Cell, RefCell};
 use std::ffi::OsString;
+use std::future::Future;
 use std::mem::take;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -31,22 +32,29 @@ use std::rc::Rc;
 pub struct AppPage {
     main: Rc<Main>,
     pub id: String,
-    page: adw::NavigationPage,
+    pub sheet: Rc<Sheet>,
     head: Head,
     launch: gtk::Button,
     // Says that the app runs. It comes and goes beside the content, which so
     // stays as it is, with the person's place in it.
     banner: gtk::Widget,
-    // Grey as long as it waits for a look at the app.
-    pub content: adw::Bin,
-    // What the page shows, to leave it alone where nothing changed, unless it
-    // is to be built `again`, for the keyboard's focus.
+    // What the page shows, to leave it alone where nothing changed.
     shown: RefCell<Option<Shown>>,
-    again: Cell<bool>,
+}
+
+// What each page with settings does around a change of them.
+pub struct Sheet {
+    main: Rc<Main>,
+    page: adw::NavigationPage,
+    // Grey as long as it waits for a look at what holds.
+    pub content: adw::Bin,
+    // Whether it is to be built again though nothing changed, for the keyboard's
+    // focus.
+    pub again: Cell<bool>,
     // Whether a change is under way, and the permission changed last: its row
     // has the keyboard's focus once the page is built anew.
-    changes: Cell<bool>,
-    last: RefCell<Option<String>>,
+    pub changes: Cell<bool>,
+    pub last: RefCell<String>,
 }
 
 // What sam-jail says of the app; what SAM said of its start, the last first,
@@ -83,12 +91,12 @@ fn way(to: &str) -> Option<&'static str> {
 pub fn open(main: &Rc<Main>, id: &str) {
     main.leave();
     if let Some(now) = main.open.borrow().iter().find(|now| now.id == id) {
-        main.pages.pop_to_page(&now.page);
-        now.content.child_focus(gtk::DirectionType::TabForward);
+        let sheet = &now.sheet;
+        main.pages.pop_to_page(&sheet.page);
+        sheet.content.child_focus(gtk::DirectionType::TabForward);
         return;
     }
-    let content = adw::Bin::new();
-    content.set_sensitive(false);
+    let content = adw::Bin::builder().sensitive(false).build();
     let banner = ask::banner("");
     banner.set_button_label(Some("_Close the App"));
     let (page, head) = head::page(id, &below(&banner, &content), false);
@@ -103,15 +111,11 @@ pub fn open(main: &Rc<Main>, id: &str) {
     let app = Rc::new(AppPage {
         main: main.clone(),
         id: id.to_owned(),
-        page,
+        sheet: Sheet::new(main, &page, &content),
         head,
         launch: launch.clone(),
         banner: banner.clone().upcast(),
-        content,
         shown: RefCell::default(),
-        again: Cell::default(),
-        changes: Cell::default(),
-        last: RefCell::default(),
     });
     banner.connect_button_clicked(clone!(
         #[weak]
@@ -135,6 +139,68 @@ pub fn open(main: &Rc<Main>, id: &str) {
     main.refresh();
 }
 
+impl Sheet {
+    pub fn new(main: &Rc<Main>, page: &adw::NavigationPage, content: &adw::Bin) -> Rc<Sheet> {
+        Rc::new(Sheet {
+            main: main.clone(),
+            page: page.clone(),
+            content: content.clone(),
+            again: Cell::default(),
+            changes: Cell::default(),
+            last: RefCell::default(),
+        })
+    }
+
+    // Has sam-jail make the change `args`, and gives what comes of it. The page is
+    // grey from now on, as SAM changes one thing at a time, and until whoever asked
+    // has it read and shown anew.
+    pub fn runs<T: DeserializeOwned>(
+        self: &Rc<Self>,
+        args: &[&str],
+    ) -> impl Future<Output = Result<T, Failed>> {
+        self.changes.set(true);
+        self.content.set_sensitive(false);
+        let sheet = self.clone();
+        let args: Vec<_> = args.iter().map(OsString::from).collect();
+        async move {
+            let args: Vec<_> = args.iter().map(|arg| &arg[..]).collect();
+            let done = sam(&sheet.main.window, &args, &gio::Cancellable::new()).await;
+            sheet.changes.set(false);
+            done
+        }
+    }
+
+    // Shows `shown` as the page's settings. The row that was `changed` gets the
+    // focus, or else the one at the `top`. But where the person is on the left side,
+    // the focus stays there, unless this page is grey: it is new then, or changed,
+    // and a question that closed above a grey page leaves the focus on the left.
+    pub fn shows(
+        &self,
+        shown: &adw::PreferencesPage,
+        changed: Option<gtk::Widget>,
+        top: Option<gtk::Widget>,
+    ) {
+        let aside = self.content.get_sensitive() && self.main.aside();
+        self.content.set_child(Some(shown));
+        // Beneath the log it would take the keyboard from there: it is built
+        // again as the person comes back. Until then it is grey, and the head's
+        // buttons with it, or the keyboard would come to one of them on the way.
+        let on_top = self.main.pages.visible_page().as_ref() == Some(&self.page);
+        self.again.set(!on_top);
+        self.content.set_sensitive(on_top);
+        let opens = changed.is_none();
+        if let Some(row) = changed.or(top).filter(|_| on_top && !aside) {
+            // At once, and to its place once that has a layout: a list that is
+            // built anew in between would put the keyboard back to its own row.
+            // Not after a change, whose row a screen reader would tell second.
+            if opens {
+                self.content.child_focus(gtk::DirectionType::TabForward);
+            }
+            focus(&row);
+        }
+    }
+}
+
 impl AppPage {
     // Reads the app anew and shows it, where something changed. One that
     // cannot be read loses its page. `stop` ends the read.
@@ -144,15 +210,16 @@ impl AppPage {
         let info = sam::<Info>(&window, &args, stop).await;
         match info {
             // A change makes this answer an old one, and is read after it.
-            _ if self.changes.get() || self.main.asked.get() => {}
+            _ if self.sheet.changes.get() || self.main.asked.get() => {}
             // The person went back meanwhile.
             _ if !self.stays() => {}
             Ok(mut info) => {
                 // It has its place, and is no change of the rest.
                 let running = take(&mut info.app.running);
                 // The focus does not go with the button that closed the app.
+                let again = &self.sheet.again;
                 if !running && self.banner.focus_child().is_some() {
-                    self.again.set(true);
+                    again.set(true);
                 }
                 // Hidden, it would still tell a screen reader its title.
                 let title = if running { "The app runs" } else { "" };
@@ -160,7 +227,7 @@ impl AppPage {
                 self.banner.set_property("revealed", running);
                 // It was on a row that is grey now, and would be nowhere.
                 if self.main.keyboard().is_none() {
-                    self.again.set(true);
+                    again.set(true);
                 }
                 let mut warns = vec![];
                 let runs = self.main.runs.borrow();
@@ -176,7 +243,7 @@ impl AppPage {
                 let notes = notes.clone();
                 drop(all);
                 let now = Shown { info, warns, notes };
-                if self.again.get() || self.shown.borrow().as_ref() != Some(&now) {
+                if again.get() || self.shown.borrow().as_ref() != Some(&now) {
                     self.show(now);
                 }
             }
@@ -196,7 +263,7 @@ impl AppPage {
 
     // Whether this page is open still, and not another app's.
     fn stays(&self) -> bool {
-        matches!(&*self.main.open.borrow(), Some(open) if open.page == self.page)
+        matches!(&*self.main.open.borrow(), Some(open) if Rc::ptr_eq(&open.sheet, &self.sheet))
     }
 
     // Starts the app, which goes on when the window closes, shows at once what
@@ -257,9 +324,9 @@ impl AppPage {
     async fn tells(&self, title: &str, why: &str, way: Option<&str>) -> bool {
         let aside = self.main.aside();
         let on = ask::offer(&self.main.window, title, why, way).await;
-        self.again.set(true);
+        self.sheet.again.set(true);
         if !aside {
-            self.content.set_sensitive(false);
+            self.sheet.content.set_sensitive(false);
         }
         on
     }
@@ -358,29 +425,24 @@ impl AppPage {
 
     // Changes one permission, whose row then gets the keyboard's focus.
     fn set(self: &Rc<Self>, key: &str, value: &str) {
-        self.last.replace(Some(key.to_owned()));
+        self.sheet.last.replace(key.to_owned());
         self.change(&["set", &self.id, &format!("{key}={value}")]);
     }
 
-    // Has sam-jail change the app by `args`; the page waits meanwhile, as SAM
-    // changes one thing at a time. After a no, or a refusal, it shows again
-    // what holds. An app that SAM removed loses its page.
+    // Has sam-jail change the app by `args`; the page waits meanwhile. After a no,
+    // or a refusal, it shows again what holds. An app that SAM removed loses its
+    // page.
     fn change(self: &Rc<Self>, args: &[&str]) {
-        let app = self.clone();
-        let args: Vec<_> = args.iter().map(OsString::from).collect();
-        self.changes.set(true);
-        self.content.set_sensitive(false);
+        let (app, how) = (self.clone(), args[0].to_owned());
+        let done = self.sheet.runs::<IgnoredAny>(args);
         glib::spawn_future_local(async move {
-            let window = &app.main.window;
-            let all: Vec<_> = args.iter().map(|arg| &arg[..]).collect();
-            let done = sam::<IgnoredAny>(window, &all, &gio::Cancellable::new()).await;
-            app.changes.set(false);
+            let done = done.await;
             // What it said at the add may hold no more.
             if done.is_ok() {
                 app.main.notes.borrow_mut().remove(&app.id);
             }
             match done {
-                Ok(_) if args[0] == "remove" => {
+                Ok(_) if how == "remove" => {
                     app.main.toast(&format!("SAM removed {}", app.id));
                     if app.stays() {
                         app.main.split.set_show_content(false);
@@ -388,26 +450,24 @@ impl AppPage {
                 }
                 // Who said no knows. SAM may have done a part of it.
                 Err(e) if e.answer != "needs-yes" => {
-                    let what = if args[0] == "set" {
-                        "Change"
-                    } else if args[0] == "review" {
-                        "Review"
-                    } else {
-                        "Removal"
+                    let what = match &how[..] {
+                        "set" => "Change",
+                        "review" => "Review",
+                        _ => "Removal",
                     };
                     // Another app's page may be open by now.
                     let title = format!("SAM Did Not Finish the {what} of {}", app.id);
-                    let on = ask::offer(window, &title, &e.why, way(&e.answer)).await;
+                    let on = ask::offer(&app.main.window, &title, &e.why, way(&e.answer)).await;
                     // The page may have been built anew beneath the message: a
-                    // grey one gets the focus again (show()).
-                    app.content.set_sensitive(false);
+                    // grey one gets the focus again (Sheet::shows()).
+                    app.sheet.content.set_sensitive(false);
                     if on {
                         app.leads(&e.answer);
                     }
                 }
                 _ => {}
             }
-            app.again.set(true);
+            app.sheet.again.set(true);
             app.main.refresh();
         });
     }
@@ -420,12 +480,8 @@ impl AppPage {
 
     // Shows `now`. If no change gets the focus, the first row does: a warning of
     // SAM's, or how risky the settings are, which can have the keyboard also while
-    // the app runs. No button of the head ever gets it. But where the person is
-    // on the left side, the focus stays there, unless this page is grey: it is
-    // new then, or changed, and a question that closed above a grey page leaves
-    // the focus on the left.
+    // the app runs. No button of the head ever gets it.
     fn show(self: &Rc<Self>, now: Shown) {
-        let aside = self.content.get_sensitive() && self.main.aside();
         let (info, app) = (&now.info, &now.info.app);
         self.head.show(app, &info.settings.rows);
         ask::call(&self.launch, &format!("Launch {}", app.name));
@@ -436,7 +492,7 @@ impl AppPage {
             _ => app.says.clone(),
         };
         // In a row a long sentence is whole, which a bar would cut off.
-        let warn = |says: &str, about| ask::signed("dialog-warning-symbolic", says, about);
+        let warn = |says: &str, about| ask::signed("dialog-warning-symbolic", &[], says, about);
         let runs = |says: &String| warn(says, "While the app runs");
         let mut seen: Vec<_> = now.warns.iter().map(runs).collect();
         seen.extend(info.others.iter().map(|says| warn(says, "")));
@@ -462,7 +518,7 @@ impl AppPage {
             top = top.or(Some(ask::overview(&shown, all, None).0));
         }
         // Once only: a later page is built anew without a change of this row.
-        let last = self.last.take().unwrap_or_default();
+        let last = self.sheet.last.take();
         let set: Set = Rc::new(clone!(
             #[weak(rename_to = app)]
             self,
@@ -478,23 +534,7 @@ impl AppPage {
             self.waits(&update);
             ask::alone(&shown, &update);
         }
-        self.content.set_child(Some(&shown));
-        // Beneath the log it would take the keyboard from there: it is built
-        // again as the person comes back. Until then it is grey, and the head's
-        // buttons with it, or the keyboard would come to one of them on the way.
-        let on_top = self.main.pages.visible_page().as_ref() == Some(&self.page);
-        self.again.set(!on_top);
-        self.content.set_sensitive(on_top);
-        let opens = changed.is_none();
-        if let Some(row) = changed.or(top).filter(|_| on_top && !aside) {
-            // At once, and to its place once that has a layout: a list that is
-            // built anew in between would put the keyboard back to its own row.
-            // Not after a change, whose row a screen reader would tell second.
-            if opens {
-                self.content.child_focus(gtk::DirectionType::TabForward);
-            }
-            focus(&row);
-        }
+        self.sheet.shows(&shown, changed, top);
         self.shown.replace(Some(now));
     }
 }

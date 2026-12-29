@@ -11,7 +11,7 @@
 use crate::ask::call;
 use crate::call::{App, Page, Row};
 use crate::list::icon;
-use crate::look::{overall, room, state, tags};
+use crate::look::{overall, room, state, tags, words};
 use adw::gtk;
 use adw::prelude::*;
 use gtk::accessible::Property;
@@ -133,7 +133,7 @@ impl Head {
     // Shows `app`, which may do what `rows` say.
     pub fn show(&self, app: &App, rows: &[Row]) {
         let texts = [&app.name[..], &app.app, &app.shown];
-        self.shows(&app.icon, texts, state(app.is()), &tags(rows));
+        self.shows(&app.icon, texts, state(app.is()), &tags(&words(rows)));
     }
 
     // Shows the app of `page`, whose riskiest setting has the rating `rating`. A

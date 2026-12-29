@@ -37,12 +37,14 @@ pub struct Question {
 
 // The page of an app that SAM does not have yet (new.rs), which only the
 // question about such an app has: a sentence with what the app calls itself, the
-// path of its AppImage, what SAM did with it so far, and what it may do.
+// path of its AppImage, what SAM did with it so far, and what it may do. Where SAM
+// refused the last change, `refused` says why, and all else is as before.
 #[derive(serde::Deserialize)]
 pub struct Page {
     pub calls: String,
     pub shown: String,
     pub says: String,
+    pub refused: String,
     #[serde(flatten)]
     pub settings: Settings,
 }
@@ -205,6 +207,10 @@ pub struct Row {
     pub proposal: String,
     pub hint: String,
     pub lacks: String,
+    // Which apps it is about, on the page of several, else none; and whether a
+    // person sets it for several at once: not where this is "app".
+    pub apps: Vec<String>,
+    pub scope: String,
     pub choices: Vec<Choice>,
 }
 

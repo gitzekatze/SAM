@@ -95,7 +95,7 @@ pub(crate) const HIDE: &str = "menu.hide_others";
 // on. What every app with a window has, or what says little, has none, but never
 // something risky. An extra folder's key is "folder:" and its path. The line of a
 // folder is empty here, as it names places (about()). Last comes the row's
-// `scope` (several()): PRESET for what a person sets for several apps at once and a
+// `scope` (tell()): PRESET for what a person sets for several apps at once and a
 // preset holds; ALL for what they set so too, but no preset holds, as an app may
 // not start without it or have no use for it; and ONE for what only an app's own
 // page changes, as it depends on that app.
@@ -536,9 +536,7 @@ fn own(host: &Host, id: &AppId, checked: bool) -> Result<Vec<Value>, Error> {
 // are those of the app for which it is riskiest, or of the first of these, and
 // the rating of each choice is the highest that it would bring to one of them. A
 // `proposal`, a `hint` or what the computer `lacks` is there only where it holds
-// for each app of the row. `scope` tells whether the setting is one for several
-// apps, and for a preset (Row); of the others the page only knows which app has
-// them.
+// for each app of the row.
 pub fn several(host: &Host, ids: &[&str]) -> Result<Value, Error> {
     let followed = host.followed(true);
     let host = followed.as_ref().unwrap_or(host);
@@ -599,7 +597,7 @@ pub fn several(host: &Host, ids: &[&str]) -> Result<Value, Error> {
         return Err(failed(left_out.join("\n")));
     }
     let rows = all.into_values().map(|(mut row, apps)| {
-        (row["scope"], row["apps"]) = (scope(&row["key"]).into(), json!(apps));
+        row["apps"] = json!(apps);
         row
     });
     let mut data = json!({"left_out": left_out});
@@ -626,7 +624,16 @@ const RISKS: [Risk; 4] = [
 // empty where nothing is; and what `raises` it, in a sentence, a folder at two
 // levels only once. A folder that a place rule refuses has no rating of its own:
 // with it no app starts. "off" is a value like any other where a row has no choices.
-pub(crate) fn tell(data: &mut Value, rows: Vec<Value>) {
+// Each row gets its `scope`, which tells whether the setting is one for several apps,
+// and for a preset (Row), and an empty list of `apps` where it has none yet: only a
+// page of several apps names them (several()).
+pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>) {
+    for row in &mut rows {
+        row["scope"] = scope(&row["key"]).into();
+        if row["apps"].is_null() {
+            row["apps"] = json!([]);
+        }
+    }
     (data["risk"], data["raises"]) = ("".into(), "".into());
     for risk in RISKS {
         let on = rows.iter();

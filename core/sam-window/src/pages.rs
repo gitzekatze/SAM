@@ -130,7 +130,7 @@ pub fn check(main: &Rc<Main>) {
                 _ => "content-loading-symbolic",
             };
             let title = format!("{}: {}", point.name, point.state);
-            group.add(&ask::signed(icon, &title, &point.says));
+            group.add(&ask::signed(icon, &[], &title, &point.says));
         }
         let shown = adw::PreferencesPage::new();
         shown.add(&group);

@@ -405,7 +405,7 @@ impl Main {
                 }
                 if ends() {
                     let open = main.open.borrow();
-                    let grey = open.iter().any(|open| !open.content.get_sensitive());
+                    let grey = open.iter().any(|open| !open.sheet.content.get_sensitive());
                     main.asked.set(grey);
                 }
             }

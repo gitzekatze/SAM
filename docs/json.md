@@ -57,8 +57,8 @@ window or for people, and may change or go at any time.
 | `remove` | `app`, `left` | |
 | `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `lost`, `shown`; in `apps` and `left` `path`, `terminal` |
 | `locations` | `locations`: `path` | `added`, `shown` |
-| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `lost`, `others`, `risk`, `raises`, `groups` with `title` and `line`; in `rows` `group`, `title`, `line`, `words`, `label`, `proposal`, `hint`, `lacks`, and the `title` and `rating` of a choice |
-| `presets` | `presets`: `name` | in `presets` `says`, `risk`, `raises`, `groups` with `title` and `line`, and `rows` with `key`, `value`, `rating`, `choices`, `group`, `title`, `line`, `words`, `label`, `proposal`, `hint`, `lacks` |
+| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `lost`, `others`, `risk`, `raises`, `groups` with `title` and `line`; in `rows` `group`, `title`, `line`, `words`, `label`, `proposal`, `hint`, `lacks`, `apps`, `scope`, and the `title` and `rating` of a choice |
+| `presets` | `presets`: `name` | in `presets` `says`, `risk`, `raises`, `groups` with `title` and `line`, and `rows` with `key`, `value`, `rating`, `choices`, `group`, `title`, `line`, `words`, `label`, `proposal`, `hint`, `lacks`, `apps`, `scope` |
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
 | `stop` | `asked` | |
 | `logs` | `text` | |
@@ -91,6 +91,10 @@ window or for people, and may change or go at any time.
   away, but SAM refuses it for a variable that the app does not have. The keys
   `folder:` and `variable:` stand for a folder and a variable to add: put the path or
   the name behind them.
+- `scope` in a row is `preset` for a setting that the window changes for several
+  apps at once and that a preset holds, `apps` for one that it changes so too, but
+  no preset holds, and `app` for one that it shows only on an app's own page. The
+  list `apps` in a row is empty, except where `info` names several apps (below).
 - `undo` in the reply of `set` is what takes the change back, in the form that the
   next point describes, also for one app. After a change of a variable it holds the
   old value. Others who use this computer can read that while `set` runs with it, as
@@ -108,15 +112,12 @@ window or for people, and may change or go at any time.
 - `info` for several apps is for SAM's own window, so nothing of that reply is
   promised. It lacks what the reply for one app says of that app: `app`, `name`,
   `icon`, `running`, `state`, `says`, `path`, `shown`, `terminal`, `lost` and
-  `others`. It has three fields more. `left_out`: a sentence for each app that
+  `others`. It has one field more. `left_out`: a sentence for each app that
   SAM cannot show, for example because its settings need a review. Where no app is
   left, `ok` is false. An app that the person removed, with its files kept, is
-  shown like any other: `list` tells which these are. And in `rows`, where a
-  setting has a row for each value that it has among the apps, `apps`: the IDs of
-  the apps with this value; and `scope`: `preset` for a setting that the window
-  changes for several apps at once and that a preset holds, `apps` for one that it
-  changes so too, but no preset holds, or `app` for one that it shows only on an
-  app's own page. Two rows may have the same `key` and `value`, as apps for which SAM
+  shown like any other: `list` tells which these are. In `rows` a setting has a row
+  for each value that it has among the apps, and the row's `apps` are the IDs of the
+  apps with this value. Two rows may have the same `key` and `value`, as apps for which SAM
   shows a folder read-only, although they may change it, have a row of their own,
   whose `words` say why. `rating` and `words` are those of the app for which the setting
   is riskiest, or of the first one named where several are equally risky. The

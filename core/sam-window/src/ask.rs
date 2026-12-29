@@ -37,24 +37,18 @@ pub fn row(title: &str, subtitle: &str) -> adw::ActionRow {
     plain(adw::ActionRow::new(), title, subtitle)
 }
 
-// The same, with the icon `icon` before it.
-pub fn signed(icon: &str, title: &str, subtitle: &str) -> adw::ActionRow {
+// The same, with the icon `icon` before it, which has the toolkit's `styles`.
+pub fn signed(icon: &str, styles: &[&str], title: &str, subtitle: &str) -> adw::ActionRow {
     let row = row(title, subtitle);
-    row.add_prefix(&gtk::Image::from_icon_name(icon));
-    row
-}
-
-// The same, with the icon in the toolkit's colour `tone`.
-fn toned(icon: &str, tone: &str, title: &str, subtitle: &str) -> adw::ActionRow {
-    let row = row(title, subtitle);
-    let icon = gtk::Image::builder().icon_name(icon);
-    row.add_prefix(&icon.css_classes([tone]).build());
+    let icon = gtk::Image::from_icon_name(icon);
+    styles.iter().for_each(|style| icon.add_css_class(style));
+    row.add_prefix(&icon);
     row
 }
 
 // The same for what helps the person on: a light bulb, in SAM's green.
 pub fn hint(title: &str, subtitle: &str) -> adw::ActionRow {
-    toned("dialog-information-symbolic", "accent", title, subtitle)
+    signed("dialog-information-symbolic", &["accent"], title, subtitle)
 }
 
 pub fn switch(title: &str, subtitle: &str, on: bool) -> adw::SwitchRow {
@@ -242,7 +236,8 @@ pub fn overview(
     }
     let sure = asks.and_then(|may| sure(&all, may));
     for row in settings.rows.iter().filter(|row| !row.lacks.is_empty()) {
-        all.add(&toned("dialog-warning-symbolic", "warning", &row.lacks, ""));
+        let sign = "dialog-warning-symbolic";
+        all.add(&signed(sign, &["warning"], &row.lacks, ""));
     }
     (first, lines, sure)
 }
