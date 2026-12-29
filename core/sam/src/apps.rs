@@ -32,13 +32,13 @@
 // not answer. So the tool gets the time LOOK for each place, SAM takes what came
 // within twice that, and lists so many at most (FOUND); where that may not be
 // all, `says` tells, but not where a place is gone or SAM may not read it, as
-// most people lack some of the usual folders. Each place has a thread, which looks at its files too and
-// hands on each AppImage at once, so that one that hangs keeps back no other
-// place and nothing that it found before. A tool that waits for a dead drive
-// cannot even be ended, but SAM ends all the same: only the tool stays until the
-// drive answers, with each list one more for each such place. Where a drive falls silent only as SAM
-// itself opens a file, the reply comes in time too, but the end of sam-jail may
-// wait (menu.rs).
+// most people lack some of the usual folders. Each place has a thread, which
+// looks at its files too and hands on each AppImage at once, so that one that
+// hangs keeps back no other place and nothing that it found before. A tool that
+// waits for a dead drive cannot even be ended, but SAM ends all the same: only
+// the tool stays until the drive answers, with each list one more for each such
+// place. Where a drive falls silent only as SAM itself opens a file, the reply
+// comes in time too, but the end of sam-jail may wait (menu.rs).
 //
 // In the reply no field is ever missing or null; an empty text means none. The
 // `path` of a file found and the `icon` are exact paths, to open and not to
