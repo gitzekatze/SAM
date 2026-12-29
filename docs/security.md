@@ -953,7 +953,8 @@ stand in a box, not in your session. For each room:
 
 A room ends with its program, with the app and, where the request says so,
 with the program that asked for it. If the second box cannot be built, the app
-runs all the same, and SAM says that its programs get no sandbox.
+runs all the same, and SAM says that its programs get no sandbox. It says
+nothing where the app itself ends within a second of that and without an error.
 
 **Limits**
 
@@ -993,11 +994,13 @@ the app gets a terminal of SAM's own, which SAM joins to yours while the app
 runs. In every other start it has none.
 
 What an app prints can hold control codes, which a terminal obeys: some reach
-your clipboard, or make the terminal answer as if you had typed. SAM reads
-the output and writes anew only the codes it knows as harmless, such as
-colours, cursor moves, window titles and links. Everything else is dropped.
-When the app ends, SAM switches off what the app left on, throws away what
-your terminal still answers, and sets it back as it was.
+your clipboard, make the terminal answer as if you had typed, lock your
+keyboard, or show a password that you type later. SAM reads the output and
+writes anew only the codes it knows as harmless, such as colours, cursor
+moves, window titles and links. What changes the codes of most keys, such as
+Enter and Ctrl-C, passes only while the app gets what you type. Everything else
+is dropped. When the app ends, SAM switches off what the app left on, throws
+away what your terminal still answers, and sets it back as it was.
 
 **Limits**
 
@@ -1006,9 +1009,10 @@ your terminal still answers, and sets it back as it was.
   look at it there, and a pipe such as `sam-jail run ID | tee log` at once.
 - An answer of the terminal that comes later than 150 milliseconds after the
   last one, as over a slow line, can still reach the shell.
-- If SAM is killed, your terminal stays in the app's mode. So does what the app
-  left on when you press Ctrl-C in a start without a terminal of SAM's, whose
-  output your terminal shows. The command `reset` repairs both.
+- If SAM is killed, or stopped with the signal SIGSTOP, your terminal stays in the
+  app's mode. So does what the app left on when you press Ctrl-C in a start without a terminal of SAM's, whose
+  output your terminal shows. The command `reset` repairs both. If the keys no
+  longer work, close that terminal window.
 - The shape of the cursor and the terminal's own colours stay as the app left
   them, and so do a few rarer modes.
 - An app can print false text, such as a prompt that looks like your shell's.
@@ -1237,8 +1241,9 @@ name and never by a path in the app's record, so a changed record cannot make
 it delete anything else. It follows no link, and stops where something is
 mounted in the app's folder. If the app runs, SAM closes it first, but only
 after a question that said so. If the ID stands for another app by the time of
-your answer, SAM closes and removes nothing. `sam-jail uninstall` does the same
-for all apps, but leaves those that run, and then removes SAM's own folders.
+your answer, SAM closes and removes nothing. `sam-jail uninstall` does this for
+all apps, but leaves, and names, those that run and those that are another app
+by then. Where none stays, it removes SAM's own folders too.
 
 The menu entries of other programs that SAM hid for the app come back, also
 where you keep what the app saved, and where SAM cannot read the app's record.
