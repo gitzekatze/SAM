@@ -243,7 +243,8 @@ fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
 // SAM tells of the entries of others that start its AppImage (menu::others),
 // for which each call reads the menu's entries; and its rows, one for each
 // thing it may always do and for each setting, on or off. An app that is broken
-// has no rows.
+// has no rows, and one that was removed neither HIDE's nor such entries: SAM
+// brought them back itself.
 pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     let id = AppId::there(host.home(), id)?;
     let mut data = app(host.home(), host.runtime(), &id);
@@ -253,14 +254,14 @@ pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     data["path"] = at.into();
     data["shown"] = clean(at, 4096).into();
     data["lost"] = json!(run::lost(host.runtime(), &id));
-    data["others"] = json!(menu::others(host, Path::new(at), None).2);
+    data["others"] = json!(menu::others(host, &id, false).2);
     data["terminal"] = record.is_some_and(|r| r.terminal).into();
     let kept = Record::kept(host.home(), &id, false).ok();
     let rows = kept.map(|(r, permissions, _)| {
         let always = always(&r.appimage, r.x86_32);
         let shows = id.folder(host.home()).join("hidden").is_file();
-        let hides = if shows { "off" } else { "true" };
-        rows(host, always, &r.granted, &permissions, Some(hides))
+        let hides = (!r.removed).then_some(if shows { "off" } else { "true" });
+        rows(host, always, &r.granted, &permissions, hides)
     });
     data["rows"] = rows.unwrap_or_default().into();
     Ok(data)
@@ -294,8 +295,13 @@ pub fn page(
          unless you create its sandbox. SAM also hides menu entries of other programs that start \
          this AppImage without a sandbox, and you can bring them back."
     );
-    let led = asked.judged.granted();
-    let mut rows = rows(host, always, &led, &asked.permissions, None);
+    let mut rows = rows(
+        host,
+        always,
+        &asked.judged.granted(),
+        &asked.permissions,
+        None,
+    );
     let folders = iter::zip(folders(&asked.permissions), &asked.judged.shown);
     for (((folder, _), shown), (risk, words)) in folders.zip(may) {
         // A user folder's row has its name for a title too.
@@ -345,10 +351,11 @@ pub fn changed(
 // what its first choice would give; or "refused", and why a place rule refuses
 // the folder. For a folder that the app may change but SAM shows read-only,
 // `words` say so, and why. `hides` is the value of HIDE, which gives the app
-// nothing, so that its row has no rating; a new app has no such row yet. A row
-// without choices only says something, but for the last, by which the person adds
-// a folder. The links in the settings folders are followed once for all rows;
-// where that fails, each folder's row tries it itself and says why.
+// nothing, so that its row has no rating; a new app has no such row yet, and a
+// removed one none any more. A row without choices only says something, but for
+// the last, by which the person adds a folder. The links in the settings folders
+// are followed once for all rows; where that fails, each folder's row tries it
+// itself and says why.
 fn rows(
     host: &Host,
     always: Vec<(Risk, String)>,
@@ -654,7 +661,7 @@ pub fn set(
     let held = run::locked(host.runtime(), &id, Some("change what it may do"))?;
     let (mut record, was, _) = Record::kept(host.home(), &id, true)?;
     let mut change = Change::new(host, &was, &record.granted, changes)?;
-    let hide = changes.iter().rev().find(|c| c.0 == HIDE).map(|c| c.1);
+    let hide = changes.iter().rfind(|c| c.0 == HIDE).map(|c| c.1);
     if record.removed && hide == Some("true") {
         return Err(failed(
             "SAM hides no menu entries for an app that you removed. Add its AppImage again first",
@@ -671,21 +678,19 @@ pub fn set(
     replace(&folder.join("permissions.toml"), &change.text)?;
     record.write(&folder, &change.text)?;
     let hidden = folder.join("hidden");
-    match hide {
-        Some("off") => {
-            change.read_only.extend(menu::shown(host.home(), &id));
-            let _ = fs::remove_dir_all(&hidden);
-            replace(&hidden, "")?;
-            drop(held);
-            menu::refresh(&host.data);
-        }
-        Some(_) => {
-            let _ = fs::remove_file(hidden);
-            drop(held);
-            let (.., says) = menu::others(host, &record.appimage, Some(&id));
-            change.read_only.extend(says);
-        }
-        None => {}
+    if hide == Some("off") {
+        // The person asked for just that, so SAM names only what stays.
+        change
+            .read_only
+            .extend(menu::shown(host.home(), &id, |_| ()));
+        let _ = fs::remove_dir_all(&hidden);
+        replace(&hidden, "")?;
+        drop(held);
+        menu::refresh(&host.data);
+    } else if hide.is_some() {
+        let _ = fs::remove_file(hidden);
+        drop(held);
+        change.read_only.extend(menu::others(host, &id, true).2);
     }
     Ok(change.read_only)
 }

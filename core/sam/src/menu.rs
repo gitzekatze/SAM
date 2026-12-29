@@ -197,25 +197,23 @@ pub(crate) fn remove(data: &Path, id: &AppId) -> Option<String> {
     }
 }
 
-// The entries of others that start the AppImage `appimage` without SAM (see
+// The entries of others that start the AppImage of the app `id` without SAM (see
 // the top of this file), those that start it at the login first; whether SAM
 // looked at every entry: not where the 5 s were over, or where there are more
 // than the 20 it names; and what SAM tells the person of both, a sentence
-// each. Nothing starts an AppImage that is gone. The thread that looks may go
-// on until the program ends, so one that lives long must not ask again and
-// again. What shows the entries themselves must escape them, as whoever wrote
-// a file chose its name.
+// each. Nothing starts an AppImage that is gone, and of an app that the person
+// removed, with its files kept, SAM names none, as it brought them back itself.
+// The thread that looks may go on until the program ends, so one that lives long
+// must not ask again and again. What shows the entries themselves must escape
+// them, as whoever wrote a file chose its name.
 //
-// With `hides` SAM then hides for that app what it can, says so first, and
-// returns and names only the rest. While it looks it holds no lock, as an app
-// must not wait for that before it starts, nor while the desktop lists anew
-// what is left.
-pub fn others(
-    host: &Host,
-    appimage: &Path,
-    hides: Option<&AppId>,
-) -> (Vec<String>, bool, Vec<String>) {
-    let (menus, appimage) = (host.clone(), appimage.to_owned());
+// With `hides` SAM then hides what it can, says so first, and returns and names
+// only the rest. While it looks it holds no lock, as an app must not wait for
+// that before it starts, nor while the desktop lists anew what is left.
+pub fn others(host: &Host, id: &AppId, hides: bool) -> (Vec<String>, bool, Vec<String>) {
+    let there = Record::read(host.home(), id).ok().filter(|r| !r.removed);
+    let appimage = there.map(|r| r.appimage).unwrap_or_default();
+    let menus = host.clone();
     let ((tx, rx), (done, ended)) = (mpsc::channel(), mpsc::channel());
     thread::spawn(move || {
         let Ok(appimage) = fs::canonicalize(appimage) else {
@@ -229,7 +227,7 @@ pub fn others(
     let all = ended.recv_timeout(Duration::from_secs(5)).is_ok();
     let mut others = rx.try_iter().take(20).collect();
     let all = all && rx.try_recv().is_err();
-    let hid = hides.and_then(|id| hide(host, id, &mut others));
+    let hid = hides.then(|| hide(host, id, &mut others)).flatten();
     let hid = hid.inspect(|_| refresh(&host.data));
     let entry = |other| {
         format!(
@@ -241,8 +239,8 @@ pub fn others(
     let more = "SAM did not get through every menu and autostart entry, so more of them may start \
                 this AppImage without its box";
     let more = (!all).then(|| more.into());
-    let says = hid.into_iter().chain(others.iter().map(entry)).chain(more);
-    let says = says.collect();
+    let says = hid.into_iter().chain(others.iter().map(entry));
+    let says = says.chain(more).collect();
     (others, all, says)
 }
 
@@ -267,8 +265,9 @@ fn hide(host: &Host, id: &AppId, others: &mut Vec<String>) -> Option<String> {
             host.data.join(MENU).join(name)
         };
         let own = at == found;
-        let text = read_text(found, !own).ok();
-        text.filter(|text| only(text, &appimage))?;
+        if !only(&read_text(found, !own).ok()?, &appimage) {
+            return None;
+        }
         // SAM makes the link with the first number that is free for both.
         let note = |n: &u16| {
             fs::symlink_metadata(kept(id, &at, *n)).is_err()
@@ -335,8 +334,13 @@ fn only(text: &str, at: &Path) -> bool {
 // nothing. A file of SAM's own that such a SAM wrote only in part, or not at all
 // yet, is as good as a whole one. The links stay until the caller deletes them,
 // as its last step: where one before that fails, SAM can name the same again.
-pub(crate) fn shown(home: &Path, id: &AppId) -> Vec<String> {
+//
+// It also tells which entries count again, in one line, as they start the
+// AppImage past SAM. One of the system, whose place it does not know, it calls by
+// its name alone, and so also one whose kept file somebody deleted.
+pub(crate) fn shown(home: &Path, id: &AppId, tell: impl Fn(&str)) -> Vec<String> {
     let notes = id.folder(home).join("hidden");
+    let mut again = vec![];
     let stays = (0..NOTES).rev().filter_map(|n| {
         let at = notes.join(n.to_string()).read_link().ok()?;
         let kept = kept(id, &at, n);
@@ -346,7 +350,14 @@ pub(crate) fn shown(home: &Path, id: &AppId) -> Vec<String> {
             _ => Ok(()),
         };
         let back = uncovered.and_then(|()| intake::noreplace(&kept, &at));
-        let why = back.err().filter(|e| e.kind() != io::ErrorKind::NotFound)?;
+        let Some(why) = back.err().filter(|e| e.kind() != io::ErrorKind::NotFound) else {
+            again.push(quoted(if at.exists() {
+                at.as_os_str()
+            } else {
+                at.file_name()?
+            }));
+            return None;
+        };
         Some(format!(
             "SAM cannot bring back {}: {why}. If you want the kept one instead, move what lies \
              there away and rename {} to that, if there is such a file",
@@ -354,7 +365,14 @@ pub(crate) fn shown(home: &Path, id: &AppId) -> Vec<String> {
             quoted(kept)
         ))
     });
-    stays.collect()
+    let stays = stays.collect();
+    if !again.is_empty() {
+        tell(&format!(
+            "These menu or autostart entries start the AppImage without SAM's box again: {}",
+            again.join(", ")
+        ));
+    }
+    stays
 }
 
 // How many entries SAM can hide for one app at a time.

@@ -50,7 +50,7 @@
 // (sam::log), and what they left in the runtime folder, also where SAM cannot
 // read the app's record; an entry whose command the person changed stays, and
 // SAM names it. The entries of others that SAM hid for the app come back, and
-// SAM names those that it cannot bring back (sam::menu). It asks whether to keep
+// SAM names them, and those that it cannot (sam::menu). It asks whether to keep
 // what the app saved: then its private home and its settings stay, and it does
 // not start until an add gives it an AppImage again, the one from its path or
 // one that --for gives it (run::remove). These two refuse while the app runs,
@@ -772,7 +772,7 @@ fn add(
     // The app may start while SAM looks through the entries of others.
     drop(held);
     tell.iter().chain(&read_only).for_each(|line| told(line));
-    let (others, all, says) = sam::menu::others(&host, appimage, Some(&id));
+    let (others, all, says) = sam::menu::others(&host, &id, true);
     says.iter().for_each(|line| told(line));
     let (named, into) = (id.as_str(), quoted(&copy));
     let said = format!("SAM added the app {named}, unpacked into {into}");
@@ -994,8 +994,7 @@ fn reviewed(
 ) -> Result<(String, Value), Error> {
     let host = Host::new(|name| std::env::var_os(name))?;
     run::review(&host, id, |asked, text, sum| {
-        let at = Record::read(host.home(), &AppId::new(id)?)?.appimage;
-        let (.., says) = sam::menu::others(&host, &at, None);
+        let (.., says) = sam::menu::others(&host, &AppId::new(id)?, false);
         says.iter().for_each(|line| told(line));
         *more = json!({"permissions": text, "checksum": sum, "may": asked.json()["may"]});
         let next = format!(
@@ -1100,7 +1099,7 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
         Ok(keep)
     };
     let keep = keep.map_or_else(ask, Ok)?;
-    let stays = run::remove(&home, &data, &runtime, id, keep, || seen() == was)?;
+    let stays = run::remove(&home, &data, &runtime, id, keep, || seen() == was, told)?;
     stays.iter().for_each(|why| told(why));
     let and = if keep { " and kept what it saved" } else { "" };
     let said = format!("SAM removed the app {id}{and}");
@@ -1174,7 +1173,7 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
     };
     let (mut removed, mut kept, mut stays) = (vec![], vec![], vec![]);
     for id in ids.iter().filter(|id| own(id)) {
-        match run::remove(&home, &data, &runtime, id.as_str(), keep, || true) {
+        match run::remove(&home, &data, &runtime, id.as_str(), keep, || true, told) {
             Ok(entry) => {
                 removed.push(id.as_str());
                 stays.extend(entry);
