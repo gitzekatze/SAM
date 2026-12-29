@@ -75,10 +75,15 @@ const ON: Choices = &[("true", "On")];
 const FULL: Choices = &[("full", "On")];
 const LEVELS: Choices = &[("read-only", "Read"), ("read-write", "Read and change")];
 
+// The setting by which SAM hides the menu entries of others (menu.rs). It is no
+// permission and not in the permissions file: the app's folder holds it, and
+// put() only takes its values.
+pub(crate) const HIDE: &str = "menu.hide_others";
+
 // What a person can set, in the order of an app's page: its key in the
 // permissions file, its title, its choices, and whether it is rarely needed. An
 // extra folder's key is "folder:" and its path.
-const ROWS: [(&str, &str, Choices, bool); 20] = [
+const ROWS: [(&str, &str, Choices, bool); 21] = [
     (
         "files.opened_files",
         "Files you open with it",
@@ -109,6 +114,7 @@ const ROWS: [(&str, &str, Choices, bool); 20] = [
     ("desktop.media_keys", "Media keys", ON, true),
     ("desktop.show_in_folder", "Show in folder", ON, true),
     ("engine.nested_sandboxes", "Sandboxes of its own", ON, true),
+    (HIDE, "Hide other menu entries for this AppImage", ON, false),
 ];
 const EXTRA: &str = "Other Folders";
 
@@ -245,8 +251,9 @@ pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
 // `words` tell what the setting gives the app beside all others that are on,
 // and for one that is off, what its first choice would give; or "refused", and
 // why a place rule refuses the folder. For a folder that the app may change but
-// SAM shows read-only, `words` say so, and why. A row without choices only says something, but for
-// the last, by which the person adds a folder. The links in the settings
+// SAM shows read-only, `words` say so, and why. The row HIDE gives the app
+// nothing, so it has no rating. A row without choices only says something, but
+// for the last, by which the person adds a folder. The links in the settings
 // folders are followed once for all rows; where that fails, each folder's row
 // tries it itself and says why.
 fn rows(host: &Host, record: &Record, permissions: &Permissions) -> Vec<Value> {
@@ -283,14 +290,24 @@ fn rows(host: &Host, record: &Record, permissions: &Permissions) -> Vec<Value> {
         row
     });
     let mut rows: Vec<_> = always.collect();
+    let shows = record.id.folder(host.home()).join("hidden").is_file();
     for (key, title, on, rare) in ROWS {
-        let value = value(permissions, key, on);
+        let value = match key {
+            HIDE if shows => "off",
+            _ => value(permissions, key, on),
+        };
         let group = match key.split('.').next() {
             Some("files") => "Files",
             Some("network") => "Internet",
             _ => "Desktop",
         };
-        rows.push(setting(group, key, title, on, rare, value));
+        let mut row = setting(group, key, title, on, rare, value);
+        if key == HIDE {
+            let words =
+                "SAM looks for them when you add the app and when you turn this on, also again";
+            (row["rating"], row["words"]) = ("".into(), words.into());
+        }
+        rows.push(row);
     }
     for folder in &permissions.files.extra_folders {
         let path = folder.path.to_string_lossy();
@@ -338,6 +355,9 @@ fn put(permissions: &mut Permissions, key: &str, value: &str) -> Result<(), Erro
             values.join(", "),
             quoted(value)
         )));
+    }
+    if key == HIDE {
+        return Ok(());
     }
     if let Some(path) = path {
         let folders = &mut permissions.files.extra_folders;
@@ -514,7 +534,9 @@ impl Change {
 // rises leads elsewhere than the person confirmed, and for anything new where
 // the record lacks a folder's place. Else `agreed` only shows what is new, with
 // the yes known (`Some(true)`), and is not called where nothing is. It gives the
-// reasons for which a folder granted read-write is shown read-only.
+// reasons for which a folder granted read-write is shown read-only, and what SAM
+// tells of the menu entries of others that it hid, or cannot bring back, by a
+// change of HIDE, which needs no yes.
 //
 // SAM holds the app's lock alone from before it reads until all is stored
 // (run::locked), so no copy of the app runs, and stores the very text and the
@@ -530,9 +552,9 @@ pub fn set(
     agreed: impl FnOnce(Option<bool>, &Question) -> Result<(), Error>,
 ) -> Result<Vec<String>, Error> {
     let id = AppId::there(host.home(), id)?;
-    let _held = run::locked(host.runtime(), &id, Some("change what it may do"))?;
+    let held = run::locked(host.runtime(), &id, Some("change what it may do"))?;
     let (mut record, was, _) = Record::kept(host.home(), &id, true)?;
-    let change = Change::new(host, &was, &record.granted, changes)?;
+    let mut change = Change::new(host, &was, &record.granted, changes)?;
     let says = format!("With this change, {} may", id.as_str());
     let question = Question::new("Let the App Do This?", "Allow", says, change.may);
     let known = (question.risk() < Risk::ThinkTwice && !change.moved).then_some(true);
@@ -543,6 +565,20 @@ pub fn set(
     let folder = id.folder(host.home());
     replace(&folder.join("permissions.toml"), &change.text)?;
     record.write(&folder, &change.text)?;
+    let hidden = folder.join("hidden");
+    match changes.iter().rev().find(|c| c.0 == HIDE) {
+        Some((_, "off")) => {
+            change.read_only.extend(menu::shown(host.home(), &id));
+            let _ = fs::remove_dir_all(&hidden);
+            replace(&hidden, "")?;
+        }
+        Some(_) => {
+            let _ = fs::remove_file(hidden);
+            drop(held);
+            change.read_only.extend(menu::hide(host, &id));
+        }
+        None => {}
+    }
     Ok(change.read_only)
 }
 

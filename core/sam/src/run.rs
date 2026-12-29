@@ -1197,10 +1197,11 @@ pub fn stop(home: &Path, runtime: &Path, id: &str) -> Result<usize, Error> {
     Ok(asked.count())
 }
 
-// Removes the app `id` that SAM added below `home`: its menu entry in the
-// data folder `data`, or says why that stays (menu::remove); its folder of
-// starts in the runtime folder `runtime` with what a launcher that was killed
-// left there, and its logs, by handles, and then the app's own folder
+// Removes the app `id` that SAM added below `home`: what hides the menu entries
+// of others for it, and says which it cannot bring back (menu::shown); its menu
+// entry in the data folder `data`, or says why that stays (menu::remove); its
+// folder of starts in the runtime folder `runtime` with what a launcher that
+// was killed left there, and its logs, by handles, and then the app's own folder
 // (intake::remove), last, as a remove that failed can be asked for again as
 // long as that is there; holding the app's lock alone throughout (locked()).
 // Where the person keeps the logs on a drive that is not there, SAM finds
@@ -1216,7 +1217,9 @@ pub fn remove(home: &Path, data: &Path, runtime: &Path, id: &str) -> Result<Opti
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(failed(&app, e)),
         _ => {}
     }
-    let entry = menu::remove(data, &id);
+    let stays = menu::shown(home, &id).into_iter();
+    let stays = stays.chain(menu::remove(data, &id));
+    let stays = stays.reduce(|all, one| all + "; " + &one);
     let starts = starts(runtime, &id);
     let logs = home.join(STATE).join("logs").join(id.as_str());
     // log::folder() makes a folder that is missing, so SAM looks first.
@@ -1229,7 +1232,7 @@ pub fn remove(home: &Path, data: &Path, runtime: &Path, id: &str) -> Result<Opti
                 .map_err(|e| failed(folder, e))?,
         }
     }
-    intake::remove(home, id.as_str()).map(|()| entry)
+    intake::remove(home, id.as_str()).map(|()| stays)
 }
 
 // Confirms the settings of the app `id` on `host`, as after a change

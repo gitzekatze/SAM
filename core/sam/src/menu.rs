@@ -28,8 +28,8 @@
 // An entry of another program (AppImageLauncher, Gear Lever, appimaged, the
 // app itself) or of the person's own hand may start the same AppImage with no
 // box at all, from the menu or at each login, while they believe that SAM
-// protects them. others() finds those, for an add to name; SAM changes and
-// hides none. It looks through the person's autostart folder and the menu
+// protects them. others() finds those: hide() hides what it can, and SAM names
+// the rest. It looks through the person's autostart folder and the menu
 // folders. An entry counts where a path anywhere in its commands leads to the
 // AppImage, also in those of its further actions, and also where NoDisplay
 // only takes it out of the menu, as it still opens files. It does not count
@@ -42,15 +42,44 @@
 // does not answer, the thread may wait in the kernel, which holds sam-jail's
 // end until the disk answers or is unmounted. SAM's list looks for AppImages in
 // the same entries (apps.rs).
+//
+// SAM hides an entry as the desktop's rules provide for: one with the line
+// Hidden=true counts as not there, for the menu, the login and the files it
+// opens, and in the menu it covers those of the same name in later folders. So
+// SAM puts a file of its own (cover()) by the entry's name into the person's
+// menu folder. Where the entry itself lies there, or in the login folder, SAM
+// writes that file beside it and exchanges the two in one step (swap()): the
+// other program still finds a file by that name, and its own, which SAM never
+// writes to, lies beside it (kept()) and comes back as it was.
+//
+// This is a setting of each app (apps::HIDE), on until the person turns it off.
+// SAM looks for entries to hide at an add and when the person turns it on, also
+// again; what comes later, info names. The app's own folder, which no app is
+// shown (places.rs), holds "hidden": a folder with a link to each such entry,
+// or an empty file where the setting is off. SAM makes the link first, so after
+// a SAM that was killed at any moment the next off or remove still finds all
+// (shown()), also where the app's record is broken. It deletes and moves only
+// what is its own cover to the letter. So where the other program, or the
+// person, changed an entry since, wrote it anew or deleted it, that stays, and
+// SAM names it with the file it kept. Only where SAM hides an entry once more
+// that was written anew does the new one take the place of the kept one.
+//
+// SAM hides less than others() finds: only what starts nothing else (only()),
+// by the very path in the app's record, and through no link in the person's
+// folders. Where another path leads may be up to an app that can write to a
+// folder on the way, but no app can write to an entry, to a record or to
+// "hidden". So none can have another program's entry hidden or brought back.
 
+use crate::apps::{title, HIDE};
 use crate::inspect::Entry;
 use crate::places::Host;
-use crate::record::AppId;
-use crate::{failed, quoted, read_most, read_text, replace, Error};
+use crate::record::{AppId, Record};
+use crate::{failed, intake, private_folders, quoted, read_most, read_text, replace, run, Error};
+use rustix::fs::{renameat_with, RenameFlags, CWD};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::{env, fs, io, sync::mpsc, thread, time::Duration};
+use std::{env, fs, io, os::unix::fs::symlink, sync::mpsc, thread, time::Duration};
 
 const SAM: &str = "/usr/bin/sam-jail";
 
@@ -202,6 +231,110 @@ pub fn others(host: &Host, appimage: &Path) -> (Vec<String>, bool, Vec<String>) 
     let more = (!all).then(|| more.into());
     let says = others.iter().map(entry).chain(more).collect();
     (others, all, says)
+}
+
+// Hides the entries of others that start the AppImage of the app `id`, where
+// its setting is on and SAM can (see the top of this file), and says which. SAM
+// holds the app's lock alone, or no remove and no change of the setting would
+// find what it hides in that moment, and a second hide would take the cover for
+// the entry. Where an app runs already SAM hides none, and others() names them.
+pub fn hide(host: &Host, id: &AppId) -> Option<String> {
+    let _held = run::locked(host.runtime(), id, Some("hide what else starts it")).ok()?;
+    let appimage = Record::read(host.home(), id).ok()?.appimage;
+    let notes = id.folder(host.home()).join("hidden");
+    private_folders(&notes).ok()?;
+    let menu = host.data.join(MENU);
+    let hide = |at: &String| {
+        let at = Path::new(at);
+        let own = at.starts_with(&menu) || at.starts_with(&host.config);
+        let text = read_text(at, !own).ok();
+        text.filter(|text| only(text, &appimage))?;
+        let at = if own {
+            at.into()
+        } else {
+            menu.join(at.file_name()?)
+        };
+        let number = notes.read_dir().ok()?.count().to_string();
+        symlink(&at, notes.join(number)).ok()?;
+        let kept = kept(id, &at);
+        replace(&kept, &cover(id)).ok()?;
+        swap(&kept, &at).ok()
+    };
+    let mut hid = others(host, &appimage).0;
+    hid.retain(|at| hide(at).is_some());
+    let hid = hid
+        .iter()
+        .map(quoted)
+        .reduce(|all, one| all + ", " + &one)?;
+    Some(format!(
+        "SAM hid what would start this AppImage without SAM's box: {hid}. To bring that back, turn \
+         off \"{}\" ({HIDE})",
+        title(HIDE)
+    ))
+}
+
+// Whether the entry `text` starts the AppImage `at` and nothing else: the first
+// word of its first command, that of its own group, is that very path, in
+// quotes or not, and each other command, of a further action, has it as a word,
+// as the one by which a tool removes the AppImage. "/" stands for it here, as no
+// program has that name.
+fn only(text: &str, at: &Path) -> bool {
+    let at = at.to_string_lossy();
+    let text = text.replace(&format!("\"{at}\""), "/").replace(&*at, "/");
+    let all = text.lines().filter_map(|l| l.trim().strip_prefix("Exec"));
+    let mut all = all.map(|l| l.split(['=', ' ']).filter(|word| !word.is_empty()));
+    all.next().is_some_and(|mut l| l.next() == Some("/")) && all.all(|mut l| l.any(|w| w == "/"))
+}
+
+// Brings back all that SAM hid for the app `id` below `home`, and says what it
+// cannot (see the top of this file). An entry that is back already, as after a
+// SAM that was killed, or that SAM noted and did not hide, needs nothing. A file
+// that SAM cannot read counts as empty here, and an empty one is never deleted.
+// Where somebody writes to one in the very moment of the exchange, that lies
+// beside it then and is named, too.
+pub(crate) fn shown(home: &Path, id: &AppId) -> Vec<String> {
+    let cover = cover(id);
+    let text = |at: &Path| read_text(at, false).unwrap_or_default();
+    let notes = id.folder(home).join("hidden").read_dir();
+    let stays = notes.into_iter().flatten().flatten().filter_map(|note| {
+        let at = note.path().read_link().ok()?;
+        let kept = kept(id, &at);
+        if text(&at) == cover {
+            let _ = swap(&at, &kept);
+        }
+        let (now, was) = (text(&at), text(&kept));
+        if was == cover || was == now && !was.is_empty() {
+            let _ = fs::remove_file(&kept);
+        }
+        (now.contains(id.as_str()) || kept.exists()).then(|| {
+            format!(
+                "SAM cannot bring back {}, as somebody changed it or SAM may not write there; what \
+                 SAM kept of it is {}, if that is there",
+                quoted(at),
+                quoted(kept)
+            )
+        })
+    });
+    stays.collect()
+}
+
+// The file that SAM keeps beside the entry `at` which it hides for the app `id`.
+fn kept(id: &AppId, at: &Path) -> PathBuf {
+    at.with_extension(format!("sam-{}", id.as_str()))
+}
+
+// The entry that SAM puts in the place of one that it hides for the app `id`.
+fn cover(id: &AppId) -> String {
+    format!(
+        "[Desktop Entry]\nType=Application\nName=Hidden by SAM\nHidden=true\nX-SAM-Hidden-For={}\n",
+        id.as_str()
+    )
+}
+
+// Exchanges two files in one step, or moves `one` where no `other` is.
+fn swap(one: &Path, other: &Path) -> io::Result<()> {
+    let swapped = renameat_with(CWD, one, CWD, other, RenameFlags::EXCHANGE);
+    swapped.or_else(|_| intake::noreplace(one, other))
 }
 
 // Every entry, those that start something at the login first.
