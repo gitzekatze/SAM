@@ -917,28 +917,29 @@ impl Host {
             || own.any(|p| folder.starts_with(p) || alias(p))
     }
 
-    // Where the socket `path` leads that a variable of the session names, for an
-    // app that is to get it. An app that could lay a link in its place, say to
-    // the desktop bus's socket, would get that one at its next start. So the
-    // socket, and each link on the way, lies in a folder that a rule keeps from
-    // every app, and in none of SAM's own, which hold the apps' homes. It is the
-    // person's or the administrator's too, as in /tmp another user can take a
-    // name that is free again.
-    pub(crate) fn own_socket(&self, path: &Path) -> io::Result<PathBuf> {
+    // The handle of the socket `path`, which a variable of the session names, for
+    // an app that is to get it, where a server answers there. An app that could
+    // lay a link in its place, say to the desktop bus's socket, would get that
+    // one at its next start. So the socket, and each link on the way, lies in a
+    // folder that a rule keeps from every app, and in none of SAM's own, which
+    // hold the apps' homes. It is the person's or the administrator's too, as in
+    // /tmp another user can take a name that is free again.
+    pub(crate) fn own_socket(&self, path: &Path) -> io::Result<OwnedFd> {
         let mut ways = Vec::new();
         let real = resolve(path, false, &mut ways)?;
         for at in ways.iter().chain([&real]) {
             let folder = at.parent().unwrap_or(at);
             let grant = self.folder(&[], "", "", folder, Access::ReadOnly);
-            if !matches!(grant, Err(Error::Refused { .. }))
+            if ![0, getuid().as_raw()].contains(&fs::symlink_metadata(at)?.uid())
+                || !matches!(grant, Err(Error::Refused { .. }))
                 || self.plantable(&Judged::default(), at)
-                || ![0, getuid().as_raw()].contains(&fs::symlink_metadata(at)?.uid())
             {
-                let why = "an app or another user could have put something else there";
-                return Err(io::Error::other(why));
+                return Err(io::Error::other(
+                    "an app or another user could have put it there",
+                ));
             }
         }
-        Ok(real)
+        crate::sound::answering(&real)
     }
 
     // A file handed in, which `path` leads to at `real`: rules 1, 2, 3, 6

@@ -9,8 +9,8 @@
 # where, what else lies there, and whether it sees the folder of keys. `start`
 # starts it with a value of that variable outside. First the agent itself, also by
 # a link, in a room of the app's, which has no agent, and for the app without the
-# permission. Then what no agent answers at: no path, one with nothing, a folder, a
-# file and the socket of a program that ended. The app starts without an agent
+# permission. Then what no agent answers at: no path, one in a folder that is gone,
+# a folder, a file and the socket of a program that ended. The app starts without an agent
 # then, and SAM says why. Then the sockets that SAM refuses, though a program
 # answers at all but the last:
 #
@@ -71,7 +71,7 @@ start "$HOME/.agent" off
 
 start ""
 start .agent
-for at in none agent agent/key agent/ended; do start "$HOME/.ssh/$at"; done
+for at in gone/s.1 agent agent/key agent/ended; do start "$HOME/.ssh/$at"; done
 ln -s ../.cache/bus Shared/agent
 ln -s Shared/agent .linked
 ln .cache/bus Shared/bus
@@ -87,26 +87,26 @@ the agent at /run/user/1000/ssh-agent.sock ['ssh-agent.sock'] keys: False
 the agent at /run/user/1000/ssh-agent.sock ['ssh-agent.sock'] keys: False
 no agent at /run/user/1000/ssh-agent.sock
 no agent at None
-sam-jail: SAM found no SSH agent for this app, as SSH_AUTH_SOCK is not set
+sam-jail: SAM found no SSH agent, as SSH_AUTH_SOCK is not set
 no agent at None
-sam-jail: SAM found no SSH agent for this app at ".agent": not an absolute path
+sam-jail: SAM found no SSH agent at ".agent": not an absolute path
 no agent at None
-sam-jail: SAM found no SSH agent for this app at "{home}/.ssh/none": No such file or directory (os error 2)
+sam-jail: SAM found no SSH agent at "{home}/.ssh/gone/s.1": No such file or directory (os error 2)
 no agent at None
-sam-jail: SAM found no SSH agent for this app at "{home}/.ssh/agent": Connection refused (os error 111)
+sam-jail: SAM found no SSH agent at "{home}/.ssh/agent": Connection refused (os error 111)
 no agent at None
-sam-jail: SAM found no SSH agent for this app at "{home}/.ssh/agent/key": Connection refused (os error 111)
+sam-jail: SAM found no SSH agent at "{home}/.ssh/agent/key": Connection refused (os error 111)
 no agent at None
-sam-jail: SAM found no SSH agent for this app at "{home}/.ssh/agent/ended": Connection refused (os error 111)
+sam-jail: SAM found no SSH agent at "{home}/.ssh/agent/ended": Connection refused (os error 111)
 no agent at None
-sam-jail: SAM found no SSH agent for this app at "{home}/Shared/agent": an app or another user could have put something else there
+sam-jail: SAM found no SSH agent at "{home}/Shared/agent": an app or another user could have put it there
 no agent at None
-sam-jail: SAM found no SSH agent for this app at "{home}/.linked": an app or another user could have put something else there
+sam-jail: SAM found no SSH agent at "{home}/.linked": an app or another user could have put it there
 no agent at None
-sam-jail: SAM found no SSH agent for this app at "{home}/Shared/bus": an app or another user could have put something else there
+sam-jail: SAM found no SSH agent at "{home}/Shared/bus": an app or another user could have put it there
 no agent at None
-sam-jail: SAM found no SSH agent for this app at "{home}/.local/share/sam-jail/apps/agent/home/agent": an app or another user could have put something else there
+sam-jail: SAM found no SSH agent at "{home}/.local/share/sam-jail/apps/agent/home/agent": an app or another user could have put it there
 no agent at None
-sam-jail: SAM found no SSH agent for this app at "/bin/sh": an app or another user could have put something else there
+sam-jail: SAM found no SSH agent at "/bin/sh": an app or another user could have put it there
 no agent at None
 '''

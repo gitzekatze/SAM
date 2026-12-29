@@ -655,16 +655,10 @@ pub fn start(
     }
     if desktop.ssh_agent {
         let at = var("SSH_AUTH_SOCK").unwrap_or_default();
-        let real = host.own_socket(at.as_ref());
-        match real.and_then(|real| crate::sound::answering(&real)) {
+        match host.own_socket(at.as_ref()) {
             Ok(agent) => b.socket(agent, "ssh-agent.sock", "SSH_AUTH_SOCK", ""),
-            Err(_) if at.is_empty() => {
-                tell("SAM found no SSH agent for this app, as SSH_AUTH_SOCK is not set")
-            }
-            Err(e) => tell(&format!(
-                "SAM found no SSH agent for this app at {}: {e}",
-                quoted(&at)
-            )),
+            Err(_) if at.is_empty() => tell("SAM found no SSH agent, as SSH_AUTH_SOCK is not set"),
+            Err(e) => tell(&format!("SAM found no SSH agent at {}: {e}", quoted(&at))),
         }
     }
     let mut inside = Vec::new();

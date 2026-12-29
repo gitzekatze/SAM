@@ -210,8 +210,8 @@ pub(crate) fn started(
 // server lets SAM connect to it within ANSWER. SAM connects through the
 // handle, as a long path does not fit a socket's address, and on a thread
 // of its own, as connecting has no limit in Rust's library (display.rs does
-// the same); the thread of a server that hangs stays until SAM ends. A start
-// finds the SSH agent's socket by it too (run.rs).
+// the same); the thread of a server that hangs stays until SAM ends. The SSH
+// agent's socket is had by it too (Host::own_socket).
 pub(crate) fn answering(path: &Path) -> io::Result<OwnedFd> {
     let socket = places::open_file(path)?;
     let (own, (tx, rx)) = (socket.try_clone()?, mpsc::channel());
