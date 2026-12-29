@@ -335,7 +335,8 @@ sam-jail remove preset:Offline
   leaves alone what depends on the single app: X11, Wayland, the graphics card, the
   desktop services, the input method, sandboxes of its own, the files that you open
   with it, your SSH agent, all of `/usr`, and the options for each start (below).
-  So an app that may use your SSH agent still may after you gave it a preset.
+  So an app that may use your SSH agent still may after you gave it a preset. SAM
+  says which risky ones of these stay on.
 - `presets` shows the keys that are on; `set` refuses any that no preset holds.
 - If a name has a space in it, put the whole word in quotes:
   `sam-jail set "preset:My games"`.
@@ -361,7 +362,7 @@ sam-jail set appimage-example-1 variable:QT_SCALE_FACTOR=1.5
 - Write no password in the launch arguments, as others who use this computer can
   read them while the app runs. They can also read the command `sam-jail set` while
   it runs, also while it waits for your answer, and your shell may keep it in its
-  history.
+  history. The words of [`undo`](json.md) hold the old value, too.
 - So for a secret in a variable, such as `TOKEN`, close the app and write it by hand
   into the file `~/.local/share/sam-jail/apps/appimage-example-1/permissions.toml`:
   `TOKEN = "the secret"` below the line `[launch.variables]`. If that line is not

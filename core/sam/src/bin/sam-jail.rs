@@ -138,13 +138,13 @@
 // shows all that is new, also where it does not ask. Where it needs a yes and can
 // ask nobody, it changes nothing and says how a script hands in a whole file.
 // By "like" the person names no setting, so there it asks about all that is new,
-// whatever its rating, and says what it takes from each app. Where it only takes, it
-// asks nothing there either, but says what it took. Where the same words change
-// several apps, it also asks before it takes from one what SAM proposed for it, names
-// that app and what goes, and has a second yes, "keep", that leaves such apps as they
-// are. Of a preset itself it asks only where a new one would take the place of another.
-// remove asks before it deletes one, and --yes is the yes to that, but no --keep-data,
-// as no app loses anything by it.
+// whatever its rating, and says what it takes from each app and what is risky and
+// stays on. Where it only takes, it asks nothing there either, but says both. Where
+// the same words change several apps, it also asks before it takes from one what SAM
+// proposed for it, names that app and what goes, and has a second yes, "keep", that
+// leaves such apps as they are. Of a preset itself it asks only where a new one would
+// take the place of another. remove asks before it deletes one, and --yes is the yes
+// to that, but no --keep-data, as no app loses anything by it.
 // --allow-self-unpack is a yes of its own, to let an AppImage with a DwarFS
 // image run its own unpacker, its own code, in the unpack box.
 //

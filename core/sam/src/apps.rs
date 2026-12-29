@@ -1340,8 +1340,9 @@ pub struct Changed {
 // A preset is a change like any other. SAM reads each only once for all its apps
 // (wanted()), and judges for each app what that gives and takes. But the person
 // named only the preset, not its settings. So anything new that it gives needs the
-// yes, whatever its rating, and the question also says what SAM takes from each app.
-// Where it only takes, SAM asks nothing, as for any other change, but tells that.
+// yes, whatever its rating, and the question also says what SAM takes from each app,
+// and what is risky and stays on, as no preset holds it. Where it only takes, SAM asks
+// nothing, as for any other change, but tells both.
 //
 // Where the same changes go to several apps, the person had none of them alone in
 // mind. So where such a change takes from one what SAM proposed for it, SAM asks too,
@@ -1363,6 +1364,7 @@ pub fn set(
     // `lost` holds what apps lose, after a 1 where SAM proposed that, and who these are.
     let (mut presets, mut lost) = (BTreeMap::new(), BTreeMap::<_, Vec<_>>::new());
     let (mut done, mut locks, mut ready) = (Changed::default(), vec![], vec![]);
+    let mut stays = vec![];
     for (ids, changes) in all {
         for named in ids {
             let mut judged = || {
@@ -1391,6 +1393,18 @@ pub fn set(
                         lost.entry((less, what)).or_default().push(*named);
                     }
                 }
+                if like {
+                    // Of what no preset holds, these rows alone are "Think twice" or worse,
+                    // and so is any start option (risk.rs).
+                    let on = settings()
+                        .filter(|row| row.5 == ALL && row.4 && set_to(&was, row.0) != "off");
+                    let text = was.launch != Default::default();
+                    for title in on.map(|row| row.1).chain(text.then_some("Start options")) {
+                        if !stays.contains(&title) {
+                            stays.push(title);
+                        }
+                    }
+                }
                 let had = now(&id.folder(home), &was, &changes);
                 Ok((lock, (record, change, hide, had, changes)))
             };
@@ -1409,6 +1423,12 @@ pub fn set(
         format!("SAM takes from {ids}{less}: {what}")
     });
     let (mut lost, mut button): (Vec<_>, _) = (lost.collect(), "Allow");
+    if !stays.is_empty() {
+        lost.push(format!(
+            "No preset changes these, so they stay on where an app has them: \"{}\"",
+            stays.join("\", \"")
+        ));
+    }
     let fails = ready.iter().filter(|app| app.1.fails).count();
     if fails > 0 {
         lost.push("An app may stop working without what SAM proposed for it.".into());
@@ -1488,7 +1508,12 @@ pub fn set(
             Ok(()) => done.apps.push(name.into()),
             Err(why) if one => return Err(why),
             Err(why) => {
-                let has = match &has.into_iter().collect::<Vec<_>>()[..] {
+                // A stored text may be a password, so of that the key alone.
+                let has = has.iter().map(|now| match now.split_once('=') {
+                    Some((key, text)) if takes_text(key) && !text.is_empty() => key,
+                    _ => now,
+                });
+                let has = match &has.collect::<Vec<_>>()[..] {
                     [] => format!("Confirm its settings: sam-jail review {name}"),
                     has => format!("It has {} now", escaped(&has.join(", "))),
                 };
