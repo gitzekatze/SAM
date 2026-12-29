@@ -1317,7 +1317,7 @@ top("<b> & _x")
 press("Cancel")
 gone("SAM looks there")
 time.sleep(1)  # More than the end takes.
-assert not any("SAM Did Not" in part.get_name() for part in parts())
+none("SAM Did Not")
 back("appimage-example-1")
 run("rm", "stand-in/late")
 go("Take /home/u/Games off the list")
@@ -1358,7 +1358,7 @@ press("Cancel")
 gone("SAM looks there")
 run("rm", "stand-in/late")
 time.sleep(1)  # More than a question takes to come.
-assert not any(says in part.get_name() for part in parts() for says in ("Create Sandbox", "A question"))
+none("Create Sandbox", "A question")
 
 # Cancel ends an update without a word, and so does the × of its note. The way
 # back ends the look at a new app in the same way, also where SAM asks something
