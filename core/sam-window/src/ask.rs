@@ -215,6 +215,7 @@ pub fn unfolds(row: &gtk::Widget, says: &str, builds: impl Fn() -> Vec<gtk::Widg
             for one in rows.iter().rev() {
                 one.add_css_class("sam-alone");
                 list.insert(one, row.index() + 1);
+                crate::window::grey(one);
             }
             below.replace(rows);
         }
