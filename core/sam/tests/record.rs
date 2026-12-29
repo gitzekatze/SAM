@@ -295,9 +295,11 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
 // X11 displays it finds, with X11 on, and with X11 turned off by the person
 // in the text. The yes to a file needs the checksum, and holds
 // for no other content behind the path, which SAM does not even unpack: a
-// damaged one gets the same answer. On a terminal SAM asks; what a SAM killed
-// at its question left goes with the next add, and a yes holds for what SAM
-// looked at, also where the file is another by then.
+// damaged one gets the same answer. That an app starts with a 32-bit program,
+// which only x86_64 runs as one, SAM tells once: with what it proposes, or
+// after the yes to a file, as it unpacks nothing before that. On a terminal SAM
+// asks; what a SAM killed at its question left goes with the next add, and a yes
+// holds for what SAM looked at, also where the file is another by then.
 #[test]
 fn sam_stores_exactly_the_text_the_person_confirmed() {
     let (root, host) = common::host("yes");
@@ -378,9 +380,23 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
         let saw = [network.to_str().unwrap(), "X99"].map(|s| shown.contains(s));
         assert_eq!(saw, [true, n == 1], "{shown}");
     }
-    add(&toy, &[], "", "none", 3);
-    add(&toy, &[], "y\n", "none", 3);
-    assert_eq!(stored("appimage-toy-3"), text);
+
+    let mut run = vec![0u8; 52];
+    run[..7].copy_from_slice(b"\x7fELF\x01\x01\x01");
+    run[18] = 3;
+    let image = common::squashfs(&root, &[("AppRun", run)]);
+    let old = [fs::read(common::INSIDE).unwrap(), fs::read(image).unwrap()].concat();
+    let told = |shown: &str| shown.matches("run 32-bit programs").count();
+    let once = usize::from(cfg!(target_arch = "x86_64"));
+    let (shown, data) = add(&old, &["--yes"], "", "needs-yes", 2);
+    assert_eq!(told(&shown), once, "{shown}");
+    let sum = data["checksum"].as_str().unwrap();
+    let (shown, _) = add(&old, &[&confirmed[..4], &[sum]].concat(), "", "none", 3);
+    assert_eq!(told(&shown), once, "{shown}");
+
+    add(&toy, &[], "", "none", 4);
+    add(&toy, &[], "y\n", "none", 4);
+    assert_eq!(stored("appimage-toy-4"), text);
 }
 
 // Without --yes, SAM asks before it adds an app, risky or not, and before it

@@ -397,7 +397,7 @@ desktop.gpu=True desktop.saved_logins=True format=1
 With this change, appimage-app-1 may
 - [Harmless] show windows
 - [Think twice] read your typing in all X11 apps, capture and control them
-sam-jail: SAM changed nothing without your yes. Give it on a terminal. A script hands in all that the app may do: sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes
+sam-jail: SAM changed nothing without your yes. Give it on a terminal. A script hands in all that the app may do: sam-jail add APPIMAGE --for ID --permissions FILE --checksum SUM --yes
 desktop.gpu=True desktop.saved_logins=True format=1
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] play sound and record the microphone
