@@ -60,7 +60,8 @@ Everything else is missing. The login and administration files such as
 may hold passwords or the addresses of other programs. SAM passes on only
 those for language, time zone, terminal, desktop, theme, scaling and input
 method, and sets the home, the user name, the shell and the program path
-itself.
+itself. The app also gets the
+[variables that you give it](#the-apps-own-variables-and-files).
 
 **Tools that act outside.** Two system programs ask a service outside the box
 to start a program. In a box, `systemd-run` is a stand-in of SAM's that runs
@@ -489,7 +490,19 @@ that the program which started SAM left open, all but input, output and
 errors, so that none of them reaches the app, and the app cannot read the
 helper's own.
 
-*Proven by:* `the_helper_reports_its_layers_then_starts_the_app_with_its_variables`, `life-cycle-the-app-opens-nothing-the-boxs-first-process-holds`.
+You can also store
+[launch arguments and variables](permissions.md#launch-arguments-and-variables) for
+an app. They take the same way: SAM hands the arguments only to the app's own
+program, and the helper sets the variables only for the app. So a variable such as
+`LD_PRELOAD`, which makes a program load foreign code, acts on what runs in the
+app's sandbox, and not on SAM, Bubblewrap or the helper. Where SAM sets a variable
+itself, its value counts, and SAM says at the start that yours does not.
+
+**Limit.** Other users of the computer can usually read the arguments and the
+variables that you stored while the app runs, as they stand in the command that
+starts the sandbox.
+
+*Proven by:* `the_helper_reports_its_layers_then_starts_the_app_with_its_variables`, `life-cycle-the-app-opens-nothing-the-boxs-first-process-holds`, `sam_shows_what_an_app_may_do_and_gives_it_more_only_with_a_yes`, `a_start_option_has_its_bounds`.
 
 ## How a box ends
 
@@ -1188,7 +1201,7 @@ as your fonts, has none.
 |---|---|
 | **Harmless** | Reading a user folder or a file you open; windows on Wayland; desktop services; input method; media controls; *Open the file manager* with the network; reading its own AppImage |
 | **Some access** | Changing a user folder or files you open; reading another folder; graphics card; sound and microphone; game controllers; sandboxes of its own; 32-bit programs |
-| **Think twice** | Changing another folder; all of `/usr`; the network; X11; the camera; screen sharing; saved passwords; *Open the file manager* without the network; a folder that leads elsewhere than you confirmed; another AppImage than before, which can read what the app saved |
+| **Think twice** | Changing another folder; all of `/usr`; the network; X11; the camera; screen sharing; saved passwords; *Open the file manager* without the network; launch arguments and variables that you store; a folder that leads elsewhere than you confirmed; another AppImage than before, which can read what the app saved |
 | **Dangerous** | Opening links without asking; the SSH agent; saved passwords together with a way out (the network, links without asking or *Open the file manager*); a folder in `/var` or `/root`, where the system or the administrator keeps things. The homes and drives that Fedora Atomic keeps in `/var` are excepted |
 
 *Proven by:* `every_permission_has_its_rating`.
@@ -1199,8 +1212,8 @@ For a new app SAM proposes the fewest permissions that its kind of app needs.
 It goes by the categories in the app's menu entry and by what the look found
 in its programs, never by the app's name or description. It never proposes a
 folder other than your user folders, the camera, screen sharing, saved
-passwords, links without asking, all of `/usr`, or anything rated *Dangerous*. A
-proposal grants nothing by itself.
+passwords, links without asking, all of `/usr`, launch arguments, variables, or
+anything rated *Dangerous*. A proposal grants nothing by itself.
 
 *Proven by:* `an_app_is_proposed_the_fewest_and_never_more_than_today`,
 `what_sam_leaves_out_is_named`.
@@ -1213,7 +1226,8 @@ proposal grants nothing by itself.
   *Think twice* or *Dangerous*, also only together with another setting, or would
   get a new folder whose path leads to another place, unless it is one of your
   user folders. SAM stores what is rated lower, or takes something away, without a
-  question. For several apps at once there is one question. Each of its lines
+  question. Launch arguments and variables count as new with each change of their
+  text, and the question shows the whole text. For several apps at once there is one question. Each of its lines
   names the apps that it is about, and it names each app that SAM leaves out, with
   the reason. A change that is not done for all of them ends with an exit code of
   its own, 3.

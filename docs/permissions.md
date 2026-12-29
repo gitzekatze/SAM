@@ -244,6 +244,40 @@ or in your home, are not in it.
   [place that no app may see](guide.md#why-a-folder-is-read-only-or-refused) is
   mounted in `/usr`, and says so.
 
+## Launch arguments and variables
+
+Some apps need an option at each start, such as `--disable-gpu`, or a variable, a
+small setting that a program reads when it starts, such as `QT_SCALE_FACTOR` for
+the size of its window. You can store both for one app. SAM never proposes any.
+
+| Key | Name in SAM | Value | Rating |
+|---|---|---|---|
+| `launch.arguments` | Launch arguments | all options in one line | Think twice |
+| `variable:NAME` | The variable's name | any text, also with spaces | Think twice |
+
+An empty value takes the arguments or the variable away. The
+[guide](guide.md#give-an-app-options-for-each-start) shows how to set them.
+
+- **They do not open the sandbox,** but they can weaken the app's own protections or
+  send its data elsewhere. An option can tell a browser to accept a forged website,
+  and a variable can lead what an app sends through another computer. So SAM asks
+  before each new one and each change, and shows you the whole text. If a website or
+  a stranger tells you to set one, find out first what it does.
+- **Write no password in them.** Others who use this computer can read them while
+  the app runs.
+- **SAM cuts the arguments at spaces,** and knows no quotes. So one argument cannot
+  hold a space.
+- **They come before the files that you open** and before the arguments of a single
+  start. If the last one waits for a value, it takes the first file for that.
+- **Some variables are SAM's.** Those that SAM sets itself for the sandbox keep
+  SAM's value, such as `PATH`, `HOME`, `XDG_RUNTIME_DIR` and `APPDIR`, or `DISPLAY`
+  where the app may use X11. SAM says so when the app starts. Those that SAM only
+  passes on from your session, such as `LANG` and `QT_SCALE_FACTOR`, give way to
+  yours.
+- **Limits:** a name has only letters, digits and `_`, and no digit first. The
+  arguments, and each variable with its name, have at most 4,096 bytes. An app can
+  have 100 variables, and its whole permissions file at most 64 KiB.
+
 ## What an app has in every case
 
 `sam-jail info` lists this under "Always":
@@ -293,8 +327,8 @@ proposal but never a permission, as you decide.
   program seems to use it.
 
 SAM never proposes a folder of another kind, "Webcam", "Screen sharing",
-"Passwords & keyring", "Open links without asking", "All of /usr" or anything that
-is rated Dangerous. For an app for video calls, turn on "Webcam" and "Screen
+"Passwords & keyring", "Open links without asking", "All of /usr", launch arguments,
+variables or anything that is rated Dangerous. For an app for video calls, turn on "Webcam" and "Screen
 sharing" yourself.
 
 SAM keeps its proposal with the app, also where you decide otherwise, and makes
@@ -335,13 +369,18 @@ camera = false
 
 [engine]
 nested_sandboxes = false
+
+[launch]
+arguments = "--disable-gpu"
+variables = { QT_SCALE_FACTOR = "1.5" }
 ```
 
 - `format = 1` must be there.
 - What the file does not name is off. SAM refuses a file with a key that it
   does not know, so a slip of the pen never passes unseen.
 - The keys are those of the tables above. "Other folders" are the list
-  `extra_folders`, and each path in it is a full path.
+  `extra_folders`, and each path in it is a full path. The variables stand together
+  in `variables`, each with its name and a value that is not empty.
 - For the network the values are `none` and `full`. A switch is `true` or
   `false`. `opened_files` also takes `true`, which means `read-write`, and
   `false`.

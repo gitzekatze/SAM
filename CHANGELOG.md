@@ -76,6 +76,12 @@ words.
   permission, for example an editor that sends your work to a server with Git. It
   can log in to computers and sign as you, but not copy your keys. SAM rates this
   Dangerous, and it is off until you turn it on.
+- SAM can start an app with your own options each time: launch arguments such as
+  `--disable-gpu`, and variables such as `QT_SCALE_FACTOR=1.5`. You store them for
+  one app with `sam-jail set`, and SAM asks before each new one and each change.
+  [The guide](docs/guide.md#give-an-app-options-for-each-start) shows how, and
+  [Permissions](docs/permissions.md#launch-arguments-and-variables) says which
+  variables SAM keeps for itself.
 - SAM finds AppImages in more places: those that your menu or your login starts
   without SAM, wherever they are, and those that you name, one by one or by
   their folder. In the window these stand at the top left, under "AppImage

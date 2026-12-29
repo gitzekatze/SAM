@@ -71,7 +71,8 @@
 // it cannot show, and fails only where it shows none (apps::several). It changes
 // and locks nothing. set changes such rows, all of them or none, by their
 // KEY: VALUE is one of the row's choices, and "off" takes away; folder:PATH is
-// the folder PATH, one the app has or a new one (apps::set). It refuses while
+// the folder PATH, one the app has or a new one (apps::set). For launch.arguments
+// and variable:NAME it is a text, and an empty one takes away. It refuses while
 // the app runs, and where the settings changed outside SAM until a review. It
 // writes the permissions file anew, without comments. The words may name several
 // apps, before what changes for them all, and then others with changes of their
@@ -173,8 +174,10 @@
 //   would bring, "off" an empty one, but where the app could then change what it
 //   may only read now. Its `label` is a word or two for a glance at what is on,
 //   empty where SAM has none; rows may share one, as the folders beside the
-//   usual ones do. A row without choices only tells something, but for the one
-//   with the key "folder:", which adds a folder. Three sentences of a row are
+//   usual ones do. A row without choices only tells something where it has no key.
+//   With one it takes a text, "launch.arguments" and "variable:NAME" with the one
+//   that is set as `value`, or adds what follows the key, "folder:" a folder and
+//   "variable:" a variable. Three sentences of a row are
 //   empty where there is nothing to say: `proposal`, what SAM recommends where
 //   more is on than it proposed, or what it proposed where less is; `hint`, what
 //   the app may miss by the setting, which at most one row says; and `lacks`,

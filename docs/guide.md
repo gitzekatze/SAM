@@ -190,7 +190,9 @@ sam-jail run appimage-example-1
 - **To open a file with it,** use "Open With" in your file manager, or
   `sam-jail open appimage-example-1 ~/Downloads/picture.png`. The app gets this
   one file, and nothing else of its folder.
-- **To give an app arguments,** put them behind `--`, for example
+- **To give an app arguments** for this one start (you can also
+  [store some for each start](#give-an-app-options-for-each-start)), put them behind
+  `--`, for example
   `sam-jail run appimage-example-1 -- --new-window`. If an argument names a
   file, write its full path there, without a link on the way (`realpath FILE`
   prints it), as SAM hands the arguments on as you typed them. Hand the app that
@@ -284,6 +286,30 @@ sam-jail set appimage-example-1 appimage-other-1 network.access=off
   something new. An app that SAM cannot change, for example because it runs, is
   left out: SAM names it, says why, and changes the others. The command then ends
   with the exit code 3, so that a script does not take the change for done.
+
+### Give an app options for each start
+
+Some help pages tell you to start an app with an option, such as `--disable-gpu`, or
+with a variable, such as `QT_SCALE_FACTOR=1.5`. Store it, and SAM hands it to the app
+at each start, also from your menu:
+
+```sh
+sam-jail set appimage-example-1 launch.arguments="--disable-gpu --new-window"
+sam-jail set appimage-example-1 variable:QT_SCALE_FACTOR=1.5
+```
+
+- The first line replaces all launch arguments that the app had, so name them all.
+  Each variable stands for itself.
+- To take them away, leave the value empty: `launch.arguments=` or
+  `variable:QT_SCALE_FACTOR=`.
+- SAM shows you the whole text and asks, as such an option can weaken the app's own
+  protections or send its data elsewhere. Say yes only if you know what it does.
+- Write no password in them, as others who use this computer can read them.
+- You can change them only on the command line. In the window, the app's page has a
+  line for each under "Launching": rest the mouse on it to read the whole text.
+
+[Permissions](permissions.md#launch-arguments-and-variables) says which variables
+SAM sets itself, and in what order the app gets its arguments.
 
 ### Menu entries of other programs
 
