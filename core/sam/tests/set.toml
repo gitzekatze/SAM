@@ -159,8 +159,8 @@ both True
 # codes written out, and its key is exact. A folder that a place rule refuses
 # says why, also one that is only offered, and one that is on but not there says
 # that. The window shows a label for what is on. The setting that hides other menu
-# entries gives the app nothing, so it has no rating. Settings changed outside SAM are shown as they are now, and a broken
-# app has none.
+# entries gives the app nothing, so it has no rating. Settings changed outside SAM
+# are shown as they are now, and a broken app has none.
 page = ['''
 format = 1
 network.access = "full"
@@ -207,7 +207,7 @@ Sound and devices
 Files
     Documents: read-write
         "files.user_folders.documents" (off, read-only, read-write): [Some access] read and change your Documents folder
-        There is no folder "{root}/page/Documents" now, so the app does not see it. Check the path. Once the folder is there, the app sees it from its next start on.
+        There is no folder "{root}/page/Documents" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start.
     Downloads: off
         "files.user_folders.downloads" (off, read-only, read-write), if on: [Harmless] read your Downloads folder
     Pictures: off
@@ -222,7 +222,7 @@ Files
         "files.opened_files" (off, read-only, read-write), if on: [Harmless] read files you open with it
     /var/no\u{1b}\u{202e}\nne: read-only
         "folder:/var/no\u{1b}\u{202e}\nne" (off, read-only, read-write): [Dangerous] read "/var/no\u{1b}\u{202e}\nne", a place of the system or its administrator, and reach any program that listens there
-        There is no folder "/var/no\u{1b}\u{202e}\nne" now, so the app does not see it. Check the path. Once the folder is there, the app sees it from its next start on.
+        There is no folder "/var/no\u{1b}\u{202e}\nne" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start.
 Desktop integration
     Desktop services: off
         "desktop.dbus" (off, true), if on: [Harmless] open links, use dialogs, notifications and the tray
@@ -271,12 +271,11 @@ sam-jail: SAM has no app appimage-none-1
 # named. The app says what it may miss, but nothing of logins without the
 # network, and what this computer lacks for it: Wayland only where X11 does not
 # show its windows either, but X11 always, as many apps know nothing else, and a
-# folder that is not there, but none that is off. The
-# line of a user folder names its place. Each choice has the rating that it
-# would bring beside the rest. What raises the risk is named.
-# Settings changed outside SAM take the proposal with them, also once they are
-# confirmed, until SAM looks at the AppImage again. A broken app has nothing of
-# all that.
+# folder that is not there, but none that is off. The line of a user folder names
+# its place. Each choice has the rating that it would bring beside the rest. What
+# raises the risk is named. Settings changed outside SAM take the proposal with
+# them, also once they are confirmed, until SAM looks at the AppImage again. A
+# broken app has nothing of all that.
 beside = ['''
 format = 1
 network.access = "full"
@@ -340,7 +339,7 @@ Wayland | lacks | SAM found no Wayland display for this app, so it can open no w
 Sound & microphone | proposal | SAM recommends: Off
 Sound & microphone | lacks | PipeWire is not installed or does not run, so the app has no sound
 Files you open with the app | proposal | SAM proposed: Read-only
-/none | lacks | There is no folder "/none" now, so the app does not see it. Check the path. Once the folder is there, the app sees it from its next start on.
+/none | lacks | There is no folder "/none" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start.
 Desktop services | proposal | SAM proposed: On
 Passwords & keyring | hint | The app may forget your logins, as "Passwords & keyring" is off for it
 Input method | proposal | SAM proposed: On
@@ -550,7 +549,7 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 files.extra_folders=[{'path': '{root}/folders/shared', 'access': 'read-only'}] files.folders_off=['{root}/folders/four'] files.user_folders.documents=read-only format=1
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Dangerous] read and change "/var/none", a place of the system or its administrator, and reach any program that listens there
-{"note": "There is no folder \"/var/none\" now, so the app does not see it. Check the path. Once the folder is there, the app sees it from its next start on."}
+{"note": "There is no folder \"/var/none\" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start."}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 {"data": {"app": "appimage-app-1"}, "ok": true}
@@ -1682,7 +1681,7 @@ Network
 Files
     /var/none: read-only
         "folder:/var/none" (off, read-only, read-write): [Dangerous] read "/var/none", a place of the system or its administrator, and reach any program that listens there
-        There is no folder "/var/none" now, so the app does not see it. Check the path. Once the folder is there, the app sees it from its next start on.
+        There is no folder "/var/none" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start.
 SAM cannot use your preset "Large": not a regular file of at most 64 KiB
 SAM cannot use your preset "Link": Too many levels of symbolic links (os error 40)
 "Zero"
@@ -1743,7 +1742,8 @@ it is as before
 # What a program wrote into a preset is judged like all else: the question names
 # what is Dangerous, a folder that is there twice, spelled in two ways, is one with
 # its last level, and X11 does not count. A preset may hold a folder that a place
-# rule refuses, but no app gets it. One that is not there each app gets, and SAM says so.
+# rule refuses, but no app gets it. One that is not there each app gets, and SAM
+# says so.
 applies = ['''
 format = 1
 network.access = "full"
@@ -1797,13 +1797,13 @@ With this change, appimage-app-1 may
 - [Harmless] read your Documents folder
 - [Some access] read "/work"
 - [Think twice] read and change all passwords in your keyring
-{"note": "There is no folder \"/work\" now, so the app does not see it. Check the path. Once the folder is there, the app sees it from its next start on."}
+{"note": "There is no folder \"/work\" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start."}
 {"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "undo": ["appimage-app-1", "desktop.saved_logins=off", "files.user_folders.documents=off", "folder:/own=read-only", "folder:/work=remove", "network.access=full"]}, "ok": true}
 desktop.saved_logins=True desktop.x11=True files.extra_folders=[{'path': '/work', 'access': 'read-only'}] files.folders_off=['/own'] files.user_folders.documents=read-only format=1
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] read "/own"
 - [Think twice] use every network, and services on this computer
-{"note": "There is no folder \"/own\" now, so the app does not see it. Check the path. Once the folder is there, the app sees it from its next start on."}
+{"note": "There is no folder \"/own\" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start."}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 desktop.x11=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] format=1 network.access=full
 desktop.saved_logins=True desktop.x11=True files.extra_folders=[{'path': '/work', 'access': 'read-only'}] files.folders_off=['/own'] files.user_folders.documents=read-only format=1
@@ -1815,7 +1815,7 @@ With this change, the apps named in each line may
 - [Harmless] read your Documents folder: appimage-two-1
 - [Some access] read "/work": appimage-two-1
 - [Think twice] read and change all passwords in your keyring: appimage-two-1
-{"note": "appimage-two-1: There is no folder \"/work\" now, so the app does not see it. Check the path. Once the folder is there, the app sees it from its next start on."}
+{"note": "appimage-two-1: There is no folder \"/work\" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start."}
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-two-1", "desktop.saved_logins=off", "files.user_folders.documents=off", "folder:/work=remove"]}, "ok": true}
 desktop.saved_logins=True files.extra_folders=[{'path': '/work', 'access': 'read-only'}] files.user_folders.documents=read-only format=1
 {"data": {"app": "appimage-two-1"}, "ok": true}
@@ -1857,7 +1857,7 @@ With this change, appimage-three-1 may
 - [Think twice] use every network, and services on this computer
 - [Think twice] read and change all passwords in your keyring
 - [Dangerous] send all passwords in your keyring to anyone
-{"note": "There is no folder \"/work\" now, so the app does not see it. Check the path. Once the folder is there, the app sees it from its next start on."}
+{"note": "There is no folder \"/work\" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start."}
 {"data": {"app": "appimage-three-1", "apps": ["appimage-three-1"], "left_out": [], "undo": ["appimage-three-1", "desktop.saved_logins=off", "desktop.sound=true", "files.user_folders.documents=read-only", "folder:/work=remove", "network.access=off"]}, "ok": true}
 desktop.saved_logins=True files.extra_folders=[{'path': '/work', 'access': 'read-write'}] format=1 network.access=full
 {"data": {"preset": "Hand"}, "ok": true}
@@ -2103,8 +2103,8 @@ var=var
 ''']
 
 # What a person types wrong gets a sentence with what is possible, and changes
-# nothing, also beside a change that is right. No shell writes a home in place of a "~"
-# in the middle of a word, so SAM says that it needs a folder's full path.
+# nothing, also beside a change that is right. No shell writes a home in place of a
+# "~" in the middle of a word, so SAM says that it needs a folder's full path.
 wrong = ['''
 format = 1
 ''', '''
@@ -2230,18 +2230,17 @@ help True []
 uninstall True []
 ''']
 
-# One help text, also for --help or -h right behind a command, which then does nothing
-# else, and for a command or an argument that SAM does not know,
-# which ends with 2, does nothing, and has a reply that is no yes. So it is with
-# words that `set` would pass over: an app that nothing changes for, also behind
-# the changes for another, and one named twice; and where several apps are named,
-# with a first word that is no ID, such as a change. So it is with a variable without
-# a "=", which SAM would else take away, with `info` for an app named twice, and with a
-# word that could be no app's ID. And so it is with a preset for
-# an app beside another change, an app's settings for another app or a preset's for
-# another preset, a preset beside an app, and a removal of one that says what to do
-# with files, as a preset has none. Its version tells the contract's number, as
-# docs/json.md does.
+# One help text, also for --help or -h right behind a command, which then does
+# nothing else, and for a command or an argument that SAM does not know, which ends
+# with 2, does nothing, and has a reply that is no yes. So it is with words that
+# `set` would pass over: an app that nothing changes for, also behind the changes for
+# another, and one named twice; and where several apps are named, with a first word
+# that is no ID, such as a change. So it is with a variable without a "=", which SAM
+# would else take away, with `info` for an app named twice, and with a word that
+# could be no app's ID. And so it is with a preset for an app beside another change,
+# an app's settings for another app or a preset's for another preset, a preset beside
+# an app, and a removal of one that says what to do with files, as a preset has none.
+# Its version tells the contract's number, as docs/json.md does.
 help = ['''
 format = 1
 ''', '''
