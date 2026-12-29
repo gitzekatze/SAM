@@ -114,7 +114,8 @@ fn ended(
     let (mut shown, mut byte) = (String::new(), [0]);
     while ours.read_exact(&mut byte).is_ok() {
         shown.push(byte[0].into());
-        if shown.ends_with("[y/N] ") || shown.ends_with("in full: ") {
+        let asks = ["[y/N] ", "in full: ", "type delete: "];
+        if asks.iter().any(|end| shown.ends_with(end)) {
             asked(child.id() as i32);
             ours.write_all(typed.as_bytes()).unwrap();
         }
@@ -167,7 +168,7 @@ fn a_record_is_read_for_its_own_folder_only() {
     let unknown = format!(
         "{at}: the record, line 3: unknown field `root`, expected one of `format`, `check`, \
          `id`, `appimage`, `x86_32`, `terminal`, `own_names`, `granted`, \
-         `name`, `adding`, `fingerprint`"
+         `name`, `adding`, `removed`, `fingerprint`"
     );
     let other = format!("{at}: the record is in format 2; this SAM reads format 1");
     let not = |id: &str| format!("{at}: the app id {id:?} {ignored}");
@@ -375,15 +376,17 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
 
 // Without --yes, SAM asks before it adds an app, risky or not, and before it
 // deletes one: Enter alone is a no, and so is "y" where something is
-// Dangerous. It asks only where both the question and the answer pass a
-// terminal, and else adds nothing. The keyring alone is not
-// Dangerous, with the network it is. A no stores nothing, and who was asked
-// gets no advice on how to give a yes. The list shows every name escaped and
-// where a folder's link leads. What was typed before the question answers
-// nothing. SAM adds what it showed: here, as soon as the question is there,
-// the permissions file changes to one that SAM cannot read, and the link to
-// lead to a place that a rule refuses. The AppImage is a text file, so an
-// add that goes on ends as `not-appimage`.
+// Dangerous. Where it deletes, it takes no "y" that is given by habit, but the
+// word "delete", or "keep" for what the app saved, and the next question is
+// whether to delete that. It asks only where both the question and the answer
+// pass a terminal, and else adds nothing. The keyring alone is not Dangerous,
+// with the network it is. A no stores nothing, and who was asked gets no advice
+// on how to give a yes. The list shows every name escaped and where a folder's
+// link leads. What was typed before the question answers nothing. SAM adds what
+// it showed: here, as soon as the question is there, the permissions file
+// changes to one that SAM cannot read, and the link to lead to a place that a
+// rule refuses. The AppImage is a text file, so an add that goes on ends as
+// `not-appimage`.
 #[test]
 fn sam_asks_before_it_grants_a_risk_or_deletes_an_app() {
     let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("asked");
@@ -443,15 +446,26 @@ files.extra_folders = [{{ path = \"{at}/\\u200f\", access = 'read-write' }}]\n"
         }
     }
 
-    let record = record();
+    let (record, permissions) = (record(), "format = 1\n");
     let folder = record.id.folder(&home);
     fs::create_dir_all(&folder).unwrap();
-    record.write(&folder, "").unwrap();
-    for (typed, input, want) in [("", false, no), ("\n", true, no), ("y\n", true, "none")] {
+    fs::write(folder.join("permissions.toml"), permissions).unwrap();
+    record.write(&folder, permissions).unwrap();
+    let first = "\nTo keep what was saved, type keep. To delete that too, type delete: ";
+    let next = "\nTo delete all this, type delete: ";
+    for (typed, input, want, asks) in [
+        ("", false, no, ""),
+        ("\n", true, no, first),
+        ("y\n", true, no, first),
+        ("yes\n", true, no, first),
+        ("keep\n", true, "none", first),
+        ("yes\n", true, no, next),
+        ("keep\n", true, no, next),
+        ("delete\n", true, "none", next),
+    ] {
         let (answer, shown, _) = ended(&home, &["remove", "app"], typed, [input, true], &|_| ());
-        assert_eq!((&*answer, folder.exists()), (want, want == no), "{shown}");
-        let said = "SAM deletes the app app, its menu entry, its logs and its private home, with \
-                    all the app saved there. This cannot be undone. The AppImage it came from, \"/a.AppImage\", stays.\n";
-        assert!(shown.contains(said), "{shown}");
+        let left = typed != "delete\n";
+        assert_eq!((&*answer, folder.exists()), (want, left), "{shown}");
+        assert!(shown.contains(asks), "{shown}");
     }
 }

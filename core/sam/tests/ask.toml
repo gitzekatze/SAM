@@ -69,7 +69,9 @@ for line in sam.stdout:
     elif "ask" in said:
         title, button, says, may = map(said["ask"].pop, ("title", "button", "says", "may"))
         page = said["ask"].pop("page", {"rows": [], "missing": True})
-        print(f"{title} [{button}]\n{says}", *said["ask"])
+        keep = said["ask"].pop("keep", "missing")
+        print(f"{title} [{button}]" + (f" [{keep}]" if keep else ""))
+        print(says, *said["ask"])
         for grant in may:
             print(f"- [{grant['rating'].replace('-', ' ').capitalize()}] {grant['words']}")
         if page:
@@ -481,7 +483,7 @@ ask 'no\n' true "$0" add new/App-2.AppImage --for $app | grep -e ^This -e saved,
 ''', '''
 version 1
 from this file instead (--for ID)
-note: SAM has appimage-app-1 by the same name already. This file becomes an app of its own, with an empty home. If it is a newer version, update that app from this file instead
+note: SAM knows appimage-app-1 by the same name already. This file becomes an app of its own, with an empty home. If it is another version of that app, and you know who made it, update that app from this file instead
 Add This App? [Add]
 With these permissions, the app may
 - [Harmless] read its AppImage, "new/App-2.AppImage"
@@ -633,8 +635,9 @@ done: appimage-app-1
 version 1
 done: appimage-app-1
 sam-jail: The settings of appimage-app-1 were changed outside SAM
-Remove This App? [Remove]
-SAM deletes the app appimage-app-1, its menu entry, its logs and its private home, with all the app saved there. This cannot be undone. The AppImage it came from, "{root}/others/App.AppImage", stays.
+Remove This App? [Remove, Delete Its Files] [Remove, Keep Its Files]
+SAM deletes the app appimage-app-1, its menu entry and its logs. The AppImage it came from, "{root}/others/App.AppImage", stays. Files in your own folders, such as Documents, stay too.
+What the app saved in its private home, such as logins, settings and files, goes too, unless you keep it for a later add. If you do not trust the app, delete its files too. What SAM deletes cannot be brought back.
 refused, needs-yes: SAM changed nothing without your yes.
 appimage-app-1
 done: appimage-app-1
@@ -669,9 +672,10 @@ waits 'exit 0'; ask 'yes\n' '/bin/sh start.sh "$0"' "$0" remove $app | tail -n 1
 "$0" stop $app; ended; ls -A $apps
 ''', '''
 sam-jail: appimage-app-1 is running (maybe only in the system tray). Close it first, then remove its sandbox.
-Remove This App? [Remove]
+Remove This App? [Remove, Delete Its Files] [Remove, Keep Its Files]
 The app is running. SAM closes it first, so save your work there now.
-SAM deletes the app appimage-app-1, its menu entry, its logs and its private home, with all the app saved there. This cannot be undone. The AppImage it came from, "{root}/closes/App.AppImage", stays.
+SAM deletes the app appimage-app-1, its menu entry and its logs. The AppImage it came from, "{root}/closes/App.AppImage", stays. Files in your own folders, such as Documents, stay too.
+What the app saved in its private home, such as logins, settings and files, goes too, unless you keep it for a later add. If you do not trust the app, delete its files too. What SAM deletes cannot be brought back.
 refused, needs-yes: SAM changed nothing without your yes.
 "running":true
 done: appimage-app-1
@@ -707,6 +711,116 @@ version 2
 refused, None: appimage-app-1 changed while SAM asked, so SAM removed nothing. Remove it again to see the question for what it is now.
 appimage = "{root}/another/App-2.AppImage"
 appimage-app-1
+''']
+
+# The answer "keep" removes an app and keeps what it saved. The next question
+# about it is whether to delete that, and "keep" is no answer to that one; and
+# where the app was added again while SAM asked, a yes deletes nothing. Where
+# SAM cannot keep the files, as the settings were changed outside SAM or the
+# record is damaged, the question says so, has no such answer, and starts with
+# the way out where there is one; and a script's --keep-data removes nothing.
+kept = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+version 1; add App.AppImage; "$0" run $app; echo saved >$at/home/note
+ask 'keep\n' true "$0" remove $app | tail -n 1; ls -A $at
+ask 'keep\n' true "$0" remove $app; cat $at/home/note
+ask 'yes\n' "\"\$0\" add App.AppImage --for $app --yes >/dev/null 2>&1" "$0" remove $app | tail -n 1
+"$0" run $app
+for change in "echo '# mine' >>$at/permissions.toml" "echo 'format = 2' >$at/record.toml"; do
+    ask 'yes\n' true "$0" remove $app | tail -n 1; ls -A $apps
+    add App.AppImage; eval "$change"
+    ask 'keep\n' true "$0" remove $app; "$0" remove $app --keep-data; ls -A $at
+done
+''', '''
+version 1
+done: appimage-app-1
+home
+permissions.toml
+record.toml
+Delete What It Saved? [Delete]
+You removed the app appimage-app-1 and kept what it saved. SAM now deletes that, and it cannot be brought back.
+refused, needs-yes: SAM changed nothing without your yes.
+saved
+refused, None: appimage-app-1 changed while SAM asked, so SAM removed nothing. Remove it again to see the question for what it is now.
+version 1
+saved
+done: appimage-app-1
+Remove This App? [Remove, Delete Its Files]
+The settings of this app were changed outside SAM. Confirm them first, then you can keep what it saved.
+SAM deletes the app appimage-app-1, its menu entry and its logs. The AppImage it came from, "{root}/kept/App.AppImage", stays. Files in your own folders, such as Documents, stay too.
+What the app saved in its private home, such as logins, settings and files, goes too, as SAM cannot keep it for a later add. Take what you need out of "{root}/kept/.local/share/sam-jail/apps/appimage-app-1/home" first. What SAM deletes cannot be brought back.
+refused, needs-yes: SAM changed nothing without your yes.
+sam-jail: The settings of appimage-app-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-app-1`.
+app
+permissions.toml
+record.toml
+done: appimage-app-1
+Remove This App? [Remove, Delete Its Files]
+SAM deletes the app appimage-app-1, its menu entry and its logs. The AppImage it came from stays. Files in your own folders, such as Documents, stay too.
+What the app saved in its private home, such as logins, settings and files, goes too, as SAM cannot keep it for a later add. Take what you need out of "{root}/kept/.local/share/sam-jail/apps/appimage-app-1/home" first. What SAM deletes cannot be brought back.
+refused, needs-yes: SAM changed nothing without your yes.
+sam-jail: SAM cannot read what it stored of this app: "{root}/kept/.local/share/sam-jail/apps/appimage-app-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app
+app
+permissions.toml
+record.toml
+''']
+
+# An attack on the logins of an app that the person removed, with its files kept.
+# Another program lies where the app's AppImage did, as a new download of the
+# same name does: the question says that the content changed, that the file gets
+# all of the app's files, and when to agree, and not that the person may have
+# replaced the file. No yes in a command gives it the files unless that names
+# the app too, and the file's checksum. Another program by the same name
+# elsewhere gets an app of its own, whose home is empty.
+stranger = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+version 1; add App.AppImage; "$0" run $app; echo secret >$at/home/note
+"$0" remove $app --keep-data; version 2; sum=$(sha256sum App.AppImage | cut -d' ' -f1)
+ask 'no\n' true "$0" add App.AppImage | grep -v 'for it$'
+file="--permissions permissions.toml"
+for how in "" "--checksum $sum" "$file --checksum $sum" "--for $app"; do
+    "$0" add App.AppImage $how --yes 2>&1 | tail -n 1 | sed "s/$sum/SUM/"
+done
+ls -A $at; grep ^removed $at/record.toml
+mkdir Downloads; version 3 Downloads/App-3.AppImage
+ask 'yes\n' true "$0" add Downloads/App-3.AppImage $file | grep -v 'for it$'; "$0" run appimage-app-2
+"$0" add App.AppImage --for $app $file --checksum $sum --yes 2>/dev/null; "$0" run $app
+''', '''
+version 1
+SAM removed the app appimage-app-1 and kept what it saved
+Add This App With What It Saved? [Add With Its Files]
+This AppImage changed since SAM unpacked it as appimage-app-1, which called itself "App".
+You removed that app and kept what it saved. This AppImage gets all of it. For an empty start, say no, delete what that app saved, and add this again.
+The app calls itself "App".
+With its private home kept, it may
+- [Harmless] read its AppImage, "App.AppImage"
+- [Think twice] read and change all that the removed app saved, such as logins, so agree only if you know who made this file
+refused, needs-yes: SAM changed nothing without your yes.
+sam-jail: SAM changed nothing without your yes. You removed appimage-app-1 and kept what it saved, which this AppImage would get. In a script, agree to that with --for appimage-app-1 beside --yes. For an empty start, first delete what that app saved: sam-jail remove appimage-app-1 --yes
+sam-jail: SAM changed nothing without your yes. You removed appimage-app-1 and kept what it saved, which this AppImage would get. In a script, agree to that with --for appimage-app-1 beside --yes. For an empty start, first delete what that app saved: sam-jail remove appimage-app-1 --yes
+sam-jail: SAM changed nothing without your yes. You removed appimage-app-1 and kept what it saved, which this AppImage would get. In a script, agree to that with --for appimage-app-1 beside --yes. For an empty start, first delete what that app saved: sam-jail remove appimage-app-1 --yes
+sam-jail: SAM changed nothing without your yes. --yes alone is not enough to give an app another AppImage than before, which can read and change all the app saved. To add it, run the command again on a terminal without --yes, read the list and answer there. In a script, once you know that this is the file you want, run the same command with --checksum SUM --yes
+home
+permissions.toml
+record.toml
+removed = true
+note: SAM knows appimage-app-1 by the same name already. This file becomes an app of its own, with an empty home. If it is another version of that app, and you know who made it, update that app from this file instead
+Add This App? [Add]
+With these permissions, the app may
+- [Harmless] read its AppImage, "Downloads/App-3.AppImage"
+done: appimage-app-2
+version 3
+SAM added the app appimage-app-1, unpacked into "{root}/stranger/.local/share/sam-jail/apps/appimage-app-1/app"
+version 2
+secret
 ''']
 
 # A script's yes to a review. --yes alone confirms nothing, also where the
