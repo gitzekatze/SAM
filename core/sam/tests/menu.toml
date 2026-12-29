@@ -30,7 +30,7 @@ turn() { "$0" set $app menu.hide_others=$1 2>&1; }
 brief() {
     sed -e 's/.*SAM hid what would.* box: \(.*\)[.] With it goes.*/hid \1/' \
         -e 's/.*entry \(".*"\) starts this.*/names \1/' \
-        -e "s/.*start the AppImage without SAM's box again: /back /" \
+        -e "s/.*may start the AppImage without SAM's box again: /back /" \
         -e 's/.*bring back \(".*"\): \(.*\)[.] If you.* rename \(".*"\) to.*/stays \1, kept \3: \2/' \
         -e 's|"[^"]*/\([^/"]*\)"|\1|g' -e 's/[.]desktop//g'
 }
@@ -709,7 +709,7 @@ opens gearlever_app.desktop
 hid login, appimagekit_0-App, gearlever_app, odd, system
 SAM changed the settings of appimage-app-1
 offers
-sam-jail: These menu or autostart entries start the AppImage without SAM's box again: "system.desktop", "{root}/hides it/.local/share/applications/odd.desktop", "{root}/hides it/.local/share/applications/gearlever_app.desktop", "{root}/hides it/.local/share/applications/appimagekit_0-App.desktop", "{root}/hides it/.config/autostart/login.desktop"
+sam-jail: These menu or autostart entries may start the AppImage without SAM's box again: "system.desktop", "{root}/hides it/.local/share/applications/odd.desktop", "{root}/hides it/.local/share/applications/gearlever_app.desktop", "{root}/hides it/.local/share/applications/appimagekit_0-App.desktop", "{root}/hides it/.config/autostart/login.desktop"
 SAM removed the app appimage-app-1
 as before
 hid login, appimagekit_0-App, gearlever_app, odd, system

@@ -368,7 +368,7 @@ pub(crate) fn shown(home: &Path, id: &AppId, tell: impl Fn(&str)) -> Vec<String>
     let stays = stays.collect();
     if !again.is_empty() {
         tell(&format!(
-            "These menu or autostart entries start the AppImage without SAM's box again: {}",
+            "These menu or autostart entries may start the AppImage without SAM's box again: {}",
             again.join(", ")
         ));
     }
