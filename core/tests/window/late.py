@@ -836,14 +836,20 @@ time.sleep(1)  # More than the toolkit takes to place the keyboard.
 top("<b> & _x")
 run("rm", "stand-in/fails")
 
-# A removal that takes long leaves the keyboard where the person went meanwhile.
+# A removal that takes long says so, without a way to stop it halfway, but not while the
+# person still thinks about it. It leaves the keyboard where they went meanwhile.
 run("touch", "stand-in/slow")
 press("Remove…")
+see("A question")
+time.sleep(4)  # More than SAM may take before it says so.
+none("SAM still works")
 press("Allow")
 gone("A question")
+see("SAM still works on this change…", lambda _: not any(button(part, "Cancel", True) for part in parts()))
 go("Update appimage-example-1 by Example-2.AppImage")
 run("rm", "stand-in/slow")
 see("SAM removed appimage-example-1")
+gone("SAM still works")
 see("Select an AppImage")
 time.sleep(1)  # More than SAM's answer takes.
 at("Update appimage-example-1 by Example-2.AppImage")
