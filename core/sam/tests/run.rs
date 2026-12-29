@@ -104,6 +104,7 @@ fn a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_
             granted: Default::default(),
             name: Default::default(),
             adding: false,
+            removed: false,
         };
         record.write(&folder, permissions).unwrap();
     }
@@ -133,7 +134,7 @@ fn a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_
         )
     };
     let start = |name: &str| begin(&bwrap, name, &args);
-    let remove = |id: &str| run::remove(&home, &home, &runtime, id, || true);
+    let remove = |id: &str| run::remove(&home, &home, &runtime, id, false, || true);
     let refused = if x86 { 128 + libc::SIGSEGV } else { 5 };
     // What a relay that could not start leaves in the start's folder.
     let starts = runtime.join("sam-jail/app-64");

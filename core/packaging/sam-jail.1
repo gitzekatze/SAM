@@ -42,7 +42,9 @@ SAM runs AppImages in a sandbox. Usage: sam\-jail [\-\-json] COMMAND
   open ID [PATH]...    start an app with these files
   stop ID              ask an app to close
   logs ID [N]          show what an app printed at its last start, or the Nth last
-  remove ID [\-\-yes]    delete an app and all it saved
+  remove ID            delete an app, and ask whether to keep what it saved
+      \-\-yes                agree unasked, and delete all it saved too
+      \-\-keep\-data          agree unasked, but keep what it saved for a later add
   uninstall [\-\-yes]    delete all apps, all they saved, and SAM's folders
   doctor               check whether this computer can run SAM's apps
   version              show the versions of SAM and of the JSON contract

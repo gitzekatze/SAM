@@ -434,6 +434,9 @@ pub fn start(
         log.open(host.home(), &id);
     }
     let (record, permissions, _) = Record::kept(host.home(), &id, true)?;
+    if record.removed {
+        return Err(again(&record, "you removed it and kept what it saved"));
+    }
     if record.adding {
         return Err(again(
             &record,
@@ -1221,11 +1224,20 @@ pub fn close(home: &Path, runtime: &Path, id: &AppId) -> Result<(), Error> {
 // remove half-way, but loses nothing either (intake::removed). Once it holds
 // the lock it also asks `still` whether the app is the one the person's yes was
 // for: while SAM asked, another may have got the ID.
+//
+// With `keep` the app's private home stays, with its settings, its record and
+// its icon, for a later add (intake::renew). SAM neither changes nor looks into
+// that home, so a mount there does no harm. First of all it marks the record,
+// which also frees the names the app learned: from then on the app does not
+// start, whatever a remove that was stopped left of it, and the same remove goes
+// on from there. It marks no record that it cannot read, or that something else
+// changed, as its check would then vouch for that: then it fails, and all stays.
 pub fn remove(
     home: &Path,
     data: &Path,
     runtime: &Path,
     id: &str,
+    keep: bool,
     still: impl Fn() -> bool,
 ) -> Result<Option<String>, Error> {
     let id = AppId::new(id)?;
@@ -1238,16 +1250,29 @@ pub fn remove(
         )));
     }
     let app = id.folder(home);
-    match open_folder(&app, 0).and_then(|f| unmounted(&f)) {
+    let program = app.join("app");
+    let whole = open_folder(&app, 0).and_then(|f| match keep {
+        true => open_folder(&program, 0),
+        false => Ok(f),
+    });
+    match whole.and_then(|f| unmounted(&f)) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(failed(&app, e)),
         _ => {}
+    }
+    if keep {
+        let (mut record, _, permissions) = Record::kept(home, &id, true)?;
+        record.removed = true;
+        record.own_names.clear();
+        record.write(&app, &permissions)?;
     }
     let entry = menu::remove(data, &id);
     let starts = starts(runtime, &id);
     let logs = home.join(STATE).join("logs").join(id.as_str());
     // log::folder() makes a folder that is missing, so SAM looks first.
     let held = fs::symlink_metadata(&logs).and_then(|_| log::folder(home, &id));
-    for (folder, held) in [(&starts, open_folder(&starts, 0)), (&logs, held)] {
+    let folders = [(&starts, open_folder(&starts, 0)), (&logs, held)].into_iter();
+    let program = keep.then(|| (&program, open_folder(&program, 0)));
+    for (folder, held) in folders.chain(program) {
         match held {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             held => held
@@ -1255,7 +1280,10 @@ pub fn remove(
                 .map_err(|e| failed(folder, e))?,
         }
     }
-    intake::remove(home, id.as_str()).map(|()| entry)
+    if !keep {
+        intake::remove(home, id.as_str())?;
+    }
+    Ok(entry)
 }
 
 // Confirms the settings of the app `id` on `host`, as after a change

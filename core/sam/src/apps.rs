@@ -95,14 +95,20 @@ const NAMES: usize = 10_000;
 const FOUND: usize = 100;
 
 // All of it, for the home `home` and the runtime folder `runtime`, without
-// which SAM could not tell what runs. What adds that were killed left goes
-// first.
+// which SAM could not tell what runs: SAM's apps, beside them those of which the
+// person kept only what they saved (`left`), and the files found. What adds that
+// were killed left goes first.
 pub fn list(home: &Path, runtime: &Path) -> Value {
     intake::sweep(&home.join(APPS));
     let mut ids: Vec<_> = record::ids(home).collect();
     ids.sort();
-    let apps: Vec<_> = ids.iter().map(|id| app(home, runtime, id)).collect();
-    json!({"apps": apps, "found": found(home)})
+    let removed = |id: &AppId| Record::read(home, id).is_ok_and(|r| r.removed);
+    let (left, apps): (Vec<_>, Vec<_>) = ids.into_iter().partition(removed);
+    let [apps, left] = [apps, left].map(|ids| {
+        let all = ids.iter().map(|id| app(home, runtime, id));
+        all.collect::<Vec<_>>()
+    });
+    json!({"apps": apps, "left": left, "found": found(home)})
 }
 
 // The app `id`: its ID, its name, its icon's file, whether it runs, and its
@@ -111,6 +117,10 @@ pub fn list(home: &Path, runtime: &Path) -> Value {
 // cannot use its files. `says` tells why.
 fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
     let (state, says) = match Record::kept(home, id, true) {
+        Ok((r, ..)) if r.removed => (
+            "add-again",
+            "You removed it and kept what it saved. Add its AppImage again to use that.".into(),
+        ),
         Ok((r, ..)) if r.adding => (
             "add-again",
             "SAM has not finished taking its changed AppImage.".into(),
@@ -547,14 +557,15 @@ pub fn set(
 }
 
 // The AppImages in the usual folders of `home`, each once, but for those SAM
-// has an app from. Each comes with the app it may be another version of: the
-// one app whose ID its name would give it too, if there is exactly one. A file
-// from before the version SAM has of such an app is left out, or each new
-// version would leave the old one as an offer. The Downloads folder comes last,
-// so that what lies there crowds nothing out of the other folders' share of
-// FOUND.
+// has an app from. An app that was removed counts for none of this, or the list
+// would lead its files to whatever has its name or its path by now. Each comes
+// with the app it may be another version of: the one app whose ID its name would
+// give it too, if there is exactly one. A file from before the version SAM has
+// of such an app is left out, or each new version would leave the old one as an
+// offer. The Downloads folder comes last, so that what lies there crowds nothing
+// out of the other folders' share of FOUND.
 fn found(home: &Path) -> Vec<Value> {
-    let had: Vec<_> = record::all(home).collect();
+    let had: Vec<_> = record::all(home).filter(|r| !r.removed).collect();
     let file = |m: &fs::Metadata| (m.dev(), m.ino());
     let known = had.iter().flat_map(|r| fs::metadata(&r.appimage));
     let mut known: BTreeSet<_> = known.map(|m| file(&m)).collect();

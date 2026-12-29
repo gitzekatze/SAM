@@ -29,7 +29,7 @@ fields and codes do not change it, so skip what you do not know.
 |---|---|
 | `needs-yes` | The person has not agreed. SAM changed nothing |
 | `review` | The app's settings, or where its folders lead, changed outside SAM: `review` |
-| `add-again` | The app's AppImage changed: `add` it again |
+| `add-again` | The app's AppImage changed, or the person removed the app and kept its files: `add` it again |
 | `refused-place` | A place rule refuses this folder, or this file by this path: `error` says why |
 | `no-box` | This computer cannot build SAM's sandbox: `doctor` says why |
 | `usage` | SAM does not know the command or an argument: `help` |
@@ -50,8 +50,9 @@ window or for people, and may change or go at any time.
 | Command | Promised | Not promised |
 |---|---|---|
 | `add` | `app`, `name` | `copy`, `entry`, `facts`, `icon`, `other_entries`, `other_entries_all`, `read_only`, `unpacked_by` |
-| `set`, `review`, `remove` | `app` | |
-| `list` | `apps`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `shown` |
+| `set`, `review` | `app` | |
+| `remove` | `app`, `left` | |
+| `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `shown` |
 | `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `lost`, `others`; in `rows` `group`, `title`, `words`, `rare`, and the `title` of a choice |
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
 | `stop` | `asked` | |
@@ -65,6 +66,9 @@ window or for people, and may change or go at any time.
   word, so it may be empty or pass for another app's.
 - `state` is `ready`, `review`, `add-again`, or `broken` where SAM cannot use
   what it stored.
+- `left` is, in `list`, the apps that the person removed and whose files they
+  kept, each with the `state` `add-again`, or `review` or `broken` as above; and
+  in `remove`, whether this one kept the files.
 - `path` is exact, to hand back to SAM, or empty where SAM cannot tell it. In
   `found`, `for` is the ID of the app that the file may be a newer version of,
   or empty.
@@ -120,6 +124,11 @@ A script that updates an app and knows the checksum of the new AppImage, for
 example from whoever published it, names it at once:
 `add APPIMAGE --checksum SUM --yes`. That is enough where the settings the app
 keeps need no yes of their own, and SAM takes no other content.
+
+Where the file would get what a removed app saved, `--yes` counts only together
+with `--for` and that app's ID, whatever else the command names. SAM says so with
+the answer `needs-yes`, and `app` names the app. A script that wants a new app
+with an empty home first deletes those files, with `remove ID --yes`.
 
 For a new app with `--permissions` but without `--yes`, `data` holds `answer`
 alone, as SAM asks before it looks at the AppImage.

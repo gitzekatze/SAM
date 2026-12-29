@@ -55,7 +55,10 @@
 // whose newer version this is (Known), store() makes no new one: the app gets
 // the new program, icon, name and permissions text, and keeps its ID, its
 // private home, the names it learned, and a menu entry that is there, whatever
-// the person made of it (renew()).
+// the person made of it (renew()). So does an app that the person removed, but
+// whose files they kept (run::remove): it takes up its private home and its
+// settings again. Which AppImage gets those is the person's to say (sam-jail.rs,
+// add()), as another program may lie at that path by now.
 //
 // An AppImage it does not add gets SAM's answer with why (Error::Declined):
 // "other-checksum", "needs-self-unpack", "over-limit", "not-appimage",
@@ -486,7 +489,8 @@ impl Known {
     // app runs.
     pub fn of(host: &Host, appimage: &Path, by: Option<&str>) -> Result<Option<Known>, Error> {
         let at = std::path::absolute(appimage).map_err(|e| failed(appimage, e))?;
-        let (ids, by) = (from(host.home(), &at), by.map(AppId::new).transpose()?);
+        let by = by.map(AppId::new).transpose()?;
+        let ids = from(host.home(), &at, by.as_ref());
         let at = quoted(at);
         let id = match (&ids[..], &by) {
             ([], None) => return Ok(None),
@@ -520,10 +524,15 @@ impl Known {
 }
 
 // The apps below `home` from the absolute path `at`, compared as it is named,
-// no link followed.
-fn from(home: &Path, at: &Path) -> Vec<AppId> {
-    let apps = record::all(home).filter(|r| r.appimage == at);
-    let mut ids: Vec<_> = apps.map(|r| r.id).collect();
+// no link followed. One that was removed, with its files kept, holds its path no
+// more: it counts only where no other app is from there, and the person names
+// none, as `by`, that is to get the AppImage.
+fn from(home: &Path, at: &Path, by: Option<&AppId>) -> Vec<AppId> {
+    let mut apps: Vec<_> = record::all(home).filter(|r| r.appimage == at).collect();
+    if by.is_some() || apps.iter().any(|r| !r.removed) {
+        apps.retain(|r| !r.removed);
+    }
+    let mut ids: Vec<_> = apps.into_iter().map(|r| r.id).collect();
     ids.sort();
     ids
 }
@@ -589,6 +598,7 @@ impl Prepared {
             granted: asked.judged.granted(),
             name: self.seen.entry.name.clone(),
             adding: false,
+            removed: false,
         }
     }
 }
@@ -751,8 +761,9 @@ pub fn store(mut prepared: Prepared, known: Option<&Known>, asked: Asked) -> Res
     write(&at, asked.text.as_bytes())?;
     let apps = File::open(&prepared.apps).and_then(|f| f.lock().map(|()| f));
     let _alone = apps.map_err(|e| failed(&prepared.apps, e))?;
-    let mut others = from(&prepared.home, &prepared.appimage).into_iter();
-    if let Some(other) = others.find(|id| known.is_none_or(|k| k.record.id != *id)) {
+    let known_id = known.map(|k| &k.record.id);
+    let mut others = from(&prepared.home, &prepared.appimage, known_id).into_iter();
+    if let Some(other) = others.find(|id| known_id != Some(id)) {
         return Err(Error::Failed(format!(
             "SAM took this AppImage meanwhile, as {}, so it is not added again",
             other.as_str()

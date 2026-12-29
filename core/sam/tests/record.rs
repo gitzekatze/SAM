@@ -68,6 +68,7 @@ fn record() -> Record {
         granted: Default::default(),
         name: "App".into(),
         adding: false,
+        removed: false,
     }
 }
 
