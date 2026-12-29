@@ -1336,7 +1336,7 @@ pub fn set(
         ));
     }
     // SAM's window shows the last line right above the list.
-    let mut says = [&lost[..],&done.left_out].concat();
+    let mut says = [&lost[..], &done.left_out].concat();
     let (title, may) = match &ready[..] {
         [(record, change, ..)] if one => {
             says.push(format!("With this change, {} may", record.id.as_str()));
