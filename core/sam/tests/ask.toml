@@ -7,8 +7,9 @@
 # ask.py is the program that asks for SAM: it runs a command with --ask, shows
 # each line it gets, runs a script each time SAM asks, and then writes an
 # answer, the next of those it was told, which a "|" parts; it closes the pipe
-# after one that is no whole line, unless that ends with "...". A field that is
-# missing in the question, or one more, is an error. Of a question's page it
+# after one that is no whole line, unless that ends with "...". The file `last`
+# has the last line that it got, SAM's reply. A field that is missing in the
+# question, or one more, is an error. Of a question's page it
 # keeps the rows in the file `rows` and shows the rest, but for the groups, which
 # are the same for every app (set.toml, `beside`), and beside it each thing
 # the app may do that no row tells which is on, and the key of each row that its
@@ -67,6 +68,8 @@ answers, script, command = sys.argv[1].split("|"), sys.argv[2], sys.argv[3:]
 sam = subprocess.Popen([command[0], "--ask", *command[1:]], stdin=subprocess.PIPE,
                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 for line in sam.stdout:
+    with open("last", "wb") as file:
+        file.write(line)
     said = json.loads(line)
     if "note" in said:
         print("note:", said["note"])
@@ -730,17 +733,56 @@ ask 'yes\n' "exec 2>/dev/null; \"\$0\" stop $app; until \"\$0\" remove $app --ye
     \"\$0\" add App-2.AppImage $how; /bin/sh start.sh \"\$0\"" "$0" remove $app | tail -n 1
 runs; grep ^appimage $at/record.toml; "$0" stop $app; ended
 ''', '''
-refused, None: appimage-app-1 changed while SAM asked, so SAM removed nothing. Remove it again to see the question for what it is now.
+refused, None: appimage-app-1 changed meanwhile, so SAM left it as it is. Remove it again to see the question for what it is now.
 version 2
-refused, None: appimage-app-1 changed while SAM asked, so SAM removed nothing. Remove it again to see the question for what it is now.
+refused, None: appimage-app-1 changed meanwhile, so SAM left it as it is. Remove it again to see the question for what it is now.
 appimage = "{root}/another/App-2.AppImage"
 appimage-app-1
 SAM removed the app appimage-app-1
-refused, None: appimage-app-1 changed while SAM asked, so SAM removed nothing. Remove it again to see the question for what it is now.
+refused, None: appimage-app-1 changed meanwhile, so SAM left it as it is. Remove it again to see the question for what it is now.
 "running":true
 appimage = "{root}/another/App-2.AppImage"
 Starts of appimage-app-1 that SAM asked to close: 1
 "summary":"closed by SAM"
+''']
+
+# So is a yes to an uninstall. While SAM asks, one app goes and leaves its ID to
+# another, one gets another AppImage, and the person removes one and keeps what
+# it saved: each of these stays with all it saved, and SAM names it. One whose
+# settings alone changed goes. A yes to what they are now takes the rest.
+another-all = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+for name in App Kept Newer Same; do version 1 $name.AppImage; add $name.AppImage; done
+version 2 Newer.AppImage; version 2 App-2.AppImage
+cat >meanwhile.sh <<'END'
+{
+    "$0" remove appimage-app-1 --yes; "$0" add App-2.AppImage --yes; "$0" run appimage-app-1
+    echo saved >.local/share/sam-jail/apps/appimage-app-1/home/note
+    "$0" add Newer.AppImage --checksum "$(sha256sum Newer.AppImage | cut -d' ' -f1)" --yes
+    "$0" remove appimage-kept-1 --keep-data
+} >/dev/null 2>&1
+"$0" set appimage-same-1 files.opened_files=read-only 2>/dev/null
+END
+ask 'yes\n' '. ./meanwhile.sh' "$0" uninstall | sed 1,3d
+grep -o '"kept".*"removed":[^}]*' last; ls -A $apps; cat $at/home/note; "$0" run appimage-newer-1
+"$0" uninstall --yes
+''', '''
+SAM changed the settings of appimage-same-1
+refused, something-stays: SAM removed appimage-same-1. Not all is gone:
+- appimage-app-1 changed meanwhile, so SAM left it as it is. Remove it again to see the question for what it is now.
+- appimage-kept-1 changed meanwhile, so SAM left it as it is. Remove it again to see the question for what it is now.
+- appimage-newer-1 changed meanwhile, so SAM left it as it is. Remove it again to see the question for what it is now.
+"kept":["appimage-app-1","appimage-kept-1","appimage-newer-1"],"left":false,"removed":["appimage-same-1"]
+appimage-app-1
+appimage-kept-1
+appimage-newer-1
+saved
+version 2
+SAM removed appimage-app-1, appimage-kept-1, appimage-newer-1. Its folders in your home are gone. Its programs stay until you remove them the way you installed them
 ''']
 
 # The answer "keep" removes an app and keeps what it saved. Where that stops
@@ -790,7 +832,7 @@ Delete What It Saved? [Delete]
 You removed the app appimage-app-1 and kept what it saved. SAM now deletes that, and it cannot be brought back.
 refused, needs-yes: SAM changed nothing without your yes.
 saved
-refused, None: appimage-app-1 changed while SAM asked, so SAM removed nothing. Remove it again to see the question for what it is now.
+refused, None: appimage-app-1 changed meanwhile, so SAM left it as it is. Remove it again to see the question for what it is now.
 version 1
 saved
 done: appimage-app-1
