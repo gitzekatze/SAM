@@ -286,6 +286,7 @@ on(ids[0], "Tab")
 key("Return")
 see("1 app selected")
 press("Change Them")
+gone("Search apps")
 size()
 see("Documents", lambda part: reads(part, "Read-only", 180))  # The text is still twice as large.
 see("Open App Page", lambda part: button(part, "Open App Page", True) and box(part).width >= 260)
@@ -304,8 +305,9 @@ time.sleep(1)  # More than the message takes to go, and less than it would stay.
 none("Undo")
 answer("Cancel", "Escape")
 key("Escape")
-size("360x294")
 see("AppImages found")
+gone("Risk of these settings")
+size("360x294")
 write("stand-in/list.json", replies)
 key("F5")
 gone(ids[-1])
@@ -358,6 +360,7 @@ for name, state in ("X11 / XWayland", "On"), ("Documents", "Read & write"):
 run("grim", "large-text-advice.png")
 key("Escape")
 see("AppImages found")
+gone("Risk of these settings")
 write("stand-in/info.json", replies)
 
 # So has the page with the person's presets. One that SAM cannot use says why, and can
@@ -418,6 +421,7 @@ key("Escape")
 at("Offline")
 key("Escape")
 see("AppImages found")
+gone("Offline")
 
 # With text that large the wide window, too, shows one side at a time.
 size()
