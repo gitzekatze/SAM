@@ -10,9 +10,9 @@
 # starts it with a value of that variable outside. First the agent itself, also by
 # a link, in a room of the app's, which has no agent, and for the app without the
 # permission. Then what no agent answers at: no path, one in a folder that is gone,
-# a folder, a file and the socket of a program that ended. The app starts without an agent
-# then, and SAM says why. Then the sockets that SAM refuses, though a program
-# answers at all but the last:
+# a folder, a file and the socket of a program that ended. The app starts without
+# an agent then, and SAM says why. Then the sockets that SAM refuses, though a
+# program answers at all but the last:
 #
 # - one by a link in a folder that an app may be granted, where an app could have
 #   made the link; one by a link that leads through that one; and one that lies in

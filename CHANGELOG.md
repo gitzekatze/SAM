@@ -60,6 +60,10 @@ words.
 - An app can read [all of `/usr`](docs/permissions.md#all-of-usr) with a new
   permission, for example an editor that starts compilers. It can change nothing
   there. The permission is off until you turn it on.
+- An app can use your [SSH agent](docs/permissions.md#ssh-agent) with a new
+  permission, for example an editor that sends your work to a server with Git. It
+  can log in to other computers and sign as you, but not copy your keys. SAM rates
+  this Dangerous, and it is off until you turn it on.
 - SAM finds AppImages in more places: those that your menu or your login starts
   without SAM, wherever they are, and those that you name, one by one or by
   their folder. In the window these stand at the top left, under "AppImage
