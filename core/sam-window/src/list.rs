@@ -454,7 +454,8 @@ impl Main {
         let left = new.as_ref().is_some_and(|new| new.left.get());
         let stays = match &new {
             Some(new) => new.stays(),
-            None => before.take() == front(),
+            // Beneath the Permission Manager nobody would see that a page went.
+            None => self.several.borrow().is_none() && before.take() == front(),
         };
         // It added nothing, and its page goes, before the window says why.
         if done.is_err() && new.is_some() && stays {
