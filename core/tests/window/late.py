@@ -1089,7 +1089,8 @@ run("rm", "stand-in/late")
 above = rests("Allow", below)
 left, right = max(above.x, below.x), min(above.x + above.width, below.x + below.width)
 head, foot = max(above.y, below.y), min(above.y + above.height, below.y + below.height)
-assert right - left > 8 and foot - head > 8, (above, below)
+both = f"The two buttons \"Allow\" overlap by no more than 8 pixels, so no double click can meet both: {above}, {below}"
+assert right - left > 8 and foot - head > 8, both
 with Mouse() as mouse:
     mouse.twice((left + right) // 2, (head + foot) // 2)
     see('SAM updated "Example"')
