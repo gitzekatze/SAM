@@ -50,6 +50,11 @@ A folder gets a higher rating in two cases:
 - It is at least "Think twice" where it leads to another place than the one
   that you agreed to, because a link on the way changed.
 
+SAM also asks, whatever the rating, before it gives an app a new folder by a path
+that leads to another place, as a link does, and names that place. This does not
+hold for your folders in the table above, such as Documents: SAM names the place
+there too, but gives such a folder without a question.
+
 Some folders are never shown to an app, and some are shown read-only although
 you allowed changes. The [guide](guide.md#why-a-folder-is-read-only-or-refused)
 says which and why.
