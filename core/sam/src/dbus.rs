@@ -52,12 +52,17 @@
 //   to PipeWire on which it sees these alone. RemoteDesktop, which presses keys
 //   and moves the mouse, stays refused as an interface of its own: it acts only
 //   in sessions that it made itself.
-//   There is one catch: on such a connection WirePlumber, PipeWire's manager,
-//   also shows the cameras to a program that the desktop has no name for. The
+//   What an app sees on the connection of either portal, WirePlumber, PipeWire's
+//   manager, decides, and there are two catches (portals()). From 0.5.15 to
+//   0.5.19 it gives each such app every right on everything in PipeWire, the
+//   microphone among it; 0.5.20 put that right, and up to 0.5.14 it was right. So
+//   where the installed one is of these, or does not say its version, the app
+//   gets neither portal. And every version also shows the cameras, on the
+//   connection for the screen, to a program that the desktop has no name for. The
 //   portal takes the name from the systemd unit of the program that calls it,
 //   which is SAM's filter. So for an app that may share the screen, but not use
-//   the camera, SAM runs the filter in a unit that names the app (named()).
-//   Where it cannot, the app gets no screen cast, and the person reads why;
+//   the camera, SAM runs the filter in a unit that names the app. Where it
+//   cannot, the app gets no screen cast. The person reads why each time;
 // - input_method: the sandbox frontends of Fcitx 5 and IBus, never
 //   Fcitx's controller, which can change its settings, and
 //   IBUS_USE_PORTAL: IBus's library uses its frontend only with it or in
@@ -129,11 +134,11 @@
 // before the app, and ignores SIGTERM and SIGHUP, so a logout leaves the app
 // its bus while it saves (boxes::on_closing).
 
-use crate::boxes::{self, Base, Beside};
+use crate::boxes::{self, numbers, Base, Beside};
 use crate::permissions::{NetworkAccess, Permissions};
 use crate::places::{self, Host};
 use crate::record::AppId;
-use crate::{display, menu, names, read_text, Error};
+use crate::{display, menu, names, quoted, read_text, Error};
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use rustix::io::{fcntl_setfd, retry_on_intr, FdFlags};
 use std::ffi::OsString;
@@ -142,6 +147,7 @@ use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::thread::{self, JoinHandle};
 
 pub const PROXY: &str = "/usr/bin/xdg-dbus-proxy";
@@ -277,15 +283,19 @@ fn rules(permissions: &Permissions, id: &AppId) -> Vec<String> {
 }
 
 // The first 40 characters of what the filter answers to --version, as it
-// says them, for the system check (doctor.rs); it has 5 s to answer.
+// says them, for the system check (doctor.rs).
 pub fn version() -> String {
+    says(PROXY).trim().chars().take(40).collect()
+}
+
+// What `program` answers to --version; it has 5 s to answer.
+fn says(program: &str) -> String {
     let said = Command::new("/usr/bin/timeout")
-        .args(["5", PROXY, "--version"])
+        .args(["5", program, "--version"])
         .env_clear()
         .output();
     let said = said.map(|o| o.stdout).unwrap_or_default();
-    let said = String::from_utf8_lossy(&said);
-    said.trim().chars().take(40).collect()
+    String::from_utf8_lossy(&said).into_owned()
 }
 
 // A start's filter while it runs (filter()), and the thread that reads its
@@ -363,9 +373,9 @@ fn readers(host: &Host) -> Option<Bus> {
 // where neither does, there is no filter, no bus in the box and no question
 // to the computer's. Where the filter fails with the screen readers' bus,
 // `tell` gets why, and the app goes without that one; where it fails in a unit
-// that names the app (named()), the app goes without the screen. It fails where
-// the filter cannot start for the session bus alone, so the app does not start
-// without the bus its permissions give it.
+// that names the app (portals()), the app goes without the screen. It fails
+// where the filter cannot start for the session bus alone, so the app does not
+// start without the bus its permissions give it.
 pub fn filter(
     b: &mut Base,
     permissions: &Permissions,
@@ -375,14 +385,12 @@ pub fn filter(
     folder: &Path,
     tell: &mut dyn FnMut(&str),
 ) -> Result<Option<Filter>, Error> {
-    let desktop = &permissions.desktop;
-    let command = match desktop.dbus && desktop.screen_sharing && !permissions.devices.camera {
-        true => named(host, id),
-        false => PROXY.into(),
-    };
+    let mut may = permissions.clone();
+    let named = portals(&mut may, id, host, tell);
+    let desktop = &may.desktop;
     let windows = desktop.wayland || desktop.x11;
     let mut buses = Vec::from_iter(windows.then(|| readers(host)).flatten());
-    let mut rules = rules(permissions, id);
+    let mut rules = rules(&may, id);
     if !rules.is_empty() {
         rules.extend(own().iter().map(|name| format!("--own={name}")));
         rules.push("--log".into());
@@ -397,16 +405,15 @@ pub fn filter(
         let Some(first) = buses.first() else {
             return Ok(None);
         };
-        let why = match started(&command, host, folder, &buses) {
+        let why = match started(named.as_deref().unwrap_or(PROXY), host, folder, &buses) {
             Ok(begun) => break begun,
-            Err(_) if command != PROXY => {
-                tell(
-                    "The app cannot share your screen: your desktop could open your camera to it \
-                     as well. Allow it both, if it may have both.",
-                );
-                let mut less = permissions.clone();
-                less.desktop.screen_sharing = false;
-                return filter(b, &less, id, own, host, folder, tell);
+            Err(_) if named.is_some() => {
+                tell(&no_screen(
+                    "systemd started nothing under its name",
+                    "Check that \"systemctl --user\" answers",
+                ));
+                may.desktop.screen_sharing = false;
+                return filter(b, &may, id, own, host, folder, tell);
             }
             Err(e) => format!("SAM's D-Bus filter {PROXY} cannot start ({e})"),
         };
@@ -427,20 +434,92 @@ pub fn filter(
     Ok(Some(filter))
 }
 
-// The command that runs the filter in a unit of its own of the person's service
-// manager, by whose name the desktop's portal knows the app `id`: as the program
-// that the menu entry sam-ID.desktop starts (systemd.io/DESKTOP_ENVIRONMENTS).
-// Without that entry, or where it is hidden, the portal has no name for the unit
-// either, so then there is no command, and nothing starts. systemd-run becomes
-// the filter once it is in the unit, and ends where it cannot be.
-fn named(host: &Host, id: &AppId) -> String {
-    let entry = read_text(&menu::file(&host.data, id), true).unwrap_or_default();
-    if entry.is_empty() || entry.contains("\nHidden") {
-        return String::new();
+// Takes the screen and the camera from the permissions `may` of the app `id`
+// where the desktop's portal would open more to it with them than they say (see
+// the top of this file), of which `tell` gets a line each time. Where the app
+// needs a name for the screen, it returns the command that runs the filter in a
+// unit of its own of the person's service manager, by whose name the portal knows
+// the app: as the program that the menu entry sam-ID.desktop starts
+// (systemd.io/DESKTOP_ENVIRONMENTS). Without an entry it has no name for the unit
+// either (known()). Its last part, which the portal leaves out, is new for each
+// start in this process, as systemd may still hold the last one's. systemd-run
+// becomes the filter once it is in the unit, and ends where it cannot be; from
+// 259 on it would read variables into the filter's arguments, which nobody asked.
+fn portals(
+    may: &mut Permissions,
+    id: &AppId,
+    host: &Host,
+    tell: &mut dyn FnMut(&str),
+) -> Option<String> {
+    static STARTS: AtomicU32 = AtomicU32::new(0);
+    let (screen, camera) = (&mut may.desktop.screen_sharing, &mut may.devices.camera);
+    if !may.desktop.dbus || !*screen && !*camera {
+        return None;
+    }
+    let said = says("/usr/bin/wireplumber");
+    let mut lines = said.lines();
+    let version = lines.find_map(|l| l.strip_prefix("Compiled with libwireplumber "));
+    let faulty = vec![0, 5, 15]..vec![0, 5, 20];
+    let number = version.and_then(|v| numbers("", v));
+    if number.is_none_or(|n| faulty.contains(&n)) {
+        (*screen, *camera) = (false, false);
+        tell(&format!(
+            "The app gets no screen and no camera from your desktop, whose manager for sound and \
+             video, WirePlumber (version {}), could open your microphone too. Update it to 0.5.20 \
+             or later, then log out and in again.",
+            version.unwrap_or("unknown")
+        ));
+    }
+    if !*screen || *camera {
+        return None;
+    }
+    let entry = menu::file(&host.data, id);
+    if !known(&entry) {
+        *screen = false;
+        let (why, entry) = ("its menu entry is gone, hidden or changed", quoted(entry));
+        let way = format!("Delete {entry}, if it is there, and add the app again");
+        tell(&no_screen(why, &way));
+        return None;
     }
     let (id, pid) = (id.as_str().replace('-', "\\x2d"), std::process::id());
-    let unit = format!("--unit=app-sam\\x2d{id}-{pid}.scope");
-    format!("/usr/bin/systemd-run --user --scope --collect {unit} -- {PROXY}")
+    let start = STARTS.fetch_add(1, Relaxed);
+    Some(format!(
+        "/usr/bin/systemd-run --user --scope --collect --expand-environment=no \
+         --unit=app-sam\\x2d{id}-{pid}x{start}.scope -- {PROXY}"
+    ))
+}
+
+// What the person reads of an app that gets no screen: `why` the desktop has no
+// name for it, and the way out, `way`.
+fn no_screen(why: &str, way: &str) -> String {
+    format!(
+        "The app cannot share your screen: {why}, and your desktop would then show it your cameras \
+         too. {way}, or allow the app the camera as well."
+    )
+}
+
+// Whether the desktop's portal finds an app by its menu entry `at`. GLib, by
+// which the portal reads it, takes only an application with a name, whose
+// programs are there and which nobody hid, in a file it can read to the end. An
+// entry as SAM writes it (menu.rs) has all of this but SAM's program and, where
+// the app gives none, the name; and the person may change it. An entry in
+// another form than SAM's, with blanks around a key, a comment or a second
+// group, counts as none, also where GLib would take it.
+fn known(at: &Path) -> bool {
+    let text = read_text(at, true).unwrap_or_default();
+    let mut lines = text.lines();
+    let own = lines.next() == Some("[Desktop Entry]");
+    let sound = lines.all(|line| match line.split_once('=') {
+        Some(("Type", v)) => v == "Application",
+        Some(("Hidden", v)) => v == "false",
+        Some(("Exec" | "TryExec", v)) => {
+            let program = v.split_whitespace().next().unwrap_or_default();
+            Path::new("/usr/bin").join(program).is_file()
+        }
+        Some((key, _)) => !key.contains(char::is_whitespace),
+        None => false,
+    });
+    own && sound && text.contains("\nType=") && text.contains("\nName=")
 }
 
 // Starts one filter for `buses` by `command` in the start's folder `folder`,

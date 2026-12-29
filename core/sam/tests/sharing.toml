@@ -85,8 +85,8 @@ sys.exit(GioUnix.DesktopAppInfo.new("sam-screen-1.desktop") is None)' 2>/dev/nul
     grep -q '^the unit' noted && sam="names the app" || sam="names nothing"
     echo "$1: GLib $glib, SAM $sam"
 }
-changed "a comment and more blanks" '2i # mine
-s/=/ = /; s/^[A-Z]/  &/'
+changed "another icon and name" 's/^Name.*/&\nName[de]=Bild/; s/^Icon.*/Icon=mine/; /^TryExec/d'
+changed "blanks, as SAM writes none" 's/=/ = /'
 changed "hidden" 's/^Terminal.*/ Hidden = true/'
 changed "a link" 's/^Type.*/Type=Link/'
 changed "a blank too many" 's/^Type.*/& /'
@@ -116,10 +116,10 @@ lets through ScreenCast.*@/org/freedesktop/portal/desktop
 lets through Camera.*@/org/freedesktop/portal/desktop
 lets through Session.*@/org/freedesktop/portal/desktop/session/*
 == both, WirePlumber 0.5.15
-sam-jail: The app gets no screen and no camera through your desktop: WirePlumber, which hands them out (version 0.5.15), could give the app your microphone and the sound of other apps as well. Update WirePlumber to 0.5.20 or later, then log out and in again.
+sam-jail: The app gets no screen and no camera from your desktop, whose manager for sound and video, WirePlumber (version 0.5.15), could open your microphone too. Update it to 0.5.20 or later, then log out and in again.
 started
 == both, WirePlumber 0.5.19
-sam-jail: The app gets no screen and no camera through your desktop: WirePlumber, which hands them out (version 0.5.19), could give the app your microphone and the sound of other apps as well. Update WirePlumber to 0.5.20 or later, then log out and in again.
+sam-jail: The app gets no screen and no camera from your desktop, whose manager for sound and video, WirePlumber (version 0.5.19), could open your microphone too. Update it to 0.5.20 or later, then log out and in again.
 started
 == both, WirePlumber 0.5.20
 started
@@ -132,15 +132,15 @@ lets through ScreenCast.*@/org/freedesktop/portal/desktop
 lets through Camera.*@/org/freedesktop/portal/desktop
 lets through Session.*@/org/freedesktop/portal/desktop/session/*
 == both, WirePlumber of no version
-sam-jail: The app gets no screen and no camera through your desktop: WirePlumber, which hands them out (version unknown), could give the app your microphone and the sound of other apps as well. Update WirePlumber to 0.5.20 or later, then log out and in again.
+sam-jail: The app gets no screen and no camera from your desktop, whose manager for sound and video, WirePlumber (version unknown), could open your microphone too. Update it to 0.5.20 or later, then log out and in again.
 started
 == neither, WirePlumber 0.5.19
 started
 == camera, WirePlumber 0.5.19
-sam-jail: The app gets no screen and no camera through your desktop: WirePlumber, which hands them out (version 0.5.19), could give the app your microphone and the sound of other apps as well. Update WirePlumber to 0.5.20 or later, then log out and in again.
+sam-jail: The app gets no screen and no camera from your desktop, whose manager for sound and video, WirePlumber (version 0.5.19), could open your microphone too. Update it to 0.5.20 or later, then log out and in again.
 started
 == screen-1, WirePlumber 0.5.19
-sam-jail: The app gets no screen and no camera through your desktop: WirePlumber, which hands them out (version 0.5.19), could give the app your microphone and the sound of other apps as well. Update WirePlumber to 0.5.20 or later, then log out and in again.
+sam-jail: The app gets no screen and no camera from your desktop, whose manager for sound and video, WirePlumber (version 0.5.19), could open your microphone too. Update it to 0.5.20 or later, then log out and in again.
 started
 == neither, no entry
 started
@@ -150,9 +150,10 @@ lets through Camera.*@/org/freedesktop/portal/desktop
 == no-bus, no entry
 started
 == screen-1, no entry
-sam-jail: The app cannot share your screen: its menu entry is gone, hidden or damaged, and without it your desktop would show the app your cameras too. Delete "~/.local/share/applications/sam-screen-1.desktop", if it is there, and add the app again, or allow the app the camera as well.
+sam-jail: The app cannot share your screen: its menu entry is gone, hidden or changed, and your desktop would then show it your cameras too. Delete "~/.local/share/applications/sam-screen-1.desktop", if it is there, and add the app again, or allow the app the camera as well.
 started
-a comment and more blanks: GLib finds it, SAM names the app
+another icon and name: GLib finds it, SAM names the app
+blanks, as SAM writes none: GLib finds it, SAM names nothing
 hidden: GLib finds nothing, SAM names nothing
 a link: GLib finds nothing, SAM names nothing
 a blank too many: GLib finds nothing, SAM names nothing
@@ -167,7 +168,7 @@ the unit app-sam\x2dscreen\x2d1-Nx0.scope
 lets through ScreenCast.*@/org/freedesktop/portal/desktop
 lets through Session.*@/org/freedesktop/portal/desktop/session/*
 == screen-1, no unit
-sam-jail: The app cannot share your screen: systemd, by which your desktop tells apps apart, started nothing under the app's name, so your desktop would show the app your cameras too. Check that "systemctl --user" answers, or allow the app the camera as well.
+sam-jail: The app cannot share your screen: systemd started nothing under its name, and your desktop would then show it your cameras too. Check that "systemctl --user" answers, or allow the app the camera as well.
 started
 the unit app-sam\x2dscreen\x2d1-Nx0.scope
 == screen-1, a second start
@@ -249,11 +250,11 @@ left: .
 
 unnamed = '''
 started
-sam-jail: The app cannot share your screen: systemd, by which your desktop tells apps apart, started nothing under the app's name, so your desktop would show the app your cameras too. Check that "systemctl --user" answers, or allow the app the camera as well.
+sam-jail: The app cannot share your screen: systemd started nothing under its name, and your desktop would then show it your cameras too. Check that "systemctl --user" answers, or allow the app the camera as well.
 unix:path=/${XDG_RUNTIME_DIR}/none
 ended
 left: .
-sam-jail: The app cannot share your screen: systemd, by which your desktop tells apps apart, started nothing under the app's name, so your desktop would show the app your cameras too. Check that "systemctl --user" answers, or allow the app the camera as well.
+sam-jail: The app cannot share your screen: systemd started nothing under its name, and your desktop would then show it your cameras too. Check that "systemctl --user" answers, or allow the app the camera as well.
 unix:path=/${XDG_RUNTIME_DIR}/none
 left: .
 '''

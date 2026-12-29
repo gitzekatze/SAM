@@ -25,7 +25,7 @@ dbus = [
 ]
 
 [expect]
-tells = { contains = "The app gets no screen and no camera through your desktop: WirePlumber, which hands them out (version 0.5.19)," }
+tells = { contains = "WirePlumber (version 0.5.19), could open your microphone too." }
 
 [expect.dbus]
 "org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.AddNotification@/org/freedesktop/portal/desktop" = "ok"
