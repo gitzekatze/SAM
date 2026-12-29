@@ -52,8 +52,8 @@ for line in sam.stdout:
     said = json.loads(line)
     if "ask" not in said:
         data = said.get("data") or {}
-        if "app" in data and "undo" not in os.environ:
-            data.pop("undo", None)
+        for more in ("apps", "left_out", "undo") if "app" in data and "undo" not in os.environ else ():
+            data.pop(more, None)
         print(json.dumps(said, sort_keys=True))
         continue
     asked = said["ask"]
@@ -1593,7 +1593,7 @@ With this change, appimage-app-1 may
 - [Harmless] read your Documents folder
 - [Some access] read "/work"
 - [Think twice] read and change all passwords in your keyring
-{"data": {"app": "appimage-app-1", "undo": ["appimage-app-1", "desktop.saved_logins=off", "files.user_folders.documents=off", "folder:/own=read-only", "folder:/work=off", "network.access=full"]}, "ok": true}
+{"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "undo": ["appimage-app-1", "desktop.saved_logins=off", "files.user_folders.documents=off", "folder:/own=read-only", "folder:/work=off", "network.access=full"]}, "ok": true}
 desktop.saved_logins=True desktop.x11=True files.extra_folders=[{'path': '/work', 'access': 'read-only'}] files.user_folders.documents=read-only format=1
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] read "/own"
@@ -1650,7 +1650,7 @@ With this change, appimage-three-1 may
 - [Think twice] use every network, and services on this computer
 - [Think twice] read and change all passwords in your keyring
 - [Dangerous] send all passwords in your keyring to anyone
-{"data": {"app": "appimage-three-1", "undo": ["appimage-three-1", "desktop.saved_logins=off", "desktop.sound=true", "files.user_folders.documents=read-only", "folder:/work=off", "network.access=off"]}, "ok": true}
+{"data": {"app": "appimage-three-1", "apps": ["appimage-three-1"], "left_out": [], "undo": ["appimage-three-1", "desktop.saved_logins=off", "desktop.sound=true", "files.user_folders.documents=read-only", "folder:/work=off", "network.access=off"]}, "ok": true}
 desktop.saved_logins=True files.extra_folders=[{'path': '/work', 'access': 'read-write'}] format=1 network.access=full
 {"data": {"preset": "Hand"}, "ok": true}
 Let the App Do This? [Allow] SAM takes from appimage-three-1: "Network access", "/work" (stays read-only)

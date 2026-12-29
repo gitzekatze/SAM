@@ -52,7 +52,7 @@ window or for people, and may change or go at any time.
 | Command | Promised | Not promised |
 |---|---|---|
 | `add` | `app`, `name` | `copy`, `entry`, `facts`, `icon`, `other_entries`, `other_entries_all`, `read_only`, `unpacked_by` |
-| `set` | `app`, `undo` | |
+| `set` | `app`, `apps`, `left_out`, `undo` | |
 | `review` | `app` | |
 | `remove` | `app`, `left` | |
 | `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `failed`, `lost`, `shown`; in `apps` and `left` `path`, `terminal` |
@@ -101,7 +101,7 @@ window or for people, and may change or go at any time.
   old value. Others who use this computer can read that while `set` runs with it, as
   they can read the arguments of any command. After `like=preset:NAME` it holds no
   start option, as a preset changes none.
-- `set` for several apps gives no `app`, but three lists, all of them promised.
+- `set` for several apps gives no `app`, but the same three lists as for one app.
   `apps`: the IDs of the apps that SAM changed, at least one, or `ok` is false.
   `left_out`: a sentence for each other app, whose words may change. SAM either
   changed nothing in that app, also where the person chose to change only the others,
