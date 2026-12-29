@@ -53,8 +53,9 @@
 // and always in the login folder, as SAM does not look for the system's entries
 // there. SAM never writes to an entry, and none of its moves replaces a file.
 //
-// This is a setting of each app (apps::HIDE), on until the person turns it off.
-// SAM looks for entries to hide at an add and when the person turns it on, also
+// This is a setting of each app (apps::HIDE), on until the person turns it off,
+// and then off also for an add after a remove that kept the app's files. SAM
+// looks for entries to hide at an add and when the person turns it on, also
 // again; what comes later, info names. The app's own folder, which no app is
 // shown (places.rs), holds "hidden": a folder with a link for each such entry to
 // its place, by a number, or an empty file where the setting is off. SAM makes
@@ -250,7 +251,9 @@ pub fn others(
 // lock alone, or no remove and no change of the setting would find what it hides
 // in that moment. So it hides none where the app runs, nor where the setting is
 // off or SAM's own entry of the app is gone, as the menu would then have none.
+// Without any it takes no lock and makes no folder.
 fn hide(host: &Host, id: &AppId, others: &mut Vec<String>) -> Option<String> {
+    others.first()?;
     let _held = run::locked(host.runtime(), id, Some("")).ok()?;
     fs::metadata(file(&host.data, id)).ok()?;
     let appimage = Record::read(host.home(), id).ok()?.appimage;

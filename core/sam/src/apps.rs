@@ -634,7 +634,8 @@ impl Change {
 // the yes known (`Some(true)`), and is not called where nothing is. It gives the
 // reasons for which a folder granted read-write is shown read-only, and what SAM
 // tells of the menu entries of others that it hid, did not hide, or cannot bring
-// back, by a change of HIDE, which needs no yes.
+// back, by a change of HIDE, which needs no yes. Of an app that the person
+// removed, with its files kept, HIDE can only be turned off.
 //
 // SAM holds the app's lock alone from before it reads until all is stored
 // (run::locked), so no copy of the app runs, and stores the very text and the
@@ -653,6 +654,12 @@ pub fn set(
     let held = run::locked(host.runtime(), &id, Some("change what it may do"))?;
     let (mut record, was, _) = Record::kept(host.home(), &id, true)?;
     let mut change = Change::new(host, &was, &record.granted, changes)?;
+    let hide = changes.iter().rev().find(|c| c.0 == HIDE).map(|c| c.1);
+    if record.removed && hide == Some("true") {
+        return Err(failed(
+            "SAM hides no menu entries for an app that you removed. Add its AppImage again first",
+        ));
+    }
     let says = format!("With this change, {} may", id.as_str());
     let question = Question::new("Let the App Do This?", "Allow", says, change.may);
     let known = (question.risk() < Risk::ThinkTwice && !change.moved).then_some(true);
@@ -664,8 +671,8 @@ pub fn set(
     replace(&folder.join("permissions.toml"), &change.text)?;
     record.write(&folder, &change.text)?;
     let hidden = folder.join("hidden");
-    match changes.iter().rev().find(|c| c.0 == HIDE) {
-        Some((_, "off")) => {
+    match hide {
+        Some("off") => {
             change.read_only.extend(menu::shown(host.home(), &id));
             let _ = fs::remove_dir_all(&hidden);
             replace(&hidden, "")?;
