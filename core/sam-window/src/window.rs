@@ -118,12 +118,26 @@ pub fn below(banner: &impl IsA<gtk::Widget>, shown: &impl IsA<gtk::Widget>) -> g
 // built anew: what had it is gone, or is the way back, where the toolkit puts it as
 // a list closes above a page that is grey. There the row gets it.
 pub fn focus(row: &impl IsA<gtk::Widget>) {
-    let waited = Cell::new(false);
+    comes(row.upcast_ref(), false);
+}
+
+// The same, where it `waited` for a dialog already.
+fn comes(row: &gtk::Widget, waited: bool) {
     row.add_tick_callback(move |row, _| {
         let window = row.root().and_downcast::<adw::ApplicationWindow>();
-        let asks = window.is_some_and(|window| window.visible_dialog().is_some());
-        if asks || row.height() == 0 {
-            waited.set(asks || waited.get());
+        if let Some(window) = window.filter(|window| window.visible_dialog().is_some()) {
+            // A look before each picture would keep the computer busy until then.
+            let (row, ends) = (row.downgrade(), Rc::new(Cell::new(None)));
+            let end = ends.clone();
+            ends.set(Some(window.connect_visible_dialog_notify(move |window| {
+                if let Some(end) = end.take() {
+                    window.disconnect(end);
+                    row.upgrade().inspect(|row| comes(row, true));
+                }
+            })));
+            return glib::ControlFlow::Break;
+        }
+        if row.height() == 0 {
             return glib::ControlFlow::Continue;
         }
         let at = row.root().and_then(|root| root.focus());
@@ -135,7 +149,7 @@ pub fn focus(row: &impl IsA<gtk::Widget>) {
         let anew = |at: gtk::Widget| {
             page != left && at.ancestor(adw::NavigationPage::static_type()) == page
         };
-        if !waited.get() || at.is_none_or(|at| closes(&at) || anew(at)) {
+        if !waited || at.is_none_or(|at| closes(&at) || anew(at)) {
             row.grab_focus();
         }
         glib::ControlFlow::Break
