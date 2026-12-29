@@ -33,9 +33,10 @@ app() { # NAME CATEGORY LINE
 app asks Network "export GDK_BACKEND=x11"
 # This one runs until it is closed, or fails without a word.
 app calm Utility '[ ! -e fails ] || exit 9; exec sleep 600'
-# The seat keeps a keyboard between two keys, so that none is lost.
+# The seat keeps a keyboard between two keys, so that none is lost. The window
+# fills the screen, which has the size that it opens with elsewhere.
 cat >sway.conf <<EOF
-output * resolution 1000x860
+output * resolution 1180x800
 default_border none
 exec wtype -s 900000
 exec "python3 -uI $here/flow.py >flow.log 2>&1 && touch passed; swaymsg exit"

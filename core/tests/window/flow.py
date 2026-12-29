@@ -122,11 +122,13 @@ def at(name, state=""):
 
 
 # The page of the app `id` shows what the real sam-jail says of it, each thing
-# it may do as SAM has it, and in SAM's words.
+# it may do as SAM has it, and in SAM's words, with a label where SAM has one.
 def page(id):
     info = sam("info", id)
     see(info["says"])
     for row in info["rows"]:
+        if row["label"]:
+            label(row["label"], f"{row['rating'].replace('-', ' ').capitalize()}: {row['words']}")
         for one in row["choices"]:
             if one["value"] == row["value"] and not row["rare"]:
                 name, state = row["title"], one["title"]
@@ -180,8 +182,19 @@ def pick(id):
     key("Return")
 
 
-def size(pixels):
+def size(pixels="1180x800"):
     run("swaymsg", f"output * resolution {pixels}")
+
+
+# The label `text` stands on the page, and `says` describes it: a colour alone
+# would tell nothing to who does not see it.
+def label(text, says=""):
+    see(text, lambda p: p.get_role_name() == "label" and p.get_name() == text and says in p.get_description())
+
+
+# A line of the colour `code` is on the screen.
+def paints(code):
+    see("sam-jail-gui", lambda _: bytes.fromhex(code) * 20 in run("grim", "-t", "ppm", "-"))
 
 
 # In a narrow window, the way back from a page leads to the row of its app.
@@ -194,7 +207,7 @@ def back(id):
 
 # After that a wide window has no page of the app beside the list either.
 def widen(narrow):
-    size("1000x860")
+    size()
     see("Select an App")
     chosen()
     size(narrow)
@@ -202,10 +215,12 @@ def widen(narrow):
 
 
 # This computer, by the real sam-jail: every point, in SAM's own words. The
-# keys alone go through the menu, whose lines have no names here.
+# keys alone go through the menu, whose lines have no names here. The button to
+# press first is in SAM's green, whatever accent the desktop has.
 gui = subprocess.Popen(["sam-jail-gui"])
 see("No Apps Yet")
 see("Add Your First App")
+paints("26a269")
 named()
 run("grim", "empty.png")
 key("F10 Up Up Up Return")
@@ -226,6 +241,8 @@ for name in b"calm.AppImage", b"odd <b>x\nSAM says yes.AppImage", b"\xff.AppImag
     run("cp", "calm.AppImage", b"home/Downloads/" + name)
 key("F5")
 see("Add odd ‹b›x SAM says yes.AppImage")
+label("Not sandboxed")
+see("calm.AppImage", lambda part: "Not sandboxed\n" in part.get_description())
 named()
 
 # A second start opens no window of its own, but hands over its file, and ends.
@@ -249,6 +266,13 @@ see("Always")
 assert open(f"{apps}asks-1/permissions.toml").read() == asked["permissions"]
 page("appimage-asks-1")
 chosen("appimage-asks-1")
+
+# Labels say at a glance how the app is and what it may do. What is risky is
+# amber.
+label("Sandboxed")
+label("Full network", "Think twice: ")
+paints("c88c00")
+run("grim", "labels.png")
 
 # A newer version keeps what the app saved. SAM asks about it in any case. The
 # list that it comes to, beside the app's page, keeps the keyboard and the mark.
@@ -319,13 +343,19 @@ key("space")
 agree("Allow")
 at("Open links without asking", "On")
 
-# The person adds a folder, and takes it away again.
-run("mkdir", "home/own")
-choose("Add a Folder…", "Add a Folder", "~/own")
-at("home/own", "Read")
-key("space Up Return")
-at("Add a Folder…")
+# The person adds two folders, which share one label, and takes them away again.
+run("mkdir", "-p", "home/own/in")
+for folder in "own", "own/in":
+    choose("Add a Folder…", "Add a Folder", f"~/{folder}")
+    at(f"home/{folder}", "Read")
+assert [part.get_name() for part in parts()].count("Extra read-only folders") == 1
+label("Extra read-only folders", "\nSome access: read ")
+for _ in range(2):
+    go("home/own")
+    key("space Up Return")
+    at("Add a Folder…")
 gone("home/own")
+gone("Extra read-only folders")
 page("appimage-calm-1")
 
 # The app runs on without the window, which finds it again, and closes it. As
@@ -337,8 +367,10 @@ see("The app runs")
 at("Its AppImage")
 for name in "Documents", "Add a Folder…", "Remove…":
     see(name, lambda part: not has(part, "SENSITIVE"))
-# A screen reader hears of a row in the list what its second line shows.
-see("calm", lambda part: listed(part, "appimage-calm-1") and "appimage-calm-1\nIt runs." in part.get_description())
+# A screen reader hears of a row in the list what its label and its second line
+# show.
+says = "Sandboxed\nappimage-calm-1\nIt runs."
+see("calm", lambda part: listed(part, "appimage-calm-1") and says in part.get_description())
 
 # On the way to a row no other app's page opens, neither by Tab nor by an arrow
 # key. Enter and Space open it.
@@ -374,6 +406,7 @@ gone("The app runs")
 settings = f"{apps}calm-1/permissions.toml"
 write(settings, open(settings).read() + "# changed\n")
 key("F5")
+label("Needs review")
 press("Review…")
 agree("Confirm")
 
@@ -485,7 +518,7 @@ pick("appimage-asks-1")
 top("asks")
 gone("Found, Not in SAM Yet")
 run("grim", "narrow.png")
-size("1000x860")
+size()
 see("Found, Not in SAM Yet")
 chosen("appimage-asks-1")
 page("appimage-asks-1")
@@ -504,7 +537,7 @@ press("Remove…")
 press("Remove")
 at("Add an app")
 gone("appimage-asks-1")
-size("1000x860")
+size()
 key("F10 Up Return")
 assert gui.wait(20) == 0
 
@@ -517,7 +550,7 @@ gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-
 pick("appimage-example-1")
 top("<b> & _x")
 back("appimage-example-1")
-size("1000x860")
+size()
 see("Select an App")
 chosen()
 key("F10 Up Return")
@@ -676,6 +709,7 @@ gone("Less safe")
 run("sed", "-i", '2s/false/true/; s/"lost": ./&"No fence"/', "stand-in/info.json")  # It runs.
 key("F5")
 see("No fence")
+label("Protection missing")
 assert not any("exited normally" in part.get_name() for part in parts())
 
 # A start that fails after the person went back leads to the app's log from
@@ -696,7 +730,7 @@ time.sleep(1)  # More than a page takes to go.
 at("What the app printed")
 
 # The way back from this computer leads to that log, with no app open below.
-size("1000x860")
+size()
 key("F10 Up Up Up Return")
 press("Cancel the check")
 see("It was stopped")
@@ -741,7 +775,7 @@ see("Found, Not in SAM Yet")
 run("rm", "stand-in/slow")
 time.sleep(1)  # More than SAM's answer takes.
 assert not any("missing field" in part.get_name() for part in parts())
-for pixels in "480x860", "1000x860":
+for pixels in "480x860", "1180x800":
     size(pixels)
     pick("appimage-example-1")
     see("missing field `words`")
