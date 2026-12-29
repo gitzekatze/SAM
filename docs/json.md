@@ -103,12 +103,15 @@ window or for people, and may change or go at any time.
 - `set` for several apps gives no `app`, but three lists, all of them promised.
   `apps`: the IDs of the apps that SAM changed, at least one, or `ok` is false.
   `left_out`: a sentence for each other app, whose words may change. SAM either
-  changed nothing in that app, or could not store all of the change; then the
-  sentence says what the app has now. The exit code is 3 where this list is not
-  empty, so that no script takes the change for done. `undo`: the words that take
-  the change back. Hand them to `set` as they are, each as one argument. SAM judges
-  that like any other change, so it may ask again. The list is empty where every
-  app had the same values before.
+  changed nothing in that app, also where the person chose to change only the others,
+  or could not store all of the change; then the sentence says what the app has now,
+  but never the text of a start option. The exit code is 3 where this list is not
+  empty, so that no script takes the change for done. `undo`: the words that take the
+  change back. Hand them to `set` as they are, each as one argument. SAM judges that
+  like any other change, so it may ask again. The list is empty where every app had
+  the same values before. The same change for several apps needs the person's yes also
+  where it takes from one what SAM proposed for it, so a script gets the answer
+  `needs-yes` then.
 - `info` for several apps is for SAM's own window, so nothing of that reply is
   promised. It lacks what the reply for one app says of that app: `app`, `name`,
   `icon`, `running`, `state`, `says`, `path`, `shown`, `terminal`, `lost` and

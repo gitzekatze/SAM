@@ -6,7 +6,8 @@
 # question, runs a script, gives an answer, and shows each other line; a "no" with
 # no question before the reply shows that SAM did not ask. "cut" is a yes that
 # breaks off before its line ends. More IDs may stand before the changes, and it
-# ends with SAM's exit code. What takes the change of one app back, ask.py shows
+# ends with SAM's exit code. The buttons stand in brackets, the second yes last. A
+# question that says it deletes, but should not, or the other way, shows that too. What takes the change of one app back, ask.py shows
 # only where `undo` is in its environment. `back` asks for the change that the last line of the
 # file `reply` names in `undo`. `stored` shows what is on in the permissions file,
 # or with "all" each key, `each` what is on for each app that it names, and `led`
@@ -55,8 +56,13 @@ for line in sam.stdout:
             data.pop("undo", None)
         print(json.dumps(said, sort_keys=True))
         continue
-    print("{title} [{button}] {says}".format(**said["ask"]))
-    for grant in said["ask"]["may"]:
+    asked = said["ask"]
+    keep = asked["keep"] and f" [{asked['keep']}]"
+    print("{title} [{button}]".format(**asked) + keep, asked["says"])
+    deletes = asked.get("deletes")
+    if deletes != (not asked["may"] and not asked["title"].startswith("Some")):
+        print("deletes:", deletes)
+    for grant in asked["may"]:
         print(f"- [{grant['rating'].replace('-', ' ').capitalize()}] {grant['words']}")
     sys.stdout.flush()
     subprocess.run(["/bin/sh", "-c", script, command])
@@ -78,7 +84,7 @@ with open(sys.argv[1], "rb") as file:
     print(*sorted(leaves(tomllib.load(file))))
 END
 cat >type.py <<'END'
-import os, pty, sys
+import os, pty, re, sys
 
 answer, *command = sys.argv[1:]
 sam, terminal = pty.fork()
@@ -86,7 +92,7 @@ if sam == 0:
     os.execv(command[0], command)
 shown = b""
 try:
-    while not shown.endswith(b": "):
+    while not re.search(rb"type [a-z]+: $", shown):
         shown += os.read(terminal, 1)
 except OSError:
     sys.exit("SAM asked nothing: " + shown.decode())
@@ -958,6 +964,139 @@ SAM leaves out appimage-app-1: appimage-app-1 is being changed, removed, reviewe
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 ''']
 
+# Where one change goes to several apps and takes from one what SAM proposed for it,
+# SAM asks, also where nothing is risky, and names that app and what it loses: not
+# an app that had it off before, nor what SAM never proposed, here the webcam. A
+# second yes leaves these apps as they are and says so, and SAM ends with 3. It is
+# there only where another app is left that SAM can change, and is a no elsewhere. SAM
+# asks nothing of the kind for one app alone, and so neither where each has words of
+# its own, as in `undo`. With something risky beside it there is one question for both.
+# On a terminal the two answers are "keep" and "yes" in full, and none is "delete".
+# What is Dangerous is named there too, as "keep" gives it to the others.
+warns = ['''
+format = 1
+network.access = "full"
+devices.camera = true
+''', '''
+[Desktop Entry]
+Name=App
+Categories=Network;
+''', '''
+printf 'format = 1\ndevices.camera = true\n' >less.toml; add; add Two; add Three less.toml
+ask no true $two $three network.access=off devices.camera=off; echo $?
+ask keep true $two $three network.access=off devices.camera=off | tail -n 1; each $app $two $three
+echo; ask keep true $two network.access=off; ask keep true $two appimage-none-1 network.access=off
+ask yes true $two network.access=off >/dev/null; each $app $two
+ask yes true $two network.access=full | tee reply | tail -n 1; back no; each $app $two
+echo; ask yes true $two network.access=full >/dev/null; ask no true network.access=off
+ask keep true $two network.access=off desktop.x11=true; echo $?; each $app $two
+echo; python3 type.py keep "$0" set $app $two network.access=off desktop.ssh_agent=true; each $app $two
+for answer in y keep yes; do python3 type.py $answer "$0" set $app $two network.access=off; done
+each $app $two
+''', '''
+Some Apps May Stop Working [Change All] [Change Only the Others] Some apps may stop working, as SAM takes away what it proposed for them:
+appimage-app-1, appimage-two-1: "Network access"
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+1
+{"data": {"apps": ["appimage-three-1"], "left_out": ["SAM leaves out appimage-app-1: you chose to change only the others", "SAM leaves out appimage-two-1: you chose to change only the others"], "undo": ["appimage-three-1", "devices.camera=true"]}, "ok": true}
+devices.camera=True format=1 network.access=full
+devices.camera=True format=1 network.access=full
+format=1
+
+Some Apps May Stop Working [Change All] Some apps may stop working, as SAM takes away what it proposed for them:
+appimage-app-1, appimage-two-1: "Network access"
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Some Apps May Stop Working [Change All] Some apps may stop working, as SAM takes away what it proposed for them:
+appimage-app-1, appimage-two-1: "Network access"
+SAM leaves out appimage-none-1: SAM has no app appimage-none-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+devices.camera=True format=1
+devices.camera=True format=1
+{"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-app-1", "network.access=off", "appimage-two-1", "network.access=off"]}, "ok": true}
+{"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-app-1", "network.access=full", "appimage-two-1", "network.access=full"]}, "ok": true}
+devices.camera=True format=1
+devices.camera=True format=1
+
+{"data": {"app": "appimage-app-1"}, "ok": true}
+Let These Apps Do This? [Change All] [Change Only the Others] One app may stop working, as SAM takes away what it proposed for it:
+appimage-two-1: "Network access"
+With this change, the apps named in each line may
+- [Think twice] read your typing in all X11 apps, capture and control them: appimage-app-1, appimage-two-1
+{"data": {"apps": ["appimage-app-1"], "left_out": ["SAM leaves out appimage-two-1: you chose to change only the others"], "undo": ["appimage-app-1", "desktop.x11=off"]}, "ok": true}
+3
+desktop.x11=True devices.camera=True format=1
+devices.camera=True format=1 network.access=full
+
+Some of this is Dangerous. To change only the others, type keep. To change all, type yes: keep 3
+desktop.ssh_agent=True desktop.x11=True devices.camera=True format=1
+devices.camera=True format=1 network.access=full
+To change only the others, type keep. To change all, type yes: y 1
+To change only the others, type keep. To change all, type yes: keep 3
+To change only the others, type keep. To change all, type yes: yes 0
+desktop.ssh_agent=True desktop.x11=True devices.camera=True format=1
+devices.camera=True format=1
+''']
+
+# So it is with a preset, here for five apps, which can take much at once: the apps
+# that may stop working come first, those that lose the same share a line, and one
+# more line has all else that SAM takes. An app that loses nothing is in none. The same
+# preset for one app alone names all in one line and warns of nothing, and one that
+# holds nothing at all gives no app anything new, so SAM asks only about what it takes.
+# A level below the proposed one counts too, also where the person lowers it by hand.
+fives = ['''
+format = 1
+network.access = "full"
+desktop.sound = true
+devices.camera = true
+files.user_folders.downloads = "read-write"
+files.extra_folders = [{ path = "/own", access = "read-only" }]
+''', '''
+[Desktop Entry]
+Name=App
+Categories=Network;
+''', '''
+mkdir Downloads; five=appimage-five-1; echo "format = 1" >four.toml
+printf 'format = 1\nnetwork.access = "full"\ndesktop.sound = true\n' >two.toml
+printf 'format = 1\ndevices.camera = true\n' >three.toml
+add; add Two two.toml; add Three three.toml; add Four four.toml; add Five two.toml
+preset Bare no true; preset Quiet no true
+preset Quiet no true files.user_folders.downloads=read-only desktop.media_keys=true
+ask no true like=preset:Quiet; ask no true $two $five like=preset:Bare
+ask no true $two files.user_folders.downloads=read-only
+ask keep true $two $three $four $five like=preset:Quiet; each $app $two $three $four $five
+''', '''
+{"data": {"preset": "Bare"}, "ok": true}
+{"data": {"preset": "Quiet"}, "ok": true}
+{"data": {"preset": "Quiet"}, "ok": true}
+Let the App Do This? [Allow] SAM takes from appimage-app-1: "Network access", "Sound & microphone", "Webcam", "Downloads" (stays read-only), "/own"
+With this change, appimage-app-1 may
+- [Harmless] answer media keys, lock the screen or keep it on
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Some Apps May Stop Working [Change All] Some apps may stop working, as SAM takes away what it proposed for them:
+appimage-two-1, appimage-five-1: "Network access", "Sound & microphone"
+appimage-app-1: "Network access", "Sound & microphone", "Downloads"
+SAM also takes from appimage-app-1: "Webcam", "/own"
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Let These Apps Do This? [Change All] [Change Only the Others] One app may stop working, as SAM takes away what it proposed for it:
+appimage-app-1: "Downloads" (stays read-only)
+With this change, the apps named in each line may
+- [Harmless] read your Downloads folder: appimage-two-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Let These Apps Do This? [Change All] [Change Only the Others] Some apps may stop working, as SAM takes away what it proposed for them:
+appimage-two-1, appimage-five-1: "Network access", "Sound & microphone"
+appimage-app-1: "Network access", "Sound & microphone", "Downloads" (stays read-only)
+SAM also takes from appimage-three-1: "Webcam"; from appimage-app-1: "Webcam", "/own"
+With this change, the apps named in each line may
+- [Harmless] answer media keys, lock the screen or keep it on: appimage-app-1, appimage-two-1, appimage-three-1, appimage-four-1, appimage-five-1
+- [Harmless] read your Downloads folder: appimage-two-1, appimage-three-1, appimage-four-1, appimage-five-1
+{"data": {"apps": ["appimage-three-1", "appimage-four-1"], "left_out": ["SAM leaves out appimage-app-1: you chose to change only the others", "SAM leaves out appimage-two-1: you chose to change only the others", "SAM leaves out appimage-five-1: you chose to change only the others"], "undo": ["appimage-three-1", "desktop.media_keys=off", "devices.camera=true", "files.user_folders.downloads=off", "appimage-four-1", "desktop.media_keys=off", "files.user_folders.downloads=off"]}, "ok": true}
+desktop.sound=True devices.camera=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] files.user_folders.downloads=read-write format=1 network.access=full
+desktop.sound=True format=1 network.access=full
+desktop.media_keys=True files.user_folders.downloads=read-only format=1
+desktop.media_keys=True files.user_folders.downloads=read-only format=1
+desktop.sound=True format=1 network.access=full
+''']
+
 # Where SAM cannot store the change to one app, the others get it all the same.
 # The reply says what that app has now: what it had, where SAM may not write in
 # its folder; or nothing until the person confirms its settings, where only the
@@ -965,7 +1104,9 @@ SAM leaves out appimage-app-1: appimage-app-1 is being changed, removed, reviewe
 # that app too, as its text is the new one, and what SAM tells of its folder still
 # holds. Of an app whose text SAM could not write it tells no such thing, as that
 # app did not get the folder. Either way SAM ends with 3. Once SAM may write, the
-# same words change both. For one app alone it is the error it always was.
+# same words change both. For one app alone it is the error it always was. Of a start
+# option that the app still has, the reply names the key and not the text, which can
+# be a password.
 stores = ['''
 format = 1
 ''', '''
@@ -977,6 +1118,8 @@ chmod a-w $at; ask no true $two desktop.gpu=true; change desktop.gpu=true | tail
 chmod u+w $at $apps/$two; each $app $two; ask yes true $two desktop.x11=true; each $app $two
 chmod a-w $apps/$two; ask yes true $two "folder:$PWD/bin=read-write" | grep -o '"appimage-[a-z]*-1: SAM shows'
 chmod u+w $apps/$two; change "folder:$PWD/bin=off" >/dev/null
+python3 ask.py "$0" $two yes true variable:TOKEN=secret >/dev/null; chmod a-w $apps/$two
+ask yes true $two launch.arguments=--new variable:TOKEN=new | tail -n 1; chmod u+w $apps/$two
 echo; unshare -Urm /bin/sh -c 'mount --bind $1 $1; shift; python3 ask.py "$@"' sh \
     $apps/$two/record.toml "$0" $app yes true $two "folder:$PWD/bin=read-write"; echo $?
 each $app $two; "$0" --json run $two 2>/dev/null | grep -o '"answer":"[^"]*"'
@@ -997,6 +1140,7 @@ Let These Apps Do This? [Allow] With this change, the apps named in each line ma
 desktop.x11=True format=1
 desktop.x11=True format=1
 "appimage-app-1: SAM shows
+{"data": {"apps": ["appimage-app-1"], "left_out": ["SAM could not store all of the change to appimage-two-1: \"{root}/stores/.local/share/sam-jail/apps/appimage-two-1/permissions.toml\": Permission denied (os error 13). It has launch.arguments=, variable:TOKEN now"], "undo": ["appimage-app-1", "launch.arguments=", "variable:TOKEN="]}, "ok": true}
 
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
 - [Think twice] read and change "{root}/stores/bin": appimage-app-1, appimage-two-1
@@ -1004,8 +1148,8 @@ Let These Apps Do This? [Allow] With this change, the apps named in each line ma
 {"note": "appimage-two-1: SAM shows the extra folder \"{root}/stores/bin\" read-only, because it is \"{root}/stores/bin\", from which other programs load files or run commands"}
 {"data": {"apps": ["appimage-app-1"], "left_out": ["SAM could not store all of the change to appimage-two-1: \"{root}/stores/.local/share/sam-jail/apps/appimage-two-1/record.toml\": Device or resource busy (os error 16). Confirm its settings: sam-jail review appimage-two-1"], "undo": ["appimage-app-1", "folder:{root}/stores/bin=off", "appimage-two-1", "folder:{root}/stores/bin=off"]}, "ok": true}
 3
-desktop.x11=True files.extra_folders=[{'path': '{root}/stores/bin', 'access': 'read-write'}] format=1
-desktop.x11=True files.extra_folders=[{'path': '{root}/stores/bin', 'access': 'read-write'}] format=1
+desktop.x11=True files.extra_folders=[{'path': '{root}/stores/bin', 'access': 'read-write'}] format=1 launch.arguments=--new launch.variables.TOKEN=new
+desktop.x11=True files.extra_folders=[{'path': '{root}/stores/bin', 'access': 'read-write'}] format=1 launch.variables.TOKEN=secret
 "answer":"review"
 ''']
 
@@ -1384,8 +1528,9 @@ it is as before
 # also names what SAM takes from the app, or a note does where nothing is new and SAM
 # asks nothing, and `undo` takes it all back, for one app and for several, which get
 # it by one question; what another program writes into the preset while SAM asks is
-# not in it. A preset stands beside another app's own change. What becomes of the
-# preset later changes no app.
+# not in it. Both also name what is risky and stays on, as no preset holds it, and are
+# silent where nothing of the kind is on. A preset stands beside another app's own
+# change. What becomes of the preset later changes no app.
 #
 # SAM asks about anything new that a preset gives, also where nothing of it is risky
 # and SAM would not ask about the same change by hand. Where a folder in it is a link
@@ -1435,6 +1580,7 @@ ask no true like=preset:Mine; ask no true like=preset:../Hand | cut -c1-60
 {"data": {"preset": "Mine"}, "ok": true}
 {"data": {"preset": "Mine"}, "ok": true}
 Let the App Do This? [Allow] SAM takes from appimage-app-1: "Network access", "/own"
+No preset changes these, so they stay on where an app has them: "X11 / XWayland"
 With this change, appimage-app-1 may
 - [Harmless] read your Documents folder
 - [Some access] read "/work"
@@ -1442,6 +1588,7 @@ With this change, appimage-app-1 may
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 desktop.x11=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] format=1 network.access=full
 Let the App Do This? [Allow] SAM takes from appimage-app-1: "Network access", "/own"
+No preset changes these, so they stay on where an app has them: "X11 / XWayland"
 With this change, appimage-app-1 may
 - [Harmless] read your Documents folder
 - [Some access] read "/work"
@@ -1454,9 +1601,11 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 {"data": {"app": "appimage-app-1"}, "ok": true}
 desktop.x11=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] format=1 network.access=full
 desktop.saved_logins=True desktop.x11=True files.extra_folders=[{'path': '/work', 'access': 'read-only'}] files.user_folders.documents=read-only format=1
+{"note": "No preset changes these, so they stay on where an app has them: \"X11 / XWayland\""}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 
-Let These Apps Do This? [Allow] With this change, the apps named in each line may
+Let These Apps Do This? [Allow] No preset changes these, so they stay on where an app has them: "X11 / XWayland"
+With this change, the apps named in each line may
 - [Harmless] read your Documents folder: appimage-two-1
 - [Some access] read "/work": appimage-two-1
 - [Think twice] read and change all passwords in your keyring: appimage-two-1
@@ -1488,6 +1637,7 @@ Let the App Do This? [Allow] With this change, appimage-three-1 may
 {"data": {"app": "appimage-three-1"}, "ok": true}
 desktop.sound=True files.user_folders.documents=read-only format=1
 Let These Apps Do This? [Allow] SAM takes from appimage-two-1: "Passwords & keyring", "/work"
+No preset changes these, so they stay on where an app has them: "X11 / XWayland"
 With this change, the apps named in each line may
 - [Harmless] read your Documents folder: appimage-app-1
 - [Some access] play sound and record the microphone: appimage-app-1
@@ -1512,6 +1662,7 @@ desktop.sound=True files.user_folders.documents=read-only format=1
 
 {"data": {"preset": "Keys"}, "ok": true}
 {"note": "SAM takes from appimage-three-1: \"Sound & microphone\", \"Documents\""}
+{"note": "No preset changes these, so they stay on where an app has them: \"X11 / XWayland\""}
 {"data": {"apps": ["appimage-three-1", "appimage-app-1"], "left_out": [], "undo": ["appimage-three-1", "desktop.sound=true", "files.user_folders.documents=read-only"]}, "ok": true}
 {"data": {"app": "appimage-three-1"}, "ok": true}
 {"note": "SAM takes from appimage-three-1: \"Sound & microphone\", \"Documents\""}
@@ -1528,8 +1679,9 @@ desktop.x11=True format=1
 # What is for one app alone gets into no preset and by none into another app: the SSH
 # agent, all of /usr, and start options, among them a password in a variable. SAM
 # saves none of it, sets none of it in a preset, and passes over it in one that a
-# person wrote by hand. An app that gets a preset keeps its own, and SAM says nothing
-# of it: neither the question, nor what it takes, nor `undo`.
+# person wrote by hand. An app that gets a preset keeps its own. SAM says so, in the
+# question or in a note, by the titles alone and without any text; and neither what it
+# takes nor `undo` names them.
 apart = ['''
 format = 1
 network.access = "full"
@@ -1558,17 +1710,19 @@ desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new lau
 {"data": null, "error": "\"variable:TOKEN\" depends on the app, so no preset holds it", "ok": false}
 format=1 network.access=full
 .local/share/sam-jail/presets/Hand.toml
-Let These Apps Do This? [Allow] With this change, the apps named in each line may
+Let These Apps Do This? [Allow] No preset changes these, so they stay on where an app has them: "SSH agent", "All of /usr", "Start options"
+With this change, the apps named in each line may
 - [Think twice] use every network, and services on this computer: appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
-Let These Apps Do This? [Allow] With this change, the apps named in each line may
+Let These Apps Do This? [Allow] No preset changes these, so they stay on where an app has them: "SSH agent", "All of /usr", "Start options"
+With this change, the apps named in each line may
 - [Think twice] use every network, and services on this computer: appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-two-1", "network.access=off"]}, "ok": true}
 desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new launch.variables.TOKEN=secret network.access=full
 format=1 network.access=full
-{"note": "SAM takes from appimage-app-1: \"Network access\""}
-{"note": "SAM takes from appimage-two-1: \"Network access\""}
+{"note": "SAM takes from appimage-app-1, appimage-two-1: \"Network access\""}
+{"note": "No preset changes these, so they stay on where an app has them: \"SSH agent\", \"All of /usr\", \"Start options\""}
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-app-1", "network.access=full", "appimage-two-1", "network.access=full"]}, "ok": true}
 desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new launch.variables.TOKEN=secret
 format=1
@@ -1832,7 +1986,7 @@ for line in re.findall(r"^\| (`.*) \|$", data, re.M):
             said = reply("review", app, "--checksum", said["data"]["checksum"], "--yes")
         print(command, said["ok"], sorted(keys(said.get("data")) ^ set(sum(fields, []))))
         if command == "set":
-            said = reply("set", app, "appimage-other-1", "files.opened_files=off")
+            said = reply("set", app, "appimage-other-1", "desktop.gpu=true")
             print("set for several", said["ok"], sorted(keys(said["data"]) ^ several("set")))
             said, one = reply("info", app, "appimage-other-1"), keys(reply("info", app)["data"])
             more, gone = keys(said["data"]) - one, one - keys(said["data"])

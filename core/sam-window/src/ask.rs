@@ -353,14 +353,9 @@ pub fn named(file: &Path) -> String {
 }
 
 // Asks the question of sam-jail, whose words `leads` stand right above the list
-// of what the app may do. Its button is red where a yes `removes` something.
-// A yes has to come through gate().
-pub async fn agreed(
-    parent: &impl IsA<gtk::Widget>,
-    question: &Question,
-    leads: &str,
-    removes: bool,
-) -> bool {
+// of what the app may do. Its button is red where a yes deletes something, as
+// sam-jail says itself. A yes has to come through gate().
+pub async fn agreed(parent: &impl IsA<gtk::Widget>, question: &Question, leads: &str) -> bool {
     let dialog = adw::AlertDialog::new(Some(&question.title), Some(&question.says));
     dialog.add_responses(&[("no", "_Cancel"), ("yes", &question.button)]);
     dialog.set_default_response(Some("no"));
@@ -379,7 +374,7 @@ pub async fn agreed(
     if !question.may.is_empty() {
         dialog.set_extra_child(Some(&grants));
     }
-    let look = match sure.is_some() || removes {
+    let look = match sure.is_some() || question.deletes {
         true => adw::ResponseAppearance::Destructive,
         false => adw::ResponseAppearance::Suggested,
     };

@@ -31,7 +31,7 @@ gone() {
 asks() {
     [ "$2" != add ] || echo '{"note": "Said before"}'
     date +%s%N >asked
-    says='"title": "A question", "says": "It is about this\nIt may"'
+    says='"title": "A question", "deletes": false, "says": "It is about this\nIt may"'
     printf '{"ask": {%s, "button": "%s", ' "$says" "$button"
     printf '"may": [{%s"words": "%s"}], "page": %s}}\n' "$rating" "$words" "$page"
     read -r answer
