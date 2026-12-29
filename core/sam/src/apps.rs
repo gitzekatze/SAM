@@ -48,8 +48,8 @@
 // is SAM's own. A path that is no valid text is left out, as SAM's record could
 // not hold it.
 //
-// And what one app may do, switch by switch (info()), and the change of that
-// (set()). The words and ratings are those of risk.rs, for a switch beside all
+// And what one app may do, switch by switch (info()), or several on one page
+// (several()), and the change of that (set()). The words and ratings are those of risk.rs, for a switch beside all
 // else that is on, as one can be worse with another, but for one line that only
 // a change can give (Change::new). A change is compared by what the settings
 // let the app do before and after it, never by its keys, and one question may be
@@ -94,8 +94,12 @@ pub(crate) const HIDE: &str = "menu.hide_others";
 // what it is for, its choices, and whether it has a label, for a glance at what is
 // on. What every app with a window has, or what says little, has none, but never
 // something risky. An extra folder's key is "folder:" and its path. The line of a
-// folder is empty here, as it names places (about()).
-type Row<'a> = (&'a str, &'a str, &'a str, Choices, bool);
+// folder is empty here, as it names places (about()). Last comes the row's
+// `scope` (several()): ALL for what a person sets for several apps at once, and
+// ONE for what only an app's own page changes, as it depends on that app.
+type Row<'a> = (&'a str, &'a str, &'a str, Choices, bool, &'a str);
+const ALL: &str = "apps";
+const ONE: &str = "app";
 
 // An app's page, group by group: the title of each, a line of what it is about,
 // and its settings. The first is about them all, and the last about what no
@@ -115,6 +119,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
             "The internet, your local network and services on this computer.",
             FULL,
             true,
+            ALL,
         )],
     ),
     (
@@ -127,6 +132,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Windows on your screen, each app apart from the others.",
                 ON,
                 false,
+                ONE,
             ),
             (
                 "desktop.x11",
@@ -135,6 +141,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                  and windows.",
                 ON,
                 true,
+                ALL,
             ),
         ],
     ),
@@ -148,6 +155,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Playing sound, and recording with your microphone.",
                 ON,
                 true,
+                ALL,
             ),
             (
                 "desktop.gpu",
@@ -155,6 +163,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Fast graphics. Most games, browsers and editors need it.",
                 ON,
                 true,
+                ONE,
             ),
             (
                 "devices.camera",
@@ -162,6 +171,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Pictures from your cameras. The app can film you while it runs.",
                 ON,
                 true,
+                ALL,
             ),
             (
                 "devices.game_controllers",
@@ -169,6 +179,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Gamepads and joysticks, also those that you plug in later.",
                 ON,
                 true,
+                ALL,
             ),
         ],
     ),
@@ -183,6 +194,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "",
                 LEVELS,
                 true,
+                ALL,
             ),
             (
                 "files.user_folders.downloads",
@@ -190,16 +202,25 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "",
                 LEVELS,
                 true,
+                ALL,
             ),
-            ("files.user_folders.pictures", "Pictures", "", LEVELS, true),
-            ("files.user_folders.music", "Music", "", LEVELS, true),
-            ("files.user_folders.videos", "Videos", "", LEVELS, true),
+            (
+                "files.user_folders.pictures",
+                "Pictures",
+                "",
+                LEVELS,
+                true,
+                ALL,
+            ),
+            ("files.user_folders.music", "Music", "", LEVELS, true, ALL),
+            ("files.user_folders.videos", "Videos", "", LEVELS, true, ALL),
             (
                 "files.user_folders.desktop",
                 "Desktop folder",
                 "",
                 LEVELS,
                 true,
+                ALL,
             ),
             (
                 "files.opened_files",
@@ -207,6 +228,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Each file that you hand to it, for example from the file manager.",
                 LEVELS,
                 false,
+                ONE,
             ),
         ],
     ),
@@ -220,6 +242,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Links, file dialogs, printing, notifications and the tray.",
                 ON,
                 false,
+                ALL,
             ),
             (
                 "desktop.show_in_folder",
@@ -227,6 +250,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Shows a file that the app saved, in your file manager.",
                 ON,
                 true,
+                ALL,
             ),
             (
                 "desktop.media_keys",
@@ -234,6 +258,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Media keys, and a screen that stays on while something plays.",
                 ON,
                 true,
+                ALL,
             ),
             (
                 "desktop.screen_sharing",
@@ -241,6 +266,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Your screen or a window, for a video call. Your desktop asks, but often only once.",
                 ON,
                 true,
+                ALL,
             ),
             (
                 "desktop.saved_logins",
@@ -248,6 +274,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Your keyring or KWallet. The app can read and change every password in it.",
                 ON,
                 true,
+                ALL,
             ),
             (
                 "desktop.input_method",
@@ -255,6 +282,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Typing with Fcitx or IBus, for example in Chinese or Japanese.",
                 ON,
                 false,
+                ONE,
             ),
             (
                 "desktop.links_unasked",
@@ -262,6 +290,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Links and files open in other programs without a question.",
                 ON,
                 true,
+                ALL,
             ),
         ],
     ),
@@ -274,6 +303,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
             "Entries of other programs that start it without a sandbox, from the menu or at login.",
             ON,
             false,
+            ONE,
         )],
     ),
     (
@@ -285,6 +315,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
             "Browsers, and apps built on a browser engine, usually need this to start.",
             ON,
             false,
+            ONE,
         )],
     ),
     (ALWAYS, "What the app may do whatever you set.", &[]),
@@ -438,32 +469,130 @@ pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     let id = AppId::there(host.home(), id)?;
     let mut data = app(host.home(), host.runtime(), &id);
     data["others"] = json!(menu::others(host, &id, false).2);
-    let kept = Record::kept(host.home(), &id, false).ok();
-    let rows = kept.map(|(r, permissions, _)| {
-        let always = always(&r.appimage, r.x86_32);
-        let shows = id.folder(host.home()).join("hidden").is_file();
-        let hides = (!r.removed).then_some(!shows);
-        rows(host, always, &r.granted, &permissions, &r.proposed, hides)
-    });
-    tell(&mut data, rows.unwrap_or_default());
+    tell(&mut data, own(host, &id, false).unwrap_or_default());
     Ok(data)
 }
 
-// Puts into the reply `data` the `rows` of an app's page; the page's `groups`,
-// in its order; how risky all that is on is together (`risk`), as the riskiest
-// row, or empty where nothing is; and what `raises` it, in a sentence. A folder
-// that a place rule refuses has no rating of its own: with it no app starts.
+// The rows of the app `id` alone, or why SAM has none; with `checked` also where
+// its settings changed outside SAM (Record::kept).
+fn own(host: &Host, id: &AppId, checked: bool) -> Result<Vec<Value>, Error> {
+    let (r, permissions, _) = Record::kept(host.home(), id, checked)?;
+    let always = always(&r.appimage, r.x86_32);
+    let shows = id.folder(host.home()).join("hidden").is_file();
+    let hides = (!r.removed).then_some(!shows);
+    let rows = rows(host, always, &r.granted, &permissions, &r.proposed, hides);
+    Ok(rows)
+}
+
+// One page for the apps `ids`, each named once, in the form of info(), but with
+// nothing that only the list says of an app. SAM takes no lock for it, and
+// follows the links in the settings folders once for all apps. An app that it
+// cannot show, or whose settings need a review first, is only in `left_out`, a
+// sentence with why, and all others are shown; where none is, that is the error.
+//
+// The rows are those of each app alone (own()), and those that say the same
+// setting has the same value are one, with the `apps` that have it. So a setting
+// has a row for each of its values, the least first, and a folder that a person
+// added has none for the apps without it. A row without choices is one with
+// another only where both say the same. The `rating` and the `words` of a row
+// are those of the app for which it is riskiest, or of the first of these, and
+// the rating of each choice is the highest that it would bring to one of them. A
+// `proposal`, a `hint` or what the computer `lacks` is there only where it holds
+// for each app of the row. `scope` tells whether the setting is one for several
+// apps (Row); of the others the page only knows which app has them.
+pub fn several(host: &Host, ids: &[&str]) -> Result<Value, Error> {
+    let followed = host.followed(true);
+    let host = followed.as_ref().unwrap_or(host);
+    // A folder that a place rule refuses is worse than any other.
+    let rated = |of: &Value| {
+        let at = RISKS.iter().position(|risk| of["rating"] == json!(risk));
+        (of["rating"] == "refused", at)
+    };
+    let (mut all, mut left_out) = (BTreeMap::new(), vec![]);
+    for id in ids {
+        let own = AppId::there(host.home(), id).and_then(|id| own(host, &id, true));
+        let own = own.map_err(|why| left_out.push(leaves_out(id, &why)));
+        for row in own.into_iter().flatten() {
+            let text = |part: &str| row[part].as_str().unwrap_or_default().to_owned();
+            let (key, choices) = (text("key"), row["choices"].as_array());
+            let mut choices = choices.into_iter().flatten();
+            let chosen = choices.position(|choice| choice["value"] == row["value"]);
+            // Its place on the page: in a group the settings come first, then
+            // the folders that a person added, and then the row that adds one.
+            let at = (
+                GROUPS.iter().position(|group| row["group"] == group.0),
+                settings().position(|of| of.0 == key).unwrap_or(usize::MAX),
+                key == "folder:",
+                key,
+                chosen,
+                chosen.map_or_else(|| text("words"), |_| String::new()),
+            );
+            let (one, apps) = all.entry(at).or_insert_with(|| (row.clone(), vec![]));
+            for part in ["proposal", "hint", "lacks"] {
+                if one[part] != row[part] {
+                    one[part] = "".into();
+                }
+            }
+            if rated(&row) > rated(one) {
+                for part in ["rating", "words"] {
+                    one[part] = row[part].clone();
+                }
+            }
+            let has = one["choices"].as_array_mut().into_iter().flatten();
+            for (has, brings) in iter::zip(has, row["choices"].as_array().into_iter().flatten()) {
+                if rated(brings) > rated(has) {
+                    *has = brings.clone();
+                }
+            }
+            // A file by hand may name a folder twice.
+            if apps.last() != Some(id) {
+                apps.push(*id);
+            }
+        }
+    }
+    if left_out.len() == ids.len() {
+        return Err(failed(left_out.join("\n")));
+    }
+    let rows = all.into_values().map(|(mut row, apps)| {
+        let scope = settings().find(|of| row["key"] == of.0).map(|of| of.5);
+        let other = if row["key"] == "" { ONE } else { ALL };
+        (row["scope"], row["apps"]) = (scope.unwrap_or(other).into(), json!(apps));
+        row
+    });
+    let mut data = json!({"left_out": left_out});
+    tell(&mut data, rows.collect());
+    Ok(data)
+}
+
+// The sentence on the app `id`, which SAM passes over where a person names
+// several, and `why`.
+fn leaves_out(id: &str, why: &Error) -> String {
+    format!("SAM leaves out {}: {why}", escaped(id))
+}
+
+const RISKS: [Risk; 4] = [
+    Risk::Harmless,
+    Risk::SomeAccess,
+    Risk::ThinkTwice,
+    Risk::Dangerous,
+];
+
+// Puts into the reply `data` the `rows` of a page; the page's `groups`, in its
+// order; how risky all that is on is together (`risk`), as the riskiest row, or
+// empty where nothing is; and what `raises` it, in a sentence, a folder at two
+// levels only once. A folder that a place rule refuses has no rating of its own:
+// with it no app starts.
 fn tell(data: &mut Value, rows: Vec<Value>) {
-    use Risk::{Dangerous, Harmless, SomeAccess, ThinkTwice};
     (data["risk"], data["raises"]) = ("".into(), "".into());
-    for risk in [Harmless, SomeAccess, ThinkTwice, Dangerous] {
+    for risk in RISKS {
         let on = rows.iter().filter(|row| row["value"] != "off");
         let on = on.filter(|row| row["rating"] == json!(risk));
-        let titles: Vec<_> = on.filter_map(|row| row["title"].as_str()).collect();
+        let mut titles: Vec<_> = on.filter_map(|row| row["title"].as_str()).collect();
+        titles.dedup();
         if !titles.is_empty() {
             data["risk"] = json!(risk);
             data["raises"] = match risk {
-                Harmless => "Nothing that is on raises it".into(),
+                Risk::Harmless => "Nothing that is on raises it".into(),
                 _ => format!("Set by the riskiest: {}", titles.join(", ")).into(),
             };
         }
@@ -606,7 +735,7 @@ fn rows(
                "hint": "", "lacks": "", "choices": []})
     };
     let setting = |group: &str, row: Row, at: usize| {
-        let (key, title, line, choices, label) = row;
+        let (key, title, line, choices, label, _) = row;
         let line = match line {
             "" => {
                 let path = key.strip_prefix("folder:");
@@ -687,7 +816,7 @@ fn rows(
             for folder in &permissions.files.extra_folders {
                 let (path, access) = (folder.path.to_string_lossy(), folder.access as usize);
                 let (key, title) = (format!("folder:{path}"), escaped(&path));
-                let row = (&key[..], &title[..], "", LEVELS, true);
+                let row = (&key[..], &title[..], "", LEVELS, true, ALL);
                 rows.push(setting(group, row, access + 1));
             }
             rows.push(line(group, "folder:", "Add a _Folder…", ""));
@@ -1042,9 +1171,7 @@ pub fn set(
                 ready.push(app);
             }
             Err(why) if one => return Err(why),
-            Err(why) => done
-                .left_out
-                .push(format!("SAM leaves out {}: {why}", escaped(id))),
+            Err(why) => done.left_out.push(leaves_out(id, &why)),
         }
     }
     let question = match &ready[..] {
