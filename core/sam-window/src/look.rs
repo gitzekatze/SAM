@@ -22,10 +22,12 @@ pub fn load() {
     }
 }
 
-// A label of the class `kind`, in the colour `tone`, or grey without one.
+// A label of the class `kind`, in the colour `tone`, or grey without one. Its
+// tooltip has it whole where the room is too narrow for it.
 fn label(kind: &str, says: &str, tone: &str) -> gtk::Label {
     let label = gtk::Label::builder()
         .label(says)
+        .tooltip_text(says)
         .valign(gtk::Align::Center)
         .css_classes([kind])
         .build();

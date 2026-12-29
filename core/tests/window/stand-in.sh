@@ -4,14 +4,15 @@
 # `sam-jail --ask`. list and info give what list.json and info.json beside it
 # hold, list only once the file `hangs` is gone, and info once `slow` is.
 # doctor gives doctor.json, or waits without it until it is asked to end, and
-# has a note then. run has a note at once, and one run ends for each time that
-# the file `end` appears, without a reply where `dies` is there; by the log the
-# last one ended well. stop never closes the app. add never ends for a file
-# called "stuck". It asks about one called "x11", rated "Think twice", with a
-# note before it, and one called "unrated", without a rating; it writes the
-# answer down and when it asked and got it, and after a yes it is done once
-# `slow` is gone, with a note then. Any other file is to unpack itself first.
-# set and remove ask and wait in the same way, remove without a note.
+# has a note then. run has a note once `late` is gone, and one run ends for each
+# time that the file `end` appears, without a reply where `dies` is there; by
+# the log the last one ended well. stop never closes the app. add never ends for
+# a file called "stuck". It asks about one called "x11", rated "Think twice",
+# with a note before it, and one called "unrated", without a rating; it writes
+# the answer down and when it asked and got it, and after a yes it is done once
+# `slow` is gone, with a note then, or it fails where `fails` is there. Any other
+# file is to unpack itself first. set and remove ask and wait in the same way,
+# remove without a note.
 stopped() {
     echo '{"note": "A note"}'
     echo '{"ok": false, "error": "It was stopped"}'
@@ -39,6 +40,7 @@ info*)
     exec tr -d '\n' <info.json
     ;;
 run*)
+    gone late
     echo '{"note": "Less safe"}'
     until rm end 2>/dev/null; do sleep 0.1; done
     [ ! -e dies ] || exit
@@ -64,5 +66,6 @@ date +%s%N >given
 echo "$answer" >answer
 [ "$answer" = yes ] || exec echo '{"ok": false, "error": "No", "data": {"answer": "needs-yes"}}'
 gone slow
+[ ! -e fails ] || exec echo '{"ok": false, "error": "It failed"}'
 [ "$2" = remove ] || echo '{"note": "Said after"}'
 echo "$done"

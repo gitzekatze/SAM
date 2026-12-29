@@ -166,8 +166,8 @@ impl AppPage {
                 let mut warns = vec![];
                 let runs = self.main.runs.borrow();
                 let said = runs.iter().filter(|run| run.0 == self.id);
-                said.for_each(|run| first(&mut warns, &run.2));
-                info.lost.iter().for_each(|lost| first(&mut warns, lost));
+                let all = said.map(|run| &run.2).chain(&info.app.lost);
+                all.for_each(|says| first(&mut warns, says));
                 let hints = self.hints(&info);
                 let now = Shown { info, warns, hints };
                 if self.again.get() || self.shown.borrow().as_ref() != Some(&now) {
@@ -289,8 +289,9 @@ impl AppPage {
     }
 
     // Shows at once, on the page of the app that is open, what SAM says of its
-    // start with the mark `own`, if that is new there: the next read may take
-    // long. Why the app failed is not among it: SAM says that in its reply.
+    // start with the mark `own`, if that is new there: the next read, which
+    // brings the labels in line, may take long. Why the app failed is not among
+    // it: SAM says that in its reply.
     fn hears(&self, own: &Rc<()>, note: &str) {
         let run = (self.id.clone(), own.clone(), note.to_owned());
         self.main.runs.borrow_mut().push(run);
@@ -303,6 +304,7 @@ impl AppPage {
                 open.show(now);
             }
         }
+        self.main.refresh();
     }
 
     // Why the app failed: the reason SAM found, or else how it ended and all
@@ -398,7 +400,11 @@ impl AppPage {
                     };
                     // Another app's page may be open by now.
                     let title = format!("SAM Did Not Finish the {what} of {}", app.id);
-                    if ask::offer(window, &title, &e.why, way(&e.answer)).await {
+                    let on = ask::offer(window, &title, &e.why, way(&e.answer)).await;
+                    // The page may have been built anew beneath the message: a
+                    // grey one gets the focus again (show()).
+                    app.content.set_sensitive(false);
+                    if on {
                         app.leads(&e.answer);
                     }
                 }
@@ -424,11 +430,7 @@ impl AppPage {
     fn show(self: &Rc<Self>, now: Shown) {
         let aside = self.content.get_sensitive() && self.main.aside();
         let (info, app) = (&now.info, &now.info.app);
-        let is = match info.lost.is_empty() {
-            true => &app.state,
-            false => "lost",
-        };
-        self.head.show(app, &info.shown, is, &info.rows);
+        self.head.show(app, &info.shown, &info.rows);
         ask::call(&self.launch, &format!("Launch {}", app.name));
         self.launch.set_sensitive(app.state == "ready");
         let shown = adw::PreferencesPage::new();
@@ -517,13 +519,12 @@ impl AppPage {
             last(&update);
         }
         self.content.set_child(Some(&shown));
-        self.content.set_sensitive(true);
         // Beneath the log it would take the keyboard from there: it is built
-        // again as the person comes back. Until then the head's buttons are
-        // grey, or the keyboard would come to one of them on the way.
+        // again as the person comes back. Until then it is grey, and the head's
+        // buttons with it, or the keyboard would come to one of them on the way.
         let on_top = self.main.pages.visible_page().as_ref() == Some(&self.page);
         self.again.set(!on_top);
-        self.head.does.set_sensitive(on_top);
+        self.content.set_sensitive(on_top);
         if let Some(row) = changed.or(top).filter(|_| on_top && !aside) {
             focus(&row);
         }
