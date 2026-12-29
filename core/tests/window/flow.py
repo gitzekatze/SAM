@@ -747,6 +747,7 @@ run("grim", "large-text.png")
 go("Update appimage-example-1 by Example-2.AppImage")
 run("grim", "large-text-end.png")
 size()
+see("Select an App")
 key("F10 Up Return")
 assert gui.wait(20) == 0
 run("rm", "home/.config/gtk-4.0/settings.ini")
