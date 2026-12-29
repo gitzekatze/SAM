@@ -144,12 +144,20 @@ def choose(by, title, path):
     key("Return")
 
 
-# Whether the part is the row of the app `id` in the list, by what a screen
-# reader tells of it. The first row of the app's page tells of its file too.
+# Each line that the row `part` shows.
+def lines(part):
+    return [line for one in parts(part) for line in one.get_name().split("\n")]
+
+
+# Whether the part is the row of the app `id` in the list. The first row of the
+# app's page shows its file too.
 def listed(part, id):
-    about = part.get_description()
-    own = part.get_role_name() == "list item" and "/" not in about
-    return own and id in (part.get_name(), *about.split("\n"))
+    return part.get_role_name() == "list item" and id in lines(part) and not any("/" in line for line in lines(part))
+
+
+# The keyboard is on the first row of the page of the app called `name`.
+def top(name):
+    see(name, lambda part: has(part, "FOCUSED") and any("/" in line for line in lines(part)))
 
 
 # The keyboard is on the row of the app `id`, or comes to it by the key `by`.
@@ -182,6 +190,15 @@ def back(id):
     on(id)
     gone("Always")
     chosen()
+
+
+# After that a wide window has no page of the app beside the list either.
+def widen(narrow):
+    size("1000x860")
+    see("Select an App")
+    chosen()
+    size(narrow)
+    gone("Select an App")
 
 
 # This computer, by the real sam-jail: every point, in SAM's own words. The
@@ -250,15 +267,16 @@ see("SAM updated asks")
 run("ls", f"{apps}asks-1/home/saved")
 see("Always")
 gone("Update appimage-asks-1 by asks-2.AppImage")
-at("asks")
+top("asks")
 key("F5")
 time.sleep(1)  # More than SAM's answer takes.
-at("asks")
+top("asks")
 
 # SAM asks about an app that wants nothing risky too, with what it said before.
 # What it finds after the yes, here an entry that starts the file without SAM,
-# stands on the app's page, and has the focus. An app that SAM cannot read any
-# more is in the list all the same, and has a page, with why.
+# stands on the app's page, and has the focus. That page takes the place of the
+# other app's. An app that SAM cannot read any more is in the list all the same,
+# and has a page, with why.
 calm = f"{GLib.get_home_dir()}/Downloads/calm.AppImage"
 write("home/.local/share/applications/calm.desktop", f"[Desktop Entry]\nExec={calm}\n")
 press("Add calm.AppImage")
@@ -268,6 +286,7 @@ see("Some access: read and change files you open with it")
 press("Add")
 at("starts this AppImage without SAM's box")
 see("SAM added calm")
+gone("Start asks")
 page("appimage-calm-1")
 chosen("appimage-calm-1")
 run("grim", "app.png")
@@ -318,7 +337,8 @@ see("The app runs")
 at("Its AppImage")
 for name in "Documents", "Add a Folder…", "Remove…":
     see(name, lambda part: not has(part, "SENSITIVE"))
-see("", lambda part: listed(part, "appimage-calm-1") and "It runs." in part.get_description())
+# A screen reader hears of a row in the list what its second line shows.
+see("calm", lambda part: listed(part, "appimage-calm-1") and "appimage-calm-1\nIt runs." in part.get_description())
 
 # On the way to a row no other app's page opens, neither by Tab nor by an arrow
 # key. Enter and Space open it.
@@ -389,8 +409,23 @@ log = sam("logs", "appimage-calm-1")["text"]
 text = Atspi.Text.get_text
 see("What the app printed", lambda part: has(part, "FOCUSED") and text(part.get_text_iface(), 0, -1) == log)
 key("Escape")
-at("calm")
-pick("appimage-asks-1")
+top("calm")
+
+# This computer and the log open over the app, whose row stays marked. The way
+# back, its row and another app's all lead on from there.
+key("F10 Up Up Up Return")
+see("Apps Can Run Here")
+chosen("appimage-calm-1")
+key("Escape")
+gone("Apps Can Run Here")
+for id, name in ("appimage-calm-1", "calm"), ("appimage-asks-1", "asks"):
+    press("Show the Log")
+    see("Log of appimage-calm-1")
+    pick(id)
+    gone("Log of")
+    see(f"Start {name}")
+    chosen(id)
+
 write(f"{apps}calm-1/record.toml", "broken")
 key("F5")
 for app in sam("list")["apps"]:
@@ -433,9 +468,10 @@ answer("Cancel", "Escape")
 
 # A narrow window shows the list or an app's page. The page stays open where the
 # window gets wide. Where one of them does not fit, the toolkit prints a warning,
-# and flow.sh fails.
+# and flow.sh fails. Once the person went back, no page is open in a wide window
+# either; and a page that they open while the last one still slides away stays.
 pick("appimage-asks-1")
-at("asks")
+top("asks")
 gone("Found, Not in SAM Yet")
 run("grim", "narrow.png")
 size("1000x860")
@@ -445,22 +481,32 @@ page("appimage-asks-1")
 size("360x294")
 gone("Found, Not in SAM Yet")
 back("appimage-asks-1")
-key("Return")
+widen("360x294")
+pick("appimage-asks-1")
+top("asks")
+key("Escape")
+pick("appimage-asks-1")
+time.sleep(1)  # More than the slide takes.
+top("asks")
 press("Remove…")
 press("Remove")
 at("Add an app")
 gone("appimage-asks-1")
-size("480x860")
+size("1000x860")
 key("F10 Up Return")
 assert gui.wait(20) == 0
 
+# This window runs without the toolkit's animations, whose end comes in another
+# order then. The toolkit asks the desktop first: GDK_DEBUG has it read the file.
 # A first list that hangs ends by Cancel. Where apps cannot run, the empty list
 # says so, and leads to why.
+run("mkdir", "-p", "home/.config/gtk-4.0")
+write("home/.config/gtk-4.0/settings.ini", "[Settings]\ngtk-enable-animations=false\n")
 write("stand-in/doctor.json", '{"ok": true, "data": {"can_run": false, "points": []}}')
 replies = open("stand-in/list.json").read()
 write("stand-in/list.json", '{"ok": true, "data": {"apps": [], "found": []}}')
 run("touch", "stand-in/hangs")
-subprocess.Popen(["stand-in/sam-jail-gui"])
+subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui"])
 press("Cancel")
 see("SAM Cannot Read Its Apps")
 run("rm", "stand-in/hangs")
@@ -470,16 +516,21 @@ press("See Why")
 see("Something Apps Need Is Missing")
 
 # A check that hangs ends by Cancel. Its error is shown, but no note, which
-# would come first; and the first page says that it did not finish.
+# would come first; and the list says that it did not finish. The keyboard stays
+# with the check, though the list is in sight.
 run("rm", "stand-in/doctor.json")
-key("F5")
-press("Cancel the check")
-see("It was stopped")
-answer("Check Again", "Escape")
+for again in "F5", "Return":
+    key(again)
+    at("Cancel the check")
+    key("Return")
+    see("It was stopped")
+    at("Check Again")
+key("Escape")
 see("The check of this computer did not finish")
 write("stand-in/list.json", replies)
 key("F5")
 see("Example")
+size("480x860")
 
 # Cancel ends an add without a word, and so does the × of its note.
 for end in "Cancel", "Dismiss":
@@ -541,19 +592,33 @@ see("SAM updated Example")
 # scrolls. Markup in the app's name is shown as it is. The page opens while the
 # list hangs, and Cancel ends that, but not the look at the app.
 back("appimage-example-1")
-size("480x400")
+widen("480x400")
 run("touch", "stand-in/hangs")
 key("F5")
 pick("appimage-example-1")
 press("Cancel")
-at("<b> & _x")
+top("<b> & _x")
 run("rm", "stand-in/hangs")
 go("Older windows (X11)")
 go("Rarely Needed")
 key("space")
 go("Open links without asking")
 named()
+
+# A removal that takes long leaves the keyboard where the person went meanwhile.
+size("1000x860")
+run("touch", "stand-in/slow")
+press("Remove…")
+press("Allow")
+gone("A question")
+go("Update appimage-example-1 by Example-2.AppImage")
+run("rm", "stand-in/slow")
+see("SAM removed appimage-example-1")
+see("Select an App")
+time.sleep(1)  # More than SAM's answer takes.
+at("Update appimage-example-1 by Example-2.AppImage")
 size("480x860")
+pick("appimage-example-1")
 
 # A lost protection shows at once, while SAM's reply and the next look at the
 # app are still to come. It stands there once for two starts, until both ended.
@@ -576,7 +641,24 @@ run("sed", "-i", '2s/false/true/; s/"lost": ./&"No fence"/', "stand-in/info.json
 key("F5")
 see("No fence")
 assert not any("exited normally" in part.get_name() for part in parts())
-run("touch", "stand-in/dies", "stand-in/end")
+
+# A start that fails after the person went back leads to the app's log from
+# wherever they are, here from this computer.
+run("touch", "stand-in/dies")
+press("Start <b> & _x")
+back("appimage-example-1")
+key("F10 Up Up Up Return")
+press("Cancel the check")
+see("It was stopped")
+run("touch", "stand-in/end")
+go("Show the Log")
+key("Return")
+see("Log of appimage-example-1")
+time.sleep(1)  # More than a page takes to go.
+at("What the app printed")
+key("Escape")
+pick("appimage-example-1")
+run("touch", "stand-in/end")
 press("Start <b> & _x")
 see("Is in an Unknown State")
 
