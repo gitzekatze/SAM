@@ -167,6 +167,8 @@ def has(part, state):
 picture, last = None, []
 # Why the last look failed, if it did.
 trouble = None
+# What a step found wrong at its last look, for fail() to say, if it can tell.
+wrong = []
 
 
 # Every part on the screen, or in the part `top`.
@@ -195,6 +197,7 @@ def see(text, fits=lambda part: True, step=""):
 def see_all(wanted, step=""):
     global picture, last, trouble
     wanted, end, trouble = list(wanted), min(since() + 60, LIMIT), None
+    wrong.clear()
     if since() > LIMIT:
         fail(step or wanted[0][0])
     while wanted:
@@ -224,7 +227,7 @@ def fail(step):
         print("    ", part.get_role_name(), part.get_name(), has(part, "FOCUSED"), place(part))
     if trouble:
         print("     The last look failed, so this may be older:", trouble.message)
-    sys.exit(f"FAIL {step}, after {since():.0f} seconds{late}")
+    sys.exit("\n".join([f"FAIL {step}, after {since():.0f} seconds{late}", *wrong]))
 
 
 # Where the part is now, if it is still there and has a place at all.
@@ -882,6 +885,7 @@ run("grim", "app.png")
 at("without SAM's box")
 go(advice)
 key("Return")
+time.sleep(1)  # More than SAM's answer takes.
 at("Network access", "No network")
 assert 'access = "full"' not in open(f"{apps}calm-1/permissions.toml").read()
 
@@ -1267,12 +1271,15 @@ size("360x294")
 gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui"])
 
 
-# Where all is on the screen that has a name: nothing is wider than the window. The
-# toolkit sets its header bars one pixel over the window's left and right edge.
+# Where all is on the screen that has a name: nothing is wider than the window. What
+# is, the FAIL names. The toolkit sets its header bars one pixel over the window's left
+# and right edge.
 def places():
     all_here = [part for part in parts() if part.get_name() and "org.a11y.atspi.Component" in part.tells(5)]
     at = [((part.get_role_name(), part.get_name()), box(part)) for part in all_here]
-    return dict(at) if all(one.x >= -1 and one.x + one.width <= 361 for _, one in at) else {}
+    wide = [(what, one) for what, one in at if one.x < -1 or one.x + one.width > 361]
+    wrong[:] = [f"Not within 360 pixels: {' '.join(what)} {tuple(one)}" for what, one in wide]
+    return {} if wide else dict(at)
 
 
 def large(_):
@@ -1492,7 +1499,7 @@ broken = json.loads(replies)
 broken["data"].update(state="broken", rows=[])
 write("stand-in/info.json", json.dumps(broken))
 key("F5")
-at("Damaged: ")
+at("Damaged:")
 gone("Said after")
 write("stand-in/info.json", replies)
 key("F5")
