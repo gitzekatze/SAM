@@ -102,7 +102,7 @@ impl Main {
                 }
             }
             if first.is_some() && [before, (None, None)].contains(&shown()) {
-                main.add(vec![first], "");
+                main.add(first, "");
             }
         });
     }

@@ -11,12 +11,12 @@
 # the log the last one ended well. stop never closes the app. add never ends for
 # a file called "stuck". It asks about an update, once `late` is gone, and about
 # a file called "x11", both rated "Think twice", with a note before; about one
-# called "new", which has the page of new.json, and where it refuses each change,
-# once `slow` is gone; and about one called "unrated", without a rating. It
-# writes the answer down and when it asked and got it, and after a yes it is done
-# once `slow` is gone, with a note then, or it fails where `fails` is there. Any
-# other file is to unpack itself first. set and remove ask and wait in the same
-# way, remove without a note.
+# called "new", which has the page of new.json, and where it refuses to turn X11
+# on, once `slow` is gone, but does so itself after any other change; and about one
+# called "unrated", without a rating. It writes the answer down and when it asked
+# and got it, and after a yes it is done once `slow` is gone, with a note then, or
+# it fails where `fails` is there. Any other file is to unpack itself first. set
+# and remove ask and wait in the same way, remove without a note.
 stopped() {
     echo '{"note": "A note"}'
     echo '{"ok": false, "error": "It was stopped"}'
@@ -78,7 +78,10 @@ esac
 asks "$@"
 while [ "$page" != null ] && [ "${answer#\[}" != "$answer" ]; do
     gone slow
-    echo '{"note": "It must not"}'
+    case "$answer" in
+    *x11*) echo '{"note": "It must not"}' ;;
+    *) page=$(printf %s "$page" | sed 's/"off", "rating"/"true", "rating"/') ;;
+    esac
     asks "$@"
 done
 [ "$answer" = yes ] || exec echo '{"ok": false, "error": "No", "data": {"answer": "needs-yes"}}'
