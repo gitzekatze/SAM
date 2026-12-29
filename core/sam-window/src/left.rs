@@ -14,9 +14,10 @@ use gtk::{accessible, AccessibleAnnouncementPriority, Button, Image, Label, Togg
 
 pub struct Left {
     pub all: gtk::Box,
-    // Where SAM looks because the person named it (locations.rs), and the buttons
-    // that add a folder or an AppImage there.
+    // Where SAM looks because the person named it (locations.rs), and where it
+    // always does; and the buttons that add a folder or an AppImage there.
     pub named: gtk::ListBox,
+    pub always: Label,
     pub folder: Button,
     pub plus: Button,
     // "All", "Sandboxed" and "Not sandboxed", of which one is on, and what holds
@@ -77,9 +78,7 @@ impl Left {
         none.set_margin_top(8);
         none.set_margin_bottom(8);
         named.set_placeholder(Some(&none));
-        // The core's own (FOLDERS in its apps.rs).
-        let always = "SAM always looks in Downloads, ~/Applications, ~/AppImages, ~/.local/bin \
-                      and ~/bin.";
+        let always = text("", &grey);
         let again = icon("view-refresh-symbolic");
         let again = sign(&again, "Look again", "win.refresh");
         let found = head("AppImages found", &[&again]);
@@ -111,7 +110,7 @@ impl Left {
             .build();
         above.append(&head("AppImage locations", &[&folder, &plus]));
         above.append(&named);
-        above.append(&text(always, &grey));
+        above.append(&always);
         above.append(&found);
         above.append(&three);
         above.append(&seeks);
@@ -132,6 +131,7 @@ impl Left {
         Left {
             all,
             named,
+            always,
             folder,
             plus,
             filters,

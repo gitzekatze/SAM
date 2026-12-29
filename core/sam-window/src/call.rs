@@ -99,9 +99,13 @@ pub struct Location {
     pub shown: String,
 }
 
+// All of them, the path of the one that was added, if any, and a sentence that
+// says where SAM looks beside them.
 #[derive(serde::Deserialize)]
 pub struct Locations {
     pub locations: Vec<Location>,
+    pub added: String,
+    pub says: String,
 }
 
 #[derive(serde::Deserialize, PartialEq)]

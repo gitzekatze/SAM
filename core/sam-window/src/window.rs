@@ -219,9 +219,7 @@ impl Main {
         self.window.add_action_entries([
             action("add", |main| main.choose("")),
             action("folder", |main| {
-                app::folder(main, |main, at| {
-                    main.change("--add", Some(at.into()), false)
-                });
+                app::folder(main, |main, at| main.named(vec![Some(at.into())]));
             }),
             action("refresh", |main| {
                 main.clear();
@@ -297,11 +295,7 @@ impl Main {
             let Ok(files) = files.get::<gdk::FileList>() else {
                 return false;
             };
-            // Of several, none opens: they all join the list.
-            let files = files.files();
-            for file in &files {
-                main.change("--add", file.path(), files.len() == 1);
-            }
+            main.named(files.files().iter().map(|file| file.path()).collect());
             true
         });
         self.window.add_controller(drop);

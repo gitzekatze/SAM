@@ -116,7 +116,7 @@ impl Main {
         let list = async {
             let named = sam::<Locations>(&self.window, &["locations".as_ref()], stop).await?;
             if !self.asked.get() {
-                self.locations(&named.locations, None);
+                self.locations(&named);
             }
             sam::<List>(&self.window, &["list".as_ref()], stop).await
         };
@@ -320,7 +320,7 @@ impl Main {
             // No file chosen is an error here, and needs no word.
             if let Ok(file) = dialog.open_future(Some(&main.window)).await {
                 match of.is_empty() {
-                    true => main.change("--add", file.path(), true),
+                    true => main.named(vec![file.path()]),
                     false => main.add(vec![file.path()], &of),
                 }
             }
@@ -332,7 +332,7 @@ impl Main {
     // of the one that is open.
     pub fn handed(self: &Rc<Self>, files: Vec<Option<PathBuf>>) {
         if !self.adds.get() {
-            return self.add(files, "");
+            return self.named(files);
         }
         let main = self.clone();
         glib::spawn_future_local(async move {

@@ -133,7 +133,8 @@
 //   that run lack of Landlock (`lost`, a list of sentences); the path of its
 //   AppImage, and of a found file, as it may be `shown`; and beside both lists,
 //   what SAM `says` where it may not have found all.
-// - locations: a location's path as it may be `shown`.
+// - locations: a location's path as it may be `shown`; the `path` of what was
+//   `added`, or an empty one; and a sentence that `says` where SAM always looks.
 // - info: what list has of the app, whether it is a `terminal` program, which
 //   entries of `others` start its AppImage without SAM, and its `rows` in the
 //   page's order. A row's `words` (sam::risk) say what it gives the app beside the
@@ -407,11 +408,13 @@ fn listed() -> Result<(String, Value), Error> {
 // Where SAM looks for AppImages because the person said so, a line each, after
 // `change` (apps::locations).
 fn located(change: Option<(&Path, bool)>) -> Result<(String, Value), Error> {
-    let own = apps::locations(&needed("HOME")?, change)?;
+    let home = needed("HOME")?;
+    let (own, added) = apps::locations(&home, change)?;
     let location = |at: &String| json!({"path": at, "shown": sam::inspect::clean(at, 4096)});
     let all: Vec<_> = own.iter().map(location).collect();
     let lines: Vec<_> = own.iter().map(quoted).collect();
-    Ok((lines.join("\n"), json!({"locations": all})))
+    let data = json!({"locations": all, "added": added, "says": apps::usual(&home)});
+    Ok((lines.join("\n"), data))
 }
 
 // Of the data of a reply: the text `key` in `of`, the entries of the list
