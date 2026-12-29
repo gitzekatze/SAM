@@ -197,11 +197,12 @@
 //   the folders beside the usual ones do. A row without choices only tells
 //   something where it has no key. With one it takes a text, "launch.arguments" and
 //   "variable:NAME" with the one that is set as `value`, or adds what follows the
-//   key, "folder:" a folder and "variable:" a variable. Three sentences of a row
+//   key, "folder:" a folder and "variable:" a variable. Four sentences of a row
 //   are empty where there is nothing to say: `proposal`, what SAM recommends where
 //   more is on than it proposed, or what it proposed where less is; `hint`, what
-//   the app may miss by the setting, which at most one row says; and `lacks`,
-//   what this computer lacks for it. A broken app has no rows, no risk and
+//   the app may miss by the setting, which at most one row says; `lacks`, what
+//   this computer lacks for it; and `reached`, through which folder that is on the
+//   app still reaches one that is off. A broken app has no rows, no risk and
 //   nothing that raises it. The `path` and the `key` are exact, to hand back and
 //   not to show; the rest may be shown. No field of list's or info's reply is
 //   missing or null; an empty text means none. The `scope` of a row is "preset" for a
@@ -588,8 +589,9 @@ fn informed(ids: &[&str]) -> Result<(String, Value), Error> {
 }
 
 // A line for each of `rows` below its block's name, and below each setting its key,
-// what it can be, and what it gives the app, or would give where it is off. On the
-// page of several apps each line names those that it is about.
+// what it can be, and what it gives the app, or would give where it is off, and
+// through what the app still reaches a folder that is off. On the page of several apps
+// each line names those that it is about.
 fn page<'a>(rows: impl Iterator<Item = &'a Value>) -> Vec<String> {
     let (mut lines, mut block) = (vec![], "");
     for row in rows {
@@ -624,6 +626,8 @@ fn page<'a>(rows: impl Iterator<Item = &'a Value>) -> Vec<String> {
         let on = if value == "off" { ", if on" } else { "" };
         lines.push(format!("    {title}: {value}"));
         lines.push(format!("        {key} ({choices}){on}: {rating}{words}"));
+        let reached = text(row, "reached");
+        lines.extend((!reached.is_empty()).then(|| format!("        {reached}")));
     }
     lines
 }

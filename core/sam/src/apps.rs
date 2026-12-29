@@ -535,12 +535,12 @@ fn own(host: &Host, id: &AppId, checked: bool) -> Result<Vec<Value>, Error> {
 // has a row for each of its values, the least first, and a folder that a person
 // added has none for the apps without it. Apps that may change a folder which SAM
 // shows them read-only all the same have a row of their own for that value, or it
-// would say so of the others too. A row without choices is one with another only
-// where both say the same. The `rating` and the `words` of a row
-// are those of the app for which it is riskiest, or of the first of these, and
-// the rating of each choice is the highest that it would bring to one of them. A
-// `proposal`, a `hint` or what the computer `lacks` is there only where it holds
-// for each app of the row.
+// would say so of the others too, and so have those that still reach a folder which
+// is off. A row without choices is one with another only where both say the same. The
+// `rating` and the `words` of a row are those of the app for which it is riskiest, or
+// of the first of these, and the rating of each choice is the highest that it would
+// bring to one of them. A `proposal`, a `hint` or what the computer `lacks` is there
+// only where it holds for each app of the row.
 pub fn several(host: &Host, ids: &[&str]) -> Result<Value, Error> {
     let followed = host.followed(true);
     let host = followed.as_ref().unwrap_or(host);
@@ -560,7 +560,8 @@ pub fn several(host: &Host, ids: &[&str]) -> Result<Value, Error> {
             let chosen = choices.position(|choice| choice["value"] == row["value"]);
             // What must be the same for one row, too: all that one without
             // choices says, and of any other why SAM shows its folder read-only
-            // all the same, a sentence that places.rs begins so.
+            // all the same, a sentence that places.rs begins so, and through which
+            // folder the app reaches one that is off.
             let words = text("words");
             let same = chosen.map_or(0, |_| words.find("; SAM shows ").unwrap_or(words.len()));
             // Its place on the page: in a group the settings come first, then
@@ -572,7 +573,7 @@ pub fn several(host: &Host, ids: &[&str]) -> Result<Value, Error> {
                 key == "folder:" || key == VARIABLE,
                 key,
                 chosen,
-                words[same..].to_owned(),
+                words[same..].to_owned() + &text("reached"),
             );
             let (one, apps) = all.entry(at).or_insert_with(|| (row.clone(), vec![]));
             for part in ["proposal", "hint", "lacks"] {
@@ -771,8 +772,9 @@ pub fn changed(
 // nothing of an extra folder, which it never proposes. `hint` is what the app
 // may miss by the setting (hint()), and `lacks` what this computer lacks for one
 // that is on: Wayland only where the app cannot use X11 either, but X11 always,
-// as many apps know nothing else. All three are empty where there is nothing to
-// say.
+// as many apps know nothing else. `reached` says of a folder that is off through which
+// one that is on the app reaches it all the same: one whose place is or holds its place.
+// All four are empty where there is nothing to say.
 //
 // `hides` is whether HIDE is on. It gives the app nothing, so its row has no
 // rating and no proposal; a new app has no such row yet, and a removed one none
@@ -789,23 +791,35 @@ fn rows(
     let host = followed.as_ref().unwrap_or(host);
     let proposed = Permissions::parse(proposed).ok();
     let missed = hint(permissions);
+    let on: Vec<_> = iter::zip(folders(permissions), led).collect();
     let var = |name: &str| env::var_os(name);
     let x11 = offers_x11(var);
     let shows = offers_wayland(host, var) || x11 && permissions.desktop.x11;
     let line = |group: &str, key: &str, title: &str, line: &str| {
         json!({"group": group, "key": key, "title": title, "line": line, "value": "",
                "rating": "", "words": "", "label": "", "proposal": "",
-               "hint": "", "lacks": "", "choices": []})
+               "hint": "", "lacks": "", "reached": "", "choices": []})
     };
     let setting = |group: &str, row: Row, at: usize| {
         let (key, title, line, choices, label, _) = row;
-        let line = match line {
+        let (line, reached) = match line {
             "" => {
                 let path = key.strip_prefix("folder:");
                 let name = path.unwrap_or(title.trim_end_matches(" folder"));
-                about(host.home(), name, None)
+                let real = real_path(&unjudged(host.home(), name)).ok();
+                // By the places, as Change::new does, and never by one that is no path.
+                let holds = |(_, place): &&(_, &String)| {
+                    let lies = real.as_ref().is_some_and(|real| real.starts_with(place));
+                    at == 0 && place.starts_with('/') && lies
+                };
+                let reached = on.iter().find(holds).map(|((folder, _), _)| {
+                    let folder = quoted(folder);
+                    format!("The app still reaches this folder through {folder}.")
+                });
+                let line = about(host.home(), name, real.clone());
+                (line, reached.unwrap_or_default())
             }
-            _ => line.into(),
+            _ => (line.into(), String::new()),
         };
         let brings = |(gives, _): &(&str, &str)| {
             if key == HIDE {
@@ -863,7 +877,7 @@ fn rows(
         json!({"group": group, "key": key, "title": title, "line": line,
                "value": choices[at].0, "rating": rating, "words": words, "label": label,
                "proposal": proposal, "hint": hint.map_or("", |hint| &hint.1),
-               "lacks": lacks, "choices": each.collect::<Vec<_>>()})
+               "lacks": lacks, "reached": reached, "choices": each.collect::<Vec<_>>()})
     };
     let mut rows = vec![];
     for (group, _, settings) in GROUPS {
@@ -927,9 +941,8 @@ fn rows(
 }
 
 // The line of the folder `name`, a user folder's name or any other's path: which
-// one it is, and where it leads, if elsewhere. That is `now` where SAM judged it
-// already, and else where it leads as SAM looks; where SAM cannot tell, the line
-// says nothing of it.
+// one it is, and where it leads, if elsewhere. That is `now`; where SAM cannot tell,
+// the line says nothing of it.
 fn about(home: &Path, name: &str, now: Option<PathBuf>) -> String {
     let at = unjudged(home, name);
     let short = Path::new("~").join(at.strip_prefix(home).unwrap_or(&at));
@@ -937,7 +950,7 @@ fn about(home: &Path, name: &str, now: Option<PathBuf>) -> String {
         true => "A folder beside those above".into(),
         false => format!("Your files in {}", escaped(&short.to_string_lossy())),
     };
-    match now.or_else(|| real_path(&at).ok()) {
+    match now {
         Some(now) if now != at => format!("{says}, which leads to {} now.", quoted(now)),
         _ => says + ".",
     }
@@ -988,19 +1001,23 @@ fn set_to(permissions: &Permissions, key: &str) -> &'static str {
 // Each setting that `changes` name, as KEY=VALUE, with the value it has now in an
 // app with the folder `app` and with `permissions`. For a folder that is not on, this
 // is "listed" where it is off in the app's list, and "remove" where it is not there,
-// so that `undo` gives back the one or the other. No row has these two values.
+// so that `undo` gives back the one or the other. No row has these two values. One that
+// a file by hand names twice has the lesser level, as in the box.
 fn now(app: &Path, permissions: &Permissions, changes: &[(String, &str)]) -> BTreeSet<String> {
     let has = |(key, _): &(String, _)| {
         let mut starts = permissions.launch.starts();
         let to = match &key[..] {
             HIDE => ON[usize::from(!app.join("hidden").is_file())].0,
             text if takes_text(text) => starts.find(|s| s.0 == text).map_or("", |s| s.1),
-            _ => match (key.strip_prefix("folder:"), set_to(permissions, key)) {
-                (Some(path), "off") => {
-                    let listed = permissions.files.folders_off.contains(Path::new(path));
-                    ["remove", "listed"][usize::from(listed)]
+            _ => match key.strip_prefix("folder:").map(Path::new) {
+                Some(path) => {
+                    let files = &permissions.files;
+                    let off = usize::from(files.folders_off.contains(path));
+                    let on = files.extra_folders.iter().filter(|f| f.path == path);
+                    let least = on.map(|f| f.access as usize + 1).min();
+                    least.map_or(["remove", "listed"][off], |at| LEVELS[at].0)
                 }
-                (_, to) => to,
+                None => set_to(permissions, key),
             },
         };
         format!("{key}={to}")
