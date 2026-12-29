@@ -28,6 +28,7 @@ BuildRequires: make
 Requires: bubblewrap >= 0.12.0
 Requires: bsdtar
 Requires: coreutils
+Requires: findutils
 Requires: squashfs-tools
 Requires: systemd
 # An older one lets an app past the filter (CVE-2026-94422).

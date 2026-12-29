@@ -47,7 +47,11 @@
 // an add takes a changed AppImage for the app, and after one that was
 // stopped: the app may be half the old one and half the new one, so it does
 // not start (run.rs) until an add of the same AppImage has ended well
-// (intake.rs, renew()).
+// (intake.rs, renew()). `removed = true` stands there from when the person
+// removed the app and kept what it saved (run::remove): the program is gone, or
+// goes with the next remove, and the app does not start until an add gives it an
+// AppImage again. A SAM from before this field knows no such record: it calls
+// that app broken.
 //
 // check is the SHA-256 of the record's other fields and the exact text of
 // permissions.toml: whatever writes the record seals both files with it
@@ -71,11 +75,13 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 // SAM's own folders, named like its program: below the home its data, with the
-// folder of its apps, and its state, and in the runtime folder the starts that
-// run, with the apps' locks (run.rs). No app may see them (places.rs), so each
-// name stands here alone.
+// folder of its apps and that of the links to the places where it looks for
+// AppImages too (apps.rs), and its state, and in the runtime folder the starts
+// that run, with the apps' locks (run.rs). No app may see them (places.rs), so
+// each name stands here alone.
 pub const DATA: &str = ".local/share/sam-jail";
 pub const APPS: &str = ".local/share/sam-jail/apps";
+pub const SEARCHED: &str = ".local/share/sam-jail/searched";
 pub const STATE: &str = ".local/state/sam-jail";
 pub const STARTS: &str = "sam-jail";
 
@@ -167,6 +173,7 @@ pub struct Record {
     pub granted: Vec<String>,
     pub name: String,
     pub adding: bool,
+    pub removed: bool,
 }
 
 // The ID of each app below `home`, by its folder alone.
@@ -219,6 +226,7 @@ impl Record {
             granted: stored.granted,
             name: stored.name,
             adding: stored.adding,
+            removed: stored.removed,
         };
         Ok((record, stored.check))
     }
@@ -307,6 +315,7 @@ impl Record {
             granted: self.granted.clone(),
             name: self.name.clone(),
             adding: self.adding,
+            removed: self.removed,
             fingerprint: self.fingerprint.clone(),
         };
         let fields = serde_json::to_string(&stored).map_err(|e| Error::Failed(e.to_string()))?;
@@ -349,8 +358,10 @@ pub(crate) struct Stored {
     // Missing in a record of a SAM that did not keep it yet.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     name: String,
-    // Missing unless it is true.
+    // Each missing unless it is true.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     adding: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    removed: bool,
     fingerprint: Fingerprint,
 }
