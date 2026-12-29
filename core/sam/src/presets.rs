@@ -20,7 +20,7 @@ use crate::inspect::clean;
 use crate::permissions::Permissions;
 use crate::places::Host;
 use crate::record::{AppId, Record, PRESETS};
-use crate::risk::Question;
+use crate::risk::{Question, Yes};
 use crate::{private_folders, quoted, read_text, replace, Error};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -107,16 +107,16 @@ pub fn set(
     let file = file(home, name)?;
     let there = file.symlink_metadata().is_ok();
     let called = quoted(name);
-    let agreed = |title, button, says: String| {
+    let agreed = |yes, title, button, says: String| {
         let says = says + " Apps that used it keep their current settings.";
-        agreed(&Question::new(title, button, says, vec![]))
+        agreed(&Question::new(yes, title, button, says, vec![]))
     };
     let Some(changes) = changes else {
         if !there {
             read(home, name)?;
         }
         let says = format!("SAM deletes your preset {called}, and it cannot be brought back.");
-        agreed("Delete This Preset?", "Delete", says)?;
+        agreed(Yes::Delete, "Delete This Preset?", "Delete", says)?;
         return fs::remove_file(&file).map_err(|e| crate::failed(&file, e));
     };
     let (new, preset) = match changes {
@@ -144,7 +144,7 @@ pub fn set(
     };
     if there && new {
         let says = format!("You have a preset {called} already. Its settings are replaced.");
-        agreed("Replace This Preset?", "Replace", says)?;
+        agreed(Yes::Replace, "Replace This Preset?", "Replace", says)?;
     }
     let text = toml::to_string(&preset).map_err(failed)?;
     // It refuses more than SAM would read again.

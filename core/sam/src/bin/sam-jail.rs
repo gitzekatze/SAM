@@ -267,7 +267,7 @@ use sam::intake::{self, Added, Asked, Known, Prepared};
 use sam::places::{self, Host};
 use sam::propose::propose;
 use sam::record::{AppId, Record, APPS, DATA, PRESETS, SEARCHED, STATE};
-use sam::risk::{always, saved, Question, Risk};
+use sam::risk::{always, saved, Question, Risk, Yes};
 use sam::run::{self, Start};
 use sam::{apps, notice, presets, quoted, record, terminal, Error};
 use serde_json::{json, Value};
@@ -881,7 +881,7 @@ fn add(
         let anyway = always(appimage, x86_32);
         let may = granted.grants(host.home(), &before, &places);
         let all = [&anyway[..], &may].concat();
-        let mut question = Question::new(title, button, String::new(), all);
+        let mut question = Question::new(Yes::Allow, title, button, String::new(), all);
         let harmless = question.risk() < Risk::ThinkTwice && before == places;
         let mut enough = harmless || file.is_some();
         let mut next = "Give it on a terminal or with --yes, which needs --checksum too for a \
@@ -1190,22 +1190,19 @@ fn agreed(
         } else {
             ""
         };
-        let (ask, yes): (_, &[_]) = match question.deletes {
-            true if keeps(b"keep") => (
+        let (ask, yes): (_, &[_]) = match question.yes {
+            Yes::Delete if keeps(b"keep") => (
                 "To keep what was saved, type keep. To delete that too, type delete: ",
                 &["delete"],
             ),
-            // What the preset holds goes too.
-            true if question.button == "Replace" => {
-                ("To replace this preset, type replace: ", &["replace"])
-            }
-            true => ("To delete all this, type delete: ", &["delete"]),
-            false if keeps(b"keep") => (
+            Yes::Delete => ("To delete all this, type delete: ", &["delete"]),
+            Yes::Replace => ("To replace this preset, type replace: ", &["replace"]),
+            Yes::Allow if keeps(b"keep") => (
                 "To change only the others, type keep. To change all, type yes: ",
                 &["yes"],
             ),
-            false if dangerous => ("If you agree, type yes in full: ", &["yes"]),
-            false => ("Do you agree? [y/N] ", &["y", "yes"]),
+            Yes::Allow if dangerous => ("If you agree, type yes in full: ", &["yes"]),
+            Yes::Allow => ("Do you agree? [y/N] ", &["y", "yes"]),
         };
         let _ = write!(errors, "{hint}{ask}");
         let _ = input.read_line(&mut answer);
@@ -1304,7 +1301,8 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
                 "You removed the app {id} and kept what it saved. SAM now deletes that, and it \
                  cannot be brought back."
             );
-            let question = Question::new("Delete What It Saved?", "Delete", says, vec![]);
+            let title = "Delete What It Saved?";
+            let question = Question::new(Yes::Delete, title, "Delete", says, vec![]);
             return agreed(None, next, &question, &mut None);
         }
         let runs = !run::running(&runtime, &app).is_empty();
@@ -1351,8 +1349,8 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
              What SAM deletes cannot be brought back.",
             from.unwrap_or_default()
         );
-        let mut question =
-            Question::new("Remove This App?", "Remove, Delete Its Files", says, vec![]);
+        let button = "Remove, Delete Its Files";
+        let mut question = Question::new(Yes::Delete, "Remove This App?", button, says, vec![]);
         question.keep = keep;
         let next = match keep {
             "" => next.into(),
@@ -1436,7 +1434,7 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
                 all.join(", ")
             );
             let button = "Remove All, Delete Their Files";
-            let mut question = Question::new("Remove All Apps?", button, says, vec![]);
+            let mut question = Question::new(Yes::Delete, "Remove All Apps?", button, says, vec![]);
             question.keep = "Remove All, Keep Their Files";
             let next = "Give it on a terminal, or with --yes to delete all this, or with \
                         --keep-data to keep what they saved";

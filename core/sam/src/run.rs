@@ -211,7 +211,7 @@ use crate::permissions::{Access, NetworkAccess};
 use crate::places::{self, Host};
 use crate::reasons;
 use crate::record::{self, AppId, Fingerprint, Record, STARTS, STATE};
-use crate::risk::{always, Question};
+use crate::risk::{always, Question, Yes};
 use crate::{
     failed, layers, menu, network, new_private_folder, pads, private_folders, quoted, read_text,
     replace, rooms, terminal, Error,
@@ -1399,7 +1399,7 @@ pub fn review(
          With its settings now, {} may",
         id.as_str()
     );
-    let question = Question::new("Confirm Its Settings?", "Confirm", says, may);
+    let question = Question::new(Yes::Allow, "Confirm Its Settings?", "Confirm", says, may);
     agreed(&question, &text, &record.sealed(&text)?.check)?;
     record.write(&id.folder(host.home()), &text)
 }

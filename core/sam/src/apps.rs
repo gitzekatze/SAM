@@ -63,7 +63,7 @@ use crate::intake::{Asked, Prepared, Tool};
 use crate::permissions::{Access, ExtraFolder, Permissions, ARGUMENTS, VARIABLE};
 use crate::places::{self, real_path, unjudged, Host};
 use crate::record::{self, hex, AppId, Record, APPS, SEARCHED};
-use crate::risk::{always, Question, Risk};
+use crate::risk::{always, Question, Risk, Yes};
 use crate::{
     escaped, intake, log, menu, open_read_only, presets, quoted, replace, run, sound, Error,
 };
@@ -842,7 +842,7 @@ fn rows(
             match Change::new(host, permissions, led, &changes[off as usize..]) {
                 Ok(with) if off && with.may.is_empty() => ("".into(), String::new()),
                 Ok(with) => {
-                    let all = Question::new("", "", String::new(), with.may);
+                    let all = Question::new(Yes::Allow, "", "", String::new(), with.may);
                     let words = all.may.iter().map(|(_, words)| words);
                     let words: Vec<_> = words.chain(&with.read_only).cloned().collect();
                     (json!(all.risk()), words.join("; "))
@@ -1573,8 +1573,7 @@ pub fn set(
             (title, may)
         }
     };
-    let mut question = Question::new(title, button, says.join("\n"), may);
-    question.deletes = false;
+    let mut question = Question::new(Yes::Allow, title, button, says.join("\n"), may);
     if (1..ready.len()).contains(&fails) {
         question.keep = "Change Only the Others";
     }
