@@ -71,7 +71,9 @@ fn an_app_is_proposed_the_fewest_and_never_more_than_today() {
             add("", toml::from_str(asked.text()).unwrap(), &mut grants);
             assert_eq!(grants, words(&core), "{row}");
             let read = today.replace("read-write", "read-only");
-            let most = words(&format!("{today} {read}"));
+            // Where the session has nothing but X11, an app may have that too.
+            let x11 = if list == "x11_session" { "x11" } else { "" };
+            let most = words(&format!("{today} {read} {x11}"));
             assert_eq!(grants.is_subset(&most), list != "more_than_today", "{row}");
             let places = asked.judged.granted();
             let grants = asked.permissions.grants(host.home(), &[], &places);
