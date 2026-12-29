@@ -24,9 +24,27 @@
 # which put the shipped code's end at about 11,700. The parts built
 # since then are mostly SAM's own logic, which no library does. Re-estimated
 # from what the first fifteen pull requests cost, shipped code ends at about
-# 14,200, so the 1,000 is back here; the two budgets together stay at 29,665.
+# 14,200, so the 1,000 is back here, and the budget stood at 14,365 again.
+#
+# Raised once (the owner's decision), for one purpose: SAM gets back what its
+# window and its core had before the core was built anew, and what Flatpak
+# offers for its own apps. That is the window's look with the apps beside
+# their settings, the page on which a person changes an app's settings before
+# adding it, the page for several apps, presets of one's own, the missing
+# openings (camera, screen sharing, printers, USB and others), start options,
+# folders of one's own to search, and keeping an app's files when it is
+# removed. Counted when this was written, in code units:
+# - the shipped code: 13,955;
+# - three parts of this work, built: 360;
+# - the parts that exist as drafts that compile, plus 20%, by which the three
+#   built parts exceeded their estimates: 3,670;
+# - the parts that are estimated without a draft, plus 40%: 835, less 100 for
+#   simpler forms chosen since;
+# - the page for several apps in its earlier form: 185.
+# Together 18,905, rounded down to 18,900. This raise serves nothing else.
+# Once all of it is built, the budget goes down to what the code then counts.
 core_paths = ["core", ".github"]
-core_budget = 14365
+core_budget = 18900
 
 # Core tests: the core's tests, kept apart from its shipped code so that
 # each has a limit of its own.
@@ -53,6 +71,10 @@ core_budget = 14365
 # budget got 1,000 from the shipped code's budget and stood at 16,300; the
 # reason stands above `core_budget`. Re-estimated from what the first fifteen
 # pull requests cost, the tests reach about 14,700 at their peak, about 600
-# under this budget.
+# under the 15,300.
+#
+# Raised once by 10%, to 16,830 (the owner's decision), for the tests of the
+# work for which `core_budget` was raised: they are estimated at 16,800, of
+# which 14,259 existed when this was written. It goes down with that budget.
 core_test_paths = ["core/tests", "core/sam/tests", "core/ci/tests"]
-core_test_budget = 15300
+core_test_budget = 16830
