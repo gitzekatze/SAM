@@ -436,6 +436,14 @@ def size(pixels="1180x800"):
     time.sleep(1)
 
 
+# Has the window read all anew where F5 cannot, as an open message keeps every key to
+# itself: SAM does so as the person comes back to its window.
+def away():
+    run("swaymsg", "workspace away")
+    time.sleep(1)  # More than the window takes to know that they left it.
+    run("swaymsg", "workspace back_and_forth")
+
+
 # The label `text` stands on the page, and `says` describes it: a colour alone
 # would tell nothing to who does not see it.
 def label(text, says=""):
@@ -584,6 +592,7 @@ run("grim", "app.png")
 # on its row.
 go("Documents")
 key("space Down Return")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("Documents", "Read")
 see("without SAM's box")
 
@@ -596,8 +605,10 @@ answer("Cancel", "Escape")
 at("Older windows (X11)", "Off")
 key("space")
 press("Allow")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("Older windows (X11)", "On")
 key("space")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("Older windows (X11)", "Off")
 
 go("Rarely Needed")
@@ -605,6 +616,7 @@ key("space")
 go("Open links without asking")
 key("space")
 agree("Allow")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("Open links without asking", "On")
 
 # The person adds two folders, which share one label, and takes them away again.
@@ -1105,7 +1117,7 @@ key("space")
 press("Allow")
 see("SAM Did Not Finish the Change of appimage-example-1")
 run("sed", "-i", "s/read an/read one/", "stand-in/info.json")
-key("F5")
+away()
 gone("read an AppImage")
 answer("Close", "Return")
 gone("SAM Did Not Finish")
@@ -1253,7 +1265,7 @@ for by, title, lacks, then in (
     press(by)
     see(title)
     run("sed", "-i", f"s/{lacks}/{then}/", "stand-in/info.json")
-    key("F5")
+    away()
     gone(lacks)
     answer("Close", "Return")
     gone(title)
