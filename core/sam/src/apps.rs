@@ -858,12 +858,12 @@ fn rows(
         if group == LAUNCHING {
             for (key, value, words) in permissions.launch.starts() {
                 let (title, about) = match key.strip_prefix(VARIABLE) {
-                    Some(name) => (name, "The app gets it at each start. No password here."),
+                    Some(name) => (name, "The app gets it at each start."),
                     None => (
                         "Launch arguments",
-                        "Options for the app, cut at spaces, such as --disable-gpu. One at the end \
-                         that waits for a value takes the first file that you open. No password \
-                         here: others on this computer can read it.",
+                        "Options for the app, cut at spaces, also inside quotes, such as \
+                         --disable-gpu. One at the end that waits for a value takes the first \
+                         file that you open. No password here: others on this computer can read it.",
                     ),
                 };
                 let mut row = line(group, &key, title, about);
@@ -873,8 +873,8 @@ fn rows(
                 }
                 rows.push(row);
             }
-            let about = "Small settings that an app reads when it starts, such as \
-                         QT_SCALE_FACTOR=1.5. No password here: others on this computer can read it.";
+            let about =
+                "Small settings that an app reads when it starts, such as QT_SCALE_FACTOR=1.5.";
             rows.push(line(group, VARIABLE, "Environment variables", about));
         }
     }
@@ -965,13 +965,20 @@ fn now(app: &Path, permissions: &Permissions, changes: &[(&str, &str)]) -> BTree
 
 // Sets `key` to `value` in `permissions`, both as a row holds them. It fails
 // with what is possible for a key or a value that SAM does not know, and where
-// the folder to take away is not there.
+// the folder or the variable to take away is not there.
 fn put(permissions: &mut Permissions, key: &str, value: &str) -> Result<(), Error> {
     if takes_text(key) {
         let launch = &mut permissions.launch;
         match key.strip_prefix(VARIABLE) {
             None => launch.arguments = value.into(),
-            Some(name) if value.is_empty() => drop(launch.variables.remove(name)),
+            Some(name) if value.is_empty() => {
+                launch.variables.remove(name).ok_or_else(|| {
+                    let name = quoted(name);
+                    failed(format!(
+                        "the app has no variable {name} that SAM could take away"
+                    ))
+                })?;
+            }
             Some(name) => drop(launch.variables.insert(name.into(), value.into())),
         }
         return Ok(());

@@ -68,7 +68,6 @@ use std::fs::{self, File};
 use std::io::{self, PipeReader, PipeWriter, Seek, SeekFrom, Write};
 use std::os::fd::{AsFd, AsRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::os::unix::fs::FileExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
@@ -803,10 +802,8 @@ impl Base {
     // a mount over that file, which the kernel refuses over a file of data()'s,
     // as Bubblewrap deletes that once it is shown.
     pub fn file(&mut self, how: &str, at: &OsStr, perms: &str, text: &[u8]) -> Result<(), Error> {
-        let fail = |e: io::Error| Error::Failed(format!("the box's {}: {e}", quoted(at)));
-        let file = crate::memory_file(c"sam-box-file").map_err(fail)?;
-        file.write_all_at(text, 0).map_err(fail)?;
-        crate::seal(&file).map_err(fail)?;
+        let file = crate::sealed(c"sam-box-file", text)
+            .map_err(|e| Error::Failed(format!("the box's {}: {e}", quoted(at))))?;
         self.args(["--perms", perms]);
         self.reads(how, file);
         self.args([at]);

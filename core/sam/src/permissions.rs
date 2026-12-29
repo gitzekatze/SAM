@@ -208,8 +208,8 @@ impl Permissions {
             )
         } else if lines.any(|line| line.len() > 4096 || line.contains('\0')) {
             "holds a start option of more than 4096 bytes, or with a zero byte".into()
-        } else if variables.len() > 100 || text.len() > 64 << 10 {
-            "names more than 100 variables, or is longer than 64 KiB".into()
+        } else if text.len() > 64 << 10 {
+            "is longer than 64 KiB".into()
         } else {
             return Ok(p);
         };

@@ -223,6 +223,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read, Seek, Write};
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
@@ -703,19 +704,22 @@ pub fn start(
     let launch = &permissions.launch;
     let given = launch.variables.iter();
     let given = given.map(|(name, value)| (&name[..], OsStr::new(value)));
-    let own = |name| b.sets(name) || variables.iter().any(|own| own.0 == name);
-    let (lost, given): (Vec<_>, Vec<_>) = given.partition(|given| own(given.0));
-    for (name, _) in lost {
-        tell(&format!(
-            "SAM sets the variable {name} itself, so the app does not get yours"
-        ));
+    let given = given.filter(|(name, _)| {
+        let own = b.sets(name) || variables.iter().any(|own| own.0 == *name);
+        if own {
+            tell(&format!(
+                "SAM sets the variable {name} itself, so the app does not get yours"
+            ));
+        }
+        !own
+    });
+    // In a file and not in the command, which every user of the computer can read.
+    let mut set = Vec::new();
+    for (name, value) in variables.iter().copied().chain(given) {
+        set.extend([name.as_bytes(), b"=", value.as_bytes(), b"\0"].concat());
     }
-    for (name, value) in variables.into_iter().chain(given) {
-        let mut pair = OsString::from(name);
-        pair.push("=");
-        pair.push(value);
-        inside.extend(["--set".into(), pair]);
-    }
+    let set = crate::sealed(c"sam-variables", &set).map_err(fail)?;
+    inside.extend(["--set".into(), b.pass(set).to_string().into()]);
     // Behind the "--" all is the app's: its launch arguments, then this start's.
     inside.extend(["--".into(), format!("{APP}/AppRun").into()]);
     inside.extend(launch.arguments.split_whitespace().map(OsString::from));
