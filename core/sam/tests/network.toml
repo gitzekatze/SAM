@@ -136,7 +136,7 @@ a file again: nameserver 192.0.2.10 192.0.2.101 two
 too large: none 192.0.2.101 two
 a file again: nameserver 192.0.2.11 192.0.2.101 two
 SAM: SAM cannot show the app /etc/resolv.conf, by which programs find names on the network: Permission denied (os error 13).
-SAM: SAM cannot show the app /etc/resolv.conf, by which programs find names on the network: an app could have made the link "{home}/wifi".
+SAM: SAM cannot show the app /etc/resolv.conf, by which programs find names on the network: an app could have made the link "{home}/wifi". Check where it leads and make it anew as root.
 SAM: SAM cannot show the app /etc/resolv.conf, by which programs find names on the network: not a regular file of at most 65536 KiB.
 SAM: SAM cannot show the app /etc/resolv.conf, by which programs find names on the network: not a regular file of at most 65536 KiB.
 refused: touch /etc/resolv.conf
