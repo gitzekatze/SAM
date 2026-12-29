@@ -144,18 +144,51 @@ def choose(by, title, path):
     key("Return")
 
 
-# The way back from a page leads to the row of its app.
-def back(name):
+# Whether the part is the row of the app `id` in the list, by what a screen
+# reader tells of it. The first row of the app's page tells of its file too.
+def listed(part, id):
+    about = part.get_description()
+    own = part.get_role_name() == "list item" and "/" not in about
+    return own and id in (part.get_name(), *about.split("\n"))
+
+
+# The keyboard is on the row of the app `id`, or comes to it by the key `by`.
+def on(id, by=""):
+    see("", lambda part: has(part, "FOCUSED") and (listed(part, id) or key(by) or time.sleep(0.2)))
+
+
+# Of all rows, that of the app `id` alone is marked as chosen, or none is.
+def chosen(id=""):
+    def fits(_):
+        rows = [part for part in parts() if part.get_role_name() == "list item" and has(part, "SELECTED")]
+        return len(rows) == bool(id) and all(listed(row, id) for row in rows)
+
+    see("sam-jail-gui", fits)
+
+
+# Opens the page of the app `id` from its row.
+def pick(id):
+    on(id, "Tab")
+    key("Return")
+
+
+def size(pixels):
+    run("swaymsg", f"output * resolution {pixels}")
+
+
+# In a narrow window, the way back from a page leads to the row of its app.
+def back(id):
     key("Escape")
-    see(f"Details of {name}")
+    on(id)
     gone("Always")
-    at(name)
+    chosen()
 
 
 # This computer, by the real sam-jail: every point, in SAM's own words. The
 # keys alone go through the menu, whose lines have no names here.
 gui = subprocess.Popen(["sam-jail-gui"])
 see("No Apps Yet")
+see("Add Your First App")
 named()
 run("grim", "empty.png")
 key("F10 Up Up Up Return")
@@ -166,6 +199,8 @@ for point in sam("doctor")["points"]:
 named()
 run("grim", "this-computer.png")
 key("Escape")
+see("Add Your First App")
+gone("Apps Can Run Here")
 
 # SAM finds what lies in Downloads. A name that holds markup, a line break or
 # no text breaks no list. The byte more is there to change later on.
@@ -196,21 +231,26 @@ press("Add")
 see("Always")
 assert open(f"{apps}asks-1/permissions.toml").read() == asked["permissions"]
 page("appimage-asks-1")
-back("asks")
+chosen("appimage-asks-1")
 
 # A newer version keeps what the app saved. SAM asks about it in any case. The
-# app keeps the focus where nothing changed.
+# list that it comes to, beside the app's page, keeps the keyboard and the mark.
+# The app keeps the focus where nothing changed.
 run("mkdir", "-p", f"{apps}asks-1/home/saved")
 run("cp", "asks.AppImage", "home/Downloads/asks-2.AppImage")
+on("appimage-asks-1", "Tab")
 key("F5")
+see("Update appimage-asks-1 by asks-2.AppImage")
+on("appimage-asks-1")
+chosen("appimage-asks-1")
 press("Update appimage-asks-1 by asks-2.AppImage")
 see("Update This App?")
 press("Update")
 see("SAM updated asks")
 run("ls", f"{apps}asks-1/home/saved")
 see("Always")
-back("asks")
 gone("Update appimage-asks-1 by asks-2.AppImage")
+at("asks")
 key("F5")
 time.sleep(1)  # More than SAM's answer takes.
 at("asks")
@@ -229,6 +269,7 @@ press("Add")
 at("starts this AppImage without SAM's box")
 see("SAM added calm")
 page("appimage-calm-1")
+chosen("appimage-calm-1")
 run("grim", "app.png")
 
 # That entry is named as long as it starts the AppImage, also once the app may
@@ -277,11 +318,27 @@ see("The app runs")
 at("Its AppImage")
 for name in "Documents", "Add a Folder…", "Remove…":
     see(name, lambda part: not has(part, "SENSITIVE"))
-back("calm")
+see("", lambda part: listed(part, "appimage-calm-1") and "It runs." in part.get_description())
+
+# On the way to a row no other app's page opens, neither by Tab nor by an arrow
+# key. Enter and Space open it.
+pick("appimage-asks-1")
+see("Start asks")
+chosen("appimage-asks-1")
+on("appimage-asks-1", "Tab")
+key("Down")
+on("appimage-calm-1")
+chosen("appimage-asks-1")
+see("Start asks")
+key("space")
+see("Start calm")
+chosen("appimage-calm-1")
 key("F10 Up Return")
 assert gui.wait(20) == 0
 gui = subprocess.Popen(["sam-jail-gui"])
-press("Details of calm, appimage-calm-1")
+see("Select an App")
+chosen()
+pick("appimage-calm-1")
 go("Close the App")
 key("Return")
 gone("The app runs")
@@ -333,7 +390,7 @@ text = Atspi.Text.get_text
 see("What the app printed", lambda part: has(part, "FOCUSED") and text(part.get_text_iface(), 0, -1) == log)
 key("Escape")
 at("calm")
-back("calm")
+pick("appimage-asks-1")
 write(f"{apps}calm-1/record.toml", "broken")
 key("F5")
 for app in sam("list")["apps"]:
@@ -342,12 +399,13 @@ for app in sam("list")["apps"]:
 gone("record.toml")  # That is for its page.
 named()
 run("grim", "apps.png")
-press("Details of appimage-calm-1, appimage-calm-1")
+pick("appimage-calm-1")
 at("Damaged: ")
 page("appimage-calm-1")
 
 press("Remove…")
 press("Remove")
+see("Select an App")
 at("Add an app")
 gone("appimage-calm-1")
 
@@ -362,7 +420,7 @@ key("Return")
 see("by the same name already")
 answer("Cancel", "Escape")
 gone("SAM looks at the app")
-run("swaymsg", "output * resolution 360x294")
+size("360x294")
 run("sam-jail-gui", "home/asks-3.AppImage")
 see("by the same name already")
 time.sleep(1)  # Until nothing moves any more.
@@ -372,7 +430,27 @@ edge = next(box(part).y for part in parts() if button(part, "Add", True))
 for words in may[:2]:
     see(words, lambda row: row.get_role_name() == "list item" and 0 < box(row).y <= edge - box(row).height)
 answer("Cancel", "Escape")
-run("swaymsg", "output * resolution 480x860")
+
+# A narrow window shows the list or an app's page. The page stays open where the
+# window gets wide. Where one of them does not fit, the toolkit prints a warning,
+# and flow.sh fails.
+pick("appimage-asks-1")
+at("asks")
+gone("Found, Not in SAM Yet")
+run("grim", "narrow.png")
+size("1000x860")
+see("Found, Not in SAM Yet")
+chosen("appimage-asks-1")
+page("appimage-asks-1")
+size("360x294")
+gone("Found, Not in SAM Yet")
+back("appimage-asks-1")
+key("Return")
+press("Remove…")
+press("Remove")
+at("Add an app")
+gone("appimage-asks-1")
+size("480x860")
 key("F10 Up Return")
 assert gui.wait(20) == 0
 
@@ -462,12 +540,11 @@ see("SAM updated Example")
 # The page of an app, with the keyboard alone, in a window so low that the page
 # scrolls. Markup in the app's name is shown as it is. The page opens while the
 # list hangs, and Cancel ends that, but not the look at the app.
-back("Example")
-run("swaymsg", "output * resolution 480x400")
+back("appimage-example-1")
+size("480x400")
 run("touch", "stand-in/hangs")
 key("F5")
-go("Details of Example, appimage-example-1")
-key("Return")
+pick("appimage-example-1")
 press("Cancel")
 at("<b> & _x")
 run("rm", "stand-in/hangs")
@@ -476,7 +553,7 @@ go("Rarely Needed")
 key("space")
 go("Open links without asking")
 named()
-run("swaymsg", "output * resolution 480x860")
+size("480x860")
 
 # A lost protection shows at once, while SAM's reply and the next look at the
 # app are still to come. It stands there once for two starts, until both ended.
@@ -515,7 +592,11 @@ see("Found, Not in SAM Yet")
 run("rm", "stand-in/slow")
 time.sleep(1)  # More than SAM's answer takes.
 assert not any("missing field" in part.get_name() for part in parts())
-press("Details of Example, appimage-example-1")
-see("missing field `words`")
-answer("Close", "Return")
-see("Found, Not in SAM Yet")
+for pixels in "480x860", "1000x860":
+    size(pixels)
+    pick("appimage-example-1")
+    see("missing field `words`")
+    answer("Close", "Return")
+    on("appimage-example-1")
+    chosen()
+see("Select an App")

@@ -35,7 +35,7 @@ app asks Network "export GDK_BACKEND=x11"
 app calm Utility '[ ! -e fails ] || exit 9; exec sleep 600'
 # The seat keeps a keyboard between two keys, so that none is lost.
 cat >sway.conf <<EOF
-output * resolution 480x860
+output * resolution 1000x860
 default_border none
 exec wtype -s 900000
 exec "python3 -uI $here/flow.py >flow.log 2>&1 && touch passed; swaymsg exit"
