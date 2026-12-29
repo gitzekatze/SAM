@@ -15,9 +15,18 @@ fn an_app_sees_all_of_usr_only_with_the_permission_and_changes_nothing_there() {
     let (_, host) = common::host("usr");
     let usr = "files.all_of_usr = true";
     let cards = format!("{usr}\ndesktop.gpu = true");
-    let lays = r#"desktop.gpu = true
-files.extra_folders = [{ path = "/opt/mine", access = "read-write" }]"#;
-    for (app, may) in [("usr", usr), ("cards", &cards), ("lays", lays), ("off", "")] {
+    let changes = |at| {
+        format!("files.extra_folders = [{{ path = \"/opt/{at}\", access = \"read-write\" }}]")
+    };
+    let both = format!("{cards}\n{}", changes("cuda"));
+    let lays = format!("desktop.gpu = true\n{}", changes("mine"));
+    for (app, may) in [
+        ("usr", usr),
+        ("cards", &cards),
+        ("both", &both),
+        ("lays", &lays),
+        ("off", ""),
+    ] {
         let may = format!("format = 1\nfiles.opened_files = \"read-only\"\n{may}\n");
         common::shell(&host, app, &may);
     }
