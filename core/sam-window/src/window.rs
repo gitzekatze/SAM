@@ -584,7 +584,7 @@ impl Main {
     ) -> impl FnOnce() {
         let (window, toasts) = (self.window.clone(), self.toasts.clone());
         let (says, stop) = (says.to_owned(), stop.cloned());
-        // Below 0 the note was there.
+        // Below 0 the note has shown already.
         let seconds = Rc::new(Cell::new(seconds));
         let note = Rc::new(RefCell::new(None::<Box<dyn FnOnce()>>));
         let hides = glib::clone!(
