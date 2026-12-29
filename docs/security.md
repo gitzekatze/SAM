@@ -813,7 +813,9 @@ WirePlumber](#camera), with which SAM leaves the function out.
 - SAM looks for the menu entry in your data folder. The portal could look in
   another one, where you start SAM with another `XDG_DATA_HOME` than your desktop
   has. The app then has no name, and with a shared screen it can also reach the
-  cameras. The same holds where you delete or hide the entry while the app runs.
+  cameras. The same holds where you delete or hide the entry while the app runs, or
+  put a mark into it by hand that the desktop cannot read, such as a single quote
+  without its second one in the command.
 - SAM reads the version of the installed WirePlumber, not of the one that runs, as
   with the [camera](#camera).
 - An app that records the screen in another way than by the portal gets nothing

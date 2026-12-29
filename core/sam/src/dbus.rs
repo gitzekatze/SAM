@@ -500,11 +500,12 @@ fn no_screen(why: &str, way: &str) -> String {
 
 // Whether the desktop's portal finds an app by its menu entry `at`. GLib, by
 // which the portal reads it, takes only an application with a name, whose
-// programs are there and which nobody hid, in a file it can read to the end. An
-// entry as SAM writes it (menu.rs) has all of this but SAM's program and, where
-// the app gives none, the name; and the person may change it. An entry in
-// another form than SAM's, with blanks around a key, a comment or a second
-// group, counts as none, also where GLib would take it.
+// programs are there and which nobody hid, in a file it can read to the end. SAM
+// writes each entry so, whatever the app says of itself (menu.rs), but the person
+// may change it, and SAM's own program may lie elsewhere. An entry in another
+// form than SAM's, with blanks around a key, a comment or a second group, counts
+// as none, also where GLib would take it. Codes and quotes that GLib cannot read
+// are not looked for: only the person can have put them there.
 fn known(at: &Path) -> bool {
     let text = read_text(at, true).unwrap_or_default();
     let mut lines = text.lines();
