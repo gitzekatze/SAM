@@ -253,7 +253,7 @@ run("grim", "large-text-page.png")
 creates(False)
 go("Harmless")
 see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and low(part))
-see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and 0 <= box(part).x <= 360 - box(part).width)
+see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and places())
 key("Escape")
 gone("Create Sandbox")
 see("AppImages found")
@@ -407,7 +407,8 @@ for end in "Cancel", "Dismiss", "Escape":
         gone("SAM unpacks the app")
     else:
         press(update)
-        see("SAM looks at the app")  # Until then, an older note may have an × too.
+        see("SAM looks at the app")
+        time.sleep(1)  # An older note, which has an × too, hides for a moment yet.
         press(end)
     time.sleep(1)  # More than the end takes.
     none("SAM looks", "SAM Did Not", "A question")
