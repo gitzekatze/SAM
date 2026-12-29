@@ -87,7 +87,8 @@
 // recorder gets the person's music, documents and microphone, all of it only
 // "Some access". It asks once, but with --ask again after each change that the
 // person makes on the page of a new app (below). About a file handed in it asks
-// before anything of the AppImage is unpacked; what it proposes, it knows only
+// before anything of the AppImage is unpacked, so it tells only after the yes
+// where the app starts with a 32-bit program; what it proposes, it knows only
 // then, and names the app first, by the app's own word. For an app it has, add
 // always asks, once it unpacked the AppImage: it says first whether the content
 // changed and what both versions call themselves, for a removed app that the
@@ -532,7 +533,7 @@ fn changed(id: &str, changes: &[&str]) -> Result<(String, Value), Error> {
         .iter()
         .map(|c| c.rsplit_once('=').unwrap_or((c, "")));
     let next = "Give it on a terminal. A script hands in all that the app may do: sam-jail add \
-                APPIMAGE --permissions FILE --checksum SUM --yes";
+                APPIMAGE --for ID --permissions FILE --checksum SUM --yes";
     let host = Host::new(|name| std::env::var_os(name))?;
     let changes: Vec<_> = changes.collect();
     let read_only = apps::set(&host, id, &changes, |yes, asked| {
@@ -663,7 +664,7 @@ fn add(
             None => ("Add This App?", "Create Sandbox"),
         };
         // Of a file handed in for a new app, SAM asks before it knows the app's
-        // programs.
+        // programs, and tells of a 32-bit one below.
         let x86_32 = prepared.as_ref().is_some_and(|p| p.x86_32);
         let anyway = always(appimage, x86_32);
         let may = granted.grants(host.home(), &before, &places);
@@ -679,14 +680,17 @@ fn add(
             let (name, sum) = (&p.seen.entry.name, &p.fingerprint.sha256);
             let changed = known.map(|k| k.record.fingerprint.sha256 != *sum);
             // The command holds no name of a file: a shell may run what an
-            // AppImage's author wrote into one.
+            // AppImage's author wrote into one. It names the app that SAM has, as
+            // a file from another path becomes a new one without that.
             if !harmless {
+                let by = known.map(|k| format!("--for {} ", k.record.id.as_str()));
+                let by = by.unwrap_or_default();
                 next = format!(
                     "--yes alone is not enough for what is rated \"Think twice\" or \"Dangerous\", \
                      nor where a kept folder leads elsewhere now. To add the app, run the command \
                      again on a terminal without --yes, read the list and answer there. In a \
                      script, take the permissions text from SAM's reply with --json, save it as \
-                     FILE once you agree with it, and run: sam-jail add APPIMAGE --permissions \
+                     FILE once you agree with it, and run: sam-jail add APPIMAGE {by}--permissions \
                      FILE --checksum {sum} --yes"
                 );
             } else if changed == Some(true) && checksum.is_none() {
@@ -778,7 +782,15 @@ fn add(
     }
     let prepared = match prepared {
         Some(prepared) => prepared,
-        None => prepare().map(|new| new.0).inspect(looked)?,
+        None => {
+            let new = prepare().map(|new| new.0).inspect(looked)?;
+            // The rest of what no permission holds, which the question could not
+            // say yet: that the app runs 32-bit programs.
+            for (risk, words) in always(appimage, new.x86_32).iter().skip(1) {
+                told(&format!("The app may also {words} ({risk})"));
+            }
+            new
+        }
     };
     let Added {
         id,
