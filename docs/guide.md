@@ -91,14 +91,17 @@ you add `--allow-self-unpack`.
 SAM finds the AppImages that your menu or your login starts without SAM,
 wherever they are. It also searches your Downloads folder, `~/Applications`,
 `~/AppImages`, `~/.local/bin` and `~/bin`. If you keep AppImages somewhere else,
-add that folder:
+name that folder, or a single AppImage:
 
 ```sh
-sam-jail folders --add ~/Games
+sam-jail locations --add ~/Games
+sam-jail locations --add ~/Desktop/Example.AppImage
 ```
 
-`sam-jail folders` shows the folders that you added, and
-`sam-jail folders --remove ~/Games` takes one away. That deletes nothing in it.
+This only tells SAM where to look. It adds no app, and starts nothing.
+`sam-jail locations` shows what you named, and
+`sam-jail locations --remove ~/Games` takes it away again. That deletes no
+AppImage. The five usual folders always stay.
 
 In each folder SAM looks two levels down, so it finds
 `~/Games/Puzzles/New/Example.AppImage`, but nothing deeper. It leaves out:
@@ -107,9 +110,13 @@ In each folder SAM looks two levels down, so it finds
   hidden folder that you add yourself it does search;
 - links, and other drives inside the folder. Add the folder on the other drive
   itself;
-- what it did not reach in time: the search takes about four seconds at most.
-  So it can miss a network drive that does not answer, or part of a folder with
-  very many files.
+- what it did not reach in time: SAM looks for two seconds in each place, and the
+  list waits four at most. So it can miss a network drive that does not answer, or
+  part of a folder with very many files;
+- more than 100 AppImages at once. Those of the menu come first, and those of the
+  Downloads folder last.
+
+For the last two, the list ends with "There may be more AppImages than these."
 
 You can add an AppImage that SAM does not find all the same, by its path.
 
@@ -386,7 +393,7 @@ grep -l -e --app-id ~/.local/share/applications/sam-*.desktop
 | What | Where |
 |---|---|
 | Each app: its copy, its private home, its permissions | `~/.local/share/sam-jail/apps/ID/` |
-| The folders that you added to the search for AppImages | `~/.local/share/sam-jail/searched/` |
+| Where you had SAM look for AppImages | `~/.local/share/sam-jail/searched/` |
 | Logs | `~/.local/state/sam-jail/logs/ID/` |
 | Menu entries | `~/.local/share/applications/sam-ID.desktop` |
 | What a running app needs | `sam-jail` in the folder that `$XDG_RUNTIME_DIR` names, until you log out |
