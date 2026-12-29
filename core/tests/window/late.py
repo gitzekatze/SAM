@@ -7,8 +7,8 @@ import json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    answer, at, away, back, box, button, choose, chosen, creates, ctrl, go, gone, has, in_sight, key, label,
-    lines, listed, low, named, on, parts, pick, press, run, see, since, size, to, top, widen, write,
+    answer, at, away, back, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight, key,
+    label, lines, listed, low, named, none, on, parts, pick, press, run, see, see_all, since, size, to, top, widen, write,
     wrong,
 )
 
@@ -315,7 +315,7 @@ top("<b> & _x")
 press("Cancel")
 gone("SAM looks there")
 time.sleep(1)  # More than the end takes.
-assert not any("SAM Did Not" in part.get_name() for part in parts())
+none("SAM Did Not")
 back("appimage-example-1")
 run("rm", "stand-in/late")
 go("Take /home/u/Games off the list")
@@ -356,7 +356,7 @@ press("Cancel")
 gone("SAM looks there")
 run("rm", "stand-in/late")
 time.sleep(1)  # More than a question takes to come.
-assert not any(says in part.get_name() for part in parts() for says in ("Create Sandbox", "A question"))
+none("Create Sandbox", "A question")
 
 # Cancel ends an update without a word, and so does the × of its note. The way
 # back ends the look at a new app in the same way, also where SAM asks something
@@ -371,10 +371,10 @@ for end in "Cancel", "Dismiss", "Escape":
         gone("SAM unpacks the app")
     else:
         press(update)
+        see("SAM looks at the app")  # Until then, an older note may have an × too.
         press(end)
     time.sleep(1)  # More than the end takes.
-    said = "SAM looks", "SAM Did Not", "A question"
-    assert not any(text in part.get_name() for part in parts() for text in said)
+    none("SAM looks", "SAM Did Not", "A question")
 run("rm", "stand-in/late")
 
 # The page of a new app takes no yes in its first half second. SAM refuses a
@@ -387,6 +387,7 @@ run("touch", "stand-in/slow")
 to("X11 / XWayland")
 key("space")
 creates(False)
+see("X11 / XWayland", lambda part: not has(part, "SENSITIVE"))
 time.sleep(1)  # A page that asks has a button that works by now.
 creates(False)
 run("rm", "stand-in/slow")
@@ -432,7 +433,7 @@ run("rm", "stand-in/slow")
 see('SAM updated "Example"')
 time.sleep(1)  # More than a page takes to come.
 see("AppImages found")
-assert not any("Launch" in part.get_name() for part in parts())
+none("Launch")
 
 # A change that makes another setting risky, too, leads to the top of the page. It
 # does so beneath a message, after which the keyboard is there.
@@ -469,7 +470,7 @@ see("SAM still adds another app. Open this one after that.")
 run("rm", "stand-in/slow")
 see('SAM updated "Example"')
 time.sleep(1)  # More than a question takes to come.
-assert not any(says in part.get_name() for part in parts() for says in ("It is about this", "A question"))
+none("It is about this", "A question")
 
 # One add at a time: a second file is refused above the first one's question.
 # After the yes there is no Cancel any more, and the × only hides the note.
@@ -569,8 +570,12 @@ run("touch", "stand-in/slow")
 answer("Cancel", "Escape")
 gone("A question")
 time.sleep(1)  # More than the toolkit takes to place the keyboard.
+see("X11 / XWayland", lambda part: not has(part, "SENSITIVE"))
+names = "Remove…", "Launch <b> & _x"
+see_all((name, lambda part, name=name: button(part, name, False)) for name in names)
 run("rm", "stand-in/slow")
 at("X11 / XWayland", "Off")
+see_all((name, lambda part, name=name: button(part, name, True)) for name in names)
 
 # After a change that failed it comes back to the page, though the page is built
 # anew beneath the message.
@@ -634,7 +639,7 @@ run("grim", "lost.png")
 run("rm", "stand-in/slow")
 for _ in range(2):
     time.sleep(1)  # More than SAM's answer takes.
-    assert [part.get_name() for part in parts()].count("Less safe") == 2  # A row, and its text.
+    count("Less safe", 2)  # A row, and its text.
     run("touch", "stand-in/end")
 gone("Less safe")
 
@@ -660,7 +665,7 @@ gone("Less safe")
 # the log. Where SAM ends without a word, the window claims no more.
 see("No fence")
 time.sleep(1)  # More than SAM's answer takes.
-assert not any("exited normally" in part.get_name() for part in parts())
+none("exited normally")
 
 # A start that fails after the person went back leads to the app's log from
 # wherever they are, here from this computer.
@@ -750,7 +755,7 @@ key("F5 Escape")
 see("AppImages found")
 run("rm", "stand-in/slow")
 time.sleep(1)  # More than SAM's answer takes.
-assert not any("missing field" in part.get_name() for part in parts())
+none("missing field")
 for pixels in "480x860", "1180x800":
     size(pixels)
     pick("appimage-example-1")

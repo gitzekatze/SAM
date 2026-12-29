@@ -316,6 +316,20 @@ def gone(text):
     see("sam-jail-gui", lambda _: not any(text in part.get_name() for part in parts()))
 
 
+# Not one of `texts` is on the screen, at one look.
+def none(*texts):
+    global last
+    last = parts()
+    for name in [part.get_name() for part in last]:
+        if any(text in name for text in texts):
+            fail(f"none of {texts}, but there is {name!r}")
+
+
+# So many parts have exactly this name.
+def count(name, many):
+    see("sam-jail-gui", lambda _: [part.get_name() for part in parts()].count(name) == many, f"{many} × {name}")
+
+
 # What the real sam-jail replies, also where it refuses.
 def sam(*args):
     done = subprocess.run(["sam-jail", "--json", *args], check=False, stdout=subprocess.PIPE)

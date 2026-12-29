@@ -16,7 +16,7 @@ use crate::app::Set;
 use crate::ask;
 use crate::call::{Grant, Page, Row};
 use crate::head::{self, Head};
-use crate::window::{focus, Main};
+use crate::window::{focus, grey, Main};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use glib::clone;
@@ -137,11 +137,9 @@ impl NewPage {
         self.show(button, may, &page, &notes);
         given.future().await;
         self.head.does.set_sensitive(false);
-        // The toolkit tells a screen reader only of what is grey by itself.
-        if let Some(create) = self.head.does.first_child() {
-            create.set_sensitive(false);
-        }
         self.content.set_sensitive(false);
+        grey(self.head.does.upcast_ref());
+        grey(self.content.upcast_ref());
         self.answer.take()
     }
 
@@ -153,6 +151,11 @@ impl NewPage {
             .asks(page, may.last().map_or("", |grant| &grant.rating));
         let create = head::main(button, "security-high-symbolic", "");
         ask::call(&create, button);
+        // Rather than make the page wider than the window. Its tooltip and its name
+        // for a screen reader stay whole.
+        if let Some(says) = create.child().and_downcast::<adw::ButtonContent>() {
+            says.set_can_shrink(true);
+        }
         create.set_sensitive(false);
         create.connect_clicked(clone!(
             #[weak(rename_to = new)]
@@ -225,8 +228,10 @@ impl NewPage {
             move |yes| {
                 new.seen.replace(on.clone());
                 tells(&create, yes);
-                // Not after an answer that came within the half second.
-                create.set_sensitive(yes && new.given.borrow().is_some());
+                // Not after an answer that came within the half second: the page is
+                // grey then.
+                let asks = create.parent().is_some_and(|does| does.is_sensitive());
+                create.set_sensitive(yes && asks);
             }
         );
         ask::gate(&shown, ends, false, sure, works);

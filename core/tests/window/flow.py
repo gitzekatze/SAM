@@ -8,8 +8,8 @@ import glob, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    act, agree, answer, at, back, beside, box, button, choose, chosen, creates, ctrl, first, go, gone,
-    has, key, label, lines, listed, lists, low, named, nothing, on, page, paints, parts, pick, press,
+    act, agree, answer, at, back, beside, box, button, choose, chosen, count, creates, ctrl, first,
+    go, gone, has, key, label, lines, listed, lists, low, named, nothing, on, page, paints, parts, pick, press,
     run, sam, see, size, still, to, top, turn, walk, widen, write,
 )
 
@@ -373,7 +373,7 @@ for folder in "home/own", "home/own/in":
     choose("Add a Folder…", "Add a Folder", f"~/{folder[5:]}")
     at(folder, "Read-only")
     see(folder, lambda part, end=folder: part.get_name().endswith(end))
-assert [part.get_name() for part in parts()].count("Extra read-only folders") == 1
+count("Extra read-only folders", 1)
 label("Extra read-only folders", "\nSome access: read ")
 for _ in range(2):
     go("home/own")

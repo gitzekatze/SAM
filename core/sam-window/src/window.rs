@@ -110,7 +110,9 @@ pub fn below(banner: &impl IsA<gtk::Widget>, shown: &impl IsA<gtk::Widget>) -> g
 
 // Gives `row` the keyboard's focus, to which its page scrolls, once it has a
 // layout; but never takes it from a dialog. As that closes, it gives the focus
-// back to what had it before, and only where that is gone the row gets it.
+// back to what had it before. That keeps it on the left. On the right the page was
+// built anew: what had it is gone, or is the way back, where the toolkit puts it as
+// a list closes above a page that is grey. There the row gets it.
 pub fn focus(row: &impl IsA<gtk::Widget>) {
     let waited = Cell::new(false);
     row.add_tick_callback(move |row, _| {
@@ -121,12 +123,30 @@ pub fn focus(row: &impl IsA<gtk::Widget>) {
             return glib::ControlFlow::Continue;
         }
         let at = row.root().and_then(|root| root.focus());
-        let closes = |at: gtk::Widget| at.ancestor(adw::Dialog::static_type()).is_some();
-        if !waited.get() || at.is_none_or(closes) {
+        let closes = |at: &gtk::Widget| at.ancestor(adw::Dialog::static_type()).is_some();
+        let split = row.ancestor(adw::NavigationSplitView::static_type());
+        let split = split.and_downcast::<adw::NavigationSplitView>();
+        let left = split.and_then(|split| split.sidebar()).map(Cast::upcast);
+        let page = row.ancestor(adw::NavigationPage::static_type());
+        let anew = |at: gtk::Widget| {
+            page != left && at.ancestor(adw::NavigationPage::static_type()) == page
+        };
+        if !waited.get() || at.is_none_or(|at| closes(&at) || anew(at)) {
             row.grab_focus();
         }
         glib::ControlFlow::Break
     });
+}
+
+// Has a screen reader hear of all in `top` whether it works now: the toolkit tells
+// it only of what is grey by itself, not of what is in something grey.
+pub fn grey(top: &gtk::Widget) {
+    top.update_state(&[gtk::accessible::State::Disabled(!top.is_sensitive())]);
+    let mut next = top.first_child();
+    while let Some(one) = next {
+        grey(&one);
+        next = one.next_sibling();
+    }
 }
 
 // Makes the window, which then reads the apps.
@@ -191,15 +211,18 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .height_request(294)
         .content(&toasts)
         .build();
-    // Larger text needs more room for both sides, and in the smallest window for
-    // the three filters, too. Of the breakpoints that fit, the toolkit takes the
-    // last alone.
+    // Larger text needs more room for both sides, but smaller text no less; and in
+    // the smallest window it needs more for the three filters, too. Of the
+    // breakpoints that fit, the toolkit takes the last alone.
     use gtk::Orientation::{Horizontal, Vertical};
     for (most, filters) in [(720.0, Horizontal), (340.0, Vertical)] {
-        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
-            adw::BreakpointConditionLengthType::MaxWidth,
-            most,
-            adw::LengthUnit::Sp,
+        let most = |unit| {
+            let width = adw::BreakpointConditionLengthType::MaxWidth;
+            adw::BreakpointCondition::new_length(width, most, unit)
+        };
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_or(
+            most(adw::LengthUnit::Sp),
+            most(adw::LengthUnit::Px),
         ));
         narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
         narrow.add_setter(&left.three, "orientation", Some(&filters.to_value()));
