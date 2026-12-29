@@ -175,9 +175,8 @@ Desktop
         "desktop.show_in_folder" (off, true): [Harmless] open folders in your file manager
     Sandboxes of its own: off
         "engine.nested_sandboxes" (off, true), if on: [Some access] build sandboxes, with more of the kernel in reach
-Menu
     Hide other menu entries for this AppImage: true
-        "menu.hide_others" (off, true): SAM hides the menu and autostart entries that start its AppImage without SAM, and brings them back when you turn this off or remove the app. It looks for them when you add the app and when you turn this on, also again
+        "menu.hide_others" (off, true): SAM looks for them when you add the app and when you turn this on, also again
 Other Folders
     /var/no\u{1b}\u{202e}\nne: read-only
         "folder:/var/no\u{1b}\u{202e}\nne" (off, read-only, read-write): [Dangerous] read "/var/no\u{1b}\u{202e}\nne", a place of the system or its administrator, and reach any program that listens there
@@ -585,7 +584,7 @@ add; change devices.cameras=true
 for word in --yes desktop.wayland=yes desktop.x11 folder:/one=full folder:/one=off folder:one=read-only \
     menu.hide_others=yes
 do change $word | cut -c1-114; done
-change desktop.gpu=true menu.hide_others=off desktop.sound=loud; stored; ls -d $at/hidden
+change desktop.gpu=true menu.hide_others=off desktop.sound=loud; stored; "$0" info $app | grep Hide
 change | head -n 1; "$0" set appimage-none-1 desktop.gpu=true
 ''', '''
 sam-jail: SAM can set no "devices.cameras". It can set files.opened_files, files.user_folders.documents, files.user_folders.downloads, files.user_folders.pictures, files.user_folders.music, files.user_folders.videos, files.user_folders.desktop, network.access, desktop.wayland, desktop.x11, desktop.gpu, desktop.sound, devices.game_controllers, desktop.dbus, desktop.saved_logins, desktop.links_unasked, desktop.input_method, desktop.media_keys, desktop.show_in_folder, engine.nested_sandboxes, menu.hide_others, and folder:PATH for the folder PATH
@@ -598,7 +597,7 @@ sam-jail: the permissions file names the extra folder "one", which is not an abs
 sam-jail: "menu.hide_others" can be one of these: off, true; not "yes"
 sam-jail: "desktop.sound" can be one of these: off, true; not "loud"
 format=1
-.local/share/sam-jail/apps/appimage-app-1/hidden
+    Hide other menu entries for this AppImage: true
 sam-jail: SAM does not know this command, or one of its arguments.
 sam-jail: SAM has no app appimage-none-1
 ''']

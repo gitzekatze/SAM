@@ -154,8 +154,7 @@ fn an_add_stores_the_app_whole_or_nothing() {
     assert_eq!((record.appimage, record.fingerprint), (whole, fingerprint));
     assert_eq!(record.x86_32, cfg!(target_arch = "x86_64"));
     assert!(record.terminal);
-    let stored = ["app", "hidden", "permissions.toml", "record.toml"];
-    assert_eq!(names(&folder), stored);
+    assert_eq!(names(&folder), ["app", "permissions.toml", "record.toml"]);
     // A folder nobody may enter, as an app may make in its home.
     let locked = folder.join("home/locked");
     fs::create_dir_all(locked.join("in")).unwrap();
@@ -184,7 +183,7 @@ fn an_add_stores_the_app_whole_or_nothing() {
         half.join().unwrap()
     });
     assert!(half.is_err());
-    assert_eq!(names(&folder), ["app", "hidden", "home", "record.toml"]);
+    assert_eq!(names(&folder), ["app", "home", "record.toml"]);
     intake::remove(host.home(), added.id.as_str()).unwrap();
     assert_eq!(names(&apps), [".adding-appimage-running-1"]);
     assert!(intake::remove(host.home(), added.id.as_str()).is_err());
