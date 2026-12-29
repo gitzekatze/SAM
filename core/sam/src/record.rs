@@ -47,7 +47,11 @@
 // an add takes a changed AppImage for the app, and after one that was
 // stopped: the app may be half the old one and half the new one, so it does
 // not start (run.rs) until an add of the same AppImage has ended well
-// (intake.rs, renew()).
+// (intake.rs, renew()). `removed = true` stands there from when the person
+// removed the app and kept what it saved (run::remove): the program is gone, or
+// goes with the next remove, and the app does not start until an add gives it an
+// AppImage again. A SAM from before this field knows no such record: it calls
+// that app broken.
 //
 // proposed, which stands below the name, is the permissions text that SAM
 // proposed for the AppImage as it was added last (propose.rs), whatever the
@@ -177,6 +181,7 @@ pub struct Record {
     pub name: String,
     pub adding: bool,
     pub proposed: String,
+    pub removed: bool,
 }
 
 // The ID of each app below `home`, by its folder alone.
@@ -230,6 +235,7 @@ impl Record {
             name: stored.name,
             adding: stored.adding,
             proposed: stored.proposed,
+            removed: stored.removed,
         };
         Ok((record, stored.check))
     }
@@ -321,6 +327,7 @@ impl Record {
             name: self.name.clone(),
             adding: self.adding,
             proposed: self.proposed.clone(),
+            removed: self.removed,
             fingerprint: self.fingerprint.clone(),
         };
         let fields = serde_json::to_string(&stored).map_err(|e| Error::Failed(e.to_string()))?;
@@ -367,8 +374,10 @@ pub(crate) struct Stored {
     // look at the app's programs, and after a review of changed settings.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     proposed: String,
-    // Missing unless it is true.
+    // Each missing unless it is true.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     adding: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    removed: bool,
     fingerprint: Fingerprint,
 }

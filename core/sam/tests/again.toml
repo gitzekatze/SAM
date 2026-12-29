@@ -11,8 +11,10 @@
 #
 # seal.py changes the app's record as SAM would write it, once it found that
 # it seals the record SAM wrote as SAM did: `mark` sets the mark of an add
-# that is not done, `name` a name the app learned, and `32-bit` that the app's
-# start program was a 32-bit one. asks.py runs a command on a
+# that is not done, `both` that one for an app that was removed, `name` a name
+# the app learned, and `32-bit` that the app's start program was a 32-bit one.
+# `home` shows all that the app's home holds, with each thing's kind, mode,
+# number, size, time and what a link leads to. asks.py runs a command on a
 # terminal of its own, shows what the question says of a folder that leads
 # elsewhere, runs a script once SAM asks there, and then types an answer, or
 # closes the terminal where there is none. reply.py shows what a script gets for
@@ -47,6 +49,7 @@ look() {
 }
 all() { find .local | LC_ALL=C sort; find .local -type f -exec sha256sum {} + | LC_ALL=C sort; }
 seal() { python3 seal.py $at "$1"; }
+home() { find $at/home -printf '%P %y %m %i %s %T@ %l\n' 2>/dev/null | LC_ALL=C sort; }
 review() {
     seen=$("$0" --json review $app 2>/dev/null | sed 's/.*"checksum":"\([0-9a-f]*\)".*/\1/')
     short "$0" review $app --checksum $seen --yes
@@ -66,6 +69,7 @@ record, permissions = [open(f"{sys.argv[1]}/{name}.toml", encoding="utf-8").read
                        for name in ("record", "permissions")]
 CHANGES = {
     "mark": ("\n[fingerprint]", "adding = true\n\n[fingerprint]"),
+    "both": ("removed = true", "adding = true\nremoved = true"),
     "name": ("own_names = []", 'own_names = ["org.example.App"]'),
     "32-bit": ("x86_32 = false", "x86_32 = true"),
 }
@@ -535,6 +539,143 @@ SAM added the app appimage-app-1, unpacked into "{root}/turned/.local/share/sam-
 granted = ["{root}/turned/two"]
 version 1
 version 1
+''']
+
+# A remove that keeps what the app saved leaves the app's settings, its picture,
+# its record and its home, in which SAM neither moves nor looks at a thing: here
+# with a link that leads out, a pipe, a socket and a folder that nobody may
+# enter. The names that the app learned are free for others. It does not start.
+# Its AppImage, added again and named for it, has it whole again: with its
+# files, the settings, and a menu entry.
+removed = ['''
+format = 1
+files.opened_files = "read-only"
+''', '''
+[Desktop Entry]
+Name=App
+Icon=app
+''', '''
+version 1; new App.AppImage; short "$0" run $app; seal name; echo saved >$at/home/note
+ln -s /etc/passwd $at/home/link; mkfifo $at/home/pipe; mkdir -m 0 $at/home/closed
+python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' $at/home/socket
+home >before; "$0" remove $app --keep-data; home >after; same before after
+grep '^[a-z]' after | cut -d' ' -f1,2; ls -A $at; grep -e ^own_names -e ^removed $at/record.toml; same $at/permissions.toml permissions.toml
+ls .local/share/applications .local/state/sam-jail/logs | grep $app
+brief "$0" run $app; brief "$0" open $app
+"$0" add App.AppImage --yes 2>&1 | tail -n 1 | cut -d. -f1,2
+short "$0" add App.AppImage --for $app --yes; look; grep -c ^removed $at/record.toml
+chmod 700 $at/home/closed
+''', '''
+SAM added the app appimage-app-1, unpacked into "{root}/removed/.local/share/sam-jail/apps/appimage-app-1/app"
+version 1
+SAM removed the app appimage-app-1 and kept what it saved
+closed d
+link l
+note f
+pipe p
+socket s
+home
+icon.png
+permissions.toml
+record.toml
+own_names = []
+removed = true
+sam-jail: SAM did not start appimage-app-1: you removed it and kept what it saved
+sam-jail: SAM did not start appimage-app-1: you removed it and kept what it saved
+sam-jail: SAM changed nothing without your yes. You removed appimage-app-1 and kept what it saved, which this AppImage would get
+SAM added the app appimage-app-1, unpacked into "{root}/removed/.local/share/sam-jail/apps/appimage-app-1/app"
+own_names = []
+version 1
+saved
+Name=App 1
+0
+''']
+
+# What a SAM leaves that was stopped while it removed an app and kept its files,
+# right after its first step, or while an add took them up again. The app does
+# not start, though its program is there. The same remove ends the work, and an
+# add takes the files up.
+half-removed = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Icon=app
+''', '''
+version 1; new App.AppImage; short "$0" run $app; echo saved >$at/home/note
+half() { cp -r $at/app $entry .; "$0" remove $app --keep-data; mv app $at; mv sam-$app.desktop $entry; }
+half; brief "$0" open $app; "$0" remove $app --keep-data; ls $at
+ls .local/share/applications | grep $app
+short "$0" add App.AppImage --for $app --yes
+half; short "$0" add App.AppImage --for $app --yes; look
+"$0" remove $app --keep-data; seal both; brief "$0" run $app
+version 2; short "$0" add App.AppImage --for $app --checksum $(sum) --yes; look; ls -A $apps
+''', '''
+SAM added the app appimage-app-1, unpacked into "{root}/half-removed/.local/share/sam-jail/apps/appimage-app-1/app"
+version 1
+SAM removed the app appimage-app-1 and kept what it saved
+sam-jail: SAM did not start appimage-app-1: you removed it and kept what it saved
+SAM removed the app appimage-app-1 and kept what it saved
+home
+icon.png
+permissions.toml
+record.toml
+SAM added the app appimage-app-1, unpacked into "{root}/half-removed/.local/share/sam-jail/apps/appimage-app-1/app"
+SAM removed the app appimage-app-1 and kept what it saved
+SAM added the app appimage-app-1, unpacked into "{root}/half-removed/.local/share/sam-jail/apps/appimage-app-1/app"
+own_names = []
+version 1
+saved
+Name=App 1
+SAM removed the app appimage-app-1 and kept what it saved
+sam-jail: SAM did not start appimage-app-1: you removed it and kept what it saved
+SAM added the app appimage-app-1, unpacked into "{root}/half-removed/.local/share/sam-jail/apps/appimage-app-1/app"
+own_names = []
+version 2
+saved
+Name=App 2
+appimage-app-1
+''']
+
+# An app that was removed, with its files kept, holds no AppImage: another app
+# gets the one at its path, by its name, and is then the one from there. Once
+# that one was removed too, SAM cannot know which of the two an AppImage at that
+# path goes on with, and says how to name it. The files of the first go to an
+# AppImage at another path that is named for it.
+elsewhere = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Icon=app
+''', '''
+version 1; new App.AppImage; short "$0" run $app; echo saved >$at/home/note
+version 2; mv App.AppImage Other.AppImage; cp Other.AppImage App.AppImage
+short "$0" add Other.AppImage --yes; "$0" remove $app --keep-data
+short "$0" add App.AppImage --for appimage-other-1 --yes; short "$0" add App.AppImage --yes
+grep ^appimage $apps/appimage-other-1/record.toml; short "$0" add App.AppImage --for $app --yes
+"$0" remove appimage-other-1 --keep-data; short "$0" add App.AppImage --yes
+short "$0" add App.AppImage --for appimage-other-1 --yes
+short "$0" add Other.AppImage --for $app --checksum $(sum) --yes; look; ls -A $apps
+''', '''
+SAM added the app appimage-app-1, unpacked into "{root}/elsewhere/.local/share/sam-jail/apps/appimage-app-1/app"
+version 1
+SAM added the app appimage-other-1, unpacked into "{root}/elsewhere/.local/share/sam-jail/apps/appimage-other-1/app"
+SAM removed the app appimage-app-1 and kept what it saved
+SAM added the app appimage-other-1, unpacked into "{root}/elsewhere/.local/share/sam-jail/apps/appimage-other-1/app"
+SAM added the app appimage-other-1, unpacked into "{root}/elsewhere/.local/share/sam-jail/apps/appimage-other-1/app"
+appimage = "{root}/elsewhere/App.AppImage"
+sam-jail: "{root}/elsewhere/App.AppImage" is the AppImage of appimage-other-1, so appimage-app-1 cannot have it too
+SAM removed the app appimage-other-1 and kept what it saved
+sam-jail: You removed two apps from "{root}/elsewhere/App.AppImage", appimage-app-1 and appimage-other-1, and kept what they saved. Name the one that this AppImage goes on with, for example with --for appimage-app-1.
+SAM added the app appimage-other-1, unpacked into "{root}/elsewhere/.local/share/sam-jail/apps/appimage-other-1/app"
+SAM added the app appimage-app-1, unpacked into "{root}/elsewhere/.local/share/sam-jail/apps/appimage-app-1/app"
+own_names = []
+version 2
+saved
+Name=App 2
+appimage-app-1
+appimage-other-1
 ''']
 
 # Two apps of one path, which no add makes: SAM cannot know which one is

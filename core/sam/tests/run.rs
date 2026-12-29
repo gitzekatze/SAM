@@ -105,6 +105,7 @@ fn a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_
             name: Default::default(),
             adding: false,
             proposed: Default::default(),
+            removed: false,
         };
         record.write(&folder, permissions).unwrap();
     }
@@ -134,6 +135,7 @@ fn a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_
         )
     };
     let start = |name: &str| begin(&bwrap, name, &args);
+    let remove = |id: &str| run::remove(&home, &home, &runtime, id, false, || true);
     let refused = if x86 { 128 + libc::SIGSEGV } else { 5 };
     // What a relay that could not start leaves in the start's folder.
     let starts = runtime.join("sam-jail/app-64");
@@ -237,7 +239,7 @@ fn a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_
         while !waiting.exists() && !running.is_finished() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(50));
         }
-        let busy = run::remove(&home, &home, &runtime, "app-64").map_err(|e| e.to_string());
+        let busy = remove("app-64").map_err(|e| e.to_string());
         let settings = apps.join("app-64/permissions.toml");
         fs::write(&settings, "format = 1 # changed\n").unwrap();
         let second = start("app-64").map_err(|e| e.to_string());
@@ -387,8 +389,8 @@ fn a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_
     // the app goes, so that it can be asked for again.
     fs::remove_dir(&starts).unwrap();
     symlink(&root, &starts).unwrap();
-    run::remove(&home, &home, &runtime, "app-64").unwrap_err();
+    remove("app-64").unwrap_err();
     fs::remove_file(&starts).unwrap();
-    run::remove(&home, &home, &runtime, "app-64").unwrap();
+    remove("app-64").unwrap();
     assert!(!apps.join("app-64").exists() && !starts.exists());
 }

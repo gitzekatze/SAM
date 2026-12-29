@@ -146,6 +146,7 @@ fn checked(host: &Host, helper: &Path, at: &Path, tx: &mpsc::Sender<Found>) -> C
         name: String::new(),
         adding: false,
         proposed: String::new(),
+        removed: false,
     };
     env::set_var("HOME", at);
     env::set_var("XDG_RUNTIME_DIR", at);
