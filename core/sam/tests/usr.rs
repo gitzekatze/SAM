@@ -13,7 +13,9 @@ use std::collections::BTreeMap;
 #[test]
 fn an_app_sees_all_of_usr_only_with_the_permission_and_changes_nothing_there() {
     let (_, host) = common::host("usr");
-    for (app, may) in [("usr", "files.all_of_usr = true"), ("off", "")] {
+    let usr = "files.all_of_usr = true";
+    let cards = format!("{usr}\ndesktop.gpu = true");
+    for (app, may) in [("usr", usr), ("cards", &cards), ("off", "")] {
         common::shell(&host, app, &format!("format = 1\n{may}\n"));
     }
     let test: BTreeMap<String, String> = toml::from_str(include_str!("usr.toml")).unwrap();

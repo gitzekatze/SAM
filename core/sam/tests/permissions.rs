@@ -111,7 +111,7 @@ fn every_permission_has_its_rating() {
     // methods, the keyring, the keyring with a way out, media keys, the file
     // manager, game controllers, all of /usr and nested sandboxes.
     let letters: String = grants.iter().map(|g| g.0.to_string().remove(0)).collect();
-    assert_eq!(letters, "HSSTDDDDSTHTSSTTHDHTDHHSSS");
+    assert_eq!(letters, "HSSTDDDDSTHTSSTTHDHTDHHSTS");
     // The keyring without a way out.
     let text = "format = 1\nfiles.opened_files = 'read-only'\ndesktop.saved_logins = true";
     let said = "\n- [Harmless] read files you open with it\

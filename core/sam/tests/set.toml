@@ -187,7 +187,7 @@ Menu Entries
         "menu.hide_others" (off, true): SAM looks for them when you add the app and when you turn this on, also again
 Advanced
     All of /usr: off
-        "files.all_of_usr" (off, true), if on: [Some access] read all of /usr, which shows which programs you have
+        "files.all_of_usr" (off, true), if on: [Think twice] read all of /usr, also what you keep there, and reach any program that listens there
     Sandboxes of its own: off
         "engine.nested_sandboxes" (off, true), if on: [Some access] build sandboxes, with more of the kernel in reach
 Always
@@ -347,13 +347,13 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] use the graphics cards
 - [Some access] play sound and record the microphone
 - [Some access] use and recognise your game controllers, and fake their presses for other programs
-- [Some access] read all of /usr, which shows which programs you have
 - [Some access] build sandboxes, with more of the kernel in reach
 - [Think twice] use every network, and services on this computer
 - [Think twice] read your typing in all X11 apps, capture and control them
 - [Think twice] film you with your cameras while it runs, without asking you
 - [Think twice] record your screens and windows, often asking you only once
 - [Think twice] read and change all passwords in your keyring
+- [Think twice] read all of /usr, also what you keep there, and reach any program that listens there
 - [Dangerous] start other programs and send data out by links, without a question
 - [Dangerous] send all passwords in your keyring to anyone
 {"data": {"app": "appimage-app-1"}, "ok": true}
