@@ -1361,10 +1361,10 @@ pub fn set(
     let followed = folder.and_then(|_| host.followed(true).ok());
     let host = followed.as_ref().unwrap_or(host);
     let (home, one) = (host.home(), matches!(all, [(ids, _)] if ids.len() == 1));
-    // `lost` holds what apps lose, after a 1 where SAM proposed that, and who these are.
-    let (mut presets, mut lost) = (BTreeMap::new(), BTreeMap::<_, Vec<_>>::new());
+    // `lost` holds what apps lose and who these are, first all but what SAM proposed.
+    let mut lost: [BTreeMap<_, Vec<_>>; 2] = Default::default();
+    let (mut presets, mut stays) = (BTreeMap::new(), vec![]);
     let (mut done, mut locks, mut ready) = (Changed::default(), vec![], vec![]);
-    let mut stays = vec![];
     for (ids, changes) in all {
         for named in ids {
             let mut judged = || {
@@ -1390,7 +1390,7 @@ pub fn set(
                 // Who named a setting knows what goes, but for what SAM proposed.
                 for (less, what) in takes.into_iter().enumerate() {
                     if !what.is_empty() && (like || less == 1) {
-                        lost.entry((less, what)).or_default().push(*named);
+                        lost[less].entry(what).or_default().push(*named);
                     }
                 }
                 if like {
@@ -1418,21 +1418,34 @@ pub fn set(
             }
         }
     }
-    let lost = lost.into_iter().map(|((less, what), ids)| {
-        let (ids, less) = (ids.join(", "), ["", " what SAM proposed"][less]);
-        format!("SAM takes from {ids}{less}: {what}")
+    let [rest, mut lost] = lost.map(|lost| {
+        let lines = lost
+            .iter()
+            .map(|(what, ids)| format!("{}: {what}", ids.join(", ")));
+        lines.collect::<Vec<_>>()
     });
-    let (mut lost, mut button): (Vec<_>, _) = (lost.collect(), "Allow");
+    let fails = ready.iter().filter(|app| app.1.fails).count();
+    let (mut also, mut button) = ("", "Allow");
+    if fails > 0 {
+        lost.insert(
+            0,
+            if fails == 1 {
+                "One app may stop working, as SAM takes away what it proposed for it:"
+            } else {
+                "Some apps may stop working, as SAM takes away what it proposed for them:"
+            }
+            .into(),
+        );
+        (also, button) = (" also", "Change All");
+    }
+    if !rest.is_empty() {
+        lost.push(format!("SAM{also} takes from {}", rest.join("; from ")));
+    }
     if !stays.is_empty() {
         lost.push(format!(
             "No preset changes these, so they stay on where an app has them: \"{}\"",
             stays.join("\", \"")
         ));
-    }
-    let fails = ready.iter().filter(|app| app.1.fails).count();
-    if fails > 0 {
-        lost.push("An app may stop working without what SAM proposed for it.".into());
-        button = "Change All";
     }
     // SAM's window shows the last line right above the list, where there is one.
     let mut says = [&lost[..], &done.left_out].concat();

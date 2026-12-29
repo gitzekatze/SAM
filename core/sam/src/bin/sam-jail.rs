@@ -1088,7 +1088,7 @@ fn told(line: &str) {
 
 // Shows the person `question` and takes their yes to it: known already
 // (`yes`), or asked for on their terminal, where all but "y" and "yes" is a
-// no, and all but "yes" where it is Dangerous, so that nobody grants that by
+// no, and all but "yes" or "keep" where it is Dangerous, so that nobody grants that by
 // habit. Nor does anybody delete by habit: there the yes is "delete", or "replace"
 // where other settings take the place of a preset's. "keep" is the second yes of a
 // question that has one (Question::keep), beside which "y" is no yes either. Which of
@@ -1140,6 +1140,11 @@ fn agreed(
         next = "";
         let _ = tcflush(&input, QueueSelector::IFlush);
         let dangerous = question.risk() == Risk::Dangerous;
+        let hint = if dangerous {
+            "Some of this is Dangerous. "
+        } else {
+            ""
+        };
         let (ask, yes): (_, &[_]) = match question.deletes {
             true if keeps(b"keep") => (
                 "To keep what was saved, type keep. To delete that too, type delete: ",
@@ -1151,17 +1156,13 @@ fn agreed(
             }
             true => ("To delete all this, type delete: ", &["delete"]),
             false if keeps(b"keep") => (
-                "To keep the apps that may stop working as they are, type keep. To change all, \
-                 type yes: ",
+                "To change only the others, type keep. To change all, type yes: ",
                 &["yes"],
             ),
-            false if dangerous => (
-                "Some of this is Dangerous. If you agree, type yes in full: ",
-                &["yes"],
-            ),
+            false if dangerous => ("If you agree, type yes in full: ", &["yes"]),
             false => ("Do you agree? [y/N] ", &["y", "yes"]),
         };
-        let _ = write!(errors, "{ask}");
+        let _ = write!(errors, "{hint}{ask}");
         let _ = input.read_line(&mut answer);
         let answer = answer.trim().to_lowercase();
         keep = keeps(answer.as_bytes());
