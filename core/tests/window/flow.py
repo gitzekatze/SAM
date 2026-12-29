@@ -653,8 +653,22 @@ see("SAM removed appimage-example-1")
 see("Select an App")
 time.sleep(1)  # More than SAM's answer takes.
 at("Update appimage-example-1 by Example-2.AppImage")
+
+# After an add from the list the keyboard comes to the app's page, also where
+# the list is built anew before the window is drawn with that page. Without
+# power the screen asks for no picture, so the window draws none.
+on("appimage-example-1", "Tab")
+run("touch", "stand-in/slow")
+run("stand-in/sam-jail-gui", "x11")
+press("Allow")
+gone("A question")
+run("sed", "-i", 's/"name": "Example"/"name": "Renamed"/', "stand-in/list.json")
+run("swaymsg", "output * power off")
+run("rm", "stand-in/slow")
+see("Renamed")
+run("swaymsg", "output * power on")
+at("Said after")
 size("480x860")
-pick("appimage-example-1")
 
 # A lost protection shows at once, while SAM's reply and the next look at the
 # app are still to come. It stands there once for two starts, until both ended.
