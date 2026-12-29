@@ -605,8 +605,9 @@ appimage-app-1
 
 # The questions before a review, which shows what the app may do, and before a
 # remove and an uninstall, which grant nothing. A yes to a review is one to the
-# settings shown: after a change meanwhile the app needs another. A yes to an
-# uninstall deletes no folder that was empty then and holds a file by now.
+# settings shown: after a change meanwhile the app needs another, and until then
+# a remove does not offer to keep what the app saved. A yes to an uninstall
+# deletes no folder that was empty then and holds a file by now.
 others = ['''
 format = 1
 files.opened_files = "read-write"
@@ -636,9 +637,10 @@ done: appimage-app-1
 version 1
 done: appimage-app-1
 sam-jail: The settings of appimage-app-1 were changed outside SAM
-Remove This App? [Remove, Delete Its Files] [Remove, Keep Its Files]
+Remove This App? [Remove, Delete Its Files]
+The settings of this app were changed outside SAM. Confirm them first, then you can keep what it saved.
 SAM deletes the app appimage-app-1, its menu entry and its logs. The AppImage it came from, "{root}/others/App.AppImage", stays. Files in your own folders, such as Documents, stay too.
-What the app saved in its private home, such as logins, settings and files, goes too, unless you keep it for a later add. If you do not trust the app, delete its files too. What SAM deletes cannot be brought back.
+What the app saved in its private home, such as logins, settings and files, goes too, as SAM cannot keep it for a later add. Take what you need out of "{root}/others/.local/share/sam-jail/apps/appimage-app-1/home" first. What SAM deletes cannot be brought back.
 refused, needs-yes: SAM changed nothing without your yes.
 appimage-app-1
 done: appimage-app-1
