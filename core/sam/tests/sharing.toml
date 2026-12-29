@@ -192,7 +192,9 @@ lets through Session.*@/org/freedesktop/portal/desktop/session/*
 # it is in, by which the desktop names the app, and the address of the bus, which
 # holds the name of a variable that systemd-run must leave as it is. Where the
 # person has no service manager, SAM says what the app cannot do. No filter and
-# no unit is left once the app has ended, nor once SAM was killed.
+# no unit is left once the app has ended, nor once SAM was killed. The look for
+# filters starts no program for each process: in a container ended ones stay
+# listed, as nothing there collects them, and they are many by now.
 real = '''
 [ ! -d {run} ] || export XDG_RUNTIME_DIR={run}
 version=$(wireplumber --version | sed -n 's/^Compiled with libwireplumber //p')
@@ -207,9 +209,9 @@ chmod +x manager
 mount --bind manager /usr/bin/wireplumber
 home=.local/share/sam-jail/apps/screen-1/home
 filters() {
-    for process in /proc/[0-9]*; do
-        case "$(cat $process/comm) $(readlink $process/cwd)" in
-        "xdg-dbus-proxy "*/screen-1/*)
+    for process in $(grep -lx xdg-dbus-proxy /proc/[0-9]*/comm | sed 's,/comm$,,'); do
+        case "$(readlink $process/cwd)" in
+        */screen-1/*)
             sed -n 's/.*\/\(app-.*-\)[0-9]*x/the unit \1Nx/p' $process/cgroup
             tr '\0' '\n' <$process/cmdline | grep '^unix:' ;;
         esac
@@ -227,7 +229,7 @@ runs() {
     filters
 }
 left() {
-    for i in $(seq 100); do [ -z "$(filters)" ] || sleep 0.1; done
+    for i in $(seq 600); do [ -n "$(filters)" ] || break; sleep 0.1; done
     echo "left: $(filters)."
 }
 runs
