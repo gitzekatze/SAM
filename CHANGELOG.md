@@ -26,6 +26,11 @@ words.
 - An AppImage without a sandbox opens on a page of its own. It says how risky the
   app is and all that it may do, and you change that there before you press
   "Create Sandbox". Without that, SAM keeps nothing of it.
+- The settings of an app have the short names and the groups of the earlier SAM
+  again, such as "Network access" and "Passwords & keyring". SAM keeps what it
+  proposed for an app when you added it, and `sam-jail --json info` says where a
+  setting is another now, what raises the risk, and what your computer lacks for
+  the app.
 - Presets, repair tools, translations and updates by SAM itself were parts of
   the earlier SAM and are not in this one. Its whole code and its notes stay
   in the history under the tag `archive/todays-sam`.

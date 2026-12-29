@@ -387,12 +387,12 @@ that takes it from there agrees to whatever file lies there.
 
    | What you see | What may be missing |
    |---|---|
-   | The app finds no internet | Internet and local network |
-   | No window appears | Older windows (X11) |
+   | The app finds no internet | Network access |
+   | No window appears | X11 / XWayland |
    | It complains about a sandbox and ends | Sandboxes of its own |
    | It does not see your files | The folder, or open the file with the app |
    | It does not find your game controller | Game controllers. If that is on, start the app again while the controller is there |
-   | It forgets your login | Saved passwords. Read [what that means](permissions.md#desktop) first |
+   | It forgets your login | Passwords & keyring. Read [what that means](permissions.md#desktop) first |
 
    An app can print anything, also a false reason. Allow only what fits the
    app.

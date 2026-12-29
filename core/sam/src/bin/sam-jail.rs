@@ -136,15 +136,23 @@
 // - locations: a location's path as it may be `shown`, and the `path` of what was
 //   `added`, or an empty one.
 // - info: what list has of the app, whether it is a `terminal` program, which
-//   entries of `others` start its AppImage without SAM, and its `rows` in the
-//   page's order. A row's `words` (sam::risk) say what it gives the app beside the
-//   rest, for one that is off what its first choice would give, and at the
-//   end why SAM shows its folder read-only although the app may change it;
-//   for one rated "refused" they say why a place rule refuses it. Its `label`
-//   is a word or two for a glance at what is on, empty where SAM has none;
-//   rows may share one, as the folders that the person added do. A row
-//   without choices only tells something, but for the one with the key
-//   "folder:", which adds a folder. A broken app has no rows. The `path` and
+//   entries of `others` start its AppImage without SAM, the `groups` of its page
+//   in their order, each with its `title` and a `line` of what it is about, and
+//   its `rows` in the same order, each with the title of its `group`. The `risk`
+//   is the rating of all that is on, and `raises` a sentence on what raises it.
+//   A row has a short `title` and a `line` of what it is for. Its `words`
+//   (sam::risk) say what it gives the app beside the rest, for one that is off
+//   what its first choice would give, and at the end why SAM shows its folder
+//   read-only although the app may change it; for one rated "refused" they say
+//   why a place rule refuses it. Each of its choices has the `rating` that it
+//   would bring, "off" an empty one. Its `label` is a word or two for a glance at
+//   what is on, empty where SAM has none; rows may share one, as the folders
+//   that the person added do. A row without choices only tells something, but for the one with the key
+//   "folder:", which adds a folder. Three sentences of a row are empty where
+//   there is nothing to say: `proposal`, what SAM recommends where more is on
+//   than it proposed, or what it proposed where less is; `hint`, what the app
+//   may miss by the setting; and `lacks`, what this computer lacks for it. A
+//   broken app has no rows, no risk and nothing that raises it. The `path` and
 //   the `key` are exact, to hand back and not to show; the rest may be shown.
 //   No field of list's or info's reply is missing or null; an empty text
 //   means none.
@@ -164,8 +172,8 @@
 // desktop's question about a link once the app has ended (portal::finish).
 //
 // The question about a new app without a file handed in has a page
-// (apps::page): `calls`, `shown` and `says` may be shown as they are, and `rows`
-// have the form of info's. Each line of the question's `may` is in the `words`
+// (apps::page): `calls`, `shown` and `says` may be shown as they are, and `rows`,
+// `groups`, `risk` and `raises` have the form of info's. Each line of the question's `may` is in the `words`
 // of a row that is on, with the same place where it names a folder. There the
 // answer may also be a change, a line of JSON such as ["network.access","off"],
 // with the `key` of a row and the value of one of its choices, as set takes
