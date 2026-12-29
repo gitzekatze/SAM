@@ -26,31 +26,26 @@
 // that name by then, but only one that is a /dev/video* too.
 
 use crate::{boxes::Base, pads::number, read_text};
-use std::fs::{self, DirEntry};
-use std::path::Path;
+use std::fs;
 
-// Has the box `b` show each camera that is there.
+// Has the box `b` show each camera that is there, of the 256 names that the
+// kernel has for them. A link, and what is no device, has the number 0:0, of
+// which udev has no record. In a record "capture" comes first.
 pub fn show(b: &mut Base) {
-    for node in fs::read_dir("/dev").into_iter().flatten().flatten() {
-        let _ = add(b, &node);
+    for name in (0..256).map(|n| format!("video{n}")) {
+        let node = format!("/dev/{name}");
+        let number = fs::symlink_metadata(&node).map(|seen| number(&seen));
+        let number = number.unwrap_or_default();
+        let udev = read_text(format!("/run/udev/data/c{number}").as_ref(), false);
+        let camera = |line: &str| {
+            line.starts_with("E:ID_V4L_CAPABILITIES=:capture:") && !line.contains(":video_output:")
+        };
+        let folder = fs::canonicalize(format!("/sys/dev/char/{number}"));
+        if let (Ok(folder), true) = (folder, udev.is_ok_and(|u| u.lines().any(camera))) {
+            b.device(node.as_ref());
+            b.bind_try(&folder);
+            let link = format!("/sys/class/video4linux/{name}");
+            b.args(["--symlink".into(), folder, link.into()]);
+        }
     }
-}
-
-// Has the box `b` show the node `node`, if it is a camera's. A link, and what is
-// no device, has the number 0:0, of which udev has no record.
-fn add(b: &mut Base, node: &DirEntry) -> Option<()> {
-    let name = node.file_name().into_string().ok()?;
-    let number = number(&node.metadata().ok()?);
-    let udev = read_text(format!("/run/udev/data/c{number}").as_ref(), false).ok()?;
-    let mut says = udev.lines();
-    let can = says.find_map(|l| l.strip_prefix("E:ID_V4L_CAPABILITIES="))?;
-    if !name.starts_with("video") || !can.contains(":capture:") || can.contains(":video_output:") {
-        return None;
-    }
-    let folder = fs::canonicalize(format!("/sys/dev/char/{number}")).ok()?;
-    b.device(&node.path());
-    b.bind_try(&folder);
-    let link = Path::new("/sys/class/video4linux").join(name);
-    b.args(["--symlink".into(), folder, link]);
-    Some(())
 }
