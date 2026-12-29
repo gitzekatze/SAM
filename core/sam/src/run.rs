@@ -101,14 +101,20 @@
 //   SAM lays into the box itself, right before it lets the box go on and
 //   while the app runs (pads.rs);
 // - with devices.camera, the cameras that are there at the start (cameras.rs);
+// - with desktop.ssh_agent, the socket of the SSH agent that SSH_AUTH_SOCK names,
+//   at a place of the box's own, and nothing that lies beside it: GnuPG's agent,
+//   for example, has one for its own commands there. Where nothing answers, or an
+//   app could have put another socket there (Host::own_socket), the app starts
+//   without an agent, and SAM says why. SAM asks the agent nothing;
 // - SAM's helper as the box's first process (Bubblewrap's --as-pid-1, so
 //   that the app shares the helper's Landlock domain, which signals within
 //   the box need): it lets the app write /dev (devices' own requests need
 //   it), /proc, /tmp, /var/tmp, the runtime folder, the home and the
 //   places shown writable alone,
-//   starts APP/AppRun with `args` and the app's variables, in its home,
-//   reports, and stays until every process in the box has ended, with the
-//   app's own exit code (sam-jail-inside.rs);
+//   starts APP/AppRun with the app's launch arguments, `args` and the app's
+//   variables, those of the person among them, in its home, reports, and stays
+//   until every process in the box has ended, with the app's own exit code
+//   (sam-jail-inside.rs);
 // - its input, SAM's own, and for its output and its errors SAM's own where
 //   that is a file or a pipe, else a pipe to SAM, which passes them on; but
 //   never a terminal. Where SAM's input and output are one, the app has a
@@ -217,6 +223,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read, Seek, Write};
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
@@ -473,6 +480,7 @@ pub fn start(
         nested_sandboxes: permissions.engine.nested_sandboxes,
         x86_32: record.x86_32,
         network,
+        all_of_usr: permissions.files.all_of_usr,
     };
     let var = |name: &str| std::env::var_os(name);
     let mut b = boxes::base(bwrap, host, var, helper, kind)?;
@@ -638,7 +646,7 @@ pub fn start(
         rooms::show(&mut twin).map(|()| twin)
     });
     // After the twin, so that no room could ask for a room or shows a
-    // controller or a camera.
+    // controller, a camera or the SSH agent.
     let asks = links::socket(&mut b, &mine.0, "rooms")?;
     let mut pads = None;
     if permissions.devices.game_controllers {
@@ -646,6 +654,14 @@ pub fn start(
     }
     if permissions.devices.camera {
         crate::cameras::show(&mut b);
+    }
+    if desktop.ssh_agent {
+        let at = var("SSH_AUTH_SOCK").unwrap_or_default();
+        match host.own_socket(at.as_ref()) {
+            Ok(agent) => b.socket(agent, "ssh-agent.sock", "SSH_AUTH_SOCK", ""),
+            Err(_) if at.is_empty() => tell("SAM found no SSH agent, as SSH_AUTH_SOCK is not set"),
+            Err(e) => tell(&format!("SAM found no SSH agent at {}: {e}", quoted(&at))),
+        }
     }
     let mut inside = Vec::new();
     let errors = io::stderr().as_fd().try_clone_to_owned().map_err(fail)?;
@@ -681,13 +697,32 @@ pub fn start(
         ("XDG_CONFIG_DIRS", OsStr::new(&settings)),
         ("APPIMAGE_EXTRACT_AND_RUN", OsStr::new("1")),
     ];
-    for (name, value) in variables.into_iter().chain(named) {
-        let mut pair = OsString::from(name);
-        pair.push("=");
-        pair.push(value);
-        inside.extend(["--set".into(), pair]);
+    let variables: Vec<_> = variables.into_iter().chain(named).collect();
+    // The person's variables go the same way, so none acts on Bubblewrap, on the
+    // helper before its layers hold, or on another box. Those that SAM sets, here or
+    // for the box, name what the app has there, and count.
+    let launch = &permissions.launch;
+    let given = launch.variables.iter();
+    let given = given.map(|(name, value)| (&name[..], OsStr::new(value)));
+    let given = given.filter(|(name, _)| {
+        let own = b.sets(name) || variables.iter().any(|own| own.0 == *name);
+        if own {
+            tell(&format!(
+                "SAM sets the variable {name} itself, so the app does not get yours"
+            ));
+        }
+        !own
+    });
+    // In a file and not in the command, which every user of the computer can read.
+    let mut set = Vec::new();
+    for (name, value) in variables.iter().copied().chain(given) {
+        set.extend([name.as_bytes(), b"=", value.as_bytes(), b"\0"].concat());
     }
+    let set = crate::sealed(c"sam-variables", &set).map_err(fail)?;
+    inside.extend(["--set".into(), b.pass(set).to_string().into()]);
+    // Behind the "--" all is the app's: its launch arguments, then this start's.
     inside.extend(["--".into(), format!("{APP}/AppRun").into()]);
+    inside.extend(launch.arguments.split_whitespace().map(OsString::from));
     inside.extend(app.args.iter().cloned());
     let (mut command, mut report, held) = boxed(b, &inside, host)?;
     let streams = terminal::streams(&mut command, person, output, errors, log);
@@ -822,13 +857,17 @@ pub fn start(
     let (learned, lines) =
         names.unwrap_or_else(|e| (false, vec![format!("SAM keeps no name for the app: {e}")]));
     lines.iter().for_each(|line| tell(line));
+    let soon = failed && ran.as_secs() < 10;
+    if soon {
+        log::fails(host.home(), &id);
+    }
     Ok(Ended {
         code,
         success,
         summary,
         layers,
         reason: reason.flatten(),
-        soon: failed && ran.as_secs() < 10,
+        soon,
         again: failed && learned,
     })
 }

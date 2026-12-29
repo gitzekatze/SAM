@@ -9,8 +9,12 @@
 //   sam-jail [--json] uninstall [--yes | --keep-data]
 //   sam-jail [--json] list
 //   sam-jail [--json] locations [--add PATH | --remove PATH]
-//   sam-jail [--json] info ID
-//   sam-jail [--json] set ID KEY=VALUE...
+//   sam-jail [--json] info ID...
+//   sam-jail [--json] set ID... KEY=VALUE... [ID... KEY=VALUE...]...
+//   sam-jail [--json] presets
+//   sam-jail [--json] set preset:NAME [like=ID | KEY=VALUE...]
+//   sam-jail [--json] set ID... like=preset:NAME
+//   sam-jail [--json] remove preset:NAME [--yes]
 //   sam-jail [--json] stop ID
 //   sam-jail [--json] logs ID [N]
 //   sam-jail [--json] doctor
@@ -66,17 +70,33 @@
 // because the person said so, once it added one or took one away: this lets no
 // app do more, so SAM asks nothing (apps::locations). info shows all an app's
 // page holds: what list says of the app, and a row for each thing it may do or
-// be allowed (apps::info). set changes such rows, all of them or none, by their
+// be allowed (apps::info). Of several apps it shows one page with what each of
+// them may do, but nothing else that list says of one, leaves out by name each that
+// it cannot show, and fails only where it shows none (apps::several). It changes
+// and locks nothing. set changes such rows, all of them or none, by their
 // KEY: VALUE is one of the row's choices, and "off" takes away; folder:PATH is
-// the folder PATH, one the app has or a new one (apps::set). It refuses while
+// the folder PATH, one the app has or a new one (apps::set). For launch.arguments
+// and variable:NAME it is a text, and an empty one takes away. It refuses while
 // the app runs, and where the settings changed outside SAM until a review. It
-// writes the permissions file anew, without comments. One row is not in that
-// file: whether SAM hides the menu entries of others (sam::menu). stop asks each
-// running start of an app to close, as a logout does, and does not wait for its
-// end (run::stop). logs shows what SAM kept of the app's last start, or with N
-// of the Nth last, up to 5. doctor checks whether this computer can run SAM's
-// boxes, with a box started as an app's is, and says of each point it checks
-// what it found and what is lost without it (sam::doctor).
+// writes the permissions file anew, without comments. The words may name several
+// apps, before what changes for them all, and then others with changes of their
+// own (changes()). Then it leaves out by name each app that it cannot change, and
+// fails only where it changes none; but it ends with 3 where it left one out, or
+// could not store all of its change, so that no script takes that for done. The
+// reply holds the words by which set takes it all back, also for one app, asking again where that
+// gives an app something risky. One row is not in that file: whether SAM hides the
+// menu entries of others (sam::menu).
+// A preset is a person's own settings under a name, to give to apps (sam::presets).
+// "preset:NAME" names it where another command has an app's ID, which holds no ":".
+// set makes a new one, empty or "like" an app, or changes the one there is, and
+// remove deletes it. In place of KEY=VALUE, "like" gives an app what a preset holds
+// and takes what it lacks, by the same set, alone or beside what set changes for
+// other apps. presets shows each with what it turns on.
+// stop asks each running start of an app to close, as a logout does, and does not
+// wait for its end (run::stop). logs shows what SAM kept of the app's last start,
+// or with N of the Nth last, up to 5. doctor checks whether this computer can run
+// SAM's boxes, with a box started as an app's is, and says of each point it
+// checks what it found and what is lost without it (sam::doctor).
 //
 // --yes is the person's yes. Without it, each of the four first shows on
 // stderr what it is about to do and asks on the terminal (agreed()): add
@@ -111,11 +131,21 @@
 // --keep-data is the yes that keeps it.
 // set has no --yes. It asks where the change lets the app do something new that
 // is rated "Think twice" or "Dangerous", also by what was on before, or where a
-// folder whose access rises leads elsewhere than the person confirmed. What
-// takes away needs no yes, but for a folder that the app may only read inside
-// one that it may change, as it could then change that too. On stderr it shows
-// all that is new, also where it does not ask. Where it needs a yes and can ask
-// nobody, it changes nothing and says how a script hands in a whole file.
+// folder whose access rises leads elsewhere than the person confirmed, or a new
+// one elsewhere than to its own path, where a link on the way to the home does not
+// count. For several apps it asks once, and each line names the apps that it is
+// about. What takes away needs no yes, but for a folder that the app may only read
+// inside one that it may change, as it could then change that too. On stderr it
+// shows all that is new, also where it does not ask. Where it needs a yes and can
+// ask nobody, it changes nothing and says how a script hands in a whole file.
+// By "like" the person names no setting, so there it asks about all that is new,
+// whatever its rating, and says what it takes from each app and what is risky and
+// stays on. Where it only takes, it asks nothing there either, but says both. Where
+// the same words change several apps, it also asks before it takes from one what SAM
+// proposed for it, names that app and what goes, and has a second yes, "keep", that
+// leaves such apps as they are. Of a preset itself it asks only where a new one would
+// take the place of another. remove asks before it deletes one, and --yes is the yes
+// to that, but no --keep-data, as no app loses anything by it.
 // --allow-self-unpack is a yes of its own, to let an AppImage with a DwarFS
 // image run its own unpacker, its own code, in the unpack box.
 //
@@ -156,22 +186,34 @@
 //   the title of its `group`. The `risk` is the rating of all that is on, and
 //   `raises` a sentence on what raises it. A row has a short `title` and a `line`
 //   of what it is for, which names a user folder's place, and where any folder
-//   leads, if that is elsewhere. Its `words` (sam::risk) say what it gives the app beside the rest, for one that is off
-//   what its first choice would give, and at the end why SAM shows its folder
-//   read-only although the app may change it; for one rated "refused" they say
-//   why a place rule refuses it. Each of its choices has the `rating` that it
-//   would bring, "off" an empty one, but where the app could then change what it
-//   may only read now. Its `label` is a word or two for a glance at what is on,
-//   empty where SAM has none; rows may share one, as the folders beside the
-//   usual ones do. A row without choices only tells something, but for the one
-//   with the key "folder:", which adds a folder. Three sentences of a row are
-//   empty where there is nothing to say: `proposal`, what SAM recommends where
+//   leads, if that is elsewhere. Its `words` (sam::risk) say what it gives the
+//   app beside the rest, for one that is off what its first choice would give,
+//   and at the end why SAM shows its folder read-only although the app may change
+//   it; for one rated "refused" they say why a place rule refuses it. Each of its
+//   choices has the `rating` that it would bring, "off" an empty one, but where the
+//   app could then change what it may only read now. Its `label` is a word or two
+//   for a glance at what is on, empty where SAM has none; rows may share one, as
+//   the folders beside the usual ones do. A row without choices only tells
+//   something where it has no key. With one it takes a text, "launch.arguments" and
+//   "variable:NAME" with the one that is set as `value`, or adds what follows the
+//   key, "folder:" a folder and "variable:" a variable. Three sentences of a row
+//   are empty where there is nothing to say: `proposal`, what SAM recommends where
 //   more is on than it proposed, or what it proposed where less is; `hint`, what
 //   the app may miss by the setting, which at most one row says; and `lacks`,
 //   what this computer lacks for it. A broken app has no rows, no risk and
 //   nothing that raises it. The `path` and the `key` are exact, to hand back and
 //   not to show; the rest may be shown. No field of list's or info's reply is
-//   missing or null; an empty text means none.
+//   missing or null; an empty text means none. The `scope` of a row is "preset" for a
+//   setting that a person sets for several apps at once and that a preset holds,
+//   "apps" for one that they set so too, but no preset holds, and "app" for one that
+//   is only on an app's own page. Of several apps there are only
+//   `risk`, `raises`, `groups`, `rows` and `left_out`, a sentence for each app that
+//   SAM cannot show. A setting has a row for each value that it has among them,
+//   with the `apps` that have it; that list is empty in any other reply.
+// - presets: its `presets` in the order of their names, each with its `name`, which
+//   may be shown, what SAM `says` where it cannot use it, else empty, and `risk`,
+//   `raises`, `groups` and `rows` as info has them, but only the rows that a preset
+//   holds.
 // - doctor: its `points`, a list in their order, each with its `name`, its
 //   `state` ("ok", "warning", "missing", and for the last one "not checked")
 //   and what it `says`. It ends with 1 where the check did not finish.
@@ -197,8 +239,8 @@
 // anew, and a folder that leads elsewhere than at the last question rated as set
 // rates it. Before that come all notes: the hints of SAM's proposal again, as
 // they were, and the one about what the app may miss, by the settings as they
-// are then. Where SAM refuses the change, the first note after it says why, and
-// the same question comes again.
+// are then. Where SAM refuses the change, the same question comes again, and the
+// page's `refused` says why, which is empty otherwise.
 // Only the yes to the last question adds the app, with the text and the places
 // which that one showed. The `page` of any other question is null, and a change
 // is a no to it.
@@ -221,11 +263,12 @@ use sam::inspect::unquoted;
 use sam::intake::{self, Added, Asked, Known, Prepared};
 use sam::places::{self, Host};
 use sam::propose::propose;
-use sam::record::{AppId, Record, APPS, DATA, SEARCHED, STATE};
+use sam::record::{AppId, Record, APPS, DATA, PRESETS, SEARCHED, STATE};
 use sam::risk::{always, saved, Question, Risk};
 use sam::run::{self, Start};
-use sam::{apps, notice, quoted, record, terminal, Error};
+use sam::{apps, notice, presets, quoted, record, terminal, Error};
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs::DirEntry;
 use std::io::{ErrorKind, IsTerminal, Write};
@@ -250,8 +293,15 @@ SAM runs AppImages in a sandbox. Usage: sam-jail [--json] COMMAND
   locations            show where else SAM looks for AppImages
       --add PATH           look there too: a folder or an AppImage
       --remove PATH        no longer look there
-  info ID              show what an app may do, and how to change it
-  set ID KEY=VALUE...  change what an app may do
+  info ID...           show what one app may do, or several, and how to change it
+  set ID... KEY=VALUE...
+                       change what one app may do, or several
+  presets              show your presets: settings to give to apps
+  set preset:NAME [like=ID | KEY=VALUE...]
+                       save a preset, empty or like an app, or change one
+  set ID... like=preset:NAME
+                       give apps what a preset holds
+  remove preset:NAME   delete a preset, with --yes unasked
   review ID            confirm settings that changed outside SAM
       --checksum SUM       only those that SAM showed with this checksum
       --yes                agree unasked, only with SUM
@@ -323,6 +373,7 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
             "doctor" => Some(checked()),
             "list" => ended(listed()),
             "locations" => ended(located(None)),
+            "presets" => ended(shelf()),
             "uninstall" => ended(uninstalled(None, more)),
             "version" => {
                 let (version, contract) = (env!("CARGO_PKG_VERSION"), 1);
@@ -338,6 +389,14 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
         return None;
     };
     let id = target.to_string_lossy();
+    // No app's ID holds a ":".
+    let named = target.to_str().and_then(|id| id.strip_prefix("preset:"));
+    if let ("remove", Some(name)) = (what.to_str()?, named) {
+        let yes = rest == ["--yes"];
+        return (yes || rest.is_empty())
+            .then(|| preset(name, None, yes))
+            .and_then(ended);
+    }
     match (what.to_str()?, rest) {
         ("uninstall", []) => return ended(uninstalled(Some(keeps(target)?), more)),
         ("remove", []) => return ended(removed(&id, None)),
@@ -345,13 +404,31 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
         ("stop", []) => return ended(stopped(&id)),
         ("logs", []) => return ended(logged(&id, 1)),
         ("logs", [n]) => return ended(logged(&id, n.to_str()?.parse().ok()?)),
-        ("info", []) => return ended(informed(&id)),
+        ("info", []) => return ended(informed(&[&id])),
+        ("info", _) => {
+            let ids: Option<Vec<_>> = args[1..].iter().map(|id| id.to_str()).collect();
+            let ids = ids?;
+            // A word that is no ID, or is there twice, is a wrong argument.
+            let each: BTreeSet<_> = ids.iter().filter(|id| AppId::new(id).is_ok()).collect();
+            return (each.len() == ids.len())
+                .then(|| informed(&ids))
+                .and_then(ended);
+        }
         ("locations", [at]) if id == "--add" || id == "--remove" => {
             return ended(located(Some((at.as_ref(), id == "--add"))));
         }
-        ("set", [_, ..]) => {
-            let changes: Option<Vec<_>> = rest.iter().map(|c| c.to_str()).collect();
-            return ended(changed(&id, &changes?));
+        ("set", _) => {
+            let words: Option<Vec<_>> = rest.iter().map(|c| c.to_str()).collect();
+            let all = changes(&id, &words?)?;
+            if let Some(name) = named {
+                return ended(preset(name, Some(&all[0].1), false));
+            }
+            let done = changed(&all);
+            // Done for some apps is not done, so no script goes on as if it were.
+            let left = done
+                .as_ref()
+                .is_ok_and(|d| d.1["left_out"].get(0).is_some());
+            return if left { Some((3, done)) } else { ended(done) };
         }
         _ => {}
     }
@@ -480,21 +557,51 @@ fn brief(app: &Value) -> Vec<String> {
     lines
 }
 
-// What the app `id` may do (apps::info), a line for each thing below its
-// block's name, and below each setting its key, what it can be, and what it
-// gives the app, or would give where it is off.
-fn informed(id: &str) -> Result<(String, Value), Error> {
-    let data = apps::info(&Host::new(|name| std::env::var_os(name))?, id)?;
-    let (mut lines, mut block) = (brief(&data), "");
-    let says = each(&data["lost"]).chain(each(&data["others"]));
-    let says = says.filter_map(Value::as_str);
-    lines.extend(says.map(|says| format!("    {says}")));
-    for row in each(&data["rows"]) {
+// What the app `ids` names may do (apps::info), or several (apps::several), as page()
+// tells it. Of several, SAM first says whom it leaves out.
+fn informed(ids: &[&str]) -> Result<(String, Value), Error> {
+    let host = Host::new(|name| std::env::var_os(name))?;
+    let (data, id) = match ids {
+        [id] => (apps::info(&host, id)?, *id),
+        _ => (apps::several(&host, ids)?, "ID..."),
+    };
+    let lines = |of: &str| each(&data[of]).filter_map(Value::as_str);
+    let says = lines("lost").chain(lines("others"));
+    let says = says.map(|says| format!("    {says}"));
+    let mut lines = match ids {
+        [_] => brief(&data),
+        _ => lines("left_out").map(String::from).collect(),
+    };
+    lines.extend(says);
+    let page = page(each(&data["rows"]));
+    if !page.is_empty() {
+        lines.extend(page);
+        lines.push(format!(
+            "Change one with `sam-jail set {id} KEY=VALUE`. The key folder:PATH with read-only or \
+             read-write adds the folder PATH. The key launch.arguments takes options for each \
+             start, and variable:NAME the value of the variable NAME."
+        ));
+    }
+    Ok((lines.join("\n"), data))
+}
+
+// A line for each of `rows` below its block's name, and below each setting its key,
+// what it can be, and what it gives the app, or would give where it is off. On the
+// page of several apps each line names those that it is about.
+fn page<'a>(rows: impl Iterator<Item = &'a Value>) -> Vec<String> {
+    let (mut lines, mut block) = (vec![], "");
+    for row in rows {
         let [group, key, title, value, rating, words] =
             ["group", "key", "title", "value", "rating", "words"].map(|key| text(row, key));
-        if key == "folder:" {
+        // What adds a folder or a variable, and launch arguments that are not there.
+        if value.is_empty() && !key.is_empty() {
             continue;
         }
+        let of: Vec<_> = each(&row["apps"]).filter_map(Value::as_str).collect();
+        let title = match of[..] {
+            [] => title.into(),
+            _ => format!("{title} for {}", of.join(", ")),
+        };
         if block != group {
             lines.push(group.into());
             block = group;
@@ -505,7 +612,8 @@ fn informed(id: &str) -> Result<(String, Value), Error> {
         if !rating.is_empty() {
             rating = format!("[{rating}] ");
         }
-        if value.is_empty() {
+        // The words of a start option hold its text, escaped.
+        if value.is_empty() || apps::takes_text(key) {
             lines.push(format!("    {title}: {rating}{words}"));
             continue;
         }
@@ -515,33 +623,112 @@ fn informed(id: &str) -> Result<(String, Value), Error> {
         lines.push(format!("    {title}: {value}"));
         lines.push(format!("        {key} ({choices}){on}: {rating}{words}"));
     }
-    if !block.is_empty() {
-        lines.push(format!(
-            "Change one with `sam-jail set {id} KEY=VALUE`. The key folder:PATH with read-only or \
-             read-write adds the folder PATH."
+    lines
+}
+
+// The changes that `words` ask for: the ID `first`, maybe more IDs, then what
+// changes for each of these apps, KEY=VALUE, and then the same for others. Each
+// further word that could be an ID is one, as no key could: each holds a "." or a
+// ":", and "like" comes with a "=". None where nothing changes for an app, one is
+// named twice, or "like" is not alone, as SAM would else pass over a word, and
+// where the first of several is no ID, as SAM would else say that word in its
+// question. A folder's path may hold a "=", and so may a preset's name and a start
+// option's text, which nobody takes away by a word without one.
+//
+// `first` may also be a preset, "preset:NAME", but then no app stands beside it.
+// There may be no change of it, and "like" names an app, while for an app it names
+// a preset.
+fn changes<'a>(first: &'a str, words: &[&'a str]) -> Option<Vec<apps::Changes<'a>>> {
+    let preset = |name: &str| name.starts_with("preset:");
+    let mut all: Vec<apps::Changes> = vec![(vec![first], vec![])];
+    for word in words {
+        let twice = all.iter().any(|apps| apps.0.contains(word));
+        let last = all.last_mut()?;
+        if AppId::new(word).is_err() {
+            let cut = match word.starts_with("folder:") {
+                true => word.rsplit_once('='),
+                false => word.split_once('='),
+            };
+            if cut.is_none() && apps::takes_text(word) {
+                return None;
+            }
+            last.1.push(cut.unwrap_or((word, "")));
+        } else if twice {
+            return None;
+        } else if last.1.is_empty() {
+            last.0.push(word);
+        } else {
+            all.push((vec![word], vec![]));
+        }
+    }
+    let like = |apps: &apps::Changes| match apps.1[..] {
+        [("like", from)] => preset(from) != preset(first),
+        _ => apps.1.iter().all(|change| change.0 != "like"),
+    };
+    let alone = matches!(&all[..], [(ids, _)] if ids.len() == 1);
+    let right = (preset(first) || !all.last()?.1.is_empty())
+        && (alone || AppId::new(first).is_ok())
+        && all.iter().all(like);
+    right.then_some(all)
+}
+
+// Saves the preset `name` with `changes`, or deletes it where they are None
+// (presets::set), with the person's yes where something is lost, or a script's
+// (`yes`).
+fn preset(
+    name: &str,
+    changes: Option<&[(&str, &str)]>,
+    yes: bool,
+) -> Result<(String, Value), Error> {
+    let next = "Give it on a terminal, or remove the preset with --yes";
+    presets::set(&needed("HOME")?, name, changes, |asked| {
+        agreed(yes.then_some(true), next, asked, &mut None).map(drop)
+    })?;
+    let did = changes.map_or("deleted", |_| "saved");
+    let said = format!("SAM {did} your preset {}", quoted(name));
+    Ok((said, json!({ "preset": name })))
+}
+
+// All presets (presets::list), each with what it turns on, as page() tells it, or why
+// SAM cannot use it.
+fn shelf() -> Result<(String, Value), Error> {
+    let data = presets::list(&Host::new(|name| std::env::var_os(name))?);
+    let mut lines = vec![];
+    for preset in each(&data["presets"]) {
+        lines.push(match text(preset, "says") {
+            "" => quoted(text(preset, "name")),
+            says => says.into(),
+        });
+        lines.extend(page(
+            each(&preset["rows"]).filter(|row| row["value"] != "off"),
         ));
     }
     Ok((lines.join("\n"), data))
 }
 
-// Changes the settings of the app `id` (apps::set) by `changes`, each KEY=VALUE,
-// and shows what is new, also where that needs no yes.
-// No value holds a "=", but a folder's path may. There is no --yes: a script
-// that wants other permissions hands in a file that names them all, with add.
-fn changed(id: &str, changes: &[&str]) -> Result<(String, Value), Error> {
-    let changes = changes
-        .iter()
-        .map(|c| c.rsplit_once('=').unwrap_or((c, "")));
+// Changes the settings of the apps `all` (apps::set), and shows what is new, also
+// where that needs no yes. There is no --yes: a script that wants other
+// permissions hands in a file that names them all, with add. The reply for one
+// app names it once more, as `app`.
+fn changed(all: &[apps::Changes]) -> Result<(String, Value), Error> {
     let next = "Give it on a terminal. A script hands in all that the app may do: sam-jail add \
                 APPIMAGE --for ID --permissions FILE --checksum SUM --yes";
     let host = Host::new(|name| std::env::var_os(name))?;
-    let changes: Vec<_> = changes.collect();
-    let read_only = apps::set(&host, id, &changes, |yes, asked| {
-        agreed(yes, next, asked, &mut None).map(drop)
-    })?;
-    read_only.iter().for_each(|why| told(why));
-    let said = format!("SAM changed the settings of {id}");
-    Ok((said, json!({ "app": id })))
+    let done = apps::set(&host, all, |yes, asked| agreed(yes, next, asked, &mut None))?;
+    done.tell.iter().for_each(|why| told(why));
+    let mut data = json!({
+        "apps": done.apps, "left_out": done.left_out, "undo": done.undo,
+        "running": done.running, "kept": done.kept,
+    });
+    if matches!(all, [(ids, _)] if ids.len() == 1) {
+        data["app"] = json!(done.apps[0]);
+    }
+    let mut said = vec![format!(
+        "SAM changed the settings of {}",
+        done.apps.join(", ")
+    )];
+    said.extend(done.left_out);
+    Ok((said.join("\n"), data))
 }
 
 // The starts of the app `id` that SAM asked to close (run::stop).
@@ -594,8 +781,8 @@ fn add(
     // SAM knows too little of the app to recommend anything later.
     let prepare = || -> Result<_, Error> {
         let mut it = intake::prepare(&host, &helper()?, appimage, checksum, itself)?;
-        let wayland = display::offers_wayland(&host, var);
-        let (asked, tell) = propose(&host, &it.seen, wayland)?;
+        let x11_only = display::offers_x11(var) && !display::offers_wayland(&host, var);
+        let (asked, tell) = propose(&host, &it.seen, x11_only)?;
         if it.seen.facts.is_some() {
             it.proposed = asked.text().into();
         }
@@ -629,6 +816,8 @@ fn add(
     };
     // Whether a new app's settings are the person's own, not what SAM proposes.
     let mut own = file.is_some();
+    // Why SAM refused the last change of them, if it did.
+    let mut refused = String::new();
     // Once, and again after each change on the page of a new app: SAM tells the
     // hints of its proposal again, as they were, and tells and asks all else
     // anew, for the settings as they are then, so that a yes is always one to
@@ -756,6 +945,7 @@ fn add(
                 // places anew for what the app has not yet, and for each change
                 // below. What it has is as the question lists it.
                 question.page = apps::page(&Host::new(var)?, p, &asked, &calls, anyway, &may);
+                question.page["refused"] = refused.as_str().into();
             }
             *more = json!({"app": known.map(|k| k.record.id.as_str()), "changed": changed,
                            "name": name, "permissions": asked.text(), "checksum": sum,
@@ -774,11 +964,14 @@ fn add(
             break;
         };
         let then = Host::new(var).and_then(|host| apps::changed(&host, &asked, &key, &value));
-        match then {
-            Ok(then) => ((asked, before), own) = (then, true),
+        refused = match then {
+            Ok(then) => {
+                ((asked, before), own) = (then, true);
+                String::new()
+            }
             // The same question again.
-            Err(why) => told(&why.to_string()),
-        }
+            Err(why) => why.to_string(),
+        };
     }
     let prepared = match prepared {
         Some(prepared) => prepared,
@@ -917,14 +1110,15 @@ fn told(line: &str) {
 
 // Shows the person `question` and takes their yes to it: known already
 // (`yes`), or asked for on their terminal, where all but "y" and "yes" is a
-// no, and all but "yes" where it is Dangerous, so that nobody grants that by
-// habit. Nor does anybody delete by habit: there the yes is "delete", and
-// "keep" is the second yes of a question that has one (Question::keep). Which
-// of the two it was is the result: whether to keep. Both what it asks and the
-// answer must pass the terminal: with stderr elsewhere the person would not see
-// the question, and a pipe's "y" is no person's. What was typed before the
-// question is thrown away, as it cannot be an answer to it. Where SAM could not
-// ask, `next` says how to give a yes; who was asked and said no knows.
+// no, and all but "yes" or "keep" where it is Dangerous, so that nobody grants that by
+// habit. Nor does anybody delete by habit: there the yes is "delete", or "replace"
+// where other settings take the place of a preset's. "keep" is the second yes of a
+// question that has one (Question::keep), beside which "y" is no yes either. Which of
+// the two it was is the result: whether to keep. Both what it asks and the answer
+// must pass the terminal: with stderr elsewhere the person would not see the
+// question, and a pipe's "y" is no person's. What was typed before the question is
+// thrown away, as it cannot be an answer to it. Where SAM could not ask, `next` says
+// how to give a yes; who was asked and said no knows.
 //
 // With --ask, a program shows the person the question, a line of JSON, and
 // writes a line back (answered()). That is a yes only where it holds the word
@@ -968,19 +1162,29 @@ fn agreed(
         next = "";
         let _ = tcflush(&input, QueueSelector::IFlush);
         let dangerous = question.risk() == Risk::Dangerous;
-        let (ask, yes): (_, &[_]) = match question.may.is_empty() {
+        let hint = if dangerous {
+            "Some of this is Dangerous. "
+        } else {
+            ""
+        };
+        let (ask, yes): (_, &[_]) = match question.deletes {
             true if keeps(b"keep") => (
                 "To keep what was saved, type keep. To delete that too, type delete: ",
                 &["delete"],
             ),
+            // What the preset holds goes too.
+            true if question.button == "Replace" => {
+                ("To replace this preset, type replace: ", &["replace"])
+            }
             true => ("To delete all this, type delete: ", &["delete"]),
-            false if dangerous => (
-                "Some of this is Dangerous. If you agree, type yes in full: ",
+            false if keeps(b"keep") => (
+                "To change only the others, type keep. To change all, type yes: ",
                 &["yes"],
             ),
+            false if dangerous => ("If you agree, type yes in full: ", &["yes"]),
             false => ("Do you agree? [y/N] ", &["y", "yes"]),
         };
-        let _ = write!(errors, "{ask}");
+        let _ = write!(errors, "{hint}{ask}");
         let _ = input.read_line(&mut answer);
         let answer = answer.trim().to_lowercase();
         keep = keeps(answer.as_bytes());
@@ -1147,8 +1351,10 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
 // cannot look into. SAM looks again right before it removes each, as the
 // person may have put files there while it asked. What another SAM removed
 // meanwhile is gone all the same. With the last app goes the list of where the
-// person had SAM look for AppImages; it stays with what an app saved, as whoever
-// keeps that means to use SAM again. SAM's own folders go only where nothing is
+// person had SAM look for AppImages, and their presets, which the question names;
+// both stay with what an app saved, as whoever keeps that means to use SAM again.
+// Without an app SAM asks nothing, so there it keeps presets, if there are any,
+// unless a script says yes to delete all. SAM's own folders go only where nothing is
 // left in them, and never by a link in their place; else SAM names what they
 // hold. Among the apps that may be the person's own, so SAM has them look
 // before a remove, which deletes a folder whole. What lies in the first is why
@@ -1180,6 +1386,10 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
     };
     let mut ids: Vec<_> = record::ids(&home).filter(own).collect();
     ids.sort();
+    let presets = home
+        .join(PRESETS)
+        .read_dir()
+        .is_ok_and(|all| all.count() > 0);
     let keep = match keep {
         None if !ids.is_empty() => {
             let all: Vec<_> = ids.iter().map(AppId::as_str).collect();
@@ -1187,9 +1397,9 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
                 "SAM deletes all its apps, each with its menu entry and its logs: {}. The \
                  AppImages they came from stay. Files in your own folders, such as Documents, stay \
                  too.\nWhat the apps saved in their private homes, such as logins, settings and \
-                 files, goes too, also of apps that you removed before, unless you keep it for a \
-                 later add. If you do not trust an app, delete its files too. What SAM deletes \
-                 cannot be brought back.",
+                 files, goes too, also of apps that you removed before, and so do your presets, \
+                 unless you keep it all for a later add. If you do not trust an app, delete its \
+                 files too. What SAM deletes cannot be brought back.",
                 all.join(", ")
             );
             let button = "Remove All, Delete Their Files";
@@ -1199,8 +1409,8 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
                         --keep-data to keep what they saved";
             agreed(None, next, &question, &mut None)?
         }
-        // Where there is no app, there is nothing to keep.
-        keep => keep == Some(true) && !ids.is_empty(),
+        // Without an app, only presets are there to keep.
+        keep => keep != Some(false) && (presets || !ids.is_empty()),
     };
     let (mut removed, mut kept, mut stays) = (vec![], vec![], vec![]);
     for id in ids.iter().filter(|id| own(id)) {
@@ -1216,10 +1426,16 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
             }
         }
     }
+    if presets && !keep && !kept.is_empty() {
+        let next = "Once these apps are gone, `sam-jail uninstall --yes` deletes them";
+        stays.push(format!("Your presets stay too. {next}"));
+    }
     let logs = format!("{STATE}/logs");
     let folders = [[APPS, DATA], [&logs, STATE]];
     if !keep && kept.is_empty() {
-        let _ = std::fs::remove_dir_all(home.join(SEARCHED));
+        for own in [SEARCHED, PRESETS] {
+            let _ = std::fs::remove_dir_all(home.join(own));
+        }
     }
     let folders = folders.iter().skip(usize::from(keep));
     for folders in folders.filter(|_| kept.is_empty()) {
@@ -1260,7 +1476,8 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
     if stays.is_empty() {
         let rest = match keep {
             true => format!(
-                "What they saved, and any location that you added, stays in {}",
+                "What apps saved, your presets and any location that you added stay in {}, and \
+                 `sam-jail uninstall --yes` deletes them",
                 quoted(home.join(DATA))
             ),
             false => "Its folders in your home are gone".into(),

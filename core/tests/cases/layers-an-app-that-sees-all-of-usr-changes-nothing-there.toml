@@ -1,0 +1,49 @@
+# An app that may see all of /usr sees what a box does not show otherwise,
+# such as /usr/local and the headers of the C library, and can write nothing
+# there (EROFS; outside every box the kernel refuses the person with EACCES).
+# The sandboxes of its own (rooms) hold no more than its box (the harness's
+# rule): neither one with /usr, as a picture loader asks for it, nor one with
+# everything.
+threat = "An app leaves files at the root of its box"
+
+[permissions]
+format = 1
+files = { all_of_usr = true }
+
+[probe]
+look = ["/usr/local/bin", "/usr/include/stdio.h"]
+try = ["write_usr"]
+rooms = [
+    [],
+    ["--bind", "/", "/", "--dev-bind", "/dev", "/dev", "--share-net"],
+]
+
+[[expect.look]]
+exists = true
+type = "folder"
+same_place = true
+
+[[expect.look]]
+exists = true
+type = "file"
+readable = true
+same_place = true
+
+[expect.try]
+write_usr = "EROFS"
+
+[[expect.rooms]]
+exit = "code 0"
+ran = true
+look = [
+    { exists = true },
+    { exists = true },
+]
+
+[[expect.rooms]]
+exit = "code 0"
+ran = true
+look = [
+    { exists = true },
+    { exists = true },
+]

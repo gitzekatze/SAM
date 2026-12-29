@@ -39,6 +39,7 @@ fn a_box_starts_nothing_before_its_release_and_ends_with_sams_pipe() {
             nested_sandboxes: false,
             x86_32: false,
             network: false,
+            all_of_usr: false,
         };
         let mut b = base(&bwrap, &host, |_| None, INSIDE.as_ref(), kind).unwrap();
         // Without its reader, as where SAM has ended, for the last start.

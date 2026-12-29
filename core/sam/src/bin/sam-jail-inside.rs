@@ -3,7 +3,7 @@
 //
 //   sam-jail-inside --report FD --filters N [--stay FD [--terminal]]
 //                   [--tasks N] [--fence | [--write PATH]...]
-//                   [--set NAME=VALUE]... -- PROGRAM [ARG]...
+//                   [--set FD] -- PROGRAM [ARG]...
 //
 // First of all it asks the kernel to end it with SIGKILL when its parent
 // ends: where it is process 1, that ends the whole box with Bubblewrap.
@@ -21,8 +21,11 @@
 // SAM merely inherited runs the app. It applies Landlock
 // (sam::layers::landlock), so that the app writes only below each PATH,
 // each opened with no link followed anywhere on the way, and starts PROGRAM
-// with each variable NAME set to VALUE: so LD_PRELOAD or LD_LIBRARY_PATH
-// among them act on the app alone, inside its layers, never on this helper.
+// with the variables that the file FD of --set holds, each as NAME=VALUE and
+// a zero byte: so LD_PRELOAD or LD_LIBRARY_PATH among them act on the app
+// alone, inside its layers, never on this helper. They are no words of this
+// command, which every user of the computer can read, while an app's
+// variables only their own person can.
 //
 // With --fence, for a box that builds boxes of its own, it applies the fence
 // of Landlock alone (sam::layers::fence) and no file rules, under which the
@@ -107,11 +110,11 @@
 // --write beside --fence, and with 127, having reported nothing, when it
 // cannot ask for its end with its parent, when the descriptors cannot be
 // marked, when the filter is not loaded, when a PATH cannot be opened, when
-// Landlock fails on a kernel that has it, when its cap of tasks cannot be
-// set, when SAM has ended, when it cannot take the terminal, when the pipe
-// cannot be watched, when the report cannot be written, or when PROGRAM
-// cannot be started. A kernel without Landlock lets the start go on, and the
-// report says so.
+// Landlock fails on a kernel that has it, when the variables cannot be read,
+// when its cap of tasks cannot be set, when SAM has ended, when it cannot
+// take the terminal, when the pipe cannot be watched, when the report cannot
+// be written, or when PROGRAM cannot be started. A kernel without Landlock
+// lets the start go on, and the report says so.
 //
 // It needs Linux 5.11, for close_range with CLOSE_RANGE_CLOEXEC, and glibc
 // 2.34, whose close_range it calls. Below them it fails closed, with 127
@@ -151,7 +154,7 @@ struct Start {
     tasks: Option<u64>,
     fence: bool,
     write: Vec<PathBuf>,
-    set: Vec<(OsString, OsString)>,
+    set: Option<i32>,
     program: Vec<OsString>,
 }
 
@@ -160,7 +163,7 @@ struct Start {
 // place where the fence alone is to hold.
 fn arguments() -> Option<Start> {
     let mut args = std::env::args_os().skip(1);
-    let (mut report, mut write, mut set, mut program) = (None, vec![], vec![], vec![]);
+    let (mut report, mut write, mut set, mut program) = (None, vec![], None, vec![]);
     let mut filters = None;
     let (mut stay, mut tasks, mut terminal, mut fence) = (None, None, false, false);
     while let Some(arg) = args.next() {
@@ -172,19 +175,7 @@ fn arguments() -> Option<Start> {
             b"--tasks" => tasks = Some(number(&mut args)?),
             b"--fence" if write.is_empty() => fence = true,
             b"--write" if !fence => write.push(args.next()?.into()),
-            b"--set" => {
-                let pair = args.next()?;
-                let at = pair
-                    .as_bytes()
-                    .iter()
-                    .position(|b| *b == b'=')
-                    .filter(|at| *at > 0)?;
-                let (name, value) = pair.as_bytes().split_at(at);
-                set.push((
-                    OsStr::from_bytes(name).into(),
-                    OsStr::from_bytes(&value[1..]).into(),
-                ));
-            }
+            b"--set" if set.is_none() => set = Some(number(&mut args)?),
             b"--" => {
                 program = args.collect();
                 break;
@@ -193,7 +184,8 @@ fn arguments() -> Option<Start> {
         }
     }
     let report = report.filter(|fd| *fd > 2)?;
-    (!program.is_empty() && stay.is_none_or(|fd| fd > 2)).then_some(Start {
+    let above = [stay, set].into_iter().flatten().all(|fd| fd > 2);
+    (!program.is_empty() && above).then_some(Start {
         report,
         filters: filters?,
         stay,
@@ -239,8 +231,7 @@ fn main() -> ExitCode {
     }
     let Some(start) = arguments() else {
         let usage = "--report FD --filters N [--stay FD [--terminal]] [--tasks N] \
-                     [--fence | [--write PATH]...] [--set NAME=VALUE]... \
-                     -- PROGRAM [ARG]...";
+                     [--fence | [--write PATH]...] [--set FD] -- PROGRAM [ARG]...";
         let _ = writeln!(stderr, "sam-jail-inside: usage: sam-jail-inside {usage}");
         return ExitCode::from(2);
     };
@@ -294,7 +285,8 @@ fn start_app(start: Start) -> Result<u8, String> {
         }
         None => return Err("cannot tell whether the box's syscall filter is loaded".into()),
     }
-    for fd in [start.report].into_iter().chain(start.stay) {
+    let handed = [Some(start.report), start.stay, start.set];
+    for fd in handed.into_iter().flatten() {
         // SAFETY: F_GETFD only asks whether the descriptor is open.
         if unsafe { libc::fcntl(fd, libc::F_GETFD) } < 0 {
             return Err(format!("the descriptor {fd} is not open"));
@@ -309,9 +301,19 @@ fn start_app(start: Start) -> Result<u8, String> {
         sam::layers::landlock(&start.write)
     };
     let held = held.map_err(|e| e.to_string())?;
+    let mut set = Vec::new();
+    if let Some(fd) = start.set {
+        // SAFETY: as the report above.
+        let read = unsafe { File::from_raw_fd(fd) }.read_to_end(&mut set);
+        read.map_err(|e| format!("the app's variables cannot be read: {e}"))?;
+    }
+    let pairs = set.split(|b| *b == 0).filter_map(|pair| {
+        let mut pair = pair.splitn(2, |b| *b == b'=').map(OsStr::from_bytes);
+        Some((pair.next()?, pair.next()?))
+    });
     let (program, args) = start.program.split_first().ok_or("no program")?;
     let mut app = Command::new(program);
-    app.args(args).envs(start.set);
+    app.args(args).envs(pairs);
     // Bubblewrap starts an app's box with these signals ignored. The service
     // that builds boxes keeps them so, without a moment in which one ends it.
     if !start.fence {
