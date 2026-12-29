@@ -16,6 +16,9 @@ words.
   window, `sam-jail-gui`, which shows your apps on the left and the settings
   of the one you choose on the right. `sam-jail help` lists the commands, and
   [docs/json.md](docs/json.md) describes the replies for scripts.
+- Coloured labels in the window say how each app is, for example "Sandboxed",
+  and what it may do, for example "Full network". Amber and red ones deserve a
+  second look.
 - Presets, repair tools, translations and updates by SAM itself were parts of
   the earlier SAM and are not in this one. Its whole code and its notes stay
   in the history under the tag `archive/todays-sam`.
