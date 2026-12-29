@@ -107,7 +107,8 @@ set\ *\ appimage*)
     echo "$*" >>calls
     keep="Change Only the Others"
     ;;
-remove* | set* | add*/x11*) ;;
+set*) echo "$*" >>calls ;;
+remove* | add*/x11*) ;;
 add*) exec echo '{"ok": false, "error": "It asks", "data": {"answer": "needs-self-unpack"}}' ;;
 esac
 asks "$@"
