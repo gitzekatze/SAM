@@ -1,0 +1,179 @@
+# The script of the test in usr.rs, and what it shows on its output and errors.
+
+# Stand-ins, laid over the computer's own in the script's mount namespace: a
+# /usr/local with a program, as somebody installs one there, and a folder of menu
+# entries with one. The person of the test may write both, so what refuses the app
+# a new file there is its box alone.
+#
+# `sees` starts the app with the permission, then the one without it. Each runs
+# the program, lists the menu entries, tries to leave a file in three folders,
+# and starts a program by systemd-run, for which every box has a stand-in of
+# SAM's: the computer's own would ask the service manager outside, and fail here.
+# With the permission too, the only menu entry is SAM's, which opens links outside
+# the box, and no program of the computer's takes one. Then a room of the app's
+# shows the same as the app's box, read-only too. And each app, as an editor, is
+# handed one of the computer's menu entries to open, and sees it beside SAM's.
+#
+# A program of the computer's that listens on a socket in /usr/local is out of an
+# app's reach, but for one with the permission: read-only stops no connection. An
+# app with the graphics cards too (`cards`) finds the libraries that the loader
+# knows by a link in /usr/local, as CUDA's may be, which leads out of /usr. `both`
+# may change the folder there too, and puts a link of its own in the place of the
+# libraries. It leads to a folder that nobody granted, and SAM shows that neither at
+# the name that the loader's list has nor where the link leads, to `both` or `cards`.
+# Nor does SAM follow a link that the list names in a granted folder: `lays`, with
+# the graphics cards and a folder in /opt that it may change, but not all of /usr,
+# puts a link where the loader looks there, and at its next start its box holds no
+# folder of /opt but its own.
+#
+# SAM starts no app with a /usr that shows what no app may see: a folder of keys
+# or one where programs of the computer listen, mounted below it, a folder of keys
+# that a variable names, or the home. The app without the permission starts. On a
+# computer without a folder of menu entries, the app starts and has none either.
+#
+# At last a /usr as Fedora Atomic has it, whose /usr/local is a link into /var.
+# The script is root in its namespace, for its mounts. SAM runs as another user
+# (`sam`), as in pads.toml.
+script = '''
+sam() { unshare --map-user=1000 --map-group=1000 "$0" "$@" 2>&1; }
+tool() {
+    mkdir -p $1/bin $1/lib
+    printf '#!/bin/sh\necho "$0 runs"\n' >$1/bin/sam-tool
+    chmod 755 $1/bin/sam-tool
+}
+sees() {
+    for app in usr off; do
+        echo "$app:"
+        sam run $app -- -c 'sam-tool 2>/dev/null || echo no such program
+            echo "menu entries:" $(ls -A /usr/share/applications)
+            for at in /usr /usr/local/bin /usr/share/applications; do
+                touch $at/own 2>/dev/null && echo "changed: $at"
+            done
+            systemd-run --user echo started in the box 2>&1'
+    done
+}
+review() {
+    sum=$(sam --json review $1 | sed -n 's/.*"checksum":"\([0-9a-f]*\)".*/\1/p')
+    sam review $1 --checksum $sum --yes >/dev/null
+}
+mount -t tmpfs none /usr/local
+tool /usr/local
+mount -t tmpfs none /usr/share/applications
+echo '[Desktop Entry]' >/usr/share/applications/browser.desktop
+sees
+sam run usr -- -c 'bwrap --bind / / sh -c "sam-tool; touch /usr/local/bin/own" 2>/dev/null || echo and changes nothing'
+for app in off usr; do
+    sam run $app --open /usr/share/applications/browser.desktop -- -c 'cd /usr/share/applications
+        cat browser.desktop
+        echo "beside it:" $(ls -A)'
+done
+
+python3 -c 'import os, socket
+here = socket.socket(socket.AF_UNIX)
+here.settimeout(100)
+here.bind("/usr/local/new")
+here.listen()
+os.rename("/usr/local/new", "/usr/local/socket")
+here.accept()' >/dev/null 2>&1 &
+for tenth in $(seq 100); do [ -S /usr/local/socket ] || sleep 0.1; done
+for app in off usr; do
+    sam run $app -- -c 'python3 -c "import socket
+socket.socket(socket.AF_UNIX).connect(\"/usr/local/socket\")" 2>/dev/null && echo reached || echo out of reach'
+done
+wait
+
+mount -t tmpfs none /opt
+mount -t tmpfs none /etc/ld.so.conf.d
+mkdir -p /opt/cuda/lib
+echo "a library for graphics cards" >/opt/cuda/lib/lib
+ln -s /opt/cuda /usr/local/cuda
+echo /usr/local/cuda/lib >/etc/ld.so.conf.d/cuda.conf
+sam run cards -- -c 'cat /usr/local/cuda/lib/lib'
+
+mkdir /opt/mine /opt/other
+review both
+sam run both -- -c 'mv /opt/cuda/lib /opt/cuda/kept; ln -s /opt/other /opt/cuda/lib'
+for app in both cards; do sam run $app -- -c 'echo "in /opt:" $(ls -A /opt)'; done
+
+echo /opt/mine/lib >/etc/ld.so.conf.d/cuda.conf
+review lays
+sam run lays -- -c 'ln -s /opt/other /opt/mine/lib'
+sam run lays -- -c 'readlink /opt/mine/lib; echo "in /opt:" $(ls -A /opt)'
+umount /opt /etc/ld.so.conf.d
+
+mkdir .ssh /usr/local/keys /usr/local/home
+for at in .ssh /tmp; do
+    mount --bind $at /usr/local/keys
+    for app in usr off; do sam run $app -- -c 'echo it runs'; done
+    umount /usr/local/keys
+done
+export GNUPGHOME=/usr/local/keys
+sam run usr -- -c 'echo it runs'
+unset GNUPGHOME
+mount --bind "$HOME" /usr/local/home
+HOME=/usr/local/home sam run usr -- -c 'echo it runs'
+umount /usr/local/home /usr/local /usr/share/applications
+
+mount -t tmpfs none /usr/share
+sam run usr -- -c 'ls -A /usr/share; echo it runs'
+umount /usr/share
+
+mkdir new
+mount -t tmpfs none new
+for at in /usr/*; do
+    in=new/${at#/usr/}
+    if [ $at = /usr/local ]; then
+        ln -s ../var/usrlocal $in
+    elif [ -h $at ]; then
+        cp -P $at $in
+    else
+        mkdir $in
+        mount --rbind $at $in
+    fi
+done
+mount -t tmpfs none /var
+tool /var/usrlocal
+mount --move new /usr
+sees
+'''
+
+shown = '''
+usr:
+/usr/local/bin/sam-tool runs
+menu entries: mimeapps.list sam-links.desktop
+started in the box
+off:
+no such program
+menu entries: mimeapps.list sam-links.desktop
+started in the box
+/usr/local/bin/sam-tool runs
+and changes nothing
+[Desktop Entry]
+beside it: browser.desktop mimeapps.list sam-links.desktop
+[Desktop Entry]
+beside it: browser.desktop mimeapps.list sam-links.desktop
+out of reach
+reached
+a library for graphics cards
+sam-jail: SAM does not show the app the library folder "/opt/other", as an app could have made the link "/opt/cuda/lib". Check where it leads and make it anew as root if a program needs its libraries, such as CUDA's.
+in /opt: app cuda
+sam-jail: SAM does not show the app the library folder "/opt/other", as an app could have made the link "/opt/cuda/lib". Check where it leads and make it anew as root if a program needs its libraries, such as CUDA's.
+in /opt: app
+/opt/other
+in /opt: app mine
+sam-jail: place rule 2: all of /usr, which holds the mount "/usr/local/keys", is, by another path, "{home}/.ssh", an entry at the top of the home whose name starts with a dot; SAM never shows those
+it runs
+sam-jail: place rule 5: all of /usr, which holds the mount "/usr/local/keys", is, by another path, "/tmp", where programs outside the box listen or the system keeps itself; SAM never shows those
+it runs
+sam-jail: place rule 2: all of /usr holds "/usr/local/keys", the folder GNUPGHOME names, which may hold keys; SAM never shows those
+sam-jail: place rule 1: all of /usr holds the home, "/usr/local/home"; SAM never shows the home or a folder above it
+it runs
+usr:
+/usr/local/bin/sam-tool runs
+menu entries: mimeapps.list sam-links.desktop
+started in the box
+off:
+no such program
+menu entries: mimeapps.list sam-links.desktop
+started in the box
+'''

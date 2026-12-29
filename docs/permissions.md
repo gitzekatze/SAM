@@ -21,7 +21,8 @@ app that means harm could do with it.
 | Think twice | SAM asks before it gives it. |
 | Dangerous | SAM asks, and a plain "y" is not enough: you type `yes` in full, or turn on a switch in the window first. |
 
-SAM asks about a new app in every case, whatever the ratings are. It also asks
+SAM asks about a new app in every case, whatever the ratings are, and before a
+[preset](guide.md#save-settings-as-a-preset) gives an app anything new. It also asks
 when you give an app a changed AppImage, and rates that "Think twice", because
 the new file can read and change all that the app saved. The
 [guide](guide.md#update-an-app) says how a script answers these questions.
@@ -94,15 +95,17 @@ integration".
 
 The values of each are `off` and `true`.
 
-Five more you can usually leave as they are. In the window they stand under "Desktop
-integration", and the last one under "Advanced":
+Seven more you can usually leave as they are. In the window they stand under "Desktop
+integration", and the last two under "Advanced":
 
 | Key | Name in SAM | Rating | What the app may do |
 |---|---|---|---|
 | `desktop.links_unasked` | Open links without asking | Dangerous | Start other programs with links and files, without a question. It can send data out by a link, also without the network permission. It has no effect without "Desktop services". |
+| `desktop.ssh_agent` | SSH agent | Dangerous | [Use your SSH keys](#ssh-agent): log in to computers, also this one, and sign as you. |
 | `desktop.input_method` | Input method | Harmless | Use Fcitx or IBus, with which you type, for example, Chinese or Japanese. |
 | `desktop.media_keys` | Media controls | Harmless | Answer media keys, lock the screen or keep it on. |
 | `desktop.show_in_folder` | Open the file manager | Harmless; without the network Think twice | Open a folder in your file manager. The file manager opens any address that it is handed, also one on the network, so this is a way out for an app without the network. |
+| `files.all_of_usr` | All of /usr | Think twice | Read [all of the folder `/usr`](#all-of-usr), also what you keep there, use the programs in it, and reach any program that listens there. |
 | `engine.nested_sandboxes` | Sandboxes of its own | Some access | Build sandboxes inside its own. Browsers, and apps that are built on a browser engine, such as Electron apps, usually need this to start. More of the kernel is in the app's reach with it. |
 
 Two permissions are worse together: "Passwords & keyring" is rated Dangerous as
@@ -185,6 +188,99 @@ notice. An app that opens the camera itself, as most do, still gets it.
   the start which controller it left out, and of one that comes later in the
   app's log.
 
+### SSH agent
+
+SSH is the usual way to log in to other computers, and Git often uses it to send
+your work to a server. An *SSH agent* is a program that holds your SSH keys once
+you unlocked them, and signs with them for other programs.
+
+- **The app acts as you.** While it runs, it can log in wherever your keys are
+  accepted, and sign what it likes, such as a commit in Git. The agent usually asks
+  you nothing. So turn this on only for an app that you would trust with your
+  servers, such as the editor you program with.
+- **That can be this computer too.** Where an SSH server runs here and takes one of
+  your keys, an app with "Network access" can log in and leave its sandbox. If you
+  never log in to this computer from another one, you need no such server.
+- **The app cannot copy your keys.** They stay in the agent, and the folder `~/.ssh`
+  stays hidden. What the app logged in to or signed while it could, stays so after
+  you switch the permission off.
+- **The app sees none of your settings for SSH.** It has a `~/.ssh` of its own in its
+  private home. There it asks once more whether you know a server.
+- **It needs a way to the other computer:** turn on "Network access" too.
+- **You can make the agent ask you.** `ssh-add -c` adds a key that the agent uses
+  only after your yes each time, `ssh-add -t 1h` one that it forgets after an hour,
+  and `ssh-add -h` one for certain servers alone. `man ssh-add` says more. Not every
+  agent can do all of these. The agent asks in a window, which an app with the
+  permission for X11 can press itself.
+- **An agent that you brought along by `ssh -A`** from another computer counts too:
+  the app then uses the keys that lie there.
+- SAM looks for the agent when the app starts. Where it finds none, the app starts
+  without one, and SAM [says why](guide.md#when-an-app-does-not-work).
+
+### All of /usr
+
+Linux keeps most installed programs in the folder `/usr`. Every app may read the
+parts that programs commonly need, such as `/usr/bin`. With this permission an app
+may read all of it. Programs that Flatpak or Snap installed, or that lie in `/opt`
+or in your home, are not in it.
+
+- **It is for an editor or a tool that starts other programs,** above all
+  compilers. They need more than every app gets, such as the headers in
+  `/usr/include`, and what somebody installed in `/usr/local`.
+- **The app can change nothing there,** and what it starts from there runs inside
+  its sandbox, with its permissions and no more.
+- **It tells the app which programs you have,** by which it could recognise your
+  computer. It also reads whatever you or your administrator keep in `/usr`. So
+  keep no passwords there, for example in a script in `/usr/local/bin`.
+- **It lets the app reach a program that waits for others in `/usr`,** as a service
+  that somebody installed in `/usr/local` may do. What that program does for the
+  app, it does outside the sandbox. Most computers have none there.
+- **Some programs still do not work,** as they also need a place outside `/usr`: one
+  with settings in `/etc` or data in `/var`, or one that talks to a service of the
+  system, as Docker does. An app can also hand a program
+  its own libraries, with which that program may not work.
+- The computer's own menu entries stay out, as a link that you click in the app
+  could else open inside its sandbox.
+- SAM does not start the app where your home or another
+  [place that no app may see](guide.md#why-a-folder-is-read-only-or-refused) is
+  mounted in `/usr`, and says so.
+
+## Launch arguments and variables
+
+Some apps need an option at each start, such as `--disable-gpu`, or a variable, a
+small setting that a program reads when it starts, such as `QT_SCALE_FACTOR` for
+the size of its window. You can store both for one app. SAM never proposes any.
+
+| Key | Name in SAM | Value | Rating |
+|---|---|---|---|
+| `launch.arguments` | Launch arguments | all options in one line | Think twice |
+| `variable:NAME` | The variable's name | any text, also with spaces | Think twice |
+
+An empty value takes the arguments or the variable away. The
+[guide](guide.md#give-an-app-options-for-each-start) shows how to set them.
+
+- **They do not open the sandbox,** but they can weaken the app's own protections or
+  send its data elsewhere. An option can tell a browser to accept a forged website,
+  and a variable can lead what an app sends through another computer. So SAM asks
+  before each new one and each change, and shows you the whole text. If a website or
+  a stranger tells you to set one, find out first what it does.
+- **Write no password in the launch arguments.** Others who use this computer can read
+  them while the app runs, as they can without SAM. They cannot read a variable that
+  you stored, but they can read the command `sam-jail set` while it runs, also while
+  it waits for your answer.
+- **SAM cuts the arguments at spaces,** also inside quotes. So one argument cannot
+  hold a space.
+- **They come before the files that you open** and before the arguments of a single
+  start. If the last one waits for a value, it takes the first file for that.
+- **Some variables are SAM's.** Those that SAM sets itself for the sandbox keep
+  SAM's value, such as `PATH`, `HOME`, `XDG_RUNTIME_DIR` and `APPDIR`, or `DISPLAY`
+  where the app may use X11. SAM says so at the start, and in the
+  [app's log](guide.md#when-an-app-does-not-work). Those that SAM only passes on
+  from your session, such as `LANG` and `QT_SCALE_FACTOR`, give way to yours.
+- **Limits:** a name has only letters, digits and `_`, and no digit first. The
+  arguments, and each variable with its name, have at most 4,096 bytes, and the
+  app's whole permissions file at most 64 KiB.
+
 ## What an app has in every case
 
 `sam-jail info` lists this under "Always":
@@ -205,10 +301,10 @@ what it does.
 ## What SAM gives no app
 
 SAM has no permission for controlling the mouse and keyboard of your whole
-desktop, for USB and Bluetooth devices, the system's own message bus or your SSH
-agent. An app that needs one of these cannot use it under SAM. On Wayland a
-program for help from afar, for example, can show your screen, but not let the
-helper use it.
+desktop, for USB and Bluetooth devices, the system's own message bus or the agent
+of GnuPG, which holds your keys for encrypted mail. An app that needs one of these
+cannot use it under SAM. On Wayland a program for help from afar, for example, can
+show your screen, but not let the helper use it.
 
 ## What SAM proposes for a new app
 
@@ -234,8 +330,9 @@ proposal but never a permission, as you decide.
   program seems to use it.
 
 SAM never proposes a folder of another kind, "Webcam", "Screen sharing",
-"Passwords & keyring", "Open links without asking" or anything that is rated
-Dangerous. For an app for video calls, turn on the first two yourself.
+"Passwords & keyring", "Open links without asking", "All of /usr", launch arguments,
+variables or anything that is rated Dangerous. For an app for video calls, turn on "Webcam" and "Screen
+sharing" yourself.
 
 SAM keeps its proposal with the app, also where you decide otherwise, and makes
 a new one when you add the AppImage again or update it. `sam-jail --json info ID`
@@ -255,6 +352,7 @@ format = 1
 user_folders = { documents = "read-write", pictures = "read-only" }
 extra_folders = [{ path = "/mnt/photos", access = "read-only" }]
 opened_files = "read-write"
+all_of_usr = false
 
 [network]
 access = "none"
@@ -266,6 +364,7 @@ gpu = true
 sound = true
 dbus = true
 screen_sharing = false
+ssh_agent = false
 
 [devices]
 game_controllers = true
@@ -273,13 +372,18 @@ camera = false
 
 [engine]
 nested_sandboxes = false
+
+[launch]
+arguments = "--disable-gpu"
+variables = { QT_SCALE_FACTOR = "1.5" }
 ```
 
 - `format = 1` must be there.
 - What the file does not name is off. SAM refuses a file with a key that it
   does not know, so a slip of the pen never passes unseen.
 - The keys are those of the tables above. "Other folders" are the list
-  `extra_folders`, and each path in it is a full path.
+  `extra_folders`, and each path in it is a full path. The variables stand together
+  in `variables`, each with its name and a value that is not empty.
 - For the network the values are `none` and `full`. A switch is `true` or
   `false`. `opened_files` also takes `true`, which means `read-write`, and
   `false`.
@@ -290,3 +394,10 @@ SAM keeps the permissions of an app in such a file of its own, at
 app before you confirmed the change with `sam-jail review ID`. The
 [guide](guide.md#when-sam-asks-for-a-review) says which changes SAM notices, and
 which not.
+
+A [preset](guide.md#save-settings-as-a-preset) is such a file, too, at
+`~/.local/share/sam-jail/presets/NAME.toml`. You may change it by hand, and SAM
+needs no review for that, as a preset gives an app nothing before you give it to
+one. SAM passes over the settings in it that no preset holds, such as the SSH agent,
+all of `/usr`, launch arguments and variables. An app that gets a preset keeps those
+that it has.

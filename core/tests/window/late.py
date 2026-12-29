@@ -7,9 +7,9 @@ import json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    answer, at, away, back, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight, key,
-    label, lines, listed, low, named, none, on, parts, pick, press, run, see, see_all, since, size, to, top, widen, write,
-    wrong,
+    answer, at, away, back, beside, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight, key,
+    label, lines, listed, low, named, none, on, parts, pick, press, run, see, see_all, since, size, stands, to, top,
+    widen, write, wrong,
 )
 
 # Without the toolkit's animations the way back ends in another order. The
@@ -46,6 +46,13 @@ def places():
     return {} if wide else dict(at)
 
 
+# Whether the list `part` stands at `state` and has room for the longest value of any
+# list, `room` pixels, which the toolkit would else cut short, as the text beside it
+# takes the room.
+def reads(part, state, room=90):
+    return stands(part, state) and any(box(one).width >= room for one in parts(part) if one.get_name() == state)
+
+
 def large(_):
     at = places()
     above, below = (at.get(("toggle button", name)) for name in ("Sandboxed", "Not sandboxed"))
@@ -60,6 +67,200 @@ see("sam-jail-gui", large)
 run("grim", "large-text.png")
 go("Update appimage-example-1 by Example-2.AppImage")
 run("grim", "large-text-end.png")
+
+# So has the Permission Manager, here with fifty apps, of which it hears all by one
+# call of sam-jail. A narrow window shows the list first. "Change Them" leads to the
+# settings, once something is chosen, and from there the way back leads to the list,
+# with the choice kept. One of the apps runs, and one is damaged. The IDs stand in the
+# order of the list, by name: 1, 10, 11 and so on.
+replies = open("stand-in/list.json").read()
+ids = sorted(f"appimage-example-{n}" for n in range(1, 51))
+many, info = json.loads(replies), json.load(open("stand-in/info.json"))["data"]
+many["data"]["apps"] = [{**many["data"]["apps"][0], "app": id, "name": f"Example of {id}"} for id in ids]
+many["data"]["apps"][1]["running"] = True
+many["data"]["apps"][2].update(state="broken", says="SAM cannot read it")
+write("stand-in/list.json", json.dumps(many))
+several = {name: info[name] for name in ("risk", "raises", "groups")}
+several["rows"] = [
+    {**row, "value": one["value"], "rating": "dangerous", "apps": apps}
+    for row in info["rows"]
+    for one, apps in zip(row["choices"], (ids[:20], ids[20:]))
+]
+# A list of two values, which is no switch, as the network has it.
+values = [{"value": "off", "title": "No network", "rating": ""}]
+values.append({"value": "full", "title": "Full network", "rating": "dangerous"})
+network = {"key": "network.access", "title": "Network access", "value": "full", "choices": values, "apps": ids}
+several["rows"].append({**several["rows"][-1], **network})
+write("stand-in/several.json", json.dumps({"ok": True, "data": {"left_out": [], **several}}))
+
+
+# What the window asked of sam-jail about several apps, in the words of each call.
+def calls():
+    return [line.split()[1:] for line in open("stand-in/calls")]
+
+
+# Whether the settings work, by one of them: a label on the left has the same name.
+def works(on):
+    see("X11 / XWayland", lambda part: part.get_role_name() == "switch" and has(part, "SENSITIVE") == on)
+
+
+key("F5")
+see("", lambda part: listed(part, ids[-1]), "fifty apps")
+press("Permission Manager")
+at("Search apps")
+see("Change Them", lambda part: button(part, "Change Them", False))
+go("Select all 50 apps")
+key("space")
+see("50 apps selected")
+see("sam-jail-gui", lambda _: places())
+run("grim", "large-text-manager.png")
+press("Change Them")
+see("50 Apps Selected")
+assert calls() == [["info", *ids]] * 2, calls()  # The labels, and then the settings.
+# The keyboard comes along, and F10 does nothing here, as this page has no menu.
+at(f"SAM leaves these out until you close them: {ids[1]}")
+key("F10")
+time.sleep(1)  # More than a menu takes to open.
+at(f"SAM leaves these out until you close them: {ids[1]}")
+see("SAM cannot read it", lambda part: ids[2] in part.get_description())
+see("X11 / XWayland", lambda part: "Off for 20 of the 50 selected apps" in part.get_description())
+see("X11 / XWayland", lambda part: "On for 30 of the 50 selected apps" in part.get_description())
+see("sam-jail-gui", lambda _: places())
+run("grim", "large-text-several.png")
+size("1800x600")
+see("+17")  # Beside the icons of three apps, for which a narrow window has no room.
+# A switch has them beside the label for its rating, too, but a list does not.
+see("X11 / XWayland", lambda part: stands(part, "On") and {"Dangerous", "+27"} <= {*lines(part)})
+see("Network access", lambda part: stands(part, "Full network") and not any(one[:1] == "+" for one in lines(part)))
+run("grim", "large-text-wide.png")
+size("360x294")
+to("X11 / XWayland")
+key("space")
+see("Change Only the Others", lambda part: button(part, "Change Only the Others", True) and places())
+run("grim", "large-text-keep.png")
+# The keyboard stays on the row also where the list changed meanwhile, so that the page
+# is read and shown once more after that.
+many["data"]["apps"][2]["says"] = "SAM still cannot read it"
+write("stand-in/list.json", json.dumps(many))
+answer("Cancel", "Escape")
+see("SAM still cannot read it", lambda part: ids[2] in part.get_description())
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+at("X11 / XWayland", "Off")
+# Also the one that runs, as SAM alone knows whether it still does.
+assert ["set", *ids[:20], "desktop.x11=true"] in calls(), calls()
+key("Escape")
+see("50 apps selected")
+on(ids[0], "Tab")
+key("Return")
+see("1 app selected")
+press("Change Them")
+see("Open App Page", lambda part: button(part, "Open App Page", True) and places())
+run("grim", "large-text-one.png")
+key("Escape")
+see("1 app selected")
+
+# Shift adds all from the last one to this one, and SAM is asked about these alone. A
+# read that the person ends is done once more, so the settings do not stay grey.
+on(ids[0], "Tab")
+key("Down Down")
+on(ids[2])
+run("wtype", "-M", "shift", "-k", "space", "-m", "shift")
+see("3 apps selected")
+press("Change Them")
+see("3 Apps Selected")
+assert calls()[-1] == ["info", *ids[:3]], calls()[-1]
+key("Escape")
+on(ids[2], "Tab")
+run("touch", "stand-in/slow")
+key("Down space")
+see("4 apps selected")
+see("SAM still looks at your apps")
+press("Cancel")
+run("rm", "stand-in/slow")
+press("Change Them")
+see("4 Apps Selected")
+works(True)
+
+# So it is with the second of the two reads after a question, here while SAM cannot
+# list the apps: the page keeps those that it has, and the choice.
+write("stand-in/list.json", '{"ok": false, "error": "It failed"}')
+key("F5")
+time.sleep(1)  # More than that read takes.
+to("X11 / XWayland")
+key("space")
+see("Change Only the Others")
+run("touch", "stand-in/second")
+answer("Cancel", "Escape")
+see("SAM still looks at your apps")
+press("Cancel")
+run("rm", "stand-in/slow")
+works(True)
+see("4 Apps Selected")
+write("stand-in/list.json", json.dumps(many))
+key("F5")
+
+# Whoever goes to the search while the settings are grey after a question stays there,
+# by Ctrl+F or by the Tab key: a space in what they type would else press a setting. A
+# screen reader hears meanwhile that no setting works.
+size("1800x600")
+for way in "Ctrl+F", "Tab":
+    to("X11 / XWayland")
+    key("space")
+    see("Change Only the Others")
+    run("touch", "stand-in/slow")
+    answer("Cancel", "Escape")
+    works(False)
+    if way == "Tab":
+        key("Tab")  # One at least, wherever the toolkit has put the keyboard.
+        to("Search apps")
+    else:
+        ctrl("f")
+    at("Search apps")
+    run("rm", "stand-in/slow")
+    works(True)
+    time.sleep(1)  # More than the toolkit takes to place the keyboard.
+    ctrl("a")
+    run("wtype", f"Example of {ids[6]}")
+    see("Select this app")  # The search has all of the words, as it finds one app alone.
+    at("Search apps")
+    none("A question")
+size("360x294")
+ctrl("f")
+at("Search apps")
+key("Escape")
+see("Select all 50 apps")
+
+# The message that takes a change back goes once the person changes something else, also
+# on an app's own page: that would be undone, too.
+on(ids[0], "Tab")
+key("Return")
+see("1 app selected")
+press("Change Them")
+gone("Search apps")
+size()
+see("Documents", lambda part: reads(part, "Read-only", 180))  # The text is still twice as large.
+see("Open App Page", lambda part: button(part, "Open App Page", True) and box(part).width >= 260)
+run("grim", "one-app.png")
+to("X11 / XWayland")
+key("space")
+press("Allow")
+answer("Close", "Return")
+press("Open App Page")
+top("<b> & _x")  # Until then the keyboard is on the same row of the page before it.
+to("X11 / XWayland")
+see("Undo")
+key("space")
+see("A question")
+time.sleep(1)  # More than the message takes to go, and less than it would stay.
+none("Undo")
+answer("Cancel", "Escape")
+key("Escape")
+see("AppImages found")
+gone("Risk of these settings")
+size("360x294")
+write("stand-in/list.json", replies)
+key("F5")
+gone(ids[-1])
 
 # So has the page of a new app there: the keyboard alone comes past what is risky,
 # to the button and back to the list. The first risky line has the keyboard, and so
@@ -81,7 +282,8 @@ write("stand-in/new.json", replies)
 
 # So has the page of an app whose switches and lists each have the longest label
 # for a risk and all that SAM can say of a setting. A piece of advice brings the
-# setting that it speaks of into sight.
+# setting that it speaks of into sight. A start option is on, whatever its text
+# says, also "off".
 replies = open("stand-in/info.json").read()
 most = json.loads(replies)
 most["data"].update(risk="dangerous", raises="Set by the riskiest: all")
@@ -89,11 +291,14 @@ for row in most["data"]["rows"]:
     if row["choices"]:
         row.update(value=row["choices"][-1]["value"], rating="dangerous", proposal="SAM recommends: Off")
         row.update(hint=f"Advice about {row['title']}", lacks=f"No server for {row['title']}")
+start = {"key": "variable:LANG", "title": "LANG", "value": "off", "rating": "think-twice", "words": "start with it"}
+most["data"]["rows"].append({**most["data"]["rows"][-1], **start})
 write("stand-in/info.json", json.dumps(most))
 pick("appimage-example-1")
 top("<b> & _x")
 gone("AppImages found")
 see("Risk of these settings", lambda part: "Dangerous" in lines(part))
+see("LANG", lambda part: "Think twice" in lines(part) and "Think twice: start with it" in part.get_description())
 see("No server for Documents")
 see("Update from a File…", lambda part: button(part, "Update from a File…", True) and places())
 run("grim", "large-text-app.png")
@@ -105,6 +310,7 @@ for name, state in ("X11 / XWayland", "On"), ("Documents", "Read & write"):
 run("grim", "large-text-advice.png")
 key("Escape")
 see("AppImages found")
+gone("Risk of these settings")
 write("stand-in/info.json", replies)
 # With text that large the wide window, too, shows one side at a time.
 size()
@@ -147,6 +353,7 @@ for again in "F5", "Return":
     time.sleep(1)  # More than SAM's answer takes: then the list is built anew.
     at("Check Again")
 key("Escape")
+gone("Check Again")
 see("The check of this computer did not finish")
 write("stand-in/list.json", replies)
 key("F5")
@@ -272,6 +479,33 @@ write("stand-in/info.json", replies)
 key("F5")
 top("<b> & _x")
 gone("Said after")
+
+# A page as narrow as the smallest window leaves out of its head what the app may do,
+# however high it is: each of these labels would take a line, and no setting would be in
+# sight. As a wide window shrinks to that at once, the toolkit lays the head out with all
+# of them once more. Where that left what is below less than no room, it would warn, and
+# flow.sh fails.
+many = json.loads(replies)
+rows = many["data"]["rows"]
+rows += [{**rows[1], "key": f"files.{n}", "title": f"Folder {n}", "label": f"In the head {n}"} for n in range(22)]
+write("stand-in/info.json", json.dumps(many))
+size("1400x600")
+key("F5")
+label("In the head 21")
+heads = [part for part in parts() if part.get_role_name() == "label" and part.get_name() == "Sandboxed"]
+whole = max(box(part).width for part in heads if box(part).x > 500)  # Right of the list.
+size("360x294")
+beside(False)
+size("360x660")
+see("Risk of these settings", lambda part: 0 < box(part).y <= 660 - box(part).height)
+none("In the head")
+see("Sandboxed", lambda part: part.get_role_name() == "label" and box(part).width >= whole)
+see("Documents", lambda part: reads(part, "Read-only"))
+run("grim", "narrow-high.png")
+write("stand-in/info.json", replies)
+size("480x860")
+key("F5")
+gone("Folder 21")
 back("appimage-example-1")
 
 # After that yes the person may go elsewhere. SAM goes on, and stays where they
@@ -370,10 +604,14 @@ for no in "Return", "Escape":
     assert run("cat", "stand-in/answer") == b"no\n"
 
 # The keyboard alone also comes past a risky line that is higher than all there is
-# to see of a question, and the last thing in it.
+# to see of a question, and the last thing in it. The words above the risky lines take
+# a second line there, rather than be cut short, and a screen reader calls the group of
+# these lines by them.
 size("360x294")
 run("stand-in/sam-jail-gui", "long")
-see("A question")
+above = "With this change, the apps named in each line may"
+see(above, lambda part: part.get_role_name() == "label" and box(part).height >= 30)
+see(above, lambda part: part.get_role_name() != "label" and part.get_name() == above)
 time.sleep(1)  # Any other question's button works by now.
 see("Allow", lambda part: button(part, "Allow", False))
 go("Think twice: 1 2 3")
