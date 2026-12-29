@@ -1238,8 +1238,9 @@ name and never by a path in the app's record, so a changed record cannot make
 it delete anything else. It follows no link, and stops where something is
 mounted in the app's folder. If the app runs, SAM closes it first, but only
 after a question that said so. If the ID stands for another app by the time of
-your answer, SAM closes and removes nothing. `sam-jail uninstall` does the same
-for all apps, but leaves those that run, and then removes SAM's own folders.
+your answer, SAM closes and removes nothing. `sam-jail uninstall` does this for
+all apps, but leaves, and names, those that run and those that are another app
+by then. Where none stays, it removes SAM's own folders too.
 
 The menu entries of other programs that SAM hid for the app come back, also
 where you keep what the app saved, and where SAM cannot read the app's record.
