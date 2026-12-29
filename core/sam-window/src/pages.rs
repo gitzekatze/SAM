@@ -47,6 +47,8 @@ pub fn log(main: &Rc<Main>, id: &str) {
     main.pages
         .push(&page(&format!("Log of {id}"), &scrolled, &header));
     main.split.set_show_content(true);
+    // At once, as in AppPage::show(), and again once it has a layout.
+    view.grab_focus();
     focus(&view);
     let (main, id) = (main.clone(), id.to_owned());
     let show = move |which: &gtk::DropDown| {
