@@ -523,7 +523,12 @@ key.
 
 **Graphics card.** The app may use the graphics cards and read their drivers'
 files. Of `/sys` it then also sees the cards' own folders, but not the
-computer's lists of disks, USB devices and network interfaces.
+computer's lists of disks, USB devices and network interfaces. It also sees,
+read-only, the folders in `/opt` and `/usr/local` that the system's list of
+library folders (`/etc/ld.so.conf.d`) names, such as CUDA's. SAM leaves one
+out, and says so, where a link leads to it that an app could have made. It
+follows only root's links and those that lie where no app can be granted a
+folder, such as in `/usr`.
 
 An app without these switches finds no window system and no card in its box.
 One way past that is the first limit here.
@@ -543,9 +548,15 @@ One way past that is the first limit here.
   windows and control them, also a window of SAM's shown through X11.
 - The graphics driver is a large part of the kernel. An app with the graphics
   card can reach flaws in it, and reads the serial number of each monitor.
+- An app that may change a folder on the way to such a library folder can move
+  one of root's links that lies there, or swap a folder at the very moment
+  when an app starts. The app that starts may then see, read-only, another
+  folder in `/opt` or `/usr/local`. So let no app change a folder that leads
+  to the libraries of your graphics cards.
 
 *Proven by:* `an_app_gets_a_display_and_graphics_cards_only_by_their_switches`,
-`layers-an-app-with-the-graphics-cards-sees-no-other-hardware`.
+`layers-an-app-with-the-graphics-cards-sees-no-other-hardware`,
+`a_link_that_an_app_left_leads_no_app_to_another_library_folder`.
 
 ## Sound
 
