@@ -99,11 +99,12 @@ the table above. New to it are, for example, `/usr/include`, `/usr/src`,
 - **The computer's menu entries stay out.** The box has a folder of its own at
   `/usr/share/applications`, with nothing but SAM's entry, by which some apps open
   links. With the others, such an app could start a browser inside the box instead.
-- **SAM judges `/usr` as it does a folder that you grant,** by the place rules 1 to
-  3. It does not start the app where `/usr` holds your home, a place that may hold
-  keys or one of SAM's own folders, for example by a mount.
-- **Fedora Atomic** keeps `/usr/local` in `/var/usrlocal`. The app sees that too, at
-  its place and by the same rules. No other place that a link in `/usr` leads to
+- **SAM judges `/usr` as it does a folder that you grant,** by the place rules 1, 2,
+  3 and 5. It does not start the app where a mount below `/usr` shows your home, a
+  place that may hold keys, one of SAM's own folders or another place of the
+  system, such as `/run` or `/tmp`.
+- **Fedora Atomic** keeps `/usr/local` in `/var/usrlocal`. Where that folder is
+  there, the app sees it too, at its place and by the same rules. No other place that a link in `/usr` leads to
   comes with it.
 
 **Limits**
