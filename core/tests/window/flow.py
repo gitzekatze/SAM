@@ -50,7 +50,9 @@ def see(text, fits=lambda part: True):
             pass  # A part that went while it was looked at.
         time.sleep(0.1)
     for part in parts():
-        print("    ", part.get_role_name(), part.get_name(), has(part, "FOCUSED"))
+        at = box(part) if part.get_component_iface() else None
+        place = at and (at.x, at.y, at.width, at.height)
+        print("    ", part.get_role_name(), part.get_name(), has(part, "FOCUSED"), place)
     sys.exit(f"FAIL {text}")
 
 
@@ -967,8 +969,9 @@ size("360x294")
 gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui"])
 
 
+# The desktop comes first of all parts, and calls itself 1024 wide.
 def large(_):
-    all_here = [part for part in parts() if part.get_name() and part.get_component_iface()]
+    all_here = [part for part in parts()[1:] if part.get_name() and part.get_component_iface()]
     at = {(part.get_role_name(), part.get_name()): box(part) for part in all_here}
     above, below = (at.get(("toggle button", name)) for name in ("Sandboxed", "Not sandboxed"))
     app, file = (at.get(("label", name)) for name in ("Example", "Example-2.AppImage"))
