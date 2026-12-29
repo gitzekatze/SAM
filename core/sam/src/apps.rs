@@ -56,15 +56,17 @@
 // them for a new app too, on the page that a program shows for the question
 // whether to add it (page(), changed(); sam-jail.rs asks).
 
+use crate::display::{offers_wayland, offers_x11};
 use crate::inspect::{clean, NAME};
 use crate::intake::{Asked, Prepared, Tool};
 use crate::permissions::{Access, ExtraFolder, Permissions};
 use crate::places::{self, downloads, Host};
 use crate::record::{self, hex, AppId, Record, APPS, SEARCHED};
 use crate::risk::{always, Question, Risk};
-use crate::{escaped, intake, menu, open_read_only, quoted, replace, run, Error};
+use crate::{escaped, intake, menu, open_read_only, quoted, replace, run, sound, Error};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::cmp::Ordering::{Equal, Greater, Less};
 use std::collections::BTreeSet;
 use std::os::unix::fs::{symlink, MetadataExt};
 use std::path::{absolute, Path, PathBuf};
@@ -72,137 +74,236 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 use std::{env, fs, io, iter, sync::mpsc, thread};
 
-// What a setting can be beside "off": each value with its title.
+// What a setting can be, the least first: each value with its title.
 type Choices = &'static [(&'static str, &'static str)];
-const ON: Choices = &[("true", "On")];
-const FULL: Choices = &[("full", "On")];
-const LEVELS: Choices = &[("read-only", "Read"), ("read-write", "Read and change")];
-
-// What a person can set, in the order of an app's page: its key in the
-// permissions file, its title, its choices, whether it is rarely needed, and
-// its label, a word or two for a glance at what is on. What every app with a
-// window has, or what says little, has none, but never something risky. An
-// extra folder's key is "folder:" and its path.
-const ROWS: [(&str, &str, Choices, bool, &str); 20] = [
-    (
-        "files.opened_files",
-        "Files you open with it",
-        LEVELS,
-        false,
-        "",
-    ),
-    (
-        "files.user_folders.documents",
-        "Documents",
-        LEVELS,
-        false,
-        "Documents",
-    ),
-    (
-        "files.user_folders.downloads",
-        "Downloads",
-        LEVELS,
-        false,
-        "Downloads",
-    ),
-    (
-        "files.user_folders.pictures",
-        "Pictures",
-        LEVELS,
-        false,
-        "Pictures",
-    ),
-    ("files.user_folders.music", "Music", LEVELS, false, "Music"),
-    (
-        "files.user_folders.videos",
-        "Videos",
-        LEVELS,
-        false,
-        "Videos",
-    ),
-    (
-        "files.user_folders.desktop",
-        "Desktop",
-        LEVELS,
-        false,
-        "Desktop folder",
-    ),
-    (
-        "network.access",
-        "Internet and local network",
-        FULL,
-        false,
-        "Full network",
-    ),
-    ("desktop.wayland", "Windows", ON, false, ""),
-    (
-        "desktop.x11",
-        "Older windows (X11)",
-        ON,
-        false,
-        "X11 / XWayland",
-    ),
-    (
-        "desktop.gpu",
-        "Graphics card",
-        ON,
-        false,
-        "GPU acceleration",
-    ),
-    (
-        "desktop.sound",
-        "Sound and microphone",
-        ON,
-        false,
-        "Sound & microphone",
-    ),
-    (
-        "devices.game_controllers",
-        "Game controllers",
-        ON,
-        false,
-        "Game controllers",
-    ),
-    ("desktop.dbus", "Desktop services", ON, false, ""),
-    (
-        "desktop.saved_logins",
-        "Saved passwords",
-        ON,
-        false,
-        "Passwords & keyring",
-    ),
-    (
-        "desktop.links_unasked",
-        "Open links without asking",
-        ON,
-        true,
-        "Open links without asking",
-    ),
-    ("desktop.input_method", "Input method", ON, true, ""),
-    (
-        "desktop.media_keys",
-        "Media keys",
-        ON,
-        true,
-        "Media controls",
-    ),
-    (
-        "desktop.show_in_folder",
-        "Show in folder",
-        ON,
-        true,
-        "Open the file manager",
-    ),
-    (
-        "engine.nested_sandboxes",
-        "Sandboxes of its own",
-        ON,
-        true,
-        "",
-    ),
+const ON: Choices = &[("off", "Off"), ("true", "On")];
+const FULL: Choices = &[("off", "No network"), ("full", "Full network")];
+const LEVELS: Choices = &[
+    ("off", "No access"),
+    ("read-only", "Read-only"),
+    ("read-write", "Read & write"),
 ];
-const EXTRA: &str = "Other Folders";
+
+// What a person can set: its key in the permissions file, its title, a line of
+// what it is for, its choices, whether it is rarely needed, and its label, a
+// word or two for a glance at what is on. What every app with a window has, or
+// what says little, has none, but never something risky. An extra folder's key
+// is "folder:" and its path.
+type Row<'a> = (&'a str, &'a str, &'a str, Choices, bool, &'a str);
+
+// An app's page, group by group: the title of each, a line of what it is about,
+// and its settings. The first is about them all, and the last about what no
+// setting changes, so neither has any.
+const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
+    (
+        "Overview",
+        "How much this app can reach with the settings below.",
+        &[],
+    ),
+    (
+        "Network",
+        "Internet and connections to services on this computer.",
+        &[(
+            "network.access",
+            "Network access",
+            "The internet, your local network and services on this computer.",
+            FULL,
+            false,
+            "Full network",
+        )],
+    ),
+    (
+        "Display",
+        "How the app shows its windows.",
+        &[
+            (
+                "desktop.wayland",
+                "Wayland",
+                "Windows on your screen, each app apart from the others.",
+                ON,
+                false,
+                "",
+            ),
+            (
+                "desktop.x11",
+                "X11 / XWayland",
+                "The older way to show windows. Apps that use it can read each other's typing \
+                 and windows.",
+                ON,
+                false,
+                "X11 / XWayland",
+            ),
+        ],
+    ),
+    (
+        "Sound and devices",
+        "Audio and hardware the app may use.",
+        &[
+            (
+                "desktop.sound",
+                "Sound & microphone",
+                "Playing sound, and recording with your microphone.",
+                ON,
+                false,
+                "Sound & microphone",
+            ),
+            (
+                "desktop.gpu",
+                "GPU acceleration",
+                "Fast graphics. Most games, browsers and editors need it.",
+                ON,
+                false,
+                "GPU acceleration",
+            ),
+            (
+                "devices.game_controllers",
+                "Game controllers",
+                "Gamepads and joysticks, also those that you plug in later.",
+                ON,
+                false,
+                "Game controllers",
+            ),
+        ],
+    ),
+    (
+        FILES,
+        "Folders the app can see. Everything else in your home stays hidden, but for your fonts \
+         and themes.",
+        &[
+            (
+                "files.user_folders.documents",
+                "Documents",
+                "The files in your Documents folder.",
+                LEVELS,
+                false,
+                "Documents",
+            ),
+            (
+                "files.user_folders.downloads",
+                "Downloads",
+                "The files in your Downloads folder.",
+                LEVELS,
+                false,
+                "Downloads",
+            ),
+            (
+                "files.user_folders.pictures",
+                "Pictures",
+                "The files in your Pictures folder.",
+                LEVELS,
+                false,
+                "Pictures",
+            ),
+            (
+                "files.user_folders.music",
+                "Music",
+                "The files in your Music folder.",
+                LEVELS,
+                false,
+                "Music",
+            ),
+            (
+                "files.user_folders.videos",
+                "Videos",
+                "The files in your Videos folder.",
+                LEVELS,
+                false,
+                "Videos",
+            ),
+            (
+                "files.user_folders.desktop",
+                "Desktop folder",
+                "The files on your desktop.",
+                LEVELS,
+                false,
+                "Desktop folder",
+            ),
+            (
+                "files.opened_files",
+                "Files you open with the app",
+                "Each file that you hand to it, for example from the file manager.",
+                LEVELS,
+                false,
+                "",
+            ),
+        ],
+    ),
+    (
+        "Desktop integration",
+        "Desktop services the app may use.",
+        &[
+            (
+                "desktop.dbus",
+                "Desktop services",
+                "Links, file dialogs, printing, notifications and the tray.",
+                ON,
+                false,
+                "",
+            ),
+            (
+                "desktop.show_in_folder",
+                "Open the file manager",
+                "Shows a file that the app saved, in your file manager.",
+                ON,
+                true,
+                "Open the file manager",
+            ),
+            (
+                "desktop.media_keys",
+                "Media controls",
+                "Media keys, and a screen that stays on while something plays.",
+                ON,
+                true,
+                "Media controls",
+            ),
+            (
+                "desktop.saved_logins",
+                "Passwords & keyring",
+                "Your keyring or KWallet. The app can read and change every password in it.",
+                ON,
+                false,
+                "Passwords & keyring",
+            ),
+            (
+                "desktop.input_method",
+                "Input method",
+                "Typing with Fcitx or IBus, for example in Chinese or Japanese.",
+                ON,
+                true,
+                "",
+            ),
+            (
+                "desktop.links_unasked",
+                "Open links without asking",
+                "Links and files open in other programs without a question.",
+                ON,
+                true,
+                "Open links without asking",
+            ),
+        ],
+    ),
+    (
+        "Advanced",
+        "Change these only if an app does not work.",
+        &[(
+            "engine.nested_sandboxes",
+            "Sandboxes of its own",
+            "Browsers, and apps built on a browser engine, usually need this to start.",
+            ON,
+            true,
+            "",
+        )],
+    ),
+    (ALWAYS, "What the app may do whatever you set.", &[]),
+];
+const FILES: &str = "Files";
+const ALWAYS: &str = "Always";
 const EXTRAS: [&str; 2] = ["Extra read-only folders", "Extra read/write folders"];
+
+// All settings, in that order.
+fn settings() -> impl Iterator<Item = &'static Row<'static>> {
+    GROUPS.iter().flat_map(|group| group.2)
+}
 
 // Where people keep AppImages, below the home; found() adds Downloads and what
 // the person named. SAM's window names them all in a sentence, "SAM always looks
@@ -323,8 +424,9 @@ fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
 // All an app's page shows of the app `id`: what the list says of it; its
 // AppImage's exact path; whether it is a terminal program; what SAM tells of
 // the entries of others that start its AppImage (menu::others), for which each
-// call reads the menu's entries; and its rows, one for each thing it may always
-// do and for each setting, on or off. An app that is broken has no rows.
+// call reads the menu's entries; and its settings (tell()): the rows, one for
+// each thing it may always do and for each setting, on or off. An app that is
+// broken has no rows.
 pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     let id = AppId::there(host.home(), id)?;
     let mut data = app(host.home(), host.runtime(), &id);
@@ -337,16 +439,40 @@ pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     let kept = Record::kept(host.home(), &id, false).ok();
     let rows = kept.map(|(r, permissions, _)| {
         let always = always(&r.appimage, r.x86_32);
-        rows(host, always, &r.granted, &permissions)
+        rows(host, always, &r.granted, &permissions, &r.proposed)
     });
-    data["rows"] = rows.unwrap_or_default().into();
+    tell(&mut data, rows.unwrap_or_default());
     Ok(data)
+}
+
+// Puts into the reply `data` the `rows` of an app's page; the page's `groups`,
+// in its order; how risky all that is on is together (`risk`), as the riskiest
+// row, or empty where nothing is; and what `raises` it, in a sentence. A folder
+// that a place rule refuses has no rating of its own: with it no app starts.
+fn tell(data: &mut Value, rows: Vec<Value>) {
+    use Risk::{Dangerous, Harmless, SomeAccess, ThinkTwice};
+    (data["risk"], data["raises"]) = ("".into(), "".into());
+    for risk in [Harmless, SomeAccess, ThinkTwice, Dangerous] {
+        let on = rows.iter().filter(|row| row["value"] != "off");
+        let on = on.filter(|row| row["rating"] == json!(risk));
+        let titles: Vec<_> = on.filter_map(|row| row["title"].as_str()).collect();
+        if !titles.is_empty() {
+            data["risk"] = json!(risk);
+            data["raises"] = match risk {
+                Harmless => "Nothing that is on raises it".into(),
+                _ => format!("Set by the riskiest: {}", titles.join(", ")).into(),
+            };
+        }
+    }
+    let groups = GROUPS.map(|(title, line, _)| json!({"title": title, "line": line}));
+    data["groups"] = json!(groups);
+    data["rows"] = rows.into();
 }
 
 // The page of the new app `it`, which SAM looked at and asks about, with the
 // settings `asked`: how it `calls` itself, a sentence of SAM's; its AppImage's
 // path as it may be `shown`; what SAM did with it so far (`says`); and its
-// `rows`, in the form of info(). The page has no icon, as no program outside
+// settings, in the form of info(). The page has no icon, as no program outside
 // the box is to draw a picture of the app's before the yes.
 //
 // `always` is what the question lists that the app may do anyway, and `may`
@@ -370,19 +496,26 @@ pub fn page(
         "SAM unpacked this app in a sealed box to look at it. {ran}, and SAM keeps nothing of it \
          unless you create its sandbox."
     );
-    let mut rows = rows(host, always, &asked.judged.granted(), &asked.permissions);
+    let granted = asked.judged.granted();
+    let mut rows = rows(host, always, &granted, &asked.permissions, &it.proposed);
     let folders = iter::zip(folders(&asked.permissions), &asked.judged.shown);
-    for (((folder, _), shown), (risk, words)) in folders.zip(may) {
-        // A user folder's row has its name for a title too.
-        let title = escaped(&folder.to_string_lossy());
+    for (((folder, access), shown), (risk, words)) in folders.zip(may) {
+        let path = folder.to_string_lossy();
+        let key = match folder.is_absolute() {
+            true => format!("folder:{path}"),
+            false => format!("files.user_folders.{}", path.to_lowercase()),
+        };
         let words = iter::once(words).chain(&shown.read_only_because);
         let words: Vec<_> = words.cloned().collect();
-        for row in rows.iter_mut().filter(|row| row["title"] == title) {
+        for row in rows.iter_mut().filter(|row| row["key"] == key) {
             (row["rating"], row["words"]) = (json!(risk), words.join("; ").into());
+            row["choices"][access as usize + 1]["rating"] = json!(risk);
         }
     }
-    json!({"calls": calls, "shown": clean(&it.appimage.to_string_lossy(), 4096), "says": says,
-           "rows": rows})
+    let shown = clean(&it.appimage.to_string_lossy(), 4096);
+    let mut page = json!({"calls": calls, "shown": shown, "says": says});
+    tell(&mut page, rows);
+    page
 }
 
 // The settings `asked` of a new app with `key` set to `value`, as set() does it,
@@ -413,83 +546,157 @@ pub fn changed(
 // setting gives the app beside all others that are on, and for one that is off,
 // what its first choice would give; or "refused", and why a place rule refuses
 // the folder. For a folder that the app may change but SAM shows read-only,
-// `words` say so, and why. `label` is empty for what is off; all extra folders
-// that the app may only read share one, and so do those that it may change. A
-// row without choices only says something, but for the last, by which the person
-// adds a folder. The links in the settings folders are followed once for all
-// rows; where that fails, each folder's row tries it itself and says why.
+// `words` say so, and why. Each choice has the `rating` that it would bring in
+// the same way, and "off" none. `label` is empty for what is off; all extra
+// folders that the app may only read share one, and so do those that it may
+// change. A row without choices only says something, but for the one by which
+// the person adds a folder. The links in the settings folders are followed once
+// for all rows; where that fails, each folder's row tries it itself and says why.
+//
+// `proposed` is the permissions text that SAM proposed for the app (record.rs).
+// Where a setting is another there, `proposal` says so: SAM recommends only to
+// turn off, as it goes by what the app says of itself (propose.rs), and it says
+// nothing of an extra folder, which it never proposes. `hint` is what the app
+// may miss by the setting, or do without, and `lacks` what this computer lacks
+// for one that is on. All three are empty where there is nothing to say.
 fn rows(
     host: &Host,
     always: Vec<(Risk, String)>,
     led: &[String],
     permissions: &Permissions,
+    proposed: &str,
 ) -> Vec<Value> {
     let followed = host.followed();
     let host = followed.as_ref().unwrap_or(host);
-    let line = |group: &str, key: &str, title: &str| {
-        json!({"group": group, "key": key, "title": title, "value": "", "rating": "",
-               "words": "", "label": "", "rare": false, "choices": []})
+    let proposed = Permissions::parse(proposed).ok();
+    let missed = hints(permissions);
+    let lacks = lacks(host, permissions);
+    let line = |group: &str, key: &str, title: &str, line: &str| {
+        json!({"group": group, "key": key, "title": title, "line": line, "value": "",
+               "rating": "", "words": "", "label": "", "rare": false, "proposal": "",
+               "hint": "", "lacks": "", "choices": []})
     };
-    let setting = |group: &str, row: (&str, &str, Choices, bool, &str), value: &str| {
-        let (key, title, on, rare, label) = row;
-        let label = if value == "off" { "" } else { label };
-        let gives = if value == "off" { on[0].0 } else { value };
-        let changes = [(key, "off"), (key, gives)];
-        let (rating, words) = match Change::new(host, permissions, led, &changes) {
-            Ok(with) => {
-                let all = Question::new("", "", String::new(), with.may);
-                let words = all.may.iter().map(|(_, words)| words);
-                let words: Vec<_> = words.chain(&with.read_only).cloned().collect();
-                (json!(all.risk()), words.join("; "))
+    let setting = |group: &str, row: Row, at: usize| {
+        let (key, title, line, choices, rare, label) = row;
+        let brings = |(gives, _): &(&str, &str)| {
+            let changes = [(key, "off"), (key, *gives)];
+            match Change::new(host, permissions, led, &changes) {
+                Ok(with) => {
+                    let all = Question::new("", "", String::new(), with.may);
+                    let words = all.may.iter().map(|(_, words)| words);
+                    let words: Vec<_> = words.chain(&with.read_only).cloned().collect();
+                    (json!(all.risk()), words.join("; "))
+                }
+                Err(e) => ("refused".into(), e.to_string()),
             }
-            Err(e) => ("refused".into(), e.to_string()),
         };
-        let choices = iter::once(&("off", "Off")).chain(on);
-        let choices = choices.map(|(value, title)| json!({"value": value, "title": title}));
-        json!({"group": group, "key": key, "title": title, "value": value,
-               "rating": rating, "words": words, "label": label, "rare": rare,
-               "choices": choices.collect::<Vec<_>>()})
+        let mut all = vec![("".into(), String::new())];
+        all.extend(choices[1..].iter().map(brings));
+        let (rating, words) = &all[at.max(1)];
+        let each = iter::zip(choices, &all);
+        let each = each.map(
+            |(choice, brings)| json!({"value": choice.0, "title": choice.1, "rating": brings.0}),
+        );
+        let then = proposed.as_ref().filter(|_| !key.starts_with("folder:"));
+        let then = then.map_or(at, |then| value(then, key, choices));
+        let proposal = match then.cmp(&at) {
+            Less => format!("SAM recommends: {}", choices[then].1),
+            Equal => String::new(),
+            Greater => format!("SAM proposed: {}", choices[then].1),
+        };
+        let hint = missed.iter().find(|hint| hint.0 == key);
+        let hint = match hint {
+            Some((_, says)) => says,
+            None if key == "network.access" && then < at => {
+                "The app may work without the network, as SAM did not propose it"
+            }
+            None => "",
+        };
+        let lacks = lacks.iter().find(|lacks| lacks.0 == key && at > 0);
+        json!({"group": group, "key": key, "title": title, "line": line,
+               "value": choices[at].0, "rating": rating, "words": words,
+               "label": if at > 0 { label } else { "" }, "rare": rare, "proposal": proposal,
+               "hint": hint, "lacks": lacks.map_or("", |lacks| lacks.1),
+               "choices": each.collect::<Vec<_>>()})
     };
+    let mut rows = vec![];
+    for (group, _, settings) in GROUPS {
+        let settings = settings.iter();
+        rows.extend(settings.map(|row| setting(group, *row, value(permissions, row.0, row.3))));
+        if group == FILES {
+            for folder in &permissions.files.extra_folders {
+                let (path, access) = (folder.path.to_string_lossy(), folder.access as usize);
+                let (key, title) = (format!("folder:{path}"), escaped(&path));
+                let about = "A folder that you added.";
+                let row = (&key[..], &title[..], about, LEVELS, false, EXTRAS[access]);
+                rows.push(setting(group, row, access + 1));
+            }
+            rows.push(line(group, "folder:", "Add a _Folder…", ""));
+        }
+    }
     // A title for each line of it: zip would drop one without.
-    let always = iter::zip(["Its AppImage", "32-bit programs"], always);
-    let always = always.map(|(title, (risk, words))| {
-        let mut row = line("Always", "", title);
+    let titles = [
+        ("Its AppImage", "The file that the app came from."),
+        ("32-bit programs", "The app starts with one."),
+    ];
+    for ((title, about), (risk, words)) in iter::zip(titles, always) {
+        let mut row = line(ALWAYS, "", title, about);
         (row["rating"], row["words"]) = (json!(risk), words.into());
-        row
-    });
-    let mut rows: Vec<_> = always.collect();
-    for row in ROWS {
-        let group = match row.0.split('.').next() {
-            Some("files") => "Files",
-            Some("network") => "Internet",
-            _ => "Desktop",
-        };
-        rows.push(setting(group, row, value(permissions, row.0, row.2)));
+        rows.push(row);
     }
-    for folder in &permissions.files.extra_folders {
-        let (path, access) = (folder.path.to_string_lossy(), folder.access as usize);
-        let (key, title) = (format!("folder:{path}"), escaped(&path));
-        let row = (&key[..], &title[..], LEVELS, false, EXTRAS[access]);
-        rows.push(setting(EXTRA, row, LEVELS[access].0));
-    }
-    rows.push(line(EXTRA, "folder:", "Add a _Folder…"));
     rows
 }
 
-// The title of the setting `key` on an app's page.
-pub fn title(key: &str) -> &str {
-    let row = ROWS.iter().find(|row| row.0 == key);
-    row.map_or(key, |row| row.1)
+// What the app may miss by its settings `permissions`, each with the key of the
+// setting that is off.
+pub fn hints(permissions: &Permissions) -> Vec<(&'static str, String)> {
+    let off =
+        |key: &str| settings().find(|row| row.0 == key && value(permissions, key, row.3) == 0);
+    let says = [
+        ("network.access", "The app has no internet"),
+        ("desktop.saved_logins", "The app may forget your logins"),
+    ];
+    let says = says.into_iter().filter_map(|(key, says)| {
+        let title = off(key)?.1;
+        Some((key, format!("{says}, as \"{title}\" is off for it")))
+    });
+    says.collect()
 }
 
-// Which of its choices `on` the setting `key` has in `permissions`, or "off":
-// the one that changes nothing there.
-fn value(permissions: &Permissions, key: &str, on: Choices) -> &'static str {
-    let same = |value: &&str| {
+// What this computer lacks for an app with `permissions` as it is now, each with
+// the key of the setting that needs it. An app that may use both kinds of
+// display lacks none as long as one of them is there.
+fn lacks(host: &Host, permissions: &Permissions) -> Vec<(&'static str, &'static str)> {
+    let var = |name: &str| env::var_os(name);
+    let desktop = &permissions.desktop;
+    let mut lacks = vec![];
+    if !(desktop.wayland && offers_wayland(host, var) || desktop.x11 && offers_x11(var)) {
+        lacks = vec![
+            (
+                "desktop.wayland",
+                "Your session offers no Wayland display, so the app can show no windows",
+            ),
+            (
+                "desktop.x11",
+                "Your session offers no X11 display, so the app can show no windows",
+            ),
+        ];
+    }
+    if !sound::offered(host) {
+        let says = "PipeWire is not installed or does not run, so the app has no sound";
+        lacks.push(("desktop.sound", says));
+    }
+    lacks
+}
+
+// Which of its `choices` the setting `key` has in `permissions`, by its place
+// there: the one that changes nothing, or the first, which is "off".
+fn value(permissions: &Permissions, key: &str, choices: Choices) -> usize {
+    let same = |choice: &(&str, &str)| {
         let mut then = permissions.clone();
-        put(&mut then, key, value).is_ok() && then == *permissions
+        put(&mut then, key, choice.0).is_ok() && then == *permissions
     };
-    on.iter().map(|c| c.0).find(same).unwrap_or("off")
+    choices.iter().position(same).unwrap_or(0)
 }
 
 // Sets `key` to `value` in `permissions`, both as a row holds them. It fails
@@ -497,15 +704,16 @@ fn value(permissions: &Permissions, key: &str, on: Choices) -> &'static str {
 // the folder to take away is not there.
 fn put(permissions: &mut Permissions, key: &str, value: &str) -> Result<(), Error> {
     let path = key.strip_prefix("folder:").map(Path::new);
-    let known = ROWS.iter().find(|row| row.0 == key).map(|row| row.2);
-    let Some(on) = known.or(path.map(|_| LEVELS)) else {
+    let known = settings().find(|row| row.0 == key).map(|row| row.3);
+    let Some(choices) = known.or(path.map(|_| LEVELS)) else {
+        let keys: Vec<_> = settings().map(|row| row.0).collect();
         return Err(failed(format!(
             "SAM can set no {}. It can set {}, and folder:PATH for the folder PATH",
             quoted(key),
-            ROWS.map(|row| row.0).join(", ")
+            keys.join(", ")
         )));
     };
-    let values: Vec<_> = iter::once("off").chain(on.iter().map(|c| c.0)).collect();
+    let values: Vec<_> = choices.iter().map(|c| c.0).collect();
     if !values.contains(&value) {
         return Err(failed(format!(
             "{} can be one of these: {}; not {}",
@@ -612,7 +820,7 @@ impl Change {
         for (key, to) in changes {
             put(&mut then, key, to)?;
             // Never more than `was`, also where a key comes twice.
-            if *to == "off" || *to == "read-only" && value(&less, key, LEVELS) == "read-write" {
+            if *to == "off" || *to == "read-only" && value(&less, key, LEVELS) == 2 {
                 let _ = put(&mut less, key, to);
             }
         }

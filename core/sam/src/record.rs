@@ -49,6 +49,13 @@
 // not start (run.rs) until an add of the same AppImage has ended well
 // (intake.rs, renew()).
 //
+// proposed, which stands below the name, is the permissions text that SAM
+// proposed for the AppImage as it was added last (propose.rs), whatever the
+// person made of it, so that the app's page can say where the two differ
+// (apps.rs). SAM keeps no facts of the app from which it could work that out
+// anew. It is the text, not its values, or the check of every record would no
+// longer fit once SAM knows another permission. It grants nothing.
+//
 // check is the SHA-256 of the record's other fields and the exact text of
 // permissions.toml: whatever writes the record seals both files with it
 // (write()). Where it does not fit, something other than SAM changed one of
@@ -169,6 +176,7 @@ pub struct Record {
     pub granted: Vec<String>,
     pub name: String,
     pub adding: bool,
+    pub proposed: String,
 }
 
 // The ID of each app below `home`, by its folder alone.
@@ -221,6 +229,7 @@ impl Record {
             granted: stored.granted,
             name: stored.name,
             adding: stored.adding,
+            proposed: stored.proposed,
         };
         Ok((record, stored.check))
     }
@@ -229,7 +238,8 @@ impl Record {
     // permissions, and their text, which the check covers. With `checked`
     // it fails with the answer "review" (Error::Declined), where the check
     // does not fit, and without it the record then comes without its places
-    // `granted`, which prove nothing and may belong to other grants. Each
+    // `granted`, which prove nothing and may belong to other grants, and
+    // without what SAM `proposed`, which somebody else may have written. Each
     // error names its file, and for an app that is there, what to do.
     pub fn kept(
         home: &Path,
@@ -266,6 +276,7 @@ impl Record {
                 return Err(Error::Declined { answer, why });
             }
             record.granted.clear();
+            record.proposed.clear();
         }
         Ok((record, permissions, text))
     }
@@ -309,6 +320,7 @@ impl Record {
             granted: self.granted.clone(),
             name: self.name.clone(),
             adding: self.adding,
+            proposed: self.proposed.clone(),
             fingerprint: self.fingerprint.clone(),
         };
         let fields = serde_json::to_string(&stored).map_err(|e| Error::Failed(e.to_string()))?;
@@ -351,6 +363,10 @@ pub(crate) struct Stored {
     // Missing in a record of a SAM that did not keep it yet.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     name: String,
+    // Missing in a record of a SAM that did not keep it yet, where SAM could not
+    // look at the app's programs, and after a review of changed settings.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    proposed: String,
     // Missing unless it is true.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     adding: bool,

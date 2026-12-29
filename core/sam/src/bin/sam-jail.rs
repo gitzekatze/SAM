@@ -194,7 +194,6 @@ use rustix::termios::{tcflush, QueueSelector};
 use sam::display;
 use sam::inspect::unquoted;
 use sam::intake::{self, Added, Asked, Known, Prepared};
-use sam::permissions::NetworkAccess;
 use sam::places::{self, Host};
 use sam::propose::propose;
 use sam::record::{AppId, Record, APPS, DATA, SEARCHED, STATE};
@@ -451,10 +450,6 @@ fn informed(id: &str) -> Result<(String, Value), Error> {
         let [group, key, title, value, rating, words] =
             ["group", "key", "title", "value", "rating", "words"].map(|key| text(row, key));
         if key == "folder:" {
-            lines.push(format!(
-                "Change one with `sam-jail set {id} KEY=VALUE`. The key folder:PATH with \
-                 read-only or read-write adds the folder PATH."
-            ));
             continue;
         }
         if block != group {
@@ -473,6 +468,12 @@ fn informed(id: &str) -> Result<(String, Value), Error> {
         let on = if value == "off" { ", if on" } else { "" };
         lines.push(format!("    {title}: {value}"));
         lines.push(format!("        {key} ({choices}){on}: [{rating}] {words}"));
+    }
+    if !block.is_empty() {
+        lines.push(format!(
+            "Change one with `sam-jail set {id} KEY=VALUE`. The key folder:PATH with read-only or \
+             read-write adds the folder PATH."
+        ));
     }
     Ok((lines.join("\n"), data))
 }
@@ -543,7 +544,17 @@ fn add(
     let known = held.as_ref();
     let kept = known.map(|k| Asked::of(&host, k.text.clone()));
     let given = file.map(|f| Asked::read(&host, f)).or(kept).transpose()?;
-    let prepare = || intake::prepare(&host, &helper()?, appimage, checksum, itself);
+    // With SAM's proposal for it, which the record keeps in every case, but where
+    // SAM knows too little of the app to recommend anything later.
+    let prepare = || -> Result<_, Error> {
+        let mut it = intake::prepare(&host, &helper()?, appimage, checksum, itself)?;
+        let wayland = display::offers_wayland(&host, var);
+        let (asked, tell) = propose(&host, &it.seen, wayland)?;
+        if it.seen.facts.is_some() {
+            it.proposed = asked.text().into();
+        }
+        Ok((it, asked, tell))
+    };
     let looked = |it: &Prepared| {
         if it.seen.facts.is_none() {
             told(
@@ -553,11 +564,12 @@ fn add(
     };
     let mut hints = vec![];
     let (mut asked, prepared) = match given {
-        Some(asked) => (asked, known.map(|_| prepare()).transpose()?),
+        Some(asked) => {
+            let prepared = known.map(|_| prepare()).transpose()?;
+            (asked, prepared.map(|new| new.0))
+        }
         None => {
-            let prepared = prepare()?;
-            let wayland = display::offers_wayland(&host, var);
-            let (asked, tell) = propose(&host, &prepared.seen, wayland)?;
+            let (prepared, asked, tell) = prepare()?;
             hints = tell;
             (asked, Some(prepared))
         }
@@ -580,18 +592,11 @@ fn add(
         hints.iter().for_each(|line| told(line));
         let granted = &asked.permissions;
         // On the command line with the key that changes it.
-        let lacks = |says: &str, key: &str| {
-            let says = format!("{says}, as \"{}\" is off for it", apps::title(key));
+        for (key, says) in apps::hints(granted) {
             match ASKS.load(SeqCst) {
                 true => told(&says),
                 false => told(&format!("{says} ({key})")),
             }
-        };
-        if granted.network.access == NetworkAccess::None {
-            lacks("The app has no internet", "network.access");
-        }
-        if !granted.desktop.saved_logins {
-            lacks("The app may forget your logins", "desktop.saved_logins");
         }
         let ids = record::ids(host.home()).filter(|id| intake::alike(id, appimage));
         let alike: Vec<_> = ids.map(|id| id.as_str().to_owned()).collect();
@@ -706,7 +711,7 @@ fn add(
     }
     let prepared = match prepared {
         Some(prepared) => prepared,
-        None => prepare().inspect(looked)?,
+        None => prepare().map(|new| new.0).inspect(looked)?,
     };
     let Added {
         id,
