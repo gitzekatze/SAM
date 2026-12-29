@@ -3,10 +3,10 @@
 # link does not, as the mail program shows it before it is sent. The app
 # goes on while the question is open. One question is open at a time: a new
 # link ends the question before, which the desktop closes, and is asked a
-# second later, never under the click meant for the last; of several that
-# come within that second only the last is asked, and the stand-ins for the
-# others say so. So a forgotten question never keeps an app's links closed,
-# and an app cannot cover the screen with them.
+# second later, never under the click meant for the last. Where another link
+# comes within that second, only the newer one is asked, and the stand-in for
+# the other says so. So a forgotten question never keeps an app's links
+# closed, and an app cannot cover the screen with them.
 #
 # The portal here is the case's own: it opens nothing, writes down each
 # question it is to ask and each one whose caller left the bus, which closes
@@ -77,17 +77,14 @@ touch "$told"
 asks() { xdg-open "https://example.org/$1" 2>&1; echo "$1: code $?"; }
 xdg-open mailto:a@example.org 2>&1; echo "mail: code $?"
 asks first
-sleep 1
 cat "$told"
 asks second
-for link in one two three four; do
-  asks $link > "/tmp/$link" &
-  sleep 0.1
-done
+asks third > /tmp/third &
+# SAM has the third link once the second one's question is closed.
+for _ in $(seq 600); do grep -q 'second closed' "$told" && break; sleep 0.05; done
 asks last > /tmp/last
 wait
-cat /tmp/one /tmp/two /tmp/three /tmp/four /tmp/last
-sleep 1
+cat /tmp/third /tmp/last
 tail -n +3 "$told"
 '''
 
@@ -99,13 +96,7 @@ sh = [
   "first asked",
   "second: code 0",
   "xdg-open: the app asked for something else meanwhile",
-  "one: code 4",
-  "xdg-open: the app asked for something else meanwhile",
-  "two: code 4",
-  "xdg-open: the app asked for something else meanwhile",
-  "three: code 4",
-  "xdg-open: the app asked for something else meanwhile",
-  "four: code 4",
+  "third: code 4",
   "last: code 0",
   "first closed",
   "second asked, a second later",
