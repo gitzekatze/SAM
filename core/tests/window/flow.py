@@ -582,6 +582,7 @@ gone("Think twice: Show in folder")
 to("Internet and local network")
 key("space")
 see("The app has no internet")
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
 at("Think twice: Older windows (X11)")
 see("Think twice: Show in folder")
 creates(True)
@@ -1109,7 +1110,10 @@ go("Update appimage-example-1 by Example-2.AppImage")
 run("grim", "large-text-end.png")
 
 # So has the page of a new app there: the keyboard alone comes past what is risky,
-# to the button and back to the list.
+# to the button and back to the list. The first risky line has the keyboard, and so
+# its end is in sight at once: the button waits for the second one, X11.
+replies = open("stand-in/new.json").read()
+write("stand-in/new.json", replies.replace('"off", "rating"', '"true", "rating"'))
 run("env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui", "new")
 at("Think twice: ")
 time.sleep(1)  # Until nothing moves any more.
@@ -1121,6 +1125,7 @@ see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and 0 <=
 key("Escape")
 gone("Create Sandbox")
 see("AppImages found")
+write("stand-in/new.json", replies)
 # With text that large the wide window, too, shows one side at a time.
 size()
 see("AppImages found")
@@ -1243,6 +1248,7 @@ for message in False, True:
         time.sleep(1)  # More than the toolkit takes to place the keyboard.
         answer("Close", "Return")
     see("Think twice: Older windows (X11)")
+    time.sleep(1)  # More than the toolkit takes to place the keyboard.
     at("Think twice: ")
     key("Escape")
     gone("Create Sandbox")
