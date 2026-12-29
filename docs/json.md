@@ -10,14 +10,16 @@ says what a script may rely on.
 ```
 
 - `ok` is true only where the command did its work. Never read anything else as
-  a yes. Of `run`, `open` and `doctor`, read `success` and `can_run` too.
+  a yes. Of `run`, `open` and `doctor`, read `success` and `can_run` too, and of a
+  `set` for several apps `apps`.
 - `error` is a sentence for a person. Its words may change.
 - `answer` says why SAM did not do it, in a code. `data` is null where no code
   fits. Take a code you do not know as a refusal.
 - Where `ok` is false, the exit code is never 0: it is 2 for a command or an
   argument that SAM does not know, 127 where the box of `run` or `open` did not
   start, and else 1. Where `ok` is true, it is 0, but `run` and `open` end with
-  the app's own code, and `doctor` with 3 where apps cannot run.
+  the app's own code, `doctor` with 3 where apps cannot run, and `set` for
+  several apps with 3 where `left_out` is not empty.
 
 `sam-jail --json version` names the number of this contract, `contract`. It is
 now 1. It rises when something promised here changes or goes. New commands,
@@ -80,6 +82,15 @@ window or for people, and may change or go at any time.
   may be gone.
 - `key` and `value` are what `set` takes. A row with an empty `value` is no
   setting.
+- `set` for several apps gives no `app`, but three lists, all of them promised.
+  `apps`: the IDs of the apps that SAM changed, at least one, or `ok` is false.
+  `left_out`: a sentence for each other app, whose words may change. SAM either
+  changed nothing in that app, or could not store all of the change; then the
+  sentence says what the app has now. The exit code is 3 where this list is not
+  empty, so that no script takes the change for done. `undo`: the words that take
+  the change back. Hand them to `set` as they are, each as one argument. SAM judges
+  that like any other change, so it may ask again. The list is empty where every
+  app had the same values before.
 - `rating` is `harmless`, `some-access`, `think-twice` or `dangerous`; `refused`
   where SAM never allows a folder; and empty where there is nothing to rate.
   Take one you do not know as `dangerous`.

@@ -721,6 +721,59 @@ as before
 offers appimagekit_0-App.desktop gearlever_app.desktop odd.desktop system.desktop
 ''']
 
+# The same setting for two apps at once, each with an entry of its own that starts
+# it without SAM. Turned off, both entries are back, and by the words of `undo`
+# both are hidden again, each with its app's name before what SAM says. Where it is
+# off for the first app already, `undo` names the second alone, and leaves the
+# first as it was. An app that the person removed, with its files kept, is left out.
+both = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+two=appimage-two-1; mkdir -p $menu $login $system; cp App.AppImage Two.AppImage
+put $menu/one "Exec=$image"; put $menu/other "Exec=$PWD/Two.AppImage"; sums >before
+off() { "$0" --json set $app $two menu.hide_others=off | tee reply; }
+back() {
+    "$0" set $(python3 -c 'import json
+print(*json.load(open("reply"))["data"]["undo"])') >said 2>&1
+    brief <said; grep -o '^sam-jail: .*: SAM hid' said
+}
+hidden() { LC_ALL=C ls $menu | grep '[.]sam-appimage'; }
+add | brief; add Two.AppImage | brief; hidden; off; same
+echo; back; hidden; turn off; off; back; hidden
+echo; "$0" remove $two --keep-data 2>&1 | brief; same
+"$0" set $app $two menu.hide_others=true 2>&1 | brief
+''', '''
+hid one
+hid other
+one.sam-appimage-app-1-0
+other.sam-appimage-two-1-0
+{"data":{"apps":["appimage-app-1","appimage-two-1"],"left_out":[],"undo":["appimage-app-1","menu.hide_others=true","appimage-two-1","menu.hide_others=true"]},"ok":true}
+as before
+
+hid one
+hid other
+SAM changed the settings of appimage-app-1, appimage-two-1
+sam-jail: appimage-app-1: SAM hid
+sam-jail: appimage-two-1: SAM hid
+one.sam-appimage-app-1-0
+other.sam-appimage-two-1-0
+SAM changed the settings of appimage-app-1
+{"data":{"apps":["appimage-app-1","appimage-two-1"],"left_out":[],"undo":["appimage-two-1","menu.hide_others=true"]},"ok":true}
+hid other
+SAM changed the settings of appimage-two-1
+other.sam-appimage-two-1-0
+
+back other
+SAM removed the app appimage-two-1 and kept what it saved
+as before
+hid one
+SAM changed the settings of appimage-app-1
+SAM leaves out appimage-two-1: SAM hides no menu entries for an app that you removed. Add its AppImage again first
+''']
+
 # What SAM leaves and only names, as it does more than start the AppImage, or
 # starts it otherwise than by the path that SAM has of it: with an action that
 # starts another program, or one with the root folder; with the AppImage as

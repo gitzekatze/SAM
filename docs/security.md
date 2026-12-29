@@ -1134,8 +1134,13 @@ grants nothing by itself.
 - **Adding an app:** always, whatever the ratings. SAM lists what the app may
   do, the riskiest last. What is *Dangerous* takes the word "yes" in full.
 - **Changing a setting:** where the app could do something new that is rated
-  *Think twice* or *Dangerous*, also only together with another setting. SAM
-  stores what is rated lower, or takes something away, without a question.
+  *Think twice* or *Dangerous*, also only together with another setting, or would
+  get a new folder whose path leads to another place, unless it is one of your
+  user folders. SAM stores what is rated lower, or takes something away, without a
+  question. For several apps at once there is one question. Each of its lines
+  names the apps that it is about, and it names each app that SAM leaves out, with
+  the reason. A change that is not done for all of them ends with an exit code of
+  its own, 3.
 - **Removing an app,** and removing all: always, and whether what the app saved
   goes too. Here a "y" is no yes, but only the word "delete" or "keep".
 
