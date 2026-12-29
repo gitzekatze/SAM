@@ -79,10 +79,11 @@ After your yes, SAM gives the app
 Keep the AppImage or delete it, as you like: the app runs from the unpacked
 copy.
 
-> Another tool may have made a menu entry that starts the same AppImage
-> *without* a sandbox. SAM names such entries when you add the app and on the
-> app's page, and leaves them to you: delete them, so that you do not start the
-> app without its sandbox by mistake.
+> Another program may have made a menu entry that starts the same AppImage
+> *without* a sandbox. SAM hides such entries when you add the app, says which,
+> and can [bring them back](#menu-entries-of-other-programs). It also names those
+> that it finds and cannot hide, here and on the app's page: delete them, so that
+> you do not start the app without its sandbox by mistake.
 
 **An AppImage that only its own code can unpack.** A few AppImages are packed
 in the format DwarFS. Where the program `dwarfsextract` is missing or fails,
@@ -180,6 +181,19 @@ or a list for each permission, and says what it gives the app. Those under
 *Rarely Needed* you can usually leave alone. *Add a Folder…* adds a folder, at
 first for reading only.
 
+Coloured labels show at a glance how the app is and what it may do now:
+
+- **Green** stands for an app that runs in its sandbox.
+- **Grey** is ordinary. A label with only an outline stands for something that
+  the app may read but not change.
+- **Amber** is for what SAM rates *Think twice*, and for an app that needs you
+  before it starts.
+- **Red** is for what SAM rates *Dangerous*, and for an app that is damaged or
+  runs without a part of its protection.
+
+What every app with a window may do has no label, and neither do a few settings
+of little risk. The list below shows everything.
+
 **On the command line:** `info` shows every permission with its key and its
 possible values, and `set` changes one or several:
 
@@ -196,6 +210,65 @@ sam-jail set appimage-example-1 folder:/mnt/photos=read-only
   change a folder in which you kept a smaller one read-only, and you take that
   smaller one away.
 - `folder:PATH=off` takes a folder away.
+
+### Menu entries of other programs
+
+A program that manages AppImages, or an AppImage itself, may have made an entry
+that starts your app *without* a sandbox, from the menu or at each login. SAM
+hides such entries when you add the app. This is the setting *Hide other menu
+entries for this AppImage*, and it is on until you turn it off:
+
+```sh
+sam-jail set appimage-example-1 menu.hide_others=off
+```
+
+- **SAM does not change the entry.** It renames one in your own folders from
+  `NAME.desktop` to `NAME.sam-ID-NUMBER`, which no menu reads. An entry of the
+  system stays as it is, and a small file of SAM's own with the same name, marked
+  as hidden, covers it in your menu.
+- **What only that entry did goes with it:** the app no longer starts at login,
+  links that only this entry opened no longer open the app, and arguments or
+  variables that stood in it no longer count. An icon in a panel or dock that
+  belongs to it may go, too.
+- **The entries come back** when you turn the setting off, remove the app or
+  uninstall SAM, also if you keep what the app saved. After a remove and an
+  uninstall `sam-jail` names them, as they start the AppImage without a sandbox
+  again. For an app that you removed, SAM hides nothing and refuses `=true`. When
+  you add it again, SAM hides them again, unless you had turned the setting off.
+- **The other program** may not list the app while its entry is hidden. If it
+  writes the entry anew, SAM names it on the app's page but does not hide it by
+  itself. To hide it, run the command with `=true`, also where the setting is on
+  already. SAM then keeps both. Later normally the newest gets its name back, and
+  SAM tells you the name of the other file.
+- **SAM hides only what starts this AppImage and nothing else.** It leaves an
+  entry that also starts another program, or that starts the AppImage through
+  one, such as a shell. It also leaves an entry of its own in the menu whose
+  command you changed. SAM names those that it finds, and you can delete them.
+  Once SAM's own is deleted, add the app again, and SAM writes a new one.
+  SAM does not find one that calls the AppImage by a short command name instead
+  of its path.
+
+**If SAM cannot bring an entry back,** it says so. This happens where another
+file has taken the name since, where somebody changed SAM's own file, or where
+SAM may not write in that folder. SAM then leaves everything as it is and forgets
+the entry.
+
+- A file `NAME.desktop` that the other program wrote since is usually the entry
+  that you want, and you need to do nothing. If you want the one that SAM kept
+  instead, move `NAME.desktop` to another folder and rename `NAME.sam-ID-NUMBER`
+  to `NAME.desktop`.
+- A file `NAME.desktop` that says "Hidden by SAM" is SAM's own. Delete it, and
+  rename `NAME.sam-ID-NUMBER` to `NAME.desktop`. If there is no such second file,
+  the entry is one of the system, and is there again.
+- Do not delete a file that SAM kept if you still want that entry: SAM does not
+  notice that it is gone.
+
+This command shows all that SAM keeps or covers, for every app:
+
+```sh
+find ~/.local/share/applications ~/.config/autostart \
+  \( -name '*.sam-*' -o -exec grep -qs '^X-SAM-Hidden-For=' {} \; \) -print
+```
 
 ### When SAM asks for a review
 
@@ -380,6 +453,12 @@ own folders stay. SAM asks what to do with the app's private home, which holds
 before that. In a script, `--keep-data` stands for the first answer, and `--yes`
 for the second.
 
+The [menu entries of other programs](#menu-entries-of-other-programs) that SAM
+hid for the app come back with both answers. They start the AppImage **without a
+sandbox** again, and one in your autostart folder does so at your next login. So
+`sam-jail` names them after the remove, one of the system by its file name
+alone. If you do not trust the app, delete its AppImage too.
+
 To save single files first, look into the home, the folder
 `~/.local/share/sam-jail/apps/appimage-example-1/home`. Take out of it only
 files that you know, and never a link or a folder that holds one, as the app
@@ -450,4 +529,5 @@ grep -l -e --app-id ~/.local/share/applications/sam-*.desktop
 | Where you had SAM look for AppImages | `~/.local/share/sam-jail/searched/` |
 | Logs | `~/.local/state/sam-jail/logs/ID/` |
 | Menu entries | `~/.local/share/applications/sam-ID.desktop` |
+| Entries of other programs that SAM hid | `NAME.sam-ID-NUMBER` in `~/.local/share/applications/` or `~/.config/autostart/`; where SAM covers one, a file of SAM's own as `NAME.desktop` |
 | What a running app needs | `sam-jail` in the folder that `$XDG_RUNTIME_DIR` names, until you log out |

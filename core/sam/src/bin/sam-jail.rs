@@ -33,33 +33,36 @@
 // where the settings changed outside SAM until a review. With --for it does so
 // for the app ID, whose newer version lies at another path, unless another app
 // is from there; without it, it only tells that an app by the same name is
-// there (intake::alike). run starts the app in its box, which shows it the
-// files PATH, with the arguments ARG (sam::run). open is for the app's menu
-// entry (menu.rs): every word after the ID is a file, whatever it looks like,
-// as the desktop puts the names of files there that others chose, and the app's
-// arguments are those files, each by its real path. Where the app did not
-// start, failed within 10 seconds, or runs without a part of Landlock, the
-// desktop shows the person a notification (sam::notice), but none with --json,
-// nor where SAM's errors go to a terminal it runs in front on (with --ask, see
-// started()). review shows on stderr what an app may do and confirms it, before
-// which an app whose settings changed outside SAM, or whose granted folder
-// leads elsewhere since, does not start. remove deletes an app SAM added, its
-// folder and all in it, its menu entry, the logs of its starts
+// there (intake::alike). It hides the menu entries of others that start the
+// AppImage without SAM, also with --yes, and says which (sam::menu): that lets
+// the app do nothing more, and a set undoes it. run starts the app in its box,
+// which shows it the files PATH, with the arguments ARG (sam::run). open is for
+// the app's menu entry (menu.rs): every word after the ID is a file, whatever
+// it looks like, as the desktop puts the names of files there that others
+// chose, and the app's arguments are those files, each by its real path. Where
+// the app did not start, failed within 10 seconds, or runs without a part of
+// Landlock, the desktop shows the person a notification (sam::notice), but none
+// with --json, nor where SAM's errors go to a terminal it runs in front on
+// (with --ask, see started()). review shows on stderr what an app may do and
+// confirms it, before which an app whose settings changed outside SAM, or whose
+// granted folder leads elsewhere since, does not start. remove deletes an app
+// SAM added, its folder and all in it, its menu entry, the logs of its starts
 // (sam::log), and what they left in the runtime folder, also where SAM cannot
 // read the app's record; an entry whose command the person changed stays, and
-// SAM names it. It asks whether to keep what the app saved: then its private
-// home and its settings stay, and it does not start until an add gives it an
-// AppImage again, the one from its path or one that --for gives it
-// (run::remove). These two refuse while the app runs, but where the question of
-// a remove said that it does, a yes has SAM close it first (run::close).
-// uninstall clears what adds that were ended left, removes each app as remove
-// does, going on past one that it cannot remove, and deletes SAM's own folders
-// in the home, but for what the person has it keep of the apps; where anything
-// else of all that stays, it says what and why, and fails (uninstalled()). It
-// leaves the AppImages, SAM's programs and the earlier SAM's folders. list shows
-// SAM's apps, with what each needs before it starts, the removed ones whose
-// files are kept, and the AppImages that SAM finds and does not have
-// (sam::apps). locations shows the files and folders where SAM looks for them
+// SAM names it. The entries of others that SAM hid for the app come back, and
+// SAM names them, and those that it cannot (sam::menu). It asks whether to keep
+// what the app saved: then its private home and its settings stay, and it does
+// not start until an add gives it an AppImage again, the one from its path or
+// one that --for gives it (run::remove). These two refuse while the app runs,
+// but where the question of a remove said that it does, a yes has SAM close it
+// first (run::close). uninstall clears what adds that were ended left, removes
+// each app as remove does, going on past one that it cannot remove, and deletes
+// SAM's own folders in the home, but for what the person has it keep of the
+// apps; where anything else of all that stays, it says what and why, and fails
+// (uninstalled()). It leaves the AppImages, SAM's programs and the earlier SAM's
+// folders. list shows SAM's apps, with what each needs before it starts, the
+// removed ones whose files are kept, and the AppImages that SAM finds and does
+// not have (sam::apps). locations shows the files and folders where SAM looks for them
 // because the person said so, once it added one or took one away: this lets no
 // app do more, so SAM asks nothing (apps::locations). info shows all an app's
 // page holds: what list says of the app, and a row for each thing it may do or
@@ -67,10 +70,11 @@
 // KEY: VALUE is one of the row's choices, and "off" takes away; folder:PATH is
 // the folder PATH, one the app has or a new one (apps::set). It refuses while
 // the app runs, and where the settings changed outside SAM until a review. It
-// writes the permissions file anew, without comments. stop asks each running
-// start of an app to close, as a logout does, and does not wait for its end
-// (run::stop). logs shows what SAM kept of the app's last start, or with N of
-// the Nth last, up to 5. doctor checks whether this computer can run SAM's
+// writes the permissions file anew, without comments. One row is not in that
+// file: whether SAM hides the menu entries of others (sam::menu). stop asks each
+// running start of an app to close, as a logout does, and does not wait for its
+// end (run::stop). logs shows what SAM kept of the app's last start, or with N
+// of the Nth last, up to 5. doctor checks whether this computer can run SAM's
 // boxes, with a box started as an app's is, and says of each point it checks
 // what it found and what is lost without it (sam::doctor).
 //
@@ -138,17 +142,19 @@
 //   ends with 127 when the app never ran in its box (SAM's helper never
 //   reported its start), so a script never goes on as if it had, or with 143
 //   when SAM was asked to close before the app ran.
-// - list: an app's `icon` (a file) and what its state `says`; a found file's
+// - list: an app's `icon` (a file), what its state `says`, and what its starts
+//   that run lack of Landlock (`lost`, a list of sentences); a found file's
 //   path as it may be `shown`; and beside both lists, what SAM `says` where
 //   it may not have found all.
 // - locations: a location's path as it may be `shown`.
-// - info: the same, whether the app is a `terminal` program, what its starts
-//   that run lack of Landlock (`lost`, a list of sentences), which entries of
+// - info: the same, whether the app is a `terminal` program, which entries of
 //   `others` start its AppImage without SAM, and its `rows` in the page's
 //   order. A row's `words` (sam::risk) say what it gives the app beside the
 //   rest, for one that is off what its first choice would give, and at the
 //   end why SAM shows its folder read-only although the app may change it;
-//   for one rated "refused" they say why a place rule refuses it. A row
+//   for one rated "refused" they say why a place rule refuses it. Its `label`
+//   is a word or two for a glance at what is on, empty where SAM has none;
+//   rows may share one, as the folders that the person added do. A row
 //   without choices only tells something, but for the one with the key
 //   "folder:", which adds a folder. A broken app has no rows. The `path` and
 //   the `key` are exact, to hand back and not to show; the rest may be shown.
@@ -488,20 +494,23 @@ fn informed(id: &str) -> Result<(String, Value), Error> {
         // "think-twice" reads "Think twice", as Risk writes it.
         let mut rating = rating.replace('-', " ");
         rating.get_mut(..1).map(str::make_ascii_uppercase);
+        if !rating.is_empty() {
+            rating = format!("[{rating}] ");
+        }
         if value.is_empty() {
-            lines.push(format!("    {title}: [{rating}] {words}"));
+            lines.push(format!("    {title}: {rating}{words}"));
             continue;
         }
         let choices: Vec<_> = each(&row["choices"]).map(|c| text(c, "value")).collect();
         let (key, choices) = (quoted(key), choices.join(", "));
         let on = if value == "off" { ", if on" } else { "" };
         lines.push(format!("    {title}: {value}"));
-        lines.push(format!("        {key} ({choices}){on}: [{rating}] {words}"));
+        lines.push(format!("        {key} ({choices}){on}: {rating}{words}"));
     }
     Ok((lines.join("\n"), data))
 }
 
-// Changes what the app `id` may do (apps::set) by `changes`, each KEY=VALUE,
+// Changes the settings of the app `id` (apps::set) by `changes`, each KEY=VALUE,
 // and shows what is new, also where that needs no yes.
 // No value holds a "=", but a folder's path may. There is no --yes: a script
 // that wants other permissions hands in a file that names them all, with add.
@@ -517,7 +526,7 @@ fn changed(id: &str, changes: &[&str]) -> Result<(String, Value), Error> {
         agreed(yes, next, asked, &mut None).map(drop)
     })?;
     read_only.iter().for_each(|why| told(why));
-    let said = format!("SAM changed what {id} may do");
+    let said = format!("SAM changed the settings of {id}");
     Ok((said, json!({ "app": id })))
 }
 
@@ -765,7 +774,7 @@ fn add(
     // The app may start while SAM looks through the entries of others.
     drop(held);
     tell.iter().chain(&read_only).for_each(|line| told(line));
-    let (others, all, says) = sam::menu::others(&host, appimage);
+    let (others, all, says) = sam::menu::others(&host, &id, true);
     says.iter().for_each(|line| told(line));
     let (named, into) = (id.as_str(), quoted(&copy));
     let said = format!("SAM added the app {named}, unpacked into {into}");
@@ -987,8 +996,7 @@ fn reviewed(
 ) -> Result<(String, Value), Error> {
     let host = Host::new(|name| std::env::var_os(name))?;
     run::review(&host, id, |asked, text, sum| {
-        let at = Record::read(host.home(), &AppId::new(id)?)?.appimage;
-        let (.., says) = sam::menu::others(&host, &at);
+        let (.., says) = sam::menu::others(&host, &AppId::new(id)?, false);
         says.iter().for_each(|line| told(line));
         *more = json!({"permissions": text, "checksum": sum, "may": asked.json()["may"]});
         let next = format!(
@@ -1093,7 +1101,7 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
         Ok(keep)
     };
     let keep = keep.map_or_else(ask, Ok)?;
-    let stays = run::remove(&home, &data, &runtime, id, keep, || seen() == was)?;
+    let stays = run::remove(&home, &data, &runtime, id, keep, || seen() == was, told)?;
     stays.iter().for_each(|why| told(why));
     let and = if keep { " and kept what it saved" } else { "" };
     let said = format!("SAM removed the app {id}{and}");
@@ -1130,7 +1138,8 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
         let all = at
             .read_dir()
             .and_then(Iterator::collect::<Result<Vec<_>, _>>);
-        let sams = "app home icon.png icon.svg permissions.toml permissions. record.toml record.";
+        let sams = "app hidden hidden. home icon.png icon.svg permissions.toml permissions. \
+                    record.toml record.";
         let known = |one: &DirEntry| {
             let name = one.file_name();
             let name = name.to_string_lossy();
@@ -1166,7 +1175,7 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
     };
     let (mut removed, mut kept, mut stays) = (vec![], vec![], vec![]);
     for id in ids.iter().filter(|id| own(id)) {
-        match run::remove(&home, &data, &runtime, id.as_str(), keep, || true) {
+        match run::remove(&home, &data, &runtime, id.as_str(), keep, || true, told) {
             Ok(entry) => {
                 removed.push(id.as_str());
                 stays.extend(entry);

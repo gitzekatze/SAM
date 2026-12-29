@@ -52,9 +52,9 @@ window or for people, and may change or go at any time.
 | `add` | `app`, `name` | `copy`, `entry`, `facts`, `icon`, `other_entries`, `other_entries_all`, `read_only`, `unpacked_by` |
 | `set`, `review` | `app` | |
 | `remove` | `app`, `left` | |
-| `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `shown` |
+| `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `lost`, `shown` |
 | `locations` | `locations`: `path` | `shown` |
-| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `lost`, `others`; in `rows` `group`, `title`, `words`, `rare`, and the `title` of a choice |
+| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `lost`, `others`; in `rows` `group`, `title`, `words`, `label`, `rare`, and the `title` of a choice |
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
 | `stop` | `asked` | |
 | `logs` | `text` | |
@@ -101,7 +101,8 @@ window or for people, and may change or go at any time.
   person's own, so they should look into each folder first: `remove` deletes an
   app's folder with all in it, or fails where SAM cannot look into it. A second
   `uninstall` deletes only the app added meanwhile.
-- What else may stay is a menu entry whose command the person changed, which SAM
+- What else may stay is a menu entry whose command the person changed, or an
+  entry of another program that SAM hid and cannot bring back, both of which SAM
   names only this once, the logs of an app whose folder was deleted by hand, or
   a folder that is a link.
 

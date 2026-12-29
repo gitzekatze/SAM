@@ -5,15 +5,43 @@
 # freedesktop.org's own check, and where the desktop's list of file types does
 # not name it. On the systems the core supports, core/ci/cases.sh installs both
 # tools, so there it shows a missing one too.
+#
+# `put` writes an entry of another program's. `turn` sets whether SAM hides such
+# entries. `brief` keeps of what SAM says of them only their names, and whether
+# SAM hid them, only names them, says that they are back, or cannot bring one
+# back, with why and the file that it may have kept of it. `sums` lists them all,
+# each with its mode and checksum, and `same` compares that with the file
+# `before`, and that no kept file is left. `offers` asks GLib, by whose rules
+# desktops go, which it offers.
 tools = '''
 exec 2>&1
+unset XDG_CONFIG_HOME
 app=appimage-app-1 menu=.local/share/applications
 entry=$menu/sam-$app.desktop
+image=$PWD/App.AppImage login=.config/autostart system=sys/applications
 yes="--permissions permissions.toml --checksum $(sha256sum App.AppImage | cut -d' ' -f1) --yes"
-add() { "$0" add "${1:-App.AppImage}" $yes 2>&1 >/dev/null | grep entry; }
+add() { "$0" add "${1:-App.AppImage}" $yes 2>&1 >/dev/null | grep entr; }
 valid() {
     desktop-file-validate --no-hints $entry
     grep -q "=sam-$app.desktop;" $menu/mimeinfo.cache || echo "no file type opens the app"
+}
+put() { at=$1.desktop; shift; printf '%s\n' '[Desktop Entry]' "$@" >"$at"; }
+turn() { "$0" set $app menu.hide_others=$1 2>&1; }
+brief() {
+    sed -e 's/.*SAM hid what would.* box: \(.*\)[.] With it goes.*/hid \1/' \
+        -e 's/.*entry \(".*"\) starts this.*/names \1/' \
+        -e "s/.*may start the AppImage without SAM's box again: /back /" \
+        -e 's/.*bring back \(".*"\): \(.*\)[.] If you.* rename \(".*"\) to.*/stays \1, kept \3: \2/' \
+        -e 's|"[^"]*/\([^/"]*\)"|\1|g' -e 's/[.]desktop//g'
+}
+sums() {
+    find $menu $login $system -name '*.desktop' ! -name 'sam-*' \
+        -exec stat -c '%a %F %n' {} + -exec sha256sum {} + | LC_ALL=C sort
+}
+same() { { sums; find $menu $login -name '*.sam-*'; } | diff before - && echo "as before"; }
+offers() {
+    python3 -c 'from gi.repository import Gio
+print("offers", *sorted(a.get_id() for a in Gio.AppInfo.get_all() if a.get_id()[:4] != "sam-"))'
 }
 '''
 
@@ -189,11 +217,12 @@ appimage-app-2
 # A program that asks for SAM (--ask) gets each sentence as a line, but a lost
 # part of Landlock shows all the same, and so does a failure once that program
 # no longer reads. The reason of a failure is in the reply alone.
-# What the starts that run lack of Landlock is in the reply of `info`, once for
-# two that lack the same, and until both have ended: also once a start was
-# refused, which has a log by then, and beside a start that lacks nothing. What
-# another program put there shows cleaned, and what SAM cannot read is named, as
-# is a loss that a start could not write down on a full disk.
+# What the starts that run lack of Landlock is in the reply of `info`, and the
+# same in that of `list`, once for two that lack the same, and until both have
+# ended: also once a start was refused, which has a log by then, and beside a
+# start that lacks nothing. What another program put there shows cleaned, and
+# what SAM cannot read is named, as is a loss that a start could not write down
+# on a full disk.
 # What stops the start shows in SAM's words: an app without a start program, a
 # data folder that SAM refuses before it looks at the app, and a file whose name
 # holds markup and a code. Last, SAM ends with the same words and the same code
@@ -331,7 +360,9 @@ begins() {
 lack() {
     "$0" --json info $app |
         grep -o -e '"running":[a-z]*' -e 'this kernel lacks' -e 'cannot read' -e 'other \[31mwords'
+    [ "$(lost info $app)" = "$(lost list)" ] || echo "the list says otherwise"
 }
+lost() { "$0" --json "$@" | grep -o '"lost":\[[^]]*'; }
 runs 'echo up; exec sleep 60'
 sign=up; begins "$0"; full=$!; lack
 sign=Landlock; begins python3 older.py "$0"; one=$!; begins python3 older.py "$0"; two=$!; lack
@@ -451,7 +482,8 @@ SAM removed the app appimage-app-3
 ''']
 
 # The entries of others that start the AppImage without SAM, each named by the
-# way its path stands there; the home's name holds a space. SAM names them all,
+# way its path stands there; the home's name holds a space. With the setting off
+# that hides them, which an add of the same AppImage keeps, SAM names them all,
 # first those that start it at the login, and a system's entry too: with its
 # path in either kind of quotes, with an escaped space, as an argument, in a
 # shell's command, in a further action or only in TryExec, through a link, also
@@ -461,20 +493,19 @@ SAM removed the app appimage-app-3
 # name; that starts another file, whose path only begins or ends like the
 # AppImage's, also one that is gone; that starts the AppImage through SAM; or
 # that is no entry. The reply names them too, for an add by a link and with the
-# settings elsewhere, and says that those are all. An app added again ends the
-# same way, the warnings and the reply. What the app may do (info, in both
-# forms) and a review name them too, but none once the AppImage is gone. A
-# review of an app that runs is refused before that, and one of an app whose
-# record is damaged says what to do.
+# settings elsewhere, and says that those are all: that app has the setting on,
+# but its AppImage is the link, which none of them names, so SAM hides none. An
+# app added again ends the same way, the warnings and the reply. What the app
+# may do (info, in both forms) and a review name them too, but none once the
+# AppImage is gone. A review of an app that runs is refused before that, and one
+# of an app whose record is damaged says what to do.
 'an other' = ['''
 format = 1
 ''', '''
 [Desktop Entry]
 Name=App
 ''', '''
-put() { at=$1.desktop; shift; printf '%s\n' '[Desktop Entry]' "$@" >"$at"; }
-unset XDG_CONFIG_HOME
-image=$PWD/App.AppImage login=.config/autostart system=sys/applications
+add; turn off
 mkdir -p $menu $login $system "copy$PWD"
 ln -s "$image" link; ln -s "$image" My%20App
 cp "$image" "copy$image"; cp "$image" "$image old"
@@ -523,6 +554,7 @@ rm "$image"; others info $app; others --json info $app
 echo "format = 2" >.local/share/sam-jail/apps/$app/record.toml
 "$0" review $app --yes 2>&1 | grep -o 'or remove the app'
 ''', '''
+SAM changed the settings of appimage-app-1
 sam-jail: The menu or autostart entry "{root}/an other/.config/autostart/double.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
 .config/autostart/double.desktop
 .local/share/applications/action.desktop
@@ -552,21 +584,25 @@ is running
 or remove the app
 ''']
 
-# Files that are no entry, or whose names look like SAM's words: SAM names the
-# entries among them, each on a line of its own, and adds the app. A pipe there
-# does not stop SAM, but the desktop's own tool waits at it until SAM ends that
-# after 5 s. Where a command would keep SAM busy, it stops looking after 5 s,
-# names what it found until then, and says that it did not get through them
-# all. So it does where there are more than the 20 entries it names. Each time
-# the app is new, as `anew` removes the one before.
+# Files that are no entry, or whose names look like SAM's words: SAM hides the
+# entries among them, tells that on one line, and adds the app. One whose name
+# is no text it only names. A pipe there does not stop SAM, but the desktop's
+# own tool waits at it until SAM ends that after 5 s. Where a command would keep
+# SAM busy, it stops looking after 5 s, hides what it found until then, and says
+# that it did not get through them all. The app can start while SAM looks, as SAM
+# does not hold its lock then: the row waits until SAM has stored that the setting
+# is on, just before it looks, and gets the lock well within the 5 s. SAM also
+# says where there are more than the 20 entries it takes at a time: it hides those
+# of the 20 that it can, and names the rest of them. Each time the app is new, as
+# `anew` removes the one before, which brings all back.
 hostile = ['''
 format = 1
 ''', '''
 [Desktop Entry]
 Name=App
 ''', '''
-put() { at=$1.desktop; shift; printf '%s\n' '[Desktop Entry]' "$@" >"$at"; }
-run="Exec=$PWD/App.AppImage"
+run="Exec=$image"
+found() { grep -o '"other_entries":[^]]*],[^,]*'; }
 mkdir -p $menu/folder.desktop; ln -s .. $menu/folder.desktop/again
 put "$menu/$(printf 'a\nsam-jail: no entry starts this app\033[2J')" "$run"
 put "$menu/$(printf 'b\377')" "$run"
@@ -575,26 +611,423 @@ put $menu/large "$run"; truncate -s 3M $menu/large.desktop
 head -c 100000 /dev/zero >$menu/binary.desktop
 ln -s /dev/zero $menu/endless.desktop; ln -s loop.desktop $menu/loop.desktop
 seq 1000 | sed "s|.*|$menu/n&.desktop|" | xargs touch
-anew() { "$0" remove $app --yes >/dev/null; }
+anew() { "$0" remove $app --yes >/dev/null 2>&1; }
 add; anew
 mkfifo $menu/pipe.desktop
-timeout 60 "$0" --json add App.AppImage $yes 2>/dev/null |
-    grep -o '"other_entries":[^]]*],[^,]*'
+timeout 60 "$0" --json add App.AppImage $yes 2>/dev/null | found
 rm $menu/pipe.desktop; anew
 { printf '[Desktop Entry]\nExec='; yes '"/' | head -n 300000 | tr -d '\n'; } >$menu/slow.desktop
-"$0" --json add App.AppImage $yes 2>said |
-    grep -o '"other_entries":[^]]*],[^,]*'
-grep -c "without SAM's box" said; grep through said
-rm $menu/slow.desktop; anew; for i in $(seq 18); do put $menu/c$i "$run"; done
-add >said; grep -c "without SAM's box" said; grep through said
+"$0" --json add App.AppImage $yes 2>said | found; grep through said
+turn off >said; turn true >said &
+for i in $(seq 20); do [ ! -e .local/share/sam-jail/apps/$app/hidden ] || sleep 0.1; done
+flock -s -w 2 "$XDG_RUNTIME_DIR/sam-jail/.$app.lock" echo "free to start"; wait; grep -c through said
+rm $menu/slow.desktop; anew; for i in $(seq 40); do put $menu/c$i "$run"; done
+add >said; grep 'SAM hid' said | grep -o '[.]desktop"' | wc -l; grep -c 'starts this AppImage' said
+grep through said
 ''', '''
-sam-jail: The menu or autostart entry "{root}/hostile/.local/share/applications/a\nsam-jail: no entry starts this app\u{1b}[2J.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
+sam-jail: SAM hid what would start this AppImage without SAM's box: "{root}/hostile/.local/share/applications/a\nsam-jail: no entry starts this app\u{1b}[2J.desktop", "{root}/hostile/.local/share/applications/z.desktop". With it goes what only it did, such as a start at login, links that it opened or arguments of its own. To bring it back, turn off "Hide other menu entries for this AppImage" (menu.hide_others)
 sam-jail: The menu or autostart entry "{root}/hostile/.local/share/applications/b�.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
-sam-jail: The menu or autostart entry "{root}/hostile/.local/share/applications/z.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
-"other_entries":["{root}/hostile/.local/share/applications/a\nsam-jail: no entry starts this app\u001b[2J.desktop","{root}/hostile/.local/share/applications/b�.desktop","{root}/hostile/.local/share/applications/z.desktop"],"other_entries_all":true
-"other_entries":["{root}/hostile/.local/share/applications/a\nsam-jail: no entry starts this app\u001b[2J.desktop","{root}/hostile/.local/share/applications/b�.desktop"],"other_entries_all":false
-2
+"other_entries":["{root}/hostile/.local/share/applications/b�.desktop"],"other_entries_all":true
+"other_entries":["{root}/hostile/.local/share/applications/b�.desktop"],"other_entries_all":false
 sam-jail: SAM did not get through every menu and autostart entry, so more of them may start this AppImage without its box
-20
+free to start
+1
+19
+1
 sam-jail: SAM did not get through every menu and autostart entry, so more of them may start this AppImage without its box
+''']
+
+# What SAM hides, and that it all comes back. The home's name holds a space. Two
+# entries are as Gear Lever and AppImageLauncher write them: behind `env` with a
+# variable, in single quotes and with an action of the app's own; and in double
+# quotes, with an action by which that tool deletes the AppImage. One starts the
+# app at the login. One has the line ends of Windows and no last one. One is the
+# system's. SAM moves those in the person's folders aside, and writes a file of its
+# own that covers the system's, also "odd", which has the name of a moved one and
+# starts another program, and always one at the login. The desktop offers none of
+# them then. With the setting off, by a remove and by an uninstall each comes back
+# with the very bytes and mode, and nothing of SAM's is left. After a remove and an
+# uninstall SAM names them all, the system's by its name alone, as they start the
+# app past SAM again. `opens` asks for the file type of one, which the desktop's
+# list loses as SAM hides it, and has again once it is back.
+'hides it' = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+export XDG_DATA_DIRS="$PWD/sys"; chmod +x App.AppImage; mkdir -p $menu $login $system
+opens() {
+    python3 -c 'from gi.repository import Gio
+print("opens", *(a.get_id() for a in Gio.AppInfo.get_all_for_type("application/x-own")))'
+}
+put $menu/gearlever_app 'Type=Application' 'Name=App' \
+    "Exec=env DESKTOPINTEGRATION=1 '$image' %U" "TryExec=$image" 'Actions=new;' \
+    'MimeType=application/x-own;' 'X-AppImage-Version=1.0' 'X-AppImage-Name=App' \
+    '[Desktop Action new]' 'Name=New' "Exec='$image' --new"
+put $menu/appimagekit_0-App 'Type=Application' 'Name=App (1.0)' "Exec=\"$image\" %U" \
+    "TryExec=$image" 'Actions=AppImageLauncher-Remove-AppImage;' 'X-AppImage-Identifier=0' \
+    '[Desktop Action AppImageLauncher-Remove-AppImage]' 'Name=Delete this AppImage' \
+    "Exec=/usr/lib/x86_64-linux-gnu/appimagelauncher/remove \"$image\""
+put $login/login 'Type=Application' 'Name=Login' "Exec=\"$image\" --hidden"
+printf '[Desktop Entry]\r\nType=Application\r\nName=Odd\r\nExec="%s"' "$image" >$menu/odd.desktop
+put $system/odd 'Type=Application' 'Name=Odd' 'Exec=/bin/true'
+put $system/system 'Type=Application' 'Name=System' "Exec=\"$image\""
+chmod 640 $menu/gearlever_app.desktop; sums >before; offers
+add; offers
+(cd $menu; LC_ALL=C ls | grep -v -e ^sam- -e '[.]cache$'); LC_ALL=C ls $login
+cat $menu/system.desktop
+for at in $login/login $menu/odd; do cmp $menu/system.desktop $at.desktop; done
+"$0" info $app | grep -A 1 '^    Hide'; "$0" --json info $app | grep -o '"others":[^]]*]'
+grep x-own $menu/mimeinfo.cache; opens; turn off; same; offers; opens
+"$0" info $app | grep -A 1 '^    Hide'
+turn true | brief; offers; "$0" remove $app --yes; same
+add | brief; "$0" uninstall --yes 2>&1 >/dev/null | brief; same; offers
+''', '''
+offers appimagekit_0-App.desktop gearlever_app.desktop odd.desktop system.desktop
+sam-jail: SAM hid what would start this AppImage without SAM's box: "{root}/hides it/.config/autostart/login.desktop", "{root}/hides it/.local/share/applications/appimagekit_0-App.desktop", "{root}/hides it/.local/share/applications/gearlever_app.desktop", "{root}/hides it/.local/share/applications/odd.desktop", "{root}/hides it/sys/applications/system.desktop". With it goes what only it did, such as a start at login, links that it opened or arguments of its own. To bring it back, turn off "Hide other menu entries for this AppImage" (menu.hide_others)
+offers
+appimagekit_0-App.sam-appimage-app-1-1
+gearlever_app.sam-appimage-app-1-2
+odd.desktop
+odd.sam-appimage-app-1-3
+system.desktop
+login.desktop
+login.sam-appimage-app-1-0
+[Desktop Entry]
+Type=Application
+Name=Hidden by SAM
+Hidden=true
+X-SAM-Hidden-For=appimage-app-1
+    Hide other menu entries for this AppImage: true
+        "menu.hide_others" (off, true): SAM looks for them when you add the app and when you turn this on, also again
+"others":[]
+opens
+SAM changed the settings of appimage-app-1
+as before
+offers appimagekit_0-App.desktop gearlever_app.desktop odd.desktop system.desktop
+opens gearlever_app.desktop
+    Hide other menu entries for this AppImage: off
+        "menu.hide_others" (off, true), if on: SAM looks for them when you add the app and when you turn this on, also again
+hid login, appimagekit_0-App, gearlever_app, odd, system
+SAM changed the settings of appimage-app-1
+offers
+sam-jail: These menu or autostart entries may start the AppImage without SAM's box again: "system.desktop", "{root}/hides it/.local/share/applications/odd.desktop", "{root}/hides it/.local/share/applications/gearlever_app.desktop", "{root}/hides it/.local/share/applications/appimagekit_0-App.desktop", "{root}/hides it/.config/autostart/login.desktop"
+SAM removed the app appimage-app-1
+as before
+hid login, appimagekit_0-App, gearlever_app, odd, system
+back "system", odd, gearlever_app, appimagekit_0-App, login
+as before
+offers appimagekit_0-App.desktop gearlever_app.desktop odd.desktop system.desktop
+''']
+
+# What SAM leaves and only names, as it does more than start the AppImage, or
+# starts it otherwise than by the path that SAM has of it: with an action that
+# starts another program, or one with the root folder; with the AppImage as
+# another program's argument, in a shell's command or only in TryExec; behind an
+# `env` with an option, with a variable in quotes that holds the path, and with a
+# tab before another program; and with a longer path before an action that has the
+# right one. "other" starts a link that leads to the AppImage now, as an app with a
+# writable folder may lay one in the place of any program there: by that no app
+# can have another's entry hidden. SAM also leaves an entry that is no text, one
+# behind a link, and one where SAM may not write. No file is another than before.
+# Turning the setting on hides the last once SAM may write, and names the others
+# again. It hides none where SAM's own entry of the app is gone, as the menu
+# would then have no entry of the app at all. Last, a path with a space that no
+# quotes hold is another program and its argument by the desktop's rules.
+left = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+run="Exec=$image"; mkdir -p $menu $login $system; ln -s App.AppImage Other.AppImage
+put $menu/action "$run" '[Desktop Action new]' 'Exec=/bin/true'
+put $menu/argument "Exec=/bin/echo $image"
+put $menu/bytes "Name=$(printf '\377')" "$run"
+put $menu/longer "$run.old" '[Desktop Action new]' "$run"
+put $menu/option "Exec=env --unset=HOME $image"
+put $menu/other "Exec=$PWD/Other.AppImage"
+put $menu/quoted "Exec=env A=\"=1 $image =2\" /bin/true"
+put $menu/root "$run" '[Desktop Action new]' 'Exec=/bin/ls /'
+put $menu/shell "Exec=sh -c 'exec $image'"
+put $menu/tab "$(printf 'Exec=env A=1\t/bin/true %s' "$image")"
+put real "$run"; ln -s ../../../real.desktop $menu/through.desktop
+put $menu/tried 'Exec=/bin/true' "TryExec=$image"
+put $login/locked "$run"; sums >before; chmod a-w $login
+add | brief; chmod u+w $login; same
+turn true | brief; turn off; same
+rm $entry; turn true | brief | grep locked; same
+mkdir 'a b'; cp App.AppImage 'a b'; put $menu/blank "Exec=$PWD/a b/App.AppImage"
+add 'a b/App.AppImage' | brief
+''', '''
+names locked
+names action
+names argument
+names bytes
+names longer
+names option
+names other
+names quoted
+names root
+names shell
+names tab
+names through
+names tried
+as before
+hid locked
+names action
+names argument
+names bytes
+names longer
+names option
+names other
+names quoted
+names root
+names shell
+names tab
+names through
+names tried
+SAM changed the settings of appimage-app-1
+SAM changed the settings of appimage-app-1
+as before
+names locked
+as before
+names blank
+''']
+
+# SAM's own entries, whose command the person changed to the bare AppImage. SAM
+# leaves them where they are and only names them, or the app would have no entry in
+# the menu at all: when the person turns the setting on, at the next add, and also
+# where the entry is that of another app of SAM's. A copy under another name counts
+# as another program's and is hidden, though it has the very same bytes, also under
+# a name that only begins with "sam-". So is the same file, name and all, in the
+# autostart folder, where SAM has no entries and this one would start the app at
+# each login; it is back once the setting is off. Neither that nor a remove touches
+# SAM's own changed entry, and the remove names it.
+ours = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+change() { sed -i "s|^Exec=.*|Exec=$1|" $entry; cp $entry $menu/$2.desktop; }
+add; change "$image" copy; cp $entry $menu/sam-tool.desktop; mkdir -p $login; cp $entry $login
+turn true | brief; add | brief; grep ^Exec= $entry; LC_ALL=C ls $login
+turn off; cmp $entry $login/sam-$app.desktop; ls $login
+cp App.AppImage New.AppImage; change "$PWD/New.AppImage" other; add New.AppImage | brief
+"$0" remove $app --yes 2>&1 | brief; (cd $menu; LC_ALL=C ls *.desktop); grep ^Exec= $entry
+''', '''
+hid sam-appimage-app-1, copy, sam-tool
+names sam-appimage-app-1
+SAM changed the settings of appimage-app-1
+names sam-appimage-app-1
+Exec={root}/ours/App.AppImage
+sam-appimage-app-1.desktop
+sam-appimage-app-1.sam-appimage-app-1-0
+SAM changed the settings of appimage-app-1
+sam-appimage-app-1.desktop
+hid other
+names sam-appimage-app-1
+sam-jail: the menu entry sam-appimage-app-1 stays: its command was changed
+SAM removed the app appimage-app-1
+copy.desktop
+sam-appimage-app-1.desktop
+sam-appimage-new-1.desktop
+sam-tool.desktop
+Exec={root}/ours/New.AppImage
+''']
+
+# What the other program, or the person, did since. Of entries that SAM moved
+# aside: wrote "again" anew, and once more after SAM hid that too; put a link or
+# another entry in the place of one; and deleted what SAM kept of "gone". Of the
+# files by which SAM covers entries of the system: deleted "removed", and changed
+# others by a line more, by one less, or by the order of the lines, as KDE's
+# library sorts them (`sorts`). An entry that starts the AppImage again is named,
+# and hidden when the person turns the setting on once more. With the setting off
+# SAM names all whose place is taken, also the older of two, and those that its own
+# files still cover, as they were changed. It overwrites and deletes nothing there,
+# and does not touch what the link leads to. When it hides "again" a third time, it
+# leaves both that it kept, and then brings the third back.
+since = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+sorts() { { echo '[Desktop Entry]'; tail -n +2 $1 | LC_ALL=C sort; } >new; mv new $1; }
+run="Exec=$image"; mkdir -p $menu $system; export XDG_DATA_DIRS="$PWD/sys"
+for name in again gone link mine; do put $menu/$name "Name=$name" "$run"; done
+for name in more removed shown sorted; do put $system/$name "Name=$name" "$run"; done
+add | brief
+put $menu/again 'Name=second' "$run"; put $menu/mine 'Name=Mine' 'Exec=/bin/true'
+echo kept >target; ln -s "$PWD/target" $menu/link.desktop; rm $menu/gone.sam-*
+echo X-Tool=1 >>$menu/more.desktop; sorts $menu/sorted.desktop
+sed -i /^Hidden=/d $menu/shown.desktop; rm $menu/removed.desktop
+"$0" info $app | grep "^    The menu" | brief
+turn true | brief; put $menu/again 'Name=third' "$run"; turn off | brief
+turn true | brief; turn off | brief
+(cd $menu; LC_ALL=C ls | grep -v -e ^sam- -e '[.]cache$'; grep ^Name= again* link.sam-* mine*)
+cat target
+''', '''
+hid again, gone, link, mine, more, removed, shown, sorted
+names again
+names removed
+hid again, removed
+SAM changed the settings of appimage-app-1
+stays again, kept again.sam-appimage-app-1-8: File exists (os error 17)
+stays sorted, kept sorted.sam-appimage-app-1-7: it was changed
+stays shown, kept shown.sam-appimage-app-1-6: it was changed
+stays more, kept more.sam-appimage-app-1-4: it was changed
+stays mine, kept mine.sam-appimage-app-1-3: File exists (os error 17)
+stays link, kept link.sam-appimage-app-1-2: File exists (os error 17)
+stays again, kept again.sam-appimage-app-1-0: File exists (os error 17)
+SAM changed the settings of appimage-app-1
+hid again, removed
+SAM changed the settings of appimage-app-1
+SAM changed the settings of appimage-app-1
+again.desktop
+again.sam-appimage-app-1-0
+again.sam-appimage-app-1-8
+link.desktop
+link.sam-appimage-app-1-2
+mine.desktop
+mine.sam-appimage-app-1-3
+more.desktop
+shown.desktop
+sorted.desktop
+again.desktop:Name=third
+again.sam-appimage-app-1-0:Name=again
+again.sam-appimage-app-1-8:Name=second
+link.sam-appimage-app-1-2:Name=link
+mine.desktop:Name=Mine
+mine.sam-appimage-app-1-3:Name=mine
+kept
+''']
+
+# A SAM that ends in the middle, and what SAM cannot bring back. SAM first makes
+# a link to an entry in the app's folder, then moves the entry aside, or not, and
+# then writes the file that covers one of the system, which has the name of "own"
+# too. The loop builds by hand each state in which SAM may stop: nothing done but
+# the links; "own" moved; and the covering file empty, in part and whole, once for
+# "own" and once for "system". Turning the setting off brings all back each time,
+# and says nothing of it. A stop while SAM brings back leaves the same states.
+#
+# Where SAM may not write, turning it off says which files the person has to
+# move away and rename, and that does it; a remove says the same and removes the
+# app, also where one before it failed at the app's logs and so said nothing of
+# this. An app whose record SAM cannot read brings its entries back as it goes, and
+# SAM names them.
+ended = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+run="Exec=$image"; mkdir -p $menu $login $system; export XDG_DATA_DIRS="$PWD/sys"
+puts() {
+    put $menu/own "$run"; put $login/own "$run"; put $system/system "$run"
+    put $system/own 'Exec=/bin/true'
+}
+notes=.local/share/sam-jail/apps/$app/hidden; puts; sums >before
+add | brief; readlink $notes/*; cp $menu/system.desktop cover; turn off; same
+own=$menu/own.desktop moved="mv $menu/own.desktop $menu/own.sam-$app-1"
+for state in : "$moved" "$moved; : >$own" "$moved; head -c 40 cover >$own" "$moved; cp cover $own" \
+    ": >$menu/system.desktop" "head -c 40 cover >$menu/system.desktop" \
+    "cp cover $menu/system.desktop"; do
+    rm $notes; mkdir $notes
+    ln -s "$PWD/$own" $notes/1; ln -s "$PWD/$menu/system.desktop" $notes/2
+    eval "$state"; turn off | grep -v '^SAM changed'; same
+done
+turn true | brief; chmod a-w $menu; turn off | brief; chmod u+w $menu
+"$0" info $app | grep '^    Hide'
+rm $own $menu/system.desktop; mv $menu/own.sam-$app-1 $own; same
+rm $login/own.desktop $system/*
+logs=.local/state/sam-jail/logs; mkdir -p $logs/$app
+turn true | brief; chmod a-w $menu $logs; "$0" remove $app --yes; chmod u+w $logs
+"$0" remove $app --yes; chmod u+w $menu; rm $menu/*; puts; same
+add | brief; echo "format = 2" >.local/share/sam-jail/apps/$app/record.toml
+"$0" remove $app --yes 2>&1 | brief; same
+''', '''
+hid own, own, system
+{root}/ended/.config/autostart/own.desktop
+{root}/ended/.local/share/applications/own.desktop
+{root}/ended/.local/share/applications/system.desktop
+SAM changed the settings of appimage-app-1
+as before
+as before
+as before
+as before
+as before
+as before
+as before
+as before
+as before
+hid own, own, system
+SAM changed the settings of appimage-app-1
+stays system, kept system.sam-appimage-app-1-2: Permission denied (os error 13)
+stays own, kept own.sam-appimage-app-1-1: Permission denied (os error 13)
+SAM changed the settings of appimage-app-1
+    Hide other menu entries for this AppImage: off
+as before
+hid own
+SAM changed the settings of appimage-app-1
+sam-jail: "{root}/ended/.local/state/sam-jail/logs/appimage-app-1": Permission denied (os error 13)
+sam-jail: SAM cannot bring back "{root}/ended/.local/share/applications/own.desktop": Permission denied (os error 13). If you want the kept one instead, move what lies there away and rename "{root}/ended/.local/share/applications/own.sam-appimage-app-1-0" to that, if there is such a file
+sam-jail: the menu entry "{root}/ended/.local/share/applications/sam-appimage-app-1.desktop" stays: Permission denied (os error 13)
+SAM removed the app appimage-app-1
+as before
+hid own, own, system
+back "system", own, own
+SAM removed the app appimage-app-1
+as before
+''']
+
+# A remove that keeps what the app saved brings the entries back too, and names
+# them. SAM then hides none for the app, also when told to, until the person adds
+# it again. So neither its page nor a review names any, and the page has no such
+# setting. Where such a remove stops, here at the app's logs, the next one still
+# names what is back and what SAM cannot bring back. A setting that the person
+# turned off is still off when they add the app again.
+kept = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+keep() { "$0" remove $app --keep-data 2>&1 | brief; }
+again() { "$0" add App.AppImage --for $app $yes 2>&1 >/dev/null | grep entr | brief; }
+notes=.local/share/sam-jail/apps/$app/hidden logs=.local/state/sam-jail/logs
+mkdir -p $menu $login $system; put $menu/own "Exec=$image"; put $login/own "Exec=$image"
+sums >before; add | brief; keep; ls ${notes%/*} | grep hidden; same; turn true; same
+for page in info review; do
+    "$0" $page $app 2>&1 </dev/null | grep -c -e 'starts this AppImage' -e 'Hide other'
+done
+again; mkdir -p $logs/$app; chmod a-w $menu $logs; keep; chmod u+w $logs; keep
+chmod u+w $menu; mv $menu/own.sam-$app-1 $menu/own.desktop; same
+again; turn off; keep; stat -c %F $notes; again; same
+''', '''
+hid own, own
+back own, own
+SAM removed the app appimage-app-1 and kept what it saved
+as before
+sam-jail: SAM hides no menu entries for an app that you removed. Add its AppImage again first
+as before
+0
+0
+hid own, own
+back own
+sam-jail: appimage-app-1: Permission denied (os error 13). SAM counts the app as removed all the same, and kept what it saved. Remove it again to finish that.
+back own
+stays own, kept own.sam-appimage-app-1-1: Permission denied (os error 13)
+sam-jail: the menu entry sam-appimage-app-1 stays: Permission denied (os error 13)
+SAM removed the app appimage-app-1 and kept what it saved
+as before
+hid own, own
+SAM changed the settings of appimage-app-1
+SAM removed the app appimage-app-1 and kept what it saved
+regular empty file
+names own
+names own
+as before
 ''']

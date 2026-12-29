@@ -4,9 +4,9 @@
 # `sam-jail --ask`. list and info give what list.json and info.json beside it
 # hold, list only once the file `hangs` is gone, and info once `slow` is.
 # doctor gives doctor.json, or waits without it until it is asked to end, and
-# has a note then. run has a note at once, and one run ends for each time that
-# the file `end` appears, without a reply where `dies` is there; by the log the
-# last one ended well. add never ends for a file called "stuck". It asks about
+# has a note then. run has a note once `late` is gone, and one run ends for each
+# time that the file `end` appears, without a reply where `dies` is there; by
+# the log the last one ended well. add never ends for a file called "stuck". It asks about
 # one called "x11", rated "Think twice", with a note before it, and one called
 # "unrated", without a rating; it writes the answer down and when it asked and
 # got it, and after a yes it is done once `slow` is gone, with a note then. Any
@@ -39,6 +39,7 @@ info*)
     exec tr -d '\n' <info.json
     ;;
 run*)
+    gone late
     echo '{"note": "Less safe"}'
     until rm end 2>/dev/null; do sleep 0.1; done
     [ ! -e dies ] || exit

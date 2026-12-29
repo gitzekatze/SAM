@@ -16,6 +16,9 @@ words.
   window, `sam-jail-gui`, which shows your apps on the left and the settings
   of the one you choose on the right. `sam-jail help` lists the commands, and
   [docs/json.md](docs/json.md) describes the replies for scripts.
+- Coloured labels in the window say how each app is, for example "Sandboxed",
+  and what it may do, for example "Full network". Amber and red ones deserve a
+  second look.
 - Presets, repair tools, translations and updates by SAM itself were parts of
   the earlier SAM and are not in this one. Its whole code and its notes stay
   in the history under the tag `archive/todays-sam`.
@@ -51,6 +54,11 @@ words.
   two levels down. On the command line, the list says when SAM ran out of time or
   found more than the 100 it shows.
   [The guide](docs/guide.md#where-sam-looks-for-appimages) says what it leaves out.
+- When you add an app, SAM hides the menu and autostart entries of other programs
+  that start the same AppImage without a sandbox. They come back when you turn
+  this off for the app, remove it or uninstall SAM.
+  [The guide](docs/guide.md#menu-entries-of-other-programs) says which entries
+  SAM leaves, and what happens to those that come later.
 
 ### If you had the earlier SAM
 
