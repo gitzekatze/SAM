@@ -6,12 +6,14 @@
 // asks before it adds it, and adds nothing without the person's yes.
 
 use crate::call::{sam, until, Added, App, Found, List, Question};
-use crate::look::state;
+use crate::look::{room, state};
 use crate::window::{below, focus, Main};
 use crate::{app, ask, pages};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use glib::clone;
+use gtk::accessible::{Property, Relation};
+use gtk::{pango, Align, Label, ListBox, ListBoxRow, Orientation};
 use std::cell::Cell;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -29,12 +31,48 @@ pub fn icon(file: &str, size: i32) -> gtk::Image {
     image
 }
 
+// A row with the icon `image`, `name` on one line, `about` below it, and at the
+// end `label`, which a screen reader hears of first: it reads by itself only
+// what describes the row. The texts ask for little room and get all that is
+// left. Where that is not enough, what stands at the end goes below them. Also
+// gives the part that takes more for the end.
+fn row(image: &str, name: &str, about: &str, label: Label) -> (ListBoxRow, adw::WrapBox) {
+    let line = |says: &str, styles: &[&str]| {
+        Label::builder()
+            .label(says)
+            .css_classes(styles.to_vec())
+            .xalign(0.0)
+            .max_width_chars(14)
+            .build()
+    };
+    let first = line(name, &["heading"]);
+    first.set_ellipsize(pango::EllipsizeMode::Middle);
+    let second = line(about, &["caption", "dim-label"]);
+    second.set_wrap(true);
+    second.set_wrap_mode(pango::WrapMode::WordChar);
+    let text = gtk::Box::new(Orientation::Vertical, 2);
+    text.set_hexpand(true);
+    text.set_valign(Align::Center);
+    text.append(&first);
+    text.append(&second);
+    let says = format!("{}\n{about}", label.label());
+    let end = room(&[label]);
+    end.prepend(&text);
+    let all = gtk::Box::builder().spacing(12);
+    let all = all.margin_top(6).margin_bottom(6).build();
+    all.append(&icon(image, 36));
+    all.append(&end);
+    let row = ListBoxRow::builder().child(&all).build();
+    row.update_property(&[Property::Label(name), Property::Description(&says)]);
+    (row, end)
+}
+
 impl Main {
     // A list for `many` rows on `side`, in the toolkit's look for a window's left
     // side, below the grey `title`. That shows where the filter leaves both
     // lists, and this one has a row.
-    fn rows(&self, side: &gtk::Box, title: &str, many: usize) -> gtk::ListBox {
-        let title = gtk::Label::builder()
+    fn rows(&self, side: &gtk::Box, title: &str, many: usize) -> ListBox {
+        let title = Label::builder()
             .label(title)
             .css_classes(["heading", "dim-label", "caption-heading"])
             .xalign(0.0)
@@ -43,11 +81,11 @@ impl Main {
             .margin_bottom(4)
             .visible(many > 0 && self.left.filters[0].is_active())
             .build();
-        let rows = gtk::ListBox::builder()
+        let rows = ListBox::builder()
             .css_classes(["navigation-sidebar"])
             .selection_mode(gtk::SelectionMode::Browse)
             .build();
-        rows.update_relation(&[gtk::accessible::Relation::LabelledBy(&[title.upcast_ref()])]);
+        rows.update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
         side.append(&title);
         side.append(&rows);
         rows
@@ -99,7 +137,7 @@ impl Main {
     // The name of the row that has the keyboard's focus, or whose button does.
     fn at(&self) -> Option<glib::GString> {
         let at = gtk::prelude::GtkWindowExt::focus(&self.window)?;
-        let row = at.ancestor(gtk::ListBoxRow::static_type())?;
+        let row = at.ancestor(ListBoxRow::static_type())?;
         row.is_ancestor(&self.list).then(|| row.widget_name())
     }
 
@@ -131,7 +169,7 @@ impl Main {
         let every = list.apps.len() + list.found.len();
         let warned = rest.iter().filter(|a| a.lost.len() + a.says.len() > 0);
         left.tell(apps.len() + found.len(), every, warned.count());
-        let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let side = gtk::Box::new(Orientation::Vertical, 0);
         self.boxed(&side, &apps, &mut all);
         self.found(&side, &found, &mut all);
         if all.is_empty() {
@@ -161,7 +199,7 @@ impl Main {
     }
 
     // Shows on `side` the `apps` SAM has, and puts their rows into `all`.
-    fn boxed(self: &Rc<Self>, side: &gtk::Box, apps: &[&App], all: &mut Vec<gtk::ListBoxRow>) {
+    fn boxed(self: &Rc<Self>, side: &gtk::Box, apps: &[&App], all: &mut Vec<ListBoxRow>) {
         let boxed = self.rows(side, "Sandboxed", apps.len());
         for app in apps {
             // The name is the app's own word, the ID is SAM's.
@@ -173,9 +211,8 @@ impl Main {
             // Why it is damaged is long, and stands on its page.
             let says = if app.state == "broken" { "" } else { &app.says };
             let says = format!("{}\n{says}", about.join(" · "));
-            let row = ask::labelled(&app.name, says.trim(), &state(app.is()));
+            let (row, _) = row(&app.icon, &app.name, says.trim(), state(app.is()));
             row.set_tooltip_text(Some(&app.shown));
-            row.add_prefix(&icon(&app.icon, 36));
             row.set_widget_name(&app.app);
             // As an action, which a screen reader offers too.
             let (opens, id) = (gio::SimpleActionGroup::new(), app.app.clone());
@@ -188,9 +225,8 @@ impl Main {
             opens.add_action(&open);
             row.insert_action_group("row", Some(&opens));
             row.set_action_name(Some("row.open"));
-            row.set_activatable(true);
             boxed.append(&row);
-            all.push(row.upcast());
+            all.push(row);
         }
         self.apps.replace(boxed);
         self.mark();
@@ -198,28 +234,29 @@ impl Main {
 
     // Shows on `side` the `files` SAM found, each with the button that adds it,
     // and puts their rows into `all`.
-    fn found(self: &Rc<Self>, side: &gtk::Box, files: &[&Found], all: &mut Vec<gtk::ListBoxRow>) {
+    fn found(self: &Rc<Self>, side: &gtk::Box, files: &[&Found], all: &mut Vec<ListBoxRow>) {
         let found = self.rows(side, "Not sandboxed", files.len());
         for file in files {
             let (folder, name) = file.shown.rsplit_once('/').unwrap_or_default();
-            let row = ask::labelled(name, folder, &state(""));
-            row.add_prefix(&icon("", 36));
+            let (row, end) = row("", name, folder, state(""));
+            row.set_tooltip_text(Some(&file.shown));
             let add = match &file.of[..] {
                 "" => ask::button("Add", &format!("Add {name}")),
                 of => ask::button("Update…", &format!("Update {of} by {name}")),
             };
-            add.set_valign(gtk::Align::Center);
+            add.set_valign(Align::Center);
             let (path, of) = (PathBuf::from(&file.path), file.of.clone());
             add.connect_clicked(clone!(
                 #[weak(rename_to = main)]
                 self,
                 move |_| main.add(vec![Some(path.clone())], &of)
             ));
-            row.add_suffix(&add);
+            end.append(&add);
             row.set_widget_name(&file.path);
+            row.set_activatable(false);
             row.set_selectable(false);
             found.append(&row);
-            all.push(row.upcast());
+            all.push(row);
         }
     }
 

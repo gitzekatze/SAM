@@ -157,14 +157,20 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .height_request(294)
         .content(&toasts)
         .build();
-    // Larger text needs more room for both sides.
-    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
-        adw::BreakpointConditionLengthType::MaxWidth,
-        720.0,
-        adw::LengthUnit::Sp,
-    ));
-    narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
-    window.add_breakpoint(narrow);
+    // Larger text needs more room for both sides, and in the smallest window for
+    // the three filters, too. Of the breakpoints that fit, the toolkit takes the
+    // last alone.
+    use gtk::Orientation::{Horizontal, Vertical};
+    for (most, filters) in [(720.0, Horizontal), (340.0, Vertical)] {
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            most,
+            adw::LengthUnit::Sp,
+        ));
+        narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+        narrow.add_setter(&left.three, "orientation", Some(&filters.to_value()));
+        window.add_breakpoint(narrow);
+    }
     let main = Rc::new(Main {
         window,
         split,

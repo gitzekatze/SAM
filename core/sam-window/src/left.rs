@@ -13,8 +13,10 @@ use gtk::{accessible, AccessibleAnnouncementPriority, Button, Image, Label, Togg
 pub struct Left {
     pub all: gtk::Box,
     pub plus: Button,
-    // "All", "Sandboxed" and "Not sandboxed", of which one is on.
+    // "All", "Sandboxed" and "Not sandboxed", of which one is on, and what holds
+    // them, side by side or one above the other.
     pub filters: [ToggleButton; 3],
+    pub three: gtk::Box,
     pub seeks: gtk::SearchEntry,
     told: Label,
 }
@@ -37,6 +39,7 @@ impl Left {
             .label("AppImages found")
             .css_classes(["heading"])
             .xalign(0.0)
+            .wrap(true)
             .hexpand(true)
             .build();
         let icon = Image::from_icon_name;
@@ -88,6 +91,7 @@ impl Left {
             all,
             plus,
             filters,
+            three,
             seeks,
             told,
         }
