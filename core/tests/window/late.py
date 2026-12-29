@@ -464,6 +464,7 @@ for again in "F5", "Return":
     time.sleep(1)  # More than SAM's answer takes: then the list is built anew.
     at("Check Again")
 key("Escape")
+gone("Check Again")
 see("The check of this computer did not finish")
 write("stand-in/list.json", replies)
 key("F5")
