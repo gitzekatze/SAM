@@ -136,10 +136,13 @@ impl Head {
         self.shows(&app.icon, texts, state(app.is()), &tags(rows));
     }
 
-    // Shows the app of `page`, whose riskiest setting has the rating `rating`.
+    // Shows the app of `page`, whose riskiest setting has the rating `rating`. A
+    // screen reader tells that anew after each change, wherever the person is.
     pub fn asks(&self, page: &Page, rating: &str) {
-        let texts = [&page.calls[..], "", &page.shown];
-        self.shows("", texts, overall(rating), &[state("")]);
+        let (texts, risk) = ([&page.calls[..], "", &page.shown], overall(rating));
+        let calm = gtk::AccessibleAnnouncementPriority::Medium;
+        self.all.announce(&risk.label(), calm);
+        self.shows("", texts, risk, &[state("")]);
     }
 
     fn shows(&self, image: &str, [name, id, path]: [&str; 3], is: Label, may: &[Label]) {

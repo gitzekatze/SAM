@@ -55,8 +55,9 @@ test proves it.
 
 ## How it looks to use
 
-In the window, press the *+*, choose an AppImage, read what SAM proposes, and
-agree. On the command line the same takes these steps:
+In the window, pick an AppImage, read what it may do, change what you do not
+agree with, and press *Create Sandbox*. On the command line the same takes these
+steps:
 
 ```sh
 sam-jail doctor                                    # can this computer run SAM's sandboxes?
