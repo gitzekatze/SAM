@@ -327,6 +327,53 @@ label("Not sandboxed")
 see("calm.AppImage", lambda part: "Not sandboxed\n" in part.get_description())
 named()
 
+# The person names a folder where SAM looks too. Its row gets the keyboard, and
+# what lies there, also further down, is in the list. The folders where SAM always
+# looks stand below, and have no ×.
+search, single = "Search a folder for AppImages", "Add a single AppImage"
+run("mkdir", "-p", "home/games/in")
+for copy in "home/games/in/puzzle.AppImage", "home/alone.AppImage":
+    run("cp", "calm.AppImage", copy)
+see("No locations of your own yet")
+see("SAM always looks in ")
+ctrl("f")
+at("Search AppImages")
+go(search)
+choose(search, "Add a Folder", "~/games")
+see("home/games", lambda part: has(part, "FOCUSED") and part.get_name().endswith("/games"))
+see("puzzle.AppImage")
+gone("No locations of your own yet")
+
+# A single AppImage joins the folder there, and its page opens.
+choose(single, "Add an App", "~/alone.AppImage")
+see('The app calls itself "calm"')
+at("Some access: ")
+chosen("alone.AppImage")
+named()
+run("grim", "locations.png")
+key("Escape")
+nothing()
+
+# The × takes one off the list, and deletes no file. The keyboard goes on to the
+# next row, and from the last one to the button that adds a folder.
+go("alone.AppImage off the list")
+key("Return")
+see("home/games", lambda part: has(part, "FOCUSED") and part.get_name().endswith("/games"))
+gone("alone.AppImage")
+go("games off the list")
+key("Return")
+at(search)
+gone("puzzle.AppImage")
+see("No locations of your own yet")
+assert sam("locations")["locations"] == []
+run("ls", "home/games/in/puzzle.AppImage", "home/alone.AppImage")
+
+# What was changed outside the window shows once it looks again.
+for change, shows in ("--add", see), ("--remove", gone):
+    run("sam-jail", "locations", change, "home/games")
+    key("F5")
+    shows("games off the list")
+
 # A second start opens no window of its own, but hands over its file, and ends.
 # The file's page opens. Its head says how risky the app is as a whole, with the
 # app's name in a sentence of SAM's. To go back, or to look at something else, is
@@ -716,7 +763,7 @@ page("appimage-calm-1")
 press("Remove…")
 press("Remove")
 see("Select an AppImage")
-at("Add an app")
+at(single)
 gone("appimage-calm-1")
 
 # The button, here by its key, for a file that is called like an app SAM has. In
@@ -808,7 +855,7 @@ if any(listed(part, "appimage-asks-1") for part in parts()):
 top("asks")
 press("Remove…")
 press("Remove")
-at("Add an app")
+at(single)
 gone("appimage-asks-1")
 size()
 key("F10 Up Return")
@@ -873,10 +920,12 @@ assert gui.wait(20) == 0
 run("rm", "home/.config/gtk-4.0/settings.ini")
 
 # A first list that hangs ends by Cancel. Where apps cannot run, the empty list
-# says so, and leads to why.
+# says so, and leads to why. What SAM says of its search stands above the list, as
+# long as it says that.
 write("stand-in/doctor.json", '{"ok": true, "data": {"can_run": false, "points": []}}')
 replies = open("stand-in/list.json").read()
-write("stand-in/list.json", '{"ok": true, "data": {"apps": [], "found": []}}')
+lacks = "SAM may not have found every AppImage."
+write("stand-in/list.json", json.dumps({"ok": True, "data": {"apps": [], "found": [], "says": lacks}}))
 run("touch", "stand-in/hangs")
 subprocess.Popen(["stand-in/sam-jail-gui"])
 press("Cancel")
@@ -884,6 +933,7 @@ see("SAM Cannot Read Its Apps")
 run("rm", "stand-in/hangs")
 press("Look Again")
 see("Apps cannot run on this computer yet")
+see(lacks)
 press("See Why")
 see("Something Apps Need Is Missing")
 
@@ -902,7 +952,31 @@ see("The check of this computer did not finish")
 write("stand-in/list.json", replies)
 key("F5")
 see("Example")
+gone(lacks)
 size("480x860")
+
+# A folder that does not answer holds nothing up: the person goes on meanwhile, and
+# Cancel ends the wait without a word. Where SAM changes nothing, it says why, and
+# the keyboard stays.
+run("touch", "stand-in/late")
+ctrl("f")
+at("Search AppImages")
+go(search)
+choose(search, "Add a Folder", "~/games")
+pick("appimage-example-1")
+top("<b> & _x")
+press("Cancel")
+gone("SAM looks there")
+time.sleep(1)  # More than the end takes.
+assert not any("SAM Did Not" in part.get_name() for part in parts())
+back("appimage-example-1")
+run("rm", "stand-in/late")
+go("Take /home/u/Games off the list")
+key("Return")
+see("It stays as it is")
+answer("Close", "Return")
+gone("It stays as it is")
+at("Take /home/u/Games off the list")
 
 # Cancel ends an update without a word, and so does the × of its note. The way
 # back ends the look at a new app in the same way.
