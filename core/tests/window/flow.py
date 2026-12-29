@@ -822,8 +822,9 @@ assert gui.wait(20) == 0
 run("rm", "home/.config/gtk-4.0/settings.ini")
 
 # A first list that hangs ends by Cancel. Where apps cannot run, the empty list
-# says so, and leads to why.
-write("stand-in/doctor.json", '{"ok": true, "data": {"can_run": false, "points": []}}')
+# says so, and leads to why, where the keyboard goes along.
+point = {"name": "Bubblewrap", "state": "missing", "says": "It is not there"}
+write("stand-in/doctor.json", json.dumps({"ok": True, "data": {"can_run": False, "points": [point]}}))
 replies = open("stand-in/list.json").read()
 write("stand-in/list.json", '{"ok": true, "data": {"apps": [], "found": []}}')
 run("touch", "stand-in/hangs")
@@ -835,6 +836,7 @@ press("Look Again")
 see("Apps cannot run on this computer yet")
 press("See Why")
 see("Something Apps Need Is Missing")
+at("Bubblewrap: missing")
 
 # A check that hangs ends by Cancel. Its error is shown, but no note, which
 # would come first; and the list says that it did not finish. The keyboard stays
