@@ -60,15 +60,15 @@ window or for people, and may change or go at any time.
 | `doctor` | `can_run` | `points` |
 | `version` | `version`, `contract` | |
 | `help` | | `help` |
-| `uninstall` | `removed`, `kept` | |
+| `uninstall` | `removed`, `kept`, `left` | |
 
 - `app` is the app's ID, which the other commands take. `name` is the app's own
   word, so it may be empty or pass for another app's.
 - `state` is `ready`, `review`, `add-again`, or `broken` where SAM cannot use
   what it stored.
 - `left` is, in `list`, the apps that the person removed and whose files they
-  kept, each with the `state` `add-again`, or `review` or `broken` as above; and
-  in `remove`, whether this one kept the files.
+  kept, each with the `state` `add-again`, or `review` or `broken` as above. In
+  `remove` and `uninstall` it is whether what the apps saved stays.
 - `path` is exact, to hand back to SAM, or empty where SAM cannot tell it. In
   `found`, `for` is the ID of the app that the file may be a newer version of,
   or empty.

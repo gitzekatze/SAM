@@ -45,7 +45,8 @@ SAM runs AppImages in a sandbox. Usage: sam\-jail [\-\-json] COMMAND
   remove ID            delete an app, and ask whether to keep what it saved
       \-\-yes                agree unasked, and delete all it saved too
       \-\-keep\-data          agree unasked, but keep what it saved for a later add
-  uninstall [\-\-yes]    delete all apps, all they saved, and SAM's folders
+  uninstall            delete all apps and SAM's folders, and ask the same
+      \-\-yes, \-\-keep\-data   as for remove
   doctor               check whether this computer can run SAM's apps
   version              show the versions of SAM and of the JSON contract
   help                 show this text
