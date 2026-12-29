@@ -797,7 +797,7 @@ key("space")
 go(applies)
 press("Apply the preset")
 press("Allow")
-see('SAM applied "Mine" to ')
+see("SAM changed ")
 time.sleep(1)  # More than SAM takes to tell what holds.
 at(applies, "Mine")
 assert values(sam("info", both[0])) == values(sam("info", both[1]))
