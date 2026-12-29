@@ -240,8 +240,8 @@
 // with all places judged anew, and a folder that leads elsewhere than at the last
 // question rated as set rates it. Before that come all notes: the hints of SAM's
 // proposal again, as they were, and the one about what the app may miss, by the
-// settings as they are then. Where SAM refuses the change, the same question comes again, and the
-// page's `refused` says why, which is empty otherwise.
+// settings as they are then. Where SAM refuses the change, the same question comes
+// again, and the page's `refused` says why, which is empty otherwise.
 // Only the yes to the last question adds the app, with the text and the places
 // which that one showed. The `page` of any other question is null, and a change
 // is a no to it.
