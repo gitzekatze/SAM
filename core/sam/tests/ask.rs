@@ -2,9 +2,10 @@
 
 // SAM's question through a program (`sam-jail --ask`): what the program gets
 // to show, that the full word "yes" alone is a yes, and that it holds for what
-// was shown; a new version under another file name; two adds of one file; and
-// the words by which a program tells one refusal from another. The test runs
-// Bubblewrap and mksquashfs, so it runs in CI only, never on a desktop.
+// was shown; the page of a new app, on which the person may change its settings
+// before the yes; a new version under another file name; two adds of one file;
+// and the words by which a program tells one refusal from another. The test
+// runs Bubblewrap and mksquashfs, so it runs in CI only, never on a desktop.
 
 mod common;
 

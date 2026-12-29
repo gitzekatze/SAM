@@ -38,8 +38,9 @@ END
 # outside SAM, with a name that holds codes and a line's end; and one with the
 # mark of an add that was stopped, sealed as SAM seals it. A file among them is
 # no app. The folder that a killed add left goes, and the one of an add that
-# runs, for which its lock stands, stays.
-states = ['''
+# runs, for which its lock stands, stays. Where SAM found all, it does not say
+# that it may lack some; a slow computer gets five tries.
+states =['''
 format = 1
 ''', '''
 [Desktop Entry]
@@ -75,6 +76,7 @@ touch $apps/file; mkdir -p $apps/.adding-1-1/app/locked $apps/.adding-1-2
 chmod 0 $apps/.adding-1-1/app/locked
 flock $apps/.adding-1-2 "$0" list | quick
 ls -A $apps | grep adding; list
+for n in 1 2 3 4 5; do "$0" list | grep -q '^SAM may not' || { echo quiet; break; }; done
 ''', '''
 appimage-app-1 (ready): Tom & ‹b›Jerry‹/b›
 appimage-broken-1 (broken): appimage-broken-1
@@ -96,6 +98,7 @@ apps:
 {"app": "appimage-review-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-review-1/icon.png", "name": "X YZ", "running": false, "says": "The settings of appimage-review-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-review-1`.", "state": "review"}
 {"app": "appimage-stopped-1", "icon": "{root}/states/.local/share/sam-jail/apps/appimage-stopped-1/icon.png", "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "running": false, "says": "SAM has not finished taking its changed AppImage.", "state": "add-again"}
 found:
+quiet
 ''']
 
 # What the usual folders hold: a newer file by an app's name, with no ending
@@ -209,7 +212,8 @@ unreadable:
 # dot, but for one that the person names, nor Snap's, not into an app of its own,
 # and onto no other drive, but for one that the person names. A file with a name
 # of SAM's hides nothing. What is gone is no error, and can be taken away, and
-# what is there also by a link or with ".."; what the person never named cannot. A link that SAM did not make counts for nothing.
+# what is there also by a link or with ".."; what the person never named cannot.
+# A link that SAM did not make counts for nothing.
 locations = ['''
 format = 1
 ''', '''

@@ -1271,7 +1271,7 @@ pub fn review(
     record.name = inspect::clean(&record.name, inspect::NAME);
     // Readable in any script, so not in Rust's form, and with no quote of its
     // own that could seem to end it.
-    let called = match record.name.replace('"', "'") {
+    let called = match inspect::unquoted(&record.name) {
         none if none.is_empty() => none,
         called => format!("SAM's record says that the app calls itself \"{called}\".\n"),
     };

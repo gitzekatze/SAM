@@ -4,11 +4,12 @@
 // prepare() copies the AppImage, unpacks it and looks at it, and store()
 // makes an app of that with a permissions text, format 1 (Asked). The text is
 // one handed in, the one an app SAM has keeps (Known), or SAM's proposal
-// (propose.rs), read once, with the places it grants judged once, by the place
-// rules (places.rs): a grant that rule 1, 2, 3 or 5 refuses fails there,
-// before anything is stored, with the rule named (Error::Refused), and each
-// folder that rule 4 shows read-only is named with why. What the person was
-// shown of an Asked is so what store() stores.
+// (propose.rs), as it is or as the person changed it (apps::changed). It is
+// read once, with the places it grants judged once, by the place rules
+// (places.rs): a grant that rule 1, 2, 3 or 5 refuses fails there, before
+// anything is stored, with the rule named (Error::Refused), and each folder
+// that rule 4 shows read-only is named with why. What the person was shown of
+// an Asked is so what store() stores.
 //
 // prepare() works in a staging folder of its own in SAM's apps folder
 // (staging()), which it holds locked:
@@ -430,10 +431,11 @@ pub struct Added {
 }
 
 // A permissions text as an add reads it, once, handed in as a file, kept from
-// the app SAM has (Known) or proposed by SAM (propose.rs): the text, what it
-// grants and where that leads, by the place rules. store() stores this text
-// and these places and looks at neither again, so what the person saw of them
-// is what SAM stores, whatever changed since.
+// the app SAM has (Known), proposed by SAM (propose.rs), or changed by the
+// person since (apps::changed): the text, what it grants and where that leads,
+// by the place rules. store() stores this text and these places and looks at
+// neither again, so what the person saw of them is what SAM stores, whatever
+// changed since.
 #[derive(Debug)]
 pub struct Asked {
     text: String,
@@ -565,7 +567,7 @@ pub struct Prepared {
     home: PathBuf,
     apps: PathBuf,
     data: PathBuf,
-    appimage: PathBuf,
+    pub(crate) appimage: PathBuf,
     pub x86_32: bool,
     pub fingerprint: Fingerprint,
     pub by: Tool,
