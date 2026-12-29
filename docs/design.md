@@ -174,9 +174,8 @@ way. Such tests lie beside the library, in `core/sam/tests`.
 SAM belongs into system folders, where no app can change it, and where the
 package manager updates it. So the menu entries start `/usr/bin/sam-jail` and
 nothing else, and SAM does not update itself. Each release has a package for
-every supported system, in a repository that SAM's release key signs. Whoever
-[builds SAM from source](install.md#build-sam-from-its-source-code) installs it
-into the same place.
+every supported system on x86-64, in a repository that SAM's release key signs.
+Whoever [builds SAM from source](build.md) installs it into the same place.
 
 Ubuntu lets a program build sandboxes only if an AppArmor profile names it.
 SAM's profile names `/usr/bin/sam-jail` alone. Bubblewrap inherits the right as

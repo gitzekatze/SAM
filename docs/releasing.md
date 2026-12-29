@@ -1,7 +1,8 @@
 # Releasing SAM
 
 This page is for SAM's maintainers. A release consists of one package for each
-supported system, the source archive that they are built from, and a tag.
+supported system, for x86-64 alone, the source archive that they are built from,
+and a tag.
 GitHub builds and tests the packages for the newest commit on `main`. A release
 adds the signatures of SAM's release key and publishes the result as a package
 repository on the project's page.
@@ -61,7 +62,10 @@ signs the releases has it, on their own computer.
    `data/io.github.gitzekatze.SAM.metainfo.xml` and to
    `core/packaging/debian.changelog`, where `UNRELEASED` becomes `stable`. A
    build fails where a recipe names another version, and `sign.sh` stops where
-   one of the last three does not name this one.
+   one of the last three does not name this one. For the first release it also
+   takes out each note that nothing is published yet, in `docs/install.md`,
+   `README.md`, `SECURITY.md` and the metainfo file: people read these pages at
+   the tag, and there nobody can correct them any more.
 2. **The weekly run** of the workflow Core is green, or its failure is
    understood.
 3. **Sign:** `~/sam-release/core/packaging/sign.sh VERSION`. It stops before the
@@ -145,15 +149,11 @@ only read the files. The rest happens in the test machines.
    place of `https://gitzekatze.github.io/SAM/packages/`, and change nothing else,
    so that every check stays on. Then install SAM, or update it with the command
    of that page. **The installed version has to stay, and nothing of the new one
-   may come in.** Without an installed one, SAM cannot be installed. What the
-   tools show for it differs:
-   - apt reports that it could not verify the signature. Where it has an older
-     index of the same address, it only warns, goes on with that one and ends
-     well;
-   - dnf leaves SAM's repository out, and an update ends well, because of
-     `skip_if_unavailable=1`. The reason is in `/var/log/dnf5.log`;
-   - pacman stops at `failed to synchronize all databases`, and updates nothing,
-     not even the system's own packages.
+   may come in.** Without an installed one, SAM cannot be installed. What each
+   tool shows is in
+   [a table there](install.md#if-a-signature-or-a-checksum-is-wrong). pacman
+   fails, but an update by dnf ends well, and so does one by apt where it has an
+   older index of the same address.
 8. Put the copy of the index back and repeat the command, for dnf with
    `--refresh`. Now the new version comes in, and `sam-jail version` names it. In
    the three machines, an app that was there starts and finds what it saved, and
@@ -225,7 +225,7 @@ What this means for the people who install SAM is in
   says what comes before a new one.
 - **A new Fedora:** it joins the jobs `core` once its beta is out. Until then SAM
   stays installed at its old version on such a computer. The release that brings
-  its first package adds the system to the table in
+  its first package adds the system to the list in
   [Install SAM](install.md#which-systems); a new Ubuntu or Debian also needs its
   lines there.
 - **The key, or a line for installing:** [Install SAM](install.md) and

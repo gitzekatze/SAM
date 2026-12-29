@@ -31,16 +31,17 @@ updates SAM.
   exchanged at one of these places. It does not show an exchange at all of them.
   Afterwards your system keeps the key that you gave it, and nobody on GitHub
   can give it another.
-- **Who has the key can put any program on your computer** at your next update,
-  and not only SAM. The maintainer keeps it behind a passphrase, which is not
-  stored.
+- **Who has the key, and can also change SAM's page on GitHub,** can put any
+  program on your computer at your next update, and not only SAM. The maintainer
+  keeps the key behind a passphrase, which is not stored.
 - **On Arch Linux** pacman has one list of keys for all repositories. So it also
   takes a package with this signature from another repository. apt and dnf use
   the key for SAM's repository alone.
 - **If the key were stolen,** the maintainer would say so in a
   [security advisory](https://github.com/gitzekatze/SAM/security/advisories).
-  Your system does not learn of it by itself: you would have to remove the key
-  and the repository by hand.
+  GitHub's notices of releases do not cover this page, so look there now and
+  then. Your system does not learn of it by itself: you would have to remove the
+  key and the repository by hand.
 
 ## Somebody who can write on GitHub, but has no key
 
@@ -83,19 +84,23 @@ the maintainer's own account on GitHub, as that account makes the rule for the
 tags.
 
 If you do not want to rely on this, you can read the source code and
-[build SAM yourself](install.md#build-sam-from-its-source-code). The code then
+[build SAM yourself](build.md). The code then
 still comes from GitHub, but you can see what you build.
 
 ## The attestation, and how to check a package
 
 GitHub writes down for each package in which run of which workflow it was made,
 and from which state of the source code. It signs this statement, which is
-called an attestation. The maintainer's script checks it before it uses the
-release key.
+called an attestation. Before the release key is used, the maintainer's script
+checks the attestation of the source archive and of the one file that holds all
+packages. The packages themselves are checked one by one when the maintainer
+tries the release.
 
 You can check one package yourself, with GitHub's program
-[gh](https://cli.github.com), which asks you to sign in to GitHub. First get the
-package as a file:
+[gh](https://cli.github.com), which asks you to sign in to GitHub. It has to be
+version 2.68 or newer. Ubuntu 26.04 and Debian 13 have 2.46, and
+[GitHub's instructions](https://github.com/cli/cli/blob/trunk/docs/install_linux.md)
+say how to get a newer one there. First get the package as a file:
 
 | System | How to get the file |
 |---|---|

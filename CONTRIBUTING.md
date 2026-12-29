@@ -29,7 +29,8 @@ Every change is weighed against five aims, all of the same rank:
 
 ## Building
 
-[Install SAM](docs/install.md) lists the packages for each system. Then:
+[Build SAM from its source code](docs/build.md) lists the packages that each
+system needs for it. Then:
 
 ```sh
 cargo build --manifest-path core/Cargo.toml --locked
