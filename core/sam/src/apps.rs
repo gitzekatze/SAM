@@ -1272,8 +1272,9 @@ pub struct Changed {
 // A preset is a change like any other. SAM reads each only once for all its apps
 // (wanted()), and judges for each app what that gives and takes. But the person
 // named only the preset, not its settings. So anything new that it gives needs the
-// yes, whatever its rating, and the question also says what SAM takes from each app.
-// Where it only takes, SAM asks nothing, as for any other change, but tells that.
+// yes, whatever its rating, and the question also says what SAM takes from each app,
+// and what is risky and stays on, as no preset holds it. Where it only takes, SAM asks
+// nothing, as for any other change, but tells both.
 pub fn set(
     host: &Host,
     all: &[Changes],
@@ -1286,7 +1287,7 @@ pub fn set(
     let followed = folder.and_then(|_| host.followed(true).ok());
     let host = followed.as_ref().unwrap_or(host);
     let (home, one) = (host.home(), all.len() == 1);
-    let (mut presets, mut lost) = (BTreeMap::new(), vec![]);
+    let (mut presets, mut lost, mut stays) = (BTreeMap::new(), vec![], vec![]);
     let (mut done, mut locks, mut ready) = (Changed::default(), vec![], vec![]);
     for (id, changes) in all {
         let mut judged = || {
@@ -1299,6 +1300,14 @@ pub fn set(
             if like {
                 change.asks |= !change.may.is_empty();
                 lost.extend(takes(&id, &was, &changes));
+                // Of what no preset holds, these rows alone are "Think twice" or worse.
+                let on =
+                    settings().filter(|row| row.5 == ALL && row.4 && set_to(&was, row.0) != "off");
+                for title in on.map(|row| row.1) {
+                    if !stays.contains(&title) {
+                        stays.push(title);
+                    }
+                }
             }
             record.granted = mem::take(&mut change.places);
             let hide = changes.iter().rfind(|c| c.0 == HIDE).map(|c| c.1);
@@ -1320,8 +1329,14 @@ pub fn set(
             Err(why) => done.left_out.push(leaves_out(id, &why)),
         }
     }
+    if !stays.is_empty() {
+        lost.push(format!(
+            "No preset changes these, so they stay on where an app has them: \"{}\"",
+            stays.join("\", \"")
+        ));
+    }
     // SAM's window shows the last line right above the list.
-    let mut says = [&lost[..], &done.left_out].concat();
+    let mut says = [&lost[..],&done.left_out].concat();
     let (title, may) = match &ready[..] {
         [(record, change, ..)] if one => {
             says.push(format!("With this change, {} may", record.id.as_str()));
