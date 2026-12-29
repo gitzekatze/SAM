@@ -1251,9 +1251,9 @@ as your fonts, has none.
 ### What SAM proposes
 
 For a new app SAM proposes the fewest permissions that its kind of app needs.
-It goes by the categories in the app's menu entry and by what the look found
-in its programs, never by the app's name or description. It never proposes a
-folder other than your user folders, the camera, screen sharing, saved
+It goes by the categories in the app's menu entry, by what the look found in its
+programs and, for X11, by whether your session has X11 and no Wayland, never by
+the app's name or description. It never proposes a folder other than your user folders, the camera, screen sharing, saved
 passwords, links without asking, all of `/usr`, launch arguments, variables, or
 anything rated *Dangerous*. A proposal grants nothing by itself.
 
