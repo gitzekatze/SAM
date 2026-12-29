@@ -1077,6 +1077,7 @@ gone("appimage-asks-1")
 # To close the window with the page of a new app open is a no, too. Nothing of the
 # file is left, nor a sam-jail that waits for an answer.
 size()
+see("Select an AppImage")
 run("sam-jail-gui", "asks.AppImage")
 creates(True)
 run("swaymsg", "kill")
