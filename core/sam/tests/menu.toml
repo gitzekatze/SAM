@@ -798,8 +798,10 @@ names blank
 # the menu at all: when the person turns the setting on, at the next add, and also
 # where the entry is that of another app of SAM's. A copy under another name counts
 # as another program's and is hidden, though it has the very same bytes, also under
-# a name that only begins with "sam-". Neither turning the setting off nor a remove
-# touches SAM's own changed entry, and the remove names it.
+# a name that only begins with "sam-". So is the same file, name and all, in the
+# autostart folder, where SAM has no entries and this one would start the app at
+# each login; it is back once the setting is off. Neither that nor a remove touches
+# SAM's own changed entry, and the remove names it.
 ours = ['''
 format = 1
 ''', '''
@@ -807,19 +809,23 @@ format = 1
 Name=App
 ''', '''
 change() { sed -i "s|^Exec=.*|Exec=$1|" $entry; cp $entry $menu/$2.desktop; }
-add; change "$image" copy; cp $entry $menu/sam-tool.desktop
-turn true | brief; add | brief
+add; change "$image" copy; cp $entry $menu/sam-tool.desktop; mkdir -p $login; cp $entry $login
+turn true | brief; add | brief; grep ^Exec= $entry; LC_ALL=C ls $login
+turn off; cmp $entry $login/sam-$app.desktop; ls $login
 cp App.AppImage New.AppImage; change "$PWD/New.AppImage" other; add New.AppImage | brief
-turn off; "$0" remove $app --yes 2>&1 | brief; (cd $menu; LC_ALL=C ls *.desktop)
-grep ^Exec= $entry
+"$0" remove $app --yes 2>&1 | brief; (cd $menu; LC_ALL=C ls *.desktop); grep ^Exec= $entry
 ''', '''
-hid copy, sam-tool
+hid sam-appimage-app-1, copy, sam-tool
 names sam-appimage-app-1
 SAM changed the settings of appimage-app-1
 names sam-appimage-app-1
+Exec={root}/ours/App.AppImage
+sam-appimage-app-1.desktop
+sam-appimage-app-1.sam-appimage-app-1-0
+SAM changed the settings of appimage-app-1
+sam-appimage-app-1.desktop
 hid other
 names sam-appimage-app-1
-SAM changed the settings of appimage-app-1
 sam-jail: the menu entry sam-appimage-app-1 stays: its command was changed
 SAM removed the app appimage-app-1
 copy.desktop
