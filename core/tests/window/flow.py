@@ -551,6 +551,7 @@ run("grim", "manager.png")
 # The keyboard comes to the setting `title`, whose row `says` that. SAM has `values`
 # of it for the two apps.
 def comes(title, says, *values):
+    time.sleep(1)  # More than SAM takes to store it and to build the page anew.
     see(title, lambda part: has(part, "FOCUSED") and f"{says} selected apps" in part.get_description())
     rows = [row for id in both for row in sam("info", id)["rows"]]
     assert [row["value"] for row in rows if row["title"] == title] == [*values]
@@ -588,7 +589,7 @@ at("Risk of these settings")
 gone("home/own")
 
 # The arrow of a row shows its apps, to change one alone. Each value then has a row.
-go("Change one app alone: Pictures")
+go("Change one app alone: Pictures, No access for all 2")
 key("space")
 to("calm")
 at("calm", "No access")
@@ -601,8 +602,8 @@ press("Undo")
 comes("Pictures", "No access for all 2", "off", "off")
 
 # Where the apps of a row would lose what SAM proposed for some, SAM names these, and
-# a second answer changes only the others. SAM then says whom it left out, and the
-# way back is about the one that it changed.
+# a second answer changes only the others. The person knows then whom SAM left out, and
+# no box that says so takes the keyboard. The way back is about the one that it changed.
 one = "No network for 1 of the 2"
 walk(
     lambda part: part.get_name() == "Network access" and one in part.get_description(),
@@ -618,22 +619,19 @@ see("Some Apps May Stop Working")
 see("Change All", lambda part: button(part, "Change All", True))
 run("grim", "manager-keep.png")
 press("Change Only the Others")
-see("you chose to change only the others")
-answer("Close", "Return")
-see("SAM changed appimage-calm-1")
 comes("Network access", "Full network for 1 of the 2", "full", "off")
 press("Undo")
 see("With this change, appimage-calm-1 may")
 answer("Cancel", "Escape")
 comes("Network access", "for 1 of the 2", "full", "off")
 
-# The search leaves the choice as it is, also of an app that it hides, and "Select
-# all" is about those in sight.
+# The search leaves the choice as it is, also of an app that it hides, which the window
+# says, and "Select all" is about those in sight.
 ctrl("f")
 at("Search apps")
 run("wtype", "CALM-1")
 lists("appimage-calm-1")
-see("2 apps selected")
+see("2 apps selected, 1 of them hidden")
 see("Select this app")
 run("wtype", "zzz")
 see("No Apps Match")
@@ -688,6 +686,7 @@ see("1 app selected")
 page("appimage-calm-1")
 to("Pictures")
 key("space Down Return")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("Pictures", "Read-only")
 assert 'pictures = "read-only"' in open(settings).read()
 to("X11 / XWayland")
@@ -700,8 +699,25 @@ run("grim", "manager-one.png")
 key("Escape")
 see("AppImages found")
 at("Permission Manager")
+
+# "Running" leaves the app that runs. A change of both is one of the other then: SAM
+# leaves out what runs, and the message says so, without a box to close.
+run("rm", f"{apps}calm-1/home/fails")
+runs = subprocess.Popen(["sam-jail", "run", "appimage-calm-1"])
+see("sam-jail-gui", lambda _: sam("info", "appimage-calm-1")["running"], "calm runs")
 key("Return")
 at("Search apps")
+press("Running")
+lists("appimage-calm-1")
+press("Running")
+go("Select all 2 apps")
+key("space")
+to("Videos")
+key("space Down Return")
+see("SAM changed appimage-asks-1. What is running stays as it was")
+run("sam-jail", "stop", "appimage-calm-1")
+runs.wait(20)
+ctrl("f")
 on("appimage-asks-1", "Tab")
 key("Return")
 press("Open App Page")
