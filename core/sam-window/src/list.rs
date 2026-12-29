@@ -131,8 +131,9 @@ impl Main {
             sam::<List>(&self.window, &["list"], stop).await
         };
         match list.await.map(List::sorted) {
-            // The next read, asked for meanwhile, shows what holds.
-            Ok(_) if self.asked.get() => {}
+            // The next read, asked for meanwhile, shows what holds, and so does the one
+            // after a change: while SAM writes, an app can look as if it needs a review.
+            Ok(_) if self.asked.get() || self.sheet().is_some_and(|s| s.changes.get()) => {}
             Ok(list) => {
                 // One of the same ID that comes later is another add.
                 let has = |id: &String| list.apps.iter().any(|app| app.app == *id);

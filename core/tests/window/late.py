@@ -7,7 +7,7 @@ import json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    answer, at, back, box, button, choose, chosen, creates, ctrl, go, gone, has, in_sight, key, label,
+    answer, at, away, back, box, button, choose, chosen, creates, ctrl, go, gone, has, in_sight, key, label,
     lines, listed, low, named, on, parts, pick, press, run, see, since, size, to, top, widen, write,
     wrong,
 )
@@ -117,12 +117,19 @@ to("X11 / XWayland")
 key("space")
 see("Change Only the Others", lambda part: button(part, "Change Only the Others", True) and places())
 run("grim", "large-text-keep.png")
+# The keyboard stays on the row also where the list changed meanwhile, so that the page
+# is read and shown once more after that.
+many["data"]["apps"][2]["says"] = "SAM still cannot read it"
+write("stand-in/list.json", json.dumps(many))
 answer("Cancel", "Escape")
+see("SAM still cannot read it", lambda part: ids[2] in part.get_description())
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
 at("X11 / XWayland", "Off")
-assert ["set", ids[0], *ids[2:20], "desktop.x11=true"] in calls(), calls()
+# Also the one that runs, as SAM alone knows whether it still does.
+assert ["set", *ids[:20], "desktop.x11=true"] in calls(), calls()
 
-# A preset goes to all that are chosen, but for the one that runs. Of another one SAM
-# says why it left that out, and the keyboard comes back.
+# A preset goes to all that are chosen. Of one SAM says why it left that out, and the
+# keyboard comes back. A new read leaves it there.
 write("stand-in/left", '"It stays as it is"')
 press("Apply the preset")
 press("Allow")
@@ -130,10 +137,16 @@ answer("Close", "Return")  # The note.
 see("It stays as it is")
 answer("Close", "Return")
 at("Apply one of your presets", "Offline")
-assert ["set", ids[0], *ids[2:], "like=preset:Offline"] in calls(), calls()
+assert ["set", *ids, "like=preset:Offline"] in calls(), calls()
 see("Apply the preset", lambda _: places())
 run("grim", "large-text-apply.png")
 run("rm", "stand-in/left")
+many["data"]["apps"][2]["says"] = "It is still damaged"
+write("stand-in/list.json", json.dumps(many))
+key("F5")
+see("It is still damaged", lambda part: ids[2] in part.get_description())
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+at("Apply one of your presets", "Offline")
 key("Escape")
 see("50 apps selected")
 on(ids[0], "Tab")
@@ -166,9 +179,47 @@ run("rm", "stand-in/slow")
 press("Change Them")
 see("4 Apps Selected")
 see("X11 / XWayland", lambda part: has(part, "SENSITIVE"))
+
+# So it is with the second of the two reads after a question, here while SAM cannot
+# list the apps: the page keeps those that it has, and the choice.
+write("stand-in/list.json", '{"ok": false, "error": "It failed"}')
+key("F5")
+time.sleep(1)  # More than that read takes.
+to("X11 / XWayland")
+key("space")
+see("Change Only the Others")
+run("touch", "stand-in/second")
+answer("Cancel", "Escape")
+see("SAM still looks at your apps")
+press("Cancel")
+run("rm", "stand-in/slow")
+see("X11 / XWayland", lambda part: has(part, "SENSITIVE"))
+see("4 Apps Selected")
+write("stand-in/list.json", json.dumps(many))
+key("F5")
+
+# The message that takes a change back goes once the person changes something else, also
+# on an app's own page: that would be undone, too.
 key("Escape")
-see("4 apps selected")
+on(ids[0], "Tab")
+key("Return")
+see("1 app selected")
+press("Change Them")
+size()
+to("X11 / XWayland")
+key("space")
+press("Allow")
+answer("Close", "Return")
+press("Open App Page")
+go("X11 / XWayland")
+see("Undo")
+key("space")
+see("A question")
+time.sleep(1)  # More than the message takes to go, and less than it would stay.
+assert not any("Undo" in part.get_name() for part in parts())
+answer("Cancel", "Escape")
 key("Escape")
+size("360x294")
 see("AppImages found")
 write("stand-in/list.json", replies)
 key("F5")
@@ -253,6 +304,14 @@ answer("Close", "Return")
 at("Documents", "Read-only")
 run("rm", "stand-in/fails")
 
+# It also stays there where another program changes the preset.
+fewer["data"]["presets"][0]["raises"] = "Something else raises it"
+write("stand-in/presets.json", json.dumps(fewer))
+key("F5")
+see("Something else raises it")
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+at("Documents", "Read-only")
+
 # A preset that another program deleted meanwhile, or that SAM can read no more, loses
 # its page. The page of all says how it is, and has the keyboard. Once SAM can read
 # them again, they are back.
@@ -274,6 +333,7 @@ see("AppImages found")
 
 # With text that large the wide window, too, shows one side at a time.
 size()
+see("SAM", lambda part: part.get_role_name() == "frame" and box(part).width == 1180)
 see("AppImages found")
 gone("Select an AppImage")
 key("F10 Up Return")
@@ -611,7 +671,7 @@ key("space")
 press("Allow")
 see("SAM Did Not Finish the Change of appimage-example-1")
 run("sed", "-i", "s/app came from/app comes from/", "stand-in/info.json")
-key("F5")
+away()
 gone("The file that the app came from")
 answer("Close", "Return")
 gone("SAM Did Not Finish")
@@ -769,7 +829,7 @@ for by, title, lacks, then in (
     press(by)
     see(title)
     run("sed", "-i", f"s/{lacks}/{then}/", "stand-in/info.json")
-    key("F5")
+    away()
     gone(lacks)
     answer("Close", "Return")
     gone(title)

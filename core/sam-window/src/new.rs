@@ -137,6 +137,10 @@ impl NewPage {
         self.show(button, may, &page, &notes);
         given.future().await;
         self.head.does.set_sensitive(false);
+        // The toolkit tells a screen reader only of what is grey by itself.
+        if let Some(create) = self.head.does.first_child() {
+            create.set_sensitive(false);
+        }
         self.content.set_sensitive(false);
         self.answer.take()
     }
@@ -223,7 +227,8 @@ impl NewPage {
             move |yes| {
                 new.seen.replace(on.clone());
                 tells(&create, yes);
-                create.set_sensitive(yes);
+                // Not after an answer that came within the half second.
+                create.set_sensitive(yes && new.given.borrow().is_some());
             }
         );
         ask::gate(&shown, ends, false, sure, works);

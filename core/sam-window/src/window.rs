@@ -33,6 +33,8 @@ pub struct Main {
     pub split: adw::NavigationSplitView,
     pub pages: adw::NavigationView,
     pub toasts: adw::ToastOverlay,
+    // Ends the message that takes the Permission Manager's last change back.
+    pub undo: RefCell<Option<Box<dyn Fn()>>>,
     // The left side; in it, what holds the list, all its rows, the list it shows,
     // and the app or the file whose page was open last, whose row gets the
     // keyboard's focus.
@@ -213,6 +215,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         split,
         pages,
         toasts,
+        undo: RefCell::default(),
         left,
         list,
         rows: RefCell::default(),
@@ -369,7 +372,7 @@ impl Main {
 
     // The settings that the Permission Manager shows, or the page of the person's
     // presets, or else those of the app that is open.
-    fn sheet(self: &Rc<Self>) -> Option<Rc<Sheet>> {
+    pub fn sheet(self: &Rc<Self>) -> Option<Rc<Sheet>> {
         let several = self.several.borrow();
         let several = several.as_ref().map(|several| several.sheet.clone());
         let front = |one: &&Rc<Sheet>| self.front().as_ref() == Some(&one.page);

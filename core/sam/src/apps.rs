@@ -1315,11 +1315,14 @@ pub type Changes<'a> = (Vec<&'a str>, Vec<(&'a str, &'a str)>);
 // to `tell` beside that: what a preset took where SAM asked nothing, the reasons for
 // which a folder granted read-write is shown read-only, and what it says of the menu
 // entries of others that it hid, did not hide, or cannot bring back, by a change of
-// HIDE.
+// HIDE. `running` and `kept` are how many of the apps left out run, and how many the
+// person kept as they were.
 #[derive(Default)]
 pub struct Changed {
     pub apps: Vec<String>,
     pub left_out: Vec<String>,
+    pub running: usize,
+    pub kept: usize,
     pub undo: Vec<String>,
     pub tell: Vec<String>,
 }
@@ -1380,7 +1383,10 @@ pub fn set(
         for named in ids {
             let mut judged = || {
                 let id = AppId::there(home, named)?;
-                let lock = run::locked(host.runtime(), &id, Some("change what it may do"))?;
+                let lock = run::locked(host.runtime(), &id, Some("change what it may do"));
+                let lock = lock.inspect_err(|_| {
+                    done.running += usize::from(!run::running(host.runtime(), &id).is_empty());
+                })?;
                 let (mut record, was, _) = Record::kept(home, &id, true)?;
                 let like = changes.iter().any(|c| c.0 == "like");
                 let changes = wanted(home, &was, changes, &mut presets)?;
@@ -1495,6 +1501,7 @@ pub fn set(
     if question.may.is_empty() && fails == 0 {
         done.tell = lost;
     } else if agreed(known, &question)? {
+        done.kept = fails;
         let why = failed("you chose to change only the others");
         let out = ready.extract_if(.., |app| app.1.fails);
         done.left_out

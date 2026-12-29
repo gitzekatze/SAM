@@ -87,8 +87,10 @@ impl Main {
             all.rows.iter_mut().for_each(|row| row.hint.clear());
         }
         if *self.shelf.all.borrow() != now {
-            let names = now.iter().flatten().filter(|one| one.says.is_empty());
-            let names: Vec<_> = names.map(|one| &one.name[..]).collect();
+            let names: Vec<_> = (now.iter().flatten())
+                .filter(|one| one.says.is_empty())
+                .map(|one| &one.name[..])
+                .collect();
             let all = &self.shelf.names;
             all.splice(0, all.n_items(), &names);
             *self.shelf.all.borrow_mut() = now;
@@ -124,6 +126,8 @@ impl Main {
         );
         let names = self.shelf.names.clone();
         row.set_model(Some(&names));
+        // Like the row of a setting, by which a new read finds it (Sheet::place()).
+        row.set_widget_name("\nlike");
         let mut hides: gtk::Widget = group.clone().upcast();
         if let [id] = ids {
             group.add(&field(self, Some(format!("like={id}"))));
@@ -179,8 +183,8 @@ fn field(main: &Rc<Main>, like: Option<String>) -> impl IsA<gtk::Widget> + IsA<g
         let (main, row, like) = (main.clone(), row.clone(), like.clone());
         glib::spawn_future_local(async move {
             let (name, empty) = (row.text(), like.is_none());
-            let args = ["set".into(), format!("preset:{name}")];
-            let args: Vec<_> = args.into_iter().chain(like).collect();
+            let mut args = vec!["set".into(), format!("preset:{name}")];
+            args.extend(like);
             let done = sam::<IgnoredAny>(&main.window, &args, &gio::Cancellable::new()).await;
             row.set_editable(true);
             match done {
@@ -309,7 +313,7 @@ fn one(main: &Rc<Main>, sheet: &Rc<Sheet>) {
             change(&main, &sheet, key, [&["set".into()], &to[..]].concat());
         }
     ));
-    let last = sheet.last.take();
+    let last = sheet.place();
     let changed = main.settings(&shown, &one.settings, &[], &last, &set, &|_| {});
     sheet.shows(&shown, changed, Some(top));
 }

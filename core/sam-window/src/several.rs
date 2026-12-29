@@ -51,8 +51,6 @@ pub struct Several {
     // What sam-jail said of all apps, and what ends the read about the chosen ones.
     info: RefCell<Option<Settings>>,
     stop: RefCell<gio::Cancellable>,
-    // Ends the message that takes the last change back.
-    undo: RefCell<Option<Box<dyn Fn()>>>,
 }
 
 // The row of an app, whose ID is the row's name, with what the list says of it, and
@@ -80,8 +78,11 @@ pub fn open(main: &Rc<Main>) {
     let says = "What your sandboxed apps may access. Select several to change them together.";
     let header = bar("Permission Manager", says);
     header.set_show_back_button(false);
-    let tip = "Back to the AppImages";
-    header.pack_start(&sign("go-previous-symbolic", tip, "win.back"));
+    header.pack_start(&sign(
+        "go-previous-symbolic",
+        "Back to the AppImages",
+        "win.back",
+    ));
     let seeks = search("Search apps");
     let three = room(&[]);
     three.set_justify(adw::JustifyMode::Fill);
@@ -155,7 +156,6 @@ pub fn open(main: &Rc<Main>) {
         sheet: Sheet::new(main, &page, &content),
         info: RefCell::default(),
         stop: RefCell::default(),
-        undo: RefCell::default(),
     });
     several.answers();
     main.several.replace(Some(several.clone()));
@@ -314,8 +314,9 @@ impl Several {
         });
     }
 
-    // Says how many apps are chosen, which a screen reader hears once it changes, and
-    // what "Select all" would do.
+    // Says how many apps are chosen, and how many of these no longer stand in sight, as a
+    // change is about them too. A screen reader hears it once it changes. Also says what
+    // "Select all" would do.
     fn tells(&self) {
         let (rows, chosen) = (self.rows.borrow(), self.ids(false).len());
         let shown = rows.iter().filter(|line| line.row.get_visible());
@@ -333,11 +334,14 @@ impl Several {
         self.every.set_sensitive(many > 0);
         self.every.update_property(&[Property::Label(&says)]);
         self.all.set_label(&says);
-        let says = match chosen {
+        let mut says = match chosen {
             0 => String::new(),
             1 => "1 app selected".into(),
             _ => format!("{chosen} apps selected"),
         };
+        if chosen > now {
+            says += &format!(", {} of them hidden", chosen - now);
+        }
         if self.count.label() != says {
             self.count.set_label(&says);
             let hears = if chosen == 0 {
@@ -407,8 +411,7 @@ impl Several {
     // What sam-jail says of the apps `ids`.
     async fn asks(&self, ids: &[String], stop: &gio::Cancellable) -> Result<Settings, String> {
         let args = [&["info".into()], ids].concat();
-        let info = sam(&self.main.window, &args, stop).await;
-        info.map_err(|e| e.why)
+        (sam(&self.main.window, &args, stop).await).map_err(|e| e.why)
     }
 
     // Reads the labels of all apps, and shows everything anew where something
@@ -519,8 +522,7 @@ impl Several {
         if chosen.is_empty() {
             let says = "Select an app on the left to see what it may access. Select several \
                         apps to change a permission for all of them at once.";
-            let none = none("Permission Manager", says, ID);
-            return self.sheet.shows(&none, None, None);
+            return (self.sheet).shows(&none("Permission Manager", says, ID), None, None);
         }
         let info = self.asks(&chosen, stop).await;
         // What the person did meanwhile shows what holds then, and so does the next
@@ -531,13 +533,12 @@ impl Several {
         if self.main.asked.get() {
             return self.sheet.again.set(true);
         }
-        let last = self.sheet.last.take();
+        let last = self.sheet.place();
         let shown = adw::PreferencesPage::new();
         let apps = self.apps(&chosen);
         match &apps[..] {
             [app] => ask::alone(&shown, &self.leads(app)),
             _ => {
-                let title = format!("{} Apps Selected", chosen.len());
                 let says = "Each row shows one permission and the setting that the apps in that \
                             row have. If the selected apps have different settings for a \
                             permission, that permission gets one row for each setting. The control \
@@ -545,7 +546,7 @@ impl Several {
                             on its own, unfold the row with the arrow. Changes can be undone from \
                             the message at the bottom of the window. SAM asks before several apps \
                             get something risky, and names every app.";
-                shown.add(&ask::leads(&title, says));
+                shown.add(&ask::leads(&format!("{} Apps Selected", apps.len()), says));
             }
         }
         let warns = |says: &str, about: &str| {
@@ -555,8 +556,9 @@ impl Several {
         let runs = apps.iter().filter(|app| app.running);
         let runs: Vec<_> = runs.map(|app| &app.app[..]).collect();
         if !runs.is_empty() {
-            let says = "SAM leaves these out until you close them:";
-            warns(&format!("{says} {}", runs.join(", ")), "");
+            let runs = runs.join(", ");
+            let says = format!("SAM leaves these out until you close them: {runs}");
+            warns(&says, "");
         }
         for app in apps.iter().filter(|app| !app.says.is_empty()) {
             warns(&app.says, &format!("{}, {}", app.name, app.app));
@@ -571,12 +573,11 @@ impl Several {
                 several(&mut all, chosen.len());
                 // The rows of one app name none, and it may no longer be the chosen one
                 // once a dialog closes.
-                let one = chosen.clone();
                 let set: Set = Rc::new(clone!(
                     #[weak(rename_to = several)]
                     self,
                     move |key: &str, apps: &[String], value: &str| {
-                        let apps = if apps.is_empty() { &one[..] } else { apps };
+                        let apps = if apps.is_empty() { &chosen } else { apps };
                         several.set(key, apps, value);
                     }
                 ));
@@ -586,9 +587,24 @@ impl Several {
                     }
                 };
                 changed = (self.main).settings(&shown, &all, &[], &last, &set, &waits);
-                let applied = (self.main).block(&shown, &chosen, &last.0, &set, &waits);
-                changed = changed.or(applied);
+                let ids = self.ids(false);
+                changed = changed.or((self.main).block(&shown, &ids, &last.0, &set, &waits));
             }
+        }
+        // A grey row cannot have the keyboard.
+        changed = changed.filter(WidgetExt::get_sensitive);
+        // The next read may come before the keyboard is there.
+        if let Some(row) = &changed {
+            self.sheet.last.replace(last.clone());
+            row.connect_has_focus_notify(clone!(
+                #[weak(rename_to = sheet)]
+                self.sheet,
+                move |row| {
+                    if row.has_focus() {
+                        sheet.last.take();
+                    }
+                }
+            ));
         }
         // The keyboard stays on this side if it was here, also where a change left no
         // row of its setting, or if a narrow window shows nothing else.
@@ -615,61 +631,63 @@ impl Several {
         row
     }
 
-    // Sets one permission of the `apps`. Of several, those that run stay as they are, as
-    // the page says already.
+    // Sets one permission of the `apps`. SAM itself leaves out those that run.
     fn set(self: &Rc<Self>, key: &str, apps: &[String], value: &str) {
-        let last = (key.to_owned(), apps.to_vec());
-        let all = self.apps(apps).into_iter();
-        let all = all.filter(|app| !app.running || apps.len() == 1);
-        let change = all.map(|app| app.app).chain([format!("{key}={value}")]);
-        self.change(last, change.collect());
+        let change = [apps, &[format!("{key}={value}")]].concat();
+        self.change((key.into(), apps.into()), change);
     }
 
     // Has sam-jail make the `change`, by one question, if any. The row of `last` then
-    // gets the keyboard's focus. SAM says whom it left out, and why, and the page shows
-    // again what holds. A message takes back what SAM changed, until the next change, by
-    // the words that SAM gave for it. These never hold the value of a variable, which
-    // others could read there, as no row of this page changes one.
+    // gets the keyboard's focus. SAM says whom it left out, and why, but not where the
+    // person chose that, or where the app runs, as the page names those already: for
+    // them the message at the bottom has a sentence. That takes back what SAM changed,
+    // until the next change, by the words that SAM gave for it. These never hold the
+    // value of a variable, which others could read there, as no row of this page changes
+    // one.
     fn change(self: &Rc<Self>, last: Last, change: Vec<String>) {
-        if let Some(ends) = self.undo.take() {
-            ends();
-        }
         self.sheet.last.replace(last.clone());
         let args = [vec!["set".into()], change].concat();
         let (several, done) = (self.clone(), self.sheet.runs::<Changed>(args));
         glib::spawn_future_local(async move {
             let main = &several.main;
-            let (apps, left_out, undo) = match done.await {
-                Ok(done) => (done.apps, done.left_out, done.undo),
-                // Who said no knows.
-                Err(e) if e.answer == "needs-yes" => (vec![], vec![], vec![]),
-                Err(e) => (vec![], vec![e.why], vec![]),
+            let done = match done.await {
+                Ok(done) => done,
+                Err(e) => Changed {
+                    // Who said no knows.
+                    kept: usize::from(e.answer == "needs-yes"),
+                    left_out: vec![e.why],
+                    ..Changed::default()
+                },
             };
+            let (apps, undo) = (done.apps, done.undo);
             // What SAM said at the add may hold no more.
             main.notes.borrow_mut().retain(|id, _| !apps.contains(id));
-            if !left_out.is_empty() {
+            if done.left_out.len() > done.kept + done.running {
                 let title = match apps.is_empty() {
                     true => "SAM Did Not Finish the Change",
                     false => "SAM Did Not Change All of These Apps",
                 };
-                ask::tell(&main.window, title, &left_out.join("\n\n")).await;
+                ask::tell(&main.window, title, &done.left_out.join("\n\n")).await;
             }
             if !undo.is_empty() {
-                let toast = ask::toast(&match &apps[..] {
+                let mut says = match &apps[..] {
                     [app] => format!("SAM changed {app}"),
                     _ => format!("SAM changed {} apps", apps.len()),
-                });
+                };
+                if done.running > 0 {
+                    says += ". What is running stays as it was";
+                }
+                let toast = ask::toast(&says);
                 toast.set_button_label(Some("_Undo"));
                 toast.set_timeout(10);
                 let undoes = several.clone();
                 toast.connect_button_clicked(move |_| undoes.change(last.clone(), undo.clone()));
-                main.toasts.add_toast(toast.clone());
-                let ends = clone!(
+                main.undo.replace(Some(Box::new(clone!(
                     #[weak]
                     toast,
                     move || toast.dismiss()
-                );
-                several.undo.replace(Some(Box::new(ends)));
+                ))));
+                main.toasts.add_toast(toast);
             }
             several.sheet.again.set(true);
             main.refresh();

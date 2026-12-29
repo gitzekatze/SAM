@@ -156,11 +156,15 @@ impl Sheet {
 
     // Has sam-jail make the change `args`, and gives what comes of it. The page is
     // grey from now on, as SAM changes one thing at a time, and until whoever asked
-    // has it read and shown anew.
+    // has it read and shown anew. Nobody can take back the change before it any more, as
+    // that could undo this one, too.
     pub fn runs<T: DeserializeOwned>(
         self: &Rc<Self>,
         args: Vec<String>,
     ) -> impl Future<Output = Result<T, Failed>> {
+        if let Some(ends) = self.main.undo.take() {
+            ends();
+        }
         self.changes.set(true);
         self.content.set_sensitive(false);
         let sheet = self.clone();
@@ -172,16 +176,18 @@ impl Sheet {
     }
 
     // Shows `shown` as the page's settings. The row that was `changed` gets the
-    // focus, or else the one at the `top`. But where the person is on the left side,
-    // the focus stays there, unless this page is grey: it is new then, or changed,
-    // and a question that closed above a grey page leaves the focus on the left.
+    // focus, also where the keyboard has not come to it yet from the left, or else the
+    // one at the `top`. But where the person is on the left side, the focus stays there,
+    // unless this page is grey: it is new then, or changed, and a question that closed
+    // above a grey page leaves the focus on the left.
     pub fn shows(
         &self,
         shown: &impl IsA<gtk::Widget>,
         changed: Option<gtk::Widget>,
         top: Option<gtk::Widget>,
     ) {
-        let aside = self.content.get_sensitive() && self.main.aside();
+        let opens = changed.is_none();
+        let aside = opens && self.content.get_sensitive() && self.main.aside();
         self.content.set_child(Some(shown));
         // Beneath the log, or the Permission Manager, it would take the keyboard from
         // there: it is built again as the person comes back. Until then it is grey,
@@ -190,7 +196,6 @@ impl Sheet {
         let on_top = self.main.front().as_ref() == Some(&self.page);
         self.again.set(!on_top);
         self.content.set_sensitive(on_top);
-        let opens = changed.is_none();
         if let Some(row) = changed.or(top).filter(|_| on_top && !aside) {
             // At once, and to its place once that has a layout: a list that is
             // built anew in between would put the keyboard back to its own row.
@@ -200,6 +205,20 @@ impl Sheet {
             }
             focus(&row);
         }
+    }
+
+    // Takes the setting whose row is to get the keyboard's focus after a change, or else
+    // gives the one that has it now, so that a read which nobody asked for leaves the
+    // keyboard there. It is empty where there is none. Only the row of a setting, or of
+    // the presets to apply, has a name of two lines (Main::whose(), Main::block()).
+    pub fn place(&self) -> Last {
+        let last = self.last.take();
+        if !last.0.is_empty() {
+            return last;
+        }
+        let at = self.main.at(&self.content).unwrap_or_default();
+        let (apps, key) = at.split_once('\n').unwrap_or_default();
+        (key.into(), apps.split(' ').map(Into::into).collect())
     }
 }
 
@@ -624,8 +643,10 @@ impl Main {
     // they all run. A narrow window has no room for that; there, too, the row's
     // description names them. Where they are more than one, an arrow shows a row for
     // each, to change it alone. They are built only then, as fifty apps have over a
-    // thousand.
+    // thousand. The row's name is the IDs of its apps and, in the next line, its key,
+    // to find it again (Sheet::place()).
     fn whose(self: &Rc<Self>, row: &gtk::Widget, one: &Row, set: &Set) {
+        row.set_widget_name(&format!("{}\n{}", one.apps.join(" "), one.key));
         let several = self.several.borrow().clone();
         let apps = several.map_or(vec![], |several| several.apps(&one.apps));
         if apps.is_empty() {
@@ -647,7 +668,7 @@ impl Main {
         if apps.len() < 2 {
             return;
         }
-        let says = format!("Change one app alone: {}", one.title);
+        let says = format!("Change one app alone: {}, {}", one.title, one.line);
         let (main, one, set) = (self.clone(), one.clone(), set.clone());
         let alone = move |app: &App| {
             let one = Row {

@@ -100,6 +100,8 @@ pub struct App {
     // The path of its AppImage, whether its last start failed at once, and what its
     // starts that run lack of SAM's protection.
     pub shown: String,
+    // SAM does not promise this one (docs/json.md): the page is whole without it.
+    #[serde(default)]
     pub failed: bool,
     pub lost: Vec<String>,
 }
@@ -192,11 +194,17 @@ pub struct Preset {
 }
 
 // What came of a change: the apps that have it, a sentence for each one that SAM left
-// out, and the words of the change that takes it back.
-#[derive(serde::Deserialize)]
+// out, how many of these run and how many the person kept as they were, and the words
+// of the change that takes it back. SAM does not promise the two numbers: without them
+// the window says each sentence.
+#[derive(Default, serde::Deserialize)]
 pub struct Changed {
     pub apps: Vec<String>,
     pub left_out: Vec<String>,
+    #[serde(default)]
+    pub running: usize,
+    #[serde(default)]
+    pub kept: usize,
     pub undo: Vec<String>,
 }
 

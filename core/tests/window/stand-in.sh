@@ -3,7 +3,8 @@
 # does not do yet, or never does here. It answers by the contract of
 # `sam-jail --ask`. list and info give what list.json and info.json beside it
 # hold, list only once the file `hangs` is gone, and info once `slow` is. For
-# several apps info gives several.json. It and set add to `calls` what they got then.
+# several apps info gives several.json. It and set add to `calls` what they got then,
+# and where `second` is there, info gives its reply and makes that `slow` for the next.
 # locations gives locations.json, with the file that it is to add as added, and
 # "Games" for the folder "games". That one and the file "new" it adds only once
 # `late` is gone. It refuses to take one away.
@@ -46,9 +47,10 @@ words='<b> & x'
 page=null
 button=Allow
 keep=
+id='"appimage-example-1"'
 left=$(cat left 2>/dev/null)
-done='{"app": "appimage-example-1", "name": "Example", "apps": [], "left_out": ['$left'], "undo": []}'
-done="{\"ok\": true, \"data\": $done}"
+done="\"app\": $id, \"apps\": [$id], \"left_out\": [$left], \"running\": 0, \"kept\": 0, \"undo\": [$id]"
+done="{\"ok\": true, \"data\": {\"name\": \"Example\", $done}}"
 case "$2 $3 $4" in
 presets*) exec tr -d '\n' <presets.json ;;
 doctor*)
@@ -72,7 +74,7 @@ locations*)
     ;;
 info\ *\ ?*)
     echo "$*" >>calls
-    gone slow
+    mv second slow 2>/dev/null || gone slow
     exec tr -d '\n' <several.json
     ;;
 info*)
