@@ -1061,7 +1061,7 @@ your answer, SAM closes and removes nothing. `sam-jail uninstall` does the same
 for all apps, but leaves those that run, and then removes SAM's own folders.
 
 The menu entries of other programs that SAM hid for the app come back, also
-where SAM cannot read the app's record.
+where you keep what the app saved, and where SAM cannot read the app's record.
 
 What SAM leaves, and names, is a menu entry whose command you changed, an entry
 of another program that it cannot bring back, for example because another file
@@ -1148,7 +1148,8 @@ finds.
 - An entry that comes after the add works until you hide it, too. SAM looks for
   such entries in `sam-jail info ID` and on the app's page, but not at a start.
 - SAM hides nothing for an app that runs at that moment, nor for one whose own
-  menu entry you deleted. It names the entries.
+  menu entry you deleted. It names the entries. For an app that you removed, with
+  what it saved kept, it refuses to turn the setting on.
 - If you delete a file that SAM kept, that entry is gone, and SAM does not say so.
 - An app can call itself by another app's name, and take the window name of
   another app, so that the desktop shows its windows under that app's icon.
