@@ -733,7 +733,8 @@ size("360x294")
 gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui"])
 
 
-# The desktop comes first of all parts, and calls itself 1024 wide.
+# The desktop comes first of all parts, and calls itself 1024 wide. The toolkit sets
+# its header bars one pixel over the window's left and right edge.
 def large(_):
     all_here = [part for part in parts()[1:] if part.get_name() and part.get_component_iface()]
     at = {(part.get_role_name(), part.get_name()): box(part) for part in all_here}
@@ -742,7 +743,7 @@ def large(_):
     if None in (above, below, app, file):
         return False  # It is not all there yet.
     both = above.y < below.y and app.height == file.height
-    return both and all(one.x >= 0 and one.x + one.width <= 360 for one in map(box, all_here))
+    return both and all(one.x >= -1 and one.x + one.width <= 361 for one in map(box, all_here))
 
 
 see("Update appimage-example-1 by Example-2.AppImage")
