@@ -181,6 +181,7 @@ gone("Add a Folder")
 go("Search AppImages")
 run("rm", "stand-in/late")
 see('Added the folder "games"')
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
 at("Search AppImages")
 
 # Nor does the page of a file that answers late open over another one, here that
@@ -298,6 +299,7 @@ for message in False, True:
         time.sleep(1)  # More than the toolkit takes to place the keyboard.
         answer("Close", "Return")
     see("Think twice: X11 / XWayland")
+    time.sleep(1)  # More than the toolkit takes to place the keyboard.
     at("Think twice: ")
     key("Escape")
     gone("Create Sandbox")
@@ -505,6 +507,7 @@ gone("Less safe")
 # What a start from elsewhere lacks shows too, but not how another one ended by
 # the log. Where SAM ends without a word, the window claims no more.
 see("No fence")
+time.sleep(1)  # More than SAM's answer takes.
 assert not any("exited normally" in part.get_name() for part in parts())
 
 # A start that fails after the person went back leads to the app's log from

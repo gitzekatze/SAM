@@ -3,7 +3,7 @@
 # through the accessibility interface, as a screen reader finds them, and pressed
 # there or with keys alone. Each step has a line in the log, after the seconds since
 # the start; one that fails prints all that was on the screen.
-import atexit, collections, glob, json, subprocess, sys, time
+import collections, glob, json, subprocess, sys, time
 import gi
 
 gi.require_version("Atspi", "2.0")
@@ -92,15 +92,11 @@ def caches(apps):
     return known
 
 
-looks = []
-
-
 # A picture of the whole screen: every part, the desktop first and each before the
 # parts in it. The tree comes from the parts themselves, a level at a time, as the
 # cache also holds what is hidden; all else comes from the cache, with one question.
 # That does not know a part yet that nobody asked for before: then it is asked again.
 def shoot():
-    begin = time.monotonic()
     top = Part("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root")
     whole, level, known = [top], [top], {}
     while level:
@@ -124,19 +120,16 @@ def shoot():
         if one.ref not in known:
             raise GLib.Error("A part went while it was looked at.")
         one.item = known[one.ref]
-    looks.append(time.monotonic() - begin)
     return whole
-
-
-atexit.register(lambda: print(f"{since():6.1f} end: {len(looks)} pictures took {sum(looks):.1f} seconds"))
 
 
 def run(*command):
     return subprocess.check_output(command, timeout=60)
 
 
-# Waits, about a second at most, until nothing on the screen changes any more, so
-# that no key goes to what is about to give way.
+# Waits until nothing on the screen changes any more, so that no key goes to what is
+# about to give way. After ten pictures, about a second, or more where the window is
+# slow to answer, the key goes all the same, and the log says so.
 def still():
     before = None
     for _ in range(10):
@@ -148,6 +141,7 @@ def still():
             return
         before = now
         time.sleep(0.05)
+    print(f"{since():6.1f} the screen still changes as a key comes")
 
 
 def key(names):
@@ -167,6 +161,8 @@ def has(part, state):
 
 # The one that all of see() looks at, for as long as it does, and the last such one.
 picture, last = None, []
+# Why the last look failed, if it did.
+trouble = None
 # What a step found wrong at its last look, for fail() to say, if it can tell.
 wrong = []
 
@@ -195,8 +191,8 @@ def see(text, fits=lambda part: True, step=""):
 
 # Does so for each text of `wanted` and what fits it, in one picture if it can.
 def see_all(wanted, step=""):
-    global picture, last
-    wanted, end = list(wanted), min(since() + 60, LIMIT)
+    global picture, last, trouble
+    wanted, end, trouble = list(wanted), min(since() + 60, LIMIT), None
     wrong.clear()
     if since() > LIMIT:
         fail(step or wanted[0][0])
@@ -210,8 +206,9 @@ def see_all(wanted, step=""):
                 if not wanted:
                     return
                 text, fits = wanted[0]
-        except GLib.Error:
-            pass  # A part that went while it was looked at.
+            trouble = None
+        except GLib.Error as error:
+            trouble = error  # Mostly a part that went while it was looked at.
         finally:
             picture = None
         if since() > end:
@@ -224,6 +221,8 @@ def fail(step):
     late = f", as all of it took more than {LIMIT}" if since() > LIMIT else ""
     for part in last:
         print("    ", part.get_role_name(), part.get_name(), has(part, "FOCUSED"), place(part))
+    if trouble:
+        print("     The last look failed, so this may be older:", trouble.message)
     sys.exit("\n".join([f"FAIL {step}, after {since():.0f} seconds{late}", *wrong]))
 
 

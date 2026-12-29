@@ -10,7 +10,7 @@ sys.dont_write_bytecode = True
 from screen import (
     act, agree, answer, at, back, beside, box, button, choose, chosen, creates, ctrl, first, go, gone,
     has, key, label, lines, listed, lists, low, named, nothing, on, page, paints, parts, pick, press,
-    run, sam, see, size, to, top, turn, widen, write,
+    run, sam, see, size, still, to, top, turn, widen, write,
 )
 
 from gi.repository import GLib
@@ -171,6 +171,7 @@ gone("Think twice: Open the file manager")
 to("Network access")
 key("space Up Return")
 see("The app has no internet")
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
 at("Think twice: X11 / XWayland")
 see("Think twice: Open the file manager")
 creates(True)
@@ -251,6 +252,7 @@ run("cp", "asks.AppImage", "home/Downloads/asks-2.AppImage")
 on("appimage-asks-1", "Tab")
 key("F5")
 see("Update appimage-asks-1 by asks-2.AppImage")
+time.sleep(1)  # More than SAM's answer takes.
 on("appimage-asks-1")
 chosen("appimage-asks-1")
 press("Update appimage-asks-1 by asks-2.AppImage")
@@ -271,6 +273,7 @@ run("mkdir", "home/shelf")
 run("sam-jail-gui", "home/shelf")
 see('Added the folder "shelf"')
 see("shelf off the list")
+time.sleep(1)  # More than SAM's answer takes.
 top("asks")
 run("sam-jail", "locations", "--remove", "home/shelf")
 key("F5")
@@ -326,6 +329,7 @@ run("grim", "app.png")
 at("without SAM's box")
 go(advice)
 key("Return")
+time.sleep(1)  # More than SAM's answer takes.
 at("Network access", "No network")
 assert 'access = "full"' not in open(f"{apps}calm-1/permissions.toml").read()
 
@@ -378,6 +382,7 @@ page("appimage-calm-1")
 go("Its AppImage")
 press("Launch calm")
 see("The app runs")
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
 at("Its AppImage")
 for name in advice, "Documents", "Add a Folder…", "Remove…":
     see(name, lambda part: not has(part, "SENSITIVE"))
@@ -394,6 +399,8 @@ chosen("appimage-asks-1")
 on("appimage-asks-1", "Tab")
 key("Down")
 on("appimage-calm-1")
+time.sleep(1)  # More than a page takes to come.
+on("appimage-calm-1")
 chosen("appimage-asks-1")
 see("Launch asks")
 key("space")
@@ -403,6 +410,7 @@ key("F10 Up Up Up Up Return")  # Past all three lines of the menu, and to the la
 assert gui.wait(20) == 0
 gui = subprocess.Popen(["sam-jail-gui"])
 see("Select an AppImage")
+see("appimage-calm-1")
 chosen()
 pick("appimage-calm-1")
 go("Close the App")
@@ -411,6 +419,8 @@ gone("The app runs")
 at("without SAM's box")
 go("Documents")
 press("Launch calm")
+see("The app runs")
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
 at("without SAM's box")
 press("Close the App")
 gone("The app runs")
@@ -475,11 +485,12 @@ for id, name in ("appimage-calm-1", "calm"), ("appimage-asks-1", "asks"):
     see("Log of appimage-calm-1")
     pick(id)
     gone("Log of")
+    time.sleep(1)  # More than SAM's answer takes.
     top(name)
     chosen(id)
 
 # A screen reader can open an app from its row too.
-see("", lambda part: listed(part, "appimage-calm-1") and act(part))
+see("", lambda part: listed(part, "appimage-calm-1") and act(part), "a click on the row of appimage-calm-1")
 see("Launch calm")
 chosen("appimage-calm-1")
 pick("appimage-asks-1")
@@ -578,6 +589,7 @@ gone("appimage-calm-1")
 run("cp", "asks.AppImage", "home/asks-3.AppImage")
 ctrl("o")
 see("Add an App")
+still()
 run("wtype", "~/asks-3.AppImage")
 key("Return")
 see("by the same name already")
@@ -614,6 +626,7 @@ top("asks", "Its AppImage is gone")
 press("Remove…")
 see("Remove, ", lambda part: button(part, "Remove, Delete Its Files", True))
 ctrl("f")
+time.sleep(1)  # More than a key takes.
 answer("Cancel", "Escape")
 top("asks", "Its AppImage is gone")
 gone("AppImages found")
