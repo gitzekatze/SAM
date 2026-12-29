@@ -998,9 +998,10 @@ The agent hands out signatures, never a key, and `~/.ssh` stays hidden.
   a link. If an app could change that link, it could point it at the desktop's
   message bus and get that at its next start, and with it a way out of the sandbox.
   So SAM uses the socket only where it and each link to it belong to you or the
-  administrator and lie where no app can put anything: in a place that no app can
-  ever be granted, such as `~/.ssh`, `/run` or `/tmp`, or in a folder that only the
-  administrator can change, such as `/home`. An app's private home is no such place.
+  administrator and lie, by their path, where no app can put anything: in a place
+  that no app can ever be granted, such as `~/.ssh`, `/run` or `/tmp`, or in a folder
+  that only the administrator can change, such as `/home`. An app's private home is
+  no such place. The limits below name what a second mount changes.
 - **Only an agent that is there.** At the start SAM connects to it once and asks it
   nothing. Where nothing answers, or `SSH_AUTH_SOCK` is not set, the app starts
   without the agent, and SAM says why.
@@ -1032,7 +1033,14 @@ The agent hands out signatures, never a key, and `~/.ssh` stays hidden.
   that no app may be granted, and so follows that link. An app with *SSH agent* that
   starts then gets the socket to which the link leads, for example the desktop's
   message bus, and with it a way out of the sandbox. Let your agent listen in your
-  runtime folder or in `~/.ssh`, where no app can put a link.
+  runtime folder or in `~/.ssh`, which no app can ever be granted.
+- **SAM goes by the path of the socket, not by what is mounted there.** A folder that
+  an app may change can also be mounted, a second time, in a place that no app can be
+  granted, for example at `/run/agent`. Where `SSH_AUTH_SOCK` names a socket there,
+  that app can lay a link in its place. An app with *SSH agent* that starts then gets
+  the socket to which the link leads, with the same way out of the sandbox. No app
+  can make such a mount: root can, or you with a tool such as `bindfs`. So do not
+  mount a folder that an app may change where your agent listens.
 - With an agent from another computer (`ssh -A`), the app uses the keys there.
 
 *Proven by:* `an_app_reaches_the_ssh_agent_alone_and_no_socket_that_an_app_could_have_put_there`.
