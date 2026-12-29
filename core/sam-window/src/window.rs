@@ -1,5 +1,7 @@
-// The window itself: its pages, one above the other, its menu, and what it
-// reads anew.
+// The window itself: the list on the left, and on the right the page of the app
+// that is open, or what stands there where none is, with the log and the check
+// of this computer above it; its menu, and what it reads anew. A narrow window
+// shows one side at a time: the right one as long as something is open there.
 
 use crate::app::AppPage;
 use crate::call::{List, Row};
@@ -19,19 +21,25 @@ pub type Run = (String, Rc<()>, String);
 
 pub struct Main {
     pub window: adw::ApplicationWindow,
+    // Both sides, and the pages of the right one.
+    pub split: adw::NavigationSplitView,
     pub pages: adw::NavigationView,
     pub toasts: adw::ToastOverlay,
-    // What the first page holds, the list it shows, and the app whose page was
-    // open last, whose row gets the keyboard's focus.
+    pub plus: gtk::Button,
+    // What the left side holds, the rows of its apps, the list it shows, and the
+    // app whose page was open last, whose row gets the keyboard's focus.
     pub list: adw::Bin,
+    pub apps: RefCell<gtk::ListBox>,
     pub shown: RefCell<Option<List>>,
     pub last: RefCell<String>,
+    // What the right side holds where nothing is open.
+    pub start: adw::Bin,
     pub hints: RefCell<Hints>,
     pub runs: RefCell<Vec<Run>>,
     // An add is under way: one at a time, as each may ask.
     pub adds: Cell<bool>,
     // What the check of this computer shows; whether one is under way; and
-    // what the first page says of the last one, if not all is well.
+    // what the list says of the last one, if not all is well.
     pub computer: adw::Bin,
     pub checks: Cell<bool>,
     pub warns: Cell<&'static str>,
@@ -42,19 +50,14 @@ pub struct Main {
     pub asked: Cell<bool>,
 }
 
-// A page `title` with `child` below its header bar, whose right end holds
-// `end`, if any.
+// A page `title` with `child` below its bar `header`.
 pub fn page(
     title: &str,
     child: &impl IsA<gtk::Widget>,
-    end: Option<&gtk::Widget>,
+    header: &adw::HeaderBar,
 ) -> adw::NavigationPage {
-    let header = adw::HeaderBar::new();
-    if let Some(end) = end {
-        header.pack_end(end);
-    }
     let view = adw::ToolbarView::builder().content(child).build();
-    view.add_top_bar(&header);
+    view.add_top_bar(header);
     adw::NavigationPage::new(&view, title)
 }
 
@@ -95,34 +98,66 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .menu_model(&menu)
         .primary(true)
         .build();
+    let plus = ask::button("_Add…", "Add an app");
+    plus.set_action_name(Some("win.add"));
+    let header = adw::HeaderBar::new();
+    header.pack_start(&plus);
+    header.pack_end(&menu);
     let list = adw::Bin::new();
-    let first = page("SAM", &list, Some(menu.upcast_ref()));
-    first.set_tag(Some("apps"));
+    // It stays when the list is built anew, and so does the place in it.
+    let place = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .child(&list)
+        .build();
+    let left = page("SAM", &place, &header);
+    let start = adw::Bin::new();
+    let bare = adw::HeaderBar::builder().show_title(false).build();
+    let first = page("Apps", &start, &bare);
+    first.set_tag(Some("start"));
     let computer = adw::Bin::new();
-    let second = page("This Computer", &computer, None);
+    let second = page("This Computer", &computer, &adw::HeaderBar::new());
     second.set_tag(Some("computer"));
     let pages = adw::NavigationView::new();
     pages.add(&first);
     pages.add(&second);
+    let right = adw::NavigationPage::new(&pages, "App");
+    let split = adw::NavigationSplitView::builder()
+        .sidebar(&left)
+        .content(&right)
+        .min_sidebar_width(300.0)
+        .max_sidebar_width(460.0)
+        .sidebar_width_fraction(0.38)
+        .build();
     let toasts = adw::ToastOverlay::new();
-    toasts.set_child(Some(&pages));
+    toasts.set_child(Some(&split));
     // The smallest size is the one GNOME asks every window to fit.
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("SAM")
-        .default_width(640)
+        .default_width(1000)
         .default_height(720)
         .width_request(360)
         .height_request(294)
         .content(&toasts)
         .build();
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+        adw::BreakpointConditionLengthType::MaxWidth,
+        720.0,
+        adw::LengthUnit::Px,
+    ));
+    narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+    window.add_breakpoint(narrow);
     let main = Rc::new(Main {
         window,
+        split,
         pages,
         toasts,
+        plus,
         list,
+        apps: RefCell::default(),
         shown: RefCell::default(),
         last: RefCell::default(),
+        start,
         hints: RefCell::default(),
         runs: RefCell::default(),
         adds: Cell::default(),
@@ -134,6 +169,9 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         asked: Cell::default(),
     });
     main.actions();
+    // Not before: the person still sees the page as it slides away.
+    let hides = main.clone();
+    right.connect_hidden(move |_| hides.clear());
     main.refresh();
     main
 }
@@ -150,18 +188,33 @@ impl Main {
         };
         self.window.add_action_entries([
             action("add", |main| main.choose("")),
-            action("refresh", |main| match main.shows("computer") {
-                true => pages::check(main),
-                false => main.refresh(),
+            action("refresh", |main| {
+                if main.shows("computer") {
+                    pages::check(main);
+                }
+                main.refresh();
             }),
             action("check", |main| main.check()),
             action("computer", |main| main.computer()),
             action("about", |main| main.about()),
         ]);
         let main = self.clone();
-        self.pages.connect_popped(move |_, page| {
-            main.open.borrow_mut().take_if(|open| open.page == *page);
+        self.pages.connect_popped(move |_, _| {
+            // What lay above no app leads back to the list.
+            if main.open.borrow().is_none() {
+                main.split.set_show_content(false);
+            }
             main.refresh();
+        });
+        let main = self.clone();
+        self.split.connect_show_content_notify(move |split| {
+            if !split.shows_content() {
+                if let Some(open) = main.open.take() {
+                    main.last.replace(open.id.clone());
+                }
+                main.mark();
+                main.refresh();
+            }
         });
         let drop = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
         let main = self.clone();
@@ -182,17 +235,46 @@ impl Main {
         });
     }
 
-    // Whether the page `tag` is the one that shows.
+    // Whether the page `tag` is the one that shows on the right.
     pub fn shows(&self, tag: &str) -> bool {
         let page = self.pages.visible_page();
         page.and_then(|page| page.tag()).as_deref() == Some(tag)
     }
 
-    // Shows what the check of this computer found.
-    fn computer(&self) {
+    // Whether the keyboard is on the left. What changes on the right by itself
+    // leaves it there.
+    pub fn aside(&self) -> bool {
+        let at = gtk::prelude::GtkWindowExt::focus(&self.window);
+        let both = at.zip(self.split.sidebar());
+        both.is_some_and(|(at, left)| at.is_ancestor(&left))
+    }
+
+    // Closes what is open on the right; a narrow window then shows the list.
+    pub fn leave(&self) {
+        self.split.set_show_content(false);
+        self.clear();
+    }
+
+    // Takes away the pages on the right where nothing is open there any more.
+    fn clear(&self) {
+        if !self.split.shows_content() {
+            self.pages.replace_with_tags(&["start"]);
+        }
+    }
+
+    // Shows what the check of this computer found, over what is open.
+    fn computer(self: &Rc<Self>) {
         if !self.shows("computer") {
             self.pages.push_by_tag("computer");
         }
+        self.split.set_show_content(true);
+        // Once the menu that led here is closed, and gave the keyboard back.
+        let main = self.clone();
+        glib::idle_add_local_once(move || {
+            if main.aside() {
+                main.pages.child_focus(gtk::DirectionType::TabForward);
+            }
+        });
     }
 
     // Checks this computer anew, and shows that.

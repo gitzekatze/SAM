@@ -27,8 +27,8 @@ use std::rc::Rc;
 
 pub struct AppPage {
     main: Rc<Main>,
-    id: String,
-    pub page: adw::NavigationPage,
+    pub id: String,
+    page: adw::NavigationPage,
     // Says that the app runs. It comes and goes beside the content, which so
     // stays as it is, with the person's place in it.
     banner: gtk::Widget,
@@ -73,18 +73,15 @@ fn way(to: &str) -> Option<&'static str> {
     }
 }
 
-// Opens the page of the app `id`, in place of another app's.
+// Opens the page of the app `id` in place of all that is open, and marks its
+// row.
 pub fn open(main: &Rc<Main>, id: &str) {
-    if main.open.take().is_some() {
-        main.pages.pop();
-    }
-    main.last.replace(id.to_owned());
     let content = adw::Bin::new();
     content.set_sensitive(false);
     let banner = ask::banner("");
     banner.set_button_label(Some("_Close the App"));
-    let page = page(id, &below(&banner, &content), None);
-    main.pages.push(&page);
+    let page = page(id, &below(&banner, &content), &adw::HeaderBar::new());
+    main.pages.replace(std::slice::from_ref(&page));
     let app = Rc::new(AppPage {
         main: main.clone(),
         id: id.to_owned(),
@@ -103,6 +100,8 @@ pub fn open(main: &Rc<Main>, id: &str) {
         move |_| app.stop()
     ));
     main.open.replace(Some(app));
+    main.split.set_show_content(true);
+    main.mark();
     main.refresh();
 }
 
@@ -145,10 +144,14 @@ impl AppPage {
                 }
             }
             Err(e) => {
-                self.main.pages.pop_to_tag("apps");
+                let (main, id) = (self.main.clone(), self.id.clone());
+                main.leave();
                 // Not waited for: that would hold up the next read.
                 glib::spawn_future_local(async move {
                     ask::tell(&window, "SAM Cannot Show the App", &e.why).await;
+                    // Until now the message had the focus.
+                    main.last.replace(id);
+                    main.refresh();
                 });
             }
         }
@@ -333,7 +336,7 @@ impl AppPage {
                 Ok(_) if args[0] == "remove" => {
                     app.main.toast(&format!("SAM removed {}", app.id));
                     if app.stays() {
-                        app.main.pages.pop_to_tag("apps");
+                        app.main.leave();
                     }
                 }
                 // Who said no knows. SAM may have done a part of it.
@@ -363,8 +366,10 @@ impl AppPage {
     }
 
     // Shows `now`. What SAM said gets the focus, if no change does: first the
-    // warnings, above the app, then the hints of its add.
+    // warnings, above the app, then the hints of its add. But once the page is
+    // there, the focus stays on the left side if it is there.
     fn show(self: &Rc<Self>, now: Shown) {
+        let aside = self.content.child().is_some() && self.main.aside();
         let (info, app) = (&now.info, &now.info.app);
         let shown = adw::PreferencesPage::new();
         let says = match &app.state[..] {
@@ -474,7 +479,7 @@ impl AppPage {
         // again as the person comes back.
         let on_top = self.main.pages.visible_page().as_ref() == Some(&self.page);
         self.again.set(!on_top);
-        if on_top {
+        if on_top && !aside {
             focus(&changed.unwrap_or_else(|| seen.into_iter().next().unwrap_or(named).upcast()));
         }
         self.shown.replace(Some(now));

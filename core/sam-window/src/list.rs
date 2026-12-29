@@ -1,7 +1,9 @@
-// The window's first page: the apps SAM has, with what needs the person's
+// The window's left side: the apps SAM has, with what needs the person's
 // attention, the AppImages SAM found and does not have yet, and the ways to
-// add one. Nothing here decides: sam-jail looks at each file, asks
-// before it adds it, and adds nothing without the person's yes.
+// add one. A row bears the name of what it stands for, an app's ID or a file's
+// path, as its widget's name, which nobody sees. Nothing here decides: sam-jail
+// looks at each file, asks before it adds it, and adds nothing without the
+// person's yes.
 
 use crate::call::{sam, until, Added, List, Question};
 use crate::window::{below, focus, Main};
@@ -26,6 +28,25 @@ pub fn icon(file: &str, size: i32) -> gtk::Image {
     image
 }
 
+// A list below `title` on `side`, in the toolkit's look for a window's left side.
+fn rows(side: &gtk::Box, title: &str) -> gtk::ListBox {
+    let title = gtk::Label::builder()
+        .label(title)
+        .css_classes(["heading"])
+        .xalign(0.0)
+        .margin_start(12)
+        .margin_top(12)
+        .build();
+    let rows = gtk::ListBox::builder()
+        .css_classes(["navigation-sidebar"])
+        .selection_mode(gtk::SelectionMode::Browse)
+        .build();
+    rows.update_relation(&[gtk::accessible::Relation::LabelledBy(&[title.upcast_ref()])]);
+    side.append(&title);
+    side.append(&rows);
+    rows
+}
+
 impl Main {
     // Reads the apps anew and shows them, where something changed: else the
     // place in the list and the keyboard's focus would move. The app `last` is
@@ -46,13 +67,41 @@ impl Main {
         }
     }
 
-    // Shows `list`; the app `last` gets the focus, once its page is closed, and
-    // not while another read was asked for.
+    // Marks the row of the app that is open. No other one can be chosen: the
+    // arrow keys would choose each row that they come to.
+    pub fn mark(&self) {
+        let (open, apps) = (self.open.borrow(), self.apps.borrow());
+        for row in (0..).map_while(|at| apps.row_at_index(at)) {
+            let is = open
+                .as_ref()
+                .is_some_and(|open| open.id == row.widget_name());
+            row.set_selectable(is);
+            if is {
+                apps.select_row(Some(&row));
+            }
+        }
+    }
+
+    // The name of the row that has the keyboard's focus, or whose button does.
+    fn at(&self) -> Option<glib::GString> {
+        let at = gtk::prelude::GtkWindowExt::focus(&self.window)?;
+        let row = at.ancestor(gtk::ListBoxRow::static_type())?;
+        row.is_ancestor(&self.list).then(|| row.widget_name())
+    }
+
+    // Shows `list`. The row that has the focus keeps it. The app `last` gets it,
+    // once its page is closed, and not while another read was asked for. Where
+    // that row is gone, the button that adds an app gets it.
     fn show(self: &Rc<Self>, list: List) {
-        let last = match self.asked.get() || !self.shows("apps") {
+        let last = match self.asked.get() || self.split.shows_content() {
             true => String::new(),
             false => self.last.take(),
         };
+        let at = match last.is_empty() {
+            true => self.at(),
+            false => Some(last.into()),
+        };
+        let mut all = vec![];
         let none = list.apps.is_empty();
         // Looks once, for somebody new to SAM, whether apps can run here.
         if none && self.computer.child().is_none() {
@@ -61,19 +110,27 @@ impl Main {
         let banner = ask::banner(if none { self.warns.get() } else { "" });
         banner.set_button_label(Some("See _Why"));
         banner.set_action_name(Some("win.computer"));
-        let add = ask::button("_Add…", "Add an app");
-        add.set_action_name(Some("win.add"));
+        self.start.set_child(Some(&match none {
+            true => ask::start(
+                "Add Your First App",
+                "Press “Add…” and choose an AppImage, or drop one on this window.",
+            ),
+            false => ask::start(
+                "Select an App",
+                "Choose one in the list to start it, and to see and change what it may do.",
+            ),
+        }));
         if none && list.found.is_empty() {
+            let add = ask::button("_Add…", "Add an app");
+            add.set_action_name(Some("win.add"));
             add.add_css_class("suggested-action");
             let says = "Choose an AppImage, or drop one here. SAM runs each app in a box of its \
                         own. Before it adds one, it shows you what the app may do, and asks.";
             let empty = ask::status("No Apps Yet", says, &add);
             self.list.set_child(Some(&below(&banner, &empty)));
         } else {
-            let page = adw::PreferencesPage::new();
-            let apps = ask::group(if none { "No Apps Yet" } else { "Your Apps" });
-            apps.set_header_suffix(Some(&add));
-            page.add(&apps);
+            let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            let apps = rows(&side, if none { "No Apps Yet" } else { "Your Apps" });
             for app in &list.apps {
                 // The name is the app's own word, the ID is SAM's.
                 let id = if app.app == app.name { "" } else { &app.app };
@@ -87,41 +144,36 @@ impl Main {
                 let about: Vec<_> = about.into_iter().filter(|a| !a.is_empty()).collect();
                 let row = ask::row(&app.name, &about.join("\n"));
                 row.add_prefix(&icon(&app.icon, 32));
-                let more = format!("Details of {}, {}", app.name, app.app);
-                let more = ask::button("Details", &more);
-                more.set_valign(gtk::Align::Center);
-                more.connect_clicked(clone!(
+                row.set_widget_name(&app.app);
+                row.set_activatable(true);
+                row.connect_activated(clone!(
                     #[weak(rename_to = main)]
                     self,
-                    #[strong(rename_to = id)]
-                    app.app,
-                    move |_| app::open(&main, &id)
+                    move |row| app::open(&main, &row.widget_name())
                 ));
-                row.add_suffix(&more);
-                row.set_activatable_widget(Some(&more));
-                // The row just named its button after itself alone.
-                more.reset_relation(gtk::AccessibleRelation::LabelledBy);
-                apps.add(&row);
-                if app.app == last {
-                    focus(&row);
-                }
+                apps.append(&row);
+                all.push(row.upcast());
             }
+            self.apps.replace(apps);
+            self.mark();
             if !list.found.is_empty() {
-                self.found(&page, &list);
+                self.found(&side, &list, &mut all);
             }
-            self.list.set_child(Some(&below(&banner, &page)));
+            self.list.set_child(Some(&below(&banner, &side)));
         }
-        // The app was removed.
-        if !last.is_empty() && !list.apps.iter().any(|app| app.app == last) {
-            focus(&add);
+        if let Some(at) = at {
+            match all.iter().find(|row| row.widget_name() == at) {
+                Some(row) => focus(row),
+                None => focus(&self.plus),
+            }
         }
         self.shown.replace(Some(list));
     }
 
-    // Shows on `page` the AppImages that SAM found, each with the button that
-    // adds it.
-    fn found(self: &Rc<Self>, page: &adw::PreferencesPage, list: &List) {
-        let found = ask::group("Found, Not in SAM Yet");
+    // Shows on `side` the AppImages that SAM found, each with the button that
+    // adds it, and puts their rows into `all`.
+    fn found(self: &Rc<Self>, side: &gtk::Box, list: &List, all: &mut Vec<gtk::ListBoxRow>) {
+        let found = rows(side, "Found, Not in SAM Yet");
         for file in &list.found {
             let (folder, name) = file.shown.rsplit_once('/').unwrap_or_default();
             let row = ask::row(name, folder);
@@ -137,9 +189,11 @@ impl Main {
                 move |_| main.add(vec![Some(path.clone())], &of)
             ));
             row.add_suffix(&add);
-            found.add(&row);
+            row.set_widget_name(&file.path);
+            row.set_selectable(false);
+            found.append(&row);
+            all.push(row.upcast());
         }
-        page.add(&found);
     }
 
     // Lets the person choose an AppImage, to add it or as the newer version of
@@ -224,7 +278,6 @@ impl Main {
                 let name = if name.is_empty() { &app } else { &name };
                 self.toast(&format!("SAM {did} {name}"));
                 self.hints.borrow_mut().insert(app.clone(), (notes, None));
-                self.pages.pop_to_tag("apps");
                 app::open(self, &app);
             }
             // Who said no, or stopped it, knows.

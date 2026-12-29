@@ -35,11 +35,15 @@ pub fn log(main: &Rc<Main>, id: &str) {
         let text = text.text(&start, &end, false);
         copy.clipboard().set_text(&text);
     });
-    let end = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    end.append(&which);
-    end.append(&copy);
-    let page = page("Log", &scrolled, Some(end.upcast_ref()));
-    main.pages.push(&page);
+    let header = adw::HeaderBar::new();
+    header.pack_end(&copy);
+    header.pack_end(&which);
+    // Else this computer could not be shown again, as it would lie below.
+    if main.shows("computer") {
+        main.pages.pop();
+    }
+    main.pages.push(&page("Log", &scrolled, &header));
+    main.split.set_show_content(true);
     focus(&view);
     let (main, id) = (main.clone(), id.to_owned());
     let show = move |which: &gtk::DropDown| {
@@ -82,7 +86,7 @@ pub fn check(main: &Rc<Main>) {
     glib::spawn_future_local(async move {
         let found = sam::<Doctor>(&main.window, &["doctor".as_ref()], &stop).await;
         main.checks.set(false);
-        // The first page says so while it has no apps.
+        // The list says so while it has no apps.
         let says = match &found {
             Ok(found) if found.can_run => "",
             Ok(_) => "Apps cannot run on this computer yet",
@@ -99,7 +103,7 @@ pub fn check(main: &Rc<Main>) {
                 again.set_action_name(Some("win.refresh"));
                 let why = ask::status("The Check Did Not Finish", &e.why, &again);
                 main.computer.set_child(Some(&why));
-                if main.shows("computer") {
+                if main.shows("computer") && !main.aside() {
                     again.grab_focus();
                 }
                 return;
@@ -124,7 +128,7 @@ pub fn check(main: &Rc<Main>) {
         shown.add(&group);
         main.computer.set_child(Some(&shown));
         // A screen reader reads the first line, and the keyboard goes on there.
-        if main.shows("computer") {
+        if main.shows("computer") && !main.aside() {
             shown.child_focus(gtk::DirectionType::TabForward);
         }
     });

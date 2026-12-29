@@ -109,6 +109,15 @@ pub fn status(title: &str, says: &str, button: &gtk::Button) -> adw::StatusPage 
         .build()
 }
 
+// What stands beside the list where nothing is open; `says` is the window's own.
+pub fn start(title: &str, says: &str) -> adw::StatusPage {
+    adw::StatusPage::builder()
+        .icon_name(crate::ID)
+        .title(title)
+        .description(says)
+        .build()
+}
+
 // Whether the app may do something rated "Dangerous", or by a code that this
 // window does not know.
 fn dangerous(grant: &Grant) -> bool {
