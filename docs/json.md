@@ -51,7 +51,7 @@ window or for people, and may change or go at any time.
 |---|---|---|
 | `add` | `app`, `name` | `copy`, `entry`, `facts`, `icon`, `other_entries`, `other_entries_all`, `read_only`, `unpacked_by` |
 | `set`, `review`, `remove` | `app` | |
-| `list` | `apps`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `lost`, `shown` |
+| `list` | `apps`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `lost`, `shown`; in `apps` `path`, `terminal` |
 | `locations` | `locations`: `path` | `added`, `shown` |
 | `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `lost`, `others`, `risk`, `raises`, `groups` with `title` and `line`; in `rows` `group`, `title`, `line`, `words`, `label`, `rare`, `proposal`, `hint`, `lacks`, and the `title` and `rating` of a choice |
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |

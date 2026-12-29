@@ -71,8 +71,8 @@ app has no network at all.
 
 ## Desktop
 
-In the window these stand under "Display", "Sound and devices", "Desktop
-integration" and "Advanced".
+In the window these stand under "Display", "Sound and devices" and "Desktop
+integration".
 
 | Key | Name in SAM | Rating | What the app may do |
 |---|---|---|---|

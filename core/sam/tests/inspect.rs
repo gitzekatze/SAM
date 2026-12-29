@@ -174,6 +174,10 @@ fn an_add_goes_by_a_good_answer_of_the_look_alone() {
         if kept != data["entry"]["name"].as_str() {
             told.push(format!("record={kept:?}"));
         }
+        // It keeps what SAM proposes, but not where SAM saw nothing to go by.
+        if record.contains_key("proposed") != seen {
+            told.push("proposed".to_owned());
+        }
         for file in fs::read_dir(folder).unwrap().map(Result::unwrap) {
             let (file, size) = (file.file_name(), file.metadata().unwrap().len());
             let file = file.to_str().unwrap();
