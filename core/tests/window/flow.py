@@ -287,8 +287,9 @@ paints("c88c00")
 run("grim", "labels.png")
 
 # They stand in the head of the page, which stays while the rest scrolls. A
-# screen reader hears at once what it shows, with SAM's own name for the app.
-beside(True)
+# screen reader hears at once what it shows, with SAM's own name for the app. The
+# list beside the page has the first label too.
+see("asks", lambda part: part.get_role_name() != "list item" and "Sandboxed" in lines(part))
 for says in "appimage-asks-1\n/", "\nSandboxed, ", "Full network":
     see("asks", lambda part, says=says: part.get_role_name() != "list item" and says in part.get_description())
 go("Show the Log")
@@ -535,23 +536,27 @@ answer("Cancel", "Escape")
 # A narrow window shows the list or an app's page. The page stays open where the
 # window gets wide. Where one of them does not fit, the toolkit prints a warning,
 # and flow.sh fails. A page so low leaves the labels for what the app may do out
-# of its head, so that the head does not fill it. Once the person went back, no
-# page is open in a wide window either; and a page that they open while the last
-# one still slides away stays.
+# of its head, so that the head does not fill it, but a wide one has room for
+# them in fewer lines. SAM's own name for the app is in sight, as the app chooses
+# the other. "Launch" keeps its name, though the toolkit moves the page to another
+# place in the window. Once the person went back, no page is open in a wide window
+# either; and a page that they open while the last one still slides away stays.
 pick("appimage-asks-1")
 top("asks")
 gone("Found, Not in SAM Yet")
 beside(False)
 label("Sandboxed")
+label("appimage-asks-1")
 gone("Full network")
 run("grim", "narrow.png")
-size()
+size("1400x600")
 see("Found, Not in SAM Yet")
 chosen("appimage-asks-1")
 beside(True)
 page("appimage-asks-1")
 size("360x294")
 gone("Found, Not in SAM Yet")
+beside(False)
 back("appimage-asks-1")
 widen("360x294")
 pick("appimage-asks-1")
@@ -703,6 +708,21 @@ time.sleep(1)  # More than the toolkit takes to place the keyboard.
 run("rm", "stand-in/slow")
 at("Older windows (X11)", "Off")
 
+# After a change that failed it comes back to the page, though the page is built
+# anew beneath the message.
+run("touch", "stand-in/fails")
+key("space")
+press("Allow")
+see("SAM Did Not Finish the Change of appimage-example-1")
+run("sed", "-i", "s/read an/read one/", "stand-in/info.json")
+key("F5")
+gone("read an AppImage")
+answer("Close", "Return")
+gone("SAM Did Not Finish")
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+top("<b> & _x")
+run("rm", "stand-in/fails")
+
 # A removal that takes long leaves the keyboard where the person went meanwhile.
 run("touch", "stand-in/slow")
 press("Remove…")
@@ -807,8 +827,7 @@ time.sleep(1)  # More than SAM's answer takes: until then the page is grey.
 at("No fence")
 
 # So it does from the message that no terminal opened, and from the one that SAM
-# did not close the app. Both times the page changes beneath the message, by one
-# of the looks at the app in the 15 seconds after a start.
+# did not close the app. Both times the page changes beneath the message.
 run("sed", "-i", 's/"terminal": false/"terminal": true/', "stand-in/info.json")
 key("F5")
 time.sleep(1)  # More than SAM's answer takes.
@@ -819,6 +838,7 @@ for by, title, lacks, then in (
     press(by)
     see(title)
     run("sed", "-i", f"s/{lacks}/{then}/", "stand-in/info.json")
+    key("F5")
     gone(lacks)
     answer("Close", "Return")
     gone(title)
