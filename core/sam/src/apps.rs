@@ -251,7 +251,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
             (
                 "desktop.ssh_agent",
                 "SSH agent",
-                "Your SSH keys, for example for Git. The app can use them, but not copy them.",
+                "Your SSH keys, for example for Git. The app can use them as you, but not copy them.",
                 ON,
                 true,
             ),

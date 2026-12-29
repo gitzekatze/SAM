@@ -1001,6 +1001,10 @@ The agent hands out signatures, never a key, and `~/.ssh` stays hidden.
   the option `-P` takes only the libraries that you name.
 - SAM does not check that the program at the socket is an SSH agent. It trusts what
   your session says in `SSH_AUTH_SOCK`.
+- **SAM knows your folders of keys by the variables of this start.** An app that may
+  change `~/keys` could, at a start without `GNUPGHOME`, lay a link in the place of an
+  agent that listens in `~/keys`. At a start with `GNUPGHOME=~/keys/gnupg` SAM takes
+  `~/keys` for a folder that no app may be granted, and so follows that link.
 - With an agent from another computer (`ssh -A`), the app uses the keys there.
 
 *Proven by:* `an_app_reaches_the_ssh_agent_alone_and_no_socket_that_an_app_could_have_put_there`.
