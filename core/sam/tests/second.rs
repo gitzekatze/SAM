@@ -15,3 +15,27 @@ mod common;
 fn a_second_box_shows_the_apps_view_and_never_holds_the_app_up() {
     common::beside(include_str!("second.toml"));
 }
+
+// This file's rows and those of all others with tables are compared by one
+// function of common/mod.rs. A row that differs only at the end of a text of
+// 100,000 characters fails, and the message is short, names that row alone and
+// holds the difference.
+#[test]
+fn a_row_that_differs_is_named_with_what_differs() {
+    let long = "a line\n".repeat(15_000);
+    let row = |name: &str, end: &str| {
+        [name, &long, &(long.clone() + end), "exit status: 0"].map(String::from)
+    };
+    common::compare(&[row("right", "")]);
+    let rows = [row("right", ""), row("wrong", "one more")];
+    let said = std::panic::catch_unwind(|| common::compare(&rows)).unwrap_err();
+    let said = said.downcast::<String>().unwrap();
+    let holds = [
+        "1 of 2",
+        "wrong, line 15001",
+        "\"one more\"",
+        "exit status: 0",
+    ];
+    assert!(holds.iter().all(|h| said.contains(h)), "{said}");
+    assert!(!said.contains("right") && said.len() < 5_000, "{said}");
+}

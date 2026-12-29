@@ -15,7 +15,6 @@
 # desktops go, which it offers.
 tools = '''
 exec 2>&1
-unset XDG_CONFIG_HOME
 app=appimage-app-1 menu=.local/share/applications
 entry=$menu/sam-$app.desktop
 image=$PWD/App.AppImage login=.config/autostart system=sys/applications
@@ -237,7 +236,6 @@ desktop.dbus = true
 [Desktop Entry]
 Name=App
 ''', '''
-unset DBUS_SESSION_BUS_ADDRESS
 bus=$XDG_RUNTIME_DIR/bus
 mkdir services .dot; echo >'.dot/<b>a &amp; b'
 cat >bus.conf <<END

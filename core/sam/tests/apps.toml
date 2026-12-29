@@ -8,7 +8,6 @@
 # and `quick` leave that out.
 tools = '''
 exec 2>&1
-unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
 app=appimage-app-1 apps=.local/share/sam-jail/apps
 at=$apps/$app starts=$XDG_RUNTIME_DIR/sam-jail
 add() {
