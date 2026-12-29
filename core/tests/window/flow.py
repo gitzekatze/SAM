@@ -1044,22 +1044,33 @@ key("Escape")
 gone("Create Sandbox")
 see("AppImages found")
 
-# So has the page of an app, with a label beside a switch and beside a list. What
-# this computer lacks for the app stands at its top, and a piece of advice brings
-# the setting that it speaks of into sight.
+# So has the page of an app whose switches and lists each have the longest label
+# for a risk and all that SAM can say of a setting. A piece of advice brings the
+# setting that it speaks of into sight.
+replies = open("stand-in/info.json").read()
+most = json.loads(replies)
+most["data"].update(risk="dangerous", raises="Set by the riskiest: all")
+for row in most["data"]["rows"]:
+    if row["choices"]:
+        row.update(value=row["choices"][-1]["value"], rating="dangerous", proposal="SAM recommends: Off")
+        row.update(hint=f"Advice about {row['title']}", lacks=f"No server for {row['title']}")
+write("stand-in/info.json", json.dumps(most))
 pick("appimage-example-1")
 top("<b> & _x")
 gone("AppImages found")
-see("PipeWire is not installed or does not run")
+see("Risk of these settings", lambda part: "Dangerous" in lines(part))
+see("No server for Documents")
 see("Update from a File…", lambda part: button(part, "Update from a File…", True) and places())
 run("grim", "large-text-app.png")
-go("The app may work without the network")
-key("Return")
-at("Network access", "Full network")
-see("Network access", lambda part: "Think twice" in lines(part) and 0 <= box(part).y < 294)
+for name, state in ("X11 / XWayland", "On"), ("Documents", "Read & write"):
+    go(f"Advice about {name}")
+    key("Return")
+    at(name, state)
+    see(name, lambda part: has(part, "FOCUSED") and "Dangerous" in lines(part) and 0 <= box(part).y < 294)
 run("grim", "large-text-advice.png")
 key("Escape")
 see("AppImages found")
+write("stand-in/info.json", replies)
 size()
 key("F10 Up Return")
 assert gui.wait(20) == 0
