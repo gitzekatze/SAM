@@ -252,7 +252,7 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 {"data": {"app": "appimage-app-1"}, "ok": true}
 desktop.dbus=True desktop.gpu=True desktop.input_method=True desktop.links_unasked=True desktop.media_keys=True desktop.saved_logins=True desktop.screen_sharing=True desktop.show_in_folder=True desktop.sound=True desktop.wayland=True desktop.x11=True devices.camera=True devices.game_controllers=True engine.nested_sandboxes=True files.extra_folders=[] files.opened_files=read-write files.user_folders.desktop=read-write files.user_folders.documents=read-write files.user_folders.downloads=read-write files.user_folders.music=read-write files.user_folders.pictures=read-write files.user_folders.videos=read-write format=1 network.access=full
 labels:, Documents, Downloads, Pictures, Music, Videos, Desktop folder, Full network, X11 / XWayland, GPU acceleration, Sound & microphone, Camera, Screen sharing, Game controllers, Passwords & keyring, Open links without asking, Media controls, Open the file manager
-none: files.opened_files desktop.wayland desktop.dbus desktop.input_method engine.nested_sandboxes
+none: files.opened_files desktop.wayland desktop.dbus desktop.input_method engine.nested_sandboxes menu.hide_others
 {"data": {"app": "appimage-app-1"}, "ok": true}
 labels:
 none:
