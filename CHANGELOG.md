@@ -13,7 +13,8 @@ words.
 ### SAM is written anew
 
 - SAM is now the program in `core/`, with the command line `sam-jail` and a
-  window, `sam-jail-gui`. `sam-jail help` lists the commands, and
+  window, `sam-jail-gui`, which shows your apps on the left and the settings
+  of the one you choose on the right. `sam-jail help` lists the commands, and
   [docs/json.md](docs/json.md) describes the replies for scripts.
 - Presets, repair tools, translations and updates by SAM itself were parts of
   the earlier SAM and are not in this one. Its whole code and its notes stay
