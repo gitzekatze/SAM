@@ -248,8 +248,8 @@ leave SAM out:
 | Fedora | `sudo dnf upgrade --exclude=sam-jail` |
 | Arch Linux | `sudo pacman -Syu --ignore sam-jail` |
 
-On Ubuntu and Debian, this lasts until you type
-`sudo apt-mark unhold sam-jail`.
+On Ubuntu and Debian, SAM then gets no updates until you type
+`sudo apt-mark unhold sam-jail`. So type it as soon as the fault is gone.
 
 ## Check the computer
 
