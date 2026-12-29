@@ -28,6 +28,9 @@ const SIGTERM: i32 = 15;
 pub struct Question {
     pub title: String,
     pub button: String,
+    pub deletes: bool,
+    // The button of a second yes, which takes less, or empty where SAM has none.
+    pub keep: String,
     pub says: String,
     pub may: Vec<Grant>,
     // Without this a field that is missing would pass for null.
@@ -37,12 +40,14 @@ pub struct Question {
 
 // The page of an app that SAM does not have yet (new.rs), which only the
 // question about such an app has: a sentence with what the app calls itself, the
-// path of its AppImage, what SAM did with it so far, and what it may do.
+// path of its AppImage, what SAM did with it so far, and what it may do. Where SAM
+// refused the last change, `refused` says why, and all else is as before.
 #[derive(serde::Deserialize)]
 pub struct Page {
     pub calls: String,
     pub shown: String,
     pub says: String,
+    pub refused: String,
     #[serde(flatten)]
     pub settings: Settings,
 }
@@ -84,7 +89,7 @@ pub struct Point {
     pub says: String,
 }
 
-#[derive(serde::Deserialize, PartialEq)]
+#[derive(serde::Deserialize, PartialEq, Clone)]
 pub struct App {
     pub app: String,
     pub name: String,
@@ -92,9 +97,12 @@ pub struct App {
     pub running: bool,
     pub state: String,
     pub says: String,
-    // The path of its AppImage, and what its starts that run lack of SAM's
-    // protection.
+    // The path of its AppImage, whether its last start failed at once, and what its
+    // starts that run lack of SAM's protection.
     pub shown: String,
+    // SAM does not promise this one (docs/json.md): the page is whole without it.
+    #[serde(default)]
+    pub failed: bool,
     pub lost: Vec<String>,
 }
 
@@ -171,6 +179,35 @@ pub struct Info {
     pub settings: Settings,
 }
 
+#[derive(serde::Deserialize)]
+pub struct Presets {
+    pub presets: Vec<Preset>,
+}
+
+// One of the person's own: why SAM cannot use it, if so, and what it holds.
+#[derive(serde::Deserialize, PartialEq)]
+pub struct Preset {
+    pub name: String,
+    pub says: String,
+    #[serde(flatten)]
+    pub settings: Settings,
+}
+
+// What came of a change: the apps that have it, a sentence for each one that SAM left
+// out, how many of these run and how many the person kept as they were, and the words
+// of the change that takes it back. SAM does not promise the two numbers: without them
+// the window says each sentence.
+#[derive(Default, serde::Deserialize)]
+pub struct Changed {
+    pub apps: Vec<String>,
+    pub left_out: Vec<String>,
+    #[serde(default)]
+    pub running: usize,
+    #[serde(default)]
+    pub kept: usize,
+    pub undo: Vec<String>,
+}
+
 // How a start ended: in a few words, why the app failed, if SAM found that,
 // and whether it failed by itself right after its start.
 #[derive(serde::Deserialize)]
@@ -205,13 +242,22 @@ pub struct Row {
     pub proposal: String,
     pub hint: String,
     pub lacks: String,
+    // Which apps it is about, on the page of several, else none; and whether a
+    // person sets it for several at once: not where this is "app".
+    pub apps: Vec<String>,
+    pub scope: String,
     pub choices: Vec<Choice>,
 }
 
 impl Row {
+    // Whether it is off. The word is a text like any other where there is no choice.
+    pub fn off(&self) -> bool {
+        self.value == "off" && !self.choices.is_empty()
+    }
+
     // How risky it is (ask::risk), if it is on and rated.
     pub fn risk(&self) -> Option<usize> {
-        (self.value != "off" && !self.rating.is_empty()).then(|| ask::risk(&self.rating))
+        (!self.off() && !self.rating.is_empty()).then(|| ask::risk(&self.rating))
     }
 
     // Whether it is on, and rated "Think twice" or worse.
@@ -223,10 +269,10 @@ impl Row {
     // must not read as if it did.
     pub fn says(&self) -> String {
         let rating = ask::rated(&self.rating);
-        match (&self.rating[..], &self.value[..]) {
+        match (&self.rating[..], self.off()) {
             // For "refused" they say why SAM refuses the folder.
             ("" | "refused", _) => self.words.clone(),
-            (_, "off") => format!("Would let the app {} ({rating})", self.words),
+            (_, true) => format!("Would let the app {} ({rating})", self.words),
             _ => format!("{rating}: {}", self.words),
         }
     }
@@ -261,18 +307,24 @@ fn misread(e: impl Display) -> Failed {
 }
 
 // Runs sam-jail with `args` and gives its reply's data. What it says beside
-// that shows after the reply, but not to who stopped it in time.
+// that shows after the reply, but not to who stopped it in time. Its title names what
+// the command is about, if that is one thing alone.
 pub async fn sam<T: DeserializeOwned>(
     parent: &impl IsA<gtk::Widget>,
-    args: &[&OsStr],
+    args: &[impl AsRef<OsStr>],
     stop: &gio::Cancellable,
 ) -> Result<T, Failed> {
+    let args: Vec<_> = args.iter().map(AsRef::as_ref).collect();
     let mut notes = vec![];
-    let done = until(parent, args, stop, &mut notes, None, &|_| {}).await;
+    let done = until(parent, &args, stop, &mut notes, None, &|_| {}).await;
     if !notes.is_empty() && (done.is_ok() || !stop.is_cancelled()) {
-        let title = match args.get(1) {
-            None => "SAM Has Something to Say".into(),
-            Some(of) => format!("SAM Has Something to Say About {}", ask::named(of.as_ref())),
+        let mut about = args[1..].iter();
+        let next = |arg: &&&OsStr| !arg.to_string_lossy().contains('=');
+        let title = match (about.next(), about.find(next)) {
+            (Some(of), None) => {
+                format!("SAM Has Something to Say About {}", ask::named(of.as_ref()))
+            }
+            _ => "SAM Has Something to Say".into(),
         };
         ask::tell(parent, &title, &notes.join("\n\n")).await;
     }
@@ -359,24 +411,19 @@ pub async fn until<T: DeserializeOwned>(
                     Some(new),
                 ) => new.asks(&button, &may, page, take(notes)).await,
                 (Ok(mut question), _) => {
-                    // One that grants nothing takes something away.
-                    let removes = question.may.is_empty();
-                    // SAM's last line leads to the list, so it stands right
-                    // above that. What SAM said before the question comes
-                    // after what the question is about.
+                    // SAM's last line leads to the list, where there is one, so it
+                    // stands right above that. What SAM said before the question
+                    // comes after what the question is about.
                     let mut about = question.says;
                     let last = match about.rfind('\n') {
-                        _ if removes => about.len(),
+                        _ if question.may.is_empty() => about.len(),
                         Some(end) => end + 1,
                         None => 0,
                     };
                     let leads = about.split_off(last);
                     notes.insert(0, about.trim_end().into());
                     question.says = take(notes).join("\n\n").trim().into();
-                    match ask::agreed(parent, &question, &leads, removes).await {
-                        true => "yes".into(),
-                        false => "no".into(),
-                    }
+                    ask::agreed(parent, &question, &leads).await.into()
                 }
                 (Err(e), _) => {
                     unread = Some(misread(e));

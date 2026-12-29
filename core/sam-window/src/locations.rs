@@ -122,11 +122,12 @@ impl Main {
                 continue;
             };
             let at = self.keyboard();
-            let args = ["locations".as_ref(), how.as_ref(), path.as_ref()];
+            let args = ["locations".as_ref(), how.as_ref(), path.as_os_str()];
             match sam::<Locations>(&self.window, &args, &stop).await {
                 _ if stop.is_cancelled() => break,
                 Ok(mut done) => {
-                    let stays = self.aside() && self.keyboard() == at;
+                    let there = self.several.borrow().is_none() && self.aside();
+                    let stays = there && self.keyboard() == at;
                     // What a read that began before this one brings is older.
                     self.asked.set(true);
                     self.locations(&mut done);

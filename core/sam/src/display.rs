@@ -327,18 +327,21 @@ fn cookies(mut file: &[u8], number: &str, own: &str) -> Vec<u8> {
 // CUDA's in /opt: at its name, by its handle, only where it lies below
 // LIBRARIES by its name and by its real path and is no place of the
 // person's by another path (Host::plain). None is shown again in a place the
-// box has by now (Base::shows): /usr/local/lib, the app, or a folder the
-// person granted, where Bubblewrap ends at one that is a link, as CUDA's is.
-// Nor is one that holds such a place (Base::holds), a granted folder or the
+// box has by now (Base::shows): /usr/local/lib, all of /usr, the app, or a
+// folder the person granted. Bubblewrap ends at one there that is a link, as
+// CUDA's may be. In /usr, which no granted folder shows (place rule 5), SAM
+// shows where the link leads instead, at its own place (`at`). Nor is a library
+// folder shown that holds such a place (Base::holds), a granted folder or the
 // AppImage, which it would cover. Nor is one behind a link (`laid`) that an app
 // could have made, this one or another, to have a folder shown that nobody
-// granted. An app's links are the person's own, whatever folder it was ever
-// granted, so SAM follows root's, and else only one whose path no grant can
-// name, such as one below /usr (Host::keep). By that it still follows an app's
-// link in a granted folder that is mounted below /usr too, and where an app's
-// files count as root's: the person is root, or the drive says so of all its
-// files. SAM names what it leaves out (`tell`), as the app then lacks the
-// libraries in it.
+// granted: that is so for each link on the way, whether SAM would show the
+// folder at its name or where the link leads. An app's links are the person's
+// own, whatever folder it was ever granted, so SAM follows root's, and else only
+// one whose path no grant can name, such as one below /usr (Host::keep). By that
+// it still follows an app's link in a granted folder that is mounted below /usr
+// too, and where an app's files count as root's: the person is root, or the
+// drive says so of all its files. SAM names what it leaves out (`tell`), as the
+// app then lacks the libraries in it.
 fn graphics(b: &mut Base, host: &Host, tell: &mut dyn FnMut(&str)) {
     for place in cards(Path::new("/")) {
         if place.starts_with("/dev") {
@@ -361,13 +364,17 @@ fn graphics(b: &mut Base, host: &Host, tell: &mut dyn FnMut(&str)) {
     for name in named {
         let mut ways = vec![];
         let real = places::resolve(&name, false, &mut ways).ok();
-        let Some(real) = real.filter(|r| below(r) && below(&name) && !b.shows(&name)) else {
+        let Some(real) = real.filter(|r| below(r) && below(&name)) else {
             continue;
         };
         let laid = ways
             .iter()
             .find(|l| host.keep(l) && !fs::symlink_metadata(l).is_ok_and(|m| m.uid() == 0));
-        let why = if b.holds(&name) {
+        let linked = name.starts_with("/usr") && b.shows(&name);
+        let at = if linked { &real } else { &name };
+        let why = if b.shows(at) {
+            continue;
+        } else if b.holds(at) {
             "which would cover what you granted inside it, or the AppImage. Move that out of it"
         } else if let Some(link) = laid {
             &format!(
@@ -378,14 +385,14 @@ fn graphics(b: &mut Base, host: &Host, tell: &mut dyn FnMut(&str)) {
         } else {
             let fd = places::open_plain(&real).ok();
             if let Some(fd) = fd.filter(|fd| host.plain(fd, &real, true)) {
-                b.bind(fd, name);
+                b.bind(fd, at);
             }
             continue;
         };
         tell(&format!(
             "SAM does not show the app the library folder {}, {why} if a program needs its \
              libraries, such as CUDA's.",
-            quoted(&name)
+            quoted(at)
         ));
     }
 }

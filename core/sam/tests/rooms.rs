@@ -43,6 +43,7 @@ fn a_fenced_box_builds_rooms_and_reaches_no_abstract_socket_outside() {
             nested_sandboxes: true,
             x86_32: false,
             network: true,
+            all_of_usr: false,
         };
         let inside = common::INSIDE.as_ref();
         let mut b = sam::boxes::base(&bwrap, &host, |_| None, inside, kind).unwrap();

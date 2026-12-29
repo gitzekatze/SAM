@@ -330,7 +330,7 @@ be able to make those. Open that tag, and there the file `docs/install.md`.
 
 If your apps shall go too, let SAM remove them first, as yourself and not as
 `root`. SAM asks once before that, and whether **everything that they saved in
-their private homes** goes as well. [The guide](guide.md#remove-all-of-sam)
+their private homes** goes as well, and your presets with it. [The guide](guide.md#remove-all-of-sam)
 explains it:
 
 ```sh

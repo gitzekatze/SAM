@@ -13,6 +13,7 @@ use crate::call::{Grant, Question, Row, Settings};
 use crate::look;
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
+use std::cell::RefCell;
 use std::path::Path;
 use std::time::Duration;
 
@@ -37,24 +38,18 @@ pub fn row(title: &str, subtitle: &str) -> adw::ActionRow {
     plain(adw::ActionRow::new(), title, subtitle)
 }
 
-// The same, with the icon `icon` before it.
-pub fn signed(icon: &str, title: &str, subtitle: &str) -> adw::ActionRow {
+// The same, with the icon `icon` before it, which has the toolkit's `styles`.
+pub fn signed(icon: &str, styles: &[&str], title: &str, subtitle: &str) -> adw::ActionRow {
     let row = row(title, subtitle);
-    row.add_prefix(&gtk::Image::from_icon_name(icon));
-    row
-}
-
-// The same, with the icon in the toolkit's colour `tone`.
-fn toned(icon: &str, tone: &str, title: &str, subtitle: &str) -> adw::ActionRow {
-    let row = row(title, subtitle);
-    let icon = gtk::Image::builder().icon_name(icon);
-    row.add_prefix(&icon.css_classes([tone]).build());
+    let icon = gtk::Image::from_icon_name(icon);
+    styles.iter().for_each(|style| icon.add_css_class(style));
+    row.add_prefix(&icon);
     row
 }
 
 // The same for what helps the person on: a light bulb, in SAM's green.
 pub fn hint(title: &str, subtitle: &str) -> adw::ActionRow {
-    toned("dialog-information-symbolic", "accent", title, subtitle)
+    signed("dialog-information-symbolic", &["accent"], title, subtitle)
 }
 
 pub fn switch(title: &str, subtitle: &str, on: bool) -> adw::SwitchRow {
@@ -69,6 +64,15 @@ pub fn choice(title: &str, subtitle: &str, choices: &[&str], now: usize) -> adw:
     row.set_model(Some(&gtk::StringList::new(choices)));
     row.set_selected(now as u32);
     row
+}
+
+// A field for a text, with a pencil, and with a button once the person types; `title` is
+// the window's own.
+pub fn entry(title: &str) -> adw::EntryRow {
+    adw::EntryRow::builder()
+        .title(title)
+        .show_apply_button(true)
+        .build()
 }
 
 // A row that opens to show more rows; `title` is the window's own.
@@ -136,12 +140,12 @@ pub fn button(label: &str, name: &str) -> gtk::Button {
     button
 }
 
-// Gives `button` the name `name` for a screen reader. The toolkit names a
+// Gives `part` the name `name` for a screen reader. The toolkit names a
 // button by its label first, and does so again where a label with an icon
 // comes into the window: such a button gets its name after that.
-pub fn call(button: &gtk::Button, name: &str) {
-    button.reset_relation(gtk::AccessibleRelation::LabelledBy);
-    button.update_property(&[gtk::accessible::Property::Label(name)]);
+pub fn call(part: &impl IsA<gtk::Accessible>, name: &str) {
+    part.reset_relation(gtk::AccessibleRelation::LabelledBy);
+    part.update_property(&[gtk::accessible::Property::Label(name)]);
 }
 
 // A page that only says something, with one button, if any.
@@ -178,14 +182,53 @@ pub fn whole(row: &impl IsA<adw::ActionRow>, full: &str, rating: &str) -> gtk::W
     row.set_tooltip_text(Some(full));
     row.update_property(&[gtk::accessible::Property::Description(says.trim())]);
     if !rating.is_empty() {
-        let label = look::overall("", rating);
-        row.add_suffix(&label);
-        // The toolkit puts it last, after the switch or the list.
-        if let Some(end) = label.parent() {
-            label.insert_after(&end, gtk::Widget::NONE);
-        }
+        ahead(row, &look::overall("", rating));
     }
     row.clone().upcast()
+}
+
+// Puts `part` before what changes the setting of `row`: the toolkit puts it last,
+// after the switch or the list.
+pub fn ahead(row: &impl IsA<gtk::Widget>, part: &impl IsA<gtk::Widget>) {
+    if let Some(row) = row.dynamic_cast_ref::<adw::ActionRow>() {
+        row.add_suffix(part);
+    }
+    if let Some(end) = part.parent() {
+        part.insert_after(&end, gtk::Widget::NONE);
+    }
+}
+
+// Gives `row` an arrow at its end, which `says` what it does. While that is on, the rows
+// that `builds` makes stand below, in the same list: a row that only held a list of its
+// own would hold up the Tab key.
+pub fn unfolds(row: &gtk::Widget, says: &str, builds: impl Fn() -> Vec<gtk::Widget> + 'static) {
+    let arrow = gtk::ToggleButton::builder()
+        .icon_name("pan-down-symbolic")
+        .tooltip_text(says)
+        .css_classes(["flat"])
+        .valign(gtk::Align::Center)
+        .build();
+    let Some(row) = row.downcast_ref::<adw::ActionRow>() else {
+        return;
+    };
+    row.add_suffix(&arrow);
+    let (row, below) = (row.downgrade(), RefCell::new(vec![]));
+    arrow.connect_active_notify(move |arrow| {
+        let Some(row) = row.upgrade() else { return };
+        let Some(list) = row.parent().and_downcast::<gtk::ListBox>() else {
+            return;
+        };
+        below.take().iter().for_each(|one| list.remove(one));
+        if arrow.is_active() {
+            let rows = builds();
+            for one in rows.iter().rev() {
+                one.add_css_class("sam-alone");
+                list.insert(one, row.index() + 1);
+                crate::window::grey(one);
+            }
+            below.replace(rows);
+        }
+    });
 }
 
 // Adds to the page `shown` how much the app can reach by `settings`: how risky all
@@ -242,7 +285,8 @@ pub fn overview(
     }
     let sure = asks.and_then(|may| sure(&all, may));
     for row in settings.rows.iter().filter(|row| !row.lacks.is_empty()) {
-        all.add(&toned("dialog-warning-symbolic", "warning", &row.lacks, ""));
+        let sign = "dialog-warning-symbolic";
+        all.add(&signed(sign, &["warning"], &row.lacks, ""));
     }
     (first, lines, sure)
 }
@@ -357,21 +401,32 @@ pub fn named(file: &Path) -> String {
     format!("{:?}", file.file_name().unwrap_or_default())
 }
 
-// Asks the question of sam-jail, whose words `leads` stand right above the list
-// of what the app may do. Its button is red where a yes `removes` something.
-// A yes has to come through gate().
+// Asks the question of sam-jail, whose words `above` stand right above the list of
+// what the app may do. They name the app, and the toolkit would cut them short as a
+// group's title. Its button is red where a yes deletes something, as sam-jail says
+// itself. A second yes may take less. But where something is deleted it has no button,
+// as the window does not show yet what SAM kept. Gives "no", or the "yes" or "keep"
+// that sam-jail waits for: each has to come through gate().
 pub async fn agreed(
     parent: &impl IsA<gtk::Widget>,
     question: &Question,
-    leads: &str,
-    removes: bool,
-) -> bool {
+    above: &str,
+) -> glib::GString {
     let dialog = adw::AlertDialog::new(Some(&question.title), Some(&question.says));
-    dialog.add_responses(&[("no", "_Cancel"), ("yes", &question.button)]);
+    dialog.add_response("no", "_Cancel");
+    if !question.keep.is_empty() && !question.deletes {
+        dialog.add_response("keep", &question.keep);
+        dialog.set_response_enabled("keep", false);
+    }
+    dialog.add_response("yes", &question.button);
     dialog.set_default_response(Some("no"));
     dialog.set_close_response("no");
     dialog.set_response_enabled("yes", false);
-    let (grants, mut risky) = (group(leads), vec![]);
+    let (grants, mut risky) = (leads("", above), vec![]);
+    // A screen reader calls the list by them, and does not hear them once more as
+    // what describes it.
+    call(&grants, above);
+    grants.reset_relation(gtk::AccessibleRelation::DescribedBy);
     // sam-jail names the riskiest last, as a terminal shows the last lines.
     for grant in question.may.iter().rev() {
         let line = line(&grant.rating, &grant.words, "");
@@ -384,7 +439,7 @@ pub async fn agreed(
     if !question.may.is_empty() {
         dialog.set_extra_child(Some(&grants));
     }
-    let look = match sure.is_some() || removes {
+    let look = match sure.is_some() || question.deletes {
         true => adw::ResponseAppearance::Destructive,
         false => adw::ResponseAppearance::Suggested,
     };
@@ -392,10 +447,15 @@ pub async fn agreed(
     let works = glib::clone!(
         #[weak]
         dialog,
-        move |on| dialog.set_response_enabled("yes", on)
+        move |on| {
+            dialog.set_response_enabled("yes", on);
+            if dialog.has_response("keep") {
+                dialog.set_response_enabled("keep", on);
+            }
+        }
     );
     gate(&dialog, risky, true, sure, works);
-    dialog.choose_future(Some(parent)).await == "yes"
+    dialog.choose_future(Some(parent)).await
 }
 
 pub async fn tell(parent: &impl IsA<gtk::Widget>, title: &str, why: &str) {
