@@ -791,7 +791,15 @@ fn rows(
     let host = followed.as_ref().unwrap_or(host);
     let proposed = Permissions::parse(proposed).ok();
     let missed = hint(permissions);
-    let on: Vec<_> = iter::zip(folders(permissions), led).collect();
+    // Where each folder that is on leads: as the person confirmed it, else as SAM looks,
+    // as for an app that needs a review.
+    let leads = |(at, (folder, _)): (usize, (PathBuf, Access))| {
+        let now = || real_path(&unjudged(host.home(), &folder.to_string_lossy()));
+        let place = led.get(at).map_or_else(now, |place| Ok(place.into()));
+        Some((folder, place.ok()?))
+    };
+    let on = folders(permissions).into_iter().enumerate();
+    let on: Vec<_> = on.filter_map(leads).collect();
     let var = |name: &str| env::var_os(name);
     let x11 = offers_x11(var);
     let shows = offers_wayland(host, var) || x11 && permissions.desktop.x11;
@@ -808,11 +816,11 @@ fn rows(
                 let name = path.unwrap_or(title.trim_end_matches(" folder"));
                 let real = real_path(&unjudged(host.home(), name)).ok();
                 // By the places, as Change::new does, and never by one that is no path.
-                let holds = |(_, place): &&(_, &String)| {
+                let holds = |(_, place): &&(_, PathBuf)| {
                     let lies = real.as_ref().is_some_and(|real| real.starts_with(place));
-                    at == 0 && place.starts_with('/') && lies
+                    at == 0 && place.is_absolute() && lies
                 };
-                let reached = on.iter().find(holds).map(|((folder, _), _)| {
+                let reached = on.iter().find(holds).map(|(folder, _)| {
                     let folder = quoted(folder);
                     format!("The app still reaches this folder through {folder}.")
                 });
