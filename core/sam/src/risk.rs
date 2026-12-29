@@ -17,8 +17,9 @@
 // which shows an app the same: the desktop asks, but on most desktops remembers
 // the yes unless the person unticks that. all_of_usr is "Think twice", though it
 // is read-only: a program may listen on a socket in /usr/local, to which that is
-// no hindrance, and somebody may keep a password in a script there. What is
-// worse together than apart has a line of its own.
+// no hindrance, and somebody may keep a password in a script there. ssh_agent is
+// "Dangerous", also without the network: what the app signs as the person counts
+// elsewhere too. What is worse together than apart has a line of its own.
 //
 // Two lines hold whatever the permissions say (always()). An app may read its
 // own AppImage, which holds nothing of the person's: Harmless. In a review the
@@ -137,6 +138,7 @@ impl Permissions {
                     media_keys,
                     show_in_folder,
                     screen_sharing,
+                    ssh_agent,
                 },
             devices:
                 Devices {
@@ -235,6 +237,11 @@ impl Permissions {
                 (network || *links_unasked || *show_in_folder) && *saved_logins,
                 Dangerous,
                 "send all passwords in your keyring to anyone",
+            ),
+            (
+                *ssh_agent,
+                Dangerous,
+                "log in to computers, also this one, and sign as you, with your SSH keys",
             ),
             (
                 *media_keys,

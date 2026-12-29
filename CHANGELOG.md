@@ -72,6 +72,10 @@ words.
   permission, for example an editor that starts compilers. It can change nothing
   there, but reach a program that listens there. The permission is rated "Think
   twice" and off until you turn it on.
+- An app can use your [SSH agent](docs/permissions.md#ssh-agent) with a new
+  permission, for example an editor that sends your work to a server with Git. It
+  can log in to computers and sign as you, but not copy your keys. SAM rates this
+  Dangerous, and it is off until you turn it on.
 - An app with the graphics card finds CUDA's libraries in `/opt` and
   `/usr/local`. Where a link outside `/usr` leads to them that is not root's,
   SAM leaves them out, as an app could have made it, and names the link.

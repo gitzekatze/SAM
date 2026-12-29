@@ -94,12 +94,13 @@ integration".
 
 The values of each are `off` and `true`.
 
-Six more you can usually leave as they are. In the window they stand under "Desktop
+Seven more you can usually leave as they are. In the window they stand under "Desktop
 integration", and the last two under "Advanced":
 
 | Key | Name in SAM | Rating | What the app may do |
 |---|---|---|---|
 | `desktop.links_unasked` | Open links without asking | Dangerous | Start other programs with links and files, without a question. It can send data out by a link, also without the network permission. It has no effect without "Desktop services". |
+| `desktop.ssh_agent` | SSH agent | Dangerous | [Use your SSH keys](#ssh-agent): log in to computers, also this one, and sign as you. |
 | `desktop.input_method` | Input method | Harmless | Use Fcitx or IBus, with which you type, for example, Chinese or Japanese. |
 | `desktop.media_keys` | Media controls | Harmless | Answer media keys, lock the screen or keep it on. |
 | `desktop.show_in_folder` | Open the file manager | Harmless; without the network Think twice | Open a folder in your file manager. The file manager opens any address that it is handed, also one on the network, so this is a way out for an app without the network. |
@@ -186,6 +187,35 @@ notice. An app that opens the camera itself, as most do, still gets it.
   the start which controller it left out, and of one that comes later in the
   app's log.
 
+### SSH agent
+
+SSH is the usual way to log in to other computers, and Git often uses it to send
+your work to a server. An *SSH agent* is a program that holds your SSH keys once
+you unlocked them, and signs with them for other programs.
+
+- **The app acts as you.** While it runs, it can log in wherever your keys are
+  accepted, and sign what it likes, such as a commit in Git. The agent usually asks
+  you nothing. So turn this on only for an app that you would trust with your
+  servers, such as the editor you program with.
+- **That can be this computer too.** Where an SSH server runs here and takes one of
+  your keys, an app with "Network access" can log in and leave its sandbox. If you
+  never log in to this computer from another one, you need no such server.
+- **The app cannot copy your keys.** They stay in the agent, and the folder `~/.ssh`
+  stays hidden. What the app logged in to or signed while it could, stays so after
+  you switch the permission off.
+- **The app sees none of your settings for SSH.** It has a `~/.ssh` of its own in its
+  private home. There it asks once more whether you know a server.
+- **It needs a way to the other computer:** turn on "Network access" too.
+- **You can make the agent ask you.** `ssh-add -c` adds a key that the agent uses
+  only after your yes each time, `ssh-add -t 1h` one that it forgets after an hour,
+  and `ssh-add -h` one for certain servers alone. `man ssh-add` says more. Not every
+  agent can do all of these. The agent asks in a window, which an app with the
+  permission for X11 can press itself.
+- **An agent that you brought along by `ssh -A`** from another computer counts too:
+  the app then uses the keys that lie there.
+- SAM looks for the agent when the app starts. Where it finds none, the app starts
+  without one, and SAM [says why](guide.md#when-an-app-does-not-work).
+
 ### All of /usr
 
 Linux keeps most installed programs in the folder `/usr`. Every app may read the
@@ -234,10 +264,10 @@ what it does.
 ## What SAM gives no app
 
 SAM has no permission for controlling the mouse and keyboard of your whole
-desktop, for USB and Bluetooth devices, the system's own message bus or your SSH
-agent. An app that needs one of these cannot use it under SAM. On Wayland a
-program for help from afar, for example, can show your screen, but not let the
-helper use it.
+desktop, for USB and Bluetooth devices, the system's own message bus or the agent
+of GnuPG, which holds your keys for encrypted mail. An app that needs one of these
+cannot use it under SAM. On Wayland a program for help from afar, for example, can
+show your screen, but not let the helper use it.
 
 ## What SAM proposes for a new app
 
@@ -297,6 +327,7 @@ gpu = true
 sound = true
 dbus = true
 screen_sharing = false
+ssh_agent = false
 
 [devices]
 game_controllers = true

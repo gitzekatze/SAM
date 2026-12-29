@@ -49,7 +49,8 @@ finding names, such as `/etc/hosts`, the graphics card its devices, their
 folders in `/sys` and its drivers' files, a [camera](#camera) its node and its
 folder in `/sys`, and game controllers theirs in `/dev/input` and
 [some files that describe them](#game-controllers). *All of /usr* adds the rest of
-[that folder](#all-of-usr).
+[that folder](#all-of-usr), and *SSH agent* [one socket](#ssh-agent) and the
+variable that names it.
 
 Everything else is missing. The login and administration files such as
 `/etc/shadow` are not in the box, nor are your other apps' data, and of
@@ -980,6 +981,72 @@ out of the reader's list.
 *Proven by:* `desktop-each-switch-reaches-its-services-only-on-their-own-objects`, `desktop-a-switch-that-is-off-hides-its-services`, `desktop-the-portal-functions-an-app-may-use-are-reachable`, `desktop-the-keyring-is-hidden-without-its-switch`, `desktop-an-app-reaches-no-refused-service-with-a-forged-reply`, `desktop-an-app-hears-only-the-signals-its-rules-allow`, `desktop-an-app-overhears-no-call-between-others`, `desktop-links-reach-the-link-portal-unchanged-and-other-programs-links-ask-first`, `desktop-a-file-reaches-the-link-portal-as-a-handle-of-that-very-file`, `desktop-hostile-requests-to-open-a-link-or-file-reach-nothing-the-app-lacks`, `desktop-sam-names-the-app-and-the-host-before-it-asks-about-a-web-link`, `desktop-one-question-about-a-link-is-open-at-a-time`, `desktop-an-app-learns-no-name-that-belongs-to-another`, `desktop-a-learned-name-is-checked-again-at-each-start`, `desktop-a-screen-reader-reads-the-app-which-reaches-no-other-app`, `desktop-an-app-without-windows-reaches-no-screen-readers`.
 The threat model names a case for each refused function of the portal.
 
+## SSH agent
+
+The SSH agent holds your unlocked SSH keys and signs with them for the programs that
+ask. It listens on a *socket*, a file by which programs talk to each other, and the
+variable `SSH_AUTH_SOCK` says where. An app with *SSH agent* gets this one socket. It
+can log in to computers and sign as you, with every key that the agent holds.
+The agent hands out signatures, never a key, and `~/.ssh` stays hidden.
+
+- **The socket alone.** The box shows it as `ssh-agent.sock` in the app's own
+  runtime folder, and sets `SSH_AUTH_SOCK` to that. Nothing that lies beside it
+  outside comes along. GnuPG's agent, which can serve SSH too, has a second socket
+  in the same folder, by which programs decrypt with your keys. The app does not get
+  that one, and no [room](#room-service) shows either.
+- **Never the socket of another program.** `SSH_AUTH_SOCK` can lead anywhere, also by
+  a link. If an app could change that link, it could point it at the desktop's
+  message bus and get that at its next start, and with it a way out of the sandbox.
+  So SAM uses the socket only where it and each link to it belong to you or the
+  administrator and lie, by their path, where no app can put anything: in a place
+  that no app can ever be granted, such as `~/.ssh`, `/run` or `/tmp`, or in a folder
+  that only the administrator can change, such as `/home`. An app's private home is
+  no such place. The limits below name what a second mount changes.
+- **Only an agent that is there.** At the start SAM connects to it once and asks it
+  nothing. Where nothing answers, or `SSH_AUTH_SOCK` is not set, the app starts
+  without the agent, and SAM says why.
+
+**Limits**
+
+- **It can log in to this computer too,** where an SSH server runs here that takes
+  one of your keys and the app has the network. What it then starts runs outside
+  the sandbox, with all your rights. If you need no login from elsewhere, turn the
+  server off; else keep a key that opens this computer out of the agent.
+- SAM passes on what the app and the agent say to each other, and does not judge it.
+  Whether the agent asks you before it uses a key is up to the agent, and to
+  [how you added the key](permissions.md#ssh-agent). It asks in a window, and an app
+  with X11 can press the button there itself.
+- The app can do with the agent what every program of yours can: see which keys it
+  holds, add some, remove all or lock it with a password.
+- **It can have OpenSSH's agent load a library.** For keys on a smart card or a
+  security key, the agent loads a library that the asking program names, and runs
+  it outside the sandbox. By default it takes only what lies below `/usr/lib` or
+  `/usr/local/lib`, where an app can put nothing. Still, a library that was never
+  meant for this can have a flaw when it is loaded. An agent that is started with
+  the option `-P` takes only the libraries that you name.
+- SAM does not check that the program at the socket is an SSH agent. It trusts what
+  your session says in `SSH_AUTH_SOCK`.
+- **SAM knows your folders of keys by the variables of this start.** One of them is
+  `GNUPGHOME`, which says where GnuPG keeps its keys. An app that may change `~/keys`
+  could, at a start without it, lay a link in the place of an agent that listens in
+  `~/keys`. At a start with `GNUPGHOME=~/keys/gnupg` SAM takes `~/keys` for a folder
+  that no app may be granted, and so follows that link. An app with *SSH agent* that
+  starts then gets the socket to which the link leads, for example the desktop's
+  message bus, and with it a way out of the sandbox. Let your agent listen in your
+  runtime folder or in `~/.ssh`, which no app can ever be granted.
+- **SAM goes by the path of the socket, not by what is mounted there.** A folder that
+  an app may change can also be mounted, a second time, in a place that no app can be
+  granted, for example at `/run/agent`. Where `SSH_AUTH_SOCK` names a socket there,
+  that app can lay a link in its place. An app with *SSH agent* that starts then gets
+  the socket to which the link leads, with the same way out of the sandbox. No app
+  can make such a mount: root can, or you with a tool such as `bindfs`. So do not
+  mount a folder that an app may change where your agent listens.
+- With an agent from another computer (`ssh -A`), the app uses the keys there.
+
+*Proven by:* `an_app_reaches_the_ssh_agent_alone_and_no_socket_that_an_app_could_have_put_there`.
+The test has a program of its own in the agent's place, as no test runs a real
+agent.
+
 ## Room service
 
 Some programs start a part of themselves in a sandbox of its own; GTK, for
@@ -1162,7 +1229,7 @@ as your fonts, has none.
 | **Harmless** | Reading a user folder or a file you open; windows on Wayland; desktop services; input method; media controls; *Open the file manager* with the network; reading its own AppImage |
 | **Some access** | Changing a user folder or files you open; reading another folder; graphics card; sound and microphone; game controllers; sandboxes of its own; 32-bit programs |
 | **Think twice** | Changing another folder; all of `/usr`; the network; X11; the camera; screen sharing; saved passwords; *Open the file manager* without the network; a folder that leads elsewhere than you confirmed; another AppImage than before, which can read what the app saved |
-| **Dangerous** | Opening links without asking; saved passwords together with a way out (the network, links without asking or *Open the file manager*); a folder in `/var` or `/root`, where the system or the administrator keeps things. The homes and drives that Fedora Atomic keeps in `/var` are excepted |
+| **Dangerous** | Opening links without asking; the SSH agent; saved passwords together with a way out (the network, links without asking or *Open the file manager*); a folder in `/var` or `/root`, where the system or the administrator keeps things. The homes and drives that Fedora Atomic keeps in `/var` are excepted |
 
 *Proven by:* `every_permission_has_its_rating`.
 

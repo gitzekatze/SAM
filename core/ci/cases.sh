@@ -295,10 +295,14 @@ cards)
     # machines may lack, each a /dev/null of its own, and four library
     # folders for the system's loader, one of which leads elsewhere and one
     # is a link in a folder the app is granted, as CUDA's may be, for the
-    # core's display test; the fourth holds a folder that everybody may
-    # write, which a case grants. The two folders of game controllers, over
-    # which a test lays its own, a container may lack.
+    # core's tests of the display and of the SSH agent; the fourth holds a
+    # folder that everybody may write, which a case grants. The two folders
+    # of game controllers, over which a test lays its own, a container may lack.
+    # GitHub's Ubuntu machines let everybody write in /opt and in each new
+    # folder there, whatever root's umask says. SAM then rightly trusts no link in
+    # them, so they get the rights that they have on a computer.
     mkdir -p /dev/input /run/udev/data /dev/dri /opt/sam-test /opt/sam-granted /opt/sam-holds/lib
+    chmod 755 /opt /opt/sam-test /opt/sam-granted /opt/sam-holds /opt/sam-holds/lib
     mkdir -m 777 /opt/sam-holds/granted
     mknod -m 666 /dev/dri/sam-test c 1 3
     mknod -m 666 /dev/nvidia-sam-test c 1 3
