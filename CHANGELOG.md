@@ -59,7 +59,8 @@ words.
   from 0.5.20 on, as the versions between would open your microphone with it.
 - An app can read [all of `/usr`](docs/permissions.md#all-of-usr) with a new
   permission, for example an editor that starts compilers. It can change nothing
-  there. The permission is off until you turn it on.
+  there, but reach a program that listens there. The permission is rated "Think
+  twice" and off until you turn it on.
 - SAM finds AppImages in more places: those that your menu or your login starts
   without SAM, wherever they are, and those that you name, one by one or by
   their folder. In the window these stand at the top left, under "AppImage

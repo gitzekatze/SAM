@@ -15,10 +15,10 @@
 // leads elsewhere than the person confirmed is at least "Think twice", as they
 // never said yes to that place. screen_sharing is "Think twice", as X11 is,
 // which shows an app the same: the desktop asks, but on most desktops remembers
-// the yes unless the person unticks that. all_of_usr is "Some access": it shows
-// which programs the computer has, by which an app can tell it from others, but
-// nothing of the person's. What is worse together than apart has a line of its
-// own.
+// the yes unless the person unticks that. all_of_usr is "Think twice", though it
+// is read-only: a program may listen on a socket in /usr/local, to which that is
+// no hindrance, and somebody may keep a password in a script there. What is
+// worse together than apart has a line of its own.
 //
 // Two lines hold whatever the permissions say (always()). An app may read its
 // own AppImage, which holds nothing of the person's: Harmless. In a review the
@@ -258,8 +258,8 @@ impl Permissions {
             ),
             (
                 *all_of_usr,
-                SomeAccess,
-                "read all of /usr, which shows which programs you have",
+                ThinkTwice,
+                "read all of /usr, also what you keep there, and reach any program that listens there",
             ),
             (
                 *nested_sandboxes,

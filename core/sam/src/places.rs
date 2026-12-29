@@ -489,7 +489,9 @@ impl Host {
             // its name with a dot refuses it.
             let look = |p: &Path| host.looks.iter().any(|(named, _)| named == p);
             let other = by.is_none() && look(&name) && look(&real.real);
-            if !other && host.keep(&real.real) {
+            // What a variable names counts in a place of rule 5 too, as an app may
+            // be shown all of /usr.
+            if by.is_some() || !other && host.keep(&real.real) {
                 if data {
                     host.data_keys.push(host.keys.len());
                 }

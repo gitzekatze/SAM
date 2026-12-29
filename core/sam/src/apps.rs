@@ -282,7 +282,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
             (
                 "files.all_of_usr",
                 "All of /usr",
-                "All installed programs, read-only. For editors that run compilers.",
+                "The programs in /usr, read-only. For editors that run compilers.",
                 ON,
                 true,
             ),

@@ -104,19 +104,28 @@ the table above. New to it are, for example, `/usr/include`, `/usr/src`,
   place that may hold keys, one of SAM's own folders or another place of the
   system, such as `/run` or `/tmp`.
 - **Fedora Atomic** keeps `/usr/local` in `/var/usrlocal`. Where that folder is
-  there, the app sees it too, at its place and by the same rules. No other place
-  that a link in `/usr` leads to comes with it.
+  there, the app sees it too, at its place and by the same rules.
+- **No other place that a link in `/usr` leads to comes with it,** but for the
+  libraries of the graphics cards: where `/usr/local/cuda` leads to `/opt`, an app
+  with *GPU acceleration* sees the folder of CUDA's libraries there, as it does
+  without this permission.
 
 **Limits**
 
+- **An app can reach a program that listens in `/usr`.** Some programs listen on a
+  *socket*, a file by which others talk to them. That `/usr` is read-only does not
+  stop an app from connecting to one there, for example in `/usr/local`. What the
+  program then does for the app, it does outside the sandbox. SAM does not look for
+  such sockets, so its question names them.
 - The app sees which programs you have, by which it could recognise your computer.
 - Whatever somebody keeps in `/usr` and you may read, the app may read, also a key
   or a password. Where a link among your keys leads into `/usr`, SAM does not hide
-  the file there.
-- SAM looks for no sockets in `/usr`. If a program outside listened on one there,
-  the app could talk to it.
+  the file there. Where `GNUPGHOME` or another variable names a folder of keys in
+  `/usr`, SAM does not start the app.
 - `/usr/local/share/applications` is shown as it is. With an entry for links there,
   an app may open a link inside its box.
+- On a computer without a folder `/usr/share/applications`, the box has none either,
+  and an app that opens links by it opens none.
 
 *Proven by:* `an_app_sees_all_of_usr_only_with_the_permission_and_changes_nothing_there`, `layers-an-app-that-sees-all-of-usr-changes-nothing-there`.
 
@@ -1123,8 +1132,8 @@ as your fonts, has none.
 | Rating | What has it |
 |---|---|
 | **Harmless** | Reading a user folder or a file you open; windows on Wayland; desktop services; input method; media controls; *Open the file manager* with the network; reading its own AppImage |
-| **Some access** | Changing a user folder or files you open; reading another folder; graphics card; sound and microphone; game controllers; all of `/usr`; sandboxes of its own; 32-bit programs |
-| **Think twice** | Changing another folder; the network; X11; the camera; screen sharing; saved passwords; *Open the file manager* without the network; a folder that leads elsewhere than you confirmed; another AppImage than before, which can read what the app saved |
+| **Some access** | Changing a user folder or files you open; reading another folder; graphics card; sound and microphone; game controllers; sandboxes of its own; 32-bit programs |
+| **Think twice** | Changing another folder; all of `/usr`; the network; X11; the camera; screen sharing; saved passwords; *Open the file manager* without the network; a folder that leads elsewhere than you confirmed; another AppImage than before, which can read what the app saved |
 | **Dangerous** | Opening links without asking; saved passwords together with a way out (the network, links without asking or *Open the file manager*); a folder in `/var` or `/root`, where the system or the administrator keeps things. The homes and drives that Fedora Atomic keeps in `/var` are excepted |
 
 *Proven by:* `every_permission_has_its_rating`.
