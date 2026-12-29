@@ -21,14 +21,19 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 // The icon SAM keeps of an app, the one file the window opens itself, which
-// the core has checked, or a general one.
-#[expect(clippy::disallowed_methods)]
+// the core has checked, or a general one. A picture made of lines is drawn at `size`:
+// at the size that it gives itself, a tiny file could ask for gigabytes.
+#[expect(clippy::disallowed_types)]
 pub fn icon(file: &str, size: i32) -> gtk::Image {
-    let image = match file {
-        "" => gtk::Image::from_icon_name("application-x-executable"),
-        file => gtk::Image::from_file(file),
-    };
+    let image = gtk::Image::from_icon_name("application-x-executable");
     image.set_pixel_size(size);
+    if !file.is_empty() {
+        let file = gio::File::for_path(file);
+        let drawn = gtk::IconPaintable::for_file(&file, size, image.scale_factor());
+        // Reads it now: the app may be gone once its row comes into sight.
+        drawn.snapshot(&gtk::Snapshot::new(), size.into(), size.into());
+        image.set_paintable(Some(&drawn));
+    }
     image
 }
 
