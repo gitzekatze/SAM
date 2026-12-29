@@ -1,0 +1,60 @@
+# The apps' permissions, the script of a test in opened.rs, and what it shows.
+
+# Two apps with the graphics cards. The first may change the folder /opt/cuda too.
+permissions = '''
+format = 1
+desktop.gpu = true
+files.extra_folders = [{ path = "/opt/cuda", access = "read-write" }]
+'''
+other = '''
+format = 1
+desktop.gpu = true
+'''
+
+# Stand-ins, laid over the computer's own in the script's mount namespace: an /opt,
+# a /usr/local, and the list of library folders that the system's loader searches.
+# The list names one by a link in /usr/local, as CUDA's is.
+#
+# `see` has each app tell which folder it finds there. First the link leads to
+# /opt/cuda, as a usual CUDA may. Then the first app puts a link of its own in the
+# place of the libraries there. It leads to a folder that nobody granted, and SAM
+# shows that to neither app. At last the person's link leads to a folder beside it,
+# as NVIDIA's installer makes it, and both apps find that one.
+#
+# The script is root in its namespace, for its mounts. SAM runs as another user
+# (`sam`), as at a person's start, so what the script and the apps make belongs to
+# the person, and not to root.
+script = '''
+sam() { unshare --map-user=1000 --map-group=1000 "$0" "$@" 2>&1; }
+see() {
+    for one in app other; do
+        sam run $one -- -c 'echo "$0:" $(cat /usr/local/cuda/lib/name 2>/dev/null || echo nothing)' $one
+    done
+}
+for at in /opt /usr/local /etc/ld.so.conf.d; do mount -t tmpfs none $at; done
+mkdir -p /opt/cuda/lib /opt/other /usr/local/cuda-13.0/lib
+echo "the libraries in /opt" >/opt/cuda/lib/name
+echo "the libraries in /usr/local" >/usr/local/cuda-13.0/lib/name
+echo "a folder that nobody granted" >/opt/other/name
+echo /usr/local/cuda/lib >/etc/ld.so.conf.d/cuda.conf
+ln -s /opt/cuda /usr/local/cuda
+sum=$(sam --json review app | sed -n 's/.*"checksum":"\([0-9a-f]*\)".*/\1/p')
+sam review app --checksum $sum --yes >/dev/null
+
+see
+sam run app -- -c 'mv /opt/cuda/lib /opt/cuda/kept; ln -s /opt/other /opt/cuda/lib'
+see
+ln -sfn cuda-13.0 /usr/local/cuda
+see
+'''
+
+shown = '''
+app: the libraries in /opt
+other: the libraries in /opt
+sam-jail: SAM does not show the app the library folder "/usr/local/cuda/lib", as an app could have made a link on the way there. Check where it leads and make it anew as root, if a program needs its libraries, such as CUDA's, to use the graphics cards.
+app: nothing
+sam-jail: SAM does not show the app the library folder "/usr/local/cuda/lib", as an app could have made a link on the way there. Check where it leads and make it anew as root, if a program needs its libraries, such as CUDA's, to use the graphics cards.
+other: nothing
+app: the libraries in /usr/local
+other: the libraries in /usr/local
+'''
