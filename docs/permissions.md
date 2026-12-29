@@ -129,6 +129,13 @@ folder", because it could then send every password away.
   more of the kernel is in its reach (Some access). Only such an app has this
   line.
 
+## A setting that is no permission
+
+`sam-jail info` and the app's page also show *Hide other menu entries for this
+AppImage*, with the key `menu.hide_others` and the values `off` and `true`. It
+gives the app nothing, so it has no rating, and it is not in the permissions
+file. [The guide](guide.md#menu-entries-of-other-programs) says what it does.
+
 ## What SAM gives no app
 
 SAM has no permission for cameras, screen sharing, USB and Bluetooth devices,
