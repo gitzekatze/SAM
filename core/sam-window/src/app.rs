@@ -23,7 +23,6 @@ use adw::{gio, glib, gtk};
 use glib::clone;
 use serde::de::{DeserializeOwned, IgnoredAny};
 use std::cell::{Cell, RefCell};
-use std::ffi::OsString;
 use std::future::Future;
 use std::mem::take;
 use std::path::{Path, PathBuf};
@@ -160,14 +159,12 @@ impl Sheet {
     // has it read and shown anew.
     pub fn runs<T: DeserializeOwned>(
         self: &Rc<Self>,
-        args: &[&str],
+        args: Vec<String>,
     ) -> impl Future<Output = Result<T, Failed>> {
         self.changes.set(true);
         self.content.set_sensitive(false);
         let sheet = self.clone();
-        let args: Vec<_> = args.iter().map(OsString::from).collect();
         async move {
-            let args: Vec<_> = args.iter().map(|arg| &arg[..]).collect();
             let done = sam(&sheet.main.window, &args, &gio::Cancellable::new()).await;
             sheet.changes.set(false);
             done
@@ -210,7 +207,7 @@ impl AppPage {
     // Reads the app anew and shows it, where something changed. One that
     // cannot be read loses its page. `stop` ends the read.
     pub async fn read(self: &Rc<Self>, stop: &gio::Cancellable) {
-        let args = ["info".as_ref(), self.id.as_ref()];
+        let args = ["info", &self.id];
         let window = self.main.window.clone();
         let info = sam::<Info>(&window, &args, stop).await;
         match info {
@@ -398,7 +395,7 @@ impl AppPage {
     fn stop(self: &Rc<Self>) {
         let app = self.clone();
         glib::spawn_future_local(async move {
-            let (args, window) = (["stop".as_ref(), app.id.as_ref()], &app.main.window);
+            let (args, window) = (["stop", &app.id], &app.main.window);
             let done = sam::<IgnoredAny>(window, &args, &gio::Cancellable::new()).await;
             if let Err(e) = done {
                 let title = format!("SAM Did Not Close {}", app.id);
@@ -439,6 +436,7 @@ impl AppPage {
     // page.
     fn change(self: &Rc<Self>, args: &[&str]) {
         let (app, how) = (self.clone(), args[0].to_owned());
+        let args = args.iter().map(ToString::to_string).collect();
         let done = self.sheet.runs::<IgnoredAny>(args);
         glib::spawn_future_local(async move {
             let done = done.await;
@@ -556,7 +554,7 @@ impl Main {
     // the setting would give, whose arrow leads there and changes nothing, as an app
     // can cause such a hint itself. What both say stands there once. `last` is what was
     // changed last, if anything: gives its row, of several apps that of the first one,
-    // as each may have another value by now.
+    // as each may have another value by now, or else the first row of that setting.
     pub fn settings(
         self: &Rc<Self>,
         shown: &adw::PreferencesPage,
@@ -566,10 +564,11 @@ impl Main {
         set: &Set,
         each: &dyn Fn(&gtk::Widget),
     ) -> Option<gtk::Widget> {
-        let advice = ask::leads(
-            "Advice",
-            "What SAM noticed. An arrow leads to the setting, and changes nothing.",
-        );
+        let one = settings.rows.iter().all(|row| row.apps.is_empty());
+        let of = if one { " about this app" } else { "" };
+        let says =
+            format!("What SAM noticed{of}. An arrow leads to the setting, and changes nothing.");
+        let advice = ask::leads("Advice", &says);
         let hints = settings.rows.iter().map(|one| &one.hint);
         if hints.clone().chain(notes).any(|says| !says.is_empty()) {
             shown.add(&advice);
@@ -608,9 +607,9 @@ impl Main {
             // A folder that is gone, or never came, leaves its place to the
             // button that adds one.
             let folder = one.key == "folder:" && last.starts_with("folder:");
-            let first = apps.first();
-            let same = one.key == *last && first.is_none_or(|app| one.apps.contains(app));
-            if !one.key.is_empty() && same || changed.is_none() && folder {
+            let same = !last.is_empty() && one.key == *last;
+            let first = apps.first().is_none_or(|app| one.apps.contains(app));
+            if same && first || changed.is_none() && (same || folder) {
                 changed = Some(row);
             }
         }
@@ -623,7 +622,8 @@ impl Main {
     // each, to change it alone. They are built only then, as fifty apps have over a
     // thousand.
     fn whose(self: &Rc<Self>, row: &gtk::Widget, one: &Row, set: &Set) {
-        let apps = self.apps(&one.apps);
+        let several = self.several.borrow().clone();
+        let apps = several.map_or(vec![], |several| several.apps(&one.apps));
         if apps.is_empty() {
             return;
         }

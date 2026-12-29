@@ -57,7 +57,7 @@ pub fn log(main: &Rc<Main>, id: &str) {
         glib::spawn_future_local(async move {
             let of = which.selected();
             let number = (of + 1).to_string();
-            let args = ["logs".as_ref(), id.as_ref(), number.as_ref()];
+            let args = ["logs", &id, &number];
             let log = sam::<Log>(&main.window, &args, &gio::Cancellable::new()).await;
             // The person may have chosen another one meanwhile.
             if which.selected() == of {
@@ -98,7 +98,7 @@ pub fn check(main: &Rc<Main>) {
     shows(main, &waits);
     let main = main.clone();
     glib::spawn_future_local(async move {
-        let found = sam::<Doctor>(&main.window, &["doctor".as_ref()], &stop).await;
+        let found = sam::<Doctor>(&main.window, &["doctor"], &stop).await;
         main.checks.set(false);
         // The list says so while it has no apps.
         let says = match &found {

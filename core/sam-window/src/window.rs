@@ -6,7 +6,7 @@
 // time: the right one as long as something is open there.
 
 use crate::app::{self, AppPage, Sheet};
-use crate::call::{App, List};
+use crate::call::List;
 use crate::left::{sign, Left};
 use crate::new::NewPage;
 use crate::several::{self, Several};
@@ -140,9 +140,11 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .primary(true)
         .build();
     menu.add_css_class("sam-square");
-    let shield = gtk::Image::builder().icon_name(ID).pixel_size(34).build();
-    let shield = sign(&shield, "Start page", "win.start");
-    shield.add_css_class("sam-square");
+    let large = gtk::Image::builder().icon_name(ID).pixel_size(34).build();
+    let shield = sign(ID, "Start page", "win.start");
+    // The toolkit takes the look of a button with an icon away from it then.
+    shield.set_child(Some(&large));
+    shield.set_css_classes(&["flat", "image-button", "sam-square"]);
     let header = bar("SAM", "Sandboxed AppImage Manager");
     header.pack_start(&shield);
     header.pack_end(&menu);
@@ -365,13 +367,6 @@ impl Main {
         let several = self.several.borrow();
         let several = several.as_ref().map(|several| several.sheet.clone());
         several.or_else(|| Some(self.open.borrow().as_ref()?.sheet.clone()))
-    }
-
-    // What the list knows of the apps `ids`.
-    pub fn apps(&self, ids: &[String]) -> Vec<App> {
-        let shown = self.shown.borrow();
-        let apps = shown.iter().flat_map(|list| &list.apps);
-        apps.filter(|app| ids.contains(&app.app)).cloned().collect()
     }
 
     // What has the keyboard's focus.

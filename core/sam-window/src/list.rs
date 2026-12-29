@@ -72,9 +72,9 @@ pub fn row(
         text.append(&more);
     }
     if !tags.is_empty() {
-        let tags = room(tags);
-        tags.set_natural_line_length(120);
-        text.append(&tags);
+        // They ask for one line: the toolkit makes a row at least as high as its texts
+        // are at the width that they ask for, however wide it is.
+        text.append(&room(tags));
     }
     let words = |labels: &[Label]| {
         let words: Vec<_> = labels.iter().map(|label| label.label()).collect();
@@ -124,11 +124,11 @@ impl Main {
     // ends the read.
     pub async fn read(self: &Rc<Self>, stop: &gio::Cancellable) {
         let list = async {
-            let mut named = sam::<Locations>(&self.window, &["locations".as_ref()], stop).await?;
+            let mut named = sam::<Locations>(&self.window, &["locations"], stop).await?;
             if !self.asked.get() {
                 self.locations(&mut named);
             }
-            sam::<List>(&self.window, &["list".as_ref()], stop).await
+            sam::<List>(&self.window, &["list"], stop).await
         };
         match list.await.map(List::sorted) {
             // The next read, asked for meanwhile, shows what holds.
@@ -198,15 +198,12 @@ impl Main {
     // Shows what the filter and the search take of `list`. The row that has the
     // focus keeps it. The app `last` gets it, unless something else is open by
     // now. Where that row is gone, the button that adds an app gets it. The
-    // Permission Manager, which may lie over the list, then shows the same apps.
+    // Permission Manager, which may lie over the list, then shows the same apps, and
+    // has their labels and settings read anew.
     fn show(self: &Rc<Self>, list: List) {
         self.icons.take();
         let last = self.last.take();
         let several = self.several.borrow().clone();
-        if let Some(several) = &several {
-            several.sheet.again.set(true);
-            self.asked.set(true);
-        }
         let at = if last.is_empty() || several.is_some() || self.split.shows_content() {
             self.at(&self.list)
         } else {
@@ -261,6 +258,11 @@ impl Main {
             }
         }
         self.shown.replace(Some(list));
+        if let Some(several) = &several {
+            several.list();
+            several.sheet.again.set(true);
+            self.asked.set(true);
+        }
     }
 
     // Shows on `side` the `apps` SAM has, and puts their rows into `all`.

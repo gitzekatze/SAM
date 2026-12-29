@@ -177,20 +177,13 @@ pub struct Info {
     pub settings: Settings,
 }
 
-// What came of a change of several apps, with a sentence for each that SAM left out,
-// or of one app, which it names; and the words of the change that takes it back.
+// What came of a change: the apps that have it, a sentence for each one that SAM left
+// out, and the words of the change that takes it back.
 #[derive(serde::Deserialize)]
-#[serde(untagged)]
-pub enum Changed {
-    Several {
-        apps: Vec<String>,
-        left_out: Vec<String>,
-        undo: Vec<String>,
-    },
-    One {
-        app: String,
-        undo: Vec<String>,
-    },
+pub struct Changed {
+    pub apps: Vec<String>,
+    pub left_out: Vec<String>,
+    pub undo: Vec<String>,
 }
 
 // How a start ended: in a few words, why the app failed, if SAM found that,
@@ -292,18 +285,24 @@ fn misread(e: impl Display) -> Failed {
 }
 
 // Runs sam-jail with `args` and gives its reply's data. What it says beside
-// that shows after the reply, but not to who stopped it in time.
+// that shows after the reply, but not to who stopped it in time. Its title names what
+// the command is about, if that is one thing alone.
 pub async fn sam<T: DeserializeOwned>(
     parent: &impl IsA<gtk::Widget>,
-    args: &[&OsStr],
+    args: &[impl AsRef<OsStr>],
     stop: &gio::Cancellable,
 ) -> Result<T, Failed> {
+    let args: Vec<_> = args.iter().map(AsRef::as_ref).collect();
     let mut notes = vec![];
-    let done = until(parent, args, stop, &mut notes, None, &|_| {}).await;
+    let done = until(parent, &args, stop, &mut notes, None, &|_| {}).await;
     if !notes.is_empty() && (done.is_ok() || !stop.is_cancelled()) {
-        let title = match args.get(1) {
-            None => "SAM Has Something to Say".into(),
-            Some(of) => format!("SAM Has Something to Say About {}", ask::named(of.as_ref())),
+        let mut about = args[1..].iter();
+        let next = |arg: &&&OsStr| !arg.to_string_lossy().contains('=');
+        let title = match (about.next(), about.find(next)) {
+            (Some(of), None) => {
+                format!("SAM Has Something to Say About {}", ask::named(of.as_ref()))
+            }
+            _ => "SAM Has Something to Say".into(),
         };
         ask::tell(parent, &title, &notes.join("\n\n")).await;
     }
