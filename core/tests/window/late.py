@@ -131,6 +131,8 @@ see("It stays as it is")
 answer("Close", "Return")
 at("Apply one of your presets", "Offline")
 assert ["set", ids[0], *ids[2:], "like=preset:Offline"] in calls(), calls()
+see("Apply the preset", lambda _: places())
+run("grim", "large-text-apply.png")
 run("rm", "stand-in/left")
 key("Escape")
 see("50 apps selected")
@@ -223,14 +225,18 @@ see("AppImages found")
 write("stand-in/info.json", replies)
 
 # So has the page with the person's presets. One that SAM cannot use says why, and can
-# be deleted. The keyboard is on the last one then. Where SAM fails to change a preset,
-# it says why, and the keyboard comes back to that setting. A preset is no app, and has
-# no advice.
+# be deleted. After a no the keyboard is on it, and after a yes on the last one. Where
+# SAM fails to change a preset, it says why, and the keyboard comes back to that
+# setting. A preset is no app, and has no advice.
 fewer = json.load(open("stand-in/presets.json"))
 fewer["data"]["presets"].pop()
 key("F10 Up Up Up Up Return")
+at("Offline")
 see("Old", lambda part: "it holds a word" in part.get_description() and places())
 run("grim", "large-text-presets.png")
+press('Delete the preset "Old"')
+answer("Cancel", "Escape")
+at("Old")
 press('Delete the preset "Old"')
 write("stand-in/presets.json", json.dumps(fewer))
 press("Allow")
@@ -246,6 +252,21 @@ see("SAM Did Not Change the Preset")
 answer("Close", "Return")
 at("Documents", "Read-only")
 run("rm", "stand-in/fails")
+
+# A preset that another program deleted meanwhile, or that SAM can read no more, loses
+# its page. The page of all says how it is, and has the keyboard. Once SAM can read
+# them again, they are back.
+none, no = {"ok": True, "data": {"presets": []}}, {"ok": False, "error": "They are locked"}
+for reply, says in (none, "You have no presets yet"), (no, "They are locked"):
+    write("stand-in/presets.json", json.dumps(reply))
+    key("F5")
+    at(says)
+    gone("Risk of these settings")
+    write("stand-in/presets.json", json.dumps(fewer))
+    key("F5")
+    at("Offline")
+    key("Return")
+    at("Risk of these settings")
 key("Escape")
 at("Offline")
 key("Escape")
@@ -414,6 +435,17 @@ write("stand-in/info.json", replies)
 key("F5")
 top("<b> & _x")
 gone("Said after")
+
+# Where SAM fails to save a preset, it says why, and the keyboard is in the field again.
+run("touch", "stand-in/fails")
+go("Name for the new preset")
+run("wtype", "Offline")
+key("Return")
+press("Allow")
+see("SAM Did Not Save the Preset")
+answer("Close", "Return")
+at("Name for the new preset")
+run("rm", "stand-in/fails")
 back("appimage-example-1")
 
 # After that yes the person may go elsewhere. SAM goes on, and stays where they
@@ -657,8 +689,10 @@ run("touch", "stand-in/end")
 gone("Less safe")
 
 # What a start from elsewhere lacks shows too, but not how another one ended by
-# the log. Where SAM ends without a word, the window claims no more.
+# the log. Where SAM ends without a word, the window claims no more. As the app runs,
+# it gets no preset, which a screen reader hears, too.
 see("No fence")
+see("Apply the preset", lambda part: button(part, "Apply the preset", False))
 time.sleep(1)  # More than SAM's answer takes.
 assert not any("exited normally" in part.get_name() for part in parts())
 
