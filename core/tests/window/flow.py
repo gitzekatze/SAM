@@ -10,7 +10,7 @@ sys.dont_write_bytecode = True
 from screen import (
     act, agree, answer, at, back, beside, box, button, choose, chosen, creates, ctrl, first, go, gone,
     has, key, label, lines, listed, lists, low, named, nothing, on, page, paints, parts, pick, press,
-    run, sam, see, size, still, to, top, turn, widen, write,
+    run, sam, see, size, still, to, top, turn, walk, widen, write,
 )
 
 from gi.repository import GLib
@@ -532,14 +532,64 @@ gone("Its AppImage")  # That is about one app alone.
 gone("Add a Folder…")
 run("grim", "manager.png")
 
-# A change of a row is one of all its apps. The keyboard stays there.
-for keys, now in ("space Down Return", "Read-only"), ("space Up Return", "Off"):
-    to("Pictures")
-    key(keys)
-    at("Pictures", now)
-    see("Pictures", lambda part, now=now: f"{now} for all 2 selected apps" in part.get_description())
-    for id in both:
-        assert [row["value"] for row in sam("info", id)["rows"] if row["title"] == "Pictures"] == [now.lower()]
+
+# The keyboard comes to the setting `title`, whose row `says` that. SAM has `values`
+# of it for the two apps.
+def comes(title, says, *values):
+    see(title, lambda part: has(part, "FOCUSED") and f"{says} selected apps" in part.get_description())
+    rows = [row for id in both for row in sam("info", id)["rows"]]
+    assert [row["value"] for row in rows if row["title"] == title] == [*values]
+
+
+# A change of a row is one of all its apps, which the row names. The keyboard stays
+# there. A message says how many SAM changed, and takes that back.
+to("Pictures")
+see("Pictures", lambda part: all(id in part.get_description() for id in both))
+key("space Down Return")
+comes("Pictures", "Read-only for all 2", "read-only", "read-only")
+see("SAM changed 2 apps")
+press("Undo")
+comes("Pictures", "Off for all 2", "off", "off")
+
+# The arrow of a row shows its apps, to change one alone. Each value then has a row.
+go("Change one app alone: Pictures")
+key("space")
+to("calm")
+at("calm", "Off")
+see("calm", lambda part: has(part, "FOCUSED") and "Pictures" in part.get_description())
+run("grim", "manager-unfolded.png")
+key("space Down Return")
+comes("Pictures", "Read-only for 1 of the 2", "off", "read-only")
+see("SAM changed appimage-calm-1")
+press("Undo")
+comes("Pictures", "Off for all 2", "off", "off")
+
+# Where the apps of a row would lose what SAM proposed for some, SAM names these, and
+# a second answer changes only the others. SAM then says whom it left out, and the
+# way back is about the one that it changed.
+one = "No network for 1 of the 2"
+walk(
+    lambda part: part.get_name() == "Network access" and one in part.get_description(),
+    lambda part: "Tab",
+    "go to the network of calm",
+)
+key("space Down Return")
+see("With this change, appimage-calm-1 may")
+press("Allow")
+comes("Network access", "Full network for all 2", "full", "full")
+key("space Up Return")
+see("Some Apps May Stop Working")
+see("Change All", lambda part: button(part, "Change All", True))
+run("grim", "manager-keep.png")
+press("Change Only the Others")
+see("you chose to change only the others")
+answer("Close", "Return")
+see("SAM changed appimage-calm-1")
+comes("Network access", "Full network for 1 of the 2", "full", "off")
+press("Undo")
+see("With this change, appimage-calm-1 may")
+answer("Cancel", "Escape")
+comes("Network access", "for 1 of the 2", "full", "off")
 
 # The search leaves the choice as it is, also of an app that it hides, and "Select
 # all" is about those in sight.

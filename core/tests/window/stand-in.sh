@@ -19,7 +19,8 @@
 # change; and about one called "unrated", without a rating. It writes the answer
 # down and when it asked and got it, and after a yes it is done once `slow` is gone,
 # with a note then, or it fails where `fails` is there. Any other file is to unpack
-# itself first. set and remove ask and wait in the same way, remove without a note.
+# itself first. set and remove ask and wait in the same way, remove without a note,
+# and set for several apps with a second yes.
 stopped() {
     echo '{"note": "A note"}'
     echo '{"ok": false, "error": "It was stopped"}'
@@ -32,7 +33,7 @@ asks() {
     [ "$2" != add ] || echo '{"note": "Said before"}'
     date +%s%N >asked
     says='"title": "A question", "deletes": false, "says": "It is about this\nIt may"'
-    printf '{"ask": {%s, "button": "%s", ' "$says" "$button"
+    printf '{"ask": {%s, "button": "%s", "keep": "%s", ' "$says" "$button" "$keep"
     printf '"may": [{%s"words": "%s"}], "page": %s}}\n' "$rating" "$words" "$page"
     read -r answer
     date +%s%N >given
@@ -43,6 +44,7 @@ rating='"rating": "think-twice", '
 words='<b> & x'
 page=null
 button=Allow
+keep=
 done='{"ok": true, "data": {"app": "appimage-example-1", "name": "Example"}}'
 case "$2 $3 $4" in
 doctor*)
@@ -95,6 +97,7 @@ add*/new*)
     button="Create Sandbox"
     ;;
 add*/unrated*) rating= ;;
+set\ *\ appimage*) keep="Change Only the Others" ;;
 remove* | set* | add*/x11*) ;;
 add*) exec echo '{"ok": false, "error": "It asks", "data": {"answer": "needs-self-unpack"}}' ;;
 esac
