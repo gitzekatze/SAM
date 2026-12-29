@@ -78,10 +78,11 @@ words.
   working. You can then change only the others. `sam-jail info` shows several apps at
   once, too: each value that a permission has among them, with the apps that have it.
   [The guide](docs/guide.md#see-and-change-what-an-app-may-do) shows how.
-- On the command line, `sam-jail set` says where a folder that it gives an app is not
-  there, as with a typing mistake or a drive that is not plugged in, and so does the
+- When you change what an app may do and give it a folder that is not there, as with
+  a typing mistake or a drive that is not plugged in, SAM says so, and so does the
   app's page. Where SAM cannot store all of a change, as on a full disk, it says what
-  the app has now and how to go on. `--help` right behind a command shows the help.
+  the app has now and, where the app does not start, how to go on. On the command
+  line, `--help` right behind a command shows the help.
 - SAM now asks before it gives an app a new folder that is a link to another
   place, also where the app may only read it, and says where the link leads. This
   does not hold for your own folders such as Documents. A script that gives an
