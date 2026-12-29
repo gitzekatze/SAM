@@ -9,7 +9,7 @@
 // such a part elsewhere.
 #![expect(clippy::disallowed_types)]
 
-use crate::call::Question;
+use crate::call::{Grant, Question};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use std::path::Path;
@@ -36,6 +36,13 @@ pub fn row(title: &str, subtitle: &str) -> adw::ActionRow {
     plain(adw::ActionRow::new(), title, subtitle)
 }
 
+// The same, with the icon `icon` before it.
+pub fn signed(icon: &str, title: &str, subtitle: &str) -> adw::ActionRow {
+    let row = row(title, subtitle);
+    row.add_prefix(&gtk::Image::from_icon_name(icon));
+    row
+}
+
 pub fn switch(title: &str, subtitle: &str, on: bool) -> adw::SwitchRow {
     let row = plain(adw::SwitchRow::new(), title, subtitle);
     row.set_active(on);
@@ -56,9 +63,23 @@ pub fn expander(title: &str) -> adw::ExpanderRow {
 }
 
 pub fn group(title: &str) -> adw::PreferencesGroup {
+    leads(title, "")
+}
+
+// The same, with what it `says` below its title.
+pub fn leads(title: &str, says: &str) -> adw::PreferencesGroup {
     adw::PreferencesGroup::builder()
         .title(glib::markup_escape_text(title))
+        .description(glib::markup_escape_text(says))
         .build()
+}
+
+// Adds `child` to `page` in a group of its own, as a page puts space between its
+// groups only.
+pub fn alone(page: &adw::PreferencesPage, child: &impl IsA<gtk::Widget>) {
+    let alone = group("");
+    alone.add(child);
+    page.add(&alone);
 }
 
 #[expect(clippy::disallowed_methods)]
@@ -136,24 +157,30 @@ pub fn risk(rating: &str) -> usize {
     below.iter().position(|b| *b == rating).unwrap_or(3)
 }
 
-// Gives the `row` of something risky its colour, and a sign if it is dangerous.
-// Says whether it is risky.
-pub fn warns(row: &adw::ActionRow, rating: &str) -> bool {
+// Adds to `all` a line for something that an app may do: its rating, `what` it is,
+// if that is not all `below`, and what stands below that. What is risky has a
+// colour, and a sign if it is dangerous.
+pub fn line(all: &adw::PreferencesGroup, rating: &str, what: &str, below: &str) -> gtk::Widget {
+    let title = format!("{}: {what}", rated(rating));
+    let line = row(title.trim_end_matches(": "), below);
     match risk(rating) {
         3 => {
-            row.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
-            row.add_css_class("error");
+            line.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
+            line.add_css_class("error");
         }
-        2 => row.add_css_class("warning"),
-        _ => return false,
+        2 => line.add_css_class("warning"),
+        _ => {}
     }
-    true
+    all.add(&line);
+    line.upcast()
 }
 
-// What a person turns on before a yes to something dangerous, so that nobody
-// grants it by habit.
-pub fn sure() -> adw::SwitchRow {
-    switch("I understand what is Dangerous here", "", false)
+// Adds to `all` the switch that a person turns on before a yes to `may`, if
+// something in that is dangerous, so that nobody grants it by habit.
+pub fn sure(all: &adw::PreferencesGroup, may: &[Grant]) -> Option<adw::SwitchRow> {
+    let dangerous = may.iter().any(|grant| risk(&grant.rating) == 3);
+    let sure = dangerous.then(|| switch("I understand what is Dangerous here", "", false));
+    sure.inspect(|sure| all.add(sure))
 }
 
 // sam-jail's code for a rating in words: "Think twice" for "think-twice".
@@ -163,26 +190,57 @@ pub fn rated(code: &str) -> String {
     words
 }
 
+// What scrolls around `row`, and where the row begins and ends in what that shows.
+// A window that is out of sight lays nothing out yet.
+fn place(row: &gtk::Widget) -> Option<(gtk::ScrolledWindow, f64, f64)> {
+    let all = row.ancestor(gtk::ScrolledWindow::static_type());
+    let all = all.and_downcast::<gtk::ScrolledWindow>()?;
+    let at = row.compute_bounds(&all)?;
+    let end = f64::from(at.y() + at.height());
+    (at.height() > 0.0).then_some((all, at.y().into(), end))
+}
+
 // Scrolls the dialog no further than it takes to show the rows `risky`, or to
 // the first of them where not all fit: in a small window what SAM says above
 // them would leave them out of sight.
-fn in_sight(risky: &[adw::ActionRow]) -> Option<()> {
-    let (first, last) = (risky.first()?, risky.last()?);
-    let all = first.ancestor(gtk::ScrolledWindow::static_type())?;
-    let all = all.downcast::<gtk::ScrolledWindow>().ok()?;
-    let (first, last) = (first.compute_bounds(&all)?, last.compute_bounds(&all)?);
+fn in_sight(risky: &[gtk::Widget]) -> Option<()> {
+    let ((all, first, _), (_, _, last)) = (place(risky.first()?)?, place(risky.last()?)?);
     let (at, now) = (all.vadjustment(), all.vadjustment().value());
-    let end = f64::from(last.y() + last.height());
-    at.clamp_page(now + f64::from(first.y()), now + end);
+    at.clamp_page(now + first, now + last);
     Some(())
 }
 
-// Whether the page of `row` shows its end, or is scrolled past it. One that is
-// out of sight lays nothing out yet.
-pub fn passed(row: &adw::ActionRow) -> bool {
-    let all = row.ancestor(gtk::ScrolledWindow::static_type());
-    let at = all.and_then(|all| Some((row.compute_bounds(&all)?, all.height())));
-    at.is_some_and(|(at, all)| at.height() > 0.0 && at.y() + at.height() <= all as f32 + 1.0)
+// Whether the end of `row` is in sight, or was scrolled past.
+fn passed(row: &gtk::Widget) -> bool {
+    place(row).is_some_and(|(all, _, end)| end <= f64::from(all.height()) + 1.0)
+}
+
+// Says by `works` whether a yes to what `shown` asks may be given. That waits for
+// half a second, so that the second click of a double click never is the answer,
+// and until the person came past the last of the rows `risky`, to which it `leads`
+// them. After that it goes by the switch `sure`, if there is one.
+pub fn gate(
+    shown: &impl IsA<gtk::Widget>,
+    risky: Vec<gtk::Widget>,
+    mut leads: bool,
+    sure: Option<adw::SwitchRow>,
+    works: impl Fn(bool) + 'static,
+) {
+    let shown = shown.clone();
+    glib::spawn_future_local(async move {
+        loop {
+            glib::timeout_future(Duration::from_millis(500)).await;
+            // What went meanwhile may still have its last layout.
+            shown.root()?;
+            if shown.height() > 0 && risky.last().is_none_or(passed) {
+                break;
+            }
+            leads = leads && in_sight(&risky).is_none();
+        }
+        works(sure.as_ref().is_none_or(adw::SwitchRow::is_active));
+        sure?.connect_active_notify(move |sure| works(sure.is_active()));
+        Some(())
+    });
 }
 
 // Has `shown` take no click for half a second, so that the second click of a
@@ -204,10 +262,7 @@ pub fn named(file: &Path) -> String {
 
 // Asks the question of sam-jail, whose words `leads` stand right above the list
 // of what the app may do. Its button is red where a yes `removes` something.
-// Something rated "Dangerous" needs a switch turned on first. Any other yes waits
-// half a second, so that the second click of a double click on a switch, which
-// brought the question up, never is the answer, and until the riskiest lines are
-// in sight.
+// A yes has to come through gate().
 pub async fn agreed(
     parent: &impl IsA<gtk::Widget>,
     question: &Question,
@@ -219,53 +274,29 @@ pub async fn agreed(
     dialog.set_default_response(Some("no"));
     dialog.set_close_response("no");
     dialog.set_response_enabled("yes", false);
-    let may = &question.may;
     let (grants, mut risky) = (group(leads), vec![]);
-    // sam-jail names the riskiest last, as a terminal shows the last lines. The
-    // toolkit dims a row's second line, so the rating stands in the first.
-    for grant in may.iter().rev() {
-        let row = row(&format!("{}: {}", rated(&grant.rating), grant.words), "");
-        grants.add(&row);
-        if warns(&row, &grant.rating) {
-            risky.push(row);
+    // sam-jail names the riskiest last, as a terminal shows the last lines.
+    for grant in question.may.iter().rev() {
+        let line = line(&grants, &grant.rating, &grant.words, "");
+        if risk(&grant.rating) > 1 {
+            risky.push(line);
         }
     }
-    let dangerous = may.iter().any(|grant| risk(&grant.rating) == 3);
-    if dangerous {
-        let sure = sure();
-        sure.connect_active_notify(glib::clone!(
-            #[weak]
-            dialog,
-            move |sure| dialog.set_response_enabled("yes", sure.is_active())
-        ));
-        grants.add(&sure);
-    }
-    let ready = glib::clone!(
-        #[weak]
-        dialog,
-        move || {
-            // A window that is out of sight lays nothing out yet.
-            dialog.add_tick_callback(move |dialog, _| {
-                if dialog.height() == 0 || risky.iter().any(|row| row.height() == 0) {
-                    return glib::ControlFlow::Continue;
-                }
-                in_sight(&risky);
-                if !dangerous {
-                    dialog.set_response_enabled("yes", true);
-                }
-                glib::ControlFlow::Break
-            });
-        }
-    );
-    glib::timeout_add_local_once(Duration::from_millis(500), ready);
-    if !may.is_empty() {
+    let sure = sure(&grants, &question.may);
+    if !question.may.is_empty() {
         dialog.set_extra_child(Some(&grants));
     }
-    let look = match dangerous || removes {
+    let look = match sure.is_some() || removes {
         true => adw::ResponseAppearance::Destructive,
         false => adw::ResponseAppearance::Suggested,
     };
     dialog.set_response_appearance("yes", look);
+    let works = glib::clone!(
+        #[weak]
+        dialog,
+        move |on| dialog.set_response_enabled("yes", on)
+    );
+    gate(&dialog, risky, true, sure, works);
     dialog.choose_future(Some(parent)).await == "yes"
 }
 

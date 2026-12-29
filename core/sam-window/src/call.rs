@@ -6,9 +6,9 @@
 // `note` is a sentence for the person. A line `ask` is a question: the window
 // shows it and writes the word yes back, or no; a pipe that closes is a no
 // too. Where the question has a page, a changed setting is an answer as well,
-// and sam-jail asks anew. The last line is the reply. Each is read into a type of its own here,
-// so that a field that is missing or misspelt is an error the person sees,
-// and never passes for an empty one; in a question it is a no.
+// and sam-jail asks anew. The last line is the reply. Each is read into a type of
+// its own here, so that a field that is missing or misspelt is an error the
+// person sees, and never passes for an empty one; in a question it is a no.
 
 use crate::ask;
 use crate::new::NewPage;
@@ -235,10 +235,8 @@ pub fn in_terminal(id: &str) -> Result<(), Failed> {
 // The same as sam(), but for what sam-jail says beside its reply: `heard` gets
 // each sentence at once, and none at the person's yes; `notes` gets those since
 // the last question. The questions show above `parent`, each with what it said
-// before, but one that has a page shows on `new`, if there is one. That about a
-// new file has the file's name right above its list, as an app chooses what it
-// calls itself; SAM's words name any other app by its ID. `stop` asks sam-jail to end, which then replies that it did not finish, or
-// not at all.
+// before, but one that has a page shows on `new`, if there is one. `stop` asks
+// sam-jail to end, which then replies that it did not finish, or not at all.
 pub async fn until<T: DeserializeOwned>(
     parent: &impl IsA<gtk::Widget>,
     args: &[&OsStr],
@@ -247,10 +245,6 @@ pub async fn until<T: DeserializeOwned>(
     new: Option<&Rc<NewPage>>,
     heard: &dyn Fn(Option<&str>),
 ) -> Result<T, Failed> {
-    let of = match args {
-        [add, file, ..] if *add == "add" => format!("{}: ", ask::named(file.as_ref())),
-        _ => String::new(),
-    };
     let program = program()?;
     let mut all = vec![program.as_os_str(), "--ask".as_ref()];
     all.extend(args);
@@ -307,7 +301,7 @@ pub async fn until<T: DeserializeOwned>(
                         Some(end) => end + 1,
                         None => 0,
                     };
-                    let leads = of.clone() + &about.split_off(last);
+                    let leads = about.split_off(last);
                     notes.insert(0, about.trim_end().into());
                     question.says = take(notes).join("\n\n").trim().into();
                     match ask::agreed(parent, &question, &leads, removes).await {

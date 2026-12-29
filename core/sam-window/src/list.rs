@@ -7,7 +7,7 @@
 
 use crate::call::{sam, until, Added, App, Found, List, Question};
 use crate::look::{room, state};
-use crate::new::{self, NewPage};
+use crate::new;
 use crate::window::{below, focus, Main};
 use crate::{app, ask, pages};
 use adw::prelude::*;
@@ -84,10 +84,10 @@ fn row(
 }
 
 impl Main {
-    // A list for `many` rows on `side`, in the toolkit's look for a window's left
-    // side, below the grey `title`. That shows where the filter leaves both
-    // lists, and this one has a row.
-    fn rows(&self, side: &gtk::Box, title: &str, many: usize) -> ListBox {
+    // A part of the list, for `many` rows on `side`, in the toolkit's look for a
+    // window's left side, below the grey `title`. That shows where the filter
+    // leaves both parts, and this one has a row.
+    fn part(&self, side: &gtk::Box, title: &str, many: usize) -> ListBox {
         let title = Label::builder()
             .label(title)
             .css_classes(["heading", "dim-label", "caption-heading"])
@@ -141,17 +141,14 @@ impl Main {
     // chosen: the arrow keys would choose each row that they come to.
     pub fn mark(&self) {
         let (open, new) = (self.open.borrow(), self.new.borrow());
-        for rows in [&self.apps, &self.files] {
-            let rows = rows.borrow();
-            for row in (0..).map_while(|at| rows.row_at_index(at)) {
-                let name = row.widget_name();
-                let file = |new: &Rc<NewPage>| new.file == Path::new(&name);
-                let is = open.iter().any(|open| open.id == name) || new.iter().any(file);
-                row.set_selectable(is);
-                if is {
-                    rows.select_row(Some(&row));
-                }
-            }
+        for row in &*self.rows.borrow() {
+            let name = row.widget_name();
+            let file = new.iter().any(|new| new.file == Path::new(&name));
+            let is = file || open.iter().any(|open| open.id == name);
+            row.set_selectable(is);
+            let list = row.parent().and_downcast::<ListBox>();
+            list.filter(|_| is)
+                .inspect(|list| list.select_row(Some(row)));
         }
     }
 
@@ -194,7 +191,9 @@ impl Main {
         let side = gtk::Box::new(Orientation::Vertical, 0);
         self.boxed(&side, &apps, &mut all);
         self.found(&side, &found, &mut all);
+        self.rows.replace(all);
         self.mark();
+        let all = self.rows.borrow();
         if all.is_empty() {
             let (title, says, label, does) = if every == 0 {
                 let says = "Add an AppImage file, or drop one onto this window.";
@@ -223,7 +222,7 @@ impl Main {
 
     // Shows on `side` the `apps` SAM has, and puts their rows into `all`.
     fn boxed(self: &Rc<Self>, side: &gtk::Box, apps: &[&App], all: &mut Vec<ListBoxRow>) {
-        let boxed = self.rows(side, "Sandboxed", apps.len());
+        let boxed = self.part(side, "Sandboxed", apps.len());
         for app in apps {
             // The name is the app's own word, the ID is SAM's.
             let id = if app.app == app.name { "" } else { &app.app };
@@ -247,7 +246,6 @@ impl Main {
             boxed.append(&row);
             all.push(row);
         }
-        self.apps.replace(boxed);
     }
 
     // Has `row` do what `does` says once it is chosen: as an action, which a
@@ -269,7 +267,7 @@ impl Main {
     // new app's row opens its page, but not again while it is open. A newer
     // version of an app that SAM has gets a button for that.
     fn found(self: &Rc<Self>, side: &gtk::Box, files: &[&Found], all: &mut Vec<ListBoxRow>) {
-        let found = self.rows(side, "Not sandboxed", files.len());
+        let found = self.part(side, "Not sandboxed", files.len());
         for file in files {
             let (folder, name) = file.shown.rsplit_once('/').unwrap_or_default();
             // Its version stands at the end.
@@ -280,8 +278,7 @@ impl Main {
             let (path, of) = (PathBuf::from(&file.path), file.of.clone());
             if of.is_empty() {
                 self.opens(&row, move |main| {
-                    let open = main.new.borrow().as_ref().map(|new| new.file.clone());
-                    if open.as_ref() != Some(&path) {
+                    if !main.new.borrow().iter().any(|new| new.file == path) {
                         main.add(vec![Some(path.clone())], "");
                     }
                 });
@@ -299,7 +296,6 @@ impl Main {
             found.append(&row);
             all.push(row);
         }
-        self.files.replace(found);
     }
 
     // Lets the person choose an AppImage, to add it or as the newer version of
@@ -329,52 +325,39 @@ impl Main {
         }
         let main = self.clone();
         glib::spawn_future_local(async move {
-            let names: Vec<_> = files.iter().flatten().map(|f| ask::named(f)).collect();
-            let why = "SAM still adds another app. Add this one again after that:";
-            let why = format!("{why}\n{}", names.join("\n"));
+            let mut why = "SAM still adds another app. Add this one again after that:".to_owned();
+            for file in files.iter().flatten() {
+                why += &format!("\n{}", ask::named(file));
+            }
             ask::tell(&main.window, "SAM Did Not Take the File", &why).await;
         });
     }
 
-    // Adds the AppImages that the person chose in this window, one after the
-    // other, as each may ask a question; or gives the app `of` the one there is as
-    // its newer version. That is a no to the page of a new app that is open, whose
-    // add then goes on with these.
+    // Adds the first of the AppImages that the person chose in this window, or
+    // gives it to the app `of` as its newer version. That is a no to the page of a
+    // new app that is open. Any other add has to end first.
     pub fn add(self: &Rc<Self>, files: Vec<Option<PathBuf>>, of: &str) {
-        self.leave();
-        self.next.replace((files, of.to_owned()));
-        if self.adds.replace(true) {
-            return;
+        if self.adds.get() && self.new.borrow().is_none() {
+            return self.toast("SAM still adds another app. Open this one after that.");
         }
-        let main = self.clone();
+        let Some(Some(file)) = files.first().cloned() else {
+            // It lies in no folder of this computer.
+            return self.toast("SAM cannot use this file");
+        };
+        if files.len() > 1 {
+            self.toast("SAM opens one file at a time");
+        }
+        self.leave();
+        self.adds.set(true);
+        let (main, of) = (self.clone(), of.to_owned());
         glib::spawn_future_local(async move {
-            loop {
-                let (files, of) = main.next.take();
-                if files.is_empty() {
-                    break;
-                }
-                let mut files = files.into_iter();
-                while let Some(file) = files.next() {
-                    let Some(file) = file else {
-                        // It lies in no folder of this computer.
-                        main.toast("SAM cannot use this file");
-                        continue;
-                    };
-                    let stays = main.add_one(&file, &of, false).await;
-                    if !stays && files.len() > 0 {
-                        // Another page would come over what they look at now.
-                        main.toast("SAM did not look at the other files");
-                        break;
-                    }
-                }
-            }
-            main.adds.set(false);
+            main.add_one(&file, &of, false).await;
+            main.refresh();
         });
     }
 
-    // The same for one; `itself` is the person's yes to let it unpack itself. Says
-    // whether they are still there, and did not leave the page of a new app.
-    async fn add_one(self: &Rc<Self>, file: &Path, of: &str, itself: bool) -> bool {
+    // The same for `file`; `itself` is the person's yes to let it unpack itself.
+    async fn add_one(self: &Rc<Self>, file: &Path, of: &str, itself: bool) {
         let stop = gio::Cancellable::new();
         let (waits, cancel) = ask::waits("SAM looks at the app…", &stop);
         let cancel = Cell::new(Some(cancel));
@@ -411,7 +394,13 @@ impl Main {
         let done = until::<Added>(window, &args, &stop, &mut notes, new.as_ref(), &heard).await;
         agreed();
         waits.dismiss();
+        let left = new.as_ref().is_some_and(|new| new.left.get());
         let stays = new.as_ref().is_none_or(|new| new.stays());
+        // It added nothing, and its page goes, before the window says why.
+        if done.is_err() && new.is_some() && stays {
+            self.new.take();
+            self.closes(file);
+        }
         match done {
             // Its page opens, anew where it was open, with what SAM said; but not
             // over what a person looks at who went elsewhere.
@@ -421,7 +410,12 @@ impl Main {
                     true => "updated",
                     false => "added",
                 };
-                let name = if name.is_empty() { &app } else { &name };
+                // Its name is the app's own word, and so stands in quotes.
+                let name = if name.is_empty() {
+                    app.clone()
+                } else {
+                    format!("{name:?}")
+                };
                 self.toast(&format!("SAM {did} {name}"));
                 self.hints.borrow_mut().insert(app.clone(), (notes, None));
                 if stays {
@@ -451,12 +445,9 @@ impl Main {
                 ask::tell(window, "SAM Did Not Take the File", &notes.join("\n\n")).await;
             }
         }
-        // It added nothing, and its page goes.
-        if new.is_some_and(|new| new.stays()) {
-            self.leave();
-            self.split.set_show_content(false);
+        // Once they left its page, SAM may add another one already.
+        if !left {
+            self.adds.set(false);
         }
-        self.refresh();
-        stays
     }
 }

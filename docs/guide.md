@@ -53,13 +53,13 @@ asks you to weaken your computer.
 **In the window:** pick the AppImage under *Not sandboxed*. SAM finds those in
 your Downloads folder and in `~/Applications`, `~/AppImages`, `~/.local/bin` and
 `~/bin`. For any other one, press the *+* above the list, or drop the file on
-the window.
+the window. SAM opens one file at a time.
 
 1. SAM unpacks the file in a sealed box, which takes some seconds, and opens its
    page. Nothing of the app has run by then.
-2. Read *What the app may do* at the top of the page. The riskiest comes first,
-   and the label above the app's name says how risky the settings are as a
-   whole.
+2. Read the *Overview* at the top of the page. It names all that the app may do.
+   The riskiest comes first, and the label above the app's name says how risky
+   the settings are as a whole.
 3. Change what you do not agree with, further down on the page. SAM judges the
    settings anew after each change.
 4. Press *Create Sandbox*. SAM stores exactly the settings that the page shows,

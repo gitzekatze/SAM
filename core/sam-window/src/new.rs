@@ -6,13 +6,14 @@
 // no, by which nothing of the file stays. The page decides nothing: the rows,
 // their words and their ratings all come with the question.
 //
-// All that the app may do stands at the top, a short line for each thing, the
-// riskiest first and in SAM's words. The settings below have them all. Each
+// All that the app may do stands at the top, the riskiest first: a line for each
+// risky thing, in SAM's words, and one that names all of each other rating, so
+// that nobody faces a wall of text. The settings below say more of each. Each
 // question has one answer, and the button is one question's alone: it waits
 // half a second, and until the person came past each risky line that is new to
 // them. What is Dangerous needs a switch turned on first, anew each time.
 
-use crate::app::{Set, Settings};
+use crate::app::Set;
 use crate::ask;
 use crate::call::{Grant, Page, Row};
 use crate::head::{self, Head};
@@ -21,10 +22,8 @@ use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use glib::clone;
 use std::cell::{Cell, RefCell};
-use std::cmp::Reverse;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Duration;
 
 pub struct NewPage {
     main: Rc<Main>,
@@ -34,6 +33,8 @@ pub struct NewPage {
     content: adw::Bin,
     // Ends sam-jail, as long as it asks nothing.
     stop: gio::Cancellable,
+    // Whether the person left this page before a yes.
+    pub left: Cell<bool>,
     // The answer to the question that is open, and what tells that it is there:
     // none while no question is.
     answer: RefCell<String>,
@@ -44,8 +45,6 @@ pub struct NewPage {
     notes: RefCell<Vec<String>>,
     last: RefCell<String>,
     seen: RefCell<Vec<Row>>,
-    // Whether the rarely needed rows are open.
-    rare: Rc<Cell<bool>>,
 }
 
 // Opens the page of `file` in place of all that is open, above the start page,
@@ -60,14 +59,15 @@ pub fn open(main: &Rc<Main>, file: &Path, stop: &gio::Cancellable) -> Rc<NewPage
         head,
         content,
         stop: stop.clone(),
+        left: Cell::default(),
         answer: RefCell::default(),
         given: RefCell::default(),
         rows: RefCell::default(),
         notes: RefCell::default(),
         last: RefCell::default(),
         seen: RefCell::default(),
-        rare: Rc::default(),
     });
+    main.rare.set(false);
     main.open.take();
     main.new.replace(Some(new.clone()));
     let start = main.pages.find_page("start");
@@ -92,10 +92,8 @@ impl NewPage {
         self.head.does.set_sensitive(false);
         let row = ask::row(says, "");
         row.add_prefix(&gtk::Spinner::builder().spinning(true).build());
-        let group = ask::group("");
-        group.add(&row);
         let shown = adw::PreferencesPage::new();
-        shown.add(&group);
+        ask::alone(&shown, &row);
         self.content.set_child(Some(&shown));
         self.content.set_sensitive(true);
         self.content.child_focus(gtk::DirectionType::TabForward);
@@ -114,6 +112,7 @@ impl NewPage {
 
     // The person goes elsewhere: a no, or the end of SAM's look.
     pub fn leaves(&self) {
+        self.left.set(true);
         if !self.says("no".into()) {
             self.stop.cancel();
         }
@@ -135,8 +134,8 @@ impl NewPage {
         }
         let given = gio::Cancellable::new();
         self.given.replace(Some(given.clone()));
-        let old = self.notes.borrow().clone();
-        if notes.get(1..) == Some(&old) && *self.rows.borrow() == page.rows {
+        let same = notes.get(1..) == Some(&self.notes.borrow()[..]);
+        if same && *self.rows.borrow() == page.rows {
             let why = notes.remove(0);
             ask::tell(&self.main.window, "SAM Did Not Change the Setting", &why).await;
         }
@@ -150,11 +149,12 @@ impl NewPage {
     }
 
     fn show(self: &Rc<Self>, button: &str, may: &[Grant], page: &Page, notes: &[String]) {
-        let aside = self.main.aside();
+        let last = self.last.take();
+        // Who changed something by the mouse is here, wherever the keyboard is.
+        let aside = last.is_empty() && self.main.aside();
         self.head
             .asks(page, may.last().map_or("", |grant| &grant.rating));
-        let create = "Create the sandbox with the settings below";
-        let create = head::main(button, "security-high-symbolic", create);
+        let create = head::main(button, "security-high-symbolic", "");
         ask::call(&create, button);
         create.set_sensitive(false);
         create.connect_clicked(clone!(
@@ -169,41 +169,49 @@ impl NewPage {
         }
         self.head.does.append(&create);
         let shown = adw::PreferencesPage::new();
-        let all = ask::group("What the app may do");
+        // The icon is a light bulb.
+        let hint = |says: &str, below: &str| {
+            ask::alone(
+                &shown,
+                &ask::signed("dialog-information-symbolic", says, below),
+            );
+        };
+        let says = "SAM proposes these settings for this app. Adjust them below, then click \
+                    Create Sandbox.";
+        hint("Not sandboxed yet", &format!("{says} {}", page.says));
+        let all = ask::leads(
+            "Overview",
+            "How much this app can reach with the settings below.",
+        );
         shown.add(&all);
-        let on = |row: &&Row| row.value != "off" && !row.rating.is_empty();
-        let mut on: Vec<_> = page.rows.iter().filter(on).collect();
-        on.sort_by_key(|row| Reverse(ask::risk(&row.rating)));
-        let (mut risky, mut lines) = (vec![], vec![]);
-        for row in on {
-            let value = row.choices.iter().find(|choice| choice.value == row.value);
-            let value = value.map_or(String::new(), |choice| format!(", {}", choice.title));
-            let says = format!("{}: {}{value}", ask::rated(&row.rating), row.title);
-            // All others say more at the setting itself.
-            let words = match ask::risk(&row.rating) {
-                0 | 1 => "",
-                _ => &row.words,
-            };
-            let line = ask::row(&says, words);
-            if ask::warns(&line, &row.rating) {
-                risky.push(row.clone());
+        let what = |row: &Row| {
+            let mut what = row.title.clone();
+            // A switch, which has two choices, says enough by its name.
+            let list = row.choices.iter().filter(|_| row.choices.len() > 2);
+            for one in list.filter(|one| one.value == row.value) {
+                what += &format!(" ({})", one.title.to_lowercase());
             }
-            all.add(&line);
-            lines.push(line);
-        }
-        let dangerous = may.iter().any(|grant| ask::risk(&grant.rating) == 3);
-        let sure = dangerous.then(ask::sure);
-        if let Some(sure) = &sure {
-            all.add(sure);
-        }
-        let about = ask::group("");
-        about.add(&ask::row("Not sandboxed yet", &page.says));
-        for note in notes {
-            let row = ask::row(note, "");
-            row.add_prefix(&gtk::Image::from_icon_name("dialog-information-symbolic"));
-            about.add(&row);
-        }
-        shown.add(&about);
+            what
+        };
+        let on = |row: &&Row| row.value != "off" && !row.rating.is_empty();
+        let mut on: Vec<_> = page.rows.iter().filter(on).cloned().collect();
+        on.sort_by_key(|row| 3 - ask::risk(&row.rating));
+        // A line for each risky thing, and one for all of each other rating.
+        let line = |same: &[Row]| {
+            let what: Vec<_> = same.iter().map(what).collect();
+            let (rating, what) = (&same[0].rating, what.join(", "));
+            match ask::risk(rating) {
+                0 | 1 => ask::line(&all, rating, "", &what),
+                _ => ask::line(&all, rating, &what, &same[0].words),
+            }
+        };
+        let same = |a: &Row, b: &Row| a.rating == b.rating && ask::risk(&a.rating) < 2;
+        let mut lines: Vec<_> = on.chunk_by(same).map(line).collect();
+        let top = lines.first().cloned();
+        on.retain(|row| ask::risk(&row.rating) > 1);
+        lines.truncate(on.len());
+        let sure = ask::sure(&all, may);
+        notes.iter().for_each(|note| hint(note, ""));
         let set: Set = Rc::new(clone!(
             #[weak(rename_to = new)]
             self,
@@ -212,44 +220,43 @@ impl NewPage {
                 new.says(serde_json::json!([key, value]).to_string());
             }
         ));
-        let last = self.last.take();
-        let rows = Settings {
-            main: &self.main,
-            rows: &page.rows,
-            last: &last,
-            rare: &self.rare,
-            set: &set,
-        };
-        let (_, changed) = rows.show(&shown, &|_| {});
+        let (_, changed) = self.main.settings(&shown, &page.rows, &last, &set, &|_| {});
         self.content.set_child(Some(&shown));
         self.content.set_sensitive(true);
         self.head.does.set_sensitive(true);
-        // What is risky by the change itself stands at the row that was changed.
+        // What is risky by the change itself stands at the row that was changed,
+        // too, so it is enough to come past that one.
         let seen = self.seen.borrow();
-        let old = |row: &Row| row.key == last || seen.contains(row);
-        let new = !risky.iter().all(old);
-        let end = lines[..risky.len()].last().filter(|_| new).cloned();
-        let top = lines.into_iter().next().map(Cast::upcast);
-        if let Some(row) = changed.filter(|_| !new).or(top).filter(|_| !aside) {
+        let new: Vec<_> = on.iter().filter(|row| !seen.contains(row)).collect();
+        let changed = changed.filter(|_| new.iter().all(|row| row.key == last));
+        let ends = match &changed {
+            _ if new.is_empty() => vec![],
+            Some(row) => vec![row.clone()],
+            None => lines,
+        };
+        if let Some(row) = changed.or(top).filter(|_| !aside) {
             focus(&row);
         }
-        let page = self.clone();
-        glib::spawn_future_local(async move {
-            let _ = ask::calm(&shown).await;
-            while end.as_ref().is_some_and(|end| !ask::passed(end)) {
-                if shown.root().is_none() {
-                    return;
-                }
-                glib::timeout_future(Duration::from_millis(200)).await;
+        // Its button says what it does, or what has to come before that.
+        let tells = |create: &gtk::Button, works: bool| {
+            let says = match works {
+                true => "Create the sandbox with the settings below",
+                false => "First look through everything rated Think twice or Dangerous",
+            };
+            create.set_tooltip_text(Some(says));
+            create.update_property(&[gtk::accessible::Property::Description(says)]);
+        };
+        tells(&create, ends.is_empty());
+        ask::calm(&shown);
+        let works = clone!(
+            #[weak(rename_to = new)]
+            self,
+            move |yes| {
+                new.seen.replace(on.clone());
+                tells(&create, true);
+                create.set_sensitive(yes);
             }
-            page.seen.replace(risky);
-            match sure {
-                Some(sure) => {
-                    let sure = sure.bind_property("active", &create, "sensitive");
-                    sure.sync_create().build();
-                }
-                None => create.set_sensitive(true),
-            }
-        });
+        );
+        ask::gate(&shown, ends, false, sure, works);
     }
 }

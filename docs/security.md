@@ -998,8 +998,9 @@ and shows what an app says of itself as plain text. A new app has a page there,
 and only the button *Create Sandbox* says yes. It works half a second after each
 question at the earliest, and once the person came past all that is rated *Think
 twice* or *Dangerous* and new to them; what is *Dangerous* needs a switch too.
-To go elsewhere is a no, and as long as the page is open, no other program can
-put another file in its place.
+The yes to any other question of SAM's in the window waits in the same way. To go
+elsewhere is a no, and as long as the page is open, no other program can put
+another file in its place.
 
 **Limits**
 
