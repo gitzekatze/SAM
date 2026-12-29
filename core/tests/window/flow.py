@@ -732,12 +732,24 @@ for _ in range(2):
     run("touch", "stand-in/end")
 gone("Less safe")
 
-# So does what a start from elsewhere lacks, until it ends, but not how another
-# one ended by the log. Where SAM ends without a word, the window claims no more.
-run("sed", "-i", '2s/false/true/; s/"lost": ./&"No fence"/', "stand-in/info.json")  # It runs.
-key("F5")
-see("No fence")
+# Where SAM says it late, the label changes with it, on the page and in the list.
+run("touch", "stand-in/late")
+press("Launch <b> & _x")
+time.sleep(17)  # Until the window looks no more by itself: it does so for 15 seconds after a start.
+run("sed", "-i", 's/"lost": ./&"No fence"/', "stand-in/info.json", "stand-in/list.json")
+run("sed", "-i", "2s/false/true/", "stand-in/info.json")  # It runs.
+run("rm", "stand-in/late")
+see("Less safe")
 label("Protection missing")
+back("appimage-example-1")
+label("Protection missing")
+pick("appimage-example-1")
+run("touch", "stand-in/end")
+gone("Less safe")
+
+# What a start from elsewhere lacks shows too, but not how another one ended by
+# the log. Where SAM ends without a word, the window claims no more.
+see("No fence")
 assert not any("exited normally" in part.get_name() for part in parts())
 
 # A start that fails after the person went back leads to the app's log from

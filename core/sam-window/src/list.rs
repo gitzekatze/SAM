@@ -1,9 +1,9 @@
 // The window's left side: the apps SAM has, with what needs the person's
 // attention, the AppImages SAM found and does not have yet, each with a label
-// for how it is, and the ways to add one. A row bears the name of what it stands for, an app's ID or a file's
-// path, as its widget's name, which nobody sees. Nothing here decides: sam-jail
-// looks at each file, asks before it adds it, and adds nothing without the
-// person's yes.
+// for how it is, and the ways to add one. A row bears the name of what it
+// stands for, an app's ID or a file's path, as its widget's name, which nobody
+// sees. Nothing here decides: sam-jail looks at each file, asks before it adds
+// it, and adds nothing without the person's yes.
 
 use crate::call::{sam, until, Added, List, Question};
 use crate::look::state;
@@ -141,7 +141,7 @@ impl Main {
                 };
                 let about = [id, runs, says];
                 let about: Vec<_> = about.into_iter().filter(|a| !a.is_empty()).collect();
-                let row = ask::labelled(&app.name, &about.join("\n"), &state(&app.state));
+                let row = ask::labelled(&app.name, &about.join("\n"), &state(app.is()));
                 row.add_prefix(&icon(&app.icon, 32));
                 row.set_widget_name(&app.app);
                 // As an action, which a screen reader offers too.

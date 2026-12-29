@@ -102,10 +102,9 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>) -> (adw::NavigationPage,
 }
 
 impl Head {
-    // Shows `app`, whose file is `path`, which is in the state `is` and may do
-    // what `rows` say.
-    pub fn show(&self, app: &App, path: &str, is: &str, rows: &[Row]) {
-        let (is, may) = (state(is), tags(rows));
+    // Shows `app`, whose file is `path`, and which may do what `rows` say.
+    pub fn show(&self, app: &App, path: &str, rows: &[Row]) {
+        let (is, may) = (state(app.is()), tags(rows));
         let labels: Vec<_> = std::iter::once(&is)
             .chain(&may)
             .map(|l| l.label())

@@ -148,8 +148,8 @@ it may do now. In a low window only the first of them stays.
 - **Red** is for what SAM rates *Dangerous*, and for an app that is damaged or
   runs without a part of its protection.
 
-What every app with a window may do has no label, and neither do a few harmless
-settings. The list below shows everything.
+What every app with a window may do has no label, and neither do a few settings
+of little risk. The list below shows everything.
 
 **On the command line:** `info` shows every permission with its key and its
 possible values, and `set` changes one or several:
