@@ -49,6 +49,10 @@ fn the_filter_shows_what_the_tables_say_wherever_the_output_is_cut() {
     // vte 0.15.0 loses the `a` where it gets these pieces as they are.
     let bytes = asked(false, &[b"\xc3", b"\xa9a\xc3\xa9\x9b\xff\xe2\x82"]);
     assert_eq!(bytes, ["éaé\u{fffd}", ""]);
+    // However many keyboard modes the app stacked, the same code empties the
+    // stack: the deepest holds 4,096, Alacritty's.
+    let stacked = |many| asked(true, &[&b"\x1b[>31u".repeat(many)])[1].clone();
+    assert_eq!(stacked(5000), stacked(1));
     // Nor does a request pass that ends only once SAM no longer reads what
     // the terminal answers.
     let mut filter = Filter::default();
@@ -190,6 +194,25 @@ fn nothing_holds_sam_once_the_app_has_ended() {
     let app = "sleep 1; head -c 300000 /dev/zero && exit 7";
     assert!(waited(ran(app, &terminal, &terminal, 7), false) < 5000);
     window.join().unwrap();
+}
+
+// Once the app has ended and the person has their terminal back, Ctrl-Z does
+// what it did before the app ran, here nothing, as under some programs that
+// start others. SAM may go on after that, until the desktop's question about a
+// file that the app opened is answered.
+#[test]
+fn ctrl_z_does_what_it_did_once_the_app_has_ended() {
+    let (_screen, terminal) = terminal();
+    let [person, output, errors] = [(); 3].map(|()| terminal.try_clone().unwrap());
+    let (mut command, log) = (Command::new("true"), Default::default());
+    let own = streams(&mut command, Some(person.into()), output, errors, &log);
+    let (mut own, _) = own.unwrap();
+    // SAFETY: it hands the signal to no code, and gives what had it before.
+    let stop = |does| unsafe { libc::signal(libc::SIGTSTP, does) };
+    stop(libc::SIG_IGN);
+    own.begins();
+    own.ended(|| false);
+    assert_eq!(stop(libc::SIG_DFL), libc::SIG_IGN);
 }
 
 // An app that turns the terminal's focus reports on, asks it something and
