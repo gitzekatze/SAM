@@ -139,11 +139,14 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .height_request(294)
         .content(&toasts)
         .build();
-    // Larger text needs more room for both sides.
-    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
-        adw::BreakpointConditionLengthType::MaxWidth,
-        720.0,
-        adw::LengthUnit::Sp,
+    // Larger text needs more room for both sides, but smaller text no less.
+    let most = |unit| {
+        let width = adw::BreakpointConditionLengthType::MaxWidth;
+        adw::BreakpointCondition::new_length(width, 720.0, unit)
+    };
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_or(
+        most(adw::LengthUnit::Sp),
+        most(adw::LengthUnit::Px),
     ));
     narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
     window.add_breakpoint(narrow);
