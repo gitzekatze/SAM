@@ -42,11 +42,13 @@ words.
   run, need a review, or may not start.
   [The guide](docs/guide.md#see-and-change-what-an-app-may-do) says how.
 - A folder that you added to an app now stays in its list when you set it to
-  "No access", so you can switch it on again. The new button "Remove" takes it off the
-  list, and never deletes the folder itself. On the command line,
+  "No access", so you can switch it on again. The × at the end of its row takes it off
+  the list, and never deletes the folder itself. On the command line,
   `sam-jail set ID folder:PATH=off` keeps it in the list, and `folder:PATH=remove`
-  takes it off. A script that uses `off` still takes the folder away from the app. An
-  older copy of this new SAM cannot read the settings of an app with such a folder.
+  takes it off. A script that uses `off` still takes the folder away from the app.
+  Where a folder that is off lies in one that is on, SAM says that the app still
+  reaches it. An older copy of this new SAM can read neither the settings of an app
+  with a folder that is off nor a preset with one.
 - You can save the settings of an app as a preset with a name of your own, and
   give them to other apps: under "My Presets" on an app's page and in the Permission
   Manager. The page of a new app applies a preset, too. "My Presets" in the menu shows

@@ -245,7 +245,8 @@ without asking" takes these questions away.
   the app, and "SAM proposed" where you allowed less. Rest the mouse on a setting
   to read all that it gives the app. *Add a Folder…* adds a folder, at first for
   reading only. With *No access* it stays in the list, and you can switch it on
-  again. *Remove* takes it off the list. That never deletes the folder itself.
+  again. The × at the end of its row takes it off the list. That never deletes the
+  folder itself.
 - **Always:** what every app may do, whatever you set.
 
 Coloured labels at the top of the page show at a glance how the app is and what
