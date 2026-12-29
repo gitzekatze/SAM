@@ -104,8 +104,8 @@ impl Main {
 
     // Adds the block "My Presets" to the page `shown` of the apps `ids`: the field that
     // saves the settings of one app, and the list to apply a preset from, which does
-    // `set`, once there is a preset. `each` gets that list, which is also what this gives
-    // where a preset was changed `last`.
+    // `set`, once there is a preset. `each` gets that list and its button. This gives the
+    // list where a preset was applied `last`.
     pub fn block(
         self: &Rc<Self>,
         shown: &adw::PreferencesPage,
@@ -116,7 +116,12 @@ impl Main {
     ) -> Option<gtk::Widget> {
         let group = ask::leads("My Presets", "Settings under a name, for other apps too.");
         shown.add(&group);
-        let row = ask::choice("Apply one of your presets", "SAM asks first.", &[], 0);
+        let row = ask::choice(
+            "Apply one of your presets",
+            "SAM says what changes.",
+            &[],
+            0,
+        );
         let names = self.shelf.names.clone();
         row.set_model(Some(&names));
         let mut hides: gtk::Widget = group.clone().upcast();
@@ -124,8 +129,9 @@ impl Main {
             group.add(&field(self, Some(format!("like={id}"))));
             hides = row.clone().upcast();
         }
-        let some = names.bind_property("n-items", &hides, "visible");
-        some.transform_to(|_, n: u32| Some(n > 0))
+        names
+            .bind_property("n-items", &hides, "visible")
+            .transform_to(|_, n: u32| Some(n > 0))
             .sync_create()
             .build();
         let apply = ask::button("_Apply", "Apply the preset");
@@ -144,6 +150,8 @@ impl Main {
         group.add(&row);
         let row = row.upcast();
         each(&row);
+        // The toolkit tells a screen reader only of what is grey by itself.
+        each(apply.upcast_ref());
         (last == "like").then_some(row)
     }
 }
@@ -254,8 +262,8 @@ fn list(main: &Rc<Main>, sheet: &Rc<Sheet>) {
         row.connect_activated(move |_| opens(&to, &called));
         let (main, sheet) = (main.clone(), sheet.clone());
         bin.connect_clicked(move |_| {
-            let args = vec!["remove".into(), format!("preset:{name}")];
-            change(&main, &sheet, &name, args);
+            let preset = format!("preset:{name}");
+            change(&main, &sheet, &name, vec!["remove".into(), preset]);
         });
     }
     rows.iter().for_each(|row| group.add(row));
