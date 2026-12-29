@@ -23,6 +23,11 @@ words.
   [Permissions](docs/permissions.md#game-controllers) says which programs find
   it.
 
+- SAM finds AppImages in more places: those that your menu or your login starts
+  without SAM, wherever they are, and those in folders that you name with
+  `sam-jail folders --add FOLDER`. In each folder it looks two levels down.
+  [The guide](docs/guide.md#where-sam-looks-for-appimages) says what it leaves out.
+
 ### If you had the earlier SAM
 
 The new SAM takes over nothing from it, and both call their program
