@@ -66,6 +66,11 @@ pub fn choice(title: &str, subtitle: &str, choices: &[&str], now: usize) -> adw:
     row
 }
 
+// A field for a text, with a pencil; `title` is the window's own.
+pub fn entry(title: &str) -> adw::EntryRow {
+    adw::EntryRow::builder().title(title).build()
+}
+
 // A row that opens to show more rows; `title` is the window's own.
 pub fn expander(title: &str) -> adw::ExpanderRow {
     adw::ExpanderRow::builder().title(title).build()

@@ -9,6 +9,7 @@ use crate::app::{self, AppPage, Sheet};
 use crate::call::List;
 use crate::left::{sign, Left};
 use crate::new::NewPage;
+use crate::presets::{self, Shelf};
 use crate::several::{self, Several};
 use crate::{ask, pages, ID};
 use adw::prelude::*;
@@ -58,6 +59,7 @@ pub struct Main {
     pub warns: Cell<&'static str>,
     // The app page that is open, to read it anew.
     pub open: RefCell<Option<Rc<AppPage>>>,
+    pub shelf: Shelf,
     // A read is under way; somebody asked for one.
     reads: Cell<bool>,
     pub asked: Cell<bool>,
@@ -130,6 +132,7 @@ pub fn focus(row: &impl IsA<gtk::Widget>) {
 // Makes the window, which then reads the apps.
 pub fn open(app: &adw::Application) -> Rc<Main> {
     let menu = gio::Menu::new();
+    menu.append(Some("My _Presets"), Some("win.presets"));
     menu.append(Some("_Check This Computer"), Some("win.check"));
     menu.append(Some("_About SAM"), Some("win.about"));
     menu.append(Some("_Quit"), Some("app.quit"));
@@ -224,6 +227,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         checks: Cell::default(),
         warns: Cell::default(),
         open: RefCell::default(),
+        shelf: Shelf::new(),
         reads: Cell::default(),
         asked: Cell::default(),
     });
@@ -258,6 +262,8 @@ impl Main {
             action("computer", |main| main.computer()),
             action("about", |main| main.about()),
             action("several", several::open),
+            action("presets", |main| presets::open(main, false)),
+            action("preset", |main| presets::open(main, true)),
             action("back", |main| {
                 let several = main.several.borrow().clone();
                 several.inspect(|several| several.back());
@@ -361,12 +367,15 @@ impl Main {
         self.front().and_then(|page| page.tag()).as_deref() == Some(tag)
     }
 
-    // The settings that the Permission Manager shows, or else those of the app that
-    // is open.
-    fn sheet(&self) -> Option<Rc<Sheet>> {
+    // The settings that the Permission Manager shows, or the page of the person's
+    // presets, or else those of the app that is open.
+    fn sheet(self: &Rc<Self>) -> Option<Rc<Sheet>> {
         let several = self.several.borrow();
         let several = several.as_ref().map(|several| several.sheet.clone());
-        several.or_else(|| Some(self.open.borrow().as_ref()?.sheet.clone()))
+        let front = |one: &&Rc<Sheet>| self.front().as_ref() == Some(&one.page);
+        let own = || self.shelf().iter().find(front).cloned();
+        let open = || Some(self.open.borrow().as_ref()?.sheet.clone());
+        several.or_else(own).or_else(open)
     }
 
     // What has the keyboard's focus.
@@ -415,14 +424,23 @@ impl Main {
     // while it slides in, the page before it can take the focus too, and loses
     // it to the list once it is out of sight.
     fn computer(&self) {
+        let page = self.pages.find_page("computer");
+        page.inspect(|page| self.above(page));
+        self.computer.child_focus(gtk::DirectionType::TabForward);
+    }
+
+    // Brings `page` over what is open, or back to it where others lie above it.
+    pub fn above(&self, page: &adw::NavigationPage) {
         self.whole.pop();
         self.leave();
         self.clear();
-        if !self.shows("computer") {
-            self.pages.push_by_tag("computer");
+        match self.pages.previous_page(page) {
+            Some(_) => {
+                self.pages.pop_to_page(page);
+            }
+            None => self.pages.push(page),
         }
         self.split.set_show_content(true);
-        self.computer.child_focus(gtk::DirectionType::TabForward);
     }
 
     // Checks this computer anew, and shows that: the check first, as the page is
@@ -458,6 +476,7 @@ impl Main {
                     _ => {}
                 }
                 if !stop.is_cancelled() {
+                    main.presets(&stop).await;
                     main.read(&stop).await;
                 }
                 if ends() {

@@ -528,7 +528,11 @@ impl AppPage {
             move |key: &str, _: &[String], value: &str| app.set(key, value)
         ));
         let waits = |row: &gtk::Widget| self.waits(row);
-        let changed = (self.main).settings(&shown, all, &now.notes, &last, &set, &waits);
+        let mut changed = (self.main).settings(&shown, all, &now.notes, &last, &set, &waits);
+        if !all.rows.is_empty() {
+            let id = [self.id.clone()];
+            changed = changed.or((self.main).block(&shown, &id, &last.0, &set, &waits));
+        }
         let log = self.button("Show the _Log", "", |app| pages::log(&app.main, &app.id));
         ask::alone(&shown, &log);
         if app.state != "broken" {

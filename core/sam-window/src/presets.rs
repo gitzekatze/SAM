@@ -1,0 +1,307 @@
+// The person's own presets: sets of permissions that they saved under a name. A page
+// lists them, above what is open, as the check of this computer does. "+" there makes
+// an empty one, a click opens one as a page of settings, the same rows as on the page of
+// an app, and a bin deletes it. The block "My Presets" on the page of an app saves its
+// settings as a preset, and applies one, also to a new app and to several.
+//
+// sam-jail keeps the presets, and says what each one holds and how risky that is. It
+// also refuses a name, and asks before a preset is replaced, deleted or applied.
+
+use crate::app::{Set, Sheet};
+use crate::call::{sam, Failed, Preset, Presets};
+use crate::left::sign;
+use crate::window::{page, Main};
+use crate::{ask, head};
+use adw::prelude::*;
+use adw::{gio, glib, gtk};
+use glib::clone;
+use serde::de::IgnoredAny;
+use std::cell::{Cell, OnceCell, RefCell};
+use std::rc::Rc;
+
+pub struct Shelf {
+    // What SAM said of them last, or why it cannot tell.
+    all: RefCell<Result<Vec<Preset>, String>>,
+    // The names of those that can be used, for each list to apply one from.
+    names: gtk::StringList,
+    // Whether the page has the field for a new one.
+    adds: Cell<bool>,
+    // The page of all, and that of one, whose name is its title.
+    pages: OnceCell<[Rc<Sheet>; 2]>,
+}
+
+impl Shelf {
+    pub fn new() -> Shelf {
+        Shelf {
+            all: RefCell::new(Ok(vec![])),
+            names: gtk::StringList::new(&[]),
+            adds: Cell::default(),
+            pages: OnceCell::new(),
+        }
+    }
+}
+
+// Shows them all, or with the field for a new one where it `adds` that.
+pub fn open(main: &Rc<Main>, adds: bool) {
+    let [all, _] = main.shelf();
+    main.shelf.adds.set(adds);
+    // Grey, it gets the keyboard's focus as it is shown (Sheet::shows()).
+    all.content.set_sensitive(false);
+    main.above(&all.page);
+    list(main, all);
+    main.refresh();
+}
+
+impl Main {
+    pub fn shelf(self: &Rc<Self>) -> &[Rc<Sheet>; 2] {
+        self.shelf.pages.get_or_init(|| {
+            let sheet = |title, header| {
+                let content = adw::Bin::new();
+                Sheet::new(self, &page(title, &content, &header), &content)
+            };
+            let header = adw::HeaderBar::new();
+            header.pack_start(&sign("list-add-symbolic", "New preset", "win.preset"));
+            [
+                sheet("My Presets", header),
+                sheet("Preset", adw::HeaderBar::new()),
+            ]
+        })
+    }
+
+    // Reads them anew, and shows the page of them that the person has before them where
+    // something changed. `stop` ends the read.
+    pub async fn presets(self: &Rc<Self>, stop: &gio::Cancellable) {
+        let now = sam::<Presets>(&self.window, &["presets"], stop).await;
+        let both = self.shelf();
+        // A change makes this answer an old one, and is read after it.
+        if stop.is_cancelled() || self.asked.get() || both.iter().any(|one| one.changes.get()) {
+            return;
+        }
+        let mut now = now.map(|now| now.presets).map_err(|e| e.why);
+        for one in now.iter_mut().flatten() {
+            let all = &mut one.settings;
+            if all.risk.is_empty() {
+                all.raises = "Nothing is on".into();
+            }
+            // A preset is no app, which could miss something.
+            all.rows.iter_mut().for_each(|row| row.hint.clear());
+        }
+        if *self.shelf.all.borrow() != now {
+            let names = now.iter().flatten().filter(|one| one.says.is_empty());
+            let names: Vec<_> = names.map(|one| &one.name[..]).collect();
+            let all = &self.shelf.names;
+            all.splice(0, all.n_items(), &names);
+            *self.shelf.all.borrow_mut() = now;
+            both.iter().for_each(|one| one.again.set(true));
+        }
+        let front = self.front();
+        for (sheet, shows) in both.iter().zip([list, one]) {
+            if sheet.again.get() && front.as_ref() == Some(&sheet.page) {
+                shows(self, sheet);
+            }
+        }
+    }
+
+    // Adds the block "My Presets" to the page `shown` of the apps `ids`: the field that
+    // saves the settings of one app, and the list to apply a preset from, which does
+    // `set`, once there is a preset. `each` gets that list, which is also what this gives
+    // where a preset was changed `last`.
+    pub fn block(
+        self: &Rc<Self>,
+        shown: &adw::PreferencesPage,
+        ids: &[String],
+        last: &str,
+        set: &Set,
+        each: &dyn Fn(&gtk::Widget),
+    ) -> Option<gtk::Widget> {
+        let group = ask::leads("My Presets", "Settings under a name, for other apps too.");
+        shown.add(&group);
+        let row = ask::choice("Apply one of your presets", "SAM asks first.", &[], 0);
+        let names = self.shelf.names.clone();
+        row.set_model(Some(&names));
+        let mut hides: gtk::Widget = group.clone().upcast();
+        if let [id] = ids {
+            group.add(&field(self, Some(format!("like={id}"))));
+            hides = row.clone().upcast();
+        }
+        let some = names.bind_property("n-items", &hides, "visible");
+        some.transform_to(|_, n: u32| Some(n > 0))
+            .sync_create()
+            .build();
+        let apply = ask::button("_Apply", "Apply the preset");
+        apply.set_valign(gtk::Align::Center);
+        let set = set.clone();
+        apply.connect_clicked(clone!(
+            #[weak]
+            row,
+            move |_| {
+                if let Some(name) = names.string(row.selected()) {
+                    set("like", &[], &format!("preset:{name}"));
+                }
+            }
+        ));
+        row.add_suffix(&apply);
+        group.add(&row);
+        let row = row.upcast();
+        each(&row);
+        (last == "like").then_some(row)
+    }
+}
+
+// The field that saves a preset under the name in it: with the settings that `like`
+// names, or an empty one, which opens then. The page stays as it is meanwhile, and so
+// does the name where SAM does not save it.
+fn field(main: &Rc<Main>, like: Option<String>) -> impl IsA<gtk::Widget> + IsA<gtk::Editable> {
+    let row = ask::entry("Name for the new preset");
+    let save = ask::button("_Save", "Save the preset");
+    save.set_valign(gtk::Align::Center);
+    save.connect_clicked(clone!(
+        #[weak]
+        row,
+        move |_| row.emit_by_name("entry-activated", &[])
+    ));
+    row.add_suffix(&save);
+    let main = main.clone();
+    row.connect_entry_activated(move |row| {
+        // Once at a time.
+        if !row.is_editable() {
+            return;
+        }
+        row.set_editable(false);
+        let (main, row, like) = (main.clone(), row.clone(), like.clone());
+        glib::spawn_future_local(async move {
+            let (name, empty) = (row.text(), like.is_none());
+            let args = ["set".into(), format!("preset:{name}")];
+            let args: Vec<_> = args.into_iter().chain(like).collect();
+            let done = sam::<IgnoredAny>(&main.window, &args, &gio::Cancellable::new()).await;
+            row.set_editable(true);
+            match done {
+                Ok(_) if empty => opens(&main, &name),
+                Ok(_) => {
+                    row.set_text("");
+                    main.toast(&format!("SAM saved your preset {name:?}"));
+                    main.refresh();
+                }
+                Err(e) => tells(&main, "Save", &e).await,
+            }
+        });
+    });
+    row
+}
+
+// Says why SAM did not `what` a preset. Who said no knows.
+async fn tells(main: &Main, what: &str, e: &Failed) {
+    if e.answer != "needs-yes" {
+        let title = format!("SAM Did Not {what} the Preset");
+        ask::tell(&main.window, &title, &e.why).await;
+    }
+}
+
+// Has sam-jail change or delete a preset by `args`, on the page `sheet`, where the row
+// `last` then gets the keyboard's focus.
+fn change(main: &Rc<Main>, sheet: &Rc<Sheet>, last: &str, args: Vec<String>) {
+    sheet.last.replace((last.to_owned(), vec![]));
+    let done = sheet.runs::<IgnoredAny>(args);
+    let (main, sheet) = (main.clone(), sheet.clone());
+    glib::spawn_future_local(async move {
+        if let Err(e) = done.await {
+            tells(&main, "Change", &e).await;
+        }
+        sheet.again.set(true);
+        main.refresh();
+    });
+}
+
+// Builds the page of all. After a preset was open, or deleted, its row gets the
+// keyboard's focus, or the one in its place.
+fn list(main: &Rc<Main>, sheet: &Rc<Sheet>) {
+    let says = "Sets of permissions you saved under a name. Apply one on the page of an app, \
+                or in the Permission Manager.";
+    let (shown, group) = (adw::PreferencesPage::new(), ask::leads("My Presets", says));
+    shown.add(&group);
+    let (last, _) = sheet.last.take();
+    let mut top = None;
+    if main.shelf.adds.get() {
+        let field = field(main, None);
+        group.add(&field);
+        // The row itself does not take the keyboard to its text.
+        top = field.delegate().and_upcast();
+    }
+    let all = main.shelf.all.borrow();
+    let none = match &*all {
+        Err(why) => Some(ask::row(why, "")),
+        Ok(all) if all.is_empty() => Some(ask::row(
+            "You have no presets yet",
+            "Make one with +, or save the settings of an app on its page.",
+        )),
+        _ => None,
+    };
+    let mut rows: Vec<gtk::Widget> = none.into_iter().map(Cast::upcast).collect();
+    for one in all.iter().flatten() {
+        let (name, risk) = (one.name.clone(), &one.settings.risk);
+        let icon = match one.says.is_empty() {
+            true => "document-edit-symbolic",
+            false => "dialog-warning-symbolic",
+        };
+        let row = ask::signed(icon, &[], &name, &one.says);
+        let deletes = format!("Delete the preset {name:?}");
+        let bin = head::bin(&deletes, &deletes);
+        bin.set_valign(gtk::Align::Center);
+        row.add_suffix(&bin);
+        row.set_activatable(one.says.is_empty());
+        rows.push(ask::whole(&row, &ask::rated(risk), risk));
+        let (to, called) = (main.clone(), name.clone());
+        row.connect_activated(move |_| opens(&to, &called));
+        let (main, sheet) = (main.clone(), sheet.clone());
+        bin.connect_clicked(move |_| {
+            let args = vec!["remove".into(), format!("preset:{name}")];
+            change(&main, &sheet, &name, args);
+        });
+    }
+    rows.iter().for_each(|row| group.add(row));
+    let at = all.iter().flatten().position(|one| one.name >= last);
+    let at = at.unwrap_or(rows.len() - 1);
+    let changed = (!last.is_empty()).then(|| rows[at].clone());
+    sheet.shows(&shown, changed, top.or(rows.first().cloned()));
+}
+
+// Opens the page of the preset `name`, which the next read shows.
+fn opens(main: &Rc<Main>, name: &str) {
+    let [all, one] = main.shelf();
+    main.shelf.adds.set(false);
+    // By then it may have another risk.
+    all.last.replace((name.into(), vec![]));
+    all.again.set(true);
+    one.page.set_title(name);
+    one.content.set_child(gtk::Widget::NONE);
+    one.content.set_sensitive(false);
+    one.again.set(true);
+    main.pages.push(&one.page);
+    main.refresh();
+}
+
+// Builds the page of one, or leaves it where the preset is gone.
+fn one(main: &Rc<Main>, sheet: &Rc<Sheet>) {
+    let (all, name) = (main.shelf.all.borrow(), sheet.page.title());
+    let usable = |one: &&Preset| one.name == name && one.says.is_empty();
+    let Some(one) = all.iter().flatten().find(usable) else {
+        drop(all);
+        main.pages.pop();
+        return;
+    };
+    let shown = adw::PreferencesPage::new();
+    let top = ask::overview(&shown, &one.settings, None).0;
+    let set: Set = Rc::new(clone!(
+        #[strong]
+        main,
+        #[strong]
+        sheet,
+        move |key: &str, _: &[String], value: &str| {
+            let to = [format!("preset:{name}"), format!("{key}={value}")];
+            change(&main, &sheet, key, [&["set".into()], &to[..]].concat());
+        }
+    ));
+    let last = sheet.last.take();
+    let changed = main.settings(&shown, &one.settings, &[], &last, &set, &|_| {});
+    sheet.shows(&shown, changed, Some(top));
+}

@@ -586,6 +586,8 @@ impl Several {
                     }
                 };
                 changed = (self.main).settings(&shown, &all, &[], &last, &set, &waits);
+                let applied = (self.main).block(&shown, &chosen, &last.0, &set, &waits);
+                changed = changed.or(applied);
             }
         }
         // The keyboard stays on this side if it was here, also where a change left no
