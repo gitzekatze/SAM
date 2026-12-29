@@ -21,7 +21,8 @@
 # controller where they may open it.
 #
 # At last what the app may do in the folder, what a sandbox of its own shows, and
-# an app without the permission. There is also all that the app sees of devices in
+# an app without the permission. There is also all that the app sees in /run, in
+# the runtime folder, in /dev but for what Bubblewrap puts there, of devices in
 # /sys, but for the processors, and of udev's records, with two controllers and
 # the folder of another device beside theirs.
 #
@@ -82,6 +83,8 @@ nodes 1 /dev/full; start
 device 1:9 "Other" KEYBOARD 2
 sam run pads -- -c '
     cat /run/host/container-manager
+    echo $(ls -A /run /run/host "$XDG_RUNTIME_DIR")
+    echo /dev: $(ls -A /dev | grep -vxE "console|core|fd|full|null|ptmx|pts|random|shm|std.*|tty|urandom|zero")
     for does in "mv /dev/input /dev/other" "mv /dev/input/js0 /dev/js0" "rm /dev/input/js0" "touch /dev/input/js2" \
         "touch /sys/dev/char/input5/name" "touch /sys/class/input/js2" "touch /run/udev/data/c1:5"; do
         $does 2>/dev/null && echo "done: $does" || echo "refused: $does"
@@ -140,6 +143,8 @@ sam-jail: SAM does not give the app "Locked", as your account may not open it.
 event0 1:5 4 js0 1:5 4
 event0 1:5 4 event1 1:7 4 js0 1:5 4 js1 1:7 4
 SAM
+/run: host sam udev user /run/host: container-manager /run/user/1000:
+/dev: input
 refused: mv /dev/input /dev/other
 refused: mv /dev/input/js0 /dev/js0
 refused: rm /dev/input/js0

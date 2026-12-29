@@ -33,10 +33,9 @@
 // - a passwd and a group of SAM's own, with two entries each, the person
 //   and nobody, and, in a box without the network, an /etc/hosts with the
 //   loopback names alone (HOSTS), each from a sealed memory file like the
-//   stand-ins (a box with the network shows the computer's, as Bubblewrap
-//   mounts nothing over such a file); nothing else of /etc (no
-//   shadow, gshadow, pam.d or security), and nothing of /sys but the
-//   processors' folder (no /sys/class);
+//   stand-ins (one with the network has a copy of the computer's, network.rs);
+//   nothing else of /etc (no shadow, gshadow, pam.d or security), and nothing
+//   of /sys but the processors' folder (no /sys/class);
 // - a /proc and a /dev of the box's own, and its own writable /dev/shm,
 //   /tmp, /var/tmp and runtime folder, which end with the box;
 // - SAM's helper, sam-jail-inside, at HELPER, bound read-only by its
@@ -481,8 +480,9 @@ pub fn box_built(points: &[Mount], helper: &str) -> bool {
     matches!(roots[..], [r] if r.ro) && helper
 }
 
-// The hosts file of a box without the network.
-const HOSTS: &str = "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n";
+// The hosts file of a box without the network, and of one with it that SAM cannot
+// show the computer's (network.rs).
+pub(crate) const HOSTS: &str = "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n";
 
 // Limits the kernel holds for Bubblewrap and everything in its box, in
 // bytes: the address space of each process, and the size of each file it
