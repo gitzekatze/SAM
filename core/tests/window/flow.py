@@ -16,7 +16,8 @@ from screen import (
 from gi.repository import GLib
 
 # This computer, by the real sam-jail: every point, in SAM's own words. The
-# keys alone go through the menu, whose lines have no names here. The button to
+# keys alone go through the menu, whose lines have no names here. The keyboard
+# goes along to the page: else Escape would not lead back from it. The button to
 # press first is in SAM's green, whatever accent the desktop has.
 gui = subprocess.Popen(["sam-jail-gui"])
 see("Sandboxed AppImage Manager")
@@ -32,6 +33,7 @@ for point in sam("doctor")["points"]:
     see(point["says"])
 named()
 run("grim", "this-computer.png")
+at("Bubblewrap: ")
 key("Escape")
 see("Select an AppImage")
 gone("Apps Can Run Here")
@@ -476,6 +478,8 @@ top("calm")
 key("F10 Up Up Up Return")
 see("Apps Can Run Here")
 chosen("appimage-calm-1")
+time.sleep(1)  # More than a page takes to come.
+at("Bubblewrap: ")
 key("Escape")
 gone("Apps Can Run Here")
 pick("appimage-calm-1")

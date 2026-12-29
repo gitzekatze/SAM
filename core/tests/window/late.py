@@ -530,12 +530,18 @@ see("Log of appimage-example-1")
 time.sleep(1)  # More than a page takes to go.
 at("What the app printed")
 
-# The way back from this computer leads to that log, with no app open below.
+# The way back from this computer leads to that log, with no app open below. The
+# keyboard is on the page also where the check takes longer than the page takes
+# to come.
 size()
-see("Log of appimage-example-1")
+see("AppImages found")  # Beside the log, so the window is wide.
 key("F10 Up Up Up Return")
-press("Cancel the check")
+see("Cancel the check")
+time.sleep(1)  # More than a page takes to come.
+at("Cancel the check")
+key("Return")
 see("It was stopped")
+at("Check Again")
 key("Escape")
 time.sleep(1)  # More than a page takes to go.
 see("Log of appimage-example-1")
