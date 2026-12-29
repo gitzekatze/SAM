@@ -478,8 +478,9 @@ pub fn box_built(points: &[Mount], helper: &str) -> bool {
     matches!(roots[..], [r] if r.ro) && helper
 }
 
-// The hosts file of a box without the network.
-const HOSTS: &str = "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n";
+// The hosts file of a box without the network, and of one with it that SAM cannot
+// show the computer's (network.rs).
+pub(crate) const HOSTS: &str = "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n";
 
 // Limits the kernel holds for Bubblewrap and everything in its box, in
 // bytes: the address space of each process, and the size of each file it

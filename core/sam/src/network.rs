@@ -1,30 +1,29 @@
 // The computer's network in an app's box, where its permissions give it that
-// (network.access), and the files by which programs find names there.
+// (network.access), and the files by which programs find names there (FILES).
 //
-// Two of these files follow the computer's while the app runs (FOLLOWED): with
-// another network, or a VPN that comes up, the name servers change, and an app
-// that went on with those of before would find no names, or ask past the VPN.
-// The programs that change them mostly put a new file in the place of the old
-// one, which a mount of the old one never shows. So the box shows a folder of
-// SAM's, from the start's own folder and read-only, with a copy of each, and in
-// /etc a link to it, as Flatpak does. The C libraries look at these files again
-// by their names, and the app's rooms show that folder too (rooms.rs).
+// These follow the computer's while the app runs: with another network, or a VPN
+// that comes up, the name servers change, and an app that went on with those of
+// before would find no names, or ask past the VPN. The programs that change them
+// mostly put a new file in the place of the old one, which a mount of the old one
+// never shows. So the box shows a folder of SAM's, from the start's own folder
+// and read-only, with a copy of each, and in /etc a link to it, as Flatpak does.
+// The C libraries look at these files again by their names, and the app's rooms
+// show that folder too (rooms.rs).
 //
-// SAM renews a copy at each change, by the kernel's word (inotify), and never
-// looks without one. It watches the file, each link on the way to it, and the
+// SAM renews a copy at each change, by the kernel's word (inotify), and looks
+// without one only while something is wrong: every 5 seconds, also where the
+// kernel gives no word. It watches the file, each link on the way to it, and the
 // folders that these lie in, so it also sees one that comes later or whose link
 // leads elsewhere. A mount that is laid over a file later it does not see. Where
-// SAM cannot read a file, the app has none: it never goes on with that of before.
+// SAM cannot read a file, the app has none, and for hosts one with the computer's
+// own names (HOSTS): it never goes on with that of before.
 //
 // The copies end with the start, as the app does where SAM is killed. While SAM
 // is stopped, they stay as they are.
-//
-// No network changes the other files (FIXED), so the box shows each as it is at
-// the start.
 
 use crate::intake::by;
 use crate::places::{open_file, resolve, Host};
-use crate::{boxes::Base, failed, log::Log, new_private_folder, open_read_only, quoted};
+use crate::{boxes::Base, boxes::HOSTS, failed, log::Log, new_private_folder, quoted};
 use crate::{read_most, replace, terminal::ready, Error};
 use rustix::fs::inotify::{self, CreateFlags, WatchFlags};
 use rustix::io::{read, Errno};
@@ -34,17 +33,17 @@ use std::path::{Path, PathBuf};
 use std::thread::{self, JoinHandle};
 use std::{fs, sync::Arc, time::Duration};
 
-// The files that follow the computer's, by their names in /etc, and the folder
-// in the box that holds the copies.
-const FOLLOWED: [&str; 2] = ["resolv.conf", "hosts"];
-const AT: &str = "/run/sam/network";
-
-const FIXED: [&str; 4] = [
-    "/etc/gai.conf",
-    "/etc/host.conf",
-    "/etc/services",
-    "/etc/protocols",
+// The files, by their names in /etc, and the folder in the box that holds the
+// copies.
+const FILES: [&str; 6] = [
+    "resolv.conf",
+    "hosts",
+    "gai.conf",
+    "host.conf",
+    "services",
+    "protocols",
 ];
+const AT: &str = "/run/sam/network";
 
 // The most that SAM copies of a file. Lists of hosts to block take many MiB.
 const MOST: u64 = 64 << 20;
@@ -58,14 +57,16 @@ const CHANGES: WatchFlags = WatchFlags::CREATE
     .union(WatchFlags::ATTRIB)
     .union(WatchFlags::DONT_FOLLOW);
 
-// The copies of the files FOLLOWED in SAM's folder `folder`.
+// The copies in SAM's folder `folder`, and what tells of changes, or why nothing
+// does.
 struct Copies {
     folder: PathBuf,
     host: Host,
+    changes: Result<OwnedFd, Errno>,
 }
 
 // What renews the copies until this is dropped, which is before their folder
-// goes; none where SAM cannot renew them.
+// goes.
 pub struct Follows(Option<(PipeWriter, JoinHandle<()>)>);
 
 impl Drop for Follows {
@@ -90,60 +91,51 @@ pub fn show(
     b.args(["--share-net"]);
     // It holds the socket by which systemd's name service answers programs.
     b.bind_try(Path::new("/run/systemd/resolve"));
-    for name in FIXED {
-        let file = open_read_only(name, libc::O_NONBLOCK | libc::O_NOCTTY).ok();
-        if let Some(file) = file.filter(|f| f.metadata().is_ok_and(|m| m.is_file())) {
-            b.bind(file.into(), name);
-        }
-    }
     let folder = mine.join("network");
     let made = new_private_folder(&folder).and_then(|()| open_file(&folder));
     b.bind(made.map_err(|e| failed(&folder, e))?, AT);
-    for name in FOLLOWED {
-        // From /etc, so that the link leads there too for who sees the box's root
-        // at another place, as Bubblewrap does while it builds a room.
+    for name in FILES {
+        // From /etc, so that the link leads there too in a room that shows the
+        // box's root at another place.
         let (to, link) = (format!("..{AT}/{name}"), format!("/etc/{name}"));
         b.args(["--symlink", &to, &link]);
     }
-    let (host, log) = (host.clone(), log.clone());
-    let copies = Copies { folder, host };
-    let changes = inotify::init(CreateFlags::NONBLOCK | CreateFlags::CLOEXEC);
-    let said = copies.look(changes.as_ref().ok());
+    let copies = Copies {
+        folder,
+        host: host.clone(),
+        changes: inotify::init(CreateFlags::NONBLOCK | CreateFlags::CLOEXEC),
+    };
+    let said = copies.look();
     said.iter().for_each(|line| tell(line));
-    let follows = changes.map_err(io::Error::from).and_then(|changes| {
-        let (ended, end) = io::pipe()?;
-        let follow = move || copies.follow(&ended, &changes, said, &log);
+    let log = log.clone();
+    let follows = io::pipe().and_then(|(ended, end)| {
+        let follow = move || copies.follow(&ended, said, &log);
         Ok((end, thread::Builder::new().spawn(follow)?))
     });
-    if let Err(e) = &follows {
-        tell(&not_followed(e));
-    }
-    Ok(Follows(follows.ok()))
-}
-
-// What there is to say where SAM cannot renew the copies, for `why`.
-fn not_followed(why: &io::Error) -> String {
-    format!(
-        "SAM cannot follow a later change of the network for this app: {why}. After one, such as \
-         a VPN that you turn on, start the app again."
-    )
+    let fail = |e| Error::Failed(format!("SAM cannot follow the network for the app: {e}"));
+    Ok(Follows(Some(follows.map_err(fail)?)))
 }
 
 impl Copies {
-    // Renews the copies at each change that `changes` tells of, until the other
-    // end of `ended` closes. The log gets each line once, until what it says is
-    // over; `said` is what was said already. SAM looks 20 times a second at most,
-    // however often something changes beside a file. A signal ends a wait too.
-    fn follow(&self, ended: &impl AsRawFd, changes: &OwnedFd, mut said: Vec<String>, log: &Log) {
+    // Renews the copies at each change, and every 5 seconds while there is
+    // something to say, until the other end of `ended` closes. The log gets each
+    // line once, until what it says is over; `said` is what was said already. For
+    // changes, SAM looks 20 times a second at most, however many there are beside
+    // the files.
+    fn follow(&self, ended: &impl AsRawFd, mut said: Vec<String>, log: &Log) {
+        let changes = self.changes.as_ref().map_or(-1, |c| c.as_raw_fd());
         loop {
-            match ready([ended.as_raw_fd(), changes.as_raw_fd()], -1) {
-                [true, _] => return,
-                [_, false] => continue,
-                _ => thread::sleep(Duration::from_millis(50)),
+            let wait = if said.is_empty() { -1 } else { 5000 };
+            let [ended, changed] = ready([ended.as_raw_fd(), changes], wait);
+            if ended {
+                return;
             }
-            // Read before the look, so that a change during it leads to another.
-            let _ = read(changes, &mut [0; 4096]);
-            let now = self.look(Some(changes));
+            if let (true, Ok(changes)) = (changed, &self.changes) {
+                thread::sleep(Duration::from_millis(50));
+                // Before the look, so that a change during it leads to another.
+                let _ = read(changes, &mut [0; 4096]);
+            }
+            let now = self.look();
             for line in now.iter().filter(|line| !said.contains(line)) {
                 log.line("SAM", line.as_bytes());
             }
@@ -151,17 +143,22 @@ impl Copies {
         }
     }
 
-    // Watches the files with `changes`, and only then renews the copies, so that
-    // no change is lost between the two. Returns what there is to say.
-    fn look(&self, changes: Option<&OwnedFd>) -> Vec<String> {
-        let watched = changes.map(|c| FOLLOWED.iter().try_for_each(|name| watch(c, name)));
-        let failed = watched.and_then(Result::err);
-        let mut said = Vec::from_iter(failed.map(|e| not_followed(&e.into())));
-        for name in FOLLOWED {
+    // Watches the files, and only then renews the copies, so that no change is
+    // lost between the two. Returns what there is to say.
+    fn look(&self) -> Vec<String> {
+        let changes = self.changes.as_ref().map_err(|e| *e);
+        let watched = changes.and_then(|c| FILES.iter().try_for_each(|name| watch(c, name)));
+        let mut said = Vec::from_iter(watched.err().map(|e| {
+            format!(
+                "SAM is not told when the network changes: {}. So it looks every 5 seconds, and \
+                 for that long this app may still ask the name servers from before.",
+                io::Error::from(e)
+            )
+        }));
+        for name in FILES {
             if let Err(e) = self.renew(name) {
                 said.push(format!(
-                    "SAM cannot show the app /etc/{name}, by which programs find names on the \
-                     network: {e}."
+                    "SAM cannot show the app /etc/{name}, which programs on the network read: {e}."
                 ));
             }
         }
@@ -172,20 +169,25 @@ impl Copies {
     // already stays, as programs that watch it would look again for nothing. One
     // that cannot be made goes. A file that is not there is no error.
     fn renew(&self, name: &str) -> io::Result<()> {
-        let copy = self.folder.join(name);
-        let renewed = self.read(name).and_then(|now| {
-            if fs::read(&copy).is_ok_and(|old| old == now) {
-                return Ok(());
-            }
-            replace(&copy, now).map_err(io::Error::other)
+        let (copy, now) = (self.folder.join(name), self.read(name));
+        let text = match &now {
+            Ok(text) => Some(&text[..]),
+            // Without one, programs ask the name servers for localhost.
+            Err(_) if name == "hosts" => Some(HOSTS.as_bytes()),
+            Err(_) => None,
+        };
+        let made = text.map(|text| match fs::read(&copy) {
+            Ok(old) if old == text => Ok(()),
+            _ => replace(&copy, text),
         });
-        if renewed.is_err() {
+        if !matches!(made, Some(Ok(()))) {
             let _ = fs::remove_file(copy);
         }
-        renewed.or_else(|e| match e.kind() {
-            ErrorKind::NotFound => Ok(()),
-            _ => Err(e),
-        })
+        made.unwrap_or(Ok(())).map_err(io::Error::other)?;
+        match now {
+            Err(e) if e.kind() != ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
     }
 
     // What the file `name` holds, through links that no app could have made: by
@@ -200,7 +202,6 @@ impl Copies {
                 quoted(link)
             )));
         }
-        // Opened with no link on the way by now.
         read_most(&by(&open_file(&real)?), MOST, true)
     }
 }
@@ -210,14 +211,16 @@ impl Copies {
 // leads there and for the file. It also watches these themselves, as a file that
 // is a mount of its own lies in another folder for the kernel. What changes in a
 // folder before SAM watches it may change the way, so SAM goes it until it is the
-// same twice. The kernel counts no place twice.
+// same twice, but not for ever, as an app may change it without a pause. The
+// kernel counts no place twice.
 fn watch(changes: &OwnedFd, name: &str) -> Result<(), Errno> {
     let mut before = vec![];
-    loop {
-        let mut places = vec![];
+    for _ in 0..10 {
+        let mut links = vec![];
         // Of a loop of links, of which Copies::read tells, it watches the links.
-        let real = resolve(&Path::new("/etc").join(name), true, &mut places);
-        places.extend(real);
+        let real = resolve(&Path::new("/etc").join(name), true, &mut links);
+        let links = links.into_iter().map(|(link, _)| link);
+        let places: Vec<_> = links.chain(real).collect();
         if places == before {
             return Ok(());
         }
@@ -234,4 +237,5 @@ fn watch(changes: &OwnedFd, name: &str) -> Result<(), Errno> {
         }
         before = places;
     }
+    Err(Errno::AGAIN)
 }
