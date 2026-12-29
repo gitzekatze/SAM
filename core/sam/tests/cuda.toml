@@ -18,8 +18,8 @@ desktop.gpu = true
 # `see` has each app tell which folder it finds there. First the link leads to
 # /opt/cuda, as a usual CUDA may. Then the first app puts a link of its own in the
 # place of the libraries there. It leads to a folder that nobody granted, and SAM
-# shows that to neither app and names the link. At last the person's link leads to a folder beside it,
-# as NVIDIA's installer makes it, and both apps find that one.
+# shows that to neither app and names the link. At last the person's link leads to
+# a folder beside it, as NVIDIA's installer makes it, and both apps find that one.
 #
 # The script is root in its namespace, for its mounts. SAM runs as another user
 # (`sam`), as at a person's start, so what the script and the apps make belongs to
