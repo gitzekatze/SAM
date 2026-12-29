@@ -32,6 +32,8 @@ pub struct Main {
     pub split: adw::NavigationSplitView,
     pub pages: adw::NavigationView,
     pub toasts: adw::ToastOverlay,
+    // Ends the message that takes the Permission Manager's last change back.
+    pub undo: RefCell<Option<Box<dyn Fn()>>>,
     // The left side; in it, what holds the list, all its rows, the list it shows,
     // and the app or the file whose page was open last, whose row gets the
     // keyboard's focus.
@@ -210,6 +212,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         split,
         pages,
         toasts,
+        undo: RefCell::default(),
         left,
         list,
         rows: RefCell::default(),

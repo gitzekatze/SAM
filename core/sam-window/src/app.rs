@@ -156,11 +156,15 @@ impl Sheet {
 
     // Has sam-jail make the change `args`, and gives what comes of it. The page is
     // grey from now on, as SAM changes one thing at a time, and until whoever asked
-    // has it read and shown anew.
+    // has it read and shown anew. Nobody can take back the change before it any more, as
+    // that could undo this one, too.
     pub fn runs<T: DeserializeOwned>(
         self: &Rc<Self>,
         args: Vec<String>,
     ) -> impl Future<Output = Result<T, Failed>> {
+        if let Some(ends) = self.main.undo.take() {
+            ends();
+        }
         self.changes.set(true);
         self.content.set_sensitive(false);
         let sheet = self.clone();
@@ -643,7 +647,7 @@ impl Main {
         if apps.len() < 2 {
             return;
         }
-        let says = format!("Change one app alone: {}", one.title);
+        let says = format!("Change one app alone: {}, {}", one.title, one.line);
         let (main, one, set) = (self.clone(), one.clone(), set.clone());
         let alone = move |app: &App| {
             let one = Row {

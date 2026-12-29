@@ -51,8 +51,6 @@ pub struct Several {
     // What sam-jail said of all apps, and what ends the read about the chosen ones.
     info: RefCell<Option<Settings>>,
     stop: RefCell<gio::Cancellable>,
-    // Ends the message that takes the last change back.
-    undo: RefCell<Option<Box<dyn Fn()>>>,
 }
 
 // The row of an app, whose ID is the row's name, with what the list says of it, and
@@ -155,7 +153,6 @@ pub fn open(main: &Rc<Main>) {
         sheet: Sheet::new(main, &page, &content),
         info: RefCell::default(),
         stop: RefCell::default(),
-        undo: RefCell::default(),
     });
     several.answers();
     main.several.replace(Some(several.clone()));
@@ -314,8 +311,9 @@ impl Several {
         });
     }
 
-    // Says how many apps are chosen, which a screen reader hears once it changes, and
-    // what "Select all" would do.
+    // Says how many apps are chosen, and how many of these no longer stand in sight, as a
+    // change is about them too. A screen reader hears it once it changes. Also says what
+    // "Select all" would do.
     fn tells(&self) {
         let (rows, chosen) = (self.rows.borrow(), self.ids(false).len());
         let shown = rows.iter().filter(|line| line.row.get_visible());
@@ -333,11 +331,14 @@ impl Several {
         self.every.set_sensitive(many > 0);
         self.every.update_property(&[Property::Label(&says)]);
         self.all.set_label(&says);
-        let says = match chosen {
+        let mut says = match chosen {
             0 => String::new(),
             1 => "1 app selected".into(),
             _ => format!("{chosen} apps selected"),
         };
+        if chosen > now {
+            says += &format!(", {} of them hidden", chosen - now);
+        }
         if self.count.label() != says {
             self.count.set_label(&says);
             let hears = if chosen == 0 {
@@ -613,50 +614,53 @@ impl Several {
         row
     }
 
-    // Sets one permission of the `apps`. Of several, those that run stay as they are, as
-    // the page says already.
+    // Sets one permission of the `apps`. SAM itself leaves out those that run.
     fn set(self: &Rc<Self>, key: &str, apps: &[String], value: &str) {
         let last = (key.to_owned(), apps.to_vec());
-        let all = self.apps(apps).into_iter();
-        let all = all.filter(|app| !app.running || apps.len() == 1);
-        let change = all.map(|app| app.app).chain([format!("{key}={value}")]);
-        self.change(last, change.collect());
+        self.change(last, [apps, &[format!("{key}={value}")]].concat());
     }
 
     // Has sam-jail make the `change`, by one question, if any. The row of `last` then
-    // gets the keyboard's focus. SAM says whom it left out, and why, and the page shows
-    // again what holds. A message takes back what SAM changed, until the next change, by
-    // the words that SAM gave for it. These never hold the value of a variable, which
-    // others could read there, as no row of this page changes one.
+    // gets the keyboard's focus. SAM says whom it left out, and why, but not where the
+    // person chose that, or where the app runs, as the page names those already: for
+    // them the message at the bottom has a sentence. That takes back what SAM changed,
+    // until the next change, by the words that SAM gave for it. These never hold the
+    // value of a variable, which others could read there, as no row of this page changes
+    // one.
     fn change(self: &Rc<Self>, last: Last, change: Vec<String>) {
-        if let Some(ends) = self.undo.take() {
-            ends();
-        }
         self.sheet.last.replace(last.clone());
         let args = [vec!["set".into()], change].concat();
         let (several, done) = (self.clone(), self.sheet.runs::<Changed>(args));
         glib::spawn_future_local(async move {
             let main = &several.main;
-            let (apps, left_out, undo) = match done.await {
-                Ok(done) => (done.apps, done.left_out, done.undo),
-                // Who said no knows.
-                Err(e) if e.answer == "needs-yes" => (vec![], vec![], vec![]),
-                Err(e) => (vec![], vec![e.why], vec![]),
+            let done = match done.await {
+                Ok(done) => done,
+                Err(e) => Changed {
+                    // Who said no knows.
+                    kept: usize::from(e.answer == "needs-yes"),
+                    left_out: vec![e.why],
+                    ..Changed::default()
+                },
             };
+            let (apps, undo) = (done.apps, done.undo);
             // What SAM said at the add may hold no more.
             main.notes.borrow_mut().retain(|id, _| !apps.contains(id));
-            if !left_out.is_empty() {
+            if done.left_out.len() > done.kept + done.running {
                 let title = match apps.is_empty() {
                     true => "SAM Did Not Finish the Change",
                     false => "SAM Did Not Change All of These Apps",
                 };
-                ask::tell(&main.window, title, &left_out.join("\n\n")).await;
+                ask::tell(&main.window, title, &done.left_out.join("\n\n")).await;
             }
             if !undo.is_empty() {
-                let toast = ask::toast(&match &apps[..] {
+                let mut says = match &apps[..] {
                     [app] => format!("SAM changed {app}"),
                     _ => format!("SAM changed {} apps", apps.len()),
-                });
+                };
+                if done.running > 0 {
+                    says += ". What is running stays as it was";
+                }
+                let toast = ask::toast(&says);
                 toast.set_button_label(Some("_Undo"));
                 toast.set_timeout(10);
                 let undoes = several.clone();
@@ -667,7 +671,7 @@ impl Several {
                     toast,
                     move || toast.dismiss()
                 );
-                several.undo.replace(Some(Box::new(ends)));
+                main.undo.replace(Some(Box::new(ends)));
             }
             several.sheet.again.set(true);
             main.refresh();

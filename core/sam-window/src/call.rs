@@ -178,11 +178,14 @@ pub struct Info {
 }
 
 // What came of a change: the apps that have it, a sentence for each one that SAM left
-// out, and the words of the change that takes it back.
-#[derive(serde::Deserialize)]
+// out, how many of these run and how many the person kept as they were, and the words
+// of the change that takes it back.
+#[derive(Default, serde::Deserialize)]
 pub struct Changed {
     pub apps: Vec<String>,
     pub left_out: Vec<String>,
+    pub running: usize,
+    pub kept: usize,
     pub undo: Vec<String>,
 }
 

@@ -280,7 +280,10 @@ with these labels. Search them, and check the ones that you want to look at:
   Others* then leaves that app as it is. The command line has the same question,
   see below.
 - *Undo* in the message at the bottom takes the last change back. SAM asks again
-  where that gives something risky.
+  where that gives something risky. The message goes after a while, and at your next
+  change.
+- An app that a filter or the search hides stays chosen, so a change is about it too.
+  The window says how many of the chosen apps are hidden.
 - Click a check mark, or press the space bar on a row, to choose an app beside the
   others. A click on the row chooses that app alone. Hold Shift to choose all from
   the last one up to this one. *Select all* chooses every app that the list shows.
