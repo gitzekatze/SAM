@@ -107,6 +107,9 @@
 //                     the harness finds the case's own processes
 //   --exit=N          after its line, ends with N, as an app that failed
 //
+// Without being asked, it lists what it finds in the folders of `holds`, before
+// it does anything else, as "holds": {FOLDER: [NAME...]}, or the error.
+//
 // After --write and --noise it writes CAN and a line end before its line:
 // CAN ends whatever sequence is left unfinished, as terminals do, so the
 // line shows on a terminal.
@@ -149,6 +152,7 @@ fn main() {
         return unpack_itself(&args[0]);
     }
     let asked = |flag| args.iter().filter_map(move |a| a.strip_prefix(flag));
+    let holds = holds();
     let mut out = io::stdout().lock();
     let copied = args.iter().any(|a| a == "--copy-input");
     if copied {
@@ -176,7 +180,7 @@ fn main() {
         .collect();
     let rooms: Vec<Value> = asked("--room=").map(|r| room(&unhex(r), &inner)).collect();
     let mut line = json!({"look": looks, "try": tries, "rename": renames, "dbus": calls,
-                          "layers": layers(), "rooms": rooms, "sh": script});
+                          "layers": layers(), "rooms": rooms, "sh": script, "holds": holds});
     let mut wrote = false;
     for hex in asked("--write-errors=") {
         let _ = io::stderr().write_all(&unhex(hex));
@@ -620,6 +624,21 @@ fn sound(run: &[&str]) -> Value {
             last.rsplit(": ").next().into()
         }
     }
+}
+
+// What each folder holds in which SAM shows an app single places, none of the
+// computer's own as a whole; the runtime folder is named by its variable.
+fn holds() -> Value {
+    let listed = |folder: &str| -> io::Result<Vec<String>> {
+        let name = |e: io::Result<fs::DirEntry>| Ok(e?.file_name().to_string_lossy().into());
+        fs::read_dir(folder)?.map(name).collect()
+    };
+    let names = |folder| listed(folder).map_or_else(|e| error_name(&e), Value::from);
+    let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();
+    json!({"/": names("/"), "/dev": names("/dev"), "/run": names("/run"),
+           "/run/systemd": names("/run/systemd"),
+           "/run/systemd/resolve": names("/run/systemd/resolve"),
+           "XDG_RUNTIME_DIR": names(&runtime)})
 }
 
 // Each socket below XDG_RUNTIME_DIR, by its path there, in order.
