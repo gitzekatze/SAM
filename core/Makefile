@@ -4,7 +4,7 @@
 #     make -C core
 #     sudo make -C core install
 #
-# docs/install.md says what SAM needs besides, as on Ubuntu a rule of AppArmor.
+# docs/build.md says what SAM needs besides, as on Ubuntu a rule of AppArmor.
 # SAM's menu entries start /usr/bin/sam-jail, and that starts the program
 # beside it, so there is no other folder to choose. DESTDIR is for packages.
 share = $(DESTDIR)/usr/share
