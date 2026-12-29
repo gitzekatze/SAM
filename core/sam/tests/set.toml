@@ -761,8 +761,8 @@ files.extra_folders=[{'path': '{root}/held/shared', 'access': 'read-write'}] for
 # without a question, but not where a link lies in its place by now.
 #
 # SAM judges each app alone: the passwords can leave only the one that also gets
-# the network. All of /usr, for two apps at once, is one line of the question with
-# both. And what SAM tells of a folder names the app.
+# the network. All of /usr and the SSH agent, for two apps at once, are each one
+# line of the question with both. And what SAM tells of a folder names the app.
 several = ['''
 format = 1
 ''', '''
@@ -789,7 +789,7 @@ mv a=b kept; ln -s elsewhere a=b; back no; rm a=b; mv kept a=b; back no
 each $app $two $three; grep ^granted $apps/$two/record.toml
 echo; ask no true network.access=full $two network.access=full desktop.saved_logins=true \
     $three desktop.saved_logins=true
-ask no true $two files.all_of_usr=true
+ask no true $two files.all_of_usr=true desktop.ssh_agent=true
 ask yes true $two "folder:$PWD/bin=read-write"; echo $?
 ''', '''
 format=1
@@ -845,6 +845,7 @@ Let These Apps Do This? [Allow] With this change, the apps named in each line ma
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
 - [Think twice] read all of /usr, also what you keep there, and reach any program that listens there: appimage-app-1, appimage-two-1
+- [Dangerous] log in to computers, also this one, and sign as you, with your SSH keys: appimage-app-1, appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
 - [Think twice] read and change "{root}/several/bin": appimage-app-1, appimage-two-1
