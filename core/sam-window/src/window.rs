@@ -141,7 +141,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
     let split = adw::NavigationSplitView::builder()
         .sidebar(&page("SAM", &place, &header))
         .content(&adw::NavigationPage::new(&pages, "App"))
-        .min_sidebar_width(300.0)
+        .min_sidebar_width(340.0)
         .max_sidebar_width(460.0)
         .sidebar_width_fraction(0.38)
         .build();
@@ -222,13 +222,16 @@ impl Main {
                 main.clear();
                 main.split.set_show_content(main.split.is_collapsed());
             }),
-            // A narrow window goes back to the list for that.
+            // A narrow window goes back to the list for that, but never from
+            // beneath a question.
             action("search", |main| {
-                if main.split.is_collapsed() {
-                    main.split.set_show_content(false);
+                if main.window.visible_dialog().is_none() {
+                    if main.split.is_collapsed() {
+                        main.split.set_show_content(false);
+                    }
                     main.last.take();
+                    focus(&main.left.seeks);
                 }
-                focus(&main.left.seeks);
             }),
             action("all", |main| main.left.reset()),
         ]);

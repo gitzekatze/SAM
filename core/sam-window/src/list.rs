@@ -34,9 +34,15 @@ pub fn icon(file: &str, size: i32) -> gtk::Image {
 // A row with the icon `image`, `name` on one line, `about` below it, and at the
 // end `label`, which a screen reader hears of first: it reads by itself only
 // what describes the row. The texts ask for little room and get all that is
-// left. Where that is not enough, what stands at the end goes below them. Also
-// gives the part that takes more for the end.
-fn row(image: &str, name: &str, about: &str, label: Label) -> (ListBoxRow, adw::WrapBox) {
+// left: `name` is cut short at `cut`. Where that is not enough, what stands at
+// the end goes below them. Also gives the part that takes more for the end.
+fn row(
+    image: &str,
+    name: &str,
+    cut: pango::EllipsizeMode,
+    about: &str,
+    label: Label,
+) -> (ListBoxRow, adw::WrapBox) {
     let line = |says: &str, styles: &[&str]| {
         Label::builder()
             .label(says)
@@ -46,7 +52,7 @@ fn row(image: &str, name: &str, about: &str, label: Label) -> (ListBoxRow, adw::
             .build()
     };
     let first = line(name, &["heading"]);
-    first.set_ellipsize(pango::EllipsizeMode::Middle);
+    first.set_ellipsize(cut);
     let second = line(about, &["caption", "dim-label"]);
     second.set_visible(!about.is_empty());
     second.set_wrap(true);
@@ -168,7 +174,8 @@ impl Main {
         let found = list.found.iter();
         let found: Vec<_> = found.filter(|f| left.takes(false, &[&f.shown])).collect();
         let every = list.apps.len() + list.found.len();
-        let warned = rest.iter().filter(|a| a.lost.len() + a.says.len() > 0);
+        // SAM may say something about a sound app, too.
+        let warned = rest.iter().filter(|a| a.is() != "ready");
         left.tell(apps.len() + found.len(), every, warned.count());
         let side = gtk::Box::new(Orientation::Vertical, 0);
         self.boxed(&side, &apps, &mut all);
@@ -212,7 +219,8 @@ impl Main {
             // Why it is damaged is long, and stands on its page.
             let says = if app.state == "broken" { "" } else { &app.says };
             let says = format!("{}\n{says}", about.join(" · "));
-            let (row, _) = row(&app.icon, &app.name, says.trim(), state(app.is()));
+            let (cut, is) = (pango::EllipsizeMode::End, state(app.is()));
+            let (row, _) = row(&app.icon, &app.name, cut, says.trim(), is);
             row.set_tooltip_text(Some(&app.shown));
             row.set_widget_name(&app.app);
             // As an action, which a screen reader offers too.
@@ -239,7 +247,9 @@ impl Main {
         let found = self.rows(side, "Not sandboxed", files.len());
         for file in files {
             let (folder, name) = file.shown.rsplit_once('/').unwrap_or_default();
-            let (row, end) = row("", name, folder, state(""));
+            // Its version stands at the end.
+            let cut = pango::EllipsizeMode::Middle;
+            let (row, end) = row("", name, cut, folder, state(""));
             row.set_tooltip_text(Some(&file.shown));
             let add = match &file.of[..] {
                 "" => ask::button("Add", &format!("Add {name}")),

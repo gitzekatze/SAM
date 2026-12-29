@@ -3,8 +3,9 @@
 // filters, the search, and a line that tells what these hide. It scrolls with
 // the list, so that a small window has room for both.
 //
-// The search begins with a letter typed anywhere on this side, too, and Escape
-// ends it. The list asks takes() of each row, and has tell() say the rest.
+// A letter typed anywhere on this side leads to the search, too, and Escape in
+// its field ends it. The list asks takes() of each row, and has tell() say the
+// rest.
 
 use adw::gtk;
 use adw::prelude::*;
@@ -82,9 +83,13 @@ impl Left {
         all.append(&above);
         all.append(list);
         seeks.set_key_capture_widget(Some(&all));
-        seeks.connect_search_started(|seeks| {
-            seeks.grab_focus();
-            seeks.set_position(-1);
+        // A letter from elsewhere, which may hide the row that has the keyboard.
+        seeks.connect_changed(|seeks| {
+            let here = seeks.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN);
+            if !here && !seeks.text().is_empty() {
+                seeks.grab_focus();
+                seeks.set_position(-1);
+            }
         });
         seeks.connect_stop_search(|seeks| seeks.set_text(""));
         Left {
@@ -101,6 +106,8 @@ impl Left {
     // says `words`.
     pub fn takes(&self, boxed: bool, words: &[&str]) -> bool {
         let seeks = self.seeks.text().trim().to_lowercase();
+        // The filter for the other kind, which hides this one: "Not sandboxed"
+        // hides an app of SAM's.
         !self.filters[1 + usize::from(boxed)].is_active()
             && words.iter().any(|one| one.to_lowercase().contains(&seeks))
     }
@@ -128,7 +135,12 @@ impl Left {
             self.told.set_label(&says);
             self.told.set_css_classes(&["caption", tone]);
             let calm = AccessibleAnnouncementPriority::Medium;
-            self.seeks.announce(&says, calm);
+            match all {
+                // SAM could not read its apps, and the list says so.
+                0 => {}
+                _ if says.is_empty() => self.seeks.announce("All shown.", calm),
+                _ => self.seeks.announce(&says, calm),
+            }
         }
     }
 }

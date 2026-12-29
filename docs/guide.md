@@ -21,7 +21,7 @@ not its ID.
 
 - **To see one part alone,** press *Sandboxed* or *Not sandboxed* above the list.
 - **To search,** press Ctrl+F, or type while the keyboard is in the list. SAM
-  looks at names, IDs and files. Escape ends the search.
+  looks at names, IDs and files. Escape in the search field ends the search.
 - **To look again,** press the round arrow, F5 or Ctrl+R.
 
 While a filter or the search hides something, a line above the list says how
