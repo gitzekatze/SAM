@@ -327,9 +327,10 @@ fn cookies(mut file: &[u8], number: &str, own: &str) -> Vec<u8> {
 // CUDA's in /opt: at its name, by its handle, only where it lies below
 // LIBRARIES by its name and by its real path and is no place of the
 // person's by another path (Host::plain). None is shown again in a place the
-// box has by now (Base::shows): /usr/local/lib, the app, or a folder the
-// person granted, where Bubblewrap ends at one that is a link, as CUDA's is.
-// Nor is one that holds such a place (Base::holds), a granted folder or the
+// box has by now (Base::shows): /usr/local/lib, all of /usr, the app, or a
+// folder the person granted. Bubblewrap ends at one there that is a link, as
+// CUDA's may be, so SAM shows where that leads instead, at its own place. Nor
+// is one shown that holds such a place (Base::holds), a granted folder or the
 // AppImage, which it would cover: SAM says so (`tell`), as the app then lacks
 // the libraries in it.
 fn graphics(b: &mut Base, host: &Host, tell: &mut dyn FnMut(&str)) {
@@ -352,26 +353,30 @@ fn graphics(b: &mut Base, host: &Host, tell: &mut dyn FnMut(&str)) {
             .any(|l| p.starts_with(l) && p != Path::new(l))
     };
     for name in named {
-        if !below(&name) || b.shows(&name) {
+        let real = places::real_path(&name).ok().filter(|r| below(r));
+        let at = match &real {
+            Some(real) if b.shows(&name) => real,
+            _ => &name,
+        };
+        if !below(&name) || b.shows(at) {
             continue;
         }
-        if b.holds(&name) {
+        if b.holds(at) {
             tell(&format!(
                 "SAM does not show the app the library folder {}, which would cover what you \
                  granted inside it, or the AppImage. A program that needs its libraries, such as \
                  CUDA's, may not be able to use the graphics cards, unless you move the granted \
                  folder or the AppImage out of it.",
-                quoted(&name)
+                quoted(at)
             ));
             continue;
         }
-        let real = places::real_path(&name).ok().filter(|r| below(r));
-        let fd = real.and_then(|r| {
-            let fd = places::open_plain(&r).ok()?;
-            host.plain(&fd, &r, true).then_some(fd)
+        let fd = real.as_ref().and_then(|r| {
+            let fd = places::open_plain(r).ok()?;
+            host.plain(&fd, r, true).then_some(fd)
         });
         if let Some(fd) = fd {
-            b.bind(fd, name);
+            b.bind(fd, at);
         }
     }
 }

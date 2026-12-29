@@ -59,11 +59,12 @@ words.
   from 0.5.20 on, as the versions between would open your microphone with it.
 - An app can read [all of `/usr`](docs/permissions.md#all-of-usr) with a new
   permission, for example an editor that starts compilers. It can change nothing
-  there. The permission is off until you turn it on.
+  there, but reach a program that listens there. The permission is rated "Think
+  twice" and off until you turn it on.
 - An app can use your [SSH agent](docs/permissions.md#ssh-agent) with a new
   permission, for example an editor that sends your work to a server with Git. It
-  can log in to other computers and sign as you, but not copy your keys. SAM rates
-  this Dangerous, and it is off until you turn it on.
+  can log in to computers and sign as you, but not copy your keys. SAM rates this
+  Dangerous, and it is off until you turn it on.
 - SAM finds AppImages in more places: those that your menu or your login starts
   without SAM, wherever they are, and those that you name, one by one or by
   their folder. In the window these stand at the top left, under "AppImage
@@ -72,6 +73,11 @@ words.
   `sam-jail locations --add PATH`. In each folder SAM looks two levels down. The
   list says when SAM ran out of time or found more than the 100 it shows.
   [The guide](docs/guide.md#where-sam-looks-for-appimages) says what it leaves out.
+- When you add an app, SAM hides the menu and autostart entries of other programs
+  that start the same AppImage without a sandbox. They come back when you turn
+  this off for the app, remove it or uninstall SAM.
+  [The guide](docs/guide.md#menu-entries-of-other-programs) says which entries
+  SAM leaves, and what happens to those that come later.
 
 ### If you had the earlier SAM
 

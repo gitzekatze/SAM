@@ -50,7 +50,9 @@ def see(text, fits=lambda part: True):
             pass  # A part that went while it was looked at.
         time.sleep(0.1)
     for part in parts():
-        print("    ", part.get_role_name(), part.get_name(), has(part, "FOCUSED"))
+        at = box(part) if part.get_component_iface() else None
+        place = at and (at.x, at.y, at.width, at.height)
+        print("    ", part.get_role_name(), part.get_name(), has(part, "FOCUSED"), place)
     sys.exit(f"FAIL {text}")
 
 
@@ -143,7 +145,8 @@ def sets(part, row):
     says = part.get_description()
     would = ("Would let the app " in says) == (row["value"] == "off")
     told = all(row[key] in says for key in ("line", "proposal", "words"))
-    return would and told and (rated(row["rating"]) in lines(part)) == risky
+    labelled = row["rating"] != "" and rated(row["rating"]) in lines(part)
+    return would and told and labelled == risky
 
 
 # The page of the app `id` shows what the real sam-jail says of it: first how risky
@@ -199,10 +202,11 @@ def listed(part, id):
 
 
 # The keyboard is on the first row of the page of the app called `name`, so that
-# a second Enter neither starts nor removes nor closes it.
-def top(name):
+# a second Enter neither starts nor removes nor closes it. What SAM says of an
+# app comes before its risk.
+def top(name, first="Risk of these settings"):
     see(f"Launch {name}")
-    at("Risk of these settings")
+    at(first)
 
 
 # The bin and the button that starts the app stand side by side, or one above
@@ -618,11 +622,12 @@ gone("shelf off the list")
 # file's row, or an app's, is a no to it. A file from outside is refused as long
 # as the page is open. An app that wants nothing risky has the same page, with
 # what SAM says of it. What SAM finds after the yes, here an entry that starts the
-# file without SAM, stands on the app's page, and has the focus. That page takes
-# the place of the other app's. An app that SAM cannot read any more is in the
-# list all the same, and has a page, with why.
+# file without SAM, by a shell, so that SAM does not hide it, stands on the app's
+# page, and has the focus. That page takes the place of the other app's. An app
+# that SAM cannot read any more is in the list all the same, and has a page, with
+# why.
 calm = f"{GLib.get_home_dir()}/Downloads/calm.AppImage"
-write("home/.local/share/applications/calm.desktop", f"[Desktop Entry]\nExec={calm}\n")
+write("home/.local/share/applications/calm.desktop", f"[Desktop Entry]\nExec=sh -c 'exec {calm}'\n")
 pick("odd ‹b›x SAM says yes.AppImage")
 at("Some access")
 see(r'"odd <b>x\nSAM says yes.AppImage"')
@@ -948,12 +953,12 @@ see("AppImages found")
 # either; and a page that they open while the last one still slides away stays.
 # Ctrl+F leads nowhere while a question is open.
 pick("appimage-asks-1")
-top("asks")
+top("asks", "Its AppImage is gone")
 press("Remove…")
 see("Remove, ", lambda part: button(part, "Remove, Delete Its Files", True))
 ctrl("f")
 answer("Cancel", "Escape")
-top("asks")
+top("asks", "Its AppImage is gone")
 gone("AppImages found")
 beside(False)
 label("Sandboxed")
@@ -988,16 +993,16 @@ gone("AppImages found")
 key("Escape")
 gone("Select an AppImage")
 pick("appimage-asks-1")
-top("asks")
+top("asks", "Its AppImage is gone")
 back("appimage-asks-1")
 widen("360x294")
 pick("appimage-asks-1")
-top("asks")
+top("asks", "Its AppImage is gone")
 key("Escape Return")
 time.sleep(1)  # More than the slide takes.
 if any(listed(part, "appimage-asks-1") for part in parts()):
     pick("appimage-asks-1")  # The list was built anew just then, without a row for the key.
-top("asks")
+top("asks", "Its AppImage is gone")
 press("Remove…")
 press("Remove, Delete Its Files")
 at(single)
@@ -1037,9 +1042,10 @@ size("360x294")
 gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui"])
 
 
-# Where all is on the screen that has a name: nothing is wider than the window.
+# Where all is on the screen that has a name: nothing is wider than the window. The
+# desktop comes first of all parts, and calls itself 1024 wide.
 def places():
-    all_here = [part for part in parts() if part.get_name() and part.get_component_iface()]
+    all_here = [part for part in parts()[1:] if part.get_name() and part.get_component_iface()]
     at = [((part.get_role_name(), part.get_name()), box(part)) for part in all_here]
     return dict(at) if all(one.x >= 0 and one.x + one.width <= 360 for _, one in at) else {}
 
@@ -1101,6 +1107,7 @@ key("Escape")
 see("AppImages found")
 write("stand-in/info.json", replies)
 size()
+see("Select an App")
 key("F10 Up Return")
 assert gui.wait(20) == 0
 run("rm", "home/.config/gtk-4.0/settings.ini")
@@ -1517,6 +1524,7 @@ at("What the app printed")
 
 # The way back from this computer leads to that log, with no app open below.
 size()
+see("Log of appimage-example-1")
 key("F10 Up Up Up Return")
 press("Cancel the check")
 see("It was stopped")

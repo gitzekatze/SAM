@@ -60,11 +60,13 @@ pub fn state(state: &str) -> gtk::Label {
 const TONES: [&str; 4] = ["", "", "sam-warn", "sam-bad"];
 
 // The `rating` of a setting, or the highest of all an app's, in a word, after what
-// it is `of`. It must never be cut off, so this label takes more lines instead.
+// it is `of`. It must never be cut off, so this label takes more lines instead,
+// but only where one line has no room.
 pub fn overall(of: &str, rating: &str) -> gtk::Label {
     let says = format!("{of}{}", rated(rating));
     let label = label("sam-badge", &says, TONES[risk(rating)]);
     label.set_wrap(true);
+    label.set_natural_wrap_mode(gtk::NaturalWrapMode::None);
     label
 }
 

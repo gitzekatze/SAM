@@ -278,10 +278,15 @@ pub fn show(
     for name in NAMES {
         b.args(["--symlink", HELPER, &format!("{FOLDER}/{name}")]);
     }
-    for (at, text) in GLIB {
-        b.data(at, "0644", text)?;
+    // All of /usr is there by now, with the empty folder or, where this computer
+    // has none, without: nothing can be laid there then.
+    let empty = b.holds(PROGRAMS.as_ref());
+    if empty || !b.shows(PROGRAMS.as_ref()) {
+        for (at, text) in GLIB {
+            b.data(at, "0644", text)?;
+        }
     }
-    if b.shows(PROGRAMS.as_ref()) {
+    if empty {
         b.args(["--remount-ro", PROGRAMS]);
     }
     b.args(["--setenv", "PATH", &format!("{FOLDER}:{PATH}")]);

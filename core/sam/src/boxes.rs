@@ -660,14 +660,15 @@ pub fn base(
                 b.bind(fd, s.real);
             }
         }
-        b.args(["--tmpfs", PROGRAMS]);
-        b.mounts.push(((PROGRAMS.into(), true, None), None));
+        // Bubblewrap could not make it where this computer has none.
+        if Path::new(PROGRAMS).is_dir() {
+            b.args(["--tmpfs", PROGRAMS]);
+            b.mounts.push(((PROGRAMS.into(), true, None), None));
+        }
     }
     let shared = SHARED.iter().map(|s| Path::new("/usr/share").join(s));
     for place in SYSTEM.iter().map(PathBuf::from).chain(shared) {
-        if !b.shows(&place) {
-            b.system(&place);
-        }
+        b.system(&place);
     }
     let local = local_libraries(Path::new("/")).filter(|fd| {
         let real = fs::read_link(by(fd));
@@ -864,9 +865,11 @@ impl Base {
     }
 
     // Shows `place` of this computer's system at the same place, where it
-    // is: a link stays the same link, anything else is bound read-only.
+    // is: a link stays the same link, anything else is bound read-only, and
+    // what lies in a place that the box shows by now is there already.
     pub fn system(&mut self, place: &Path) {
         match fs::read_link(place) {
+            _ if self.shows(place) => {}
             Ok(to) => self.args([OsStr::new("--symlink"), to.as_os_str(), place.as_os_str()]),
             Err(_) => self.bind_try(place),
         }
