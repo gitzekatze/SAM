@@ -2,7 +2,8 @@
 # Stands in for sam-jail beside a copy of the window, for what the real one
 # does not do yet, or never does here. It answers by the contract of
 # `sam-jail --ask`. list and info give what list.json and info.json beside it
-# hold, list only once the file `hangs` is gone, and info once `slow` is.
+# hold, list only once the file `hangs` is gone, and info once `slow` is. For
+# several apps info gives several.json, and adds to `infos` how many words it got.
 # locations gives locations.json, with the file that it is to add as added, and
 # "Games" for the folder "games". That one and the file "new" it adds only once
 # `late` is gone. It refuses to take one away.
@@ -62,6 +63,11 @@ locations*)
     */new) gone late ;;
     esac
     exec sed -z "s|\n||g; s|\"added\": \"|&$added|" locations.json
+    ;;
+info\ *\ ?*)
+    echo "$#" >>infos
+    gone slow
+    exec tr -d '\n' <several.json
     ;;
 info*)
     gone slow

@@ -493,7 +493,101 @@ for id, name in ("appimage-calm-1", "calm"), ("appimage-asks-1", "asks"):
 see("", lambda part: listed(part, "appimage-calm-1") and act(part), "a click on the row of appimage-calm-1")
 see("Launch calm")
 chosen("appimage-calm-1")
-pick("appimage-asks-1")
+
+# The Permission Manager lies over the whole window, and shows each app that SAM
+# has, with SAM's own name for it and with its labels, which a screen reader hears
+# too. The search comes first. Nothing is chosen yet.
+press("Permission Manager")
+at("Search apps")
+gone("AppImages found")
+see("What your sandboxed apps may access. Select several to change them together.")
+see("Select an app on the left to see what it may access.")
+both = "appimage-asks-1", "appimage-calm-1"
+lists(*both)
+see("asks", lambda part: listed(part, both[0]) and "Full network" in lines(part) and "Full network" in part.get_description())
+named()
+
+# "Select all" chooses both. Beside them stands a row for each value that a setting
+# has among them, in SAM's own words, and for how many of them it is that one.
+go("Select all 2 apps")
+key("space")
+see("2 apps selected")
+see("2 Apps Selected")
+
+
+def shares(part, row):
+    value = [one["title"] for one in row["choices"] if one["value"] == row["value"]][0]
+    many = "all 2" if len(row["apps"]) == 2 else "1 of the 2"
+    return part.get_name() == row["title"] and f"{value} for {many} selected apps" in part.get_description()
+
+
+for row in sam("info", *both)["rows"]:
+    if row["choices"] and row["scope"] != "app":
+        see(row["title"], lambda part, row=row: shares(part, row))
+gone("Its AppImage")  # That is about one app alone.
+gone("Add a Folder…")
+run("grim", "manager.png")
+
+# The search leaves the choice as it is, also of an app that it hides, and "Select
+# all" is about those in sight.
+ctrl("f")
+at("Search apps")
+run("wtype", "CALM-1")
+lists("appimage-calm-1")
+see("2 apps selected")
+see("Select this app")
+run("wtype", "zzz")
+see("No Apps Match")
+key("Escape")
+lists(*both)
+
+# The space bar takes a single app out of the choice, or into it. What is left
+# alone has the rows of its own page, with all that they say. Enter chooses an app
+# alone, and Shift all from the last one to this one.
+on("appimage-asks-1", "Tab")
+key("Down")
+on("appimage-calm-1")
+key("space")
+see("1 app selected")
+page("appimage-asks-1")
+key("Return")
+page("appimage-calm-1")
+on("appimage-calm-1")
+key("Up")
+on("appimage-asks-1")
+still()
+run("wtype", "-M", "shift", "-k", "space", "-m", "shift")
+see("2 apps selected")
+go("Select asks, appimage-asks-1")
+key("space")
+see("1 app selected")
+
+# A change there is the same as on the app's own page, with SAM's question, and the
+# keyboard stays on its row. The way there leads away from here, and the way back to
+# the button.
+page("appimage-calm-1")
+to("Pictures")
+key("space Down Return")
+at("Pictures", "Read-only")
+assert 'pictures = "read-only"' in open(settings).read()
+to("X11 / XWayland")
+key("space")
+see("With this change, appimage-calm-1 may")
+answer("Cancel", "Escape")
+at("X11 / XWayland", "Off")
+see("calm", lambda part: listed(part, "appimage-calm-1") and "Pictures" in lines(part))
+run("grim", "manager-one.png")
+key("Escape")
+see("AppImages found")
+at("Permission Manager")
+key("Return")
+at("Search apps")
+on("appimage-asks-1", "Tab")
+key("Return")
+press("Open App Page")
+top("asks")
+chosen("appimage-asks-1")
+gone("Search apps")
 write(f"{apps}calm-1/record.toml", "broken")
 key("F5")
 for app in sam("list")["apps"]:

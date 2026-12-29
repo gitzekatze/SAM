@@ -61,6 +61,47 @@ run("grim", "large-text.png")
 go("Update appimage-example-1 by Example-2.AppImage")
 run("grim", "large-text-end.png")
 
+# So has the Permission Manager, here with fifty apps, of which it hears all by one
+# call of sam-jail. A narrow window shows the list first. "Change Them" leads to the
+# settings, once something is chosen, and from there the way back leads to the list,
+# with the choice kept.
+replies = open("stand-in/list.json").read()
+ids = [f"appimage-example-{n}" for n in range(1, 51)]
+many, info = json.loads(replies), json.load(open("stand-in/info.json"))["data"]
+many["data"]["apps"] = [{**many["data"]["apps"][0], "app": id, "name": f"Example of {id}"} for id in ids]
+write("stand-in/list.json", json.dumps(many))
+several = {name: info[name] for name in ("risk", "raises", "groups")}
+several["rows"] = [
+    {**row, "value": one["value"], "rating": "dangerous", "apps": apps}
+    for row in info["rows"]
+    for one, apps in zip(row["choices"], (ids[:20], ids[20:]))
+]
+write("stand-in/several.json", json.dumps({"ok": True, "data": {"left_out": [], **several}}))
+key("F5")
+see("", lambda part: listed(part, ids[-1]), "fifty apps")
+press("Permission Manager")
+at("Search apps")
+see("Change Them", lambda part: button(part, "Change Them", False))
+go("Select all 50 apps")
+key("space")
+see("50 apps selected")
+see("sam-jail-gui", lambda _: places())
+run("grim", "large-text-manager.png")
+press("Change Them")
+see("50 Apps Selected")
+see("X11 / XWayland", lambda part: "Off for 20 of the 50 selected apps" in part.get_description())
+see("X11 / XWayland", lambda part: "On for 30 of the 50 selected apps" in part.get_description())
+see("sam-jail-gui", lambda _: places())
+run("grim", "large-text-several.png")
+key("Escape")
+see("50 apps selected")
+key("Escape")
+see("AppImages found")
+assert set(open("stand-in/infos").read().split()) == {"52"}
+write("stand-in/list.json", replies)
+key("F5")
+gone(ids[-1])
+
 # So has the page of a new app there: the keyboard alone comes past what is risky,
 # to the button and back to the list. The first risky line has the keyboard, and so
 # its end is in sight at once: the button waits for the second one, X11.
