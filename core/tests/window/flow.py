@@ -566,6 +566,7 @@ run("grim", "app.png")
 # on its row.
 go("Documents")
 key("space Down Return")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("Documents", "Read")
 see("without SAM's box")
 
@@ -578,8 +579,10 @@ answer("Cancel", "Escape")
 at("Older windows (X11)", "Off")
 key("space")
 press("Allow")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("Older windows (X11)", "On")
 key("space")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("Older windows (X11)", "Off")
 
 go("Rarely Needed")
@@ -587,6 +590,7 @@ key("space")
 go("Open links without asking")
 key("space")
 agree("Allow")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("Open links without asking", "On")
 
 # The person adds two folders, which share one label, and takes them away again.
