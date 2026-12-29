@@ -36,16 +36,6 @@ pub fn row(title: &str, subtitle: &str) -> adw::ActionRow {
     plain(adw::ActionRow::new(), title, subtitle)
 }
 
-// The same with `label` at its end, which a screen reader hears of first: it
-// reads by itself only what describes the row.
-pub fn labelled(title: &str, subtitle: &str, label: &gtk::Label) -> adw::ActionRow {
-    let row = row(title, subtitle);
-    row.add_suffix(label);
-    let says = format!("{}\n{subtitle}", label.label());
-    row.update_property(&[gtk::accessible::Property::Description(&says)]);
-    row
-}
-
 pub fn switch(title: &str, subtitle: &str, on: bool) -> adw::SwitchRow {
     let row = plain(adw::SwitchRow::new(), title, subtitle);
     row.set_active(on);
@@ -117,13 +107,6 @@ pub fn button(label: &str, name: &str) -> gtk::Button {
 pub fn call(button: &gtk::Button, name: &str) {
     button.reset_relation(gtk::AccessibleRelation::LabelledBy);
     button.update_property(&[gtk::accessible::Property::Label(name)]);
-}
-
-// The button that lets the person choose an AppImage to add.
-pub fn adds() -> gtk::Button {
-    let button = button("_Add…", "Add an app");
-    button.set_action_name(Some("win.add"));
-    button
 }
 
 // A page that only says something, with one button.

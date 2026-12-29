@@ -55,7 +55,9 @@ pub struct App {
     pub running: bool,
     pub state: String,
     pub says: String,
-    // What its starts that run lack of SAM's protection.
+    // The path of its AppImage, and what its starts that run lack of SAM's
+    // protection.
+    pub shown: String,
     pub lost: Vec<String>,
 }
 
@@ -75,6 +77,16 @@ impl App {
 pub struct List {
     pub apps: Vec<App>,
     pub found: Vec<Found>,
+}
+
+impl List {
+    // The same, each part by name, whatever its case.
+    pub fn sorted(mut self) -> List {
+        self.apps.sort_by_key(|app| app.name.to_lowercase());
+        let name = |file: &Found| file.shown.rsplit('/').next().map(str::to_lowercase);
+        self.found.sort_by_key(name);
+        self
+    }
 }
 
 // An AppImage that SAM found, and the ID of the app it would update, if any.
@@ -98,7 +110,6 @@ pub struct Info {
     #[serde(flatten)]
     pub app: App,
     pub path: String,
-    pub shown: String,
     pub terminal: bool,
     // Which entries of others start the app without SAM.
     pub others: Vec<String>,

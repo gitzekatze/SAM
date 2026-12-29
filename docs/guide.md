@@ -11,7 +11,21 @@ what a removed app saved. Start the window from your application menu or with
 
 SAM's window shows your apps on the left. Click one, or press Enter on it, and
 SAM shows its page on the right. A narrow window shows one side at a time, and
-the arrow at the top leads from an app's page back to the list.
+the arrow at the top leads from an app's page back to the list. The shield at
+the top left leads to the start page.
+
+The list has your apps first, under *Sandboxed*, then the AppImages that SAM
+found and that are not in a sandbox, under *Not sandboxed*. The small line below
+an app's name has the ID that SAM gave it: an app chooses its name itself, but
+not its ID.
+
+- **To see one part alone,** press *Sandboxed* or *Not sandboxed* above the list.
+- **To search,** press Ctrl+F, or type while the keyboard is in the list. SAM
+  looks at names, IDs and files. Escape in the search field ends the search.
+- **To look again,** press the round arrow, F5 or Ctrl+R.
+
+While a filter or the search hides something, a line above the list says how
+many show. It also tells you if SAM warns about an app that is out of sight.
 
 SAM is not installed yet? See [Install SAM](install.md).
 
@@ -36,8 +50,9 @@ asks you to weaken your computer.
 
 ## Add an app
 
-**In the window:** press *Add…* and choose the AppImage, or drop the file on the
-window. The list also shows the AppImages that SAM found on your computer.
+**In the window:** press the *+* above the list and choose the AppImage, or drop
+the file on the window. The list also shows the AppImages that SAM found on your
+computer.
 
 **On the command line:** `sam-jail list` shows your apps and the AppImages that
 SAM found. Then name the file:

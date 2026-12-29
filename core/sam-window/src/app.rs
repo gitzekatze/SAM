@@ -430,7 +430,7 @@ impl AppPage {
     fn show(self: &Rc<Self>, now: Shown) {
         let aside = self.content.get_sensitive() && self.main.aside();
         let (info, app) = (&now.info, &now.info.app);
-        self.head.show(app, &info.shown, &info.rows);
+        self.head.show(app, &info.rows);
         ask::call(&self.launch, &format!("Launch {}", app.name));
         self.launch.set_sensitive(app.state == "ready");
         let shown = adw::PreferencesPage::new();

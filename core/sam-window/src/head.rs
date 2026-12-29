@@ -109,8 +109,8 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>) -> (adw::NavigationPage,
 }
 
 impl Head {
-    // Shows `app`, whose file is `path`, and which may do what `rows` say.
-    pub fn show(&self, app: &App, path: &str, rows: &[Row]) {
+    // Shows `app`, which may do what `rows` say.
+    pub fn show(&self, app: &App, rows: &[Row]) {
         let (is, may) = (state(app.is()), tags(rows));
         let labels: Vec<_> = std::iter::once(&is)
             .chain(&may)
@@ -119,10 +119,10 @@ impl Head {
         self.image.set_child(Some(&icon(&app.icon, 64)));
         self.name.set_label(&app.name);
         self.name.set_tooltip_text(Some(&app.name));
-        self.path.set_label(path);
+        self.path.set_label(&app.shown);
         self.is.set_child(Some(&room(&[is])));
         self.may.set_child(Some(&room(&may)));
-        let says = format!("{}\n{path}\n{}", app.app, labels.join(", "));
+        let says = format!("{}\n{}\n{}", app.app, app.shown, labels.join(", "));
         let says = [Property::Label(&app.name), Property::Description(&says)];
         self.all.update_property(&says);
         self.all.set_visible(true);

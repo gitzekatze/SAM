@@ -20,6 +20,9 @@ words.
   and what it may do, for example "Full network". Amber and red ones deserve a
   second look. At the top of an app's page they stay in sight while the rest
   scrolls, beside "Launch" and the red bin that removes the app.
+- The window finds your apps by their name, their ID or their file, and shows
+  all, the sandboxed ones alone, or those without a sandbox. While something is
+  hidden, it says so, and whether SAM warns about one of those.
 - Presets, repair tools, translations and updates by SAM itself were parts of
   the earlier SAM and are not in this one. Its whole code and its notes stay
   in the history under the tag `archive/todays-sam`.

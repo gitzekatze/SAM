@@ -55,7 +55,7 @@ test proves it.
 
 ## How it looks to use
 
-In the window, press *Add…*, choose an AppImage, read what SAM proposes, and
+In the window, press the *+*, choose an AppImage, read what SAM proposes, and
 agree. On the command line the same takes these steps:
 
 ```sh

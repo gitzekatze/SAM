@@ -179,6 +179,12 @@ def parts(*top):
     return found
 
 
+# Presses the key `letter` with Ctrl.
+def ctrl(letter):
+    still()
+    run("wtype", "-M", "ctrl", "-k", letter, "-m", "ctrl")
+
+
 # Waits for a part whose name holds `text` and that `fits`. `step` is what the log
 # calls that, if the text says too little.
 def see(text, fits=lambda part: True, step=""):
@@ -211,19 +217,31 @@ def see_all(wanted, step=""):
         time.sleep(0.05)
 
 
-# Ends the test at the step `step`, with all that was on the screen.
+# Ends the test at the step `step`, with all that was on the screen. It says so first:
+# a window that hangs answers late or never where its parts are, until flow.sh cuts
+# the test off.
 def fail(step):
     late = f", as the whole test took more than {LIMIT}" if since() > LIMIT else ""
+    print(f"FAIL {step}, after {since():.0f} seconds{late}")
     for part in last:
-        print("    ", part.get_role_name(), part.get_name(), has(part, "FOCUSED"))
+        print("    ", part.get_role_name(), part.get_name(), has(part, "FOCUSED"), place(part))
     if trouble:
         print("     The last look failed, so this may be older:", trouble.message)
-    sys.exit(f"FAIL {step}, after {since():.0f} seconds{late}")
+    sys.exit(1)
+
+
+# Where the part is now, if it is still there and has a place at all.
+def place(part):
+    try:
+        return tuple(box(part))
+    except GLib.Error:
+        return None
 
 
 # Whether the part is a button of exactly this name, and works or not.
 def button(part, name, works):
-    return part.get_role_name() == "button" and part.get_name() == name and has(part, "SENSITIVE") == works
+    is_one = part.get_role_name() in ("button", "toggle button")
+    return is_one and part.get_name() == name and has(part, "SENSITIVE") == works
 
 
 def press(name):
@@ -364,9 +382,9 @@ def choose(by, title, path):
     key("Return")
 
 
-# Each line that the row `part` shows.
+# Each line that the row `part` shows, and each thing in a line of several.
 def lines(part):
-    return [line for one in parts(part) for line in one.get_name().split("\n")]
+    return [line for one in parts(part) for line in one.get_name().replace(" · ", "\n").split("\n")]
 
 
 # Whether the part is the row of the app `id` in the list.
@@ -408,6 +426,16 @@ def chosen(id=""):
     def fits(_):
         rows = [part for part in parts() if part.get_role_name() == "list item" and has(part, "SELECTED")]
         return len(rows) == bool(id) and all(listed(row, id) for row in rows)
+
+    see("sam-jail-gui", fits)
+
+
+# The list holds `rows`, each an app's ID or a file's name, in this order, and
+# nothing else. No page of an app is open beside it.
+def lists(*rows):
+    def fits(_):
+        shown = [lines(part) for part in parts() if part.get_role_name() == "list item"]
+        return len(shown) == len(rows) and all(row in one for row, one in zip(rows, shown))
 
     see("sam-jail-gui", fits)
 
@@ -455,10 +483,10 @@ def back(id):
 # After that a wide window has no page of the app beside the list either.
 def widen(narrow):
     size()
-    see("Select an App")
+    see("Select an AppImage")
     chosen()
     size(narrow)
-    gone("Select an App")
+    gone("Select an AppImage")
 
 
 # This computer, by the real sam-jail: every point, in SAM's own words. The
@@ -466,8 +494,9 @@ def widen(narrow):
 # goes along to the page: else Escape would not lead back from it. The button to
 # press first is in SAM's green, whatever accent the desktop has.
 gui = subprocess.Popen(["sam-jail-gui"])
-see("No Apps Yet")
-see("Add Your First App")
+see("Sandboxed AppImage Manager")
+see("No AppImages Found")
+see("Select an AppImage")
 paints("26a269")
 named()
 run("grim", "empty.png")
@@ -480,7 +509,7 @@ named()
 run("grim", "this-computer.png")
 at("Bubblewrap: ")
 key("Escape")
-see("Add Your First App")
+see("Select an AppImage")
 gone("Apps Can Run Here")
 
 # SAM finds what lies in Downloads. A name that holds markup, a line break or
@@ -488,7 +517,7 @@ gone("Apps Can Run Here")
 run("truncate", "-s", "+1", "calm.AppImage")
 for name in b"calm.AppImage", b"odd <b>x\nSAM says yes.AppImage", b"\xff.AppImage":
     run("cp", "calm.AppImage", b"home/Downloads/" + name)
-key("F5")
+press("Look again")
 see("Add odd ‹b›x SAM says yes.AppImage")
 label("Not sandboxed")
 see("calm.AppImage", lambda part: "Not sandboxed\n" in part.get_description())
@@ -636,7 +665,7 @@ for name in "Documents", "Add a Folder…", "Remove…":
     see(name, lambda part: not has(part, "SENSITIVE"))
 # A screen reader hears of a row in the list what its label and its second line
 # show.
-says = "Sandboxed\nappimage-calm-1\nIt runs."
+says = "Sandboxed\nappimage-calm-1 · runs · calm.AppImage"
 see("calm", lambda part: listed(part, "appimage-calm-1") and says in part.get_description())
 
 # On the way to a row no other app's page opens, neither by Tab nor by an arrow
@@ -657,7 +686,7 @@ chosen("appimage-calm-1")
 key("F10 Up Return")
 assert gui.wait(20) == 0
 gui = subprocess.Popen(["sam-jail-gui"])
-see("Select an App")
+see("Select an AppImage")
 see("appimage-calm-1")
 chosen()
 pick("appimage-calm-1")
@@ -674,11 +703,13 @@ press("Close the App")
 gone("The app runs")
 
 # Where something else changed the settings, the page leads on to SAM's question
-# about all that the app may do.
+# about all that the app may do. In the list a label says so, and the line below
+# the app's name says why, which a screen reader hears too.
 settings = f"{apps}calm-1/permissions.toml"
 write(settings, open(settings).read() + "# changed\n")
-key("F5")
+ctrl("r")
 label("Needs review")
+see("calm", lambda part: listed(part, "appimage-calm-1") and "changed outside SAM" in part.get_description())
 press("Review…")
 agree("Confirm")
 
@@ -751,8 +782,77 @@ for app in sam("list")["apps"]:
     see(app["app"])
     see("Damaged" if app["state"] == "broken" else app["says"])
 gone("record.toml")  # That is for its page.
+
+
+# A row of one line has it in its middle, beside the icon.
+def middle(row):
+    texts = [part for part in parts(row) if part.get_role_name() == "label"]
+    twice = [2 * box(part).y + box(part).height for part in (row, *texts)]
+    return max(twice) - min(twice) <= 4
+
+
+see("", lambda part: listed(part, "appimage-calm-1") and "Damaged" in lines(part) and middle(part))
 named()
 run("grim", "apps.png")
+
+# The shield leads back to the start page. The list has the apps first, then the
+# files, each by name. The damaged app has none but its ID.
+press("Start page")
+see("Select an AppImage")
+chosen()
+ids = "appimage-calm-1", "appimage-asks-1"
+files = sorted((one["shown"].split("/")[-1] for one in sam("list")["found"]), key=str.lower)
+every = len(ids) + len(files)
+lists(*ids, *files)
+gone(" shown.")
+
+# A filter or a search hides rows, and says so, also where SAM warns about an
+# app that is out of sight. It says something about a sound app too, which is no
+# warning.
+run("rm", "home/Downloads/asks-2.AppImage")
+key("F5")
+see("Its AppImage is gone. The app starts all the same.")
+press("Sandboxed")
+lists(*ids)
+see(f"2 of {every} shown.", lambda part: "warns" not in part.get_name())
+press("Not sandboxed")
+lists(*files)
+see(f"{len(files)} of {every} shown. SAM warns about 1 of the others.")
+run("grim", "filtered.png")
+press("All")
+lists(*ids, *files)
+gone(" shown.")
+
+# The search looks at names, IDs and files, whatever their case. It starts with
+# Ctrl+F, or with a letter typed on the left, and ends with Escape. Each letter
+# typed on a row leads to it, also one that hides that row.
+ctrl("f")
+at("Search AppImages")
+run("wtype", "ASKS-1")
+lists("appimage-asks-1")
+see(f"1 of {every} shown. SAM warns about 1 of the others.")
+key("Escape")
+lists(*ids, *files)
+at("Search AppImages")
+run("wtype", "appimage-")
+lists(*ids)
+on("appimage-asks-1", "Tab")
+run("wtype", "c")
+lists("appimage-calm-1")
+at("Search AppImages")
+key("Escape")
+lists(*ids, *files)
+on("appimage-asks-1", "Tab")
+run("wtype", "says yes")
+at("Search AppImages")
+lists("odd ‹b›x SAM says yes.AppImage")
+run("wtype", "?")
+see("No AppImages Match")
+see(f"0 of {every} shown.")
+press("Show All")
+lists(*ids, *files)
+at("Search AppImages")
+
 pick("appimage-calm-1")
 at("Damaged: ")
 see("Launch", lambda part: button(part, "Launch appimage-calm-1", False))
@@ -760,7 +860,7 @@ page("appimage-calm-1")
 
 press("Remove…")
 press("Remove, Delete Its Files")
-see("Select an App")
+see("Select an AppImage")
 at("Add an app")
 gone("appimage-calm-1")
 
@@ -768,8 +868,7 @@ gone("appimage-calm-1")
 # In the smallest window a long note leaves both lines rated "Think twice" in
 # sight once "Add" works.
 run("cp", "asks.AppImage", "home/asks-3.AppImage")
-still()
-run("wtype", "-M", "ctrl", "-k", "o", "-m", "ctrl")
+ctrl("o")
 see("Add an App")
 still()
 run("wtype", "~/asks-3.AppImage")
@@ -796,22 +895,49 @@ answer("Cancel", "Escape")
 # the other. "Launch" keeps its name, though the toolkit moves the page to another
 # place in the window. Once the person went back, no page is open in a wide window
 # either; and a page that they open while the last one still slides away stays.
+# Ctrl+F leads nowhere while a question is open.
 pick("appimage-asks-1")
 top("asks")
-gone("Found, Not in SAM Yet")
+press("Remove…")
+see("Remove, ", lambda part: button(part, "Remove, Delete Its Files", True))
+ctrl("f")
+time.sleep(1)  # More than a key takes.
+answer("Cancel", "Escape")
+top("asks")
+gone("AppImages found")
 beside(False)
 label("Sandboxed")
 label("appimage-asks-1")
 gone("Full network")
 run("grim", "narrow.png")
 size("1400x600")
-see("Found, Not in SAM Yet")
+see("AppImages found")
 chosen("appimage-asks-1")
 beside(True)
 page("appimage-asks-1")
 size("360x294")
-gone("Found, Not in SAM Yet")
+gone("AppImages found")
 beside(False)
+
+# In the smallest window Ctrl+F leads back to the list, where all is in reach of
+# the keyboard, and the start page lies over it, with a way back.
+ctrl("f")
+at("Search AppImages")
+gone("Always")
+chosen()
+run("wtype", "zzz")
+see("No AppImages Match")
+go("Show All")
+see("Show All", lambda part: 0 < box(part).y <= 294 - box(part).height)
+run("grim", "no-match.png")
+key("Return")
+gone("No AppImages Match")
+press("Start page")
+see("Select an AppImage")
+gone("AppImages found")
+key("Escape")
+gone("Select an AppImage")
+pick("appimage-asks-1")
 top("asks")
 back("appimage-asks-1")
 widen("360x294")
@@ -827,7 +953,7 @@ press("Remove, Delete Its Files")
 at("Add an app")
 gone("appimage-asks-1")
 size()
-see("Add Your First App")
+see("Select an AppImage")
 key("F10 Up Return")
 assert gui.wait(20) == 0
 
@@ -841,8 +967,41 @@ pick("appimage-example-1")
 top("<b> & _x")
 back("appimage-example-1")
 size()
-see("Select an App")
+see("Select an AppImage")
 chosen()
+key("F10 Up Return")
+assert gui.wait(20) == 0
+
+# In the smallest window all of the list has room with text twice as large, too.
+# The filters stand one above the other there, and no file's name is broken: it
+# is as high as an app's. The numbers are the toolkit's for that text size.
+write("home/.config/gtk-4.0/settings.ini", f"[Settings]\ngtk-xft-dpi={2 * 96 * 1024}\n")
+size("360x294")
+gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui"])
+
+
+# The toolkit sets its header bars one pixel over the window's left and right edge.
+def large(_):
+    all_here = [part for part in parts() if part.get_name() and "org.a11y.atspi.Component" in part.tells(5)]
+    at = {(part.get_role_name(), part.get_name()): box(part) for part in all_here}
+    above, below = (at.get(("toggle button", name)) for name in ("Sandboxed", "Not sandboxed"))
+    app, file = (at.get(("label", name)) for name in ("Example", "Example-2.AppImage"))
+    if None in (above, below, app, file):
+        return False  # It is not all there yet.
+    both = above.y < below.y and app.height == file.height
+    return both and all(one.x >= -1 and one.x + one.width <= 361 for one in map(box, all_here))
+
+
+see("Update appimage-example-1 by Example-2.AppImage")
+see("sam-jail-gui", large)
+run("grim", "large-text.png")
+go("Update appimage-example-1 by Example-2.AppImage")
+run("grim", "large-text-end.png")
+# With text that large the wide window, too, shows one side at a time.
+size()
+see("SAM", lambda part: part.get_role_name() == "frame" and box(part).width == 1180)
+see("AppImages found")
+gone("Select an AppImage")
 key("F10 Up Return")
 assert gui.wait(20) == 0
 run("rm", "home/.config/gtk-4.0/settings.ini")
@@ -994,7 +1153,7 @@ gone("A question")
 go("Update appimage-example-1 by Example-2.AppImage")
 run("rm", "stand-in/slow")
 see("SAM removed appimage-example-1")
-see("Select an App")
+see("Select an AppImage")
 time.sleep(1)  # More than SAM's answer takes.
 at("Update appimage-example-1 by Example-2.AppImage")
 
@@ -1040,6 +1199,9 @@ see("Less safe")
 label("Protection missing")
 back("appimage-example-1")
 label("Protection missing")
+press("Not sandboxed")
+see("1 of 2 shown. SAM warns about 1 of the others.")
+press("All")
 pick("appimage-example-1")
 run("touch", "stand-in/end")
 gone("Less safe")
@@ -1071,7 +1233,7 @@ at("What the app printed")
 # keyboard is on the page also where the check takes longer than the page takes
 # to come.
 size()
-see("Found, Not in SAM Yet")  # Beside the log, so the window is wide.
+see("AppImages found")  # Beside the log, so the window is wide.
 key("F10 Up Up Up Return")
 see("Cancel the check")
 time.sleep(1)  # More than a page takes to come.
@@ -1083,7 +1245,7 @@ key("Escape")
 time.sleep(1)  # More than a page takes to go.
 see("Log of appimage-example-1")
 key("Escape")
-see("Select an App")
+see("Select an AppImage")
 
 # The keyboard comes back from the message of a failed start, though the page is
 # built anew beneath it, and SAM's next look at the app takes long.
@@ -1135,7 +1297,7 @@ for by, title, lacks, then in (
 run("touch", "stand-in/slow")
 run("sed", "-i", "s/words/word/", "stand-in/info.json")
 key("F5 Escape")
-see("Found, Not in SAM Yet")
+see("AppImages found")
 run("rm", "stand-in/slow")
 time.sleep(1)  # More than SAM's answer takes.
 none("missing field")
@@ -1146,4 +1308,4 @@ for pixels in "480x860", "1180x800":
     answer("Close", "Return")
     on("appimage-example-1")
     chosen()
-see("Select an App")
+see("Select an AppImage")
