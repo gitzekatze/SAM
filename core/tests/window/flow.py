@@ -426,6 +426,11 @@ for id, name in ("appimage-calm-1", "calm"), ("appimage-asks-1", "asks"):
     see(f"Start {name}")
     chosen(id)
 
+# A screen reader can open an app from its row too.
+see("", lambda part: listed(part, "appimage-calm-1") and part.get_action_iface().do_action(0))
+see("Start calm")
+chosen("appimage-calm-1")
+pick("appimage-asks-1")
 write(f"{apps}calm-1/record.toml", "broken")
 key("F5")
 for app in sam("list")["apps"]:
