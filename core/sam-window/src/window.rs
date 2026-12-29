@@ -170,8 +170,8 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .content(&toasts)
         .build();
     // Larger text needs more room for both sides, and in the smallest window for
-    // the three filters and the bar's buttons, too, where the title would be cut
-    // short. Of the breakpoints that fit, the toolkit takes the last alone.
+    // the three filters, too. Of the breakpoints that fit, the toolkit takes the
+    // last alone.
     use gtk::Orientation::{Horizontal, Vertical};
     for (most, filters) in [(720.0, Horizontal), (340.0, Vertical)] {
         let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
@@ -181,8 +181,6 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         ));
         narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
         narrow.add_setter(&left.three, "orientation", Some(&filters.to_value()));
-        let titled = filters == Horizontal;
-        narrow.add_setter(&header, "show-title", Some(&titled.to_value()));
         window.add_breakpoint(narrow);
     }
     let main = Rc::new(Main {
