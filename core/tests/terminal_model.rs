@@ -10,7 +10,7 @@
 // the clipboard, notifications, title reports, programmable keys, graphics,
 // 8-bit controls, what changes the person's typing for good, and, where no
 // relay of SAM's reads the terminal's answers, the requests a terminal answers
-// into the shell, and any change of what keys send.
+// into the shell, and any change of what most keys send.
 
 // What a terminal does with a piece of output.
 #[derive(Debug, Clone)]

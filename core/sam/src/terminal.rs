@@ -69,7 +69,7 @@
 //
 // A request the terminal answers, such as for its size or a colour, what has
 // it report by itself, such as its focus (REPORTS), and what changes the codes
-// that its keys send pass only while SAM reads what comes from it (asks()):
+// that most of its keys send pass only while SAM reads what comes from it (asks()):
 // else nothing does but the shell. The title and the clipboard, which hold what
 // others wrote, no app may ask for.
 //
