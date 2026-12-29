@@ -232,8 +232,9 @@ What this means for the people who install SAM is in
   upstream has a newer release: change both files in one pull request, and
   publish a release of SAM soon if it repairs a security hole, as only that
   brings it to Ubuntu. Where its message says `unknown`, it could not read a
-  version, and somebody has to look at
-  [upstream's releases](https://github.com/containers/bubblewrap/releases).
+  version: look at
+  [upstream's releases](https://github.com/containers/bubblewrap/releases) and at
+  the address in the file that it names.
 - **A new Fedora:** it joins the jobs `core` once its beta is out. Until then SAM
   stays installed at its old version on such a computer. The release that brings
   its first package adds the system to the list in
