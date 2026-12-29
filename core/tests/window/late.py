@@ -948,6 +948,22 @@ see("Log of appimage-example-1")
 key("Escape")
 see("Select an AppImage")
 
+# Nor does the way to that log and back end the question on the page of a new app.
+pick("appimage-example-1")
+press("Launch <b> & _x")
+see("Less safe")
+run("stand-in/sam-jail-gui", "new")
+creates(True)
+run("touch", "stand-in/end")
+go("Show the Log")
+key("Return")
+see("Log of appimage-example-1")
+time.sleep(1)  # More than a page takes to go.
+key("Escape")
+press("Create Sandbox")
+see('SAM updated "Example"')
+at("No fence")
+
 # The keyboard comes back from the message of a failed start, though the page is
 # built anew beneath it, and SAM's next look at the app takes long.
 pick("appimage-example-1")
