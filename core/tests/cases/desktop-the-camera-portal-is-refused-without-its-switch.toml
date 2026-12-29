@@ -1,6 +1,7 @@
 # The Camera portal would open the camera for the app. SAM refuses it
-# while the webcam permission is off, and the permissions file has no such
-# permission yet. SAM's D-Bus filter refuses the call with its own
+# where the app may not use the camera (devices.camera); where it may:
+# desktop-with-the-camera-alone-the-app-reaches-its-portal-and-no-screen.
+# SAM's D-Bus filter refuses the call with its own
 # refusal, AccessDenied with the error's name as its text, which a refusal
 # of the bus itself does not give. The call to notify you, a function an
 # app may use, reaches the portal, so the filter runs on this bus and

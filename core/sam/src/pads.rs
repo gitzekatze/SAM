@@ -99,7 +99,7 @@ enum Hears {
 }
 
 // The number of the device that the node `seen` stands for.
-fn number(seen: &Metadata) -> String {
+pub fn number(seen: &Metadata) -> String {
     format!("{}:{}", major(seen.rdev()), minor(seen.rdev()))
 }
 

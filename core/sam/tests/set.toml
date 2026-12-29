@@ -161,6 +161,10 @@ Desktop
         "desktop.gpu" (off, true), if on: [Some access] use the graphics cards
     Sound and microphone: off
         "desktop.sound" (off, true), if on: [Some access] play sound and record the microphone
+    Camera: off
+        "devices.camera" (off, true), if on: [Think twice] film you with your cameras while it runs, without asking you
+    Screen sharing: off
+        "desktop.screen_sharing" (off, true), if on: [Think twice] record your screens and windows, often asking you only once
     Game controllers: true
         "devices.game_controllers" (off, true): [Some access] use and recognise your game controllers, and fake their presses for other programs
     Desktop services: off
@@ -181,7 +185,7 @@ Other Folders
     /var/no\u{1b}\u{202e}\nne: read-only
         "folder:/var/no\u{1b}\u{202e}\nne" (off, read-only, read-write): [Dangerous] read "/var/no\u{1b}\u{202e}\nne", a place of the system or its administrator, and reach any program that listens there
 Change one with `sam-jail set appimage-app-1 KEY=VALUE`. The key folder:PATH with read-only or read-write adds the folder PATH.
-ready False {root}/page/App.AppImage {root}/page/App.AppImage 23
+ready False {root}/page/App.AppImage {root}/page/App.AppImage 25
 "folder:/var/no\u001b\u202e\nne" "folder:"
 Documents, Full network, Game controllers, Passwords & keyring, Open the file manager, Extra read-only folders
 appimage-app-1 (review): App
@@ -237,12 +241,14 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] build sandboxes, with more of the kernel in reach
 - [Think twice] use every network, and services on this computer
 - [Think twice] read your typing in all X11 apps, capture and control them
+- [Think twice] film you with your cameras while it runs, without asking you
+- [Think twice] record your screens and windows, often asking you only once
 - [Think twice] read and change all passwords in your keyring
 - [Dangerous] start other programs and send data out by links, without a question
 - [Dangerous] send all passwords in your keyring to anyone
 {"data": {"app": "appimage-app-1"}, "ok": true}
-desktop.dbus=True desktop.gpu=True desktop.input_method=True desktop.links_unasked=True desktop.media_keys=True desktop.saved_logins=True desktop.show_in_folder=True desktop.sound=True desktop.wayland=True desktop.x11=True devices.game_controllers=True engine.nested_sandboxes=True files.extra_folders=[] files.opened_files=read-write files.user_folders.desktop=read-write files.user_folders.documents=read-write files.user_folders.downloads=read-write files.user_folders.music=read-write files.user_folders.pictures=read-write files.user_folders.videos=read-write format=1 network.access=full
-labels:, Documents, Downloads, Pictures, Music, Videos, Desktop folder, Full network, X11 / XWayland, GPU acceleration, Sound & microphone, Game controllers, Passwords & keyring, Open links without asking, Media controls, Open the file manager
+desktop.dbus=True desktop.gpu=True desktop.input_method=True desktop.links_unasked=True desktop.media_keys=True desktop.saved_logins=True desktop.screen_sharing=True desktop.show_in_folder=True desktop.sound=True desktop.wayland=True desktop.x11=True devices.camera=True devices.game_controllers=True engine.nested_sandboxes=True files.extra_folders=[] files.opened_files=read-write files.user_folders.desktop=read-write files.user_folders.documents=read-write files.user_folders.downloads=read-write files.user_folders.music=read-write files.user_folders.pictures=read-write files.user_folders.videos=read-write format=1 network.access=full
+labels:, Documents, Downloads, Pictures, Music, Videos, Desktop folder, Full network, X11 / XWayland, GPU acceleration, Sound & microphone, Camera, Screen sharing, Game controllers, Passwords & keyring, Open links without asking, Media controls, Open the file manager
 none: files.opened_files desktop.wayland desktop.dbus desktop.input_method engine.nested_sandboxes
 {"data": {"app": "appimage-app-1"}, "ok": true}
 labels:
@@ -599,7 +605,7 @@ do change $word | cut -c1-114; done
 change desktop.gpu=true desktop.sound=loud; stored
 change | head -n 1; "$0" set appimage-none-1 desktop.gpu=true
 ''', '''
-sam-jail: SAM can set no "devices.cameras". It can set files.opened_files, files.user_folders.documents, files.user_folders.downloads, files.user_folders.pictures, files.user_folders.music, files.user_folders.videos, files.user_folders.desktop, network.access, desktop.wayland, desktop.x11, desktop.gpu, desktop.sound, devices.game_controllers, desktop.dbus, desktop.saved_logins, desktop.links_unasked, desktop.input_method, desktop.media_keys, desktop.show_in_folder, engine.nested_sandboxes, and folder:PATH for the folder PATH
+sam-jail: SAM can set no "devices.cameras". It can set files.opened_files, files.user_folders.documents, files.user_folders.downloads, files.user_folders.pictures, files.user_folders.music, files.user_folders.videos, files.user_folders.desktop, network.access, desktop.wayland, desktop.x11, desktop.gpu, desktop.sound, devices.camera, desktop.screen_sharing, devices.game_controllers, desktop.dbus, desktop.saved_logins, desktop.links_unasked, desktop.input_method, desktop.media_keys, desktop.show_in_folder, engine.nested_sandboxes, and folder:PATH for the folder PATH
 sam-jail: SAM can set no "--yes". It can set files.opened_files, files.user_folders.documents, files.user_folders.
 sam-jail: "desktop.wayland" can be one of these: off, true; not "yes"
 sam-jail: "desktop.x11" can be one of these: off, true; not ""
