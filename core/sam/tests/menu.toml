@@ -672,7 +672,7 @@ put $system/odd 'Type=Application' 'Name=Odd' 'Exec=/bin/true'
 put $system/system 'Type=Application' 'Name=System' "Exec=\"$image\""
 chmod 640 $menu/gearlever_app.desktop; sums >before; offers
 add; offers
-(cd $menu; LC_ALL=C ls | grep -v -e ^sam- -e .cache); LC_ALL=C ls $login
+(cd $menu; LC_ALL=C ls | grep -v -e ^sam- -e '[.]cache$'); LC_ALL=C ls $login
 cat $menu/system.desktop
 for at in $login/login $menu/odd; do cmp $menu/system.desktop $at.desktop; done
 "$0" info $app | grep -A 1 '^    Hide'; "$0" --json info $app | grep -o '"others":[^]]*]'
@@ -793,6 +793,42 @@ as before
 names blank
 ''']
 
+# SAM's own entries, whose command the person changed to the bare AppImage. SAM
+# leaves them where they are and only names them, or the app would have no entry in
+# the menu at all: when the person turns the setting on, at the next add, and also
+# where the entry is that of another app of SAM's. A copy under another name counts
+# as another program's and is hidden, though it has the very same bytes, also under
+# a name that only begins with "sam-". Neither turning the setting off nor a remove
+# touches SAM's own changed entry, and the remove names it.
+ours = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+change() { sed -i "s|^Exec=.*|Exec=$1|" $entry; cp $entry $menu/$2.desktop; }
+add; change "$image" copy; cp $entry $menu/sam-tool.desktop
+turn true | brief; add | brief
+cp App.AppImage New.AppImage; change "$PWD/New.AppImage" other; add New.AppImage | brief
+turn off; "$0" remove $app --yes 2>&1 | brief; (cd $menu; LC_ALL=C ls *.desktop)
+grep ^Exec= $entry
+''', '''
+hid copy, sam-tool
+names sam-appimage-app-1
+SAM changed the settings of appimage-app-1
+names sam-appimage-app-1
+hid other
+names sam-appimage-app-1
+SAM changed the settings of appimage-app-1
+sam-jail: the menu entry sam-appimage-app-1 stays: its command was changed
+SAM removed the app appimage-app-1
+copy.desktop
+sam-appimage-app-1.desktop
+sam-appimage-new-1.desktop
+sam-tool.desktop
+Exec={root}/ours/New.AppImage
+''']
+
 # What the other program, or the person, did since. Of entries that SAM moved
 # aside: wrote "again" anew, and once more after SAM hid that too; put a link or
 # another entry in the place of one; and deleted what SAM kept of "gone". Of the
@@ -822,7 +858,7 @@ sed -i /^Hidden=/d $menu/shown.desktop; rm $menu/removed.desktop
 "$0" info $app | grep "^    The menu" | brief
 turn true | brief; put $menu/again 'Name=third' "$run"; turn off | brief
 turn true | brief; turn off | brief
-(cd $menu; LC_ALL=C ls | grep -v -e ^sam- -e .cache; grep ^Name= again* link.sam-* mine*)
+(cd $menu; LC_ALL=C ls | grep -v -e ^sam- -e '[.]cache$'; grep ^Name= again* link.sam-* mine*)
 cat target
 ''', '''
 hid again, gone, link, mine, more, removed, shown, sorted
