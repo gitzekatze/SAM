@@ -205,7 +205,8 @@ const EXTRA: &str = "Other Folders";
 const EXTRAS: [&str; 2] = ["Extra read-only folders", "Extra read/write folders"];
 
 // Where people keep AppImages, below the home; found() adds Downloads and what
-// the person named.
+// the person named. SAM's window names them all in a sentence, "SAM always looks
+// in" (its left.rs).
 const FOLDERS: [&str; 4] = ["Applications", "AppImages", ".local/bin", "bin"];
 // The bounds of the search (see the top of this file). The tool writes each name
 // out at once (\c), so that none is lost where its time ends.
@@ -272,15 +273,6 @@ pub fn locations(
         (at.starts_with('/') && link(at) == kept.path()).then_some(at.into())
     });
     Ok((kept.collect(), added))
-}
-
-// Names the folders where SAM always looks (found()) in a sentence.
-pub fn usual(home: &Path) -> String {
-    let at = downloads(home);
-    let short = at.strip_prefix(home).map(|at| Path::new("~").join(at));
-    let at = short.as_ref().unwrap_or(&at).display();
-    let all = FOLDERS.map(|f| format!("~/{f}")).join(", ");
-    clean(&format!("SAM always looks in {at}, {all}."), 4096)
 }
 
 // The app `id`: its ID, its name, its icon's file, whether it runs, and its

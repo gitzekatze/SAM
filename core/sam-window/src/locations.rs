@@ -45,7 +45,6 @@ impl Main {
                 rows.insert(&self.location(one), index);
             }
         }
-        self.left.always.set_label(&now.says);
     }
 
     fn location(self: &Rc<Self>, one: &Location) -> ListBoxRow {
@@ -55,7 +54,7 @@ impl Main {
         };
         let path = text(shown, &["caption"]);
         path.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-        path.set_lines(1);
+        path.set_wrap(false);
         let off = gtk::Button::builder()
             .icon_name("window-close-symbolic")
             .tooltip_text("Take it off the list. SAM deletes no file.")
