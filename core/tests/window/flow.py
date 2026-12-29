@@ -342,7 +342,7 @@ search, single = "Search a folder for AppImages", "Add a single AppImage"
 run("mkdir", "-p", "home/games/in")
 for copy in "home/games/in/puzzle.AppImage", "home/alone.AppImage":
     run("cp", "calm.AppImage", copy)
-see("No locations of your own yet")
+see("No locations yet: add a folder or a file.")
 see("SAM always looks in ")
 ctrl("f")
 at("Search AppImages")
@@ -350,7 +350,7 @@ go(search)
 choose(search, "Add a Folder", "~/games")
 see("home/games", lambda part: has(part, "FOCUSED") and part.get_name().endswith("/games"))
 see("puzzle.AppImage")
-gone("No locations of your own yet")
+gone("No locations yet")
 
 # A single AppImage joins the folder there, and its page opens.
 choose(single, "Add an App", "~/alone.AppImage")
@@ -363,17 +363,25 @@ key("Escape")
 nothing()
 on("alone.AppImage")
 
+# The folders come first. The arrow keys lead from row to row, and Tab from a row
+# to its ×.
+go("home/games")
+key("Down")
+at("home/alone.AppImage")
+key("Tab")
+at("alone.AppImage off the list")
+
 # The × takes one off the list, and deletes no file. The keyboard goes on to the
 # next row, and from the last one to the button that adds a folder.
-go("alone.AppImage off the list")
-key("Return")
-see("home/games", lambda part: has(part, "FOCUSED") and part.get_name().endswith("/games"))
-gone("alone.AppImage")
 go("games off the list")
 key("Return")
-at(search)
+see("home/alone.AppImage", lambda part: has(part, "FOCUSED") and "off the list" not in part.get_name())
 gone("puzzle.AppImage")
-see("No locations of your own yet")
+go("alone.AppImage off the list")
+key("Return")
+at(search)
+gone("alone.AppImage")
+see("No locations yet")
 assert sam("locations")["locations"] == []
 run("ls", "home/games/in/puzzle.AppImage", "home/alone.AppImage")
 
@@ -403,7 +411,7 @@ on("alone.AppImage")
 for one in all_of_it:
     run("sam-jail", "locations", "--remove", one)
 key("F5")
-see("No locations of your own yet")
+see("No locations yet")
 at(single)
 
 # A second start opens no window of its own, but hands over its file, and ends.
@@ -520,6 +528,17 @@ top("asks")
 key("F5")
 time.sleep(1)  # More than SAM's answer takes.
 top("asks")
+
+# A folder that another program opens with SAM leaves the keyboard on that page,
+# too, and a message tells of it.
+run("mkdir", "home/shelf")
+run("sam-jail-gui", "home/shelf")
+see('Added the folder "shelf"')
+see("shelf off the list")
+top("asks")
+run("sam-jail", "locations", "--remove", "home/shelf")
+key("F5")
+gone("shelf off the list")
 
 # The row of a file that SAM found opens its page, and is marked then. Another
 # file's row, or an app's, is a no to it. A file from outside is refused as long
@@ -1033,6 +1052,38 @@ see("It stays as it is")
 answer("Close", "Return")
 gone("It stays as it is")
 at("Take /home/u/Games off the list")
+
+# A folder that answers late takes the keyboard from nobody who went on, and a
+# message tells of it.
+run("touch", "stand-in/late")
+choose(search, "Add a Folder", "~/games")
+gone("Add a Folder")
+go("Search AppImages")
+run("rm", "stand-in/late")
+see('Added the folder "games"')
+at("Search AppImages")
+
+# Nor does the page of a file that answers late open over another one, here that
+# of this computer.
+run("touch", "stand-in/late")
+run("stand-in/sam-jail-gui", "new")
+key("F10 Up Up Up Return")
+see("Cancel the check")
+run("rm", "stand-in/late")
+time.sleep(1)  # More than a page takes to come.
+press("Cancel the check")
+see("It was stopped")
+key("Escape")
+see("AppImages found")
+
+# Cancel ends the look at all files that came at once.
+run("touch", "stand-in/late")
+run("stand-in/sam-jail-gui", "new", "x11")
+press("Cancel")
+gone("SAM looks there")
+run("rm", "stand-in/late")
+time.sleep(1)  # More than a question takes to come.
+assert not any(says in part.get_name() for part in parts() for says in ("Create Sandbox", "A question"))
 
 # Cancel ends an update without a word, and so does the × of its note. The way
 # back ends the look at a new app in the same way.
