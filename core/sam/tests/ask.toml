@@ -369,7 +369,7 @@ wc -l <all; sort -u all | wc -l; stored
 not changed: place rule 2: the extra folder "{root}/refused/kept" is "{root}/refused/kept", where "{root}/refused/.kept" leads, which may hold keys; SAM never shows those
 not changed: SAM can set no "network.all".
 not changed: "network.access" can be one of these: off, full; not "on"
-not changed: the permissions file names the extra folder "kept", which is not an absolute path
+not changed: "kept" is not the full path of a folder. Write all of it, such as folder:/home/NAME/Work
 not changed: SAM can set "menu.hide_others" once it has the app
 done: appimage-app-1
 6

@@ -121,7 +121,7 @@ files.user_folders.documents = "read-only"
 [Desktop Entry]
 Name=Example
 ''', '''
-add; mkdir Applications; cp App.AppImage Applications/App-2.AppImage; cp App.AppImage Other.AppImage
+add; mkdir Applications Documents; cp App.AppImage Applications/App-2.AppImage; cp App.AppImage Other.AppImage
 { "$0" add Other.AppImage --yes; "$0" remove appimage-other-1 --keep-data; } >said 2>&1
 python3 - "$0" $app <<'END'
 import json, subprocess, sys
@@ -157,9 +157,9 @@ both True
 # are on: the passwords are Dangerous where the app has the network, and the
 # file manager is Harmless there. A folder's name is shown on one line, with its
 # codes written out, and its key is exact. A folder that a place rule refuses
-# says why, also one that is only offered. The window shows a label for what is
-# on. The setting that hides other menu entries gives the app nothing, so it has
-# no rating. Settings changed outside SAM are shown as they are now, and a broken
+# says why, also one that is only offered, and one that is on but not there says
+# that. The window shows a label for what is on. The setting that hides other menu
+# entries gives the app nothing, so it has no rating. Settings changed outside SAM are shown as they are now, and a broken
 # app has none.
 page = ['''
 format = 1
@@ -207,6 +207,7 @@ Sound and devices
 Files
     Documents: read-write
         "files.user_folders.documents" (off, read-only, read-write): [Some access] read and change your Documents folder
+        There is no folder "{root}/page/Documents" now, so the app does not see it. Check the path. Once the folder is there, the app sees it from its next start on.
     Downloads: off
         "files.user_folders.downloads" (off, read-only, read-write), if on: [Harmless] read your Downloads folder
     Pictures: off
@@ -221,6 +222,7 @@ Files
         "files.opened_files" (off, read-only, read-write), if on: [Harmless] read files you open with it
     /var/no\u{1b}\u{202e}\nne: read-only
         "folder:/var/no\u{1b}\u{202e}\nne" (off, read-only, read-write): [Dangerous] read "/var/no\u{1b}\u{202e}\nne", a place of the system or its administrator, and reach any program that listens there
+        There is no folder "/var/no\u{1b}\u{202e}\nne" now, so the app does not see it. Check the path. Once the folder is there, the app sees it from its next start on.
 Desktop integration
     Desktop services: off
         "desktop.dbus" (off, true), if on: [Harmless] open links, use dialogs, notifications and the tray
@@ -268,7 +270,8 @@ sam-jail: SAM has no app appimage-none-1
 # is on, "proposed" where less is, and nothing of a folder that the person
 # named. The app says what it may miss, but nothing of logins without the
 # network, and what this computer lacks for it: Wayland only where X11 does not
-# show its windows either, but X11 always, as many apps know nothing else. The
+# show its windows either, but X11 always, as many apps know nothing else, and a
+# folder that is not there, but none that is off. The
 # line of a user folder names its place. Each choice has the rating that it
 # would bring beside the rest. What raises the risk is named.
 # Settings changed outside SAM take the proposal with them, also once they are
@@ -306,7 +309,7 @@ END
 tells() { "$0" --json info $app | python3 tells.py $1; }
 quiet() { ask yes true "$@" >/dev/null; }
 sockets="$XDG_RUNTIME_DIR/wayland-7 $XDG_RUNTIME_DIR/pipewire-0 /tmp/.X11-unix/X78"
-unused ${sockets##* }; add; tells all; rm -f $sockets
+unused ${sockets##* }; add; tells all; quiet folder:/none=off; rm -f $sockets
 echo; for one in $sockets; do
     mkdir -p "${one%/*}"
     python3 -c 'import os, socket, sys
@@ -318,7 +321,7 @@ quiet desktop.x11=true; tells | grep lacks
 (export DISPLAY=:78; tells | grep -c lacks)
 quiet desktop.wayland=off files.opened_files=read-write; tells | grep -e lacks -e ^Files
 rm $sockets; echo
-quiet network.access=off desktop.x11=off desktop.sound=off files.opened_files=off folder:/none=off
+quiet network.access=off desktop.x11=off desktop.sound=off files.opened_files=off
 tells
 echo; echo '# mine' >>$at/permissions.toml; tells
 sum=$("$0" --json review $app 2>/dev/null | sed 's/.*"checksum":"\([0-9a-f]*\)".*/\1/')
@@ -337,6 +340,7 @@ Wayland | lacks | SAM found no Wayland display for this app, so it can open no w
 Sound & microphone | proposal | SAM recommends: Off
 Sound & microphone | lacks | PipeWire is not installed or does not run, so the app has no sound
 Files you open with the app | proposal | SAM proposed: Read-only
+/none | lacks | There is no folder "/none" now, so the app does not see it. Check the path. Once the folder is there, the app sees it from its next start on.
 Desktop services | proposal | SAM proposed: On
 Passwords & keyring | hint | The app may forget your logins, as "Passwords & keyring" is off for it
 Input method | proposal | SAM proposed: On
@@ -385,6 +389,7 @@ rows = json.load(sys.stdin)["data"]["rows"]
 print("labels:", *(row["label"] for row in rows if row["label"]), sep=", ")
 print("none:", *(row["key"] for row in rows if not row["label"] and row["value"] not in ("", "off")))'
 }
+mkdir Desktop Documents Downloads Music Pictures Videos
 add; ask yes true $(all -1); stored all; labels; ask no true $(all 0); labels; stored
 ''', '''
 Let the App Do This? [Allow] With this change, appimage-app-1 may
@@ -495,7 +500,9 @@ desktop.gpu=True format=1
 # question. A folder that is off has no place in the record, and stops no start. A
 # place rule refuses a folder before any question, but neither what switches that
 # folder off nor another change; and SAM says where it shows a folder read-only all
-# the same.
+# the same. A folder that is not there, as with a slip of the pen or a drive that is
+# not plugged in, SAM grants all the same, and says so, but not where the app only
+# loses something of it.
 folders = ['''
 format = 1
 files.user_folders.documents = "read-only"
@@ -543,6 +550,7 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 files.extra_folders=[{'path': '{root}/folders/shared', 'access': 'read-only'}] files.folders_off=['{root}/folders/four'] files.user_folders.documents=read-only format=1
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Dangerous] read and change "/var/none", a place of the system or its administrator, and reach any program that listens there
+{"note": "There is no folder \"/var/none\" now, so the app does not see it. Check the path. Once the folder is there, the app sees it from its next start on."}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 {"data": {"app": "appimage-app-1"}, "ok": true}
@@ -1275,7 +1283,7 @@ desktop.sound=True format=1 network.access=full
 # that app too, as its text is the new one, and what SAM tells of its folder still
 # holds. Of an app whose text SAM could not write it tells no such thing, as that
 # app did not get the folder. Either way SAM ends with 3. Once SAM may write, the
-# same words change both. For one app alone it is the error it always was. Of a start
+# same words change both. For one app alone the error says the same. Of a start
 # option that the app still has, the reply names the key and not the text, which can
 # be a password. A folder that the app never had is off for it, in the words for a
 # person, while `undo` tells one that was in its list from one that was not.
@@ -1285,6 +1293,9 @@ format = 1
 [Desktop Entry]
 Name=App
 ''', '''
+half() {
+    unshare -Urm /bin/sh -c 'mount --bind $1 $1; shift; python3 ask.py "$@"' sh "$@"; echo $?
+}
 add; add Two; mkdir bin; chmod a-w $apps/$two; ask yes true $two desktop.x11=true; echo $?; each $app $two
 chmod a-w $at; ask no true $two desktop.gpu=true; change desktop.gpu=true | tail -n 1
 chmod u+w $at $apps/$two; each $app $two; ask yes true $two desktop.x11=true; each $app $two
@@ -1293,9 +1304,10 @@ chmod a-w $apps/$two; ask yes true $two "folder:$PWD/bin=read-write" |
 chmod u+w $apps/$two; change "folder:$PWD/bin=off" >/dev/null
 python3 ask.py "$0" $two yes true variable:TOKEN=secret >/dev/null; chmod a-w $apps/$two
 ask yes true $two launch.arguments=--new variable:TOKEN=new | tail -n 1; chmod u+w $apps/$two
-echo; unshare -Urm /bin/sh -c 'mount --bind $1 $1; shift; python3 ask.py "$@"' sh \
-    $apps/$two/record.toml "$0" $app yes true $two "folder:$PWD/bin=read-write"; echo $?
+echo; half $apps/$two/record.toml "$0" $app yes true $two "folder:$PWD/bin=read-write"
 each $app $two; "$0" --json run $two 2>/dev/null | grep -o '"answer":"[^"]*"'
+echo; half $at/record.toml "$0" $app no true desktop.gpu=true
+stored; "$0" --json run $app 2>/dev/null | grep -o '"answer":"[^"]*"'
 ''', '''
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
 - [Think twice] read your typing in all X11 apps, capture and control them: appimage-app-1, appimage-two-1
@@ -1304,7 +1316,7 @@ Let These Apps Do This? [Allow] With this change, the apps named in each line ma
 desktop.x11=True format=1
 format=1
 {"data": null, "error": "SAM could not store all of the change to appimage-app-1: \"{root}/stores/.local/share/sam-jail/apps/appimage-app-1/permissions.toml\": Permission denied (os error 13). It has desktop.gpu=off now\nSAM could not store all of the change to appimage-two-1: \"{root}/stores/.local/share/sam-jail/apps/appimage-two-1/permissions.toml\": Permission denied (os error 13). It has desktop.gpu=off now", "ok": false}
-sam-jail: "{root}/stores/.local/share/sam-jail/apps/appimage-app-1/permissions.toml": Permission denied (os error 13)
+sam-jail: SAM could not store all of the change to appimage-app-1: "{root}/stores/.local/share/sam-jail/apps/appimage-app-1/permissions.toml": Permission denied (os error 13). It has desktop.gpu=off now
 desktop.x11=True format=1
 format=1
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
@@ -1320,10 +1332,15 @@ Let These Apps Do This? [Allow] With this change, the apps named in each line ma
 - [Think twice] read and change "{root}/stores/bin": appimage-app-1, appimage-two-1
 {"note": "appimage-app-1: SAM shows the extra folder \"{root}/stores/bin\" read-only, because it is \"{root}/stores/bin\", from which other programs load files or run commands"}
 {"note": "appimage-two-1: SAM shows the extra folder \"{root}/stores/bin\" read-only, because it is \"{root}/stores/bin\", from which other programs load files or run commands"}
-{"data": {"apps": ["appimage-app-1"], "left_out": ["SAM could not store all of the change to appimage-two-1: \"{root}/stores/.local/share/sam-jail/apps/appimage-two-1/record.toml\": Device or resource busy (os error 16). Confirm its settings: sam-jail review appimage-two-1"], "undo": ["appimage-app-1", "folder:{root}/stores/bin=listed", "appimage-two-1", "folder:{root}/stores/bin=remove"]}, "ok": true}
+{"data": {"apps": ["appimage-app-1"], "left_out": ["SAM could not store all of the change to appimage-two-1: \"{root}/stores/.local/share/sam-jail/apps/appimage-two-1/record.toml\": Device or resource busy (os error 16). Its new settings are stored, but SAM does not start it until you confirm them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-two-1`."], "undo": ["appimage-app-1", "folder:{root}/stores/bin=listed", "appimage-two-1", "folder:{root}/stores/bin=remove"]}, "ok": true}
 3
 desktop.x11=True files.extra_folders=[{'path': '{root}/stores/bin', 'access': 'read-write'}] format=1 launch.arguments=--new launch.variables.TOKEN=new
 desktop.x11=True files.extra_folders=[{'path': '{root}/stores/bin', 'access': 'read-write'}] format=1 launch.variables.TOKEN=secret
+"answer":"review"
+
+{"data": null, "error": "SAM could not store all of the change to appimage-app-1: \"{root}/stores/.local/share/sam-jail/apps/appimage-app-1/record.toml\": Device or resource busy (os error 16). Its new settings are stored, but SAM does not start it until you confirm them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-app-1`.", "ok": false}
+1
+desktop.gpu=True desktop.x11=True files.extra_folders=[{'path': '{root}/stores/bin', 'access': 'read-write'}] format=1 launch.arguments=--new launch.variables.TOKEN=new
 "answer":"review"
 ''']
 
@@ -1564,7 +1581,7 @@ format=1
 {"data": null, "error": "\"menu.hide_others\" depends on the app, so no preset holds it", "ok": false}
 {"data": null, "error": "SAM can set no \"network.all\".
 {"data": null, "error": "\"network.access\" can be one of these: off, full; not \"on\"", "ok": false}
-{"data": null, "error": "the permissions file names the extra folder \"one\", which is not an absolute path", "ok": false}
+{"data": null, "error": "\"one\" is not the full path of a folder. Write all of it, such as folder:/home/NAME/Work", "ok": false}
 {"data": null, "error": "there is no folder \"/one\" that SAM could take away", "ok": false}
 files.extra_folders=[{'path': '/work', 'access': 'read-only'}] files.user_folders.documents=read-only format=1 network.access=full
 New.toml
@@ -1654,6 +1671,7 @@ Network
 Files
     /var/none: read-only
         "folder:/var/none" (off, read-only, read-write): [Dangerous] read "/var/none", a place of the system or its administrator, and reach any program that listens there
+        There is no folder "/var/none" now, so the app does not see it. Check the path. Once the folder is there, the app sees it from its next start on.
 SAM cannot use your preset "Large": not a regular file of at most 64 KiB
 SAM cannot use your preset "Link": Too many levels of symbolic links (os error 40)
 "Zero"
@@ -1714,7 +1732,7 @@ it is as before
 # What a program wrote into a preset is judged like all else: the question names
 # what is Dangerous, a folder that is there twice, spelled in two ways, is one with
 # its last level, and X11 does not count. A preset may hold a folder that a place
-# rule refuses, but no app gets it.
+# rule refuses, but no app gets it. One that is not there each app gets, and SAM says so.
 applies = ['''
 format = 1
 network.access = "full"
@@ -1724,7 +1742,7 @@ files.extra_folders = [{ path = "/own", access = "read-only" }]
 [Desktop Entry]
 Name=App
 ''', '''
-echo "format = 1" >two.toml; add; add Two two.toml; add Three two.toml; mkdir .ssh
+echo "format = 1" >two.toml; add; add Two two.toml; add Three two.toml; mkdir .ssh Documents
 preset Mine no true; preset Mine no true desktop.saved_logins=true files.user_folders.documents=read-only \
     folder:/work=read-only
 ask no true like=preset:Mine; stored; undo=1 python3 ask.py "$0" $app yes true like=preset:Mine | tee reply
@@ -1768,11 +1786,13 @@ With this change, appimage-app-1 may
 - [Harmless] read your Documents folder
 - [Some access] read "/work"
 - [Think twice] read and change all passwords in your keyring
+{"note": "There is no folder \"/work\" now, so the app does not see it. Check the path. Once the folder is there, the app sees it from its next start on."}
 {"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "undo": ["appimage-app-1", "desktop.saved_logins=off", "files.user_folders.documents=off", "folder:/own=read-only", "folder:/work=remove", "network.access=full"]}, "ok": true}
 desktop.saved_logins=True desktop.x11=True files.extra_folders=[{'path': '/work', 'access': 'read-only'}] files.folders_off=['/own'] files.user_folders.documents=read-only format=1
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] read "/own"
 - [Think twice] use every network, and services on this computer
+{"note": "There is no folder \"/own\" now, so the app does not see it. Check the path. Once the folder is there, the app sees it from its next start on."}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 desktop.x11=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] format=1 network.access=full
 desktop.saved_logins=True desktop.x11=True files.extra_folders=[{'path': '/work', 'access': 'read-only'}] files.folders_off=['/own'] files.user_folders.documents=read-only format=1
@@ -1784,6 +1804,7 @@ With this change, the apps named in each line may
 - [Harmless] read your Documents folder: appimage-two-1
 - [Some access] read "/work": appimage-two-1
 - [Think twice] read and change all passwords in your keyring: appimage-two-1
+{"note": "appimage-two-1: There is no folder \"/work\" now, so the app does not see it. Check the path. Once the folder is there, the app sees it from its next start on."}
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-two-1", "desktop.saved_logins=off", "files.user_folders.documents=off", "folder:/work=remove"]}, "ok": true}
 desktop.saved_logins=True files.extra_folders=[{'path': '/work', 'access': 'read-only'}] files.user_folders.documents=read-only format=1
 {"data": {"app": "appimage-two-1"}, "ok": true}
@@ -1825,6 +1846,7 @@ With this change, appimage-three-1 may
 - [Think twice] use every network, and services on this computer
 - [Think twice] read and change all passwords in your keyring
 - [Dangerous] send all passwords in your keyring to anyone
+{"note": "There is no folder \"/work\" now, so the app does not see it. Check the path. Once the folder is there, the app sees it from its next start on."}
 {"data": {"app": "appimage-three-1", "apps": ["appimage-three-1"], "left_out": [], "undo": ["appimage-three-1", "desktop.saved_logins=off", "desktop.sound=true", "files.user_folders.documents=read-only", "folder:/work=remove", "network.access=off"]}, "ok": true}
 desktop.saved_logins=True files.extra_folders=[{'path': '/work', 'access': 'read-write'}] format=1 network.access=full
 {"data": {"preset": "Hand"}, "ok": true}
@@ -2070,7 +2092,8 @@ var=var
 ''']
 
 # What a person types wrong gets a sentence with what is possible, and changes
-# nothing, also beside a change that is right.
+# nothing, also beside a change that is right. No shell writes a home in place of a "~"
+# in the middle of a word, so SAM says that it needs a folder's full path.
 wrong = ['''
 format = 1
 ''', '''
@@ -2079,7 +2102,7 @@ Name=App
 ''', '''
 add; change devices.cameras=true
 for word in --yes desktop.wayland=yes desktop.x11 folder:/one=full folder:/one=off folder:/one=remove \
-    folder:one=read-only folder:one=listed menu.hide_others=yes variable:a-=x variable:1a=x variable:A= variable:=
+    folder:~/Work=read-only folder:one=listed menu.hide_others=yes variable:a-=x variable:1a=x variable:A= variable:=
 do change $word | cut -c1-114; done
 change desktop.gpu=true menu.hide_others=off desktop.sound=loud; stored; "$0" info $app | grep Hide
 change | head -n 1; "$0" set appimage-none-1 desktop.gpu=true
@@ -2091,8 +2114,8 @@ sam-jail: "desktop.x11" can be one of these: off, true; not ""
 sam-jail: "folder:/one" can be one of these: off, read-only, read-write, remove, listed; not "full"
 sam-jail: there is no folder "/one" that SAM could take away
 sam-jail: there is no folder "/one" that SAM could take away
-sam-jail: the permissions file names the extra folder "one", which is not an absolute path
-sam-jail: the permissions file names the extra folder "one", which is not an absolute path
+sam-jail: "~/Work" is not the full path of a folder. Write all of it, such as folder:/home/NAME/Work
+sam-jail: "one" is not the full path of a folder. Write all of it, such as folder:/home/NAME/Work
 sam-jail: "menu.hide_others" can be one of these: off, true; not "yes"
 sam-jail: the permissions file names the variable "a-", but it needs a name of letters, digits and "_", no digit f
 sam-jail: the permissions file names the variable "1a", but it needs a name of letters, digits and "_", no digit f
@@ -2196,7 +2219,8 @@ help True []
 uninstall True []
 ''']
 
-# One help text, also for a command or an argument that SAM does not know,
+# One help text, also for --help or -h right behind a command, which then does nothing
+# else, and for a command or an argument that SAM does not know,
 # which ends with 2, does nothing, and has a reply that is no yes. So it is with
 # words that `set` would pass over: an app that nothing changes for, also behind
 # the changes for another, and one named twice; and where several apps are named,
@@ -2223,6 +2247,9 @@ END
 "$0" help >help; for word in --help -h; do [ "$("$0" $word)" = "$(cat help)" ] || echo "$word differs"; done
 "$0" --json help | python3 said.py
 grep -o '^  [a-z][a-z]*' help | tr -d '\n'; echo
+for word in $(grep -o '^  [a-z][a-z]*' help); do for asks in --help -h; do
+    "$0" $word $asks >said 2>&1 && cmp -s said help || echo "$word $asks differs"
+done; done
 "$0" lst >said 2>errors; echo "$?, $(wc -c <said)"; head -n 1 errors
 [ "$(tail -n +3 errors)" = "$(cat help)" ] || echo "the error differs"
 for words in "" lst "list all" add "add App.AppImage --yess" "run $app --open" "logs $app first" "uninstall --yess" "locations --add" \
@@ -2232,7 +2259,7 @@ for words in "" lst "list all" add "add App.AppImage --yess" "run $app --open" "
     "set $app like=preset:One desktop.gpu=true" "set $app like=preset:One like=preset:Two" \
     "set $app like=$two" "set $app $two like=$app" "set preset:One like=preset:Two" \
     "set preset:One like=$app network.access=off" "set preset:One $app network.access=off" \
-    "remove preset:One --keep-data" "remove preset:One --yes --yes"; do
+    "remove preset:One --keep-data" "remove preset:One --yes --yes" "lst --help" "add App.AppImage --help"; do
     "$0" --json $words >said 2>/dev/null; printf '%s %s\n' $? "$(python3 said.py <said)"
 done | sort | uniq -c
 "$0" --ask lst </dev/null 2>/dev/null | python3 said.py; ls $at 2>/dev/null
@@ -2245,7 +2272,7 @@ tr '\n' ' ' <"{replies}/../../../../docs/json.md" | grep -o 'It is now [0-9]*'
   add  list  locations  info  set  presets  set  set  remove  review  run  open  stop  logs  remove  uninstall  doctor  version  help
 2, 0
 sam-jail: SAM does not know this command, or one of its arguments.
-     29 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
+     31 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
 1
 True

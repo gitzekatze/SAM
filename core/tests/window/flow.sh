@@ -18,6 +18,8 @@ mkdir -p "$1"
 cd "$1"
 mkdir flow late
 mkdir -m 700 flow/home flow/run flow/home/Downloads late/home late/run
+# SAM would tell of each of these that an app gets and that is not there.
+mkdir flow/home/Documents flow/home/Music flow/home/Pictures flow/home/Videos
 # The toolkit's dialog would complete the path to a single folder in "games".
 mkdir -p late/stand-in late/home/games/in late/home/games/old
 cp /usr/bin/sam-jail-gui "$here"/replies/* late/stand-in
