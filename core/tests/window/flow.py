@@ -674,6 +674,31 @@ see("Select an AppImage")
 chosen()
 key("F10 Up Return")
 assert gui.wait(20) == 0
+
+# In the smallest window all of the list has room with text twice as large, too.
+# The filters stand one above the other there, and no file's name is broken: it
+# is as high as an app's. The numbers are the toolkit's for that text size.
+write("home/.config/gtk-4.0/settings.ini", f"[Settings]\ngtk-xft-dpi={2 * 96 * 1024}\n")
+size("360x294")
+gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui"])
+
+
+def large(_):
+    all_here = [part for part in parts() if part.get_name() and part.get_component_iface()]
+    at = {(part.get_role_name(), part.get_name()): box(part) for part in all_here}
+    filters = at["toggle button", "Sandboxed"].y < at["toggle button", "Not sandboxed"].y
+    names = at["label", "Example"].height == at["label", "Example-2.AppImage"].height
+    return filters and names and all(one.x >= 0 and one.x + one.width <= 360 for one in map(box, all_here))
+
+
+see("Update appimage-example-1 by Example-2.AppImage")
+see("sam-jail-gui", large)
+run("grim", "large-text.png")
+go("Update appimage-example-1 by Example-2.AppImage")
+run("grim", "large-text-end.png")
+size()
+key("F10 Up Return")
+assert gui.wait(20) == 0
 run("rm", "home/.config/gtk-4.0/settings.ini")
 
 # A first list that hangs ends by Cancel. Where apps cannot run, the empty list
