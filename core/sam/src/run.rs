@@ -184,7 +184,8 @@
 // Bubblewrap: SAM looks at the second box once the app runs, only as long as
 // the app does (settled()). Where it cannot be had, the app runs on, and SAM
 // says so, with a terminal of SAM's only once the app has ended, as that one
-// is the app's until then and raw.
+// is the app's until then and raw. SAM says nothing where the app ends within
+// a second of the box's failure.
 // Its input is the socket on which the app's programs ask, in the start's
 // folder, which the app's box alone shows; no handle of it stays with SAM, so
 // where the second box is not there, nobody has it and each request ends at
@@ -750,8 +751,14 @@ pub fn start(
         if !said.is_empty() {
             streams.begins();
         }
-        // It ends when this is dropped, after the app's box.
-        let beside = beside.map(|b| settled(b?, &mut child));
+        // It ends when this is dropped, after the app's box. An app that ends
+        // within a second of the second box's failure lacked nothing.
+        let end = process(child.id() as i32);
+        let over = || matches!(&end, Ok(e) if terminal::ready([e.as_raw_fd()], 1000) == [true]);
+        let beside = beside.map(|b| match settled(b?, &mut child) {
+            Err(_) if over() => Ok(None),
+            settled => settled.map(Some),
+        });
         // An app that never ran asks for none.
         let mut lacks = || {
             if let (Some(Err(why)), false) = (&beside, said.is_empty()) {
@@ -980,8 +987,12 @@ fn boxed(
 
 // Lets the second box go on once it is built as SAM asked, and gives it back
 // once its program runs. Where `app` ends before that, for which SAM looks
-// while it waits, SAM ends the box at once, and this gives nothing back.
-fn settled((mut beside, held): (Beside, Held), app: &mut Child) -> Result<Option<Beside>, Error> {
+// while it waits, SAM ends the box at once, and this fails too.
+//
+// The box can also fail by what the app does: Bubblewrap opens each place by
+// the name it had a moment before, so it ends with an error where the app
+// moves the place in that moment.
+fn settled((mut beside, held): (Beside, Held), app: &mut Child) -> Result<Beside, Error> {
     let mut over = || !matches!(app.try_wait(), Ok(None));
     let mut runs = waited(&held.0, &mut over);
     if runs {
@@ -991,15 +1002,12 @@ fn settled((mut beside, held): (Beside, Held), app: &mut Child) -> Result<Option
         runs = waited(&beside.end, &mut over) && matches!(beside.end.read(&mut [0]), Ok(1));
     }
     if runs {
-        return Ok(Some(beside));
+        return Ok(beside);
     }
     // Before `held` goes: Bubblewrap would take the end of its pipe for the
     // release, and write to the log that it has no filter.
     drop(beside);
-    match over() {
-        true => Ok(None),
-        false => Err(Error::Failed(NO_SECOND.into())),
-    }
+    Err(Error::Failed(NO_SECOND.into()))
 }
 
 // Whether the pipe `end` holds something or has ended, for which SAM waits a
