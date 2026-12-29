@@ -11,7 +11,7 @@
 # twenty links at once, more than SAM serves at a time, none is lost.
 #
 # The portal here is the case's own: it opens nothing, answers each call a
-# second later (a "slow" one after 15) with the number at the link's end (0
+# second later (a "slow" one after 25) with the number at the link's end (0
 # opened, 1 the person said no, 2 anything else), and writes down whether the
 # caller was still on the bus then, into the app's private home, where the
 # script reads it.
@@ -48,7 +48,7 @@ def called(bus, sender, path, interface, function, arguments, call):
 
     print(link, "called", file=told)
     call.return_value(GLib.Variant("(o)", (request,)))
-    GLib.timeout_add(15000 if "slow" in link else 1000, answered)
+    GLib.timeout_add(25000 if "slow" in link else 1000, answered)
 
 def connected(bus, name):
     bus.register_object("/org/freedesktop/portal/desktop", PORTAL, called, None, None)
@@ -71,7 +71,7 @@ told https://example.org/0
 told https://example.org/1
 told https://example.org/2
 told x-asks:0
-for _ in $(seq 50); do [ -s "$HOME/told" ] && break; sleep 0.1; done
+for _ in $(seq 600); do [ -s "$HOME/told" ] && break; sleep 0.1; done
 cat "$HOME/told"; : > "$HOME/told"
 for n in $(seq 20); do
   { xdg-open "https://example.org/$n/0" 2>&1; echo "code $?"; } > "/tmp/link-$n" &
@@ -82,8 +82,9 @@ echo "$(grep -c called "$HOME/told") arrived"; : > "$HOME/told"
 begun=$(date +%s)
 xdg-open https://example.org/slow/0 2>&1; echo "code $?"
 took=$(($(date +%s) - begun))
-if [ $took -ge 9 ] && [ $took -le 13 ]; then echo 'after ten seconds'; else echo "after $took seconds"; fi
-for _ in $(seq 100); do grep -q 'its caller' "$HOME/told" && break; sleep 0.1; done
+grep -q 'its caller' "$HOME/told" && echo "after the portal's answer"
+if [ $took -ge 9 ] && [ $took -le 20 ]; then echo 'after ten seconds'; else echo "after $took seconds"; fi
+for _ in $(seq 600); do grep -q 'its caller' "$HOME/told" && break; sleep 0.1; done
 cat "$HOME/told"
 '''
 

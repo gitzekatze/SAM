@@ -7,7 +7,7 @@
 mod common;
 
 use std::collections::BTreeMap;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 // Each app runs the shell, which prints the row's output and ends with its
 // code. The reason is in SAM's reply; what SAM tells the person of it, and
@@ -21,13 +21,11 @@ fn a_failed_start_gets_only_the_reason_its_output_and_the_settings_bear_out() {
         common::shell(&host, name, permissions);
     }
     let rows: Vec<(String, i32, String, String)> = table["rows"].clone().try_into().unwrap();
-    let said = rows.iter().map(|(app, code, output, _)| {
-        let out = Command::new(env!("CARGO_BIN_EXE_sam-jail"))
+    let said = rows.iter().map(|(app, code, output, want)| {
+        let out = common::command(env!("CARGO_BIN_EXE_sam-jail"), host.home(), &host)
             .args(["--json", "run", app, "--", "-c"])
             .args([r#"printf %s "$1"; exit "$2""#, "sh"])
             .args([output.replace("{far}", &" ".repeat(3000)), code.to_string()])
-            .env("HOME", host.home())
-            .env("XDG_RUNTIME_DIR", host.runtime())
             .stdin(Stdio::null())
             .stderr(Stdio::null())
             .output()
@@ -35,7 +33,8 @@ fn a_failed_start_gets_only_the_reason_its_output_and_the_settings_bear_out() {
         let reply: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
         assert_eq!(reply["data"]["exit_code"], *code, "{reply}");
         let reason = reply["data"]["reason"].as_str().unwrap_or_default();
-        (app.clone(), *code, output.clone(), reason.to_owned())
+        let row = format!("{app}, code {code}, {output:?}");
+        [row, want.clone(), reason.into(), reply.to_string()]
     });
-    assert_eq!(said.collect::<Vec<_>>(), rows);
+    common::compare(&said.collect::<Vec<_>>());
 }

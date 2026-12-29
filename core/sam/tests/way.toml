@@ -2,7 +2,6 @@
 
 tools = '''
 exec 2>&1
-unset XDG_CONFIG_HOME
 app=appimage-app-1 at=.local/share/sam-jail/apps/appimage-app-1
 '''
 

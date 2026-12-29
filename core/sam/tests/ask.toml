@@ -24,7 +24,6 @@
 # it said last.
 tools = '''
 exec 2>&1
-unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
 app=appimage-app-1 apps=.local/share/sam-jail/apps
 at=$apps/$app
 head -c 128 App.AppImage >starter
@@ -214,6 +213,8 @@ SAM added the app appimage-other-1, unpacked into "{root}/recorder/.local/share/
 # socket of the X11 display that the session names is there, and none of
 # Wayland's: not where the session names no display, nor where neither socket is
 # there, nor beside Wayland's. SAM only looks for the sockets and calls nobody.
+# X79 lies in the computer's own folder: one that a killed test left goes, and
+# one in use stays and ends the row.
 displays = ['''
 format = 1
 ''', '''
@@ -222,6 +223,8 @@ Name=App
 ''', '''
 proposed() { "$0" --json add App.AppImage </dev/null 2>/dev/null | grep -o 'x11 = [a-z]*'; }
 sockets="/tmp/.X11-unix/X79 $XDG_RUNTIME_DIR/wayland-8"
+python3 -c 'import socket, sys
+socket.socket(socket.AF_UNIX).connect(sys.argv[1])' ${sockets% *} 2>/dev/null && echo "X79 is in use" && exit
 rm -f $sockets; mkdir -p /tmp/.X11-unix
 echo "no display named: $(proposed)"
 export DISPLAY=:79 WAYLAND_DISPLAY=wayland-8
