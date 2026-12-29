@@ -77,9 +77,9 @@ copy.
 
 > Another program may have made a menu entry that starts the same AppImage
 > *without* a sandbox. SAM hides such entries when you add the app, says which,
-> and can [bring them back](#menu-entries-of-other-programs). It names those that
-> it cannot hide, also on the app's page: delete them, so that you do not start
-> the app without its sandbox by mistake.
+> and can [bring them back](#menu-entries-of-other-programs). It also names those
+> that it finds and cannot hide, here and on the app's page: delete them, so that
+> you do not start the app without its sandbox by mistake.
 
 **An AppImage that only its own code can unpack.** A few AppImages are packed
 in the format DwarFS. Where the program `dwarfsextract` is missing or fails,
@@ -198,23 +198,42 @@ entries for this AppImage*, and it is on until you turn it off:
 sam-jail set appimage-example-1 menu.hide_others=off
 ```
 
-- **SAM does not change the entry.** A small file of SAM's own, marked as hidden,
-  takes its name, and the entry lies beside it as `NAME.sam-ID`. An entry of the
-  system stays in its folder.
+- **SAM does not change the entry.** It renames one in your own folders from
+  `NAME.desktop` to `NAME.sam-ID-NUMBER`, which no menu reads. An entry of the
+  system stays as it is, and a small file of SAM's own with the same name, marked
+  as hidden, covers it in your menu.
+- **What only that entry did goes with it:** the app no longer starts at login,
+  links that only this entry opened no longer open the app, and arguments or
+  variables that stood in it no longer count. An icon in a panel or dock that
+  belongs to it may go, too.
 - **The entries come back** when you turn the setting off, remove the app or
   uninstall SAM.
 - **The other program** may not list the app while its entry is hidden. If it
   writes the entry anew, SAM names it on the app's page but does not hide it by
   itself. To hide it, run the command with `=true`, also where the setting is on
-  already. The new entry then takes the place of the one that SAM kept.
+  already. SAM then keeps both. Later the newest gets its name back, and SAM tells
+  you the name of the other file.
 - **SAM hides only what starts this AppImage and nothing else.** It leaves an
   entry that also starts another program, or that starts the AppImage through
-  one, such as `env` or a shell. It names these, and you can delete them.
-- **What changed since stays as it is.** If somebody changed an entry after SAM
-  hid it, SAM cannot bring it back by itself and names two files: the entry and
-  what it kept of it. To bring it back by hand, rename `NAME.sam-ID` to
-  `NAME.desktop`. If there is no such file, the entry is one of the system, and
-  you only delete the `NAME.desktop` that says "Hidden by SAM".
+  one, such as a shell. SAM names those that it finds, and you can delete them. It
+  does not find one that calls the AppImage by a short command name instead of
+  its path.
+
+**If SAM cannot bring an entry back,** it says so. This happens where another file
+has taken the name since, where somebody changed SAM's own file, or where SAM may
+not write in that folder. SAM then leaves everything as it is and forgets the
+entry. To bring it back yourself, delete `NAME.desktop` and rename
+`NAME.sam-ID-NUMBER` to `NAME.desktop`. If there is no such second file, the entry
+is one of the system, and to delete the `NAME.desktop` that says "Hidden by SAM"
+is enough. Do not delete a file that SAM kept if you still want that entry: SAM
+does not notice that it is gone.
+
+This command shows all that SAM keeps or covers, for every app:
+
+```sh
+find ~/.local/share/applications ~/.config/autostart \
+  \( -name '*.sam-*' -o -exec grep -qs '^X-SAM-Hidden-For=' {} \; \) -print
+```
 
 ### When SAM asks for a review
 
@@ -431,5 +450,5 @@ grep -l -e --app-id ~/.local/share/applications/sam-*.desktop
 | Where you had SAM look for AppImages | `~/.local/share/sam-jail/searched/` |
 | Logs | `~/.local/state/sam-jail/logs/ID/` |
 | Menu entries | `~/.local/share/applications/sam-ID.desktop` |
-| Entries of other programs that SAM hid | `NAME.sam-ID` in `~/.local/share/applications/` or `~/.config/autostart/`, and a file of SAM's own as `NAME.desktop` |
+| Entries of other programs that SAM hid | `NAME.sam-ID-NUMBER` in `~/.local/share/applications/` or `~/.config/autostart/`; where SAM covers one, a file of SAM's own as `NAME.desktop` |
 | What a running app needs | `sam-jail` in the folder that `$XDG_RUNTIME_DIR` names, until you log out |

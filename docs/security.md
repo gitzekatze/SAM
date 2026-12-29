@@ -1060,8 +1060,8 @@ The menu entries of other programs that SAM hid for the app come back, also
 where SAM cannot read the app's record.
 
 What SAM leaves, and names, is a menu entry whose command you changed, an entry
-of another program that somebody changed after SAM hid it, and a folder that
-holds something SAM did not make.
+of another program that it cannot bring back, for example because another file
+has its name now, and a folder that holds something SAM did not make.
 
 *Proven by:* `sam_lists_every_app_and_stops_and_removes_the_one_named_alone`, `life-cycle-a-changed-record-makes-remove-delete-only-the-apps-own-folder`, `life-cycle-a-record-whose-id-climbs-out-goes-with-the-apps-own-folder`.
 
@@ -1082,23 +1082,24 @@ also other scripts and the programs of Windows and Java.
 Another program may have made an entry that starts the same AppImage
 **without** a box. SAM looks for such entries in the menu and in your autostart
 folder. At each add, and when you turn the setting `menu.hide_others` on, SAM
-hides those that it can. An add and `sam-jail info ID` name all that are not
-hidden.
+hides those that it can. An add and `sam-jail info ID` name the others that SAM
+finds.
 
-- SAM hides an entry as the desktop's rules provide for: a file of SAM's own
-  with the line `Hidden=true` takes the entry's name in your menu folder or
-  autostart folder.
-- SAM never writes to the entry itself. One in your own folders lies beside
-  SAM's file, and one of the system stays where it is.
+- SAM hides an entry in your own folders by renaming it in its folder, to a name
+  that no menu reads. It never writes to an entry and never deletes one.
+- An entry of the system stays where it is. SAM covers it as the desktop's rules
+  provide for: with a file of SAM's own by the same name in your menu folder,
+  which holds the line `Hidden=true`. SAM also writes such a file in the place of
+  one that it renamed, where the system has a menu entry of the same name, and
+  always in your autostart folder. Otherwise the system's entry would count then.
+- None of SAM's renames replaces a file, and SAM writes its own file only where
+  none is. So all that it kept stays, also where the other program writes an entry
+  anew and you have SAM hide that, too.
 - SAM notes each entry before it hides it. So when you turn the setting off or
   remove the app, SAM also brings back what a SAM that was killed had hidden.
-- To bring an entry back, SAM moves and deletes only its own file, and only if
-  that is as SAM wrote it, to the letter. What somebody changed, replaced or
-  deleted since stays so, and SAM names it with the file that it kept.
-- SAM deletes an entry that it kept in two cases only: where the other program
-  wrote the same text under the old name again, and where you let SAM hide an
-  entry once more that the other program wrote anew. The new one then takes the
-  place of the kept one.
+- To bring an entry back, SAM deletes its own file, only if that is as SAM wrote
+  it, and renames the entry back. Where another file has the name now, that stays,
+  and SAM names it with the file that it kept.
 - No app can have an entry of another program hidden or brought back. SAM hides
   only an entry that starts nothing but this AppImage, by the very path in the
   app's record, and follows no link in your folders. An app can write neither to
@@ -1107,12 +1108,17 @@ hidden.
 **Limits**
 
 - SAM does not hide an entry that starts the AppImage through another program,
-  such as `env` or a shell, that also starts something else, or that is a link.
-  It names these.
+  such as a shell, that also starts something else, or that is a link. It names
+  these. Only `env` with nothing but variables before the AppImage's path does not
+  count as another program.
+- SAM does not find every such entry, and then does not name it either: not one
+  that calls the AppImage by a command name instead of a path, not one in a
+  subfolder of a menu folder, and none in the system's own autostart folder.
 - An entry that comes after the add works until you hide it, too. SAM looks for
   such entries in `sam-jail info ID` and on the app's page, but not at a start.
-- Where a drive cannot exchange two files in one step, as some network drives,
-  SAM hides no entry that lies there, and names it.
+- SAM hides nothing for an app that runs at that moment, nor for one whose own
+  menu entry you deleted. It names the entries.
+- If you delete a file that SAM kept, that entry is gone, and SAM does not say so.
 - An app can call itself by another app's name, and take the window name of
   another app, so that the desktop shows its windows under that app's icon.
 - The desktop and SAM's window draw the app's icon outside every box, with your
@@ -1157,7 +1163,7 @@ No test proves that SAM never tries. What there is:
 | `~/.local/share/sam-jail/searched/` | A link to each folder and AppImage that you added with `sam-jail locations` |
 | `~/.local/state/sam-jail/logs/ID/` | The logs of the last five starts |
 | `applications/` in your data folder | The menu entry, `sam-ID.desktop`. The desktop's own tool then lists the file types there anew |
-| `applications/` in your data folder and `autostart/` in your settings folder | For each entry of another program that SAM hides, a file of SAM's own by its name, and beside it the entry itself as `NAME.sam-ID`. SAM's folder of the app, above, holds a link to each |
+| `applications/` in your data folder and `autostart/` in your settings folder | The entries of other programs that SAM hides, renamed to `NAME.sam-ID-NUMBER`, and a file of SAM's own as `NAME.desktop` where it covers an entry. SAM's folder of the app, above, holds a link for each |
 | `sam-jail/` in the session's runtime folder | Locks, and sockets of the apps that run; it goes at logout. So does what a killed `sam-jail doctor` left beside it |
 
 SAM's folders are for your account alone. SAM does not encrypt them. It sends

@@ -47,7 +47,7 @@ SAM does not protect you from everything:
 - **SAM does not judge apps.** It does not know whether an app is harmful, and
   it is no virus scanner.
 - **An AppImage that you start without SAM** has no sandbox. SAM hides menu
-  entries that would do that, and tells you of those that it cannot hide.
+  entries that would do that, and tells you of others that it finds.
 
 [Security](docs/security.md) explains the protection and its limits. The
 [threat model](docs/threat-model.md) lists each threat, what stops it, and which
