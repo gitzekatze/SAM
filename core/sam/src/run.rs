@@ -112,8 +112,9 @@
 //   it), /proc, /tmp, /var/tmp, the runtime folder, the home and the
 //   places shown writable alone,
 //   starts APP/AppRun with the app's launch arguments, `args` and the app's
-//   variables, those of the person among them, in its home, reports, and stays until every process in the box has ended, with the
-//   app's own exit code (sam-jail-inside.rs);
+//   variables, those of the person among them, in its home, reports, and stays
+//   until every process in the box has ended, with the app's own exit code
+//   (sam-jail-inside.rs);
 // - its input, SAM's own, and for its output and its errors SAM's own where
 //   that is a file or a pipe, else a pipe to SAM, which passes them on; but
 //   never a terminal. Where SAM's input and output are one, the app has a

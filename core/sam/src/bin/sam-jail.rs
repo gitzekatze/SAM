@@ -177,8 +177,8 @@
 //   usual ones do. A row without choices only tells something where it has no key.
 //   With one it takes a text, "launch.arguments" and "variable:NAME" with the one
 //   that is set as `value`, or adds what follows the key, "folder:" a folder and
-//   "variable:" a variable. Three sentences of a row are
-//   empty where there is nothing to say: `proposal`, what SAM recommends where
+//   "variable:" a variable. Three sentences of a row are empty where there is
+//   nothing to say: `proposal`, what SAM recommends where
 //   more is on than it proposed, or what it proposed where less is; `hint`, what
 //   the app may miss by the setting, which at most one row says; and `lacks`,
 //   what this computer lacks for it. A broken app has no rows, no risk and

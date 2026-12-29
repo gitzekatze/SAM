@@ -344,6 +344,7 @@ const FILES: &str = "Files";
 const LAUNCHING: &str = "Launching";
 const ALWAYS: &str = "Always";
 const EXTRAS: [&str; 2] = ["Extra read-only folders", "Extra read/write folders"];
+
 // All settings, in that order.
 fn settings() -> impl Iterator<Item = &'static Row<'static>> {
     GROUPS.iter().flat_map(|group| group.2)
@@ -728,12 +729,12 @@ pub fn changed(
 // what it may only read now. `label` is the title, or what the network is set
 // to, and empty for what is off; all extra folders that the app may only read
 // share one, and so do those that it may change, and all start options. A row
-// without choices only
-// says something, but for the one by which the person adds a folder, and those that
-// take a text (takes_text()): the start options, each with its whole text and the
-// question's own line (starts()), and the one that adds a variable. The links
-// in the settings folders and the start places are followed once for all rows;
-// where that fails, each folder's row tries it itself and says why.
+// without choices only says something, but for the one by which the person adds a
+// folder, and those that take a text (takes_text()): the start options, each with
+// its whole text and the question's own line (starts()), and the one that adds a
+// variable. The links in the settings folders and the start places are followed
+// once for all rows; where that fails, each folder's row tries it itself and says
+// why.
 //
 // `proposed` is the permissions text that SAM proposed for the app (record.rs).
 // Where a setting is another there, `proposal` says so: SAM recommends only to
