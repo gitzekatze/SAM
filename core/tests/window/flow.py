@@ -460,7 +460,7 @@ at("Damaged: ")
 page("appimage-calm-1")
 
 press("Remove…")
-press("Remove")
+press("Remove, Delete Its Files")
 see("Select an App")
 at("Add an app")
 gone("appimage-calm-1")
@@ -513,7 +513,7 @@ if any(listed(part, "appimage-asks-1") for part in parts()):
     pick("appimage-asks-1")  # The list was built anew just then, without a row for the key.
 top("asks")
 press("Remove…")
-press("Remove")
+press("Remove, Delete Its Files")
 at("Add an app")
 gone("appimage-asks-1")
 size("1000x860")
