@@ -324,7 +324,7 @@ impl Several {
     fn chooses(self: &Rc<Self>) {
         self.tells();
         self.sheet.last.take();
-        self.sheet.content.set_sensitive(false);
+        self.sheet.greys();
         let several = self.clone();
         let (stop, ends) = self.main.late("SAM still looks at your apps…");
         self.stop.replace(stop.clone()).cancel();
@@ -556,7 +556,7 @@ impl Several {
         if self.main.asked.get() {
             return self.sheet.again.set(true);
         }
-        let last = self.place();
+        let last = self.sheet.place();
         let shown = adw::PreferencesPage::new();
         let apps = self.apps(&chosen);
         match &apps[..] {
@@ -612,6 +612,8 @@ impl Several {
                     }
                 };
                 changed = (self.main).settings(&shown, &all, &[], &last, &set, &waits);
+                let ids = self.ids(false);
+                changed = changed.or((self.main).block(&shown, &ids, &last.0, &set, &waits));
             }
         }
         // A grey row cannot have the keyboard.
@@ -635,20 +637,6 @@ impl Several {
             || self.sheet.content.focus_child().is_some()
             || self.split.is_collapsed() && self.split.shows_content();
         (self.sheet).shows(&shown, changed, here.then(|| shown.clone().upcast()));
-    }
-
-    // Takes the setting whose row is to get the keyboard's focus after a change, or else
-    // gives the one that has it now, so that a read which nobody asked for leaves the
-    // keyboard there. It is empty where there is none. Only a setting's row has a name
-    // of two lines (Main::whose()).
-    fn place(&self) -> Last {
-        let last = self.sheet.last.take();
-        if !last.0.is_empty() {
-            return last;
-        }
-        let at = self.main.at(&self.sheet.content).unwrap_or_default();
-        let (apps, key) = at.split_once('\n').unwrap_or_default();
-        (key.into(), apps.split(' ').map(Into::into).collect())
     }
 
     // The row that leads to the page of `app`.

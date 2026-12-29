@@ -148,6 +148,33 @@ time.sleep(1)  # More than the toolkit takes to place the keyboard.
 at("X11 / XWayland", "Off")
 # Also the one that runs, as SAM alone knows whether it still does.
 assert ["set", *ids[:20], "desktop.x11=true"] in calls(), calls()
+
+# A preset goes to all that are chosen, once the person chose it. One that SAM cannot
+# use is not in the list. Of one app SAM says why it left that out, and the keyboard
+# comes back. A new read leaves it there, and the list at that preset.
+applies, field = "Apply one of your presets", "Name for the new preset"
+write("stand-in/left", '"It stays as it is"')
+to(applies)
+key("space Down Down")
+see("Quiet")
+gone("Old")
+key("Return")
+press("Apply the preset")
+press("Allow")
+answer("Close", "Return")  # The note.
+see("It stays as it is")
+answer("Close", "Return")
+at(applies, "Quiet")
+assert ["set", *ids, "like=preset:Quiet"] in calls(), calls()
+see("Apply the preset", lambda _: places())
+run("grim", "large-text-apply.png")
+run("rm", "stand-in/left")
+many["data"]["apps"][2]["says"] = "It is still damaged"
+write("stand-in/list.json", json.dumps(many))
+key("F5")
+see("It is still damaged", lambda part: ids[2] in part.get_description())
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+at(applies, "Quiet")
 key("Escape")
 see("50 apps selected")
 on(ids[0], "Tab")
@@ -156,6 +183,29 @@ see("1 app selected")
 press("Change Them")
 see("Open App Page", lambda part: button(part, "Open App Page", True) and places())
 run("grim", "large-text-one.png")
+
+# The list stays at that preset where another one comes before it: here the person
+# replaces the damaged one by the toolkit's own button, which goes then. Once the chosen
+# one is gone, the list is at none, and not at the one in its place.
+presets = open("stand-in/presets.json").read()
+run("sed", "-i", '/"Old"/s/"SAM cannot.*know"/""/', "stand-in/presets.json")
+go(field)
+run("wtype", "Old")
+press("Apply")
+press("Allow")
+answer("Close", "Return")
+time.sleep(1)  # More than SAM takes to read them anew.
+see(field, lambda _: not any(button(part, "Apply", True) for part in parts()))
+press("Apply the preset")
+press("Allow")
+answer("Close", "Return")
+at(applies, "Quiet")
+assert ["set", ids[0], "like=preset:Quiet"] in calls(), calls()
+run("sed", "-i", 's/"Quiet"/"Rest"/', "stand-in/presets.json")
+key("F5")
+at(applies, "None")
+see("Apply the preset", lambda part: button(part, "Apply the preset", False))
+write("stand-in/presets.json", presets)
 key("Escape")
 see("1 app selected")
 
@@ -312,6 +362,67 @@ key("Escape")
 see("AppImages found")
 gone("Risk of these settings")
 write("stand-in/info.json", replies)
+
+# So has the page with the person's presets. One that SAM cannot use says why, and can
+# be deleted. After a no the keyboard is on it, and after a yes on the next one. Where
+# SAM fails to change a preset, it says why, and the keyboard comes back to that
+# setting. A preset is no app, and has no advice.
+fewer = json.load(open("stand-in/presets.json"))
+del fewer["data"]["presets"][1]
+key("F10 Up Up Up Up Return")
+at("Offline")
+see("Old", lambda part: "it holds a word" in part.get_description() and places())
+run("grim", "large-text-presets.png")
+press('Delete the preset "Old"')
+answer("Cancel", "Escape")
+at("Old")
+press('Delete the preset "Old"')
+write("stand-in/presets.json", json.dumps(fewer))
+press("Allow")
+at("Quiet")
+key("Up")
+at("Offline")
+key("Return")
+at("Risk of these settings")
+see("What you change here changes no app.")
+gone("The app misses something")
+run("touch", "stand-in/fails")
+to("Documents")
+key("space Down Return")
+press("Allow")  # The real one asks nothing here.
+see("SAM Did Not Change Your Presets")
+answer("Close", "Return")
+at("Documents", "Read-only")
+run("rm", "stand-in/fails")
+
+# It also stays there where another program changes the preset.
+fewer["data"]["presets"][0]["raises"] = "Something else raises it"
+write("stand-in/presets.json", json.dumps(fewer))
+key("F5")
+see("Something else raises it")
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+at("Documents", "Read-only")
+
+# A preset that another program deleted meanwhile, or that SAM can read no more, loses
+# its page. The page of all says how it is, and has the keyboard. Once SAM can read
+# them again, they are back.
+empty, no = {"ok": True, "data": {"presets": []}}, {"ok": False, "error": "They are locked"}
+for reply, says in (empty, "You have no presets yet"), (no, "They are locked"):
+    write("stand-in/presets.json", json.dumps(reply))
+    key("F5")
+    at(says)
+    gone("Risk of these settings")
+    write("stand-in/presets.json", json.dumps(fewer))
+    key("F5")
+    at("Offline")
+    key("Return")
+    at("Risk of these settings")
+key("Escape")
+at("Offline")
+key("Escape")
+see("AppImages found")
+gone("Offline")
+
 # With text that large the wide window, too, shows one side at a time.
 size()
 see("SAM", lambda part: part.get_role_name() == "frame" and box(part).width == 1180)
@@ -506,6 +617,22 @@ write("stand-in/info.json", replies)
 size("480x860")
 key("F5")
 gone("Folder 21")
+
+# Where SAM fails to save a preset, it says why, and the keyboard is in the field again,
+# where Enter tries it once more. The list goes along to the page of a new app below.
+to(applies)
+key("space Down Return")
+run("touch", "stand-in/fails")
+go(field)
+run("wtype", "Offline")
+key("Return")
+press("Allow")
+see("SAM Did Not Change Your Presets")
+answer("Close", "Return")
+at(field)
+key("Return")
+answer("Cancel", "Escape")
+run("rm", "stand-in/fails")
 back("appimage-example-1")
 
 # After that yes the person may go elsewhere. SAM goes on, and stays where they
@@ -523,7 +650,8 @@ see("AppImages found")
 none("Launch")
 
 # A change that makes another setting risky, too, leads to the top of the page. It
-# does so beneath a message, after which the keyboard is there.
+# does so beneath a message, after which the keyboard is there. A preset is a change
+# like any other, and the keyboard stays where the person applied it.
 for message in False, True:
     run("stand-in/sam-jail-gui", "new")
     see("Said before")
@@ -541,6 +669,9 @@ for message in False, True:
     see("Think twice: X11 / XWayland")
     time.sleep(1)  # More than the toolkit takes to place the keyboard.
     at("Think twice: ")
+    press("Apply the preset")
+    at(applies, "Offline")
+    assert '["like","preset:Offline"]' in open("stand-in/answer").read()
     key("Escape")
     gone("Create Sandbox")
     time.sleep(1)  # More than the end takes.
@@ -753,8 +884,10 @@ run("touch", "stand-in/end")
 gone("Less safe")
 
 # What a start from elsewhere lacks shows too, but not how another one ended by
-# the log. Where SAM ends without a word, the window claims no more.
+# the log. Where SAM ends without a word, the window claims no more. As the app runs,
+# it gets no preset, which a screen reader hears, too.
 see("No fence")
+see("Apply the preset", lambda part: button(part, "Apply the preset", False))
 time.sleep(1)  # More than SAM's answer takes.
 none("exited normally")
 

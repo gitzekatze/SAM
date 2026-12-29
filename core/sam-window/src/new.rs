@@ -193,6 +193,8 @@ impl NewPage {
         let all = &page.settings;
         let from = (last.clone(), vec![]);
         let changed = (self.main).settings(&shown, all, notes, &from, &set, &|_| {});
+        let applied = self.main.block(&shown, &[], &last, &set, &|_| {});
+        let changed = changed.or(applied);
         self.content.set_child(Some(&shown));
         self.content.set_sensitive(true);
         // What is risky by the change itself stands at the row that was changed,

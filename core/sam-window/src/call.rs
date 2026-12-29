@@ -179,6 +179,20 @@ pub struct Info {
     pub settings: Settings,
 }
 
+#[derive(serde::Deserialize)]
+pub struct Presets {
+    pub presets: Vec<Preset>,
+}
+
+// One of the person's own: why SAM cannot use it, if so, and what it holds.
+#[derive(serde::Deserialize, PartialEq)]
+pub struct Preset {
+    pub name: String,
+    pub says: String,
+    #[serde(flatten)]
+    pub settings: Settings,
+}
+
 // What came of a change: the apps that have it, a sentence for each one that SAM left
 // out, how many of these run and how many the person kept as they were, and the words
 // of the change that takes it back. SAM does not promise the two numbers: without them

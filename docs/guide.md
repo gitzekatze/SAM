@@ -5,8 +5,8 @@ which usually may do everything that you may do. A sandbox is a closed room for
 an app: it sees only what you allow.
 
 You can use SAM in its window or on the command line. Both do the same, but for
-four things that only the command line does: removing SAM as a whole, keeping
-what a removed app saved, [presets](#save-settings-as-a-preset), and
+three things that only the command line does: removing SAM as a whole, keeping
+what a removed app saved, and
 [giving an app options for each start](#give-an-app-options-for-each-start). Start
 the window from your application menu or with `sam-jail-gui`. `sam-jail help` lists
 all commands.
@@ -335,8 +335,29 @@ sam-jail set appimage-example-1 appimage-other-1 network.access=off
 ### Save settings as a preset
 
 A preset is a set of permissions under a name that you choose. Save one from an
-app whose settings you like, and give it to other apps. So far presets are on the
-command line only:
+app whose settings you like, and give it to other apps.
+
+**In the window,** the block *My Presets* stands below the settings on an app's page,
+and in the Permission Manager:
+
+- **To save the settings of the app,** type a name into *Name for the new preset*, and
+  press Enter or the button with the check mark. In the Permission Manager this works
+  while one app is chosen.
+- **To give an app a preset,** choose it from the list and press *Apply*. In the
+  Permission Manager all the apps that you chose get it. A new app can get one, too,
+  before you press *Create Sandbox*. The list is there once you have a preset that SAM
+  can use, and stays at the one that you chose last. While an app runs, close it first.
+
+*My Presets* in the menu opens the page with all of them. A label says how risky each
+one is, unless it allows nothing:
+
+- **+** makes a preset that allows nothing yet, and opens it.
+- Click a preset to see and change what it holds.
+- The red bin deletes one, after a question.
+- If SAM cannot use a preset, for example because its file is damaged, it says why
+  there. You can delete it then, or replace it: save settings under its name.
+
+**On the command line:**
 
 ```sh
 sam-jail set preset:Offline like=appimage-example-1
@@ -359,6 +380,12 @@ sam-jail remove preset:Offline
   and you can change only the others, as above.
 - `presets` shows each preset with what it allows, and the last line deletes one,
   after a question.
+- `presets` shows the keys that are on; `set` refuses any that no preset holds.
+- If a name has a space in it, put the whole word in quotes:
+  `sam-jail set "preset:My games"`.
+
+Both in the window and on the command line:
+
 - An app gets a copy. If you change, replace or delete the preset later, the app
   keeps its settings until you give it the preset again.
 - A preset holds the network, folders, sound, devices and most of the desktop. It
@@ -367,9 +394,6 @@ sam-jail remove preset:Offline
   with it, your SSH agent, all of `/usr`, and the options for each start (below).
   So an app that may use your SSH agent still may after you gave it a preset. SAM
   says which risky ones of these stay on.
-- `presets` shows the keys that are on; `set` refuses any that no preset holds.
-- If a name has a space in it, put the whole word in quotes:
-  `sam-jail set "preset:My games"`.
 
 ### Give an app options for each start
 

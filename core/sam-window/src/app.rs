@@ -174,13 +174,23 @@ impl Sheet {
             ends();
         }
         self.changes.set(true);
-        self.content.set_sensitive(false);
+        self.greys();
         let sheet = self.clone();
         async move {
             let done = sam(&sheet.main.window, &args, &gio::Cancellable::new()).await;
             sheet.changes.set(false);
             done
         }
+    }
+
+    // Turns the page grey, until it is shown anew. The keyboard leaves it first: the
+    // toolkit tells nothing to a text field that is grey already, so its cursor would
+    // blink on, of which the toolkit warns.
+    pub fn greys(&self) {
+        if self.content.focus_child().is_some() {
+            gtk::prelude::GtkWindowExt::set_focus(&self.main.window, gtk::Widget::NONE);
+        }
+        self.content.set_sensitive(false);
     }
 
     // Shows `shown` as the page's settings. The row that was `changed` gets the
@@ -215,6 +225,20 @@ impl Sheet {
             }
             focus(&row);
         }
+    }
+
+    // Takes the setting whose row is to get the keyboard's focus after a change, or else
+    // gives the one that has it now, so that a read which nobody asked for leaves the
+    // keyboard there. It is empty where there is none. Only the row of a setting, or of
+    // the presets to apply, has a name of two lines (Main::whose(), Main::block()).
+    pub fn place(&self) -> Last {
+        let last = self.last.take();
+        if !last.0.is_empty() {
+            return last;
+        }
+        let at = self.main.at(&self.content).unwrap_or_default();
+        let (apps, key) = at.split_once('\n').unwrap_or_default();
+        (key.into(), apps.split(' ').map(Into::into).collect())
     }
 }
 
@@ -347,7 +371,7 @@ impl AppPage {
         let on = ask::offer(&self.main.window, title, why, way).await;
         self.sheet.again.set(true);
         if !aside {
-            self.sheet.content.set_sensitive(false);
+            self.sheet.greys();
         }
         on
     }
@@ -482,7 +506,7 @@ impl AppPage {
                     let on = ask::offer(&app.main.window, &title, &e.why, way(&e.answer)).await;
                     // The page may have been built anew beneath the message: a
                     // grey one gets the focus again (Sheet::shows()).
-                    app.sheet.content.set_sensitive(false);
+                    app.sheet.greys();
                     if on {
                         app.leads(&e.answer);
                     }
@@ -547,7 +571,11 @@ impl AppPage {
             move |key: &str, _: &[String], value: &str| app.set(key, value)
         ));
         let waits = |row: &gtk::Widget| self.waits(row);
-        let changed = (self.main).settings(&shown, all, &now.notes, &last, &set, &waits);
+        let mut changed = (self.main).settings(&shown, all, &now.notes, &last, &set, &waits);
+        if !all.rows.is_empty() {
+            let id = [self.id.clone()];
+            changed = changed.or((self.main).block(&shown, &id, &last.0, &set, &waits));
+        }
         let log = self.button("Show the _Log", "", |app| pages::log(&app.main, &app.id));
         ask::alone(&shown, &log);
         if app.state != "broken" {
@@ -640,7 +668,7 @@ impl Main {
     // a label for its rating; there, too, the row's description names them. Where they
     // are more than one, an arrow shows a row for each, to change it alone. They are
     // built only then, as fifty apps have over a thousand. The row's name is the IDs of
-    // its apps and, in the next line, its key, to find it again (Several::place()).
+    // its apps and, in the next line, its key, to find it again (Sheet::place()).
     fn whose(self: &Rc<Self>, row: &gtk::Widget, one: &Row, set: &Set) {
         row.set_widget_name(&format!("{}\n{}", one.apps.join(" "), one.key));
         let several = self.several.borrow().clone();

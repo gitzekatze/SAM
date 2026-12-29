@@ -348,9 +348,11 @@ def stands(part, state):
     return part.get_role_name() == "combo box" and state in [one.get_name() for one in parts(part)]
 
 
-# The keyboard comes to the part `name`, which stands at `state`, if it has one.
+# The keyboard comes to the part `name`, which stands at `state`, if it has one. The bin
+# beside a preset names it, too, and is not meant.
 def at(name, state=""):
-    see(name, lambda part: has(part, "FOCUSED") and (not state or stands(part, state)))
+    here = lambda part: has(part, "FOCUSED") and not part.get_name().startswith("Delete ")
+    see(name, lambda part: here(part) and (not state or stands(part, state)))
 
 
 # sam-jail's code for a rating in words.
