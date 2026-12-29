@@ -139,9 +139,12 @@
 // ask nobody, it changes nothing and says how a script hands in a whole file.
 // By "like" the person names no setting, so there it asks about all that is new,
 // whatever its rating, and says what it takes from each app. Where it only takes, it
-// asks nothing there either, but says what it took. Of a preset itself it asks only
-// where a new one would take the place of another. remove asks before it deletes one,
-// and --yes is the yes to that, but no --keep-data, as no app loses anything by it.
+// asks nothing there either, but says what it took. Where the same words change
+// several apps, it also asks before it takes from one what SAM proposed for it, names
+// that app and what goes, and has a second yes, "keep", that leaves such apps as they
+// are. Of a preset itself it asks only where a new one would take the place of another.
+// remove asks before it deletes one, and --yes is the yes to that, but no --keep-data,
+// as no app loses anything by it.
 // --allow-self-unpack is a yes of its own, to let an AppImage with a DwarFS
 // image run its own unpacker, its own code, in the unpack box.
 //
@@ -635,9 +638,10 @@ fn page<'a>(rows: impl Iterator<Item = &'a Value>) -> Vec<String> {
 // a preset.
 fn changes<'a>(first: &'a str, words: &[&'a str]) -> Option<Vec<apps::Changes<'a>>> {
     let preset = |name: &str| name.starts_with("preset:");
-    // The apps from `group` on take the next change.
-    let (mut all, mut group): (Vec<apps::Changes>, _) = (vec![(first, vec![])], 0);
+    let mut all: Vec<apps::Changes> = vec![(vec![first], vec![])];
     for word in words {
+        let twice = all.iter().any(|apps| apps.0.contains(word));
+        let last = all.last_mut()?;
         if AppId::new(word).is_err() {
             let cut = match word.starts_with("folder:") {
                 true => word.rsplit_once('='),
@@ -646,24 +650,22 @@ fn changes<'a>(first: &'a str, words: &[&'a str]) -> Option<Vec<apps::Changes<'a
             if cut.is_none() && apps::takes_text(word) {
                 return None;
             }
-            let change = cut.unwrap_or((word, ""));
-            all[group..].iter_mut().for_each(|app| app.1.push(change));
-            continue;
-        }
-        if !all[group].1.is_empty() {
-            group = all.len();
-        }
-        if all.iter().any(|app| app.0 == *word) {
+            last.1.push(cut.unwrap_or((word, "")));
+        } else if twice {
             return None;
+        } else if last.1.is_empty() {
+            last.0.push(word);
+        } else {
+            all.push((vec![word], vec![]));
         }
-        all.push((word, vec![]));
     }
-    let like = |app: &apps::Changes| match app.1[..] {
+    let like = |apps: &apps::Changes| match apps.1[..] {
         [("like", from)] => preset(from) != preset(first),
-        _ => app.1.iter().all(|change| change.0 != "like"),
+        _ => apps.1.iter().all(|change| change.0 != "like"),
     };
-    let right = (preset(first) || !all[group].1.is_empty())
-        && (all.len() == 1 || AppId::new(first).is_ok())
+    let alone = matches!(&all[..], [(ids, _)] if ids.len() == 1);
+    let right = (preset(first) || !all.last()?.1.is_empty())
+        && (alone || AppId::new(first).is_ok())
         && all.iter().all(like);
     right.then_some(all)
 }
@@ -710,12 +712,10 @@ fn changed(all: &[apps::Changes]) -> Result<(String, Value), Error> {
     let next = "Give it on a terminal. A script hands in all that the app may do: sam-jail add \
                 APPIMAGE --permissions FILE --checksum SUM --yes";
     let host = Host::new(|name| std::env::var_os(name))?;
-    let done = apps::set(&host, all, |yes, asked| {
-        agreed(yes, next, asked, &mut None).map(drop)
-    })?;
+    let done = apps::set(&host, all, |yes, asked| agreed(yes, next, asked, &mut None))?;
     done.tell.iter().for_each(|why| told(why));
     let data = match all {
-        [(id, _)] => json!({"app": id, "undo": done.undo}),
+        [(ids, _)] if ids.len() == 1 => json!({"app": ids[0], "undo": done.undo}),
         _ => json!({"apps": done.apps, "left_out": done.left_out, "undo": done.undo}),
     };
     let mut said = vec![format!(
@@ -1090,13 +1090,13 @@ fn told(line: &str) {
 // (`yes`), or asked for on their terminal, where all but "y" and "yes" is a
 // no, and all but "yes" where it is Dangerous, so that nobody grants that by
 // habit. Nor does anybody delete by habit: there the yes is "delete", or "replace"
-// where other settings take the place of a preset's, and "keep" is the second yes
-// of a question that has one (Question::keep). Which of the two it was is the
-// result: whether to keep. Both what it asks and the answer must pass the
-// terminal: with stderr elsewhere the person would not see the question, and a
-// pipe's "y" is no person's. What was typed before the question is thrown away, as
-// it cannot be an answer to it. Where SAM could not ask, `next` says how to give a
-// yes; who was asked and said no knows.
+// where other settings take the place of a preset's. "keep" is the second yes of a
+// question that has one (Question::keep), beside which "y" is no yes either. Which of
+// the two it was is the result: whether to keep. Both what it asks and the answer
+// must pass the terminal: with stderr elsewhere the person would not see the
+// question, and a pipe's "y" is no person's. What was typed before the question is
+// thrown away, as it cannot be an answer to it. Where SAM could not ask, `next` says
+// how to give a yes; who was asked and said no knows.
 //
 // With --ask, a program shows the person the question, a line of JSON, and
 // writes a line back (answered()). That is a yes only where it holds the word
@@ -1140,7 +1140,7 @@ fn agreed(
         next = "";
         let _ = tcflush(&input, QueueSelector::IFlush);
         let dangerous = question.risk() == Risk::Dangerous;
-        let (ask, yes): (_, &[_]) = match question.may.is_empty() {
+        let (ask, yes): (_, &[_]) = match question.deletes {
             true if keeps(b"keep") => (
                 "To keep what was saved, type keep. To delete that too, type delete: ",
                 &["delete"],
@@ -1150,6 +1150,11 @@ fn agreed(
                 ("To replace this preset, type replace: ", &["replace"])
             }
             true => ("To delete all this, type delete: ", &["delete"]),
+            false if keeps(b"keep") => (
+                "To keep the apps that may stop working as they are, type keep. To change all, \
+                 type yes: ",
+                &["yes"],
+            ),
             false if dangerous => (
                 "Some of this is Dangerous. If you agree, type yes in full: ",
                 &["yes"],

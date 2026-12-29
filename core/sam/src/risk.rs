@@ -314,14 +314,17 @@ impl Launch {
 // What SAM asks the person, on a terminal or through the program that asks
 // for it (sam-jail.rs): its title, the word that means yes, what SAM says,
 // and what the app may do after a yes, each with its rating, the riskiest
-// last, right above where they answer; nothing where it only deletes. `keep`
-// names a second yes, which deletes less, as it keeps what an app saved, and is
-// empty for a question without one. `page` is for a program alone: the page of a
-// new app, on which the person may change a setting instead of an answer
-// (apps::page), and null for any other question.
+// last, right above where they answer; nothing where it only takes something away.
+// `deletes` says whether a yes deletes something. That is so for each question
+// without such a list but one, which only changes settings (apps::set). `keep` names a
+// second yes, which takes less: it keeps what an app saved, or leaves the apps as they
+// are that may stop working. It is empty for a question without one. `page` is for a
+// program alone: the page of a new app, on which the person may change a setting
+// instead of an answer (apps::page), and null for any other question.
 pub struct Question {
     pub title: &'static str,
     pub button: &'static str,
+    pub deletes: bool,
     pub keep: &'static str,
     pub says: String,
     pub may: Vec<(Risk, String)>,
@@ -339,6 +342,7 @@ impl Question {
         Question {
             title,
             button,
+            deletes: may.is_empty(),
             keep: "",
             says,
             may,
@@ -367,7 +371,8 @@ impl Question {
     pub fn json(&self) -> Value {
         let may = self.may.iter();
         let may = may.map(|(risk, words)| json!({"rating": risk, "words": words}));
-        json!({"title": self.title, "button": self.button, "keep": self.keep, "says": self.says,
-               "may": may.collect::<Vec<_>>(), "page": self.page})
+        json!({"title": self.title, "button": self.button, "deletes": self.deletes,
+               "keep": self.keep, "says": self.says, "may": may.collect::<Vec<_>>(),
+               "page": self.page})
     }
 }

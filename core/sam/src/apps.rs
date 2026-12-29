@@ -1106,20 +1106,23 @@ fn instead(was: &Permissions, to: &Permissions) -> Vec<(String, &'static str)> {
         .collect()
 }
 
-// What `changes` take from the app `id` with the settings `was`, by the titles on its
-// page: the settings, not the access, as another one may still give that.
-fn takes(id: &AppId, was: &Permissions, changes: &[(String, &str)]) -> Option<String> {
-    let what = changes.iter().filter_map(|(key, to)| {
+// What `changes` take from an app with the settings `was`, by the titles on its page:
+// the settings, not the access, as another one may still give that. First what is not
+// below the settings `proposed`, then what is. A key that comes twice counts twice, as
+// in Change::new: "off" and then on again takes the setting and gives it anew.
+fn takes(was: &Permissions, proposed: &Permissions, changes: &[(String, &str)]) -> [String; 2] {
+    let mut takes = [vec![], vec![]];
+    for (key, to) in changes {
         let still = match (set_to(was, key), *to) {
             (had, "off") if had != "off" => "",
             ("read-write", "read-only") => " (stays read-only)",
-            _ => return None,
+            _ => continue,
         };
+        let less = ![*to, "off"].contains(&set_to(proposed, key));
         let name = quoted(title(key.trim_start_matches("folder:")));
-        Some(name + still)
-    });
-    let what = what.reduce(|all, one| all + ", " + &one)?;
-    Some(format!("SAM takes from {}: {what}", id.as_str()))
+        takes[usize::from(less)].push(name + still);
+    }
+    takes.map(|what| what.join(", "))
 }
 
 // The settings `all` without those that no preset holds, and so without start options.
@@ -1167,13 +1170,15 @@ fn folders(permissions: &Permissions) -> Vec<(PathBuf, Access)> {
 // whose access rises leads elsewhere than the person confirmed, or a new one, but for
 // the user folders, elsewhere than to its own path, or the record lacks a folder's
 // place; or as the person named a preset and no setting (set()). HOME counts as the
-// home's own path, also where it leads there over a link. `read_only` says why a
-// folder newly granted read-write is shown read-only all the same.
+// home's own path, also where it leads there over a link. `fails` says whether the app
+// may stop working, which only set() can tell. `read_only` says why a folder newly
+// granted read-write is shown read-only all the same.
 struct Change {
     text: String,
     places: Vec<String>,
     may: Vec<(Risk, String)>,
     asks: bool,
+    fails: bool,
     read_only: Vec<String>,
 }
 
@@ -1279,6 +1284,7 @@ impl Change {
         Ok(Change {
             text,
             asks: before != places || elsewhere,
+            fails: false,
             places,
             may,
             read_only: shown.filter_map(|s| s.read_only_because.clone()).collect(),
@@ -1286,9 +1292,9 @@ impl Change {
     }
 }
 
-// An app, by the ID that the person named, and the changes to it, each a key and
-// its value as info() gives them, or in their place a preset (wanted()).
-pub type Changes<'a> = (&'a str, Vec<(&'a str, &'a str)>);
+// Apps, by the IDs that the person named, and the changes to each of them, each a key
+// and its value as info() gives them, or in their place a preset (wanted()).
+pub type Changes<'a> = (Vec<&'a str>, Vec<(&'a str, &'a str)>);
 
 // What became of the changes to several apps: the IDs of the `apps` that SAM
 // changed; a sentence on each that it left out, with why, or of whose change it
@@ -1336,10 +1342,16 @@ pub struct Changed {
 // named only the preset, not its settings. So anything new that it gives needs the
 // yes, whatever its rating, and the question also says what SAM takes from each app.
 // Where it only takes, SAM asks nothing, as for any other change, but tells that.
+//
+// Where the same changes go to several apps, the person had none of them alone in
+// mind. So where such a change takes from one what SAM proposed for it, SAM asks too,
+// and names that app and what it loses. The person may then keep these apps as they
+// are, where another one is left (`agreed` returns true). What each app gets by words
+// of its own, as in `undo`, is no such case.
 pub fn set(
     host: &Host,
     all: &[Changes],
-    agreed: impl FnOnce(Option<bool>, &Question) -> Result<(), Error>,
+    agreed: impl FnOnce(Option<bool>, &Question) -> Result<bool, Error>,
 ) -> Result<Changed, Error> {
     // Only what names a folder is judged by where the links lead that this follows.
     let mut keys = all.iter().flat_map(|app| &app.1).map(|c| c.0);
@@ -1347,42 +1359,62 @@ pub fn set(
         .find(|k| *k == "like" || k.starts_with("folder:") || k.starts_with("files.user_folders."));
     let followed = folder.and_then(|_| host.followed(true).ok());
     let host = followed.as_ref().unwrap_or(host);
-    let (home, one) = (host.home(), all.len() == 1);
-    let (mut presets, mut lost) = (BTreeMap::new(), vec![]);
+    let (home, one) = (host.home(), matches!(all, [(ids, _)] if ids.len() == 1));
+    // `lost` holds what apps lose, after a 1 where SAM proposed that, and who these are.
+    let (mut presets, mut lost) = (BTreeMap::new(), BTreeMap::<_, Vec<_>>::new());
     let (mut done, mut locks, mut ready) = (Changed::default(), vec![], vec![]);
-    for (id, changes) in all {
-        let mut judged = || {
-            let id = AppId::there(home, id)?;
-            let lock = run::locked(host.runtime(), &id, Some("change what it may do"))?;
-            let (mut record, was, _) = Record::kept(home, &id, true)?;
-            let like = changes.iter().any(|c| c.0 == "like");
-            let changes = wanted(home, &was, changes, &mut presets)?;
-            let mut change = Change::new(host, &was, &record.granted, &changes)?;
-            if like {
-                change.asks |= !change.may.is_empty();
-                lost.extend(takes(&id, &was, &changes));
+    for (ids, changes) in all {
+        for named in ids {
+            let mut judged = || {
+                let id = AppId::there(home, named)?;
+                let lock = run::locked(host.runtime(), &id, Some("change what it may do"))?;
+                let (mut record, was, _) = Record::kept(home, &id, true)?;
+                let like = changes.iter().any(|c| c.0 == "like");
+                let changes = wanted(home, &was, changes, &mut presets)?;
+                let mut change = Change::new(host, &was, &record.granted, &changes)?;
+                let proposed = if ids.len() > 1 { &record.proposed } else { "" };
+                let proposed = Permissions::parse(proposed).unwrap_or_default();
+                let takes = takes(&was, &proposed, &changes);
+                change.fails = !takes[1].is_empty();
+                change.asks |= change.fails || like && !change.may.is_empty();
+                record.granted = mem::take(&mut change.places);
+                let hide = changes.iter().rfind(|c| c.0 == HIDE).map(|c| c.1);
+                if record.removed && hide == Some("true") {
+                    return Err(failed(
+                        "SAM hides no menu entries for an app that you removed. Add its AppImage \
+                         again first",
+                    ));
+                }
+                // Who named a setting knows what goes, but for what SAM proposed.
+                for (less, what) in takes.into_iter().enumerate() {
+                    if !what.is_empty() && (like || less == 1) {
+                        lost.entry((less, what)).or_default().push(*named);
+                    }
+                }
+                let had = now(&id.folder(home), &was, &changes);
+                Ok((lock, (record, change, hide, had, changes)))
+            };
+            match judged() {
+                Ok((lock, app)) => {
+                    locks.push(lock);
+                    ready.push(app);
+                }
+                Err(why) if one => return Err(why),
+                Err(why) => done.left_out.push(leaves_out(named, &why)),
             }
-            record.granted = mem::take(&mut change.places);
-            let hide = changes.iter().rfind(|c| c.0 == HIDE).map(|c| c.1);
-            if record.removed && hide == Some("true") {
-                return Err(failed(
-                    "SAM hides no menu entries for an app that you removed. Add its AppImage \
-                     again first",
-                ));
-            }
-            let had = now(&id.folder(home), &was, &changes);
-            Ok((lock, (record, change, hide, had, changes)))
-        };
-        match judged() {
-            Ok((lock, app)) => {
-                locks.push(lock);
-                ready.push(app);
-            }
-            Err(why) if one => return Err(why),
-            Err(why) => done.left_out.push(leaves_out(id, &why)),
         }
     }
-    // SAM's window shows the last line right above the list.
+    let lost = lost.into_iter().map(|((less, what), ids)| {
+        let (ids, less) = (ids.join(", "), ["", " what SAM proposed"][less]);
+        format!("SAM takes from {ids}{less}: {what}")
+    });
+    let (mut lost, mut button): (Vec<_>, _) = (lost.collect(), "Allow");
+    let fails = ready.iter().filter(|app| app.1.fails).count();
+    if fails > 0 {
+        lost.push("An app may stop working without what SAM proposed for it.".into());
+        button = "Change All";
+    }
+    // SAM's window shows the last line right above the list, where there is one.
     let mut says = [&lost[..], &done.left_out].concat();
     let (title, may) = match &ready[..] {
         [(record, change, ..)] if one => {
@@ -1399,16 +1431,30 @@ pub fn set(
             let may = may
                 .into_iter()
                 .map(|((risk, words), ids)| (*risk, format!("{words}: {}", ids.join(", "))));
-            says.push("With this change, the apps named in each line may".into());
-            ("Let These Apps Do This?", may.collect())
+            let may: Vec<_> = may.collect();
+            let title = if may.is_empty() {
+                "Some Apps May Stop Working"
+            } else {
+                says.push("With this change, the apps named in each line may".into());
+                "Let These Apps Do This?"
+            };
+            (title, may)
         }
     };
-    let question = Question::new(title, "Allow", says.join("\n"), may);
+    let mut question = Question::new(title, button, says.join("\n"), may);
+    question.deletes = false;
+    if (1..ready.len()).contains(&fails) {
+        question.keep = "Change Only the Others";
+    }
     let low = question.risk() < Risk::ThinkTwice && ready.iter().all(|app| !app.1.asks);
     let known = low.then_some(true);
-    match question.may.is_empty() {
-        true => done.tell = lost,
-        false => agreed(known, &question)?,
+    if question.may.is_empty() && fails == 0 {
+        done.tell = lost;
+    } else if agreed(known, &question)? {
+        let why = failed("you chose to change only the others");
+        let out = ready.extract_if(.., |app| app.1.fails);
+        done.left_out
+            .extend(out.map(|app| leaves_out(app.0.id.as_str(), &why)));
     }
     for (record, change, hide, had, changes) in &mut ready {
         let (id, app) = (&record.id, record.id.folder(home));
