@@ -85,12 +85,11 @@ const LEVELS: Choices = &[
 ];
 
 // What a person can set: its key in the permissions file, its title, a line of
-// what it is for, its choices, whether it is rarely needed, and whether it has a
-// label, for a glance at what is on. What every app with a window has, or what
-// says little, has none, but never something risky. An extra folder's key is
-// "folder:" and its path. The line of a user folder is empty here: it names the
-// folder's place (rows()).
-type Row<'a> = (&'a str, &'a str, &'a str, Choices, bool, bool);
+// what it is for, its choices, and whether it has a label, for a glance at what is
+// on. What every app with a window has, or what says little, has none, but never
+// something risky. An extra folder's key is "folder:" and its path. The line of a
+// user folder is empty here: it names the folder's place (rows()).
+type Row<'a> = (&'a str, &'a str, &'a str, Choices, bool);
 
 // An app's page, group by group: the title of each, a line of what it is about,
 // and its settings. The first is about them all, and the last about what no
@@ -109,7 +108,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
             "Network access",
             "The internet, your local network and services on this computer.",
             FULL,
-            false,
             true,
         )],
     ),
@@ -123,7 +121,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Windows on your screen, each app apart from the others.",
                 ON,
                 false,
-                false,
             ),
             (
                 "desktop.x11",
@@ -131,7 +128,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "The older way to show windows. Apps that use it can read each other's typing \
                  and windows.",
                 ON,
-                false,
                 true,
             ),
         ],
@@ -145,7 +141,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Sound & microphone",
                 "Playing sound, and recording with your microphone.",
                 ON,
-                false,
                 true,
             ),
             (
@@ -153,7 +148,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "GPU acceleration",
                 "Fast graphics. Most games, browsers and editors need it.",
                 ON,
-                false,
                 true,
             ),
             (
@@ -161,7 +155,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Game controllers",
                 "Gamepads and joysticks, also those that you plug in later.",
                 ON,
-                false,
                 true,
             ),
         ],
@@ -176,7 +169,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Documents",
                 "",
                 LEVELS,
-                false,
                 true,
             ),
             (
@@ -184,32 +176,16 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Downloads",
                 "",
                 LEVELS,
-                false,
                 true,
             ),
-            (
-                "files.user_folders.pictures",
-                "Pictures",
-                "",
-                LEVELS,
-                false,
-                true,
-            ),
-            ("files.user_folders.music", "Music", "", LEVELS, false, true),
-            (
-                "files.user_folders.videos",
-                "Videos",
-                "",
-                LEVELS,
-                false,
-                true,
-            ),
+            ("files.user_folders.pictures", "Pictures", "", LEVELS, true),
+            ("files.user_folders.music", "Music", "", LEVELS, true),
+            ("files.user_folders.videos", "Videos", "", LEVELS, true),
             (
                 "files.user_folders.desktop",
                 "Desktop folder",
                 "",
                 LEVELS,
-                false,
                 true,
             ),
             (
@@ -217,7 +193,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Files you open with the app",
                 "Each file that you hand to it, for example from the file manager.",
                 LEVELS,
-                false,
                 false,
             ),
         ],
@@ -232,14 +207,12 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Links, file dialogs, printing, notifications and the tray.",
                 ON,
                 false,
-                false,
             ),
             (
                 "desktop.show_in_folder",
                 "Open the file manager",
                 "Shows a file that the app saved, in your file manager.",
                 ON,
-                true,
                 true,
             ),
             (
@@ -248,14 +221,12 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Media keys, and a screen that stays on while something plays.",
                 ON,
                 true,
-                true,
             ),
             (
                 "desktop.saved_logins",
                 "Passwords & keyring",
                 "Your keyring or KWallet. The app can read and change every password in it.",
                 ON,
-                false,
                 true,
             ),
             (
@@ -263,7 +234,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Input method",
                 "Typing with Fcitx or IBus, for example in Chinese or Japanese.",
                 ON,
-                true,
                 false,
             ),
             (
@@ -271,7 +241,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Open links without asking",
                 "Links and files open in other programs without a question.",
                 ON,
-                true,
                 true,
             ),
         ],
@@ -284,7 +253,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
             "Sandboxes of its own",
             "Browsers, and apps built on a browser engine, usually need this to start.",
             ON,
-            true,
             false,
         )],
     ),
@@ -571,11 +539,11 @@ fn rows(
     let shows = offers_wayland(host, var) || x11 && permissions.desktop.x11;
     let line = |group: &str, key: &str, title: &str, line: &str| {
         json!({"group": group, "key": key, "title": title, "line": line, "value": "",
-               "rating": "", "words": "", "label": "", "rare": false, "proposal": "",
+               "rating": "", "words": "", "label": "", "proposal": "",
                "hint": "", "lacks": "", "choices": []})
     };
     let setting = |group: &str, row: Row, at: usize| {
-        let (key, title, line, choices, rare, label) = row;
+        let (key, title, line, choices, label) = row;
         let line = match line {
             "" => {
                 let at = unjudged(host.home(), title.trim_end_matches(" folder"));
@@ -633,7 +601,7 @@ fn rows(
         };
         json!({"group": group, "key": key, "title": title, "line": line,
                "value": choices[at].0, "rating": rating, "words": words, "label": label,
-               "rare": rare, "proposal": proposal, "hint": hint.map_or("", |hint| &hint.1),
+               "proposal": proposal, "hint": hint.map_or("", |hint| &hint.1),
                "lacks": lacks, "choices": each.collect::<Vec<_>>()})
     };
     let mut rows = vec![];
@@ -645,7 +613,7 @@ fn rows(
                 let (path, access) = (folder.path.to_string_lossy(), folder.access as usize);
                 let (key, title) = (format!("folder:{path}"), escaped(&path));
                 let about = "A folder beside those above.";
-                let row = (&key[..], &title[..], about, LEVELS, false, true);
+                let row = (&key[..], &title[..], about, LEVELS, true);
                 rows.push(setting(group, row, access + 1));
             }
             rows.push(line(group, "folder:", "Add a _Folder…", ""));
