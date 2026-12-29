@@ -7,6 +7,7 @@ mod app;
 mod ask;
 mod call;
 mod head;
+mod left;
 mod list;
 mod look;
 mod pages;
@@ -30,13 +31,14 @@ fn main() -> glib::ExitCode {
         // F10 opens the menu, as in every GTK window.
         let keys = [
             ("win.add", "<Control>o"),
-            ("win.refresh", "F5"),
+            ("win.search", "<Control>f"),
             ("window.close", "<Control>w"),
             ("app.quit", "<Control>q"),
         ];
         for (action, key) in keys {
             app.set_accels_for_action(action, &[key]);
         }
+        app.set_accels_for_action("win.refresh", &["F5", "<Control>r"]);
         let quit = gio::ActionEntry::builder("quit")
             .activate(|app: &adw::Application, _, _| app.quit())
             .build();

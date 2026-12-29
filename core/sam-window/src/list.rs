@@ -1,11 +1,11 @@
-// The window's left side: the apps SAM has, with what needs the person's
-// attention, the AppImages SAM found and does not have yet, each with a label
-// for how it is, and the ways to add one. A row bears the name of what it
-// stands for, an app's ID or a file's path, as its widget's name, which nobody
-// sees. Nothing here decides: sam-jail looks at each file, asks before it adds
-// it, and adds nothing without the person's yes.
+// The list on the window's left side, below what filters and searches it
+// (left.rs): the apps SAM has, then the AppImages SAM found and does not have
+// yet, each with a label for how it is; and the ways to add one. A row bears the
+// name of what it stands for, an app's ID or a file's path, as its widget's
+// name, which nobody sees. Nothing here decides: sam-jail looks at each file,
+// asks before it adds it, and adds nothing without the person's yes.
 
-use crate::call::{sam, until, Added, List, Question};
+use crate::call::{sam, until, Added, App, Found, List, Question};
 use crate::look::state;
 use crate::window::{below, focus, Main};
 use crate::{app, ask, pages};
@@ -29,31 +29,36 @@ pub fn icon(file: &str, size: i32) -> gtk::Image {
     image
 }
 
-// A list below `title` on `side`, in the toolkit's look for a window's left side.
-fn rows(side: &gtk::Box, title: &str) -> gtk::ListBox {
-    let title = gtk::Label::builder()
-        .label(title)
-        .css_classes(["heading"])
-        .xalign(0.0)
-        .margin_start(12)
-        .margin_top(12)
-        .build();
-    let rows = gtk::ListBox::builder()
-        .css_classes(["navigation-sidebar"])
-        .selection_mode(gtk::SelectionMode::Browse)
-        .build();
-    rows.update_relation(&[gtk::accessible::Relation::LabelledBy(&[title.upcast_ref()])]);
-    side.append(&title);
-    side.append(&rows);
-    rows
-}
-
 impl Main {
+    // A list for `many` rows on `side`, in the toolkit's look for a window's left
+    // side, below the grey `title`. That shows where the filter leaves both
+    // lists, and this one has a row.
+    fn rows(&self, side: &gtk::Box, title: &str, many: usize) -> gtk::ListBox {
+        let title = gtk::Label::builder()
+            .label(title)
+            .css_classes(["heading", "dim-label", "caption-heading"])
+            .xalign(0.0)
+            .margin_start(12)
+            .margin_top(8)
+            .margin_bottom(4)
+            .visible(many > 0 && self.left.filters[0].is_active())
+            .build();
+        let rows = gtk::ListBox::builder()
+            .css_classes(["navigation-sidebar"])
+            .selection_mode(gtk::SelectionMode::Browse)
+            .build();
+        rows.update_relation(&[gtk::accessible::Relation::LabelledBy(&[title.upcast_ref()])]);
+        side.append(&title);
+        side.append(&rows);
+        rows
+    }
+
     // Reads the apps anew and shows them, where something changed: else the
     // place in the list and the keyboard's focus would move. The app `last` is
     // to get the focus, so it needs the list anew. `stop` ends the read.
     pub async fn read(self: &Rc<Self>, stop: &gio::Cancellable) {
-        match sam::<List>(&self.window, &["list".as_ref()], stop).await {
+        let list = sam::<List>(&self.window, &["list".as_ref()], stop).await;
+        match list.map(List::sorted) {
             // The next read, asked for meanwhile, shows what holds.
             Ok(_) if self.asked.get() => {}
             Ok(list)
@@ -65,8 +70,17 @@ impl Main {
                 again.set_action_name(Some("win.refresh"));
                 let why = ask::status("SAM Cannot Read Its Apps", &e.why, &again);
                 self.list.set_child(Some(&why));
+                self.left.tell(0, 0, 0);
                 self.shown.take();
             }
+        }
+    }
+
+    // Shows the same list by the filter and the search as they are now.
+    pub fn again(self: &Rc<Self>) {
+        let list = self.shown.take();
+        if let Some(list) = list {
+            self.show(list);
         }
     }
 
@@ -90,9 +104,9 @@ impl Main {
         row.is_ancestor(&self.list).then(|| row.widget_name())
     }
 
-    // Shows `list`. The row that has the focus keeps it. The app `last` gets it,
-    // unless something else is open by now. Where that row is gone, the button
-    // that adds an app gets it.
+    // Shows what the filter and the search take of `list`. The row that has the
+    // focus keeps it. The app `last` gets it, unless something else is open by
+    // now. Where that row is gone, the button that adds an app gets it.
     fn show(self: &Rc<Self>, list: List) {
         let last = self.last.take();
         let at = if last.is_empty() || self.split.shows_content() {
@@ -109,79 +123,88 @@ impl Main {
         let banner = ask::banner(if none { self.warns.get() } else { "" });
         banner.set_button_label(Some("See _Why"));
         banner.set_action_name(Some("win.computer"));
-        self.start.set_child(Some(&if none {
-            ask::start(
-                "Add Your First App",
-                "Press “Add…” and choose an AppImage, or drop one on this window.",
-            )
-        } else {
-            ask::start(
-                "Select an App",
-                "Choose one in the list to start it, and to see and change what it may do.",
-            )
-        }));
-        if none && list.found.is_empty() {
-            let add = ask::adds();
-            add.add_css_class("suggested-action");
-            let says = "Choose an AppImage, or drop one here. SAM runs each app in a box of its \
-                        own. Before it adds one, it shows you what the app may do, and asks.";
-            let empty = ask::status("No Apps Yet", says, &add);
-            self.list.set_child(Some(&below(&banner, &empty)));
-        } else {
-            let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            let apps = rows(&side, if none { "No Apps Yet" } else { "Your Apps" });
-            for app in &list.apps {
-                // The name is the app's own word, the ID is SAM's.
-                let id = if app.app == app.name { "" } else { &app.app };
-                let runs = if app.running { "It runs." } else { "" };
-                // Why it is damaged is long, and stands on its page.
-                let says = match &app.state[..] {
-                    "broken" => "",
-                    _ => &app.says,
-                };
-                let about = [id, runs, says];
-                let about: Vec<_> = about.into_iter().filter(|a| !a.is_empty()).collect();
-                let row = ask::labelled(&app.name, &about.join("\n"), &state(app.is()));
-                row.add_prefix(&icon(&app.icon, 32));
-                row.set_widget_name(&app.app);
-                // As an action, which a screen reader offers too.
-                let (opens, id) = (gio::SimpleActionGroup::new(), app.app.clone());
-                let open = gio::SimpleAction::new("open", None);
-                open.connect_activate(clone!(
-                    #[weak(rename_to = main)]
-                    self,
-                    move |_, _| app::open(&main, &id)
-                ));
-                opens.add_action(&open);
-                row.insert_action_group("row", Some(&opens));
-                row.set_action_name(Some("row.open"));
-                row.set_activatable(true);
-                apps.append(&row);
-                all.push(row.upcast());
-            }
-            self.apps.replace(apps);
-            self.mark();
-            if !list.found.is_empty() {
-                self.found(&side, &list, &mut all);
-            }
-            self.list.set_child(Some(&below(&banner, &side)));
+        let left = &self.left;
+        let apps = list.apps.iter();
+        let (apps, rest): (Vec<_>, Vec<_>) =
+            apps.partition(|a| left.takes(true, &[&a.name, &a.app, &a.shown]));
+        let found = list.found.iter();
+        let found: Vec<_> = found.filter(|f| left.takes(false, &[&f.shown])).collect();
+        let every = list.apps.len() + list.found.len();
+        let warned = rest.iter().filter(|a| a.lost.len() + a.says.len() > 0);
+        left.tell(apps.len() + found.len(), every, warned.count());
+        let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        self.boxed(&side, &apps, &mut all);
+        self.found(&side, &found, &mut all);
+        if all.is_empty() {
+            let (title, says, label, does) = if every == 0 {
+                let says = "Add an AppImage file, or drop one onto this window.";
+                ("No AppImages Found", says, "_Add…", "win.add")
+            } else {
+                let says = "Try another search or filter.";
+                ("No AppImages Match", says, "_Show All", "win.all")
+            };
+            let button = ask::button(label, "");
+            button.set_action_name(Some(does));
+            button.add_css_class("suggested-action");
+            let empty = ask::status(title, says, &button);
+            empty.set_icon_name(Some("system-search-symbolic"));
+            empty.add_css_class("compact");
+            side.append(&empty);
         }
+        self.list.set_child(Some(&below(&banner, &side)));
         if let Some(at) = at {
             match all.iter().find(|row| row.widget_name() == at) {
                 Some(row) => focus(row),
-                None => focus(&self.plus),
+                None => focus(&left.plus),
             }
         }
         self.shown.replace(Some(list));
     }
 
-    // Shows on `side` the AppImages that SAM found, each with the button that
-    // adds it, and puts their rows into `all`.
-    fn found(self: &Rc<Self>, side: &gtk::Box, list: &List, all: &mut Vec<gtk::ListBoxRow>) {
-        let found = rows(side, "Found, Not in SAM Yet");
-        for file in &list.found {
+    // Shows on `side` the `apps` SAM has, and puts their rows into `all`.
+    fn boxed(self: &Rc<Self>, side: &gtk::Box, apps: &[&App], all: &mut Vec<gtk::ListBoxRow>) {
+        let boxed = self.rows(side, "Sandboxed", apps.len());
+        for app in apps {
+            // The name is the app's own word, the ID is SAM's.
+            let id = if app.app == app.name { "" } else { &app.app };
+            let runs = if app.running { "runs" } else { "" };
+            let file = app.shown.rsplit('/').next().unwrap_or_default();
+            let mut about = vec![id, runs, file];
+            about.retain(|a| !a.is_empty());
+            // Why it is damaged is long, and stands on its page.
+            let says = if app.state == "broken" { "" } else { &app.says };
+            let says = format!("{}\n{says}", about.join(" · "));
+            let row = ask::labelled(&app.name, says.trim(), &state(app.is()));
+            row.set_tooltip_text(Some(&app.shown));
+            row.add_prefix(&icon(&app.icon, 36));
+            row.set_widget_name(&app.app);
+            // As an action, which a screen reader offers too.
+            let (opens, id) = (gio::SimpleActionGroup::new(), app.app.clone());
+            let open = gio::SimpleAction::new("open", None);
+            open.connect_activate(clone!(
+                #[weak(rename_to = main)]
+                self,
+                move |_, _| app::open(&main, &id)
+            ));
+            opens.add_action(&open);
+            row.insert_action_group("row", Some(&opens));
+            row.set_action_name(Some("row.open"));
+            row.set_activatable(true);
+            boxed.append(&row);
+            all.push(row.upcast());
+        }
+        self.apps.replace(boxed);
+        self.mark();
+    }
+
+    // Shows on `side` the `files` SAM found, each with the button that adds it,
+    // and puts their rows into `all`.
+    fn found(self: &Rc<Self>, side: &gtk::Box, files: &[&Found], all: &mut Vec<gtk::ListBoxRow>) {
+        let found = self.rows(side, "Not sandboxed", files.len());
+        for file in files {
             let (folder, name) = file.shown.rsplit_once('/').unwrap_or_default();
             let row = ask::labelled(name, folder, &state(""));
+            row.add_prefix(&icon("", 36));
             let add = match &file.of[..] {
                 "" => ask::button("Add", &format!("Add {name}")),
                 of => ask::button("Update…", &format!("Update {of} by {name}")),

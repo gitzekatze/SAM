@@ -1,10 +1,13 @@
-// The window itself: the list on the left, and on the right the page of the app
-// that is open, or what stands there where none is, with the log and the check
-// of this computer above it; its menu, and what it reads anew. A narrow window
-// shows one side at a time: the right one as long as something is open there.
+// The window itself: the list on the left, below what filters and searches it
+// (left.rs), and on the right the page of the app that is open, or the start
+// page where none is, with the log and the check of this computer above it; its
+// bar with the shield, which leads to the start page, and the menu; and what it
+// reads anew. A narrow window shows one side at a time: the right one as long as
+// something is open there.
 
 use crate::app::AppPage;
 use crate::call::{List, Row};
+use crate::left::{sign, Left};
 use crate::{ask, pages, ID};
 use adw::prelude::*;
 use adw::{gdk, gio, glib, gtk};
@@ -25,15 +28,14 @@ pub struct Main {
     pub split: adw::NavigationSplitView,
     pub pages: adw::NavigationView,
     pub toasts: adw::ToastOverlay,
-    pub plus: gtk::Button,
-    // What the left side holds, the rows of its apps, the list it shows, and the
-    // app whose page was open last, whose row gets the keyboard's focus.
+    // The left side; in it, what holds the list, the rows of its apps, the list
+    // it shows, and the app whose page was open last, whose row gets the
+    // keyboard's focus.
+    pub left: Left,
     pub list: adw::Bin,
     pub apps: RefCell<gtk::ListBox>,
     pub shown: RefCell<Option<List>>,
     pub last: RefCell<String>,
-    // What the right side holds where nothing is open.
-    pub start: adw::Bin,
     pub hints: RefCell<Hints>,
     pub runs: RefCell<Vec<Run>>,
     // An add is under way: one at a time, as each may ask.
@@ -98,19 +100,35 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .menu_model(&menu)
         .primary(true)
         .build();
-    let plus = ask::adds();
-    let header = adw::HeaderBar::new();
-    header.pack_start(&plus);
+    menu.add_css_class("sam-square");
+    let shield = gtk::Image::builder().icon_name(ID).pixel_size(34).build();
+    let shield = sign(&shield, "Start page", "win.start");
+    shield.add_css_class("sam-square");
+    let title = adw::WindowTitle::new("SAM", "Sandboxed AppImage Manager");
+    let header = adw::HeaderBar::builder().title_widget(&title).build();
+    header.pack_start(&shield);
     header.pack_end(&menu);
+    // KDE puts the window's icon into the bar, where the shield is already.
+    let bar = gtk::Settings::default().and_then(|all| all.gtk_decoration_layout());
+    header.set_decoration_layout(bar.map(|bar| bar.replace("icon", "")).as_deref());
     let list = adw::Bin::new();
-    // It stays when the list is built anew, and so does the place in it.
+    let left = Left::new(&list);
+    // It stays when the list is built anew, and so does the place in it. Where
+    // it has not the height it would like, it scrolls, and squeezes no part.
+    let all = gtk::Viewport::builder()
+        .child(&left.all)
+        .vscroll_policy(gtk::ScrollablePolicy::Natural)
+        .build();
     let place = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
-        .child(&list)
+        .child(&all)
         .build();
-    // Until the first list says what to do.
-    let start = ask::start("SAM", "Each app runs in a box of its own.");
-    let start = adw::Bin::builder().child(&start).build();
+    let start = ask::start(
+        "Select an AppImage",
+        "SAM lists your AppImages on the left. Pick a sandboxed one to start it, or to see and \
+         change what it may do. Before SAM adds another one, it shows what the app may do, and \
+         asks. Nothing of it runs before your yes.",
+    );
     let bare = adw::HeaderBar::builder().show_title(false).build();
     let first = page("Apps", &start, &bare);
     first.set_tag(Some("start"));
@@ -152,12 +170,11 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         split,
         pages,
         toasts,
-        plus,
+        left,
         list,
         apps: RefCell::default(),
         shown: RefCell::default(),
         last: RefCell::default(),
-        start,
         hints: RefCell::default(),
         runs: RefCell::default(),
         adds: Cell::default(),
@@ -195,7 +212,32 @@ impl Main {
             action("check", |main| main.check()),
             action("computer", |main| main.computer()),
             action("about", |main| main.about()),
+            action("start", |main| {
+                main.clear();
+                main.split.set_show_content(main.split.is_collapsed());
+            }),
+            // A narrow window goes back to the list for that.
+            action("search", |main| {
+                if main.split.is_collapsed() {
+                    main.split.set_show_content(false);
+                    main.last.take();
+                }
+                focus(&main.left.seeks);
+            }),
+            action("all", |main| main.left.reset()),
         ]);
+        for filter in &self.left.filters {
+            let main = self.clone();
+            filter.connect_active_notify(move |filter| {
+                if filter.is_active() {
+                    main.again();
+                }
+            });
+        }
+        let main = self.clone();
+        self.left
+            .seeks
+            .connect_search_changed(move |_| main.again());
         let main = self.clone();
         self.pages.connect_popped(move |_, _| {
             // Where nothing is left open, the way back leads to the list.

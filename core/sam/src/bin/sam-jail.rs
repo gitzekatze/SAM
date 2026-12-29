@@ -124,8 +124,8 @@
 //   reported its start), so a script never goes on as if it had, or with 143
 //   when SAM was asked to close before the app ran.
 // - list: an app's `icon` (a file), what its state `says`, and what its starts
-//   that run lack of Landlock (`lost`, a list of sentences); a found file's
-//   path as it may be `shown`.
+//   that run lack of Landlock (`lost`, a list of sentences); the path of its
+//   AppImage, and of a found file, as it may be `shown`.
 // - info: the same, whether the app is a `terminal` program, which entries of
 //   `others` start its AppImage without SAM, and its `rows` in the page's
 //   order. A row's `words` (sam::risk) say what it gives the app beside the

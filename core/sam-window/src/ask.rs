@@ -119,13 +119,6 @@ pub fn call(button: &gtk::Button, name: &str) {
     button.update_property(&[gtk::accessible::Property::Label(name)]);
 }
 
-// The button that lets the person choose an AppImage to add.
-pub fn adds() -> gtk::Button {
-    let button = button("_Add…", "Add an app");
-    button.set_action_name(Some("win.add"));
-    button
-}
-
 // A page that only says something, with one button.
 pub fn status(title: &str, says: &str, button: &gtk::Button) -> adw::StatusPage {
     button.set_halign(gtk::Align::Center);

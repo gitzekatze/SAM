@@ -194,8 +194,9 @@ pub fn list(home: &Path, runtime: &Path) -> Value {
 // The app `id`: its ID, its name, its icon's file, whether it runs, and its
 // state: "ready"; "review", where the person looks at its settings first;
 // "add-again", where they add its AppImage again first; or "broken", where SAM
-// cannot use its files. `says` tells why. `lost` is what its starts that run
-// lack of Landlock (run::lost).
+// cannot use its files. `says` tells why. `shown` is its AppImage's path as it
+// may be shown, and `lost` what its starts that run lack of Landlock
+// (run::lost).
 fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
     let (state, says) = match Record::kept(home, id, true) {
         Ok((r, ..)) if r.adding => (
@@ -217,8 +218,10 @@ fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
         Err(Error::Declined { answer, why }) => (answer, why),
         Err(e) => ("broken", e.to_string()),
     };
-    let name = Record::read(home, id).map(|r| clean(&r.name, NAME));
-    let name = name.ok().filter(|n| !n.is_empty());
+    let record = Record::read(home, id).ok();
+    let name = record.as_ref().map(|r| clean(&r.name, NAME));
+    let name = name.filter(|n| !n.is_empty());
+    let at = record.as_ref().and_then(|r| r.appimage.to_str());
     let icons = ["icon.png", "icon.svg"].map(|i| id.folder(home).join(i));
     let icon = icons.iter().find(|i| i.is_file());
     json!({
@@ -228,16 +231,16 @@ fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
         "running": !run::running(runtime, id).is_empty(),
         "state": state,
         "says": says,
+        "shown": clean(at.unwrap_or_default(), 4096),
         "lost": run::lost(runtime, id),
     })
 }
 
 // All an app's page shows of the app `id`: what the list says of it; its
-// AppImage, by its exact path and as it may be `shown`; whether it is a
-// terminal program; what SAM tells of the entries of others that start its
-// AppImage (menu::others), for which each call reads the menu's entries; and
-// its rows, one for each thing it may always do and for each setting, on or
-// off. An app that is broken has no rows.
+// AppImage's exact path; whether it is a terminal program; what SAM tells of
+// the entries of others that start its AppImage (menu::others), for which each
+// call reads the menu's entries; and its rows, one for each thing it may always
+// do and for each setting, on or off. An app that is broken has no rows.
 pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     let id = AppId::there(host.home(), id)?;
     let mut data = app(host.home(), host.runtime(), &id);
@@ -245,7 +248,6 @@ pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     let at = record.as_ref().and_then(|r| r.appimage.to_str());
     let at = at.unwrap_or_default();
     data["path"] = at.into();
-    data["shown"] = clean(at, 4096).into();
     data["others"] = json!(menu::others(host, Path::new(at)).2);
     data["terminal"] = record.is_some_and(|r| r.terminal).into();
     let kept = Record::kept(host.home(), &id, false).ok();
