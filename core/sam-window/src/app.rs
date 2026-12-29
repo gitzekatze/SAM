@@ -183,8 +183,9 @@ impl Sheet {
         self.changes.set(true);
         self.greys();
         let sheet = self.clone();
-        let (never, ends) = (self.main).late("SAM still works on this change…", false);
+        let ends = self.main.works("SAM still works on this change…", None);
         async move {
+            let never = gio::Cancellable::new();
             let args: Vec<_> = args.iter().map(AsRef::as_ref).collect();
             let (window, mut notes) = (&sheet.main.window, vec![]);
             let done = until(window, &args, &never, &mut notes, None, &|_| {}).await;
@@ -339,8 +340,7 @@ impl AppPage {
                 }
                 return;
             }
-            main.toast(&format!("SAM starts {id}"));
-            let starts = main.said.borrow().clone();
+            let started = main.says(&format!("SAM starts {id}"));
             let own = Rc::new(());
             let heard = |note: Option<&str>| {
                 if let Some(note) = note {
@@ -349,7 +349,7 @@ impl AppPage {
             };
             let (args, never) = (["run".as_ref(), id.as_ref()], gio::Cancellable::new());
             let ended = until::<Ended>(window, &args, &never, &mut vec![], None, &heard).await;
-            starts.inspect(|starts| starts());
+            started();
             let others = |run: &Run| !Rc::ptr_eq(&run.1, &own);
             main.runs.borrow_mut().retain(others);
             let (title, why, to) = match &ended {

@@ -21,8 +21,8 @@
 # down and when it asked and got it, and after a yes it is done once `slow` is gone,
 # with a note then, or it fails where `fails` is there. Any other file is to unpack
 # itself first. set and remove ask and wait in the same way, remove once `late` is
-# gone and without a note, and set for several apps with a second yes. It leaves out what `left` says.
-# presets gives presets.json.
+# gone and without a note, and set for several apps with a second yes. It leaves out
+# what `left` says. presets gives presets.json.
 stopped() {
     echo '{"note": "A note"}'
     echo '{"ok": false, "error": "It was stopped"}'

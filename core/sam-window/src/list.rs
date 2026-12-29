@@ -412,8 +412,8 @@ impl Main {
     // The same for `file`; `itself` is the person's yes to let it unpack itself.
     async fn add_one(self: &Rc<Self>, file: &Path, of: &str, itself: bool) {
         let stop = gio::Cancellable::new();
-        let (waits, cancel) = ask::waits("SAM looks at the app…", &stop);
-        let cancel = Cell::new(Some(cancel));
+        let (waits, cancel) = ask::waits("SAM looks at the app…", Some(&stop));
+        let cancel = Cell::new(cancel);
         // The page of a new app says that itself.
         let new = of.is_empty().then(|| new::open(self, file, &stop));
         if new.is_none() {

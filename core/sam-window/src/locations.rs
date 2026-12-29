@@ -113,12 +113,12 @@ impl Main {
     // keyboard, but from nobody who went on meanwhile, or is at a page: they get a
     // message.
     async fn change(self: &Rc<Self>, how: &str, all: Vec<Option<PathBuf>>) -> Option<PathBuf> {
-        let (stop, ends) = self.late("SAM looks there…", true);
-        let (mut first, mut why, mut none) = (None, vec![], vec![]);
+        let (stop, ends) = self.late("SAM looks there…");
+        let (mut first, mut why, mut none, mut elsewhere) = (None, vec![], vec![], 0);
         for path in all {
             let Some(path) = path else {
                 // It lies in no folder of this computer.
-                none.push("SAM cannot use this file".to_owned());
+                elsewhere += 1;
                 continue;
             };
             let at = self.keyboard();
@@ -141,19 +141,24 @@ impl Main {
                     }
                 }
                 Err(e) if e.answer == "not-appimage" => {
-                    none.push(format!("{} is not an AppImage", ask::named(&path)));
+                    none.push(ask::named(&path));
                 }
                 Err(e) => why.push(e.why),
             }
         }
         let ended = ends();
         // One message for all, which is cut short where it is long.
-        match &none[..] {
-            [] => {}
-            [one] => self.toast(one),
-            all => {
-                let (many, all) = (all.len(), all.join(". "));
-                self.toast(&format!("SAM cannot use {many} of these files: {all}"));
+        match (&none[..], elsewhere) {
+            ([], 0) => {}
+            ([], 1) => self.toast("SAM cannot use this file"),
+            ([one], 0) => self.toast(&format!("{one} is not an AppImage")),
+            (all, _) => {
+                let many = all.len() + elsewhere;
+                let mut says = format!("SAM cannot use {many} of these files");
+                if !all.is_empty() {
+                    says += &format!(". Not an AppImage: {}", all.join(", "));
+                }
+                self.toast(&says);
             }
         }
         // After Cancel, SAM may have done it all the same.

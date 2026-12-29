@@ -326,7 +326,7 @@ impl Several {
         self.sheet.last.take();
         self.sheet.greys();
         let several = self.clone();
-        let (stop, ends) = self.main.late("SAM still looks at your apps…", true);
+        let (stop, ends) = self.main.late("SAM still looks at your apps…");
         self.stop.replace(stop.clone()).cancel();
         glib::spawn_future_local(async move {
             several.show(&stop).await;
