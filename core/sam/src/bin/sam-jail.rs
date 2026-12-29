@@ -46,12 +46,14 @@
 // folder and all in it, its menu entry, the logs of its starts
 // (sam::log), and what they left in the runtime folder, also where SAM cannot
 // read the app's record; an entry whose command the person changed stays, and
-// SAM names it. These two refuse while the app runs. uninstall clears what
-// adds that were ended left, removes each app as remove does, going on past one
-// that it cannot remove, and deletes SAM's own folders in the home; where
-// anything of all that stays, it says what and why, and fails (uninstalled()).
-// It leaves the AppImages, SAM's programs and the earlier SAM's folders. list shows
-// SAM's apps, with what each needs before it starts, and the AppImages in the
+// SAM names it. These two refuse while the app runs, but where the question of a
+// remove said that it does, a yes has SAM close it first (run::close).
+// uninstall clears what adds that were ended left, removes each app as remove
+// does, going on past one that it cannot remove, and deletes SAM's own folders
+// in the home; where anything of all that stays, it says what and why, and fails
+// (uninstalled()). It leaves the AppImages, SAM's programs and the earlier SAM's
+// folders. list shows SAM's apps, with what each needs before it starts, and the
+// AppImages in the
 // usual folders that SAM does not have (sam::apps). info shows all an app's page
 // holds: what list says of the app, and a row for each thing it may do or be
 // allowed (apps::info). set changes such rows, all of them or none, by their
@@ -360,8 +362,8 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
     }
     ended(match (what.to_str()?, by, file, checksum, itself) {
         ("add", ..) => add(Path::new(target), by, file, checksum, itself, yes, more),
-        ("review", None, None, sum, false) => closed(&id, true, sum, yes, more),
-        ("remove", None, None, None, false) => closed(&id, false, None, yes, more),
+        ("review", None, None, sum, false) => reviewed(&id, sum, yes, more),
+        ("remove", None, None, None, false) => removed(&id, yes),
         _ => return None,
     })
 }
@@ -888,66 +890,73 @@ fn answered() -> Option<Vec<u8>> {
     None
 }
 
-// Removes the app `id` (run::remove), with the person's yes to what that
-// deletes, or shows what it may do and confirms that with their yes
+// Shows what the app `id` may do and confirms that with the person's yes
 // (run::review), once no start of it runs. With `checksum` it confirms only the
 // settings with that check, and `yes` is a yes to those alone. `more` is as for
 // add().
-fn closed(
+fn reviewed(
     id: &str,
-    review: bool,
     checksum: Option<&str>,
     yes: bool,
     more: &mut Value,
 ) -> Result<(String, Value), Error> {
-    let var = |name: &str| std::env::var_os(name);
-    let did = if review {
-        let host = Host::new(var)?;
-        run::review(&host, id, |asked, text, sum| {
-            let at = Record::read(host.home(), &AppId::new(id)?)?.appimage;
-            let (.., says) = sam::menu::others(&host, &at);
-            says.iter().for_each(|line| told(line));
-            *more = json!({"permissions": text, "checksum": sum, "may": asked.json()["may"]});
-            let next = format!(
-                "Read the list and answer on a terminal, without --yes and --checksum. In a \
-                 script, once you agree with the list, run this, where the checksum stands for \
-                 exactly these settings: sam-jail review {id} --checksum {sum} --yes"
-            );
-            let right = checksum.is_some_and(|c| c.eq_ignore_ascii_case(sum));
-            let known = yes || checksum.is_some() && !right;
-            agreed(known.then_some(right), &next, asked, &mut None)
-        })?;
-        "confirmed the settings of"
-    } else {
-        let home = needed("HOME")?;
-        if !yes {
-            let app = AppId::new(id)?;
-            // A record that SAM cannot read names no AppImage, and the app
-            // goes all the same; without a folder there is no app.
-            let from = match Record::read(&home, &app) {
-                Ok(record) => format!(", {},", quoted(record.appimage)),
-                Err(_) if app.folder(&home).exists() => String::new(),
-                Err(e) => return Err(e),
-            };
-            let says = format!(
-                "SAM deletes the app {id}, its menu entry, its logs and its private home, with all \
-                 the app saved there. This cannot be undone. The AppImage it came from{from} stays."
-            );
-            // It grants nothing, so a "y" is enough.
-            let question = Question::new("Remove This App?", "Remove", says, vec![]);
-            agreed(
-                None,
-                "Give it on a terminal or with --yes",
-                &question,
-                &mut None,
-            )?;
-        }
-        let (data, runtime) = (places::data(var, &home), needed("XDG_RUNTIME_DIR")?);
-        let stays = run::remove(&home, &data, &runtime, id)?;
-        stays.iter().for_each(|why| told(why));
-        "removed"
+    let host = Host::new(|name| std::env::var_os(name))?;
+    run::review(&host, id, |asked, text, sum| {
+        let at = Record::read(host.home(), &AppId::new(id)?)?.appimage;
+        let (.., says) = sam::menu::others(&host, &at);
+        says.iter().for_each(|line| told(line));
+        *more = json!({"permissions": text, "checksum": sum, "may": asked.json()["may"]});
+        let next = format!(
+            "Read the list and answer on a terminal, without --yes and --checksum. In a \
+             script, once you agree with the list, run this, where the checksum stands for \
+             exactly these settings: sam-jail review {id} --checksum {sum} --yes"
+        );
+        let right = checksum.is_some_and(|c| c.eq_ignore_ascii_case(sum));
+        let known = yes || checksum.is_some() && !right;
+        agreed(known.then_some(right), &next, asked, &mut None)
+    })?;
+    let said = format!("SAM confirmed the settings of the app {id}");
+    Ok((said, json!({ "app": id })))
+}
+
+// Removes the app `id` (run::remove), with the person's yes to what that
+// deletes, for the app as the question named it. SAM closes the app first where
+// that question said that it runs; the yes of a script (`yes`) knows nothing of
+// that, nor does one from before the app began to run, so SAM then refuses.
+fn removed(id: &str, yes: bool) -> Result<(String, Value), Error> {
+    let (home, runtime) = (needed("HOME")?, needed("XDG_RUNTIME_DIR")?);
+    let data = places::data(|name| std::env::var_os(name), &home);
+    let app = AppId::there(&home, id)?;
+    let seen = || {
+        let record = Record::read(&home, &app).ok();
+        record.map(|r| (r.appimage, r.fingerprint.sha256))
     };
-    Ok((format!("SAM {did} the app {id}"), json!({ "app": id })))
+    let was = seen();
+    if !yes {
+        // A record that SAM cannot read names no AppImage, and the app goes all
+        // the same.
+        let from = was.as_ref().map(|(at, _)| format!(", {},", quoted(at)));
+        let runs = !run::running(&runtime, &app).is_empty();
+        let first = match runs {
+            true => "The app is running. SAM closes it first, so save your work there now.\n",
+            false => "",
+        };
+        let says = format!(
+            "{first}SAM deletes the app {id}, its menu entry, its logs and its private home, with \
+             all the app saved there. This cannot be undone. The AppImage it came from{} stays.",
+            from.unwrap_or_default()
+        );
+        // It grants nothing, so a "y" is enough.
+        let question = Question::new("Remove This App?", "Remove", says, vec![]);
+        let next = "Give it on a terminal or with --yes";
+        agreed(None, next, &question, &mut None)?;
+        if runs {
+            run::close(&home, &runtime, &app)?;
+        }
+    }
+    let stays = run::remove(&home, &data, &runtime, id, || seen() == was)?;
+    stays.iter().for_each(|why| told(why));
+    Ok((format!("SAM removed the app {id}"), json!({ "app": id })))
 }
 
 // Removes all that SAM made in the person's folders (see the top of this
@@ -1006,7 +1015,7 @@ fn uninstalled(yes: bool, more: &mut Value) -> Result<(String, Value), Error> {
     }
     let (mut removed, mut kept, mut stays) = (vec![], vec![], vec![]);
     for id in ids.iter().filter(|id| own(id)) {
-        match run::remove(&home, &data, &runtime, id.as_str()) {
+        match run::remove(&home, &data, &runtime, id.as_str(), || true) {
             Ok(entry) => {
                 removed.push(id.as_str());
                 stays.extend(entry);

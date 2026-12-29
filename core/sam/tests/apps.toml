@@ -299,8 +299,8 @@ SAM deletes the app appimage-app-1, its menu entry, its logs and its private hom
 sam-jail: SAM changed nothing without your yes. Give it on a terminal or with --yes
 appimage-app-1
 SAM removed the app appimage-app-1
-sam-jail: "{root}/removes/.local/share/sam-jail/apps/appimage-app-1/record.toml": No such file or directory (os error 2)
-sam-jail: "{root}/removes/.local/share/sam-jail/apps/appimage-app-1": No such file or directory (os error 2)
+sam-jail: SAM has no app appimage-app-1
+sam-jail: SAM has no app appimage-app-1
 ''']
 
 # An uninstall takes every app, with what an add that was ended left, and the

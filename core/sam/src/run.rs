@@ -1143,7 +1143,7 @@ pub(crate) fn kill(held: &OwnedFd) {
 // add of this very app, nor one that gets it later. It goes by no program's
 // name or file, so it finds a start also after an update replaced SAM; and it
 // takes no lock, as that would refuse a start of the same instant.
-pub(crate) fn running(runtime: &Path, id: &AppId) -> Vec<(OwnedFd, PathBuf)> {
+pub fn running(runtime: &Path, id: &AppId) -> Vec<(OwnedFd, PathBuf)> {
     let lock = lock(runtime, id);
     let starts = fs::read_dir(starts(runtime, id)).into_iter().flatten();
     let running = starts.flatten().filter_map(|start| {
@@ -1197,6 +1197,17 @@ pub fn stop(home: &Path, runtime: &Path, id: &str) -> Result<usize, Error> {
     Ok(asked.count())
 }
 
+// Asks the starts of the app `id` that run to close (stop()) and waits for
+// their end, 15 seconds at most, as each gives its app 10 to quit.
+pub fn close(home: &Path, runtime: &Path, id: &AppId) -> Result<(), Error> {
+    stop(home, runtime, id.as_str())?;
+    let mut tries = 0..300;
+    while !running(runtime, id).is_empty() && tries.next().is_some() {
+        thread::sleep(Duration::from_millis(50));
+    }
+    Ok(())
+}
+
 // Removes the app `id` that SAM added below `home`: its menu entry in the
 // data folder `data`, or says why that stays (menu::remove); its folder of
 // starts in the runtime folder `runtime` with what a launcher that was killed
@@ -1207,10 +1218,25 @@ pub fn stop(home: &Path, runtime: &Path, id: &str) -> Result<usize, Error> {
 // none, and says nothing of them. It looks through the app's folder before it
 // deletes anything: where something is mounted there, or that folder is a link
 // or cannot be read, the app stays whole. One that comes in between stops the
-// remove half-way, but loses nothing either (intake::removed).
-pub fn remove(home: &Path, data: &Path, runtime: &Path, id: &str) -> Result<Option<String>, Error> {
+// remove half-way, but loses nothing either (intake::removed). Once it holds
+// the lock it also asks `still` whether the app is the one the person's yes was
+// for: while SAM asked, another may have got the ID.
+pub fn remove(
+    home: &Path,
+    data: &Path,
+    runtime: &Path,
+    id: &str,
+    still: impl Fn() -> bool,
+) -> Result<Option<String>, Error> {
     let id = AppId::new(id)?;
     let _held = locked(runtime, &id, Some("remove its sandbox"))?;
+    if !still() {
+        return Err(Error::Failed(format!(
+            "{} changed while SAM asked, so SAM removed nothing. Remove it again to see the \
+             question for what it is now.",
+            id.as_str()
+        )));
+    }
     let app = id.folder(home);
     match open_folder(&app, 0).and_then(|f| unmounted(&f)) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(failed(&app, e)),
