@@ -46,8 +46,6 @@ pub struct AppPage {
     // has the keyboard's focus once the page is built anew.
     changes: Cell<bool>,
     last: RefCell<Option<String>>,
-    // Whether the rarely needed rows are open.
-    rare: Rc<Cell<bool>>,
 }
 
 // What sam-jail says of the app; what SAM said of its start, the last first,
@@ -113,8 +111,8 @@ pub fn open(main: &Rc<Main>, id: &str) {
         again: Cell::default(),
         changes: Cell::default(),
         last: RefCell::default(),
-        rare: Rc::default(),
     });
+    main.rare.set(false);
     banner.connect_button_clicked(clone!(
         #[weak]
         app,
@@ -282,7 +280,7 @@ impl AppPage {
             "add-again" => {
                 let shown = self.shown.borrow();
                 let path = shown.as_ref().map(|now| PathBuf::from(&now.info.path));
-                self.main.add(vec![path], &self.id);
+                self.main.add(path, &self.id);
             }
             "no-box" => self.main.check(),
             _ => pages::log(&self.main, &self.id),
@@ -440,18 +438,13 @@ impl AppPage {
             _ => app.says.clone(),
         };
         // In a row a long sentence is whole, which a bar would cut off.
-        let line = |icon: &str, says: &str, about: &str| {
-            let row = ask::row(says, about);
-            row.add_prefix(&gtk::Image::from_icon_name(icon));
-            row
-        };
-        let warn = |says: &String| line("dialog-warning-symbolic", says, "While the app runs");
-        let hint = |says: &String| line("dialog-information-symbolic", says, "");
-        let mut seen: Vec<_> = now.warns.iter().map(warn).collect();
-        let others = info.others.iter();
-        seen.extend(others.map(|says| line("dialog-warning-symbolic", says, "")));
+        let warn = |says: &str, about| ask::signed("dialog-warning-symbolic", says, about);
+        let hint = |says: &String| ask::signed("dialog-information-symbolic", says, "");
+        let runs = |says: &String| warn(says, "While the app runs");
+        let mut seen: Vec<_> = now.warns.iter().map(runs).collect();
+        seen.extend(info.others.iter().map(|says| warn(says, "")));
         if !says.is_empty() {
-            let row = line("dialog-warning-symbolic", &says, "");
+            let row = warn(&says, "");
             if let Some(way) = way(&app.state) {
                 let to = app.state.clone();
                 let way = self.button(way, "", move |app| app.leads(&to));
@@ -475,27 +468,15 @@ impl AppPage {
             move |key: &str, value: &str| app.set(key, value)
         ));
         let waits = |row: &gtk::Widget| self.waits(row);
-        let rows = Settings {
-            main: &self.main,
-            rows: &info.rows,
-            last: &last,
-            rare: &self.rare,
-            set: &set,
-        };
-        let (first, changed) = rows.show(&shown, &waits);
+        let (first, changed) = self.main.settings(&shown, &info.rows, &last, &set, &waits);
         let top = top.or(first);
-        // A group for each, as the page puts space between its groups only.
-        let last = |button: &gtk::Button| {
-            let alone = ask::group("");
-            alone.add(button);
-            shown.add(&alone);
-        };
-        last(&self.button("Show the _Log", "", |app| pages::log(&app.main, &app.id)));
+        let log = self.button("Show the _Log", "", |app| pages::log(&app.main, &app.id));
+        ask::alone(&shown, &log);
         if app.state != "broken" {
             let update = |app: &Rc<Self>| app.main.choose(&app.id);
             let update = self.button("_Update from a File…", "", update);
             self.waits(&update);
-            last(&update);
+            ask::alone(&shown, &update);
         }
         self.content.set_child(Some(&shown));
         // Beneath the log it would take the keyboard from there: it is built
@@ -521,41 +502,38 @@ impl AppPage {
 // What a person does to set a permission, by its key, to a value.
 pub type Set = Rc<dyn Fn(&str, &str)>;
 
-// What an app may do, as `rows` for its page, or for the page of an app that SAM
-// does not have yet (new.rs): each does `set`. `last` is the one changed last,
-// if any, and `rare` whether the rarely needed ones are open.
-pub struct Settings<'a> {
-    pub main: &'a Rc<Main>,
-    pub rows: &'a [Row],
-    pub last: &'a str,
-    pub rare: &'a Rc<Cell<bool>>,
-    pub set: &'a Set,
-}
-
-impl Settings<'_> {
-    // Adds them to the page `shown`, in SAM's groups; `each` gets those that can
-    // be changed. Gives the first row, and the one changed last.
-    pub fn show(
-        &self,
+impl Main {
+    // Adds what an app may do to its page `shown`, or to the page of an app that
+    // SAM does not have yet (new.rs): `rows` in SAM's groups, each of which does
+    // `set`; `each` gets those that can be changed. `last` is the one changed
+    // last, if any. Gives the first row, and that one's.
+    pub fn settings(
+        self: &Rc<Self>,
         shown: &adw::PreferencesPage,
+        rows: &[Row],
+        last: &str,
+        set: &Set,
         each: &dyn Fn(&gtk::Widget),
     ) -> (Option<gtk::Widget>, Option<gtk::Widget>) {
         let rare = ask::expander("Rarely Needed");
         rare.set_expanded(self.rare.get());
-        let open = self.rare.clone();
-        rare.connect_expanded_notify(move |rare| open.set(rare.is_expanded()));
+        let main = self.clone();
+        rare.connect_expanded_notify(move |rare| main.rare.set(rare.is_expanded()));
         let (mut title, mut group) = ("", ask::group(""));
         let (mut first, mut changed) = (None, None);
         // First what no setting changes: such a row can have the keyboard also
         // while the app runs.
-        let (says, sets): (Vec<_>, Vec<_>) = self.rows.iter().partition(|one| one.key.is_empty());
+        let (says, sets): (Vec<_>, Vec<_>) = rows.iter().partition(|one| one.key.is_empty());
         for one in says.into_iter().chain(sets) {
             if one.group != title && !one.rare {
                 title = &one.group;
                 group = ask::group(title);
                 shown.add(&group);
             }
-            let row = self.permission(one);
+            let row = self.permission(one, set.clone());
+            if !one.rating.is_empty() && ask::risk(&one.rating) > 1 {
+                row.add_css_class("sam-risky");
+            }
             if !one.key.is_empty() {
                 each(&row);
             }
@@ -566,15 +544,13 @@ impl Settings<'_> {
             first.get_or_insert_with(|| row.clone());
             // A folder that is gone, or never came, leaves its place to the
             // button that adds one.
-            let folder = one.key == "folder:" && self.last.starts_with("folder:");
-            if !one.key.is_empty() && one.key == self.last || changed.is_none() && folder {
+            let folder = one.key == "folder:" && last.starts_with("folder:");
+            if !one.key.is_empty() && one.key == last || changed.is_none() && folder {
                 changed = Some(row);
             }
         }
-        if self.rows.iter().any(|one| one.rare) {
-            let more = ask::group("");
-            more.add(&rare);
-            shown.add(&more);
+        if rows.iter().any(|one| one.rare) {
+            ask::alone(shown, &rare);
         }
         (first, changed)
     }
@@ -583,8 +559,7 @@ impl Settings<'_> {
     // where it is on or off, else a list. What it would give, where it is off,
     // must not read as if it did. The key "folder:" is the button for one
     // folder more.
-    fn permission(&self, one: &Row) -> gtk::Widget {
-        let set = self.set.clone();
+    fn permission(self: &Rc<Self>, one: &Row, set: Set) -> gtk::Widget {
         let rating = ask::rated(&one.rating);
         let about = match (&one.rating[..], &one.value[..]) {
             // For "refused" they say why SAM refuses the folder.
@@ -597,7 +572,7 @@ impl Settings<'_> {
         if key == "folder:" {
             let button = ask::button(&one.title, "");
             button.set_valign(gtk::Align::Center);
-            let main = self.main.clone();
+            let main = self.clone();
             button.connect_clicked(move |_| {
                 let set = set.clone();
                 folder(&main, move |_, at| {

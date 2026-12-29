@@ -58,9 +58,9 @@ your file manager.
 
 1. SAM unpacks the file in a sealed box, which takes some seconds, and opens its
    page. Nothing of the app has run by then.
-2. Read *What the app may do* at the top of the page. The riskiest comes first,
-   and the label above the app's name says how risky the settings are as a
-   whole.
+2. Read the *Overview* at the top of the page. It names all that the app may do.
+   The riskiest comes first, and the label above the app's name says how risky
+   the settings are as a whole.
 3. Change what you do not agree with, further down on the page. SAM judges the
    settings anew after each change.
 4. Press *Create Sandbox*. SAM stores exactly the settings that the page shows,
@@ -68,8 +68,9 @@ your file manager.
    everything rated *Think twice* or *Dangerous*. In a small window, scroll down
    for that. For something *Dangerous*, also turn on the switch below the list.
 
-To add nothing, go back or pick something else. SAM then keeps nothing of the
-file, and forgets what you changed.
+To add nothing, go back or pick something else. SAM then forgets what you
+changed, and keeps nothing of the file. One that you chose, dropped or opened
+with SAM stays under *AppImage locations* until you take it off.
 
 **On the command line:** `sam-jail list` shows your apps and the AppImages that
 SAM found. Then name the file:
@@ -137,9 +138,11 @@ locations*:
 - The *+* adds a single AppImage, and opens its page.
 - You can also drop files and folders on the window, several at once too. They
   all join the list, and the page of the first AppImage opens. The same holds for
-  AppImages that you open with SAM from your file manager. But while the page of
-  an app that you have not added yet is open, SAM takes nothing from there.
-- The *×* takes a row off the list.
+  AppImages that you open with SAM from your file manager. But SAM takes nothing
+  from there while the page of an app that you have not added yet is open, or
+  while it adds or updates an app.
+- The *×* takes a row off the list. With the keyboard, the arrow keys lead from
+  row to row, and Tab from a row to its *×*.
 
 **On the command line:**
 

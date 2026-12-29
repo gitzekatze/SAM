@@ -23,9 +23,9 @@ words.
 - The window finds your apps by their name, their ID or their file, and shows
   all, the sandboxed ones alone, or those without a sandbox. While something is
   hidden, it says so, and whether SAM warns about one of those.
-- An AppImage without a sandbox opens on a page of its own. It says how risky the
-  app is and all that it may do, and you change that there before you press
-  "Create Sandbox". Without that, SAM keeps nothing of it.
+- An AppImage without a sandbox opens on a page of its own. It says all that the
+  app may do and how risky these settings are, and you change them there before
+  you press "Create Sandbox". Without that, SAM keeps nothing of the app.
 - The settings of an app have the short names and the groups of the earlier SAM
   again, such as "Network access" and "Passwords & keyring". SAM keeps what it
   proposed for an app when you added it, and `sam-jail --json info` says where a

@@ -6,7 +6,9 @@
 // "Dangerous" or broken. The tint and the border carry it, the same in every
 // style of the desktop, and the text keeps the style's own colour, readable in
 // light and dark. No label is a control, so none takes the keyboard. What its
-// colour says stands in words too, for who does not see it.
+// colour says stands in words too, for who does not see it. The toolkit dims the
+// second line of each row, but not where SAM warns of a risk there: that is as
+// easy to read as the first.
 
 use crate::ask::{rated, risk};
 use crate::call::Row;

@@ -183,13 +183,16 @@ def beside(yes):
 
 
 # The keyboard is on the row of the app `id`, or comes to it by the key `by`. Tab
-# enters a list at its marked row, from where the key Up leads to those above.
+# enters a list at its marked row, from where the key Up leads to those above. A
+# list that is built anew may have no parent or an empty row for a moment.
 def on(id, by=""):
     def comes(part):
         if not has(part, "FOCUSED") or listed(part, id):
             return has(part, "FOCUSED")
-        beside = part.get_parent()
-        rows = [beside.get_child_at_index(at) for at in range(beside.get_child_count())]
+        if not (around := part.get_parent()):
+            return False
+        rows = [around.get_child_at_index(at) for at in range(around.get_child_count())]
+        rows = [row for row in rows if row]
         above = part in rows and any(listed(row, id) for row in rows[: rows.index(part)])
         key("Up" if by and above else by)
         time.sleep(0.2)
@@ -257,8 +260,8 @@ def widen(narrow):
 
 
 # The page of an app that SAM does not have yet shows at its top all of `may`, the
-# riskiest first, each thing with its rating, and what is risky in SAM's words.
-# Gives these lines.
+# riskiest first: a line for each risky thing, in SAM's words, and one for all of
+# each other rating. Gives the names of all these things.
 def first(may):
     ratings = ["Dangerous", "Think twice", "Some access", "Harmless"]
     known = {one["words"]: ratings.index(one["rating"].replace("-", " ").capitalize()) for one in may}
@@ -269,11 +272,14 @@ def first(may):
         order = [ratings.index(rating) for rating, _ in rows if rating in ratings]
         said = [says for rating, says in rows if rating in ratings]
         risky = all(any(words in says for says in said) for words, rating in known.items() if rating < 2)
-        return order == sorted(order) and set(order) == set(known.values()) and risky
+        once = order.count(2) < 2 and order.count(3) < 2
+        return order == sorted(order) and set(order) == set(known.values()) and risky and once
 
     see("sam-jail-gui", fits)
-    rows = [part.get_name() for part in parts() if part.get_role_name() == "list item"]
-    return [name for name in rows if name.split(": ")[0] in ratings]
+    rows = [part for part in parts() if part.get_role_name() == "list item"]
+    rows = [(*part.get_name().split(": "), part.get_description()) for part in rows]
+    things = [says[0].split(", ") for rating, *says in rows if rating in ratings]
+    return [thing for line in things for thing in line]
 
 
 # Goes to the setting `name` with the Tab key. At the top of a new app's page a
@@ -338,7 +344,7 @@ search, single = "Search a folder for AppImages", "Add a single AppImage"
 run("mkdir", "-p", "home/games/in")
 for copy in "home/games/in/puzzle.AppImage", "home/alone.AppImage":
     run("cp", "calm.AppImage", copy)
-see("No locations of your own yet")
+see("No locations yet: add a folder or a file.")
 see("SAM always looks in ")
 ctrl("f")
 at("Search AppImages")
@@ -346,12 +352,12 @@ go(search)
 choose(search, "Add a Folder", "~/games")
 see("home/games", lambda part: has(part, "FOCUSED") and part.get_name().endswith("/games"))
 see("puzzle.AppImage")
-gone("No locations of your own yet")
+gone("No locations yet")
 
 # A single AppImage joins the folder there, and its page opens.
 choose(single, "Add an App", "~/alone.AppImage")
 see('The app calls itself "calm"')
-at("Some access: ")
+at("Some access")
 chosen("alone.AppImage")
 named()
 run("grim", "locations.png")
@@ -359,17 +365,29 @@ key("Escape")
 nothing()
 on("alone.AppImage")
 
+# The folders come first. The arrow keys lead from row to row, and Tab from a row
+# to its ×.
+go("home/games")
+key("Down")
+at("home/alone.AppImage")
+key("Tab")
+at("alone.AppImage off the list")
+
 # The × takes one off the list, and deletes no file. The keyboard goes on to the
-# next row, and from the last one to the button that adds a folder.
-go("alone.AppImage off the list")
-key("Return")
-see("home/games", lambda part: has(part, "FOCUSED") and part.get_name().endswith("/games"))
-gone("alone.AppImage")
+# next row, and from the last one to the button that adds a folder. From a × Tab
+# leads out of these rows, past all the others.
+go("games off the list")
+key("Tab")
+at("Look again")
 go("games off the list")
 key("Return")
-at(search)
+see("home/alone.AppImage", lambda part: has(part, "FOCUSED") and "off the list" not in part.get_name())
 gone("puzzle.AppImage")
-see("No locations of your own yet")
+go("alone.AppImage off the list")
+key("Return")
+at(search)
+gone("alone.AppImage")
+see("No locations yet")
 assert sam("locations")["locations"] == []
 run("ls", "home/games/in/puzzle.AppImage", "home/alone.AppImage")
 
@@ -388,7 +406,7 @@ all_of_it = "home/alone.AppImage", "home/games/", "home/games/in/puzzle.AppImage
 run("sam-jail-gui", "home/note.txt", "home/link", all_of_it[0], all_of_it[2])
 see('"note.txt" is not an AppImage')
 see('The app calls itself "calm"')
-at("Some access: ")
+at("Some access")
 chosen("alone.AppImage")
 see("puzzle.AppImage off the list")
 named_there = [one["path"] for one in sam("locations")["locations"]]
@@ -399,18 +417,21 @@ on("alone.AppImage")
 for one in all_of_it:
     run("sam-jail", "locations", "--remove", one)
 key("F5")
-see("No locations of your own yet")
+see("No locations yet")
 at(single)
 
 # A second start opens no window of its own, but hands over its file, and ends.
 # The file's page opens. Its head says how risky the app is as a whole, with the
-# app's name in a sentence of SAM's. To go back, or to look at something else, is
-# a no.
+# app's name in a sentence of SAM's. Its first words say what to do. To go back,
+# or to look at something else, is a no.
 apps = "home/.local/share/sam-jail/apps/appimage-"
 asked = sam("add", f"{GLib.get_current_dir()}/asks.AppImage")
 for leaves, where in ("Escape", "Select an AppImage"), ("F10 Up Up Up Return", "Apps Can Run Here"):
     run("sam-jail-gui", "asks.AppImage")
     told = first(asked["may"])
+    assert "Downloads (read & write)" in told and "GPU acceleration" in told
+    see("Overview")
+    see("SAM proposed the settings below. Adjust them, then click Create Sandbox.")
     label("Not sandboxed")
     label("Risk of these settings: Think twice")
     see('The app calls itself "asks"')
@@ -427,15 +448,20 @@ key("Escape")
 see("Select an AppImage")
 
 # The person changes the settings there, and SAM judges them anew each time. The
-# keyboard stays on the row. Something Dangerous needs a switch of its own first,
-# anew after each change. Nothing of all that is stored without a yes.
+# keyboard stays on the row, but goes to the top where another setting gets risky
+# by the change: without the network, "Open the file manager" is a way to it.
+# Something Dangerous needs a switch of its own first, anew after each change.
+# Nothing of all that is stored without a yes.
 run("sam-jail-gui", "asks.AppImage")
-at("Think twice: ")
-turn("Network access", "Off")
+at("Think twice: Network access")
+gone("Think twice: Open the file manager")
+to("Network access")
+key("space")
 see("The app has no internet")
+at("Think twice: X11 / XWayland")
+see("Think twice: Open the file manager")
+creates(True)
 turn("X11 / XWayland", "Off")
-label("Risk of these settings: Some access")
-gone("Think twice: ")
 go("Rarely Needed")
 key("space")
 turn("Open links without asking", "On")
@@ -443,15 +469,17 @@ label("Risk of these settings: Dangerous")
 paints("d62839")
 run("grim", "dangerous.png")
 time.sleep(1)  # Any other page's button works by now.
-creates(False)
+see("Create Sandbox", lambda part: button(part, "Create Sandbox", False) and "its switch" in part.get_description())
 go("I understand what is Dangerous here")
 key("Return")
 creates(True)
-turn("X11 / XWayland", "On")
+turn("Open the file manager", "Off")
 time.sleep(1)
 creates(False)
 turn("Open links without asking", "Off")
 creates(True)
+label("Risk of these settings: Some access")
+gone("Think twice: ")
 assert sam("list")["apps"] == []
 key("Escape")
 see("Select an AppImage")
@@ -463,7 +491,7 @@ run("sam-jail-gui", "asks.AppImage")
 press("Create Sandbox")
 see("Launch asks")
 may = [row["title"] for row in sam("info", "appimage-asks-1")["rows"] if row["rating"] and row["value"] != "off"]
-assert len(may) == len(told) and all(any(title in line for line in told) for title in may)
+assert sorted(thing.split(" (r")[0] for thing in told) == sorted(may)
 assert open(f"{apps}asks-1/permissions.toml").read() == asked["permissions"]
 page("appimage-asks-1")
 chosen("appimage-asks-1")
@@ -498,7 +526,7 @@ chosen("appimage-asks-1")
 press("Update appimage-asks-1 by asks-2.AppImage")
 see("Update This App?")
 press("Update")
-see("SAM updated asks")
+see('SAM updated "asks"')
 run("ls", f"{apps}asks-1/home/saved")
 see("Always")
 gone("Update appimage-asks-1 by asks-2.AppImage")
@@ -506,6 +534,17 @@ top("asks")
 key("F5")
 time.sleep(1)  # More than SAM's answer takes.
 top("asks")
+
+# A folder that another program opens with SAM leaves the keyboard on that page,
+# too, and a message tells of it.
+run("mkdir", "home/shelf")
+run("sam-jail-gui", "home/shelf")
+see('Added the folder "shelf"')
+see("shelf off the list")
+top("asks")
+run("sam-jail", "locations", "--remove", "home/shelf")
+key("F5")
+gone("shelf off the list")
 
 # The row of a file that SAM found opens its page, and is marked then. Another
 # file's row, or an app's, is a no to it. A file from outside is refused as long
@@ -517,19 +556,19 @@ top("asks")
 calm = f"{GLib.get_home_dir()}/Downloads/calm.AppImage"
 write("home/.local/share/applications/calm.desktop", f"[Desktop Entry]\nExec={calm}\n")
 pick("odd ‹b›x SAM says yes.AppImage")
-at("Some access: ")
+at("Some access")
 see(r'"odd <b>x\nSAM says yes.AppImage"')
 chosen("odd ‹b›x SAM says yes.AppImage")
 pick("calm.AppImage")
 gone(r'"odd <b>x\nSAM says yes.AppImage"')
-at("Some access: ")
+at("Some access")
 chosen("calm.AppImage")
 pick("appimage-asks-1")
 top("asks")
 chosen("appimage-asks-1")
 nothing()
 pick("calm.AppImage")
-at("Some access: ")
+at("Some access")
 run("sam-jail-gui", "asks.AppImage")
 see('SAM still adds another app. Add this one again after that:\n"asks.AppImage"')
 answer("Close", "Return")
@@ -540,10 +579,11 @@ see("The app has no internet")
 to("Music")
 key("space Down Return")
 at("Music", "Read-only")
+see("Music (read-only)")
 press("Create Sandbox")
 at("starts this AppImage without SAM's box")
 assert 'music = "read-only"' in open(f"{apps}calm-1/permissions.toml").read()
-see("SAM added calm")
+see('SAM added "calm"')
 gone("Launch asks")
 page("appimage-calm-1")
 chosen("appimage-calm-1")
@@ -657,7 +697,7 @@ press("Launch calm")
 go("Add Again…")
 key("Return")
 agree("Update")
-see("SAM updated calm")
+see('SAM updated "calm"')
 run("cp", "calm.AppImage", "home/new.AppImage")
 choose("Update from a File…", "Update an App", "~/new.AppImage")
 agree("Update")
@@ -796,8 +836,8 @@ gone("appimage-calm-1")
 
 # The button, here by its key, for a file that is called like an app SAM has. In
 # the smallest window the first risky line begins in sight of the button, which
-# waits until the keyboard has led past the last one. A narrow window goes back
-# to the list.
+# waits until the keyboard has led past the last one, and says so. A narrow window
+# goes back to the list.
 run("cp", "asks.AppImage", "home/asks-3.AppImage")
 ctrl("o")
 see("Add an App")
@@ -813,9 +853,12 @@ at("Think twice: ")
 time.sleep(1)  # Until nothing moves any more.
 run("grim", "smallest.png")
 see("Think twice: ", lambda part: has(part, "FOCUSED") and 0 < box(part).y < 294 - 40)
-see("Create Sandbox", lambda part: 0 < box(part).y <= 294 - box(part).height)
-go("Some access: ")
-creates(True)
+fits = lambda part: 0 < box(part).y <= 294 - box(part).height
+see("Create Sandbox", lambda part: button(part, "Create Sandbox", False) and fits(part))
+look = "First look through everything rated Think twice or Dangerous"
+see("Create Sandbox", lambda part: button(part, "Create Sandbox", False) and look in part.get_description())
+go("Some access")
+see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and look not in part.get_description())
 named()
 key("Escape")
 nothing()
@@ -885,9 +928,17 @@ press("Remove…")
 press("Remove")
 at(single)
 gone("appimage-asks-1")
+
+# To close the window with the page of a new app open is a no, too. Nothing of the
+# file is left, nor a sam-jail that waits for an answer.
 size()
-key("F10 Up Return")
+run("sam-jail-gui", "asks.AppImage")
+creates(True)
+run("swaymsg", "kill")
 assert gui.wait(20) == 0
+see("", lambda _: not glob.glob("home/.local/share/sam-jail/apps/.adding-*"))
+see("", lambda _: subprocess.run(["pgrep", "-f", "sam-jail --ask"], check=False).returncode == 1)
+assert sam("list")["apps"] == []
 
 # Without the toolkit's animations the way back ends in another order. The
 # toolkit asks the desktop first: GDK_DEBUG has it read the file.
@@ -935,10 +986,10 @@ run("env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui", "new")
 at("Think twice: ")
 time.sleep(1)  # Until nothing moves any more.
 run("grim", "large-text-page.png")
-go("Harmless: ")
-creates(True)
-see("Create Sandbox", lambda part: 0 < box(part).y <= 294 - box(part).height)
-see("Create Sandbox", lambda part: 0 <= box(part).x <= 360 - box(part).width)
+creates(False)
+go("Harmless")
+see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and fits(part))
+see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and 0 <= box(part).x <= 360 - box(part).width)
 key("Escape")
 gone("Create Sandbox")
 see("AppImages found")
@@ -1006,8 +1057,41 @@ answer("Close", "Return")
 gone("It stays as it is")
 at("Take /home/u/Games off the list")
 
+# A folder that answers late takes the keyboard from nobody who went on, and a
+# message tells of it.
+run("touch", "stand-in/late")
+choose(search, "Add a Folder", "~/games")
+gone("Add a Folder")
+go("Search AppImages")
+run("rm", "stand-in/late")
+see('Added the folder "games"')
+at("Search AppImages")
+
+# Nor does the page of a file that answers late open over another one, here that
+# of this computer.
+run("touch", "stand-in/late")
+run("stand-in/sam-jail-gui", "new")
+key("F10 Up Up Up Return")
+see("Cancel the check")
+run("rm", "stand-in/late")
+time.sleep(1)  # More than a page takes to come.
+press("Cancel the check")
+see("It was stopped")
+key("Escape")
+see("AppImages found")
+
+# Cancel ends the look at all files that came at once.
+run("touch", "stand-in/late")
+run("stand-in/sam-jail-gui", "new", "x11")
+press("Cancel")
+gone("SAM looks there")
+run("rm", "stand-in/late")
+time.sleep(1)  # More than a question takes to come.
+assert not any(says in part.get_name() for part in parts() for says in ("Create Sandbox", "A question"))
+
 # Cancel ends an update without a word, and so does the × of its note. The way
-# back ends the look at a new app in the same way.
+# back ends the look at a new app in the same way, also where SAM asks something
+# at that moment.
 update = "Update appimage-example-1 by Example-2.AppImage"
 run("touch", "stand-in/late")
 for end in "Cancel", "Dismiss", "Escape":
@@ -1020,7 +1104,8 @@ for end in "Cancel", "Dismiss", "Escape":
         press(update)
         press(end)
     time.sleep(1)  # More than the end takes.
-    assert not any(text in part.get_name() for part in parts() for text in ("SAM looks", "SAM Did Not"))
+    said = "SAM looks", "SAM Did Not", "A question"
+    assert not any(text in part.get_name() for part in parts() for text in said)
 run("rm", "stand-in/late")
 
 # The page of a new app takes no yes in its first half second. SAM refuses a
@@ -1028,6 +1113,7 @@ run("rm", "stand-in/late")
 # yes counts as long as SAM thinks about a change.
 run("stand-in/sam-jail-gui", "new")
 see("Said before")
+creates(True)
 run("touch", "stand-in/slow")
 to("X11 / XWayland")
 key("space")
@@ -1043,7 +1129,7 @@ key("Escape")
 gone("Create Sandbox")
 run("stand-in/sam-jail-gui", "new")
 press("Create Sandbox")
-see("SAM updated Example")
+see('SAM updated "Example"')
 waited = int(run("cat", "stand-in/given")) - int(run("cat", "stand-in/asked"))
 print("ok   nanoseconds before the yes on a page:", waited)
 assert waited > 5e8
@@ -1060,8 +1146,46 @@ see("SAM adds the app")
 key("Escape")
 see("AppImages found")
 run("rm", "stand-in/slow")
-see("SAM updated Example")
+see('SAM updated "Example"')
+time.sleep(1)  # More than a page takes to come.
 see("AppImages found")
+assert not any("Launch" in part.get_name() for part in parts())
+
+# A change that makes another setting risky, too, leads to the top of the page. It
+# does so beneath a message, after which the keyboard is there.
+for message in False, True:
+    run("stand-in/sam-jail-gui", "new")
+    see("Said before")
+    to("Network access")
+    if message:
+        run("touch", "stand-in/slow")
+    key("space")
+    if message:
+        run("stand-in/sam-jail-gui", "second")
+        see("SAM Did Not Take the File")
+        run("rm", "stand-in/slow")
+        see("Think twice: X11 / XWayland")
+        time.sleep(1)  # More than the toolkit takes to place the keyboard.
+        answer("Close", "Return")
+    see("Think twice: X11 / XWayland")
+    at("Think twice: ")
+    key("Escape")
+    gone("Create Sandbox")
+    time.sleep(1)  # More than the end takes.
+
+# A file chosen while SAM stores another app is not taken, and does not open later
+# by itself.
+run("touch", "stand-in/slow")
+run("stand-in/sam-jail-gui", "new")
+press("Create Sandbox")
+see("SAM adds the app")
+key("Escape")
+press(update)
+see("SAM still adds another app. Open this one after that.")
+run("rm", "stand-in/slow")
+see('SAM updated "Example"')
+time.sleep(1)  # More than a question takes to come.
+assert not any(says in part.get_name() for part in parts() for says in ("It is about this", "A question"))
 
 # One add at a time: a second file is refused above the first one's question.
 # After the yes there is no Cancel any more, and the × only hides the note.
@@ -1077,7 +1201,7 @@ see("SAM looks at the app", lambda _: not any(button(part, "Cancel", True) for p
 press("Dismiss")
 gone("SAM looks at the app")
 run("rm", "stand-in/slow")
-see("SAM updated Example")
+see('SAM updated "Example"')
 waited = int(run("cat", "stand-in/given")) - int(run("cat", "stand-in/asked"))
 print("ok   nanoseconds before the yes:", waited)
 assert waited > 5e8
@@ -1090,31 +1214,47 @@ key("F5")
 gone("Said after")
 
 # Enter and Escape mean no. What SAM said before a question stands with it, after
-# what it is about, and the last line above the list, once, with the file's name.
+# what it is about, and the last line above the list, once.
 for no in "Return", "Escape":
     run("stand-in/sam-jail-gui", "x11")
     see("It is about this\n\nSaid before", lambda part: "It may" not in part.get_name())
-    see('"x11": It may')
+    see("It may", lambda part: part.get_name() == "It may")
     answer("Cancel", no)
     gone("SAM unpacks the app")
     assert run("cat", "stand-in/answer") == b"no\n"
+
+# The keyboard alone also comes past a risky line that is higher than all there is
+# to see of a question, and the last thing in it.
+size("360x294")
+run("stand-in/sam-jail-gui", "long")
+see("A question")
+time.sleep(1)  # Any other question's button works by now.
+see("Allow", lambda part: button(part, "Allow", False))
+go("Think twice: 1 2 3")
+see("Allow", lambda part: button(part, "Allow", True))
+key("Escape")
+gone("A question")
+size("480x860")
 
 # A question that lacks a rating is a no, and the person sees why.
 run("stand-in/sam-jail-gui", "unrated")
 see("missing field `rating`")
 answer("Close", "Return")
 assert run("cat", "stand-in/answer") == b"no\n"
-gone("SAM updated Example")
+gone('SAM updated "Example"')
 
-# An AppImage may unpack itself only after a yes, and SAM says why.
+# An AppImage may unpack itself only after a yes, and SAM says why. No page goes on
+# as if SAM were at work behind that question.
 run("stand-in/sam-jail-gui", "other")
 see("It asks")
+gone("SAM unpacks the app")
 press("Unpack")
-see("SAM updated Example")
+see('SAM updated "Example"')
 
 # The page of an app, with the keyboard alone, in a window so low that the page
 # scrolls. Markup in the app's name is shown as it is. The page opens while the
 # list hangs, and Cancel ends that, but not the look at the app.
+top("<b> & _x")
 back("appimage-example-1")
 widen("480x400")
 run("touch", "stand-in/hangs")
