@@ -996,9 +996,10 @@ What an app prints can hold control codes, which a terminal obeys: some reach
 your clipboard, make the terminal answer as if you had typed, lock your
 keyboard, or show a password that you type later. SAM reads the output and
 writes anew only the codes it knows as harmless, such as colours, cursor
-moves, window titles and links. Everything else is dropped. When the app ends,
-SAM switches off what the app left on, throws away what your terminal still
-answers, and sets it back as it was.
+moves, window titles and links. What changes the codes that your keys send
+passes only while the app gets them. Everything else is dropped. When the app
+ends, SAM switches off what the app left on, throws away what your terminal
+still answers, and sets it back as it was.
 
 **Limits**
 
@@ -1009,7 +1010,8 @@ answers, and sets it back as it was.
   last one, as over a slow line, can still reach the shell.
 - If SAM is killed, your terminal stays in the app's mode. So does what the app
   left on when you press Ctrl-C in a start without a terminal of SAM's, whose
-  output your terminal shows. The command `reset` repairs both.
+  output your terminal shows. The command `reset` repairs both. If the keys no
+  longer work, close that terminal window.
 - The shape of the cursor and the terminal's own colours stay as the app left
   them, and so do a few rarer modes.
 - An app can print false text, such as a prompt that looks like your shell's.

@@ -67,10 +67,11 @@
 //   marks, each only whole, as text without a control character, below 4,096
 //   bytes and below 16 parts: vte cuts what is longer and does not say so.
 //
-// A request the terminal answers, such as for its size or a colour, and what
-// has it report by itself, such as its focus (REPORTS), pass only while SAM
-// reads the answer (asks()): else nothing does but the shell. The title and
-// the clipboard, which hold what others wrote, no app may ask for.
+// A request the terminal answers, such as for its size or a colour, what has
+// it report by itself, such as its focus (REPORTS), and what changes the codes
+// that its keys send pass only while SAM reads what comes from it (asks()):
+// else nothing does but the shell. The title and the clipboard, which hold what
+// others wrote, no app may ask for.
 //
 // At the output's end SAM switches off what the app left on of these: the
 // modes but those of STAY, what most keys send, colours and links (finish()).
@@ -128,6 +129,13 @@ const REPORTS: [u16; 3] = [1004, 2031, 2048];
 // and the others are on at first in some terminals.
 const ON: [u16; 2] = [7, 25];
 const STAY: [u16; 5] = [6, 12, 1007, 1048, 2027];
+
+// Switches off all of kitty's keyboard modes, from the main screen. A terminal
+// keeps a stack of them for each of its two screens, so SAM empties this one's,
+// visits the alternate one, empties that one's too, and comes back to where the
+// cursor was (1049). It counts nothing: more than any terminal keeps (Alacritty:
+// 4,096) goes at once. The 0 comes first, as WezTerm keeps an entry for it.
+const KEYBOARDS: &str = "\x1b[=0u\x1b[<9999u\x1b[?1049h\x1b[=0u\x1b[<9999u\x1b[?1049l";
 
 // How long a start that SAM was asked to close waits for a terminal that
 // stands still, and any start, at its end, for one that goes on answering.
@@ -188,9 +196,6 @@ impl Filter {
             let off = if ON.contains(&mode) { 'h' } else { 'l' };
             let _ = write!(end, "\x1b[?{mode}{off}");
         }
-        if self.kept.keyboards > 0 {
-            let _ = write!(end, "\x1b[<{}u", self.kept.keyboards);
-        }
         end.extend(self.kept.off);
         end
     }
@@ -204,7 +209,6 @@ struct Kept {
     // A string that an ESC ended, until the \ that makes it whole.
     held: String,
     modes: BTreeSet<u16>,
-    keyboards: u16,
     // The codes that switch off whatever else the app used.
     off: BTreeSet<&'static str>,
 }
@@ -318,14 +322,13 @@ impl Perform for Kept {
                     }
                 }
             }
-            // Which keys send what: xterm's way, for most keys (4) alone, as
-            // `ESC[>4m` sets no other back, and with 7 Enter may end no line
-            // in the shell any more; and kitty's keyboard modes: set, one
-            // more, some fewer.
-            (b">", 'm') if first == 4 => self.off.extend(["\x1b[>4m"]),
-            (b"=", 'u') => self.off.extend(["\x1b[=0u"]),
-            (b">", 'u') => self.keyboards = 64.min(self.keyboards + 1),
-            (b"<", 'u') => self.keyboards = self.keyboards.saturating_sub(first.max(1)),
+            // Which keys send what, only while the app gets them: the shell's
+            // Ctrl-C may end nothing with either of these. xterm's way, for
+            // most keys (4) alone, as `ESC[>4m` sets no other back, and with 7
+            // Enter may end no line in the shell any more; and kitty's modes:
+            // set, one more, some fewer.
+            (b">", 'm') if asks && first == 4 => self.off.extend(["\x1b[>4m"]),
+            (b"<" | b"=" | b">", 'u') if asks => self.off.extend([KEYBOARDS]),
             _ => return,
         }
         // A private marker stands before the numbers, all else after them.
@@ -531,7 +534,8 @@ pub struct Streams {
     over: PipeWriter,
     threads: Vec<JoinHandle<()>>,
     relay: Option<Arc<Relay>>,
-    // What Ctrl-Z did before the app ran, once it does (begins()).
+    // What the signal of Ctrl-Z did before the app ran; none until it runs
+    // (begins()).
     begun: Option<libc::sighandler_t>,
 }
 
