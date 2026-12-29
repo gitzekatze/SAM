@@ -14,17 +14,31 @@
 # has just these rows by now. terminal.py answers "y" on a terminal. `review`
 # shows what a script gets from a review: its exit code, the answer, the ratings
 # and the settings; `named` is the checksum in that reply, and `confirm` a review
-# with it.
+# with it. `waits` adds an app that runs until it is asked to close, and then
+# does what it is told; start.sh starts it and waits until it runs, `runs` shows
+# whether it does, and `ended` how it ended, and what it said last.
 tools = '''
 exec 2>&1
 unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
 app=appimage-app-1 apps=.local/share/sam-jail/apps
 at=$apps/$app
 head -c 128 App.AppImage >starter
+packed() {
+    mksquashfs appdir image -noappend -all-root -no-progress >/dev/null
+    cat starter image >"$1"
+}
 version() {
     printf '#!/bin/sh\necho "version %s"\ncat ~/note 2>/dev/null\ntrue\n' "$1" >appdir/AppRun
-    mksquashfs appdir image -noappend -all-root -no-progress >/dev/null
-    cat starter image >"${2:-App.AppImage}"
+    packed "${2:-App.AppImage}"
+}
+waits() {
+    printf '#!/bin/sh\ntrap "%s" TERM\necho "it runs"\nwhile :; do sleep 0.1; done\n' "$1" >appdir/AppRun
+    packed App.AppImage; add App.AppImage
+}
+runs() { "$0" --json list | grep -o '"running":[a-z]*'; }
+ended() {
+    for n in $(seq 600); do [ ! -s out ] || break; sleep 0.1; done
+    grep -o '"summary":"[^"]*"' out; grep 'it saved' err
 }
 add() {
     "$0" add "$1" --permissions permissions.toml --yes \
@@ -88,6 +102,12 @@ def read(terminal):
     return said
 
 pty.spawn(sys.argv[2:], read)
+END
+cat >start.sh <<'END'
+rm -f out err
+timeout -s KILL 60 "$1" --json run appimage-app-1 >out 2>err &
+for n in $(seq 250); do ! grep -qs 'it runs' err || exit 0; sleep 0.1; done
+echo "The app did not run:"; cat out err
 END
 '''
 
@@ -627,6 +647,66 @@ refused, something-stays: SAM removed appimage-app-1. Not all is gone:
 mine
 done: {'kept': [], 'removed': ['appimage-app-1']}
 .local/share/sam-jail/apps*
+''']
+
+# The question about an app that runs says so first. After a no it runs on. With
+# a yes SAM closes it, as a logout does, so that it can save its work, waits for
+# its end, and removes it; also one that does not quit, once its time is up. The
+# yes that a script gives with the command knows nothing of a running app, so
+# SAM refuses that; and so it does where the app began to run only after the
+# question.
+closes = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+waits 'echo it saved its work; exit 0'; /bin/sh start.sh "$0"
+"$0" remove $app --yes; ask 'no\n' true "$0" remove $app; runs
+ask 'yes\n' true "$0" remove $app | tail -n 1; ended; ls -A $apps
+waits ''; /bin/sh start.sh "$0"; ask 'yes\n' true "$0" remove $app | tail -n 1; ended; ls -A $apps
+waits 'exit 0'; ask 'yes\n' '/bin/sh start.sh "$0"' "$0" remove $app | tail -n 1; runs
+"$0" stop $app; ended; ls -A $apps
+''', '''
+sam-jail: appimage-app-1 is running (maybe only in the system tray). Close it first, then remove its sandbox.
+Remove This App? [Remove]
+The app is running. SAM closes it first, so save your work there now.
+SAM deletes the app appimage-app-1, its menu entry, its logs and its private home, with all the app saved there. This cannot be undone. The AppImage it came from, "{root}/closes/App.AppImage", stays.
+refused, needs-yes: SAM changed nothing without your yes.
+"running":true
+done: appimage-app-1
+"summary":"closed by SAM"
+it saved its work
+done: appimage-app-1
+"summary":"closed by SAM"
+refused, None: appimage-app-1 is running (maybe only in the system tray). Close it first, then remove its sandbox.
+"running":true
+Starts of appimage-app-1 that SAM asked to close: 1
+"summary":"closed by SAM"
+appimage-app-1
+''']
+
+# A yes to a removal is one to the app that the question named. Where that got
+# another AppImage while SAM asked, or went and left its ID to another app,
+# nothing goes.
+another = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+version 1; add App.AppImage; version 2; sum=$(sha256sum App.AppImage | cut -d' ' -f1)
+ask 'yes\n' "\"\$0\" add App.AppImage --checksum $sum --yes >/dev/null 2>&1" "$0" remove $app | tail -n 1
+"$0" run $app; cp App.AppImage App-2.AppImage
+ask 'yes\n' '"$0" remove appimage-app-1 --yes; "$0" add App-2.AppImage --yes 2>/dev/null' \
+    "$0" remove $app | tail -n 1
+grep ^appimage $at/record.toml; ls -A $apps
+''', '''
+refused, None: appimage-app-1 changed while SAM asked, so SAM removed nothing. Remove it again to see the question for what it is now.
+version 2
+refused, None: appimage-app-1 changed while SAM asked, so SAM removed nothing. Remove it again to see the question for what it is now.
+appimage = "{root}/another/App-2.AppImage"
+appimage-app-1
 ''']
 
 # A script's yes to a review. --yes alone confirms nothing, also where the
