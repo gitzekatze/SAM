@@ -1,544 +1,19 @@
 #!/usr/bin/python3 -I
-# The steps a person takes in SAM's window. Its parts are found by their names
-# through the accessibility interface, as a screen reader finds them, and
-# pressed there or with keys alone. First the installed window, with the real
-# sam-jail behind it: the check of this computer, and apps that it adds, starts,
-# changes, updates and removes. Then a copy of the window beside stand-in.sh,
-# for answers that are late or wrong. flow.sh runs it, in the folder it works
-# in. Prints a line for each step, after the seconds since the start; at one that
-# fails, all that was on the screen.
-import collections, glob, json, subprocess, sys, time
-import gi
-
-gi.require_version("Atspi", "2.0")
-from gi.repository import Atspi, Gio, GLib
-
-START = time.monotonic()
-# The seconds that the whole test may take. After 600 flow.sh cuts it off, and then
-# it could not say any more where it was.
-LIMIT = 540
-Box = collections.namedtuple("Box", "x y width height")
-# How the toolkit's cache for screen readers tells of a part: the part, its app and
-# its parent, its place there, how many parts it has, what it can do, its name, its
-# role, its description and its states.
-NOTHING = GLib.Variant("((so)(so)(so)iiassusau)", (*[("", "/")] * 3, 0, 0, [], "", 0, "", [0, 0]))
-
-
-def since():
-    return time.monotonic() - START
-
-
-# The accessibility bus, which the session starts once somebody asks for it. The
-# library for it (libatspi) asks one question at a time and waits for each answer,
-# several for each part; asked at once, all the answers come together.
-def reach():
-    session = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-    a11y, none = "org.a11y.Bus", Gio.DBusCallFlags.NONE
-    where = session.call_sync(a11y, "/org/a11y/bus", a11y, "GetAddress", None, None, none, -1, None)
-    kind = Gio.DBusConnectionFlags
-    kind = kind.AUTHENTICATION_CLIENT | kind.MESSAGE_BUS_CONNECTION
-    return Gio.DBusConnection.new_for_address_sync(where.unpack()[0], kind, None, None)
-
-
-BUS = reach()
-
-
-# The answers to `questions`, each a part, an interface, a method and its arguments.
-def ask(questions):
-    answers = {}
-
-    def came(bus, result, at):
-        try:
-            answers[at] = bus.call_finish(result)
-        except GLib.Error as error:
-            answers[at] = error
-
-    for at, (part, face, method, args) in enumerate(questions):
-        face, none = f"org.a11y.atspi.{face}", Gio.DBusCallFlags.NONE
-        BUS.call(part.app, part.path, face, method, args, None, none, 5000, None, came, at)
-    while len(answers) < len(questions):
-        GLib.MainContext.default().iteration(True)
-    for one in answers.values():
-        if isinstance(one, GLib.Error):
-            raise one
-    return [answers[at] for at in range(len(questions))]
-
-
-# A part as it stood when shoot() took its picture. Only do() asks it anew.
-class Part:
-    def __init__(self, app, path, parent=None):
-        self.app, self.path, self.parent = app, path, parent
-        self.ref, self.inside, self.item = (app, path), [], NOTHING
-
-    def tells(self, field):
-        return self.item.get_child_value(field).unpack()
-
-    def get_name(self):
-        return self.tells(6)
-
-    def get_role_name(self):
-        return Atspi.role_get_name(Atspi.Role(self.tells(7)))
-
-    def get_description(self):
-        return self.tells(8)
-
-    def do(self, face, method, kind="()", *args):
-        return ask([(self, face, method, GLib.Variant(kind, args))])[0].unpack()
-
-
-# What the caches of all `apps` tell, by app and path.
-def caches(apps):
-    known, all_of_them = {}, [Part(app, "/org/a11y/atspi/cache") for app in apps]
-    for cache, answer in zip(all_of_them, ask([(one, "Cache", "GetItems", None) for one in all_of_them])):
-        items = answer.get_child_value(0)
-        for item in map(items.get_child_value, range(items.n_children())):
-            known[cache.app, item.get_child_value(0).get_child_value(1).get_string()] = item
-    return known
-
-
-# A picture of the whole screen: every part, the desktop first and each before the
-# parts in it. The tree comes from the parts themselves, a level at a time, as the
-# cache also holds what is hidden; all else comes from the cache, with one question.
-# That does not know a part yet that nobody asked for before: then it is asked again.
-def shoot():
-    top = Part("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root")
-    whole, level, known = [top], [top], {}
-    while level:
-        inside = ask([(part, "Accessible", "GetChildren", None) for part in level])
-        for part, answer in zip(level, inside):
-            part.inside = [Part(*ref, part) for ref in answer.unpack()[0]]
-        if level[0] is top:
-            known = caches({app.app for app in top.inside})
-        level = [one for part in level for one in part.inside]
-        whole += level
-        # Of the parts without any in them only the cache's number is asked. It
-        # counts no windows in an app.
-        level = [
-            one
-            for one in level
-            if one.parent is top or one.ref not in known or known[one.ref].get_child_value(4).unpack()
-        ]
-    if any(one.ref not in known for one in whole[1:]):
-        known = caches({app.app for app in top.inside})
-    for one in whole[1:]:
-        if one.ref not in known:
-            raise GLib.Error("A part went while it was looked at.")
-        one.item = known[one.ref]
-    return whole
-
-
-def run(*command):
-    return subprocess.check_output(command, timeout=60)
-
-
-# Waits until nothing on the screen changes any more, so that no key goes to what is
-# about to give way. After ten pictures, about a second, or more where the window is
-# slow to answer, the key goes all the same, and the log says so.
-def still():
-    before = None
-    for _ in range(10):
-        try:
-            now = [(part.ref, part.get_name(), part.tells(9)) for part in parts()]
-        except GLib.Error:
-            now = None
-        if now and now == before:
-            return
-        before = now
-        time.sleep(0.05)
-    print(f"{since():6.1f} the screen still changes as a key comes")
-
-
-def key(names):
-    still()
-    for name in names.split():
-        run("wtype", "-k", name)
-
-
-# Whether `states`, two numbers of 32 bits, the lower one first, hold `state`.
-def holds(states, state):
-    return bool((states[1] << 32 | states[0]) >> getattr(Atspi.StateType, state) & 1)
-
-
-def has(part, state):
-    return holds(part.tells(9), state)
-
-
-# The one that all of see() looks at, for as long as it does, and the last such one.
-picture, last = None, []
-# Why the last look failed, if it did.
-trouble = None
-
-
-# Every part on the screen, or in the part `top`.
-def parts(*top):
-    if picture and not top:
-        return picture
-    found = [*top] or shoot()[:1]
-    for part in found:
-        found += [one for one in part.inside if part is found[0] or has(one, "SHOWING")]
-    return found
-
-
-# Presses the key `letter` with Ctrl.
-def ctrl(letter):
-    still()
-    run("wtype", "-M", "ctrl", "-k", letter, "-m", "ctrl")
-
-
-# Waits for a part whose name holds `text` and that `fits`. `step` is what the log
-# calls that, if the text says too little.
-def see(text, fits=lambda part: True, step=""):
-    see_all([(text, fits)], step)
-
-
-# Does so for each text of `wanted` and what fits it, in one picture if it can.
-def see_all(wanted, step=""):
-    global picture, last, trouble
-    wanted, end, trouble = list(wanted), min(since() + 60, LIMIT), None
-    if since() > LIMIT:
-        fail(step or wanted[0][0])
-    while wanted:
-        text, fits = wanted[0]
-        try:
-            picture = last = parts()
-            while any(text in part.get_name() and fits(part) for part in picture):
-                print(f"{since():6.1f} ok  ", step or text)
-                wanted.pop(0)
-                if not wanted:
-                    return
-                text, fits = wanted[0]
-            trouble = None
-        except GLib.Error as error:
-            trouble = error  # Mostly a part that went while it was looked at.
-        finally:
-            picture = None
-        if since() > end:
-            fail(step or text)
-        time.sleep(0.05)
-
-
-# Ends the test at the step `step`, with all that was on the screen. It says so first:
-# a window that hangs answers late or never where its parts are, until flow.sh cuts
-# the test off.
-def fail(step):
-    late = f", as the whole test took more than {LIMIT}" if since() > LIMIT else ""
-    print(f"FAIL {step}, after {since():.0f} seconds{late}")
-    for part in last:
-        print("    ", part.get_role_name(), part.get_name(), has(part, "FOCUSED"), place(part))
-    if trouble:
-        print("     The last look failed, so this may be older:", trouble.message)
-    sys.exit(1)
-
-
-# Where the part is now, if it is still there and has a place at all.
-def place(part):
-    try:
-        return tuple(box(part))
-    except GLib.Error:
-        return None
-
-
-# Whether the part is a button of exactly this name, and works or not.
-def button(part, name, works):
-    is_one = part.get_role_name() in ("button", "toggle button")
-    return is_one and part.get_name() == name and has(part, "SENSITIVE") == works
-
-
-def press(name):
-    see(name, lambda part: button(part, name, True) and act(part))
-
-
-# Does what a click on the part does.
-def act(part):
-    return part.do("Action", "DoAction", "(i)", 0)[0]
-
-
-# Answers a question or a message with a key, once its button `name` has the
-# focus: before that the key would go to what lies below.
-def answer(name, by):
-    see(name, lambda part: button(part, name, True) and has(part, "FOCUSED"))
-    key(by)
-
-
-def box(part):
-    return Box(*part.do("Component", "GetExtents", "(u)", int(Atspi.CoordType.WINDOW))[0])
-
-
-# Goes to the part `name` with the Tab key.
-def go(name):
-    walk(lambda part: name in part.get_name(), lambda part: "Tab", f"go to {name}")
-
-
-# Presses the key that `by` gives for the part with the focus, if it gives one, until
-# the focus is `there`. After each key it waits until that part lost the focus, a
-# second at most, so that a slow computer gets no second key before the first one's
-# work. At the end the focus has a moment, in which a page that just came may take it.
-def walk(there, by, step):
-    moved = False
-
-    def comes():
-        nonlocal moved
-        here = [part for part in parts() if has(part, "FOCUSED")]
-        if any(there(part) for part in here):
-            if not moved:
-                return True
-            moved = False
-            time.sleep(0.2)
-        elif here and (name := by(here[0])):
-            run("wtype", "-k", name)
-            moved, end = True, time.monotonic() + 1
-            while holds(here[0].do("Accessible", "GetState")[0], "FOCUSED") and time.monotonic() < end:
-                time.sleep(0.01)
-        return False
-
-    see("", lambda part: part is parts()[0] and comes(), step)
-
-
-# Says yes, by the button `name`, to a question with something Dangerous in it,
-# which needs a switch of its own first. Enter there turns the switch, and gives
-# no answer.
-def agree(name):
-    go("I understand what is Dangerous here")
-    time.sleep(1)  # Any other question's button works by now.
-    see(name, lambda part: button(part, name, False))
-    key("Return")
-    press(name)
-
-
-# Every button, switch and list to choose from has a name, once the page is
-# whole: a part may show for a moment before the toolkit tells its name.
-def named():
-    acts = "button", "toggle button", "switch", "combo box"
-    see("sam-jail-gui", lambda _: all(part.get_name() for part in parts() if part.get_role_name() in acts))
-
-
-# No part says `text` any more.
-def gone(text):
-    see("sam-jail-gui", lambda _: not any(text in part.get_name() for part in parts()))
-
-
-# Not one of `texts` is on the screen, at one look.
-def none(*texts):
-    global last
-    last = parts()
-    for name in [part.get_name() for part in last]:
-        if any(text in name for text in texts):
-            fail(f"none of {texts}, but there is {name!r}")
-
-
-# So many parts have exactly this name.
-def count(name, many):
-    see("sam-jail-gui", lambda _: [part.get_name() for part in parts()].count(name) == many, f"{many} × {name}")
-
-
-# What the real sam-jail replies, also where it refuses.
-def sam(*args):
-    done = subprocess.run(["sam-jail", "--json", *args], check=False, stdout=subprocess.PIPE)
-    return json.loads(done.stdout)["data"]
-
-
-def write(file, text):
-    with open(file, "w") as to:
-        to.write(text)
-
-
-# Whether the part is a switch or a list that stands at `state`.
-def stands(part, state):
-    if part.get_role_name() == "switch":
-        return state == ("On" if has(part, "CHECKED") else "Off")
-    return part.get_role_name() == "combo box" and state in [one.get_name() for one in parts(part)]
-
-
-# The keyboard comes to the part `name`, which stands at `state`, if it has one.
-def at(name, state=""):
-    see(name, lambda part: has(part, "FOCUSED") and (not state or stands(part, state)))
-
-
-# The page of the app `id` shows what the real sam-jail says of it, each thing
-# it may do as SAM has it, and in SAM's words, with a label where SAM has one.
-def page(id):
-    info = sam("info", id)
-    wanted = [(info["says"], lambda part: True)]
-    for row in info["rows"]:
-        if row["label"]:
-            label(row["label"], f"{row['rating'].replace('-', ' ').capitalize()}: {row['words']}")
-        for one in row["choices"]:
-            if one["value"] == row["value"] and not row["rare"]:
-                name, state = row["title"], one["title"]
-                if len(row["choices"]) == 2:  # A switch, whatever its choices are called.
-                    state = "Off" if one["value"] == "off" else "On"
-                wanted += [(name, lambda part, n=name, s=state: part.get_name() == n and stands(part, s))]
-                words = ("Would let the app " if row["value"] == "off" else "") + row["words"]
-                wanted += [(words, lambda part: True)]
-    see_all(wanted)
-    named()
-
-
-# Presses the button `by`, and gives the dialog `title` for a file the path
-# `path`.
-def choose(by, title, path):
-    press(by)
-    see(title, lambda part: part.get_name() == title)
-    still()
-    run("wtype", path)
-    key("Return")
-
-
-# Each line that the row `part` shows, and each thing in a line of several.
-def lines(part):
-    return [line for one in parts(part) for line in one.get_name().replace(" · ", "\n").split("\n")]
-
-
-# Whether the part is the row of the app `id` in the list.
-def listed(part, id):
-    return part.get_role_name() == "list item" and id in lines(part)
-
-
-# The keyboard is on the first row of the page of the app called `name`, so that
-# a second Enter neither starts nor removes nor closes it.
-def top(name):
-    see(f"Launch {name}")
-    at("Its AppImage")
-
-
-# The bin and the button that starts the app stand side by side, or one above
-# the other.
-def beside(yes):
-    def fits(_):
-        both = [part for part in parts() if part.get_role_name() == "button"]
-        both = [box(part).y for part in both if part.get_name().startswith(("Remove…", "Launch "))]
-        return len(both) == 2 and (both[0] == both[1]) == yes
-
-    see("sam-jail-gui", fits)
-
-
-# The keyboard is on the row of the app `id`, or comes to it by the key `by`. Tab
-# enters a list at its marked row, from where the key Up leads to those above.
-def on(id, by=""):
-    def way(part):
-        rows = part.parent.inside
-        above = part in rows and any(listed(row, id) for row in rows[: rows.index(part)])
-        return "Up" if by and above else by
-
-    walk(lambda part: listed(part, id), way, f"on {id}")
-
-
-# Of all rows, that of the app `id` alone is marked as chosen, or none is.
-def chosen(id=""):
-    def fits(_):
-        rows = [part for part in parts() if part.get_role_name() == "list item" and has(part, "SELECTED")]
-        return len(rows) == bool(id) and all(listed(row, id) for row in rows)
-
-    see("sam-jail-gui", fits)
-
-
-# The list holds `rows`, each an app's ID or a file's name, in this order, and
-# nothing else. No page of an app is open beside it. The rows above it of where
-# SAM looks each have a button of their own.
-def lists(*rows):
-    def fits(_):
-        shown = [lines(part) for part in parts() if part.get_role_name() == "list item"]
-        shown = [one for one in shown if not any(line.endswith(" off the list") for line in one)]
-        return len(shown) == len(rows) and all(row in one for row, one in zip(rows, shown))
-
-    see("sam-jail-gui", fits)
-
-
-# Opens the page of the app `id` from its row.
-def pick(id):
-    on(id, "Tab")
-    key("Return")
-
-
-# Between a narrow and a wide window the toolkit hides all for a moment, and a key
-# pressed then is lost.
-def size(pixels="1180x800"):
-    run("swaymsg", f"output * resolution {pixels}")
-    time.sleep(1)
-
-
-# Has the window read all anew where F5 cannot, as an open message keeps every key to
-# itself: SAM does so as the person comes back to its window.
-def away():
-    run("swaymsg", "workspace away")
-    time.sleep(1)  # More than the window takes to know that they left it.
-    run("swaymsg", "workspace back_and_forth")
-
-
-# The label `text` stands on the page, and `says` describes it: a colour alone
-# would tell nothing to who does not see it.
-def label(text, says=""):
-    see(text, lambda p: p.get_role_name() == "label" and p.get_name() == text and says in p.get_description())
-
-
-# A line of the colour `code` is on the screen.
-def paints(code):
-    see("sam-jail-gui", lambda _: bytes.fromhex(code) * 20 in run("grim", "-t", "ppm", "-"))
-
-
-# In a narrow window, the way back from a page leads to the row of its app.
-def back(id):
-    key("Escape")
-    on(id)
-    gone("Always")
-    chosen()
-
-
-# After that a wide window has no page of the app beside the list either.
-def widen(narrow):
-    size()
-    see("Select an AppImage")
-    chosen()
-    size(narrow)
-    gone("Select an AppImage")
-
-
-# The page of an app that SAM does not have yet shows at its top all of `may`, the
-# riskiest first: a line for each risky thing, in SAM's words, and one for all of
-# each other rating. Gives the names of all these things.
-def first(may):
-    ratings = ["Dangerous", "Think twice", "Some access", "Harmless"]
-    known = {one["words"]: ratings.index(one["rating"].replace("-", " ").capitalize()) for one in may}
-
-    def fits(_):
-        rows = [part for part in parts() if part.get_role_name() == "list item"]
-        rows = [(part.get_name().split(": ")[0], part.get_description()) for part in rows]
-        order = [ratings.index(rating) for rating, _ in rows if rating in ratings]
-        said = [says for rating, says in rows if rating in ratings]
-        risky = all(any(words in says for says in said) for words, rating in known.items() if rating < 2)
-        once = order.count(2) < 2 and order.count(3) < 2
-        return order == sorted(order) and set(order) == set(known.values()) and risky and once
-
-    see("sam-jail-gui", fits)
-    rows = [part for part in parts() if part.get_role_name() == "list item"]
-    rows = [(*part.get_name().split(": "), part.get_description()) for part in rows]
-    things = [says[0].split(", ") for rating, *says in rows if rating in ratings]
-    return [thing for line in things for thing in line]
-
-
-# Goes to the setting `name` with the Tab key. At the top of a new app's page a
-# line that is not the setting names the same thing.
-def to(name):
-    walk(lambda part: part.get_name() == name, lambda part: "Tab", f"go to the setting {name}")
-
-
-# Turns the switch `name` with the keyboard, which stays there, now at `state`.
-def turn(name, state):
-    to(name)
-    key("space")
-    time.sleep(1)  # More than SAM takes to judge it and to build the page anew.
-    at(name, state)
-
-
-# SAM asks for nothing any more, and nothing is left of the file it looked at.
-def nothing():
-    gone("Create Sandbox")
-    see("sam-jail-gui", lambda _: not glob.glob("home/.local/share/sam-jail/apps/.adding-*"))
-
-
-def creates(works):
-    see("Create Sandbox", lambda part: button(part, "Create Sandbox", works))
-
+# The steps a person takes in SAM's window, the installed one, with the real sam-jail
+# behind it: the check of this computer, and apps that it adds, starts, changes,
+# updates and removes. flow.sh runs it, in the folder it works in, and at the same
+# time late.py, the other half.
+import glob, os, subprocess, sys, time
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
+sys.dont_write_bytecode = True
+from screen import (
+    act, agree, answer, at, back, beside, box, button, choose, chosen, count, creates, ctrl, first,
+    go, gone, has, key, label, lines, listed, lists, low, named, nothing, on, page, paints, parts, pick, press,
+    run, sam, see, size, still, to, top, turn, widen, write,
+)
+
+from gi.repository import GLib
 
 # This computer, by the real sam-jail: every point, in SAM's own words. The
 # keys alone go through the menu, whose lines have no names here. The keyboard
@@ -672,6 +147,8 @@ for leaves, where in ("Escape", "Select an AppImage"), ("F10 Up Up Up Return", "
     see("SAM proposed the settings below. Adjust them, then click Create Sandbox.")
     label("Not sandboxed")
     label("Risk of these settings: Think twice")
+    label("Think twice")
+    see("Set by the riskiest: Network access")
     see('The app calls itself "asks"')
     see("Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.")
     named()
@@ -694,15 +171,13 @@ run("sam-jail-gui", "asks.AppImage")
 at("Think twice: Network access")
 gone("Think twice: Open the file manager")
 to("Network access")
-key("space")
+key("space Up Return")
 see("The app has no internet")
 time.sleep(1)  # More than the toolkit takes to place the keyboard.
 at("Think twice: X11 / XWayland")
 see("Think twice: Open the file manager")
 creates(True)
 turn("X11 / XWayland", "Off")
-go("Rarely Needed")
-key("space")
 turn("Open links without asking", "On")
 label("Risk of these settings: Dangerous")
 paints("d62839")
@@ -719,6 +194,15 @@ turn("Open links without asking", "Off")
 creates(True)
 label("Risk of these settings: Some access")
 gone("Think twice: ")
+
+# A change that makes the setting itself risky leaves the keyboard there. So the
+# text of that row, and not only its tooltip, says what the yes would grant. The
+# row of a folder that is a link says where it leads, whatever its rating.
+turn("Open the file manager", "On")
+words = "open any address"
+see("", lambda part: part.get_name() == "Open the file manager" and any(words in line for line in lines(part)))
+choose("Add a Folder…", "Add a Folder", "~/link")
+see("home/link", lambda part: part.get_name().endswith("/link") and any(", which leads to " in line for line in lines(part)))
 assert sam("list")["apps"] == []
 key("Escape")
 see("Select an AppImage")
@@ -734,6 +218,16 @@ assert sorted(thing.split(" (r")[0] for thing in told) == sorted(may)
 assert open(f"{apps}asks-1/permissions.toml").read() == asked["permissions"]
 page("appimage-asks-1")
 chosen("appimage-asks-1")
+
+# A row that opens names what raises the risk, each with its rating, but nothing
+# harmless.
+top("asks")
+go("What raises the risk")
+gone("Some access")
+key("space")
+for name, rating in ("Network access", "Think twice"), ("GPU acceleration", "Some access"):
+    see(name, lambda part, says=rating: part.get_role_name() == "list item" and says in lines(part))
+gone("Harmless")
 
 # Labels say at a glance how the app is and what it may do. What is risky is
 # amber.
@@ -817,7 +311,9 @@ answer("Close", "Return")
 gone("SAM Did Not Take the File")
 see('The app calls itself "calm"')
 label("Risk of these settings: Some access")
-see("The app has no internet")
+advice = 'The app has no internet, as "Network access" is off for it'
+see("sam-jail-gui", lambda _: [part.get_name() for part in parts()].count(advice) == 2)  # A row, and its text.
+see(advice, lambda part: [one.get_role_name() for one in parts(part)].count("image") == 2)  # Bulb and arrow.
 to("Music")
 key("space Down Return")
 time.sleep(1)  # More than SAM takes to judge it and to build the page anew.
@@ -831,6 +327,14 @@ gone("Launch asks")
 page("appimage-calm-1")
 chosen("appimage-calm-1")
 run("grim", "app.png")
+
+# A piece of advice leads to the setting that it speaks of, and changes nothing.
+at("without SAM's box")
+go(advice)
+key("Return")
+time.sleep(1)  # More than SAM's answer takes.
+at("Network access", "No network")
+assert 'access = "full"' not in open(f"{apps}calm-1/permissions.toml").read()
 
 # That entry is named as long as it starts the AppImage, also once the app may
 # do something else. What is harmless needs no question, and the keyboard stays
@@ -856,8 +360,6 @@ key("space")
 time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("X11 / XWayland", "Off")
 
-go("Rarely Needed")
-key("space")
 go("Open links without asking")
 key("space")
 agree("Allow")
@@ -889,7 +391,7 @@ press("Launch calm")
 see("The app runs")
 time.sleep(1)  # More than the toolkit takes to place the keyboard.
 at("Its AppImage")
-for name in "Documents", "Add a Folder…", "Remove…":
+for name in advice, "Documents", "Add a Folder…", "Remove…":
     see(name, lambda part: not has(part, "SENSITIVE"))
 # A screen reader hears of a row in the list what its label and its second line
 # show.
@@ -911,7 +413,7 @@ see("Launch asks")
 key("space")
 see("Launch calm")
 chosen("appimage-calm-1")
-key("F10 Up Return")
+key("F10 Up Up Up Up Return")  # Past all three lines of the menu, and to the last one again.
 assert gui.wait(20) == 0
 gui = subprocess.Popen(["sam-jail-gui"])
 see("Select an AppImage")
@@ -987,10 +489,7 @@ key("Escape")
 gone("Apps Can Run Here")
 pick("appimage-calm-1")
 top("calm")
-go("Rarely Needed")
-key("space")
 for id, name in ("appimage-calm-1", "calm"), ("appimage-asks-1", "asks"):
-    see("Open links without asking")
     press("Show the Log")
     see("Log of appimage-calm-1")
     pick(id)
@@ -1112,8 +611,7 @@ at("Think twice: ")
 time.sleep(1)  # Until nothing moves any more.
 run("grim", "smallest.png")
 see("Think twice: ", lambda part: has(part, "FOCUSED") and 0 < box(part).y < 294 - 40)
-fits = lambda part: 0 < box(part).y <= 294 - box(part).height
-see("Create Sandbox", lambda part: button(part, "Create Sandbox", False) and fits(part))
+see("Create Sandbox", lambda part: button(part, "Create Sandbox", False) and low(part))
 look = "First look through everything rated Think twice or Dangerous"
 see("Create Sandbox", lambda part: button(part, "Create Sandbox", False) and look in part.get_description())
 go("Some access")
@@ -1133,18 +631,18 @@ see("AppImages found")
 # either; and a page that they open while the last one still slides away stays.
 # Ctrl+F leads nowhere while a question is open.
 pick("appimage-asks-1")
-top("asks")
+top("asks", "Its AppImage is gone")
 press("Remove…")
 see("Remove, ", lambda part: button(part, "Remove, Delete Its Files", True))
 ctrl("f")
 time.sleep(1)  # More than a key takes.
 answer("Cancel", "Escape")
-top("asks")
+top("asks", "Its AppImage is gone")
 gone("AppImages found")
 beside(False)
 label("Sandboxed")
 label("appimage-asks-1")
-gone("Full network")
+see("sam-jail-gui", lambda _: not any("Think twice: " in part.get_description() for part in parts() if part.get_role_name() == "label"))
 run("grim", "narrow.png")
 size("1400x600")
 see("AppImages found")
@@ -1174,16 +672,16 @@ gone("AppImages found")
 key("Escape")
 gone("Select an AppImage")
 pick("appimage-asks-1")
-top("asks")
+top("asks", "Its AppImage is gone")
 back("appimage-asks-1")
 widen("360x294")
 pick("appimage-asks-1")
-top("asks")
+top("asks", "Its AppImage is gone")
 key("Escape Return")
 time.sleep(1)  # More than the slide takes.
 if any(listed(part, "appimage-asks-1") for part in parts()):
     pick("appimage-asks-1")  # The list was built anew just then, without a row for the key.
-top("asks")
+top("asks", "Its AppImage is gone")
 press("Remove…")
 press("Remove, Delete Its Files")
 at(single)
@@ -1198,543 +696,13 @@ creates(True)
 run("swaymsg", "kill")
 assert gui.wait(20) == 0
 see("", lambda _: not glob.glob("home/.local/share/sam-jail/apps/.adding-*"))
-see("", lambda _: subprocess.run(["pgrep", "-f", "sam-jail --ask"], check=False).returncode == 1)
+
+
+# Those of the other half of the test, each a stand-in for sam-jail, may wait still.
+def none_waits(_):
+    found = subprocess.run(["pgrep", "-af", "sam-jail --ask"], check=False, stdout=subprocess.PIPE, text=True)
+    return found.returncode < 2 and all("/stand-in/" in line for line in found.stdout.splitlines())
+
+
+see("", none_waits, "no sam-jail waits")
 assert sam("list")["apps"] == []
-
-# Without the toolkit's animations the way back ends in another order. The
-# toolkit asks the desktop first: GDK_DEBUG has it read the file.
-run("mkdir", "-p", "home/.config/gtk-4.0")
-write("home/.config/gtk-4.0/settings.ini", "[Settings]\ngtk-enable-animations=false\n")
-size("480x860")
-gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui"])
-pick("appimage-example-1")
-top("<b> & _x")
-back("appimage-example-1")
-size()
-see("Select an AppImage")
-chosen()
-key("F10 Up Return")
-assert gui.wait(20) == 0
-
-# In the smallest window all of the list has room with text twice as large, too.
-# The filters stand one above the other there, and no file's name is broken: it
-# is as high as an app's. The numbers are the toolkit's for that text size.
-write("home/.config/gtk-4.0/settings.ini", f"[Settings]\ngtk-xft-dpi={2 * 96 * 1024}\n")
-size("360x294")
-gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui"])
-
-
-# The toolkit sets its header bars one pixel over the window's left and right edge.
-def large(_):
-    all_here = [part for part in parts() if part.get_name() and "org.a11y.atspi.Component" in part.tells(5)]
-    at = {(part.get_role_name(), part.get_name()): box(part) for part in all_here}
-    above, below = (at.get(("toggle button", name)) for name in ("Sandboxed", "Not sandboxed"))
-    app, file = (at.get(("label", name)) for name in ("Example", "Example-2.AppImage"))
-    if None in (above, below, app, file):
-        return False  # It is not all there yet.
-    both = above.y < below.y and app.height == file.height
-    return both and all(one.x >= -1 and one.x + one.width <= 361 for one in map(box, all_here))
-
-
-see("Update appimage-example-1 by Example-2.AppImage")
-see("sam-jail-gui", large)
-run("grim", "large-text.png")
-go("Update appimage-example-1 by Example-2.AppImage")
-run("grim", "large-text-end.png")
-
-# So has the page of a new app there: the keyboard alone comes past what is risky,
-# to the button and back to the list. The first risky line has the keyboard, and so
-# its end is in sight at once: the button waits for the second one, X11.
-replies = open("stand-in/new.json").read()
-write("stand-in/new.json", replies.replace('"off", "rating"', '"true", "rating"'))
-run("env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui", "new")
-at("Think twice: ")
-time.sleep(1)  # Until nothing moves any more.
-run("grim", "large-text-page.png")
-creates(False)
-go("Harmless")
-see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and fits(part))
-see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and 0 <= box(part).x <= 360 - box(part).width)
-key("Escape")
-gone("Create Sandbox")
-see("AppImages found")
-write("stand-in/new.json", replies)
-# With text that large the wide window, too, shows one side at a time.
-size()
-see("SAM", lambda part: part.get_role_name() == "frame" and box(part).width == 1180)
-see("AppImages found")
-gone("Select an AppImage")
-key("F10 Up Return")
-assert gui.wait(20) == 0
-run("rm", "home/.config/gtk-4.0/settings.ini")
-
-# A first list that hangs ends by Cancel. Where apps cannot run, the empty list
-# says so, and leads to why, where the keyboard goes along. What SAM says of its
-# search stands above the list, as long as it says that.
-point = {"name": "Bubblewrap", "state": "missing", "says": "It is not there"}
-write("stand-in/doctor.json", json.dumps({"ok": True, "data": {"can_run": False, "points": [point]}}))
-replies = open("stand-in/list.json").read()
-lacks = "SAM may not have found every AppImage."
-write("stand-in/list.json", json.dumps({"ok": True, "data": {"apps": [], "found": [], "says": lacks}}))
-run("touch", "stand-in/hangs")
-subprocess.Popen(["stand-in/sam-jail-gui"])
-press("Cancel")
-see("SAM Cannot Read Its Apps")
-run("rm", "stand-in/hangs")
-press("Look Again")
-see("Apps cannot run on this computer yet")
-see(lacks)
-press("See Why")
-see("Something Apps Need Is Missing")
-at("Bubblewrap: missing")
-
-# A check that hangs ends by Cancel. Its error is shown, but no note, which
-# would come first; and the list says that it did not finish. The keyboard stays
-# with the check, though the list is in sight.
-run("rm", "stand-in/doctor.json")
-for again in "F5", "Return":
-    key(again)
-    at("Cancel the check")
-    key("Return")
-    see("It was stopped")
-    time.sleep(1)  # More than SAM's answer takes: then the list is built anew.
-    at("Check Again")
-key("Escape")
-see("The check of this computer did not finish")
-write("stand-in/list.json", replies)
-key("F5")
-see("Example")
-gone(lacks)
-size("480x860")
-
-# A folder that does not answer holds nothing up: the person goes on meanwhile, and
-# Cancel ends the wait without a word. Where SAM changes nothing, it says why, and
-# the keyboard stays.
-run("touch", "stand-in/late")
-ctrl("f")
-at("Search AppImages")
-go(search)
-choose(search, "Add a Folder", "~/games")
-pick("appimage-example-1")
-top("<b> & _x")
-press("Cancel")
-gone("SAM looks there")
-time.sleep(1)  # More than the end takes.
-none("SAM Did Not")
-back("appimage-example-1")
-run("rm", "stand-in/late")
-go("Take /home/u/Games off the list")
-key("Return")
-see("It stays as it is")
-answer("Close", "Return")
-gone("It stays as it is")
-at("Take /home/u/Games off the list")
-
-# A folder that answers late takes the keyboard from nobody who went on, and a
-# message tells of it.
-run("touch", "stand-in/late")
-choose(search, "Add a Folder", "~/games")
-gone("Add a Folder")
-go("Search AppImages")
-run("rm", "stand-in/late")
-see('Added the folder "games"')
-time.sleep(1)  # More than the toolkit takes to place the keyboard.
-at("Search AppImages")
-
-# Nor does the page of a file that answers late open over another one, here that
-# of this computer.
-run("touch", "stand-in/late")
-run("stand-in/sam-jail-gui", "new")
-key("F10 Up Up Up Return")
-see("Cancel the check")
-run("rm", "stand-in/late")
-time.sleep(1)  # More than a page takes to come.
-press("Cancel the check")
-see("It was stopped")
-key("Escape")
-see("AppImages found")
-
-# Cancel ends the look at all files that came at once.
-run("touch", "stand-in/late")
-run("stand-in/sam-jail-gui", "new", "x11")
-press("Cancel")
-gone("SAM looks there")
-run("rm", "stand-in/late")
-time.sleep(1)  # More than a question takes to come.
-none("Create Sandbox", "A question")
-
-# Cancel ends an update without a word, and so does the × of its note. The way
-# back ends the look at a new app in the same way, also where SAM asks something
-# at that moment.
-update = "Update appimage-example-1 by Example-2.AppImage"
-run("touch", "stand-in/late")
-for end in "Cancel", "Dismiss", "Escape":
-    if end == "Escape":
-        run("stand-in/sam-jail-gui", "stuck")
-        at("SAM unpacks the app")
-        key(end)
-        gone("SAM unpacks the app")
-    else:
-        press(update)
-        see("SAM looks at the app")
-        time.sleep(1)  # An older note, which has an × too, hides for a moment yet.
-        press(end)
-    time.sleep(1)  # More than the end takes.
-    none("SAM looks", "SAM Did Not", "A question")
-run("rm", "stand-in/late")
-
-# The page of a new app takes no yes in its first half second. SAM refuses a
-# change: the person sees why, the switch goes back, and the keyboard is on it. No
-# yes counts as long as SAM thinks about a change.
-run("stand-in/sam-jail-gui", "new")
-see("Said before")
-creates(True)
-run("touch", "stand-in/slow")
-to("X11 / XWayland")
-key("space")
-creates(False)
-see("X11 / XWayland", lambda part: not has(part, "SENSITIVE"))
-time.sleep(1)  # A page that asks has a button that works by now.
-creates(False)
-run("rm", "stand-in/slow")
-see("It must not")
-assert json.load(open("stand-in/answer")) == ["desktop.x11", "true"]
-answer("Close", "Return")
-at("X11 / XWayland", "Off")
-key("Escape")
-gone("Create Sandbox")
-run("stand-in/sam-jail-gui", "new")
-press("Create Sandbox")
-see('SAM updated "Example"')
-waited = int(run("cat", "stand-in/given")) - int(run("cat", "stand-in/asked"))
-print("ok   nanoseconds before the yes on a page:", waited)
-assert waited > 5e8
-assert run("cat", "stand-in/answer") == b"yes\n"
-at("Said after")
-back("appimage-example-1")
-
-# After that yes the person may go elsewhere. SAM goes on, and stays where they
-# are.
-run("touch", "stand-in/slow")
-run("stand-in/sam-jail-gui", "new")
-press("Create Sandbox")
-see("SAM adds the app")
-key("Escape")
-see("AppImages found")
-run("rm", "stand-in/slow")
-see('SAM updated "Example"')
-time.sleep(1)  # More than a page takes to come.
-see("AppImages found")
-none("Launch")
-
-# A change that makes another setting risky, too, leads to the top of the page. It
-# does so beneath a message, after which the keyboard is there.
-for message in False, True:
-    run("stand-in/sam-jail-gui", "new")
-    see("Said before")
-    to("Network access")
-    if message:
-        run("touch", "stand-in/slow")
-    key("space")
-    if message:
-        run("stand-in/sam-jail-gui", "second")
-        see("SAM Did Not Take the File")
-        run("rm", "stand-in/slow")
-        see("Think twice: X11 / XWayland")
-        time.sleep(1)  # More than the toolkit takes to place the keyboard.
-        answer("Close", "Return")
-    see("Think twice: X11 / XWayland")
-    time.sleep(1)  # More than the toolkit takes to place the keyboard.
-    at("Think twice: ")
-    key("Escape")
-    gone("Create Sandbox")
-    time.sleep(1)  # More than the end takes.
-
-# A file chosen while SAM stores another app is not taken, and does not open later
-# by itself.
-run("touch", "stand-in/slow")
-run("stand-in/sam-jail-gui", "new")
-press("Create Sandbox")
-see("SAM adds the app")
-key("Escape")
-press(update)
-see("SAM still adds another app. Open this one after that.")
-run("rm", "stand-in/slow")
-see('SAM updated "Example"')
-time.sleep(1)  # More than a question takes to come.
-none("It is about this", "A question")
-
-# One add at a time: a second file is refused above the first one's question.
-# After the yes there is no Cancel any more, and the × only hides the note.
-run("touch", "stand-in/slow")
-press(update)
-see("Said before")
-run("stand-in/sam-jail-gui", "second")
-see('SAM still adds another app. Add this one again after that:\n"second"')
-answer("Close", "Return")
-gone("SAM Did Not Take the File")
-press("Allow")
-see("SAM looks at the app", lambda _: not any(button(part, "Cancel", True) for part in parts()))
-press("Dismiss")
-gone("SAM looks at the app")
-run("rm", "stand-in/slow")
-see('SAM updated "Example"')
-waited = int(run("cat", "stand-in/given")) - int(run("cat", "stand-in/asked"))
-print(f"{since():6.1f} ok   nanoseconds before the yes:", waited)
-assert waited > 5e8
-
-# What SAM says after the yes stands on the app's page, until the app may do
-# something else.
-see("Said after")
-run("sed", "-i", "s/read its/read an/", "stand-in/info.json")
-key("F5")
-gone("Said after")
-
-# Enter and Escape mean no. What SAM said before a question stands with it, after
-# what it is about, and the last line above the list, once.
-for no in "Return", "Escape":
-    run("stand-in/sam-jail-gui", "x11")
-    see("It is about this\n\nSaid before", lambda part: "It may" not in part.get_name())
-    see("It may", lambda part: part.get_name() == "It may")
-    answer("Cancel", no)
-    gone("SAM unpacks the app")
-    assert run("cat", "stand-in/answer") == b"no\n"
-
-# The keyboard alone also comes past a risky line that is higher than all there is
-# to see of a question, and the last thing in it.
-size("360x294")
-run("stand-in/sam-jail-gui", "long")
-see("A question")
-time.sleep(1)  # Any other question's button works by now.
-see("Allow", lambda part: button(part, "Allow", False))
-go("Think twice: 1 2 3")
-see("Allow", lambda part: button(part, "Allow", True))
-key("Escape")
-gone("A question")
-size("480x860")
-
-# A question that lacks a rating is a no, and the person sees why.
-run("stand-in/sam-jail-gui", "unrated")
-see("missing field `rating`")
-answer("Close", "Return")
-assert run("cat", "stand-in/answer") == b"no\n"
-gone('SAM updated "Example"')
-
-# An AppImage may unpack itself only after a yes, and SAM says why. No page goes on
-# as if SAM were at work behind that question.
-run("stand-in/sam-jail-gui", "other")
-see("It asks")
-gone("SAM unpacks the app")
-press("Unpack")
-see('SAM updated "Example"')
-
-# The page of an app, with the keyboard alone, in a window so low that the page
-# scrolls. Markup in the app's name is shown as it is. The page opens while the
-# list hangs, and Cancel ends that, but not the look at the app.
-top("<b> & _x")
-back("appimage-example-1")
-widen("480x400")
-run("touch", "stand-in/hangs")
-key("F5")
-pick("appimage-example-1")
-press("Cancel")
-top("<b> & _x")
-run("rm", "stand-in/hangs")
-go("X11 / XWayland")
-go("Rarely Needed")
-key("space")
-go("Open links without asking")
-named()
-
-# After a no the keyboard comes back to the row, also where SAM's next look at
-# the app takes long.
-size("1000x860")
-go("X11 / XWayland")
-key("space")
-see("A question")
-run("touch", "stand-in/slow")
-answer("Cancel", "Escape")
-gone("A question")
-time.sleep(1)  # More than the toolkit takes to place the keyboard.
-run("rm", "stand-in/slow")
-at("X11 / XWayland", "Off")
-
-# After a change that failed it comes back to the page, though the page is built
-# anew beneath the message.
-run("touch", "stand-in/fails")
-key("space")
-press("Allow")
-see("SAM Did Not Finish the Change of appimage-example-1")
-run("sed", "-i", "s/read an/read one/", "stand-in/info.json")
-away()
-gone("read an AppImage")
-answer("Close", "Return")
-gone("SAM Did Not Finish")
-time.sleep(1)  # More than the toolkit takes to place the keyboard.
-top("<b> & _x")
-run("rm", "stand-in/fails")
-
-# A removal that takes long leaves the keyboard where the person went meanwhile.
-run("touch", "stand-in/slow")
-press("Remove…")
-press("Allow")
-gone("A question")
-go("Update appimage-example-1 by Example-2.AppImage")
-run("rm", "stand-in/slow")
-see("SAM removed appimage-example-1")
-see("Select an AppImage")
-time.sleep(1)  # More than SAM's answer takes.
-at("Update appimage-example-1 by Example-2.AppImage")
-
-# After an update from the list the keyboard comes to the app's page, also where
-# the list is built anew before the window is drawn with that page. Without
-# power the screen asks for no picture, so the window draws none.
-on("appimage-example-1", "Tab")
-run("touch", "stand-in/slow")
-press(update)
-press("Allow")
-gone("A question")
-run("sed", "-i", 's/"name": "Example"/"name": "Renamed"/', "stand-in/list.json")
-run("swaymsg", "output * power off")
-run("rm", "stand-in/slow")
-see("Renamed")
-run("swaymsg", "output * power on")
-at("Said after")
-size("480x860")
-
-# A lost protection shows at once, while SAM's reply and the next look at the
-# app are still to come. It stands there once for two starts, until both ended.
-run("touch", "stand-in/slow")
-for _ in range(2):
-    press("Launch <b> & _x")
-    see("Less safe")
-    time.sleep(1)  # More than the note takes.
-run("grim", "lost.png")
-run("rm", "stand-in/slow")
-for _ in range(2):
-    time.sleep(1)  # More than SAM's answer takes.
-    count("Less safe", 2)  # A row, and its text.
-    run("touch", "stand-in/end")
-gone("Less safe")
-
-# Where SAM says it late, the label changes with it, on the page and in the list.
-run("touch", "stand-in/late")
-press("Launch <b> & _x")
-time.sleep(17)  # Until the window looks no more by itself: it does so for 15 seconds after a start.
-run("sed", "-i", 's/"lost": ./&"No fence"/', "stand-in/info.json", "stand-in/list.json")
-run("sed", "-i", "2s/false/true/", "stand-in/info.json")  # It runs.
-run("rm", "stand-in/late")
-see("Less safe")
-label("Protection missing")
-back("appimage-example-1")
-label("Protection missing")
-press("Not sandboxed")
-see("1 of 2 shown. SAM warns about 1 of the others.")
-press("All")
-pick("appimage-example-1")
-run("touch", "stand-in/end")
-gone("Less safe")
-
-# What a start from elsewhere lacks shows too, but not how another one ended by
-# the log. Where SAM ends without a word, the window claims no more.
-see("No fence")
-time.sleep(1)  # More than SAM's answer takes.
-none("exited normally")
-
-# A start that fails after the person went back leads to the app's log from
-# wherever they are, here from this computer.
-run("touch", "stand-in/dies")
-press("Launch <b> & _x")
-see("Less safe")
-time.sleep(2)  # A second after the start the page is built once more.
-back("appimage-example-1")
-key("F10 Up Up Up Return")
-press("Cancel the check")
-see("It was stopped")
-run("touch", "stand-in/end")
-go("Show the Log")
-key("Return")
-see("Log of appimage-example-1")
-time.sleep(1)  # More than a page takes to go.
-at("What the app printed")
-
-# The way back from this computer leads to that log, with no app open below. The
-# keyboard is on the page also where the check takes longer than the page takes
-# to come.
-size()
-see("AppImages found")  # Beside the log, so the window is wide.
-key("F10 Up Up Up Return")
-see("Cancel the check")
-time.sleep(1)  # More than a page takes to come.
-at("Cancel the check")
-key("Return")
-see("It was stopped")
-at("Check Again")
-key("Escape")
-time.sleep(1)  # More than a page takes to go.
-see("Log of appimage-example-1")
-key("Escape")
-see("Select an AppImage")
-
-# The keyboard comes back from the message of a failed start, though the page is
-# built anew beneath it, and SAM's next look at the app takes long.
-pick("appimage-example-1")
-press("Launch <b> & _x")
-see("Less safe")
-run("touch", "stand-in/end")
-see("Is in an Unknown State")
-gone("Less safe")
-go("Close")
-run("touch", "stand-in/slow")
-key("Return")
-gone("Is in an Unknown State")
-time.sleep(1)  # More than the toolkit takes to place the keyboard.
-run("rm", "stand-in/slow")
-at("No fence")
-
-size("480x860")
-run("touch", "stand-in/end")
-press("Launch <b> & _x")
-see("Is in an Unknown State")
-go("Close")
-key("Return")
-gone("Is in an Unknown State")  # Until then, Escape goes to the message.
-time.sleep(1)  # More than SAM's answer takes: until then the page is grey.
-at("No fence")
-
-# So it does from the message that no terminal opened, and from the one that SAM
-# did not close the app. Both times the page changes beneath the message.
-run("sed", "-i", 's/"terminal": false/"terminal": true/', "stand-in/info.json")
-key("F5")
-time.sleep(1)  # More than SAM's answer takes.
-for by, title, lacks, then in (
-    ("Launch <b> & _x", "No Terminal Opened", "No fence", "No wall"),
-    ("Close the App", "SAM Did Not Close appimage-example-1", "No wall", "No roof"),
-):
-    press(by)
-    see(title)
-    run("sed", "-i", f"s/{lacks}/{then}/", "stand-in/info.json")
-    away()
-    gone(lacks)
-    answer("Close", "Return")
-    gone(title)
-    time.sleep(1)  # More than the toolkit takes to place the keyboard.
-    at(then)
-
-# A reply that lacks a field is an error that the person sees, and never shows
-# as a page that says less; but not to who went back before it came.
-run("touch", "stand-in/slow")
-run("sed", "-i", "s/words/word/", "stand-in/info.json")
-key("F5 Escape")
-see("AppImages found")
-run("rm", "stand-in/slow")
-time.sleep(1)  # More than SAM's answer takes.
-none("missing field")
-for pixels in "480x860", "1180x800":
-    size(pixels)
-    pick("appimage-example-1")
-    see("missing field `words`")
-    answer("Close", "Return")
-    on("appimage-example-1")
-    chosen()
-see("Select an AppImage")

@@ -27,12 +27,14 @@ words.
   app may do and how risky these settings are, and you change them there before
   you press "Create Sandbox". Without that, SAM keeps nothing of the app.
 - The settings of an app have the short names and the groups of the earlier SAM
-  again, such as "Network access" and "Passwords & keyring". SAM keeps what it
-  proposed for an app when you added it, and `sam-jail --json info` says where a
-  setting is another now, what raises the risk, and what your computer lacks for
-  the app. Do not go back to an older copy of this new SAM after that. It calls
-  each app that this one added or updated, or whose files it keeps, broken and
-  advises to remove it, which deletes what the app saved.
+  again, such as "Network access" and "Passwords & keyring". The page of an app
+  begins with how risky they are together, what raises that, and what your
+  computer lacks for the app. Then comes SAM's advice, whose arrow leads to the
+  setting. SAM keeps what it proposed for an app when you added it, and says at a
+  setting where you chose something else. `sam-jail --json info` has all of that,
+  too. Do not go back to an older copy of this new SAM after that. It calls each
+  app that this one added or updated, or whose files it keeps, broken and advises
+  to remove it, which deletes what the app saved.
 - Presets, repair tools, translations and updates by SAM itself were parts of
   the earlier SAM and are not in this one. Its whole code and its notes stay
   in the history under the tag `archive/todays-sam`.
