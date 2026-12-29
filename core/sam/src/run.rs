@@ -83,9 +83,9 @@
 //   which links and files open outside the box, and with the switch for the
 //   desktop bus the socket on which these ask SAM, in the start's folder
 //   (links.rs);
-// - with network.access = "full", the computer's network, its resolver
-//   files (RESOLVER), each the regular file its name leads to, by its
-//   handle, and systemd-resolved's folder;
+// - with network.access = "full", the computer's network and the files by
+//   which programs find names there, which follow the computer's while the
+//   app runs (network.rs);
 // - with any switch of the desktop bus on, the session bus through SAM's
 //   D-Bus filter, which runs beside the box, its socket in the start's
 //   folder, and ends with the start (dbus.rs); with none on, no session
@@ -207,8 +207,8 @@ use crate::reasons;
 use crate::record::{self, AppId, Fingerprint, Record, STARTS, STATE};
 use crate::risk::{always, Question};
 use crate::{
-    failed, layers, menu, new_private_folder, open_read_only, pads, private_folders, quoted,
-    read_text, replace, rooms, terminal, Error,
+    failed, layers, menu, network, new_private_folder, pads, private_folders, quoted, read_text,
+    replace, rooms, terminal, Error,
 };
 use rustix::io::Errno;
 use rustix::process::{pidfd_open, pidfd_send_signal, Pid, PidfdFlags, Signal};
@@ -233,16 +233,6 @@ pub const APP: &str = "/opt/app";
 // The folders every home has: some apps make their own folder in them with
 // a plain mkdir, which fails without them.
 const HOME_FOLDERS: [&str; 4] = [".config", ".cache", ".local/share", ".local/state"];
-
-// The resolver's files, shown where the app has the network.
-const RESOLVER: [&str; 6] = [
-    "/etc/resolv.conf",
-    "/etc/hosts",
-    "/etc/gai.conf",
-    "/etc/host.conf",
-    "/etc/services",
-    "/etc/protocols",
-];
 
 // An app that failed later did not fail for want of its name, nor for what
 // its output says of its start, and one the person used and closed does not
@@ -607,16 +597,6 @@ pub fn start(
     // Until this function returns, both boxes gone, so that nobody unmounts a
     // drive in use; before any pipe or socket is in the box.
     let _in_use = b.handles();
-    if network {
-        b.args(["--share-net"]);
-        b.bind_try(Path::new("/run/systemd/resolve"));
-        for name in RESOLVER {
-            let file = open_read_only(name, libc::O_NONBLOCK | libc::O_NOCTTY).ok();
-            if let Some(file) = file.filter(|f| f.metadata().is_ok_and(|m| m.is_file())) {
-                b.bind(file.into(), name);
-            }
-        }
-    }
     // Another start of the app that runs may own its names (names.rs). A
     // folder of this start's own number is one a killed start left, and goes
     // before SAM looks. Not earlier: another start that ends while SAM reads a
@@ -625,6 +605,10 @@ pub fn start(
     let _ = fs::remove_dir_all(&mine.0);
     let alone = running(host.runtime(), &id).is_empty();
     private_folders(&mine.0).map_err(|e| failed(&mine.0, e))?;
+    let _follows = match network {
+        true => Some(network::show(&mut b, host, &mine.0, log, tell)?),
+        false => None,
+    };
     let links = links::show(&mut b, &permissions, host, &id, &mine.0, app.portal)?;
     let desktop = &permissions.desktop;
     let own = || names::judged(host, &record, desktop, record.own_names.clone(), alone).0;

@@ -24,6 +24,7 @@
 // - sound: the app's sound, through SAM's sound relay in a box of its own;
 // - display: the display and the graphics cards an app's box shows;
 // - pads: the game controllers an app's box shows;
+// - network: the network, and the files by which an app finds names there;
 // - terminal: the filter for what an app prints on a terminal;
 // - log: the short private log of each start;
 // - reasons: why an app failed, from what it printed;
@@ -52,6 +53,7 @@ pub mod links;
 pub mod log;
 pub mod menu;
 pub mod names;
+mod network;
 pub mod notice;
 pub mod options;
 pub mod pads;
@@ -205,11 +207,11 @@ fn read_text(path: &Path, follow: bool) -> io::Result<String> {
 // replaced, never followed. The new file's name ends with SAM's process
 // number in place of the ending of `at`; what a SAM that was killed left
 // under it goes first.
-fn replace(at: &Path, text: &str) -> Result<(), Error> {
+fn replace(at: &Path, text: impl AsRef<[u8]>) -> Result<(), Error> {
     let new = at.with_extension(std::process::id().to_string());
     let _ = fs::remove_file(&new);
     let written = File::create_new(&new).and_then(|mut out| {
-        out.write_all(text.as_bytes())?;
+        out.write_all(text.as_ref())?;
         out.sync_all()?;
         fs::rename(&new, at)
     });

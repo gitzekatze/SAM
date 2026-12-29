@@ -781,6 +781,18 @@ impl Host {
         !self.home.starts_with(real) && (inside || !system)
     }
 
+    // The first of the links `ways` (resolve) that an app could have made, this
+    // one or another, to have SAM show what nobody granted. An app's links are
+    // the person's own, whatever folder it was ever granted, so SAM follows
+    // root's, and else only one whose path no grant can name, such as one below
+    // /usr (keep). By that it still follows an app's link in a granted folder
+    // that is mounted below /usr too, and where an app's files count as root's:
+    // the person is root, or the drive says so of all its files.
+    pub(crate) fn laid<'a>(&self, ways: &'a [PathBuf]) -> Option<&'a PathBuf> {
+        let roots = |link| fs::symlink_metadata(link).is_ok_and(|m| m.uid() == 0);
+        ways.iter().find(|link| self.keep(link) && !roots(*link))
+    }
+
     fn in_drives(&self, real: &Path) -> bool {
         self.drives.as_ref().is_some_and(|d| real.starts_with(d))
     }

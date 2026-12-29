@@ -39,7 +39,7 @@ places to it.
 | `/opt/app` | The unpacked app, read-only. |
 | `/usr/bin`, `/usr/lib` and the other program and library folders | The system's programs and libraries, read-only. `/usr/local/lib` is there only where no link lies on the way to it; Fedora Atomic's own link is allowed. |
 | Listed folders of `/usr/share`, listed files of `/etc`, the system's font cache | Fonts, icons, languages, certificates and similar data that programs need, read-only. |
-| `/run/sam` | SAM's own small programs for the box, read-only, and the sockets by which they reach SAM. |
+| `/run/sam` | SAM's own small programs for the box, read-only, and the sockets by which they reach SAM. With the network also [copies of two files](#network), read-only. |
 | `/etc/passwd`, `/etc/group` | Written by SAM: they name you and `nobody`, and no other user of the computer. |
 | `/tmp`, `/var/tmp`, `/dev/shm`, the session's runtime folder (`/run/user/…`) | Empty folders in memory, the app's own. They hold only the sockets SAM puts there, and vanish with the box. |
 | `/proc`, `/dev` | The box's own: only the app's processes, and only harmless devices such as `/dev/null`. |
@@ -484,8 +484,22 @@ its own that holds nothing but the box's own loopback, the address by which
 programs on one computer reach each other. On (*Internet and local network*),
 the app has the computer's whole network.
 
+To find a name such as `example.org`, programs read `/etc/resolv.conf`, which
+says which name servers to ask, and `/etc/hosts`. Another network or a VPN
+changes these files. So SAM gives the app a copy of each and renews it at each
+change while the app runs: the app asks the name servers that your other
+programs ask, also after a VPN came up. The app cannot change the copies. Where
+SAM cannot read a file, or only through a link that an app could have made, the
+app has none, not the one from before, and SAM says why.
+
 **Limits**
 
+- Sometimes SAM cannot watch the two files, as where other programs watch as
+  many as the computer allows. SAM says so as the app starts, or later in the
+  app's log. The app then keeps the name servers it has: after a VPN came up, it
+  may go on asking those from before it until you start the app again. The same
+  holds while SAM is stopped, as by Ctrl-Z, and SAM does not notice a file that
+  is mounted over one of the two.
 - With the network on, the app also reaches the services on your computer and
   in your home network, and whatever they allow. SAM does not filter
   addresses.
@@ -505,6 +519,7 @@ the app has the computer's whole network.
   *Think twice* without the network and does not propose it.
 
 *Proven by:* `layers-without-the-network-the-box-has-only-its-own-loopback`,
+`a_running_app_follows_the_name_servers_to_another_network`,
 `desktop-an-app-without-the-network-asks-the-portal-nothing-about-it`.
 
 ## Windows and graphics
