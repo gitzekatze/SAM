@@ -95,8 +95,9 @@ esac
 asks "$@"
 while [ "$page" != null ] && [ "${answer#\[}" != "$answer" ]; do
     gone slow
+    page=$(printf %s "$page" | sed 's/"refused": "[^"]*"/"refused": ""/')
     case "$answer" in
-    *x11*) echo '{"note": "It must not"}' ;;
+    *x11*) page=$(printf %s "$page" | sed 's/"refused": "/&It must not/') ;;
     *) page=$(printf %s "$page" | sed 's/"off", "rating"/"true", "rating"/') ;;
     esac
     asks "$@"

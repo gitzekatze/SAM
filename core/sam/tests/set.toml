@@ -1632,8 +1632,8 @@ Launching
 {"data": {"apps": ["appimage-app-1"], "left_out": ["SAM leaves out appimage-two-1: there is no variable \"A\" that SAM could take away"], "undo": ["appimage-app-1", "launch.arguments=--ozone-platform=x11", "variable:A=b=c"]}, "ok": true}
 format=1
 harmless | Nothing that is on raises it
-Launch arguments | launch.arguments |  |  |  | None
-Environment variables | variable: |  |  |  | None
+Launch arguments | launch.arguments |  |  |  | app
+Environment variables | variable: |  |  |  | app
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] start with "--ozone-platform=x11", which can weaken the app's own protections or send its data elsewhere
 - [Think twice] start with the variable "A=b=c", which can weaken the app's own protections or send its data elsewhere

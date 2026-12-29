@@ -9,8 +9,9 @@
 # answer, the next of those it was told, which a "|" parts; it closes the pipe
 # after one that is no whole line, unless that ends with "...". A field that is
 # missing in the question, or one more, is an error. Of a question's page it
-# keeps the rows in the file `rows` and shows the rest, but for the groups, which
-# are the same for every app (set.toml, `beside`), and beside it each thing
+# shows first why SAM refused a change, if it did; it keeps the rows in the file
+# `rows`, and shows the rest, but for the groups, which are the same for every app
+# (set.toml, `beside`), and beside it each thing
 # the app may do that no row tells which is on, and the key of each row that its
 # own choice rates otherwise. `stored` says whether the app has just these rows
 # by now, and the one that a new app does not have yet. terminal.py answers "y"
@@ -74,6 +75,8 @@ for line in sam.stdout:
         title, button, says, may = map(said["ask"].pop, ("title", "button", "says", "may"))
         page = said["ask"].pop("page", {"rows": [], "missing": True})
         keep = said["ask"].pop("keep", "missing")
+        if page and (why := page.pop("refused")):
+            print("not changed:", why)
         print(f"{title} [{button}]" + (f" [{keep}]" if keep else ""))
         print(says, *said["ask"])
         for grant in may:
@@ -312,8 +315,8 @@ granted = ["{root}/back/two", "{root}/back/two"]
 # Changes that SAM refuses, as `set` does: a folder that a place rule refuses,
 # only since a link to it was made while SAM asked; a setting and a value that
 # SAM does not know; a path that is not absolute; and the setting that a new app
-# does not have yet, as it is no permission. Each time SAM says why and
-# asks the same question again, and a yes then stores nothing of them.
+# does not have yet, as it is no permission. Each time SAM asks the same question
+# again, whose page says why, and a yes then stores nothing of them.
 refused = ['''
 format = 1
 ''', '''
@@ -323,14 +326,14 @@ Name=App
 mkdir kept
 ask '["folder:'$PWD'/kept","read-only"]\n|["network.all","true"]\n|["network.access","on"]\n|["folder:kept","read-only"]\n|["menu.hide_others","off"]\n|yes\n' \
     'ln -sfn kept .kept; cat rows >>all; echo >>all' "$0" add "$PWD/App.AppImage" |
-    sed -n -e '/for it$/d' -e 's/ It can set .*//' -e /^note/p -e '$p'
+    sed -n -e 's/ It can set .*//' -e '/^not changed/p' -e '$p'
 wc -l <all; sort -u all | wc -l; stored
 ''', '''
-note: place rule 2: the extra folder "{root}/refused/kept" is "{root}/refused/kept", where "{root}/refused/.kept" leads, which may hold keys; SAM never shows those
-note: SAM can set no "network.all".
-note: "network.access" can be one of these: off, full; not "on"
-note: the permissions file names the extra folder "kept", which is not an absolute path
-note: SAM can set "menu.hide_others" once it has the app
+not changed: place rule 2: the extra folder "{root}/refused/kept" is "{root}/refused/kept", where "{root}/refused/.kept" leads, which may hold keys; SAM never shows those
+not changed: SAM can set no "network.all".
+not changed: "network.access" can be one of these: off, full; not "on"
+not changed: the permissions file names the extra folder "kept", which is not an absolute path
+not changed: SAM can set "menu.hide_others" once it has the app
 done: appimage-app-1
 6
 1
@@ -349,15 +352,15 @@ Name=App
 "$0" set preset:Mine
 "$0" set preset:Mine network.access=full files.user_folders.documents=read-only desktop.sound=true
 ask '["like","preset:None"]\n|["like","appimage-app-1"]\n|["like","preset:Mine"]\n|yes\n' true \
-    "$0" add "$PWD/App.AppImage" | sed -n -e '/for it$/d' -e /^note/p -e '/^- \[[^H]/p' -e '$p'
+    "$0" add "$PWD/App.AppImage" | sed -n -e '/^not changed/p' -e '/^- \[[^H]/p' -e '$p'
 stored; "$0" info $app | grep -e '^    .*: true' -e '^    .*: read' -e '^    .*: full'
 ''', '''
 SAM saved your preset "Mine"
 SAM saved your preset "Mine"
 - [Some access] read and change files you open with it
-note: You have no preset "None"
+not changed: You have no preset "None"
 - [Some access] read and change files you open with it
-note: "" is no name for a preset. SAM takes up to 64 visible signs, with a letter or digit, but no /, < or >, no dot at the start, and no space at an end or beside another
+not changed: "" is no name for a preset. SAM takes up to 64 visible signs, with a letter or digit, but no /, < or >, no dot at the start, and no space at an end or beside another
 - [Some access] read and change files you open with it
 - [Some access] read and change files you open with it
 - [Some access] play sound and record the microphone
