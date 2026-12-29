@@ -36,13 +36,13 @@ fn words(text: &str) -> BTreeSet<String> {
 }
 
 // Adds what the permissions `value` at `key` grant, in the words of
-// propose.toml, and anything no row holds as it is written; not what is off,
-// and not the format, 1.
+// propose.toml, and anything no row holds as it is written; not what is off or
+// an empty text, and not the format, 1.
 fn add(key: &str, value: Value, grants: &mut BTreeSet<String>) {
     let written = value.to_string().replace('"', "");
     if let Value::Table(inner) = value {
         inner.into_iter().for_each(|(k, v)| add(&k, v, grants));
-    } else if !["false", "[]", "none", "1"].contains(&&*written) {
+    } else if !["", "false", "[]", "none", "1"].contains(&&*written) {
         grants.insert(format!("{key}={written}").replace("=true", ""));
     }
 }
