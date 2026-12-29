@@ -8,7 +8,7 @@ import glob, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    act, agree, answer, at, back, beside, box, button, choose, chosen, count, creates, ctrl, first,
+    Mouse, act, agree, answer, at, back, beside, box, button, choose, chosen, count, creates, ctrl, first,
     go, gone, has, key, label, lines, listed, lists, low, named, nothing, on, page, paints, parts, pick, press,
     run, sam, see, size, stands, still, to, top, turn, walk, widen, write,
 )
@@ -375,9 +375,9 @@ def removes(folder):
 
 # The person adds two folders, which share one label. One that they switch off stays
 # in the list, without that label, and they can switch it on again. The button beside
-# it takes it off the list, whether it is off or on, and deletes no folder. The
-# smallest window has room for it. The toolkit's dialog completes a path by itself, so
-# each folder is new.
+# it takes it off the list, whether it is off or on, and deletes no folder. A double
+# click there does not take the next one too. The smallest window has room for it. The
+# toolkit's dialog completes a path by itself, so each folder is new.
 for folder in "home/own", "home/own/in":
     run("mkdir", folder)
     choose("Add a Folder…", "Add a Folder", f"~/{folder[5:]}")
@@ -397,14 +397,19 @@ for keys, state in ("space Up", "No access"), ("space Down", "Read-only"), ("spa
 label("Extra read-only folders", f'read "{GLib.get_current_dir()}/home/own/in"')
 run("grim", "folders.png")
 page("appimage-calm-1")
+still()
+there = next(box(part) for part in parts() if part.get_name() == removes("home/own"))
+with Mouse() as mouse:
+    mouse.twice(there.x + there.width // 2, there.y + there.height // 2)
+    at("Add a Folder…")
+    time.sleep(1)  # More than a second removal takes.
+gone(removes("home/own"))
+to(f"{GLib.get_current_dir()}/home/own/in")
 key("Tab")
-at(removes("home/own"))
+at(removes("home/own/in"))
 key("Return")
 at("Add a Folder…")
-gone(removes("home/own"))
-press(removes("home/own/in"))
 gone("home/own")
-at("Add a Folder…")
 gone("Extra read-only folders")
 assert os.path.isdir("home/own/in")
 page("appimage-calm-1")

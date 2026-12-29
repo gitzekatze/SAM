@@ -729,7 +729,9 @@ impl Main {
 
     // The row of one permission: a line where it cannot be changed, a switch
     // where it is on or off, else a list. It has a label for its rating only where
-    // something risky is on. The key "folder:" is the button for one folder more.
+    // something risky is on. The key "folder:" is the button for one folder more. A
+    // folder that the person added has a button at the end of its row, which takes it
+    // off the list, whether it is on or off.
     fn permission(self: &Rc<Self>, one: &Row, set: Set) -> gtk::Widget {
         let full = format!("{}\n{}", one.says(), one.apps.join(", "));
         let full = full.trim().to_owned();
@@ -766,6 +768,26 @@ impl Main {
             } else {
                 let titles: Vec<_> = choices.iter().map(|c| &c.title[..]).collect();
                 let row = ask::choice(&one.title, about, &titles, now);
+                // By its key, as the title can be the name of one of several apps.
+                if let Some(folder) = key.strip_prefix("folder:") {
+                    let says = format!(
+                        "Remove the folder {folder:?} from the list. The folder itself is not \
+                         deleted from your disk."
+                    );
+                    let remove = ask::button("Remove", &says);
+                    remove.set_tooltip_text(Some(&says));
+                    remove.set_valign(gtk::Align::Center);
+                    remove.set_can_shrink(true);
+                    remove.add_css_class("flat");
+                    let (key, apps, set) = (key.clone(), apps.clone(), set.clone());
+                    let main = self.clone();
+                    remove.connect_clicked(move |_| {
+                        // The second click of a double click would remove the next one.
+                        ask::calm(&main.toasts);
+                        set(&key, &apps, "remove");
+                    });
+                    row.add_suffix(&remove);
+                }
                 row.connect_selected_notify(move |row| {
                     set(&key, &apps, &values[row.selected() as usize]);
                 });
