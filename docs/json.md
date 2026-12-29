@@ -91,6 +91,23 @@ window or for people, and may change or go at any time.
   the change back. Hand them to `set` as they are, each as one argument. SAM judges
   that like any other change, so it may ask again. The list is empty where every
   app had the same values before.
+- `info` for several apps is for SAM's own window, so nothing of that reply is
+  promised. It lacks what the reply for one app says of that app: `app`, `name`,
+  `icon`, `running`, `state`, `says`, `path`, `shown`, `terminal`, `lost` and
+  `others`. It has three fields more. `left_out`: a sentence for each app that
+  SAM cannot show, for example because its settings need a review. Where no app is
+  left, `ok` is false. An app that the person removed, with its files kept, is
+  shown like any other: `list` tells which these are. And in `rows`, where a
+  setting has a row for each value that it has among the apps, `apps`: the IDs of
+  the apps with this value; and `scope`: `apps` for a setting that the window
+  changes for several apps at once, or `app` for one that it shows only on an app's
+  own page. Two rows may have the same `key` and `value`, as apps for which SAM
+  shows a folder read-only, although they may change it, have a row of their own,
+  whose `words` say why. `rating` and `words` are those of the app for which the setting
+  is riskiest, or of the first one named where several are equally risky. The
+  `rating` of a choice is the highest that it would bring to an app of that row
+  alone, so whoever changes a setting for all apps takes the highest of all rows
+  with its `key`.
 - `rating` is `harmless`, `some-access`, `think-twice` or `dangerous`; `refused`
   where SAM never allows a folder; and empty where there is nothing to rate.
   Take one you do not know as `dangerous`.

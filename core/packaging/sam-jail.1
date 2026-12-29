@@ -35,7 +35,7 @@ SAM runs AppImages in a sandbox. Usage: sam\-jail [\-\-json] COMMAND
   locations            show where else SAM looks for AppImages
       \-\-add PATH           look there too: a folder or an AppImage
       \-\-remove PATH        no longer look there
-  info ID              show what an app may do, and how to change it
+  info ID...           show what one app may do, or several, and how to change it
   set ID... KEY=VALUE...
                        change what one app may do, or several
   review ID            confirm settings that changed outside SAM
@@ -61,7 +61,10 @@ https://github.com/gitzekatze/SAM/blob/main/docs/json.md
 .SH EXIT STATUS
 .TP
 .B 0
-SAM did what the command asks for.
+SAM did what the command asks for. With
+.B info
+for several apps also where SAM shows only some of them, and names each other one
+with the reason.
 .TP
 .B 1
 SAM did not do it, and says why.

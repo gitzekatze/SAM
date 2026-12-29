@@ -261,12 +261,17 @@ possible values, and `set` changes one or several:
 
 ```sh
 sam-jail info appimage-example-1
+sam-jail info appimage-example-1 appimage-other-1
 sam-jail set appimage-example-1 network.access=full
 sam-jail set appimage-example-1 files.user_folders.pictures=read-only desktop.sound=off
 sam-jail set appimage-example-1 folder:/mnt/photos=read-only
 sam-jail set appimage-example-1 appimage-other-1 network.access=off
 ```
 
+- The second line above shows two apps at once: each value that a permission has
+  among them, with the apps that have it. The rating is that of the app for which
+  it is riskiest. An app that SAM cannot show is left out: SAM names it and says
+  why.
 - Close the app first. A change holds from its next start on.
 - SAM asks before it gives anything that is rated *Think twice* or *Dangerous*,
   and before it gives a folder that is a link to another place, unless it is one
