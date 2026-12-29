@@ -104,6 +104,17 @@ pub fn focus(row: &impl IsA<gtk::Widget>) {
     });
 }
 
+// Has a screen reader hear of all in `top` whether it works now: the toolkit tells
+// it only of what is grey by itself, not of what is in something grey.
+pub fn grey(top: &gtk::Widget) {
+    top.update_state(&[gtk::accessible::State::Disabled(!top.is_sensitive())]);
+    let mut next = top.first_child();
+    while let Some(one) = next {
+        grey(&one);
+        next = one.next_sibling();
+    }
+}
+
 // Makes the window, which then reads the apps.
 pub fn open(app: &adw::Application) -> Rc<Main> {
     let menu = gio::Menu::new();

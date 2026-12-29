@@ -1231,6 +1231,7 @@ run("touch", "stand-in/slow")
 to("Older windows (X11)")
 key("space")
 creates(False)
+see("Older windows (X11)", lambda part: not has(part, "SENSITIVE"))
 time.sleep(1)  # A page that asks has a button that works by now.
 creates(False)
 run("rm", "stand-in/slow")
