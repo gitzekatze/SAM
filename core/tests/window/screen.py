@@ -1,0 +1,570 @@
+# What the two halves of the test of SAM's window have in common (flow.py, late.py):
+# how they find its parts, press keys and wait. The parts are found by their names
+# through the accessibility interface, as a screen reader finds them, and pressed
+# there or with keys alone. Each step has a line in the log, after the seconds since
+# the start; one that fails prints all that was on the screen.
+import collections, glob, json, subprocess, sys, time
+import gi
+
+gi.require_version("Atspi", "2.0")
+from gi.repository import Atspi, Gio, GLib
+
+START = time.monotonic()
+# The seconds that this half of the test may take. After 600 flow.sh cuts it off, and
+# then it could not say any more where it was.
+LIMIT = 540
+Box = collections.namedtuple("Box", "x y width height")
+# How the toolkit's cache for screen readers tells of a part: the part, its app and
+# its parent, its place there, how many parts it has, what it can do, its name, its
+# role, its description and its states.
+NOTHING = GLib.Variant("((so)(so)(so)iiassusau)", (*[("", "/")] * 3, 0, 0, [], "", 0, "", [0, 0]))
+
+
+def since():
+    return time.monotonic() - START
+
+
+# The accessibility bus, which the session starts once somebody asks for it. The
+# library for it (libatspi) asks one question at a time and waits for each answer,
+# several for each part; asked at once, all the answers come together.
+def reach():
+    session = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    a11y, none = "org.a11y.Bus", Gio.DBusCallFlags.NONE
+    where = session.call_sync(a11y, "/org/a11y/bus", a11y, "GetAddress", None, None, none, -1, None)
+    kind = Gio.DBusConnectionFlags
+    kind = kind.AUTHENTICATION_CLIENT | kind.MESSAGE_BUS_CONNECTION
+    return Gio.DBusConnection.new_for_address_sync(where.unpack()[0], kind, None, None)
+
+
+BUS = reach()
+
+
+# The answers to `questions`, each a part, an interface, a method and its arguments.
+def ask(questions):
+    answers = {}
+
+    def came(bus, result, at):
+        try:
+            answers[at] = bus.call_finish(result)
+        except GLib.Error as error:
+            answers[at] = error
+
+    for at, (part, face, method, args) in enumerate(questions):
+        face, none = f"org.a11y.atspi.{face}", Gio.DBusCallFlags.NONE
+        BUS.call(part.app, part.path, face, method, args, None, none, 5000, None, came, at)
+    while len(answers) < len(questions):
+        GLib.MainContext.default().iteration(True)
+    for one in answers.values():
+        if isinstance(one, GLib.Error):
+            raise one
+    return [answers[at] for at in range(len(questions))]
+
+
+# A part as it stood when shoot() took its picture. Only do() asks it anew.
+class Part:
+    def __init__(self, app, path, parent=None):
+        self.app, self.path, self.parent = app, path, parent
+        self.ref, self.inside, self.item = (app, path), [], NOTHING
+
+    def tells(self, field):
+        return self.item.get_child_value(field).unpack()
+
+    def get_name(self):
+        return self.tells(6)
+
+    def get_role_name(self):
+        return Atspi.role_get_name(Atspi.Role(self.tells(7)))
+
+    def get_description(self):
+        return self.tells(8)
+
+    def do(self, face, method, kind="()", *args):
+        return ask([(self, face, method, GLib.Variant(kind, args))])[0].unpack()
+
+
+# What the caches of all `apps` tell, by app and path.
+def caches(apps):
+    known, all_of_them = {}, [Part(app, "/org/a11y/atspi/cache") for app in apps]
+    for cache, answer in zip(all_of_them, ask([(one, "Cache", "GetItems", None) for one in all_of_them])):
+        items = answer.get_child_value(0)
+        for item in map(items.get_child_value, range(items.n_children())):
+            known[cache.app, item.get_child_value(0).get_child_value(1).get_string()] = item
+    return known
+
+
+# A picture of the whole screen: every part, the desktop first and each before the
+# parts in it. The tree comes from the parts themselves, a level at a time, as the
+# cache also holds what is hidden; all else comes from the cache, with one question.
+# That does not know a part yet that nobody asked for before: then it is asked again.
+def shoot():
+    top = Part("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root")
+    whole, level, known = [top], [top], {}
+    while level:
+        inside = ask([(part, "Accessible", "GetChildren", None) for part in level])
+        for part, answer in zip(level, inside):
+            part.inside = [Part(*ref, part) for ref in answer.unpack()[0]]
+        if level[0] is top:
+            known = caches({app.app for app in top.inside})
+        level = [one for part in level for one in part.inside]
+        whole += level
+        # Of the parts without any in them only the cache's number is asked. It
+        # counts no windows in an app.
+        level = [
+            one
+            for one in level
+            if one.parent is top or one.ref not in known or known[one.ref].get_child_value(4).unpack()
+        ]
+    if any(one.ref not in known for one in whole[1:]):
+        known = caches({app.app for app in top.inside})
+    for one in whole[1:]:
+        if one.ref not in known:
+            raise GLib.Error("A part went while it was looked at.")
+        one.item = known[one.ref]
+    return whole
+
+
+def run(*command):
+    return subprocess.check_output(command, timeout=60)
+
+
+# Waits until nothing on the screen changes any more, so that no key goes to what is
+# about to give way. After ten pictures, about a second, or more where the window is
+# slow to answer, the key goes all the same, and the log says so.
+def still():
+    before = None
+    for _ in range(10):
+        try:
+            now = [(part.ref, part.get_name(), part.tells(9)) for part in parts()]
+        except GLib.Error:
+            now = None
+        if now and now == before:
+            return
+        before = now
+        time.sleep(0.05)
+    print(f"{since():6.1f} the screen still changes as a key comes")
+
+
+def key(names):
+    still()
+    for name in names.split():
+        run("wtype", "-k", name)
+
+
+# Whether `states`, two numbers of 32 bits, the lower one first, hold `state`.
+def holds(states, state):
+    return bool((states[1] << 32 | states[0]) >> getattr(Atspi.StateType, state) & 1)
+
+
+def has(part, state):
+    return holds(part.tells(9), state)
+
+
+# The one that all of see() looks at, for as long as it does, and the last such one.
+picture, last = None, []
+# Why the last look failed, if it did.
+trouble = None
+# What a step found wrong at its last look, for fail() to say, if it can tell.
+wrong = []
+
+
+# Every part on the screen, or in the part `top`.
+def parts(*top):
+    if picture and not top:
+        return picture
+    found = [*top] or shoot()[:1]
+    for part in found:
+        found += [one for one in part.inside if part is found[0] or has(one, "SHOWING")]
+    return found
+
+
+# Presses the key `letter` with Ctrl.
+def ctrl(letter):
+    still()
+    run("wtype", "-M", "ctrl", "-k", letter, "-m", "ctrl")
+
+
+# Waits for a part whose name holds `text` and that `fits`. `step` is what the log
+# calls that, if the text says too little.
+def see(text, fits=lambda part: True, step=""):
+    see_all([(text, fits)], step)
+
+
+# Does so for each text of `wanted` and what fits it, in one picture if it can.
+def see_all(wanted, step=""):
+    global picture, last, trouble
+    wanted, end, trouble = list(wanted), min(since() + 60, LIMIT), None
+    wrong.clear()
+    if since() > LIMIT:
+        fail(step or wanted[0][0])
+    while wanted:
+        text, fits = wanted[0]
+        try:
+            picture = last = parts()
+            while any(text in part.get_name() and fits(part) for part in picture):
+                print(f"{since():6.1f} ok  ", step or text)
+                wanted.pop(0)
+                if not wanted:
+                    return
+                text, fits = wanted[0]
+            trouble = None
+        except GLib.Error as error:
+            trouble = error  # Mostly a part that went while it was looked at.
+        finally:
+            picture = None
+        if since() > end:
+            fail(step or text)
+        time.sleep(0.05)
+
+
+# Ends the test at the step `step`, with all that was on the screen.
+def fail(step):
+    late = f", as all of it took more than {LIMIT}" if since() > LIMIT else ""
+    for part in last:
+        print("    ", part.get_role_name(), part.get_name(), has(part, "FOCUSED"), place(part))
+    if trouble:
+        print("     The last look failed, so this may be older:", trouble.message)
+    sys.exit("\n".join([f"FAIL {step}, after {since():.0f} seconds{late}", *wrong]))
+
+
+# Where the part is now, if it is still there and has a place at all.
+def place(part):
+    try:
+        return tuple(box(part))
+    except GLib.Error:
+        return None
+
+
+# Whether the part is a button of exactly this name, and works or not.
+def button(part, name, works):
+    is_one = part.get_role_name() in ("button", "toggle button")
+    return is_one and part.get_name() == name and has(part, "SENSITIVE") == works
+
+
+def press(name):
+    see(name, lambda part: button(part, name, True) and act(part))
+
+
+# Does what a click on the part does.
+def act(part):
+    return part.do("Action", "DoAction", "(i)", 0)[0]
+
+
+# Answers a question or a message with a key, once its button `name` has the
+# focus: before that the key would go to what lies below.
+def answer(name, by):
+    see(name, lambda part: button(part, name, True) and has(part, "FOCUSED"))
+    key(by)
+
+
+def box(part):
+    return Box(*part.do("Component", "GetExtents", "(u)", int(Atspi.CoordType.WINDOW))[0])
+
+
+# Goes to the part `name` with the Tab key.
+def go(name):
+    walk(lambda part: name in part.get_name(), lambda part: "Tab", f"go to {name}")
+
+
+# Presses the key that `by` gives for the part with the focus, if it gives one, until
+# the focus is `there`. After each key it waits until that part lost the focus, a
+# second at most, so that a slow computer gets no second key before the first one's
+# work. At the end the focus has a moment, in which a page that just came may take it.
+def walk(there, by, step):
+    moved = False
+
+    def comes():
+        nonlocal moved
+        here = [part for part in parts() if has(part, "FOCUSED")]
+        if any(there(part) for part in here):
+            if not moved:
+                return True
+            moved = False
+            time.sleep(0.2)
+        elif here and (name := by(here[0])):
+            run("wtype", "-k", name)
+            moved, end = True, time.monotonic() + 1
+            while holds(here[0].do("Accessible", "GetState")[0], "FOCUSED") and time.monotonic() < end:
+                time.sleep(0.01)
+        return False
+
+    see("", lambda part: part is parts()[0] and comes(), step)
+
+
+# Says yes, by the button `name`, to a question with something Dangerous in it,
+# which needs a switch of its own first. Enter there turns the switch, and gives
+# no answer.
+def agree(name):
+    go("I understand what is Dangerous here")
+    time.sleep(1)  # Any other question's button works by now.
+    see(name, lambda part: button(part, name, False))
+    key("Return")
+    press(name)
+
+
+# Every button, switch and list to choose from has a name, once the page is
+# whole: a part may show for a moment before the toolkit tells its name.
+def named():
+    acts = "button", "toggle button", "switch", "combo box"
+    see("sam-jail-gui", lambda _: all(part.get_name() for part in parts() if part.get_role_name() in acts))
+
+
+# No part says `text` any more.
+def gone(text):
+    see("sam-jail-gui", lambda _: not any(text in part.get_name() for part in parts()))
+
+
+# What the real sam-jail replies, also where it refuses.
+def sam(*args):
+    done = subprocess.run(["sam-jail", "--json", *args], check=False, stdout=subprocess.PIPE)
+    return json.loads(done.stdout)["data"]
+
+
+def write(file, text):
+    with open(file, "w") as to:
+        to.write(text)
+
+
+# Whether the part is a switch or a list that stands at `state`.
+def stands(part, state):
+    if part.get_role_name() == "switch":
+        return state == ("On" if has(part, "CHECKED") else "Off")
+    return part.get_role_name() == "combo box" and state in [one.get_name() for one in parts(part)]
+
+
+# The keyboard comes to the part `name`, which stands at `state`, if it has one.
+def at(name, state=""):
+    see(name, lambda part: has(part, "FOCUSED") and (not state or stands(part, state)))
+
+
+# sam-jail's code for a rating in words.
+def rated(code):
+    return code.replace("-", " ").capitalize()
+
+
+# Whether the part is the setting `row` of sam-jail's, and stands as SAM has it. It
+# has a label for its rating where something risky is on, and only there. A screen
+# reader hears what the row shows, and SAM's full sentence.
+def sets(part, row):
+    state = [one["title"] for one in row["choices"] if one["value"] == row["value"]]
+    if part.get_name() != row["title"] or not stands(part, *state):
+        return False
+    risky = row["value"] != "off" and row["rating"] in ("think-twice", "dangerous")
+    says = part.get_description()
+    would = ("Would let the app " in says) == (row["value"] == "off")
+    told = all(row[key] in says for key in ("line", "proposal", "words"))
+    labelled = row["rating"] != "" and rated(row["rating"]) in lines(part)
+    return would and told and labelled == risky
+
+
+# The page of the app `id` shows what the real sam-jail says of it: first how risky
+# all of it is together, then SAM's advice, and then each thing the app may do, in
+# SAM's groups and their order.
+def page(id):
+    info = sam("info", id)
+    rows, groups = info["rows"], {group["title"]: group["line"] for group in info["groups"]}
+    heads = list(dict.fromkeys(row["group"] for row in rows))
+    wanted = [(info["says"], lambda part: True)]
+    if rows:
+        heads = ["Overview", *["Advice"] * any(row["hint"] for row in rows), *heads]
+        risk = rated(info["risk"]), info["raises"]
+        wanted += [("Risk of these settings", lambda part: all(says in lines(part) for says in risk))]
+    texts = [row[key] for row in rows for key in ("line", "proposal", "hint", "lacks")]
+    texts += [groups.get(head, "") for head in heads]
+
+    def whole(_):
+        said = [(part.get_role_name(), part.get_name()) for part in parts()]
+        titles = [name for role, name in said if role == "label" and name in {*groups, "Advice"}]
+        return titles == heads and all(any(text in name for _, name in said) for text in texts)
+
+    wanted += [("sam-jail-gui", whole)]
+    for row in rows:
+        if row["hint"]:
+            says = lambda part, row=row: any(row["words"] in line for line in lines(part))
+            wanted += [(row["hint"], says)]
+        if row["label"]:
+            wanted += [a_label(row["label"], f"{rated(row['rating'])}: {row['words']}")]
+        if row["choices"]:
+            wanted += [(row["title"], lambda part, row=row: sets(part, row))]
+        else:
+            says = lambda part, row=row: row["words"] in part.get_description()
+            wanted += [(row["title"].replace("_", ""), says)]
+    see_all(wanted)
+    named()
+
+
+# Presses the button `by`, and gives the dialog `title` for a file the path
+# `path`.
+def choose(by, title, path):
+    press(by)
+    see(title, lambda part: part.get_name() == title)
+    still()
+    run("wtype", path)
+    key("Return")
+
+
+# Each line that the row `part` shows, and each thing in a line of several.
+def lines(part):
+    return [line for one in parts(part) for line in one.get_name().replace(" · ", "\n").split("\n")]
+
+
+# Whether the part is the row of the app `id` in the list.
+def listed(part, id):
+    return part.get_role_name() == "list item" and id in lines(part)
+
+
+# The keyboard is on the first row of the page of the app called `name`, so that
+# a second Enter neither starts nor removes nor closes it. What SAM says of an
+# app comes before its risk.
+def top(name, first="Risk of these settings"):
+    see(f"Launch {name}")
+    at(first)
+
+
+# The bin and the button that starts the app stand side by side, or one above
+# the other.
+def beside(yes):
+    def fits(_):
+        both = [one.y for one in both_buttons()]
+        return len(both) == 2 and (both[0] == both[1]) == yes
+
+    see("sam-jail-gui", fits)
+
+
+def both_buttons():
+    all_here = [part for part in parts() if part.get_role_name() == "button"]
+    return [box(part) for part in all_here if part.get_name().startswith(("Remove…", "Launch "))]
+
+
+# The end of the row `part` is in sight, below the head of its page. A row that is
+# higher than the space there begins behind the head.
+def in_sight(part):
+    head, row = max(one.y + one.height for one in both_buttons()), box(part)
+    return head < row.y + row.height <= 294
+
+
+# The keyboard is on the row of the app `id`, or comes to it by the key `by`. Tab
+# enters a list at its marked row, from where the key Up leads to those above.
+def on(id, by=""):
+    def way(part):
+        rows = part.parent.inside
+        above = part in rows and any(listed(row, id) for row in rows[: rows.index(part)])
+        return "Up" if by and above else by
+
+    walk(lambda part: listed(part, id), way, f"on {id}")
+
+
+# Of all rows, that of the app `id` alone is marked as chosen, or none is.
+def chosen(id=""):
+    def fits(_):
+        rows = [part for part in parts() if part.get_role_name() == "list item" and has(part, "SELECTED")]
+        return len(rows) == bool(id) and all(listed(row, id) for row in rows)
+
+    see("sam-jail-gui", fits)
+
+
+# The list holds `rows`, each an app's ID or a file's name, in this order, and
+# nothing else. No page of an app is open beside it. The rows above it of where
+# SAM looks each have a button of their own.
+def lists(*rows):
+    def fits(_):
+        shown = [lines(part) for part in parts() if part.get_role_name() == "list item"]
+        shown = [one for one in shown if not any(line.endswith(" off the list") for line in one)]
+        return len(shown) == len(rows) and all(row in one for row, one in zip(rows, shown))
+
+    see("sam-jail-gui", fits)
+
+
+# Opens the page of the app `id` from its row.
+def pick(id):
+    on(id, "Tab")
+    key("Return")
+
+
+# Between a narrow and a wide window the toolkit hides all for a moment, and a key
+# pressed then is lost.
+def size(pixels="1180x800"):
+    run("swaymsg", f"output * resolution {pixels}")
+    time.sleep(1)
+
+
+# The label `text` stands on the page, and `says` describes it: a colour alone
+# would tell nothing to who does not see it.
+def label(text, says=""):
+    see_all([a_label(text, says)])
+
+
+def a_label(text, says):
+    return text, lambda p: p.get_role_name() == "label" and p.get_name() == text and says in p.get_description()
+
+
+# A line of the colour `code` is on the screen.
+def paints(code):
+    see("sam-jail-gui", lambda _: bytes.fromhex(code) * 20 in run("grim", "-t", "ppm", "-"))
+
+
+# In a narrow window, the way back from a page leads to the row of its app.
+def back(id):
+    key("Escape")
+    on(id)
+    gone("Always")
+    chosen()
+
+
+# After that a wide window has no page of the app beside the list either.
+def widen(narrow):
+    size()
+    see("Select an AppImage")
+    chosen()
+    size(narrow)
+    gone("Select an AppImage")
+
+
+# The page of an app that SAM does not have yet shows at its top all of `may`, the
+# riskiest first: a line for each risky thing, in SAM's words, and one for all of
+# each other rating. Gives the names of all these things.
+def first(may):
+    ratings = ["Dangerous", "Think twice", "Some access", "Harmless"]
+    known = {one["words"]: ratings.index(one["rating"].replace("-", " ").capitalize()) for one in may}
+
+    def fits(_):
+        rows = [part for part in parts() if part.get_role_name() == "list item"]
+        rows = [(part.get_name().split(": ")[0], part.get_description()) for part in rows]
+        order = [ratings.index(rating) for rating, _ in rows if rating in ratings]
+        said = [says for rating, says in rows if rating in ratings]
+        risky = all(any(words in says for says in said) for words, rating in known.items() if rating < 2)
+        once = order.count(2) < 2 and order.count(3) < 2
+        return order == sorted(order) and set(order) == set(known.values()) and risky and once
+
+    see("sam-jail-gui", fits)
+    rows = [part for part in parts() if part.get_role_name() == "list item"]
+    rows = [(*part.get_name().split(": "), part.get_description()) for part in rows]
+    things = [says[0].split(", ") for rating, *says in rows if rating in ratings]
+    return [thing for line in things for thing in line]
+
+
+# Goes to the setting `name` with the Tab key. At the top of a new app's page a
+# line that is not the setting names the same thing.
+def to(name):
+    walk(lambda part: part.get_name() == name, lambda part: "Tab", f"go to the setting {name}")
+
+
+# Turns the switch `name` with the keyboard, which stays there, now at `state`.
+def turn(name, state):
+    to(name)
+    key("space")
+    at(name, state)
+
+
+# SAM asks for nothing any more, and nothing is left of the file it looked at.
+def nothing():
+    gone("Create Sandbox")
+    see("sam-jail-gui", lambda _: not glob.glob("home/.local/share/sam-jail/apps/.adding-*"))
+
+
+def creates(works):
+    see("Create Sandbox", lambda part: button(part, "Create Sandbox", works))
+
+
+# Whether the part is wholly in sight in the smallest window.
+def low(part):
+    return 0 < box(part).y <= 294 - box(part).height
