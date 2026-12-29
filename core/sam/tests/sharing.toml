@@ -159,7 +159,7 @@ blanks, as SAM writes none: GLib finds it, SAM names nothing
 hidden: GLib finds nothing, SAM names nothing
 a link: GLib finds nothing, SAM names nothing
 a blank too many: GLib finds nothing, SAM names nothing
-no name: GLib finds nothing, SAM names nothing
+no name: GLib finds it, SAM names nothing
 its program gone: GLib finds nothing, SAM names nothing
 the program to try gone: GLib finds nothing, SAM names nothing
 a line of no kind: GLib finds nothing, SAM names nothing

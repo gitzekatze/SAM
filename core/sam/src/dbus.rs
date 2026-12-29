@@ -500,11 +500,11 @@ fn no_screen(why: &str, way: &str) -> String {
 }
 
 // Whether the desktop's portal finds an app by its menu entry `at`. GLib, by
-// which the portal reads it, takes only an application with a name, whose
-// programs are there and which nobody hid, in a file it can read to the end. SAM
-// writes each entry so, whatever the app says of itself (menu.rs), but the person
-// may change it, and SAM's own program may lie elsewhere. An entry in another
-// form than SAM's, with blanks around a key, a comment or a second group, counts
+// which the portal reads it, takes only an application whose programs are there
+// and which nobody hid, in a file it can read to the end. SAM writes each entry
+// so, whatever the app says of itself (menu.rs), but the person may change it,
+// and SAM's own program may lie elsewhere. An entry in another form than SAM's,
+// without a name, with blanks around a key, a comment or a second group, counts
 // as none, also where GLib would take it. So does one with a key that GLib
 // refuses, such as KDE's "Path[$e]". Codes and quotes in a value that GLib cannot
 // read are not looked for: only the person can have put them there.
