@@ -98,7 +98,8 @@ sudo install -D -m 0755 bubblewrap-0.13.1/build/bwrap /usr/libexec/sam/bwrap
 
 Ubuntu's updates do not reach this copy. Look now and then whether
 [Bubblewrap](https://github.com/containers/bubblewrap/releases) has a newer
-version, and build that one in the same way.
+version, and build that one in the same way. A weekly check tells SAM's
+maintainers when this page names an older one.
 
 ### A rule for `/usr/bin/sam-jail`
 
