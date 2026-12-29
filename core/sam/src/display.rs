@@ -329,8 +329,11 @@ fn cookies(mut file: &[u8], number: &str, own: &str) -> Vec<u8> {
 // person's by another path (Host::plain). None is shown again in a place the
 // box has by now (Base::shows): /usr/local/lib, all of /usr, the app, or a
 // folder the person granted. Bubblewrap ends at one there that is a link, as
-// CUDA's may be, so SAM shows where that leads instead, at its own place. Nor
-// is one shown that holds such a place (Base::holds), a granted folder or the
+// CUDA's may be. In /usr, which no granted folder shows (place rule 5), SAM
+// shows where the link leads instead, at its own place. It follows none in a
+// granted folder: an app that may write there could lay one, and see at its
+// next start a folder that the person never granted. Nor is a library folder
+// shown that holds such a place (Base::holds), a granted folder or the
 // AppImage, which it would cover: SAM says so (`tell`), as the app then lacks
 // the libraries in it.
 fn graphics(b: &mut Base, host: &Host, tell: &mut dyn FnMut(&str)) {
@@ -355,7 +358,7 @@ fn graphics(b: &mut Base, host: &Host, tell: &mut dyn FnMut(&str)) {
     for name in named {
         let real = places::real_path(&name).ok().filter(|r| below(r));
         let at = match &real {
-            Some(real) if b.shows(&name) => real,
+            Some(real) if b.shows(&name) && name.starts_with("/usr") => real,
             _ => &name,
         };
         if !below(&name) || b.shows(at) {

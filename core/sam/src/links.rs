@@ -279,8 +279,10 @@ pub fn show(
         b.args(["--symlink", HELPER, &format!("{FOLDER}/{name}")]);
     }
     // All of /usr is there by now, with the empty folder or, where this computer
-    // has none, without: nothing can be laid there then.
-    let empty = b.holds(PROGRAMS.as_ref());
+    // has none, without: nothing can be laid there then. Without all of /usr the
+    // box may hold a file of that folder, handed in to be opened, but not the
+    // folder as a mount, and Bubblewrap ends where it is to make that read-only.
+    let empty = b.shows(PROGRAMS.as_ref()) && b.holds(PROGRAMS.as_ref());
     if empty || !b.shows(PROGRAMS.as_ref()) {
         for (at, text) in GLIB {
             b.data(at, "0644", text)?;
