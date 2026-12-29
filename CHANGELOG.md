@@ -18,7 +18,8 @@ words.
   [docs/json.md](docs/json.md) describes the replies for scripts.
 - Coloured labels in the window say how each app is, for example "Sandboxed",
   and what it may do, for example "Full network". Amber and red ones deserve a
-  second look.
+  second look. At the top of an app's page they stay in sight while the rest
+  scrolls, beside "Launch" and the red bin that removes the app.
 - Presets, repair tools, translations and updates by SAM itself were parts of
   the earlier SAM and are not in this one. Its whole code and its notes stay
   in the history under the tag `archive/todays-sam`.

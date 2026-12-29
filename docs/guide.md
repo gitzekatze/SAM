@@ -93,7 +93,7 @@ you add `--allow-self-unpack`.
 
 ## Start and close an app
 
-Start it from your application menu, with *Start* in the window, or with its ID:
+Start it from your application menu, with *Launch* in the window, or with its ID:
 
 ```sh
 sam-jail run appimage-example-1
@@ -137,7 +137,8 @@ or a list for each permission, and says what it gives the app. Those under
 *Rarely Needed* you can usually leave alone. *Add a Folder…* adds a folder, at
 first for reading only.
 
-Coloured labels show at a glance how the app is and what it may do now:
+Coloured labels at the top of the page show at a glance how the app is and what
+it may do now. In a low window only the first of them stays.
 
 - **Green** stands for an app that runs in its sandbox.
 - **Grey** is ordinary. A label with only an outline stands for something that
@@ -321,7 +322,8 @@ it.
 
 ## Remove an app
 
-Close the app, then choose *Remove…* on its page or run:
+Close the app, then choose the red bin at the top of its page, *Remove…*, or
+run:
 
 ```sh
 sam-jail remove appimage-example-1

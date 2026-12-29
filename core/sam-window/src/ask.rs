@@ -102,14 +102,21 @@ pub fn waits(says: &str, stop: &gio::Cancellable) -> (adw::Toast, glib::SignalHa
 }
 
 // `name` is the button's whole name for a screen reader, where its label alone
-// says too little. The toolkit names a button by its label first.
+// says too little.
 pub fn button(label: &str, name: &str) -> gtk::Button {
     let button = gtk::Button::with_mnemonic(label);
     if !name.is_empty() {
-        button.reset_relation(gtk::AccessibleRelation::LabelledBy);
-        button.update_property(&[gtk::accessible::Property::Label(name)]);
+        call(&button, name);
     }
     button
+}
+
+// Gives `button` the name `name` for a screen reader. The toolkit names a
+// button by its label first, and does so again where a label with an icon
+// comes into the window: such a button gets its name after that.
+pub fn call(button: &gtk::Button, name: &str) {
+    button.reset_relation(gtk::AccessibleRelation::LabelledBy);
+    button.update_property(&[gtk::accessible::Property::Label(name)]);
 }
 
 // The button that lets the person choose an AppImage to add.
