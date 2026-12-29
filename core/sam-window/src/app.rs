@@ -298,7 +298,8 @@ impl AppPage {
     }
 
     // Why the app failed: the reason SAM found, or else how it ended and all
-    // that is off for it, without a guess what of that the app misses.
+    // that is off for it, without a guess what of that the app misses. A setting
+    // without a rating gives the app nothing.
     fn failure(&self, end: &Ended) -> String {
         if let Some(reason) = &end.reason {
             return reason.clone();
@@ -306,7 +307,7 @@ impl AppPage {
         let (mut off, mut group) = (String::new(), "");
         let shown = self.shown.borrow();
         let rows = shown.iter().flat_map(|shown| &shown.info.settings.rows);
-        for row in rows.filter(|row| row.value == "off") {
+        for row in rows.filter(|row| row.value == "off" && !row.rating.is_empty()) {
             match row.group == group {
                 true => off.push_str(", "),
                 false => off.push_str(&format!("\n{}: ", row.group)),
@@ -572,7 +573,7 @@ impl Main {
     fn permission(self: &Rc<Self>, one: &Row, set: Set) -> gtk::Widget {
         let full = one.says();
         let line = match &one.rating[..] {
-            "" | "refused" => &full,
+            "refused" => &full,
             _ => &one.line,
         };
         let about = format!("{line}\n{}", one.proposal);
@@ -583,6 +584,7 @@ impl Main {
         if key == "folder:" {
             let button = ask::button(&one.title, "");
             button.set_valign(gtk::Align::Center);
+            button.set_margin_top(12);
             let main = self.clone();
             button.connect_clicked(move |_| {
                 let set = set.clone();

@@ -1217,20 +1217,23 @@ pub fn close(home: &Path, runtime: &Path, id: &AppId) -> Result<(), Error> {
     Ok(())
 }
 
-// Removes the app `id` that SAM added below `home`: its menu entry in the
-// data folder `data`, or says why that stays (menu::remove); its folder of
-// starts in the runtime folder `runtime` with what a launcher that was killed
-// left there, and its logs, by handles, and then the app's own folder
-// (intake::remove), last, as a remove that failed can be asked for again as
-// long as that is there; holding the app's lock alone throughout (locked()).
-// Where the person keeps the logs on a drive that is not there, SAM finds
-// none, and says nothing of them. It looks through the app's folder before it
-// deletes anything: where something is mounted there, or that folder is a link
-// or cannot be read, the app stays whole. One that comes in between stops the
-// remove half-way, but loses nothing either (intake::removed). Once it holds
-// the lock it also asks `still` whether the app is the one the person's yes was
-// for: while SAM asked, another may have got the ID. It says so too where it
-// does not get the lock, as whoever holds that is then no concern of theirs.
+// Removes the app `id` that SAM added below `home`: what hides the menu entries
+// of others for it, and says which it cannot bring back; `tell` gets at once
+// which are back, as they start the AppImage without SAM, also where the remove
+// fails later (menu::shown); its menu entry in the data folder `data`, or says
+// why that stays (menu::remove); its folder of starts in the runtime folder
+// `runtime` with what a launcher that was killed left there, and its logs, by
+// handles, and then the app's own folder (intake::remove), last, as a remove
+// that failed can be asked for again as long as that is there; holding the
+// app's lock alone throughout (locked()). Where the person keeps the logs on a
+// drive that is not there, SAM finds none, and says nothing of them. It looks
+// through the app's folder before it deletes anything: where something is
+// mounted there, or that folder is a link or cannot be read, the app stays
+// whole. One that comes in between stops the remove half-way, but loses nothing
+// either (intake::removed). Once it holds the lock it also asks `still` whether
+// the app is the one the person's yes was for: while SAM asked, another may have
+// got the ID. It says so too where it does not get the lock, as whoever holds
+// that is then no concern of theirs.
 //
 // With `keep` the app's private home stays, with its settings, its record and
 // its icon, for a later add (intake::renew). SAM neither changes nor looks into
@@ -1242,7 +1245,10 @@ pub fn close(home: &Path, runtime: &Path, id: &AppId) -> Result<(), Error> {
 // so. The program goes last, so where that is still there, the remove was
 // stopped, or an add that took the files up again was (intake::renew). SAM
 // marks no record that it cannot read, or that something else changed, as
-// its check would then vouch for that: then it fails, and all stays.
+// its check would then vouch for that: then it fails, and all stays. Only once
+// all else is done SAM deletes its links to the entries that it hid, so that the
+// next remove after one that failed still names what stays hidden (menu::shown).
+// Where the person turned hiding off, that is a file, which stays for the add.
 pub fn remove(
     home: &Path,
     data: &Path,
@@ -1250,7 +1256,8 @@ pub fn remove(
     id: &str,
     keep: bool,
     still: impl Fn() -> bool,
-) -> Result<Option<String>, Error> {
+    tell: impl Fn(&str),
+) -> Result<Vec<String>, Error> {
     let id = AppId::new(id)?;
     let held = locked(runtime, &id, Some("remove its sandbox"));
     if !still() {
@@ -1277,7 +1284,8 @@ pub fn remove(
         record.own_names.clear();
         record.write(&app, &permissions)?;
     }
-    let entry = menu::remove(data, &id);
+    let mut stays = menu::shown(home, &id, tell);
+    stays.extend(menu::remove(data, &id));
     let starts = starts(runtime, &id);
     let logs = home.join(STATE).join("logs").join(id.as_str());
     // log::folder() makes a folder that is missing, so SAM looks first.
@@ -1299,10 +1307,12 @@ pub fn remove(
                 .map_err(|e| failed(folder, format!("{e}{marked}")))?,
         }
     }
-    if !keep {
+    if keep {
+        let _ = fs::remove_dir_all(app.join("hidden"));
+    } else {
         intake::remove(home, id.as_str())?;
     }
-    Ok(entry)
+    Ok(stays)
 }
 
 // Confirms the settings of the app `id` on `host`, as after a change

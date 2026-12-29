@@ -84,6 +84,11 @@ const LEVELS: Choices = &[
     ("read-write", "Read & write"),
 ];
 
+// The setting by which SAM hides the menu entries of others (menu.rs). It is no
+// permission and not in the permissions file: the app's folder holds it, and
+// put() only takes its values.
+pub(crate) const HIDE: &str = "menu.hide_others";
+
 // What a person can set: its key in the permissions file, its title, a line of
 // what it is for, its choices, and whether it has a label, for a glance at what is
 // on. What every app with a window has, or what says little, has none, but never
@@ -94,7 +99,7 @@ type Row<'a> = (&'a str, &'a str, &'a str, Choices, bool);
 // An app's page, group by group: the title of each, a line of what it is about,
 // and its settings. The first is about them all, and the last about what no
 // setting changes, so neither has any.
-const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
+const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
     (
         "Overview",
         "How much this app can reach with the settings below.",
@@ -258,6 +263,17 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 true,
             ),
         ],
+    ),
+    (
+        "Menu Entries",
+        "How this app appears in your application menu.",
+        &[(
+            HIDE,
+            "Hide other menu entries for this AppImage",
+            "Entries of other programs that start it without a sandbox, from the menu or at login.",
+            ON,
+            false,
+        )],
     ),
     (
         "Advanced",
@@ -424,16 +440,18 @@ fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
 // tells of the entries of others that start its AppImage (menu::others), for
 // which each call reads the menu's entries; and its settings (tell()): the rows,
 // one for each thing it may always do and for each setting, on or off. An app
-// that is broken has no rows.
+// that is broken has no rows, and one that was removed neither HIDE's nor such
+// entries: SAM brought them back itself.
 pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     let id = AppId::there(host.home(), id)?;
     let mut data = app(host.home(), host.runtime(), &id);
-    let at = data["path"].as_str().unwrap_or_default();
-    data["others"] = json!(menu::others(host, at.as_ref()).2);
+    data["others"] = json!(menu::others(host, &id, false).2);
     let kept = Record::kept(host.home(), &id, false).ok();
     let rows = kept.map(|(r, permissions, _)| {
         let always = always(&r.appimage, r.x86_32);
-        rows(host, always, &r.granted, &permissions, &r.proposed)
+        let shows = id.folder(host.home()).join("hidden").is_file();
+        let hides = (!r.removed).then_some(!shows);
+        rows(host, always, &r.granted, &permissions, &r.proposed, hides)
     });
     tell(&mut data, rows.unwrap_or_default());
     Ok(data)
@@ -488,10 +506,17 @@ pub fn page(
     };
     let says = format!(
         "SAM unpacked this app in a sealed box to look at it. {ran}, and SAM keeps nothing of it \
-         unless you create its sandbox."
+         unless you create its sandbox. SAM also hides menu entries of other programs that start \
+         this AppImage without a sandbox, and you can bring them back."
     );
-    let granted = asked.judged.granted();
-    let mut rows = rows(host, always, &granted, &asked.permissions, &it.proposed);
+    let mut rows = rows(
+        host,
+        always,
+        &asked.judged.granted(),
+        &asked.permissions,
+        &it.proposed,
+        None,
+    );
     let folders = iter::zip(folders(&asked.permissions), &asked.judged.shown);
     for (((folder, access), shown), (risk, words)) in folders.zip(may) {
         let path = folder.to_string_lossy();
@@ -516,13 +541,19 @@ pub fn page(
 // The settings `asked` of a new app with `key` set to `value`, as set() does it,
 // but with all places judged anew, as an add stores them all; and where each
 // folder led in `asked`, by its name, as the change may have put another in
-// front of it. A folder that is new there led nowhere else.
+// front of it. A folder that is new there led nowhere else. HIDE is no part of
+// `asked`, so a change of it would be lost.
 pub fn changed(
     host: &Host,
     asked: &Asked,
     key: &str,
     value: &str,
 ) -> Result<(Asked, Vec<String>), Error> {
+    if key == HIDE {
+        return Err(failed(format!(
+            "SAM can set \"{HIDE}\" once it has the app"
+        )));
+    }
     let mut then = asked.permissions.clone();
     put(&mut then, key, value)?;
     let then = Asked::of(host, toml::to_string(&then).map_err(failed)?)?;
@@ -558,12 +589,17 @@ pub fn changed(
 // that is on: Wayland only where the app cannot use X11 either, but X11 always,
 // as many apps know nothing else. All three are empty where there is nothing to
 // say.
+//
+// `hides` is whether HIDE is on. It gives the app nothing, so its row has no
+// rating and no proposal; a new app has no such row yet, and a removed one none
+// any more.
 fn rows(
     host: &Host,
     always: Vec<(Risk, String)>,
     led: &[String],
     permissions: &Permissions,
     proposed: &str,
+    hides: Option<bool>,
 ) -> Vec<Value> {
     let followed = host.followed(true);
     let host = followed.as_ref().unwrap_or(host);
@@ -588,6 +624,11 @@ fn rows(
             _ => line.into(),
         };
         let brings = |(gives, _): &(&str, &str)| {
+            if key == HIDE {
+                let words =
+                    "SAM looks for them when you add the app and when you turn this on, also again";
+                return ("".into(), words.into());
+            }
             let off = *gives == "off";
             let changes = [(key, "off"), (key, *gives)];
             match Change::new(host, permissions, led, &changes[off as usize..]) {
@@ -607,7 +648,8 @@ fn rows(
         let each = each.map(
             |(choice, brings)| json!({"value": choice.0, "title": choice.1, "rating": brings.0}),
         );
-        let then = proposed.as_ref().filter(|_| !key.starts_with("folder:"));
+        let never = key.starts_with("folder:") || key == HIDE;
+        let then = proposed.as_ref().filter(|_| !never);
         let then = then.map_or(at, |then| value(then, key, choices));
         let proposal = match then.cmp(&at) {
             Less => format!("SAM recommends: {}", choices[then].1),
@@ -641,8 +683,14 @@ fn rows(
     };
     let mut rows = vec![];
     for (group, _, settings) in GROUPS {
-        let settings = settings.iter();
-        rows.extend(settings.map(|row| setting(group, *row, value(permissions, row.0, row.3))));
+        for row in settings {
+            let at = match (row.0, hides) {
+                (HIDE, None) => continue,
+                (HIDE, Some(on)) => on as usize,
+                _ => value(permissions, row.0, row.3),
+            };
+            rows.push(setting(group, *row, at));
+        }
         if group == FILES {
             for folder in &permissions.files.extra_folders {
                 let (path, access) = (folder.path.to_string_lossy(), folder.access as usize);
@@ -681,6 +729,11 @@ fn about(home: &Path, name: &str, now: Option<PathBuf>) -> String {
         Some(now) if now != at => format!("{says}, which leads to {} now.", quoted(now)),
         _ => says + ".",
     }
+}
+
+// The title of the setting `key` on an app's page.
+pub(crate) fn title(key: &str) -> &str {
+    settings().find(|row| row.0 == key).map_or(key, |row| row.1)
 }
 
 // What the app may miss most by its settings `permissions`, with the key of the
@@ -730,6 +783,9 @@ fn put(permissions: &mut Permissions, key: &str, value: &str) -> Result<(), Erro
             values.join(", "),
             quoted(value)
         )));
+    }
+    if key == HIDE {
+        return Ok(());
     }
     if let Some(path) = path {
         let folders = &mut permissions.files.extra_folders;
@@ -906,7 +962,10 @@ impl Change {
 // rises leads elsewhere than the person confirmed, and for anything new where
 // the record lacks a folder's place. Else `agreed` only shows what is new, with
 // the yes known (`Some(true)`), and is not called where nothing is. It gives the
-// reasons for which a folder granted read-write is shown read-only.
+// reasons for which a folder granted read-write is shown read-only, and what SAM
+// tells of the menu entries of others that it hid, did not hide, or cannot bring
+// back, by a change of HIDE, which needs no yes. Of an app that the person
+// removed, with its files kept, HIDE can only be turned off.
 //
 // SAM holds the app's lock alone from before it reads until all is stored
 // (run::locked), so no copy of the app runs, and stores the very text and the
@@ -922,9 +981,15 @@ pub fn set(
     agreed: impl FnOnce(Option<bool>, &Question) -> Result<(), Error>,
 ) -> Result<Vec<String>, Error> {
     let id = AppId::there(host.home(), id)?;
-    let _held = run::locked(host.runtime(), &id, Some("change what it may do"))?;
+    let held = run::locked(host.runtime(), &id, Some("change what it may do"))?;
     let (mut record, was, _) = Record::kept(host.home(), &id, true)?;
-    let change = Change::new(host, &was, &record.granted, changes)?;
+    let mut change = Change::new(host, &was, &record.granted, changes)?;
+    let hide = changes.iter().rfind(|c| c.0 == HIDE).map(|c| c.1);
+    if record.removed && hide == Some("true") {
+        return Err(failed(
+            "SAM hides no menu entries for an app that you removed. Add its AppImage again first",
+        ));
+    }
     let says = format!("With this change, {} may", id.as_str());
     let question = Question::new("Let the App Do This?", "Allow", says, change.may);
     let known = (question.risk() < Risk::ThinkTwice && !change.moved).then_some(true);
@@ -935,6 +1000,21 @@ pub fn set(
     let folder = id.folder(host.home());
     replace(&folder.join("permissions.toml"), &change.text)?;
     record.write(&folder, &change.text)?;
+    let hidden = folder.join("hidden");
+    if hide == Some("off") {
+        // The person asked for just that, so SAM names only what stays.
+        change
+            .read_only
+            .extend(menu::shown(host.home(), &id, |_| ()));
+        let _ = fs::remove_dir_all(&hidden);
+        replace(&hidden, "")?;
+        drop(held);
+        menu::refresh(&host.data);
+    } else if hide.is_some() {
+        let _ = fs::remove_file(hidden);
+        drop(held);
+        change.read_only.extend(menu::others(host, &id, true).2);
+    }
     Ok(change.read_only)
 }
 
