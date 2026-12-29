@@ -81,7 +81,9 @@ pub fn below(banner: &impl IsA<gtk::Widget>, shown: &impl IsA<gtk::Widget>) -> g
 
 // Gives `row` the keyboard's focus, to which its page scrolls, once it has a
 // layout; but never takes it from a dialog. As that closes, it gives the focus
-// back to what had it before, and only where that is gone the row gets it.
+// back to what had it before. That keeps it on the left. On the right the page was
+// built anew: what had it is gone, or is the way back, where the toolkit puts it as
+// a list closes above a page that is grey. There the row gets it.
 pub fn focus(row: &impl IsA<gtk::Widget>) {
     let waited = Cell::new(false);
     row.add_tick_callback(move |row, _| {
@@ -92,8 +94,10 @@ pub fn focus(row: &impl IsA<gtk::Widget>) {
             return glib::ControlFlow::Continue;
         }
         let at = row.root().and_then(|root| root.focus());
-        let closes = |at: gtk::Widget| at.ancestor(adw::Dialog::static_type()).is_some();
-        if !waited.get() || at.is_none_or(closes) {
+        let closes = |at: &gtk::Widget| at.ancestor(adw::Dialog::static_type()).is_some();
+        let right = |at: &gtk::Widget| at.ancestor(adw::NavigationView::static_type()).is_some();
+        let anew = |at: gtk::Widget| right(row.upcast_ref()) && right(&at);
+        if !waited.get() || at.is_none_or(|at| closes(&at) || anew(at)) {
             row.grab_focus();
         }
         glib::ControlFlow::Break
