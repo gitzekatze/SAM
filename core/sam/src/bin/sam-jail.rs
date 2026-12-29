@@ -708,20 +708,30 @@ fn shelf() -> Result<(String, Value), Error> {
 
 // Changes the settings of the apps `all` (apps::set), and shows what is new, also
 // where that needs no yes. There is no --yes: a script that wants other
-// permissions hands in a file that names them all, with add. The reply for one
-// app names it once more, as `app`.
+// permissions hands in a file that names them all, with add, for each app alone.
+// So SAM names `one` app there, whose ID it checked before it asks, but not
+// several. The reply for one app names it once more, as `app`.
 fn changed(all: &[apps::Changes]) -> Result<(String, Value), Error> {
-    let next = "Give it on a terminal. A script hands in all that the app may do: sam-jail add \
-                APPIMAGE --for ID --permissions FILE --checksum SUM --yes";
+    let one = match all {
+        [(ids, _)] if ids.len() == 1 => Some(ids[0]),
+        _ => None,
+    };
+    let next = format!(
+        "Give it on a terminal. A script hands in all that an app may do: sam-jail add APPIMAGE \
+         --for {} --permissions FILE --checksum SUM --yes",
+        one.unwrap_or("ID")
+    );
     let host = Host::new(|name| std::env::var_os(name))?;
-    let done = apps::set(&host, all, |yes, asked| agreed(yes, next, asked, &mut None))?;
+    let done = apps::set(&host, all, |yes, asked| {
+        agreed(yes, &next, asked, &mut None)
+    })?;
     done.tell.iter().for_each(|why| told(why));
     let mut data = json!({
         "apps": done.apps, "left_out": done.left_out, "undo": done.undo,
         "running": done.running, "kept": done.kept,
     });
-    if matches!(all, [(ids, _)] if ids.len() == 1) {
-        data["app"] = json!(done.apps[0]);
+    if let Some(id) = one {
+        data["app"] = json!(id);
     }
     let mut said = vec![format!(
         "SAM changed the settings of {}",
