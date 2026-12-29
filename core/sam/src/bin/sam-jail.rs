@@ -819,10 +819,9 @@ fn add(
         }
         if it.script_32 {
             told(
-                "This AppImage is a 32-bit one, but does not start with a 32-bit program, probably \
-                 as it starts with a script. SAM allows such programs only in an app that starts \
-                 with one, so this app may not start. If it does not, look for a 64-bit version \
-                 of it.",
+                "This AppImage is built for 32-bit computers, but its app seems to start with a \
+                 script. SAM allows 32-bit programs only in an app that starts with one, so this \
+                 app may not start. If it does not, look for a 64-bit version of it.",
             );
         }
     };
