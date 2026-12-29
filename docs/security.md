@@ -431,7 +431,7 @@ says at the start exactly what is lost, on the terminal or in a notification.
 - Where no notification service runs, a start from the menu tells what is
   lost only in the app's log and the desktop's.
 
-*Proven by:* `landlock_lets_write_only_below_the_writable_places_and_fences_sockets_and_signals`, `the_landlock_report_says_how_much_holds_and_whether_the_fence_does`, `the_fence_alone_refuses_a_signal_to_a_process_outside`, `layers-the-abstract-socket-fence-holds-with-the-network`, `layers-the-start-says-the-abstract-socket-fence-holds-where-it-holds`.
+*Proven by:* `landlock_lets_write_only_below_the_writable_places_and_fences_sockets_and_signals`, `the_landlock_report_says_how_much_holds_and_whether_the_fence_does`, `the_fence_alone_refuses_a_signal_to_a_process_outside`, `layers-the-start-says-the-abstract-socket-fence-holds-where-it-holds`.
 
 ### Syscall filter
 
