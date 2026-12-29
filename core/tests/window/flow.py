@@ -181,13 +181,16 @@ def beside(yes):
 
 
 # The keyboard is on the row of the app `id`, or comes to it by the key `by`. Tab
-# enters a list at its marked row, from where the key Up leads to those above.
+# enters a list at its marked row, from where the key Up leads to those above. A
+# list that is built anew may have no parent or an empty row for a moment.
 def on(id, by=""):
     def comes(part):
         if not has(part, "FOCUSED") or listed(part, id):
             return has(part, "FOCUSED")
-        beside = part.get_parent()
-        rows = [beside.get_child_at_index(at) for at in range(beside.get_child_count())]
+        if not (around := part.get_parent()):
+            return False
+        rows = [around.get_child_at_index(at) for at in range(around.get_child_count())]
+        rows = [row for row in rows if row]
         above = part in rows and any(listed(row, id) for row in rows[: rows.index(part)])
         key("Up" if by and above else by)
         time.sleep(0.2)
