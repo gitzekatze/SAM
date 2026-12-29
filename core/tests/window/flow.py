@@ -885,7 +885,8 @@ size("480x860")
 # Cancel ends an add without a word, and so does the × of its note.
 for end in "Cancel", "Dismiss":
     run("stand-in/sam-jail-gui", "stuck")
-    see("SAM looks at the app")  # Until then, an older note may have an × too.
+    see("SAM looks at the app")
+    time.sleep(1)  # An older note, which has an × too, hides for a moment yet.
     press(end)
     time.sleep(1)  # More than the end takes.
     none("SAM looks", "SAM Did Not")
