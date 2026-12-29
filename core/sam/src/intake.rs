@@ -714,7 +714,6 @@ pub fn prepare(
     }
     let read = File::open(&copy).map_err(fail)?;
     let (mut tool, offset, size) = image(&read, &appimage)?;
-    let starter = elf(&read);
     // The room is what was free before the copy, less the copy: btrfs tells
     // late what was written, so the disk may not count the copy yet.
     let limits = Limits {
@@ -780,7 +779,7 @@ pub fn prepare(
         apps,
         data: host.data.clone(),
         appimage,
-        script_32: start.is_none() && x86_32(starter),
+        script_32: start.is_none() && x86_32(elf(&read).map_err(fail)?),
         x86_32: x86_32(start),
         fingerprint: before,
         by: tool,
@@ -1005,16 +1004,19 @@ pub(crate) fn noreplace(from: &Path, to: &Path) -> io::Result<()> {
 // starts and how large it is, by which its time limit goes (see the top of
 // this file); `named` is the AppImage as the person named it. Each start asks
 // this of the person's own file too (run::same), so a stricter rule here stops
-// apps that were added before.
+// apps that were added before. A file that the system cannot read is not
+// declined as none: the drive may fail, and the file be good.
 pub fn image(copy: &File, named: &Path) -> Result<(Tool, u64, u64), Error> {
-    let size = copy.metadata().map_err(|e| failed(named, e))?.len();
+    let fail = |e| failed(named, e);
+    let size = copy.metadata().map_err(fail)?.len();
     let named = quoted(named);
     let declined = |answer, why: &str| Error::Declined {
         answer,
         why: format!("{named} {why}"),
     };
     let not = "is not an AppImage: it does not start with an ELF program";
-    let elf = elf(copy).ok_or_else(|| declined("not-appimage", not))?;
+    let elf = elf(copy).map_err(fail)?;
+    let elf = elf.ok_or_else(|| declined("not-appimage", not))?;
     let known = [
         header::EM_X86_64,
         header::EM_386,
@@ -1031,16 +1033,17 @@ pub fn image(copy: &File, named: &Path) -> Result<(Tool, u64, u64), Error> {
     let headers = u64::from(elf.e_shnum).checked_mul(elf.e_shentsize.into());
     let offset = headers.and_then(|h| h.checked_add(elf.e_shoff));
     let mut sb = [0u8; 96];
-    let got = offset
-        .and_then(|o| copy.read_at(&mut sb, o).ok())
-        .unwrap_or(0);
+    // Beyond the end is nothing to read, and the system refuses some such places.
+    let within = offset.filter(|o| *o < size);
+    let got = within.map_or(Ok(0), |o| copy.read_at(&mut sb, o));
+    let got = got.map_err(fail)?;
     let mut iso = [0u8; 88];
-    let read = copy.read_at(&mut iso, 0x8000).is_ok_and(|n| n == iso.len());
+    let read = copy.read_at(&mut iso, 0x8000);
     match (&sb[..got.min(6)], offset) {
         // The file may have grown past `size` since, as in a download.
         (b"DWARFS", Some(o)) => return Ok((Tool::Dwarfsextract, o, size.saturating_sub(o))),
         _ if got >= 4 && sb[..4] == *b"hsqs" => {}
-        _ if read && iso[1..6] == *b"CD001" => {
+        _ if read.map_err(fail)? == iso.len() && iso[1..6] == *b"CD001" => {
             // Its size in blocks of 2 KiB, as its volume descriptor states it.
             let blocks = u32::from_le_bytes(iso[80..84].try_into().unwrap_or_default());
             return Ok((Tool::Bsdtar, 0, size.min(u64::from(blocks) * 2048)));
@@ -1671,14 +1674,14 @@ fn start_program(app: &Path) -> Option<header::Header> {
     let Way::Inside(Some(file)) = walk(app, 0, Path::new("AppRun")) else {
         return None;
     };
-    elf(&open_read_only(by(&file), libc::O_NONBLOCK).ok()?)
+    elf(&open_read_only(by(&file), libc::O_NONBLOCK).ok()?).ok()?
 }
 
 // The ELF header at the start of `file`, if there is one.
-fn elf(file: &File) -> Option<header::Header> {
+fn elf(file: &File) -> io::Result<Option<header::Header>> {
     let mut head = [0u8; 64];
-    let n = file.read_at(&mut head, 0).ok()?;
-    Elf::parse_header(&head[..n]).ok()
+    let n = file.read_at(&mut head, 0)?;
+    Ok(Elf::parse_header(&head[..n]).ok())
 }
 
 // Whether `elf` is the header of a 32-bit x86 program that this computer runs as

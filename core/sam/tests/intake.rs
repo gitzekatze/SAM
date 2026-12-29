@@ -96,6 +96,12 @@ fn an_add_stores_the_app_whole_or_nothing() {
     let named = intake::prepare(&host, INSIDE.as_ref(), &large, Some("00"), false);
     let why = named.unwrap_err().to_string();
     assert!(why.contains("too little room"), "{why}");
+    // A file that the system cannot read, as on a drive that fails, may be an
+    // AppImage. Here nothing lies where this process's own memory begins.
+    let unread = Path::new("/proc/self/mem");
+    let e = intake::prepare(&host, INSIDE.as_ref(), unread, None, false).unwrap_err();
+    let system = matches!(&e, Error::Failed(why) if why.contains("os error 5"));
+    assert!(system, "{e}");
     let answers = [
         (at("note.txt", b"a note\n"), "not-appimage"),
         (at("other.AppImage", &starter(other)), "other-processor"),
@@ -141,6 +147,8 @@ fn an_add_stores_the_app_whole_or_nothing() {
             }
         }
     }
+    // No copy or backup of this folder is to read 8 TiB.
+    fs::remove_file(root.join("large")).unwrap();
     let above =
         format!("format = 1\nfiles.extra_folders = [{{ path = {root:?}, access = 'read-only' }}]");
     let refused = at("refused.toml", above.as_bytes());
