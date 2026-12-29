@@ -190,7 +190,8 @@
 // Bubblewrap: SAM looks at the second box once the app runs, only as long as
 // the app does (settled()). Where it cannot be had, the app runs on, and SAM
 // says so, with a terminal of SAM's only once the app has ended, as that one
-// is the app's until then and raw.
+// is the app's until then and raw. SAM says nothing where the app ends with 0
+// within a second of the box's failure.
 // Its input is the socket on which the app's programs ask, in the start's
 // folder, which the app's box alone shows; no handle of it stays with SAM, so
 // where the second box is not there, nobody has it and each request ends at
@@ -785,8 +786,19 @@ pub fn start(
         if !said.is_empty() {
             streams.begins();
         }
-        // It ends when this is dropped, after the app's box.
-        let beside = beside.map(|b| settled(b?, &mut child));
+        // It ends when this is dropped, after the app's box. Where the app ends
+        // with 0 within a second of the second box's failure, SAM takes it that
+        // it needed none. One that ends with an error may have.
+        let ends = |app: OwnedFd| terminal::ready([app.as_raw_fd()], 1000) == [true];
+        let beside = beside.map(|b| match settled(b?, &mut child) {
+            Err(_)
+                if process(child.id() as i32).is_ok_and(ends)
+                    && child.wait().is_ok_and(|s| s.success()) =>
+            {
+                Ok(None)
+            }
+            settled => settled,
+        });
         // An app that never ran asks for none.
         let mut lacks = || {
             if let (Some(Err(why)), false) = (&beside, said.is_empty()) {
@@ -1016,6 +1028,10 @@ fn boxed(
 // Lets the second box go on once it is built as SAM asked, and gives it back
 // once its program runs. Where `app` ends before that, for which SAM looks
 // while it waits, SAM ends the box at once, and this gives nothing back.
+//
+// The box can also fail by what the app does: Bubblewrap opens each place by
+// the name it had a moment before, so it ends with an error where the app
+// moves the place in that moment.
 fn settled((mut beside, held): (Beside, Held), app: &mut Child) -> Result<Option<Beside>, Error> {
     let mut over = || !matches!(app.try_wait(), Ok(None));
     let mut runs = waited(&held.0, &mut over);
@@ -1296,8 +1312,8 @@ pub fn remove(
     let held = locked(runtime, &id, Some("remove its sandbox"));
     if !still() {
         return Err(Error::Failed(format!(
-            "{} changed while SAM asked, so SAM removed nothing. Remove it again to see the \
-             question for what it is now.",
+            "{} changed meanwhile, so SAM left it as it is. Remove it again to see the question for \
+             what it is now.",
             id.as_str()
         )));
     }
