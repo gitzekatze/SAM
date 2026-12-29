@@ -609,7 +609,7 @@ home
 permissions.toml
 record.toml
 saved
-SAM removed appimage-app-1, appimage-other-1. What apps saved, your presets and any location that you added stay in "{root}/uninstall-kept/.local/share/sam-jail". Its programs stay until you remove them the way you installed them
+SAM removed appimage-app-1, appimage-other-1. What apps saved, your presets and any location that you added stay in "{root}/uninstall-kept/.local/share/sam-jail", and `sam-jail uninstall --yes` deletes them. Its programs stay until you remove them the way you installed them
 "{root}/uninstall-kept/"
 sam-jail: SAM removed appimage-app-1. Not all is gone:
 - The settings of appimage-other-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-other-1`.
@@ -620,7 +620,7 @@ record.toml
 SAM removed appimage-app-1, appimage-other-1. Its folders in your home are gone. Its programs stay until you remove them the way you installed them
 SAM removed no app. Its folders in your home are gone. Its programs stay until you remove them the way you installed them
 SAM saved your preset "Mine"
-SAM removed no app. What apps saved, your presets and any location that you added stay in "{root}/uninstall-kept/.local/share/sam-jail". Its programs stay until you remove them the way you installed them
+SAM removed no app. What apps saved, your presets and any location that you added stay in "{root}/uninstall-kept/.local/share/sam-jail", and `sam-jail uninstall --yes` deletes them. Its programs stay until you remove them the way you installed them
 .local/share/sam-jail
 .local/share/sam-jail/presets
 .local/share/sam-jail/presets/Mine.toml
@@ -628,11 +628,11 @@ SAM removed no app. Its folders in your home are gone. Its programs stay until y
 ''']
 
 # What an uninstall leaves, it names. An app that runs, for which its lock
-# stands, stays, and one whose record SAM cannot read goes. A remove that was
-# killed leaves an app that lacks a part, or at its very end an empty folder:
-# both go, also with what a killed SAM left of a file. A menu entry whose
-# command the person changed stays, and so do the folder of an add that runs,
-# for which its lock stands, and a folder that SAM cannot look into, one with a
+# stands, stays, and the person's presets with it. One whose record SAM cannot
+# read goes. A remove that was killed leaves an app that lacks a part, or at its
+# very end an empty folder: both go, also with what a killed SAM left of a file. A
+# menu entry whose command the person changed stays, and so do the folder of an add
+# that runs, for which its lock stands, and a folder that SAM cannot look into, one with a
 # file named as a record beside others, one with a folder so named, an app
 # without its record, which a remove still takes, and the logs of an app that is
 # gone. The next uninstall, once they are gone, ends the work.
@@ -644,7 +644,8 @@ Name=App
 ''', '''
 add App.AppImage; cp App.AppImage Other.AppImage; add Other.AppImage; "$0" run $app >/dev/null 2>&1
 echo "format = 2" >$apps/appimage-other-1/record.toml
-flock -s $starts/.$app.lock "$0" --json uninstall --yes; echo "code $?"; ls -A $apps
+"$0" set preset:Mine
+flock -s $starts/.$app.lock "$0" --json uninstall --yes; echo "code $?"; ls -A $apps; ls $apps/../presets
 rm -r $at/app; touch $at/record.123; cd $apps
 mkdir -p appimage-empty-1 .adding-1-1 appimage-lost-1/home closed/old notes photos/record.toml
 echo mine | tee notes/record.toml >notes/file; chmod 0 closed; cd - >/dev/null
@@ -654,9 +655,11 @@ rm -r .local/state/sam-jail/logs/old
 (cd $apps; ls -d closed/old photos/record.toml; cat notes/record.toml notes/file; rm -r closed notes photos)
 "$0" remove appimage-lost-1 --yes; "$0" uninstall --yes; echo "code $?"; look
 ''', '''
-{"data":{"answer":"something-stays","kept":["appimage-app-1"],"left":false,"removed":["appimage-other-1"]},"error":"SAM removed appimage-other-1. Not all is gone:\n- appimage-app-1 is running (maybe only in the system tray). Close it first, then remove its sandbox.","ok":false}
+SAM saved your preset "Mine"
+{"data":{"answer":"something-stays","kept":["appimage-app-1"],"left":false,"removed":["appimage-other-1"]},"error":"SAM removed appimage-other-1. Not all is gone:\n- appimage-app-1 is running (maybe only in the system tray). Close it first, then remove its sandbox.\n- Your presets stay as long as one of these apps does","ok":false}
 code 1
 appimage-app-1
+Mine.toml
 sam-jail: SAM removed appimage-app-1, appimage-empty-1. Not all is gone:
 - the menu entry "{root}/uninstall-again/.local/share/applications/sam-appimage-app-1.desktop" stays: its command was changed
 - "{root}/uninstall-again/.local/share/sam-jail/apps" stays: it still holds ".adding-1-1", "appimage-lost-1", "closed", "notes", "photos". Look into each first, and move what is yours elsewhere. Where it is an app, "sam-jail remove ID" deletes its folder with all in it. A name that begins with ".adding" is an add under way, or what one left that SAM cannot delete

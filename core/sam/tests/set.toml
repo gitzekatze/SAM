@@ -6,7 +6,8 @@
 # question, runs a script, gives an answer, and shows each other line; a "no" with
 # no question before the reply shows that SAM did not ask. "cut" is a yes that
 # breaks off before its line ends. More IDs may stand before the changes, and it
-# ends with SAM's exit code. `back` asks for the change that the last line of the
+# ends with SAM's exit code. What takes the change of one app back, ask.py shows
+# only where `undo` is in its environment. `back` asks for the change that the last line of the
 # file `reply` names in `undo`. `stored` shows what is on in the permissions file,
 # or with "all" each key, `each` what is on for each app that it names, and `led`
 # where the granted folders led when the person confirmed them.
@@ -49,6 +50,9 @@ sam = subprocess.Popen([command, "--ask", os.environ.get("verb", "set"), app, *c
 for line in sam.stdout:
     said = json.loads(line)
     if "ask" not in said:
+        data = said.get("data") or {}
+        if "app" in data and "undo" not in os.environ:
+            data.pop("undo", None)
         print(json.dumps(said, sort_keys=True))
         continue
     print("{title} [{button}] {says}".format(**said["ask"]))
@@ -1194,7 +1198,7 @@ python3 type.py y "$0" remove preset:Two; python3 type.py delete "$0" remove pre
 echo; long=$(printf '%064d' 0 | tr 0 a)
 for name in $long a=b 'a"b' -x 'Für zwei'; do "$0" set "preset:$name"; done
 for name in "" .x .. a/b ${long}a '<b>' '!' ' a' 'a
-b'; do "$0" set "preset:$name" like=$app; done | sed '2,$s/ SAM takes .*//'
+b'; do "$0" set "preset:$name" like=$app 2>&1; done | sed '2,$s/ SAM takes .*//'
 LC_ALL=C ls $presets
 ''', '''
 {"data": {"preset": "One"}, "ok": true}
@@ -1207,16 +1211,16 @@ format=1
 {"data": {"preset": "New"}, "ok": true}
 files.extra_folders=[{'path': '/a=b', 'access': 'read-write'}] format=1
 
-You have a preset "One" already. Its settings are replaced by those of a new one. Apps that used it keep their current settings.
+You have a preset "One" already. Its settings are replaced.Apps that used it keep their current settings.
 sam-jail: SAM changed nothing without your yes. Give it on a terminal, or remove the preset with --yes
 1
-Replace This Preset? [Replace] You have a preset "One" already. Its settings are replaced by those of appimage-two-1. Apps that used it keep their current settings.
+Replace This Preset? [Replace] You have a preset "One" already. Its settings are replaced.Apps that used it keep their current settings.
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 files.extra_folders=[{'path': '/work', 'access': 'read-only'}] files.user_folders.documents=read-only format=1 network.access=full
-Replace This Preset? [Replace] You have a preset "One" already. Its settings are replaced by those of appimage-two-1. Apps that used it keep their current settings.
+Replace This Preset? [Replace] You have a preset "One" already. Its settings are replaced.Apps that used it keep their current settings.
 {"data": {"preset": "One"}, "ok": true}
 files.extra_folders=[{'path': '/work', 'access': 'read-only'}] files.user_folders.documents=read-only format=1 network.access=full
-Replace This Preset? [Replace] You have a preset "One" already. Its settings are replaced by those of a new one. Apps that used it keep their current settings.
+Replace This Preset? [Replace] You have a preset "One" already. Its settings are replaced.Apps that used it keep their current settings.
 {"data": {"preset": "One"}, "ok": true}
 format=1
 To replace this preset, type replace: y 1
@@ -1256,7 +1260,7 @@ SAM saved your preset "a=b"
 SAM saved your preset "a\"b"
 SAM saved your preset "-x"
 SAM saved your preset "Für zwei"
-sam-jail: "" is no name for a preset. SAM takes up to 64 signs on one line, with a letter or digit, without /, < and >, and no dot at the start
+sam-jail: "" is no name for a preset. SAM takes up to 64 visible signs, with a letter or digit, but no /, < or >, no dot at the start, and no space at an end or beside another
 sam-jail: ".x" is no name for a preset.
 sam-jail: ".." is no name for a preset.
 sam-jail: "a/b" is no name for a preset.
@@ -1300,7 +1304,7 @@ echo; "$0" --json presets | python3 -c 'import json, sys
 for one in json.load(sys.stdin)["data"]["presets"]:
     groups, rows = one["groups"], one["rows"]
     print(one["name"], bool(one["says"]), one["risk"], one["raises"], len(rows), len(groups), sep=" | ")
-    print("-", groups[0]["line"], *(row["label"] for row in rows if row["label"]), sep=" | ")
+    print("-", *(row["label"] for row in rows if row["label"]), sep=" | ")
     print("-", *(row["hint"] for row in rows if row["hint"]))'
 echo; broken=$presets/Broken.toml; cp $broken was; preset Broken no true network.access=full | short
 ask no true like=preset:Broken | short; cmp $broken was && echo "it is as before"
@@ -1325,28 +1329,28 @@ SAM cannot use your preset "Link": Too many levels of symbolic links (os error 4
 "Zero"
 
 Broken | True |  |  | 0 | 9
-- | How much an app can reach with the settings below.
+-
 -
 Good | False | dangerous | Set by the riskiest: /var/none | 17 | 9
-- | How much an app can reach with the settings below. | Full network | Extra read-only folders
+- | Full network | Extra read-only folders
 - The app may forget your logins, as "Passwords & keyring" is off for it
 Large | True |  |  | 0 | 9
-- | How much an app can reach with the settings below.
+-
 -
 Link | True |  |  | 0 | 9
-- | How much an app can reach with the settings below.
+-
 -
 Zero | False |  |  | 16 | 9
-- | How much an app can reach with the settings below.
+-
 - The app has no internet, as "Network access" is off for it
 
 {"data": null, "error": "SAM cannot use your preset \"Broken\": the permissions file, line 2: unknown field `home`
 {"data": null, "error": "SAM cannot use your preset \"Broken\": the permissions file, line 2: unknown field `home`
 it is as before
-Replace This Preset? [Replace] You have a preset "Broken" already. Its settings are replaced by those of appimage-app-1. Apps that used it keep their current settings.
+Replace This Preset? [Replace] You have a preset "Broken" already. Its settings are replaced.Apps that used it keep their current settings.
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 it is as before
-Replace This Preset? [Replace] You have a preset "Broken" already. Its settings are replaced by those of appimage-app-1. Apps that used it keep their current settings.
+Replace This Preset? [Replace] You have a preset "Broken" already. Its settings are replaced.Apps that used it keep their current settings.
 {"data": {"preset": "Broken"}, "ok": true}
 format=1
 {"data": {"preset": "Good"}, "ok": true}
@@ -1364,15 +1368,20 @@ it is as before
 
 # An app gets what a preset holds through the same change and the same question as
 # by hand: only what is new to it is named, and what the preset lacks goes, a folder
-# that the person added too, but not what no preset holds, such as X11. Several
-# apps get it by one question, which `undo` takes back; what another program writes
-# into the preset while SAM asks is not in it. A preset stands beside another app's
-# own change. What becomes of the preset later changes no app.
+# that the person added too, but not what no preset holds, such as X11. The question
+# also names what the app loses, and `undo` takes it all back, for one app and for
+# several, which get it by one question; what another program writes into the preset
+# while SAM asks is not in it. A preset stands beside another app's own change. What
+# becomes of the preset later changes no app.
+#
+# SAM asks about anything new that a preset gives, also where nothing of it is risky
+# and SAM would not ask about the same change by hand. Where a folder in it is a link
+# by now, the question says where that leads.
 #
 # What a program wrote into a preset is judged like all else: the question names
-# what is Dangerous, a folder that is there twice has its last level, and X11 does
-# not count. A preset may hold a folder that a place rule refuses, but no app gets
-# it.
+# what is Dangerous, a folder that is there twice, spelled in two ways, is one with
+# its last level, and X11 does not count. A preset may hold a folder that a place
+# rule refuses, but no app gets it.
 applies = ['''
 format = 1
 network.access = "full"
@@ -1385,35 +1394,51 @@ Name=App
 echo "format = 1" >two.toml; add; add Two two.toml; add Three two.toml; mkdir .ssh
 preset Mine no true; preset Mine no true desktop.saved_logins=true files.user_folders.documents=read-only \
     folder:/work=read-only
-ask no true like=preset:Mine; stored; ask yes true like=preset:Mine; stored; ask no true like=preset:Mine
+ask no true like=preset:Mine; stored; undo=1 python3 ask.py "$0" $app yes true like=preset:Mine | tee reply
+stored; back yes; stored; ask yes true like=preset:Mine >/dev/null; stored; ask no true like=preset:Mine
 echo; ask yes true $two like=preset:Mine | tee reply; each $two; back no; each $two
 ask yes "echo 'format = 1' >$presets/Mine.toml" $two like=preset:Mine >/dev/null; each $two
 ask no true like=preset:Mine $two desktop.sound=true; each $app $two
 preset Mine no true network.access=full; stored; forget Mine yes true | tail -n 1; stored
+echo; mkdir shared two; preset Low no true
+preset Low no true desktop.sound=true files.user_folders.documents=read-only "folder:$PWD/shared=read-only"
+low() { python3 ask.py "$0" $three no true "$@"; }
+low like=preset:Low; rmdir shared; ln -s two shared; low like=preset:Low
+low desktop.sound=true files.user_folders.documents=read-only; each $three; ask no true $two like=preset:Low
 echo; cat >$presets/Hand.toml <<'END'
 format = 1
 network.access = "full"
 desktop = { x11 = true, saved_logins = true }
 files.extra_folders = [{ path = "/work/", access = "read-only" }, { path = "/work", access = "read-write" }]
 END
-python3 ask.py "$0" $three yes true like=preset:Hand; each $three
+undo=1 python3 ask.py "$0" $three yes true like=preset:Hand | tee reply; each $three
+preset Hand no true folder:/work=read-only network.access=off devices.game_controllers=true
+low like=preset:Hand; back no; each $three
 echo; preset Keys no true; preset Keys no true "folder:$PWD/.ssh=read-only"
 "$0" presets | grep -o 'Refused. place rule 2'; ask yes true $two like=preset:Keys; stored
 ask no true like=preset:Mine; ask no true like=preset:../Hand | cut -c1-60
 ''', '''
 {"data": {"preset": "Mine"}, "ok": true}
 {"data": {"preset": "Mine"}, "ok": true}
-Let the App Do This? [Allow] With this change, appimage-app-1 may
+Let the App Do This? [Allow] appimage-app-1 loses: "Network access", "/own"
+With this change, appimage-app-1 may
 - [Harmless] read your Documents folder
 - [Some access] read "/work"
 - [Think twice] read and change all passwords in your keyring
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 desktop.x11=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] format=1 network.access=full
-Let the App Do This? [Allow] With this change, appimage-app-1 may
+Let the App Do This? [Allow] appimage-app-1 loses: "Network access", "/own"
+With this change, appimage-app-1 may
 - [Harmless] read your Documents folder
 - [Some access] read "/work"
 - [Think twice] read and change all passwords in your keyring
+{"data": {"app": "appimage-app-1", "undo": ["appimage-app-1", "desktop.saved_logins=off", "files.user_folders.documents=off", "folder:/own=read-only", "folder:/work=off", "network.access=full"]}, "ok": true}
+desktop.saved_logins=True desktop.x11=True files.extra_folders=[{'path': '/work', 'access': 'read-only'}] files.user_folders.documents=read-only format=1
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Some access] read "/own"
+- [Think twice] use every network, and services on this computer
 {"data": {"app": "appimage-app-1"}, "ok": true}
+desktop.x11=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] format=1 network.access=full
 desktop.saved_logins=True desktop.x11=True files.extra_folders=[{'path': '/work', 'access': 'read-only'}] files.user_folders.documents=read-only format=1
 {"data": {"app": "appimage-app-1"}, "ok": true}
 
@@ -1434,13 +1459,42 @@ desktop.x11=True format=1
 {"data": {"preset": "Mine"}, "ok": true}
 desktop.x11=True format=1
 
+{"data": {"preset": "Low"}, "ok": true}
+{"data": {"preset": "Low"}, "ok": true}
 Let the App Do This? [Allow] With this change, appimage-three-1 may
+- [Harmless] read your Documents folder
+- [Some access] read "{root}/applies/shared"
+- [Some access] play sound and record the microphone
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Let the App Do This? [Allow] With this change, appimage-three-1 may
+- [Harmless] read your Documents folder
+- [Some access] read "{root}/applies/shared", which leads to "{root}/applies/two" now
+- [Some access] play sound and record the microphone
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"app": "appimage-three-1"}, "ok": true}
+desktop.sound=True files.user_folders.documents=read-only format=1
+Let These Apps Do This? [Allow] appimage-two-1 loses: "Passwords & keyring","/work"
+With this change, the apps named in each line may
+- [Harmless] read your Documents folder: appimage-app-1
+- [Some access] play sound and record the microphone: appimage-app-1
+- [Some access] read "{root}/applies/shared", which leads to "{root}/applies/two" now: appimage-app-1, appimage-two-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+
+Let the App Do This? [Allow] appimage-three-1 loses: "Sound & microphone", "Documents"
+With this change, appimage-three-1 may
 - [Think twice] read and change "/work"
 - [Think twice] use every network, and services on this computer
 - [Think twice] read and change all passwords in your keyring
 - [Dangerous] send all passwords in your keyring to anyone
-{"data": {"app": "appimage-three-1"}, "ok": true}
+{"data": {"app": "appimage-three-1", "undo": ["appimage-three-1", "desktop.saved_logins=off", "desktop.sound=true", "files.user_folders.documents=read-only", "folder:/work=off", "network.access=off"]}, "ok": true}
 desktop.saved_logins=True files.extra_folders=[{'path': '/work', 'access': 'read-write'}] format=1 network.access=full
+{"data": {"preset": "Hand"}, "ok": true}
+Let the App Do This? [Allow] appimage-three-1 loses: "Network access", "/work" (it can still read there)
+With this change, appimage-three-1 may
+- [Some access] use and recognise your game controllers, and fake their presses for other programs
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"app": "appimage-three-1"}, "ok": true}
+desktop.sound=True files.user_folders.documents=read-only format=1
 
 {"data": {"preset": "Keys"}, "ok": true}
 {"data": {"preset": "Keys"}, "ok": true}

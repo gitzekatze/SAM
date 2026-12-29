@@ -353,7 +353,7 @@ SAM saved your preset "Mine"
 - [Some access] read and change files you open with it
 note: You have no preset "None"
 - [Some access] read and change files you open with it
-note: "" is no name for a preset. SAM takes up to 64 signs on one line, with a letter or digit, without /, < and >, and no dot at the start
+note: "" is no name for a preset. SAM takes up to 64 visible signs, with a letter or digit, but no /, < or >, no dot at the start, and no space at an end or beside another
 - [Some access] read and change files you open with it
 - [Some access] read and change files you open with it
 - [Some access] play sound and record the microphone
