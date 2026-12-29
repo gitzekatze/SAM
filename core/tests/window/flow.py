@@ -217,14 +217,17 @@ def see_all(wanted, step=""):
         time.sleep(0.05)
 
 
-# Ends the test at the step `step`, with all that was on the screen.
+# Ends the test at the step `step`, with all that was on the screen. It says so first:
+# a window that hangs answers late or never where its parts are, until flow.sh cuts
+# the test off.
 def fail(step):
     late = f", as the whole test took more than {LIMIT}" if since() > LIMIT else ""
+    print(f"FAIL {step}, after {since():.0f} seconds{late}")
     for part in last:
         print("    ", part.get_role_name(), part.get_name(), has(part, "FOCUSED"), place(part))
     if trouble:
         print("     The last look failed, so this may be older:", trouble.message)
-    sys.exit(f"FAIL {step}, after {since():.0f} seconds{late}")
+    sys.exit(1)
 
 
 # Where the part is now, if it is still there and has a place at all.
