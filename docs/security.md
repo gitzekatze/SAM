@@ -1028,6 +1028,12 @@ out of the reader's list.
   also one that looks like SAM's, and can change or close SAM's own. So a
   notification helps you to read, but protects nothing. This also concerns the
   one that says that a layer of the box is missing.
+- SAM hands the words of its own notifications to `busctl` as arguments. While
+  that runs, which is a moment, or some seconds where the desktop answers late,
+  other users of the computer can read them wherever the system shows everyone
+  the commands of all users, as most systems do. The words are the app's ID and
+  the host of a web link that the app asks for, or what went wrong with the
+  app's start, which may name a folder.
 - A mail link can name a file to attach. SAM passes the link on unchanged; what
   your mail program does with it, and whether it shows it, is up to that
   program.
