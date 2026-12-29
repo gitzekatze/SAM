@@ -31,7 +31,8 @@ echo "$0" > real
 home=home/.local/share/sam-jail/apps/app/home
 mkdir -m 700 "$home"
 case $PWD in
-*-alone | *-fails | *-short) echo 1 ;;
+*-alone | *-short) echo 1 ;;
+*-fails) echo 5 ;;
 *-hangs | *-stuck) echo 10 ;;
 *-runs) echo 600 ;;
 *) echo 50 ;;
