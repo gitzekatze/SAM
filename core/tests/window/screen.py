@@ -500,7 +500,9 @@ def pick(id):
 
 
 # Between a narrow and a wide window the toolkit hides all for a moment, and a key
-# pressed then is lost.
+# pressed then is lost. After a page opened or closed, a step first waits until the one
+# before it is gone: in the first frame of that slide the toolkit would draw a shadow
+# that has no place yet, and warn, so that flow.sh fails.
 def size(pixels="1180x800"):
     run("swaymsg", f"output * resolution {pixels}")
     time.sleep(1)
