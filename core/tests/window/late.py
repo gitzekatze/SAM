@@ -7,7 +7,7 @@ import json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    answer, at, away, back, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight, key,
+    answer, at, away, back, beside, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight, key,
     label, lines, listed, low, named, none, on, parts, pick, press, run, see, see_all, since, size, to, top, widen, write,
     wrong,
 )
@@ -457,6 +457,32 @@ write("stand-in/info.json", replies)
 key("F5")
 top("<b> & _x")
 gone("Said after")
+
+# A page as narrow as the smallest window leaves out of its head what the app may do,
+# however high it is: each of these labels would take a line, and no setting would be in
+# sight. As a wide window shrinks to that at once, the toolkit lays the head out with all
+# of them once more. Where that left what is below less than no room, it would warn, and
+# flow.sh fails.
+many = json.loads(replies)
+rows = many["data"]["rows"]
+rows += [{**rows[1], "key": f"files.{n}", "title": f"Folder {n}", "label": f"In the head {n}"} for n in range(22)]
+write("stand-in/info.json", json.dumps(many))
+size("1400x600")
+key("F5")
+label("In the head 21")
+heads = [part for part in parts() if part.get_role_name() == "label" and part.get_name() == "Sandboxed"]
+whole = max(box(part).width for part in heads if box(part).x > 500)  # Right of the list.
+size("360x294")
+beside(False)
+size("360x660")
+see("Risk of these settings", lambda part: 0 < box(part).y <= 660 - box(part).height)
+none("In the head")
+see("Sandboxed", lambda part: part.get_role_name() == "label" and box(part).width >= whole)
+run("grim", "narrow-high.png")
+write("stand-in/info.json", replies)
+size("480x860")
+key("F5")
+gone("Folder 21")
 back("appimage-example-1")
 
 # After that yes the person may go elsewhere. SAM goes on, and stays where they
