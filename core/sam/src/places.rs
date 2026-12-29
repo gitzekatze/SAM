@@ -800,7 +800,7 @@ impl Host {
     // above it, nor a place of rule 5 outside the home. A home that lies in
     // one, as a guest session's home in /tmp does, keeps its own, so that
     // a file handed in there is judged by rule 2 as well.
-    fn keep(&self, real: &Path) -> bool {
+    pub(crate) fn keep(&self, real: &Path) -> bool {
         let system = self.system.iter().any(|s| real.starts_with(&s.real));
         let inside = real.starts_with(&self.home) || self.in_drives(real);
         !self.home.starts_with(real) && (inside || !system)
@@ -1099,7 +1099,7 @@ pub fn real_path(path: &Path) -> Result<PathBuf, Error> {
 // real_path's work, with each link followed on the way added to `ways`,
 // at the place where it lies. With `as_named`, a part that cannot be looked
 // at is kept as named too, as one that does not exist is.
-fn resolve(path: &Path, as_named: bool, ways: &mut Vec<PathBuf>) -> io::Result<PathBuf> {
+pub(crate) fn resolve(path: &Path, as_named: bool, ways: &mut Vec<PathBuf>) -> io::Result<PathBuf> {
     fn push(todo: &mut Vec<OsString>, path: &Path) {
         todo.extend(path.components().rev().map(|c| c.as_os_str().to_owned()));
     }

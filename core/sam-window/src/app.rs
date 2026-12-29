@@ -16,7 +16,7 @@
 
 use crate::call::{in_terminal, sam, until, Ended, Info, Row, Settings};
 use crate::head::{self, Head};
-use crate::window::{below, focus, Main, Run};
+use crate::window::{below, focus, grey, Main, Run};
 use crate::{ask, pages};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
@@ -97,8 +97,16 @@ pub fn open(main: &Rc<Main>, id: &str) {
     let launch = head::main("Lau_nch", "media-playback-start-symbolic", "Start the app");
     head.does.append(&remove);
     head.does.append(&launch);
-    let grey = content.bind_property("sensitive", &head.does, "sensitive");
-    grey.sync_create().build();
+    head.does.set_sensitive(false);
+    content.connect_sensitive_notify(clone!(
+        #[weak(rename_to = does)]
+        head.does,
+        move |content| {
+            does.set_sensitive(content.get_sensitive());
+            grey(content.upcast_ref());
+            grey(does.upcast_ref());
+        }
+    ));
     main.pages.replace(std::slice::from_ref(&page));
     let app = Rc::new(AppPage {
         main: main.clone(),
@@ -179,6 +187,10 @@ impl AppPage {
                 if self.again.get() || self.shown.borrow().as_ref() != Some(&now) {
                     self.show(now);
                 }
+                // Also where the app ended and nothing was built anew, or where the
+                // page is grey still.
+                grey(self.content.upcast_ref());
+                grey(self.head.does.upcast_ref());
             }
             Err(e) => {
                 let (main, id) = (self.main.clone(), self.id.clone());
