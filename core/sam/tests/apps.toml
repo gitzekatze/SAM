@@ -656,7 +656,7 @@ rm -r .local/state/sam-jail/logs/old
 "$0" remove appimage-lost-1 --yes; "$0" uninstall --yes; echo "code $?"; look
 ''', '''
 SAM saved your preset "Mine"
-{"data":{"answer":"something-stays","kept":["appimage-app-1"],"left":false,"removed":["appimage-other-1"]},"error":"SAM removed appimage-other-1. Not all is gone:\n- appimage-app-1 is running (maybe only in the system tray). Close it first, then remove its sandbox.\n- Your presets stay as long as one of these apps does","ok":false}
+{"data":{"answer":"something-stays","kept":["appimage-app-1"],"left":false,"removed":["appimage-other-1"]},"error":"SAM removed appimage-other-1. Not all is gone:\n- appimage-app-1 is running (maybe only in the system tray). Close it first, then remove its sandbox.\n- Your presets stay too. Once these apps are gone, `sam-jail uninstall --yes` deletes them","ok":false}
 code 1
 appimage-app-1
 Mine.toml

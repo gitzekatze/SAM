@@ -1211,16 +1211,16 @@ format=1
 {"data": {"preset": "New"}, "ok": true}
 files.extra_folders=[{'path': '/a=b', 'access': 'read-write'}] format=1
 
-You have a preset "One" already. Its settings are replaced.Apps that used it keep their current settings.
+You have a preset "One" already. Its settings are replaced. Apps that used it keep their current settings.
 sam-jail: SAM changed nothing without your yes. Give it on a terminal, or remove the preset with --yes
 1
-Replace This Preset? [Replace] You have a preset "One" already. Its settings are replaced.Apps that used it keep their current settings.
+Replace This Preset? [Replace] You have a preset "One" already. Its settings are replaced. Apps that used it keep their current settings.
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 files.extra_folders=[{'path': '/work', 'access': 'read-only'}] files.user_folders.documents=read-only format=1 network.access=full
-Replace This Preset? [Replace] You have a preset "One" already. Its settings are replaced.Apps that used it keep their current settings.
+Replace This Preset? [Replace] You have a preset "One" already. Its settings are replaced. Apps that used it keep their current settings.
 {"data": {"preset": "One"}, "ok": true}
 files.extra_folders=[{'path': '/work', 'access': 'read-only'}] files.user_folders.documents=read-only format=1 network.access=full
-Replace This Preset? [Replace] You have a preset "One" already. Its settings are replaced.Apps that used it keep their current settings.
+Replace This Preset? [Replace] You have a preset "One" already. Its settings are replaced. Apps that used it keep their current settings.
 {"data": {"preset": "One"}, "ok": true}
 format=1
 To replace this preset, type replace: y 1
@@ -1304,7 +1304,7 @@ echo; "$0" --json presets | python3 -c 'import json, sys
 for one in json.load(sys.stdin)["data"]["presets"]:
     groups, rows = one["groups"], one["rows"]
     print(one["name"], bool(one["says"]), one["risk"], one["raises"], len(rows), len(groups), sep=" | ")
-    print("-", *(row["label"] for row in rows if row["label"]), sep=" | ")
+    print("-", groups[0]["line"], *(row["label"] for row in rows if row["label"]), sep=" | ")
     print("-", *(row["hint"] for row in rows if row["hint"]))'
 echo; broken=$presets/Broken.toml; cp $broken was; preset Broken no true network.access=full | short
 ask no true like=preset:Broken | short; cmp $broken was && echo "it is as before"
@@ -1329,28 +1329,28 @@ SAM cannot use your preset "Link": Too many levels of symbolic links (os error 4
 "Zero"
 
 Broken | True |  |  | 0 | 9
--
+- | How much an app can reach with the settings below.
 -
 Good | False | dangerous | Set by the riskiest: /var/none | 17 | 9
-- | Full network | Extra read-only folders
+- | How much an app can reach with the settings below. | Full network | Extra read-only folders
 - The app may forget your logins, as "Passwords & keyring" is off for it
 Large | True |  |  | 0 | 9
--
+- | How much an app can reach with the settings below.
 -
 Link | True |  |  | 0 | 9
--
+- | How much an app can reach with the settings below.
 -
 Zero | False |  |  | 16 | 9
--
+- | How much an app can reach with the settings below.
 - The app has no internet, as "Network access" is off for it
 
 {"data": null, "error": "SAM cannot use your preset \"Broken\": the permissions file, line 2: unknown field `home`
 {"data": null, "error": "SAM cannot use your preset \"Broken\": the permissions file, line 2: unknown field `home`
 it is as before
-Replace This Preset? [Replace] You have a preset "Broken" already. Its settings are replaced.Apps that used it keep their current settings.
+Replace This Preset? [Replace] You have a preset "Broken" already. Its settings are replaced. Apps that used it keep their current settings.
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 it is as before
-Replace This Preset? [Replace] You have a preset "Broken" already. Its settings are replaced.Apps that used it keep their current settings.
+Replace This Preset? [Replace] You have a preset "Broken" already. Its settings are replaced. Apps that used it keep their current settings.
 {"data": {"preset": "Broken"}, "ok": true}
 format=1
 {"data": {"preset": "Good"}, "ok": true}
@@ -1369,10 +1369,11 @@ it is as before
 # An app gets what a preset holds through the same change and the same question as
 # by hand: only what is new to it is named, and what the preset lacks goes, a folder
 # that the person added too, but not what no preset holds, such as X11. The question
-# also names what the app loses, and `undo` takes it all back, for one app and for
-# several, which get it by one question; what another program writes into the preset
-# while SAM asks is not in it. A preset stands beside another app's own change. What
-# becomes of the preset later changes no app.
+# also names what SAM takes from the app, or a note does where nothing is new and SAM
+# asks nothing, and `undo` takes it all back, for one app and for several, which get
+# it by one question; what another program writes into the preset while SAM asks is
+# not in it. A preset stands beside another app's own change. What becomes of the
+# preset later changes no app.
 #
 # SAM asks about anything new that a preset gives, also where nothing of it is risky
 # and SAM would not ask about the same change by hand. Where a folder in it is a link
@@ -1414,20 +1415,21 @@ END
 undo=1 python3 ask.py "$0" $three yes true like=preset:Hand | tee reply; each $three
 preset Hand no true folder:/work=read-only network.access=off devices.game_controllers=true
 low like=preset:Hand; back no; each $three
-echo; preset Keys no true; preset Keys no true "folder:$PWD/.ssh=read-only"
+echo; preset Keys no true; low $app like=preset:Keys | tee reply; back no; low like=preset:Keys; each $three
+preset Keys no true "folder:$PWD/.ssh=read-only"
 "$0" presets | grep -o 'Refused. place rule 2'; ask yes true $two like=preset:Keys; stored
 ask no true like=preset:Mine; ask no true like=preset:../Hand | cut -c1-60
 ''', '''
 {"data": {"preset": "Mine"}, "ok": true}
 {"data": {"preset": "Mine"}, "ok": true}
-Let the App Do This? [Allow] appimage-app-1 loses: "Network access", "/own"
+Let the App Do This? [Allow] SAM takes from appimage-app-1: "Network access", "/own"
 With this change, appimage-app-1 may
 - [Harmless] read your Documents folder
 - [Some access] read "/work"
 - [Think twice] read and change all passwords in your keyring
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 desktop.x11=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] format=1 network.access=full
-Let the App Do This? [Allow] appimage-app-1 loses: "Network access", "/own"
+Let the App Do This? [Allow] SAM takes from appimage-app-1: "Network access", "/own"
 With this change, appimage-app-1 may
 - [Harmless] read your Documents folder
 - [Some access] read "/work"
@@ -1473,14 +1475,14 @@ Let the App Do This? [Allow] With this change, appimage-three-1 may
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 {"data": {"app": "appimage-three-1"}, "ok": true}
 desktop.sound=True files.user_folders.documents=read-only format=1
-Let These Apps Do This? [Allow] appimage-two-1 loses: "Passwords & keyring","/work"
+Let These Apps Do This? [Allow] SAM takes from appimage-two-1: "Passwords & keyring", "/work"
 With this change, the apps named in each line may
 - [Harmless] read your Documents folder: appimage-app-1
 - [Some access] play sound and record the microphone: appimage-app-1
 - [Some access] read "{root}/applies/shared", which leads to "{root}/applies/two" now: appimage-app-1, appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 
-Let the App Do This? [Allow] appimage-three-1 loses: "Sound & microphone", "Documents"
+Let the App Do This? [Allow] SAM takes from appimage-three-1: "Sound & microphone", "Documents"
 With this change, appimage-three-1 may
 - [Think twice] read and change "/work"
 - [Think twice] use every network, and services on this computer
@@ -1489,7 +1491,7 @@ With this change, appimage-three-1 may
 {"data": {"app": "appimage-three-1", "undo": ["appimage-three-1", "desktop.saved_logins=off", "desktop.sound=true", "files.user_folders.documents=read-only", "folder:/work=off", "network.access=off"]}, "ok": true}
 desktop.saved_logins=True files.extra_folders=[{'path': '/work', 'access': 'read-write'}] format=1 network.access=full
 {"data": {"preset": "Hand"}, "ok": true}
-Let the App Do This? [Allow] appimage-three-1 loses: "Network access", "/work" (it can still read there)
+Let the App Do This? [Allow] SAM takes from appimage-three-1: "Network access", "/work" (stays read-only)
 With this change, appimage-three-1 may
 - [Some access] use and recognise your game controllers, and fake their presses for other programs
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
@@ -1497,6 +1499,12 @@ With this change, appimage-three-1 may
 desktop.sound=True files.user_folders.documents=read-only format=1
 
 {"data": {"preset": "Keys"}, "ok": true}
+{"note": "SAM takes from appimage-three-1: \"Sound & microphone\", \"Documents\""}
+{"data": {"apps": ["appimage-three-1", "appimage-app-1"], "left_out": [], "undo": ["appimage-three-1", "desktop.sound=true", "files.user_folders.documents=read-only"]}, "ok": true}
+{"data": {"app": "appimage-three-1"}, "ok": true}
+{"note": "SAM takes from appimage-three-1: \"Sound & microphone\", \"Documents\""}
+{"data": {"app": "appimage-three-1"}, "ok": true}
+format=1
 {"data": {"preset": "Keys"}, "ok": true}
 Refused] place rule 2
 {"data": null, "error": "SAM leaves out appimage-app-1: place rule 2: the extra folder \"{root}/applies/.ssh\" is \"{root}/applies/.ssh\", an entry at the top of the home whose name starts with a dot; SAM never shows those\nSAM leaves out appimage-two-1: place rule 2: the extra folder \"{root}/applies/.ssh\" is \"{root}/applies/.ssh\", an entry at the top of the home whose name starts with a dot; SAM never shows those", "ok": false}
