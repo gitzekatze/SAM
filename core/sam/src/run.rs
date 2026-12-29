@@ -1200,12 +1200,13 @@ pub fn stop(home: &Path, runtime: &Path, id: &str) -> Result<usize, Error> {
     Ok(asked.count())
 }
 
-// Asks the starts of the app `id` that run to close (stop()) and waits for
-// their end, 15 seconds at most, as each gives its app 10 to quit.
+// Asks the starts of the app `id` that run to close (stop()) and waits until
+// they gave its lock back, as a remove needs that alone: 30 seconds at most,
+// as each start gives its app 10 to quit.
 pub fn close(home: &Path, runtime: &Path, id: &AppId) -> Result<(), Error> {
     stop(home, runtime, id.as_str())?;
-    let mut tries = 0..300;
-    while !running(runtime, id).is_empty() && tries.next().is_some() {
+    let mut tries = 0..600;
+    while locked(runtime, id, Some("")).is_err() && tries.next().is_some() {
         thread::sleep(Duration::from_millis(50));
     }
     Ok(())
@@ -1231,9 +1232,10 @@ pub fn close(home: &Path, runtime: &Path, id: &AppId) -> Result<(), Error> {
 // whole with one in its program or at the place of its folder. First of all SAM
 // marks the record, which also frees the names the app learned: from then on the
 // app does not start, whatever a remove that was stopped left of it, and the
-// same remove goes on from there. It marks no record that it cannot read, or
-// that something else changed, as its check would then vouch for that: then it
-// fails, and all stays.
+// same remove goes on from there; where SAM itself stops at an error, it says
+// so. The program goes last, so as long as that is there, a remove was stopped.
+// SAM marks no record that it cannot read, or that something else changed, as
+// its check would then vouch for that: then it fails, and all stays.
 pub fn remove(
     home: &Path,
     data: &Path,
@@ -1274,12 +1276,19 @@ pub fn remove(
     let held = fs::symlink_metadata(&logs).and_then(|_| log::folder(home, &id));
     let folders = [(&starts, open_folder(&starts, 0)), (&logs, held)].into_iter();
     let program = keep.then(|| (&program, open_folder(&program, 0)));
+    let marked = match keep {
+        true => {
+            ". SAM counts the app as removed all the same, and kept what it saved. Remove it again \
+             to finish that."
+        }
+        false => "",
+    };
     for (folder, held) in folders.chain(program) {
         match held {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             held => held
                 .and_then(|f| removed(folder, &f))
-                .map_err(|e| failed(folder, e))?,
+                .map_err(|e| failed(folder, format!("{e}{marked}")))?,
         }
     }
     if !keep {

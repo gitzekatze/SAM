@@ -485,13 +485,13 @@ impl Known {
     // The app from the path `appimage` (from()), or the app `by`, where the
     // person names one, which then gets what lies there. None where there is
     // neither; an error where SAM has two from that path, as it made them
-    // before it knew an app by its path, or another than `by`, or where the
-    // app runs.
+    // before it knew an app by its path, or as both were removed and left
+    // their files, or another than `by`, or where the app runs.
     pub fn of(host: &Host, appimage: &Path, by: Option<&str>) -> Result<Option<Known>, Error> {
-        let at = std::path::absolute(appimage).map_err(|e| failed(appimage, e))?;
+        let path = std::path::absolute(appimage).map_err(|e| failed(appimage, e))?;
         let by = by.map(AppId::new).transpose()?;
-        let ids = from(host.home(), &at, by.as_ref());
-        let at = quoted(at);
+        let ids = from(host.home(), &path, by.as_ref());
+        let at = quoted(&path);
         let id = match (&ids[..], &by) {
             ([], None) => return Ok(None),
             ([], Some(id)) | ([id], None) => id,
@@ -504,12 +504,18 @@ impl Known {
                 )))
             }
             ([a, b, ..], _) => {
-                return Err(Error::Failed(format!(
-                    "SAM has two apps from {at}, {} and {}: remove the one you do not need, then \
-                     add the AppImage again.",
-                    a.as_str(),
-                    b.as_str()
-                )))
+                let removed = from(host.home(), &path, Some(a)).is_empty();
+                let (a, b) = (a.as_str(), b.as_str());
+                return Err(Error::Failed(match removed {
+                    true => format!(
+                        "You removed two apps from {at}, {a} and {b}, and kept what they saved. \
+                         Name the one that this AppImage goes on with, for example with --for {a}."
+                    ),
+                    false => format!(
+                        "SAM has two apps from {at}, {a} and {b}: remove the one you do not need, \
+                         then add the AppImage again."
+                    ),
+                }));
             }
         };
         let _held = locked(host.runtime(), id, Some("add its AppImage again"))?;

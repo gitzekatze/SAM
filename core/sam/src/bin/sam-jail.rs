@@ -984,11 +984,14 @@ fn reviewed(
 // Removes the app `id` (run::remove), with the person's yes to what that
 // deletes, for the app as the question named it. What the app saved goes too, or
 // stays, as they answer, or as the yes of a script says (`keep`). SAM closes the
-// app first where the question said that it runs; a script's yes knows nothing
-// of that, nor does one from before the app began to run, so SAM then refuses.
-// It offers to keep the files only where it could (Record::kept), and else says
-// how to get at them. Of an app that was removed before, only what it saved is
-// left, so then the question is about that alone.
+// app first where the question said that it runs, and where it is still the app
+// that the question named: another that got its ID meanwhile runs on. A script's
+// yes knows nothing of an app that runs, nor does one from before the app began
+// to run, so SAM then refuses. It offers to keep the files only where it could
+// (Record::kept), and else says how to get at them. Of an app that was removed
+// before, only what it saved is left, so then the question is about that alone;
+// but where that remove stopped half-way, the program is still there, as it goes
+// last (run::remove), and SAM asks as the first time.
 fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
     let (home, runtime) = (needed("HOME")?, needed("XDG_RUNTIME_DIR")?);
     let data = places::data(|name| std::env::var_os(name), &home);
@@ -999,9 +1002,9 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
     };
     let was = seen();
     let ask = || {
-        let next = "Give it on a terminal, or with --yes to delete all this, or with --keep-data \
-                    to keep what it saved";
-        if let Some((.., true)) = was {
+        let next = "Give it on a terminal, or with --yes to delete all this";
+        let left = matches!(was, Some((.., true)));
+        if left && !app.folder(&home).join("app").exists() {
             let says = format!(
                 "You removed the app {id} and kept what it saved. SAM now deletes that, and it \
                  cannot be brought back."
@@ -1016,7 +1019,13 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
         };
         let (first, goes, keep) = match Record::kept(&home, &app, true) {
             Ok(_) => (
-                "",
+                match left {
+                    true => {
+                        "You removed this app before and kept what it saved, but its program is \
+                         still there.\n"
+                    }
+                    false => "",
+                },
                 "unless you keep it for a later add. If you do not trust the app, delete its \
                  files too."
                     .into(),
@@ -1050,8 +1059,12 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
         let mut question =
             Question::new("Remove This App?", "Remove, Delete Its Files", says, vec![]);
         question.keep = keep;
-        let keep = agreed(None, next, &question, &mut None)?;
-        if runs {
+        let next = match keep {
+            "" => next.into(),
+            _ => format!("{next}, or with --keep-data to keep what it saved"),
+        };
+        let keep = agreed(None, &next, &question, &mut None)?;
+        if runs && seen() == was {
             run::close(&home, &runtime, &app)?;
         }
         Ok(keep)
