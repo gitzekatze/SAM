@@ -1,6 +1,8 @@
 # The ScreenCast portal would record the screen or a window for the app.
-# SAM refuses it while the screen-sharing permission is off, and the
-# permissions file has no such permission yet. SAM's D-Bus filter refuses
+# SAM refuses it where the app may not share the screen
+# (desktop.screen_sharing); where it may:
+# desktop-an-app-that-may-share-the-screen-controls-no-mouse-or-keyboard.
+# SAM's D-Bus filter refuses
 # the call with its own refusal, AccessDenied with the error's name as its
 # text, which a refusal of the bus itself does not give. The call to
 # notify you, a function an app may use, reaches the portal, so the filter

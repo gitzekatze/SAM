@@ -77,6 +77,8 @@ app has no network at all.
 | `desktop.x11` | Older windows (X11) | Think twice | Show windows through X11, the older way. Every X11 app can read what you type in all other X11 apps, take pictures of their windows and control them. |
 | `desktop.gpu` | Graphics card | Some access | Use the graphics cards for drawing and computing. |
 | `desktop.sound` | Sound and microphone | Some access | Play sound and record the microphone. |
+| `devices.camera` | Camera | Think twice | Film you with your [cameras](#camera) at any time while it runs. Nobody asks you again. |
+| `desktop.screen_sharing` | Screen sharing | Think twice | Record your screens and windows. Your desktop asks you which, but [often only once](#screen-sharing). It has no effect without "Desktop services". |
 | `devices.game_controllers` | Game controllers | Some access | Use and recognise your [game controllers](#game-controllers), and fake their presses for other programs. |
 | `desktop.dbus` | Desktop services | Harmless | Open links, and use file dialogs, printing, notifications and the tray. |
 | `desktop.saved_logins` | Saved passwords | Think twice | Read and change every password in your keyring, the store where programs keep logins; not only the app's own. |
@@ -96,6 +98,59 @@ Five more are rarely needed. They stand under "Rarely Needed" in the window:
 Two permissions are worse together: "Saved passwords" is rated Dangerous as
 soon as the app also has the network, "Open links without asking" or "Show in
 folder", because it could then send every password away.
+
+### Camera
+
+- **SAM's question is the only one you can count on.** Your desktop may ask you
+  once whether the app may use the camera, but often it does not. So allow it only
+  to apps that you would let film you. The light beside the camera is no proof:
+  with some cameras a program can switch it off.
+- **Browsers and most apps for video calls open the camera themselves.** They get
+  the cameras that are there when you start the app. For one that you plug in
+  later, start the app again.
+- **Other apps ask your desktop for the camera.** This way needs "Desktop
+  services" too, and a camera that you plug in later works at once. Some new
+  laptops have a camera that works in this way alone. It is shut with
+  [some versions of WirePlumber](#wireplumber).
+- With a camera the app also gets the infrared camera by which some laptops know
+  your face, and devices that take in the picture of another one, such as a
+  television card. SAM leaves out what also puts pictures out, as many virtual
+  cameras do.
+- The camera brings no sound: for a call, allow "Sound and microphone" too.
+
+### Screen sharing
+
+- **Your desktop asks which screen or window you share, but often only once.**
+  GNOME and KDE tick beforehand that they remember your answer. Unless you untick
+  that, the app can record again without a question, also after a new start, and a
+  remembered window can later be another one with a similar title. Some desktops
+  may not ask at all.
+- **To stop it for sure, switch "Screen sharing" off in SAM.** From its next start
+  on, the app then records nothing by this way. Your desktop keeps the answer, and
+  GNOME has no page to take it back, so it counts again if you switch the
+  permission on again.
+- **The app never controls your mouse and keyboard with it.** Somebody whom you
+  show your screen can only look on.
+- **It works through the desktop's own way to share a screen,** which current
+  browsers and apps for video calls use on Wayland. An app that can record the
+  screen only in the older way of X11 finds no more with this permission.
+- **Without "Camera" it needs two more things:** the app's entry in your
+  application menu, which SAM makes when you add the app, and systemd, which
+  starts programs in your session. By these your desktop knows the app by its
+  name. It would otherwise open your cameras to the app together with the screen,
+  so SAM then lets it share nothing, and says so at the start. An entry that you
+  changed by hand counts only in the form in which SAM writes it, without comments
+  and blanks around the "=".
+
+### WirePlumber
+
+WirePlumber is the program that hands out sound and pictures on your desktop.
+Its versions 0.5.15 to 0.5.19 have a fault: they open the microphone and all else
+to each app that your desktop gives a camera or a screen. With one of these, or
+one whose version SAM cannot read, an app gets neither from your desktop, and SAM
+says so at the start. That needs WirePlumber 0.5.20 or later. Once your system has
+it, log out and in again. Until you do, the old one runs on, and SAM does not
+notice. An app that opens the camera itself, as most do, still gets it.
 
 ### Game controllers
 
@@ -131,9 +186,11 @@ folder", because it could then send every password away.
 
 ## What SAM gives no app
 
-SAM has no permission for cameras, screen sharing, USB and Bluetooth devices,
-the system's own message bus or your SSH agent. An app that needs one of these
-cannot use it under SAM.
+SAM has no permission for controlling the mouse and keyboard of your whole
+desktop, for USB and Bluetooth devices, the system's own message bus or your SSH
+agent. An app that needs one of these cannot use it under SAM. On Wayland a
+program for help from afar, for example, can show your screen, but not let the
+helper use it.
 
 ## What SAM proposes for a new app
 
@@ -158,8 +215,9 @@ proposal but never a permission, as you decide.
 - Programs for the terminal: nothing of the desktop's but sound, where the
   program seems to use it.
 
-SAM never proposes a folder of another kind, "Saved passwords", "Open links
-without asking" or anything that is rated Dangerous.
+SAM never proposes a folder of another kind, "Camera", "Screen sharing", "Saved
+passwords", "Open links without asking" or anything that is rated Dangerous. For
+an app for video calls, turn on the first two yourself.
 
 ## The permissions file
 
@@ -183,9 +241,11 @@ x11 = false
 gpu = true
 sound = true
 dbus = true
+screen_sharing = false
 
 [devices]
 game_controllers = true
+camera = false
 
 [engine]
 nested_sandboxes = false
