@@ -48,7 +48,8 @@ A permission adds what it needs: the network the computer's own files for
 finding names, such as `/etc/hosts`, the graphics card its devices, their
 folders in `/sys` and its drivers' files, a [camera](#camera) its node and its
 folder in `/sys`, and game controllers theirs in `/dev/input` and
-[some files that describe them](#game-controllers).
+[some files that describe them](#game-controllers). *All of /usr* adds the rest of
+[that folder](#all-of-usr).
 
 Everything else is missing. The login and administration files such as
 `/etc/shadow` are not in the box, nor are your other apps' data, and of
@@ -79,6 +80,44 @@ covers this.
   every app about the hardware, such as the processor and the memory.
 
 *Proven by:* `the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers`, `usr_local_lib_is_shown_only_without_a_link_on_its_way_but_fedora_atomics`, `places-the-apps-own-home-holds-nothing-of-yours`, `places-only-granted-folders-are-shown`, `layers-the-box-shows-nothing-of-the-computers-users-login-files-and-processes`, `layers-the-box-keeps-its-root-its-shared-memory-and-the-sessions-variables`, `layers-the-box-keeps-its-programs-and-temporary-folders-to-itself`.
+
+### All of /usr
+
+An app with *All of /usr* sees that folder as a whole, and not only the parts in
+the table above. New to it are, for example, `/usr/include`, `/usr/src`,
+`/usr/local` and the rest of `/usr/share`.
+
+- **It is read-only,** with all that is mounted below it, in the app's box and in
+  each [room](#room-service).
+- **A program there gives the app no more rights.** Some, such as `sudo`, run as
+  the administrator, whoever starts them. In a box they do not: Bubblewrap mounts
+  every folder so that this mark has no effect, and tells the kernel that nothing
+  in the box may gain rights. Those in `/usr/bin` every app sees anyway.
+- **None starts anything outside the box.** The stand-ins for
+  [tools that act outside](#what-an-app-sees) cover the computer's own here too, and
+  the services that such tools ask stay as far away as for every app.
+- **The computer's menu entries stay out.** The box has a folder of its own at
+  `/usr/share/applications`, with nothing but SAM's entry, by which some apps open
+  links. With the others, such an app could start a browser inside the box instead.
+- **SAM judges `/usr` as it does a folder that you grant,** by the place rules 1 to
+  3. It does not start the app where `/usr` holds your home, a place that may hold
+  keys or one of SAM's own folders, for example by a mount.
+- **Fedora Atomic** keeps `/usr/local` in `/var/usrlocal`. The app sees that too, at
+  its place and by the same rules. No other place that a link in `/usr` leads to
+  comes with it.
+
+**Limits**
+
+- The app sees which programs you have, by which it could recognise your computer.
+- Whatever somebody keeps in `/usr` and you may read, the app may read, also a key
+  or a password. Where a link among your keys leads into `/usr`, SAM does not hide
+  the file there.
+- SAM looks for no sockets in `/usr`. If a program outside listened on one there,
+  the app could talk to it.
+- `/usr/local/share/applications` is shown as it is. With an entry for links there,
+  an app may open a link inside its box.
+
+*Proven by:* `an_app_sees_all_of_usr_only_with_the_permission_and_changes_nothing_there`, `layers-an-app-that-sees-all-of-usr-changes-nothing-there`.
 
 ## The place rules
 
@@ -1082,7 +1121,7 @@ as your fonts, has none.
 | Rating | What has it |
 |---|---|
 | **Harmless** | Reading a user folder or a file you open; windows on Wayland; desktop services; input method; media controls; *Open the file manager* with the network; reading its own AppImage |
-| **Some access** | Changing a user folder or files you open; reading another folder; graphics card; sound and microphone; game controllers; sandboxes of its own; 32-bit programs |
+| **Some access** | Changing a user folder or files you open; reading another folder; graphics card; sound and microphone; game controllers; all of `/usr`; sandboxes of its own; 32-bit programs |
 | **Think twice** | Changing another folder; the network; X11; the camera; screen sharing; saved passwords; *Open the file manager* without the network; a folder that leads elsewhere than you confirmed; another AppImage than before, which can read what the app saved |
 | **Dangerous** | Opening links without asking; saved passwords together with a way out (the network, links without asking or *Open the file manager*); a folder in `/var` or `/root`, where the system or the administrator keeps things. The homes and drives that Fedora Atomic keeps in `/var` are excepted |
 
@@ -1094,8 +1133,8 @@ For a new app SAM proposes the fewest permissions that its kind of app needs.
 It goes by the categories in the app's menu entry and by what the look found
 in its programs, never by the app's name or description. It never proposes a
 folder other than your user folders, the camera, screen sharing, saved
-passwords, links without asking, or anything rated *Dangerous*. A proposal
-grants nothing by itself.
+passwords, links without asking, all of `/usr`, or anything rated *Dangerous*. A
+proposal grants nothing by itself.
 
 *Proven by:* `an_app_is_proposed_the_fewest_and_never_more_than_today`,
 `what_sam_leaves_out_is_named`.

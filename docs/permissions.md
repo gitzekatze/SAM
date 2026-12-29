@@ -88,8 +88,8 @@ integration".
 
 The values of each are `off` and `true`.
 
-Five more you can usually leave as they are. In the window they stand under "Desktop
-integration", and the last one under "Advanced":
+Six more you can usually leave as they are. In the window they stand under "Desktop
+integration", and the last two under "Advanced":
 
 | Key | Name in SAM | Rating | What the app may do |
 |---|---|---|---|
@@ -97,6 +97,7 @@ integration", and the last one under "Advanced":
 | `desktop.input_method` | Input method | Harmless | Use Fcitx or IBus, with which you type, for example, Chinese or Japanese. |
 | `desktop.media_keys` | Media controls | Harmless | Answer media keys, lock the screen or keep it on. |
 | `desktop.show_in_folder` | Open the file manager | Harmless; without the network Think twice | Open a folder in your file manager. The file manager opens any address that it is handed, also one on the network, so this is a way out for an app without the network. |
+| `files.all_of_usr` | All of /usr | Some access | Read all of the folder `/usr`, and [use all programs installed there](#all-of-usr). |
 | `engine.nested_sandboxes` | Sandboxes of its own | Some access | Build sandboxes inside its own. Browsers, and apps that are built on a browser engine, such as Electron apps, usually need this to start. More of the kernel is in the app's reach with it. |
 
 Two permissions are worse together: "Passwords & keyring" is rated Dangerous as
@@ -179,6 +180,29 @@ notice. An app that opens the camera itself, as most do, still gets it.
   the start which controller it left out, and of one that comes later in the
   app's log.
 
+### All of /usr
+
+Linux keeps installed programs in the folder `/usr`. Every app may read the parts
+that programs commonly need, such as `/usr/bin`. With this permission an app may
+read all of it.
+
+- **It is for an editor or a tool that starts other programs,** above all
+  compilers. They need more than every app gets, such as the headers in
+  `/usr/include`, and what somebody installed in `/usr/local`.
+- **The app can change nothing there,** and what it starts from there runs inside
+  its sandbox, with its permissions and no more.
+- **It tells the app which programs you have,** by which it could recognise your
+  computer. It also reads whatever you or your administrator keep in `/usr`. So
+  keep no passwords there, for example in a script in `/usr/local/bin`.
+- **Some programs still do not work,** as they also need a place outside `/usr`: a
+  program in `/opt`, one with settings in `/etc` or data in `/var`, or one that
+  talks to a service of the system, as Docker does. An app can also hand a program
+  its own libraries, with which that program may not work.
+- The computer's own menu entries stay out, as a link that you click in the app
+  could else open inside its sandbox.
+- SAM does not start the app where your home, a place with keys or one of SAM's own
+  folders is mounted in `/usr`, and says so.
+
 ## What an app has in every case
 
 `sam-jail info` lists this under "Always":
@@ -220,8 +244,9 @@ proposal but never a permission, as you decide.
   program seems to use it.
 
 SAM never proposes a folder of another kind, "Webcam", "Screen sharing",
-"Passwords & keyring", "Open links without asking" or anything that is rated
-Dangerous. For an app for video calls, turn on the first two yourself.
+"Passwords & keyring", "Open links without asking", "All of /usr" or anything that
+is rated Dangerous. For an app for video calls, turn on "Webcam" and "Screen
+sharing" yourself.
 
 SAM keeps its proposal with the app, also where you decide otherwise, and makes
 a new one when you add the AppImage again or update it. `sam-jail --json info ID`
@@ -241,6 +266,7 @@ format = 1
 user_folders = { documents = "read-write", pictures = "read-only" }
 extra_folders = [{ path = "/mnt/photos", access = "read-only" }]
 opened_files = "read-write"
+all_of_usr = false
 
 [network]
 access = "none"
