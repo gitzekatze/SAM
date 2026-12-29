@@ -2,11 +2,11 @@
 
 // The files by which an app with the network finds names there, on every
 // system, with an /etc of the script's own in the place of the computer's:
-// that a running app follows each change of them, also where one is a link,
-// that it cannot change them itself nor have SAM read another file, and what
-// SAM says where it cannot follow. network.toml holds the script and what it
-// shows. It runs Bubblewrap and makes namespaces, so it runs in CI only, never
-// on a desktop.
+// that a running app follows each change of them, also where one is a link or
+// the kernel tells SAM of none, and that it cannot change them itself nor have
+// SAM read another file. network.toml holds the script and what it shows. It
+// runs Bubblewrap and makes namespaces, so it runs in CI only, never on a
+// desktop.
 
 mod common;
 

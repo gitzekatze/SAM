@@ -2,50 +2,66 @@
 # errors.
 
 # An /etc of the script's own stands for the computer's. It holds what programs
-# need to load their libraries, and the two files that change. The app writes
-# what it reads of them into its home, again and again. `sees` waits up to 10
-# seconds until that is what a step should lead to, and tells it: "none" for a
-# file that is not there, then the name server and the one host.
+# need to load their libraries, and the files by which they find names. The app,
+# and a program of its own in a sandbox beside it (`bwrap`), write what they read
+# of resolv.conf and hosts into the app's home, again and again. `sees` waits
+# until both read what a step should lead to, and tells it: "none" for a file
+# that is not there, then the name server and the one host. It waits up to a
+# minute, but no more than a second once a step has failed.
 #
 # First the app starts before there is a network. Then the name server comes and
 # changes in each way that the programs do it which keep the file: a new file
 # takes the name of the old one, the same file is written again, and it gets its
-# rights only later. The file goes. It is a link that leads nowhere yet, through
-# folders that are missing, and then to a file that changes, goes with its folder
-# and comes again; and a link to another link, which then leads elsewhere.
+# rights only later. The files go, and of hosts the app still has the names of
+# the computer itself ($own). The one of the name servers is a link that leads
+# nowhere yet, through folders that are missing, and then to a file that changes,
+# goes with its folder and comes again; and a link to another link, which then
+# leads elsewhere.
 #
 # Then what SAM may not show: what lies behind a link that an app could have
 # made, as it is in the home and not root's, a pipe, at which SAM may not wait,
-# and a file that is too large. The log says why, and SAM goes on after each.
+# and a file that is too large. SAM goes on after each, and also once the folder
+# for its copies had no room for a new one. The log says why.
 #
-# At last what the app may do with these files, that a sandbox of its own has
-# them, that nothing stays once the app has ended, an app without the network,
-# and what SAM says where it may watch nothing.
+# At last what the app may do with these files, that nothing stays once the app
+# has ended, an app without the network, and an app that still follows where the
+# kernel tells SAM of no change.
 #
 # The script is root in its namespace, for its mounts. SAM runs as another user
 # (`sam`), as in pads.toml.
 script = '''
 sam() { unshare --map-user=1000 --map-group=1000 "$0" "$@" 2>&1; }
 home=.local/share/sam-jail/apps/net/home
+own="127.0.0.1 localhost ::1 localhost ip6-localhost ip6-loopback"
 new() { echo "$2" >"$1.new"; mv -T "$1.new" "$1"; }
+start() {
+    rm -f $home/app $home/room $home/end
+    sam run net -- -c 'bwrap --bind / / sh -c "$1" room & sh -c "$1" app; wait' sh '
+        while [ ! -e end ]; do
+            for name in resolv.conf hosts; do cat /etc/$name 2>/dev/null || echo none; done >$0.new
+            mv $0.new $0
+            sleep 0.05
+        done' &
+}
+tries=600
 sees() {
-    for i in $(seq 100); do
-        now=$(echo $(cat $home/seen 2>/dev/null))
-        [ "$now" != "$2" ] || break
+    for i in $(seq $tries); do
+        app=$(echo $(cat $home/app 2>/dev/null))
+        room=$(echo $(cat $home/room 2>/dev/null))
+        [ "$app" != "$2" ] || [ "$room" != "$2" ] || break
         sleep 0.1
     done
-    echo "$1: $now"
+    [ "$app$room" = "$2$2" ] || tries=10
+    echo "$1: $app"
+    [ "$room" = "$app" ] || echo "in a sandbox of its own: $room"
 }
+mount -t tmpfs -o size=1M,mode=700 none "$XDG_RUNTIME_DIR"
 mkdir etc
 cp -L /etc/ld.so.cache etc
 mount --bind etc /etc
 echo "192.0.2.100 one" >/etc/hosts
 
-sam run net -- -c 'while [ ! -e end ]; do
-    for name in resolv.conf hosts; do cat /etc/$name 2>/dev/null || echo none; done >part
-    mv part seen
-    sleep 0.05
-done' &
+start
 sees "no network" "none 192.0.2.100 one"
 new /etc/resolv.conf "nameserver 192.0.2.1"
 sees "a network" "nameserver 192.0.2.1 192.0.2.100 one"
@@ -59,59 +75,78 @@ chmod 000 /etc/resolv.conf
 sees "without rights" "none 192.0.2.101 two"
 chmod 644 /etc/resolv.conf
 sees "with rights" "nameserver 192.0.2.3 192.0.2.101 two"
-rm /etc/resolv.conf
-sees "gone" "none 192.0.2.101 two"
+rm /etc/resolv.conf /etc/hosts
+sees "both gone" "none $own"
 
+new /etc/hosts "192.0.2.102 three"
 ln -s "$PWD/run/net/resolv.conf" /etc/resolv.conf
 mkdir -p run/net
 new run/net/resolv.conf "nameserver 192.0.2.4"
-sees "behind a link" "nameserver 192.0.2.4 192.0.2.101 two"
+sees "behind a link" "nameserver 192.0.2.4 192.0.2.102 three"
 new run/net/resolv.conf "nameserver 192.0.2.5"
-sees "another there" "nameserver 192.0.2.5 192.0.2.101 two"
+sees "another there" "nameserver 192.0.2.5 192.0.2.102 three"
 rm -r run
-sees "its folder gone" "none 192.0.2.101 two"
+sees "its folder gone" "none 192.0.2.102 three"
 mkdir -p run/net
 new run/net/resolv.conf "nameserver 192.0.2.6"
-sees "its folder again" "nameserver 192.0.2.6 192.0.2.101 two"
+sees "its folder again" "nameserver 192.0.2.6 192.0.2.102 three"
 echo "nameserver 192.0.2.7" >vpn
 ln -s "$PWD/vpn" /etc/chosen
 ln -s chosen /etc/new
 mv -T /etc/new /etc/resolv.conf
-sees "behind two links" "nameserver 192.0.2.7 192.0.2.101 two"
+sees "behind two links" "nameserver 192.0.2.7 192.0.2.102 three"
 echo "nameserver 192.0.2.8" >wifi
 ln -sfn "$PWD/wifi" /etc/chosen
-sees "the second leads elsewhere" "nameserver 192.0.2.8 192.0.2.101 two"
+sees "the second leads elsewhere" "nameserver 192.0.2.8 192.0.2.102 three"
 
 echo "a key" >key
 rm wifi
 ln -s key wifi
-sees "behind an app's link" "none 192.0.2.101 two"
+sees "behind an app's link" "none 192.0.2.102 three"
+ln -sfn chosen /etc/hosts
+sees "both behind it" "none $own"
+new /etc/hosts "192.0.2.103 four"
 new /etc/resolv.conf "nameserver 192.0.2.9"
-sees "a file again" "nameserver 192.0.2.9 192.0.2.101 two"
+sees "files again" "nameserver 192.0.2.9 192.0.2.103 four"
 rm /etc/resolv.conf
 mkfifo /etc/resolv.conf
-sees "a pipe" "none 192.0.2.101 two"
+sees "a pipe" "none 192.0.2.103 four"
 new /etc/resolv.conf "nameserver 192.0.2.10"
-sees "a file again" "nameserver 192.0.2.10 192.0.2.101 two"
+sees "a file again" "nameserver 192.0.2.10 192.0.2.103 four"
 truncate -s 65M /etc/large
 mv /etc/large /etc/resolv.conf
-sees "too large" "none 192.0.2.101 two"
+sees "too large" "none 192.0.2.103 four"
 new /etc/resolv.conf "nameserver 192.0.2.11"
-sees "a file again" "nameserver 192.0.2.11 192.0.2.101 two"
+sees "a file again" "nameserver 192.0.2.11 192.0.2.103 four"
+dd if=/dev/zero of="$XDG_RUNTIME_DIR/full" bs=4k 2>/dev/null
+new /etc/resolv.conf "nameserver 192.0.2.12"
+sees "after no room for a copy" "nameserver 192.0.2.12 192.0.2.103 four"
+rm "$XDG_RUNTIME_DIR/full"
 : >$home/end
 wait
-grep '^SAM: .*/etc/' .local/state/sam-jail/logs/net/1.log
+grep -E '^SAM: .*(/etc/|network)' .local/state/sam-jail/logs/net/1.log |
+    sed "s|$XDG_RUNTIME_DIR/sam-jail/net/[0-9]*|{start}|"
 
+ln -s chosen /etc/services
+echo "tcp 6" >/etc/protocols
 sam run net -- -c '
+    cat /etc/services /etc/protocols 2>/dev/null
+    ls /run/sam/network
     for does in "touch /etc/resolv.conf" "rm /etc/resolv.conf" "touch /run/sam/network/hosts" \
         "rm /run/sam/network/hosts" "touch /run/sam/network/new" "mv /run/sam/network /run/sam/away"; do
         $does 2>/dev/null && echo "done: $does" || echo "refused: $does"
-    done
-    echo a sandbox of its own sees $(bwrap --bind / / cat /etc/resolv.conf /etc/hosts 2>&1)'
+    done'
 find "$XDG_RUNTIME_DIR/sam-jail" -name network
 sam run off -- -c 'ls -d /etc/resolv.conf /run/sam/network 2>/dev/null || echo neither'
+
+rm /etc/services
 echo 0 >/proc/sys/user/max_inotify_instances
-sam run net -- -c 'cat /etc/resolv.conf /etc/hosts'
+start
+sees "where the kernel tells nothing" "nameserver 192.0.2.12 192.0.2.103 four"
+new /etc/resolv.conf "nameserver 192.0.2.13"
+sees "another there" "nameserver 192.0.2.13 192.0.2.103 four"
+: >$home/end
+wait
 '''
 
 shown = '''
@@ -122,32 +157,40 @@ written again: nameserver 192.0.2.3 192.0.2.100 one
 another host: nameserver 192.0.2.3 192.0.2.101 two
 without rights: none 192.0.2.101 two
 with rights: nameserver 192.0.2.3 192.0.2.101 two
-gone: none 192.0.2.101 two
-behind a link: nameserver 192.0.2.4 192.0.2.101 two
-another there: nameserver 192.0.2.5 192.0.2.101 two
-its folder gone: none 192.0.2.101 two
-its folder again: nameserver 192.0.2.6 192.0.2.101 two
-behind two links: nameserver 192.0.2.7 192.0.2.101 two
-the second leads elsewhere: nameserver 192.0.2.8 192.0.2.101 two
-behind an app's link: none 192.0.2.101 two
-a file again: nameserver 192.0.2.9 192.0.2.101 two
-a pipe: none 192.0.2.101 two
-a file again: nameserver 192.0.2.10 192.0.2.101 two
-too large: none 192.0.2.101 two
-a file again: nameserver 192.0.2.11 192.0.2.101 two
-SAM: SAM cannot show the app /etc/resolv.conf, by which programs find names on the network: Permission denied (os error 13).
-SAM: SAM cannot show the app /etc/resolv.conf, by which programs find names on the network: an app could have made the link "{home}/wifi". Check where it leads and make it anew as root.
-SAM: SAM cannot show the app /etc/resolv.conf, by which programs find names on the network: not a regular file of at most 65536 KiB.
-SAM: SAM cannot show the app /etc/resolv.conf, by which programs find names on the network: not a regular file of at most 65536 KiB.
+both gone: none 127.0.0.1 localhost ::1 localhost ip6-localhost ip6-loopback
+behind a link: nameserver 192.0.2.4 192.0.2.102 three
+another there: nameserver 192.0.2.5 192.0.2.102 three
+its folder gone: none 192.0.2.102 three
+its folder again: nameserver 192.0.2.6 192.0.2.102 three
+behind two links: nameserver 192.0.2.7 192.0.2.102 three
+the second leads elsewhere: nameserver 192.0.2.8 192.0.2.102 three
+behind an app's link: none 192.0.2.102 three
+both behind it: none 127.0.0.1 localhost ::1 localhost ip6-localhost ip6-loopback
+files again: nameserver 192.0.2.9 192.0.2.103 four
+a pipe: none 192.0.2.103 four
+a file again: nameserver 192.0.2.10 192.0.2.103 four
+too large: none 192.0.2.103 four
+a file again: nameserver 192.0.2.11 192.0.2.103 four
+after no room for a copy: nameserver 192.0.2.12 192.0.2.103 four
+SAM: SAM cannot show the app /etc/resolv.conf, which programs on the network read: Permission denied (os error 13).
+SAM: SAM cannot show the app /etc/resolv.conf, which programs on the network read: an app could have made the link "{home}/wifi". Check where it leads and make it anew as root.
+SAM: SAM cannot show the app /etc/hosts, which programs on the network read: an app could have made the link "{home}/wifi". Check where it leads and make it anew as root.
+SAM: SAM cannot show the app /etc/resolv.conf, which programs on the network read: not a regular file of at most 65536 KiB.
+SAM: SAM cannot show the app /etc/resolv.conf, which programs on the network read: not a regular file of at most 65536 KiB.
+SAM: SAM cannot show the app /etc/resolv.conf, which programs on the network read: "{start}/network/resolv.conf": No space left on device (os error 28).
+sam-jail: SAM cannot show the app /etc/services, which programs on the network read: an app could have made the link "{home}/wifi". Check where it leads and make it anew as root.
+tcp 6
+hosts
+protocols
+resolv.conf
 refused: touch /etc/resolv.conf
 refused: rm /etc/resolv.conf
 refused: touch /run/sam/network/hosts
 refused: rm /run/sam/network/hosts
 refused: touch /run/sam/network/new
 refused: mv /run/sam/network /run/sam/away
-a sandbox of its own sees nameserver 192.0.2.11 192.0.2.101 two
 neither
-sam-jail: SAM cannot follow a later change of the network for this app: Too many open files (os error 24). After one, such as a VPN that you turn on, start the app again.
-nameserver 192.0.2.11
-192.0.2.101 two
+sam-jail: SAM is not told when the network changes: Too many open files (os error 24). So it looks every 5 seconds, and for that long this app may still ask the name servers from before.
+where the kernel tells nothing: nameserver 192.0.2.12 192.0.2.103 four
+another there: nameserver 192.0.2.13 192.0.2.103 four
 '''
