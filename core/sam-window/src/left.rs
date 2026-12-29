@@ -46,24 +46,23 @@ impl Left {
         head.append(&title);
         head.append(&plus);
         head.append(&sign(&again, "Look again", "win.refresh"));
+        let three = gtk::Box::builder().css_classes(["linked"]).build();
         let filters = ["All", "Sandboxed", "Not sandboxed"].map(|says| {
-            ToggleButton::builder()
-                .label(says)
-                .can_shrink(true)
-                .hexpand(true)
-                .build()
+            let filter = ToggleButton::with_label(says);
+            filter.set_can_shrink(true);
+            filter.set_hexpand(true);
+            three.append(&filter);
+            filter
         });
         filters[0].set_active(true);
-        let three = gtk::Box::builder().css_classes(["linked"]).build();
-        for filter in &filters {
-            filter.set_group(Some(&filters[0]).filter(|first| *first != filter));
-            three.append(filter);
-        }
+        filters[1].set_group(Some(&filters[0]));
+        filters[2].set_group(Some(&filters[0]));
         let seeks = gtk::SearchEntry::new();
         let says = "Search AppImages";
         seeks.set_placeholder_text(Some(says));
         seeks.update_property(&[accessible::Property::Label(says)]);
-        let told = Label::builder().xalign(0.0).wrap(true).build();
+        let told = Label::builder().xalign(0.0).wrap(true).visible(false);
+        let told = told.build();
         let above = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(8)
@@ -85,15 +84,13 @@ impl Left {
             seeks.set_position(-1);
         });
         seeks.connect_stop_search(|seeks| seeks.set_text(""));
-        let left = Left {
+        Left {
             all,
             plus,
             filters,
             seeks,
             told,
-        };
-        left.tell(0, 0, 0);
-        left
+        }
     }
 
     // Whether a row shows that is `boxed`, an app of SAM's, or not, and that

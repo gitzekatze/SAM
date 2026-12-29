@@ -78,8 +78,7 @@ impl Main {
 
     // Shows the same list by the filter and the search as they are now.
     pub fn again(self: &Rc<Self>) {
-        let list = self.shown.take();
-        if let Some(list) = list {
+        if let Some(list) = self.shown.take() {
             self.show(list);
         }
     }
