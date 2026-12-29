@@ -15,7 +15,7 @@ use adw::{gio, glib, gtk};
 use glib::clone;
 use gtk::accessible::{Property, Relation};
 use gtk::{pango, Align, Label, ListBox, ListBoxRow, Orientation};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -433,9 +433,13 @@ impl Main {
             }
         };
         let window = &self.window;
+        // What the person has before them, and what that was at their yes.
+        let front = || (self.front(), self.split.shows_content());
+        let before = RefCell::new(front());
         let heard = |note: Option<&str>| {
             if note.is_none() {
                 agreed();
+                before.replace(front());
                 // To go elsewhere is no answer any more, and stops nothing.
                 if let Some(new) = self.new.take() {
                     new.waits("SAM adds the app…");
@@ -447,7 +451,10 @@ impl Main {
         agreed();
         waits.dismiss();
         let left = new.as_ref().is_some_and(|new| new.left.get());
-        let stays = new.as_ref().is_none_or(|new| new.stays());
+        let stays = match &new {
+            Some(new) => new.stays(),
+            None => before.take() == front(),
+        };
         // It added nothing, and its page goes, before the window says why.
         if done.is_err() && new.is_some() && stays {
             self.new.take();
