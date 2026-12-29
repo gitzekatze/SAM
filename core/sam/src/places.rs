@@ -709,20 +709,19 @@ impl Host {
     }
 
     // The host as judge takes it: with the settings folders' links followed,
-    // and in `ways` every start place, or none where the app `writes` nowhere,
-    // as rule 4 is about no other. A second call follows nothing again, but
-    // finds no start place that the first left out. Only what shows many places
-    // at once (apps::info) hands judge such a host, one with the start places;
-    // all else has each judging look anew.
+    // and where the app `writes`, which rule 4 is about, every start place in
+    // `ways`. A second call follows none of them again, and finds the start
+    // places that a first one without `writes` left out. Only what shows many
+    // places at once (apps::info) hands judge such a host; all else has each
+    // judging look anew.
     pub(crate) fn followed(&self, writes: bool) -> Result<Host, Error> {
         let mut host = self.clone();
         host.settings_links()?;
         host.settings.clear();
-        host.ways = match writes {
-            true => host.start_places()?,
-            false => vec![],
-        };
-        host.start.clear();
+        if writes {
+            host.ways = host.start_places()?;
+            host.start.clear();
+        }
         Ok(host)
     }
 

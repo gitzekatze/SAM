@@ -12,11 +12,10 @@
 # keeps the rows in the file `rows` and shows the rest, but for the groups, which
 # are the same for every app (set.toml, `beside`), and beside it each thing
 # the app may do that no row tells which is on, and the key of each row that its
-# own choice rates otherwise. `stored` says whether the app
-# has just these rows by now. terminal.py answers "y" on a terminal. `review`
-# shows what a script gets from a review: its exit code, the answer, the ratings
-# and the settings; `named` is the checksum in that reply, and `confirm` a review
-# with it.
+# own choice rates otherwise. `stored` says whether the app has just these rows
+# by now. terminal.py answers "y" on a terminal. `review` shows what a script
+# gets from a review: its exit code, the answer, the ratings and the settings;
+# `named` is the checksum in that reply, and `confirm` a review with it.
 tools = '''
 exec 2>&1
 unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
