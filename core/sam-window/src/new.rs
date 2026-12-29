@@ -157,6 +157,11 @@ impl NewPage {
             .asks(page, may.last().map_or("", |grant| &grant.rating));
         let create = head::main(button, "security-high-symbolic", "");
         ask::call(&create, button);
+        // Rather than make the page wider than the window. Its tooltip and its name
+        // for a screen reader stay whole.
+        if let Some(says) = create.child().and_downcast::<adw::ButtonContent>() {
+            says.set_can_shrink(true);
+        }
         create.set_sensitive(false);
         create.connect_clicked(clone!(
             #[weak(rename_to = new)]

@@ -116,6 +116,10 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>, asks: bool) -> (adw::Nav
             let what = if asks { &head.all } else { &head.does };
             point.add_setter(what, "orientation", Some(&down));
             point.add_setter(what, "spacing", Some(&8.to_value()));
+            // With large text the wide button needs all the room.
+            for side in ["margin-start", "margin-end"].iter().filter(|_| asks) {
+                point.add_setter(&head.all, side, Some(&12.to_value()));
+            }
         }
         if hides {
             point.add_setter(&head.may, "visible", Some(&false.to_value()));
