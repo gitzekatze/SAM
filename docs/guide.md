@@ -603,6 +603,9 @@ with it depends on what the app gets:
   [what a removed app saved](#use-again-what-a-removed-app-saved):** the script
   must also name that app, with `--for` and its ID, whatever else it names.
 
+For an app that you have, each of these commands may name it, with `--for` and
+its ID. Without that, a file from another path becomes a new app.
+
 SUM is the SHA-256 checksum of the AppImage, a number that fits only this exact
 file. Take it from the people who publish the app, if they name it; `sha256sum`
 prints it for a file that you have. SAM's refusal names it, too, but a script

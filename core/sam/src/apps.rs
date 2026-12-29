@@ -158,7 +158,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 10] = [
             (
                 "desktop.sound",
                 "Sound & microphone",
-                "Playing sound, and recording with your microphone.",
+                "Playing sound, recording the microphone and other apps' sound, and stopping that.",
                 ON,
                 true,
                 PRESET,

@@ -192,7 +192,7 @@ Display
         "desktop.x11" (off, true), if on: [Think twice] read your typing in all X11 apps, capture and control them
 Sound and devices
     Sound & microphone: off
-        "desktop.sound" (off, true), if on: [Some access] play sound and record the microphone
+        "desktop.sound" (off, true), if on: [Some access] play sound, record the microphone and what other apps play, and stop their sound
     GPU acceleration: off
         "desktop.gpu" (off, true), if on: [Some access] use the graphics cards
     Webcam: off
@@ -396,7 +396,7 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] read and change your Videos folder
 - [Some access] read and change files you open with it
 - [Some access] use the graphics cards
-- [Some access] play sound and record the microphone
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
 - [Some access] use and recognise your game controllers, and fake their presses for other programs
 - [Some access] build sandboxes, with more of the kernel in reach
 - [Think twice] use every network, and services on this computer
@@ -452,16 +452,16 @@ desktop.gpu=True desktop.saved_logins=True format=1
 With this change, appimage-app-1 may
 - [Harmless] show windows
 - [Think twice] read your typing in all X11 apps, capture and control them
-sam-jail: SAM changed nothing without your yes. Give it on a terminal. A script hands in all that the app may do: sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes
+sam-jail: SAM changed nothing without your yes. Give it on a terminal. A script hands in all that an app may do: sam-jail add APPIMAGE --for appimage-app-1 --permissions FILE --checksum SUM --yes
 desktop.gpu=True desktop.saved_logins=True format=1
 Let the App Do This? [Allow] With this change, appimage-app-1 may
-- [Some access] play sound and record the microphone
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
 - [Think twice] use every network, and services on this computer
 - [Dangerous] send all passwords in your keyring to anyone
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 desktop.gpu=True desktop.saved_logins=True format=1
 Let the App Do This? [Allow] With this change, appimage-app-1 may
-- [Some access] play sound and record the microphone
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
 - [Think twice] use every network, and services on this computer
 - [Dangerous] send all passwords in your keyring to anyone
 {"data": {"app": "appimage-app-1"}, "ok": true}
@@ -790,7 +790,9 @@ files.extra_folders=[{'path': '{root}/held/shared', 'access': 'read-write'}] for
 # One change for three apps, with one question that names each app that gets
 # something new, and not the second, which has it already. A no, a yes that breaks
 # off, and one that lies there before the question change no app; after a yes each
-# has it. While SAM asks, none of the three starts, and afterwards each does.
+# has it. While SAM asks, none of the three starts, and afterwards each does. Where
+# nobody can be asked, SAM names a script's command for each app, with "ID" for the
+# app, as that is another one in each; for one app alone it is that app's own.
 #
 # The words of `undo` take it back, without a question, as that only takes away;
 # their own `undo` asks again. Then a change of its own for each app, one of which
@@ -812,6 +814,7 @@ mkdir 'a=b' bin elsewhere; printf 'format = 1\ndesktop.x11 = true
 files.extra_folders = [{ path = "%s/a=b", access = "read-only" }]\n' "$PWD" >more.toml
 add; add Two more.toml; add Three; each $app $two $three; was=$(sums)
 ask no true $two $three desktop.x11=true; echo $?; kept
+change $two desktop.x11=true | tail -n 1; kept
 ask cut true $two $three desktop.x11=true | tail -n 1; kept
 echo yes >yes; "$0" --ask set $app $two $three desktop.x11=true <yes 2>/dev/null |
     grep -o -e '"ask"' -e '"answer":"[^"]*"'; kept
@@ -836,6 +839,8 @@ Let These Apps Do This? [Allow] With this change, the apps named in each line ma
 - [Think twice] read your typing in all X11 apps, capture and control them: appimage-app-1, appimage-three-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 1
+no app is changed
+sam-jail: SAM changed nothing without your yes. Give it on a terminal. A script hands in all that an app may do: sam-jail add APPIMAGE --for ID --permissions FILE --checksum SUM --yes
 no app is changed
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 no app is changed
@@ -959,7 +964,7 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] use every network, and services on this computer
 SAM leaves out appimage-app-1: appimage-app-1 is being changed, removed, reviewed or added again
 With this change, the apps named in each line may
-- [Some access] play sound and record the microphone: appimage-two-1
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound: appimage-two-1
 SAM changed the settings of appimage-two-1
 SAM leaves out appimage-app-1: appimage-app-1 is being changed, removed, reviewed or added again
 3
@@ -1629,12 +1634,12 @@ desktop.x11=True format=1
 Let the App Do This? [Allow] With this change, appimage-three-1 may
 - [Harmless] read your Documents folder
 - [Some access] read "{root}/applies/shared"
-- [Some access] play sound and record the microphone
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 Let the App Do This? [Allow] With this change, appimage-three-1 may
 - [Harmless] read your Documents folder
 - [Some access] read "{root}/applies/shared", which leads to "{root}/applies/two" now
-- [Some access] play sound and record the microphone
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 {"data": {"app": "appimage-three-1"}, "ok": true}
 desktop.sound=True files.user_folders.documents=read-only format=1
@@ -1642,7 +1647,7 @@ Let These Apps Do This? [Allow] SAM takes from appimage-two-1: "Passwords & keyr
 No preset changes these, so they stay on where an app has them: "X11 / XWayland"
 With this change, the apps named in each line may
 - [Harmless] read your Documents folder: appimage-app-1
-- [Some access] play sound and record the microphone: appimage-app-1
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound: appimage-app-1
 - [Some access] read "{root}/applies/shared", which leads to "{root}/applies/two" now: appimage-app-1, appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 

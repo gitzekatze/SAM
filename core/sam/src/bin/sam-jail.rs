@@ -107,7 +107,8 @@
 // recorder gets the person's music, documents and microphone, all of it only
 // "Some access". It asks once, but with --ask again after each change that the
 // person makes on the page of a new app (below). About a file handed in it asks
-// before anything of the AppImage is unpacked; what it proposes, it knows only
+// before anything of the AppImage is unpacked, so it tells only after the yes
+// where the app starts with a 32-bit program; what it proposes, it knows only
 // then, and names the app first, by the app's own word. For an app it has, add
 // always asks, once it unpacked the AppImage: it says first whether the content
 // changed and what both versions call themselves, for a removed app that the
@@ -707,20 +708,30 @@ fn shelf() -> Result<(String, Value), Error> {
 
 // Changes the settings of the apps `all` (apps::set), and shows what is new, also
 // where that needs no yes. There is no --yes: a script that wants other
-// permissions hands in a file that names them all, with add. The reply for one
-// app names it once more, as `app`.
+// permissions hands in a file that names them all, with add, for each app alone.
+// So SAM names `one` app there, whose ID it checked before it asks, but not
+// several. The reply for one app names it once more, as `app`.
 fn changed(all: &[apps::Changes]) -> Result<(String, Value), Error> {
-    let next = "Give it on a terminal. A script hands in all that the app may do: sam-jail add \
-                APPIMAGE --permissions FILE --checksum SUM --yes";
+    let one = match all {
+        [(ids, _)] if ids.len() == 1 => Some(ids[0]),
+        _ => None,
+    };
+    let next = format!(
+        "Give it on a terminal. A script hands in all that an app may do: sam-jail add APPIMAGE \
+         --for {} --permissions FILE --checksum SUM --yes",
+        one.unwrap_or("ID")
+    );
     let host = Host::new(|name| std::env::var_os(name))?;
-    let done = apps::set(&host, all, |yes, asked| agreed(yes, next, asked, &mut None))?;
+    let done = apps::set(&host, all, |yes, asked| {
+        agreed(yes, &next, asked, &mut None)
+    })?;
     done.tell.iter().for_each(|why| told(why));
     let mut data = json!({
         "apps": done.apps, "left_out": done.left_out, "undo": done.undo,
         "running": done.running, "kept": done.kept,
     });
-    if matches!(all, [(ids, _)] if ids.len() == 1) {
-        data["app"] = json!(done.apps[0]);
+    if let Some(id) = one {
+        data["app"] = json!(id);
     }
     let mut said = vec![format!(
         "SAM changed the settings of {}",
@@ -780,8 +791,8 @@ fn add(
     // SAM knows too little of the app to recommend anything later.
     let prepare = || -> Result<_, Error> {
         let mut it = intake::prepare(&host, &helper()?, appimage, checksum, itself)?;
-        let wayland = display::offers_wayland(&host, var);
-        let (asked, tell) = propose(&host, &it.seen, wayland)?;
+        let x11_only = display::offers_x11(var) && !display::offers_wayland(&host, var);
+        let (asked, tell) = propose(&host, &it.seen, x11_only)?;
         if it.seen.facts.is_some() {
             it.proposed = asked.text().into();
         }
@@ -852,7 +863,7 @@ fn add(
             None => ("Add This App?", "Create Sandbox"),
         };
         // Of a file handed in for a new app, SAM asks before it knows the app's
-        // programs.
+        // programs, and tells of a 32-bit one below.
         let x86_32 = prepared.as_ref().is_some_and(|p| p.x86_32);
         let anyway = always(appimage, x86_32);
         let may = granted.grants(host.home(), &before, &places);
@@ -868,15 +879,18 @@ fn add(
             let (name, sum) = (&p.seen.entry.name, &p.fingerprint.sha256);
             let changed = known.map(|k| k.record.fingerprint.sha256 != *sum);
             // The command holds no name of a file: a shell may run what an
-            // AppImage's author wrote into one.
+            // AppImage's author wrote into one. It names the app that SAM has, as
+            // a file from another path becomes a new one without that.
             if !harmless {
+                let names = known.map(|k| format!("--for {} ", k.record.id.as_str()));
+                let names = names.unwrap_or_default();
                 next = format!(
                     "--yes alone is not enough for what is rated \"Think twice\" or \"Dangerous\", \
                      nor where a kept folder leads elsewhere now. To add the app, run the command \
                      again on a terminal without --yes, read the list and answer there. In a \
                      script, take the permissions text from SAM's reply with --json, save it as \
-                     FILE once you agree with it, and run: sam-jail add APPIMAGE --permissions \
-                     FILE --checksum {sum} --yes"
+                     FILE once you agree with it, and run: sam-jail add APPIMAGE \
+                     {names}--permissions FILE --checksum {sum} --yes"
                 );
             } else if changed == Some(true) && checksum.is_none() {
                 enough = false;
@@ -971,7 +985,15 @@ fn add(
     }
     let prepared = match prepared {
         Some(prepared) => prepared,
-        None => prepare().map(|new| new.0).inspect(looked)?,
+        None => {
+            let new = prepare().map(|new| new.0).inspect(looked)?;
+            // The rest of what no permission holds, which the question could not
+            // say yet: that the app runs 32-bit programs.
+            for (risk, words) in always(appimage, new.x86_32).iter().skip(1) {
+                told(&format!("The app may also {words} ({risk})"));
+            }
+            new
+        }
     };
     let Added {
         id,
@@ -1233,6 +1255,17 @@ fn reviewed(
     Ok((said, json!({ "app": id })))
 }
 
+// What a yes to a removal of the app `id` goes by: its AppImage, by path and
+// content, and whether the person had removed the app before; none where SAM
+// cannot read its record. IDs are used again, so where this is another by the
+// time of the yes, the ID may stand for an app that nobody was asked about. SAM
+// cannot tell that from the same app with another AppImage, so this stays too.
+// Other settings make no other app, so they are not in it.
+fn seen(home: &Path, id: &AppId) -> Option<(PathBuf, String, bool)> {
+    let record = Record::read(home, id).ok()?;
+    Some((record.appimage, record.fingerprint.sha256, record.removed))
+}
+
 // Removes the app `id` (run::remove), with the person's yes to what that
 // deletes, for the app as the question named it. What the app saved goes too, or
 // stays, as they answer, or as the yes of a script says (`keep`). SAM closes the
@@ -1248,11 +1281,8 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
     let (home, runtime) = (needed("HOME")?, needed("XDG_RUNTIME_DIR")?);
     let data = places::data(|name| std::env::var_os(name), &home);
     let app = AppId::there(&home, id)?;
-    let seen = || {
-        let record = Record::read(&home, &app).ok();
-        record.map(|r| (r.appimage, r.fingerprint.sha256, r.removed))
-    };
-    let was = seen();
+    let was = seen(&home, &app);
+    let still = || seen(&home, &app) == was;
     let ask = || {
         let next = "Give it on a terminal, or with --yes to delete all this";
         let left = matches!(was, Some((.., true)));
@@ -1316,13 +1346,13 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
             _ => format!("{next}, or with --keep-data to keep what it saved"),
         };
         let keep = agreed(None, &next, &question, &mut None)?;
-        if runs && seen() == was {
+        if runs && still() {
             run::close(&home, &runtime, &app)?;
         }
         Ok(keep)
     };
     let keep = keep.map_or_else(ask, Ok)?;
-    let stays = run::remove(&home, &data, &runtime, id, keep, || seen() == was, told)?;
+    let stays = run::remove(&home, &data, &runtime, id, keep, still, told)?;
     stays.iter().for_each(|why| told(why));
     let and = if keep { " and kept what it saved" } else { "" };
     let said = format!("SAM removed the app {id}{and}");
@@ -1337,7 +1367,8 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
 // very end leaves it. Any other may be the person's own, most of all where
 // `apps` is a link to a folder of theirs, and stays, as does one that SAM
 // cannot look into. SAM looks again right before it removes each, as the
-// person may have put files there while it asked. What another SAM removed
+// person may have put files there while it asked. An app that is not what it was
+// before the question (seen()) stays, and SAM names it. What another SAM removed
 // meanwhile is gone all the same. With the last app goes the list of where the
 // person had SAM look for AppImages, and their presets, which the question names;
 // both stay with what an app saved, as whoever keeps that means to use SAM again.
@@ -1374,6 +1405,7 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
     };
     let mut ids: Vec<_> = record::ids(&home).filter(own).collect();
     ids.sort();
+    let was: Vec<_> = ids.iter().map(|id| seen(&home, id)).collect();
     let presets = home
         .join(PRESETS)
         .read_dir()
@@ -1401,8 +1433,9 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
         keep => keep != Some(false) && (presets || !ids.is_empty()),
     };
     let (mut removed, mut kept, mut stays) = (vec![], vec![], vec![]);
-    for id in ids.iter().filter(|id| own(id)) {
-        match run::remove(&home, &data, &runtime, id.as_str(), keep, || true, told) {
+    for (id, was) in ids.iter().zip(&was).filter(|(id, _)| own(id)) {
+        let still = || seen(&home, id) == *was;
+        match run::remove(&home, &data, &runtime, id.as_str(), keep, still, told) {
             Ok(entry) => {
                 removed.push(id.as_str());
                 stays.extend(entry);

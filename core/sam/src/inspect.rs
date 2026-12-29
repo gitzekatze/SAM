@@ -38,7 +38,7 @@
 // (propose.rs) keep each missing one on the safe side:
 //
 // - a card, sound, the network or a web engine not seen: the app gets less;
-// - X11 not seen: the app gets no X11;
+// - X11 not seen: the app gets no X11, but where the session has nothing else;
 // - Wayland, the toolkit or Electron's version not seen: the app asks for
 //   X11, the greater warning;
 // - no display library seen at all: the app asks for the graphics cards;

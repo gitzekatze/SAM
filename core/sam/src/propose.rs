@@ -17,6 +17,12 @@
 // that is rated "Dangerous". The text holds no word of the app's: it is
 // written from Permissions, which here holds only switches, levels and the
 // names of the user folders, and read back as one handed in is (Asked::of).
+//
+// The one thing it takes from the computer, but for the user folders, is
+// whether the session has X11 and no Wayland: there each app with a window
+// gets X11, as it could show none otherwise. A session that names neither, as
+// over SSH or in a script, does not say where the app will run, and counts as
+// one with Wayland, which gets the app less.
 
 use crate::inspect::{unquoted, Entry, Facts, Seen};
 use crate::intake::Asked;
@@ -86,8 +92,8 @@ fn kind(entry: &Entry) -> Kind {
 }
 
 // What the rules give an app with the desktop entry `entry` and the facts
-// `facts`, in a session that offers Wayland or not (`wayland`).
-fn fewest(entry: &Entry, facts: Option<&Facts>, wayland: bool) -> Permissions {
+// `facts`, in a session that has X11 and no Wayland (`x11_only`) or any other.
+fn fewest(entry: &Entry, facts: Option<&Facts>, x11_only: bool) -> Permissions {
     use Access::{ReadOnly, ReadWrite};
     use UserFolder::{Documents, Downloads, Music, Pictures, Videos};
     // Without facts the look failed, which leaves the entry empty too
@@ -126,8 +132,8 @@ fn fewest(entry: &Entry, facts: Option<&Facts>, wayland: bool) -> Permissions {
     // an app that sets itself to X11. Java draws through X11 alone, and of a
     // toolkit SAM does not know it cannot tell.
     let new = facts.electron_version >= Some(ELECTRON_ON_WAYLAND);
-    let x11 = match facts.electron {
-        true => !(new && wayland && facts.wayland),
+    let needs_x11 = match facts.electron {
+        true => !(new && facts.wayland),
         false => facts.x11 && (!facts.wayland || facts.java || !facts.toolkit),
     };
     // Programs that link nothing to show a window load it, and the cards'
@@ -153,7 +159,9 @@ fn fewest(entry: &Entry, facts: Option<&Facts>, wayland: bool) -> Permissions {
     // proposes: only the person can say so.
     if !entry.terminal {
         granted.desktop.wayland = true;
-        granted.desktop.x11 = x11;
+        // With X11 alone also one in which the look saw none: it may load that
+        // once it runs, or get it with the system's own toolkit.
+        granted.desktop.x11 = x11_only || needs_x11;
         granted.desktop.gpu = gpu || facts.gpu || loads;
         granted.desktop.dbus = true;
         granted.desktop.input_method = true;
@@ -164,15 +172,15 @@ fn fewest(entry: &Entry, facts: Option<&Facts>, wayland: bool) -> Permissions {
 }
 
 // SAM's proposal for the new app of which the look saw `seen`, on `host`, in
-// a session that offers Wayland or not (`wayland`), and what to tell the
-// person beside it. A user folder that is not there, that a place rule
+// a session that has X11 and no Wayland (`x11_only`) or any other, and what to
+// tell the person beside it. A user folder that is not there, that a place rule
 // refuses, or that would be rated "Think twice" or worse, as it leads into
 // the system's own, is left out and named: no folder of SAM's own proposal
 // fails the add it is for. An app that says it uses the network and does not get it
 // hears so.
-pub fn propose(host: &Host, seen: &Seen, wayland: bool) -> Result<(Asked, Vec<String>), Error> {
+pub fn propose(host: &Host, seen: &Seen, x11_only: bool) -> Result<(Asked, Vec<String>), Error> {
     let entry = &seen.entry;
-    let mut granted = fewest(entry, seen.facts.as_ref(), wayland);
+    let mut granted = fewest(entry, seen.facts.as_ref(), x11_only);
     let network = granted.network.access == NetworkAccess::Full;
     let mut tell = Vec::new();
     if !network && says(entry, "Network") {
