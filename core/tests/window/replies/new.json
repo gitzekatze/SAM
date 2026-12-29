@@ -1,8 +1,16 @@
 {"calls": "The app calls itself \"<b> & _x\"", "shown": "/home/u/new", "says": "Nothing of it has run",
+  "risk": "think-twice", "raises": "Set by the riskiest: Network access",
+  "groups": [
+    {"title": "Overview", "line": "How much this app can reach with the settings below."},
+    {"title": "Network", "line": "Internet and connections to services on this computer."},
+    {"title": "Display", "line": "How the app shows its windows."},
+    {"title": "Files", "line": "Folders the app can see. Everything else in your home stays hidden, but for your fonts and themes."},
+    {"title": "Always", "line": "What the app may do whatever you set."}
+  ],
   "rows": [
-    {"group": "Always", "key": "", "title": "Its AppImage", "value": "", "rating": "harmless", "words": "read its AppImage, \"/home/u/new\"", "label": "", "rare": false, "choices": []},
-    {"group": "Network", "key": "network.access", "title": "Internet and local network", "value": "full", "rating": "think-twice", "words": "use every network, and services on this computer", "label": "Full network", "rare": false, "choices": [{"value": "off", "title": "Off"}, {"value": "full", "title": "On"}]},
-    {"group": "Desktop", "key": "desktop.x11", "title": "Older windows (X11)", "value": "off", "rating": "think-twice", "words": "read your typing in all X11 apps, capture and control them", "label": "", "rare": false, "choices": [{"value": "off", "title": "Off"}, {"value": "true", "title": "On"}]},
-    {"group": "Other Folders", "key": "folder:", "title": "Add a _Folder…", "value": "", "rating": "", "words": "", "label": "", "rare": false, "choices": []}
+    {"group": "Network", "key": "network.access", "title": "Network access", "line": "The internet, your local network and services on this computer.", "value": "full", "rating": "think-twice", "words": "use every network, and services on this computer", "label": "Full network", "rare": false, "proposal": "", "hint": "", "lacks": "", "choices": [{"value": "off", "title": "No network", "rating": ""}, {"value": "full", "title": "Full network", "rating": "think-twice"}]},
+    {"group": "Display", "key": "desktop.x11", "title": "X11 / XWayland", "line": "The older way to show windows. Apps that use it can read each other's typing and windows.", "value": "off", "rating": "think-twice", "words": "read your typing in all X11 apps, capture and control them", "label": "", "rare": false, "proposal": "", "hint": "", "lacks": "", "choices": [{"value": "off", "title": "Off", "rating": ""}, {"value": "true", "title": "On", "rating": "think-twice"}]},
+    {"group": "Files", "key": "folder:", "title": "Add a _Folder…", "line": "", "value": "", "rating": "", "words": "", "label": "", "rare": false, "proposal": "", "hint": "", "lacks": "", "choices": []},
+    {"group": "Always", "key": "", "title": "Its AppImage", "line": "The file that the app came from.", "value": "", "rating": "harmless", "words": "read its AppImage, \"/home/u/new\"", "label": "", "rare": false, "proposal": "", "hint": "", "lacks": "", "choices": []}
   ]
 }

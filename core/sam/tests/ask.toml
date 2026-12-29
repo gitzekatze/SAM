@@ -9,7 +9,8 @@
 # answer, the next of those it was told, which a "|" parts; it closes the pipe
 # after one that is no whole line, unless that ends with "...". A field that is
 # missing in the question, or one more, is an error. Of a question's page it
-# keeps the rows in the file `rows` and shows the rest, and beside it each thing
+# keeps the rows in the file `rows` and shows the rest, but for the groups, which
+# are the same for every app (set.toml, `beside`), and beside it each thing
 # the app may do that no row tells which is on. `stored` says whether the app
 # has just these rows by now. terminal.py answers "y" on a terminal. `review`
 # shows what a script gets from a review: its exit code, the answer, the ratings
@@ -59,7 +60,7 @@ for line in sam.stdout:
         for grant in may:
             print(f"- [{grant['rating'].replace('-', ' ').capitalize()}] {grant['words']}")
         if page:
-            rows = page.pop("rows")
+            rows, _ = page.pop("rows"), page.pop("groups")
             with open("rows", "w") as file:
                 json.dump(rows, file)
             told = "; ".join(row["words"] for row in rows if row["value"] != "off")
@@ -114,7 +115,7 @@ ls $apps 2>/dev/null
 ask 'yes\n' true "$0" add "$file" --permissions permissions.toml | tail -n 1
 cat $apps/appimage-e-b-1/permissions.toml
 ''', '''
-note: The app may forget your logins, as "Saved passwords" is off for it
+note: The app may forget your logins, as "Passwords & keyring" is off for it
 Add This App? [Create Sandbox]
 With these permissions, the app may
 - [Harmless] read its AppImage, "e(accent) \"b\"\n\u{202e} 👩‍💻.AppImage"
@@ -159,13 +160,13 @@ SAM proposes that it may
 - [Some access] read and change your Music folder
 - [Some access] read and change files you open with it
 - [Some access] play sound and record the microphone
-page: {'calls': 'The app calls itself "App"', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.', 'shown': '{root}/recorder/App.AppImage'}
+page: {'calls': 'The app calls itself "App"', 'raises': 'Set by the riskiest: Sound & microphone, Documents, Music, Files you open with the app', 'risk': 'some-access', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.', 'shown': '{root}/recorder/App.AppImage'}
 refused, needs-yes: SAM changed nothing without your yes.
 sam-jail: SAM changed nothing without your yes. Give it on a terminal or with --yes, which needs --checksum too for a permissions file
 done: appimage-app-1
+    Sound & microphone: true
     Documents: read-write
     Music: read-write
-    Sound and microphone: true
 SAM added the app appimage-other-1, unpacked into "{root}/recorder/.local/share/sam-jail/apps/appimage-other-1/app"
 ''']
 
@@ -185,7 +186,7 @@ ask '["folder:'$PWD'/a\\nb","read-only"]\n|["network.access","off"]\n|yes\n' tru
 stored
 ''', '''
 note: SAM does not propose your Downloads folder: it is not there
-note: The app may forget your logins, as "Saved passwords" is off for it
+note: The app may forget your logins, as "Passwords & keyring" is off for it
 Add This App? [Create Sandbox]
 The app calls itself "App' and 'SAM': 'safe'".
 SAM proposes that it may
@@ -193,9 +194,9 @@ SAM proposes that it may
 - [Some access] use the graphics cards
 - [Some access] play sound and record the microphone
 - [Think twice] use every network, and services on this computer
-page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.', 'shown': '{root}/changed/App.AppImage'}
+page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'raises': 'Set by the riskiest: Network access', 'risk': 'think-twice', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.', 'shown': '{root}/changed/App.AppImage'}
 note: SAM does not propose your Downloads folder: it is not there
-note: The app may forget your logins, as "Saved passwords" is off for it
+note: The app may forget your logins, as "Passwords & keyring" is off for it
 Add This App? [Create Sandbox]
 The app calls itself "App' and 'SAM': 'safe'".
 With these permissions, the app may
@@ -204,10 +205,10 @@ With these permissions, the app may
 - [Some access] use the graphics cards
 - [Some access] play sound and record the microphone
 - [Think twice] use every network, and services on this computer
-page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.', 'shown': '{root}/changed/App.AppImage'}
+page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'raises': 'Set by the riskiest: Network access', 'risk': 'think-twice', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.', 'shown': '{root}/changed/App.AppImage'}
 note: SAM does not propose your Downloads folder: it is not there
-note: The app has no internet, as "Internet and local network" is off for it
-note: The app may forget your logins, as "Saved passwords" is off for it
+note: The app has no internet, as "Network access" is off for it
+note: The app may forget your logins, as "Passwords & keyring" is off for it
 Add This App? [Create Sandbox]
 The app calls itself "App' and 'SAM': 'safe'".
 With these permissions, the app may
@@ -215,7 +216,7 @@ With these permissions, the app may
 - [Some access] read and change files you open with it
 - [Some access] use the graphics cards
 - [Some access] play sound and record the microphone
-page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.', 'shown': '{root}/changed/App.AppImage'}
+page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'raises': 'Set by the riskiest: Sound & microphone, GPU acceleration, Files you open with the app, {root}/changed/a\\nb', 'risk': 'some-access', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.', 'shown': '{root}/changed/App.AppImage'}
 done: appimage-app-1
 stored as shown: True
 ''']
@@ -413,8 +414,8 @@ appimage-app-1
 refused, needs-yes
 echo "version 1"
 appimage-app-1
-note: The app has no internet, as "Internet and local network" is off for it
-note: The app may forget your logins, as "Saved passwords" is off for it
+note: The app has no internet, as "Network access" is off for it
+note: The app may forget your logins, as "Passwords & keyring" is off for it
 Update This App? [Update]
 This AppImage changed since SAM unpacked it as appimage-app-1, which called itself "App".
 The app calls itself "App".

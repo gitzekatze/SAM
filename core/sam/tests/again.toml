@@ -152,8 +152,8 @@ Name=App 1
 700
 sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at. Add it again to take the file as it is now: SAM asks first, and keeps the app's settings and private home. The file is "{root}/kept/App.AppImage"
 without a yes:
-sam-jail: The app has no internet, as "Internet and local network" is off for it (network.access)
-sam-jail: The app may forget your logins, as "Saved passwords" is off for it (desktop.saved_logins)
+sam-jail: The app has no internet, as "Network access" is off for it (network.access)
+sam-jail: The app may forget your logins, as "Passwords & keyring" is off for it (desktop.saved_logins)
 This AppImage changed since SAM unpacked it as appimage-app-1, which called itself "App 1".
 The app calls itself "App 2".
 With its private home kept, it may
@@ -163,8 +163,8 @@ With its private home kept, it may
 sam-jail: SAM changed nothing without your yes. --yes alone is not enough to give an app another AppImage than before, which can read and change all the app saved. To add it, run the command again on a terminal without --yes, read the list and answer there. In a script, once you know that this is the file you want, run the same command with --checksum SUM --yes
 sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at
 with one:
-sam-jail: The app has no internet, as "Internet and local network" is off for it (network.access)
-sam-jail: The app may forget your logins, as "Saved passwords" is off for it (desktop.saved_logins)
+sam-jail: The app has no internet, as "Network access" is off for it (network.access)
+sam-jail: The app may forget your logins, as "Passwords & keyring" is off for it (desktop.saved_logins)
 This AppImage changed since SAM unpacked it as appimage-app-1, which called itself "App 1".
 The app calls itself "App 2".
 With its private home kept, it may
@@ -177,8 +177,8 @@ version 2
 saved
 Name=Mine
 the same content:
-sam-jail: The app has no internet, as "Internet and local network" is off for it (network.access)
-sam-jail: The app may forget your logins, as "Saved passwords" is off for it (desktop.saved_logins)
+sam-jail: The app has no internet, as "Network access" is off for it (network.access)
+sam-jail: The app may forget your logins, as "Passwords & keyring" is off for it (desktop.saved_logins)
 This AppImage is the same as when SAM unpacked it as appimage-app-1, which called itself "App 2".
 The app calls itself "App 2".
 With its private home kept, it may
@@ -277,7 +277,7 @@ SAM added the app appimage-app-1, unpacked into "{root}/risky/.local/share/sam-j
 own_names = []
 version 1
 Name=App 1
-sam-jail: The app may forget your logins, as "Saved passwords" is off for it (desktop.saved_logins)
+sam-jail: The app may forget your logins, as "Passwords & keyring" is off for it (desktop.saved_logins)
 This AppImage changed since SAM unpacked it as appimage-app-1, which called itself "App 1".
 The app calls itself "App 2".
 With its private home kept, it may
@@ -291,8 +291,8 @@ format = 1
 files.opened_files = "read-only"
 network.access = "full"
 sam-jail: SAM did not start appimage-app-1: its AppImage changed since SAM unpacked it, maybe swapped by another program, or cannot be looked at
-sam-jail: The app has no internet, as "Internet and local network" is off for it (network.access)
-sam-jail: The app may forget your logins, as "Saved passwords" is off for it (desktop.saved_logins)
+sam-jail: The app has no internet, as "Network access" is off for it (network.access)
+sam-jail: The app may forget your logins, as "Passwords & keyring" is off for it (desktop.saved_logins)
 This AppImage changed since SAM unpacked it as appimage-app-1, which called itself "App 1".
 The app calls itself "App 2".
 no longer: [Some access] run 32-bit programs, with more of the kernel in reach
@@ -520,8 +520,8 @@ mkdir two; short "$0" run $app
 SAM added the app appimage-app-1, unpacked into "{root}/turned/.local/share/sam-jail/apps/appimage-app-1/app"
 sam-jail: SAM did not start appimage-app-1: the extra folder "{root}/turned/shared" led to "{root}/turned/one" when you granted it and now leads to "{root}/turned/two"
 with --yes alone:
-sam-jail: The app has no internet, as "Internet and local network" is off for it (network.access)
-sam-jail: The app may forget your logins, as "Saved passwords" is off for it (desktop.saved_logins)
+sam-jail: The app has no internet, as "Network access" is off for it (network.access)
+sam-jail: The app may forget your logins, as "Passwords & keyring" is off for it (desktop.saved_logins)
 This AppImage is the same as when SAM unpacked it as appimage-app-1, which called itself "App 1".
 The app calls itself "App 1".
 With its private home kept, it may
