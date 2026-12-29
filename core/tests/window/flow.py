@@ -10,7 +10,7 @@ sys.dont_write_bytecode = True
 from screen import (
     act, agree, answer, at, back, beside, box, button, choose, chosen, creates, ctrl, first, go, gone,
     has, key, label, lines, listed, lists, low, named, nothing, on, page, paints, parts, pick, press,
-    run, sam, see, size, still, to, top, turn, walk, widen, write,
+    run, sam, see, size, stands, still, to, top, turn, walk, widen, write,
 )
 
 from gi.repository import GLib
@@ -752,16 +752,26 @@ key("Escape")
 see("Mine", lambda part: has(part, "FOCUSED") and "Harmless" in lines(part))
 key("Escape")
 
-# The page of an app applies it. SAM's question says what the app loses, too. The
-# keyboard stays there.
+# The page of an app applies the one that the person chooses there. SAM's question says
+# what the app loses, too. The keyboard stays there.
 pick("appimage-calm-1")
-go(applies)
+to(applies)
+key("space Down Return")
 press("Apply the preset")
 see("SAM takes from appimage-calm-1")
 press("Allow")
 time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at(applies, "Mine")
 assert values(sam("info", both[1])) == values(sam("presets")["presets"][0])
+
+# On the page of a new app the list stays at that preset. SAM judges all anew with it,
+# and stores nothing.
+run("sam-jail-gui", "asks.AppImage")
+creates(True)
+press("Apply the preset")
+see("Music", lambda part: stands(part, "Read-only"))
+key("Escape")
+nothing()
 
 # On an app's page they also save its settings under a name. What is no name, SAM
 # refuses in its own words. It asks before it replaces a preset.
@@ -787,7 +797,7 @@ key("space")
 go(applies)
 press("Apply the preset")
 press("Allow")
-see("SAM changed ")
+see('SAM applied "Mine" to ')
 time.sleep(1)  # More than SAM takes to tell what holds.
 at(applies, "Mine")
 assert values(sam("info", both[0])) == values(sam("info", both[1]))

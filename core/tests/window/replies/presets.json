@@ -9,5 +9,6 @@
     {"group": "Files", "key": "folder:", "title": "Add a _Folder…", "line": "", "value": "", "rating": "", "words": "", "label": "", "proposal": "", "hint": "", "lacks": "", "apps": [], "scope": "preset", "choices": []}
   ]},
   {"name": "Old", "says": "SAM cannot use your preset \"Old\": it holds a word that SAM does not know", "risk": "", "raises": "",
-  "groups": [{"title": "Overview", "line": "How much an app can reach with the settings below."}], "rows": []}
+  "groups": [{"title": "Overview", "line": "How much an app can reach with the settings below."}], "rows": []},
+  {"name": "Quiet", "says": "", "risk": "harmless", "raises": "Nothing that is on raises it", "groups": [], "rows": []}
 ]}}
