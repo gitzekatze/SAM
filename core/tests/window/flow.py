@@ -168,6 +168,8 @@ def page(id):
 
     see("sam-jail-gui", whole)
     for row in rows:
+        if row["hint"]:
+            see(row["hint"], lambda part, row=row: any(row["words"] in line for line in lines(part)))
         if row["label"]:
             label(row["label"], f"{rated(row['rating'])}: {row['words']}")
         if row["choices"]:
@@ -207,11 +209,22 @@ def top(name):
 # the other.
 def beside(yes):
     def fits(_):
-        both = [part for part in parts() if part.get_role_name() == "button"]
-        both = [box(part).y for part in both if part.get_name().startswith(("Remove…", "Launch "))]
+        both = [one.y for one in both_buttons()]
         return len(both) == 2 and (both[0] == both[1]) == yes
 
     see("sam-jail-gui", fits)
+
+
+def both_buttons():
+    all_here = [part for part in parts() if part.get_role_name() == "button"]
+    return [box(part) for part in all_here if part.get_name().startswith(("Remove…", "Launch "))]
+
+
+# The end of the row `part` is in sight, below the head of its page. A row that is
+# higher than the space there begins behind the head.
+def in_sight(part):
+    head, row = max(one.y + one.height for one in both_buttons()), box(part)
+    return head < row.y + row.height <= 294
 
 
 # The keyboard is on the row of the app `id`, or comes to it by the key `by`. Tab
@@ -512,6 +525,12 @@ turn("Open links without asking", "Off")
 creates(True)
 label("Risk of these settings: Some access")
 gone("Think twice: ")
+
+# A change that makes the setting itself risky leaves the keyboard there. So that
+# row says in sight, and not only in its tooltip, what the yes would grant.
+turn("Open the file manager", "On")
+words = "open any address"
+see("", lambda part: part.get_name() == "Open the file manager" and any(words in line for line in lines(part)))
 assert sam("list")["apps"] == []
 key("Escape")
 see("Select an AppImage")
@@ -528,15 +547,15 @@ assert open(f"{apps}asks-1/permissions.toml").read() == asked["permissions"]
 page("appimage-asks-1")
 chosen("appimage-asks-1")
 
-# A row that opens names what raises the risk, in the same lines as on the page
-# before, but nothing harmless.
+# A row that opens names what raises the risk, each with its rating, but nothing
+# harmless.
 top("asks")
 go("What raises the risk")
-gone("Think twice: Network access")
+gone("Some access")
 key("space")
-see("Think twice: Network access")
-see("Some access", lambda part: "GPU acceleration" in part.get_description())
-assert not any(part.get_name() == "Harmless" for part in parts())
+for name, rating in ("Network access", "Think twice"), ("GPU acceleration", "Some access"):
+    see(name, lambda part, says=rating: part.get_role_name() == "list item" and says in lines(part))
+gone("Harmless")
 
 # Labels say at a glance how the app is and what it may do. What is risky is
 # amber.
@@ -619,6 +638,7 @@ see('The app calls itself "calm"')
 label("Risk of these settings: Some access")
 advice = 'The app has no internet, as "Network access" is off for it'
 see("sam-jail-gui", lambda _: [part.get_name() for part in parts()].count(advice) == 2)  # A row, and its text.
+see(advice, lambda part: [one.get_role_name() for one in parts(part)].count("image") == 2)  # Bulb and arrow.
 to("Music")
 key("space Down Return")
 at("Music", "Read-only")
@@ -709,7 +729,7 @@ see("Launch asks")
 key("space")
 see("Launch calm")
 chosen("appimage-calm-1")
-key("F10 Up Return")
+key("F10 Up Up Up Up Return")  # Past all three lines of the menu, and to the last one again.
 assert gui.wait(20) == 0
 gui = subprocess.Popen(["sam-jail-gui"])
 see("Select an AppImage")
@@ -1069,7 +1089,7 @@ for name, state in ("X11 / XWayland", "On"), ("Documents", "Read & write"):
     go(f"Advice about {name}")
     key("Return")
     at(name, state)
-    see(name, lambda part: has(part, "FOCUSED") and "Dangerous" in lines(part) and 0 <= box(part).y < 294)
+    see(name, lambda part: has(part, "FOCUSED") and "Dangerous" in lines(part) and in_sight(part))
 run("grim", "large-text-advice.png")
 key("Escape")
 see("AppImages found")
@@ -1217,6 +1237,19 @@ assert waited > 5e8
 assert run("cat", "stand-in/answer") == b"yes\n"
 top("<b> & _x")
 see("Said after")
+
+# That goes where SAM can tell no more what the app may do.
+replies = open("stand-in/info.json").read()
+broken = json.loads(replies)
+broken["data"].update(state="broken", rows=[])
+write("stand-in/info.json", json.dumps(broken))
+key("F5")
+at("Damaged: ")
+gone("Said after")
+write("stand-in/info.json", replies)
+key("F5")
+top("<b> & _x")
+gone("Said after")
 back("appimage-example-1")
 
 # After that yes the person may go elsewhere. SAM goes on, and stays where they
@@ -1412,6 +1445,13 @@ see("Renamed")
 run("swaymsg", "output * power on")
 top("<b> & _x")
 see("Said after")
+
+# It goes with the app, too: one of the same ID that comes later is another add.
+for old, new in ("example", "other"), ("other", "example"):
+    run("sed", "-i", f"s/appimage-{old}-1/appimage-{new}-1/", "stand-in/list.json")
+    key("F5")
+    see("", lambda part, id=f"appimage-{new}-1": listed(part, id))
+gone("Said after")
 size("480x860")
 
 # A lost protection shows at once, while SAM's reply and the next look at the
