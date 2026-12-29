@@ -291,15 +291,19 @@ ask '["folder:'$PWD'/shared","read-only"]\n|["folder:'$PWD'/two","read-write"]\n
 python3 -c 'import json
 for row in json.load(open("rows")):
     if row["key"].endswith(("/shared", "/two")):
-        print(row["rating"], row["words"])'
+        print(row["rating"], row["words"], row["line"], sep="\n")'
 readlink shared; grep ^granted $at/record.toml
 ''', '''
 - [Some access] read "{root}/back/shared", which leads to "{root}/back/one" now
 - [Think twice] read "{root}/back/shared", which led to "{root}/back/one" and leads to "{root}/back/two" now
 - [Think twice] read "{root}/back/shared", which led to "{root}/back/one" and leads to "{root}/back/two" now
 done: appimage-app-1
-think-twice read "{root}/back/shared", which led to "{root}/back/one" and leads to "{root}/back/two" now
-think-twice read and change "{root}/back/two"; SAM shows the extra folder "{root}/back/two" read-only, like the extra folder "{root}/back/shared", which is the same place
+think-twice
+read "{root}/back/shared", which led to "{root}/back/one" and leads to "{root}/back/two" now
+A folder beside those above, which leads to "{root}/back/two" now.
+think-twice
+read and change "{root}/back/two"; SAM shows the extra folder "{root}/back/two" read-only, like the extra folder "{root}/back/shared", which is the same place
+A folder beside those above.
 one
 granted = ["{root}/back/two", "{root}/back/two"]
 ''']

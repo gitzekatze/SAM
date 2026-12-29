@@ -154,8 +154,8 @@
 //   and a `line` of what it is about, and its `rows` in the same order, each with
 //   the title of its `group`. The `risk` is the rating of all that is on, and
 //   `raises` a sentence on what raises it. A row has a short `title` and a `line`
-//   of what it is for, which for a user folder names its place. Its `words`
-//   (sam::risk) say what it gives the app beside the rest, for one that is off
+//   of what it is for, which names a user folder's place, and where any folder
+//   leads, if that is elsewhere. Its `words` (sam::risk) say what it gives the app beside the rest, for one that is off
 //   what its first choice would give, and at the end why SAM shows its folder
 //   read-only although the app may change it; for one rated "refused" they say
 //   why a place rule refuses it. Each of its choices has the `rating` that it

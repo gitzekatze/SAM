@@ -93,7 +93,7 @@ pub fn check(main: &Rc<Main>) {
         move |_| stop.cancel()
     ));
     let says = "SAM starts a box to see what works here. This can take a minute.";
-    let waits = ask::status("Checking This Computer…", says, &cancel);
+    let waits = ask::status("Checking This Computer…", says, Some(&cancel));
     shows(main, &waits);
     let main = main.clone();
     glib::spawn_future_local(async move {
@@ -114,7 +114,7 @@ pub fn check(main: &Rc<Main>) {
             Err(e) => {
                 let again = ask::button("Check _Again", "");
                 again.set_action_name(Some("win.refresh"));
-                let why = ask::status("The Check Did Not Finish", &e.why, &again);
+                let why = ask::status("The Check Did Not Finish", &e.why, Some(&again));
                 return shows(&main, &why);
             }
         };

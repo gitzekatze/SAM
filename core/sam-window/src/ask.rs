@@ -9,7 +9,8 @@
 // such a part elsewhere.
 #![expect(clippy::disallowed_types)]
 
-use crate::call::{Grant, Question};
+use crate::call::{Grant, Question, Row, Settings};
+use crate::look;
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use std::path::Path;
@@ -41,6 +42,19 @@ pub fn signed(icon: &str, title: &str, subtitle: &str) -> adw::ActionRow {
     let row = row(title, subtitle);
     row.add_prefix(&gtk::Image::from_icon_name(icon));
     row
+}
+
+// The same, with the icon in the toolkit's colour `tone`.
+fn toned(icon: &str, tone: &str, title: &str, subtitle: &str) -> adw::ActionRow {
+    let row = row(title, subtitle);
+    let icon = gtk::Image::builder().icon_name(icon);
+    row.add_prefix(&icon.css_classes([tone]).build());
+    row
+}
+
+// The same for what helps the person on: a light bulb, in SAM's green.
+pub fn hint(title: &str, subtitle: &str) -> adw::ActionRow {
+    toned("dialog-information-symbolic", "accent", title, subtitle)
 }
 
 pub fn switch(title: &str, subtitle: &str, on: bool) -> adw::SwitchRow {
@@ -130,24 +144,18 @@ pub fn call(button: &gtk::Button, name: &str) {
     button.update_property(&[gtk::accessible::Property::Label(name)]);
 }
 
-// A page that only says something, with one button.
-pub fn status(title: &str, says: &str, button: &gtk::Button) -> adw::StatusPage {
-    button.set_halign(gtk::Align::Center);
-    button.add_css_class("pill");
-    adw::StatusPage::builder()
+// A page that only says something, with one button, if any.
+pub fn status(title: &str, says: &str, button: Option<&gtk::Button>) -> adw::StatusPage {
+    let status = adw::StatusPage::builder()
         .title(title)
         .description(glib::markup_escape_text(says))
-        .child(button)
-        .build()
-}
-
-// What stands beside the list where nothing is open; `says` is the window's own.
-pub fn start(title: &str, says: &str) -> adw::StatusPage {
-    adw::StatusPage::builder()
-        .icon_name(crate::ID)
-        .title(title)
-        .description(says)
-        .build()
+        .build();
+    if let Some(button) = button {
+        button.set_halign(gtk::Align::Center);
+        button.add_css_class("pill");
+        status.set_child(Some(button));
+    }
+    status
 }
 
 // How risky sam-jail's code for a rating is: 2 for "Think twice", and 3 for
@@ -157,10 +165,92 @@ pub fn risk(rating: &str) -> usize {
     below.iter().position(|b| *b == rating).unwrap_or(3)
 }
 
-// Adds to `all` a line for something that an app may do: its rating, `what` it is,
-// if that is not all `below`, and what stands below that. What is risky has a
-// colour, and a sign if it is dangerous.
-pub fn line(all: &adw::PreferencesGroup, rating: &str, what: &str, below: &str) -> gtk::Widget {
+// Has the `row` of something that an app may do say all of it: a screen reader
+// hears `full` after what the row shows, unless that holds it already, and the
+// mouse finds it there. Where the `rating` is not empty, it stands as a label
+// before what changes the setting.
+pub fn whole(row: &impl IsA<adw::ActionRow>, full: &str, rating: &str) -> gtk::Widget {
+    let row = row.upcast_ref::<adw::ActionRow>();
+    let mut says = row.subtitle().unwrap_or_default().to_string();
+    if !says.contains(full) {
+        says += &format!("\n{full}");
+    }
+    row.set_tooltip_text(Some(full));
+    row.update_property(&[gtk::accessible::Property::Description(says.trim())]);
+    if !rating.is_empty() {
+        let label = look::overall("", rating);
+        row.add_suffix(&label);
+        // The toolkit puts it last, after the switch or the list.
+        if let Some(end) = label.parent() {
+            label.insert_after(&end, gtk::Widget::NONE);
+        }
+    }
+    row.clone().upcast()
+}
+
+// Adds to the page `shown` how much the app can reach by `settings`: how risky all
+// of it is together; what is on, the riskiest first; and what this computer lacks
+// for the app. Where the person says yes to it, so that it `asks` about all that, a
+// line for each risky thing is in sight, and one for all of each other rating, so
+// that nobody faces a wall of text, with the switch of sure(). Else a row that opens
+// names each thing with its rating, but nothing harmless. Gives the first row, the
+// lines and the switch.
+pub fn overview(
+    shown: &adw::PreferencesPage,
+    settings: &Settings,
+    asks: Option<&[Grant]>,
+) -> (gtk::Widget, Vec<gtk::Widget>, Option<adw::SwitchRow>) {
+    let about = settings.groups.first();
+    let all = about.map_or_else(|| group(""), |about| leads(&about.title, &about.line));
+    shown.add(&all);
+    let first = row("Risk of these settings", &settings.raises);
+    let first = whole(&first, &rated(&settings.risk), &settings.risk);
+    all.add(&first);
+    let what = |row: &&Row| {
+        let mut what = row.title.clone();
+        // What has two choices says enough by its name.
+        let list = row.choices.iter().filter(|_| row.choices.len() > 2);
+        for one in list.filter(|one| one.value == row.value) {
+            what += &format!(" ({})", one.title.to_lowercase());
+        }
+        what
+    };
+    let least = usize::from(asks.is_none());
+    let on = settings.rows.iter().filter(|row| row.risk() >= Some(least));
+    let mut on: Vec<_> = on.collect();
+    on.sort_by_key(|row| 3 - risk(&row.rating));
+    let line = |same: &[&Row]| {
+        let what: Vec<_> = same.iter().map(what).collect();
+        let (rating, what) = (&same[0].rating, what.join(", "));
+        match risk(rating) {
+            0 | 1 => line(rating, "", &what),
+            _ => line(rating, &what, &same[0].words),
+        }
+    };
+    let same = |a: &&Row, b: &&Row| a.rating == b.rating && risk(&a.rating) < 2;
+    let mut lines = vec![];
+    if asks.is_some() {
+        lines.extend(on.chunk_by(same).map(line));
+        lines.iter().for_each(|line| all.add(line));
+    } else if !on.is_empty() {
+        let opens = expander("What raises the risk");
+        for one in on {
+            let row = row(&what(&one), "");
+            opens.add_row(&whole(&row, &one.says(), &one.rating));
+        }
+        all.add(&opens);
+    }
+    let sure = asks.and_then(|may| sure(&all, may));
+    for row in settings.rows.iter().filter(|row| !row.lacks.is_empty()) {
+        all.add(&toned("dialog-warning-symbolic", "warning", &row.lacks, ""));
+    }
+    (first, lines, sure)
+}
+
+// A line for something that an app may do: its rating, `what` it is, if that is not
+// all `below`, and what stands below that. What is risky has a colour, and a sign
+// if it is dangerous.
+fn line(rating: &str, what: &str, below: &str) -> gtk::Widget {
     let title = format!("{}: {what}", rated(rating));
     let line = row(title.trim_end_matches(": "), below);
     match risk(rating) {
@@ -171,13 +261,12 @@ pub fn line(all: &adw::PreferencesGroup, rating: &str, what: &str, below: &str) 
         2 => line.add_css_class("warning"),
         _ => {}
     }
-    all.add(&line);
     line.upcast()
 }
 
 // Adds to `all` the switch that a person turns on before a yes to `may`, if
 // something in that is dangerous, so that nobody grants it by habit.
-pub fn sure(all: &adw::PreferencesGroup, may: &[Grant]) -> Option<adw::SwitchRow> {
+fn sure(all: &adw::PreferencesGroup, may: &[Grant]) -> Option<adw::SwitchRow> {
     let dangerous = may.iter().any(|grant| risk(&grant.rating) == 3);
     let sure = dangerous.then(|| switch("I understand what is Dangerous here", "", false));
     sure.inspect(|sure| all.add(sure))
@@ -285,7 +374,8 @@ pub async fn agreed(
     let (grants, mut risky) = (group(leads), vec![]);
     // sam-jail names the riskiest last, as a terminal shows the last lines.
     for grant in question.may.iter().rev() {
-        let line = line(&grants, &grant.rating, &grant.words, "");
+        let line = line(&grant.rating, &grant.words, "");
+        grants.add(&line);
         if risk(&grant.rating) > 1 {
             risky.push(line);
         }

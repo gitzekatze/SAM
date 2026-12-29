@@ -60,7 +60,7 @@ use crate::display::{offers_wayland, offers_x11};
 use crate::inspect::{clean, NAME};
 use crate::intake::{Asked, Prepared, Tool};
 use crate::permissions::{Access, ExtraFolder, Permissions};
-use crate::places::{self, unjudged, Host};
+use crate::places::{self, real_path, unjudged, Host};
 use crate::record::{self, hex, AppId, Record, APPS, SEARCHED};
 use crate::risk::{always, Question, Risk};
 use crate::{escaped, intake, menu, open_read_only, quoted, replace, run, sound, Error};
@@ -90,12 +90,11 @@ const LEVELS: Choices = &[
 pub(crate) const HIDE: &str = "menu.hide_others";
 
 // What a person can set: its key in the permissions file, its title, a line of
-// what it is for, its choices, whether it is rarely needed, and whether it has a
-// label, for a glance at what is on. What every app with a window has, or what
-// says little, has none, but never something risky. An extra folder's key is
-// "folder:" and its path. The line of a user folder is empty here: it names the
-// folder's place (rows()).
-type Row<'a> = (&'a str, &'a str, &'a str, Choices, bool, bool);
+// what it is for, its choices, and whether it has a label, for a glance at what is
+// on. What every app with a window has, or what says little, has none, but never
+// something risky. An extra folder's key is "folder:" and its path. The line of a
+// folder is empty here, as it names places (about()).
+type Row<'a> = (&'a str, &'a str, &'a str, Choices, bool);
 
 // An app's page, group by group: the title of each, a line of what it is about,
 // and its settings. The first is about them all, and the last about what no
@@ -114,7 +113,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
             "Network access",
             "The internet, your local network and services on this computer.",
             FULL,
-            false,
             true,
         )],
     ),
@@ -128,7 +126,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Windows on your screen, each app apart from the others.",
                 ON,
                 false,
-                false,
             ),
             (
                 "desktop.x11",
@@ -136,7 +133,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "The older way to show windows. Apps that use it can read each other's typing \
                  and windows.",
                 ON,
-                false,
                 true,
             ),
         ],
@@ -150,7 +146,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Sound & microphone",
                 "Playing sound, and recording with your microphone.",
                 ON,
-                false,
                 true,
             ),
             (
@@ -158,7 +153,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "GPU acceleration",
                 "Fast graphics. Most games, browsers and editors need it.",
                 ON,
-                false,
                 true,
             ),
             (
@@ -166,7 +160,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Webcam",
                 "Pictures from your cameras. The app can film you while it runs.",
                 ON,
-                false,
                 true,
             ),
             (
@@ -174,7 +167,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Game controllers",
                 "Gamepads and joysticks, also those that you plug in later.",
                 ON,
-                false,
                 true,
             ),
         ],
@@ -189,7 +181,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Documents",
                 "",
                 LEVELS,
-                false,
                 true,
             ),
             (
@@ -197,32 +188,16 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Downloads",
                 "",
                 LEVELS,
-                false,
                 true,
             ),
-            (
-                "files.user_folders.pictures",
-                "Pictures",
-                "",
-                LEVELS,
-                false,
-                true,
-            ),
-            ("files.user_folders.music", "Music", "", LEVELS, false, true),
-            (
-                "files.user_folders.videos",
-                "Videos",
-                "",
-                LEVELS,
-                false,
-                true,
-            ),
+            ("files.user_folders.pictures", "Pictures", "", LEVELS, true),
+            ("files.user_folders.music", "Music", "", LEVELS, true),
+            ("files.user_folders.videos", "Videos", "", LEVELS, true),
             (
                 "files.user_folders.desktop",
                 "Desktop folder",
                 "",
                 LEVELS,
-                false,
                 true,
             ),
             (
@@ -230,7 +205,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Files you open with the app",
                 "Each file that you hand to it, for example from the file manager.",
                 LEVELS,
-                false,
                 false,
             ),
         ],
@@ -245,14 +219,12 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Links, file dialogs, printing, notifications and the tray.",
                 ON,
                 false,
-                false,
             ),
             (
                 "desktop.show_in_folder",
                 "Open the file manager",
                 "Shows a file that the app saved, in your file manager.",
                 ON,
-                true,
                 true,
             ),
             (
@@ -261,14 +233,12 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Media keys, and a screen that stays on while something plays.",
                 ON,
                 true,
-                true,
             ),
             (
                 "desktop.screen_sharing",
                 "Screen sharing",
                 "Your screen or a window, for a video call. Your desktop asks, but often only once.",
                 ON,
-                false,
                 true,
             ),
             (
@@ -276,7 +246,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Passwords & keyring",
                 "Your keyring or KWallet. The app can read and change every password in it.",
                 ON,
-                false,
                 true,
             ),
             (
@@ -284,7 +253,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Input method",
                 "Typing with Fcitx or IBus, for example in Chinese or Japanese.",
                 ON,
-                true,
                 false,
             ),
             (
@@ -292,7 +260,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 "Open links without asking",
                 "Links and files open in other programs without a question.",
                 ON,
-                true,
                 true,
             ),
         ],
@@ -306,7 +273,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
             "Entries of other programs that start it without a sandbox, from the menu or at login.",
             ON,
             false,
-            false,
         )],
     ),
     (
@@ -317,7 +283,6 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
             "Sandboxes of its own",
             "Browsers, and apps built on a browser engine, usually need this to start.",
             ON,
-            true,
             false,
         )],
     ),
@@ -553,6 +518,7 @@ pub fn page(
         let words = iter::once(words).chain(&shown.read_only_because);
         let words: Vec<_> = words.cloned().collect();
         for row in rows.iter_mut().filter(|row| row["key"] == key) {
+            row["line"] = about(host.home(), &path, Some(shown.real.clone())).into();
             (row["rating"], row["words"]) = (json!(risk), words.join("; ").into());
             row["choices"][access as usize + 1]["rating"] = json!(risk);
         }
@@ -635,16 +601,16 @@ fn rows(
     let shows = offers_wayland(host, var) || x11 && permissions.desktop.x11;
     let line = |group: &str, key: &str, title: &str, line: &str| {
         json!({"group": group, "key": key, "title": title, "line": line, "value": "",
-               "rating": "", "words": "", "label": "", "rare": false, "proposal": "",
+               "rating": "", "words": "", "label": "", "proposal": "",
                "hint": "", "lacks": "", "choices": []})
     };
     let setting = |group: &str, row: Row, at: usize| {
-        let (key, title, line, choices, rare, label) = row;
+        let (key, title, line, choices, label) = row;
         let line = match line {
             "" => {
-                let at = unjudged(host.home(), title.trim_end_matches(" folder"));
-                let at = Path::new("~").join(at.strip_prefix(host.home()).unwrap_or(&at));
-                format!("Your files in {}.", escaped(&at.to_string_lossy()))
+                let path = key.strip_prefix("folder:");
+                let name = path.unwrap_or(title.trim_end_matches(" folder"));
+                about(host.home(), name, None)
             }
             _ => line.into(),
         };
@@ -703,7 +669,7 @@ fn rows(
         };
         json!({"group": group, "key": key, "title": title, "line": line,
                "value": choices[at].0, "rating": rating, "words": words, "label": label,
-               "rare": rare, "proposal": proposal, "hint": hint.map_or("", |hint| &hint.1),
+               "proposal": proposal, "hint": hint.map_or("", |hint| &hint.1),
                "lacks": lacks, "choices": each.collect::<Vec<_>>()})
     };
     let mut rows = vec![];
@@ -720,8 +686,7 @@ fn rows(
             for folder in &permissions.files.extra_folders {
                 let (path, access) = (folder.path.to_string_lossy(), folder.access as usize);
                 let (key, title) = (format!("folder:{path}"), escaped(&path));
-                let about = "A folder beside those above.";
-                let row = (&key[..], &title[..], about, LEVELS, false, true);
+                let row = (&key[..], &title[..], "", LEVELS, true);
                 rows.push(setting(group, row, access + 1));
             }
             rows.push(line(group, "folder:", "Add a _Folder…", ""));
@@ -738,6 +703,23 @@ fn rows(
         rows.push(row);
     }
     rows
+}
+
+// The line of the folder `name`, a user folder's name or any other's path: which
+// one it is, and where it leads, if elsewhere. That is `now` where SAM judged it
+// already, and else where it leads as SAM looks; where SAM cannot tell, the line
+// says nothing of it.
+fn about(home: &Path, name: &str, now: Option<PathBuf>) -> String {
+    let at = unjudged(home, name);
+    let short = Path::new("~").join(at.strip_prefix(home).unwrap_or(&at));
+    let says = match name.starts_with('/') {
+        true => "A folder beside those above".into(),
+        false => format!("Your files in {}", escaped(&short.to_string_lossy())),
+    };
+    match now.or_else(|| real_path(&at).ok()) {
+        Some(now) if now != at => format!("{says}, which leads to {} now.", quoted(now)),
+        _ => says + ".",
+    }
 }
 
 // The title of the setting `key` on an app's page.
