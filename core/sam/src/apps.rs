@@ -968,11 +968,12 @@ fn about(home: &Path, name: &str, now: Option<PathBuf>) -> String {
 
 // What SAM says where a folder that is on leads to `place` and none is there. That is
 // no error, as it may lie on a drive that is not plugged in, but a name typed wrong
-// looks the same.
+// looks the same, so the person has to see the path. An app that runs sees a folder
+// made meanwhile only where it lies in another one that the app has.
 fn not_there(place: &Path) -> String {
     format!(
-        "There is no folder {} now, so the app does not see it. Check the path. Once the folder is \
-         there, the app sees it from its next start on.",
+        "There is no folder {} now, so the app does not see it. Create it or connect its drive, \
+         and the app sees it at its next start.",
         quoted(place)
     )
 }
