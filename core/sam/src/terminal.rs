@@ -73,13 +73,13 @@
 // the clipboard, which hold what others wrote, no app may ask for.
 //
 // At the output's end SAM switches off what the app left on of these: the
-// private modes but those of STAY, what most keys send, colours and links
-// (finish()). The rest stays as the app left it, such as character sets,
-// margins, the cursor's shape, insert mode (`ESC[4h`), the keypad's mode
-// (`ESC=`) and the terminal's own colours (OSC 4 and 10 to 19). And nothing
-// is switched off where SAM ends first: without a terminal of SAM's, Ctrl-C
-// ends SAM at once, and a start that SAM was asked to close waits for a
-// terminal that stands still for CLOSING at most.
+// modes but those of STAY, what most keys send, colours and links (finish()).
+// The rest stays as the app left it, such as character sets, margins, the
+// cursor's shape, the keypad's mode (`ESC=`) and the terminal's own colours
+// (OSC 4 and 10 to 19). And nothing is switched off where SAM ends first:
+// without a terminal of SAM's, Ctrl-C ends SAM at once, and a start that SAM
+// was asked to close waits for a terminal that stands still for CLOSING at
+// most.
 //
 // Two streams to the same place share one way and one filter, so that they
 // keep their order, and neither can end a code the other began.
@@ -287,7 +287,18 @@ impl Perform for Kept {
             (b"", 't') if asks && matches!(first, 14 | 16 | 18 | 19) => {}
             // The cursor, editing, scrolling, tabs, margins.
             (b"", '@'..='M' | 'P' | 'S' | 'T' | 'X' | 'Z' | '`' | 'a' | 'b') => {}
-            (b"", 'd'..='h' | 'l' | 'r' | 's' | 'u') => {}
+            (b"", 'd'..='g' | 'r' | 's' | 'u') => {}
+            // The plain modes: insert mode, and tmux's and screen's bright
+            // cursor, which `l` switches on. A code that names any other is
+            // dropped whole: 2 locks the keyboard, 12 has the terminal show
+            // what is typed, a password too, and 20 has Enter send a line feed
+            // as well, which may answer the next question. 3 shows control
+            // characters on Linux's console, and 8 turns text around, where
+            // terminals differ in which of its states is the usual one.
+            (b"", 'h' | 'l') if each().all(|m| matches!(m, 4 | 34)) => {
+                let off = |m| if m == 4 { "\x1b[4l" } else { "\x1b[34h" };
+                self.off.extend(each().map(off));
+            }
             (b"", 'm') => self.off.extend(["\x1b[0m"]),
             // The window's size, and the stack of titles.
             (b"", 't') if matches!(first, 8 | 22 | 23) => {}
@@ -307,9 +318,11 @@ impl Perform for Kept {
                     }
                 }
             }
-            // Which keys send what: xterm's way (4 stands for most keys), and
-            // kitty's keyboard modes: set, one more, some fewer.
-            (b">", 'm') => self.off.extend(["\x1b[>4m"]),
+            // Which keys send what: xterm's way, for most keys (4) alone, as
+            // `ESC[>4m` sets no other back, and with 7 Enter may end no line
+            // in the shell any more; and kitty's keyboard modes: set, one
+            // more, some fewer.
+            (b">", 'm') if first == 4 => self.off.extend(["\x1b[>4m"]),
             (b"=", 'u') => self.off.extend(["\x1b[=0u"]),
             (b">", 'u') => self.keyboards = 64.min(self.keyboards + 1),
             (b"<", 'u') => self.keyboards = self.keyboards.saturating_sub(first.max(1)),

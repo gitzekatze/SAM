@@ -993,11 +993,12 @@ the app gets a terminal of SAM's own, which SAM joins to yours while the app
 runs. In every other start it has none.
 
 What an app prints can hold control codes, which a terminal obeys: some reach
-your clipboard, or make the terminal answer as if you had typed. SAM reads
-the output and writes anew only the codes it knows as harmless, such as
-colours, cursor moves, window titles and links. Everything else is dropped.
-When the app ends, SAM switches off what the app left on, throws away what
-your terminal still answers, and sets it back as it was.
+your clipboard, make the terminal answer as if you had typed, lock your
+keyboard, or show a password that you type later. SAM reads the output and
+writes anew only the codes it knows as harmless, such as colours, cursor
+moves, window titles and links. Everything else is dropped. When the app ends,
+SAM switches off what the app left on, throws away what your terminal still
+answers, and sets it back as it was.
 
 **Limits**
 
