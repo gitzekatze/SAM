@@ -341,11 +341,12 @@ app whose settings you like, and give it to other apps.
 and in the Permission Manager:
 
 - **To save the settings of the app,** type a name into *Name for the new preset*, and
-  press Enter or *Save*. In the Permission Manager this works while one app is chosen.
+  press Enter or the button with the check mark. In the Permission Manager this works
+  while one app is chosen.
 - **To give an app a preset,** choose it from the list and press *Apply*. In the
   Permission Manager all the apps that you chose get it. A new app can get one, too,
   before you press *Create Sandbox*. The list is there once you have a preset that SAM
-  can use. While an app runs, close it first.
+  can use, and stays at the one that you chose last. While an app runs, close it first.
 
 *My Presets* in the menu opens the page with all of them. A label says how risky each
 one is, unless it allows nothing:
@@ -354,7 +355,7 @@ one is, unless it allows nothing:
 - Click a preset to see and change what it holds.
 - The red bin deletes one, after a question.
 - If SAM cannot use a preset, for example because its file is damaged, it says why
-  there. You can only delete it then.
+  there. You can delete it then, or replace it: save settings under its name.
 
 **On the command line:**
 
