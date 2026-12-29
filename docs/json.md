@@ -52,6 +52,7 @@ window or for people, and may change or go at any time.
 | `add` | `app`, `name` | `copy`, `entry`, `facts`, `icon`, `other_entries`, `other_entries_all`, `read_only`, `unpacked_by` |
 | `set`, `review`, `remove` | `app` | |
 | `list` | `apps`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `shown` |
+| `locations` | `locations`: `path` | `shown` |
 | `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `lost`, `others`; in `rows` `group`, `title`, `words`, `rare`, and the `title` of a choice |
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
 | `stop` | `asked` | |
@@ -68,6 +69,11 @@ window or for people, and may change or go at any time.
 - `path` is exact, to hand back to SAM, or empty where SAM cannot tell it. In
   `found`, `for` is the ID of the app that the file may be a newer version of,
   or empty.
+- `locations` holds the folders and AppImages where SAM looks because the person
+  said so, not the folders where it always looks. `locations --add PATH` and
+  `locations --remove PATH` give the same reply, as it is after the change. The
+  `path` of a folder ends with `/`, that of an AppImage does not. What it names
+  may be gone.
 - `key` and `value` are what `set` takes. A row with an empty `value` is no
   setting.
 - `rating` is `harmless`, `some-access`, `think-twice` or `dangerous`; `refused`
