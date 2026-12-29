@@ -18,7 +18,6 @@ permissions = "format = 1\n"
 # only the person has. A folder there stops no start, and the log says why the app
 # is not told.
 script = '''
-unset XDG_CONFIG_HOME
 file=.config/user-dirs.dirs; private=.local/share/sam-jail/apps/app
 app() { "$0" run app -- -c "$1"; }
 grants() {

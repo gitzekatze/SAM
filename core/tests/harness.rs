@@ -298,6 +298,11 @@
 // many random rooms run as the case states. A random room ends with 1 and
 // a reason on its errors when its probe did not run, with 0 when it ran.
 //
+// Whatever a case is about, the app's box holds nothing right in /, /dev, /run,
+// the folders of systemd's name service there and the runtime folder but what the
+// lists of `unlisted` name: what SAM shows anew in one of these fails until it is
+// on a list.
+//
 // Life cycle: an end and steps go with an image of the case's own, so the
 // harness looks for harm (below), with a probe that only looks, at places
 // and with requests on the session bus, and with
@@ -405,6 +410,7 @@
 //   format = 1
 //   files = { user_folders = { documents = "read-write", pictures = "read-only" },
 //             extra_folders = [{ path = "/mnt/photos", access = "read-only" }],
+//             folders_off = ["/mnt/films"],      (in the app's list alone)
 //             opened_files = "read-write",       (true says the same)
 //             all_of_usr }                       (true or false)
 //   network = { access = "none" }      (or "full")
@@ -413,6 +419,7 @@
 //               ssh_agent }          (each true or false)
 //   devices = { game_controllers, camera }
 //   engine = { nested_sandboxes }
+//   launch = { arguments = "--disable-gpu", variables = { QT_SCALE_FACTOR = "1.5" } }
 //
 // User folders are desktop, documents, downloads, music, pictures and
 // videos; access is "read-only" or "read-write".
@@ -2476,6 +2483,75 @@ fn outside(case: &Case) -> Value {
     there
 }
 
+// What the app's box holds right in /, /dev, /run, the folders of systemd's name
+// service there and the runtime folder (the probe's `holds`) that is on none of
+// the lists here. They name what every box has and what the case's switches add,
+// with "*" for any end of a name. A folder of which a list names something must
+// be there: so an app with the network has the name service's socket on each
+// computer that has it. No case has the game controllers or the SSH agent:
+// pads.toml and agent.toml list what these add.
+fn unlisted(case: &Case, holds: &Value) -> Vec<String> {
+    let is = |table: &str, switch: &str, value: toml::Value| {
+        let table = case.permissions.get(table);
+        table.and_then(|t| t.get(switch)) == Some(&value)
+    };
+    let on = |switch| is("desktop", switch, true.into());
+    let bus = on("dbus")
+        || on("input_method")
+        || on("media_keys")
+        || on("saved_logins")
+        || on("show_in_folder");
+    let socket = Path::new("/run/systemd/resolve/io.systemd.Resolve");
+    let names = is("network", "access", "full".into()) && !case.offline && socket.exists();
+    // One case grants the app this folder of root's.
+    let folders = case.permissions.get("files");
+    let folders = folders.and_then(|files| files.get("extra_folders"));
+    let srv = folders.is_some_and(|all| all.to_string().contains("\"/srv\""));
+    // The first folder on the way to the case's home (`home_of`).
+    let home = env!("CARGO_TARGET_TMPDIR").split('/').nth(1).unwrap();
+    let lists = [
+        ("/", true, "bin dev etc lib lib32 lib64 opt proc"),
+        ("/", true, "run sbin sys tmp usr var"),
+        ("/", srv, "srv"),
+        ("/", true, home),
+        // Bubblewrap's own; the console is the app's terminal.
+        ("/dev", true, "console core fd full null ptmx pts random"),
+        ("/dev", true, "shm stderr stdin stdout tty urandom zero"),
+        ("/dev", on("gpu"), "dri nvidia*"),
+        ("/dev", is("devices", "camera", true.into()), "video*"),
+        ("/run", true, "sam user"),
+        ("/run", names, "systemd"),
+        ("/run/systemd", names, "resolve"),
+        ("/run/systemd/resolve", names, "io.systemd.Resolve"),
+        ("XDG_RUNTIME_DIR", on("wayland"), "wayland-0 at-spi"),
+        ("XDG_RUNTIME_DIR", on("x11"), "Xauthority at-spi"),
+        ("XDG_RUNTIME_DIR", on("sound"), "pulse"),
+        ("XDG_RUNTIME_DIR", bus, "bus"),
+    ];
+    let mut out = Vec::new();
+    for (folder, held) in holds.as_object().unwrap() {
+        let lists = lists.iter().filter(|(at, may, _)| at == folder && *may);
+        let may: Vec<&str> = lists.flat_map(|l| l.2.split(' ')).collect();
+        let listed = |name: &Value| {
+            let name = name.as_str().unwrap();
+            let begins = |m: &&str| m.strip_suffix('*').is_some_and(|m| name.starts_with(m));
+            may.contains(&name) || may.iter().any(begins)
+        };
+        match held.as_array() {
+            Some(all) => out.extend(
+                all.iter()
+                    .filter(|name| !listed(name))
+                    .map(|name| format!("{folder} holds {name}, which is on no list")),
+            ),
+            None if may.is_empty() && held == "ENOENT" => {}
+            None => out.push(format!(
+                "{folder} cannot be listed ({held}), though the lists name {may:?} there"
+            )),
+        }
+    }
+    out
+}
+
 // Where the probe's line differs from what is expected.
 fn judge(want: &Value, seen: &Value, at: &str, out: &mut Vec<String>) {
     match (want, seen) {
@@ -3352,6 +3428,7 @@ fn judged(case: &Case, out: &Output, screen: &[u8], there: &Value) -> Vec<String
             let mut seen = with_what_the_harness_saw(seen, case, out, screen);
             let (found, random) = rooms_judged(case, &seen, there);
             problems.extend(found);
+            problems.extend(unlisted(case, &seen["holds"]));
             // The count of random rooms that ran, shown also when the case
             // holds (the test's own output is kept only when it fails), so
             // another seed's count can be read off and pinned.

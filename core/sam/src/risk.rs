@@ -19,7 +19,10 @@
 // is read-only: a program may listen on a socket in /usr/local, to which that is
 // no hindrance, and somebody may keep a password in a script there. ssh_agent is
 // "Dangerous", also without the network: what the app signs as the person counts
-// elsewhere too. What is worse together than apart has a line of its own.
+// elsewhere too. A start option is "Think twice" whatever it says, as SAM cannot
+// know what an app makes of it: one takes down a browser's own sandbox, another
+// sends all that it loads by somebody's server. What is worse together than apart
+// has a line of its own.
 //
 // Two lines hold whatever the permissions say (always()). An app may read its
 // own AppImage, which holds nothing of the person's: Harmless. In a review the
@@ -33,12 +36,13 @@
 // kernel in reach.
 
 use crate::permissions::{
-    Access, Desktop, Devices, Engine, Files, Network, NetworkAccess, Permissions,
+    Access, Desktop, Devices, Engine, Files, Launch, Network, NetworkAccess, Permissions,
+    ARGUMENTS, VARIABLE,
 };
 use crate::quoted;
 use serde_json::{json, Value};
-use std::fmt;
 use std::path::Path;
+use std::{fmt, iter};
 
 // From ThinkTwice on, `set` asks, and --yes alone is no yes to an add. A reply
 // has it as a code, "think-twice" (docs/json.md).
@@ -121,6 +125,8 @@ impl Permissions {
                 Files {
                     user_folders,
                     extra_folders,
+                    // They give the app nothing.
+                    folders_off: _,
                     opened_files,
                     all_of_usr,
                 },
@@ -146,6 +152,7 @@ impl Permissions {
                     camera,
                 },
             engine: Engine { nested_sandboxes },
+            launch,
         } = self;
         let user = user_folders.iter().map(|(f, access)| {
             let (named, usual) = (format!("your {f:?} folder"), home.join(format!("{f:?}")));
@@ -206,7 +213,11 @@ impl Permissions {
                 "read your typing in all X11 apps, capture and control them",
             ),
             (*gpu, SomeAccess, "use the graphics cards"),
-            (*sound, SomeAccess, "play sound and record the microphone"),
+            (
+                *sound,
+                SomeAccess,
+                "play sound, record the microphone and what other apps play, and stop their sound",
+            ),
             (
                 *camera,
                 ThinkTwice,
@@ -275,19 +286,49 @@ impl Permissions {
             ),
         ];
         let on = switches.into_iter().filter(|s| s.0);
-        folders.chain(on.map(|s| (s.1, s.2.into()))).collect()
+        let starts = launch.starts().filter(|start| !start.1.is_empty());
+        folders
+            .chain(on.map(|s| (s.1, s.2.into())))
+            .chain(starts.map(|start| (ThinkTwice, start.2)))
+            .collect()
+    }
+}
+
+impl Launch {
+    // Each start option by the key of its row (apps.rs), with its text, empty where
+    // the person gave no launch arguments, and what the app may do by it. That holds
+    // the whole text, as a yes is to that.
+    pub(crate) fn starts(&self) -> impl Iterator<Item = (String, &str, String)> {
+        let arguments = &self.arguments[..];
+        let arguments = (ARGUMENTS.into(), arguments, quoted(arguments));
+        let variables = self.variables.iter().map(|(name, value)| {
+            let what = format!("the variable {}", quoted(format!("{name}={value}")));
+            (format!("{VARIABLE}{name}"), &value[..], what)
+        });
+        iter::once(arguments)
+            .chain(variables)
+            .map(|(key, text, what)| {
+                let words = format!(
+                "start with {what}, which can weaken the app's own protections or send its data \
+                 elsewhere"
+            );
+                (key, text, words)
+            })
     }
 }
 
 // What SAM asks the person, on a terminal or through the program that asks
 // for it (sam-jail.rs): its title, the word that means yes, what SAM says,
 // and what the app may do after a yes, each with its rating, the riskiest
-// last, right above where they answer; nothing where it only deletes. `keep`
-// names a second yes, which deletes less, as it keeps what an app saved, and is
-// empty for a question without one. `page` is for a program alone: the page of a
-// new app, on which the person may change a setting instead of an answer
-// (apps::page), and null for any other question.
+// last, right above where they answer; nothing where it only takes something away.
+// `yes` is what a yes does, by which SAM picks the word to type on a terminal, and
+// tells a program in `deletes` whether anything is lost for good. `keep` names a
+// second yes, which takes less: it keeps what an app saved, or leaves the apps as they
+// are that may stop working. It is empty for a question without one. `page` is for a
+// program alone: the page of a new app, on which the person may change a setting
+// instead of an answer (apps::page), and null for any other question.
 pub struct Question {
+    pub yes: Yes,
     pub title: &'static str,
     pub button: &'static str,
     pub keep: &'static str,
@@ -296,8 +337,18 @@ pub struct Question {
     pub page: Value,
 }
 
+// What a yes to a question does: allow what it lists or change settings, delete
+// something, or replace a preset, whose settings go too.
+#[derive(PartialEq)]
+pub enum Yes {
+    Allow,
+    Delete,
+    Replace,
+}
+
 impl Question {
     pub fn new(
+        yes: Yes,
         title: &'static str,
         button: &'static str,
         says: String,
@@ -305,6 +356,7 @@ impl Question {
     ) -> Question {
         may.sort_by_key(|g| g.0);
         Question {
+            yes,
             title,
             button,
             keep: "",
@@ -335,7 +387,8 @@ impl Question {
     pub fn json(&self) -> Value {
         let may = self.may.iter();
         let may = may.map(|(risk, words)| json!({"rating": risk, "words": words}));
-        json!({"title": self.title, "button": self.button, "keep": self.keep, "says": self.says,
-               "may": may.collect::<Vec<_>>(), "page": self.page})
+        json!({"title": self.title, "button": self.button, "deletes": self.yes != Yes::Allow,
+               "keep": self.keep, "says": self.says, "may": may.collect::<Vec<_>>(),
+               "page": self.page})
     }
 }

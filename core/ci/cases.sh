@@ -281,10 +281,13 @@ packages)
     # load fails the try (Error-Mode): apt would else go on without it, and
     # take older packages, without that list's security fixes. A mirror that
     # fails or changes midway gets two more tries, each with fresh lists.
+    # Within a try, apt asks a mirror anew that sent nothing for 10 seconds.
+    # One that is slow but sends does not reach that limit.
     shift
     tries=3
-    until sudo apt-get update -q -o APT::Update::Error-Mode=any &&
-        sudo apt-get install -q -y --no-install-recommends "$@"; do
+    silent=Acquire::http::Timeout=10
+    until sudo apt-get update -q -o "$silent" -o APT::Update::Error-Mode=any &&
+        sudo apt-get install -q -y -o "$silent" --no-install-recommends "$@"; do
         tries=$((tries - 1))
         [ "$tries" -gt 0 ] || fail "Ubuntu's packages did not install: apt's own lines above say why"
         sleep 60

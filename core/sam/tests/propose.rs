@@ -36,13 +36,13 @@ fn words(text: &str) -> BTreeSet<String> {
 }
 
 // Adds what the permissions `value` at `key` grant, in the words of
-// propose.toml, and anything no row holds as it is written; not what is off,
-// and not the format, 1.
+// propose.toml, and anything no row holds as it is written; not what is off or
+// an empty text, and not the format, 1.
 fn add(key: &str, value: Value, grants: &mut BTreeSet<String>) {
     let written = value.to_string().replace('"', "");
     if let Value::Table(inner) = value {
         inner.into_iter().for_each(|(k, v)| add(&k, v, grants));
-    } else if !["false", "[]", "none", "1"].contains(&&*written) {
+    } else if !["", "false", "[]", "none", "1"].contains(&&*written) {
         grants.insert(format!("{key}={written}").replace("=true", ""));
     }
 }
@@ -56,22 +56,24 @@ fn an_app_is_proposed_the_fewest_and_never_more_than_today() {
     let mut table: Table = toml::from_str(include_str!("propose.toml")).unwrap();
     let mut apps = 0;
     let lists = [
-        ("rows", true),
-        ("x11_session", false),
-        ("more_than_today", true),
+        ("rows", false),
+        ("x11_session", true),
+        ("more_than_today", false),
     ];
-    for (list, wayland) in lists {
+    for (list, x11_only) in lists {
         let rows = table.remove(list).unwrap();
         let rows: Vec<(u32, String, Table, String, String)> = rows.try_into().unwrap();
         for (count, own, facts, today, core) in rows {
             apps += count;
             let row = format!("{own}: {facts}");
-            let (asked, tell) = propose(&host, &seen(&own, facts), wayland).unwrap();
+            let (asked, tell) = propose(&host, &seen(&own, facts), x11_only).unwrap();
             let mut grants = BTreeSet::new();
             add("", toml::from_str(asked.text()).unwrap(), &mut grants);
             assert_eq!(grants, words(&core), "{row}");
             let read = today.replace("read-write", "read-only");
-            let most = words(&format!("{today} {read}"));
+            // Where the session has nothing but X11, an app may have that too.
+            let x11 = if x11_only { "x11" } else { "" };
+            let most = words(&format!("{today} {read} {x11}"));
             assert_eq!(grants.is_subset(&most), list != "more_than_today", "{row}");
             let places = asked.judged.granted();
             let grants = asked.permissions.grants(host.home(), &[], &places);
@@ -97,7 +99,7 @@ fn what_sam_leaves_out_is_named() {
     let facts = toml::from_str("programs = 0").unwrap();
     let mut seen = seen("AudioVideoEditing Video Network", facts);
     seen.entry.name = "Cut\"\nnetwork.access = \"full".into();
-    let (asked, tell) = propose(&host, &seen, true).unwrap();
+    let (asked, tell) = propose(&host, &seen, false).unwrap();
     let want = [
         "The app, which calls itself \"Cut'\nnetwork.access = 'full\", says that it uses the network",
         "SAM does not propose your Music folder: it is not there",

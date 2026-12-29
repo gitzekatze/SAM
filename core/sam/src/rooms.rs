@@ -100,7 +100,8 @@
 //   MOST: anything else could change while the service reads, or never end.
 //   It reads by position, as the app shares the file's own and could move it;
 // - a message whose files did not all arrive, as where the service has too
-//   many open, is refused, and so is one whose numbers do not fit its files;
+//   many open, is refused, and so is one whose numbers do not fit its files, or
+//   that names a syscall filter by another number than theirs;
 // - it answers AT_ONCE requests at a time, each for as long as its room
 //   lives, and a further one waits in the socket's queue, unread. Who sends
 //   none within TIME loses its place. To close a file it got can take longer,
@@ -110,10 +111,11 @@
 // The service writes a line for each room that it lets go on and for each one
 // there is not, so two where the program does not start, to its errors, which
 // go to the start's log alone (terminal.rs): the name of the program, where it
-// is known, and never a variable or an argument.
+// is known, and never a variable or an argument. The first time that all places
+// are taken, it writes that too, as a program that waits hears nothing.
 
 use crate::boxes::{self, Base, Beside, Kind, Mount};
-use crate::{inspect, layers, links, memory_file, options, run, seal, terminal, Error, SEALS};
+use crate::{inspect, layers, links, memory_file, options, run, sealed, terminal, Error, SEALS};
 use rustix::cmsg_space;
 use rustix::fs::{fcntl_get_seals, Mode};
 use rustix::mount::{
@@ -256,9 +258,7 @@ pub fn ask(args: ArgsOs) -> Result<u8, String> {
         let l = format!("{what} {} {}", l.rlim_cur, l.rlim_max);
         put(&mut all, b'l', l.as_bytes());
     }
-    let request = memory_file(c"sam-room-request").map_err(silent)?;
-    request.write_all_at(&all, 0).map_err(silent)?;
-    seal(&request).map_err(silent)?;
+    let request = sealed(c"sam-room-request", &all).map_err(silent)?;
     files.insert(0, request.as_raw_fd());
     let mut service = UnixStream::connect(SOCKET).map_err(silent)?;
     send(&service, &files).map_err(silent)?;
@@ -411,7 +411,14 @@ pub fn serve(bwrap: &OsStr, x86_32: bool, write: &[OsString]) -> io::Result<()> 
         write: write.into(),
         first: boxes::identity(&File::open(HELD)?)?.0,
     };
-    links::each(&socket, AT_ONCE, move |app| service.answer(app));
+    let full = || {
+        let _ = writeln!(
+            io::stderr(),
+            "SAM's Room service: all its {AT_ONCE} places for rooms are taken, so a further room \
+             waits until one is free"
+        );
+    };
+    links::each(&socket, AT_ONCE, move |app| service.answer(app), full);
     Ok(())
 }
 
@@ -449,6 +456,10 @@ impl Service {
             " for {}",
             inspect::clean(&last.to_string_lossy(), inspect::NAME)
         );
+        // Else one could name a file of SAM's own, which the room gets beside these.
+        if !asked.filters.iter().all(|n| numbers.contains(&(*n).into())) {
+            return Err("a filter needs the number of an open file".into());
+        }
 
         let (info, info_end) = io::pipe()?;
         let (hold, go) = io::pipe()?;

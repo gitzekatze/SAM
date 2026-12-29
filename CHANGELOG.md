@@ -35,9 +35,34 @@ words.
   too. Do not go back to an older copy of this new SAM after that. It calls each
   app that this one added or updated, or whose files it keeps, broken and advises
   to remove it, which deletes what the app saved.
-- Presets, repair tools, translations and updates by SAM itself were parts of
-  the earlier SAM and are not in this one. Its whole code and its notes stay
-  in the history under the tag `archive/todays-sam`.
+- The window has its Permission Manager again: a page with all your sandboxed apps
+  and the labels for what each may do. Choose one app to change its settings, or
+  several to compare them and to change them together, by one question. *Undo*
+  takes the last change back. Filters leave the apps that have a label or do not,
+  run, need a review, or may not start.
+  [The guide](docs/guide.md#see-and-change-what-an-app-may-do) says how.
+- A folder that you added to an app now stays in its list when you set it to
+  "No access", so you can switch it on again. The × at the end of its row takes it off
+  the list, and never deletes the folder itself. On the command line,
+  `sam-jail set ID folder:PATH=off` keeps it in the list, and `folder:PATH=remove`
+  takes it off. A script that uses `off` still takes the folder away from the app.
+  Where a folder that is off lies in one that is on, SAM says that the app still
+  reaches it. An older copy of this new SAM can read neither the settings of an app
+  with a folder that is off nor a preset with one.
+- You can save the settings of an app as a preset with a name of your own, and
+  give them to other apps: under "My Presets" on an app's page and in the Permission
+  Manager. The page of a new app applies a preset, too. "My Presets" in the menu shows
+  them all, where you make, change and delete them. On the command line it is
+  `sam-jail set preset:NAME like=ID`, then `sam-jail set ID like=preset:NAME`. SAM
+  asks before a preset gives an app anything new, and says what it takes from the app.
+  `sam-jail presets` shows your presets, and `sam-jail uninstall` now asks about them,
+  too. The reply
+  of `sam-jail set` for scripts now says for one app, too, how to take the change
+  back. [The guide](docs/guide.md#save-settings-as-a-preset) says how it works.
+- Repair tools, translations and updates by SAM itself were parts of the earlier
+  SAM and are not in this one, nor are the presets that you made with it. Its
+  whole code and its notes stay in the history under the tag
+  `archive/todays-sam`.
 - When you remove an app, or all of SAM, SAM asks whether to keep what was saved:
   logins, settings and files. The app's AppImage gets them back when you add it
   again, after a question. On a terminal the answer is now the word "delete" or
@@ -48,13 +73,23 @@ words.
   question, which names every risk with the apps that it is about. An app that it
   cannot change, for example because it runs, is left out by name with the reason,
   and the command then ends with the exit code 3. The reply for scripts holds the
-  words that take the change back. `sam-jail info` shows several apps at once, too:
-  each value that a permission has among them, with the apps that have it.
+  words that take the change back. Where the change takes from one of the apps what
+  SAM proposed for it, SAM asks first and names what goes, as that app may stop
+  working. You can then change only the others. `sam-jail info` shows several apps at
+  once, too: each value that a permission has among them, with the apps that have it.
   [The guide](docs/guide.md#see-and-change-what-an-app-may-do) shows how.
+- When you change what an app may do and give it a folder that is not there, as with
+  a typing mistake or a drive that is not plugged in, SAM says so, and so does the
+  app's page. Where SAM cannot store all of a change, as on a full disk, it says what
+  the app has now and, where the app does not start, how to go on. On the command
+  line, `--help` right behind a command shows the help.
 - SAM now asks before it gives an app a new folder that is a link to another
   place, also where the app may only read it, and says where the link leads. This
   does not hold for your own folders such as Documents. A script that gives an
   app such a link now gets the answer `needs-yes`.
+- SAM also asks before you take a read-only folder away from an app that may change
+  the same folder by another path, where a bind mount shows it at both. Until then
+  the app could only read it at both.
 - On the command line, SAM closes an app that runs before it removes it, once you
   said yes. In the window, you still close it yourself first.
 - An app can use your game controllers with a permission of its own, also one
@@ -76,10 +111,19 @@ words.
   permission, for example an editor that sends your work to a server with Git. It
   can log in to computers and sign as you, but not copy your keys. SAM rates this
   Dangerous, and it is off until you turn it on.
+- SAM can start an app with your own options each time: launch arguments such as
+  `--disable-gpu`, and variables such as `QT_SCALE_FACTOR=1.5`. You store them for
+  one app with `sam-jail set`, and SAM asks before each new one and each change.
+  [The guide](docs/guide.md#give-an-app-options-for-each-start) shows how, and
+  [Permissions](docs/permissions.md#launch-arguments-and-variables) says which
+  variables SAM keeps for itself.
 - An app with the graphics card finds CUDA's libraries in `/opt` and
   `/usr/local`. Where a link outside `/usr` leads to them that is not root's,
   SAM leaves them out, as an app could have made it, and names the link.
   [Security](docs/security.md#windows-and-graphics) says more.
+- An app that runs follows you to another network or a VPN: it finds names on the
+  internet there without a new start, and asks the name servers that your other
+  programs ask. [Security](docs/security.md#network) says more.
 - SAM finds AppImages in more places: those that your menu or your login starts
   without SAM, wherever they are, and those that you name, one by one or by
   their folder. In the window these stand at the top left, under "AppImage
@@ -88,6 +132,12 @@ words.
   `sam-jail locations --add PATH`. In each folder SAM looks two levels down. The
   list says when SAM ran out of time or found more than the 100 it shows.
   [The guide](docs/guide.md#where-sam-looks-for-appimages) says what it leaves out.
+- When you add a 32-bit AppImage that starts with a script, SAM says that the app
+  may not start. Of a file that is no AppImage it says so at once, also where the
+  disk has no room for a copy. SAM also knows an AppImage again by a path with `..`
+  in it, and shows an app's new picture after each update.
+- An app whose AppImage you keep in `/opt/app` starts, but cannot see that file, as
+  SAM shows the unpacked app in this place. The log of each start says so.
 - When you add an app, SAM hides the menu and autostart entries of other programs
   that start the same AppImage without a sandbox. They come back when you turn
   this off for the app, remove it or uninstall SAM.

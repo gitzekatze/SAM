@@ -24,6 +24,7 @@
 // - sound: the app's sound, through SAM's sound relay in a box of its own;
 // - display: the display and the graphics cards an app's box shows;
 // - pads: the game controllers an app's box shows;
+// - network: the network, and the files by which an app finds names there;
 // - terminal: the filter for what an app prints on a terminal;
 // - log: the short private log of each start;
 // - reasons: why an app failed, from what it printed;
@@ -32,6 +33,7 @@
 //   starts to close, and removing it;
 // - apps: the list of the apps, and of the AppImages SAM could add; what one
 //   app may do, switch by switch, and the change of that;
+// - presets: settings that a person saved under a name, to give them to apps;
 // - doctor: whether this computer can run SAM's boxes.
 //
 // Every failure is an Error that says in one plain sentence what went
@@ -52,11 +54,13 @@ pub mod links;
 pub mod log;
 pub mod menu;
 pub mod names;
+mod network;
 pub mod notice;
 pub mod options;
 pub mod pads;
 pub mod permissions;
 pub mod places;
+pub mod presets;
 pub mod propose;
 mod reasons;
 pub mod record;
@@ -73,7 +77,7 @@ use std::ffi::{CStr, OsStr};
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, FileExt, OpenOptionsExt};
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -205,11 +209,11 @@ fn read_text(path: &Path, follow: bool) -> io::Result<String> {
 // replaced, never followed. The new file's name ends with SAM's process
 // number in place of the ending of `at`; what a SAM that was killed left
 // under it goes first.
-fn replace(at: &Path, text: &str) -> Result<(), Error> {
+fn replace(at: &Path, text: impl AsRef<[u8]>) -> Result<(), Error> {
     let new = at.with_extension(std::process::id().to_string());
     let _ = fs::remove_file(&new);
     let written = File::create_new(&new).and_then(|mut out| {
-        out.write_all(text.as_bytes())?;
+        out.write_all(text.as_ref())?;
         out.sync_all()?;
         fs::rename(&new, at)
     });
@@ -264,4 +268,12 @@ const SEALS: SealFlags = SealFlags::SEAL
 // Seals the memory file `file` for good, once it is written.
 fn seal(file: &File) -> io::Result<()> {
     Ok(fcntl_add_seals(file, SEALS)?)
+}
+
+// A sealed memory file named `name` that holds `text`, to be read from its start.
+fn sealed(name: &CStr, text: &[u8]) -> io::Result<File> {
+    let file = memory_file(name)?;
+    file.write_all_at(text, 0)?;
+    seal(&file)?;
+    Ok(file)
 }

@@ -13,6 +13,8 @@ mod locations;
 mod look;
 mod new;
 mod pages;
+mod presets;
+mod several;
 mod window;
 
 use adw::prelude::*;

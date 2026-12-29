@@ -56,7 +56,8 @@ test proves it.
 ## How it looks to use
 
 In the window, pick an AppImage, read what it may do, change what you do not
-agree with, and press *Create Sandbox*. On the command line the same takes these
+agree with, and press *Create Sandbox*. You can save settings that you like as a
+preset, and give them to your other apps. On the command line, an app takes these
 steps:
 
 ```sh

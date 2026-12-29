@@ -23,7 +23,6 @@
 # `review` confirms the app's settings as a script does.
 tools = '''
 exec 2>&1
-unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
 app=appimage-app-1 apps=.local/share/sam-jail/apps
 at=$apps/$app entry=.local/share/applications/sam-$app.desktop
 head -c 128 App.AppImage >starter
@@ -125,10 +124,12 @@ END
 # not taken over until the person has reviewed them, and then byte by byte.
 # Only the person may enter the folder of SAM's apps, an app's own and its
 # private home, also where the umask lets everyone into each folder made: the
-# modes after the first start, the first that of a folder made beside them.
+# modes after the first start, the first that of a folder made beside them. A folder
+# that is off is in no question, and stays in the settings.
 kept = ['''
 format = 1
 files.opened_files = "read-only"
+files.folders_off = ["/off"]
 ''', '''
 [Desktop Entry]
 Name=App
@@ -253,10 +254,11 @@ Name=App 1
 
 # Where the kept settings hold a risk, --yes alone takes nothing: SAM hands
 # over the settings it kept and the checksum of the new file, for a script's
-# yes, and says of which app and that its content changed. New permissions
-# take the place of the kept ones, and SAM names what they take away and what
-# they add, and that the app ran 32-bit programs, where only the version before
-# did.
+# yes, and says of which app and that its content changed. The command for that
+# yes names the app, as a file from another path becomes a new one without it.
+# New permissions take the place of the kept ones, and SAM names what they take
+# away and what they add, and that the app ran 32-bit programs, where only the
+# version before did.
 risky = ['''
 format = 1
 files.opened_files = "read-only"
@@ -286,7 +288,7 @@ With its private home kept, it may
 - [Harmless] read files you open with it
 - [Think twice] use every network, and services on this computer
 - [Think twice] read and change all the app saved, so agree only if you replaced the file yourself or know who did
-sam-jail: SAM changed nothing without your yes. --yes alone is not enough for what is rated "Think twice" or "Dangerous", nor where a kept folder leads elsewhere now. To add the app, run the command again on a terminal without --yes, read the list and answer there. In a script, take the permissions text from SAM's reply with --json, save it as FILE once you agree with it, and run: sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes
+sam-jail: SAM changed nothing without your yes. --yes alone is not enough for what is rated "Think twice" or "Dangerous", nor where a kept folder leads elsewhere now. To add the app, run the command again on a terminal without --yes, read the list and answer there. In a script, take the permissions text from SAM's reply with --json, save it as FILE once you agree with it, and run: sam-jail add APPIMAGE --for appimage-app-1 --permissions FILE --checksum SUM --yes
 False, needs-yes, appimage-app-1, True, App 2, SUM, think-twice
 format = 1
 files.opened_files = "read-only"
@@ -526,7 +528,7 @@ The app calls itself "App 1".
 With its private home kept, it may
 - [Harmless] read its AppImage, "App.AppImage"
 - [Think twice] read "{root}/turned/shared", which led to "{root}/turned/one" and leads to "{root}/turned/two" now
-sam-jail: SAM changed nothing without your yes. --yes alone is not enough for what is rated "Think twice" or "Dangerous", nor where a kept folder leads elsewhere now. To add the app, run the command again on a terminal without --yes, read the list and answer there. In a script, take the permissions text from SAM's reply with --json, save it as FILE once you agree with it, and run: sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes
+sam-jail: SAM changed nothing without your yes. --yes alone is not enough for what is rated "Think twice" or "Dangerous", nor where a kept folder leads elsewhere now. To add the app, run the command again on a terminal without --yes, read the list and answer there. In a script, take the permissions text from SAM's reply with --json, save it as FILE once you agree with it, and run: sam-jail add APPIMAGE --for appimage-app-1 --permissions FILE --checksum SUM --yes
 read its AppImage, "App.AppImage"
 read "{root}/turned/shared", which led to "{root}/turned/one" and leads to "{root}/turned/two" now
 granted = ["{root}/turned/one"]
@@ -676,6 +678,52 @@ saved
 Name=App 2
 appimage-app-1
 appimage-other-1
+''']
+
+# A path with ".." in it names the same AppImage as the path without, so the app
+# stays one. Where the folder before the ".." is a link, the path leads to the
+# folder above the one that the link names, as at any program.
+dotted = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Icon=app
+''', '''
+version 1; mkdir -p other/deep; ln -s other/deep link; new App.AppImage
+version 2; "$0" add other/../App.AppImage --yes 2>&1 | grep -o '^This AppImage [^,]*'
+new other/../App.AppImage; cp App.AppImage other
+new link/../App.AppImage; new other/App.AppImage; ls -A $apps
+''', '''
+SAM added the app appimage-app-1, unpacked into "{root}/dotted/.local/share/sam-jail/apps/appimage-app-1/app"
+This AppImage changed since SAM unpacked it as appimage-app-1
+SAM added the app appimage-app-1, unpacked into "{root}/dotted/.local/share/sam-jail/apps/appimage-app-1/app"
+SAM added the app appimage-app-2, unpacked into "{root}/dotted/.local/share/sam-jail/apps/appimage-app-2/app"
+SAM added the app appimage-app-2, unpacked into "{root}/dotted/.local/share/sam-jail/apps/appimage-app-2/app"
+appimage-app-1
+appimage-app-2
+''']
+
+# The new version brings a picture of the other kind: SAM shows that one, and
+# not the older one beside it, also where the kind changes back.
+picture = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Icon=app
+''', '''
+picture() { "$0" --json info $app | grep -o '"icon":"[^"]*'; }
+version 1; new App.AppImage; picture
+mv appdir/app.png png; echo '<svg/>' >appdir/app.svg; version 2; new App.AppImage; picture
+mv png appdir/app.png; rm appdir/app.svg; version 3; new App.AppImage; picture
+''', '''
+SAM added the app appimage-app-1, unpacked into "{root}/picture/.local/share/sam-jail/apps/appimage-app-1/app"
+"icon":"{root}/picture/.local/share/sam-jail/apps/appimage-app-1/icon.png
+SAM added the app appimage-app-1, unpacked into "{root}/picture/.local/share/sam-jail/apps/appimage-app-1/app"
+"icon":"{root}/picture/.local/share/sam-jail/apps/appimage-app-1/icon.svg
+SAM added the app appimage-app-1, unpacked into "{root}/picture/.local/share/sam-jail/apps/appimage-app-1/app"
+"icon":"{root}/picture/.local/share/sam-jail/apps/appimage-app-1/icon.png
 ''']
 
 # Two apps of one path, which no add makes: SAM cannot know which one is

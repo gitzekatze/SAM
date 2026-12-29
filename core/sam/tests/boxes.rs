@@ -40,7 +40,7 @@ read -r c < /proc/1/comm; echo "process 1: $c"
 for k in cgroup ipc mnt net pid user uts; do case " $2 " in *" $(readlink /proc/self/ns/$k) "*) echo "shared: $k";; *) echo "own: $k";; esac; done
 read -r s < /proc/self/stat; set -- $s; echo "session: $6"
 while read -r k v; do case $k in CapEff:|CapBnd:|NoNewPrivs:|Seccomp:|Seccomp_filters:) echo "$k $v";; esac; done < /proc/self/status
-while read -r a b c d e; do case "$b $c" in "file size"|"address space") echo "$b $c: $d ${e%% *}";; esac; done < /proc/self/limits
+while read -r a b c d e f; do case "$b $c" in "file size"|"address space") echo "$b $c: $d $e";; "core file") echo "$b $c: $e ${f%% *}";; esac; done < /proc/self/limits
 unshare -U true 2>/dev/null && echo "user namespace: made" || echo "user namespace: refused"
 for p in .fonts .themes .icons .local/share/fonts .local/share/themes .local/share/icons; do [ -d "$HOME/$p" ] && echo "shown: ~/$p"; done
 read -r l < "$HOME/.fonts/a.ttf" && echo "font: $l"
@@ -104,11 +104,14 @@ fn run(nested: bool, twin: bool, limits: Limits, name: &str) -> (String, PathBuf
     for l in &left {
         fs::write(l, "").unwrap();
     }
-    let out = box_.env("PROBE_SESSION_MARK", "1").output().unwrap();
-    for l in &left {
-        assert!(!l.with_file_name(format!("{name}-made")).exists());
+    let out = box_.env("PROBE_SESSION_MARK", "1").output();
+    // First what lies in the computer's own folders goes, whatever happened.
+    let made = left.each_ref().map(|l| {
         fs::remove_file(l).unwrap();
-    }
+        fs::remove_file(l.with_file_name(format!("{name}-made"))).is_ok()
+    });
+    assert_eq!(made, [false; 3], "the box wrote into {left:?}");
+    let out = out.unwrap();
     assert!(
         out.status.success(),
         "{}",
@@ -171,7 +174,8 @@ fn the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers() {
              XDG_RUNTIME_DIR={run} LANG=C.UTF-8 mark= bus=\nprocess 1: bwrap\nown: cgroup\n\
              own: ipc\nown: mnt\nown: net\nown: pid\nown: user\nown: uts\nsession: 1\n\
              CapEff: 0000000000000000\nCapBnd: 0000000000000000\nNoNewPrivs: 1\nSeccomp: 2\n\
-             Seccomp_filters: 1\nfile size: {}\naddress space: {}\nuser namespace: {ns}\n\
+             Seccomp_filters: 1\nfile size: {}\ncore file: 0 0\naddress space: {}\n\
+             user namespace: {ns}\n\
              shown: ~/.fonts\nshown: ~/.local/share/icons\nfont: a\n",
             sizes[0], sizes[1]
         );

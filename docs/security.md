@@ -39,18 +39,18 @@ places to it.
 | `/opt/app` | The unpacked app, read-only. |
 | `/usr/bin`, `/usr/lib` and the other program and library folders | The system's programs and libraries, read-only. `/usr/local/lib` is there only where no link lies on the way to it; Fedora Atomic's own link is allowed. |
 | Listed folders of `/usr/share`, listed files of `/etc`, the system's font cache | Fonts, icons, languages, certificates and similar data that programs need, read-only. |
-| `/run/sam` | SAM's own small programs for the box, read-only, and the sockets by which they reach SAM. |
+| `/run/sam` | SAM's own small programs for the box, read-only, and the sockets by which they reach SAM. With the network also [copies of six files of `/etc`](#network), read-only. |
 | `/etc/passwd`, `/etc/group` | Written by SAM: they name you and `nobody`, and no other user of the computer. |
 | `/tmp`, `/var/tmp`, `/dev/shm`, the session's runtime folder (`/run/user/…`) | Empty folders in memory, the app's own. They hold only the sockets SAM puts there, and vanish with the box. |
 | `/proc`, `/dev` | The box's own: only the app's processes, and only harmless devices such as `/dev/null`. |
 
 A permission adds what it needs: the network the computer's own files for
-finding names, such as `/etc/hosts`, the graphics card its devices, their
-folders in `/sys` and its drivers' files, a [camera](#camera) its node and its
-folder in `/sys`, and game controllers theirs in `/dev/input` and
-[some files that describe them](#game-controllers). *All of /usr* adds the rest of
-[that folder](#all-of-usr), and *SSH agent* [one socket](#ssh-agent) and the
-variable that names it.
+finding names, such as `/etc/hosts`, and [one socket](#network) for that, the
+graphics card its devices, their folders in `/sys` and its drivers' files, a
+[camera](#camera) its node and its folder in `/sys`, and game controllers theirs
+in `/dev/input` and [some files that describe them](#game-controllers).
+*All of /usr* adds the rest of [that folder](#all-of-usr), and *SSH agent*
+[one socket](#ssh-agent) and the variable that names it.
 
 Everything else is missing. The login and administration files such as
 `/etc/shadow` are not in the box, nor are your other apps' data, and of
@@ -60,7 +60,8 @@ Everything else is missing. The login and administration files such as
 may hold passwords or the addresses of other programs. SAM passes on only
 those for language, time zone, terminal, desktop, theme, scaling and input
 method, and sets the home, the user name, the shell and the program path
-itself.
+itself. The app also gets the
+[variables that you give it](#the-apps-own-variables-and-files).
 
 **Tools that act outside.** Two system programs ask a service outside the box
 to start a program. In a box, `systemd-run` is a stand-in of SAM's that runs
@@ -68,9 +69,10 @@ its command inside the box, and `flatpak-spawn` is one that refuses.
 
 **Memory of a crash.** The kernel writes no core file, a copy of a crashed
 program's memory, for anything in a box, as SAM sets its largest size to zero.
-Many systems hand a crash to a program of their own instead. systemd's keeps
-to that size; another one may not, and could store the app's data. No test
-covers this.
+Many systems hand a crash to a program of their own instead. systemd's then
+stores no memory, but notes the app's command line, variables and open files in
+the system's log. Another one may store the app's memory too. No test covers
+such a program.
 
 **Limits**
 
@@ -80,7 +82,7 @@ covers this.
   desktop, the distribution and its installed libraries. `/proc` also tells
   every app about the hardware, such as the processor and the memory.
 
-*Proven by:* `the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers`, `usr_local_lib_is_shown_only_without_a_link_on_its_way_but_fedora_atomics`, `places-the-apps-own-home-holds-nothing-of-yours`, `places-only-granted-folders-are-shown`, `layers-the-box-shows-nothing-of-the-computers-users-login-files-and-processes`, `layers-the-box-keeps-its-root-its-shared-memory-and-the-sessions-variables`, `layers-the-box-keeps-its-programs-and-temporary-folders-to-itself`.
+*Proven by:* `every_case_holds_on_the_sam_judged` (it lists in each case what the box holds in `/`, `/dev`, `/run` and the runtime folder), `the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers`, `usr_local_lib_is_shown_only_without_a_link_on_its_way_but_fedora_atomics`, `places-the-apps-own-home-holds-nothing-of-yours`, `places-only-granted-folders-are-shown`, `layers-the-box-shows-nothing-of-the-computers-users-login-files-and-processes`, `layers-the-box-keeps-its-root-its-shared-memory-and-the-sessions-variables`, `layers-the-box-keeps-its-programs-and-temporary-folders-to-itself`.
 
 ### All of /usr
 
@@ -151,7 +153,9 @@ for a folder that you grant or a file that you open.
 A refused grant stops the add, the change or the start, and SAM names the
 rule. The only granted folder that SAM leaves out is one that is not there.
 SAM also refuses `/opt`, and `/opt/app` and what lies in it, for a reason
-outside the seven rules: the box shows the unpacked app there.
+outside the seven rules: the box shows the unpacked app there. An app whose
+AppImage lies in `/opt/app` starts without seeing that file, and the log of each
+start says so.
 
 ### Places that may hold keys (rule 2)
 
@@ -261,9 +265,12 @@ app the folder it leads to, and its files open again.
 agreed to it. Where one leads elsewhere now, the app does not start until you
 have looked at both places with `sam-jail review ID` and confirmed the new
 one. A folder that is missing, as on a drive that is not plugged in, is not
-shown and stops nothing.
+shown and stops nothing; SAM says on the app's page that it is not there. A folder
+that you switched off and that stays in the app's list is not shown and stops
+nothing either. SAM forgets where it led, and judges it like a new one when you
+switch it on again.
 
-*Proven by:* `a_place_by_another_path_is_judged_as_the_place_it_is`, `a_bind_mount_is_judged_as_the_place_it_shows`, `every_grant_is_judged_again_at_each_start`, `a_place_behind_a_folder_that_cannot_be_entered_counts_as_named`, `places-two-folders-at-one-place-take-the-stricter-access`, `places-the-folders-above-a-read-only-folder-cannot-be-moved`, `without_landlock_too_an_app_moves_nothing_out_from_under_its_read_only_mount`, `places-a-file-opened-from-a-read-only-folder-stays-read-only`, `places-a-file-opened-read-only-cannot-be-changed`, `places-a-file-handed-in-with-opened-files-off-stops-the-start`, `places-an-extra-folder-pointed-elsewhere-since-it-was-granted-stops-the-start`, `places-a-granted-folder-that-moved-is-shown-only-after-a-review`, `a_link_that_an_app_left_hands_it_no_file`.
+*Proven by:* `a_place_by_another_path_is_judged_as_the_place_it_is`, `a_bind_mount_is_judged_as_the_place_it_shows`, `every_grant_is_judged_again_at_each_start`, `a_place_behind_a_folder_that_cannot_be_entered_counts_as_named`, `places-two-folders-at-one-place-take-the-stricter-access`, `places-the-folders-above-a-read-only-folder-cannot-be-moved`, `without_landlock_too_an_app_moves_nothing_out_from_under_its_read_only_mount`, `places-a-file-opened-from-a-read-only-folder-stays-read-only`, `places-a-file-opened-read-only-cannot-be-changed`, `places-a-file-handed-in-with-opened-files-off-stops-the-start`, `places-an-extra-folder-pointed-elsewhere-since-it-was-granted-stops-the-start`, `places-a-granted-folder-that-moved-is-shown-only-after-a-review`, `places-a-folder-that-is-switched-off-is-not-shown`, `a_link_that_an_app_left_hands_it_no_file`.
 
 ### Limits of the place rules
 
@@ -375,7 +382,7 @@ connected again), through a memory mapping made before the start, or within
 the same tick of the clock. What SAM runs is unchanged even so; only the file
 that the box shows is another.
 
-*Proven by:* `a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_32_bit_app`, `a_mount_where_sam_asked_for_none_is_astray`, `a_box_starts_nothing_before_its_release_and_ends_with_sams_pipe`, `a_bubblewrap_older_than_0_12_0_is_refused`, `life-cycle-a-swapped-appimage-stops-the-start`, `life-cycle-an-unchanged-appimage-with-other-numbers-starts`, `sam-runs-no-tool-it-finds-on-path`.
+*Proven by:* `a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_32_bit_app`, `a_mount_where_sam_asked_for_none_is_astray`, `a_box_starts_nothing_before_its_release_and_ends_with_sams_pipe`, `a_bubblewrap_older_than_0_12_0_is_refused`, `life-cycle-a-swapped-appimage-stops-the-start`, `life-cycle-an-unchanged-appimage-with-other-numbers-starts`, `sam-runs-no-tool-it-finds-on-path`, `sam_names_what_an_app_left_in_the_way_of_what_it_is_to_show`.
 
 ## The layers of the box
 
@@ -429,7 +436,7 @@ says at the start exactly what is lost, on the terminal or in a notification.
 - Where no notification service runs, a start from the menu tells what is
   lost only in the app's log and the desktop's.
 
-*Proven by:* `landlock_lets_write_only_below_the_writable_places_and_fences_sockets_and_signals`, `the_landlock_report_says_how_much_holds_and_whether_the_fence_does`, `the_fence_alone_refuses_a_signal_to_a_process_outside`, `layers-the-abstract-socket-fence-holds-with-the-network`, `layers-the-start-says-the-abstract-socket-fence-holds-where-it-holds`.
+*Proven by:* `landlock_lets_write_only_below_the_writable_places_and_fences_sockets_and_signals`, `the_landlock_report_says_how_much_holds_and_whether_the_fence_does`, `the_fence_alone_refuses_a_signal_to_a_process_outside`, `layers-the-start-says-the-abstract-socket-fence-holds-where-it-holds`.
 
 ### Syscall filter
 
@@ -474,6 +481,8 @@ name a call that nobody has reviewed.
   filter can read. It can therefore open the rare kinds too, also without the
   network, among them one that reaches virtual machines on this computer.
   SAM says "32-bit programs" with a rating of its own for such an app.
+- A 32-bit app that starts with a script may not start, as the filter then
+  refuses its programs' calls. SAM says so when you add its AppImage.
 - `ptrace`, by which a program inspects another, is allowed. It reaches only
   the app's own processes.
 - Only 64-bit x86 and 64-bit ARM computers are supported.
@@ -489,7 +498,25 @@ that the program which started SAM left open, all but input, output and
 errors, so that none of them reaches the app, and the app cannot read the
 helper's own.
 
-*Proven by:* `the_helper_reports_its_layers_then_starts_the_app_with_its_variables`, `life-cycle-the-app-opens-nothing-the-boxs-first-process-holds`.
+You can also store
+[launch arguments and variables](permissions.md#launch-arguments-and-variables) for
+an app. They take the same way: SAM hands the arguments only to the app's own
+program, and the helper sets the variables only for the app. So a variable such as
+`LD_PRELOAD`, which makes a program load foreign code, acts on what runs in the
+app's sandbox, and not on SAM, Bubblewrap or the helper. The helper reads the
+variables from a file in memory that the app does not get. So they stand in no
+command of the start, which other users of the computer could read. Where SAM sets a
+variable itself, its value counts, and SAM says at the start, and in the app's log,
+that yours does not.
+
+**Limits**
+
+- Other users of the computer can usually read the launch arguments while the app
+  runs. So they can without SAM, as every program's arguments stand in its command.
+- They can also read the command `sam-jail set`, by which you store a variable, for as
+  long as it runs, also while it waits for your answer.
+
+*Proven by:* `the_helper_reports_its_layers_then_starts_the_app_with_its_variables`, `life-cycle-the-app-opens-nothing-the-boxs-first-process-holds`, `sam_shows_what_an_app_may_do_and_gives_it_more_only_with_a_yes`, `a_start_option_has_its_bounds`.
 
 ## How a box ends
 
@@ -534,8 +561,45 @@ its own that holds nothing but the box's own loopback, the address by which
 programs on one computer reach each other. On (*Network access*), the app has
 the computer's whole network.
 
+To find a name such as `example.org`, programs read `/etc/resolv.conf`, which
+says which name servers to ask, `/etc/hosts`, and `gai.conf`, `host.conf`,
+`services` and `protocols` in `/etc`. Another network or a VPN changes the first
+two. So SAM gives the app a copy of each and renews it at each change while the
+app runs: the app asks the name servers that your other programs ask, also after
+a VPN came up. The app cannot change the copies. Where SAM cannot read a file,
+or only through a link that an app could have made, the app has none, not the
+one from before, and in the place of `hosts` one that names `localhost` alone.
+The app's log says why.
+
+On many computers programs also ask systemd's name service (systemd-resolved),
+by a socket. The app has that one socket. The service has a second one, by which
+a program can ask what names all others look up, and the desktop then asks you
+for an administrator's password. SAM does not show it to the app.
+
 **Limits**
 
+- By the socket that the app has, the service tells it more than names: from
+  systemd 258 on, which services the devices in your home network offer, and from
+  259 on, as on Ubuntu 26.04, which name servers and search domains each of the
+  computer's network interfaces uses. A later systemd may ask you for the
+  password there too.
+- Up to systemd 257, as on Debian 13, the socket is a new one each time the
+  service starts. An app that ran before then finds names by its copies of the
+  files alone. Where `/etc/resolv.conf` does not name the service's own address,
+  `127.0.0.53`, the app may not find a name that only the service knows, such as
+  one in your home network, until you start the app again.
+- Sometimes the computer does not tell SAM of a change, as where other programs
+  use up what it allows of that. SAM then looks every 5 seconds, and for that
+  long the app may still ask the name servers from before, also after a VPN came
+  up. Where this was so as the app started, it can stay so until the app ends.
+  The app's log says so. While SAM is stopped, as by Ctrl-Z, it renews nothing,
+  and it may not notice a file that is mounted over one of these.
+- A program that watches the folder `/etc` for a new network hears of none, and
+  goes on with what it has read until it reads the files again.
+- A sandbox that a program of the app's builds does not start where it shows the
+  app's `/etc` and lays a file of its own over one of these, as Bubblewrap
+  refuses to lay one over a link. One that shows this `/etc` without `/run/sam`
+  finds none of the files.
 - With the network on, the app also reaches the services on your computer and
   in your home network, and whatever they allow. SAM does not filter
   addresses.
@@ -555,7 +619,10 @@ the computer's whole network.
   without the network and does not propose it.
 
 *Proven by:* `layers-without-the-network-the-box-has-only-its-own-loopback`,
-`desktop-an-app-without-the-network-asks-the-portal-nothing-about-it`.
+`a_running_app_follows_the_name_servers_to_another_network`,
+`desktop-an-app-without-the-network-asks-the-portal-nothing-about-it`, and, for
+the socket on a computer that has the service,
+`every_case_holds_on_the_sam_judged`.
 
 ## Windows and graphics
 
@@ -639,7 +706,10 @@ connection.
 - The relay holds a connection to PipeWire itself. An app that took the relay
   over through a flaw in it would reach all that PipeWire offers, cameras and
   other apps' screens among it.
-- The switch covers sound and the microphone together.
+- The switch covers sound and the microphone together, and the relay is a whole
+  sound server. An app with it can therefore also record what other apps play,
+  such as the voices in a call, read the names and titles of what they play,
+  change the volume, and stop their sound or send it to another device.
 - The relay needs PipeWire 1.2 or newer, since an older one ignores the
   setting that switches the loading of code off. Every distribution that SAM
   supports has a newer one; SAM does not check the version.
@@ -959,6 +1029,13 @@ out of the reader's list.
   also one that looks like SAM's, and can change or close SAM's own. So a
   notification helps you to read, but protects nothing. This also concerns the
   one that says that a layer of the box is missing.
+- SAM hands the words of its own notifications to `busctl` as arguments. While
+  that runs, which is a moment, or some seconds where the desktop answers late,
+  other users of the computer can read them wherever the system shows everyone
+  the commands of all users, as most systems do. The words are the app's ID and
+  one of these: the host of a web link that the app asks for; why the app did not
+  start or stopped right after it, which may name a folder or a file; or which
+  protection a running app lacks.
 - A mail link can name a file to attach. SAM passes the link on unchanged; what
   your mail program does with it, and whether it shows it, is up to that
   program.
@@ -978,7 +1055,7 @@ out of the reader's list.
   distributions add the fixes under older version numbers; `sam-jail doctor`
   names the version and says what to look for.
 
-*Proven by:* `desktop-each-switch-reaches-its-services-only-on-their-own-objects`, `desktop-a-switch-that-is-off-hides-its-services`, `desktop-the-portal-functions-an-app-may-use-are-reachable`, `desktop-the-keyring-is-hidden-without-its-switch`, `desktop-an-app-reaches-no-refused-service-with-a-forged-reply`, `desktop-an-app-hears-only-the-signals-its-rules-allow`, `desktop-an-app-overhears-no-call-between-others`, `desktop-links-reach-the-link-portal-unchanged-and-other-programs-links-ask-first`, `desktop-a-file-reaches-the-link-portal-as-a-handle-of-that-very-file`, `desktop-hostile-requests-to-open-a-link-or-file-reach-nothing-the-app-lacks`, `desktop-sam-names-the-app-and-the-host-before-it-asks-about-a-web-link`, `desktop-one-question-about-a-link-is-open-at-a-time`, `desktop-an-app-learns-no-name-that-belongs-to-another`, `desktop-a-learned-name-is-checked-again-at-each-start`, `desktop-a-screen-reader-reads-the-app-which-reaches-no-other-app`, `desktop-an-app-without-windows-reaches-no-screen-readers`.
+*Proven by:* `desktop-each-switch-reaches-its-services-only-on-their-own-objects`, `desktop-a-switch-that-is-off-hides-its-services`, `desktop-the-portal-functions-an-app-may-use-are-reachable`, `desktop-every-other-portal-function-is-refused`, `desktop-the-keyring-is-hidden-without-its-switch`, `desktop-an-app-reaches-no-refused-service-with-a-forged-reply`, `desktop-an-app-hears-only-the-signals-its-rules-allow`, `desktop-an-app-overhears-no-call-between-others`, `desktop-links-reach-the-link-portal-unchanged-and-other-programs-links-ask-first`, `desktop-a-file-reaches-the-link-portal-as-a-handle-of-that-very-file`, `desktop-hostile-requests-to-open-a-link-or-file-reach-nothing-the-app-lacks`, `desktop-sam-names-the-app-and-the-host-before-it-asks-about-a-web-link`, `desktop-one-question-about-a-link-is-open-at-a-time`, `desktop-an-app-learns-no-name-that-belongs-to-another`, `desktop-a-learned-name-is-checked-again-at-each-start`, `desktop-a-screen-reader-reads-the-app-which-reaches-no-other-app`, `desktop-an-app-without-windows-reaches-no-screen-readers`.
 The threat model names a case for each refused function of the portal.
 
 ## SSH agent
@@ -1099,6 +1176,9 @@ nothing where the app itself ends within a second of that and without an error.
   safely.
 - A program that calls `/usr/bin/bwrap` by its full path does not reach the
   service, and gets no sandbox.
+- An app has at most 16 rooms at once. A program that asks for one more waits
+  until another ends. The log of the start says so the first time that all 16
+  places are taken.
 
 *Proven by:* `a_room_shows_what_the_app_may_have_and_ends_with_whoever_asked_for_it`, `a_request_gets_only_what_a_room_may_have_and_each_other_one_is_refused`, `a_room_starts_its_program_behind_every_layer_or_ends_with_1`, `a_second_box_shows_the_apps_view_and_never_holds_the_app_up`, `the_room_service_answers_each_request_and_outlives_what_an_app_sends`, `a_fenced_box_builds_rooms_and_reaches_no_abstract_socket_outside`, `rooms-a-room-with-everything-holds-no-more-than-its-box`, `rooms-a-room-holds-no-more-than-its-box-on-the-full-network`, `rooms-a-room-that-cannot-be-built-fails-and-never-runs`, `the_real_picture_loader_opens_each_picture_in_a_room`.
 
@@ -1168,7 +1248,8 @@ runs that program to unpack the folder, unless you agree to it (see below).
    `--checksum SUM`, a copy with another SHA-256 checksum ends the add before
    anything reads it.
 2. SAM itself reads only the header of the file, to find the packed folder and
-   the kind of processor.
+   the kind of processor. Without `--checksum` it does so before the copy too, as
+   a file that is no AppImage needs none. Only what it reads in the copy counts.
 3. A standard tool of the system unpacks the copy in a box of its own:
    `unsquashfs` or `bsdtar`, or `dwarfsextract` where it is installed. The
    **unpack box** has no network and none of your files, one single process,
@@ -1228,7 +1309,7 @@ as your fonts, has none.
 |---|---|
 | **Harmless** | Reading a user folder or a file you open; windows on Wayland; desktop services; input method; media controls; *Open the file manager* with the network; reading its own AppImage |
 | **Some access** | Changing a user folder or files you open; reading another folder; graphics card; sound and microphone; game controllers; sandboxes of its own; 32-bit programs |
-| **Think twice** | Changing another folder; all of `/usr`; the network; X11; the camera; screen sharing; saved passwords; *Open the file manager* without the network; a folder that leads elsewhere than you confirmed; another AppImage than before, which can read what the app saved |
+| **Think twice** | Changing another folder; all of `/usr`; the network; X11; the camera; screen sharing; saved passwords; *Open the file manager* without the network; launch arguments and variables that you store; a folder that leads elsewhere than you confirmed; another AppImage than before, which can read what the app saved |
 | **Dangerous** | Opening links without asking; the SSH agent; saved passwords together with a way out (the network, links without asking or *Open the file manager*); a folder in `/var` or `/root`, where the system or the administrator keeps things. The homes and drives that Fedora Atomic keeps in `/var` are excepted |
 
 *Proven by:* `every_permission_has_its_rating`.
@@ -1236,11 +1317,11 @@ as your fonts, has none.
 ### What SAM proposes
 
 For a new app SAM proposes the fewest permissions that its kind of app needs.
-It goes by the categories in the app's menu entry and by what the look found
-in its programs, never by the app's name or description. It never proposes a
-folder other than your user folders, the camera, screen sharing, saved
-passwords, links without asking, all of `/usr`, or anything rated *Dangerous*. A
-proposal grants nothing by itself.
+It goes by the categories in the app's menu entry, by what the look found in its
+programs and, for X11, by whether your session has X11 and no Wayland, never by
+the app's name or description. It never proposes a folder other than your user folders, the camera, screen sharing, saved
+passwords, links without asking, all of `/usr`, launch arguments, variables, or
+anything rated *Dangerous*. A proposal grants nothing by itself.
 
 *Proven by:* `an_app_is_proposed_the_fewest_and_never_more_than_today`,
 `what_sam_leaves_out_is_named`.
@@ -1253,12 +1334,31 @@ proposal grants nothing by itself.
   *Think twice* or *Dangerous*, also only together with another setting, or would
   get a new folder whose path leads to another place, unless it is one of your
   user folders. SAM stores what is rated lower, or takes something away, without a
-  question. For several apps at once there is one question. Each of its lines
-  names the apps that it is about, and it names each app that SAM leaves out, with
-  the reason. A change that is not done for all of them ends with an exit code of
-  its own, 3.
+  question. Launch arguments and variables count as new with each change of their
+  text, and the question shows the whole text.
+- **Changing several apps at once:** as for one app, but with one question for all.
+  Each of its lines names the apps that it is about, and it names each app that SAM
+  leaves out, with the reason. SAM also asks where the change takes from one of the
+  apps what SAM proposed for it, as that app may stop working. The question names the
+  app and what it loses. Where another app is left, you can answer "keep" and change
+  only the others. That is a yes for them, also to what is *Dangerous*, and SAM says
+  so before you answer. A change that is not done for all of the apps ends with an
+  exit code of its own, 3. SAM does not ask this where you name each app with a
+  change of its own, nor where you take a change back.
+- **Giving an app a preset:** where the app could do anything new by it, whatever
+  the rating, as you name only the preset and none of its settings. The question
+  also says what SAM takes from each app, and which risky settings stay on, as no
+  preset holds them, such as X11 or the SSH agent. Where a preset only takes away,
+  SAM does not ask, but says both, unless it takes from one of several apps what SAM
+  proposed for it.
+  A preset is a file of yours that other programs can change, too, so SAM trusts
+  nothing in it: it judges what the file holds for each app at the moment you give
+  it, by the same place rules as any other change. It reads at most 64 KiB, and
+  follows no link in the place of the file or of its folder. No app in a box
+  reaches that folder. An app that got a preset does not change with it.
 - **Removing an app,** and removing all: always, and whether what the app saved
-  goes too. Here a "y" is no yes, but only the word "delete" or "keep".
+  goes too. Here a "y" is no yes, but only the word "delete" or "keep". SAM also
+  asks before it deletes a preset, or replaces one, for which you type "replace".
 
 Enter alone is a no. The question and the answer both need a terminal, and
 what you typed before the question answers nothing. Where SAM can ask nobody,
@@ -1283,12 +1383,13 @@ refuses any other checksum, also where it could ask you.
 
 **For SAM's window** and other programs that ask you for SAM, `--ask` hands
 the question over with every rating, and only the word "yes" in full, given
-after the question, is a yes, or the word "keep" to a removal that offers it.
-For a new app without a permissions file, the
-program can also answer with a change of one setting. SAM then judges the
-settings and all places anew and asks again, and adds the app only with a yes
-to the last question. SAM's window decides nothing itself: it runs `sam-jail`,
-and shows what an app says of itself as plain text. A new app has a page there,
+after the question, is a yes, or the word "keep" to a question that offers it: a
+removal, or a change of several apps. The question says itself whether a yes deletes
+something. For a new app without a permissions file, the program can also answer
+with a change of one setting. SAM then judges the settings and all places anew and
+asks again, and adds the app only with a yes to the last question. SAM's window
+decides nothing itself: it runs `sam-jail`, and shows what an app says of itself as
+plain text. A new app has a page there,
 and only the button *Create Sandbox* says yes. It works half a second after each
 question at the earliest, and once the person came past all that is rated *Think
 twice* or *Dangerous* and new to them; what is *Dangerous* needs a switch too.
@@ -1359,7 +1460,10 @@ mounted in the app's folder. If the app runs, SAM closes it first, but only
 after a question that said so. If the ID stands for another app by the time of
 your answer, SAM closes and removes nothing. `sam-jail uninstall` does this for
 all apps, but leaves, and names, those that run and those that are another app
-by then. Where none stays, it removes SAM's own folders too.
+by then. Where none stays, it removes SAM's own folders too. Your presets go with
+them, or stay with what the apps saved; the question says so. They also stay
+where SAM could not remove an app, and SAM says so. Once there is no app, SAM
+asks nothing, and only `sam-jail uninstall --yes` deletes them.
 
 The menu entries of other programs that SAM hid for the app come back, also
 where you keep what the app saved, and where SAM cannot read the app's record.
@@ -1503,7 +1607,8 @@ No test proves that SAM never tries. What there is:
 | `~/.local/share/sam-jail/apps/ID/` | The unpacked app, its icon, its settings, its record (the app's name, the AppImage's path and checksum, where granted folders led, names on the bus, the permissions that SAM proposed) and its private home. Of an app that you removed, only what you kept |
 | `~/.local/share/sam-jail/apps/.adding-…` | The working folder of an add, with the copy of the AppImage and what it unpacks, up to several GiB. It goes when the add ends; one that a killed add left goes at the next add or `sam-jail list` |
 | `~/.local/share/sam-jail/searched/` | A link to each folder and AppImage that you added with `sam-jail locations` or in the window, also by opening an AppImage with SAM |
-| `~/.local/state/sam-jail/logs/ID/` | The logs of the last five starts |
+| `~/.local/share/sam-jail/presets/NAME.toml` | The permissions that you saved under this name, with the paths of the folders in them |
+| `~/.local/state/sam-jail/logs/ID/` | The logs of the last five starts, and an empty file `failed` where the last one failed at once |
 | `applications/` in your data folder | The menu entry, `sam-ID.desktop`. The desktop's own tool then lists the file types there anew |
 | `applications/` in your data folder and `autostart/` in your settings folder | The entries of other programs that SAM hides, renamed to `NAME.sam-ID-NUMBER`, and a file of SAM's own as `NAME.desktop` where it covers an entry. SAM's folder of the app, above, holds a link for each |
 | `sam-jail/` in the session's runtime folder | Locks, and sockets of the apps that run; it goes at logout. So does what a killed `sam-jail doctor` left beside it |

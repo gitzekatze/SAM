@@ -21,7 +21,8 @@ app that means harm could do with it.
 | Think twice | SAM asks before it gives it. |
 | Dangerous | SAM asks, and a plain "y" is not enough: you type `yes` in full, or turn on a switch in the window first. |
 
-SAM asks about a new app in every case, whatever the ratings are. It also asks
+SAM asks about a new app in every case, whatever the ratings are, and before a
+[preset](guide.md#save-settings-as-a-preset) gives an app anything new. It also asks
 when you give an app a changed AppImage, and rates that "Think twice", because
 the new file can read and change all that the app saved. The
 [guide](guide.md#update-an-app) says how a script answers these questions.
@@ -40,7 +41,12 @@ the new file can read and change all that the app saved. The
 - **Your folders** are the ones that your desktop knows by these names, also
   where you moved them.
 - **Other folders** are named by their full path, for example
-  `folder:/mnt/photos`.
+  `folder:/mnt/photos`, and never with a `~`. You can allow one that is not there,
+  such as one on a drive that is not plugged in. SAM says so. Create the folder or
+  connect its drive, and the app sees it at its next start. One that is `off` gives
+  the app nothing, but stays in the app's list. `remove` takes it off that list,
+  whether it is on or off. "Off" does not shut a folder out of a larger one that is
+  on: the app still reaches it through that one, and SAM says so beside the folder.
 
 A folder gets a higher rating in two cases:
 
@@ -85,7 +91,7 @@ integration".
 | `desktop.wayland` | Wayland | Harmless | Show windows through Wayland, the way in which current desktops let programs draw. |
 | `desktop.x11` | X11 / XWayland | Think twice | Show windows through X11, the older way. Every X11 app can read what you type in all other X11 apps, take pictures of their windows and control them. |
 | `desktop.gpu` | GPU acceleration | Some access | Use the graphics cards for drawing and computing. |
-| `desktop.sound` | Sound & microphone | Some access | Play sound and record the microphone. |
+| `desktop.sound` | Sound & microphone | Some access | Play sound, record the microphone and what other apps play, such as the voices in a call, and stop their sound. |
 | `devices.camera` | Webcam | Think twice | Film you with your [cameras](#camera) at any time while it runs. Nobody asks you again. |
 | `desktop.screen_sharing` | Screen sharing | Think twice | Record your screens and windows. Your desktop asks you which, but [often only once](#screen-sharing). It has no effect without "Desktop services". |
 | `devices.game_controllers` | Game controllers | Some access | Use and recognise your [game controllers](#game-controllers), and fake their presses for other programs. |
@@ -244,6 +250,42 @@ or in your home, are not in it.
   [place that no app may see](guide.md#why-a-folder-is-read-only-or-refused) is
   mounted in `/usr`, and says so.
 
+## Launch arguments and variables
+
+Some apps need an option at each start, such as `--disable-gpu`, or a variable, a
+small setting that a program reads when it starts, such as `QT_SCALE_FACTOR` for
+the size of its window. You can store both for one app. SAM never proposes any.
+
+| Key | Name in SAM | Value | Rating |
+|---|---|---|---|
+| `launch.arguments` | Launch arguments | all options in one line | Think twice |
+| `variable:NAME` | The variable's name | any text, also with spaces | Think twice |
+
+An empty value takes the arguments or the variable away. The
+[guide](guide.md#give-an-app-options-for-each-start) shows how to set them.
+
+- **They do not open the sandbox,** but they can weaken the app's own protections or
+  send its data elsewhere. An option can tell a browser to accept a forged website,
+  and a variable can lead what an app sends through another computer. So SAM asks
+  before each new one and each change, and shows you the whole text. If a website or
+  a stranger tells you to set one, find out first what it does.
+- **Write no password in the launch arguments.** Others who use this computer can read
+  them while the app runs, as they can without SAM. They cannot read a variable that
+  you stored, but they can read the command `sam-jail set` while it runs, also while
+  it waits for your answer.
+- **SAM cuts the arguments at spaces,** also inside quotes. So one argument cannot
+  hold a space.
+- **They come before the files that you open** and before the arguments of a single
+  start. If the last one waits for a value, it takes the first file for that.
+- **Some variables are SAM's.** Those that SAM sets itself for the sandbox keep
+  SAM's value, such as `PATH`, `HOME`, `XDG_RUNTIME_DIR` and `APPDIR`, or `DISPLAY`
+  where the app may use X11. SAM says so at the start, and in the
+  [app's log](guide.md#when-an-app-does-not-work). Those that SAM only passes on
+  from your session, such as `LANG` and `QT_SCALE_FACTOR`, give way to yours.
+- **Limits:** a name has only letters, digits and `_`, and no digit first. The
+  arguments, and each variable with its name, have at most 4,096 bytes, and the
+  app's whole permissions file at most 64 KiB.
+
 ## What an app has in every case
 
 `sam-jail info` lists this under "Always":
@@ -288,13 +330,18 @@ proposal but never a permission, as you decide.
   that fit, for example Pictures and Documents for a picture editor. A player
   also gets the media controls.
 - Apps that contain a browser engine: "Sandboxes of its own".
-- X11: only where the app cannot use Wayland, as far as SAM can tell.
+- X11: where the app cannot use Wayland, as far as SAM can tell, and for every
+  app with a window where your desktop has X11 and no Wayland, as no window
+  would open otherwise. The app keeps X11 when you later use a Wayland desktop:
+  turn it off there if the app works without it. SAM then still says that it
+  proposed X11, and asks before you turn it off for several apps at once, until
+  you update the app or add its AppImage again there.
 - Programs for the terminal: nothing of the desktop's but sound, where the
   program seems to use it.
 
 SAM never proposes a folder of another kind, "Webcam", "Screen sharing",
-"Passwords & keyring", "Open links without asking", "All of /usr" or anything that
-is rated Dangerous. For an app for video calls, turn on "Webcam" and "Screen
+"Passwords & keyring", "Open links without asking", "All of /usr", launch arguments,
+variables or anything that is rated Dangerous. For an app for video calls, turn on "Webcam" and "Screen
 sharing" yourself.
 
 SAM keeps its proposal with the app, also where you decide otherwise, and makes
@@ -335,13 +382,20 @@ camera = false
 
 [engine]
 nested_sandboxes = false
+
+[launch]
+arguments = "--disable-gpu"
+variables = { QT_SCALE_FACTOR = "1.5" }
 ```
 
 - `format = 1` must be there.
 - What the file does not name is off. SAM refuses a file with a key that it
   does not know, so a slip of the pen never passes unseen.
 - The keys are those of the tables above. "Other folders" are the list
-  `extra_folders`, and each path in it is a full path.
+  `extra_folders`, and each path in it is a full path. Those that are off are a list
+  of paths alone, such as `folders_off = ["/mnt/music"]`. A folder in both lists is
+  an error. The variables stand together in `variables`, each with its name and a
+  value that is not empty.
 - For the network the values are `none` and `full`. A switch is `true` or
   `false`. `opened_files` also takes `true`, which means `read-write`, and
   `false`.
@@ -352,3 +406,10 @@ SAM keeps the permissions of an app in such a file of its own, at
 app before you confirmed the change with `sam-jail review ID`. The
 [guide](guide.md#when-sam-asks-for-a-review) says which changes SAM notices, and
 which not.
+
+A [preset](guide.md#save-settings-as-a-preset) is such a file, too, at
+`~/.local/share/sam-jail/presets/NAME.toml`. You may change it by hand, and SAM
+needs no review for that, as a preset gives an app nothing before you give it to
+one. SAM passes over the settings in it that no preset holds, such as the SSH agent,
+all of `/usr`, launch arguments and variables. An app that gets a preset keeps those
+that it has.

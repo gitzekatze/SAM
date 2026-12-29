@@ -24,7 +24,8 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 // What SAM does not add gets its answer, and a grant a place rule refuses
-// its rule: a text file is no AppImage, a starter of another processor is
+// its rule: a text file is no AppImage, nor is a file of 8 TiB, which SAM says
+// before it asks for room for a copy, a starter of another processor is
 // refused before anything is unpacked, a file shorter than its image is
 // incomplete, and one whose image unsquashfs refuses is damaged, here also
 // for a device, whose name, with a right-to-left mark, SAM shows escaped;
@@ -86,9 +87,25 @@ fn an_add_stores_the_app_whole_or_nothing() {
     let (_, _, size) = intake::image(&File::open(&whole).unwrap(), &whole).unwrap();
     assert_eq!(size, used as u64);
     let damaged = [starter(native), image[..96].to_vec(), vec![0; used - 96]].concat();
+    // Without data on the disk, but larger than what is free there.
+    let large = at("large", b"");
+    let file = File::options().write(true).open(&large).unwrap();
+    file.set_len(1 << 43).unwrap();
+    // Where the person names the checksum, nothing reads the file before SAM has
+    // compared it, so SAM goes on to the copy, for which the disk is too small.
+    let named = intake::prepare(&host, INSIDE.as_ref(), &large, Some("00"), false);
+    let why = named.unwrap_err().to_string();
+    assert!(why.contains("too little room"), "{why}");
+    // A file that the system cannot read, as on a drive that fails, may be an
+    // AppImage. Here nothing lies where this process's own memory begins.
+    let unread = Path::new("/proc/self/mem");
+    let e = intake::prepare(&host, INSIDE.as_ref(), unread, None, false).unwrap_err();
+    let system = matches!(&e, Error::Failed(why) if why.contains("os error 5"));
+    assert!(system, "{e}");
     let answers = [
         (at("note.txt", b"a note\n"), "not-appimage"),
         (at("other.AppImage", &starter(other)), "other-processor"),
+        (large, "not-appimage"),
         (
             at("cut", &fs::read(&whole).unwrap()[..127 + used]),
             "incomplete",
@@ -130,6 +147,8 @@ fn an_add_stores_the_app_whole_or_nothing() {
             }
         }
     }
+    // No copy or backup of this folder is to read 8 TiB.
+    fs::remove_file(root.join("large")).unwrap();
     let above =
         format!("format = 1\nfiles.extra_folders = [{{ path = {root:?}, access = 'read-only' }}]");
     let refused = at("refused.toml", above.as_bytes());

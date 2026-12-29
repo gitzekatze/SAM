@@ -20,10 +20,11 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write};
+use std::os::fd::OwnedFd;
 use std::os::unix::fs::{symlink, PermissionsExt};
-use std::os::{fd::OwnedFd, unix::net::UnixStream};
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 
 pub const INSIDE: &str = env!("CARGO_BIN_EXE_sam-jail-inside");
 
@@ -99,6 +100,27 @@ pub fn appimage(text: &str) -> Vec<u8> {
     [&starter(0)[..], b"DWARFS", text.as_bytes()].concat()
 }
 
+// The socket of an X11 display that never answers. It lies in the computer's
+// own folder, as SAM looks for it nowhere else, and goes when this is dropped.
+pub struct XServer(PathBuf, UnixListener);
+
+impl Drop for XServer {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+// Stands in for the display `:number`. It replaces a socket that a killed test
+// left, but never one of a display that runs.
+pub fn x_server(number: u8) -> XServer {
+    let at = PathBuf::from(format!("/tmp/.X11-unix/X{number}"));
+    fs::create_dir_all(at.parent().unwrap()).unwrap();
+    assert!(UnixStream::connect(&at).is_err(), "{at:?} is in use");
+    let _ = fs::remove_file(&at);
+    let socket = UnixListener::bind(&at).unwrap();
+    XServer(at, socket)
+}
+
 // The folder of the app `name` with `permissions`, a terminal program whose
 // start program is the system's shell, as SAM stores one on `host`.
 pub fn shell(host: &Host, name: &str, permissions: &str) -> PathBuf {
@@ -146,31 +168,86 @@ pub fn rows(name: &str, text: &str) {
     let x86 = cfg!(target_arch = "x86_64");
     let starter = starter(if x86 { 62 } else { 183 });
     let Rows { tools, rows } = toml::from_str(text).unwrap();
-    let shown = rows.iter().map(|(name, [permissions, entry, script, _])| {
-        let home = root.join(name);
-        let files = [
-            ("app.desktop", entry.clone().into()),
-            ("app.png", png.to_vec()),
-            ("AppRun", APP.into()),
-        ];
-        let image = fs::read(squashfs(&home, &files)).unwrap();
-        fs::write(home.join("App.AppImage"), [starter.clone(), image].concat()).unwrap();
-        fs::write(home.join("permissions.toml"), permissions).unwrap();
-        let out = Command::new("/bin/sh")
-            .args(["-c", &(tools.clone() + script)])
-            .arg(env!("CARGO_BIN_EXE_sam-jail"))
-            .current_dir(&home)
-            .env("HOME", &home)
-            .env("XDG_RUNTIME_DIR", host.runtime())
-            .env_remove("XDG_DATA_HOME")
-            .output()
-            .unwrap();
-        let shown = String::from_utf8(out.stdout).unwrap();
-        shown.replace(root.to_str().unwrap(), "{root}")
-    });
-    let shown: Vec<_> = shown.collect();
-    let want: Vec<_> = rows.values().map(|row| row[3].clone()).collect();
-    assert_eq!(shown, want);
+    let shown = rows
+        .iter()
+        .map(|(name, [permissions, entry, script, want])| {
+            let home = root.join(name);
+            let files = [
+                ("app.desktop", entry.clone().into()),
+                ("app.png", png.to_vec()),
+                ("AppRun", APP.into()),
+            ];
+            let image = fs::read(squashfs(&home, &files)).unwrap();
+            fs::write(home.join("App.AppImage"), [starter.clone(), image].concat()).unwrap();
+            fs::write(home.join("permissions.toml"), permissions).unwrap();
+            let mut shell = command("/bin/sh", &home, &host);
+            shell
+                .args(["-c", &(tools.clone() + script)])
+                .arg(env!("CARGO_BIN_EXE_sam-jail"));
+            let (shown, ended) = told(&shell.output().unwrap());
+            let shown = shown.replace(root.to_str().unwrap(), "{root}");
+            [name.clone(), want.clone(), shown, ended]
+        });
+    compare(&shown.collect::<Vec<_>>());
+}
+
+// A program in `home` with the runtime folder of `host`, and with none of the
+// caller's variables but PATH: what SAM shows and refuses can hang on others,
+// such as GNUPGHOME, SSH_AUTH_SOCK and DISPLAY. A test that needs one sets it.
+pub fn command(program: &str, home: &Path, host: &Host) -> Command {
+    let mut command = Command::new(program);
+    command
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .env("LANG", "C.UTF-8")
+        .env("HOME", home)
+        .env("XDG_RUNTIME_DIR", host.runtime())
+        .current_dir(home);
+    command
+}
+
+// What a script showed, and how it ended with what it wrote to its errors. A
+// byte that is no text stands in words in what it showed: some rows want the
+// sign that SAM shows for such a byte, and the byte itself must not pass for it.
+pub fn told(out: &Output) -> (String, String) {
+    let mut shown = String::new();
+    for part in out.stdout.utf8_chunks() {
+        shown += part.valid();
+        shown.extend(part.invalid().iter().map(|b| format!("<raw byte {b:02x}>")));
+    }
+    let errors = String::from_utf8_lossy(&out.stderr);
+    (shown, format!("{}\n{errors}", out.status))
+}
+
+// Fails where a row shows something else than it should, once all have run. A
+// row is its name, what it should show, what it showed, and how it ended. The
+// message holds only the rows that differ, and of each text 1,500 characters at
+// most, from 200 before the first that differs: a text may have 100,000 in all.
+// Each line stands in quotes, in which signs that show as nothing are readable.
+pub fn compare(rows: &[[String; 4]]) {
+    let part = |text: &str, from: usize| {
+        let part: String = text.chars().skip(from).take(1500).collect();
+        let lines = part.split_inclusive('\n').map(|l| format!("    {l:?}\n"));
+        lines.collect::<String>()
+    };
+    let differs = |[name, want, shown, ended]: &[String; 4]| {
+        let both = want.chars().zip(shown.chars());
+        let same = both.take_while(|(w, s)| w == s).count();
+        let line = 1 + want.chars().take(same).filter(|c| *c == '\n').count();
+        let from = same.saturating_sub(200);
+        let [want, shown, ended] = [part(want, from), part(shown, from), part(ended, 0)];
+        format!(
+            "{name}, line {line}, should show\n{want}  and shows\n{shown}  and ended with\n{ended}"
+        )
+    };
+    let wrong = rows.iter().filter(|row| row[1] != row[2]).map(differs);
+    let wrong: Vec<_> = wrong.collect();
+    let (some, all) = (wrong.len(), rows.len());
+    assert!(
+        some == 0,
+        "{some} of {all} rows differ:\n{}",
+        wrong.concat()
+    );
 }
 
 // Starts the app "app", whose start program is the shell, with "./view" (a
@@ -205,9 +282,9 @@ pub fn beside(text: &str) {
                 .env("EXIT_32", EXIT_32)
                 .current_dir(&root)
                 .output();
-            String::from_utf8(out.unwrap().stdout).unwrap()
+            told(&out.unwrap())
         };
-        shell("before");
+        let (_, before) = shell("before");
         let host = host_in(&root);
         let permissions = Permissions::parse(&permissions).unwrap();
         let granted = judge(&host, &permissions, &[]).unwrap().granted();
@@ -228,23 +305,25 @@ pub fn beside(text: &str) {
             portal: |_, _| Ok(()),
             lost: &|_| (),
         };
-        let (log, mut told) = (Default::default(), String::new());
-        let mut tell = |line: &str| told += line;
+        let (log, mut said) = (Default::default(), String::new());
+        let mut tell = |line: &str| said += line;
         let service = service.replace("{bwrap}", real.path().to_str().unwrap());
         let service = service.replace("{home}", host.home().to_str().unwrap());
         let service: Vec<_> = service.split_whitespace().map(OsString::from).collect();
         let inside = INSIDE.as_ref();
         let ended = start(&host, &bwrap, inside, &app, &log, &mut tell, &service);
-        let (code, after) = (ended.unwrap().code, shell("after"));
+        let (code, (shown, after)) = (ended.unwrap().code, shell("after"));
         let measured = fs::read(root.join("measured")).unwrap_or_default();
         io::stderr().write_all(&measured).unwrap();
-        (name.clone(), format!("{told}\nended with {code}\n{after}"))
+        let here = |line: &&str| cfg!(target_arch = "x86_64") || !line.starts_with("32-bit");
+        let want = tables["shown"][name].split_inclusive('\n').filter(here);
+        let shown = format!("{said}\nended with {code}\n{shown}");
+        let ended = format!("{before}{after}");
+        [name.clone(), want.collect(), shown, ended]
     };
-    let shown: BTreeMap<_, _> = tables["service"].iter().map(shows).collect();
-    let here = |line: &&str| cfg!(target_arch = "x86_64") || !line.starts_with("32-bit");
-    let want = tables["shown"].iter();
-    let want = want.map(|(name, t)| (name.clone(), t.split_inclusive('\n').filter(here).collect()));
-    assert_eq!(shown, want.collect());
+    let names = ["service", "shown"].map(|t| tables[t].keys().collect::<Vec<_>>());
+    assert_eq!(names[0], names[1], "each start has what it shows");
+    compare(&tables["service"].iter().map(shows).collect::<Vec<_>>());
 }
 
 // What the shell's `script` shows in the home of `host`, in a mount namespace
@@ -254,12 +333,9 @@ pub fn shown(host: &Host, script: &str) -> String {
     let (here, there) = UnixStream::pair().unwrap();
     let there = OwnedFd::from(there);
     // The test's own ends of the socket close with the command.
-    let mut child = Command::new("/usr/bin/unshare")
+    let mut child = command("/usr/bin/unshare", host.home(), host)
         .args(["-Urm", "/bin/sh", "-c", script])
         .arg(env!("CARGO_BIN_EXE_sam-jail"))
-        .current_dir(host.home())
-        .env("HOME", host.home())
-        .env("XDG_RUNTIME_DIR", host.runtime())
         .stdin(Stdio::null())
         .stderr(there.try_clone().unwrap())
         .stdout(there)

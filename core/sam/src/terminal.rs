@@ -368,9 +368,10 @@ impl Perform for Kept {
 }
 
 // The person's terminal, where the app is to have one of SAM's own beside it
-// (see the top of this file): SAM's input, where that, SAM's output and
-// `output`, to which the app's goes, are the same terminal, and SAM is in
-// front there.
+// (see the top of this file): SAM's input, where that and `output`, to which the
+// app's goes, are the same terminal, and SAM is in front there. SAM's output need
+// only be a terminal: it is `output` itself or, with --json, holds SAM's reply
+// alone, and nothing of the app's.
 pub fn person(output: &OwnedFd) -> io::Result<Option<File>> {
     let person = File::from(io::stdin().as_fd().try_clone_to_owned()?);
     let same = number(&person) != 0 && number(&person) == number(output);

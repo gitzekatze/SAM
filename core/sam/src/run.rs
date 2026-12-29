@@ -63,11 +63,12 @@
 //   app's home holds a file or a link, which SAM names, the granted folders as
 //   judged, the files handed in that no granted folder holds, as the
 //   permissions say, and the AppImage file, read-only, with APPIMAGE naming
-//   it, where it is the one SAM unpacked: each by its handle at its real path
+//   it, where it is the one SAM unpacked and does not lie in APP, which the
+//   unpacked app takes in the box: each by its handle at its real path
 //   (the looks at theirs), the shallowest first, so that none hides another.
-//   Why a folder or a file that the app may change is read-only all the same
-//   goes into the start's log alone, as each start would tell the person the
-//   same again;
+//   Why a folder or a file that the app may change is read-only all the same,
+//   and why the app does not see its AppImage in APP, goes into the start's log
+//   alone, as each start would tell the person the same again;
 // - with them the pins: each folder between a place the app may write and one
 //   in it that it may only read, writable, at its own path, by its handle.
 //   The kernel neither renames nor removes a folder with a mount of its own.
@@ -83,9 +84,9 @@
 //   which links and files open outside the box, and with the switch for the
 //   desktop bus the socket on which these ask SAM, in the start's folder
 //   (links.rs);
-// - with network.access = "full", the computer's network, its resolver
-//   files (RESOLVER), each the regular file its name leads to, by its
-//   handle, and systemd-resolved's folder;
+// - with network.access = "full", the computer's network and the files by
+//   which programs find names there, which follow the computer's while the
+//   app runs (network.rs);
 // - with any switch of the desktop bus on, the session bus through SAM's
 //   D-Bus filter, which runs beside the box, its socket in the start's
 //   folder, and ends with the start (dbus.rs); with none on, no session
@@ -111,9 +112,10 @@
 //   the box need): it lets the app write /dev (devices' own requests need
 //   it), /proc, /tmp, /var/tmp, the runtime folder, the home and the
 //   places shown writable alone,
-//   starts APP/AppRun with `args` and the app's variables, in its home,
-//   reports, and stays until every process in the box has ended, with the
-//   app's own exit code (sam-jail-inside.rs);
+//   starts APP/AppRun with the app's launch arguments, `args` and the app's
+//   variables, those of the person among them, in its home, reports, and stays
+//   until every process in the box has ended, with the app's own exit code
+//   (sam-jail-inside.rs);
 // - its input, SAM's own, and for its output and its errors SAM's own where
 //   that is a file or a pipe, else a pipe to SAM, which passes them on; but
 //   never a terminal. Where SAM's input and output are one, the app has a
@@ -210,10 +212,10 @@ use crate::permissions::{Access, NetworkAccess};
 use crate::places::{self, Host};
 use crate::reasons;
 use crate::record::{self, AppId, Fingerprint, Record, STARTS, STATE};
-use crate::risk::{always, Question};
+use crate::risk::{always, Question, Yes};
 use crate::{
-    failed, layers, menu, new_private_folder, open_read_only, pads, private_folders, quoted,
-    read_text, replace, rooms, terminal, Error,
+    failed, layers, menu, network, new_private_folder, pads, private_folders, quoted, read_text,
+    replace, rooms, terminal, Error,
 };
 use rustix::io::Errno;
 use rustix::process::{pidfd_open, pidfd_send_signal, Pid, PidfdFlags, Signal};
@@ -223,6 +225,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read, Seek, Write};
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
@@ -238,16 +241,6 @@ pub const APP: &str = "/opt/app";
 // The folders every home has: some apps make their own folder in them with
 // a plain mkdir, which fails without them.
 const HOME_FOLDERS: [&str; 4] = [".config", ".cache", ".local/share", ".local/state"];
-
-// The resolver's files, shown where the app has the network.
-const RESOLVER: [&str; 6] = [
-    "/etc/resolv.conf",
-    "/etc/hosts",
-    "/etc/gai.conf",
-    "/etc/host.conf",
-    "/etc/services",
-    "/etc/protocols",
-];
 
 // An app that failed later did not fail for want of its name, nor for what
 // its output says of its start, and one the person used and closed does not
@@ -450,7 +443,7 @@ pub fn start(
             "SAM was stopped while it took the changed AppImage",
         ));
     }
-    let appimage = unpacked(host.home(), &record)?;
+    let mut appimage = unpacked(host.home(), &record)?;
     let judged = places::judge(host, &permissions, app.opened)?;
     for (i, (s, now)) in judged.shown.iter().zip(judged.granted()).enumerate() {
         let was = record.granted.get(i);
@@ -568,6 +561,13 @@ pub fn start(
         let writable = s.access == Access::ReadWrite;
         shown.extend(s.fd.map(|fd| (fd, s.real, writable)));
     }
+    if appimage.as_ref().is_some_and(|a| a.1.starts_with(APP)) {
+        let why = "The app cannot see its own AppImage, as that lies in /opt/app, where SAM shows \
+                   the unpacked app. If the app needs the file, move it to another folder, and \
+                   update the app from there.";
+        log.line("SAM", why.as_bytes());
+        appimage = None;
+    }
     let named = appimage.as_ref().map(|a| a.1.clone());
     shown.extend(appimage.map(|(fd, p)| (fd, p, false)));
     // Each folder above a read-only place that the app would see writable, by
@@ -613,16 +613,6 @@ pub fn start(
     // Until this function returns, both boxes gone, so that nobody unmounts a
     // drive in use; before any pipe or socket is in the box.
     let _in_use = b.handles();
-    if network {
-        b.args(["--share-net"]);
-        b.bind_try(Path::new("/run/systemd/resolve"));
-        for name in RESOLVER {
-            let file = open_read_only(name, libc::O_NONBLOCK | libc::O_NOCTTY).ok();
-            if let Some(file) = file.filter(|f| f.metadata().is_ok_and(|m| m.is_file())) {
-                b.bind(file.into(), name);
-            }
-        }
-    }
     // Another start of the app that runs may own its names (names.rs). A
     // folder of this start's own number is one a killed start left, and goes
     // before SAM looks. Not earlier: another start that ends while SAM reads a
@@ -631,6 +621,10 @@ pub fn start(
     let _ = fs::remove_dir_all(&mine.0);
     let alone = running(host.runtime(), &id).is_empty();
     private_folders(&mine.0).map_err(|e| failed(&mine.0, e))?;
+    let _follows = match network {
+        true => Some(network::show(&mut b, host, &mine.0, log, tell)?),
+        false => None,
+    };
     let links = links::show(&mut b, &permissions, host, &id, &mine.0, app.portal)?;
     let desktop = &permissions.desktop;
     let own = || names::judged(host, &record, desktop, record.own_names.clone(), alone).0;
@@ -696,13 +690,32 @@ pub fn start(
         ("XDG_CONFIG_DIRS", OsStr::new(&settings)),
         ("APPIMAGE_EXTRACT_AND_RUN", OsStr::new("1")),
     ];
-    for (name, value) in variables.into_iter().chain(named) {
-        let mut pair = OsString::from(name);
-        pair.push("=");
-        pair.push(value);
-        inside.extend(["--set".into(), pair]);
+    let variables: Vec<_> = variables.into_iter().chain(named).collect();
+    // The person's variables go the same way, so none acts on Bubblewrap, on the
+    // helper before its layers hold, or on another box. Those that SAM sets, here or
+    // for the box, name what the app has there, and count.
+    let launch = &permissions.launch;
+    let given = launch.variables.iter();
+    let given = given.map(|(name, value)| (&name[..], OsStr::new(value)));
+    let given = given.filter(|(name, _)| {
+        let own = b.sets(name) || variables.iter().any(|own| own.0 == *name);
+        if own {
+            tell(&format!(
+                "SAM sets the variable {name} itself, so the app does not get yours"
+            ));
+        }
+        !own
+    });
+    // In a file and not in the command, which every user of the computer can read.
+    let mut set = Vec::new();
+    for (name, value) in variables.iter().copied().chain(given) {
+        set.extend([name.as_bytes(), b"=", value.as_bytes(), b"\0"].concat());
     }
+    let set = crate::sealed(c"sam-variables", &set).map_err(fail)?;
+    inside.extend(["--set".into(), b.pass(set).to_string().into()]);
+    // Behind the "--" all is the app's: its launch arguments, then this start's.
     inside.extend(["--".into(), format!("{APP}/AppRun").into()]);
+    inside.extend(launch.arguments.split_whitespace().map(OsString::from));
     inside.extend(app.args.iter().cloned());
     let (mut command, mut report, held) = boxed(b, &inside, host)?;
     let streams = terminal::streams(&mut command, person, output, errors, log);
@@ -848,13 +861,17 @@ pub fn start(
     let (learned, lines) =
         names.unwrap_or_else(|e| (false, vec![format!("SAM keeps no name for the app: {e}")]));
     lines.iter().for_each(|line| tell(line));
+    let soon = failed && ran.as_secs() < 10;
+    if soon {
+        log::fails(host.home(), &id);
+    }
     Ok(Ended {
         code,
         success,
         summary,
         layers,
         reason: reason.flatten(),
-        soon: failed && ran.as_secs() < 10,
+        soon,
         again: failed && learned,
     })
 }
@@ -1390,7 +1407,7 @@ pub fn review(
          With its settings now, {} may",
         id.as_str()
     );
-    let question = Question::new("Confirm Its Settings?", "Confirm", says, may);
+    let question = Question::new(Yes::Allow, "Confirm Its Settings?", "Confirm", says, may);
     agreed(&question, &text, &record.sealed(&text)?.check)?;
     record.write(&id.folder(host.home()), &text)
 }

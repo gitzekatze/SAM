@@ -5,10 +5,12 @@
 // page, and the menu; and what it reads anew. A narrow window shows one side at a
 // time: the right one as long as something is open there.
 
-use crate::app::{self, AppPage};
+use crate::app::{self, AppPage, Sheet};
 use crate::call::List;
 use crate::left::{sign, Left};
 use crate::new::NewPage;
+use crate::presets::{self, Shelf};
+use crate::several::{self, Several};
 use crate::{ask, pages, ID};
 use adw::prelude::*;
 use adw::{gdk, gio, glib, gtk};
@@ -24,10 +26,17 @@ pub type Run = (String, Rc<()>, String);
 
 pub struct Main {
     pub window: adw::ApplicationWindow,
+    // What holds both sides, and the Permission Manager while it lies over them.
+    pub whole: adw::NavigationView,
+    pub several: RefCell<Option<Rc<Several>>>,
     // Both sides, and the pages of the right one.
     pub split: adw::NavigationSplitView,
     pub pages: adw::NavigationView,
     pub toasts: adw::ToastOverlay,
+    // Ends the last message, and the one that takes the Permission Manager's last
+    // change back.
+    pub said: RefCell<Option<Rc<dyn Fn()>>>,
+    pub undo: RefCell<Option<Box<dyn Fn()>>>,
     // The left side; in it, what holds the list, all its rows, the list it shows,
     // and the app or the file whose page was open last, whose row gets the
     // keyboard's focus.
@@ -36,6 +45,8 @@ pub struct Main {
     pub rows: RefCell<Vec<gtk::ListBoxRow>>,
     pub shown: RefCell<Option<List>>,
     pub last: RefCell<String>,
+    // The icons of its apps in small, by their files (small()).
+    pub icons: RefCell<HashMap<String, gtk::Image>>,
     // By an app's ID, what SAM said after the yes to its last add, until the
     // person changes the app; and what it said of starts.
     pub notes: RefCell<HashMap<String, Vec<String>>>,
@@ -52,6 +63,7 @@ pub struct Main {
     pub warns: Cell<&'static str>,
     // The app page that is open, to read it anew.
     pub open: RefCell<Option<Rc<AppPage>>>,
+    pub shelf: Shelf,
     // A read is under way; somebody asked for one.
     reads: Cell<bool>,
     pub asked: Cell<bool>,
@@ -66,6 +78,29 @@ pub fn page(
     let view = adw::ToolbarView::builder().content(child).build();
     view.add_top_bar(header);
     adw::NavigationPage::new(&view, title)
+}
+
+// A bar with a sign of its own at its start, and below its `title` what it `says`.
+pub fn bar(title: &str, says: &str) -> adw::HeaderBar {
+    let title = adw::WindowTitle::new(title, says);
+    let header = adw::HeaderBar::builder().title_widget(&title).build();
+    // KDE puts the window's icon there.
+    let bar = gtk::Settings::default().and_then(|all| all.gtk_decoration_layout());
+    header.set_decoration_layout(bar.map(|bar| bar.replace("icon", "")).as_deref());
+    header
+}
+
+// What holds `all`: where that has not the height it would like, it scrolls, and
+// squeezes no part.
+pub fn scrolls(all: &gtk::Box) -> gtk::ScrolledWindow {
+    let all = gtk::Viewport::builder()
+        .child(all)
+        .vscroll_policy(gtk::ScrollablePolicy::Natural)
+        .build();
+    gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .child(&all)
+        .build()
 }
 
 // The bar `banner` above `shown`.
@@ -83,12 +118,26 @@ pub fn below(banner: &impl IsA<gtk::Widget>, shown: &impl IsA<gtk::Widget>) -> g
 // built anew: what had it is gone, or is the way back, where the toolkit puts it as
 // a list closes above a page that is grey. There the row gets it.
 pub fn focus(row: &impl IsA<gtk::Widget>) {
-    let waited = Cell::new(false);
+    comes(row.upcast_ref(), false);
+}
+
+// The same, where it `waited` for a dialog already.
+fn comes(row: &gtk::Widget, waited: bool) {
     row.add_tick_callback(move |row, _| {
         let window = row.root().and_downcast::<adw::ApplicationWindow>();
-        let asks = window.is_some_and(|window| window.visible_dialog().is_some());
-        if asks || row.height() == 0 {
-            waited.set(asks || waited.get());
+        if let Some(window) = window.filter(|window| window.visible_dialog().is_some()) {
+            // A look before each picture would keep the computer busy until then.
+            let (row, ends) = (row.downgrade(), Rc::new(Cell::new(None)));
+            let end = ends.clone();
+            ends.set(Some(window.connect_visible_dialog_notify(move |window| {
+                if let Some(end) = end.take() {
+                    window.disconnect(end);
+                    row.upgrade().inspect(|row| comes(row, true));
+                }
+            })));
+            return glib::ControlFlow::Break;
+        }
+        if row.height() == 0 {
             return glib::ControlFlow::Continue;
         }
         let at = row.root().and_then(|root| root.focus());
@@ -100,7 +149,7 @@ pub fn focus(row: &impl IsA<gtk::Widget>) {
         let anew = |at: gtk::Widget| {
             page != left && at.ancestor(adw::NavigationPage::static_type()) == page
         };
-        if !waited.get() || at.is_none_or(|at| closes(&at) || anew(at)) {
+        if !waited || at.is_none_or(|at| closes(&at) || anew(at)) {
             row.grab_focus();
         }
         glib::ControlFlow::Break
@@ -121,6 +170,7 @@ pub fn grey(top: &gtk::Widget) {
 // Makes the window, which then reads the apps.
 pub fn open(app: &adw::Application) -> Rc<Main> {
     let menu = gio::Menu::new();
+    menu.append(Some("My _Presets"), Some("win.presets"));
     menu.append(Some("_Check This Computer"), Some("win.check"));
     menu.append(Some("_About SAM"), Some("win.about"));
     menu.append(Some("_Quit"), Some("app.quit"));
@@ -131,28 +181,18 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .primary(true)
         .build();
     menu.add_css_class("sam-square");
-    let shield = gtk::Image::builder().icon_name(ID).pixel_size(34).build();
-    let shield = sign(&shield, "Start page", "win.start");
-    shield.add_css_class("sam-square");
-    let title = adw::WindowTitle::new("SAM", "Sandboxed AppImage Manager");
-    let header = adw::HeaderBar::builder().title_widget(&title).build();
+    let large = gtk::Image::builder().icon_name(ID).pixel_size(34).build();
+    let shield = sign(ID, "Start page", "win.start");
+    // The toolkit takes the look of a button with an icon away from it then.
+    shield.set_child(Some(&large));
+    shield.set_css_classes(&["flat", "image-button", "sam-square"]);
+    let header = bar("SAM", "Sandboxed AppImage Manager");
     header.pack_start(&shield);
     header.pack_end(&menu);
-    // KDE puts the window's icon into the bar, where the shield is already.
-    let bar = gtk::Settings::default().and_then(|all| all.gtk_decoration_layout());
-    header.set_decoration_layout(bar.map(|bar| bar.replace("icon", "")).as_deref());
     let list = adw::Bin::new();
     let left = Left::new(&list);
-    // It stays when the list is built anew, and so does the place in it. Where
-    // it has not the height it would like, it scrolls, and squeezes no part.
-    let all = gtk::Viewport::builder()
-        .child(&left.all)
-        .vscroll_policy(gtk::ScrollablePolicy::Natural)
-        .build();
-    let place = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .child(&all)
-        .build();
+    // It stays when the list is built anew, and so does the place in it.
+    let place = scrolls(&left.all);
     let start = ask::status(
         "Select an AppImage",
         "SAM lists your AppImages on the left. Pick one to see and change what it may do, and to \
@@ -176,8 +216,10 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .max_sidebar_width(460.0)
         .sidebar_width_fraction(0.38)
         .build();
+    let whole = adw::NavigationView::new();
+    whole.add(&adw::NavigationPage::new(&split, "SAM"));
     let toasts = adw::ToastOverlay::new();
-    toasts.set_child(Some(&split));
+    toasts.set_child(Some(&whole));
     // The smallest size is the one GNOME asks every window to fit.
     let window = adw::ApplicationWindow::builder()
         .application(app)
@@ -189,10 +231,11 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .content(&toasts)
         .build();
     // Larger text needs more room for both sides, but smaller text no less; and in
-    // the smallest window it needs more for the three filters, too. Of the
-    // breakpoints that fit, the toolkit takes the last alone.
+    // the smallest window it needs more for the three filters, too, and leaves no
+    // place that a setting's value could keep (sam.css). Of the breakpoints that
+    // fit, the toolkit takes the last alone.
     use gtk::Orientation::{Horizontal, Vertical};
-    for (most, filters) in [(720.0, Horizontal), (340.0, Vertical)] {
+    for (most, filters, name) in [(720.0, Horizontal, ""), (340.0, Vertical, "sam-tight")] {
         let most = |unit| {
             let width = adw::BreakpointConditionLengthType::MaxWidth;
             adw::BreakpointCondition::new_length(width, most, unit)
@@ -203,18 +246,24 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         ));
         narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
         narrow.add_setter(&left.three, "orientation", Some(&filters.to_value()));
+        narrow.add_setter(&toasts, "name", Some(&name.to_value()));
         window.add_breakpoint(narrow);
     }
     let main = Rc::new(Main {
         window,
+        whole,
+        several: RefCell::default(),
         split,
         pages,
         toasts,
+        said: RefCell::default(),
+        undo: RefCell::default(),
         left,
         list,
         rows: RefCell::default(),
         shown: RefCell::default(),
         last: RefCell::default(),
+        icons: RefCell::default(),
         notes: RefCell::default(),
         runs: RefCell::default(),
         adds: Cell::default(),
@@ -223,6 +272,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         checks: Cell::default(),
         warns: Cell::default(),
         open: RefCell::default(),
+        shelf: Shelf::new(),
         reads: Cell::default(),
         asked: Cell::default(),
     });
@@ -256,6 +306,13 @@ impl Main {
             action("check", |main| main.check()),
             action("computer", |main| main.computer()),
             action("about", |main| main.about()),
+            action("several", several::open),
+            action("presets", |main| presets::open(main, false)),
+            action("preset", |main| presets::open(main, true)),
+            action("back", |main| {
+                let several = main.several.borrow().clone();
+                several.inspect(|several| several.back());
+            }),
             action("start", |main| {
                 main.clear();
                 main.split.set_show_content(main.split.is_collapsed());
@@ -264,11 +321,17 @@ impl Main {
             // beneath a question.
             action("search", |main| {
                 if main.window.visible_dialog().is_none() {
-                    if main.split.is_collapsed() {
-                        main.split.set_show_content(false);
+                    let several = main.several.borrow();
+                    let (split, seeks) = (several.as_ref())
+                        .map_or((&main.split, &main.left.seeks), |s| (&s.split, &s.seeks));
+                    if split.is_collapsed() {
+                        split.set_show_content(false);
                     }
                     main.last.take();
-                    focus(&main.left.seeks);
+                    if let Some(several) = &*several {
+                        several.sheet.last.take();
+                    }
+                    focus(seeks);
                 }
             }),
             action("all", |main| main.left.reset()),
@@ -287,11 +350,20 @@ impl Main {
             .connect_search_changed(move |_| main.again());
         let main = self.clone();
         self.pages.connect_popped(move |_, _| {
-            main.leave();
+            // From a log above it, the way back leads to the page of a new app.
+            let new = main.new.borrow().clone();
+            if new.is_none_or(|new| !new.stays()) {
+                main.leave();
+            }
             // Where nothing is left open, the way back leads to the list.
             if main.shows("start") {
                 main.split.set_show_content(false);
             }
+            main.refresh();
+        });
+        let main = self.clone();
+        self.whole.connect_popped(move |_, _| {
+            main.several.take();
             main.refresh();
         });
         let main = self.clone();
@@ -333,10 +405,29 @@ impl Main {
         });
     }
 
-    // Whether the page `tag` is the one that shows on the right.
+    // The page that the person has before them: the Permission Manager, or else what
+    // shows on the right.
+    pub fn front(&self) -> Option<adw::NavigationPage> {
+        match &*self.several.borrow() {
+            Some(several) => Some(several.sheet.page.clone()),
+            None => self.pages.visible_page(),
+        }
+    }
+
+    // Whether that is the page `tag`.
     pub fn shows(&self, tag: &str) -> bool {
-        let page = self.pages.visible_page();
-        page.and_then(|page| page.tag()).as_deref() == Some(tag)
+        self.front().and_then(|page| page.tag()).as_deref() == Some(tag)
+    }
+
+    // The settings that the Permission Manager shows, or the page of the person's
+    // presets, or else those of the app that is open.
+    pub fn sheet(self: &Rc<Self>) -> Option<Rc<Sheet>> {
+        let several = self.several.borrow();
+        let several = several.as_ref().map(|several| several.sheet.clone());
+        let front = |one: &&Rc<Sheet>| self.front().as_ref() == Some(&one.page);
+        let own = || self.shelf().iter().find(front).cloned();
+        let open = || Some(self.open.borrow().as_ref()?.sheet.clone());
+        several.or_else(own).or_else(open)
     }
 
     // What has the keyboard's focus.
@@ -347,7 +438,9 @@ impl Main {
     // Whether the keyboard is on the left. What changes on the right by itself
     // leaves it there.
     pub fn aside(&self) -> bool {
-        let both = self.keyboard().zip(self.split.sidebar());
+        let several = self.several.borrow();
+        let split = several.as_ref().map_or(&self.split, |s| &s.split);
+        let both = self.keyboard().zip(split.sidebar());
         both.is_some_and(|(at, left)| at.is_ancestor(&left))
     }
 
@@ -383,13 +476,23 @@ impl Main {
     // while it slides in, the page before it can take the focus too, and loses
     // it to the list once it is out of sight.
     fn computer(&self) {
+        let page = self.pages.find_page("computer");
+        page.inspect(|page| self.above(page));
+        self.computer.child_focus(gtk::DirectionType::TabForward);
+    }
+
+    // Brings `page` over what is open, or back to it where others lie above it.
+    pub fn above(&self, page: &adw::NavigationPage) {
+        self.whole.pop();
         self.leave();
         self.clear();
-        if !self.shows("computer") {
-            self.pages.push_by_tag("computer");
+        match self.pages.previous_page(page) {
+            Some(_) => {
+                self.pages.pop_to_page(page);
+            }
+            None => self.pages.push(page),
         }
         self.split.set_show_content(true);
-        self.computer.child_focus(gtk::DirectionType::TabForward);
     }
 
     // Checks this computer anew, and shows that: the check first, as the page is
@@ -400,13 +503,31 @@ impl Main {
     }
 
     pub fn toast(&self, says: &str) {
-        self.toasts.add_toast(ask::toast(says));
+        self.says(says);
     }
 
-    // Reads the app anew whose page is open, first, as it waits for that after a
-    // change, and then all apps: one read at a time, and one more where
-    // somebody asked for it meanwhile, so that no older answer shows over a
-    // newer one. One that takes long says so, and Cancel ends it, also for
+    // Says it in place of the message before, which the toolkit would show once more
+    // after this one. Gives what ends it.
+    pub fn says(&self, says: &str) -> Rc<dyn Fn()> {
+        self.hush();
+        let toast = ask::toast(says);
+        self.toasts.add_toast(toast.clone());
+        let ends: Rc<dyn Fn()> = Rc::new(move || toast.dismiss());
+        self.said.replace(Some(ends.clone()));
+        ends
+    }
+
+    // Ends the last message, if it still shows.
+    pub fn hush(&self) {
+        if let Some(ends) = self.said.take() {
+            ends();
+        }
+    }
+
+    // Reads anew what the Permission Manager shows, or else the app whose page is
+    // open, first, as it waits for that after a change, and then all apps: one read
+    // at a time, and one more where somebody asked for it meanwhile, so that no older
+    // answer shows over a newer one. One that takes long says so, and Cancel ends it, also for
     // whoever waits for the next one, but not for a page that would stay grey.
     pub fn refresh(self: &Rc<Self>) {
         self.asked.set(true);
@@ -417,16 +538,20 @@ impl Main {
         glib::spawn_future_local(async move {
             while main.asked.replace(false) {
                 let (stop, ends) = main.late("SAM still looks at your apps…");
+                let several = main.several.borrow().clone();
                 let open = main.open.borrow().clone();
-                if let Some(open) = open {
-                    open.read(&stop).await;
+                match (several, open) {
+                    (Some(several), _) => several.read(&stop).await,
+                    (_, Some(open)) => open.read(&stop).await,
+                    _ => {}
                 }
                 if !stop.is_cancelled() {
+                    main.presets(&stop).await;
                     main.read(&stop).await;
                 }
                 if ends() {
-                    let open = main.open.borrow();
-                    let grey = open.iter().any(|open| !open.content.get_sensitive());
+                    let sheet = main.sheet();
+                    let grey = sheet.is_some_and(|sheet| !sheet.content.get_sensitive());
                     main.asked.set(grey);
                 }
             }
@@ -434,26 +559,84 @@ impl Main {
         });
     }
 
-    // For what may take long: once it does, the window `says` so, and Cancel there
-    // ends it, by the first that this gives. The second is to be called at its end,
-    // and tells whether the person ended it.
+    // For a look that may take long: once it does, the window `says` so, and Cancel
+    // there ends it, by the first that this gives. The second is to be called at its
+    // end, and tells whether the person ended it.
     pub fn late(&self, says: &str) -> (gio::Cancellable, impl FnOnce() -> bool) {
         let stop = gio::Cancellable::new();
-        let (own, (waits, _)) = (stop.clone(), ask::waits(says, &stop));
-        let late = glib::clone!(
-            #[weak]
-            waits,
-            #[strong(rename_to = toasts)]
-            self.toasts,
-            move || toasts.add_toast(waits)
-        );
-        glib::timeout_add_local_once(Duration::from_secs(2), late);
+        let (own, ends) = (stop.clone(), self.works(says, Some(&stop), 2));
         let ends = move || {
-            let ended = own.is_cancelled();
-            waits.dismiss();
-            ended
+            ends();
+            own.is_cancelled()
         };
         (stop, ends)
+    }
+
+    // The same with the way to `stop` it, if there is one: a change has none, as half
+    // of it could stay. The note comes after so many `seconds`, and at once for 0. It
+    // goes as soon as a question or a message opens, and comes back one to two seconds
+    // after that closed. Gives what is to be called at the end.
+    pub fn works(
+        &self,
+        says: &str,
+        stop: Option<&gio::Cancellable>,
+        seconds: i32,
+    ) -> impl FnOnce() {
+        let (window, toasts) = (self.window.clone(), self.toasts.clone());
+        let (says, stop) = (says.to_owned(), stop.cloned());
+        // Below 0 the note has shown already.
+        let seconds = Rc::new(Cell::new(seconds));
+        let note = Rc::new(RefCell::new(None::<Box<dyn FnOnce()>>));
+        let hides = glib::clone!(
+            #[strong]
+            note,
+            move || {
+                if let Some(ends) = note.take() {
+                    ends();
+                }
+            }
+        );
+        let asks = window.connect_visible_dialog_notify(glib::clone!(
+            #[strong]
+            seconds,
+            #[strong]
+            hides,
+            move |_| {
+                seconds.set(1);
+                hides();
+            }
+        ));
+        let late = glib::clone!(
+            // Gone at the end.
+            #[weak]
+            seconds,
+            #[strong]
+            window,
+            #[upgrade_or]
+            glib::ControlFlow::Break,
+            move || {
+                let asks = window.visible_dialog().is_some();
+                if !asks && seconds.replace(seconds.get() - 1) == 0 {
+                    let (waits, cancel) = ask::waits(&says, stop.as_ref());
+                    toasts.add_toast(waits.clone());
+                    note.replace(Some(Box::new(move || {
+                        // Only the person stops it.
+                        if let Some(cancel) = cancel {
+                            waits.disconnect(cancel);
+                        }
+                        waits.dismiss();
+                    })));
+                }
+                glib::ControlFlow::Continue
+            }
+        );
+        let _ = late();
+        glib::timeout_add_local(Duration::from_secs(1), late);
+        move || {
+            window.disconnect(asks);
+            drop(seconds);
+            hides();
+        }
     }
 
     // Reads anew once an app may have started or closed: some take a while.

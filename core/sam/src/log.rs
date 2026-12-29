@@ -2,9 +2,11 @@
 // should: a text file of its own in ~/.local/state/sam-jail/logs/ID/, 1.log
 // for the last start and up to 5.log (KEPT) for the ones before. An app that
 // SAM starts once more for its name on the desktop bus has one for each. A
-// start that finds no Bubblewrap, or that names no app of SAM's, has none.
+// start that finds no Bubblewrap, or that names no app of SAM's, has none. An empty
+// file beside them says that the last start failed soon (fails()).
 //
-// What goes in, a line each, up to 64 KiB of the app's:
+// What goes in, a line each, up to 1 MiB in all (MOST), of which 64 KiB (LINE) are
+// not for the app's lines. One of these with more than 64 KiB is cut into several:
 //
 // - "SAM: …": what SAM tells the person about the start, and at last how it
 //   ended, or why it did not begin, and why the app failed, where its output
@@ -53,6 +55,8 @@ use vte::{Parser, Perform};
 const KEPT: u32 = 5;
 const MOST: usize = 1 << 20;
 const LINE: usize = 64 << 10;
+// The empty file beside an app's logs that says that its last start failed soon.
+const FAILED: &str = "failed";
 
 // The log of one start; without a file until open() gives it one.
 #[derive(Default)]
@@ -184,11 +188,27 @@ fn new(home: &Path, id: &AppId) -> io::Result<File> {
     for n in (1..KEPT).rev() {
         let _ = fs::rename(at(n), at(n + 1));
     }
-    File::options()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(at(1))
+    let _ = fs::remove_file(by(&folder).join(FAILED));
+    private(&at(1))
+}
+
+// A new file `at`, for the person alone.
+fn private(at: &Path) -> io::Result<File> {
+    let mut open = File::options();
+    open.write(true).create_new(true).mode(0o600).open(at)
+}
+
+// Keeps, beside the logs of the app `id` below `home`, that its last start failed
+// soon (run::Ended), until the next one gets its log. The caller holds the app's
+// lock, as for open(). Where SAM can keep no log, it cannot keep this either.
+pub(crate) fn fails(home: &Path, id: &AppId) {
+    let _ = folder(home, id).and_then(|folder| private(&by(&folder).join(FAILED)));
+}
+
+// Whether it did.
+pub(crate) fn last_failed(home: &Path, id: &AppId) -> bool {
+    let logs = home.join(STATE).join("logs").join(id.as_str());
+    logs.join(FAILED).is_file()
 }
 
 // The folder of the logs of the app `id` below `home`, made where it is

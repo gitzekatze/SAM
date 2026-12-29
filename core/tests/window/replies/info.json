@@ -1,7 +1,7 @@
 {"ok": true, "data": {
   "app": "appimage-example-1", "name": "<b> & _x", "icon": "", "running": false, "state": "ready", "says": "",
   "path": "/home/u/Example-1.AppImage", "shown": "/home/u/Example-1.AppImage", "terminal": false,
-  "lost": [], "others": [],
+  "failed": false, "lost": [], "others": [],
   "risk": "harmless", "raises": "Nothing that is on raises it",
   "groups": [
     {"title": "Overview", "line": "How much this app can reach with the settings below."},
@@ -11,10 +11,10 @@
     {"title": "Always", "line": "What the app may do whatever you set."}
   ],
   "rows": [
-    {"group": "Display", "key": "desktop.x11", "title": "X11 / XWayland", "line": "The older way to show windows. Apps that use it can read each other's typing and windows.", "value": "off", "rating": "think-twice", "words": "read your typing in all X11 apps, capture and control them", "label": "", "proposal": "", "hint": "", "lacks": "", "choices": [{"value": "off", "title": "Off", "rating": ""}, {"value": "true", "title": "On", "rating": "think-twice"}]},
-    {"group": "Files", "key": "files.user_folders.documents", "title": "Documents", "line": "Your files in ~/Documents.", "value": "read-only", "rating": "harmless", "words": "read your Documents folder", "label": "Documents", "proposal": "SAM recommends: No access", "hint": "", "lacks": "", "choices": [{"value": "off", "title": "No access", "rating": ""}, {"value": "read-only", "title": "Read-only", "rating": "harmless"}, {"value": "read-write", "title": "Read & write", "rating": "some-access"}]},
-    {"group": "Files", "key": "folder:", "title": "Add a _Folder…", "line": "", "value": "", "rating": "", "words": "", "label": "", "proposal": "", "hint": "", "lacks": "", "choices": []},
-    {"group": "Desktop integration", "key": "desktop.links_unasked", "title": "Open links without asking", "line": "Links and files open in other programs without a question.", "value": "off", "rating": "dangerous", "words": "start other programs and send data out by links, without a question", "label": "", "proposal": "", "hint": "", "lacks": "", "choices": [{"value": "off", "title": "Off", "rating": ""}, {"value": "true", "title": "On", "rating": "dangerous"}]},
-    {"group": "Always", "key": "", "title": "Its AppImage", "line": "The file that the app came from.", "value": "", "rating": "harmless", "words": "read its AppImage, \"/home/u/Example-1.AppImage\"", "label": "", "proposal": "", "hint": "", "lacks": "", "choices": []}
+    {"group": "Display", "key": "desktop.x11", "title": "X11 / XWayland", "line": "The older way to show windows. Apps that use it can read each other's typing and windows.", "value": "off", "rating": "think-twice", "words": "read your typing in all X11 apps, capture and control them", "label": "", "proposal": "", "hint": "", "lacks": "", "reached": "", "apps": [], "scope": "apps", "choices": [{"value": "off", "title": "Off", "rating": ""}, {"value": "true", "title": "On", "rating": "think-twice"}]},
+    {"group": "Files", "key": "files.user_folders.documents", "title": "Documents", "line": "Your files in ~/Documents.", "value": "read-only", "rating": "harmless", "words": "read your Documents folder", "label": "Documents", "proposal": "SAM recommends: No access", "hint": "", "lacks": "", "reached": "", "apps": [], "scope": "preset", "choices": [{"value": "off", "title": "No access", "rating": ""}, {"value": "read-only", "title": "Read-only", "rating": "harmless"}, {"value": "read-write", "title": "Read & write", "rating": "some-access"}]},
+    {"group": "Files", "key": "folder:", "title": "Add a _Folder…", "line": "", "value": "", "rating": "", "words": "", "label": "", "proposal": "", "hint": "", "lacks": "", "reached": "", "apps": [], "scope": "preset", "choices": []},
+    {"group": "Desktop integration", "key": "desktop.links_unasked", "title": "Open links without asking", "line": "Links and files open in other programs without a question.", "value": "off", "rating": "dangerous", "words": "start other programs and send data out by links, without a question", "label": "", "proposal": "", "hint": "", "lacks": "", "reached": "", "apps": [], "scope": "preset", "choices": [{"value": "off", "title": "Off", "rating": ""}, {"value": "true", "title": "On", "rating": "dangerous"}]},
+    {"group": "Always", "key": "", "title": "Its AppImage", "line": "The file that the app came from.", "value": "", "rating": "harmless", "words": "read its AppImage, \"/home/u/Example-1.AppImage\"", "label": "", "proposal": "", "hint": "", "lacks": "", "reached": "", "apps": [], "scope": "app", "choices": []}
   ]
 }}

@@ -114,19 +114,21 @@ impl Main {
     // message.
     async fn change(self: &Rc<Self>, how: &str, all: Vec<Option<PathBuf>>) -> Option<PathBuf> {
         let (stop, ends) = self.late("SAM looks there…");
-        let (mut first, mut why) = (None, vec![]);
+        let (mut first, mut why, mut none, mut elsewhere) = (None, vec![], vec![], 0);
+        let alone = all.len() == 1;
         for path in all {
             let Some(path) = path else {
                 // It lies in no folder of this computer.
-                self.toast("SAM cannot use this file");
+                elsewhere += 1;
                 continue;
             };
             let at = self.keyboard();
-            let args = ["locations".as_ref(), how.as_ref(), path.as_ref()];
+            let args = ["locations".as_ref(), how.as_ref(), path.as_os_str()];
             match sam::<Locations>(&self.window, &args, &stop).await {
                 _ if stop.is_cancelled() => break,
                 Ok(mut done) => {
-                    let stays = self.aside() && self.keyboard() == at;
+                    let there = self.several.borrow().is_none() && self.aside();
+                    let stays = there && self.keyboard() == at;
                     // What a read that began before this one brings is older.
                     self.asked.set(true);
                     self.locations(&mut done);
@@ -140,12 +142,27 @@ impl Main {
                     }
                 }
                 Err(e) if e.answer == "not-appimage" => {
-                    self.toast(&format!("{} is not an AppImage", ask::named(&path)));
+                    none.push(ask::named(&path));
                 }
                 Err(e) => why.push(e.why),
             }
         }
         let ended = ends();
+        // One message for all, which is cut short where it is long.
+        match (&none[..], elsewhere) {
+            ([], 0) => {}
+            ([], 1) if alone => self.toast("SAM cannot use this file"),
+            ([], 1) => self.toast("SAM cannot use one of these files"),
+            ([one], 0) => self.toast(&format!("{one} is not an AppImage")),
+            (all, _) => {
+                let many = all.len() + elsewhere;
+                let mut says = format!("SAM cannot use {many} of these files");
+                if !all.is_empty() {
+                    says += &format!(". Not an AppImage: {}", all.join(", "));
+                }
+                self.toast(&says);
+            }
+        }
         // After Cancel, SAM may have done it all the same.
         self.refresh();
         if !why.is_empty() {

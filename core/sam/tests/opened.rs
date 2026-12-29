@@ -5,9 +5,10 @@
 // with it (place rule 7), and a file or a link in its private home where SAM
 // shows the person's fonts or theme files, or what the person lets it use, or
 // where SAM names the folders that the app is granted, or a link on the way to a
-// library folder of the graphics cards. opened.toml, left.toml, dirs.toml and
+// library folder of the graphics cards. In one row the box's own folder of the
+// unpacked app is in the way, of its AppImage. opened.toml, left.toml, dirs.toml and
 // cuda.toml hold the app's permissions, those of an `other` one, the script and
-// what it shows, and way.toml a row. They run Bubblewrap, so they run in CI only,
+// what it shows, and way.toml rows. They run Bubblewrap, so they run in CI only,
 // never on a desktop.
 
 mod common;
