@@ -2,7 +2,7 @@
 
 // What SAM says of its apps, in JSON and for a person: the list of them, also
 // of those that cannot start, and of the AppImages it could add, in the usual
-// folders, in those the person adds and by what the menu starts; which runs,
+// folders, where the person named one and by what the menu starts; which runs,
 // and that a stop reaches its starts and nothing else; its logs; and that an
 // app goes whatever became of its record, and however much it holds, but not
 // while something is mounted in its folder; and that an uninstall takes all
