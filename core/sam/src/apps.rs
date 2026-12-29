@@ -65,7 +65,7 @@ use crate::places::{self, real_path, unjudged, Host};
 use crate::record::{self, hex, AppId, Record, APPS, SEARCHED};
 use crate::risk::{always, Question, Risk};
 use crate::{
-    escaped, intake, log, menu, open_read_only, presets, quoted, replace, run, sound, Error,
+    boxes, escaped, intake, log, menu, open_read_only, presets, quoted, replace, run, sound, Error,
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -1348,7 +1348,11 @@ impl Change {
         let had = less.grants(home, &[], &had);
         let mut may = then.grants(home, &before, &places);
         may.retain(|grant| !had.contains(grant));
-        let id = |at: &str| fs::symlink_metadata(at).ok().map(|m| (m.dev(), m.ino()));
+        // Of a place that is gone, or a link by now, the paths alone tell.
+        let id = |at: &str| {
+            let fd = places::open_plain(at.as_ref()).ok()?;
+            boxes::identity(&fd).ok().map(|id| id.0)
+        };
         for lost in folders(was) {
             let at = led(&lost.0).unwrap_or_default();
             let opens = |(folder, place): (&(PathBuf, Access), &String)| {
