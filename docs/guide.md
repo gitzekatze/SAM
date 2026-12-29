@@ -306,8 +306,8 @@ sam-jail remove preset:Offline
 - The third line gives two apps what the preset holds. It also **takes away** what
   the preset does not hold, and folders that you added to the app. SAM asks before
   a preset gives an app anything new, also what is rated *Harmless* or *Some
-  access*, and the question says what each app loses. Where it gives nothing new
-  and only takes away, SAM does not ask.
+  access*, and the question says what SAM takes from each app. Where the preset
+  gives nothing new and only takes away, SAM does not ask, but says what it took.
 - `presets` shows each preset with what it allows, and the last line deletes one,
   after a question.
 - An app gets a copy. If you change, replace or delete the preset later, the app
@@ -599,11 +599,12 @@ once before that, and here too you can keep what the apps saved, for example to
 install SAM anew: it stays in `~/.local/share/sam-jail`, with your
 [presets](#save-settings-as-a-preset) and the
 [places where you had SAM look for AppImages](#where-sam-looks-for-appimages).
-If you keep nothing, these go too, but your presets stay as long as an app does.
-Where SAM has no app any more, it asks nothing and keeps your presets;
-`sam-jail uninstall --yes` deletes them as well. Outside the apps' private homes
-SAM leaves every file that it did not make, and so your AppImages. If something cannot go, for example because an app still
-runs, SAM goes on with the rest and names what stays and why.
+If you keep nothing, these go too. But where an app cannot go, your presets stay,
+and SAM says so. Where SAM has no app any more, it asks nothing and keeps your
+presets; `sam-jail uninstall --yes` deletes them. Outside the apps' private homes
+SAM leaves every file that it did not make, and so your AppImages. If something
+cannot go, for example because an app still runs, SAM goes on with the rest and
+names what stays and why.
 
 SAM's programs stay, because SAM cannot know how they were installed.
 [Install SAM](install.md#remove-sam) says how to remove the package, and

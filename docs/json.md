@@ -74,8 +74,8 @@ window or for people, and may change or go at any time.
 - `left` is, in `list`, the apps that the person removed and whose files they
   kept, each with the `state` `add-again`, or `review` or `broken` as above. In
   `remove` and `uninstall` it is whether what the apps saved stays; of
-  `uninstall` also whether the presets do. These stay too as long as `kept` is not
-  empty, and `error` says so.
+  `uninstall` also whether the presets do. Where it is false but `kept` is not
+  empty, the presets stay all the same, and `error` says so.
 - `path` is exact, to hand back to SAM, or empty where SAM cannot tell it. In
   `found`, `for` is the ID of the app that the file may be a newer version of,
   or empty.

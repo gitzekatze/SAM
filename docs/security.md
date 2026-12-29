@@ -1115,7 +1115,8 @@ grants nothing by itself.
   its own, 3.
 - **Giving an app a preset:** where the app could do anything new by it, whatever
   the rating, as you name only the preset and none of its settings. The question
-  also says what each app loses. Where a preset only takes away, SAM does not ask.
+  also says what SAM takes from each app. Where a preset only takes away, SAM does
+  not ask, but says what it took.
   A preset is a file of yours that other programs can change, too, so SAM trusts
   nothing in it: it judges what the file holds for each app at the moment you give
   it, by the same place rules as any other change. It reads at most 64 KiB, and
@@ -1225,8 +1226,8 @@ after a question that said so. If the ID stands for another app by the time of
 your answer, SAM closes and removes nothing. `sam-jail uninstall` does the same
 for all apps, but leaves those that run, and then removes SAM's own folders. Your
 presets go with them, or stay with what the apps saved; the question says so.
-They also stay as long as an app does that SAM could not remove, and SAM says so.
-Where there is no app, SAM asks nothing and deletes no preset without `--yes`.
+They also stay where SAM could not remove an app, and SAM says so. Once there is no
+app, SAM asks nothing, and only `sam-jail uninstall --yes` deletes them.
 
 The menu entries of other programs that SAM hid for the app come back, also
 where you keep what the app saved, and where SAM cannot read the app's record.
