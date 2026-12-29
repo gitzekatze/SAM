@@ -1140,7 +1140,8 @@ apps folder:{root}/views/Media=read-write [think-twice] bound ['', 'some-access'
 
 # Start options: SAM asks before each new one and each change, also where the change
 # only takes a word away, as the rest can then mean something else, and where the
-# text is "off", which turns off any other setting. Taking one away asks nothing.
+# text is "off", which turns off any other setting. Taking one away asks nothing, and
+# an app without the variable to take away is left out, as with a folder.
 # The question holds the whole text, and so do the app's page and the page of
 # several, where only an app's own page changes it. Only a "=" behind the name of a
 # variable cuts. `undo` brings back what was there, with a question. A variable that
@@ -1192,7 +1193,7 @@ Launching
     B: [Think twice] start with the variable "B=two  \"words\"", which can weaken the app's own protections or send its data elsewhere
 {"data": {"app": "appimage-app-1"}, "ok": true}
 
-{"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-app-1", "launch.arguments=--ozone-platform=x11", "variable:A=b=c"]}, "ok": true}
+{"data": {"apps": ["appimage-app-1"], "left_out": ["SAM leaves out appimage-two-1: the app has no variable \"A\" that SAM could take away"], "undo": ["appimage-app-1", "launch.arguments=--ozone-platform=x11", "variable:A=b=c"]}, "ok": true}
 format=1
 harmless | Nothing that is on raises it
 Launch arguments | launch.arguments |  |  |  | None
@@ -1273,6 +1274,36 @@ WAYLAND_DISPLAY=mine
 DISPLAY=:99
 ''']
 
+# Everybody on the computer can read the command line of a process, but its
+# variables only the person themselves, who may keep a secret there. So no command
+# line of a start holds a variable that SAM stored, neither its name nor its value,
+# while a launch argument stands in Bubblewrap's, the helper's and the app's, as in
+# the app's without SAM. The app gets both. The words are new each time, and no
+# command of the test itself holds them once the app runs.
+unseen = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; mkdir -m 700 $at/home; n=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n'); mkfifo $at/home/arg$n
+echo arg$n >argument; echo var$n >variable
+ask yes true "launch.arguments=/proc/self/environ arg$n" variable:var$n=var$n | tail -n 1
+timeout -s KILL 60 "$0" run $app >out 2>errors &
+for i in $(seq 250); do ! grep -a -q -f argument out || break; sleep 0.1; done
+for word in argument variable; do
+    in=$(grep -a -s -l -f $word /proc/[0-9]*/cmdline | sed 's/cmdline$/comm/')
+    echo $word: $(cat /dev/null $in | grep -v -x cat | LC_ALL=C sort -u)
+done
+"$0" stop $app; wait; tr '\0' '\n' <out | grep -f variable | sed "s/$n//g"
+''', '''
+{"data": {"app": "appimage-app-1"}, "ok": true}
+argument: AppRun bwrap sam-jail-inside
+variable:
+Starts of appimage-app-1 that SAM asked to close: 1
+var=var
+''']
+
 # What a person types wrong gets a sentence with what is possible, and changes
 # nothing, also beside a change that is right.
 wrong = ['''
@@ -1283,7 +1314,7 @@ Name=App
 ''', '''
 add; change devices.cameras=true
 for word in --yes desktop.wayland=yes desktop.x11 folder:/one=full folder:/one=off folder:one=read-only \
-    menu.hide_others=yes variable:a-=x variable:1a=x
+    menu.hide_others=yes variable:a-=x variable:1a=x variable:A= variable:=
 do change $word | cut -c1-114; done
 change desktop.gpu=true menu.hide_others=off desktop.sound=loud; stored; "$0" info $app | grep Hide
 change | head -n 1; "$0" set appimage-none-1 desktop.gpu=true
@@ -1298,6 +1329,8 @@ sam-jail: the permissions file names the extra folder "one", which is not an abs
 sam-jail: "menu.hide_others" can be one of these: off, true; not "yes"
 sam-jail: the permissions file names the variable "a-", but it needs a name of letters, digits and "_", no digit f
 sam-jail: the permissions file names the variable "1a", but it needs a name of letters, digits and "_", no digit f
+sam-jail: the app has no variable "A" that SAM could take away
+sam-jail: the app has no variable "" that SAM could take away
 sam-jail: "desktop.sound" can be one of these: off, true; not "loud"
 format=1
     Hide other menu entries for this AppImage: true

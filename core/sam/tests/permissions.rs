@@ -191,7 +191,7 @@ fn a_start_option_has_its_bounds() {
         each.collect()
     };
     let bytes = "holds a start option of more than 4096 bytes, or with a zero byte";
-    let much = "names more than 100 variables, or is longer than 64 KiB";
+    let much = "is longer than 64 KiB";
     let named = |name: &str| {
         format!(
             "names the variable \"{name}\", but it needs a name of letters, digits and \"_\", no \
@@ -203,7 +203,6 @@ fn a_start_option_has_its_bounds() {
         (arguments(4096), arguments(4097), bytes.into()),
         (long(4094), long(4095), bytes.into()),
         (variable("A", "\\u0001"), zero, bytes.into()),
-        (many(100, 1), many(101, 1), much.into()),
         (many(16, 4000), many(17, 4000), much.into()),
         (variable("_1a", "b"), variable("1a", "b"), named("1a")),
         (variable("a_b", "b"), variable("a-b", "b"), named("a-b")),
