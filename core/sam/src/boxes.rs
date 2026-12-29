@@ -671,9 +671,9 @@ pub fn base(
     }
     let local = local_libraries(Path::new("/")).filter(|fd| {
         let real = fs::read_link(by(fd));
-        real.is_ok_and(|r| host.plain(fd, &r, true))
+        real.is_ok_and(|r| !b.shows(&r) && host.plain(fd, &r, true))
     });
-    if let Some(fd) = local.filter(|_| !b.shows("/usr/local/lib".as_ref())) {
+    if let Some(fd) = local {
         b.bind(fd, "/usr/local/lib");
     }
     for (tool, script) in STAND_INS {
