@@ -17,7 +17,10 @@
 # A program of the computer's that listens on a socket in /usr/local is out of an
 # app's reach, but for one with the permission: read-only stops no connection. An
 # app with the graphics cards too (`cards`) finds the libraries that the loader
-# knows by a link in /usr/local, as CUDA's may be, which leads out of /usr.
+# knows by a link in /usr/local, as CUDA's may be, which leads out of /usr. But
+# SAM follows none in a granted folder: `lays`, with the graphics cards and a
+# folder in /opt that it may change, puts a link where the loader looks there,
+# and at its next start its box holds no folder of /opt but its own.
 #
 # SAM starts no app with a /usr that shows what no app may see: a folder of keys
 # or one where programs of the computer listen, mounted below it, a folder of keys
@@ -78,6 +81,13 @@ echo "a library for graphics cards" >/opt/cuda/lib/lib
 ln -s /opt/cuda /usr/local/cuda
 echo /usr/local/cuda/lib >/etc/ld.so.conf.d/cuda.conf
 sam run cards -- -c 'cat /usr/local/cuda/lib/lib'
+
+mkdir /opt/mine /opt/other
+echo /opt/mine/lib >/etc/ld.so.conf.d/mine.conf
+sum=$(sam --json review lays | sed -n 's/.*"checksum":"\([0-9a-f]*\)".*/\1/p')
+sam review lays --checksum $sum --yes >/dev/null
+sam run lays -- -c 'ln -s /opt/other /opt/mine/lib'
+sam run lays -- -c 'readlink /opt/mine/lib; echo "in /opt:" $(ls -A /opt)'
 umount /opt /etc/ld.so.conf.d
 
 mkdir .ssh /usr/local/keys /usr/local/home
@@ -134,6 +144,8 @@ beside it: browser.desktop mimeapps.list sam-links.desktop
 out of reach
 reached
 a library for graphics cards
+/opt/other
+in /opt: app mine
 sam-jail: place rule 2: all of /usr, which holds the mount "/usr/local/keys", is, by another path, "{home}/.ssh", an entry at the top of the home whose name starts with a dot; SAM never shows those
 it runs
 sam-jail: place rule 5: all of /usr, which holds the mount "/usr/local/keys", is, by another path, "/tmp", where programs outside the box listen or the system keeps itself; SAM never shows those
