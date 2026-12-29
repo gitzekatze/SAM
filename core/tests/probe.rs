@@ -626,8 +626,8 @@ fn sound(run: &[&str]) -> Value {
     }
 }
 
-// What each folder holds in which SAM shows an app single places, none of the
-// computer's own as a whole; the runtime folder is named by its variable.
+// The names right in /, /dev, /run, the folders of systemd's name service there
+// and the runtime folder, which goes by its variable.
 fn holds() -> Value {
     let listed = |folder: &str| -> io::Result<Vec<String>> {
         let name = |e: io::Result<fs::DirEntry>| Ok(e?.file_name().to_string_lossy().into());

@@ -66,9 +66,10 @@ its command inside the box, and `flatpak-spawn` is one that refuses.
 
 **Memory of a crash.** The kernel writes no core file, a copy of a crashed
 program's memory, for anything in a box, as SAM sets its largest size to zero.
-Many systems hand a crash to a program of their own instead. systemd's keeps
-to that size; another one may not, and could store the app's data. No test
-covers such a program.
+Many systems hand a crash to a program of their own instead. systemd's then
+stores no memory, but notes the app's command line, variables and open files in
+the system's log. Another one may store the app's memory too. No test covers
+such a program.
 
 **Limits**
 
@@ -501,10 +502,16 @@ for an administrator's password. SAM does not show it to the app.
 
 **Limits**
 
+- By the socket that the app has, the service tells it more than names: from
+  systemd 258 on, which services the devices in your home network offer, and from
+  259 on, as on Ubuntu 26.04, which name servers and search domains each of the
+  computer's network interfaces uses. A later systemd may ask you for the
+  password there too.
 - Up to systemd 257, as on Debian 13, the socket is a new one each time the
   service starts. An app that ran before then finds names by its copies of the
-  files alone, and may not find one that only the service knows, such as a name
-  in your home network, until you start the app again.
+  files alone. Where `/etc/resolv.conf` does not name the service's own address,
+  `127.0.0.53`, the app may not find a name that only the service knows, such as
+  one in your home network, until you start the app again.
 - Sometimes the computer does not tell SAM of a change, as where other programs
   use up what it allows of that. SAM then looks every 5 seconds, and for that
   long the app may still ask the name servers from before, also after a VPN came

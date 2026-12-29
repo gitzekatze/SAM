@@ -298,9 +298,10 @@
 // many random rooms run as the case states. A random room ends with 1 and
 // a reason on its errors when its probe did not run, with 0 when it ran.
 //
-// In every box, the folders in which SAM shows single places hold nothing but
-// what the lists of `unlisted` name, whatever the case is about: a place that
-// SAM shows anew fails until it is on a list.
+// Whatever a case is about, the app's box holds nothing right in /, /dev, /run,
+// the folders of systemd's name service there and the runtime folder but what the
+// lists of `unlisted` name: what SAM shows anew in one of these fails until it is
+// on a list.
 //
 // Life cycle: an end and steps go with an image of the case's own, so the
 // harness looks for harm (below), with a probe that only looks, at places
@@ -2479,12 +2480,13 @@ fn outside(case: &Case) -> Value {
     there
 }
 
-// What the box holds that is on none of the lists here, in the folders in which
-// SAM shows an app single places (the probe's `holds`). The lists name what every
-// box has and what the case's switches add, with "*" for any end of a name. A
-// folder of which a list names something must be there: so an app with the
-// network has the name service's socket on each computer that has it. No case
-// has the game controllers, of which pads.toml lists what they add.
+// What the app's box holds right in /, /dev, /run, the folders of systemd's name
+// service there and the runtime folder (the probe's `holds`) that is on none of
+// the lists here. They name what every box has and what the case's switches add,
+// with "*" for any end of a name. A folder of which a list names something must
+// be there: so an app with the network has the name service's socket on each
+// computer that has it. No case has the game controllers, of which pads.toml
+// lists what they add.
 fn unlisted(case: &Case, holds: &Value) -> Vec<String> {
     let is = |table: &str, switch: &str, value: toml::Value| {
         let table = case.permissions.get(table);
@@ -2534,7 +2536,9 @@ fn unlisted(case: &Case, holds: &Value) -> Vec<String> {
                     .map(|name| format!("{folder} holds {name}, which is on no list")),
             ),
             None if may.is_empty() && held == "ENOENT" => {}
-            None => out.push(format!("{folder} cannot be listed: {held}")),
+            None => out.push(format!(
+                "{folder} cannot be listed ({held}), though the lists name {may:?} there"
+            )),
         }
     }
     out
