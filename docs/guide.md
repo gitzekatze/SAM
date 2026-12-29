@@ -226,7 +226,8 @@ sam-jail set appimage-example-1 menu.hide_others=off
   entry that also starts another program, or that starts the AppImage through
   one, such as a shell. It also leaves an entry of its own in the menu whose
   command you changed. SAM names those that it finds, and you can delete them.
-  It does not find one that calls the AppImage by a short command name instead
+  Once SAM's own is deleted, add the app again, and SAM writes a new one.
+  SAM does not find one that calls the AppImage by a short command name instead
   of its path.
 
 **If SAM cannot bring an entry back,** it says so. This happens where another

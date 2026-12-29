@@ -891,9 +891,9 @@ out of the reader's list.
 - The program that opens a file for the app opens it by its path. An app that
   may change that folder can swap the file while the question is open.
 - SAM cannot tell that a name belongs to a program that is not running, has no
-  menu entry of that name and does not start on demand. An entry that SAM renamed
-  to [hide it](#the-menu-entry) no longer counts here. An app that gets such
-  a name receives what others send to it until the app ends.
+  menu entry of that name and does not start on demand. An app that gets such
+  a name receives what others send to it until the app ends. A menu entry that
+  SAM renamed to [hide it](#the-menu-entry) no longer counts here.
 - An app can describe its own window falsely to a screen reader, list another
   app's window a second time, and report keys that nobody pressed. It learns
   what a reader listens for and when programs join or leave that bus. Every
