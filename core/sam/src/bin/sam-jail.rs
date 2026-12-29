@@ -5,9 +5,10 @@
 //   sam-jail [--json] run ID [--open PATH]... [-- ARG...]
 //   sam-jail [--json] open ID [PATH]...
 //   sam-jail [--json] review ID [--checksum SUM] [--yes]
-//   sam-jail [--json] remove ID [--yes]
-//   sam-jail [--json] uninstall [--yes]
+//   sam-jail [--json] remove ID [--yes | --keep-data]
+//   sam-jail [--json] uninstall [--yes | --keep-data]
 //   sam-jail [--json] list
+//   sam-jail [--json] locations [--add PATH | --remove PATH]
 //   sam-jail [--json] info ID
 //   sam-jail [--json] set ID KEY=VALUE...
 //   sam-jail [--json] stop ID
@@ -46,15 +47,23 @@
 // folder and all in it, its menu entry, the logs of its starts
 // (sam::log), and what they left in the runtime folder, also where SAM cannot
 // read the app's record; an entry whose command the person changed stays, and
-// SAM names it. These two refuse while the app runs. uninstall clears what
-// adds that were ended left, removes each app as remove does, going on past one
-// that it cannot remove, and deletes SAM's own folders in the home; where
-// anything of all that stays, it says what and why, and fails (uninstalled()).
-// It leaves the AppImages, SAM's programs and the earlier SAM's folders. list shows
-// SAM's apps, with what each needs before it starts, and the AppImages in the
-// usual folders that SAM does not have (sam::apps). info shows all an app's page
-// holds: what list says of the app, and a row for each thing it may do or be
-// allowed (apps::info). set changes such rows, all of them or none, by their
+// SAM names it. It asks whether to keep what the app saved: then its private
+// home and its settings stay, and it does not start until an add gives it an
+// AppImage again, the one from its path or one that --for gives it
+// (run::remove). These two refuse while the app runs, but where the question of
+// a remove said that it does, a yes has SAM close it first (run::close).
+// uninstall clears what adds that were ended left, removes each app as remove
+// does, going on past one that it cannot remove, and deletes SAM's own folders
+// in the home, but for what the person has it keep of the apps; where anything
+// else of all that stays, it says what and why, and fails (uninstalled()). It
+// leaves the AppImages, SAM's programs and the earlier SAM's folders. list shows
+// SAM's apps, with what each needs before it starts, the removed ones whose
+// files are kept, and the AppImages that SAM finds and does not have
+// (sam::apps). locations shows the files and folders where SAM looks for them
+// because the person said so, once it added one or took one away: this lets no
+// app do more, so SAM asks nothing (apps::locations). info shows all an app's
+// page holds: what list says of the app, and a row for each thing it may do or
+// be allowed (apps::info). set changes such rows, all of them or none, by their
 // KEY: VALUE is one of the row's choices, and "off" takes away; folder:PATH is
 // the folder PATH, one the app has or a new one (apps::set). It refuses while
 // the app runs, and where the settings changed outside SAM until a review. It
@@ -77,20 +86,24 @@
 // before anything of the AppImage is unpacked; what it proposes, it knows only
 // then, and names the app first, by the app's own word. For an app it has, add
 // always asks, once it unpacked the AppImage: it says first whether the content
-// changed and what both versions call themselves, then what a file handed in
-// takes away and adds; and of a changed one, among what the app may do, that it
-// can read all the app saved, rated "Think twice", and when to agree (sam::risk::saved). With add,
+// changed and what both versions call themselves, for a removed app that the
+// AppImage gets all it saved, then what a file handed in takes away and adds;
+// and of a changed one, among what the app may do, that it can read all the app
+// saved, rated "Think twice", and when to agree (sam::risk::saved). With add,
 // --yes is a yes to what the person could read: to a file handed in, together
 // with --checksum, as another AppImage may lie at that path by now; and to a
 // proposal, or settings kept, that grant nothing rated "Think twice" or worse
 // and no folder that leads elsewhere than when the person confirmed it, but of
-// a changed AppImage only together with --checksum too. To any others it is
+// a changed AppImage only together with --checksum too. To what a removed app
+// saved it is one, whatever else holds, only together with --for, which names
+// that app: a script may take the file for a new app. To any others it is
 // none: SAM's answer hands them over, to be read and handed in, or the
 // checksum alone. Also with --yes, add lists on stderr what the app may do.
 // With review, --yes is a yes only together with --checksum, which is there no
 // file's: SAM's answer names it beside the settings, and it stands for them and
 // for where their folders lead. One of other settings is a no, without --yes
-// too.
+// too. With remove and uninstall, --yes deletes all that was saved, and
+// --keep-data is the yes that keeps it.
 // set has no --yes. It asks where the change lets the app do something new that
 // is rated "Think twice" or "Dangerous", also by what was on before, or where a
 // folder whose access rises leads elsewhere than the person confirmed. What
@@ -127,7 +140,9 @@
 //   when SAM was asked to close before the app ran.
 // - list: an app's `icon` (a file), what its state `says`, and what its starts
 //   that run lack of Landlock (`lost`, a list of sentences); a found file's
-//   path as it may be `shown`.
+//   path as it may be `shown`; and beside both lists, what SAM `says` where
+//   it may not have found all.
+// - locations: a location's path as it may be `shown`.
 // - info: the same, whether the app is a `terminal` program, which entries of
 //   `others` start its AppImage without SAM, and its `rows` in the page's
 //   order. A row's `words` (sam::risk) say what it gives the app beside the
@@ -190,7 +205,7 @@ use sam::intake::{self, Added, Asked, Known, Prepared};
 use sam::permissions::NetworkAccess;
 use sam::places::{self, Host};
 use sam::propose::propose;
-use sam::record::{AppId, Record, APPS, DATA, STATE};
+use sam::record::{AppId, Record, APPS, DATA, SEARCHED, STATE};
 use sam::risk::{always, saved, Question, Risk};
 use sam::run::{self, Start};
 use sam::{apps, notice, quoted, record, terminal, Error};
@@ -216,6 +231,9 @@ SAM runs AppImages in a sandbox. Usage: sam-jail [--json] COMMAND
       --yes                agree unasked, to a changed file only with SUM, and to
                            risky permissions only with FILE and SUM
   list                 show SAM's apps, and AppImages that can be added
+  locations            show where else SAM looks for AppImages
+      --add PATH           look there too: a folder or an AppImage
+      --remove PATH        no longer look there
   info ID              show what an app may do, and how to change it
   set ID KEY=VALUE...  change what an app may do
   review ID            confirm settings that changed outside SAM
@@ -226,8 +244,11 @@ SAM runs AppImages in a sandbox. Usage: sam-jail [--json] COMMAND
   open ID [PATH]...    start an app with these files
   stop ID              ask an app to close
   logs ID [N]          show what an app printed at its last start, or the Nth last
-  remove ID [--yes]    delete an app and all it saved
-  uninstall [--yes]    delete all apps, all they saved, and SAM's folders
+  remove ID            delete an app, and ask whether to keep what it saved
+      --yes                agree unasked, and delete all it saved too
+      --keep-data          agree unasked, but keep what it saved for a later add
+  uninstall            delete all apps and SAM's folders, and ask the same
+      --yes, --keep-data   as for remove
   doctor               check whether this computer can run SAM's apps
   version              show the versions of SAM and of the JSON contract
   help                 show this text
@@ -285,7 +306,8 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
         return match word.to_str()? {
             "doctor" => Some(checked()),
             "list" => ended(listed()),
-            "uninstall" => ended(uninstalled(false, more)),
+            "locations" => ended(located(None)),
+            "uninstall" => ended(uninstalled(None, more)),
             "version" => {
                 let (version, contract) = (env!("CARGO_PKG_VERSION"), 1);
                 let said = format!("sam-jail {version}, contract {contract}");
@@ -301,11 +323,16 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
     };
     let id = target.to_string_lossy();
     match (what.to_str()?, rest) {
-        ("uninstall", []) if target == "--yes" => return ended(uninstalled(true, more)),
+        ("uninstall", []) => return ended(uninstalled(Some(keeps(target)?), more)),
+        ("remove", []) => return ended(removed(&id, None)),
+        ("remove", [yes]) => return ended(removed(&id, Some(keeps(yes)?))),
         ("stop", []) => return ended(stopped(&id)),
         ("logs", []) => return ended(logged(&id, 1)),
         ("logs", [n]) => return ended(logged(&id, n.to_str()?.parse().ok()?)),
         ("info", []) => return ended(informed(&id)),
+        ("locations", [at]) if id == "--add" || id == "--remove" => {
+            return ended(located(Some((at.as_ref(), id == "--add"))));
+        }
         ("set", [_, ..]) => {
             let changes: Option<Vec<_>> = rest.iter().map(|c| c.to_str()).collect();
             return ended(changed(&id, &changes?));
@@ -362,10 +389,19 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
     }
     ended(match (what.to_str()?, by, file, checksum, itself) {
         ("add", ..) => add(Path::new(target), by, file, checksum, itself, yes, more),
-        ("review", None, None, sum, false) => closed(&id, true, sum, yes, more),
-        ("remove", None, None, None, false) => closed(&id, false, None, yes, more),
+        ("review", None, None, sum, false) => reviewed(&id, sum, yes, more),
         _ => return None,
     })
+}
+
+// Whether the word `yes`, a script's yes to a remove or an uninstall, keeps what
+// was saved.
+fn keeps(yes: &OsString) -> Option<bool> {
+    match yes.to_str()? {
+        "--yes" => Some(false),
+        "--keep-data" => Some(true),
+        _ => None,
+    }
 }
 
 // The folder that the variable `name` names (places::needed), for a command
@@ -374,11 +410,15 @@ fn needed(name: &str) -> Result<PathBuf, Error> {
     places::needed(|name| std::env::var_os(name), name)
 }
 
-// SAM's apps, a line each with its state and, below it, what that says; and
-// what SAM found beside them.
+// SAM's apps, a line each with its state and, below it, what that says; those
+// that were removed, with what they saved kept; and what SAM found beside them.
 fn listed() -> Result<(String, Value), Error> {
     let data = apps::list(&needed("HOME")?, &needed("XDG_RUNTIME_DIR")?);
     let mut lines: Vec<_> = each(&data["apps"]).flat_map(brief).collect();
+    for app in each(&data["left"]) {
+        let [id, name] = ["app", "name"].map(|key| text(app, key));
+        lines.push(format!("{id} (removed, what it saved is kept): {name}"));
+    }
     for file in each(&data["found"]) {
         let [shown, of] = ["shown", "for"].map(|key| text(file, key));
         let mut line = format!("{shown} can be added");
@@ -387,7 +427,18 @@ fn listed() -> Result<(String, Value), Error> {
         }
         lines.push(line);
     }
-    Ok((lines.join("\n"), data))
+    lines.push(text(&data, "says").into());
+    Ok((lines.join("\n").trim_end().into(), data))
+}
+
+// Where SAM looks for AppImages because the person said so, a line each, after
+// `change` (apps::locations).
+fn located(change: Option<(&Path, bool)>) -> Result<(String, Value), Error> {
+    let own = apps::locations(&needed("HOME")?, change)?;
+    let location = |at: &String| json!({"path": at, "shown": sam::inspect::clean(at, 4096)});
+    let all: Vec<_> = own.iter().map(location).collect();
+    let lines: Vec<_> = own.iter().map(quoted).collect();
+    Ok((lines.join("\n"), json!({"locations": all})))
 }
 
 // Of the data of a reply: the text `key` in `of`, the entries of the list
@@ -465,7 +516,7 @@ fn changed(id: &str, changes: &[&str]) -> Result<(String, Value), Error> {
     let host = Host::new(|name| std::env::var_os(name))?;
     let changes: Vec<_> = changes.collect();
     let read_only = apps::set(&host, id, &changes, |yes, asked| {
-        agreed(yes, next, asked, &mut None)
+        agreed(yes, next, asked, &mut None).map(drop)
     })?;
     read_only.iter().for_each(|why| told(why));
     let said = format!("SAM changed what {id} may do");
@@ -573,13 +624,17 @@ fn add(
         if known.is_none() && !alike.is_empty() {
             let how = if ASKS.load(SeqCst) { "" } else { " (--for ID)" };
             told(&format!(
-                "SAM has {} by the same name already. This file becomes an app of its own, with an \
-                 empty home. If it is a newer version, update that app from this file instead{how}",
+                "SAM knows {} by the same name already. This file becomes an app of its own, with \
+                 an empty home. If it is another version of that app, and you know who made it, \
+                 update that app from this file instead{how}",
                 alike.join(", ")
             ));
         }
         let places = asked.judged.granted();
+        // An app that the person removed, but whose files they kept.
+        let left = known.is_some_and(|k| k.record.removed);
         let (title, button) = match known {
+            Some(_) if left => ("Add This App With What It Saved?", "Add With Its Files"),
             Some(_) => ("Update This App?", "Update"),
             None => ("Add This App?", "Add"),
         };
@@ -630,9 +685,27 @@ fn add(
                     Some(true) => "changed since SAM unpacked it as",
                     _ => "is the same as when SAM unpacked it as",
                 };
+                let gets = match left {
+                    true => {
+                        "You removed that app and kept what it saved. This AppImage gets all of \
+                         it. For an empty start, say no, delete what that app saved, and add this \
+                         again.\n"
+                    }
+                    false => "",
+                };
                 what = format!(
-                    "This AppImage {content} {id}, which called itself \"{called}\".\n{what}"
+                    "This AppImage {content} {id}, which called itself \"{called}\".\n{gets}{what}"
                 );
+                // A script may not know of the app: its yes to a new app is none
+                // to one that gets the files of another.
+                if left && by.is_none() {
+                    enough = false;
+                    next = format!(
+                        "You removed {id} and kept what it saved, which this AppImage would get. \
+                         In a script, agree to that with --for {id} beside --yes. For an empty \
+                         start, first delete what that app saved: sam-jail remove {id} --yes"
+                    );
+                }
                 // That it may read its AppImage is neither gone nor new, whatever
                 // path the record names.
                 if file.is_some() {
@@ -648,7 +721,7 @@ fn add(
                 // Beside the grants, as the checksum alone is a script's yes to it,
                 // settled above.
                 if changed == Some(true) {
-                    question.add(saved(there));
+                    question.add(saved(there, left));
                 }
             } else if file.is_none() && ASKS.load(SeqCst) {
                 // A page may stay open for hours, so SAM reads this computer's
@@ -809,20 +882,23 @@ fn told(line: &str) {
 // Shows the person `question` and takes their yes to it: known already
 // (`yes`), or asked for on their terminal, where all but "y" and "yes" is a
 // no, and all but "yes" where it is Dangerous, so that nobody grants that by
-// habit. Both what it asks and the answer must pass the terminal: with stderr
-// elsewhere the person would not see the question, and a pipe's "y" is no
-// person's. What was typed before the question is thrown away, as it cannot be
-// an answer to it. Where SAM could not ask, `next` says how to give a yes; who
-// was asked and said no knows.
+// habit. Nor does anybody delete by habit: there the yes is "delete", and
+// "keep" is the second yes of a question that has one (Question::keep). Which
+// of the two it was is the result: whether to keep. Both what it asks and the
+// answer must pass the terminal: with stderr elsewhere the person would not see
+// the question, and a pipe's "y" is no person's. What was typed before the
+// question is thrown away, as it cannot be an answer to it. Where SAM could not
+// ask, `next` says how to give a yes; who was asked and said no knows.
 //
 // With --ask, a program shows the person the question, a line of JSON, and
 // writes a line back (answered()). That is a yes only where it holds the word
-// "yes" and nothing else, whatever the risk, and where SAM could write the
-// question out; all else is a no, also a pipe that closes. What the input holds
-// before the question, or its end, is no answer to it: SAM then does not ask,
-// and that is a no too, as for a file. That holds for each question, also where
-// an add asks again. Meanwhile an add keeps the copy it unpacked, if it has one
-// yet, and an add for an app SAM has, a review, or a set, that app's lock.
+// "yes" and nothing else, whatever the risk, or "keep" for the second yes, and
+// where SAM could write the question out; all else is a no, also a pipe that
+// closes. What the input holds before the question, or its end, is no answer to
+// it: SAM then does not ask, and that is a no too, as for a file. That holds for
+// each question, also where an add asks again. Meanwhile an add keeps the copy
+// it unpacked, if it has one yet, and an add for an app SAM has, a review, or a
+// set, that app's lock.
 //
 // To a question with a page, the line may be the person's change of a setting
 // instead, its key and its value as a list in JSON. `change` then gets it. It
@@ -833,10 +909,11 @@ fn agreed(
     mut next: &str,
     question: &Question,
     change: &mut Option<[String; 2]>,
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
     let (input, mut errors) = (std::io::stdin(), std::io::stderr());
     let _ = writeln!(errors, "{}", question.text());
-    let mut answer = String::new();
+    let (mut answer, mut keep) = (String::new(), false);
+    let keeps = |answer: &[u8]| answer == b"keep" && !question.keep.is_empty();
     let agreed = if let Some(yes) = yes {
         yes
     } else if ASKS.load(SeqCst) && terminal::ready([0], 0) == [true] {
@@ -849,23 +926,33 @@ fn agreed(
         if !question.page.is_null() {
             *change = serde_json::from_slice(&line).ok();
         }
-        line == b"yes"
+        keep = keeps(&line);
+        keep || line == b"yes"
     } else if input.is_terminal() && errors.is_terminal() {
         next = "";
         let _ = tcflush(&input, QueueSelector::IFlush);
         let dangerous = question.risk() == Risk::Dangerous;
-        let ask = match dangerous {
-            true => "Some of this is Dangerous. If you agree, type yes in full: ",
-            false => "Do you agree? [y/N] ",
+        let (ask, yes): (_, &[_]) = match question.may.is_empty() {
+            true if keeps(b"keep") => (
+                "To keep what was saved, type keep. To delete that too, type delete: ",
+                &["delete"],
+            ),
+            true => ("To delete all this, type delete: ", &["delete"]),
+            false if dangerous => (
+                "Some of this is Dangerous. If you agree, type yes in full: ",
+                &["yes"],
+            ),
+            false => ("Do you agree? [y/N] ", &["y", "yes"]),
         };
         let _ = write!(errors, "{ask}");
         let _ = input.read_line(&mut answer);
         let answer = answer.trim().to_lowercase();
-        answer == "yes" || answer == "y" && !dangerous
+        keep = keeps(answer.as_bytes());
+        keep || yes.contains(&&*answer)
     } else {
         false
     };
-    agreed.then_some(()).ok_or(Error::Declined {
+    agreed.then_some(keep).ok_or(Error::Declined {
         answer: "needs-yes",
         why: format!("SAM changed nothing without your yes. {next}")
             .trim_end()
@@ -890,66 +977,129 @@ fn answered() -> Option<Vec<u8>> {
     None
 }
 
-// Removes the app `id` (run::remove), with the person's yes to what that
-// deletes, or shows what it may do and confirms that with their yes
+// Shows what the app `id` may do and confirms that with the person's yes
 // (run::review), once no start of it runs. With `checksum` it confirms only the
 // settings with that check, and `yes` is a yes to those alone. `more` is as for
 // add().
-fn closed(
+fn reviewed(
     id: &str,
-    review: bool,
     checksum: Option<&str>,
     yes: bool,
     more: &mut Value,
 ) -> Result<(String, Value), Error> {
-    let var = |name: &str| std::env::var_os(name);
-    let did = if review {
-        let host = Host::new(var)?;
-        run::review(&host, id, |asked, text, sum| {
-            let at = Record::read(host.home(), &AppId::new(id)?)?.appimage;
-            let (.., says) = sam::menu::others(&host, &at);
-            says.iter().for_each(|line| told(line));
-            *more = json!({"permissions": text, "checksum": sum, "may": asked.json()["may"]});
-            let next = format!(
-                "Read the list and answer on a terminal, without --yes and --checksum. In a \
-                 script, once you agree with the list, run this, where the checksum stands for \
-                 exactly these settings: sam-jail review {id} --checksum {sum} --yes"
-            );
-            let right = checksum.is_some_and(|c| c.eq_ignore_ascii_case(sum));
-            let known = yes || checksum.is_some() && !right;
-            agreed(known.then_some(right), &next, asked, &mut None)
-        })?;
-        "confirmed the settings of"
-    } else {
-        let home = needed("HOME")?;
-        if !yes {
-            let app = AppId::new(id)?;
-            // A record that SAM cannot read names no AppImage, and the app
-            // goes all the same; without a folder there is no app.
-            let from = match Record::read(&home, &app) {
-                Ok(record) => format!(", {},", quoted(record.appimage)),
-                Err(_) if app.folder(&home).exists() => String::new(),
-                Err(e) => return Err(e),
-            };
-            let says = format!(
-                "SAM deletes the app {id}, its menu entry, its logs and its private home, with all \
-                 the app saved there. This cannot be undone. The AppImage it came from{from} stays."
-            );
-            // It grants nothing, so a "y" is enough.
-            let question = Question::new("Remove This App?", "Remove", says, vec![]);
-            agreed(
-                None,
-                "Give it on a terminal or with --yes",
-                &question,
-                &mut None,
-            )?;
-        }
-        let (data, runtime) = (places::data(var, &home), needed("XDG_RUNTIME_DIR")?);
-        let stays = run::remove(&home, &data, &runtime, id)?;
-        stays.iter().for_each(|why| told(why));
-        "removed"
+    let host = Host::new(|name| std::env::var_os(name))?;
+    run::review(&host, id, |asked, text, sum| {
+        let at = Record::read(host.home(), &AppId::new(id)?)?.appimage;
+        let (.., says) = sam::menu::others(&host, &at);
+        says.iter().for_each(|line| told(line));
+        *more = json!({"permissions": text, "checksum": sum, "may": asked.json()["may"]});
+        let next = format!(
+            "Read the list and answer on a terminal, without --yes and --checksum. In a \
+             script, once you agree with the list, run this, where the checksum stands for \
+             exactly these settings: sam-jail review {id} --checksum {sum} --yes"
+        );
+        let right = checksum.is_some_and(|c| c.eq_ignore_ascii_case(sum));
+        let known = yes || checksum.is_some() && !right;
+        agreed(known.then_some(right), &next, asked, &mut None).map(drop)
+    })?;
+    let said = format!("SAM confirmed the settings of the app {id}");
+    Ok((said, json!({ "app": id })))
+}
+
+// Removes the app `id` (run::remove), with the person's yes to what that
+// deletes, for the app as the question named it. What the app saved goes too, or
+// stays, as they answer, or as the yes of a script says (`keep`). SAM closes the
+// app first where the question said that it runs, and where it is still the app
+// that the question named: another that got its ID meanwhile runs on. A script's
+// yes knows nothing of an app that runs, nor does one from before the app began
+// to run, so SAM then refuses. It offers to keep the files only where it could
+// (Record::kept), and else says how to get at them. Of an app that was removed
+// before, only what it saved is left, so then the question is about that alone;
+// but where its program is still there, as that remove or a later add was
+// stopped (run::remove), SAM asks as the first time.
+fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
+    let (home, runtime) = (needed("HOME")?, needed("XDG_RUNTIME_DIR")?);
+    let data = places::data(|name| std::env::var_os(name), &home);
+    let app = AppId::there(&home, id)?;
+    let seen = || {
+        let record = Record::read(&home, &app).ok();
+        record.map(|r| (r.appimage, r.fingerprint.sha256, r.removed))
     };
-    Ok((format!("SAM {did} the app {id}"), json!({ "app": id })))
+    let was = seen();
+    let ask = || {
+        let next = "Give it on a terminal, or with --yes to delete all this";
+        let left = matches!(was, Some((.., true)));
+        if left && !app.folder(&home).join("app").exists() {
+            let says = format!(
+                "You removed the app {id} and kept what it saved. SAM now deletes that, and it \
+                 cannot be brought back."
+            );
+            let question = Question::new("Delete What It Saved?", "Delete", says, vec![]);
+            return agreed(None, next, &question, &mut None);
+        }
+        let runs = !run::running(&runtime, &app).is_empty();
+        let closes = match runs {
+            true => "The app is running. SAM closes it first, so save your work there now.\n",
+            false => "",
+        };
+        let (first, goes, keep) = match Record::kept(&home, &app, true) {
+            Ok(_) => (
+                match left {
+                    true => {
+                        "You removed this app before and kept what it saved, but its program is \
+                         still there.\n"
+                    }
+                    false => "",
+                },
+                "unless you keep it for a later add. If you do not trust the app, delete its \
+                 files too."
+                    .into(),
+                "Remove, Keep Its Files",
+            ),
+            Err(e) => {
+                let first = match e {
+                    Error::Declined { .. } => {
+                        "The settings of this app were changed outside SAM. Confirm them first, \
+                         then you can keep what it saved.\n"
+                    }
+                    _ => "",
+                };
+                let at = quoted(app.folder(&home).join("home"));
+                let goes = format!(
+                    "as SAM cannot keep it for a later add. Take what you need out of {at} first."
+                );
+                (first, goes, "")
+            }
+        };
+        // A record that SAM cannot read names no AppImage, and the app goes all
+        // the same.
+        let from = was.as_ref().map(|(at, ..)| format!(", {},", quoted(at)));
+        let says = format!(
+            "{closes}{first}SAM deletes the app {id}, its menu entry and its logs. The AppImage it \
+             came from{} stays. Files in your own folders, such as Documents, stay too.\nWhat the \
+             app saved in its private home, such as logins, settings and files, goes too, {goes} \
+             What SAM deletes cannot be brought back.",
+            from.unwrap_or_default()
+        );
+        let mut question =
+            Question::new("Remove This App?", "Remove, Delete Its Files", says, vec![]);
+        question.keep = keep;
+        let next = match keep {
+            "" => next.into(),
+            _ => format!("{next}, or with --keep-data to keep what it saved"),
+        };
+        let keep = agreed(None, &next, &question, &mut None)?;
+        if runs && seen() == was {
+            run::close(&home, &runtime, &app)?;
+        }
+        Ok(keep)
+    };
+    let keep = keep.map_or_else(ask, Ok)?;
+    let stays = run::remove(&home, &data, &runtime, id, keep, || seen() == was)?;
+    stays.iter().for_each(|why| told(why));
+    let and = if keep { " and kept what it saved" } else { "" };
+    let said = format!("SAM removed the app {id}{and}");
+    Ok((said, json!({ "app": id, "left": keep })))
 }
 
 // Removes all that SAM made in the person's folders (see the top of this
@@ -961,14 +1111,18 @@ fn closed(
 // `apps` is a link to a folder of theirs, and stays, as does one that SAM
 // cannot look into. SAM looks again right before it removes each, as the
 // person may have put files there while it asked. What another SAM removed
-// meanwhile is gone all the same. SAM's own folders go only where nothing is
+// meanwhile is gone all the same. With the last app goes the list of where the
+// person had SAM look for AppImages; it stays with what an app saved, as whoever
+// keeps that means to use SAM again. SAM's own folders go only where nothing is
 // left in them, and never by a link in their place; else SAM names what they
 // hold. Among the apps that may be the person's own, so SAM has them look
 // before a remove, which deletes a folder whole. What lies in the first is why
 // the one around it stays, so that is not named too. The runtime folder keeps
 // the empty files of the apps' locks, which no SAM may delete (run::locked),
-// until the session ends.
-fn uninstalled(yes: bool, more: &mut Value) -> Result<(String, Value), Error> {
+// until the session ends. What the apps saved goes too, or stays with SAM's
+// folder around it, as the person answers, or as the yes of a script says
+// (`keep`).
+fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), Error> {
     let (home, runtime) = (needed("HOME")?, needed("XDG_RUNTIME_DIR")?);
     let data = places::data(|name| std::env::var_os(name), &home);
     intake::sweep(&home.join(APPS));
@@ -990,25 +1144,31 @@ fn uninstalled(yes: bool, more: &mut Value) -> Result<(String, Value), Error> {
     };
     let mut ids: Vec<_> = record::ids(&home).filter(own).collect();
     ids.sort();
-    if !yes && !ids.is_empty() {
-        let all: Vec<_> = ids.iter().map(AppId::as_str).collect();
-        let says = format!(
-            "SAM deletes all its apps, each with its menu entry, its logs and its private home, \
-             with all the app saved there: {}. This cannot be undone. The AppImages they came from \
-             stay.",
-            all.join(", ")
-        );
-        let question = Question::new("Remove All Apps?", "Remove All", says, vec![]);
-        agreed(
-            None,
-            "Give it on a terminal or with --yes",
-            &question,
-            &mut None,
-        )?;
-    }
+    let keep = match keep {
+        None if !ids.is_empty() => {
+            let all: Vec<_> = ids.iter().map(AppId::as_str).collect();
+            let says = format!(
+                "SAM deletes all its apps, each with its menu entry and its logs: {}. The \
+                 AppImages they came from stay. Files in your own folders, such as Documents, stay \
+                 too.\nWhat the apps saved in their private homes, such as logins, settings and \
+                 files, goes too, also of apps that you removed before, unless you keep it for a \
+                 later add. If you do not trust an app, delete its files too. What SAM deletes \
+                 cannot be brought back.",
+                all.join(", ")
+            );
+            let button = "Remove All, Delete Their Files";
+            let mut question = Question::new("Remove All Apps?", button, says, vec![]);
+            question.keep = "Remove All, Keep Their Files";
+            let next = "Give it on a terminal, or with --yes to delete all this, or with \
+                        --keep-data to keep what they saved";
+            agreed(None, next, &question, &mut None)?
+        }
+        // Where there is no app, there is nothing to keep.
+        keep => keep == Some(true) && !ids.is_empty(),
+    };
     let (mut removed, mut kept, mut stays) = (vec![], vec![], vec![]);
     for id in ids.iter().filter(|id| own(id)) {
-        match run::remove(&home, &data, &runtime, id.as_str()) {
+        match run::remove(&home, &data, &runtime, id.as_str(), keep, || true) {
             Ok(entry) => {
                 removed.push(id.as_str());
                 stays.extend(entry);
@@ -1022,7 +1182,11 @@ fn uninstalled(yes: bool, more: &mut Value) -> Result<(String, Value), Error> {
     }
     let logs = format!("{STATE}/logs");
     let folders = [[APPS, DATA], [&logs, STATE]];
-    for folders in folders.iter().filter(|_| kept.is_empty()) {
+    if !keep && kept.is_empty() {
+        let _ = std::fs::remove_dir_all(home.join(SEARCHED));
+    }
+    let folders = folders.iter().skip(usize::from(keep));
+    for folders in folders.filter(|_| kept.is_empty()) {
         for at in folders.map(|folder| home.join(folder)) {
             let why = match std::fs::remove_dir(&at).map_err(|e| (e.kind(), e)) {
                 Ok(()) | Err((ErrorKind::NotFound, _)) => continue,
@@ -1056,11 +1220,18 @@ fn uninstalled(yes: bool, more: &mut Value) -> Result<(String, Value), Error> {
         [] => "no app".into(),
         _ => removed.join(", "),
     };
-    let data = json!({ "removed": removed, "kept": kept });
+    let data = json!({ "removed": removed, "kept": kept, "left": keep });
     if stays.is_empty() {
+        let rest = match keep {
+            true => format!(
+                "What they saved, and any location that you added, stays in {}",
+                quoted(home.join(DATA))
+            ),
+            false => "Its folders in your home are gone".into(),
+        };
         let said = format!(
-            "SAM removed {gone}. Its folders in your home are gone. Its programs stay until you \
-             remove them the way you installed them"
+            "SAM removed {gone}. {rest}. Its programs stay until you remove them the way you \
+             installed them"
         );
         return Ok((said, data));
     }

@@ -328,9 +328,10 @@ be able to make those. Open that tag, and there the file `docs/install.md`.
 
 ## Remove SAM
 
-If your apps shall go too, with **everything that they saved in their private
-homes**, let SAM remove them first, as yourself and not as `root`. SAM asks once
-before that, and [the guide](guide.md#remove-all-of-sam) explains it:
+If your apps shall go too, let SAM remove them first, as yourself and not as
+`root`. SAM asks once before that, and whether **everything that they saved in
+their private homes** goes as well. [The guide](guide.md#remove-all-of-sam)
+explains it:
 
 ```sh
 sam-jail uninstall
