@@ -17,7 +17,7 @@ app that means harm could do with it.
 | Rating | What it means for a question |
 |---|---|
 | Harmless | `sam-jail set` gives it without a question. |
-| Some access | `sam-jail set` gives it without a question. |
+| Some access | `sam-jail set` gives it without a question, but asks about a [new folder that leads to another place](#files). |
 | Think twice | SAM asks before it gives it. |
 | Dangerous | SAM asks, and a plain "y" is not enough: you type `yes` in full, or turn on a switch in the window first. |
 
@@ -53,7 +53,8 @@ A folder gets a higher rating in two cases:
 SAM also asks, whatever the rating, before it gives an app a new folder by a path
 that leads to another place, as a link does, and names that place. This does not
 hold for your folders in the table above, such as Documents: SAM names the place
-there too, but gives such a folder without a question.
+there too, but gives such a folder without a question. Nor does it hold where only
+the way to your home is a link of the system's, as on Fedora Atomic.
 
 Some folders are never shown to an app, and some are shown read-only although
 you allowed changes. The [guide](guide.md#why-a-folder-is-read-only-or-refused)

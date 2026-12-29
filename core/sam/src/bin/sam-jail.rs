@@ -76,9 +76,11 @@
 // writes the permissions file anew, without comments. The words may name several
 // apps, before what changes for them all, and then others with changes of their
 // own (changes()). Then it leaves out by name each app that it cannot change, and
-// fails only where it changes none; and its reply holds the words by which set
-// takes it all back, asking again where that gives an app something risky. One row
-// is not in that file: whether SAM hides the menu entries of others (sam::menu).
+// fails only where it changes none; but it ends with 3 where it left one out, or
+// could not store all of its change, so that no script takes that for done. Its
+// reply holds the words by which set takes it all back, asking again where that
+// gives an app something risky. One row is not in that file: whether SAM hides the
+// menu entries of others (sam::menu).
 // stop asks each running start of an app to close, as a logout does, and does not
 // wait for its end (run::stop). logs shows what SAM kept of the app's last start,
 // or with N of the Nth last, up to 5. doctor checks whether this computer can run
@@ -118,12 +120,12 @@
 // set has no --yes. It asks where the change lets the app do something new that
 // is rated "Think twice" or "Dangerous", also by what was on before, or where a
 // folder whose access rises leads elsewhere than the person confirmed, or a new
-// one elsewhere than to its own path. For several apps it asks once, and each
-// line names the apps that it is about. What takes away needs no yes, but for a
-// folder that the app may only read inside one that it may change, as it could
-// then change that too. On stderr it shows all that is new, also where it does
-// not ask. Where it needs a yes and can ask nobody, it changes nothing and says
-// how a script hands in a whole file.
+// one elsewhere than to its own path, where a link on the way to the home does not
+// count. For several apps it asks once, and each line names the apps that it is
+// about. What takes away needs no yes, but for a folder that the app may only read
+// inside one that it may change, as it could then change that too. On stderr it
+// shows all that is new, also where it does not ask. Where it needs a yes and can
+// ask nobody, it changes nothing and says how a script hands in a whole file.
 // --allow-self-unpack is a yes of its own, to let an AppImage with a DwarFS
 // image run its own unpacker, its own code, in the unpack box.
 //
@@ -374,7 +376,12 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
         }
         ("set", [_, ..]) => {
             let words: Option<Vec<_>> = rest.iter().map(|c| c.to_str()).collect();
-            return ended(changed(&changes(&id, &words?)?));
+            let done = changed(&changes(&id, &words?)?);
+            // Done for some apps is not done, so no script goes on as if it were.
+            let left = done
+                .as_ref()
+                .is_ok_and(|d| d.1["left_out"].get(0).is_some());
+            return if left { Some((3, done)) } else { ended(done) };
         }
         _ => {}
     }
@@ -566,7 +573,9 @@ fn informed(ids: &[&str]) -> Result<(String, Value), Error> {
 // changes for each of these apps, KEY=VALUE, and then the same for others. Each
 // further word that could be an ID is one, as no key could: each holds a "." or a
 // ":". None where nothing changes for an app, or one is named twice, as SAM would
-// else pass over a word. No value holds a "=", but a folder's path may.
+// else pass over a word, and where the first of several is no ID, as SAM would
+// else say that word in its question. No value holds a "=", but a folder's path
+// may.
 fn changes<'a>(first: &'a str, words: &[&'a str]) -> Option<Vec<apps::Changes<'a>>> {
     // The apps from `group` on take the next change.
     let (mut all, mut group): (Vec<apps::Changes>, _) = (vec![(first, vec![])], 0);
@@ -584,7 +593,8 @@ fn changes<'a>(first: &'a str, words: &[&'a str]) -> Option<Vec<apps::Changes<'a
         }
         all.push((word, vec![]));
     }
-    (!all[group].1.is_empty()).then_some(all)
+    let right = !all[group].1.is_empty() && (all.len() == 1 || AppId::new(first).is_ok());
+    right.then_some(all)
 }
 
 // Changes the settings of the apps `all` (apps::set), and shows what is new, also

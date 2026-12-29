@@ -567,7 +567,7 @@ pub fn several(host: &Host, ids: &[&str]) -> Result<Value, Error> {
 // The sentence on the app `id`, which SAM passes over where a person names
 // several, and `why`.
 fn leaves_out(id: &str, why: &Error) -> String {
-    format!("SAM leaves out {}: {why}", escaped(id))
+    format!("SAM leaves out {id}: {why}")
 }
 
 const RISKS: [Risk; 4] = [
@@ -985,8 +985,9 @@ fn folders(permissions: &Permissions) -> Vec<(PathBuf, Access)> {
 // folder leads (Record::granted), and what the app may do that it could not
 // before. `moved` says whether a folder whose access rises leads elsewhere than
 // the person confirmed, or a new one, but for the user folders, elsewhere than to
-// its own path, or the record lacks a folder's place, and `read_only` why a
-// folder newly granted read-write is shown read-only all the same.
+// its own path, or the record lacks a folder's place. HOME counts as the home's own
+// path, also where it leads there over a link. `read_only` says why a folder newly
+// granted read-write is shown read-only all the same.
 struct Change {
     text: String,
     places: Vec<String>,
@@ -1044,6 +1045,7 @@ impl Change {
         let judged = places::judge(host, &anew, &[])?;
         let mut now = judged.granted().into_iter();
         let (mut before, mut places, mut elsewhere) = (vec![], vec![], lacks);
+        let (home, named) = (host.home(), env::var_os("HOME").unwrap_or_default());
         let after = folders(&then);
         for folder in &after {
             let was = led(&folder.0);
@@ -1054,14 +1056,17 @@ impl Change {
             };
             let place = place.unwrap_or_default();
             // Of a new folder the person named only its own path, maybe long ago:
-            // an app that may change the folder around it can put a link there.
-            elsewhere |= was.is_none() && folder.0.is_absolute() && folder.0 != Path::new(&place);
+            // an app that may change the folder around it can put a link there. The way
+            // to the home itself may hold one of the system's, as Fedora Atomic's /home,
+            // so below HOME only what comes after it counts, and no other way there.
+            let own = home.join(folder.0.strip_prefix(&named).unwrap_or(&folder.0));
+            elsewhere |= was.is_none() && folder.0.is_absolute() && own != Path::new(&place);
             before.push(was.unwrap_or_else(|| place.clone()));
             places.push(place);
         }
         let had: Vec<_> = kept.iter().map(|f| led(&f.0).unwrap_or_default()).collect();
-        let had = less.grants(host.home(), &[], &had);
-        let mut may = then.grants(host.home(), &before, &places);
+        let had = less.grants(home, &[], &had);
+        let mut may = then.grants(home, &before, &places);
         may.retain(|grant| !had.contains(grant));
         for lost in folders(was) {
             let at = led(&lost.0).unwrap_or_default();
@@ -1144,7 +1149,10 @@ pub fn set(
     all: &[Changes],
     agreed: impl FnOnce(Option<bool>, &Question) -> Result<(), Error>,
 ) -> Result<Changed, Error> {
-    let followed = host.followed(true);
+    // Only what names a folder is judged by where the links lead that this follows.
+    let mut keys = all.iter().flat_map(|app| &app.1).map(|c| c.0);
+    let folder = keys.find(|k| k.starts_with("folder:") || k.starts_with("files.user_folders."));
+    let followed = folder.and_then(|_| host.followed(true).ok());
     let host = followed.as_ref().unwrap_or(host);
     let (home, one) = (host.home(), all.len() == 1);
     let (mut done, mut locks, mut ready) = (Changed::default(), vec![], vec![]);
@@ -1241,7 +1249,7 @@ pub fn set(
                 };
                 let why = format!("SAM could not store all of the change to {name}: {why}. {has}");
                 done.left_out.push(why);
-                (*hide, change.read_only) = (None, vec![]);
+                *hide = None;
             }
         }
     }
