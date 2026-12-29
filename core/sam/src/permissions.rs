@@ -10,7 +10,7 @@
 //   desktop = { wayland = true, x11 = false, gpu = true, sound = true, dbus = true,
 //               links_unasked = false, input_method = false, saved_logins = false,
 //               media_keys = false, show_in_folder = false }
-//   devices = { game_controllers = false }
+//   devices = { game_controllers = false, camera = false }
 //   engine = { nested_sandboxes = false }
 //
 // opened_files is "read-only", "read-write", true, which says "read-write",
@@ -131,10 +131,13 @@ pub struct Desktop {
     pub show_in_folder: bool,
 }
 
+// `camera` gives the cameras themselves (cameras.rs) and, with the desktop's
+// `dbus`, the desktop's portal for them (dbus.rs).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Devices {
     pub game_controllers: bool,
+    pub camera: bool,
 }
 
 // `nested_sandboxes` lets the app build its own inner box, as Electron,

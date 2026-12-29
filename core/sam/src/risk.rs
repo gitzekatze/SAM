@@ -126,7 +126,11 @@ impl Permissions {
                     media_keys,
                     show_in_folder,
                 },
-            devices: Devices { game_controllers },
+            devices:
+                Devices {
+                    game_controllers,
+                    camera,
+                },
             engine: Engine { nested_sandboxes },
         } = self;
         let user = user_folders.iter().map(|(f, access)| {
@@ -189,6 +193,11 @@ impl Permissions {
             ),
             (*gpu, SomeAccess, "use the graphics cards"),
             (*sound, SomeAccess, "play sound and record the microphone"),
+            (
+                *camera,
+                ThinkTwice,
+                "film you with your cameras while it runs, without asking you",
+            ),
             (
                 *dbus,
                 Harmless,

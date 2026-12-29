@@ -100,6 +100,7 @@
 // - with devices.game_controllers, the game controllers that are there, which
 //   SAM lays into the box itself, right before it lets the box go on and
 //   while the app runs (pads.rs);
+// - with devices.camera, the cameras that are there at the start (cameras.rs);
 // - SAM's helper as the box's first process (Bubblewrap's --as-pid-1, so
 //   that the app shares the helper's Landlock domain, which signals within
 //   the box need): it lets the app write /dev (devices' own requests need
@@ -634,11 +635,14 @@ pub fn start(
         rooms::show(&mut twin).map(|()| twin)
     });
     // After the twin, so that no room could ask for a room or shows a
-    // controller.
+    // controller or a camera.
     let asks = links::socket(&mut b, &mine.0, "rooms")?;
     let mut pads = None;
     if permissions.devices.game_controllers {
         pads = Some(pads::show(&mut b, mine.0.join("input"), log, tell)?);
+    }
+    if permissions.devices.camera {
+        crate::cameras::show(&mut b);
     }
     let mut inside = Vec::new();
     let errors = io::stderr().as_fd().try_clone_to_owned().map_err(fail)?;

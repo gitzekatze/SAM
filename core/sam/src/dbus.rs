@@ -24,7 +24,7 @@
 //   signals; every other function of the portal is refused, among them
 //   Screenshot, Background, DynamicLauncher, Trash, Wallpaper,
 //   RemoteDesktop, InputCapture, GlobalShortcuts, Location, Usb,
-//   Clipboard, Secret, Camera and ScreenCast, and every other portal stays
+//   Clipboard, Secret and ScreenCast, and every other portal stays
 //   hidden, Flatpak's spawn portal among them. Then the notification
 //   service and the tray's watcher, the tray's item names (for processes
 //   2 to 12 of the box and items 0 to 2, as the toolkits name them), and
@@ -38,6 +38,13 @@
 //   calls it itself opens any link, and any file it can read, without a
 //   question, as the filter sees no arguments: so without this switch the
 //   filter refuses it, and SAM opens links and files for the app (links.rs);
+// - devices.camera, with dbus: the camera portal too (Camera). It hands the app
+//   a connection to PipeWire, the desktop's server for sound and pictures, on
+//   which PipeWire shows it the cameras alone: no microphone and no screen. The
+//   desktop does not ask for each app and each time: it asks once for the name
+//   it knows a program by, and for one with no name it may not ask at all, or
+//   take an answer that another such program got. So SAM's own question is the
+//   one that counts, and its words say so (risk.rs);
 // - input_method: the sandbox frontends of Fcitx 5 and IBus, never
 //   Fcitx's controller, which can change its settings, and
 //   IBUS_USE_PORTAL: IBus's library uses its frontend only with it or in
@@ -126,8 +133,8 @@ use std::thread::{self, JoinHandle};
 
 pub const PROXY: &str = "/usr/bin/xdg-dbus-proxy";
 
-// The desktop portal's functions an app may call, beside the link portal,
-// which has a switch of its own, and those that need the network.
+// The desktop portal's functions an app may call, beside those that have a
+// switch of their own and those that need the network.
 const PORTAL: [&str; 8] = [
     "Notification",
     "Settings",
@@ -227,6 +234,7 @@ fn rules(permissions: &Permissions, id: &AppId) -> Vec<String> {
         let functions = PORTAL
             .into_iter()
             .chain(d.links_unasked.then_some("OpenURI"))
+            .chain(permissions.devices.camera.then_some("Camera"))
             .chain(network.then_some("NetworkMonitor"))
             .chain(network.then_some("ProxyResolver"))
             .map(|f| format!("portal.{f}.*@{at}"));
