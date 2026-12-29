@@ -129,9 +129,6 @@ impl NewPage {
         page: Page,
         mut notes: Vec<String>,
     ) -> String {
-        if self.stop.is_cancelled() {
-            return "no".into();
-        }
         let given = gio::Cancellable::new();
         self.given.replace(Some(given.clone()));
         let same = notes.get(1..) == Some(&self.notes.borrow()[..]);
@@ -164,10 +161,12 @@ impl NewPage {
                 new.says("yes".into());
             }
         ));
-        while let Some(old) = self.head.does.first_child() {
-            self.head.does.remove(&old);
+        let does = &self.head.does;
+        while let Some(old) = does.first_child() {
+            does.remove(&old);
         }
-        self.head.does.append(&create);
+        does.append(&create);
+        does.set_sensitive(true);
         let shown = adw::PreferencesPage::new();
         // The icon is a light bulb.
         let hint = |says: &str, below: &str| {
@@ -176,9 +175,11 @@ impl NewPage {
                 &ask::signed("dialog-information-symbolic", says, below),
             );
         };
-        let says = "SAM proposes these settings for this app. Adjust them below, then click \
-                    Create Sandbox.";
-        hint("Not sandboxed yet", &format!("{says} {}", page.says));
+        let says = format!(
+            "SAM proposed the settings below. Adjust them, then click Create Sandbox. {}",
+            page.says
+        );
+        hint("Not sandboxed yet", &says);
         let all = ask::leads(
             "Overview",
             "How much this app can reach with the settings below.",
@@ -223,7 +224,6 @@ impl NewPage {
         let (_, changed) = self.main.settings(&shown, &page.rows, &last, &set, &|_| {});
         self.content.set_child(Some(&shown));
         self.content.set_sensitive(true);
-        self.head.does.set_sensitive(true);
         // What is risky by the change itself stands at the row that was changed,
         // too, so it is enough to come past that one.
         let seen = self.seen.borrow();
@@ -241,19 +241,22 @@ impl NewPage {
         let tells = |create: &gtk::Button, works: bool| {
             let says = match works {
                 true => "Create the sandbox with the settings below",
-                false => "First look through everything rated Think twice or Dangerous",
+                false => {
+                    "First look through everything rated Think twice or Dangerous. What is \
+                     Dangerous also needs its switch."
+                }
             };
             create.set_tooltip_text(Some(says));
             create.update_property(&[gtk::accessible::Property::Description(says)]);
         };
-        tells(&create, ends.is_empty());
+        tells(&create, ends.is_empty() && sure.is_none());
         ask::calm(&shown);
         let works = clone!(
             #[weak(rename_to = new)]
             self,
             move |yes| {
                 new.seen.replace(on.clone());
-                tells(&create, true);
+                tells(&create, yes);
                 create.set_sensitive(yes);
             }
         );

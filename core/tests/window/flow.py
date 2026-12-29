@@ -425,7 +425,7 @@ for leaves, where in ("Escape", "Select an AppImage"), ("F10 Up Up Up Return", "
     told = first(asked["may"])
     assert "Downloads (read and change)" in told and "Graphics card" in told
     see("Overview")
-    see("SAM proposes these settings for this app. Adjust them below, then click Create Sandbox.")
+    see("SAM proposed the settings below. Adjust them, then click Create Sandbox.")
     label("Not sandboxed")
     label("Risk of these settings: Think twice")
     see('The app calls itself "asks"')
@@ -463,7 +463,7 @@ label("Risk of these settings: Dangerous")
 paints("d62839")
 run("grim", "dangerous.png")
 time.sleep(1)  # Any other page's button works by now.
-creates(False)
+see("Create Sandbox", lambda part: button(part, "Create Sandbox", False) and "its switch" in part.get_description())
 go("I understand what is Dangerous here")
 key("Return")
 creates(True)
@@ -847,13 +847,12 @@ at("Think twice: ")
 time.sleep(1)  # Until nothing moves any more.
 run("grim", "smallest.png")
 see("Think twice: ", lambda part: has(part, "FOCUSED") and 0 < box(part).y < 294 - 40)
-see("Create Sandbox", lambda part: 0 < box(part).y <= 294 - box(part).height)
-creates(False)
+fits = lambda part: 0 < box(part).y <= 294 - box(part).height
+see("Create Sandbox", lambda part: button(part, "Create Sandbox", False) and fits(part))
 look = "First look through everything rated Think twice or Dangerous"
-see("Create Sandbox", lambda part: part.get_description() == look)
+see("Create Sandbox", lambda part: button(part, "Create Sandbox", False) and look in part.get_description())
 go("Some access")
-creates(True)
-see("Create Sandbox", lambda part: part.get_description() != look)
+see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and look not in part.get_description())
 named()
 key("Escape")
 nothing()
@@ -983,9 +982,8 @@ time.sleep(1)  # Until nothing moves any more.
 run("grim", "large-text-page.png")
 creates(False)
 go("Harmless")
-creates(True)
-see("Create Sandbox", lambda part: 0 < box(part).y <= 294 - box(part).height)
-see("Create Sandbox", lambda part: 0 <= box(part).x <= 360 - box(part).width)
+see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and fits(part))
+see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and 0 <= box(part).x <= 360 - box(part).width)
 key("Escape")
 gone("Create Sandbox")
 see("AppImages found")
@@ -1086,7 +1084,8 @@ time.sleep(1)  # More than a question takes to come.
 assert not any(says in part.get_name() for part in parts() for says in ("Create Sandbox", "A question"))
 
 # Cancel ends an update without a word, and so does the × of its note. The way
-# back ends the look at a new app in the same way.
+# back ends the look at a new app in the same way, also where SAM asks something
+# at that moment.
 update = "Update appimage-example-1 by Example-2.AppImage"
 run("touch", "stand-in/late")
 for end in "Cancel", "Dismiss", "Escape":
@@ -1099,7 +1098,8 @@ for end in "Cancel", "Dismiss", "Escape":
         press(update)
         press(end)
     time.sleep(1)  # More than the end takes.
-    assert not any(text in part.get_name() for part in parts() for text in ("SAM looks", "SAM Did Not"))
+    said = "SAM looks", "SAM Did Not", "A question"
+    assert not any(text in part.get_name() for part in parts() for text in said)
 run("rm", "stand-in/late")
 
 # The page of a new app takes no yes in its first half second. SAM refuses a
@@ -1107,6 +1107,7 @@ run("rm", "stand-in/late")
 # yes counts as long as SAM thinks about a change.
 run("stand-in/sam-jail-gui", "new")
 see("Said before")
+creates(True)
 run("touch", "stand-in/slow")
 to("Older windows (X11)")
 key("space")
@@ -1215,6 +1216,19 @@ for no in "Return", "Escape":
     answer("Cancel", no)
     gone("SAM unpacks the app")
     assert run("cat", "stand-in/answer") == b"no\n"
+
+# The keyboard alone also comes past a risky line that is higher than all there is
+# to see of a question, and the last thing in it.
+size("360x294")
+run("stand-in/sam-jail-gui", "long")
+see("A question")
+time.sleep(1)  # Any other question's button works by now.
+see("Allow", lambda part: button(part, "Allow", False))
+go("Think twice: 1 2 3")
+see("Allow", lambda part: button(part, "Allow", True))
+key("Escape")
+gone("A question")
+size("480x860")
 
 # A question that lacks a rating is a no, and the person sees why.
 run("stand-in/sam-jail-gui", "unrated")
