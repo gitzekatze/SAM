@@ -46,6 +46,9 @@ impl Main {
                 rows.insert(&self.location(one), index);
             }
         }
+        // The toolkit draws a line below each row but the last child, and this text
+        // is one, also while it does not show.
+        self.left.none.set_visible(now.locations.is_empty());
     }
 
     fn location(self: &Rc<Self>, one: &Location) -> ListBoxRow {
