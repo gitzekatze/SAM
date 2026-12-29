@@ -392,7 +392,8 @@ SAM refuses these folders, whatever you set:
 
 Some of this every app may read without being asked for: the parts of `/usr` and
 `/etc` that programs need, such as libraries and certificates, and the fonts,
-themes and icons in your home.
+themes and icons in your home. A setting of its own,
+[All of /usr](permissions.md#all-of-usr), lets an app read the rest of `/usr` too.
 
 What helps is a folder of its own: put the app's work into a folder such as
 `~/Pictures/Example` and allow that one.

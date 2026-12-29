@@ -123,7 +123,9 @@
 //   drive Z: leading to /: taken in, it would refuse, or show read-only,
 //   every grant;
 // - a link that leads into a place of rule 5, such as /usr, which no
-//   grant can show.
+//   grant can show. An app that may see all of /usr (Host::usr) sees what such
+//   a link leads to there: taken in, the links that systemd makes in the
+//   settings folder, to its units in /usr, would refuse every such app.
 //
 // The start places named above count wherever they lead, also to the home
 // or a place of rule 5: that only shows more read-only, which is safe.
@@ -487,7 +489,9 @@ impl Host {
             // its name with a dot refuses it.
             let look = |p: &Path| host.looks.iter().any(|(named, _)| named == p);
             let other = by.is_none() && look(&name) && look(&real.real);
-            if !other && host.keep(&real.real) {
+            // What a variable names counts in a place of rule 5 too, as an app may
+            // be shown all of /usr.
+            if by.is_some() || !other && host.keep(&real.real) {
                 if data {
                     host.data_keys.push(host.keys.len());
                 }
@@ -583,6 +587,19 @@ impl Host {
             named: String::new(),
         });
         matches!(self.aliases("", fd, real, home.as_slice()), Ok(None))
+    }
+
+    // What an app that may see all of /usr is shown: that folder and, where it is
+    // there, Fedora Atomic's /var/usrlocal, to which /usr/local leads. SAM judges
+    // both as granted folders, each with the mounts below it, but does without
+    // rule 5's place /usr, which no other grant may show, and rule 4, as they are
+    // read-only. So no app starts with a /usr that shows the home, a place of
+    // keys, a folder of SAM's, or sockets, as in the runtime folder.
+    pub(crate) fn usr(&self) -> Result<Vec<Shown>, Error> {
+        let mut host = self.followed(false)?;
+        host.system.retain(|place| place.real != Path::new("/usr"));
+        let folder = |at: &str| host.folder(&[], "", "all of /usr", at.as_ref(), Access::ReadOnly);
+        ["/usr", "/var/usrlocal"].into_iter().map(folder).collect()
     }
 
     // aliased for `what` at `real`, of the handle `fd`, and for each mount

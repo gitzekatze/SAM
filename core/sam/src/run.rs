@@ -474,6 +474,7 @@ pub fn start(
         nested_sandboxes: permissions.engine.nested_sandboxes,
         x86_32: record.x86_32,
         network,
+        all_of_usr: permissions.files.all_of_usr,
     };
     let var = |name: &str| std::env::var_os(name);
     let mut b = boxes::base(bwrap, host, var, helper, kind)?;

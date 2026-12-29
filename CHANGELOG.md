@@ -68,6 +68,10 @@ words.
   on, and with neither can an app control your mouse and keyboard. Sharing the
   screen needs [WirePlumber](docs/permissions.md#wireplumber) before 0.5.15 or
   from 0.5.20 on, as the versions between would open your microphone with it.
+- An app can read [all of `/usr`](docs/permissions.md#all-of-usr) with a new
+  permission, for example an editor that starts compilers. It can change nothing
+  there, but reach a program that listens there. The permission is rated "Think
+  twice" and off until you turn it on.
 - An app with the graphics card finds CUDA's libraries in `/opt` and
   `/usr/local`. Where a link outside `/usr` leads to them that is not root's,
   SAM leaves them out, as an app could have made it, and names the link.

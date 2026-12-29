@@ -78,6 +78,7 @@ fn run(nested: bool, twin: bool, limits: Limits, name: &str) -> (String, PathBuf
         nested_sandboxes: nested,
         x86_32: false,
         network: false,
+        all_of_usr: false,
     };
     let mut b = base(&Bubblewrap::find().unwrap(), &host, var, helper, kind).unwrap();
     for (fd, at) in host.looks().unwrap() {
