@@ -62,7 +62,7 @@
 // remove still finds all (shown()), also where the app's record is broken. Where
 // the other program, or the person, has put another file in the place of an entry
 // since, that stays, and SAM names what it kept. SAM deletes only its own cover,
-// and only as it wrote it.
+// and only as it wrote it, also in part or empty.
 //
 // SAM hides less than others() finds: only what starts nothing else (only()),
 // by the very path in the app's record, and through no link in the person's
@@ -207,7 +207,8 @@ pub(crate) fn remove(data: &Path, id: &AppId) -> Option<String> {
 //
 // With `hides` SAM then hides for that app what it can, says so first, and
 // returns and names only the rest. While it looks it holds no lock, as an app
-// must not wait for that before it starts.
+// must not wait for that before it starts, nor while the desktop lists anew
+// what is left.
 pub fn others(
     host: &Host,
     appimage: &Path,
@@ -228,6 +229,7 @@ pub fn others(
     let mut others = rx.try_iter().take(20).collect();
     let all = all && rx.try_recv().is_err();
     let hid = hides.and_then(|id| hide(host, id, &mut others));
+    let hid = hid.inspect(|_| refresh(&host.data));
     let entry = |other| {
         format!(
             "The menu or autostart entry {} starts this AppImage without SAM's box; delete it, or switch it off \
@@ -273,11 +275,10 @@ fn hide(host: &Host, id: &AppId, others: &mut Vec<String>) -> Option<String> {
         if own {
             intake::noreplace(&at, &kept(id, &at, n)).ok()?;
         }
-        if login || menus(host).iter().any(|menu| menu.join(name).exists()) {
-            let mut file = fs::File::create_new(&at).ok()?;
-            file.write_all(cover(id).as_bytes()).ok()?;
-        }
-        Some(())
+        let covers = login || menus(host).iter().any(|menu| menu.join(name).exists());
+        let cover = || fs::File::create_new(&at)?.write_all(cover(id).as_bytes());
+        // One that SAM moved is hidden, whether or not it could write the cover.
+        (covers && cover().is_ok() || own).then_some(())
     };
     let hid = others.extract_if(.., |found| hide(found.as_ref()).is_some());
     let hid = hid.map(quoted).reduce(|all, one| all + ", " + &one)?;
@@ -295,10 +296,12 @@ fn hide(host: &Host, id: &AppId, others: &mut Vec<String>) -> Option<String> {
 // only letters, digits and marks that mean nothing in a command, so no quote or
 // blank in it can make another word the program. Each other command, of a
 // further action, has the path as a word, as the one by which a tool deletes the
-// AppImage. "\0" stands for the path here, as no command can hold that.
+// AppImage. "\0" stands for the path here, as no command can hold that. A path
+// with a blank counts in quotes alone, as without them it is several words.
 fn only(text: &str, at: &Path) -> bool {
     let (at, mut text) = (at.to_string_lossy(), text.to_owned());
-    for quote in ["\"", "'", ""] {
+    let blank = usize::from(at.contains(char::is_whitespace));
+    for quote in &["\"", "'", ""][..3 - blank] {
         text = text.replace(&format!("{quote}{at}{quote}"), "\0");
     }
     let sets = |word: &&str| {
@@ -327,7 +330,8 @@ fn only(text: &str, at: &Path) -> bool {
 // and says what it cannot, with what the person can do (see the top of this
 // file). What is back already, or was not hidden yet when a SAM was killed, needs
 // nothing. A file of SAM's own that such a SAM wrote only in part, or not at all
-// yet, is as good as a whole one.
+// yet, is as good as a whole one. The links stay until the caller deletes them,
+// as its last step: where one before that fails, SAM can name the same again.
 pub(crate) fn shown(home: &Path, id: &AppId) -> Vec<String> {
     let notes = id.folder(home).join("hidden");
     let stays = (0..NOTES).rev().filter_map(|n| {
@@ -341,16 +345,13 @@ pub(crate) fn shown(home: &Path, id: &AppId) -> Vec<String> {
         let back = uncovered.and_then(|()| intake::noreplace(&kept, &at));
         let why = back.err().filter(|e| e.kind() != io::ErrorKind::NotFound)?;
         Some(format!(
-            "SAM cannot bring back {}: {why}. To do it yourself, delete what lies there and rename \
-             {} to that, if there is such a file",
+            "SAM cannot bring back {}: {why}. If you want the kept one instead, move what lies \
+             there away and rename {} to that, if there is such a file",
             quoted(at),
             quoted(kept)
         ))
     });
-    let stays = stays.collect();
-    // Where the setting is off, that is a file, which stays.
-    let _ = fs::remove_dir_all(&notes);
-    stays
+    stays.collect()
 }
 
 // How many entries SAM can hide for one app at a time.

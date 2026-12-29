@@ -656,8 +656,10 @@ pub fn set(
     match changes.iter().rev().find(|c| c.0 == HIDE) {
         Some((_, "off")) => {
             change.read_only.extend(menu::shown(host.home(), &id));
-            menu::refresh(&host.data);
+            let _ = fs::remove_dir_all(&hidden);
             replace(&hidden, "")?;
+            drop(held);
+            menu::refresh(&host.data);
         }
         Some(_) => {
             let _ = fs::remove_file(hidden);
