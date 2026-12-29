@@ -233,7 +233,7 @@ A SAM that is installed stays as it is.
 | Tool | What it does |
 |---|---|
 | apt | It says that it could not verify the signature, and goes on with the index that it had, if any. |
-| dnf | It leaves SAM's repository out, so that it may find no `sam-jail` to install. `/var/log/dnf5.log` names the reason. |
+| dnf | It names the error and leaves SAM's repository out, so that it may find no `sam-jail` to install. The rest of the update goes on. |
 | pacman | It stops at `failed to synchronize all databases` and updates nothing, not even the packages of Arch Linux. This also happens when SAM's page cannot be reached. To update the rest, put a `#` in front of the line `[sam-jail]` and of the two below it in `/etc/pacman.conf`, until the fault is gone. |
 
 ## Check the computer
