@@ -1362,7 +1362,8 @@ pub fn set(
             if like {
                 change.asks |= !change.may.is_empty();
                 lost.extend(takes(&id, &was, &changes));
-                // What has a label can be risky, and so can any start option.
+                // Of what no preset holds, these rows alone are "Think twice" or worse,
+                // and so is any start option (risk.rs).
                 let on =
                     settings().filter(|row| row.5 == ALL && row.4 && set_to(&was, row.0) != "off");
                 let text = was.launch != Default::default();

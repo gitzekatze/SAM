@@ -1237,14 +1237,15 @@ anything rated *Dangerous*. A proposal grants nothing by itself.
   get a new folder whose path leads to another place, unless it is one of your
   user folders. SAM stores what is rated lower, or takes something away, without a
   question. Launch arguments and variables count as new with each change of their
-  text, and the question shows the whole text. For several apps at once there is one question. Each of its lines
-  names the apps that it is about, and it names each app that SAM leaves out, with
-  the reason. A change that is not done for all of them ends with an exit code of
-  its own, 3.
+  text, and the question shows the whole text. For several apps at once there is
+  one question. Each of its lines names the apps that it is about, and it names each
+  app that SAM leaves out, with the reason. A change that is not done for all of
+  them ends with an exit code of its own, 3.
 - **Giving an app a preset:** where the app could do anything new by it, whatever
   the rating, as you name only the preset and none of its settings. The question
-  also says what SAM takes from each app. Where a preset only takes away, SAM does
-  not ask, but says what it took.
+  also says what SAM takes from each app, and which risky settings stay on, as no
+  preset holds them, such as X11 or the SSH agent. Where a preset only takes away,
+  SAM does not ask, but says both.
   A preset is a file of yours that other programs can change, too, so SAM trusts
   nothing in it: it judges what the file holds for each app at the moment you give
   it, by the same place rules as any other change. It reads at most 64 KiB, and
