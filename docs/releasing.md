@@ -136,31 +136,55 @@ only read the files. The rest happens in the test machines.
    archives with `xz -d`, and compare them with `cmp`.
 5. From the second release on, install the published version on each system with
    the lines of [Install SAM](install.md), add an app and let it save something.
-6. Unpack `pages-VERSION.tar` to `/srv`. Type the lines of
-   [Install SAM](install.md) with `file:///srv/packages/` in place of the page's
-   address, and change nothing else, so that every check stays on. Install SAM,
-   or upgrade it with the system's normal update.
-7. `sam-jail version` names the new version. In the three machines, an app that
-   was there starts and finds what it saved, and a new one can be added and
-   started. On Ubuntu, `sudo aa-status` lists `sam-jail`.
-8. Change one byte of the index in the system's folder below `/srv`, and update
-   again: the system's tool must refuse it. The file is `InRelease` for apt,
-   `repodata/repomd.xml` for dnf and `sam-jail.db` for pacman. dnf looks at it
-   again only with `dnf --refresh upgrade`.
+6. Unpack `pages-VERSION.tar` to `/srv`. In the system's folder there, keep a
+   copy of the index, and change one byte in it. The index is `InRelease` for
+   apt, where the byte lies above the signature, `repodata/repomd.xml` for dnf
+   and `sam-jail.db` for pacman. This comes before the upgrade, as afterwards
+   there is nothing new left to refuse.
+7. Type the lines of [Install SAM](install.md) with `file:///srv/packages/` in
+   place of `https://gitzekatze.github.io/SAM/packages/`, and change nothing else,
+   so that every check stays on. Then install SAM, or update it with the command
+   of that page. **The installed version has to stay, and nothing of the new one
+   may come in.** Without an installed one, SAM cannot be installed. What the
+   tools show for it differs:
+   - apt reports that it could not verify the signature. Where it has an older
+     index of the same address, it only warns, goes on with that one and ends
+     well;
+   - dnf leaves SAM's repository out, and an update ends well, because of
+     `skip_if_unavailable=1`. The reason is in `/var/log/dnf5.log`;
+   - pacman stops at `failed to synchronize all databases`, and updates nothing,
+     not even the system's own packages.
+8. Put the copy of the index back and repeat the command, for dnf with
+   `--refresh`. Now the new version comes in, and `sam-jail version` names it. In
+   the three machines, an app that was there starts and finds what it saved, and
+   a new one can be added and started. On Ubuntu, `sudo aa-status` lists
+   `sam-jail`.
 9. Remove SAM with the lines of [Install SAM](install.md). Then
    `find /usr /etc -name '*sam-jail*' -o -name '*gitzekatze*' -o -path /usr/libexec/sam`
-   prints nothing.
+   prints nothing. It looks nowhere else, and some things do stay: SAM's packages
+   and index in pacman's `/var/cache/pacman/pkg` and `/var/lib/pacman/sync`, its
+   index and key in dnf's `/var/cache/libdnf5`, and on Ubuntu the loaded rule of
+   AppArmor until the next start of the computer.
 
 ## Trying the scripts without the release key
 
 `sign.sh` has no switch for a trial. In a test machine, everything it meets can
 be replaced from outside: a stand-in for GitHub's program `gh` that comes first
 in `PATH`; a local repository that git's setting `url.….insteadOf` puts in place
-of the one on GitHub; and a throwaway key, whose public part takes the place of
+of the one on GitHub; a throwaway key, whose public part takes the place of
 `sam-release-key.asc` in the copy that the script runs from and on `main` of the
-local repository.
+local repository; and the window that asks for the passphrase. For the last,
+`pinentry-program` in `gpg-agent.conf` names a program that answers with the
+passphrase of the throwaway key. Handing it to `gpg-agent` beforehand is not
+enough, as the script lets the agent forget it before it signs.
+
+To install what was signed this way, put the throwaway key's file and its
+fingerprint in the place of SAM's in the lines of [Install SAM](install.md).
 
 ## Who could swap a file, and what stops them
+
+What this means for the people who install SAM is in
+[What you trust](trust.md).
 
 | Where | Who could try | What stops them | What it does not stop |
 |---|---|---|---|
@@ -200,7 +224,14 @@ local repository.
 - **Bubblewrap:** `core/packaging/source.sh` names its version and checksum, and
   says what comes before a new one.
 - **A new Fedora:** it joins the jobs `core` once its beta is out. Until then SAM
-  stays installed at its old version on such a computer.
+  stays installed at its old version on such a computer. The release that brings
+  its first package adds the system to the table in
+  [Install SAM](install.md#which-systems); a new Ubuntu or Debian also needs its
+  lines there.
+- **The key, or a line for installing:** [Install SAM](install.md) and
+  [What you trust](trust.md) name the tag of a release, from which people take
+  the key and the page itself. The tag stays the same as long as the key and the
+  lines do. A release that changes one of them puts its own tag there.
 - **A bad release** is repaired by a newer one, never taken back: a normal update
   does not go back to an older version. Only the upgrade to a new Fedora
   (`dnf system-upgrade`) does, unless it is told `--no-downgrade`.

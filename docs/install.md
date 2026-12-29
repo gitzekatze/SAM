@@ -11,6 +11,9 @@ from which your system's package manager (`apt`, `dnf` or `pacman`) fetches
 programs and their updates. You add SAM's repository once. From then on, your
 system's normal update brings new versions of SAM as well.
 
+SAM 0.2.0 is for people who want to test it. GitHub marks it as a *pre-release*,
+and you may meet faults. Please [report them](https://github.com/gitzekatze/SAM/issues/new/choose).
+
 You need a terminal, the right to install software (`sudo`), and an internet
 connection. The commands on this page are for the shell Bash. If your terminal
 uses another one, such as fish, type `bash` first.
@@ -241,6 +244,11 @@ that one of them is missing only when you add an app.
 [The guide](guide.md#check-this-computer) explains the answer, and goes on with
 your first app. SAM's window lies in your application menu.
 
+SAM's tests run on GitHub's machines and do not cover the drivers of real
+graphics cards. If yours uses NVIDIA's own driver and an app does not show its
+window or draws it wrongly, please
+[report it](https://github.com/gitzekatze/SAM/issues/new/choose).
+
 ## Update SAM
 
 SAM does not look for updates itself. With the package, the normal update of
@@ -341,9 +349,10 @@ sudo pacman-key --delete AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6
 ```
 
 Then delete the three lines that begin with `[sam-jail]` from
-`/etc/pacman.conf`. pacman keeps the packages that it fetched in
-`/var/cache/pacman/pkg`. `sudo pacman -Sc` asks, and then deletes there all that
-is not installed in this version, SAM's packages and others.
+`/etc/pacman.conf`. pacman still keeps the packages that it fetched, in
+`/var/cache/pacman/pkg`, and SAM's index. `sudo pacman -Sc` asks, and then
+deletes every package there that is not installed in the same version, SAM's and
+others, and the index of each repository that you no longer use.
 
 The file `sam-release-key.asc` that you fetched lies in the folder where you
 typed the commands, and can go as well.

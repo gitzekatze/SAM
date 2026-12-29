@@ -12,7 +12,7 @@ each one may do. Apps from Flatpak come with a sandbox; AppImages do not.
 
 > [!NOTE]
 > The new SAM has no release yet. You can
-> [build it from its source code](docs/install.md).
+> [build it from its source code](docs/install.md#build-sam-from-its-source-code).
 
 ## What SAM does
 
@@ -77,10 +77,12 @@ Bubblewrap 0.12.0 and a repaired xdg-dbus-proxy, or newer ones. The tests run on
 GitHub's machines. SAM is developed on CachyOS, which is based on Arch; the
 other systems have not been tried on real computers yet.
 
-## Build it from source
+## Install it
 
-[Install SAM](docs/install.md) names the packages for each system and the
-commands to build, install, update and remove SAM.
+[Install SAM](docs/install.md) has the commands for each system: to install,
+update and remove SAM as a package, and to build it from its source code.
+[What you trust](docs/trust.md) says who can put something into such a package,
+what is checked, and where the checks end.
 
 ## How SAM is built and tested
 
@@ -116,7 +118,8 @@ report it privately ([SECURITY.md](SECURITY.md)).
 
 | Page | What it is for |
 |---|---|
-| [Install SAM](docs/install.md) | building and installing SAM on your system |
+| [Install SAM](docs/install.md) | installing, updating and removing SAM, and building it yourself |
+| [What you trust](docs/trust.md) | whom you trust when you install SAM, and what is checked |
 | [Guide](docs/guide.md) | using SAM, by window and command line |
 | [Permissions](docs/permissions.md) | every permission, its rating and its key |
 | [Security](docs/security.md) | what SAM protects, and where that ends |
