@@ -70,13 +70,19 @@ fn systems(place: &str) -> bool {
 }
 
 // What the changed AppImage of an app SAM has may do with the app's private
-// home, and when to agree: `there`, it lies where the old one did.
-pub fn saved(there: bool) -> (Risk, String) {
-    let only = match there {
+// home, and when to agree: `there`, it lies where the old one did. Where the
+// person `removed` the app, that says nothing: a file that lies there now may be
+// any new download by that name.
+pub fn saved(there: bool, removed: bool) -> (Risk, String) {
+    let all = match removed {
+        true => "all that the removed app saved, such as logins",
+        false => "all the app saved",
+    };
+    let only = match there && !removed {
         true => "you replaced the file yourself or know who did",
         false => "you know who made this file",
     };
-    let words = format!("read and change all the app saved, so agree only if {only}");
+    let words = format!("read and change {all}, so agree only if {only}");
     (Risk::ThinkTwice, words)
 }
 
@@ -261,12 +267,15 @@ impl Permissions {
 // What SAM asks the person, on a terminal or through the program that asks
 // for it (sam-jail.rs): its title, the word that means yes, what SAM says,
 // and what the app may do after a yes, each with its rating, the riskiest
-// last, right above where they answer; nothing where it grants nothing. `page`
-// is for a program alone: the page of a new app, on which the person may change
-// a setting instead of an answer (apps::page), and null for any other question.
+// last, right above where they answer; nothing where it only deletes. `keep`
+// names a second yes, which deletes less, as it keeps what an app saved, and is
+// empty for a question without one. `page` is for a program alone: the page of a
+// new app, on which the person may change a setting instead of an answer
+// (apps::page), and null for any other question.
 pub struct Question {
     pub title: &'static str,
     pub button: &'static str,
+    pub keep: &'static str,
     pub says: String,
     pub may: Vec<(Risk, String)>,
     pub page: Value,
@@ -283,6 +292,7 @@ impl Question {
         Question {
             title,
             button,
+            keep: "",
             says,
             may,
             page: Value::Null,
@@ -310,7 +320,7 @@ impl Question {
     pub fn json(&self) -> Value {
         let may = self.may.iter();
         let may = may.map(|(risk, words)| json!({"rating": risk, "words": words}));
-        json!({"title": self.title, "button": self.button, "says": self.says,
+        json!({"title": self.title, "button": self.button, "keep": self.keep, "says": self.says,
                "may": may.collect::<Vec<_>>(), "page": self.page})
     }
 }
