@@ -554,7 +554,7 @@ press("Remove, Delete Its Files")
 at("Add an app")
 gone("appimage-asks-1")
 size()
-see("Select an App")
+see("Add Your First App")
 key("F10 Up Return")
 assert gui.wait(20) == 0
 
