@@ -990,8 +990,8 @@ fn reviewed(
 // to run, so SAM then refuses. It offers to keep the files only where it could
 // (Record::kept), and else says how to get at them. Of an app that was removed
 // before, only what it saved is left, so then the question is about that alone;
-// but where that remove stopped half-way, the program is still there, as it goes
-// last (run::remove), and SAM asks as the first time.
+// but where its program is still there, as that remove or a later add was
+// stopped (run::remove), SAM asks as the first time.
 fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
     let (home, runtime) = (needed("HOME")?, needed("XDG_RUNTIME_DIR")?);
     let data = places::data(|name| std::env::var_os(name), &home);

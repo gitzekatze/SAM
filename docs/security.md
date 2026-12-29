@@ -1067,10 +1067,11 @@ folder that holds something SAM did not make.
 app's private home, its settings, its icon and its record, for your account
 alone as before, and looks at nothing in that home. SAM first notes the removal
 in the record, so the app does not start any more, also where the removal was
-stopped half-way. To end such a removal, run the same command again: SAM asks
-again, and you can still keep what the app saved. SAM keeps nothing where the
-settings were changed outside SAM and you have not confirmed them, or where it
-cannot read them: it says so, and offers only to delete all.
+stopped half-way. To end such a removal, run the same command again. Unless the
+command itself holds your answer, SAM asks again, and you can still keep what
+the app saved. SAM keeps nothing where the settings were changed outside SAM and
+you have not confirmed them, or where it cannot read them: it says so, and
+offers only to delete all.
 
 Kept files may hold logins, so it matters who gets them. SAM gives them to an
 AppImage only with your yes to a question that says so, or with a script's yes

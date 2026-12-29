@@ -1224,7 +1224,8 @@ pub fn close(home: &Path, runtime: &Path, id: &AppId) -> Result<(), Error> {
 // or cannot be read, the app stays whole. One that comes in between stops the
 // remove half-way, but loses nothing either (intake::removed). Once it holds
 // the lock it also asks `still` whether the app is the one the person's yes was
-// for: while SAM asked, another may have got the ID.
+// for: while SAM asked, another may have got the ID. It says so too where it
+// does not get the lock, as whoever holds that is then no concern of theirs.
 //
 // With `keep` the app's private home stays, with its settings, its record and
 // its icon, for a later add (intake::renew). SAM neither changes nor looks into
@@ -1233,8 +1234,9 @@ pub fn close(home: &Path, runtime: &Path, id: &AppId) -> Result<(), Error> {
 // marks the record, which also frees the names the app learned: from then on the
 // app does not start, whatever a remove that was stopped left of it, and the
 // same remove goes on from there; where SAM itself stops at an error, it says
-// so. The program goes last, so as long as that is there, a remove was stopped.
-// SAM marks no record that it cannot read, or that something else changed, as
+// so. The program goes last, so where that is still there, the remove was
+// stopped, or an add that took the files up again was (intake::renew). SAM
+// marks no record that it cannot read, or that something else changed, as
 // its check would then vouch for that: then it fails, and all stays.
 pub fn remove(
     home: &Path,
@@ -1245,7 +1247,7 @@ pub fn remove(
     still: impl Fn() -> bool,
 ) -> Result<Option<String>, Error> {
     let id = AppId::new(id)?;
-    let _held = locked(runtime, &id, Some("remove its sandbox"))?;
+    let held = locked(runtime, &id, Some("remove its sandbox"));
     if !still() {
         return Err(Error::Failed(format!(
             "{} changed while SAM asked, so SAM removed nothing. Remove it again to see the \
@@ -1253,6 +1255,7 @@ pub fn remove(
             id.as_str()
         )));
     }
+    let _held = held?;
     let app = id.folder(home);
     let program = app.join("app");
     let whole = open_folder(&app, 0).and_then(|f| match keep && !boxes::identity(&f)?.2 {
