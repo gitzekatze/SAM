@@ -27,8 +27,8 @@ use std::rc::Rc;
 
 pub struct AppPage {
     main: Rc<Main>,
-    id: String,
-    pub page: adw::NavigationPage,
+    pub id: String,
+    page: adw::NavigationPage,
     // Says that the app runs. It comes and goes beside the content, which so
     // stays as it is, with the person's place in it.
     banner: gtk::Widget,
@@ -73,18 +73,22 @@ fn way(to: &str) -> Option<&'static str> {
     }
 }
 
-// Opens the page of the app `id`, in place of another app's.
+// Opens the page of the app `id` in place of all that is open, and marks its
+// row. Where that page is open already, only what lies above it goes, and the
+// keyboard comes to it, but not to the button that closes the app: a second
+// Enter would press that.
 pub fn open(main: &Rc<Main>, id: &str) {
-    if main.open.take().is_some() {
-        main.pages.pop();
+    if let Some(now) = main.open.borrow().iter().find(|now| now.id == id) {
+        main.pages.pop_to_page(&now.page);
+        now.content.child_focus(gtk::DirectionType::TabForward);
+        return;
     }
-    main.last.replace(id.to_owned());
     let content = adw::Bin::new();
     content.set_sensitive(false);
     let banner = ask::banner("");
     banner.set_button_label(Some("_Close the App"));
-    let page = page(id, &below(&banner, &content), None);
-    main.pages.push(&page);
+    let page = page(id, &below(&banner, &content), &adw::HeaderBar::new());
+    main.pages.replace(std::slice::from_ref(&page));
     let app = Rc::new(AppPage {
         main: main.clone(),
         id: id.to_owned(),
@@ -103,6 +107,8 @@ pub fn open(main: &Rc<Main>, id: &str) {
         move |_| app.stop()
     ));
     main.open.replace(Some(app));
+    main.split.set_show_content(true);
+    main.mark();
     main.refresh();
 }
 
@@ -145,10 +151,14 @@ impl AppPage {
                 }
             }
             Err(e) => {
-                self.main.pages.pop_to_tag("apps");
+                let (main, id) = (self.main.clone(), self.id.clone());
+                main.split.set_show_content(false);
                 // Not waited for: that would hold up the next read.
                 glib::spawn_future_local(async move {
                     ask::tell(&window, "SAM Cannot Show the App", &e.why).await;
+                    // Until now the message had the focus.
+                    main.last.replace(id);
+                    main.refresh();
                 });
             }
         }
@@ -216,10 +226,16 @@ impl AppPage {
             };
             if !title.is_empty() {
                 let way = way(to).unwrap_or("Show the _Log");
+                let aside = main.aside();
                 if ask::offer(window, &format!("{id} {title}"), &why, Some(way)).await {
                     app.leads(to);
                 }
                 app.again.set(true);
+                // The page may be another one by now, without what had the
+                // focus: a grey one gets it (show()).
+                if !aside {
+                    app.content.set_sensitive(false);
+                }
             }
             main.refresh();
         });
@@ -287,7 +303,7 @@ impl AppPage {
             let (args, window) = (["stop".as_ref(), app.id.as_ref()], &app.main.window);
             let done = sam::<IgnoredAny>(window, &args, &gio::Cancellable::new()).await;
             if let Err(e) = done {
-                ask::tell(window, "SAM Did Not Close the App", &e.why).await;
+                ask::tell(window, &format!("SAM Did Not Close {}", app.id), &e.why).await;
             }
             app.main.soon();
         });
@@ -333,19 +349,21 @@ impl AppPage {
                 Ok(_) if args[0] == "remove" => {
                     app.main.toast(&format!("SAM removed {}", app.id));
                     if app.stays() {
-                        app.main.pages.pop_to_tag("apps");
+                        app.main.split.set_show_content(false);
                     }
                 }
                 // Who said no knows. SAM may have done a part of it.
                 Err(e) if e.answer != "needs-yes" => {
-                    let title = if args[0] == "set" {
-                        "SAM Did Not Finish the Change"
+                    let what = if args[0] == "set" {
+                        "Change"
                     } else if args[0] == "review" {
-                        "SAM Did Not Finish the Review"
+                        "Review"
                     } else {
-                        "SAM Did Not Finish the Removal"
+                        "Removal"
                     };
-                    if ask::offer(window, title, &e.why, way(&e.answer)).await {
+                    // Another app's page may be open by now.
+                    let title = format!("SAM Did Not Finish the {what} of {}", app.id);
+                    if ask::offer(window, &title, &e.why, way(&e.answer)).await {
                         app.leads(&e.answer);
                     }
                 }
@@ -363,8 +381,12 @@ impl AppPage {
     }
 
     // Shows `now`. What SAM said gets the focus, if no change does: first the
-    // warnings, above the app, then the hints of its add.
+    // warnings, above the app, then the hints of its add. But where the person is
+    // on the left side, the focus stays there, unless this page is grey: it is
+    // new then, or changed, and a question that closed above a grey page leaves
+    // the focus on the left.
     fn show(self: &Rc<Self>, now: Shown) {
+        let aside = self.content.get_sensitive() && self.main.aside();
         let (info, app) = (&now.info, &now.info.app);
         let shown = adw::PreferencesPage::new();
         let says = match &app.state[..] {
@@ -474,7 +496,10 @@ impl AppPage {
         // again as the person comes back.
         let on_top = self.main.pages.visible_page().as_ref() == Some(&self.page);
         self.again.set(!on_top);
-        if on_top {
+        if on_top && !aside {
+            // At once, and to its place once that has a layout: a list that is
+            // built anew in between would put the keyboard back to its own row.
+            self.content.child_focus(gtk::DirectionType::TabForward);
             focus(&changed.unwrap_or_else(|| seen.into_iter().next().unwrap_or(named).upcast()));
         }
         self.shown.replace(Some(now));

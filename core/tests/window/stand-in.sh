@@ -10,7 +10,8 @@
 # one called "x11", rated "Think twice", with a note before it, and one called
 # "unrated", without a rating; it writes the answer down and when it asked and
 # got it, and after a yes it is done once `slow` is gone, with a note then. Any
-# other file is to unpack itself first.
+# other file is to unpack itself first. set and remove ask and wait in the same
+# way, remove without a note.
 stopped() {
     echo '{"note": "A note"}'
     echo '{"ok": false, "error": "It was stopped"}'
@@ -50,6 +51,7 @@ add*/x11*)
     echo '{"note": "Said before"}'
     rating='"rating": "think-twice", '
     ;;
+remove* | set*) rating='"rating": "think-twice", ' ;;
 add*/unrated*) ;;
 add*) exec echo '{"ok": false, "error": "It asks", "data": {"answer": "needs-self-unpack"}}' ;;
 esac
@@ -61,5 +63,5 @@ date +%s%N >given
 echo "$answer" >answer
 [ "$answer" = yes ] || exec echo '{"ok": false, "error": "No", "data": {"answer": "needs-yes"}}'
 gone slow
-echo '{"note": "Said after"}'
+[ "$2" = remove ] || echo '{"note": "Said after"}'
 echo "$done"

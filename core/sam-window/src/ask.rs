@@ -20,11 +20,15 @@ use std::time::Duration;
 #[expect(clippy::disallowed_methods)]
 fn plain<Row>(row: Row, title: &str, subtitle: &str) -> Row
 where
-    Row: IsA<adw::PreferencesRow> + IsA<adw::ActionRow>,
+    Row: IsA<adw::PreferencesRow> + IsA<adw::ActionRow> + IsA<gtk::Accessible>,
 {
     row.set_use_markup(false);
     row.set_title(title);
     row.set_subtitle(subtitle);
+    // The toolkit names the subtitle as what describes the row, but then finds
+    // no description in it, and a screen reader hears none.
+    row.reset_relation(gtk::AccessibleRelation::DescribedBy);
+    row.update_property(&[gtk::accessible::Property::Description(subtitle)]);
     row
 }
 
@@ -98,6 +102,13 @@ pub fn button(label: &str, name: &str) -> gtk::Button {
     button
 }
 
+// The button that lets the person choose an AppImage to add.
+pub fn adds() -> gtk::Button {
+    let button = button("_Add…", "Add an app");
+    button.set_action_name(Some("win.add"));
+    button
+}
+
 // A page that only says something, with one button.
 pub fn status(title: &str, says: &str, button: &gtk::Button) -> adw::StatusPage {
     button.set_halign(gtk::Align::Center);
@@ -106,6 +117,15 @@ pub fn status(title: &str, says: &str, button: &gtk::Button) -> adw::StatusPage 
         .title(title)
         .description(glib::markup_escape_text(says))
         .child(button)
+        .build()
+}
+
+// What stands beside the list where nothing is open; `says` is the window's own.
+pub fn start(title: &str, says: &str) -> adw::StatusPage {
+    adw::StatusPage::builder()
+        .icon_name(crate::ID)
+        .title(title)
+        .description(says)
         .build()
 }
 
