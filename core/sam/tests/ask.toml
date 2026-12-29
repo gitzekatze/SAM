@@ -11,10 +11,10 @@
 # missing in the question, or one more, is an error. Of a question's page it
 # keeps the rows in the file `rows` and shows the rest, and beside it each thing
 # the app may do that no row tells which is on. `stored` says whether the app
-# has just these rows by now, and the one that a new app does not have yet. terminal.py answers "y" on a terminal. `review`
-# shows what a script gets from a review: its exit code, the answer, the ratings
-# and the settings; `named` is the checksum in that reply, and `confirm` a review
-# with it.
+# has just these rows by now, and the one that a new app does not have yet.
+# terminal.py answers "y" on a terminal. `review` shows what a script gets from a
+# review: its exit code, the answer, the ratings and the settings; `named` is the
+# checksum in that reply, and `confirm` a review with it.
 tools = '''
 exec 2>&1
 unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY

@@ -29,7 +29,7 @@ turn() { "$0" set $app menu.hide_others=$1 2>&1; }
 brief() {
     sed -e 's/.*SAM hid what would.* box: \(.*\)[.] With it goes.*/hid \1/' \
         -e 's/.*entry \(".*"\) starts this.*/names \1/' \
-        -e 's/.*bring back \(".*"\): \(.*\)[.] To do.* rename \(".*"\) to.*/stays \1, kept \3: \2/' \
+        -e 's/.*bring back \(".*"\): \(.*\)[.] If you.* rename \(".*"\) to.*/stays \1, kept \3: \2/' \
         -e 's|"[^"]*/\([^/"]*\)"|\1|g' -e 's/[.]desktop//g'
 }
 sums() {
@@ -585,10 +585,11 @@ or remove the app
 # own tool waits at it until SAM ends that after 5 s. Where a command would keep
 # SAM busy, it stops looking after 5 s, hides what it found until then, and says
 # that it did not get through them all. The app can start while SAM looks, as SAM
-# does not hold its lock then. So it says where there are more than the 20
-# entries it takes at a time: it hides those of the 20 that it can, and names the
-# rest of them. Each time the app is new, as `anew` removes the one before, which
-# brings all back.
+# does not hold its lock then: the row waits until SAM has stored that the setting
+# is on, just before it looks, and gets the lock well within the 5 s. SAM also
+# says where there are more than the 20 entries it takes at a time: it hides those
+# of the 20 that it can, and names the rest of them. Each time the app is new, as
+# `anew` removes the one before, which brings all back.
 hostile = ['''
 format = 1
 ''', '''
@@ -612,8 +613,9 @@ timeout 60 "$0" --json add App.AppImage $yes 2>/dev/null | found
 rm $menu/pipe.desktop; anew
 { printf '[Desktop Entry]\nExec='; yes '"/' | head -n 300000 | tr -d '\n'; } >$menu/slow.desktop
 "$0" --json add App.AppImage $yes 2>said | found; grep through said
-turn true >said & sleep 2
-flock -sn "$XDG_RUNTIME_DIR/sam-jail/.$app.lock" echo "free to start"; wait; grep -c through said
+turn off >said; turn true >said &
+for i in $(seq 20); do [ ! -e .local/share/sam-jail/apps/$app/hidden ] || sleep 0.1; done
+flock -s -w 2 "$XDG_RUNTIME_DIR/sam-jail/.$app.lock" echo "free to start"; wait; grep -c through said
 rm $menu/slow.desktop; anew; for i in $(seq 40); do put $menu/c$i "$run"; done
 add >said; grep 'SAM hid' said | grep -o '[.]desktop"' | wc -l; grep -c 'starts this AppImage' said
 grep through said
@@ -640,7 +642,8 @@ sam-jail: SAM did not get through every menu and autostart entry, so more of the
 # starts another program, and always one at the login. The desktop offers none of
 # them then. With the setting off, by a remove and by an uninstall each comes back
 # with the very bytes and mode, and nothing of SAM's is left. `opens` asks for the
-# file type of one, which the desktop's list lost while SAM hid it.
+# file type of one, which the desktop's list loses as SAM hides it, and has again
+# once it is back.
 'hides it' = ['''
 format = 1
 ''', '''
@@ -670,7 +673,7 @@ add; offers
 cat $menu/system.desktop
 for at in $login/login $menu/odd; do cmp $menu/system.desktop $at.desktop; done
 "$0" info $app | grep -A 1 '^    Hide'; "$0" --json info $app | grep -o '"others":[^]]*]'
-update-desktop-database -q $menu; opens; turn off; same; offers; opens
+grep x-own $menu/mimeinfo.cache; opens; turn off; same; offers; opens
 "$0" info $app | grep -A 1 '^    Hide'
 turn true | brief; offers; "$0" remove $app --yes; same
 add | brief; "$0" uninstall --yes >/dev/null; same; offers
@@ -722,7 +725,8 @@ offers appimagekit_0-App.desktop gearlever_app.desktop odd.desktop system.deskto
 # behind a link, and one where SAM may not write. No file is another than before.
 # Turning the setting on hides the last once SAM may write, and names the others
 # again. It hides none where SAM's own entry of the app is gone, as the menu
-# would then have no entry of the app at all.
+# would then have no entry of the app at all. Last, a path with a space that no
+# quotes hold is another program and its argument by the desktop's rules.
 left = ['''
 format = 1
 ''', '''
@@ -746,6 +750,8 @@ put $login/locked "$run"; sums >before; chmod a-w $login
 add | brief; chmod u+w $login; same
 turn true | brief; turn off; same
 rm $entry; turn true | brief | grep locked; same
+mkdir 'a b'; cp App.AppImage 'a b'; put $menu/blank "Exec=$PWD/a b/App.AppImage"
+add 'a b/App.AppImage' | brief
 ''', '''
 names locked
 names action
@@ -779,6 +785,7 @@ SAM changed the settings of appimage-app-1
 as before
 names locked
 as before
+names blank
 ''']
 
 # What the other program, or the person, did since. Of entries that SAM moved
@@ -857,8 +864,9 @@ kept
 # and says nothing of it. A stop while SAM brings back leaves the same states.
 #
 # Where SAM may not write, turning it off says which files the person has to
-# delete and rename, and that does it; a remove says the same and removes the
-# app. An app whose record SAM cannot read brings its entries back as it goes.
+# move away and rename, and that does it; a remove says the same and removes the
+# app, also where one before it failed at the app's logs and so said nothing of
+# this. An app whose record SAM cannot read brings its entries back as it goes.
 ended = ['''
 format = 1
 ''', '''
@@ -884,8 +892,9 @@ turn true | brief; chmod a-w $menu; turn off | brief; chmod u+w $menu
 "$0" info $app | grep '^    Hide'
 rm $own $menu/system.desktop; mv $menu/own.sam-$app-1 $own; same
 rm $login/own.desktop $system/*
-turn true | brief; chmod a-w $menu; "$0" remove $app --yes; chmod u+w $menu
-rm $menu/*; puts; same
+logs=.local/state/sam-jail/logs; mkdir -p $logs/$app
+turn true | brief; chmod a-w $menu $logs; "$0" remove $app --yes; chmod u+w $logs
+"$0" remove $app --yes; chmod u+w $menu; rm $menu/*; puts; same
 add | brief; echo "format = 2" >.local/share/sam-jail/apps/$app/record.toml
 "$0" remove $app --yes; same
 ''', '''
@@ -912,7 +921,8 @@ SAM changed the settings of appimage-app-1
 as before
 hid own
 SAM changed the settings of appimage-app-1
-sam-jail: SAM cannot bring back "{root}/ended/.local/share/applications/own.desktop": Permission denied (os error 13). To do it yourself, delete what lies there and rename "{root}/ended/.local/share/applications/own.sam-appimage-app-1-0" to that, if there is such a file; the menu entry "{root}/ended/.local/share/applications/sam-appimage-app-1.desktop" stays: Permission denied (os error 13)
+sam-jail: "{root}/ended/.local/state/sam-jail/logs/appimage-app-1": Permission denied (os error 13)
+sam-jail: SAM cannot bring back "{root}/ended/.local/share/applications/own.desktop": Permission denied (os error 13). If you want the kept one instead, move what lies there away and rename "{root}/ended/.local/share/applications/own.sam-appimage-app-1-0" to that, if there is such a file; the menu entry "{root}/ended/.local/share/applications/sam-appimage-app-1.desktop" stays: Permission denied (os error 13)
 SAM removed the app appimage-app-1
 as before
 hid own, own, system
