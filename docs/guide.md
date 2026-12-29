@@ -226,10 +226,21 @@ without asking" takes these questions away.
 
 ## See and change what an app may do
 
-**In the window:** click the app on the left. On the right, SAM shows a switch
-or a list for each permission, and says what it gives the app. Those under
-*Rarely Needed* you can usually leave alone. *Add a Folder…* adds a folder, at
-first for reading only.
+**In the window:** click the app on the left. On the right you see:
+
+- **Overview:** how risky the settings of this app are together, and which of
+  them raises that. *What raises the risk* opens a list of all that is on and
+  more than harmless. If your computer lacks something that the app needs, such
+  as PipeWire for sound, SAM says so here.
+- **Advice:** what SAM noticed about the app, such as something that it may miss.
+  Click a line with an arrow to go to its setting. That alone changes nothing.
+- **The settings,** in groups: a switch or a list for each, and what it is for.
+  A setting that is on and rated *Think twice* or *Dangerous* has a label that
+  says so. "SAM recommends" stands where you allowed more than SAM proposed for
+  the app, and "SAM proposed" where you allowed less. Rest the mouse on a setting
+  to read all that it gives the app. *Add a Folder…* adds a folder, at first for
+  reading only.
+- **Always:** what every app may do, whatever you set.
 
 Coloured labels at the top of the page show at a glance how the app is and what
 it may do now. In a low window only the first of them stays.

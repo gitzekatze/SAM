@@ -6,7 +6,7 @@
 // time: the right one as long as something is open there.
 
 use crate::app::{self, AppPage};
-use crate::call::{List, Row};
+use crate::call::List;
 use crate::left::{sign, Left};
 use crate::new::NewPage;
 use crate::{ask, pages, ID};
@@ -18,10 +18,8 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
-// By an app's ID, what SAM said at its last add, and the rows of its first page
-// after that. And each thing SAM said of a start that this window waits for,
-// with the app's ID and a mark of the start's own.
-type Hints = HashMap<String, (Vec<String>, Option<Vec<Row>>)>;
+// A thing SAM said of a start that this window waits for, with the app's ID and a
+// mark of the start's own.
 pub type Run = (String, Rc<()>, String);
 
 pub struct Main {
@@ -38,7 +36,9 @@ pub struct Main {
     pub rows: RefCell<Vec<gtk::ListBoxRow>>,
     pub shown: RefCell<Option<List>>,
     pub last: RefCell<String>,
-    pub hints: RefCell<Hints>,
+    // By an app's ID, what SAM said after the yes to its last add, until the
+    // person changes the app; and what it said of starts.
+    pub notes: RefCell<HashMap<String, Vec<String>>>,
     pub runs: RefCell<Vec<Run>>,
     // An add is under way: one at a time, as each may ask, but one that got a no
     // counts no more. And the page of the new app that it is about, if any, until
@@ -50,10 +50,8 @@ pub struct Main {
     pub computer: adw::Bin,
     pub checks: Cell<bool>,
     pub warns: Cell<&'static str>,
-    // The app page that is open, to read it anew; and whether the rarely needed
-    // rows of the page that shows are open.
+    // The app page that is open, to read it anew.
     pub open: RefCell<Option<Rc<AppPage>>>,
-    pub rare: Cell<bool>,
     // A read is under way; somebody asked for one.
     reads: Cell<bool>,
     pub asked: Cell<bool>,
@@ -123,7 +121,6 @@ pub fn grey(top: &gtk::Widget) {
 // Makes the window, which then reads the apps.
 pub fn open(app: &adw::Application) -> Rc<Main> {
     let menu = gio::Menu::new();
-    menu.append(Some("_Look Again"), Some("win.refresh"));
     menu.append(Some("_Check This Computer"), Some("win.check"));
     menu.append(Some("_About SAM"), Some("win.about"));
     menu.append(Some("_Quit"), Some("app.quit"));
@@ -156,11 +153,13 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .hscrollbar_policy(gtk::PolicyType::Never)
         .child(&all)
         .build();
-    let start = ask::start(
+    let start = ask::status(
         "Select an AppImage",
         "SAM lists your AppImages on the left. Pick one to see and change what it may do, and to \
          start it, or to create a sandbox for it. Nothing of a new one runs before your yes.",
+        None,
     );
+    start.set_icon_name(Some(ID));
     let bare = adw::HeaderBar::builder().show_title(false).build();
     let first = page("Apps", &start, &bare);
     first.set_tag(Some("start"));
@@ -216,7 +215,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         rows: RefCell::default(),
         shown: RefCell::default(),
         last: RefCell::default(),
-        hints: RefCell::default(),
+        notes: RefCell::default(),
         runs: RefCell::default(),
         adds: Cell::default(),
         new: RefCell::default(),
@@ -224,7 +223,6 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         checks: Cell::default(),
         warns: Cell::default(),
         open: RefCell::default(),
-        rare: Cell::default(),
         reads: Cell::default(),
         asked: Cell::default(),
     });
