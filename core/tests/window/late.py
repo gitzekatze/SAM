@@ -117,7 +117,13 @@ to("X11 / XWayland")
 key("space")
 see("Change Only the Others", lambda part: button(part, "Change Only the Others", True) and places())
 run("grim", "large-text-keep.png")
+# The keyboard stays on the row also where the list changed meanwhile, so that the page
+# is read and shown once more after that.
+many["data"]["apps"][2]["says"] = "SAM still cannot read it"
+write("stand-in/list.json", json.dumps(many))
 answer("Cancel", "Escape")
+see("SAM still cannot read it", lambda part: ids[2] in part.get_description())
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
 at("X11 / XWayland", "Off")
 # Also the one that runs, as SAM alone knows whether it still does.
 assert ["set", *ids[:20], "desktop.x11=true"] in calls(), calls()

@@ -176,16 +176,18 @@ impl Sheet {
     }
 
     // Shows `shown` as the page's settings. The row that was `changed` gets the
-    // focus, or else the one at the `top`. But where the person is on the left side,
-    // the focus stays there, unless this page is grey: it is new then, or changed,
-    // and a question that closed above a grey page leaves the focus on the left.
+    // focus, also where the keyboard has not come to it yet from the left, or else the
+    // one at the `top`. But where the person is on the left side, the focus stays there,
+    // unless this page is grey: it is new then, or changed, and a question that closed
+    // above a grey page leaves the focus on the left.
     pub fn shows(
         &self,
         shown: &impl IsA<gtk::Widget>,
         changed: Option<gtk::Widget>,
         top: Option<gtk::Widget>,
     ) {
-        let aside = self.content.get_sensitive() && self.main.aside();
+        let opens = changed.is_none();
+        let aside = opens && self.content.get_sensitive() && self.main.aside();
         self.content.set_child(Some(shown));
         // Beneath the log, or the Permission Manager, it would take the keyboard from
         // there: it is built again as the person comes back. Until then it is grey,
@@ -194,7 +196,6 @@ impl Sheet {
         let on_top = self.main.front().as_ref() == Some(&self.page);
         self.again.set(!on_top);
         self.content.set_sensitive(on_top);
-        let opens = changed.is_none();
         if let Some(row) = changed.or(top).filter(|_| on_top && !aside) {
             // At once, and to its place once that has a layout: a list that is
             // built anew in between would put the keyboard back to its own row.
@@ -624,8 +625,10 @@ impl Main {
     // they all run. A narrow window has no room for that; there, too, the row's
     // description names them. Where they are more than one, an arrow shows a row for
     // each, to change it alone. They are built only then, as fifty apps have over a
-    // thousand.
+    // thousand. The row's name is the IDs of its apps and, in the next line, its key,
+    // to find it again (Several::place()).
     fn whose(self: &Rc<Self>, row: &gtk::Widget, one: &Row, set: &Set) {
+        row.set_widget_name(&format!("{}\n{}", one.apps.join(" "), one.key));
         let several = self.several.borrow().clone();
         let apps = several.map_or(vec![], |several| several.apps(&one.apps));
         if apps.is_empty() {

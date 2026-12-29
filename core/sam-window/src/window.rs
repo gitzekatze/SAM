@@ -366,7 +366,7 @@ impl Main {
 
     // The settings that the Permission Manager shows, or else those of the app that
     // is open.
-    fn sheet(&self) -> Option<Rc<Sheet>> {
+    pub fn sheet(&self) -> Option<Rc<Sheet>> {
         let several = self.several.borrow();
         let several = several.as_ref().map(|several| several.sheet.clone());
         several.or_else(|| Some(self.open.borrow().as_ref()?.sheet.clone()))
