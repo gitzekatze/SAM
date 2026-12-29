@@ -151,6 +151,13 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 true,
             ),
             (
+                "devices.camera",
+                "Webcam",
+                "Pictures from your cameras. The app can film you while it runs.",
+                ON,
+                true,
+            ),
+            (
                 "devices.game_controllers",
                 "Game controllers",
                 "Gamepads and joysticks, also those that you plug in later.",
@@ -219,6 +226,13 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "desktop.media_keys",
                 "Media controls",
                 "Media keys, and a screen that stays on while something plays.",
+                ON,
+                true,
+            ),
+            (
+                "desktop.screen_sharing",
+                "Screen sharing",
+                "Your screen or a window, for a video call. Your desktop asks, but often only once.",
                 ON,
                 true,
             ),

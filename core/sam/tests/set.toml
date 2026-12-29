@@ -145,8 +145,10 @@ Sound and devices
         "desktop.sound" (off, true), if on: [Some access] play sound and record the microphone
     GPU acceleration: off
         "desktop.gpu" (off, true), if on: [Some access] use the graphics cards
+    Webcam: off
+        "devices.camera" (off, true), if on: [Think twice] film you with your cameras while it runs, without asking you
     Game controllers: true
-        "devices.game_controllers" (off, true): [Some access] use and recognise your game controllers, and fake their presses for other programs
+        "devices.game_controllers" (off, true):[Some access] use and recognise your game controllers, and fake their presses for other programs
 Files
     Documents: read-write
         "files.user_folders.documents" (off, read-only, read-write): [Some access] read and change your Documents folder
@@ -171,8 +173,10 @@ Desktop integration
         "desktop.show_in_folder" (off, true): [Harmless] open folders in your file manager
     Media controls: off
         "desktop.media_keys" (off, true), if on: [Harmless] answer media keys, lock the screen or keep it on
+    Screen sharing: off
+        "desktop.screen_sharing" (off, true), if on: [Think twice] record your screens and windows, often asking you only once
     Passwords & keyring: true
-        "desktop.saved_logins" (off, true): [Dangerous] read and change all passwords in your keyring; send all passwords in your keyring to anyone
+        "desktop.saved_logins" (off, true):[Dangerous] read and change all passwords in your keyring; send all passwords in your keyring to anyone
     Input method: off
         "desktop.input_method" (off, true), if on: [Harmless] use your input method
     Open links without asking: off
@@ -183,7 +187,7 @@ Advanced
 Always
     Its AppImage: [Harmless] read its AppImage, "{root}/page/App.AppImage"
 Change one with `sam-jail set appimage-app-1 KEY=VALUE`. The key folder:PATH with read-only or read-write adds the folder PATH.
-ready False {root}/page/App.AppImage {root}/page/App.AppImage 23
+ready False {root}/page/App.AppImage {root}/page/App.AppImage 25
 "folder:/var/no\u001b\u202e\nne" "folder:"
 Full network, Game controllers, Documents, Extra read-only folders, Open the file manager, Passwords & keyring
 appimage-app-1 (review): App
@@ -241,10 +245,10 @@ tells() { "$0" --json info $app | python3 tells.py $1; }
 quiet() { ask yes true "$@" >/dev/null; }
 sockets="$XDG_RUNTIME_DIR/wayland-7 $XDG_RUNTIME_DIR/pipewire-0 /tmp/.X11-unix/X78"
 add; tells all; rm -f $sockets
-echo; for at in $sockets; do
-    mkdir -p "${at%/*}"
+echo; for one in $sockets; do
+    mkdir -p "${one%/*}"
     python3 -c 'import os, socket, sys
-os.chdir(sys.argv[1]); socket.socket(socket.AF_UNIX).bind(sys.argv[2])' "${at%/*}" "${at##*/}"
+os.chdir(sys.argv[1]); socket.socket(socket.AF_UNIX).bind(sys.argv[2])' "${one%/*}" "${one##*/}"
 done
 (export WAYLAND_DISPLAY=wayland-7; tells | grep -c lacks)
 quiet desktop.x11=true; tells | grep lacks
@@ -340,12 +344,14 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] build sandboxes, with more of the kernel in reach
 - [Think twice] use every network, and services on this computer
 - [Think twice] read your typing in all X11 apps, capture and control them
+- [Think twice] film you with your cameras while it runs, without asking you
+- [Think twice] record your screens and windows, often asking you only once
 - [Think twice] read and change all passwords in your keyring
 - [Dangerous] start other programs and send data out by links, without a question
 - [Dangerous] send all passwords in your keyring to anyone
 {"data": {"app": "appimage-app-1"}, "ok": true}
-desktop.dbus=True desktop.gpu=True desktop.input_method=True desktop.links_unasked=True desktop.media_keys=True desktop.saved_logins=True desktop.show_in_folder=True desktop.sound=True desktop.wayland=True desktop.x11=True devices.game_controllers=True engine.nested_sandboxes=True files.extra_folders=[] files.opened_files=read-write files.user_folders.desktop=read-write files.user_folders.documents=read-write files.user_folders.downloads=read-write files.user_folders.music=read-write files.user_folders.pictures=read-write files.user_folders.videos=read-write format=1 network.access=full
-labels:, Full network, X11 / XWayland, Sound & microphone, GPU acceleration, Game controllers, Documents, Downloads, Pictures, Music, Videos, Desktop folder, Open the file manager, Media controls, Passwords & keyring, Open links without asking
+desktop.dbus=True desktop.gpu=True desktop.input_method=True desktop.links_unasked=True desktop.media_keys=True desktop.saved_logins=True desktop.screen_sharing=True desktop.show_in_folder=True desktop.sound=True desktop.wayland=True desktop.x11=True devices.camera=True devices.game_controllers=True engine.nested_sandboxes=True files.extra_folders=[] files.opened_files=read-write files.user_folders.desktop=read-write files.user_folders.documents=read-write files.user_folders.downloads=read-write files.user_folders.music=read-write files.user_folders.pictures=read-write files.user_folders.videos=read-write format=1 network.access=full
+labels:, Full network, X11 / XWayland, Sound & microphone, GPU acceleration, Webcam, Game controllers, Documents, Downloads, Pictures, Music, Videos, Desktop folder, Open the file manager, Media controls, Screen sharing, Passwords & keyring, Open links without asking
 none: desktop.wayland files.opened_files desktop.dbus desktop.input_method engine.nested_sandboxes
 {"data": {"app": "appimage-app-1"}, "ok": true}
 labels:
@@ -714,7 +720,7 @@ do change $word | cut -c1-114; done
 change desktop.gpu=true desktop.sound=loud; stored
 change | head -n 1; "$0" set appimage-none-1 desktop.gpu=true
 ''', '''
-sam-jail: SAM can set no "devices.cameras". It can set network.access, desktop.wayland, desktop.x11, desktop.sound, desktop.gpu, devices.game_controllers, files.user_folders.documents, files.user_folders.downloads, files.user_folders.pictures, files.user_folders.music, files.user_folders.videos, files.user_folders.desktop, files.opened_files, desktop.dbus, desktop.show_in_folder, desktop.media_keys, desktop.saved_logins, desktop.input_method, desktop.links_unasked, engine.nested_sandboxes, and folder:PATH for the folder PATH
+sam-jail: SAM can set no "devices.cameras". It can set network.access, desktop.wayland, desktop.x11, desktop.sound, desktop.gpu, devices.camera, devices.game_controllers, files.user_folders.documents, files.user_folders.downloads, files.user_folders.pictures, files.user_folders.music, files.user_folders.videos, files.user_folders.desktop, files.opened_files, desktop.dbus, desktop.show_in_folder, desktop.media_keys, desktop.screen_sharing, desktop.saved_logins, desktop.input_method, desktop.links_unasked, engine.nested_sandboxes, and folder:PATH for the folder PATH
 sam-jail: SAM can set no "--yes". It can set network.access, desktop.wayland, desktop.x11, desktop.sound, desktop.
 sam-jail: "desktop.wayland" can be one of these: off, true; not "yes"
 sam-jail: "desktop.x11" can be one of these: off, true; not ""
