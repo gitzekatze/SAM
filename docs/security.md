@@ -105,8 +105,8 @@ the table above. New to it are, for example, `/usr/include`, `/usr/src`,
   place that may hold keys, one of SAM's own folders or another place of the
   system, such as `/run` or `/tmp`.
 - **Fedora Atomic** keeps `/usr/local` in `/var/usrlocal`. Where that folder is
-  there, the app sees it too, at its place and by the same rules. No other place that a link in `/usr` leads to
-  comes with it.
+  there, the app sees it too, at its place and by the same rules. No other place
+  that a link in `/usr` leads to comes with it.
 
 **Limits**
 
