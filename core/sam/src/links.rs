@@ -327,16 +327,21 @@ pub fn socket(b: &mut Base, start: &Path, name: &str) -> Result<UnixListener, Er
 }
 
 // Has `answer` answer each request on `socket`, on a thread of its own and
-// `at_once` of them at most, for as long as this process lives.
+// `at_once` of them at most, for as long as this process lives. `full` runs once,
+// the first time that so many are under way.
 pub fn each(
     socket: &UnixListener,
     at_once: usize,
     answer: impl Fn(&UnixStream) + Send + Sync + 'static,
+    full: impl FnOnce(),
 ) {
-    let answer = Arc::new(answer);
+    let (answer, mut full) = (Arc::new(answer), Some(full));
     loop {
         // This thread holds one of them itself.
         let free = Arc::strong_count(&answer) <= at_once;
+        if let Some(full) = full.take_if(|_| !free) {
+            full();
+        }
         match free.then(|| socket.accept()) {
             Some(Ok((app, _))) => {
                 let answer = answer.clone();
@@ -355,7 +360,7 @@ impl Links {
     // here on.
     pub fn serve(self, socket: UnixListener, root: File) {
         let answer = move |app: &UnixStream| self.answer(&root, app);
-        let _ = thread::Builder::new().spawn(move || each(&socket, AT_ONCE, answer));
+        let _ = thread::Builder::new().spawn(move || each(&socket, AT_ONCE, answer, || ()));
     }
 
     // Reads the request on `app`, has the portal open it and says what

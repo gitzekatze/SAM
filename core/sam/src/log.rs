@@ -5,7 +5,8 @@
 // start that finds no Bubblewrap, or that names no app of SAM's, has none. An empty
 // file beside them says that the last start failed soon (fails()).
 //
-// What goes in, a line each, up to 64 KiB of the app's:
+// What goes in, a line each, up to 1 MiB in all (MOST), of which 64 KiB (LINE) are
+// not for the app's lines. One of these with more than 64 KiB is cut into several:
 //
 // - "SAM: …": what SAM tells the person about the start, and at last how it
 //   ended, or why it did not begin, and why the app failed, where its output

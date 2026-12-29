@@ -143,9 +143,9 @@ pub fn relay(
                 return Some(relay);
             }
             Err(why) => tell(&format!(
-                "warning: The app has no sound: SAM's sound relay could not run ({why}). SAM \
-                 gives it no sound straight from the sound server, which would let the app load \
-                 code outside its box."
+                "The app has no sound: SAM's sound relay could not run ({why}). SAM gives it no \
+                 sound straight from the sound server, which would let the app load code outside \
+                 its box."
             )),
         }
     }
