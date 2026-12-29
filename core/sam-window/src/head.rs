@@ -96,7 +96,10 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>, asks: bool) -> (adw::Nav
     view.add_top_bar(&head.all);
     let page = adw::BreakpointBin::builder()
         .child(&view)
-        .width_request(300)
+        // As narrow as the smallest window. As a wide window gets narrow, the
+        // toolkit lays both sides out once more side by side: at less than its
+        // head needs, the page would be too wide for its place then.
+        .width_request(360)
         .height_request(200)
         .build();
     let narrow = When::new_length(Length::MaxWidth, 720.0, adw::LengthUnit::Px);
@@ -113,6 +116,10 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>, asks: bool) -> (adw::Nav
             let what = if asks { &head.all } else { &head.does };
             point.add_setter(what, "orientation", Some(&down));
             point.add_setter(what, "spacing", Some(&8.to_value()));
+            // With large text the wide button needs all the room.
+            for side in ["margin-start", "margin-end"].iter().filter(|_| asks) {
+                point.add_setter(&head.all, side, Some(&12.to_value()));
+            }
         }
         if hides {
             point.add_setter(&head.may, "visible", Some(&false.to_value()));

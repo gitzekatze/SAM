@@ -7,8 +7,8 @@ import json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    answer, at, away, back, box, button, choose, chosen, creates, ctrl, go, gone, has, in_sight, key, label,
-    lines, listed, low, named, on, parts, pick, press, run, see, since, size, to, top, widen, write,
+    answer, at, away, back, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight, key,
+    label, lines, listed, low, named, none, on, parts, pick, press, run, see, see_all, since, size, to, top, widen, write,
     wrong,
 )
 
@@ -64,9 +64,10 @@ run("grim", "large-text-end.png")
 # So has the Permission Manager, here with fifty apps, of which it hears all by one
 # call of sam-jail. A narrow window shows the list first. "Change Them" leads to the
 # settings, once something is chosen, and from there the way back leads to the list,
-# with the choice kept. One of the apps runs, and one is damaged.
+# with the choice kept. One of the apps runs, and one is damaged. The IDs stand in the
+# order of the list, by name: 1, 10, 11 and so on.
 replies = open("stand-in/list.json").read()
-ids = [f"appimage-example-{n}" for n in range(1, 51)]
+ids = sorted(f"appimage-example-{n}" for n in range(1, 51))
 many, info = json.loads(replies), json.load(open("stand-in/info.json"))["data"]
 many["data"]["apps"] = [{**many["data"]["apps"][0], "app": id, "name": f"Example of {id}"} for id in ids]
 many["data"]["apps"][1]["running"] = True
@@ -84,6 +85,11 @@ write("stand-in/several.json", json.dumps({"ok": True, "data": {"left_out": [], 
 # What the window asked of sam-jail about several apps, in the words of each call.
 def calls():
     return [line.split()[1:] for line in open("stand-in/calls")]
+
+
+# Whether the settings work, by one of them: a label on the left has the same name.
+def works(on):
+    see("X11 / XWayland", lambda part: part.get_role_name() == "switch" and has(part, "SENSITIVE") == on)
 
 
 key("F5")
@@ -178,6 +184,7 @@ see(field, lambda _: not any(button(part, "Apply", True) for part in parts()))
 press("Apply the preset")
 press("Allow")
 answer("Close", "Return")
+at(applies, "Quiet")
 assert ["set", ids[0], "like=preset:Quiet"] in calls(), calls()
 run("sed", "-i", 's/"Quiet"/"Rest"/', "stand-in/presets.json")
 key("F5")
@@ -207,7 +214,7 @@ press("Cancel")
 run("rm", "stand-in/slow")
 press("Change Them")
 see("4 Apps Selected")
-see("X11 / XWayland", lambda part: has(part, "SENSITIVE"))
+works(True)
 
 # So it is with the second of the two reads after a question, here while SAM cannot
 # list the apps: the page keeps those that it has, and the choice.
@@ -222,14 +229,44 @@ answer("Cancel", "Escape")
 see("SAM still looks at your apps")
 press("Cancel")
 run("rm", "stand-in/slow")
-see("X11 / XWayland", lambda part: has(part, "SENSITIVE"))
+works(True)
 see("4 Apps Selected")
 write("stand-in/list.json", json.dumps(many))
 key("F5")
 
+# Whoever goes to the search while the settings are grey after a question stays there,
+# by Ctrl+F or by the Tab key: a space in what they type would else press a setting. A
+# screen reader hears meanwhile that no setting works.
+size("1800x600")
+for way in "Ctrl+F", "Tab":
+    to("X11 / XWayland")
+    key("space")
+    see("Change Only the Others")
+    run("touch", "stand-in/slow")
+    answer("Cancel", "Escape")
+    works(False)
+    if way == "Tab":
+        key("Tab")  # One at least, wherever the toolkit has put the keyboard.
+        to("Search apps")
+    else:
+        ctrl("f")
+    at("Search apps")
+    run("rm", "stand-in/slow")
+    works(True)
+    time.sleep(1)  # More than the toolkit takes to place the keyboard.
+    ctrl("a")
+    run("wtype", f"Example of {ids[6]}")
+    see("Select this app")  # The search has all of the words, as it finds one app alone.
+    at("Search apps")
+    none("A question")
+size("360x294")
+ctrl("f")
+at("Search apps")
+key("Escape")
+see("Select all 50 apps")
+
 # The message that takes a change back goes once the person changes something else, also
 # on an app's own page: that would be undone, too.
-key("Escape")
 on(ids[0], "Tab")
 key("Return")
 see("1 app selected")
@@ -245,7 +282,7 @@ see("Undo")
 key("space")
 see("A question")
 time.sleep(1)  # More than the message takes to go, and less than it would stay.
-assert not any("Undo" in part.get_name() for part in parts())
+none("Undo")
 answer("Cancel", "Escape")
 key("Escape")
 size("360x294")
@@ -424,7 +461,7 @@ top("<b> & _x")
 press("Cancel")
 gone("SAM looks there")
 time.sleep(1)  # More than the end takes.
-assert not any("SAM Did Not" in part.get_name() for part in parts())
+none("SAM Did Not")
 back("appimage-example-1")
 run("rm", "stand-in/late")
 go("Take /home/u/Games off the list")
@@ -465,7 +502,7 @@ press("Cancel")
 gone("SAM looks there")
 run("rm", "stand-in/late")
 time.sleep(1)  # More than a question takes to come.
-assert not any(says in part.get_name() for part in parts() for says in ("Create Sandbox", "A question"))
+none("Create Sandbox", "A question")
 
 # Cancel ends an update without a word, and so does the × of its note. The way
 # back ends the look at a new app in the same way, also where SAM asks something
@@ -480,10 +517,10 @@ for end in "Cancel", "Dismiss", "Escape":
         gone("SAM unpacks the app")
     else:
         press(update)
+        see("SAM looks at the app")  # Until then, an older note may have an × too.
         press(end)
     time.sleep(1)  # More than the end takes.
-    said = "SAM looks", "SAM Did Not", "A question"
-    assert not any(text in part.get_name() for part in parts() for text in said)
+    none("SAM looks", "SAM Did Not", "A question")
 run("rm", "stand-in/late")
 
 # The page of a new app takes no yes in its first half second. SAM refuses a
@@ -496,6 +533,7 @@ run("touch", "stand-in/slow")
 to("X11 / XWayland")
 key("space")
 creates(False)
+see("X11 / XWayland", lambda part: not has(part, "SENSITIVE"))
 time.sleep(1)  # A page that asks has a button that works by now.
 creates(False)
 run("rm", "stand-in/slow")
@@ -557,7 +595,7 @@ run("rm", "stand-in/slow")
 see('SAM updated "Example"')
 time.sleep(1)  # More than a page takes to come.
 see("AppImages found")
-assert not any("Launch" in part.get_name() for part in parts())
+none("Launch")
 
 # A change that makes another setting risky, too, leads to the top of the page. It
 # does so beneath a message, after which the keyboard is there. A preset is a change
@@ -598,7 +636,7 @@ see("SAM still adds another app. Open this one after that.")
 run("rm", "stand-in/slow")
 see('SAM updated "Example"')
 time.sleep(1)  # More than a question takes to come.
-assert not any(says in part.get_name() for part in parts() for says in ("It is about this", "A question"))
+none("It is about this", "A question")
 
 # One add at a time: a second file is refused above the first one's question.
 # After the yes there is no Cancel any more, and the × only hides the note.
@@ -698,8 +736,12 @@ run("touch", "stand-in/slow")
 answer("Cancel", "Escape")
 gone("A question")
 time.sleep(1)  # More than the toolkit takes to place the keyboard.
+see("X11 / XWayland", lambda part: not has(part, "SENSITIVE"))
+names = "Remove…", "Launch <b> & _x"
+see_all((name, lambda part, name=name: button(part, name, False)) for name in names)
 run("rm", "stand-in/slow")
 at("X11 / XWayland", "Off")
+see_all((name, lambda part, name=name: button(part, name, True)) for name in names)
 
 # After a change that failed it comes back to the page, though the page is built
 # anew beneath the message.
@@ -763,7 +805,7 @@ run("grim", "lost.png")
 run("rm", "stand-in/slow")
 for _ in range(2):
     time.sleep(1)  # More than SAM's answer takes.
-    assert [part.get_name() for part in parts()].count("Less safe") == 2  # A row, and its text.
+    count("Less safe", 2)  # A row, and its text.
     run("touch", "stand-in/end")
 gone("Less safe")
 
@@ -791,7 +833,7 @@ gone("Less safe")
 see("No fence")
 see("Apply the preset", lambda part: button(part, "Apply the preset", False))
 time.sleep(1)  # More than SAM's answer takes.
-assert not any("exited normally" in part.get_name() for part in parts())
+none("exited normally")
 
 # A start that fails after the person went back leads to the app's log from
 # wherever they are, here from this computer.
@@ -881,7 +923,7 @@ key("F5 Escape")
 see("AppImages found")
 run("rm", "stand-in/slow")
 time.sleep(1)  # More than SAM's answer takes.
-assert not any("missing field" in part.get_name() for part in parts())
+none("missing field")
 for pixels in "480x860", "1180x800":
     size(pixels)
     pick("appimage-example-1")

@@ -16,7 +16,7 @@
 
 use crate::call::{in_terminal, sam, until, App, Ended, Failed, Info, Row, Settings};
 use crate::head::{self, Head};
-use crate::window::{below, focus, Main, Run};
+use crate::window::{below, focus, grey, Main, Run};
 use crate::{ask, pages};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
@@ -108,8 +108,15 @@ pub fn open(main: &Rc<Main>, id: &str) {
     let launch = head::main("Lau_nch", "media-playback-start-symbolic", "Start the app");
     head.does.append(&remove);
     head.does.append(&launch);
-    let grey = content.bind_property("sensitive", &head.does, "sensitive");
-    grey.sync_create().build();
+    head.does.set_sensitive(false);
+    content.connect_sensitive_notify(clone!(
+        #[weak(rename_to = does)]
+        head.does,
+        move |content| {
+            does.set_sensitive(content.get_sensitive());
+            grey(does.upcast_ref());
+        }
+    ));
     main.pages.replace(std::slice::from_ref(&page));
     let app = Rc::new(AppPage {
         main: main.clone(),
@@ -144,6 +151,7 @@ pub fn open(main: &Rc<Main>, id: &str) {
 
 impl Sheet {
     pub fn new(main: &Rc<Main>, page: &adw::NavigationPage, content: &adw::Bin) -> Rc<Sheet> {
+        content.connect_sensitive_notify(|content| grey(content.upcast_ref()));
         Rc::new(Sheet {
             main: main.clone(),
             page: page.clone(),

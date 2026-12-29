@@ -133,10 +133,14 @@ pub fn open(main: &Rc<Main>) {
         .max_sidebar_width(10000.0)
         .sidebar_width_fraction(2.0 / 3.0)
         .build();
-    let narrow = main.split.bind_property("collapsed", &split, "collapsed");
-    narrow.sync_create().build();
-    let narrow = split.bind_property("collapsed", &leads, "visible");
-    narrow.sync_create().build();
+    main.split
+        .bind_property("collapsed", &split, "collapsed")
+        .sync_create()
+        .build();
+    split
+        .bind_property("collapsed", &leads, "visible")
+        .sync_create()
+        .build();
     let page = page("Permission Manager", &split, &header);
     let several = Rc::new(Several {
         main: main.clone(),
@@ -196,8 +200,7 @@ impl Several {
             self,
             move |_| {
                 several.split.set_show_content(true);
-                let content = &several.sheet.content;
-                content.child_focus(gtk::DirectionType::TabForward);
+                (several.sheet.content).child_focus(gtk::DirectionType::TabForward);
             }
         ));
         self.every.connect_toggled(clone!(
@@ -224,6 +227,19 @@ impl Several {
                 several.picks(row, !turns && !adds, (!turns).then_some(true));
             }
         ));
+        // Who presses a key or clicks while the settings are grey goes elsewhere: the
+        // row of the last change does not take the keyboard from there any more.
+        let clicks = gtk::GestureClick::builder()
+            .propagation_phase(gtk::PropagationPhase::Capture)
+            .build();
+        clicks.connect_pressed(clone!(
+            #[weak(rename_to = sheet)]
+            self.sheet,
+            move |_, _, _, _| {
+                sheet.last.take();
+            }
+        ));
+        self.sheet.page.add_controller(clicks);
         // The space bar on a row does what a click on its check mark does.
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -233,20 +249,22 @@ impl Several {
             #[upgrade_or]
             glib::Propagation::Proceed,
             move |_, key, _, _| {
+                several.sheet.last.take();
                 let row = several.list.focus_child().and_downcast::<ListBoxRow>();
-                let row = row.filter(|row| key == gdk::Key::space && row.is_focus());
-                let row = row.inspect(|row| several.picks(row, false, None));
-                row.is_some().into()
+                row.filter(|row| key == gdk::Key::space && row.is_focus())
+                    .inspect(|row| several.picks(row, false, None))
+                    .is_some()
+                    .into()
             }
         ));
-        self.list.add_controller(keys);
+        self.sheet.page.add_controller(keys);
     }
 
     // Whether the person holds `key` down now.
     fn holds(&self, key: gdk::ModifierType) -> bool {
         let seat = self.list.display().default_seat();
-        let keys = seat.and_then(|seat| seat.keyboard());
-        keys.is_some_and(|keys| keys.modifier_state().contains(key))
+        seat.and_then(|seat| seat.keyboard())
+            .is_some_and(|keys| keys.modifier_state().contains(key))
     }
 
     // From the settings in a narrow window to the list, else to the AppImages.
@@ -262,15 +280,20 @@ impl Several {
     // `all`.
     fn ids(&self, all: bool) -> Vec<String> {
         let rows = self.rows.borrow();
-        let ids = rows.iter().filter(|line| all || line.check.is_active());
-        ids.map(|line| line.app.app.clone()).collect()
+        rows.iter()
+            .filter(|line| all || line.check.is_active())
+            .map(|line| line.app.app.clone())
+            .collect()
     }
 
     // What the list says of the apps `ids`.
     pub fn apps(&self, ids: &[String]) -> Vec<App> {
         let rows = self.rows.borrow();
-        let apps = rows.iter().map(|line| &line.app);
-        apps.filter(|app| ids.contains(&app.app)).cloned().collect()
+        rows.iter()
+            .map(|line| &line.app)
+            .filter(|app| ids.contains(&app.app))
+            .cloned()
+            .collect()
     }
 
     // The person chose the app of the row `at`, `alone` or beside the others, or took
@@ -550,8 +573,10 @@ impl Several {
             }
         }
         let warns = |says: &str, about: &str| {
-            let row = ask::signed("dialog-warning-symbolic", &[], says, about);
-            ask::alone(&shown, &row);
+            ask::alone(
+                &shown,
+                &ask::signed("dialog-warning-symbolic", &[], says, about),
+            );
         };
         let runs = apps.iter().filter(|app| app.running);
         let runs: Vec<_> = runs.map(|app| &app.app[..]).collect();
@@ -611,8 +636,7 @@ impl Several {
         let here = !last.0.is_empty()
             || self.sheet.content.focus_child().is_some()
             || self.split.is_collapsed() && self.split.shows_content();
-        let top = here.then(|| shown.clone().upcast());
-        self.sheet.shows(&shown, changed, top);
+        (self.sheet).shows(&shown, changed, here.then(|| shown.clone().upcast()));
     }
 
     // The row that leads to the page of `app`.
@@ -646,8 +670,8 @@ impl Several {
     // one.
     fn change(self: &Rc<Self>, last: Last, change: Vec<String>) {
         self.sheet.last.replace(last.clone());
-        let args = [vec!["set".into()], change].concat();
-        let (several, done) = (self.clone(), self.sheet.runs::<Changed>(args));
+        let several = self.clone();
+        let done = (self.sheet).runs::<Changed>([vec!["set".into()], change].concat());
         glib::spawn_future_local(async move {
             let main = &several.main;
             let done = match done.await {

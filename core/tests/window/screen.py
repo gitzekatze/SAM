@@ -316,6 +316,20 @@ def gone(text):
     see("sam-jail-gui", lambda _: not any(text in part.get_name() for part in parts()))
 
 
+# Not one of `texts` is on the screen, at one look.
+def none(*texts):
+    global last
+    last = parts()
+    for name in [part.get_name() for part in last]:
+        if any(text in name for text in texts):
+            fail(f"none of {texts}, but there is {name!r}")
+
+
+# So many parts have exactly this name.
+def count(name, many):
+    see("sam-jail-gui", lambda _: [part.get_name() for part in parts()].count(name) == many, f"{many} × {name}")
+
+
 # What the real sam-jail replies, also where it refuses.
 def sam(*args):
     done = subprocess.run(["sam-jail", "--json", *args], check=False, stdout=subprocess.PIPE)
@@ -468,11 +482,13 @@ def chosen(id=""):
 
 
 # The list holds `rows`, each an app's ID or a file's name, in this order, and
-# nothing else. No page of an app is open beside it. The rows above it of where
+# nothing else. No page of an app is open beside it, but the settings in the
+# Permission Manager may be, whose own list has a name. The rows above it of where
 # SAM looks each have a button of their own.
 def lists(*rows):
     def fits(_):
-        shown = [lines(part) for part in parts() if part.get_role_name() == "list item"]
+        own = [part for part in parts() if (part.get_role_name(), part.get_name()) == ("list", "Sandboxed apps")]
+        shown = [lines(part) for part in parts(*own) if part.get_role_name() == "list item"]
         shown = [one for one in shown if not any(line.endswith(" off the list") for line in one)]
         return len(shown) == len(rows) and all(row in one for row, one in zip(rows, shown))
 

@@ -59,5 +59,11 @@ half late &
 wait
 tail -n +1 flow/flow.log late/late.log
 [ -e flow/passed ] && [ -e late/passed ] && touch passed
-# The toolkit warns about a text that it could not read as markup, too.
-[ -e passed ] && ! grep -q "^(sam-jail-gui" flow/flow.log late/late.log
+# The toolkit warns about a text that it could not read as markup, too, and about
+# what has too little room.
+if grep "^(sam-jail-gui" flow/flow.log late/late.log >warned; then
+    echo "FAIL the toolkit warned:"
+    cat warned
+    exit 1
+fi
+[ -e passed ]
