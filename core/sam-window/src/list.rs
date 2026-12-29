@@ -114,9 +114,9 @@ impl Main {
     // ends the read.
     pub async fn read(self: &Rc<Self>, stop: &gio::Cancellable) {
         let list = async {
-            let named = sam::<Locations>(&self.window, &["locations".as_ref()], stop).await?;
+            let mut named = sam::<Locations>(&self.window, &["locations".as_ref()], stop).await?;
             if !self.asked.get() {
-                self.locations(&named);
+                self.locations(&mut named);
             }
             sam::<List>(&self.window, &["list".as_ref()], stop).await
         };

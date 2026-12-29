@@ -25,7 +25,7 @@ words.
   hidden, it says so, and whether SAM warns about one of those.
 - An AppImage without a sandbox opens on a page of its own. It says all that the
   app may do and how risky these settings are, and you change them there before
-  you press "Create Sandbox". Without that, SAM keeps nothing of it.
+  you press "Create Sandbox". Without that, SAM keeps nothing of the app.
 - Presets, repair tools, translations and updates by SAM itself were parts of
   the earlier SAM and are not in this one. Its whole code and its notes stay
   in the history under the tag `archive/todays-sam`.

@@ -69,10 +69,11 @@ impl Left {
         let named = gtk::ListBox::builder()
             .css_classes(["boxed-list"])
             .selection_mode(gtk::SelectionMode::None)
+            .tab_behavior(gtk::ListTabBehavior::Item)
             .build();
         named.update_property(&[accessible::Property::Label("AppImage locations")]);
         let grey = ["caption", "dim-label"];
-        let none = text("No locations of your own yet.", &grey);
+        let none = text("No locations yet: add a folder or a file.", &grey);
         none.set_margin_start(10);
         none.set_margin_top(8);
         none.set_margin_bottom(8);

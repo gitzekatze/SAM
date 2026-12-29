@@ -14,14 +14,15 @@ use crate::window::{focus, Main};
 use adw::prelude::*;
 use adw::{glib, gtk};
 use gtk::ListBoxRow;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 impl Main {
-    // Shows them all, sorted as SAM gives them. A row that stays is not touched,
-    // nor is the keyboard on it. Where its row goes, the next one gets it, or the
-    // button that adds a folder.
-    pub fn locations(self: &Rc<Self>, now: &Locations) {
+    // Shows them all, the folders first, else sorted as SAM gives them. A row that
+    // stays is not touched, nor is the keyboard on it. Where its row goes, the next
+    // one gets it, or the button that adds a folder.
+    pub fn locations(self: &Rc<Self>, now: &mut Locations) {
+        now.locations.sort_by_key(|one| !one.path.ends_with('/'));
         let (rows, at) = (&self.left.named, self.at(&self.left.named));
         let old: Vec<_> = (0..).map_while(|at| rows.row_at_index(at)).collect();
         // From the last one on, so that the next one is one that stays.
@@ -63,10 +64,18 @@ impl Main {
         ask::call(&off, &format!("Take {shown} off the list"));
         let (main, at) = (self.clone(), PathBuf::from(&one.path));
         off.connect_clicked(move |_| {
-            let (main, at) = (main.clone(), at.clone());
-            glib::spawn_future_local(async move { main.change("--remove", &at).await });
+            // The second click of a double click would take off the next one.
+            ask::calm(&main.left.named);
+            let (main, at) = (main.clone(), vec![Some(at.clone())]);
+            glib::spawn_future_local(async move { main.change("--remove", at).await });
         });
-        let all = gtk::Box::builder().spacing(8).margin_start(10).build();
+        let all = gtk::Box::builder()
+            .spacing(8)
+            .margin_start(10)
+            .margin_end(4)
+            .margin_top(3)
+            .margin_bottom(3)
+            .build();
         all.append(&gtk::Image::from_icon_name(sign));
         all.append(&path);
         all.append(&off);
@@ -86,61 +95,58 @@ impl Main {
     pub fn named(self: &Rc<Self>, all: Vec<Option<PathBuf>>) {
         let main = self.clone();
         glib::spawn_future_local(async move {
-            let shown = || {
-                let (open, new) = (main.open.borrow(), main.new.borrow());
-                (open.as_ref().map(Rc::as_ptr), new.as_ref().map(Rc::as_ptr))
-            };
-            let (before, mut first) = (shown(), None);
-            for path in all {
-                match path {
-                    // It lies in no folder of this computer.
-                    None => main.toast("SAM cannot use this file"),
-                    Some(path) if main.change("--add", &path).await => {
-                        first.get_or_insert(path);
-                    }
-                    Some(_) => {}
-                }
-            }
-            if first.is_some() && [before, (None, None)].contains(&shown()) {
+            let before = main.pages.visible_page();
+            let first = main.change("--add", all).await;
+            let stays = main.pages.visible_page() == before || !main.split.shows_content();
+            if first.is_some() && stays {
                 main.add(first, "");
             }
         });
     }
 
-    // Has SAM look at `path` too, or no more, as `how` says, and shows what holds
-    // then. Says whether an AppImage was added. The row of a folder that was gets
-    // the keyboard, unless the person went on meanwhile.
-    async fn change(self: &Rc<Self>, how: &str, path: &Path) -> bool {
-        let at = self.keyboard();
+    // Has SAM look at `all` too, or no more, as `how` says, and shows what holds
+    // then. Cancel ends that for all that are left. Gives the first AppImage that
+    // was added, but none after Cancel. The row of a folder that was added gets the
+    // keyboard, but from nobody who went on meanwhile, or is at a page: they get a
+    // message.
+    async fn change(self: &Rc<Self>, how: &str, all: Vec<Option<PathBuf>>) -> Option<PathBuf> {
         let (stop, ends) = self.late("SAM looks there…");
-        let args = ["locations".as_ref(), how.as_ref(), path.as_ref()];
-        let done = sam::<Locations>(&self.window, &args, &stop).await;
-        let ended = ends();
-        // SAM may have done it all the same.
-        self.refresh();
-        match done {
-            Ok(done) => {
-                let stays = self.keyboard() == at;
-                self.locations(&done);
-                let rows = &self.left.named;
-                let mut all = (0..).map_while(|at| rows.row_at_index(at));
-                let row = all.find(|row| row.widget_name() == done.added);
-                let folder = done.added.ends_with('/');
-                // A narrow window may show a page in place of the list.
-                if let Some(row) = row.filter(|_| folder && stays && rows.is_mapped()) {
-                    focus(&row);
+        let (mut first, mut why) = (None, vec![]);
+        for path in all {
+            let Some(path) = path else {
+                // It lies in no folder of this computer.
+                self.toast("SAM cannot use this file");
+                continue;
+            };
+            let at = self.keyboard();
+            let args = ["locations".as_ref(), how.as_ref(), path.as_ref()];
+            match sam::<Locations>(&self.window, &args, &stop).await {
+                _ if stop.is_cancelled() => break,
+                Ok(mut done) => {
+                    let stays = self.aside() && self.keyboard() == at;
+                    self.locations(&mut done);
+                    let rows = &self.left.named;
+                    let mut all = (0..).map_while(|at| rows.row_at_index(at));
+                    match all.find(|row| row.widget_name() == done.added) {
+                        _ if done.added.is_empty() => {}
+                        _ if !done.added.ends_with('/') => _ = first.get_or_insert(path),
+                        Some(row) if stays => focus(&row),
+                        _ => self.toast(&format!("Added the folder {}", ask::named(&path))),
+                    }
                 }
-                return !folder && !done.added.is_empty();
-            }
-            Err(_) if ended => {}
-            Err(e) if e.answer == "not-appimage" => {
-                self.toast(&format!("{} is not an AppImage", ask::named(path)));
-            }
-            Err(e) => {
-                let title = "SAM Did Not Change the Locations";
-                ask::tell(&self.window, title, &e.why).await;
+                Err(e) if e.answer == "not-appimage" => {
+                    self.toast(&format!("{} is not an AppImage", ask::named(&path)));
+                }
+                Err(e) => why.push(e.why),
             }
         }
-        false
+        let ended = ends();
+        // After Cancel, SAM may have done it all the same.
+        self.refresh();
+        if !why.is_empty() {
+            let title = "SAM Did Not Change the Locations";
+            ask::tell(&self.window, title, &why.join("\n\n")).await;
+        }
+        first.filter(|_| !ended)
     }
 }
