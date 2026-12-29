@@ -532,7 +532,11 @@ lists(*ids, *files)
 gone(" shown.")
 
 # A filter or a search hides rows, and says so, also where SAM warns about an
-# app that is out of sight.
+# app that is out of sight. It says something about a sound app too, which is no
+# warning.
+run("rm", "home/Downloads/asks-2.AppImage")
+key("F5")
+see("Its AppImage is gone. The app starts all the same.")
 press("Sandboxed")
 lists(*ids)
 see(f"2 of {every} shown.", lambda part: "warns" not in part.get_name())
@@ -545,7 +549,8 @@ lists(*ids, *files)
 gone(" shown.")
 
 # The search looks at names, IDs and files, whatever their case. It starts with
-# Ctrl+F, or with a letter typed on the left, and ends with Escape.
+# Ctrl+F, or with a letter typed on the left, and ends with Escape. Each letter
+# typed on a row leads to it, also one that hides that row.
 ctrl("f")
 at("Search AppImages")
 run("wtype", "ASKS-1")
@@ -554,6 +559,14 @@ see(f"1 of {every} shown. SAM warns about 1 of the others.")
 key("Escape")
 lists(*ids, *files)
 at("Search AppImages")
+run("wtype", "appimage-")
+lists(*ids)
+on("appimage-asks-1", "Tab")
+run("wtype", "c")
+lists("appimage-calm-1")
+at("Search AppImages")
+key("Escape")
+lists(*ids, *files)
 on("appimage-asks-1", "Tab")
 run("wtype", "says yes")
 at("Search AppImages")
@@ -606,7 +619,13 @@ answer("Cancel", "Escape")
 # the other. "Launch" keeps its name, though the toolkit moves the page to another
 # place in the window. Once the person went back, no page is open in a wide window
 # either; and a page that they open while the last one still slides away stays.
+# Ctrl+F leads nowhere while a question is open.
 pick("appimage-asks-1")
+top("asks")
+press("Remove…")
+see("Remove", lambda part: button(part, "Remove", True))
+ctrl("f")
+answer("Cancel", "Escape")
 top("asks")
 gone("AppImages found")
 beside(False)
@@ -686,9 +705,12 @@ gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-
 def large(_):
     all_here = [part for part in parts() if part.get_name() and part.get_component_iface()]
     at = {(part.get_role_name(), part.get_name()): box(part) for part in all_here}
-    filters = at["toggle button", "Sandboxed"].y < at["toggle button", "Not sandboxed"].y
-    names = at["label", "Example"].height == at["label", "Example-2.AppImage"].height
-    return filters and names and all(one.x >= 0 and one.x + one.width <= 360 for one in map(box, all_here))
+    above, below = (at.get(("toggle button", name)) for name in ("Sandboxed", "Not sandboxed"))
+    app, file = (at.get(("label", name)) for name in ("Example", "Example-2.AppImage"))
+    if None in (above, below, app, file):
+        return False  # It is not all there yet.
+    both = above.y < below.y and app.height == file.height
+    return both and all(one.x >= 0 and one.x + one.width <= 360 for one in map(box, all_here))
 
 
 see("Update appimage-example-1 by Example-2.AppImage")
