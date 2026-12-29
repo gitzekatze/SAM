@@ -192,6 +192,25 @@ fn nothing_holds_sam_once_the_app_has_ended() {
     window.join().unwrap();
 }
 
+// Once the app has ended and the person has their terminal back, Ctrl-Z does
+// what it did before the app ran, here nothing, as under some programs that
+// start others. SAM may go on after that, until the desktop's question about a
+// file that the app opened is answered.
+#[test]
+fn ctrl_z_does_what_it_did_once_the_app_has_ended() {
+    let (_screen, terminal) = terminal();
+    let [person, output, errors] = [(); 3].map(|()| terminal.try_clone().unwrap());
+    let (mut command, log) = (Command::new("true"), Default::default());
+    let own = streams(&mut command, Some(person.into()), output, errors, &log);
+    let (mut own, _) = own.unwrap();
+    // SAFETY: it hands the signal to no code, and gives what had it before.
+    let stop = |does| unsafe { libc::signal(libc::SIGTSTP, does) };
+    stop(libc::SIG_IGN);
+    own.begins();
+    own.ended(|| false);
+    assert_eq!(stop(libc::SIG_DFL), libc::SIG_IGN);
+}
+
 // An app that turns the terminal's focus reports on, asks it something and
 // reads a line, says its terminal's size when that changes, keeps it when
 // that is gone, and ends with a code of its own for each signal.

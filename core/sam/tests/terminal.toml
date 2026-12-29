@@ -12,7 +12,7 @@
 "\u001b]4;1;rgb:ff/00/00\u0007\u001b]133;A\u0007\u001b]104\u0007" = "\u001b]4;1;rgb:ff/00/00\u0007\u001b]133;A\u0007\u001b]104\u0007"
 "\u001b(0q\u001b(B\u001b)B\u001b#8" = "\u001b(0q\u001b(B\u001b)B\u001b#8"
 "\u001b[?2J\u001b[?1K\u001b[2 q\u001b[!p" = "\u001b[?2J\u001b[?1K\u001b[2 q\u001b[!p"
-"\u001b[>1u\u001b[<1u\u001b[4h\u001b[4l" = "\u001b[>1u\u001b[<1u\u001b[4h\u001b[4l"
+"\u001b[>1u\u001b[<1u\u001b[4h\u001b[4l" = "\u001b[>1u\u001b[<1u\u001b[4h\u001b[4l\u001b[4l"
 "\u001b[8;24;80t\u001b[22;0t\u001b[23;0t" = "\u001b[8;24;80t\u001b[22;0t\u001b[23;0t"
 "\u001b[1;24r\u001b[s\u001b[u\u001b[5@\u001b[3X\u001b[38:2:1:2:3m" = "\u001b[1;24r\u001b[s\u001b[u\u001b[5@\u001b[3X\u001b[38:2:1:2:3m\u001b[0m"
 # Each private mode that passes, switched on and off.
@@ -105,7 +105,15 @@
 "\u001b F\u001b G\u001b!A\u001b\"A\u001b#2\u001b#9\u001b#A\u001b$A\u001b%G\u001b%@\u001b&A\u001b'A\u001b,A" = ""
 # Control sequences without a private marker.
 "\u001b[1@\u001b[1A\u001b[1B\u001b[1C\u001b[1D\u001b[1E\u001b[1F\u001b[1G\u001b[1H\u001b[1I\u001b[1J\u001b[1K\u001b[1L\u001b[1M\u001b[1P\u001b[1S\u001b[1T\u001b[1X\u001b[1Z" = "\u001b[1@\u001b[1A\u001b[1B\u001b[1C\u001b[1D\u001b[1E\u001b[1F\u001b[1G\u001b[1H\u001b[1I\u001b[1J\u001b[1K\u001b[1L\u001b[1M\u001b[1P\u001b[1S\u001b[1T\u001b[1X\u001b[1Z"
-"\u001b[1`\u001b[1a\u001b[1b\u001b[1d\u001b[1e\u001b[1f\u001b[1g\u001b[1h\u001b[1l\u001b[1m\u001b[1r\u001b[1s\u001b[1u" = "\u001b[1`\u001b[1a\u001b[1b\u001b[1d\u001b[1e\u001b[1f\u001b[1g\u001b[1h\u001b[1l\u001b[1m\u001b[1r\u001b[1s\u001b[1u\u001b[0m"
+"\u001b[1`\u001b[1a\u001b[1b\u001b[1d\u001b[1e\u001b[1f\u001b[1g\u001b[1m\u001b[1r\u001b[1s\u001b[1u" = "\u001b[1`\u001b[1a\u001b[1b\u001b[1d\u001b[1e\u001b[1f\u001b[1g\u001b[1m\u001b[1r\u001b[1s\u001b[1u\u001b[0m"
+# Of the plain modes insert mode passes, and the bright cursor of tmux and screen,
+# which `l` switches on. SAM switches both off at the end.
+"\u001b[4h\u001b[34l" = "\u001b[4h\u001b[34l\u001b[34h\u001b[4l"
+"\u001b[34;4l" = "\u001b[34;4l\u001b[34h\u001b[4l"
+# No other does, nor a code that names another: 2 locks the keyboard, 12 has the
+# terminal show what is typed, a password too, and 20 has Enter send more.
+"\u001b[2h\u001b[12l\u001b[20h\u001b[2l\u001b[12h\u001b[20l\u001b[3h\u001b[8l\u001b[1h\u001b[1l" = ""
+"\u001b[4;2h\u001b[34;12l\u001b[4:20h\u001b[h\u001b[65538h\u001b[4294967298h" = ""
 "\u001b[1N\u001b[1O\u001b[1Q\u001b[1R\u001b[1U\u001b[1V\u001b[1W\u001b[1Y\u001b[1[\u001b[1\\\u001b[1]\u001b[1^\u001b[1_\u001b[1i\u001b[1j\u001b[1k\u001b[1o\u001b[1p\u001b[1q\u001b[1t\u001b[1v\u001b[1w\u001b[1x\u001b[1y\u001b[1z\u001b[1{\u001b[1|\u001b[1}\u001b[1~" = ""
 # What moves, resizes, raises or hides the window, or asks for its place.
 "\u001b[2t\u001b[3t\u001b[4t\u001b[5t\u001b[6t\u001b[7t\u001b[9t\u001b[10t\u001b[13t\u001b[15t\u001b[24t" = ""
@@ -117,8 +125,10 @@
 "\u001b[=1u" = "\u001b[=1u\u001b[=0u"
 "\u001b[=1@\u001b[=1A\u001b[=1B\u001b[=1C\u001b[=1D\u001b[=1E\u001b[=1F\u001b[=1G\u001b[=1H\u001b[=1I\u001b[=1J\u001b[=1K\u001b[=1L\u001b[=1M\u001b[=1N\u001b[=1O\u001b[=1P\u001b[=1Q\u001b[=1R\u001b[=1S\u001b[=1T\u001b[=1U\u001b[=1V\u001b[=1W\u001b[=1X\u001b[=1Y\u001b[=1Z\u001b[=1[\u001b[=1\\\u001b[=1]\u001b[=1^\u001b[=1_" = ""
 "\u001b[=1`\u001b[=1a\u001b[=1b\u001b[=1d\u001b[=1e\u001b[=1f\u001b[=1g\u001b[=1h\u001b[=1i\u001b[=1j\u001b[=1k\u001b[=1l\u001b[=1m\u001b[=1n\u001b[=1o\u001b[=1p\u001b[=1q\u001b[=1r\u001b[=1s\u001b[=1t\u001b[=1v\u001b[=1w\u001b[=1x\u001b[=1y\u001b[=1z\u001b[=1{\u001b[=1|\u001b[=1}\u001b[=1~" = ""
-# With >, of which two pass.
-"\u001b[>1m\u001b[>1u" = "\u001b[>1m\u001b[>1u\u001b[<1u\u001b[>4m"
+# With >, of which two pass, and of what keys send (m) only what most of them do
+# (4), as SAM sets no other back: 7 can have Enter send no line end any more.
+"\u001b[>4;2m\u001b[>1u" = "\u001b[>4;2m\u001b[>1u\u001b[<1u\u001b[>4m"
+"\u001b[>7;4m\u001b[>3;4m\u001b[>1m\u001b[>m" = ""
 "\u001b[>1@\u001b[>1A\u001b[>1B\u001b[>1C\u001b[>1D\u001b[>1E\u001b[>1F\u001b[>1G\u001b[>1H\u001b[>1I\u001b[>1J\u001b[>1K\u001b[>1L\u001b[>1M\u001b[>1N\u001b[>1O\u001b[>1P\u001b[>1Q\u001b[>1R\u001b[>1S\u001b[>1T\u001b[>1U\u001b[>1V\u001b[>1W\u001b[>1X\u001b[>1Y\u001b[>1Z\u001b[>1[\u001b[>1\\\u001b[>1]\u001b[>1^\u001b[>1_" = ""
 "\u001b[>1`\u001b[>1a\u001b[>1b\u001b[>1d\u001b[>1e\u001b[>1f\u001b[>1g\u001b[>1h\u001b[>1i\u001b[>1j\u001b[>1k\u001b[>1l\u001b[>1n\u001b[>1o\u001b[>1p\u001b[>1r\u001b[>1s\u001b[>1t\u001b[>1v\u001b[>1w\u001b[>1x\u001b[>1y\u001b[>1z\u001b[>1{\u001b[>1|\u001b[>1}\u001b[>1~" = ""
 # With ?, of which four pass.
