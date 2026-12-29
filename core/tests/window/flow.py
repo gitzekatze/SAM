@@ -227,8 +227,11 @@ def pick(id):
     key("Return")
 
 
+# Between a narrow and a wide window the toolkit hides all for a moment, and a key
+# pressed then is lost.
 def size(pixels="1180x800"):
     run("swaymsg", f"output * resolution {pixels}")
+    time.sleep(1)
 
 
 # The label `text` stands on the page, and `says` describes it: a colour alone
@@ -339,9 +342,10 @@ named()
 
 # The person names a folder where SAM looks too. Its row gets the keyboard, and
 # what lies there, also further down, is in the list. The folders where SAM always
-# looks stand below, and have no ×.
+# looks stand below, and have no ×. The toolkit's dialog would complete the path to
+# a single folder in it, so two lie there.
 search, single = "Search a folder for AppImages", "Add a single AppImage"
-run("mkdir", "-p", "home/games/in")
+run("mkdir", "-p", "home/games/in", "home/games/old")
 for copy in "home/games/in/puzzle.AppImage", "home/alone.AppImage":
     run("cp", "calm.AppImage", copy)
 see("No locations yet: add a folder or a file.")
@@ -895,7 +899,6 @@ beside(True)
 page("appimage-asks-1")
 size("360x294")
 gone("AppImages found")
-time.sleep(1)  # The toolkit has just moved the page, and a key now would be lost.
 beside(False)
 
 # In the smallest window Ctrl+F leads back to the list, where all is in reach of
