@@ -263,20 +263,22 @@ An empty value takes the arguments or the variable away. The
   and a variable can lead what an app sends through another computer. So SAM asks
   before each new one and each change, and shows you the whole text. If a website or
   a stranger tells you to set one, find out first what it does.
-- **Write no password in them.** Others who use this computer can read them while
-  the app runs.
-- **SAM cuts the arguments at spaces,** and knows no quotes. So one argument cannot
+- **Write no password in the launch arguments.** Others who use this computer can read
+  them while the app runs, as they can without SAM. They cannot read a variable that
+  you stored, but they can read the command `sam-jail set` while it runs, also while
+  it waits for your answer.
+- **SAM cuts the arguments at spaces,** also inside quotes. So one argument cannot
   hold a space.
 - **They come before the files that you open** and before the arguments of a single
   start. If the last one waits for a value, it takes the first file for that.
 - **Some variables are SAM's.** Those that SAM sets itself for the sandbox keep
   SAM's value, such as `PATH`, `HOME`, `XDG_RUNTIME_DIR` and `APPDIR`, or `DISPLAY`
-  where the app may use X11. SAM says so when the app starts. Those that SAM only
-  passes on from your session, such as `LANG` and `QT_SCALE_FACTOR`, give way to
-  yours.
+  where the app may use X11. SAM says so at the start, and in the
+  [app's log](guide.md#when-an-app-does-not-work). Those that SAM only passes on
+  from your session, such as `LANG` and `QT_SCALE_FACTOR`, give way to yours.
 - **Limits:** a name has only letters, digits and `_`, and no digit first. The
-  arguments, and each variable with its name, have at most 4,096 bytes. An app can
-  have 100 variables, and its whole permissions file at most 64 KiB.
+  arguments, and each variable with its name, have at most 4,096 bytes, and the
+  app's whole permissions file at most 64 KiB.
 
 ## What an app has in every case
 

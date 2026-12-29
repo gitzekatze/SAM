@@ -5,9 +5,11 @@ which usually may do everything that you may do. A sandbox is a closed room for
 an app: it sees only what you allow.
 
 You can use SAM in its window or on the command line. Both do the same, but for
-two things that only the command line does: removing SAM as a whole, and keeping
-what a removed app saved. Start the window from your application menu or with
-`sam-jail-gui`. `sam-jail help` lists all commands.
+three things that only the command line does: removing SAM as a whole, keeping
+what a removed app saved, and
+[giving an app options for each start](#give-an-app-options-for-each-start). Start
+the window from your application menu or with `sam-jail-gui`. `sam-jail help` lists
+all commands.
 
 SAM's window shows your apps on the left. Click one, or press Enter on it, and
 SAM shows its page on the right. A narrow window shows one side at a time, and
@@ -299,12 +301,14 @@ sam-jail set appimage-example-1 variable:QT_SCALE_FACTOR=1.5
 ```
 
 - The first line replaces all launch arguments that the app had, so name them all.
-  Each variable stands for itself.
+  SAM cuts them at spaces, also inside quotes, so none can hold a space.
+- Each variable stands for itself, and its value may hold spaces.
 - To take them away, leave the value empty: `launch.arguments=` or
   `variable:QT_SCALE_FACTOR=`.
 - SAM shows you the whole text and asks, as such an option can weaken the app's own
   protections or send its data elsewhere. Say yes only if you know what it does.
-- Write no password in them, as others who use this computer can read them.
+- Write no password in the launch arguments, as others who use this computer can
+  read them while the app runs.
 - You can change them only on the command line. In the window, the app's page has a
   line for each under "Launching": rest the mouse on it to read the whole text.
 

@@ -63,12 +63,13 @@ With
 .B set
 you can also store what an app gets at each start.
 SAM asks before each new one and each change.
-Write no password in them, as other users of the computer can read them.
 An empty value takes one away.
 .TP
 .BI launch.arguments= LINE
-Options for the app, cut at spaces.
+Options for the app, cut at spaces, also inside quotes.
 They come before the arguments and files of a single start.
+Write no password in them, as other users of the computer can read them while the
+app runs.
 .TP
 .BI variable: NAME = VALUE
 The environment variable

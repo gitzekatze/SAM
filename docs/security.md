@@ -495,12 +495,18 @@ You can also store
 an app. They take the same way: SAM hands the arguments only to the app's own
 program, and the helper sets the variables only for the app. So a variable such as
 `LD_PRELOAD`, which makes a program load foreign code, acts on what runs in the
-app's sandbox, and not on SAM, Bubblewrap or the helper. Where SAM sets a variable
-itself, its value counts, and SAM says at the start that yours does not.
+app's sandbox, and not on SAM, Bubblewrap or the helper. The helper reads the
+variables from a file in memory that the app does not get. So they stand in no
+command of the start, which other users of the computer could read. Where SAM sets a
+variable itself, its value counts, and SAM says at the start, and in the app's log,
+that yours does not.
 
-**Limit.** Other users of the computer can usually read the arguments and the
-variables that you stored while the app runs, as they stand in the command that
-starts the sandbox.
+**Limits**
+
+- Other users of the computer can usually read the launch arguments while the app
+  runs. So they can without SAM, as every program's arguments stand in its command.
+- They can also read the command `sam-jail set`, by which you store a variable, for as
+  long as it runs, also while it waits for your answer.
 
 *Proven by:* `the_helper_reports_its_layers_then_starts_the_app_with_its_variables`, `life-cycle-the-app-opens-nothing-the-boxs-first-process-holds`, `sam_shows_what_an_app_may_do_and_gives_it_more_only_with_a_yes`, `a_start_option_has_its_bounds`.
 
