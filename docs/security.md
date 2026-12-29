@@ -1243,9 +1243,10 @@ anything rated *Dangerous*. A proposal grants nothing by itself.
   leaves out, with the reason. SAM also asks where the change takes from one of the
   apps what SAM proposed for it, as that app may stop working. The question names the
   app and what it loses. Where another app is left, you can answer "keep" and change
-  only the others. A change that is not done for all of the apps ends with an exit
-  code of its own, 3. SAM does not ask this where you name each app with a change of
-  its own, nor where you take a change back.
+  only the others. That is a yes for them, also to what is *Dangerous*, and SAM says
+  so before you answer. A change that is not done for all of the apps ends with an
+  exit code of its own, 3. SAM does not ask this where you name each app with a
+  change of its own, nor where you take a change back.
 - **Giving an app a preset:** where the app could do anything new by it, whatever
   the rating, as you name only the preset and none of its settings. The question
   also says what SAM takes from each app, and which risky settings stay on, as no

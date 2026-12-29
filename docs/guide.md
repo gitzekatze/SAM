@@ -294,13 +294,14 @@ sam-jail set appimage-example-1 appimage-other-1 network.access=off
   the app and what it loses:
 
   ```
-  SAM takes from appimage-example-1 what SAM proposed: "Network access"
-  An app may stop working without what SAM proposed for it.
-  To keep the apps that may stop working as they are, type keep. To change all, type yes:
+  One app may stop working, as SAM takes away what it proposed for it:
+  appimage-example-1: "Network access"
+  To change only the others, type keep. To change all, type yes:
   ```
 
-  With `keep`, SAM changes only the other apps, and ends with 3, too. Where each of
-  the apps would lose something of the kind, there is only yes or no.
+  With `keep`, the named app stays as it is. The others get the whole change, also
+  what is *Dangerous* in it, and SAM ends with 3, too. Where each of the apps would
+  lose something of the kind, there is only yes or no.
 
 ### Save settings as a preset
 
