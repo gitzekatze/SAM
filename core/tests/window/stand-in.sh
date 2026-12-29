@@ -6,15 +6,16 @@
 # doctor gives doctor.json, or waits without it until it is asked to end, and
 # has a note then. run has a note once `late` is gone, and one run ends for each
 # time that the file `end` appears, without a reply where `dies` is there; by
-# the log the last one ended well. stop never closes the app. add never ends for
-# a file called "stuck". It asks about an update, once `late` is gone, and about
-# a file called "x11", both rated "Think twice", with a note before; about one
-# called "new", which has the page of new.json, and where it refuses to turn X11
-# on, once `slow` is gone, but does so itself after any other change; and about one
-# called "unrated", without a rating. It writes the answer down and when it asked
-# and got it, and after a yes it is done once `slow` is gone, with a note then, or
-# it fails where `fails` is there. Any other file is to unpack itself first. set
-# and remove ask and wait in the same way, remove without a note.
+# the log the last one ended well. stop never closes the app. add hangs for a
+# file called "stuck", and asks as it is told to end. It asks about an update,
+# once `late` is gone, and about a file called "x11", both rated "Think twice",
+# with a note before; about one called "long", in many words; about one called
+# "new", which has the page of new.json, and where it refuses to turn X11 on, once
+# `slow` is gone, but does so itself after any other change; and about one called
+# "unrated", without a rating. It writes the answer down and when it asked and got
+# it, and after a yes it is done once `slow` is gone, with a note then, or it
+# fails where `fails` is there. Any other file is to unpack itself first. set and
+# remove ask and wait in the same way, remove without a note.
 stopped() {
     echo '{"note": "A note"}'
     echo '{"ok": false, "error": "It was stopped"}'
@@ -27,13 +28,14 @@ asks() {
     [ "$2" != add ] || echo '{"note": "Said before"}'
     date +%s%N >asked
     says='"title": "A question", "button": "Allow", "says": "It is about this\nIt may"'
-    printf '{"ask": {%s, "may": [{%s"words": "<b> & x"}], "page": %s}}\n' "$says" "$rating" "$page"
+    printf '{"ask": {%s, "may": [{%s"words": "%s"}], "page": %s}}\n' "$says" "$rating" "$words" "$page"
     read -r answer
     date +%s%N >given
     echo "$answer" >answer
 }
 cd "${0%/*}" || exit
 rating='"rating": "think-twice", '
+words='<b> & x'
 page=null
 done='{"ok": true, "data": {"app": "appimage-example-1", "name": "Example"}}'
 case "$2 $3 $4" in
@@ -60,7 +62,12 @@ run*)
     ;;
 stop*) exec echo '{"ok": false, "error": "It stays"}' ;;
 logs*) exec echo '{"ok": true, "data": {"text": "SAM: exited normally"}}' ;;
-add*/stuck*) exec sleep 600 ;;
+add*/stuck*)
+    trap : TERM
+    sleep 600 &
+    wait
+    ;;
+add*/long*) words=$(seq -s ' ' 200) ;;
 add*--allow-self-unpack) exec echo "$done" ;;
 add*--for) gone late ;;
 add*/new*) page=$(tr -d '\n' <new.json) ;;
