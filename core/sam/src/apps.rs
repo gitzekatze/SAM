@@ -64,7 +64,9 @@ use crate::permissions::{Access, ExtraFolder, Permissions, ARGUMENTS, VARIABLE};
 use crate::places::{self, real_path, unjudged, Host};
 use crate::record::{self, hex, AppId, Record, APPS, SEARCHED};
 use crate::risk::{always, Question, Risk};
-use crate::{escaped, intake, menu, open_read_only, presets, quoted, replace, run, sound, Error};
+use crate::{
+    escaped, intake, log, menu, open_read_only, presets, quoted, replace, run, sound, Error,
+};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::cmp::Ordering::{Equal, Greater, Less};
@@ -448,7 +450,8 @@ pub fn locations(
 // "add-again", where they add its AppImage again first; or "broken", where SAM
 // cannot use its files. `says` tells why. `path` is its AppImage's exact path,
 // `shown` the same as it may be shown, `terminal` whether it is a terminal
-// program, and `lost` what its starts that run lack of Landlock (run::lost).
+// program, `failed` whether its last start failed soon (log::fails), and `lost` what
+// its starts that run lack of Landlock (run::lost).
 fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
     let (state, says) = match Record::kept(home, id, true) {
         Ok((r, ..)) if r.removed => (
@@ -491,6 +494,7 @@ fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
         "path": at,
         "shown": clean(at, 4096),
         "terminal": record.as_ref().is_some_and(|r| r.terminal),
+        "failed": log::last_failed(home, id),
         "lost": run::lost(runtime, id),
     })
 }

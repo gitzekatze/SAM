@@ -604,6 +604,28 @@ see("No Apps Match")
 key("Escape")
 lists(*both)
 
+# Each of three buttons leaves the apps of which it is true: the last start of calm
+# failed. A label leaves first the apps that have it, then the others, and then all
+# again. It says so to a screen reader, and the keyboard stays there.
+press("May not start")
+lists("appimage-calm-1")
+see("Select this app")
+press("Running")
+see("No Apps Match")
+press("May not start")
+press("Running")
+lists(*both)
+off = "Filter: click to show only the apps that have the permission “Full network”"
+has_it = "Filter on: the list shows only the apps that have the permission “Full network”"
+has_not = "Filter on: the list shows only the apps that do not have the permission “Full network”"
+go(off)
+for now, leaves in (has_it, both[:1]), (has_not, both[1:]), (off, both):
+    key("space")
+    at(now)
+    lists(*leaves)
+    run("grim", f"manager-filter-{len(leaves)}-{leaves[0]}.png")
+see("2 apps selected")
+
 # The space bar takes a single app out of the choice, or into it. What is left
 # alone has the rows of its own page, with all that they say. Enter chooses an app
 # alone, and Shift all from the last one to this one.

@@ -21,6 +21,13 @@
 .sam-several > .content-pane { background-color: var(--sidebar-bg-color); }
 button.sam-leads { margin: 6px 12px; }
 row.sam-alone { padding-left: 24px; }
+button.sam-filter { padding: 2px; min-height: 0; }
+.sam-has .sam-tag { border-width: 2px; }
+.sam-not .sam-tag {
+  background-color: transparent;
+  border-style: dashed;
+  text-decoration-line: line-through;
+}
 .warning .subtitle, .error .subtitle { opacity: 1; }
 button.sam-trash {
   color: rgb(214, 40, 57);

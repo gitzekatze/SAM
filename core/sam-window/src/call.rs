@@ -97,9 +97,10 @@ pub struct App {
     pub running: bool,
     pub state: String,
     pub says: String,
-    // The path of its AppImage, and what its starts that run lack of SAM's
-    // protection.
+    // The path of its AppImage, whether its last start failed at once, and what its
+    // starts that run lack of SAM's protection.
     pub shown: String,
+    pub failed: bool,
     pub lost: Vec<String>,
 }
 

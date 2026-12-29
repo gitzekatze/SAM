@@ -14,7 +14,7 @@ use crate::app::{self, Last, Set, Sheet};
 use crate::call::{sam, App, Changed, Settings};
 use crate::left::{search, sign, text};
 use crate::list::{icon, row};
-use crate::look::{state, tags, words};
+use crate::look::{room, state, tags, words, Tag};
 use crate::window::{bar, focus, page, scrolls, Main};
 use crate::{ask, ID};
 use adw::prelude::*;
@@ -23,6 +23,7 @@ use glib::clone;
 use gtk::accessible::Property;
 use gtk::{CheckButton, ListBoxRow};
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::iter::once;
 use std::rc::Rc;
@@ -31,6 +32,11 @@ pub struct Several {
     main: Rc<Main>,
     pub split: adw::NavigationSplitView,
     pub seeks: gtk::SearchEntry,
+    // The buttons that leave the apps which are so (Line::is), and those for each
+    // label. The labels of these that are on: whether an app has it, or must not.
+    are: [gtk::ToggleButton; 3],
+    marks: adw::WrapBox,
+    wants: RefCell<BTreeMap<String, bool>>,
     // "Select all", which is about the apps in sight, and its text; how many are
     // chosen; and the button that leads to their settings in a narrow window.
     every: CheckButton,
@@ -51,10 +57,14 @@ pub struct Several {
     undo: RefCell<Option<Box<dyn Fn()>>>,
 }
 
-// The row of an app, whose ID is the row's name, and the words that the search finds.
+// The row of an app, whose ID is the row's name, and what it is found by: whether it
+// runs, needs a review or may not start; the words of its labels, unless SAM cannot
+// tell what it may do; and the words that the search finds.
 struct Line {
     row: ListBoxRow,
     check: CheckButton,
+    is: [bool; 3],
+    tags: Option<Vec<String>>,
     words: String,
 }
 
@@ -70,6 +80,28 @@ pub fn open(main: &Rc<Main>) {
     let back = gtk::Image::from_icon_name("go-previous-symbolic");
     header.pack_start(&sign(&back, "Back to the AppImages", "win.back"));
     let seeks = search("Search apps");
+    let three = room(&[]);
+    three.set_justify(adw::JustifyMode::Fill);
+    three.set_justify_last_line(true);
+    let are = [
+        ("Running", "Show only apps that are running now"),
+        (
+            "Needs review",
+            "Show only apps whose settings you have to confirm first",
+        ),
+        (
+            "May not start",
+            "Show only apps that failed at once when they last started, are damaged, or have a \
+             changed AppImage",
+        ),
+    ];
+    let are = are.map(|(says, tip)| {
+        let one = gtk::ToggleButton::with_label(says);
+        one.set_tooltip_text(Some(tip));
+        three.append(&one);
+        one
+    });
+    let marks = room(&[]);
     let all = text("", &[]);
     let every = CheckButton::builder().child(&all).build();
     let count = text("", &["caption", "dim-label"]);
@@ -92,6 +124,8 @@ pub fn open(main: &Rc<Main>) {
         .margin_bottom(12)
         .build();
     left.append(&seeks);
+    left.append(&three);
+    left.append(&marks);
     left.append(&line);
     left.append(&list);
     let leads = ask::button("Change _Them", "");
@@ -116,6 +150,9 @@ pub fn open(main: &Rc<Main>) {
         main: main.clone(),
         split,
         seeks,
+        are,
+        marks,
+        wants: RefCell::default(),
         every,
         all,
         count,
@@ -155,6 +192,13 @@ impl Several {
                 false => seeks.set_text(""),
             }
         ));
+        for one in &self.are {
+            one.connect_toggled(clone!(
+                #[weak(rename_to = several)]
+                self,
+                move |_| several.seek()
+            ));
+        }
         self.leads.connect_clicked(clone!(
             #[weak(rename_to = split)]
             self.split,
@@ -284,13 +328,57 @@ impl Several {
         self.leads.set_sensitive(chosen > 0);
     }
 
-    // Leaves the apps in sight that the search finds.
+    // Leaves the apps in sight that the search finds and that pass each filter.
     fn seek(&self) {
         let seeks = self.seeks.text().trim().to_lowercase();
+        let wants = self.wants.borrow();
         for line in &*self.rows.borrow() {
-            line.row.set_visible(line.words.contains(&seeks));
+            let mut are = self.are.iter().zip(line.is);
+            let has = |tags: &Vec<String>| wants.iter().all(|(tag, on)| tags.contains(tag) == *on);
+            let fits = are.all(|(one, is)| is || !one.is_active())
+                && (wants.is_empty() || line.tags.as_ref().is_some_and(has));
+            line.row.set_visible(fits && line.words.contains(&seeks));
         }
         self.tells();
+    }
+
+    // Builds a button for each label `all` that some app has. Pressed, it leaves the
+    // apps that have it; once more, the others; and then all again. One that is on
+    // stays so, and the one that has the keyboard's focus keeps it.
+    fn filters(self: &Rc<Self>, all: &[Tag]) {
+        let at = self.marks.focus_child().map(|one| one.widget_name());
+        while let Some(old) = self.marks.first_child() {
+            self.marks.remove(&old);
+        }
+        let mut wants = self.wants.borrow_mut();
+        wants.retain(|word, _| all.iter().any(|tag| tag.word == *word));
+        for (tag, label) in all.iter().zip(tags(all)) {
+            label.set_tooltip_text(None);
+            label.remove_css_class("sam-part");
+            let one = gtk::Button::builder().child(&label).build();
+            let word = tag.word.clone();
+            one.set_widget_name(&word);
+            turned(&one, &label, &word, wants.get(&word));
+            self.marks.append(&one);
+            if at.as_ref().is_some_and(|at| *at == word) {
+                focus(&one);
+            }
+            one.connect_clicked(clone!(
+                #[weak(rename_to = several)]
+                self,
+                move |one| {
+                    let mut wants = several.wants.borrow_mut();
+                    match wants.remove(&word) {
+                        None => wants.insert(word.clone(), true),
+                        Some(true) => wants.insert(word.clone(), false),
+                        Some(false) => None,
+                    };
+                    turned(one, &label, &word, wants.get(&word));
+                    drop(wants);
+                    several.seek();
+                }
+            ));
+        }
     }
 
     // What sam-jail says of the apps `ids`.
@@ -335,8 +423,9 @@ impl Several {
             // Where SAM has one app alone, the rows name none.
             let own = info.iter().flat_map(|info| &info.rows);
             let mut own = own.filter(|row| row.apps.is_empty() || row.apps.contains(&app.app));
-            let tags = tags(&words(own.clone()));
-            let plain = match own.next().is_some() && tags.is_empty() {
+            let has = words(own.clone());
+            let known = own.next().is_some();
+            let plain = match known && has.is_empty() {
                 true => "Only a window, nothing else",
                 false => "",
             };
@@ -349,7 +438,7 @@ impl Several {
                 is.push(state(app.is()));
             }
             let (about, cut) = (format!("{id}\n{plain}"), gtk::pango::EllipsizeMode::End);
-            let (row, all, _) = row(&app.icon, &app.name, cut, about.trim(), &is, &tags);
+            let (row, all, _) = row(&app.icon, &app.name, cut, about.trim(), &is, &tags(&has));
             let check = CheckButton::builder()
                 .active(chosen.contains(&app.app))
                 .valign(gtk::Align::Center)
@@ -374,20 +463,28 @@ impl Several {
             if at.as_ref().is_some_and(|at| *at == app.app) {
                 focus(&row);
             }
-            let words = format!("{}\n{}\n{}", app.name, app.app, app.shown).to_lowercase();
-            rows.push(Line { row, check, words });
+            let state = &app.state[..];
+            let fails = app.failed || matches!(state, "broken" | "add-again");
+            rows.push(Line {
+                row,
+                check,
+                is: [app.running, state == "review", fails],
+                tags: known.then(|| has.into_iter().map(|tag| tag.word).collect()),
+                words: format!("{}\n{}\n{}", app.name, app.app, app.shown).to_lowercase(),
+            });
         }
         let says = "Create a sandbox for an AppImage first. Its permissions then appear here.";
         let none = match rows.is_empty() {
             true => none("No Sandboxed Apps Yet", says, ID),
             false => none(
                 "No Apps Match",
-                "Try another search.",
+                "Try another search, or click a label again to change or turn off its filter.",
                 "system-search-symbolic",
             ),
         };
         self.list.set_placeholder(Some(&none));
         self.rows.replace(rows);
+        self.filters(&words(info.iter().flat_map(|info| &info.rows)));
         self.seek();
     }
 
@@ -559,6 +656,36 @@ fn none(title: &str, says: &str, sign: &str) -> impl IsA<gtk::Widget> {
     none.set_icon_name(Some(sign));
     none.add_css_class("compact");
     none
+}
+
+// Has the button `one` with the `label` for `word` show what it leaves in sight: the
+// apps that have it, where it `wants` that, or the others, or all.
+fn turned(one: &gtk::Button, label: &gtk::Label, word: &str, wants: Option<&bool>) {
+    let (sign, before, after, style) = match wants {
+        None => (
+            "",
+            "Filter: click to show only the apps that have",
+            "",
+            "sam-filter",
+        ),
+        Some(true) => (
+            "✓ ",
+            "Filter on: the list shows only the apps that have",
+            " Click to show only the apps that do not have it.",
+            "sam-has",
+        ),
+        Some(false) => (
+            "✗ ",
+            "Filter on: the list shows only the apps that do not have",
+            " Click to turn this filter off.",
+            "sam-not",
+        ),
+    };
+    label.set_label(&format!("{sign}{word}"));
+    one.set_css_classes(&["flat", "sam-filter", style]);
+    let tip = format!("{before} the permission “{word}”.{after}");
+    one.set_tooltip_text(Some(&tip));
+    one.update_property(&[Property::Label(&tip)]);
 }
 
 // Leaves the settings in `info` that a person sets for several apps at once, and has

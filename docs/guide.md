@@ -263,6 +263,12 @@ of little risk. The list below shows everything.
 *Permission Manager*, above the list of your apps, shows all sandboxed apps at once
 with these labels. Search them, and check the ones that you want to look at:
 
+- The buttons *Running*, *Needs review* and *May not start* each leave the apps in
+  the list of which that is true. An app may not start where it failed at once the
+  last time, is damaged, or has a changed AppImage.
+- Click a label above the list to see only the apps that have it, once more for only
+  those that do not, and a third time for all. Apps of which SAM cannot tell what they
+  may do are hidden meanwhile.
 - **One app** has the same settings there as on its own page, and you change them
   in the same way. *Open App Page* leads to that page.
 - **Several apps** stand side by side: each permission has a row for each value that
@@ -277,7 +283,7 @@ with these labels. Search them, and check the ones that you want to look at:
   where that gives something risky.
 - Click a check mark, or press the space bar on a row, to choose an app beside the
   others. A click on the row chooses that app alone. Hold Shift to choose all from
-  the last one up to this one. *Select all* chooses every app that the search shows.
+  the last one up to this one. *Select all* chooses every app that the list shows.
 - In a narrow window, *Change Them* leads from the list to the settings.
 
 **On the command line:** `info` shows every permission with its key and its
