@@ -308,7 +308,14 @@ sam-jail set appimage-example-1 variable:QT_SCALE_FACTOR=1.5
 - SAM shows you the whole text and asks, as such an option can weaken the app's own
   protections or send its data elsewhere. Say yes only if you know what it does.
 - Write no password in the launch arguments, as others who use this computer can
-  read them while the app runs.
+  read them while the app runs. They can also read the command `sam-jail set` while
+  it runs, also while it waits for your answer, and your shell may keep it in its
+  history.
+- So for a secret in a variable, such as `TOKEN`, close the app and write it by hand
+  into the file `~/.local/share/sam-jail/apps/appimage-example-1/permissions.toml`:
+  `TOKEN = "the secret"` below the line `[launch.variables]`. If that line is not
+  there, write it at the end of the file first. Then confirm the change with
+  `sam-jail review appimage-example-1`, which shows the secret on your screen.
 - You can change them only on the command line. In the window, the app's page has a
   line for each under "Launching": rest the mouse on it to read the whole text.
 

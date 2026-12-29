@@ -84,8 +84,9 @@ window or for people, and may change or go at any time.
   One with a `key` but without `choices` is for a text of the person's:
   `launch.arguments`, whose `value` is empty where there are none, and
   `variable:NAME` for each variable that the app has. An empty text takes either
-  away, but SAM refuses it for a variable that the app does not have. The keys `folder:` and `variable:` stand for a folder and a variable to add:
-  put the path or the name behind them.
+  away, but SAM refuses it for a variable that the app does not have. The keys
+  `folder:` and `variable:` stand for a folder and a variable to add: put the path or
+  the name behind them.
 - `set` for several apps gives no `app`, but three lists, all of them promised.
   `apps`: the IDs of the apps that SAM changed, at least one, or `ok` is false.
   `left_out`: a sentence for each other app, whose words may change. SAM either
