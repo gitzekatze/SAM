@@ -18,7 +18,9 @@
 //   fingerprinted: the file it opened, unchanged from before the copy to
 //   after it, with the SHA-256 of the copy (each start compares the file
 //   with this fingerprint). Where the person named the SHA-256 they agreed
-//   to, a copy with another ends the add here, before anything reads it;
+//   to, a copy with another ends the add here, before anything reads it. Where
+//   they named none, SAM takes the next step at the file too, before the copy,
+//   so that a file it would refuse needs no room for one;
 // - it reads the copy's ELF header with goblin and finds the image by its
 //   magic (image()). A starter built for a processor this computer cannot
 //   run is refused. The image of a type 2
@@ -43,7 +45,9 @@
 //   unpack box, used a second time (inspected()). The icon it stores beside
 //   the app, as icon.png or icon.svg; all else goes to the caller, and only
 //   the app's name, and whether it is a terminal program, to its record;
-// - it reads whether the start program, AppRun, is a 32-bit x86 program.
+// - it reads whether the start program, AppRun, is a 32-bit x86 program, as only
+//   then the app may run such programs (boxes.rs), or a script in an AppImage
+//   whose own starter is one: such an app may not start, and the person hears so.
 //
 // store() then writes the permissions text exactly as the Asked holds it and
 // the record into that folder, makes all of it durable, and gives the folder
@@ -211,7 +215,7 @@ use std::io::{self, PipeReader, PipeWriter, Read, Seek, SeekFrom, Write};
 use std::os::fd::{AsFd, AsRawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt, PermissionsExt};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::thread;
@@ -469,6 +473,24 @@ impl Asked {
     }
 }
 
+// The path of the AppImage `named`, from the root on and without a "..", by which
+// SAM knows it again (from()). A link stays in it as the person named it, except
+// one right before a "..", which leads on from where that link leads.
+pub fn absolute(named: &Path) -> Result<PathBuf, Error> {
+    let (fail, mut at) = (|e| failed(named, e), PathBuf::new());
+    for part in std::path::absolute(named).map_err(fail)?.components() {
+        if part == Component::ParentDir {
+            if at.is_symlink() {
+                at = fs::canonicalize(&at).map_err(fail)?;
+            }
+            at.pop();
+        } else {
+            at.push(part);
+        }
+    }
+    Ok(at)
+}
+
 // The app SAM has from an AppImage's path, for an add of what lies there now:
 // its record, and its permissions with their text, neither changed outside
 // SAM (Record::kept), and its lock, held alone (run::locked) as long as this
@@ -488,7 +510,7 @@ impl Known {
     // before it knew an app by its path, or as both were removed and left
     // their files, or another than `by`, or where the app runs.
     pub fn of(host: &Host, appimage: &Path, by: Option<&str>) -> Result<Option<Known>, Error> {
-        let path = std::path::absolute(appimage).map_err(|e| failed(appimage, e))?;
+        let path = absolute(appimage)?;
         let by = by.map(AppId::new).transpose()?;
         let ids = from(host.home(), &path, by.as_ref());
         let at = quoted(&path);
@@ -573,8 +595,9 @@ impl Drop for Stage {
 }
 
 // An AppImage that SAM copied, unpacked and looked at, and did not store:
-// whether its start program is a 32-bit x86 one, the fingerprint of what SAM
-// copied, what unpacked it, and what SAM saw of it; and the data folder its
+// whether its start program is a 32-bit x86 one (`x86_32`), or a script while the
+// AppImage's own starter is such a program (`script_32`), the fingerprint of what
+// SAM copied, what unpacked it, and what SAM saw of it; and the data folder its
 // menu entry goes to. Dropped, nothing of it stays.
 #[derive(Debug)]
 pub struct Prepared {
@@ -584,6 +607,7 @@ pub struct Prepared {
     data: PathBuf,
     pub(crate) appimage: PathBuf,
     pub x86_32: bool,
+    pub script_32: bool,
     pub fingerprint: Fingerprint,
     pub by: Tool,
     pub seen: Seen,
@@ -632,7 +656,7 @@ pub fn prepare(
         let why = format!("{} is not a regular file", quoted(appimage));
         return Err(Error::Failed(why));
     }
-    let appimage = std::path::absolute(appimage).map_err(|e| failed(appimage, e))?;
+    let appimage = absolute(appimage)?;
     let named = quoted(&appimage);
     if appimage.to_str().is_none() {
         let why = format!("{named}: SAM's record keeps only paths in UTF-8; rename it");
@@ -647,6 +671,11 @@ pub fn prepare(
     let fail = |e| failed(&work, e);
     private_folders(&out).map_err(fail)?;
     let mut before = Fingerprint::of(&file.metadata().map_err(fail)?);
+    // A file that is no AppImage needs no room and no copy. Only the look at the
+    // copy, below, decides what SAM unpacks.
+    if checksum.is_none() {
+        image(&file, &appimage)?;
+    }
     let there = free(&open_folder(&out, 0).map_err(fail)?).map_err(fail)?;
     let needed = before.size.saturating_mul(2).saturating_add(SPARE);
     if there < needed {
@@ -683,7 +712,9 @@ pub fn prepare(
         let answer = "other-checksum";
         return Err(Error::Declined { answer, why });
     }
-    let (mut tool, offset, size) = image(&File::open(&copy).map_err(fail)?, &appimage)?;
+    let read = File::open(&copy).map_err(fail)?;
+    let (mut tool, offset, size) = image(&read, &appimage)?;
+    let starter = elf(&read);
     // The room is what was free before the copy, less the copy: btrfs tells
     // late what was written, so the disk may not count the copy yet.
     let limits = Limits {
@@ -742,18 +773,15 @@ pub fn prepare(
         }
     }
     removed(&work, &open_folder(&work, 0).map_err(fail)?).map_err(fail)?;
-    let elf = start_program(&app);
-    let x86_32 = cfg!(target_arch = "x86_64")
-        && elf.is_some_and(|h| {
-            h.e_machine == header::EM_386 && h.e_ident[header::EI_CLASS] == header::ELFCLASS32
-        });
+    let start = start_program(&app);
     Ok(Prepared {
         stage,
         home: host.home().into(),
         apps,
         data: host.data.clone(),
         appimage,
-        x86_32,
+        script_32: start.is_none() && x86_32(starter),
+        x86_32: x86_32(start),
         fingerprint: before,
         by: tool,
         seen,
@@ -985,10 +1013,8 @@ pub fn image(copy: &File, named: &Path) -> Result<(Tool, u64, u64), Error> {
         answer,
         why: format!("{named} {why}"),
     };
-    let mut head = [0u8; 64];
-    let n = copy.read_at(&mut head, 0).unwrap_or(0);
     let not = "is not an AppImage: it does not start with an ELF program";
-    let elf = Elf::parse_header(&head[..n]).map_err(|_| declined("not-appimage", not))?;
+    let elf = elf(copy).ok_or_else(|| declined("not-appimage", not))?;
     let known = [
         header::EM_X86_64,
         header::EM_386,
@@ -1645,10 +1671,23 @@ fn start_program(app: &Path) -> Option<header::Header> {
     let Way::Inside(Some(file)) = walk(app, 0, Path::new("AppRun")) else {
         return None;
     };
-    let file = open_read_only(by(&file), libc::O_NONBLOCK).ok()?;
-    let mut start = Vec::new();
-    file.take(64).read_to_end(&mut start).ok()?;
-    Elf::parse_header(&start).ok()
+    elf(&open_read_only(by(&file), libc::O_NONBLOCK).ok()?)
+}
+
+// The ELF header at the start of `file`, if there is one.
+fn elf(file: &File) -> Option<header::Header> {
+    let mut head = [0u8; 64];
+    let n = file.read_at(&mut head, 0).ok()?;
+    Elf::parse_header(&head[..n]).ok()
+}
+
+// Whether `elf` is the header of a 32-bit x86 program that this computer runs as
+// one.
+fn x86_32(elf: Option<header::Header>) -> bool {
+    let small = |h: header::Header| {
+        h.e_machine == header::EM_386 && h.e_ident[header::EI_CLASS] == header::ELFCLASS32
+    };
+    cfg!(target_arch = "x86_64") && elf.is_some_and(small)
 }
 
 // The path by which the kernel reaches what the handle `it` names, in
