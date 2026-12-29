@@ -132,15 +132,22 @@ const FOUND: usize = 100;
 const LOOK: Duration = Duration::from_secs(2);
 
 // All of it, for the home `home` and the runtime folder `runtime`, without
-// which SAM could not tell what runs. What adds that were killed left goes
-// first. `says` is empty, or tells that SAM may not have found all.
+// which SAM could not tell what runs: SAM's apps, beside them those of which the
+// person kept only what they saved (`left`), and the files found. What adds that
+// were killed left goes first. `says` is empty, or tells that SAM may not have
+// found all.
 pub fn list(home: &Path, runtime: &Path) -> Value {
     intake::sweep(&home.join(APPS));
     let mut ids: Vec<_> = record::ids(home).collect();
     ids.sort();
-    let apps: Vec<_> = ids.iter().map(|id| app(home, runtime, id)).collect();
+    let removed = |id: &AppId| Record::read(home, id).is_ok_and(|r| r.removed);
+    let (left, apps): (Vec<_>, Vec<_>) = ids.into_iter().partition(removed);
+    let [apps, left] = [apps, left].map(|ids| {
+        let all = ids.iter().map(|id| app(home, runtime, id));
+        all.collect::<Vec<_>>()
+    });
     let (found, says) = found(home);
-    json!({"apps": apps, "found": found, "says": says})
+    json!({"apps": apps, "left": left, "found": found, "says": says})
 }
 
 // The files and folders where SAM looks for AppImages too, because the person
@@ -193,6 +200,10 @@ pub fn locations(home: &Path, change: Option<(&Path, bool)>) -> Result<BTreeSet<
 // cannot use its files. `says` tells why.
 fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
     let (state, says) = match Record::kept(home, id, true) {
+        Ok((r, ..)) if r.removed => (
+            "add-again",
+            "You removed it and kept what it saved. Add its AppImage again to use that.".into(),
+        ),
         Ok((r, ..)) if r.adding => (
             "add-again",
             "SAM has not finished taking its changed AppImage.".into(),
@@ -673,13 +684,15 @@ pub fn set(
 }
 
 // The AppImages that SAM finds for `home`, each once, but for those SAM has an
-// app from, and what `says` tells (list()). Each comes with the app it may be
-// another version of: the one app whose ID its name would give it too, if there
-// is exactly one. A file from before the version SAM has of such an app is left
-// out, or each new version would leave the old one as an offer. What the menu
-// starts comes first, as it runs without a box today, and the Downloads folder
-// last, so that what lies there crowds nothing out of the others' share of
-// FOUND. An empty path stands for the menu.
+// app from, and what `says` tells (list()). An app that was removed counts for
+// none of this, or the list would lead its files to whatever has its name or its
+// path by now. Each comes with the app it may be another version of: the one app
+// whose ID its name would give it too, if there is exactly one. A file from
+// before the version SAM has of such an app is left out, or each new version
+// would leave the old one as an offer. What the menu starts comes first, as it
+// runs without a box today, and the Downloads folder last, so that what lies
+// there crowds nothing out of the others' share of FOUND. An empty path stands
+// for the menu.
 fn found(home: &Path) -> (Vec<Value>, &'static str) {
     let start = Instant::now();
     let number = |m: fs::Metadata| (m.dev(), m.ino());
@@ -705,7 +718,7 @@ fn found(home: &Path) -> (Vec<Value>, &'static str) {
         rx
     });
     let searches: Vec<_> = searches.collect();
-    let had: Vec<_> = record::all(home).collect();
+    let had: Vec<_> = record::all(home).filter(|r| !r.removed).collect();
     let mut known: BTreeSet<_> = had.iter().map(|r| file(&r.appimage)).collect();
     let left = move || (2 * LOOK).saturating_sub(start.elapsed());
     let next = |rx| iter::from_fn(move || mpsc::Receiver::recv_timeout(rx, left()).ok());

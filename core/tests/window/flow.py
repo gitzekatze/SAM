@@ -348,7 +348,7 @@ at("Damaged: ")
 page("appimage-calm-1")
 
 press("Remove…")
-press("Remove")
+press("Remove, Delete Its Files")
 at("Add an app")
 gone("appimage-calm-1")
 

@@ -5,9 +5,9 @@ which usually may do everything that you may do. A sandbox is a closed room for
 an app: it sees only what you allow.
 
 You can use SAM in its window or on the command line. Both do the same, but for
-removing SAM as a whole, which only the command line does. Start the window
-from your application menu or with `sam-jail-gui`. `sam-jail help` lists all
-commands.
+two things that only the command line does: removing SAM as a whole, and keeping
+what a removed app saved. Start the window from your application menu or with
+`sam-jail-gui`. `sam-jail help` lists all commands.
 
 SAM is not installed yet? See [Install SAM](install.md).
 
@@ -260,7 +260,8 @@ change them with `set` and to add the app again. You have two ways on:
   ([where it lies](#where-sam-keeps-its-files), [how it is
   written](permissions.md#the-permissions-file)). Then run `review` again, and
   read the whole list before you confirm it.
-- **Remove the app.** This deletes all that it saved.
+- **Remove the app.** This deletes all that it saved, as SAM keeps that only
+  with settings that you confirmed. [Save what you need](#remove-an-app) first.
 
 SAM notices a change that somebody made by hand, that a script made, or that a
 damaged disk caused. This is no lock: a harmful program that runs outside a
@@ -333,6 +334,11 @@ new file gets everything that the app saved. Agree only if you know where the
 file comes from. Without `--for`, a file with another name becomes a new app
 with an empty home.
 
+To go back to an older version, give the app its old AppImage file in the same
+way, if you still have it: the app keeps its home and its permissions, but an
+older version may have known security holes, and may not understand what the
+newer one saved.
+
 **In a script,** `--yes` answers SAM's question. How much a script must name
 with it depends on what the app gets:
 
@@ -345,6 +351,9 @@ with it depends on what the app gets:
   folder that leads to another place than before: the script must name the
   permissions as well, with
   `sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes`.
+- **An AppImage that gets
+  [what a removed app saved](#use-again-what-a-removed-app-saved):** the script
+  must also name that app, with `--for` and its ID, whatever else it names.
 
 SUM is the SHA-256 checksum of the AppImage, a number that fits only this exact
 file. Take it from the people who publish the app, if they name it; `sha256sum`
@@ -395,20 +404,46 @@ it.
 
 ## Remove an app
 
-Close the app, then choose *Remove…* on its page or run:
-
 ```sh
 sam-jail remove appimage-example-1
 ```
 
-This deletes the app's unpacked copy, its menu entry, its logs, and its private
-home **with everything that the app saved there**. It cannot be undone, so save
-what you need first. The home is the folder
+This deletes the app's unpacked copy, its menu entry and its logs. If the app is
+running, SAM says so, and closes it first. The AppImage and the files in your
+own folders stay, and the
+[menu entries of other programs](#menu-entries-of-other-programs) that SAM hid
+for the app come back. SAM asks what to do with the app's private home, which
+holds **everything that the app saved there**, such as its logins:
+
+- **Type `keep`,** and the home and the permissions stay. The app does not start
+  any more, and `sam-jail list` shows it as removed.
+- **Type `delete`,** and they go too. This cannot be undone. Choose it if you do
+  not trust the app.
+
+*Remove…* on the app's page in the window deletes everything. Close the app
+before that. In a script, `--keep-data` stands for the first answer, and `--yes`
+for the second.
+
+To save single files first, look into the home, the folder
 `~/.local/share/sam-jail/apps/appimage-example-1/home`. Take out of it only
 files that you know, and never a link or a folder that holds one, as the app
-could have made a link that leads to a file of yours. The AppImage and the files
-in your own folders stay, and the menu entries of other programs that SAM hid
-for the app come back.
+could have made a link that leads to a file of yours.
+
+### Use again what a removed app saved
+
+Add the app's AppImage again, at the path where it lay before, or name the app,
+with the ID from `sam-jail list`:
+
+```sh
+sam-jail add ~/Downloads/Example-1.3-x86_64.AppImage --for appimage-example-1
+```
+
+SAM says that this file gets everything that the removed app saved, and asks.
+Agree only if you know who made the file: another program may lie at the same
+path by now, for example a new download with the same name.
+
+SAM keeps the files until you say otherwise. To delete them, run
+`sam-jail remove` with the app's ID once more.
 
 ## Remove all of SAM
 
@@ -417,9 +452,12 @@ sam-jail uninstall
 ```
 
 This removes every app as described above, and then SAM's own folders. SAM asks
-once before that. Outside the apps' private homes it leaves every file that it
-did not make, and so your AppImages. If something cannot go, for example because
-an app still runs, SAM goes on with the rest and names what stays and why.
+once before that, and here too you can keep what the apps saved, for example to
+install SAM anew: it stays in `~/.local/share/sam-jail`, with the
+[places where you had SAM look for AppImages](#where-sam-looks-for-appimages).
+Outside the apps' private homes SAM leaves every file that it did not make, and
+so your AppImages. If something cannot go, for example because an app still
+runs, SAM goes on with the rest and names what stays and why.
 
 SAM's programs stay, because SAM cannot know how they were installed.
 [Install SAM](install.md#remove-sam) says how to remove the package, and
@@ -452,7 +490,7 @@ grep -l -e --app-id ~/.local/share/applications/sam-*.desktop
 
 | What | Where |
 |---|---|
-| Each app: its copy, its private home, its permissions | `~/.local/share/sam-jail/apps/ID/` |
+| Each app: its copy, its private home, its permissions; of a removed app, what you kept | `~/.local/share/sam-jail/apps/ID/` |
 | Where you had SAM look for AppImages | `~/.local/share/sam-jail/searched/` |
 | Logs | `~/.local/state/sam-jail/logs/ID/` |
 | Menu entries | `~/.local/share/applications/sam-ID.desktop` |

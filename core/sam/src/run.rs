@@ -434,6 +434,9 @@ pub fn start(
         log.open(host.home(), &id);
     }
     let (record, permissions, _) = Record::kept(host.home(), &id, true)?;
+    if record.removed {
+        return Err(again(&record, "you removed it and kept what it saved"));
+    }
     if record.adding {
         return Err(again(
             &record,
@@ -1143,7 +1146,7 @@ pub(crate) fn kill(held: &OwnedFd) {
 // add of this very app, nor one that gets it later. It goes by no program's
 // name or file, so it finds a start also after an update replaced SAM; and it
 // takes no lock, as that would refuse a start of the same instant.
-pub(crate) fn running(runtime: &Path, id: &AppId) -> Vec<(OwnedFd, PathBuf)> {
+pub fn running(runtime: &Path, id: &AppId) -> Vec<(OwnedFd, PathBuf)> {
     let lock = lock(runtime, id);
     let starts = fs::read_dir(starts(runtime, id)).into_iter().flatten();
     let running = starts.flatten().filter_map(|start| {
@@ -1197,6 +1200,18 @@ pub fn stop(home: &Path, runtime: &Path, id: &str) -> Result<usize, Error> {
     Ok(asked.count())
 }
 
+// Asks the starts of the app `id` that run to close (stop()) and waits until
+// they gave its lock back, as a remove needs that alone: 30 seconds at most,
+// as each start gives its app 10 to quit.
+pub fn close(home: &Path, runtime: &Path, id: &AppId) -> Result<(), Error> {
+    stop(home, runtime, id.as_str())?;
+    let mut tries = 0..600;
+    while locked(runtime, id, Some("")).is_err() && tries.next().is_some() {
+        thread::sleep(Duration::from_millis(50));
+    }
+    Ok(())
+}
+
 // Removes the app `id` that SAM added below `home`: what hides the menu entries
 // of others for it, and says which it cannot bring back (menu::shown); its menu
 // entry in the data folder `data`, or says why that stays (menu::remove); its
@@ -1208,14 +1223,58 @@ pub fn stop(home: &Path, runtime: &Path, id: &str) -> Result<usize, Error> {
 // none, and says nothing of them. It looks through the app's folder before it
 // deletes anything: where something is mounted there, or that folder is a link
 // or cannot be read, the app stays whole. One that comes in between stops the
-// remove half-way, but loses nothing either (intake::removed).
-pub fn remove(home: &Path, data: &Path, runtime: &Path, id: &str) -> Result<Option<String>, Error> {
+// remove half-way, but loses nothing either (intake::removed). Once it holds
+// the lock it also asks `still` whether the app is the one the person's yes was
+// for: while SAM asked, another may have got the ID. It says so too where it
+// does not get the lock, as whoever holds that is then no concern of theirs.
+//
+// With `keep` the app's private home stays, with its settings, its record and
+// its icon, for a later add (intake::renew). SAM neither changes nor looks into
+// that home, so of the mounts only one there does no harm, and the app stays
+// whole with one in its program or at the place of its folder. First of all SAM
+// marks the record, which also frees the names the app learned: from then on the
+// app does not start, whatever a remove that was stopped left of it, and the
+// same remove goes on from there; where SAM itself stops at an error, it says
+// so. The program goes last, so where that is still there, the remove was
+// stopped, or an add that took the files up again was (intake::renew). SAM
+// marks no record that it cannot read, or that something else changed, as
+// its check would then vouch for that: then it fails, and all stays. Only once
+// all else is done SAM deletes its links to the entries that it hid, so that the
+// next remove after one that failed still names what stays hidden (menu::shown).
+// Where the person turned hiding off, that is a file, which stays for the add.
+pub fn remove(
+    home: &Path,
+    data: &Path,
+    runtime: &Path,
+    id: &str,
+    keep: bool,
+    still: impl Fn() -> bool,
+) -> Result<Option<String>, Error> {
     let id = AppId::new(id)?;
-    let _held = locked(runtime, &id, Some("remove its sandbox"))?;
+    let held = locked(runtime, &id, Some("remove its sandbox"));
+    if !still() {
+        return Err(Error::Failed(format!(
+            "{} changed while SAM asked, so SAM removed nothing. Remove it again to see the \
+             question for what it is now.",
+            id.as_str()
+        )));
+    }
+    let _held = held?;
     let app = id.folder(home);
-    match open_folder(&app, 0).and_then(|f| unmounted(&f)) {
+    let program = app.join("app");
+    let whole = open_folder(&app, 0).and_then(|f| match keep && !boxes::identity(&f)?.2 {
+        true => open_folder(&program, 0),
+        false => Ok(f),
+    });
+    match whole.and_then(|f| unmounted(&f)) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(failed(&app, e)),
         _ => {}
+    }
+    if keep {
+        let (mut record, _, permissions) = Record::kept(home, &id, true)?;
+        record.removed = true;
+        record.own_names.clear();
+        record.write(&app, &permissions)?;
     }
     let stays = menu::shown(home, &id).into_iter();
     let stays = stays.chain(menu::remove(data, &id));
@@ -1224,15 +1283,29 @@ pub fn remove(home: &Path, data: &Path, runtime: &Path, id: &str) -> Result<Opti
     let logs = home.join(STATE).join("logs").join(id.as_str());
     // log::folder() makes a folder that is missing, so SAM looks first.
     let held = fs::symlink_metadata(&logs).and_then(|_| log::folder(home, &id));
-    for (folder, held) in [(&starts, open_folder(&starts, 0)), (&logs, held)] {
+    let folders = [(&starts, open_folder(&starts, 0)), (&logs, held)].into_iter();
+    let program = keep.then(|| (&program, open_folder(&program, 0)));
+    let marked = match keep {
+        true => {
+            ". SAM counts the app as removed all the same, and kept what it saved. Remove it again \
+             to finish that."
+        }
+        false => "",
+    };
+    for (folder, held) in folders.chain(program) {
         match held {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             held => held
                 .and_then(|f| removed(folder, &f))
-                .map_err(|e| failed(folder, e))?,
+                .map_err(|e| failed(folder, format!("{e}{marked}")))?,
         }
     }
-    intake::remove(home, id.as_str()).map(|()| stays)
+    if keep {
+        let _ = fs::remove_dir_all(app.join("hidden"));
+    } else {
+        intake::remove(home, id.as_str())?;
+    }
+    Ok(stays)
 }
 
 // Confirms the settings of the app `id` on `host`, as after a change
