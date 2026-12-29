@@ -699,7 +699,8 @@ appimage-app-1
 # A yes to a removal is one to the app that the question named. Where that got
 # another AppImage while SAM asked, or went and left its ID to another app,
 # nothing goes. Nor does SAM close that other app: where the one it asked about
-# ran, and the other one runs since, that one runs on.
+# ran, and the other one runs since, that one runs on, and SAM does not advise to
+# close it.
 another = ['''
 format = 1
 ''', '''
@@ -724,7 +725,7 @@ refused, None: appimage-app-1 changed while SAM asked, so SAM removed nothing. R
 appimage = "{root}/another/App-2.AppImage"
 appimage-app-1
 SAM removed the app appimage-app-1
-refused, None: appimage-app-1 is running (maybe only in the system tray). Close it first, then remove its sandbox.
+refused, None: appimage-app-1 changed while SAM asked, so SAM removed nothing. Remove it again to see the question for what it is now.
 "running":true
 appimage = "{root}/another/App-2.AppImage"
 Starts of appimage-app-1 that SAM asked to close: 1
