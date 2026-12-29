@@ -285,6 +285,39 @@ sam-jail set appimage-example-1 appimage-other-1 network.access=off
   left out: SAM names it, says why, and changes the others. The command then ends
   with the exit code 3, so that a script does not take the change for done.
 
+### Save settings as a preset
+
+A preset is a set of permissions under a name that you choose. Save one from an
+app whose settings you like, and give it to other apps. So far presets are on the
+command line only:
+
+```sh
+sam-jail set preset:Offline like=appimage-example-1
+sam-jail set preset:Offline network.access=off
+sam-jail set appimage-other-1 appimage-third-1 like=preset:Offline
+sam-jail presets
+sam-jail remove preset:Offline
+```
+
+- The first line saves what the app may do now. Without `like=`, SAM saves an
+  empty preset, which allows nothing. If you have a preset with this name
+  already, SAM asks before it replaces it.
+- The second line changes the preset itself, with the same keys as for an app.
+- The third line gives two apps what the preset holds. It also **takes away** what
+  the preset does not hold, and folders that you added to the app. SAM asks as for
+  any other change, and a preset gives nothing without the question that the same
+  change by hand would bring.
+- `presets` shows each preset with what it allows, and the last line deletes one,
+  after a question.
+- An app gets a copy. If you change, replace or delete the preset later, the app
+  keeps its settings until you give it the preset again.
+- A preset holds the network, folders, sound, devices and most of the desktop. It
+  leaves alone what depends on the single app, such as X11, the graphics card, the
+  desktop services and the files that you open with it. `presets` shows the keys
+  that are on; `set` refuses any that no preset holds.
+- If a name has a space in it, put the whole word in quotes:
+  `sam-jail set "preset:My games"`.
+
 ### Menu entries of other programs
 
 A program that manages AppImages, or an AppImage itself, may have made an entry
@@ -562,9 +595,11 @@ sam-jail uninstall
 
 This removes every app as described above, and then SAM's own folders. SAM asks
 once before that, and here too you can keep what the apps saved, for example to
-install SAM anew: it stays in `~/.local/share/sam-jail`, with the
+install SAM anew: it stays in `~/.local/share/sam-jail`, with your
+[presets](#save-settings-as-a-preset) and the
 [places where you had SAM look for AppImages](#where-sam-looks-for-appimages).
-Outside the apps' private homes SAM leaves every file that it did not make, and
+If you keep nothing, these go too. Where SAM has no app any more, it asks nothing
+and keeps your presets; `sam-jail uninstall --yes` deletes them as well. Outside the apps' private homes SAM leaves every file that it did not make, and
 so your AppImages. If something cannot go, for example because an app still
 runs, SAM goes on with the rest and names what stays and why.
 
@@ -601,6 +636,7 @@ grep -l -e --app-id ~/.local/share/applications/sam-*.desktop
 |---|---|
 | Each app: its copy, its private home, its permissions; of a removed app, what you kept | `~/.local/share/sam-jail/apps/ID/` |
 | Where you had SAM look for AppImages | `~/.local/share/sam-jail/searched/` |
+| Your presets | `~/.local/share/sam-jail/presets/NAME.toml` |
 | Logs | `~/.local/state/sam-jail/logs/ID/` |
 | Menu entries | `~/.local/share/applications/sam-ID.desktop` |
 | Entries of other programs that SAM hid | `NAME.sam-ID-NUMBER` in `~/.local/share/applications/` or `~/.config/autostart/`; where SAM covers one, a file of SAM's own as `NAME.desktop` |

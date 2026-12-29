@@ -290,3 +290,8 @@ SAM keeps the permissions of an app in such a file of its own, at
 app before you confirmed the change with `sam-jail review ID`. The
 [guide](guide.md#when-sam-asks-for-a-review) says which changes SAM notices, and
 which not.
+
+A [preset](guide.md#save-settings-as-a-preset) is such a file, too, at
+`~/.local/share/sam-jail/presets/NAME.toml`. You may change it by hand, and SAM
+needs no review for that, as a preset gives an app nothing before you give it to
+one. SAM passes over the settings in it that no preset holds.
