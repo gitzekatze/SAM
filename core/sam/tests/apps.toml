@@ -527,8 +527,8 @@ sam-jail: SAM has no app appimage-app-1
 ''']
 
 # An uninstall takes every app, with what an add that was ended left, and the
-# folders SAM made, the list of the person's locations among them; it asks once, and
-# not where there is no app. The AppImages and the earlier SAM's folders stay.
+# folders SAM made, the list of the person's locations and their presets among them;
+# it asks once, and not where there is no app. The AppImages and the earlier SAM's folders stay.
 uninstall = ['''
 format = 1
 ''', '''
@@ -537,7 +537,7 @@ Name=App
 ''', '''
 add App.AppImage; cp App.AppImage Other.AppImage; add Other.AppImage
 "$0" run $app >/dev/null 2>&1; mkdir -p $apps/.adding-1-1/app .local/share/sam/apps/old .config/sam
-look; "$0" locations --add . >/dev/null; "$0" uninstall </dev/null; ls -A $apps
+look; "$0" locations --add . >/dev/null; "$0" set preset:Mine; "$0" uninstall </dev/null; ls -A $apps
 "$0" --json uninstall --yes; echo "code $?"; look; echo *.AppImage .config/*
 "$0" uninstall </dev/null; echo "code $?"
 ''', '''
@@ -554,8 +554,9 @@ look; "$0" locations --add . >/dev/null; "$0" uninstall </dev/null; ls -A $apps
 .local/state/sam-jail
 .local/state/sam-jail/logs
 .local/state/sam-jail/logs/appimage-app-1
+SAM saved your preset "Mine"
 SAM deletes all its apps, each with its menu entry and its logs: appimage-app-1, appimage-other-1. The AppImages they came from stay. Files in your own folders, such as Documents, stay too.
-What the apps saved in their private homes, such as logins, settings and files, goes too, also of apps that you removed before, unless you keep it for a later add. If you do not trust an app, delete its files too. What SAM deletes cannot be brought back.
+What the apps saved in their private homes, such as logins, settings and files, goes too, also of apps that you removed before, and so do your presets, unless you keep it all for a later add. If you do not trust an app, delete its files too. What SAM deletes cannot be brought back.
 sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes to delete all this, or with --keep-data to keep what they saved
 appimage-app-1
 appimage-other-1
@@ -570,12 +571,13 @@ code 0
 ''']
 
 # An uninstall that keeps what the apps saved leaves that and SAM's folder with
-# it, with the list of the person's locations, and nothing else: also what an
-# earlier remove kept, but neither menu entries nor logs. An app whose files SAM
-# cannot keep, as its settings were changed outside SAM, stays, and SAM says so.
-# The next uninstall that does not keep them deletes them all, and the locations
-# with them. Where there is no app, there is nothing to keep, and SAM's folders
-# go.
+# it, with the list of the person's locations and their presets, and nothing else:
+# also what an earlier remove kept, but neither menu entries nor logs. An app whose
+# files SAM cannot keep, as its settings were changed outside SAM, stays, and SAM
+# says so. The next uninstall that does not keep them deletes them all, and the
+# locations and presets with them. Where there is neither an app nor a preset,
+# there is nothing to keep, and SAM's folders go. Where there are only presets, SAM
+# asks nothing and keeps them, and a script's yes deletes them.
 uninstall-kept = ['''
 format = 1
 ''', '''
@@ -584,25 +586,30 @@ Name=App
 ''', '''
 add App.AppImage; cp App.AppImage Other.AppImage; add Other.AppImage; "$0" run $app >/dev/null 2>&1
 echo saved >$at/home/note; "$0" remove appimage-other-1 --keep-data; "$0" locations --add . >/dev/null
+"$0" set preset:Mine
 "$0" --json uninstall --keep-data; look | grep -v searched/; ls $at; cat $at/home/note
 "$0" uninstall --keep-data; "$0" locations
 "$0" add Other.AppImage --for appimage-other-1 --yes >/dev/null 2>&1
 echo '# mine' >>$apps/appimage-other-1/permissions.toml
 "$0" uninstall --keep-data; echo "code $?"; ls -A $apps/appimage-other-1
 "$0" uninstall --yes; look; mkdir -p $apps; "$0" uninstall --keep-data; look
+"$0" set preset:Mine; "$0" uninstall </dev/null; look; "$0" uninstall --yes; look
 ''', '''
 SAM removed the app appimage-other-1 and kept what it saved
+SAM saved your preset "Mine"
 {"data":{"kept":[],"left":true,"removed":["appimage-app-1","appimage-other-1"]},"ok":true}
 .local/share/sam-jail
 .local/share/sam-jail/apps
 .local/share/sam-jail/apps/appimage-app-1
 .local/share/sam-jail/apps/appimage-other-1
+.local/share/sam-jail/presets
+.local/share/sam-jail/presets/Mine.toml
 .local/share/sam-jail/searched
 home
 permissions.toml
 record.toml
 saved
-SAM removed appimage-app-1, appimage-other-1. What they saved, and any location that you added, stays in "{root}/uninstall-kept/.local/share/sam-jail". Its programs stay until you remove them the way you installed them
+SAM removed appimage-app-1, appimage-other-1. What apps saved, your presets and any location that you added stay in "{root}/uninstall-kept/.local/share/sam-jail". Its programs stay until you remove them the way you installed them
 "{root}/uninstall-kept/"
 sam-jail: SAM removed appimage-app-1. Not all is gone:
 - The settings of appimage-other-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-other-1`.
@@ -611,6 +618,12 @@ app
 permissions.toml
 record.toml
 SAM removed appimage-app-1, appimage-other-1. Its folders in your home are gone. Its programs stay until you remove them the way you installed them
+SAM removed no app. Its folders in your home are gone. Its programs stay until you remove them the way you installed them
+SAM saved your preset "Mine"
+SAM removed no app. What apps saved, your presets and any location that you added stay in "{root}/uninstall-kept/.local/share/sam-jail". Its programs stay until you remove them the way you installed them
+.local/share/sam-jail
+.local/share/sam-jail/presets
+.local/share/sam-jail/presets/Mine.toml
 SAM removed no app. Its folders in your home are gone. Its programs stay until you remove them the way you installed them
 ''']
 
