@@ -200,8 +200,9 @@ read all of it.
   its own libraries, with which that program may not work.
 - The computer's own menu entries stay out, as a link that you click in the app
   could else open inside its sandbox.
-- SAM does not start the app where your home, a place with keys or one of SAM's own
-  folders is mounted in `/usr`, and says so.
+- SAM does not start the app where your home or another
+  [place that no app may see](guide.md#why-a-folder-is-read-only-or-refused) is
+  mounted in `/usr`, and says so.
 
 ## What an app has in every case
 
