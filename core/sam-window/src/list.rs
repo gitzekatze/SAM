@@ -48,6 +48,7 @@ fn row(image: &str, name: &str, about: &str, label: Label) -> (ListBoxRow, adw::
     let first = line(name, &["heading"]);
     first.set_ellipsize(pango::EllipsizeMode::Middle);
     let second = line(about, &["caption", "dim-label"]);
+    second.set_visible(!about.is_empty());
     second.set_wrap(true);
     second.set_wrap_mode(pango::WrapMode::WordChar);
     let text = gtk::Box::new(Orientation::Vertical, 2);
