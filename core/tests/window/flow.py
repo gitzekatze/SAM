@@ -1043,11 +1043,12 @@ gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-
 
 
 # Where all is on the screen that has a name: nothing is wider than the window. The
-# desktop comes first of all parts, and calls itself 1024 wide.
+# desktop comes first of all parts, and calls itself 1024 wide. The toolkit sets its
+# header bars one pixel over the window's left and right edge.
 def places():
     all_here = [part for part in parts()[1:] if part.get_name() and part.get_component_iface()]
     at = [((part.get_role_name(), part.get_name()), box(part)) for part in all_here]
-    return dict(at) if all(one.x >= 0 and one.x + one.width <= 360 for _, one in at) else {}
+    return dict(at) if all(one.x >= -1 and one.x + one.width <= 361 for _, one in at) else {}
 
 
 def large(_):
