@@ -83,7 +83,7 @@ const LEVELS: Choices = &[("read-only", "Read"), ("read-write", "Read and change
 // its label, a word or two for a glance at what is on. What every app with a
 // window has, or what says little, has none, but never something risky. An
 // extra folder's key is "folder:" and its path.
-const ROWS: [(&str, &str, Choices, bool, &str); 20] = [
+const ROWS: [(&str, &str, Choices, bool, &str); 22] = [
     (
         "files.opened_files",
         "Files you open with it",
@@ -155,6 +155,14 @@ const ROWS: [(&str, &str, Choices, bool, &str); 20] = [
         ON,
         false,
         "Sound & microphone",
+    ),
+    ("devices.camera", "Camera", ON, false, "Camera"),
+    (
+        "desktop.screen_sharing",
+        "Screen sharing",
+        ON,
+        false,
+        "Screen sharing",
     ),
     (
         "devices.game_controllers",

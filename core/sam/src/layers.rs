@@ -180,7 +180,11 @@ pub const LIMITED: [&str; 4] = ["ioctl", "clone", "socket", "socketpair"];
 // EVIOCSCLOCKID end with the app's own handle, EVIOCSREP needs a device that
 // repeats keys, and JS_SET_CAL and JS_SET_ALL reach only programs that still
 // read a joystick by its driver's first protocol.
-const REQUESTS: [(u64, u64); 8] = [
+// The last two send a USB camera its maker's own commands, which no program
+// needs to film: they can put out its light while it films, and load another
+// program into some: UVCIOC_CTRL_MAP and UVCIOC_CTRL_QUERY (linux/uvcvideo.h),
+// of another size for a 32-bit x86 program.
+const REQUESTS: [(u64, u64); 10] = [
     (WHOLE, libc::TIOCSTI),
     (WHOLE, libc::TIOCLINUX),
     (WHOLE, 0x4008_4504),
@@ -189,6 +193,8 @@ const REQUESTS: [(u64, u64); 8] = [
     (0xC000_FFFF, 0x4000_6A31),
     (0xC000_FFFF, 0x4000_6A33),
     (WHOLE, 0x4024_6A21),
+    (0xC000_FFFF, 0xC000_7520),
+    (0xC000_FFFF, 0xC000_7521),
 ];
 const WHOLE: u64 = 0xFFFF_FFFF;
 

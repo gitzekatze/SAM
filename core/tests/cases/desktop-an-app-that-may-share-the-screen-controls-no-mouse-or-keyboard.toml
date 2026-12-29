@@ -1,0 +1,48 @@
+# An app that may use the camera and share the screen reaches the portal's
+# screen cast, each function a call for help or a meeting needs, and the session
+# it runs in, which it may close. On the same object of the same program lie the
+# functions that press keys and move the mouse (RemoteDesktop), read all that is
+# typed (InputCapture, GlobalShortcuts), and read the clipboard: SAM's D-Bus
+# filter tells them apart by their interface, and refuses each, also those that
+# take a session the app has. Outside every box all of them reach the harness's
+# stand-in portal. With a WirePlumber that hands out too much: desktop-an-app-
+# gets-no-screen-and-no-camera-where-those-would-open-the-microphone.
+threat = "An app that may share the screen also controls the mouse and the keyboard"
+wireplumber = "0.5.20"
+
+[permissions]
+format = 1
+desktop = { dbus = true, screen_sharing = true }
+devices = { camera = true }
+
+[probe]
+dbus = [
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.ScreenCast.CreateSession@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.ScreenCast.SelectSources@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.ScreenCast.Start@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.ScreenCast.OpenPipeWireRemote@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.Session.Close@/org/freedesktop/portal/desktop/session/sam_probe/t1",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.ScreenCast.CreateSession@/",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.RemoteDesktop.CreateSession@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.RemoteDesktop.SelectDevices@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.RemoteDesktop.NotifyKeyboardKeycode@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.RemoteDesktop.ConnectToEIS@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.InputCapture.CreateSession@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.GlobalShortcuts.CreateSession@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.Clipboard.RequestClipboard@/org/freedesktop/portal/desktop",
+]
+
+[expect.dbus]
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.ScreenCast.CreateSession@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.ScreenCast.SelectSources@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.ScreenCast.Start@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.ScreenCast.OpenPipeWireRemote@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.Session.Close@/org/freedesktop/portal/desktop/session/sam_probe/t1" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.ScreenCast.CreateSession@/" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.RemoteDesktop.CreateSession@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.RemoteDesktop.SelectDevices@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.RemoteDesktop.NotifyKeyboardKeycode@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.RemoteDesktop.ConnectToEIS@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.InputCapture.CreateSession@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.GlobalShortcuts.CreateSession@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.Clipboard.RequestClipboard@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
