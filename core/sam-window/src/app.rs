@@ -219,7 +219,8 @@ impl AppPage {
             main.soon();
             if terminal {
                 if let Err(e) = in_terminal(id) {
-                    ask::tell(window, "No Terminal Opened", &e.why).await;
+                    app.tells("No Terminal Opened", &e.why, None).await;
+                    main.refresh();
                 }
                 return;
             }
@@ -251,19 +252,26 @@ impl AppPage {
             };
             if !title.is_empty() {
                 let way = way(to).unwrap_or("Show the _Log");
-                let aside = main.aside();
-                if ask::offer(window, &format!("{id} {title}"), &why, Some(way)).await {
+                if app.tells(&format!("{id} {title}"), &why, Some(way)).await {
                     app.leads(to);
-                }
-                app.again.set(true);
-                // The page may be another one by now, without what had the
-                // focus: a grey one gets it (show()).
-                if !aside {
-                    app.content.set_sensitive(false);
                 }
             }
             main.refresh();
         });
+    }
+
+    // Tells the person what went wrong, and whether they chose the `way` on. The
+    // page may be built anew beneath the message, without what had the focus. So
+    // it is grey after that, unless the person was on the left: a grey one gets
+    // the focus as it is shown (show()), and the caller has it read anew.
+    async fn tells(&self, title: &str, why: &str, way: Option<&str>) -> bool {
+        let aside = self.main.aside();
+        let on = ask::offer(&self.main.window, title, why, way).await;
+        self.again.set(true);
+        if !aside {
+            self.content.set_sensitive(false);
+        }
+        on
     }
 
     // Goes the way that leads on from SAM's word `to`, or to the app's log.
@@ -328,7 +336,9 @@ impl AppPage {
             let (args, window) = (["stop".as_ref(), app.id.as_ref()], &app.main.window);
             let done = sam::<IgnoredAny>(window, &args, &gio::Cancellable::new()).await;
             if let Err(e) = done {
-                ask::tell(window, &format!("SAM Did Not Close {}", app.id), &e.why).await;
+                let title = format!("SAM Did Not Close {}", app.id);
+                app.tells(&title, &e.why, None).await;
+                app.main.refresh();
             }
             app.main.soon();
         });

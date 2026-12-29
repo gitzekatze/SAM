@@ -6,12 +6,12 @@
 # doctor gives doctor.json, or waits without it until it is asked to end, and
 # has a note then. run has a note at once, and one run ends for each time that
 # the file `end` appears, without a reply where `dies` is there; by the log the
-# last one ended well. stop never closes the app. add never ends for a file called "stuck". It asks about
-# one called "x11", rated "Think twice", with a note before it, and one called
-# "unrated", without a rating; it writes the answer down and when it asked and
-# got it, and after a yes it is done once `slow` is gone, with a note then. Any
-# other file is to unpack itself first. set and remove ask and wait in the same
-# way, remove without a note.
+# last one ended well. stop never closes the app. add never ends for a file
+# called "stuck". It asks about one called "x11", rated "Think twice", with a
+# note before it, and one called "unrated", without a rating; it writes the
+# answer down and when it asked and got it, and after a yes it is done once
+# `slow` is gone, with a note then. Any other file is to unpack itself first.
+# set and remove ask and wait in the same way, remove without a note.
 stopped() {
     echo '{"note": "A note"}'
     echo '{"ok": false, "error": "It was stopped"}'
