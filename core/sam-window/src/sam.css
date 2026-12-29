@@ -16,3 +16,10 @@
 .sam-warn { background-color: rgba(229, 165, 10, 0.32); border-color: rgb(200, 140, 0); }
 .sam-bad { background-color: rgba(224, 27, 36, 0.3); border-color: rgb(214, 40, 57); }
 .sam-part { background-color: transparent; }
+button.sam-trash {
+  color: rgb(214, 40, 57);
+  border-radius: 9999px;
+  padding: 0 13px;
+  min-height: 44px;
+}
+button.sam-trash:hover { background-color: rgba(224, 27, 36, 0.15); }

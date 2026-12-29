@@ -6,12 +6,13 @@
 # doctor gives doctor.json, or waits without it until it is asked to end, and
 # has a note then. run has a note once `late` is gone, and one run ends for each
 # time that the file `end` appears, without a reply where `dies` is there; by
-# the log the last one ended well. add never ends for a file called "stuck". It asks about
-# one called "x11", rated "Think twice", with a note before it, and one called
-# "unrated", without a rating; it writes the answer down and when it asked and
-# got it, and after a yes it is done once `slow` is gone, with a note then. Any
-# other file is to unpack itself first. set and remove ask and wait in the same
-# way, remove without a note.
+# the log the last one ended well. stop never closes the app. add never ends for
+# a file called "stuck". It asks about one called "x11", rated "Think twice",
+# with a note before it, and one called "unrated", without a rating; it writes
+# the answer down and when it asked and got it, and after a yes it is done once
+# `slow` is gone, with a note then, or it fails where `fails` is there. Any other
+# file is to unpack itself first. set and remove ask and wait in the same way,
+# remove without a note.
 stopped() {
     echo '{"note": "A note"}'
     echo '{"ok": false, "error": "It was stopped"}'
@@ -45,6 +46,7 @@ run*)
     [ ! -e dies ] || exit
     exec echo '{"ok": true, "data": {"success": true, "summary": "", "reason": null, "soon": false}}'
     ;;
+stop*) exec echo '{"ok": false, "error": "It stays"}' ;;
 logs*) exec echo '{"ok": true, "data": {"text": "SAM: exited normally"}}' ;;
 add*/stuck*) exec sleep 600 ;;
 add*--allow-self-unpack) exec echo "$done" ;;
@@ -64,5 +66,6 @@ date +%s%N >given
 echo "$answer" >answer
 [ "$answer" = yes ] || exec echo '{"ok": false, "error": "No", "data": {"answer": "needs-yes"}}'
 gone slow
+[ ! -e fails ] || exec echo '{"ok": false, "error": "It failed"}'
 [ "$2" = remove ] || echo '{"note": "Said after"}'
 echo "$done"

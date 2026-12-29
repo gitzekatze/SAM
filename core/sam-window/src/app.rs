@@ -1,10 +1,12 @@
-// The page of one app: start and close it, what must happen before it starts,
-// what SAM said of its start and at its last add, and what it may do, a row for
-// each; and the ways to update and to remove it. The page knows no permission
-// by its name: sam-jail names them all, with their words, their ratings and
-// what they can be set to. It decides nothing either: sam-jail changes the app
-// or refuses to, and asks the person where it needs their yes. While the app
-// runs, sam-jail would refuse all of that, so it is grey then.
+// The page of one app. Its head stays while the rest scrolls, with the ways to
+// start and to remove the app. Below it stand the way to close it, what must
+// happen before it starts, what SAM said of its start and at its last add, and
+// what it may do, a row for each; and the way to update it. The page knows no
+// permission by its name: sam-jail names them all, with their words, their
+// labels, their ratings and what they can be set to. It decides nothing either:
+// sam-jail changes the app or refuses to, and asks the person where it needs
+// their yes. While the app runs, sam-jail would refuse all of that, so it is
+// grey then.
 //
 // While the app runs, a protection that it lacks stands at the top of the page,
 // whoever started it, by what sam-jail says of the starts that run. Where this
@@ -12,9 +14,9 @@
 // until that very start has ended, and all of it at once.
 
 use crate::call::{in_terminal, sam, until, Ended, Info, Row};
-use crate::list::icon;
-use crate::window::{below, focus, page, Main, Run};
-use crate::{ask, look, pages};
+use crate::head::{self, Head};
+use crate::window::{below, focus, Main, Run};
+use crate::{ask, pages};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use glib::clone;
@@ -29,6 +31,8 @@ pub struct AppPage {
     main: Rc<Main>,
     pub id: String,
     page: adw::NavigationPage,
+    head: Head,
+    launch: gtk::Button,
     // Says that the app runs. It comes and goes beside the content, which so
     // stays as it is, with the person's place in it.
     banner: gtk::Widget,
@@ -75,8 +79,8 @@ fn way(to: &str) -> Option<&'static str> {
 
 // Opens the page of the app `id` in place of all that is open, and marks its
 // row. Where that page is open already, only what lies above it goes, and the
-// keyboard comes to it, but not to the button that closes the app: a second
-// Enter would press that.
+// keyboard comes to it, but not to the buttons that start, remove or close the
+// app: a second Enter would press them.
 pub fn open(main: &Rc<Main>, id: &str) {
     if let Some(now) = main.open.borrow().iter().find(|now| now.id == id) {
         main.pages.pop_to_page(&now.page);
@@ -87,12 +91,21 @@ pub fn open(main: &Rc<Main>, id: &str) {
     content.set_sensitive(false);
     let banner = ask::banner("");
     banner.set_button_label(Some("_Close the App"));
-    let page = page(id, &below(&banner, &content), &adw::HeaderBar::new());
+    let (page, head) = head::page(id, &below(&banner, &content));
+    let kept = "Remove the app and all that it saved. SAM asks first; the AppImage file stays.";
+    let remove = head::bin("Remove…", kept);
+    let launch = head::main("Lau_nch", "media-playback-start-symbolic", "Start the app");
+    head.does.append(&remove);
+    head.does.append(&launch);
+    let grey = content.bind_property("sensitive", &head.does, "sensitive");
+    grey.sync_create().build();
     main.pages.replace(std::slice::from_ref(&page));
     let app = Rc::new(AppPage {
         main: main.clone(),
         id: id.to_owned(),
         page,
+        head,
+        launch: launch.clone(),
         banner: banner.clone().upcast(),
         content,
         shown: RefCell::default(),
@@ -105,6 +118,17 @@ pub fn open(main: &Rc<Main>, id: &str) {
         #[weak]
         app,
         move |_| app.stop()
+    ));
+    app.waits(&remove);
+    remove.connect_clicked(clone!(
+        #[weak]
+        app,
+        move |_| app.change(&["remove", &app.id])
+    ));
+    launch.connect_clicked(clone!(
+        #[weak]
+        app,
+        move |_| app.start()
     ));
     main.open.replace(Some(app));
     main.split.set_show_content(true);
@@ -187,14 +211,16 @@ impl AppPage {
 
     // Starts the app, which goes on when the window closes, shows at once what
     // SAM says of the start, and says why where it fails.
-    fn start(self: &Rc<Self>, terminal: bool) {
+    fn start(self: &Rc<Self>) {
         let app = self.clone();
+        let terminal = matches!(&*self.shown.borrow(), Some(now) if now.info.terminal);
         glib::spawn_future_local(async move {
             let (main, id, window) = (&app.main, &app.id, &app.main.window);
             main.soon();
             if terminal {
                 if let Err(e) = in_terminal(id) {
-                    ask::tell(window, "No Terminal Opened", &e.why).await;
+                    app.tells("No Terminal Opened", &e.why, None).await;
+                    main.refresh();
                 }
                 return;
             }
@@ -226,19 +252,26 @@ impl AppPage {
             };
             if !title.is_empty() {
                 let way = way(to).unwrap_or("Show the _Log");
-                let aside = main.aside();
-                if ask::offer(window, &format!("{id} {title}"), &why, Some(way)).await {
+                if app.tells(&format!("{id} {title}"), &why, Some(way)).await {
                     app.leads(to);
-                }
-                app.again.set(true);
-                // The page may be another one by now, without what had the
-                // focus: a grey one gets it (show()).
-                if !aside {
-                    app.content.set_sensitive(false);
                 }
             }
             main.refresh();
         });
+    }
+
+    // Tells the person what went wrong, and whether they chose the `way` on. The
+    // page may be built anew beneath the message, without what had the focus. So
+    // it is grey after that, unless the person was on the left: a grey one gets
+    // the focus as it is shown (show()), and the caller has it read anew.
+    async fn tells(&self, title: &str, why: &str, way: Option<&str>) -> bool {
+        let aside = self.main.aside();
+        let on = ask::offer(&self.main.window, title, why, way).await;
+        self.again.set(true);
+        if !aside {
+            self.content.set_sensitive(false);
+        }
+        on
     }
 
     // Goes the way that leads on from SAM's word `to`, or to the app's log.
@@ -305,7 +338,9 @@ impl AppPage {
             let (args, window) = (["stop".as_ref(), app.id.as_ref()], &app.main.window);
             let done = sam::<IgnoredAny>(window, &args, &gio::Cancellable::new()).await;
             if let Err(e) = done {
-                ask::tell(window, &format!("SAM Did Not Close {}", app.id), &e.why).await;
+                let title = format!("SAM Did Not Close {}", app.id);
+                app.tells(&title, &e.why, None).await;
+                app.main.refresh();
             }
             app.main.soon();
         });
@@ -365,7 +400,11 @@ impl AppPage {
                     };
                     // Another app's page may be open by now.
                     let title = format!("SAM Did Not Finish the {what} of {}", app.id);
-                    if ask::offer(window, &title, &e.why, way(&e.answer)).await {
+                    let on = ask::offer(window, &title, &e.why, way(&e.answer)).await;
+                    // The page may have been built anew beneath the message: a
+                    // grey one gets the focus again (show()).
+                    app.content.set_sensitive(false);
+                    if on {
                         app.leads(&e.answer);
                     }
                 }
@@ -382,33 +421,23 @@ impl AppPage {
         runs.invert_boolean().sync_create().build();
     }
 
-    // Shows `now`. What SAM said gets the focus, if no change does: first the
-    // warnings, above the app, then the hints of its add. But where the person is
+    // Shows `now`. If no change gets the focus, the first row does, which is what
+    // SAM said where it said something: first the warnings, then the hints of the
+    // app's add. No button of the head ever gets it. But where the person is
     // on the left side, the focus stays there, unless this page is grey: it is
     // new then, or changed, and a question that closed above a grey page leaves
     // the focus on the left.
     fn show(self: &Rc<Self>, now: Shown) {
         let aside = self.content.get_sensitive() && self.main.aside();
         let (info, app) = (&now.info, &now.info.app);
+        self.head.show(app, &info.shown, &info.rows);
+        ask::call(&self.launch, &format!("Launch {}", app.name));
+        self.launch.set_sensitive(app.state == "ready");
         let shown = adw::PreferencesPage::new();
         let says = match &app.state[..] {
             "broken" => format!("Damaged: {}", app.says),
             _ => app.says.clone(),
         };
-        let (first, head) = (ask::group(""), ask::group(""));
-        // Of a damaged app SAM may know no name but its ID.
-        let id = if app.app == app.name { "" } else { &app.app };
-        let about = format!("{id}\n{}", info.shown);
-        let named = ask::row(&app.name, about.trim());
-        named.add_prefix(&icon(&app.icon, 48));
-        if app.state != "broken" {
-            let terminal = info.terminal;
-            let start = format!("Start {}", app.name);
-            let start = self.button("_Start", &start, move |app| app.start(terminal));
-            start.set_sensitive(app.state == "ready");
-            named.add_suffix(&start);
-        }
-        head.add(&named);
         // In a row a long sentence is whole, which a bar would cut off.
         let line = |icon: &str, says: &str, about: &str| {
             let row = ask::row(says, about);
@@ -430,20 +459,13 @@ impl AppPage {
             }
             seen.insert(0, row);
         }
+        seen.extend(now.hints.iter().map(hint));
+        let mut group = ask::group("");
         if !seen.is_empty() {
-            shown.add(&first);
+            shown.add(&group);
         }
-        seen.iter().for_each(|row| first.add(row));
-        let hints: Vec<_> = now.hints.iter().map(hint).collect();
-        hints.iter().for_each(|row| head.add(row));
-        seen.extend(hints);
-        // How the app is, and what it may do, at a glance.
-        let mut labels = vec![look::state(app.is())];
-        labels.extend(look::tags(&info.rows));
-        let labels = look::room(&labels);
-        labels.set_margin_top(12);
-        head.add(&labels);
-        shown.add(&head);
+        seen.iter().for_each(|row| group.add(row));
+        let mut top: Option<gtk::Widget> = seen.into_iter().next().map(Cast::upcast);
         let rare = ask::expander("Rarely Needed");
         rare.set_expanded(self.rare.get());
         rare.connect_expanded_notify(clone!(
@@ -454,7 +476,7 @@ impl AppPage {
         // Once only: a later page is built anew without a change of this row.
         let last = self.last.take();
         let last = last.as_deref().unwrap_or("-");
-        let (mut title, mut group, mut changed) = ("", head, None);
+        let (mut title, mut changed) = ("", None);
         for one in &info.rows {
             if one.group != title && !one.rare {
                 title = &one.group;
@@ -469,6 +491,7 @@ impl AppPage {
                 true => rare.add_row(&row),
                 false => group.add(&row),
             }
+            top.get_or_insert_with(|| row.clone());
             // A folder that is gone, or never came, leaves its place to the
             // button that adds one.
             if one.key == last
@@ -495,23 +518,22 @@ impl AppPage {
             self.waits(&update);
             last(&update);
         }
-        let remove = self.button("Re_move…", "", |app| app.change(&["remove", &app.id]));
-        self.waits(&remove);
-        last(&remove);
         self.content.set_child(Some(&shown));
-        self.content.set_sensitive(true);
         // Beneath the log it would take the keyboard from there: it is built
-        // again as the person comes back.
+        // again as the person comes back. Until then it is grey, and the head's
+        // buttons with it, or the keyboard would come to one of them on the way.
         let on_top = self.main.pages.visible_page().as_ref() == Some(&self.page);
         self.again.set(!on_top);
-        if on_top && !aside {
+        self.content.set_sensitive(on_top);
+        let opens = changed.is_none();
+        if let Some(row) = changed.or(top).filter(|_| on_top && !aside) {
             // At once, and to its place once that has a layout: a list that is
             // built anew in between would put the keyboard back to its own row.
             // Not after a change, whose row a screen reader would tell second.
-            if changed.is_none() {
+            if opens {
                 self.content.child_focus(gtk::DirectionType::TabForward);
             }
-            focus(&changed.unwrap_or_else(|| seen.into_iter().next().unwrap_or(named).upcast()));
+            focus(&row);
         }
         self.shown.replace(Some(now));
     }

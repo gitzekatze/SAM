@@ -48,5 +48,11 @@ dbus-run-session -- timeout 600 sway --config sway.conf 2>sway.log || true
 cat flow.log
 # Where a step failed, "calm" may run on, and other tests would find it.
 [ -e passed ] || sam-jail stop appimage-calm-1 || true
-# The toolkit warns about a text that it could not read as markup, too.
-[ -e passed ] && ! grep -q "^(sam-jail-gui" flow.log
+# The toolkit warns about a text that it could not read as markup, too, and about
+# what has too little room.
+if grep "^(sam-jail-gui" flow.log >warned; then
+    echo "FAIL the toolkit warned:"
+    cat warned
+    exit 1
+fi
+[ -e passed ]

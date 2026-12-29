@@ -131,7 +131,7 @@ You can add an AppImage that SAM does not find all the same, by its path.
 
 ## Start and close an app
 
-Start it from your application menu, with *Start* in the window, or with its ID:
+Start it from your application menu, with *Launch* in the window, or with its ID:
 
 ```sh
 sam-jail run appimage-example-1
@@ -181,7 +181,8 @@ or a list for each permission, and says what it gives the app. Those under
 *Rarely Needed* you can usually leave alone. *Add a Folder…* adds a folder, at
 first for reading only.
 
-Coloured labels show at a glance how the app is and what it may do now:
+Coloured labels at the top of the page show at a glance how the app is and what
+it may do now. In a low window only the first of them stays.
 
 - **Green** stands for an app that runs in its sandbox.
 - **Grey** is ordinary. A label with only an outline stands for something that
@@ -449,9 +450,9 @@ own folders stay. SAM asks what to do with the app's private home, which holds
 - **Type `delete`,** and they go too. This cannot be undone. Choose it if you do
   not trust the app.
 
-*Remove…* on the app's page in the window deletes everything. Close the app
-before that. In a script, `--keep-data` stands for the first answer, and `--yes`
-for the second.
+In the window, the red bin at the top of the app's page, *Remove…*, deletes
+everything. Close the app before that. In a script, `--keep-data` stands for the
+first answer, and `--yes` for the second.
 
 The [menu entries of other programs](#menu-entries-of-other-programs) that SAM
 hid for the app come back with both answers. They start the AppImage **without a
