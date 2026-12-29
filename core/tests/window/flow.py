@@ -441,8 +441,8 @@ press("Close the App")
 gone("The app runs")
 
 # Where something else changed the settings, the page leads on to SAM's question
-# about all that the app may do. In the list a label says so, and why only the
-# tooltip, which a screen reader hears.
+# about all that the app may do. In the list a label says so, and the line below
+# the app's name says why, which a screen reader hears too.
 settings = f"{apps}calm-1/permissions.toml"
 write(settings, open(settings).read() + "# changed\n")
 ctrl("r")
