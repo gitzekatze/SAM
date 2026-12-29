@@ -54,15 +54,14 @@
 # never keeps out code that SAM needs. In code units, when this was written:
 # - the shipped code with the parts of the list above that are finished,
 #   counted: 18,883;
-# - finished repairs, most of them from that reading, counted: 347. The largest
-#   are that a running app follows a new network or VPN (183), and ten faults of
-#   the window (120);
-# - its other repairs, estimated: 100;
+# - the repairs, most of them from that reading, counted: 491. The largest are
+#   that a running app follows a new network or VPN (183), and ten faults of the
+#   window (120);
 # - folders of one's own that stay in an app's list while they are switched off,
 #   counted: 110;
 # - the parts of the list above that are not built yet, estimated: 625, less 70
 #   for simpler forms found since.
-# Together 19,995. The limit is 19,900 all the same, so that the parts not built
+# Together 20,039. The limit is 19,900 all the same, so that the parts not built
 # yet are held to the smaller side of their estimates. What stands above about the
 # first raise holds for this one too: it serves nothing else, and both budgets are
 # lowered at the end.
@@ -101,7 +100,7 @@ core_budget = 19900
 # 16,800, of which 14,259 existed when this was written.
 #
 # Raised a second time, by 870, together with `core_budget`. The tests with all
-# finished parts and repairs, counted: 17,406. Those of what is still to be
-# written, estimated: 290. Together 17,696, rounded to 17,700.
+# finished parts and repairs, counted: 17,457. Those of what is still to be
+# written, estimated: 240. Together 17,697, rounded to 17,700.
 core_test_paths = ["core/tests", "core/sam/tests", "core/ci/tests"]
 core_test_budget = 17700
