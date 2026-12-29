@@ -52,11 +52,13 @@ window or for people, and may change or go at any time.
 | Command | Promised | Not promised |
 |---|---|---|
 | `add` | `app`, `name` | `copy`, `entry`, `facts`, `icon`, `other_entries`, `other_entries_all`, `read_only`, `unpacked_by` |
-| `set`, `review` | `app` | |
+| `set` | `app`, `undo` | |
+| `review` | `app` | |
 | `remove` | `app`, `left` | |
 | `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `lost`, `shown`; in `apps` and `left` `path`, `terminal` |
 | `locations` | `locations`: `path` | `added`, `shown` |
 | `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `lost`, `others`, `risk`, `raises`, `groups` with `title` and `line`; in `rows` `group`, `title`, `line`, `words`, `label`, `proposal`, `hint`, `lacks`, and the `title` and `rating` of a choice |
+| `presets` | `presets`: `name` | in `presets` `says`, `risk`, `raises`, `groups` with `title` and `line`, and `rows` with `key`, `value`, `rating`, `choices`, `group`, `title`, `line`, `words`, `label`, `proposal`, `hint`, `lacks` |
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
 | `stop` | `asked` | |
 | `logs` | `text` | |
@@ -71,7 +73,9 @@ window or for people, and may change or go at any time.
   what it stored.
 - `left` is, in `list`, the apps that the person removed and whose files they
   kept, each with the `state` `add-again`, or `review` or `broken` as above. In
-  `remove` and `uninstall` it is whether what the apps saved stays.
+  `remove` and `uninstall` it is whether what the apps saved stays; of
+  `uninstall` also whether the presets do. Where it is false but `kept` is not
+  empty, the presets stay all the same, and `error` says so.
 - `path` is exact, to hand back to SAM, or empty where SAM cannot tell it. In
   `found`, `for` is the ID of the app that the file may be a newer version of,
   or empty.
@@ -87,6 +91,11 @@ window or for people, and may change or go at any time.
   away, but SAM refuses it for a variable that the app does not have. The keys
   `folder:` and `variable:` stand for a folder and a variable to add: put the path or
   the name behind them.
+- `undo` in the reply of `set` is what takes the change back, in the form that the
+  next point describes, also for one app. After a change of a variable it holds the
+  old value. Others who use this computer can read that while `set` runs with it, as
+  they can read the arguments of any command. After `like=preset:NAME` it holds no
+  start option, as a preset changes none.
 - `set` for several apps gives no `app`, but three lists, all of them promised.
   `apps`: the IDs of the apps that SAM changed, at least one, or `ok` is false.
   `left_out`: a sentence for each other app, whose words may change. SAM either
@@ -104,15 +113,23 @@ window or for people, and may change or go at any time.
   left, `ok` is false. An app that the person removed, with its files kept, is
   shown like any other: `list` tells which these are. And in `rows`, where a
   setting has a row for each value that it has among the apps, `apps`: the IDs of
-  the apps with this value; and `scope`: `apps` for a setting that the window
-  changes for several apps at once, or `app` for one that it shows only on an app's
-  own page. Two rows may have the same `key` and `value`, as apps for which SAM
+  the apps with this value; and `scope`: `preset` for a setting that the window
+  changes for several apps at once and that a preset holds, `apps` for one that it
+  changes so too, but no preset holds, or `app` for one that it shows only on an
+  app's own page. Two rows may have the same `key` and `value`, as apps for which SAM
   shows a folder read-only, although they may change it, have a row of their own,
   whose `words` say why. `rating` and `words` are those of the app for which the setting
   is riskiest, or of the first one named where several are equally risky. The
   `rating` of a choice is the highest that it would bring to an app of that row
   alone, so whoever changes a setting for all apps takes the highest of all rows
   with its `key`.
+- `presets` lists the person's presets by name. `set` and `remove` with
+  `preset:NAME` give `preset`, its name, and nothing else; that is promised. To
+  save over a preset, or to delete one, SAM asks, and a script gets the answer
+  `needs-yes`. A script deletes one with `remove preset:NAME --yes`, and can save
+  it anew after that. `set` with `like=preset:NAME` replies like any other `set`
+  of these apps, but it needs the person's yes for anything new to an app, whatever
+  its rating.
 - `rating` is `harmless`, `some-access`, `think-twice` or `dangerous`; `refused`
   where SAM never allows a folder; and empty where there is nothing to rate.
   Take one you do not know as `dangerous`.

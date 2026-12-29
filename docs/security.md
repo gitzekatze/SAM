@@ -1241,8 +1241,18 @@ anything rated *Dangerous*. A proposal grants nothing by itself.
   names the apps that it is about, and it names each app that SAM leaves out, with
   the reason. A change that is not done for all of them ends with an exit code of
   its own, 3.
+- **Giving an app a preset:** where the app could do anything new by it, whatever
+  the rating, as you name only the preset and none of its settings. The question
+  also says what SAM takes from each app. Where a preset only takes away, SAM does
+  not ask, but says what it took.
+  A preset is a file of yours that other programs can change, too, so SAM trusts
+  nothing in it: it judges what the file holds for each app at the moment you give
+  it, by the same place rules as any other change. It reads at most 64 KiB, and
+  follows no link in the place of the file or of its folder. No app in a box
+  reaches that folder. An app that got a preset does not change with it.
 - **Removing an app,** and removing all: always, and whether what the app saved
-  goes too. Here a "y" is no yes, but only the word "delete" or "keep".
+  goes too. Here a "y" is no yes, but only the word "delete" or "keep". SAM also
+  asks before it deletes a preset, or replaces one, for which you type "replace".
 
 Enter alone is a no. The question and the answer both need a terminal, and
 what you typed before the question answers nothing. Where SAM can ask nobody,
@@ -1342,7 +1352,10 @@ it delete anything else. It follows no link, and stops where something is
 mounted in the app's folder. If the app runs, SAM closes it first, but only
 after a question that said so. If the ID stands for another app by the time of
 your answer, SAM closes and removes nothing. `sam-jail uninstall` does the same
-for all apps, but leaves those that run, and then removes SAM's own folders.
+for all apps, but leaves those that run, and then removes SAM's own folders. Your
+presets go with them, or stay with what the apps saved; the question says so.
+They also stay where SAM could not remove an app, and SAM says so. Once there is no
+app, SAM asks nothing, and only `sam-jail uninstall --yes` deletes them.
 
 The menu entries of other programs that SAM hid for the app come back, also
 where you keep what the app saved, and where SAM cannot read the app's record.
@@ -1486,6 +1499,7 @@ No test proves that SAM never tries. What there is:
 | `~/.local/share/sam-jail/apps/ID/` | The unpacked app, its icon, its settings, its record (the app's name, the AppImage's path and checksum, where granted folders led, names on the bus, the permissions that SAM proposed) and its private home. Of an app that you removed, only what you kept |
 | `~/.local/share/sam-jail/apps/.adding-…` | The working folder of an add, with the copy of the AppImage and what it unpacks, up to several GiB. It goes when the add ends; one that a killed add left goes at the next add or `sam-jail list` |
 | `~/.local/share/sam-jail/searched/` | A link to each folder and AppImage that you added with `sam-jail locations` or in the window, also by opening an AppImage with SAM |
+| `~/.local/share/sam-jail/presets/NAME.toml` | The permissions that you saved under this name, with the paths of the folders in them |
 | `~/.local/state/sam-jail/logs/ID/` | The logs of the last five starts |
 | `applications/` in your data folder | The menu entry, `sam-ID.desktop`. The desktop's own tool then lists the file types there anew |
 | `applications/` in your data folder and `autostart/` in your settings folder | The entries of other programs that SAM hides, renamed to `NAME.sam-ID-NUMBER`, and a file of SAM's own as `NAME.desktop` where it covers an entry. SAM's folder of the app, above, holds a link for each |

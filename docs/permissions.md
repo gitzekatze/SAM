@@ -21,7 +21,8 @@ app that means harm could do with it.
 | Think twice | SAM asks before it gives it. |
 | Dangerous | SAM asks, and a plain "y" is not enough: you type `yes` in full, or turn on a switch in the window first. |
 
-SAM asks about a new app in every case, whatever the ratings are. It also asks
+SAM asks about a new app in every case, whatever the ratings are, and before a
+[preset](guide.md#save-settings-as-a-preset) gives an app anything new. It also asks
 when you give an app a changed AppImage, and rates that "Think twice", because
 the new file can read and change all that the app saved. The
 [guide](guide.md#update-an-app) says how a script answers these questions.
@@ -393,3 +394,10 @@ SAM keeps the permissions of an app in such a file of its own, at
 app before you confirmed the change with `sam-jail review ID`. The
 [guide](guide.md#when-sam-asks-for-a-review) says which changes SAM notices, and
 which not.
+
+A [preset](guide.md#save-settings-as-a-preset) is such a file, too, at
+`~/.local/share/sam-jail/presets/NAME.toml`. You may change it by hand, and SAM
+needs no review for that, as a preset gives an app nothing before you give it to
+one. SAM passes over the settings in it that no preset holds, such as the SSH agent,
+all of `/usr`, launch arguments and variables. An app that gets a preset keeps those
+that it has.
