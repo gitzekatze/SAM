@@ -154,7 +154,8 @@ A refused grant stops the add, the change or the start, and SAM names the
 rule. The only granted folder that SAM leaves out is one that is not there.
 SAM also refuses `/opt`, and `/opt/app` and what lies in it, for a reason
 outside the seven rules: the box shows the unpacked app there. An app whose
-AppImage lies in `/opt/app` starts without seeing that file, and SAM says so.
+AppImage lies in `/opt/app` starts without seeing that file, and the log of each
+start says so.
 
 ### Places that may hold keys (rule 2)
 
