@@ -149,6 +149,12 @@ pub fn clean(text: &str, most: usize) -> String {
     }
 }
 
+// The app's name `name`, as SAM puts it into quotes: with an apostrophe for each
+// sign that could seem to end them, straight, curly or like one of these.
+pub fn unquoted(name: &str) -> String {
+    name.replace(|c: char| "\"“”„‟″＂".contains(c), "'")
+}
+
 // What the app's files tell. An Electron app counts as using all that
 // Electron brings: X11, a card, sound, the network and a web engine.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

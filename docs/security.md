@@ -1132,8 +1132,11 @@ refuses any other checksum, also where it could ask you.
 
 **For SAM's window** and other programs that ask you for SAM, `--ask` hands
 the question over with every rating, and only the word "yes" in full, given
-after the question, is a yes. SAM's window decides nothing itself: it runs
-`sam-jail`, and shows what an app says of itself as plain text.
+after the question, is a yes. For a new app without a permissions file, the
+program can also answer with a change of one setting. SAM then judges the
+settings and all places anew and asks again, and adds the app only with a yes
+to the last question. SAM's window decides nothing itself: it runs `sam-jail`,
+and shows what an app says of itself as plain text.
 
 **Limits**
 
