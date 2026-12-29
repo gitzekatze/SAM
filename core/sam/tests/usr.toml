@@ -1,0 +1,96 @@
+# The script of the test in usr.rs, and what it shows on its output and errors.
+
+# Stand-ins, laid over the computer's own in the script's mount namespace: a
+# /usr/local with a program, as somebody installs one there, and a folder of menu
+# entries with one. The person of the test may write both, so what refuses the app
+# a new file there is its box alone.
+#
+# `sees` starts the app with the permission, then the one without it. Each runs
+# the program, lists the menu entries, tries to leave a file in three folders,
+# and starts a program by systemd-run, for which every box has a stand-in of
+# SAM's: the computer's own would ask the service manager outside, and fail here.
+# With the permission too, the only menu entry is SAM's, which opens links outside
+# the box, and no program of the computer's takes one. Then a room of the app's
+# shows the same as the app's box, read-only too.
+#
+# SAM starts no app with a /usr that shows what no app may see: a folder of keys
+# that is mounted below it, or the home. The app without the permission starts.
+#
+# At last a /usr as Fedora Atomic has it, whose /usr/local is a link into /var.
+# The script is root in its namespace, for its mounts. SAM runs as another user
+# (`sam`), as in pads.toml.
+script = '''
+sam() { unshare --map-user=1000 --map-group=1000 "$0" "$@" 2>&1; }
+tool() {
+    mkdir -p $1/bin $1/lib
+    printf '#!/bin/sh\necho "$0 runs"\n' >$1/bin/sam-tool
+    chmod 755 $1/bin/sam-tool
+}
+sees() {
+    for app in usr off; do
+        echo "$app:"
+        sam run $app -- -c 'sam-tool 2>/dev/null || echo no such program
+            echo "menu entries:" $(ls -A /usr/share/applications)
+            for at in /usr /usr/local/bin /usr/share/applications; do
+                touch $at/own 2>/dev/null && echo "changed: $at"
+            done
+            systemd-run --user echo started in the box 2>&1'
+    done
+}
+mount -t tmpfs none /usr/local
+tool /usr/local
+mount -t tmpfs none /usr/share/applications
+echo '[Desktop Entry]' >/usr/share/applications/browser.desktop
+sees
+sam run usr -- -c 'bwrap --bind / / sh -c "sam-tool; touch /usr/local/bin/own" 2>/dev/null || echo and changes nothing'
+
+mkdir .ssh /usr/local/keys /usr/local/home
+mount --bind .ssh /usr/local/keys
+for app in usr off; do sam run $app -- -c 'echo it runs'; done
+umount /usr/local/keys
+mount --bind "$HOME" /usr/local/home
+HOME=/usr/local/home sam run usr -- -c 'echo it runs'
+umount /usr/local/home /usr/local
+
+mkdir new
+mount -t tmpfs none new
+for at in /usr/*; do
+    in=new/${at#/usr/}
+    if [ $at = /usr/local ]; then
+        ln -s ../var/usrlocal $in
+    elif [ -h $at ]; then
+        cp -P $at $in
+    else
+        mkdir $in
+        mount --rbind $at $in
+    fi
+done
+mount -t tmpfs none /var
+tool /var/usrlocal
+mount --move new /usr
+sees
+'''
+
+shown = '''
+usr:
+/usr/local/bin/sam-tool runs
+menu entries: mimeapps.list sam-links.desktop
+started in the box
+off:
+no such program
+menu entries: mimeapps.list sam-links.desktop
+started in the box
+/usr/local/bin/sam-tool runs
+and changes nothing
+sam-jail: place rule 2: all of /usr, which holds the mount "/usr/local/keys", is, by another path, "{home}/.ssh", an entry at the top of the home whose name starts with a dot; SAM never shows those
+it runs
+sam-jail: place rule 1: all of /usr holds the home, "/usr/local/home"; SAM never shows the home or a folder above it
+usr:
+/usr/local/bin/sam-tool runs
+menu entries: mimeapps.list sam-links.desktop
+started in the box
+off:
+no such program
+menu entries: mimeapps.list sam-links.desktop
+started in the box
+'''

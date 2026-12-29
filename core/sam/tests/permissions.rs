@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 fn the_example_file_reads_as_written() {
     let text = r#"
 format = 1
-files = { user_folders = { documents = "read-write", pictures = "read-only" }, extra_folders = [{ path = "/mnt/photos", access = "read-only" }], opened_files = true }
+files = { user_folders = { documents = "read-write", pictures = "read-only" }, extra_folders = [{ path = "/mnt/photos", access = "read-only" }], opened_files = true, all_of_usr = false }
 network = { access = "none" }
 desktop = { wayland = true, x11 = false, gpu = true, sound = true, dbus = true, links_unasked = false, input_method = false, saved_logins = false, media_keys = false, show_in_folder = false, screen_sharing = false }
 devices = { game_controllers = false, camera = false }

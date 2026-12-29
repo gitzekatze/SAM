@@ -1,0 +1,23 @@
+#![allow(clippy::unwrap_used)] // a test: a panic is a failed test
+
+// All of /usr in an app's box, on every system, with programs and folders of
+// the test's own laid over the computer's: what the app then sees, that it
+// changes nothing there and starts nothing outside, and which /usr SAM never
+// shows. usr.toml holds the script and what it shows. It runs Bubblewrap and
+// makes namespaces, so it runs in CI only, never on a desktop.
+
+mod common;
+
+use std::collections::BTreeMap;
+
+#[test]
+fn an_app_sees_all_of_usr_only_with_the_permission_and_changes_nothing_there() {
+    let (_, host) = common::host("usr");
+    for (app, may) in [("usr", "files.all_of_usr = true"), ("off", "")] {
+        common::shell(&host, app, &format!("format = 1\n{may}\n"));
+    }
+    let test: BTreeMap<String, String> = toml::from_str(include_str!("usr.toml")).unwrap();
+    let shown = common::shown(&host, &test["script"]);
+    let home = host.home().to_str().unwrap();
+    assert_eq!(shown.replace(home, "{home}"), test["shown"]);
+}
