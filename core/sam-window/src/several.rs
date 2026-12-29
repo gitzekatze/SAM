@@ -324,7 +324,7 @@ impl Several {
     fn chooses(self: &Rc<Self>) {
         self.tells();
         self.sheet.last.take();
-        self.sheet.content.set_sensitive(false);
+        self.sheet.greys();
         let several = self.clone();
         let (stop, ends) = self.main.late("SAM still looks at your apps…");
         self.stop.replace(stop.clone()).cancel();

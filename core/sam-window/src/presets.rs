@@ -51,7 +51,7 @@ pub fn open(main: &Rc<Main>, adds: bool) {
     let [all, _] = main.shelf();
     main.shelf.adds.set(adds);
     // Grey, it gets the keyboard's focus as it is shown (Sheet::shows()).
-    all.content.set_sensitive(false);
+    all.greys();
     main.above(&all.page);
     list(main, all);
     main.refresh();
@@ -313,7 +313,7 @@ fn opens(main: &Rc<Main>, name: &str) {
     all.again.set(true);
     one.page.set_title(name);
     one.content.set_child(gtk::Widget::NONE);
-    one.content.set_sensitive(false);
+    one.greys();
     one.again.set(true);
     main.pages.push(&one.page);
     main.refresh();
