@@ -8,8 +8,8 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leav
 sys.dont_write_bytecode = True
 from screen import (
     answer, at, away, back, beside, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight, key,
-    label, lines, listed, low, named, none, on, parts, pick, press, run, see, see_all, since, size, to, top, widen, write,
-    wrong,
+    label, lines, listed, low, named, none, on, parts, pick, press, run, see, see_all, since, size, stands, to, top,
+    widen, write, wrong,
 )
 
 # Without the toolkit's animations the way back ends in another order. The
@@ -44,6 +44,12 @@ def places():
     wide = [(what, one) for what, one in at if one.x < -1 or one.x + one.width > 361]
     wrong[:] = [f"Not within 360 pixels: {' '.join(what)} {tuple(one)}" for what, one in wide]
     return {} if wide else dict(at)
+
+
+# Whether the list `part` stands at `state` and has room for the longest value of any
+# list, which the toolkit would else cut short, as the text beside it takes the room.
+def reads(part, state):
+    return stands(part, state) and any(box(one).width >= 90 for one in parts(part) if one.get_name() == state)
 
 
 def large(_):
@@ -222,6 +228,9 @@ key("Return")
 see("1 app selected")
 press("Change Them")
 size()
+see("Documents", lambda part: reads(part, "No access"))
+see("Open App Page", lambda part: button(part, "Open App Page", True) and box(part).width >= 130)
+run("grim", "one-app.png")
 to("X11 / XWayland")
 key("space")
 press("Allow")
@@ -478,6 +487,7 @@ size("360x660")
 see("Risk of these settings", lambda part: 0 < box(part).y <= 660 - box(part).height)
 none("In the head")
 see("Sandboxed", lambda part: part.get_role_name() == "label" and box(part).width >= whole)
+see("Documents", lambda part: reads(part, "Read-only"))
 run("grim", "narrow-high.png")
 write("stand-in/info.json", replies)
 size("480x860")
@@ -581,10 +591,11 @@ for no in "Return", "Escape":
     assert run("cat", "stand-in/answer") == b"no\n"
 
 # The keyboard alone also comes past a risky line that is higher than all there is
-# to see of a question, and the last thing in it.
+# to see of a question, and the last thing in it. The words above the risky lines take
+# a second line there, rather than be cut short.
 size("360x294")
 run("stand-in/sam-jail-gui", "long")
-see("A question")
+see("With this change, the apps named in each line may", lambda part: box(part).height >= 30)
 time.sleep(1)  # Any other question's button works by now.
 see("Allow", lambda part: button(part, "Allow", False))
 go("Think twice: 1 2 3")

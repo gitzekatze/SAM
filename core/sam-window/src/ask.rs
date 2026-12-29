@@ -392,15 +392,15 @@ pub fn named(file: &Path) -> String {
     format!("{:?}", file.file_name().unwrap_or_default())
 }
 
-// Asks the question of sam-jail, whose words `leads` stand right above the list
-// of what the app may do. Its button is red where a yes deletes something, as
-// sam-jail says itself. A second yes may take less. But where something is deleted it
+// Asks the question of sam-jail, whose words `above` stand right above the list of
+// what the app may do. They name the app, and the toolkit would cut them short as a
+// group's title. Its button is red where a yes deletes something, as sam-jail says itself. A second yes may take less. But where something is deleted it
 // has no button, as the window does not show yet what SAM kept. Gives "no", or the
 // "yes" or "keep" that sam-jail waits for: each has to come through gate().
 pub async fn agreed(
     parent: &impl IsA<gtk::Widget>,
     question: &Question,
-    leads: &str,
+    above: &str,
 ) -> glib::GString {
     let dialog = adw::AlertDialog::new(Some(&question.title), Some(&question.says));
     dialog.add_response("no", "_Cancel");
@@ -412,7 +412,7 @@ pub async fn agreed(
     dialog.set_default_response(Some("no"));
     dialog.set_close_response("no");
     dialog.set_response_enabled("yes", false);
-    let (grants, mut risky) = (group(leads), vec![]);
+    let (grants, mut risky) = (leads("", above), vec![]);
     // sam-jail names the riskiest last, as a terminal shows the last lines.
     for grant in question.may.iter().rev() {
         let line = line(&grant.rating, &grant.words, "");

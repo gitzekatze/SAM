@@ -636,11 +636,11 @@ impl Main {
     }
 
     // Shows by icons whose setting the `row` of several apps is, and keeps it grey where
-    // they all run. A narrow window has no room for that; there, too, the row's
-    // description names them. Where they are more than one, an arrow shows a row for
-    // each, to change it alone. They are built only then, as fifty apps have over a
-    // thousand. The row's name is the IDs of its apps and, in the next line, its key,
-    // to find it again (Several::place()).
+    // they all run. A narrow window has no room for that, nor has a row with a list and
+    // a label for its rating; there, too, the row's description names them. Where they
+    // are more than one, an arrow shows a row for each, to change it alone. They are
+    // built only then, as fifty apps have over a thousand. The row's name is the IDs of
+    // its apps and, in the next line, its key, to find it again (Several::place()).
     fn whose(self: &Rc<Self>, row: &gtk::Widget, one: &Row, set: &Set) {
         row.set_widget_name(&format!("{}\n{}", one.apps.join(" "), one.key));
         let several = self.several.borrow().clone();
@@ -658,9 +658,11 @@ impl Main {
         if apps.len() > 3 {
             icons.append(&gtk::Label::new(Some(&format!("+{}", apps.len() - 3))));
         }
-        let wide = self.split.bind_property("collapsed", &icons, "visible");
-        wide.invert_boolean().sync_create().build();
-        ask::ahead(row, &icons);
+        if !one.risky() || one.choices.len() < 3 {
+            let wide = self.split.bind_property("collapsed", &icons, "visible");
+            wide.invert_boolean().sync_create().build();
+            ask::ahead(row, &icons);
+        }
         if apps.len() < 2 {
             return;
         }
