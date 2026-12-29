@@ -13,8 +13,10 @@
 // through, /var and the administrator's home /root: programs outside the box
 // may listen there, and a connection to one needs no right to write. One that
 // leads elsewhere than the person confirmed is at least "Think twice", as they
-// never said yes to that place. What is worse together than apart has a line
-// of its own.
+// never said yes to that place. screen_sharing is "Think twice", as X11 is,
+// which shows an app the same: the desktop asks, but on most desktops remembers
+// the yes unless the person unticks that. What is worse together than apart has
+// a line of its own.
 //
 // Two lines hold whatever the permissions say (always()). An app may read its
 // own AppImage, which holds nothing of the person's: Harmless. In a review the
@@ -201,8 +203,8 @@ impl Permissions {
             ),
             (
                 *screen_sharing,
-                SomeAccess,
-                "record the screens or windows you pick when your desktop asks, later too if it remembers them",
+                ThinkTwice,
+                "record your screens and windows, often asking you only once",
             ),
             (
                 *dbus,
