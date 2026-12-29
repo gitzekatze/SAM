@@ -1030,20 +1030,20 @@ fn instead(was: &Permissions, to: &Permissions) -> Vec<(String, &'static str)> {
         .collect()
 }
 
-// What the app `id` with the settings `was` loses by `changes`, by the titles on its
-// page.
-fn loses(id: &AppId, was: &Permissions, changes: &[(String, &str)]) -> Option<String> {
+// What `changes` take from the app `id` with the settings `was`, by the titles on its
+// page: the settings, not the access, as another one may still give that.
+fn takes(id: &AppId, was: &Permissions, changes: &[(String, &str)]) -> Option<String> {
     let what = changes.iter().filter_map(|(key, to)| {
         let still = match (set_to(was, key), *to) {
             (had, "off") if had != "off" => "",
-            ("read-write", "read-only") => " (it can still read there)",
+            ("read-write", "read-only") => " (stays read-only)",
             _ => return None,
         };
         let name = quoted(title(key.trim_start_matches("folder:")));
         Some(name + still)
     });
     let what = what.reduce(|all, one| all + ", " + &one)?;
-    Some(format!("{} loses: {what}", id.as_str()))
+    Some(format!("SAM takes from {}: {what}", id.as_str()))
 }
 
 // The settings `all` without those that no preset holds. A folder that a file by
@@ -1215,9 +1215,10 @@ pub type Changes<'a> = (&'a str, Vec<(&'a str, &'a str)>);
 // could not store all, with what holds for it now (`left_out`); the words that
 // take the changes back, as `sam-jail set` reads them (`undo`): for each app that
 // has another value now its ID and the old one of each setting; and what SAM has
-// to `tell` beside that: the reasons for which a folder granted read-write is
-// shown read-only, and what it says of the menu entries of others that it hid,
-// did not hide, or cannot bring back, by a change of HIDE.
+// to `tell` beside that: what a preset took where SAM asked nothing, the reasons for
+// which a folder granted read-write is shown read-only, and what it says of the menu
+// entries of others that it hid, did not hide, or cannot bring back, by a change of
+// HIDE.
 #[derive(Default)]
 pub struct Changed {
     pub apps: Vec<String>,
@@ -1253,8 +1254,8 @@ pub struct Changed {
 // A preset is a change like any other. SAM reads each only once for all its apps
 // (wanted()), and judges for each app what that gives and takes. But the person
 // named only the preset, not its settings. So anything new that it gives needs the
-// yes, whatever its rating, and the question also says what each app loses by it.
-// Where it only takes, SAM asks nothing, as for any other change.
+// yes, whatever its rating, and the question also says what SAM takes from each app.
+// Where it only takes, SAM asks nothing, as for any other change, but tells that.
 pub fn set(
     host: &Host,
     all: &[Changes],
@@ -1267,7 +1268,7 @@ pub fn set(
     let followed = folder.and_then(|_| host.followed(true).ok());
     let host = followed.as_ref().unwrap_or(host);
     let (home, one) = (host.home(), all.len() == 1);
-    let (mut presets, mut says) = (BTreeMap::new(), vec![]);
+    let (mut presets, mut lost) = (BTreeMap::new(), vec![]);
     let (mut done, mut locks, mut ready) = (Changed::default(), vec![], vec![]);
     for (id, changes) in all {
         let mut judged = || {
@@ -1279,7 +1280,7 @@ pub fn set(
             let mut change = Change::new(host, &was, &record.granted, &changes)?;
             if like {
                 change.asks |= !change.may.is_empty();
-                says.extend(loses(&id, &was, &changes));
+                lost.extend(takes(&id, &was, &changes));
             }
             record.granted = mem::take(&mut change.places);
             let hide = changes.iter().rfind(|c| c.0 == HIDE).map(|c| c.1);
@@ -1302,7 +1303,7 @@ pub fn set(
         }
     }
     // SAM's window shows the last line right above the list.
-    says.extend(done.left_out.clone());
+    let mut says = [&lost[..], &done.left_out].concat();
     let (title, may) = match &ready[..] {
         [(record, change, ..)] if one => {
             says.push(format!("With this change, {} may", record.id.as_str()));
@@ -1325,8 +1326,9 @@ pub fn set(
     let question = Question::new(title, "Allow", says.join("\n"), may);
     let low = question.risk() < Risk::ThinkTwice && ready.iter().all(|app| !app.1.asks);
     let known = low.then_some(true);
-    if !question.may.is_empty() {
-        agreed(known, &question)?;
+    match question.may.is_empty() {
+        true => done.tell = lost,
+        false => agreed(known, &question)?,
     }
     for (record, change, hide, had, changes) in &mut ready {
         let (id, app) = (&record.id, record.id.folder(home));

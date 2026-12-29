@@ -137,10 +137,10 @@
 // shows all that is new, also where it does not ask. Where it needs a yes and can
 // ask nobody, it changes nothing and says how a script hands in a whole file.
 // By "like" the person names no setting, so there it asks about all that is new,
-// whatever its rating, and says what each app loses. Where it only takes away, it
-// asks nothing there either. Of a preset itself it asks only where a new one would
-// take the place of another. remove asks before it deletes one, and --yes is the yes
-// to that, but no --keep-data, as no app loses anything by it.
+// whatever its rating, and says what it takes from each app. Where it only takes, it
+// asks nothing there either, but says what it took. Of a preset itself it asks only
+// where a new one would take the place of another. remove asks before it deletes one,
+// and --yes is the yes to that, but no --keep-data, as no app loses anything by it.
 // --allow-self-unpack is a yes of its own, to let an AppImage with a DwarFS
 // image run its own unpacker, its own code, in the unpack box.
 //
@@ -1388,7 +1388,8 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
         }
     }
     if presets && !keep && !kept.is_empty() {
-        stays.push("Your presets stay as long as one of these apps does".into());
+        let next = "Once these apps are gone, `sam-jail uninstall --yes` deletes them";
+        stays.push(format!("Your presets stay too. {next}"));
     }
     let logs = format!("{STATE}/logs");
     let folders = [[APPS, DATA], [&logs, STATE]];
