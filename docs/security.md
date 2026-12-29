@@ -483,6 +483,12 @@ the app has the computer's whole network.
 - With the network on, the app also reaches the services on your computer and
   in your home network, and whatever they allow. SAM does not filter
   addresses.
+- With the network on, the app also hears of each device that comes to your
+  computer, changes or goes, such as a USB stick or a keyboard: what it is, how
+  it is connected, and often its name and serial number, or a drive's label. The
+  kernel and udev announce that on the computer's network (netlink). There the
+  app can also read the hardware addresses of your network cards, by which it
+  can recognise your computer. An app that you run directly learns the same.
 - Without the network, an app with *Desktop services* or *Media keys* still
   has narrow ways out through the desktop: the desktop may load a picture
   that the app names by an address, and a mail link opens your mail program
