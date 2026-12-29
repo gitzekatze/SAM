@@ -70,6 +70,11 @@
 // folders. Where another path leads may be up to an app that can write to a
 // folder on the way, but no app can write to an entry, to a record or to
 // "hidden". So none can have another program's entry hidden or brought back.
+//
+// The person may also change the command in an entry of SAM's own to the bare
+// AppImage. SAM hides none with a name that it gives, sam-appimage-NAME-N.desktop
+// (intake.rs, commit()), of whichever app, or that app would have no entry at
+// all. So shown() never finds one in "hidden", and remove() names a changed one.
 
 use crate::apps::{title, HIDE};
 use crate::inspect::Entry;
@@ -265,7 +270,8 @@ fn hide(host: &Host, id: &AppId, others: &mut Vec<String>) -> Option<String> {
             host.data.join(MENU).join(name)
         };
         let own = at == found;
-        if !only(&read_text(found, !own).ok()?, &appimage) {
+        let sams = name.to_str()?.starts_with("sam-appimage-");
+        if sams || !only(&read_text(found, !own).ok()?, &appimage) {
             return None;
         }
         // SAM makes the link with the first number that is free for both.
