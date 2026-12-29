@@ -86,6 +86,9 @@ words.
   place, also where the app may only read it, and says where the link leads. This
   does not hold for your own folders such as Documents. A script that gives an
   app such a link now gets the answer `needs-yes`.
+- SAM also asks before you take a read-only folder away from an app that may change
+  the same folder by another path, where a bind mount shows it at both. Until then
+  the app could only read it at both.
 - On the command line, SAM closes an app that runs before it removes it, once you
   said yes. In the window, you still close it yourself first.
 - An app can use your game controllers with a permission of its own, also one

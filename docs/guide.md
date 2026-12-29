@@ -313,8 +313,8 @@ sam-jail set appimage-example-1 appimage-other-1 network.access=off
   and before it gives a folder that is a link to another place, unless it is one
   of your own folders such as Documents. Taking a permission away needs no
   question, with two exceptions: an app may change a folder in which you kept a
-  smaller one read-only, and you take that smaller one away; or you change several
-  apps at once, as told below.
+  smaller one read-only, or the same folder by another path, and you take the
+  read-only one away; or you change several apps at once, as told below.
 - `folder:PATH=off` takes a folder away from the app, but keeps it in the app's
   list. There you can switch it on again, and SAM looks anew at where it leads.
   `folder:PATH=remove` takes it off the list, too. Neither deletes the folder
