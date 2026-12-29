@@ -138,6 +138,8 @@ def page(id):
         for one in row["choices"]:
             if one["value"] == row["value"] and not row["rare"]:
                 name, state = row["title"], one["title"]
+                if len(row["choices"]) == 2:  # A switch, whatever its choices are called.
+                    state = "Off" if one["value"] == "off" else "On"
                 see(name, lambda part, n=name, s=state: part.get_name() == n and stands(part, s))
                 see(("Would let the app " if row["value"] == "off" else "") + row["words"])
     named()
