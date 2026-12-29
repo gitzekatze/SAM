@@ -78,7 +78,10 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>) -> (adw::NavigationPage,
     view.add_top_bar(&head.all);
     let page = adw::BreakpointBin::builder()
         .child(&view)
-        .width_request(300)
+        // As narrow as the smallest window. As a wide window gets narrow, the
+        // toolkit lays both sides out once more side by side: at less than its
+        // head needs, the page would be too wide for its place then.
+        .width_request(360)
         .height_request(200)
         .build();
     let narrow = When::new_length(Length::MaxWidth, 720.0, adw::LengthUnit::Px);
