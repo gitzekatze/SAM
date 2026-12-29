@@ -74,8 +74,12 @@ fn way(to: &str) -> Option<&'static str> {
 }
 
 // Opens the page of the app `id` in place of all that is open, and marks its
-// row.
+// row. Where that page is open already, only what lies above it goes.
 pub fn open(main: &Rc<Main>, id: &str) {
+    if let Some(now) = main.open.borrow().iter().find(|now| now.id == id) {
+        main.pages.pop_to_page(&now.page);
+        return;
+    }
     let content = adw::Bin::new();
     content.set_sensitive(false);
     let banner = ask::banner("");
@@ -145,7 +149,7 @@ impl AppPage {
             }
             Err(e) => {
                 let (main, id) = (self.main.clone(), self.id.clone());
-                main.leave();
+                main.split.set_show_content(false);
                 // Not waited for: that would hold up the next read.
                 glib::spawn_future_local(async move {
                     ask::tell(&window, "SAM Cannot Show the App", &e.why).await;
@@ -290,7 +294,7 @@ impl AppPage {
             let (args, window) = (["stop".as_ref(), app.id.as_ref()], &app.main.window);
             let done = sam::<IgnoredAny>(window, &args, &gio::Cancellable::new()).await;
             if let Err(e) = done {
-                ask::tell(window, "SAM Did Not Close the App", &e.why).await;
+                ask::tell(window, &format!("SAM Did Not Close {}", app.id), &e.why).await;
             }
             app.main.soon();
         });
@@ -336,19 +340,21 @@ impl AppPage {
                 Ok(_) if args[0] == "remove" => {
                     app.main.toast(&format!("SAM removed {}", app.id));
                     if app.stays() {
-                        app.main.leave();
+                        app.main.split.set_show_content(false);
                     }
                 }
                 // Who said no knows. SAM may have done a part of it.
                 Err(e) if e.answer != "needs-yes" => {
-                    let title = if args[0] == "set" {
-                        "SAM Did Not Finish the Change"
+                    let what = if args[0] == "set" {
+                        "Change"
                     } else if args[0] == "review" {
-                        "SAM Did Not Finish the Review"
+                        "Review"
                     } else {
-                        "SAM Did Not Finish the Removal"
+                        "Removal"
                     };
-                    if ask::offer(window, title, &e.why, way(&e.answer)).await {
+                    // Another app's page may be open by now.
+                    let title = format!("SAM Did Not Finish the {what} of {}", app.id);
+                    if ask::offer(window, &title, &e.why, way(&e.answer)).await {
                         app.leads(&e.answer);
                     }
                 }
@@ -366,10 +372,12 @@ impl AppPage {
     }
 
     // Shows `now`. What SAM said gets the focus, if no change does: first the
-    // warnings, above the app, then the hints of its add. But once the page is
-    // there, the focus stays on the left side if it is there.
+    // warnings, above the app, then the hints of its add. But where the person is
+    // on the left side, the focus stays there, unless this page is grey: it is
+    // new then, or changed, and a question that closed above a grey page leaves
+    // the focus on the left.
     fn show(self: &Rc<Self>, now: Shown) {
-        let aside = self.content.child().is_some() && self.main.aside();
+        let aside = self.content.get_sensitive() && self.main.aside();
         let (info, app) = (&now.info, &now.info.app);
         let shown = adw::PreferencesPage::new();
         let says = match &app.state[..] {

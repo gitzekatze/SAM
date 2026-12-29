@@ -53,6 +53,8 @@ impl Main {
     // to get the focus, so it needs the list anew. `stop` ends the read.
     pub async fn read(self: &Rc<Self>, stop: &gio::Cancellable) {
         match sam::<List>(&self.window, &["list".as_ref()], stop).await {
+            // The next read, asked for meanwhile, shows what holds.
+            Ok(_) if self.asked.get() => {}
             Ok(list)
                 if self.last.borrow().is_empty() && self.shown.borrow().as_ref() == Some(&list) => {
             }
@@ -72,9 +74,7 @@ impl Main {
     pub fn mark(&self) {
         let (open, apps) = (self.open.borrow(), self.apps.borrow());
         for row in (0..).map_while(|at| apps.row_at_index(at)) {
-            let is = open
-                .as_ref()
-                .is_some_and(|open| open.id == row.widget_name());
+            let is = open.iter().any(|open| open.id == row.widget_name());
             row.set_selectable(is);
             if is {
                 apps.select_row(Some(&row));
@@ -90,16 +90,14 @@ impl Main {
     }
 
     // Shows `list`. The row that has the focus keeps it. The app `last` gets it,
-    // once its page is closed, and not while another read was asked for. Where
-    // that row is gone, the button that adds an app gets it.
+    // unless something else is open by now. Where that row is gone, the button
+    // that adds an app gets it.
     fn show(self: &Rc<Self>, list: List) {
-        let last = match self.asked.get() || self.split.shows_content() {
-            true => String::new(),
-            false => self.last.take(),
-        };
-        let at = match last.is_empty() {
-            true => self.at(),
-            false => Some(last.into()),
+        let last = self.last.take();
+        let at = if last.is_empty() || self.split.shows_content() {
+            self.at()
+        } else {
+            Some(last.into())
         };
         let mut all = vec![];
         let none = list.apps.is_empty();
@@ -110,19 +108,19 @@ impl Main {
         let banner = ask::banner(if none { self.warns.get() } else { "" });
         banner.set_button_label(Some("See _Why"));
         banner.set_action_name(Some("win.computer"));
-        self.start.set_child(Some(&match none {
-            true => ask::start(
+        self.start.set_child(Some(&if none {
+            ask::start(
                 "Add Your First App",
                 "Press “Add…” and choose an AppImage, or drop one on this window.",
-            ),
-            false => ask::start(
+            )
+        } else {
+            ask::start(
                 "Select an App",
                 "Choose one in the list to start it, and to see and change what it may do.",
-            ),
+            )
         }));
         if none && list.found.is_empty() {
-            let add = ask::button("_Add…", "Add an app");
-            add.set_action_name(Some("win.add"));
+            let add = ask::adds();
             add.add_css_class("suggested-action");
             let says = "Choose an AppImage, or drop one here. SAM runs each app in a box of its \
                         own. Before it adds one, it shows you what the app may do, and asks.";
@@ -145,12 +143,18 @@ impl Main {
                 let row = ask::row(&app.name, &about.join("\n"));
                 row.add_prefix(&icon(&app.icon, 32));
                 row.set_widget_name(&app.app);
-                row.set_activatable(true);
-                row.connect_activated(clone!(
+                // As an action, which a screen reader offers too.
+                let (opens, id) = (gio::SimpleActionGroup::new(), app.app.clone());
+                let open = gio::SimpleAction::new("open", None);
+                open.connect_activate(clone!(
                     #[weak(rename_to = main)]
                     self,
-                    move |row| app::open(&main, &row.widget_name())
+                    move |_, _| app::open(&main, &id)
                 ));
+                opens.add_action(&open);
+                row.insert_action_group("row", Some(&opens));
+                row.set_action_name(Some("row.open"));
+                row.set_activatable(true);
                 apps.append(&row);
                 all.push(row.upcast());
             }
@@ -268,7 +272,7 @@ impl Main {
         agreed();
         waits.dismiss();
         match done {
-            // Its page opens, with what SAM said.
+            // Its page opens, anew where it was open, with what SAM said.
             Ok(Added { app, name }) => {
                 let had = |list: &List| list.apps.iter().any(|a| a.app == app);
                 let did = match self.shown.borrow().as_ref().is_some_and(had) {
@@ -278,6 +282,7 @@ impl Main {
                 let name = if name.is_empty() { &app } else { &name };
                 self.toast(&format!("SAM {did} {name}"));
                 self.hints.borrow_mut().insert(app.clone(), (notes, None));
+                self.open.take();
                 app::open(self, &app);
             }
             // Who said no, or stopped it, knows.

@@ -38,11 +38,14 @@ pub fn log(main: &Rc<Main>, id: &str) {
     let header = adw::HeaderBar::new();
     header.pack_end(&copy);
     header.pack_end(&which);
+    main.clear();
     // Else this computer could not be shown again, as it would lie below.
     if main.shows("computer") {
         main.pages.pop();
     }
-    main.pages.push(&page("Log", &scrolled, &header));
+    // Another app's page may lie below.
+    main.pages
+        .push(&page(&format!("Log of {id}"), &scrolled, &header));
     main.split.set_show_content(true);
     focus(&view);
     let (main, id) = (main.clone(), id.to_owned());
@@ -63,6 +66,17 @@ pub fn log(main: &Rc<Main>, id: &str) {
     which.connect_selected_notify(show);
 }
 
+// Shows `now` as what the check of this computer found, or that it is under
+// way. A screen reader reads its first line, and the keyboard goes on there, but
+// not where the person is elsewhere.
+fn shows(main: &Main, now: &impl IsA<gtk::Widget>) {
+    let here = main.shows("computer") && !main.aside();
+    main.computer.set_child(Some(now));
+    if here {
+        main.computer.child_focus(gtk::DirectionType::TabForward);
+    }
+}
+
 // Has sam-jail check this computer, and shows what it finds, a row for each
 // point, or why it did not finish.
 pub fn check(main: &Rc<Main>) {
@@ -74,14 +88,11 @@ pub fn check(main: &Rc<Main>) {
     cancel.connect_clicked(glib::clone!(
         #[strong]
         stop,
-        move |cancel| {
-            cancel.set_sensitive(false);
-            stop.cancel();
-        }
+        move |_| stop.cancel()
     ));
     let says = "SAM starts a box to see what works here. This can take a minute.";
     let waits = ask::status("Checking This Computer…", says, &cancel);
-    main.computer.set_child(Some(&waits));
+    shows(main, &waits);
     let main = main.clone();
     glib::spawn_future_local(async move {
         let found = sam::<Doctor>(&main.window, &["doctor".as_ref()], &stop).await;
@@ -102,11 +113,7 @@ pub fn check(main: &Rc<Main>) {
                 let again = ask::button("Check _Again", "");
                 again.set_action_name(Some("win.refresh"));
                 let why = ask::status("The Check Did Not Finish", &e.why, &again);
-                main.computer.set_child(Some(&why));
-                if main.shows("computer") && !main.aside() {
-                    again.grab_focus();
-                }
-                return;
+                return shows(&main, &why);
             }
         };
         let group = ask::group(match found.can_run {
@@ -126,10 +133,6 @@ pub fn check(main: &Rc<Main>) {
         }
         let shown = adw::PreferencesPage::new();
         shown.add(&group);
-        main.computer.set_child(Some(&shown));
-        // A screen reader reads the first line, and the keyboard goes on there.
-        if main.shows("computer") && !main.aside() {
-            shown.child_focus(gtk::DirectionType::TabForward);
-        }
+        shows(&main, &shown);
     });
 }

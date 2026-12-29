@@ -98,8 +98,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .menu_model(&menu)
         .primary(true)
         .build();
-    let plus = ask::button("_Add…", "Add an app");
-    plus.set_action_name(Some("win.add"));
+    let plus = ask::adds();
     let header = adw::HeaderBar::new();
     header.pack_start(&plus);
     header.pack_end(&menu);
@@ -109,8 +108,9 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .hscrollbar_policy(gtk::PolicyType::Never)
         .child(&list)
         .build();
-    let left = page("SAM", &place, &header);
-    let start = adw::Bin::new();
+    // Until the first list says what to do.
+    let start = ask::start("SAM", "Each app runs in a box of its own.");
+    let start = adw::Bin::builder().child(&start).build();
     let bare = adw::HeaderBar::builder().show_title(false).build();
     let first = page("Apps", &start, &bare);
     first.set_tag(Some("start"));
@@ -120,10 +120,9 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
     let pages = adw::NavigationView::new();
     pages.add(&first);
     pages.add(&second);
-    let right = adw::NavigationPage::new(&pages, "App");
     let split = adw::NavigationSplitView::builder()
-        .sidebar(&left)
-        .content(&right)
+        .sidebar(&page("SAM", &place, &header))
+        .content(&adw::NavigationPage::new(&pages, "App"))
         .min_sidebar_width(300.0)
         .max_sidebar_width(460.0)
         .sidebar_width_fraction(0.38)
@@ -140,10 +139,11 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .height_request(294)
         .content(&toasts)
         .build();
+    // Larger text needs more room for both sides.
     let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
         adw::BreakpointConditionLengthType::MaxWidth,
         720.0,
-        adw::LengthUnit::Px,
+        adw::LengthUnit::Sp,
     ));
     narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
     window.add_breakpoint(narrow);
@@ -169,9 +169,6 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         asked: Cell::default(),
     });
     main.actions();
-    // Not before: the person still sees the page as it slides away.
-    let hides = main.clone();
-    right.connect_hidden(move |_| hides.clear());
     main.refresh();
     main
 }
@@ -209,13 +206,22 @@ impl Main {
         let main = self.clone();
         self.split.connect_show_content_notify(move |split| {
             if !split.shows_content() {
-                if let Some(open) = main.open.take() {
+                // Beside the list the person may be elsewhere in it, and stays
+                // there. A narrow window has just brought them to it.
+                let open = main.open.take();
+                if let Some(open) = open.filter(|_| split.is_collapsed() || !main.aside()) {
                     main.last.replace(open.id.clone());
                 }
                 main.mark();
                 main.refresh();
+                // In a narrow one they still see the page as it slides away.
+                if !split.is_collapsed() {
+                    main.clear();
+                }
             }
         });
+        let main = self.clone();
+        self.split.connect_collapsed_notify(move |_| main.clear());
         let drop = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
         let main = self.clone();
         drop.connect_drop(move |_, files, _, _| {
@@ -249,21 +255,18 @@ impl Main {
         both.is_some_and(|(at, left)| at.is_ancestor(&left))
     }
 
-    // Closes what is open on the right; a narrow window then shows the list.
-    pub fn leave(&self) {
-        self.split.set_show_content(false);
-        self.clear();
-    }
-
-    // Takes away the pages on the right where nothing is open there any more.
-    fn clear(&self) {
-        if !self.split.shows_content() {
+    // Takes away what lies on the right where nothing is open there any more. A
+    // narrow window keeps it, out of sight, until it gets wide or shows
+    // something else there.
+    pub fn clear(&self) {
+        if !self.split.shows_content() && !self.shows("start") {
             self.pages.replace_with_tags(&["start"]);
         }
     }
 
     // Shows what the check of this computer found, over what is open.
     fn computer(self: &Rc<Self>) {
+        self.clear();
         if !self.shows("computer") {
             self.pages.push_by_tag("computer");
         }
