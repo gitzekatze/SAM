@@ -238,10 +238,12 @@ pub struct Row {
     // A word or two for a glance at what is on, or none.
     pub label: String,
     // Each empty, or a sentence: that SAM proposed something else, what the app
-    // may miss by this setting, and what this computer lacks for it.
+    // may miss by this setting, what this computer lacks for it, and through which
+    // folder that is on the app still reaches this one, which is off.
     pub proposal: String,
     pub hint: String,
     pub lacks: String,
+    pub reached: String,
     // Which apps it is about, on the page of several, else none; and whether a
     // person sets it for several at once: not where this is "app".
     pub apps: Vec<String>,
