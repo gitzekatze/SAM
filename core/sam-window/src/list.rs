@@ -34,8 +34,10 @@ pub fn icon(file: &str, size: i32) -> gtk::Image {
 // A row with the icon `image`, `name` on one line, `about` below it, and at the
 // end `label`, which a screen reader hears of first: it reads by itself only
 // what describes the row. The texts ask for little room and get all that is
-// left: `name` is cut short at `cut`. Where that is not enough, what stands at
-// the end goes below them. Also gives the part that takes more for the end.
+// left: `name` is cut short at `cut`, and the first line of `about` where it
+// would take more than two, but what SAM says below that never is. Where that is
+// not enough, what stands at the end goes below them. Also gives the part that
+// takes more for the end.
 fn row(
     image: &str,
     name: &str,
@@ -53,17 +55,23 @@ fn row(
     };
     let first = line(name, &["heading"]);
     first.set_ellipsize(cut);
-    let second = line(about, &["caption", "dim-label"]);
-    second.set_visible(!about.is_empty());
-    second.set_wrap(true);
-    second.set_wrap_mode(pango::WrapMode::WordChar);
     let text = gtk::Box::new(Orientation::Vertical, 2);
     text.set_hexpand(true);
     text.set_valign(Align::Center);
     text.append(&first);
-    text.append(&second);
+    for (at, says) in about.lines().enumerate() {
+        let more = line(says, &["caption", "dim-label"]);
+        more.set_wrap(true);
+        more.set_wrap_mode(pango::WrapMode::WordChar);
+        if at == 0 {
+            more.set_ellipsize(pango::EllipsizeMode::End);
+            more.set_lines(2);
+        }
+        text.append(&more);
+    }
     let says = format!("{}\n{about}", label.label());
     let end = room(&[label]);
+    end.set_valign(Align::Center);
     end.prepend(&text);
     let all = gtk::Box::builder().spacing(12);
     let all = all.margin_top(6).margin_bottom(6).build();
