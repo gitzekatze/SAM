@@ -316,6 +316,7 @@ see("sam-jail-gui", lambda _: [part.get_name() for part in parts()].count(advice
 see(advice, lambda part: [one.get_role_name() for one in parts(part)].count("image") == 2)  # Bulb and arrow.
 to("Music")
 key("space Down Return")
+time.sleep(1)  # More than SAM takes to judge it and to build the page anew.
 at("Music", "Read-only")
 see("Music (read-only)")
 press("Create Sandbox")
@@ -340,6 +341,7 @@ assert 'access = "full"' not in open(f"{apps}calm-1/permissions.toml").read()
 # on its row.
 go("Documents")
 key("space Down Return")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("Documents", "Read-only")
 see("without SAM's box")
 
@@ -352,13 +354,16 @@ answer("Cancel", "Escape")
 at("X11 / XWayland", "Off")
 key("space")
 press("Allow")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("X11 / XWayland", "On")
 key("space")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("X11 / XWayland", "Off")
 
 go("Open links without asking")
 key("space")
 agree("Allow")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("Open links without asking", "On")
 
 # The person adds two folders, which share one label, and takes them away again.
@@ -685,6 +690,7 @@ gone("appimage-asks-1")
 # To close the window with the page of a new app open is a no, too. Nothing of the
 # file is left, nor a sam-jail that waits for an answer.
 size()
+see("Select an AppImage")
 run("sam-jail-gui", "asks.AppImage")
 creates(True)
 run("swaymsg", "kill")

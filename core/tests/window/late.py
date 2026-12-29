@@ -7,7 +7,7 @@ import json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    answer, at, back, box, button, choose, chosen, creates, ctrl, go, gone, has, in_sight, key, label,
+    answer, at, away, back, box, button, choose, chosen, creates, ctrl, go, gone, has, in_sight, key, label,
     lines, listed, low, named, on, parts, pick, press, run, see, since, size, to, top, widen, write,
     wrong,
 )
@@ -108,6 +108,7 @@ see("AppImages found")
 write("stand-in/info.json", replies)
 # With text that large the wide window, too, shows one side at a time.
 size()
+see("SAM", lambda part: part.get_role_name() == "frame" and box(part).width == 1180)
 see("AppImages found")
 gone("Select an AppImage")
 key("F10 Up Return")
@@ -430,7 +431,7 @@ key("space")
 press("Allow")
 see("SAM Did Not Finish the Change of appimage-example-1")
 run("sed", "-i", "s/app came from/app comes from/", "stand-in/info.json")
-key("F5")
+away()
 gone("The file that the app came from")
 answer("Close", "Return")
 gone("SAM Did Not Finish")
@@ -586,7 +587,7 @@ for by, title, lacks, then in (
     press(by)
     see(title)
     run("sed", "-i", f"s/{lacks}/{then}/", "stand-in/info.json")
-    key("F5")
+    away()
     gone(lacks)
     answer("Close", "Return")
     gone(title)
