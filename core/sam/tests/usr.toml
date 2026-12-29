@@ -18,9 +18,10 @@
 # app's reach, but for one with the permission: read-only stops no connection. An
 # app with the graphics cards too (`cards`) finds the libraries that the loader
 # knows by a link in /usr/local, as CUDA's may be, which leads out of /usr. But
-# SAM follows none in a granted folder: `lays`, with the graphics cards and a
-# folder in /opt that it may change, puts a link where the loader looks there,
-# and at its next start its box holds no folder of /opt but its own.
+# SAM follows none that the loader's list names in a granted folder: `lays`, with
+# the graphics cards and a folder in /opt that it may change, puts a link where the
+# loader looks there, and at its next start its box holds no folder of /opt but its
+# own.
 #
 # SAM starts no app with a /usr that shows what no app may see: a folder of keys
 # or one where programs of the computer listen, mounted below it, a folder of keys

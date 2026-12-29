@@ -330,9 +330,11 @@ fn cookies(mut file: &[u8], number: &str, own: &str) -> Vec<u8> {
 // box has by now (Base::shows): /usr/local/lib, all of /usr, the app, or a
 // folder the person granted. Bubblewrap ends at one there that is a link, as
 // CUDA's may be. In /usr, which no granted folder shows (place rule 5), SAM
-// shows where the link leads instead, at its own place. It follows none in a
-// granted folder: an app that may write there could lay one, and see at its
-// next start a folder that the person never granted. Nor is a library folder
+// shows where the link leads instead, at its own place. It follows none that
+// has its name in a granted folder: an app that may write there could lay one,
+// and see at its next start a folder that the person never granted. It still can
+// where a link outside leads into such a folder: with /usr/local/cuda leading to
+// a granted /opt/cuda, the app can lay `lib` there. Nor is a library folder
 // shown that holds such a place (Base::holds), a granted folder or the
 // AppImage, which it would cover: SAM says so (`tell`), as the app then lacks
 // the libraries in it.
