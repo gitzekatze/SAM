@@ -95,8 +95,13 @@ pub fn focus(row: &impl IsA<gtk::Widget>) {
         }
         let at = row.root().and_then(|root| root.focus());
         let closes = |at: &gtk::Widget| at.ancestor(adw::Dialog::static_type()).is_some();
-        let right = |at: &gtk::Widget| at.ancestor(adw::NavigationView::static_type()).is_some();
-        let anew = |at: gtk::Widget| right(row.upcast_ref()) && right(&at);
+        let split = row.ancestor(adw::NavigationSplitView::static_type());
+        let split = split.and_downcast::<adw::NavigationSplitView>();
+        let left = split.and_then(|split| split.sidebar()).map(Cast::upcast);
+        let page = row.ancestor(adw::NavigationPage::static_type());
+        let anew = |at: gtk::Widget| {
+            page != left && at.ancestor(adw::NavigationPage::static_type()) == page
+        };
         if !waited.get() || at.is_none_or(|at| closes(&at) || anew(at)) {
             row.grab_focus();
         }
