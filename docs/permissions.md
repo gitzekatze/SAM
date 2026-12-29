@@ -357,4 +357,5 @@ which not.
 A [preset](guide.md#save-settings-as-a-preset) is such a file, too, at
 `~/.local/share/sam-jail/presets/NAME.toml`. You may change it by hand, and SAM
 needs no review for that, as a preset gives an app nothing before you give it to
-one. SAM passes over the settings in it that no preset holds.
+one. SAM passes over the settings in it that no preset holds, such as the SSH agent
+and all of `/usr`. An app that gets a preset keeps those that it has.

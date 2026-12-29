@@ -1255,8 +1255,9 @@ proposal grants nothing by itself.
   its own, 3.
 - **Giving an app a preset:** where the app could do anything new by it, whatever
   the rating, as you name only the preset and none of its settings. The question
-  also says what SAM takes from each app. Where a preset only takes away, SAM does
-  not ask, but says what it took.
+  also says what SAM takes from each app, and which risky settings stay on, as no
+  preset holds them, such as X11 or the SSH agent. Where a preset only takes away,
+  SAM does not ask, but says both.
   A preset is a file of yours that other programs can change, too, so SAM trusts
   nothing in it: it judges what the file holds for each app at the moment you give
   it, by the same place rules as any other change. It reads at most 64 KiB, and

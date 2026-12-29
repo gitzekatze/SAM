@@ -5,9 +5,10 @@ which usually may do everything that you may do. A sandbox is a closed room for
 an app: it sees only what you allow.
 
 You can use SAM in its window or on the command line. Both do the same, but for
-two things that only the command line does: removing SAM as a whole, and keeping
-what a removed app saved. Start the window from your application menu or with
-`sam-jail-gui`. `sam-jail help` lists all commands.
+three things that only the command line does: removing SAM as a whole, keeping
+what a removed app saved, and [presets](#save-settings-as-a-preset). Start the
+window from your application menu or with `sam-jail-gui`. `sam-jail help` lists all
+commands.
 
 SAM's window shows your apps on the left. Click one, or press Enter on it, and
 SAM shows its page on the right. A narrow window shows one side at a time, and
@@ -313,9 +314,12 @@ sam-jail remove preset:Offline
 - An app gets a copy. If you change, replace or delete the preset later, the app
   keeps its settings until you give it the preset again.
 - A preset holds the network, folders, sound, devices and most of the desktop. It
-  leaves alone what depends on the single app, such as X11, the graphics card, the
-  desktop services and the files that you open with it. `presets` shows the keys
-  that are on; `set` refuses any that no preset holds.
+  leaves alone what depends on the single app: X11, Wayland, the graphics card, the
+  desktop services, the input method, sandboxes of its own, the files that you open
+  with it, your SSH agent, and all of `/usr`.
+  So an app that may use your SSH agent still may after you gave it a preset. SAM
+  says which risky ones of these stay on.
+- `presets` shows the keys that are on; `set` refuses any that no preset holds.
 - If a name has a space in it, put the whole word in quotes:
   `sam-jail set "preset:My games"`.
 
