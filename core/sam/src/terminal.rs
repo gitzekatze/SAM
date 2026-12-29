@@ -67,19 +67,20 @@
 //   marks, each only whole, as text without a control character, below 4,096
 //   bytes and below 16 parts: vte cuts what is longer and does not say so.
 //
-// A request the terminal answers, such as for its size or a colour, and what
-// has it report by itself, such as its focus (REPORTS), pass only while SAM
-// reads the answer (asks()): else nothing does but the shell. The title and
-// the clipboard, which hold what others wrote, no app may ask for.
+// A request the terminal answers, such as for its size or a colour, what has
+// it report by itself, such as its focus (REPORTS), and what changes the codes
+// that most of its keys send pass only while SAM reads what comes from it (asks()):
+// else nothing does but the shell. The title and the clipboard, which hold what
+// others wrote, no app may ask for.
 //
 // At the output's end SAM switches off what the app left on of these: the
-// private modes but those of STAY, what most keys send, colours and links
-// (finish()). The rest stays as the app left it, such as character sets,
-// margins, the cursor's shape, insert mode (`ESC[4h`), the keypad's mode
-// (`ESC=`) and the terminal's own colours (OSC 4 and 10 to 19). And nothing
-// is switched off where SAM ends first: without a terminal of SAM's, Ctrl-C
-// ends SAM at once, and a start that SAM was asked to close waits for a
-// terminal that stands still for CLOSING at most.
+// modes but those of STAY, what most keys send, colours and links (finish()).
+// The rest stays as the app left it, such as character sets, margins, the
+// cursor's shape, the keypad's mode (`ESC=`) and the terminal's own colours
+// (OSC 4 and 10 to 19). And nothing is switched off where SAM ends first:
+// without a terminal of SAM's, Ctrl-C ends SAM at once, and a start that SAM
+// was asked to close waits for a terminal that stands still for CLOSING at
+// most.
 //
 // Two streams to the same place share one way and one filter, so that they
 // keep their order, and neither can end a code the other began.
@@ -128,6 +129,13 @@ const REPORTS: [u16; 3] = [1004, 2031, 2048];
 // and the others are on at first in some terminals.
 const ON: [u16; 2] = [7, 25];
 const STAY: [u16; 5] = [6, 12, 1007, 1048, 2027];
+
+// Switches off all of kitty's keyboard modes, from the main screen. A terminal
+// keeps a stack of them for each of its two screens, so SAM empties this one's,
+// visits the alternate one, empties that one's too, and comes back to where the
+// cursor was (1049). It counts nothing: more than any terminal keeps (Alacritty:
+// 4,096) goes at once. The 0 comes first, as WezTerm keeps an entry for it.
+const KEYBOARDS: &str = "\x1b[=0u\x1b[<9999u\x1b[?1049h\x1b[=0u\x1b[<9999u\x1b[?1049l";
 
 // How long a start that SAM was asked to close waits for a terminal that
 // stands still, and any start, at its end, for one that goes on answering.
@@ -188,9 +196,6 @@ impl Filter {
             let off = if ON.contains(&mode) { 'h' } else { 'l' };
             let _ = write!(end, "\x1b[?{mode}{off}");
         }
-        if self.kept.keyboards > 0 {
-            let _ = write!(end, "\x1b[<{}u", self.kept.keyboards);
-        }
         end.extend(self.kept.off);
         end
     }
@@ -204,7 +209,6 @@ struct Kept {
     // A string that an ESC ended, until the \ that makes it whole.
     held: String,
     modes: BTreeSet<u16>,
-    keyboards: u16,
     // The codes that switch off whatever else the app used.
     off: BTreeSet<&'static str>,
 }
@@ -287,7 +291,18 @@ impl Perform for Kept {
             (b"", 't') if asks && matches!(first, 14 | 16 | 18 | 19) => {}
             // The cursor, editing, scrolling, tabs, margins.
             (b"", '@'..='M' | 'P' | 'S' | 'T' | 'X' | 'Z' | '`' | 'a' | 'b') => {}
-            (b"", 'd'..='h' | 'l' | 'r' | 's' | 'u') => {}
+            (b"", 'd'..='g' | 'r' | 's' | 'u') => {}
+            // The plain modes: insert mode, and tmux's and screen's bright
+            // cursor, which `l` switches on. A code that names any other is
+            // dropped whole: 2 locks the keyboard, 12 has the terminal show
+            // what is typed, a password too, and 20 has Enter send a line feed
+            // as well, which may answer the next question. 3 shows control
+            // characters on Linux's console, and 8 turns text around, where
+            // terminals differ in which of its states is the usual one.
+            (b"", 'h' | 'l') if each().all(|m| matches!(m, 4 | 34)) => {
+                let off = |m| if m == 4 { "\x1b[4l" } else { "\x1b[34h" };
+                self.off.extend(each().map(off));
+            }
             (b"", 'm') => self.off.extend(["\x1b[0m"]),
             // The window's size, and the stack of titles.
             (b"", 't') if matches!(first, 8 | 22 | 23) => {}
@@ -307,12 +322,13 @@ impl Perform for Kept {
                     }
                 }
             }
-            // Which keys send what: xterm's way (4 stands for most keys), and
-            // kitty's keyboard modes: set, one more, some fewer.
-            (b">", 'm') => self.off.extend(["\x1b[>4m"]),
-            (b"=", 'u') => self.off.extend(["\x1b[=0u"]),
-            (b">", 'u') => self.keyboards = 64.min(self.keyboards + 1),
-            (b"<", 'u') => self.keyboards = self.keyboards.saturating_sub(first.max(1)),
+            // Which keys send what, only while the app gets them: the shell's
+            // Ctrl-C may end nothing with either of these. xterm's way, for
+            // most keys (4) alone, as `ESC[>4m` sets no other back, and with 7
+            // Enter may end no line in the shell any more; and kitty's modes:
+            // set, one more, some fewer.
+            (b">", 'm') if asks && first == 4 => self.off.extend(["\x1b[>4m"]),
+            (b"<" | b"=" | b">", 'u') if asks => self.off.extend([KEYBOARDS]),
             _ => return,
         }
         // A private marker stands before the numbers, all else after them.
@@ -518,7 +534,9 @@ pub struct Streams {
     over: PipeWriter,
     threads: Vec<JoinHandle<()>>,
     relay: Option<Arc<Relay>>,
-    begun: bool,
+    // What the signal of Ctrl-Z did before the app ran; none until it runs
+    // (begins()).
+    begun: Option<libc::sighandler_t>,
 }
 
 // Gives `command`, which starts the app's box, its three streams (see the
@@ -579,7 +597,7 @@ pub fn streams(
     command.stdout(output).stderr(errors);
     let nowhere = File::options().write(true).open("/dev/null")?;
     let to_log = way(nowhere.into(), None, false)?;
-    let begun = false;
+    let begun = None;
     let streams = Streams {
         over,
         threads,
@@ -594,15 +612,15 @@ impl Streams {
     // it has one of SAM's own. Each signal that would end or stop SAM with
     // that terminal raw, and that SAM can answer, does something else now:
     // SIGINT and SIGQUIT ask SAM to close, and SIGTSTP, which no key sends
-    // on a raw terminal, does nothing.
+    // on a raw terminal, does nothing until the app has ended.
     pub fn begins(&mut self) {
         let Some(relay) = &self.relay else { return };
         run::closes(&[libc::SIGINT, libc::SIGQUIT]);
-        for signal in [libc::SIGWINCH, libc::SIGCONT, libc::SIGTSTP] {
-            // SAFETY: the handler is async-signal-safe (run::put).
-            unsafe { libc::signal(signal, changed as *const () as usize) };
-        }
-        self.begun = true;
+        // SAFETY: the handler is async-signal-safe (run::put).
+        let hears = |signal| unsafe { libc::signal(signal, changed as *const () as usize) };
+        hears(libc::SIGWINCH);
+        hears(libc::SIGCONT);
+        self.begun = Some(hears(libc::SIGTSTP));
         relay.takes();
         self.threads.iter().for_each(|t| t.thread().unpark());
     }
@@ -621,8 +639,13 @@ impl Streams {
             }
             thread::sleep(Duration::from_millis(2));
         }
-        if let Some(relay) = self.relay.filter(|r| self.begun && front(&r.person)) {
-            relay.gives_back();
+        if let (Some(relay), Some(stops)) = (self.relay, self.begun) {
+            if front(&relay.person) {
+                relay.gives_back();
+            }
+            // SAM may still wait for the desktop's question (portal.rs).
+            // SAFETY: `stops` is what the signal did before.
+            unsafe { libc::signal(libc::SIGTSTP, stops) };
         }
     }
 }
