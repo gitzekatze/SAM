@@ -325,7 +325,12 @@ proposal but never a permission, as you decide.
   that fit, for example Pictures and Documents for a picture editor. A player
   also gets the media controls.
 - Apps that contain a browser engine: "Sandboxes of its own".
-- X11: only where the app cannot use Wayland, as far as SAM can tell.
+- X11: where the app cannot use Wayland, as far as SAM can tell, and for every
+  app with a window where your desktop has X11 and no Wayland, as no window
+  would open otherwise. The app keeps X11 when you later use a Wayland desktop:
+  turn it off there if the app works without it. SAM then still says that it
+  proposed X11, and asks before you turn it off for several apps at once, until
+  you update the app or add its AppImage again there.
 - Programs for the terminal: nothing of the desktop's but sound, where the
   program seems to use it.
 

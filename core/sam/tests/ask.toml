@@ -210,6 +210,35 @@ done: appimage-app-1
 SAM added the app appimage-other-1, unpacked into "{root}/recorder/.local/share/sam-jail/apps/appimage-other-1/app"
 ''']
 
+# SAM proposes X11 for an app that shows no sign of needing it only where the
+# socket of the X11 display that the session names is there, and none of
+# Wayland's: not where the session names no display, nor where neither socket is
+# there, nor beside Wayland's. SAM only looks for the sockets and calls nobody.
+displays = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+proposed() { "$0" --json add App.AppImage </dev/null 2>/dev/null | grep -o 'x11 = [a-z]*'; }
+sockets="/tmp/.X11-unix/X79 $XDG_RUNTIME_DIR/wayland-8"
+rm -f $sockets; mkdir -p /tmp/.X11-unix
+echo "no display named: $(proposed)"
+export DISPLAY=:79 WAYLAND_DISPLAY=wayland-8
+echo "nobody there: $(proposed)"
+for one in $sockets; do
+    python3 -c 'import os, socket, sys
+os.chdir(sys.argv[1]); socket.socket(socket.AF_UNIX).bind(sys.argv[2])' "${one%/*}" "${one##*/}"
+    echo "with ${one##*/}: $(proposed)"
+done
+rm $sockets
+''', '''
+no display named: x11 = false
+nobody there: x11 = false
+with X79: x11 = true
+with wayland-8: x11 = false
+''']
+
 # Two changes on the page of a new app, and then a yes. SAM asks after each
 # change, with the ratings and the hints as they are by then, no longer calls the
 # settings its proposal, and stores those of the last question. A folder's name
