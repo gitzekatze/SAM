@@ -1057,8 +1057,8 @@ name and never by a path in the app's record, so a changed record cannot make
 it delete anything else. It follows no link, and stops where something is
 mounted in the app's folder. If the app runs, SAM closes it first, but only
 after a question that said so. If the ID stands for another app by the time of
-your answer, SAM removes nothing. `sam-jail uninstall` does the same for all
-apps, but leaves those that run, and then removes SAM's own folders.
+your answer, SAM closes and removes nothing. `sam-jail uninstall` does the same
+for all apps, but leaves those that run, and then removes SAM's own folders.
 
 What SAM leaves, and names, is a menu entry whose command you changed, and a
 folder that holds something SAM did not make.
@@ -1067,7 +1067,8 @@ folder that holds something SAM did not make.
 app's private home, its settings, its icon and its record, for your account
 alone as before, and looks at nothing in that home. SAM first notes the removal
 in the record, so the app does not start any more, also where the removal was
-stopped half-way; the same command then ends it. SAM keeps nothing where the
+stopped half-way. To end such a removal, run the same command again: SAM asks
+again, and you can still keep what the app saved. SAM keeps nothing where the
 settings were changed outside SAM and you have not confirmed them, or where it
 cannot read them: it says so, and offers only to delete all.
 

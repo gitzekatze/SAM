@@ -259,6 +259,9 @@ with it depends on what the app gets:
   folder that leads to another place than before: the script must name the
   permissions as well, with
   `sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes`.
+- **An AppImage that gets
+  [what a removed app saved](#use-again-what-a-removed-app-saved):** the script
+  must also name that app, with `--for` and its ID, whatever else it names.
 
 SUM is the SHA-256 checksum of the AppImage, a number that fits only this exact
 file. Take it from the people who publish the app, if they name it; `sha256sum`

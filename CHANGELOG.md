@@ -26,7 +26,8 @@ words.
   [The guide](docs/guide.md#remove-an-app) says how it works. Do not go back to
   an older copy of this new SAM while it keeps such files: that one calls the
   app broken and advises to remove it, which deletes them.
-- SAM closes an app that runs before it removes it, once you said yes.
+- On the command line, SAM closes an app that runs before it removes it, once you
+  said yes. In the window, you still close it yourself first.
 - An app can use your game controllers with a permission of its own, also one
   that you plug in or switch on while the app runs.
   [Permissions](docs/permissions.md#game-controllers) says which programs find
