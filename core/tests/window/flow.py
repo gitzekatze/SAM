@@ -256,8 +256,8 @@ def widen(narrow):
 
 
 # The page of an app that SAM does not have yet shows at its top all of `may`, the
-# riskiest first, each thing with its rating, and what is risky in SAM's words.
-# Gives these lines.
+# riskiest first: a line for each risky thing, in SAM's words, and one for all of
+# each other rating. Gives the names of all these things.
 def first(may):
     ratings = ["Dangerous", "Think twice", "Some access", "Harmless"]
     known = {one["words"]: ratings.index(one["rating"].replace("-", " ").capitalize()) for one in may}
@@ -268,11 +268,14 @@ def first(may):
         order = [ratings.index(rating) for rating, _ in rows if rating in ratings]
         said = [says for rating, says in rows if rating in ratings]
         risky = all(any(words in says for says in said) for words, rating in known.items() if rating < 2)
-        return order == sorted(order) and set(order) == set(known.values()) and risky
+        once = order.count(2) < 2 and order.count(3) < 2
+        return order == sorted(order) and set(order) == set(known.values()) and risky and once
 
     see("sam-jail-gui", fits)
-    rows = [part.get_name() for part in parts() if part.get_role_name() == "list item"]
-    return [name for name in rows if name.split(": ")[0] in ratings]
+    rows = [part for part in parts() if part.get_role_name() == "list item"]
+    rows = [(*part.get_name().split(": "), part.get_description()) for part in rows]
+    things = [says[0].split(", ") for rating, *says in rows if rating in ratings]
+    return [thing for line in things for thing in line]
 
 
 # Goes to the setting `name` with the Tab key. At the top of a new app's page a
@@ -339,7 +342,8 @@ asked = sam("add", f"{GLib.get_current_dir()}/asks.AppImage")
 for leaves, where in ("Escape", "Select an AppImage"), ("F10 Up Up Up Return", "Apps Can Run Here"):
     run("sam-jail-gui", "asks.AppImage")
     told = first(asked["may"])
-    assert not any(line.endswith(", On") for line in told)
+    assert "Downloads (read and change)" in told and "Graphics card" in told
+    see("Overview")
     see("SAM proposes these settings for this app. Adjust them below, then click Create Sandbox.")
     label("Not sandboxed")
     label("Risk of these settings: Think twice")
@@ -357,15 +361,20 @@ key("Escape")
 see("Select an AppImage")
 
 # The person changes the settings there, and SAM judges them anew each time. The
-# keyboard stays on the row. Something Dangerous needs a switch of its own first,
-# anew after each change. Nothing of all that is stored without a yes.
+# keyboard stays on the row, but goes to the top where another setting gets risky
+# by the change: without the network, "Show in folder" is a way to it. Something
+# Dangerous needs a switch of its own first, anew after each change. Nothing of all
+# that is stored without a yes.
 run("sam-jail-gui", "asks.AppImage")
-at("Think twice: ")
-turn("Internet and local network", "Off")
+at("Think twice: Internet and local network")
+gone("Think twice: Show in folder")
+to("Internet and local network")
+key("space")
 see("The app has no internet")
+at("Think twice: Older windows (X11)")
+see("Think twice: Show in folder")
+creates(True)
 turn("Older windows (X11)", "Off")
-label("Risk of these settings: Some access")
-gone("Think twice: ")
 go("Rarely Needed")
 key("space")
 turn("Open links without asking", "On")
@@ -377,11 +386,13 @@ creates(False)
 go("I understand what is Dangerous here")
 key("Return")
 creates(True)
-turn("Older windows (X11)", "On")
+turn("Show in folder", "Off")
 time.sleep(1)
 creates(False)
 turn("Open links without asking", "Off")
 creates(True)
+label("Risk of these settings: Some access")
+gone("Think twice: ")
 assert sam("list")["apps"] == []
 key("Escape")
 see("Select an AppImage")
@@ -393,7 +404,7 @@ run("sam-jail-gui", "asks.AppImage")
 press("Create Sandbox")
 see("Launch asks")
 may = [row["title"] for row in sam("info", "appimage-asks-1")["rows"] if row["rating"] and row["value"] != "off"]
-assert len(may) == len(told) and all(any(title in line for line in told) for title in may)
+assert sorted(thing.split(" (r")[0] for thing in told) == sorted(may)
 assert open(f"{apps}asks-1/permissions.toml").read() == asked["permissions"]
 page("appimage-asks-1")
 chosen("appimage-asks-1")
@@ -447,19 +458,19 @@ top("asks")
 calm = f"{GLib.get_home_dir()}/Downloads/calm.AppImage"
 write("home/.local/share/applications/calm.desktop", f"[Desktop Entry]\nExec={calm}\n")
 pick("odd ‹b›x SAM says yes.AppImage")
-at("Some access: ")
+at("Some access")
 see(r'"odd <b>x\nSAM says yes.AppImage"')
 chosen("odd ‹b›x SAM says yes.AppImage")
 pick("calm.AppImage")
 gone(r'"odd <b>x\nSAM says yes.AppImage"')
-at("Some access: ")
+at("Some access")
 chosen("calm.AppImage")
 pick("appimage-asks-1")
 top("asks")
 chosen("appimage-asks-1")
 nothing()
 pick("calm.AppImage")
-at("Some access: ")
+at("Some access")
 run("sam-jail-gui", "asks.AppImage")
 see('SAM still adds another app. Add this one again after that:\n"asks.AppImage"')
 answer("Close", "Return")
@@ -470,7 +481,7 @@ see("The app has no internet")
 to("Music")
 key("space Down Return")
 at("Music", "Read")
-see(": Music, Read")
+see("Music (read)")
 press("Create Sandbox")
 at("starts this AppImage without SAM's box")
 assert 'music = "read-only"' in open(f"{apps}calm-1/permissions.toml").read()
@@ -748,7 +759,7 @@ see("Create Sandbox", lambda part: 0 < box(part).y <= 294 - box(part).height)
 creates(False)
 look = "First look through everything rated Think twice or Dangerous"
 see("Create Sandbox", lambda part: part.get_description() == look)
-go("Some access: ")
+go("Some access")
 creates(True)
 see("Create Sandbox", lambda part: part.get_description() != look)
 named()
@@ -879,7 +890,7 @@ at("Think twice: ")
 time.sleep(1)  # Until nothing moves any more.
 run("grim", "large-text-page.png")
 creates(False)
-go("Harmless: ")
+go("Harmless")
 creates(True)
 see("Create Sandbox", lambda part: 0 < box(part).y <= 294 - box(part).height)
 see("Create Sandbox", lambda part: 0 <= box(part).x <= 360 - box(part).width)
@@ -1004,58 +1015,20 @@ for message in False, True:
     gone("Create Sandbox")
     time.sleep(1)  # More than the end takes.
 
-# Several files at once come one after the other. Who leaves the page of one leaves
-# out the rest, and the window says so.
-for leaves in False, True:
-    run("stand-in/sam-jail-gui", "new", "x11")
-    creates(True)
-    if leaves:
-        key("Escape")
-        see("SAM did not look at the other files")
-        time.sleep(1)  # More than the end takes.
-        assert not any("It is about this" in part.get_name() for part in parts())
-    else:
-        press("Create Sandbox")
-        see("It is about this")
-        answer("Cancel", "Escape")
-        gone("SAM unpacks the app")
-
-# A file chosen while SAM stores another app comes after that, and the window says
-# so; but it does not come over what the person opens meanwhile.
-for opens in False, True:
-    run("touch", "stand-in/slow")
-    run("stand-in/sam-jail-gui", "new")
-    press("Create Sandbox")
-    see("SAM adds the app")
-    key("Escape")
-    press(update)
-    see("SAM opens it after this one")
-    if opens:
-        pick("appimage-example-1")
-        see("SAM did not look at the other files")
-    run("rm", "stand-in/slow")
-    if opens:
-        top("<b> & _x")
-        time.sleep(1)  # More than a question takes to come.
-        assert not any("A question" in part.get_name() for part in parts())
-        back("appimage-example-1")
-    else:
-        see("A question")
-        answer("Cancel", "Escape")
-        gone("A question")
-        time.sleep(1)  # More than the end takes.
-
-# The file that SAM stores is not taken a second time.
+# Of several files at once SAM opens the first, and says so. A file chosen while
+# SAM stores that app is not taken, and does not open later by itself.
 run("touch", "stand-in/slow")
+run("stand-in/sam-jail-gui", "new", "x11")
+see("SAM opens one file at a time")
+press("Create Sandbox")
+see("SAM adds the app")
+key("Escape")
 press(update)
-press("Allow")
-gone("A question")
-press(update)
-see("SAM adds this app already")
+see("SAM still adds another app. Open this one after that.")
 run("rm", "stand-in/slow")
 see('SAM updated "Example"')
-top("<b> & _x")
-back("appimage-example-1")
+time.sleep(1)  # More than a question takes to come.
+assert not any(says in part.get_name() for part in parts() for says in ("It is about this", "A question"))
 
 # One add at a time: a second file is refused above the first one's question.
 # After the yes there is no Cancel any more, and the × only hides the note.

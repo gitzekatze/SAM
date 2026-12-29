@@ -11,10 +11,10 @@
 # a file called "x11", both rated "Think twice", with a note before; about one
 # called "new", which has the page of new.json, and where it refuses to turn X11
 # on, once `slow` is gone, but does so itself after any other change; and about one
-# called "unrated", without a rating. It writes the answer down and when it asked and got it, and after a yes it is done
-# once `slow` is gone, with a note then, or it fails where `fails` is there. Any
-# other file is to unpack itself first. set and remove ask and wait in the same
-# way, remove without a note.
+# called "unrated", without a rating. It writes the answer down and when it asked
+# and got it, and after a yes it is done once `slow` is gone, with a note then, or
+# it fails where `fails` is there. Any other file is to unpack itself first. set
+# and remove ask and wait in the same way, remove without a note.
 stopped() {
     echo '{"note": "A note"}'
     echo '{"ok": false, "error": "It was stopped"}'
