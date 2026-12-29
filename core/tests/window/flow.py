@@ -501,6 +501,8 @@ chosen("appimage-asks-1")
 page("appimage-asks-1")
 size("360x294")
 gone("Found, Not in SAM Yet")
+time.sleep(1)  # The toolkit has just moved the page, and a key now would be lost.
+top("asks")
 back("appimage-asks-1")
 widen("360x294")
 pick("appimage-asks-1")
