@@ -141,7 +141,14 @@ pub fn open(main: &Rc<Main>, id: &str) {
     launch.connect_clicked(clone!(
         #[weak]
         app,
-        move |_| app.start()
+        move |launch| {
+            // The second click of a double click is no second start. It may still come
+            // here: the toolkit looks anew at what the mouse is on only a little later.
+            if launch.can_target() {
+                ask::calm(launch);
+                app.start();
+            }
+        }
     ));
     main.open.replace(Some(app));
     main.split.set_show_content(true);
