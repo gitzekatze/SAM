@@ -72,9 +72,11 @@
 // "hidden". So none can have another program's entry hidden or brought back.
 //
 // The person may also change the command in an entry of SAM's own to the bare
-// AppImage. SAM hides none with a name that it gives, sam-appimage-NAME-N.desktop
-// (intake.rs, commit()), of whichever app, or that app would have no entry at
-// all. So shown() never finds one in "hidden", and remove() names a changed one.
+// AppImage. In a menu folder SAM hides none with a name that it gives,
+// sam-appimage-NAME-N.desktop (intake.rs, commit()), of whichever app, or that
+// app would have no entry at all. So shown() never finds one in "hidden", and
+// remove() names a changed one. In the login folder SAM has no entries, so one of
+// such a name there is hidden like any other.
 
 use crate::apps::{title, HIDE};
 use crate::inspect::Entry;
@@ -270,7 +272,7 @@ fn hide(host: &Host, id: &AppId, others: &mut Vec<String>) -> Option<String> {
             host.data.join(MENU).join(name)
         };
         let own = at == found;
-        let sams = name.to_str()?.starts_with("sam-appimage-");
+        let sams = !login && name.to_str()?.starts_with("sam-appimage-");
         if sams || !only(&read_text(found, !own).ok()?, &appimage) {
             return None;
         }
