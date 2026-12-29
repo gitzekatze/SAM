@@ -322,12 +322,15 @@ fn cookies(mut file: &[u8], number: &str, own: &str) -> Vec<u8> {
 // box has by now (Base::shows): /usr/local/lib, the app, or a folder the
 // person granted, where Bubblewrap ends at one that is a link, as CUDA's is.
 // Nor is one that holds such a place (Base::holds), a granted folder or the
-// AppImage, which it would cover. Nor is one behind a link that an app could
-// have laid, this one or another, to have a folder shown that nobody granted.
-// An app's links are the person's own, whatever folder it was ever granted,
-// so SAM follows root's, and else only one that lies where no grant reaches,
-// such as in /usr (Host::keep). SAM says so (`tell`), as the app then lacks
-// the libraries in it.
+// AppImage, which it would cover. Nor is one behind a link (`laid`) that an app
+// could have made, this one or another, to have a folder shown that nobody
+// granted. An app's links are the person's own, whatever folder it was ever
+// granted, so SAM follows root's, and else only one whose path no grant can
+// name, such as one below /usr (Host::keep). By that it still follows an app's
+// link in a granted folder that is mounted below /usr too, and where an app's
+// files count as root's: the person is root, or the drive says so of all its
+// files. SAM names what it leaves out (`tell`), as the app then lacks the
+// libraries in it.
 fn graphics(b: &mut Base, host: &Host, tell: &mut dyn FnMut(&str)) {
     for place in cards(Path::new("/")) {
         if place.starts_with("/dev") {
@@ -353,13 +356,17 @@ fn graphics(b: &mut Base, host: &Host, tell: &mut dyn FnMut(&str)) {
         let Some(real) = real.filter(|r| below(r) && below(&name) && !b.shows(&name)) else {
             continue;
         };
-        let roots = |l: &PathBuf| fs::symlink_metadata(l).is_ok_and(|m| m.uid() == 0);
-        ways.retain(|l| host.keep(l) && !roots(l));
+        let laid = ways
+            .iter()
+            .find(|l| host.keep(l) && !fs::symlink_metadata(l).is_ok_and(|m| m.uid() == 0));
         let why = if b.holds(&name) {
             "which would cover what you granted inside it, or the AppImage. Move that out of it"
-        } else if !ways.is_empty() {
-            "as an app could have made a link on the way there. Check where it leads and make it \
-             anew as root"
+        } else if let Some(link) = laid {
+            &format!(
+                "as an app could have made the link {}. Check where it leads and make it anew as \
+                 root",
+                quoted(link)
+            )
         } else {
             let fd = places::open_plain(&real).ok();
             if let Some(fd) = fd.filter(|fd| host.plain(fd, &real, true)) {
