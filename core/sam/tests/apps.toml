@@ -122,7 +122,7 @@ apps:
 found:
 {"for": "", "path": "{root}/left/Applications/App.AppImage", "shown": "{root}/left/Applications/App.AppImage"}
 left:
-{"app": "appimage-app-1", "icon": "{root}/left/.local/share/sam-jail/apps/appimage-app-1/icon.png", "name": "App", "running": false, "says": "You removed it and kept what it saved. Add its AppImage again to use that.", "state": "add-again"}
+{"app": "appimage-app-1", "icon": "{root}/left/.local/share/sam-jail/apps/appimage-app-1/icon.png", "lost": [], "name": "App", "running": false, "says": "You removed it and kept what it saved. Add its AppImage again to use that.", "state": "add-again"}
 appimage-app-1 (removed, what it saved is kept): App
 {root}/left/Applications/App.AppImage can be added
 appimage-app-1 (add again): App

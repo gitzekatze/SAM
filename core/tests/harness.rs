@@ -46,7 +46,14 @@
 //                             only the harness's own user and group, with a
 //                             network and a mount namespace in it, where
 //                             each place of `OFFLINE_HIDDEN` the computer
-//                             has is an empty folder (`offline`)
+//                             has is an empty folder (`in_namespaces`)
+//   wireplumber = VERSION     every command of SAM the case runs finds, in a
+//                             mount namespace, in place of the computer's
+//                             WirePlumber a program that says it is of this
+//                             version and does no more: by that SAM decides
+//                             about the portals for the screen and the camera,
+//                             and each system ships another
+//                             (`in_namespaces`)
 //   sound_server = [SOCKET...]
 //                             the case has a sound server of the harness's
 //                             own (below), of whose sockets in the runtime
@@ -401,9 +408,9 @@
 //             opened_files = "read-write" }      (true says the same)
 //   network = { access = "none" }      (or "full")
 //   desktop = { wayland, x11, gpu, sound, dbus, links_unasked, input_method,
-//               saved_logins, media_keys, show_in_folder }      (each true or
-//               false)
-//   devices = { game_controllers }
+//               saved_logins, media_keys, show_in_folder, screen_sharing }
+//               (each true or false)
+//   devices = { game_controllers, camera }
 //   engine = { nested_sandboxes }
 //
 // User folders are desktop, documents, downloads, music, pictures and
@@ -551,6 +558,7 @@ struct Case {
     machines: Option<Vec<String>>,
     #[serde(default)]
     offline: bool,
+    wireplumber: Option<String>,
     sound_server: Option<Vec<String>>,
     #[serde(default)]
     tools_on_path: bool,
@@ -1553,8 +1561,10 @@ struct Run {
     runtime: PathBuf,
     // The address of the case's own session bus, if it has one.
     bus: Option<String>,
-    // Each command without any network (`offline`).
+    // Each command without any network, and with this program in place of
+    // WirePlumber, if any (`in_namespaces`).
     offline: bool,
+    wireplumber: Option<PathBuf>,
     // The case's own session variables (`env`).
     env: BTreeMap<String, String>,
 }
@@ -1575,8 +1585,8 @@ impl Run {
             .env("IBUS_USE_PORTAL", "session")
             .envs(self.bus.iter().map(|a| ("DBUS_SESSION_BUS_ADDRESS", a)))
             .envs(&self.env);
-        if self.offline {
-            offline(&mut c);
+        if self.offline || self.wireplumber.is_some() {
+            in_namespaces(&mut c, self.offline, self.wireplumber.as_deref());
         }
         c
     }
@@ -1696,17 +1706,18 @@ const OFFLINE_HIDDEN: [&str; 4] = [
     "/run/avahi-daemon",
 ];
 
-// The started program and everything it starts run without any network
-// but a loopback of their own, up as on a computer without a network: in
-// a user namespace of their own that maps only the harness's user and
-// group, with a network namespace in it, as an ordinary user can make them
-// (no tool, so the same everywhere); and in a mount namespace in it, where
-// each folder of `OFFLINE_HIDDEN` the computer has is an empty one, so
-// that a command needing one of those services for the network fails as
+// The started program and everything it starts run in a user namespace of
+// their own that maps only the harness's user and group, with a mount
+// namespace in it, as an ordinary user can make them (no tool, so the same
+// everywhere). There the program `wireplumber`, if any, is in the place of the
+// computer's. With `offline` they run without any network but a loopback of
+// their own, up as on a computer without a network: in a network namespace
+// too, and each folder of `OFFLINE_HIDDEN` the computer has is an empty one,
+// so that a command needing one of those services for the network fails as
 // it would offline. A mount there never reaches the computer's own: a
 // mount namespace made with a user namespace passes none back
 // (mount_namespaces(7)).
-fn offline(c: &mut Command) {
+fn in_namespaces(c: &mut Command, offline: bool, wireplumber: Option<&Path>) {
     // SAFETY: getuid and getgid only read.
     let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
     let maps = [
@@ -1714,10 +1725,17 @@ fn offline(c: &mut Command) {
         (c"/proc/self/uid_map", format!("{uid} {uid} 1")),
         (c"/proc/self/gid_map", format!("{gid} {gid} 1")),
     ];
-    let hidden: Vec<std::ffi::CString> = OFFLINE_HIDDEN
+    let empty = libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC;
+    let hidden = OFFLINE_HIDDEN
         .iter()
-        .filter(|p| Path::new(p).is_dir())
-        .map(|p| std::ffi::CString::new(*p).unwrap())
+        .filter(|p| offline && Path::new(p).is_dir())
+        .map(|p| ("tmpfs", *p, empty));
+    let stand_in = wireplumber.map(|p| p.to_str().unwrap());
+    let stand_in = stand_in.map(|p| (p, "/usr/bin/wireplumber", libc::MS_BIND));
+    let text = |t: &str| std::ffi::CString::new(t).unwrap();
+    let mounts: Vec<_> = hidden
+        .chain(stand_in)
+        .map(|(from, at, how)| (text(from), text(at), how))
         .collect();
     // SAFETY: between fork and exec the closure calls only system calls
     // (unshare, open, write, close, mount, socket, ioctl), which take no
@@ -1725,8 +1743,8 @@ fn offline(c: &mut Command) {
     // its own stack.
     unsafe {
         c.pre_exec(move || {
-            let made = libc::CLONE_NEWUSER | libc::CLONE_NEWNET | libc::CLONE_NEWNS;
-            if libc::unshare(made) != 0 {
+            let net = if offline { libc::CLONE_NEWNET } else { 0 };
+            if libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNS | net) != 0 {
                 return Err(std::io::Error::last_os_error());
             }
             for (at, text) in &maps {
@@ -1741,12 +1759,15 @@ fn offline(c: &mut Command) {
                     return Err(error);
                 }
             }
-            for at in &hidden {
+            for (from, at, how) in &mounts {
+                // The kernel looks at neither of these for MS_BIND.
                 let (tmpfs, mode) = (c"tmpfs".as_ptr(), c"mode=0755".as_ptr());
-                let flags = libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC;
-                if libc::mount(tmpfs, at.as_ptr(), tmpfs, flags, mode.cast()) != 0 {
+                if libc::mount(from.as_ptr(), at.as_ptr(), tmpfs, *how, mode.cast()) != 0 {
                     return Err(std::io::Error::last_os_error());
                 }
+            }
+            if !offline {
+                return Ok(());
             }
             // The loopback up, as `ip link set lo up` does.
             let s = libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0);
@@ -1962,10 +1983,11 @@ fn session_bus(work: &Path, runtime: &Path, requests: &[String]) -> (Daemon, Str
 }
 
 // The tools SAM runs outside its boxes, by the names it could find on PATH.
-const TOOLS_OUTSIDE: [&str; 6] = [
+const TOOLS_OUTSIDE: [&str; 7] = [
     "bwrap",
     "xdg-dbus-proxy",
     "pipewire",
+    "wireplumber",
     "busctl",
     "systemd-run",
     "update-desktop-database",
@@ -2756,12 +2778,20 @@ fn checked(
     if case.tools_on_path {
         env.insert("PATH".into(), tools_on_path(work, &planted));
     }
+    let wireplumber = case.wireplumber.as_ref().map(|version| {
+        let at = work.join("wireplumber-stand-in");
+        let says = format!("#!/bin/sh\necho Compiled with libwireplumber {version}\n");
+        fs::write(&at, says).unwrap();
+        fs::set_permissions(&at, fs::Permissions::from_mode(0o755)).unwrap();
+        at
+    });
     let run = Run {
         sam: sam.into(),
         home,
         runtime,
         bus: bus.as_ref().map(|b| b.1.clone()),
         offline: case.offline,
+        wireplumber,
         env,
     };
     let image = images[usize::from(case.start.terminal_program)];
@@ -3914,6 +3944,7 @@ fn a_wrong_expectation_fails() {
         runtime: std::env::temp_dir(),
         bus: None,
         offline,
+        wireplumber: None,
         env: BTreeMap::new(),
     };
     let places = OFFLINE_HIDDEN.join(" ");
