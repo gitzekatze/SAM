@@ -183,7 +183,7 @@ impl Sheet {
         self.changes.set(true);
         self.greys();
         let sheet = self.clone();
-        let ends = self.main.works("SAM still works on this change…", None);
+        let ends = self.main.works("SAM still works on this change…", None, 2);
         async move {
             let never = gio::Cancellable::new();
             let args: Vec<_> = args.iter().map(AsRef::as_ref).collect();

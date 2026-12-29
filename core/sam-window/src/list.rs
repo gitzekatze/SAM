@@ -412,13 +412,10 @@ impl Main {
     // The same for `file`; `itself` is the person's yes to let it unpack itself.
     async fn add_one(self: &Rc<Self>, file: &Path, of: &str, itself: bool) {
         let stop = gio::Cancellable::new();
-        let (waits, cancel) = ask::waits("SAM looks at the app…", Some(&stop));
-        let cancel = Cell::new(cancel);
-        // The page of a new app says that itself.
         let new = of.is_empty().then(|| new::open(self, file, &stop));
-        if new.is_none() {
-            self.toasts.add_toast(waits.clone());
-        }
+        let looks = |stop| self.works("SAM looks at the app…", stop, 0);
+        // The page of a new app says that itself.
+        let ends = Cell::new(new.is_none().then(|| looks(Some(&stop))));
         let mut args: Vec<&OsStr> = vec!["add".as_ref(), file.as_ref()];
         if !of.is_empty() {
             args.extend(["--for".as_ref(), OsStr::new(of)]);
@@ -426,20 +423,17 @@ impl Main {
         if itself {
             args.push("--allow-self-unpack".as_ref());
         }
-        // After a yes, a stop could leave the app half replaced.
-        let agreed = || {
-            waits.set_button_label(None);
-            if let Some(cancel) = cancel.take() {
-                waits.disconnect(cancel);
-            }
-        };
         let window = &self.window;
         // What the person has before them, and what that was at their yes.
         let front = || (self.front(), self.split.shows_content());
         let before = RefCell::new(front());
         let heard = |note: Option<&str>| {
             if note.is_none() {
-                agreed();
+                // After a yes, a stop could leave the app half replaced.
+                if let Some(ended) = ends.take() {
+                    ended();
+                    ends.set(Some(looks(None)));
+                }
                 before.replace(front());
                 // To go elsewhere is no answer any more, and stops nothing.
                 if let Some(new) = self.new.take() {
@@ -449,8 +443,9 @@ impl Main {
         };
         let mut notes = vec![];
         let done = until::<Added>(window, &args, &stop, &mut notes, new.as_ref(), &heard).await;
-        agreed();
-        waits.dismiss();
+        if let Some(ended) = ends.take() {
+            ended();
+        }
         let left = new.as_ref().is_some_and(|new| new.left.get());
         let stays = match &new {
             Some(new) => new.stays(),
