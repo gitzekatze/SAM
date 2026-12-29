@@ -3,7 +3,7 @@
 # through the accessibility interface, as a screen reader finds them, and pressed
 # there or with keys alone. Each step has a line in the log, after the seconds since
 # the start; one that fails prints all that was on the screen.
-import collections, glob, json, subprocess, sys, time
+import collections, glob, json, os, socket, struct, subprocess, sys, time
 import gi
 
 gi.require_version("Atspi", "2.0")
@@ -148,6 +148,48 @@ def key(names):
     still()
     for name in names.split():
         run("wtype", "-k", name)
+
+
+# A mouse, for what only two real clicks can show. It is there no longer than its `with`
+# block, as one that rests on a part would open that part's tooltip. The hidden desktop
+# takes one from a program, by the protocol wlr-virtual-pointer. Here that is spoken
+# without a library: a message names a part by its number, then its own size and what it
+# asks of the part, and then what goes with that.
+class Mouse:
+    def __enter__(self):
+        self.desktop = socket.socket(socket.AF_UNIX)
+        self.desktop.settimeout(20)
+        self.desktop.connect(f"{os.environ['XDG_RUNTIME_DIR']}/{os.environ['WAYLAND_DISPLAY']}")
+        self.asks(1, 1, 2)  # What the desktop has, as the part 2.
+        hears, kind, says = self.desktop.makefile("rb").read, b"zwlr_virtual_pointer_manager_v1\0", b""
+        while says != kind:
+            _, size, name, length = struct.unpack("=IIII", hears(16))
+            says = hears((size >> 16) - 16)[:length]
+        self.asks(2, 0, name, len(kind), kind, 1, 3)  # What makes a mouse, as the part 3.
+        self.asks(3, 0, 0, 4)  # The mouse, as the part 4.
+        return self
+
+    def __exit__(self, *_):
+        self.desktop.close()
+
+    def asks(self, part, what, *words):
+        body = b"".join(one if isinstance(one, bytes) else struct.pack("=I", one) for one in words)
+        self.desktop.sendall(struct.pack("=II", part, 8 + len(body) << 16 | what) + body)
+
+    # Clicks twice at `x`, `y`, as fast as a hand does, once the button there shows that the
+    # mouse is on it.
+    def twice(self, x, y):
+        now = lambda: int(time.monotonic() * 1000) & 0xFFFFFFFF
+        look = lambda: run("grim", "-t", "ppm", "-g", f"{x - 4},{y - 4} 8x8", "-")
+        whole, before = json.loads(run("swaymsg", "-t", "get_outputs"))[0]["rect"], look()
+        self.asks(4, 1, now(), x, y, whole["width"], whole["height"])
+        self.asks(4, 4)  # That is all for now.
+        see("sam-jail-gui", lambda _: look() != before, "the mouse is there")
+        for _ in range(2):
+            for down in 1, 0:
+                self.asks(4, 2, now(), 0x110, down)
+                self.asks(4, 4)
+            time.sleep(0.1)
 
 
 # Whether `states`, two numbers of 32 bits, the lower one first, hold `state`.

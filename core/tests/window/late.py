@@ -7,9 +7,9 @@ import json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    answer, at, away, back, beside, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight, key,
-    label, lines, listed, low, named, none, on, parts, pick, press, run, see, see_all, since, size, stands, to, top,
-    widen, write, wrong,
+    Mouse, answer, at, away, back, beside, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight,
+    key, label, lines, listed, low, named, none, on, paints, parts, pick, press, run, see, see_all, since, size, stands,
+    to, top, widen, write, wrong,
 )
 
 # Without the toolkit's animations the way back ends in another order. The
@@ -24,6 +24,27 @@ back("appimage-example-1")
 size()
 see("Select an AppImage")
 chosen()
+
+
+# The most memory that the window has had at once, in KiB.
+def peak():
+    return next(int(line.split()[1]) for line in open(f"/proc/{gui.pid}/status") if line.startswith("VmHWM"))
+
+
+# An app's icon can call itself as large as it likes. The window draws it at the size that
+# it shows, and takes no memory for more. This one is 244 MiB at its own size, which is
+# enough to tell, and which every computer has.
+svg = '<svg xmlns="http://www.w3.org/2000/svg" width="8000" height="8000" viewBox="0 0 1 1">'
+write("stand-in/huge.svg", svg + '<path d="M0 0h1v1H0z" fill="#0000ff"/></svg>')
+replies = open("stand-in/list.json").read()
+write("stand-in/list.json", replies.replace('"icon": ""', f'"icon": "{os.getcwd()}/stand-in/huge.svg"'))
+write(f"/proc/{gui.pid}/clear_refs", "5")  # From now on: this sets it to what the window has.
+before = peak()
+key("F5")
+paints("0000ff")
+print(f"{since():6.1f} ok   KiB for an icon that calls itself huge:", peak() - before)
+assert peak() - before < 100_000
+write("stand-in/list.json", replies)
 key("F10 Up Return")
 assert gui.wait(20) == 0
 
@@ -988,3 +1009,41 @@ for pixels in "480x860", "1180x800":
     on("appimage-example-1")
     chosen()
 see("Select an AppImage")
+
+
+# Where the button lies that says yes to a question, but for one at `below`, once it works
+# and moves no more.
+def yes(below=None):
+    looks = []
+
+    def rests(_):
+        places = [box(part) for part in parts() if button(part, "Allow", True)]
+        looks.append([one for one in places if one != below])
+        return looks[-1] and looks[-1:] == looks[-2:-1]
+
+    see("sam-jail-gui", rests, "a question takes a yes")
+    return looks[-1][0]
+
+
+# The question of an update can come above another one, which had its half second before.
+# Who gives the upper one a yes by a double click says nothing to the lower one.
+write("stand-in/info.json", replies)
+pick("appimage-example-1")
+top("<b> & _x")
+run("touch", "stand-in/late")
+press(update)
+to("X11 / XWayland")
+key("space")
+below = yes()
+run("rm", "stand-in/late")
+above = yes(below)
+left, right = max(above.x, below.x), min(above.x + above.width, below.x + below.width)
+head, foot = max(above.y, below.y), min(above.y + above.height, below.y + below.height)
+assert right - left > 8 and foot - head > 8, (above, below)
+with Mouse() as mouse:
+    mouse.twice((left + right) // 2, (head + foot) // 2)
+    see('SAM updated "Example"')
+    time.sleep(1)  # More than a second yes takes.
+see("Allow", lambda part: button(part, "Allow", True))
+press("Cancel")
+gone("A question")
