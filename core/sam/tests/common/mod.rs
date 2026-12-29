@@ -184,10 +184,17 @@ pub fn command(program: &str, home: &Path, host: &Host) -> Command {
     command
 }
 
-// What a script showed, and how it ended with what it wrote to its errors.
-fn told(out: &Output) -> (String, String) {
-    let [shown, errors] = [&out.stdout, &out.stderr].map(|o| String::from_utf8_lossy(o));
-    (shown.into(), format!("{}\n{errors}", out.status))
+// What a script showed, and how it ended with what it wrote to its errors. A
+// byte that is no text stands in words in what it showed: some rows want the
+// sign that SAM shows for such a byte, and the byte itself must not pass for it.
+pub fn told(out: &Output) -> (String, String) {
+    let mut shown = String::new();
+    for part in out.stdout.utf8_chunks() {
+        shown += part.valid();
+        shown.extend(part.invalid().iter().map(|b| format!("<raw byte {b:02x}>")));
+    }
+    let errors = String::from_utf8_lossy(&out.stderr);
+    (shown, format!("{}\n{errors}", out.status))
 }
 
 // Fails where a row shows something else than it should, once all have run. A

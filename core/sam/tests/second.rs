@@ -39,3 +39,20 @@ fn a_row_that_differs_is_named_with_what_differs() {
     assert!(holds.iter().all(|h| said.contains(h)), "{said}");
     assert!(!said.contains("right") && said.len() < 5_000, "{said}");
 }
+
+// A raw byte in what a script shows is not taken for the sign that SAM shows
+// for one, which some rows want.
+#[test]
+fn a_raw_byte_is_not_taken_for_the_sign_shown_for_it() {
+    let shows = |bytes: &[u8]| {
+        let (status, stdout) = (Default::default(), bytes.to_vec());
+        let out = std::process::Output {
+            status,
+            stdout,
+            stderr: Vec::new(),
+        };
+        common::told(&out).0
+    };
+    assert_eq!(shows(b"n\xff."), "n<raw byte ff>.");
+    assert_eq!(shows("n\u{fffd}.".as_bytes()), "n\u{fffd}.");
+}
