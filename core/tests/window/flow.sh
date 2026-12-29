@@ -35,7 +35,7 @@ app asks Network "export GDK_BACKEND=x11"
 app calm Utility '[ ! -e fails ] || exit 9; exec sleep 600'
 # The seat keeps a keyboard between two keys, so that none is lost.
 cat >sway.conf <<EOF
-output * resolution 480x860
+output * resolution 1000x860
 default_border none
 exec wtype -s 900000
 exec "python3 -uI $here/flow.py >flow.log 2>&1 && touch passed; swaymsg exit"
@@ -45,5 +45,7 @@ export HOME="$PWD/home" XDG_RUNTIME_DIR="$PWD/run"
 export WLR_BACKENDS=headless WLR_RENDERER=pixman GSK_RENDERER=cairo
 dbus-run-session -- timeout 600 sway --config sway.conf 2>sway.log || true
 cat flow.log
+# Where a step failed, "calm" may run on, and other tests would find it.
+[ -e passed ] || sam-jail stop appimage-calm-1 || true
 # The toolkit warns about a text that it could not read as markup, too.
 [ -e passed ] && ! grep -q "^(sam-jail-gui" flow.log

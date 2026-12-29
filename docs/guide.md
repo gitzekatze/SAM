@@ -9,6 +9,10 @@ two things that only the command line does: removing SAM as a whole, and keeping
 what a removed app saved. Start the window from your application menu or with
 `sam-jail-gui`. `sam-jail help` lists all commands.
 
+SAM's window shows your apps on the left. Click one, or press Enter on it, and
+SAM shows its page on the right. A narrow window shows one side at a time, and
+the arrow at the top leads from an app's page back to the list.
+
 SAM is not installed yet? See [Install SAM](install.md).
 
 ## Check this computer
@@ -172,9 +176,10 @@ without asking" takes these questions away.
 
 ## See and change what an app may do
 
-**In the window:** click the app. Each permission has a switch or a list, and
-says what it gives the app. Those under *Rarely Needed* you can usually leave
-alone. *Add a Folder…* adds a folder, at first for reading only.
+**In the window:** click the app on the left. On the right, SAM shows a switch
+or a list for each permission, and says what it gives the app. Those under
+*Rarely Needed* you can usually leave alone. *Add a Folder…* adds a folder, at
+first for reading only.
 
 **On the command line:** `info` shows every permission with its key and its
 possible values, and `set` changes one or several:
