@@ -171,6 +171,8 @@ def has(part, state):
 
 # The one that all of see() looks at, for as long as it does, and the last such one.
 picture, last = None, []
+# What a step found wrong at its last look, for fail() to say, if it can tell.
+wrong = []
 
 
 # Every part on the screen, or in the part `top`.
@@ -199,6 +201,7 @@ def see(text, fits=lambda part: True, step=""):
 def see_all(wanted, step=""):
     global picture, last
     wanted, end = list(wanted), min(since() + 60, LIMIT)
+    wrong.clear()
     if since() > LIMIT:
         fail(step or wanted[0][0])
     while wanted:
@@ -225,7 +228,7 @@ def fail(step):
     late = f", as the whole test took more than {LIMIT}" if since() > LIMIT else ""
     for part in last:
         print("    ", part.get_role_name(), part.get_name(), has(part, "FOCUSED"), place(part))
-    sys.exit(f"FAIL {step}, after {since():.0f} seconds{late}")
+    sys.exit("\n".join([f"FAIL {step}, after {since():.0f} seconds{late}", *wrong]))
 
 
 # Where the part is now, if it is still there and has a place at all.
@@ -1252,12 +1255,14 @@ size("360x294")
 gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui"])
 
 
-# Where all is on the screen that has a name: nothing is wider than the window. The
-# desktop comes first of all parts, and calls itself 1024 wide.
+# Where all is on the screen that has a name: nothing is wider than the window. What
+# is, the FAIL names.
 def places():
-    all_here = [part for part in parts()[1:] if part.get_name() and "org.a11y.atspi.Component" in part.tells(5)]
+    all_here = [part for part in parts() if part.get_name() and "org.a11y.atspi.Component" in part.tells(5)]
     at = [((part.get_role_name(), part.get_name()), box(part)) for part in all_here]
-    return dict(at) if all(one.x >= 0 and one.x + one.width <= 360 for _, one in at) else {}
+    wide = [(what, one) for what, one in at if one.x < 0 or one.x + one.width > 360]
+    wrong[:] = [f"Not within 360 pixels: {' '.join(what)} {tuple(one)}" for what, one in wide]
+    return {} if wide else dict(at)
 
 
 def large(_):
@@ -1276,7 +1281,10 @@ go("Update appimage-example-1 by Example-2.AppImage")
 run("grim", "large-text-end.png")
 
 # So has the page of a new app there: the keyboard alone comes past what is risky,
-# to the button and back to the list.
+# to the button and back to the list. The first risky line has the keyboard, and so
+# its end is in sight at once: the button waits for the second one, X11.
+replies = open("stand-in/new.json").read()
+write("stand-in/new.json", replies.replace('"off", "rating"', '"true", "rating"'))
 run("env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui", "new")
 at("Think twice: ")
 time.sleep(1)  # Until nothing moves any more.
@@ -1288,6 +1296,7 @@ see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and 0 <=
 key("Escape")
 gone("Create Sandbox")
 see("AppImages found")
+write("stand-in/new.json", replies)
 
 # So has the page of an app whose switches and lists each have the longest label
 # for a risk and all that SAM can say of a setting. A piece of advice brings the
@@ -1316,8 +1325,10 @@ run("grim", "large-text-advice.png")
 key("Escape")
 see("AppImages found")
 write("stand-in/info.json", replies)
+# With text that large the wide window, too, shows one side at a time.
 size()
-see("Select an App")
+see("AppImages found")
+gone("Select an AppImage")
 key("F10 Up Return")
 assert gui.wait(20) == 0
 run("rm", "home/.config/gtk-4.0/settings.ini")
