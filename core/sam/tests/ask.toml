@@ -199,8 +199,9 @@ SAM added the app appimage-other-1, unpacked into "{root}/recorder/.local/share/
 ''']
 
 # SAM proposes X11 for an app that shows no sign of needing it only where the
-# session has X11 and no Wayland: not in one that names no display, as over SSH,
-# nor where nobody is at the displays it names, nor beside Wayland.
+# socket of the X11 display that the session names is there, and none of
+# Wayland's: not where the session names no display, nor where neither socket is
+# there, nor beside Wayland's. SAM only looks for the sockets and calls nobody.
 displays = ['''
 format = 1
 ''', '''

@@ -225,7 +225,8 @@ proposal but never a permission, as you decide.
 - Apps that contain a browser engine: "Sandboxes of its own".
 - X11: where the app cannot use Wayland, as far as SAM can tell, and for every
   app with a window where your desktop has X11 and no Wayland, as no window
-  would open otherwise.
+  would open otherwise. The app keeps X11 when you later use a Wayland desktop:
+  turn it off there if the app works without it.
 - Programs for the terminal: nothing of the desktop's but sound, where the
   program seems to use it.
 
