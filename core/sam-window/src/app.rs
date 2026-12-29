@@ -142,8 +142,8 @@ impl AppPage {
                 let mut warns = vec![];
                 let runs = self.main.runs.borrow();
                 let said = runs.iter().filter(|run| run.0 == self.id);
-                said.for_each(|run| first(&mut warns, &run.2));
-                info.lost.iter().for_each(|lost| first(&mut warns, lost));
+                let all = said.map(|run| &run.2).chain(&info.app.lost);
+                all.for_each(|says| first(&mut warns, says));
                 let hints = self.hints(&info);
                 let now = Shown { info, warns, hints };
                 if self.again.get() || self.shown.borrow().as_ref() != Some(&now) {
@@ -256,8 +256,9 @@ impl AppPage {
     }
 
     // Shows at once, on the page of the app that is open, what SAM says of its
-    // start with the mark `own`, if that is new there: the next read may take
-    // long. Why the app failed is not among it: SAM says that in its reply.
+    // start with the mark `own`, if that is new there: the next read, which
+    // brings the labels in line, may take long. Why the app failed is not among
+    // it: SAM says that in its reply.
     fn hears(&self, own: &Rc<()>, note: &str) {
         let run = (self.id.clone(), own.clone(), note.to_owned());
         self.main.runs.borrow_mut().push(run);
@@ -270,6 +271,7 @@ impl AppPage {
                 open.show(now);
             }
         }
+        self.main.refresh();
     }
 
     // Why the app failed: the reason SAM found, or else how it ended and all
@@ -436,12 +438,7 @@ impl AppPage {
         hints.iter().for_each(|row| head.add(row));
         seen.extend(hints);
         // How the app is, and what it may do, at a glance.
-        let is = if info.lost.is_empty() {
-            &app.state
-        } else {
-            "lost"
-        };
-        let mut labels = vec![look::state(is)];
+        let mut labels = vec![look::state(app.is())];
         labels.extend(look::tags(&info.rows));
         let labels = look::room(&labels);
         labels.set_margin_top(12);

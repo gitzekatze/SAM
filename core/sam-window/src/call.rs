@@ -55,6 +55,20 @@ pub struct App {
     pub running: bool,
     pub state: String,
     pub says: String,
+    // What its starts that run lack of SAM's protection.
+    pub lost: Vec<String>,
+}
+
+impl App {
+    // How it is, for its label (look::state): SAM's word for its state, but
+    // "lost" while it runs without a part of SAM's protection.
+    pub fn is(&self) -> &str {
+        if self.lost.is_empty() {
+            &self.state
+        } else {
+            "lost"
+        }
+    }
 }
 
 #[derive(serde::Deserialize, PartialEq)]
@@ -86,9 +100,7 @@ pub struct Info {
     pub path: String,
     pub shown: String,
     pub terminal: bool,
-    // What the starts that run lack of SAM's protection, and which entries of
-    // others start the app without SAM.
-    pub lost: Vec<String>,
+    // Which entries of others start the app without SAM.
     pub others: Vec<String>,
     pub rows: Vec<Row>,
 }
