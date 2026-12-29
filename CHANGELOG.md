@@ -44,6 +44,17 @@ words.
   "keep" and no longer "y", and a script keeps the files with `--keep-data`. In
   the window, *Remove…* still deletes everything.
   [The guide](docs/guide.md#remove-an-app) says how it works.
+- On the command line, `sam-jail set` changes several apps at once and asks one
+  question, which names every risk with the apps that it is about. An app that it
+  cannot change, for example because it runs, is left out by name with the reason,
+  and the command then ends with the exit code 3. The reply for scripts holds the
+  words that take the change back. `sam-jail info` shows several apps at once, too:
+  each value that a permission has among them, with the apps that have it.
+  [The guide](docs/guide.md#see-and-change-what-an-app-may-do) shows how.
+- SAM now asks before it gives an app a new folder that is a link to another
+  place, also where the app may only read it, and says where the link leads. This
+  does not hold for your own folders such as Documents. A script that gives an
+  app such a link now gets the answer `needs-yes`.
 - On the command line, SAM closes an app that runs before it removes it, once you
   said yes. In the window, you still close it yourself first.
 - An app can use your game controllers with a permission of its own, also one
