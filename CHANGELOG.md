@@ -54,6 +54,11 @@ words.
   two levels down. On the command line, the list says when SAM ran out of time or
   found more than the 100 it shows.
   [The guide](docs/guide.md#where-sam-looks-for-appimages) says what it leaves out.
+- When you add an app, SAM hides the menu and autostart entries of other programs
+  that start the same AppImage without a sandbox. They come back when you turn
+  this off for the app, remove it or uninstall SAM.
+  [The guide](docs/guide.md#menu-entries-of-other-programs) says which entries
+  SAM leaves, and what happens to those that come later.
 
 ### If you had the earlier SAM
 

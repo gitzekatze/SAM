@@ -587,11 +587,11 @@ top("asks")
 
 # SAM asks about an app that wants nothing risky too, with what it said before.
 # What it finds after the yes, here an entry that starts the file without SAM,
-# stands on the app's page, and has the focus. That page takes the place of the
-# other app's. An app that SAM cannot read any more is in the list all the same,
-# and has a page, with why.
+# by a shell, so that SAM does not hide it, stands on the app's page, and has
+# the focus. That page takes the place of the other app's. An app that SAM cannot
+# read any more is in the list all the same, and has a page, with why.
 calm = f"{GLib.get_home_dir()}/Downloads/calm.AppImage"
-write("home/.local/share/applications/calm.desktop", f"[Desktop Entry]\nExec={calm}\n")
+write("home/.local/share/applications/calm.desktop", f"[Desktop Entry]\nExec=sh -c 'exec {calm}'\n")
 press("Add calm.AppImage")
 see("Add This App?")
 see("The app has no internet")
@@ -1044,7 +1044,8 @@ size("480x860")
 # Cancel ends an add without a word, and so does the × of its note.
 for end in "Cancel", "Dismiss":
     run("stand-in/sam-jail-gui", "stuck")
-    see("SAM looks at the app")  # Until then, an older note may have an × too.
+    see("SAM looks at the app")
+    time.sleep(1)  # An older note, which has an × too, hides for a moment yet.
     press(end)
     time.sleep(1)  # More than the end takes.
     none("SAM looks", "SAM Did Not")
