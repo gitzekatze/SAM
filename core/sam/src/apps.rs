@@ -60,7 +60,7 @@ use crate::display::{offers_wayland, offers_x11};
 use crate::inspect::{clean, NAME};
 use crate::intake::{Asked, Prepared, Tool};
 use crate::permissions::{Access, ExtraFolder, Permissions};
-use crate::places::{self, unjudged, Host};
+use crate::places::{self, real_path, unjudged, Host};
 use crate::record::{self, hex, AppId, Record, APPS, SEARCHED};
 use crate::risk::{always, Question, Risk};
 use crate::{escaped, intake, menu, open_read_only, quoted, replace, run, sound, Error};
@@ -88,7 +88,7 @@ const LEVELS: Choices = &[
 // what it is for, its choices, and whether it has a label, for a glance at what is
 // on. What every app with a window has, or what says little, has none, but never
 // something risky. An extra folder's key is "folder:" and its path. The line of a
-// user folder is empty here: it names the folder's place (rows()).
+// folder is empty here, as it names places (about()).
 type Row<'a> = (&'a str, &'a str, &'a str, Choices, bool);
 
 // An app's page, group by group: the title of each, a line of what it is about,
@@ -479,6 +479,7 @@ pub fn page(
         let words = iter::once(words).chain(&shown.read_only_because);
         let words: Vec<_> = words.cloned().collect();
         for row in rows.iter_mut().filter(|row| row["key"] == key) {
+            row["line"] = about(host.home(), &path, Some(shown.real.clone())).into();
             (row["rating"], row["words"]) = (json!(risk), words.join("; ").into());
             row["choices"][access as usize + 1]["rating"] = json!(risk);
         }
@@ -557,9 +558,9 @@ fn rows(
         let (key, title, line, choices, label) = row;
         let line = match line {
             "" => {
-                let at = unjudged(host.home(), title.trim_end_matches(" folder"));
-                let at = Path::new("~").join(at.strip_prefix(host.home()).unwrap_or(&at));
-                format!("Your files in {}.", escaped(&at.to_string_lossy()))
+                let path = key.strip_prefix("folder:");
+                let name = path.unwrap_or(title.trim_end_matches(" folder"));
+                about(host.home(), name, None)
             }
             _ => line.into(),
         };
@@ -623,8 +624,7 @@ fn rows(
             for folder in &permissions.files.extra_folders {
                 let (path, access) = (folder.path.to_string_lossy(), folder.access as usize);
                 let (key, title) = (format!("folder:{path}"), escaped(&path));
-                let about = "A folder beside those above.";
-                let row = (&key[..], &title[..], about, LEVELS, true);
+                let row = (&key[..], &title[..], "", LEVELS, true);
                 rows.push(setting(group, row, access + 1));
             }
             rows.push(line(group, "folder:", "Add a _Folder…", ""));
@@ -641,6 +641,23 @@ fn rows(
         rows.push(row);
     }
     rows
+}
+
+// The line of the folder `name`, a user folder's name or any other's path: which
+// one it is, and where it leads, if elsewhere. That is `now` where SAM judged it
+// already, and else where it leads as SAM looks; where SAM cannot tell, the line
+// says nothing of it.
+fn about(home: &Path, name: &str, now: Option<PathBuf>) -> String {
+    let at = unjudged(home, name);
+    let short = Path::new("~").join(at.strip_prefix(home).unwrap_or(&at));
+    let says = match name.starts_with('/') {
+        true => "A folder beside those above".into(),
+        false => format!("Your files in {}", escaped(&short.to_string_lossy())),
+    };
+    match now.or_else(|| real_path(&at).ok()) {
+        Some(now) if now != at => format!("{says}, which leads to {} now.", quoted(now)),
+        _ => says + ".",
+    }
 }
 
 // What the app may miss most by its settings `permissions`, with the key of the

@@ -528,7 +528,7 @@ gone("Think twice: ")
 
 # A change that makes the setting itself risky leaves the keyboard there. So the
 # text of that row, and not only its tooltip, says what the yes would grant. The
-# row of an added folder does so in any case, as it may be a link.
+# row of a folder that is a link says where it leads, whatever its rating.
 turn("Open the file manager", "On")
 words = "open any address"
 see("", lambda part: part.get_name() == "Open the file manager" and any(words in line for line in lines(part)))

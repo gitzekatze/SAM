@@ -128,12 +128,9 @@ impl NewPage {
         mut notes: Vec<String>,
     ) -> String {
         // The yes is given here, and show() lets the person come past the changed
-        // setting alone. So what is risky says at its setting all that it gives,
-        // and each added folder does, as it may lead elsewhere.
-        for row in &mut page.settings.rows {
-            if row.risky() || row.risk().is_some() && row.key.starts_with("folder:") {
-                row.line += &format!("\n{}", row.says());
-            }
+        // setting alone. So what is risky says at its setting all that it gives.
+        for row in page.settings.rows.iter_mut().filter(|row| row.risky()) {
+            row.line += &format!("\n{}", row.says());
         }
         let given = gio::Cancellable::new();
         self.given.replace(Some(given.clone()));
