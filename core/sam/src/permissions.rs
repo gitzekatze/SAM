@@ -13,6 +13,7 @@
 //               ssh_agent = false }
 //   devices = { game_controllers = false, camera = false }
 //   engine = { nested_sandboxes = false }
+//   launch = { arguments = "--disable-gpu", variables = { QT_SCALE_FACTOR = "1.5" } }
 //
 // opened_files is "read-only", "read-write", true, which says "read-write",
 // or false, which is off.
@@ -42,6 +43,8 @@ pub struct Permissions {
     pub devices: Devices,
     #[serde(default)]
     pub engine: Engine,
+    #[serde(default)]
+    pub launch: Launch,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -157,18 +160,59 @@ pub struct Engine {
     pub nested_sandboxes: bool,
 }
 
+// What the app gets from the person at each start (run.rs): `arguments`, one line
+// that is cut at spaces, and `variables`, each by its name. SAM proposes none.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Launch {
+    pub arguments: String,
+    pub variables: BTreeMap<String, String>,
+}
+
+// By what a person changes them (apps.rs): the key of the arguments, and that of a
+// variable up to its name.
+pub(crate) const ARGUMENTS: &str = "launch.arguments";
+pub(crate) const VARIABLE: &str = "variable:";
+
 impl Permissions {
     // Reads a permissions file's text. It fails on a format other than 1,
-    // on an unknown key or value, naming the line, and on an extra folder
-    // whose path is not absolute.
+    // on an unknown key or value, naming the line, on an extra folder
+    // whose path is not absolute, and on a start option that could not reach the app
+    // as it stands, or that nobody could look over in a question. A variable without
+    // a value is none, as `sam-jail set` takes one away so. A text that SAM writes
+    // itself could else become too long for SAM to read again (read_text).
     pub fn parse(text: &str) -> Result<Permissions, Error> {
         let p: Permissions = crate::format_1("the permissions file", text)?;
-        if let Some(e) = p.files.extra_folders.iter().find(|e| !e.path.is_absolute()) {
-            return Err(Error::Failed(format!(
-                "the permissions file names the extra folder {}, which is not an absolute path",
-                quoted(&e.path)
-            )));
-        }
-        Ok(p)
+        let Launch {
+            arguments,
+            variables,
+        } = &p.launch;
+        let odd = |(name, value): &(&String, &String)| {
+            let right = |c: char| c.is_ascii_alphanumeric() || c == '_';
+            let first = name.starts_with(|c: char| right(c) && !c.is_ascii_digit());
+            !first || !name.chars().all(right) || value.is_empty()
+        };
+        let lines = variables
+            .iter()
+            .map(|(name, value)| format!("{name}={value}"));
+        let mut lines = lines.chain([arguments.clone()]);
+        let folder = p.files.extra_folders.iter().find(|e| !e.path.is_absolute());
+        let why = if let Some(e) = folder {
+            let path = quoted(&e.path);
+            format!("names the extra folder {path}, which is not an absolute path")
+        } else if let Some((name, _)) = variables.iter().find(odd) {
+            let name = quoted(name);
+            format!(
+                "names the variable {name}, but it needs a name of letters, digits and \"_\", no \
+                 digit first, and a value"
+            )
+        } else if lines.any(|line| line.len() > 4096 || line.contains('\0')) {
+            "holds a start option of more than 4096 bytes, or with a zero byte".into()
+        } else if text.len() > 64 << 10 {
+            "is longer than 64 KiB".into()
+        } else {
+            return Ok(p);
+        };
+        Err(Error::Failed(format!("the permissions file {why}")))
     }
 }

@@ -319,7 +319,7 @@ impl AppPage {
         let (mut off, mut group) = (String::new(), "");
         let shown = self.shown.borrow();
         let rows = shown.iter().flat_map(|shown| &shown.info.settings.rows);
-        for row in rows.filter(|row| row.value == "off" && !row.rating.is_empty()) {
+        for row in rows.filter(|row| row.off() && !row.rating.is_empty()) {
             match row.group == group {
                 true => off.push_str(", "),
                 false => off.push_str(&format!("\n{}: ", row.group)),

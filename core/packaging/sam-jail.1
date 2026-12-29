@@ -64,6 +64,35 @@ SAM runs AppImages in a sandbox. Usage: sam\-jail [\-\-json] COMMAND
 With \-\-json, the last line of the output is a reply for scripts:
 https://github.com/gitzekatze/SAM/blob/main/docs/json.md
 .EE
+.SH START OPTIONS
+With
+.B set
+you can also store what an app gets at each start.
+SAM asks before each new one and each change.
+An empty value takes one away.
+.TP
+.BI launch.arguments= LINE
+Options for the app, cut at spaces, also inside quotes.
+They come before the arguments and files of a single start.
+Write no password in them, as other users of the computer can read them while the
+app runs.
+.TP
+.BI variable: NAME = VALUE
+The environment variable
+.IR NAME .
+Those that SAM sets itself for the sandbox, such as
+.BR PATH ,
+keep SAM's value.
+Other users of the computer can read this command while it runs, also while it
+waits for your answer, and your shell may keep it in its history.
+For a secret, write the variable by hand into the file
+.I permissions.toml
+in the app's folder (see
+.BR FILES ),
+below the line
+.BR [launch.variables] ,
+and confirm it with
+.BR "sam\-jail review ID" .
 .SH EXIT STATUS
 .TP
 .B 0

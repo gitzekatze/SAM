@@ -209,9 +209,14 @@ pub struct Row {
 }
 
 impl Row {
+    // Whether it is off. The word is a text like any other where there is no choice.
+    pub fn off(&self) -> bool {
+        self.value == "off" && !self.choices.is_empty()
+    }
+
     // How risky it is (ask::risk), if it is on and rated.
     pub fn risk(&self) -> Option<usize> {
-        (self.value != "off" && !self.rating.is_empty()).then(|| ask::risk(&self.rating))
+        (!self.off() && !self.rating.is_empty()).then(|| ask::risk(&self.rating))
     }
 
     // Whether it is on, and rated "Think twice" or worse.
@@ -223,10 +228,10 @@ impl Row {
     // must not read as if it did.
     pub fn says(&self) -> String {
         let rating = ask::rated(&self.rating);
-        match (&self.rating[..], &self.value[..]) {
+        match (&self.rating[..], self.off()) {
             // For "refused" they say why SAM refuses the folder.
             ("" | "refused", _) => self.words.clone(),
-            (_, "off") => format!("Would let the app {} ({rating})", self.words),
+            (_, true) => format!("Would let the app {} ({rating})", self.words),
             _ => format!("{rating}: {}", self.words),
         }
     }

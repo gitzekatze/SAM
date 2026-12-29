@@ -84,6 +84,12 @@ words.
   permission, for example an editor that sends your work to a server with Git. It
   can log in to computers and sign as you, but not copy your keys. SAM rates this
   Dangerous, and it is off until you turn it on.
+- SAM can start an app with your own options each time: launch arguments such as
+  `--disable-gpu`, and variables such as `QT_SCALE_FACTOR=1.5`. You store them for
+  one app with `sam-jail set`, and SAM asks before each new one and each change.
+  [The guide](docs/guide.md#give-an-app-options-for-each-start) shows how, and
+  [Permissions](docs/permissions.md#launch-arguments-and-variables) says which
+  variables SAM keeps for itself.
 - An app with the graphics card finds CUDA's libraries in `/opt` and
   `/usr/local`. Where a link outside `/usr` leads to them that is not root's,
   SAM leaves them out, as an app could have made it, and names the link.

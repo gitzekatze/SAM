@@ -71,7 +71,7 @@ def leaves(table, at=""):
     for name, value in table.items():
         if isinstance(value, dict):
             yield from leaves(value, f"{at}{name}.")
-        elif sys.argv[2:] or value not in (False, "none", []):
+        elif sys.argv[2:] or value not in (False, "none", [], ""):
             yield f"{at}{name}={value}"
 
 with open(sys.argv[1], "rb") as file:
@@ -235,8 +235,8 @@ Advanced
         "engine.nested_sandboxes" (off, true), if on: [Some access] build sandboxes, with more of the kernel in reach
 Always
     Its AppImage: [Harmless] read its AppImage, "{root}/page/App.AppImage"
-Change one with `sam-jail set appimage-app-1 KEY=VALUE`. The key folder:PATH with read-only or read-write adds the folder PATH.
-ready False {root}/page/App.AppImage {root}/page/App.AppImage 28
+Change one with `sam-jail set appimage-app-1 KEY=VALUE`. The key folder:PATH with read-only or read-write adds the folder PATH. The key launch.arguments takes options for each start, and variable:NAME the value of the variable NAME.
+ready False {root}/page/App.AppImage {root}/page/App.AppImage 30
 "folder:/var/no\u001b\u202e\nne" "folder:"
 Full network, Game controllers, Documents, Extra read-only folders, Open the file manager, Passwords & keyring
 appimage-app-1 (review): App
@@ -314,7 +314,7 @@ add; tells | grep -c proposal
 echo "format = 2" >$at/record.toml; tells
 ''', '''
 think-twice | Set by the riskiest: Network access
-Overview, Network, Display, Sound and devices, Files, Desktop integration, Menu Entries, Advanced, Always
+Overview, Network, Display, Sound and devices, Files, Desktop integration, Launching, Menu Entries, Advanced, Always
 without a line or a group: folder:
 network.access ['', 'think-twice'] The internet, your local network and services on this computer.
 files.user_folders.music ['', 'harmless', 'some-access'] Your files in ~/Musik\u{1b}.
@@ -401,7 +401,7 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Dangerous] send all passwords in your keyring to anyone
 - [Dangerous] log in to computers, also this one, and sign as you, with your SSH keys
 {"data": {"app": "appimage-app-1"}, "ok": true}
-desktop.dbus=True desktop.gpu=True desktop.input_method=True desktop.links_unasked=True desktop.media_keys=True desktop.saved_logins=True desktop.screen_sharing=True desktop.show_in_folder=True desktop.sound=True desktop.ssh_agent=True desktop.wayland=True desktop.x11=True devices.camera=True devices.game_controllers=True engine.nested_sandboxes=True files.all_of_usr=True files.extra_folders=[] files.opened_files=read-write files.user_folders.desktop=read-write files.user_folders.documents=read-write files.user_folders.downloads=read-write files.user_folders.music=read-write files.user_folders.pictures=read-write files.user_folders.videos=read-write format=1 network.access=full
+desktop.dbus=True desktop.gpu=True desktop.input_method=True desktop.links_unasked=True desktop.media_keys=True desktop.saved_logins=True desktop.screen_sharing=True desktop.show_in_folder=True desktop.sound=True desktop.ssh_agent=True desktop.wayland=True desktop.x11=True devices.camera=True devices.game_controllers=True engine.nested_sandboxes=True files.all_of_usr=True files.extra_folders=[] files.opened_files=read-write files.user_folders.desktop=read-write files.user_folders.documents=read-write files.user_folders.downloads=read-write files.user_folders.music=read-write files.user_folders.pictures=read-write files.user_folders.videos=read-write format=1 launch.arguments= network.access=full
 labels:, Full network, X11 / XWayland, Sound & microphone, GPU acceleration, Webcam, Game controllers, Documents, Downloads, Pictures, Music, Videos, Desktop folder, Open the file manager, Media controls, Screen sharing, Passwords & keyring, SSH agent, Open links without asking, All of /usr
 none: desktop.wayland files.opened_files desktop.dbus desktop.input_method menu.hide_others engine.nested_sandboxes
 {"data": {"app": "appimage-app-1"}, "ok": true}
@@ -965,7 +965,9 @@ SAM leaves out appimage-app-1: appimage-app-1 is being changed, removed, reviewe
 # that app too, as its text is the new one, and what SAM tells of its folder still
 # holds. Of an app whose text SAM could not write it tells no such thing, as that
 # app did not get the folder. Either way SAM ends with 3. Once SAM may write, the
-# same words change both. For one app alone it is the error it always was.
+# same words change both. For one app alone it is the error it always was. Of a start
+# option that the app still has, the reply names the key and not the text, which can
+# be a password.
 stores = ['''
 format = 1
 ''', '''
@@ -977,6 +979,8 @@ chmod a-w $at; ask no true $two desktop.gpu=true; change desktop.gpu=true | tail
 chmod u+w $at $apps/$two; each $app $two; ask yes true $two desktop.x11=true; each $app $two
 chmod a-w $apps/$two; ask yes true $two "folder:$PWD/bin=read-write" | grep -o '"appimage-[a-z]*-1: SAM shows'
 chmod u+w $apps/$two; change "folder:$PWD/bin=off" >/dev/null
+python3 ask.py "$0" $two yes true variable:TOKEN=secret >/dev/null; chmod a-w $apps/$two
+ask yes true $two launch.arguments=--new variable:TOKEN=new | tail -n 1; chmod u+w $apps/$two
 echo; unshare -Urm /bin/sh -c 'mount --bind $1 $1; shift; python3 ask.py "$@"' sh \
     $apps/$two/record.toml "$0" $app yes true $two "folder:$PWD/bin=read-write"; echo $?
 each $app $two; "$0" --json run $two 2>/dev/null | grep -o '"answer":"[^"]*"'
@@ -997,6 +1001,7 @@ Let These Apps Do This? [Allow] With this change, the apps named in each line ma
 desktop.x11=True format=1
 desktop.x11=True format=1
 "appimage-app-1: SAM shows
+{"data": {"apps": ["appimage-app-1"], "left_out": ["SAM could not store all of the change to appimage-two-1: \"{root}/stores/.local/share/sam-jail/apps/appimage-two-1/permissions.toml\": Permission denied (os error 13). It has launch.arguments=, variable:TOKEN now"], "undo": ["appimage-app-1", "launch.arguments=", "variable:TOKEN="]}, "ok": true}
 
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
 - [Think twice] read and change "{root}/stores/bin": appimage-app-1, appimage-two-1
@@ -1004,8 +1009,8 @@ Let These Apps Do This? [Allow] With this change, the apps named in each line ma
 {"note": "appimage-two-1: SAM shows the extra folder \"{root}/stores/bin\" read-only, because it is \"{root}/stores/bin\", from which other programs load files or run commands"}
 {"data": {"apps": ["appimage-app-1"], "left_out": ["SAM could not store all of the change to appimage-two-1: \"{root}/stores/.local/share/sam-jail/apps/appimage-two-1/record.toml\": Device or resource busy (os error 16). Confirm its settings: sam-jail review appimage-two-1"], "undo": ["appimage-app-1", "folder:{root}/stores/bin=off", "appimage-two-1", "folder:{root}/stores/bin=off"]}, "ok": true}
 3
-desktop.x11=True files.extra_folders=[{'path': '{root}/stores/bin', 'access': 'read-write'}] format=1
-desktop.x11=True files.extra_folders=[{'path': '{root}/stores/bin', 'access': 'read-write'}] format=1
+desktop.x11=True files.extra_folders=[{'path': '{root}/stores/bin', 'access': 'read-write'}] format=1 launch.arguments=--new launch.variables.TOKEN=new
+desktop.x11=True files.extra_folders=[{'path': '{root}/stores/bin', 'access': 'read-write'}] format=1 launch.variables.TOKEN=secret
 "answer":"review"
 ''']
 
@@ -1122,7 +1127,7 @@ preset folder:/work/kept=read-only [some-access] two, app ['think-twice', 'some-
 preset folder:= [] two, app, three
 preset desktop.saved_logins=off [think-twice] three
 preset desktop.saved_logins=true [dangerous] two, app
-only for one app: desktop.wayland desktop.gpu files.opened_files desktop.input_method menu.hide_others engine.nested_sandboxes Its AppImage
+only for one app: desktop.wayland desktop.gpu files.opened_files desktop.input_method launch.arguments variable: menu.hide_others engine.nested_sandboxes Its AppImage
 in no preset: desktop.x11 desktop.dbus desktop.ssh_agent files.all_of_usr
 How much these apps can reach with the settings below.
 
@@ -1146,7 +1151,7 @@ SAM leaves out appimage-none-1: SAM has no app appimage-none-1
         "network.access" (off, full): [Think twice] use every network, and services on this computer
     Its AppImage for appimage-app-1: [Harmless] read its AppImage, "{root}/views/App.AppImage"
     Its AppImage for appimage-four-1: [Harmless] read its AppImage, "{root}/views/Four.AppImage"
-Change one with `sam-jail set ID... KEY=VALUE`. The key folder:PATH with read-only or read-write adds the folder PATH.
+Change one with `sam-jail set ID... KEY=VALUE`. The key folder:PATH with read-only or read-write adds the folder PATH. The key launch.arguments takes options for each start, and variable:NAME the value of the variable NAME.
 nothing is changed
 "ok":true
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
@@ -1340,19 +1345,19 @@ SAM cannot use your preset "Large": not a regular file of at most 64 KiB
 SAM cannot use your preset "Link": Too many levels of symbolic links (os error 40)
 "Zero"
 
-Broken | True |  |  | 0 | 9
+Broken | True |  |  | 0 | 10
 - | How much an app can reach with the settings below.
 -
-Good | False | dangerous | Set by the riskiest: /var/none | 17 | 9
+Good | False | dangerous | Set by the riskiest: /var/none | 17 | 10
 - | How much an app can reach with the settings below. | Full network | Extra read-only folders
 - The app may forget your logins, as "Passwords & keyring" is off for it
-Large | True |  |  | 0 | 9
+Large | True |  |  | 0 | 10
 - | How much an app can reach with the settings below.
 -
-Link | True |  |  | 0 | 9
+Link | True |  |  | 0 | 10
 - | How much an app can reach with the settings below.
 -
-Zero | False |  |  | 16 | 9
+Zero | False |  |  | 16 | 10
 - | How much an app can reach with the settings below.
 - The app has no internet, as "Network access" is off for it
 
@@ -1533,50 +1538,222 @@ desktop.x11=True format=1
 ''']
 
 # What is for one app alone gets into no preset and by none into another app: the SSH
-# agent and all of /usr. SAM saves neither, sets neither in a preset, and passes over
-# both in one that a person wrote by hand. An app that gets a preset keeps its own. SAM
-# says so, in the question or in a note, by the titles; and neither what it takes nor
-# `undo` names them.
+# agent, all of /usr, and start options, among them a password in a variable. SAM
+# saves none of it, sets none of it in a preset, and passes over it in one that a
+# person wrote by hand. An app that gets a preset keeps its own. SAM says so, in the
+# question or in a note, by the titles alone and without any text; and neither what it
+# takes nor `undo` names them.
 apart = ['''
 format = 1
 network.access = "full"
 desktop.ssh_agent = true
 files.all_of_usr = true
+launch = { arguments = "--new", variables = { TOKEN = "secret" } }
 ''', '''
 [Desktop Entry]
 Name=App
 ''', '''
 echo "format = 1" >two.toml; add; add Two two.toml; stored
 preset Mine no true like=$app; preset None no true; cp permissions.toml $presets/Hand.toml
-for word in desktop.ssh_agent=true files.all_of_usr=true; do preset Mine no true $word; done
-held Mine
+for word in desktop.ssh_agent=true files.all_of_usr=true launch.arguments=--new variable:TOKEN=secret
+do preset Mine no true $word; done
+held Mine; "$0" --json presets | grep -o -e 'Start options' -e secret; grep -l secret $presets/*
 for name in Mine Hand; do ask no true $two like=preset:$name; done
 ask yes true $two like=preset:Hand | tail -n 1; stored; each $two
 ask no true $two like=preset:None; stored; each $two
 ''', '''
-desktop.ssh_agent=True files.all_of_usr=True format=1 network.access=full
+desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new launch.variables.TOKEN=secret network.access=full
 {"data": {"preset": "Mine"}, "ok": true}
 {"data": {"preset": "None"}, "ok": true}
 {"data": null, "error": "\"desktop.ssh_agent\" depends on the app, so no preset holds it", "ok": false}
 {"data": null, "error": "\"files.all_of_usr\" depends on the app, so no preset holds it", "ok": false}
+{"data": null, "error": "\"launch.arguments\" depends on the app, so no preset holds it", "ok": false}
+{"data": null, "error": "\"variable:TOKEN\" depends on the app, so no preset holds it", "ok": false}
 format=1 network.access=full
-Let These Apps Do This? [Allow] No preset changes these, so they stay on where an app has them: "SSH agent", "All of /usr"
+.local/share/sam-jail/presets/Hand.toml
+Let These Apps Do This? [Allow] No preset changes these, so they stay on where an app has them: "SSH agent", "All of /usr", "Start options"
 With this change, the apps named in each line may
 - [Think twice] use every network, and services on this computer: appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
-Let These Apps Do This? [Allow] No preset changes these, so they stay on where an app has them: "SSH agent", "All of /usr"
+Let These Apps Do This? [Allow] No preset changes these, so they stay on where an app has them: "SSH agent", "All of /usr", "Start options"
 With this change, the apps named in each line may
 - [Think twice] use every network, and services on this computer: appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-two-1", "network.access=off"]}, "ok": true}
-desktop.ssh_agent=True files.all_of_usr=True format=1 network.access=full
+desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new launch.variables.TOKEN=secret network.access=full
 format=1 network.access=full
 {"note": "SAM takes from appimage-app-1: \"Network access\""}
 {"note": "SAM takes from appimage-two-1: \"Network access\""}
-{"note": "No preset changes these, so they stay on where an app has them: \"SSH agent\", \"All of /usr\""}
+{"note": "No preset changes these, so they stay on where an app has them: \"SSH agent\", \"All of /usr\", \"Start options\""}
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-app-1", "network.access=full", "appimage-two-1", "network.access=full"]}, "ok": true}
-desktop.ssh_agent=True files.all_of_usr=True format=1
+desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new launch.variables.TOKEN=secret
 format=1
+''']
+
+# Start options: SAM asks before each new one and each change, also where the change
+# only takes a word away, as the rest can then mean something else, and where the
+# text is "off", which turns off any other setting. Taking one away asks nothing, and
+# an app without the variable to take away is left out, as with a folder.
+# The question holds the whole text, and so do the app's page and the page of
+# several, where only an app's own page changes it. Only a "=" behind the name of a
+# variable cuts. `undo` brings back what was there, with a question. A variable that
+# somebody wrote into the file beside SAM stops the start, and the review names it.
+options = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+rows() {
+    "$0" --json info "$@" | python3 -c 'import json, sys
+data = json.load(sys.stdin)["data"]
+print(data["risk"], data["raises"], sep=" | ")
+for row in data["rows"]:
+    if row["group"] == "Launching":
+        print(*map(row.get, ("title", "key", "value", "label", "rating", "scope")), sep=" | ")'
+}
+add; add Two
+ask no true launch.arguments=--disable-gpu
+ask yes true 'launch.arguments=--disable-gpu --ozone-platform=x11' variable:A=b=c 'variable:B=two  "words"'; stored
+ask yes true launch.arguments=--ozone-platform=x11; ask no true variable:A=b launch.arguments=off variable:C=off
+"$0" info $app | grep -A 3 ^Launching; ask no true variable:B=
+echo; ask no true $two launch.arguments= variable:A= | tee reply; stored; rows $app; back yes; stored
+ask yes true launch.arguments= variable:A=off | tail -n 1; rows $app $two
+echo; echo 'C = "mine"' >>$at/permissions.toml; "$0" --json run $app 2>/dev/null | grep -o '"answer":"[^"]*"'
+"$0" review $app </dev/null 2>&1 | grep C=
+''', '''
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] start with "--disable-gpu", which can weaken the app's own protections or send its data elsewhere
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] start with "--disable-gpu --ozone-platform=x11", which can weaken the app's own protections or send its data elsewhere
+- [Think twice] start with the variable "A=b=c", which can weaken the app's own protections or send its data elsewhere
+- [Think twice] start with the variable "B=two  \"words\"", which can weaken the app's own protections or send its data elsewhere
+{"data": {"app": "appimage-app-1"}, "ok": true}
+format=1 launch.arguments=--disable-gpu --ozone-platform=x11 launch.variables.A=b=c launch.variables.B=two  "words"
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] start with "--ozone-platform=x11", which can weaken the app's own protections or send its data elsewhere
+{"data": {"app": "appimage-app-1"}, "ok": true}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] start with "off", which can weaken the app's own protections or send its data elsewhere
+- [Think twice] start with the variable "A=b", which can weaken the app's own protections or send its data elsewhere
+- [Think twice] start with the variable "C=off", which can weaken the app's own protections or send its data elsewhere
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Launching
+    Launch arguments: [Think twice] start with "--ozone-platform=x11", which can weaken the app's own protections or send its data elsewhere
+    A: [Think twice] start with the variable "A=b=c", which can weaken the app's own protections or send its data elsewhere
+    B: [Think twice] start with the variable "B=two  \"words\"", which can weaken the app's own protections or send its data elsewhere
+{"data": {"app": "appimage-app-1"}, "ok": true}
+
+{"data": {"apps": ["appimage-app-1"], "left_out": ["SAM leaves out appimage-two-1: there is no variable \"A\" that SAM could take away"], "undo": ["appimage-app-1", "launch.arguments=--ozone-platform=x11", "variable:A=b=c"]}, "ok": true}
+format=1
+harmless | Nothing that is on raises it
+Launch arguments | launch.arguments |  |  |  | None
+Environment variables | variable: |  |  |  | None
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] start with "--ozone-platform=x11", which can weaken the app's own protections or send its data elsewhere
+- [Think twice] start with the variable "A=b=c", which can weaken the app's own protections or send its data elsewhere
+{"data": {"app": "appimage-app-1"}, "ok": true}
+format=1 launch.arguments=--ozone-platform=x11 launch.variables.A=b=c
+{"data": {"app": "appimage-app-1"}, "ok": true}
+think-twice | Set by the riskiest: A
+Launch arguments | launch.arguments |  |  |  | app
+A | variable:A | off | Start options | think-twice | app
+Environment variables | variable: |  |  |  | app
+
+"answer":"review"
+- [Think twice] start with the variable "C=mine", which can weaken the app's own protections or send its data elsewhere
+''']
+
+# Who gets a start option, and whose value counts. The app gets the arguments, cut
+# at spaces and before those of this start, each as it stands, and every variable
+# but those that SAM sets for the sandbox, of which it says so. What SAM only
+# passes on from the session, here the scale, gives way to the person's. With X11
+# on, SAM names the app's display, and without it the person's name of one leads to
+# nothing.
+#
+# The variables act on the app alone. The C library's loader tells with LD_DEBUG
+# each program that starts with it: so does the app's shell, and not SAM's helper,
+# which starts first in the box, before its locks are on.
+starts = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+runs() {
+    QT_SCALE_FACTOR=3 "$0" run $app -- last 2>errors | tr '\0' '\n' >out
+    grep -a ^sam-jail errors; grep '=mine$' out | LC_ALL=C sort
+}
+add; mkdir -m 700 $at/home; echo "the file that this start names" >$at/home/last
+for name in LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT GCONV_PATH BASH_ENV PATH HOME XDG_RUNTIME_DIR APPDIR \
+    DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY DISPLAY SSH_AUTH_SOCK QT_SCALE_FACTOR
+do set -- "$@" variable:$name=mine; done
+ask yes true 'launch.arguments=/proc/self/environ  --ozone-platform=x11' variable:LD_DEBUG=files "$@" | tail -n 1
+runs; grep -x -e '[0-9] files' -e /proc/self/environ -e --ozone-platform=x11 -e last -e 'the file .*' out
+grep -a -o 'initialize program: /bin/sh' errors | sort -u; grep -a -c 'initialize program: .*sam-jail' errors
+x11=/tmp/.X11-unix/X79; mkdir -p "${x11%/*}"; rm -f $x11
+python3 -c 'import socket, sys
+socket.socket(socket.AF_UNIX).bind(sys.argv[1])' $x11
+ask yes true desktop.x11=true | tail -n 1; (export DISPLAY=:79; runs | grep DISPLAY); grep ^DISPLAY= out
+rm $x11
+''', '''
+{"data": {"app": "appimage-app-1"}, "ok": true}
+sam-jail: SAM sets the variable APPDIR itself, so the app does not get yours
+sam-jail: SAM sets the variable HOME itself, so the app does not get yours
+sam-jail: SAM sets the variable PATH itself, so the app does not get yours
+sam-jail: SAM sets the variable XDG_RUNTIME_DIR itself, so the app does not get yours
+BASH_ENV=mine
+DBUS_SESSION_BUS_ADDRESS=mine
+DISPLAY=mine
+GCONV_PATH=mine
+LD_AUDIT=mine
+LD_LIBRARY_PATH=mine
+LD_PRELOAD=mine
+QT_SCALE_FACTOR=mine
+SSH_AUTH_SOCK=mine
+WAYLAND_DISPLAY=mine
+3 files
+/proc/self/environ
+--ozone-platform=x11
+last
+the file that this start names
+initialize program: /bin/sh
+0
+{"data": {"app": "appimage-app-1"}, "ok": true}
+sam-jail: SAM sets the variable DISPLAY itself, so the app does not get yours
+WAYLAND_DISPLAY=mine
+DISPLAY=:99
+''']
+
+# Everybody on the computer can read the command line of a process, but its
+# variables only the person themselves, who may keep a secret there. So no command
+# line of a start holds a variable that SAM stored, neither its name nor its value,
+# while a launch argument stands in Bubblewrap's, the helper's and the app's, as in
+# the app's without SAM. The app gets both. The words are new each time, and no
+# command of the test itself holds them once the app runs.
+unseen = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; mkdir -m 700 $at/home; n=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n'); mkfifo $at/home/arg$n
+echo arg$n >argument; echo var$n >variable
+ask yes true "launch.arguments=/proc/self/environ arg$n" variable:var$n=var$n | tail -n 1
+timeout -s KILL 60 "$0" run $app >out 2>errors &
+for i in $(seq 250); do ! grep -a -q -f argument out || break; sleep 0.1; done
+for word in argument variable; do
+    in=$(grep -a -s -l -f $word /proc/[0-9]*/cmdline | sed 's/cmdline$/comm/')
+    echo $word: $(cat /dev/null $in | grep -v -x cat | LC_ALL=C sort -u)
+done
+"$0" stop $app; wait; tr '\0' '\n' <out | grep -f variable | sed "s/$n//g"
+''', '''
+{"data": {"app": "appimage-app-1"}, "ok": true}
+argument: AppRun bwrap sam-jail-inside
+variable:
+Starts of appimage-app-1 that SAM asked to close: 1
+var=var
 ''']
 
 # What a person types wrong gets a sentence with what is possible, and changes
@@ -1589,12 +1766,12 @@ Name=App
 ''', '''
 add; change devices.cameras=true
 for word in --yes desktop.wayland=yes desktop.x11 folder:/one=full folder:/one=off folder:one=read-only \
-    menu.hide_others=yes
+    menu.hide_others=yes variable:a-=x variable:1a=x variable:A= variable:=
 do change $word | cut -c1-114; done
 change desktop.gpu=true menu.hide_others=off desktop.sound=loud; stored; "$0" info $app | grep Hide
 change | head -n 1; "$0" set appimage-none-1 desktop.gpu=true
 ''', '''
-sam-jail: SAM can set no "devices.cameras". It can set network.access, desktop.wayland, desktop.x11, desktop.sound, desktop.gpu, devices.camera, devices.game_controllers, files.user_folders.documents, files.user_folders.downloads, files.user_folders.pictures, files.user_folders.music, files.user_folders.videos, files.user_folders.desktop, files.opened_files, desktop.dbus, desktop.show_in_folder, desktop.media_keys, desktop.screen_sharing, desktop.saved_logins, desktop.ssh_agent, desktop.input_method, desktop.links_unasked, menu.hide_others, files.all_of_usr, engine.nested_sandboxes, and folder:PATH for the folder PATH
+sam-jail: SAM can set no "devices.cameras". It can set network.access, desktop.wayland, desktop.x11, desktop.sound, desktop.gpu, devices.camera, devices.game_controllers, files.user_folders.documents, files.user_folders.downloads, files.user_folders.pictures, files.user_folders.music, files.user_folders.videos, files.user_folders.desktop, files.opened_files, desktop.dbus, desktop.show_in_folder, desktop.media_keys, desktop.screen_sharing, desktop.saved_logins, desktop.ssh_agent, desktop.input_method, desktop.links_unasked, menu.hide_others, files.all_of_usr, engine.nested_sandboxes, launch.arguments, folder:PATH for the folder PATH, and variable:NAME for the variable NAME
 sam-jail: SAM can set no "--yes". It can set network.access, desktop.wayland, desktop.x11, desktop.sound, desktop.
 sam-jail: "desktop.wayland" can be one of these: off, true; not "yes"
 sam-jail: "desktop.x11" can be one of these: off, true; not ""
@@ -1602,6 +1779,10 @@ sam-jail: "folder:/one" can be one of these: off, read-only, read-write; not "fu
 sam-jail: there is no folder "/one" that SAM could take away
 sam-jail: the permissions file names the extra folder "one", which is not an absolute path
 sam-jail: "menu.hide_others" can be one of these: off, true; not "yes"
+sam-jail: the permissions file names the variable "a-", but it needs a name of letters, digits and "_", no digit f
+sam-jail: the permissions file names the variable "1a", but it needs a name of letters, digits and "_", no digit f
+sam-jail: there is no variable "A" that SAM could take away
+sam-jail: there is no variable "" that SAM could take away
 sam-jail: "desktop.sound" can be one of these: off, true; not "loud"
 format=1
     Hide other menu entries for this AppImage: true
@@ -1704,8 +1885,9 @@ uninstall True []
 # which ends with 2, does nothing, and has a reply that is no yes. So it is with
 # words that `set` would pass over: an app that nothing changes for, also behind
 # the changes for another, and one named twice; and where several apps are named,
-# with a first word that is no ID, such as a change. So it is with `info` for an app
-# named twice, and a word that could be no app's ID. And so it is with a preset for
+# with a first word that is no ID, such as a change. So it is with a variable without
+# a "=", which SAM would else take away, with `info` for an app named twice, and with a
+# word that could be no app's ID. And so it is with a preset for
 # an app beside another change, an app's settings for another app or a preset's for
 # another preset, a preset beside an app, and a removal of one that says what to do
 # with files, as a preset has none. Its version tells the contract's number, as
@@ -1731,7 +1913,7 @@ grep -o '^  [a-z][a-z]*' help | tr -d '\n'; echo
 for words in "" lst "list all" add "add App.AppImage --yess" "run $app --open" "logs $app first" "uninstall --yess" "locations --add" \
     "set $app" "set $app $two" "set $app $app desktop.gpu=true" "set $app desktop.gpu=true $app desktop.x11=off" \
     "set $app desktop.gpu=true $two" "set desktop.x11=true $app desktop.gpu=true" "set bad.id $app desktop.gpu=true" \
-    "info $app $app" "info $app --yess" "presets One" \
+    "set $app variable:A" "info $app $app" "info $app --yess" "presets One" \
     "set $app like=preset:One desktop.gpu=true" "set $app like=preset:One like=preset:Two" \
     "set $app like=$two" "set $app $two like=$app" "set preset:One like=preset:Two" \
     "set preset:One like=$app network.access=off" "set preset:One $app network.access=off" \
@@ -1748,7 +1930,7 @@ tr '\n' ' ' <"{replies}/../../../../docs/json.md" | grep -o 'It is now [0-9]*'
   add  list  locations  info  set  presets  set  set  remove  review  run  open  stop  logs  remove  uninstall  doctor  version  help
 2, 0
 sam-jail: SAM does not know this command, or one of its arguments.
-     28 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
+     29 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
 1
 True

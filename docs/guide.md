@@ -5,10 +5,11 @@ which usually may do everything that you may do. A sandbox is a closed room for
 an app: it sees only what you allow.
 
 You can use SAM in its window or on the command line. Both do the same, but for
-three things that only the command line does: removing SAM as a whole, keeping
-what a removed app saved, and [presets](#save-settings-as-a-preset). Start the
-window from your application menu or with `sam-jail-gui`. `sam-jail help` lists all
-commands.
+four things that only the command line does: removing SAM as a whole, keeping
+what a removed app saved, [presets](#save-settings-as-a-preset), and
+[giving an app options for each start](#give-an-app-options-for-each-start). Start
+the window from your application menu or with `sam-jail-gui`. `sam-jail help` lists
+all commands.
 
 SAM's window shows your apps on the left. Click one, or press Enter on it, and
 SAM shows its page on the right. A narrow window shows one side at a time, and
@@ -191,7 +192,9 @@ sam-jail run appimage-example-1
 - **To open a file with it,** use "Open With" in your file manager, or
   `sam-jail open appimage-example-1 ~/Downloads/picture.png`. The app gets this
   one file, and nothing else of its folder.
-- **To give an app arguments,** put them behind `--`, for example
+- **To give an app arguments** for this one start (you can also
+  [store some for each start](#give-an-app-options-for-each-start)), put them behind
+  `--`, for example
   `sam-jail run appimage-example-1 -- --new-window`. If an argument names a
   file, write its full path there, without a link on the way (`realpath FILE`
   prints it), as SAM hands the arguments on as you typed them. Hand the app that
@@ -316,12 +319,45 @@ sam-jail remove preset:Offline
 - A preset holds the network, folders, sound, devices and most of the desktop. It
   leaves alone what depends on the single app: X11, Wayland, the graphics card, the
   desktop services, the input method, sandboxes of its own, the files that you open
-  with it, your SSH agent, and all of `/usr`.
+  with it, your SSH agent, all of `/usr`, and the options for each start (below).
   So an app that may use your SSH agent still may after you gave it a preset. SAM
   says which risky ones of these stay on.
 - `presets` shows the keys that are on; `set` refuses any that no preset holds.
 - If a name has a space in it, put the whole word in quotes:
   `sam-jail set "preset:My games"`.
+
+### Give an app options for each start
+
+Some help pages tell you to start an app with an option, such as `--disable-gpu`, or
+with a variable, such as `QT_SCALE_FACTOR=1.5`. Store it, and SAM hands it to the app
+at each start, also from your menu:
+
+```sh
+sam-jail set appimage-example-1 launch.arguments="--disable-gpu --new-window"
+sam-jail set appimage-example-1 variable:QT_SCALE_FACTOR=1.5
+```
+
+- The first line replaces all launch arguments that the app had, so name them all.
+  SAM cuts them at spaces, also inside quotes, so none can hold a space.
+- Each variable stands for itself, and its value may hold spaces.
+- To take them away, leave the value empty: `launch.arguments=` or
+  `variable:QT_SCALE_FACTOR=`.
+- SAM shows you the whole text and asks, as such an option can weaken the app's own
+  protections or send its data elsewhere. Say yes only if you know what it does.
+- Write no password in the launch arguments, as others who use this computer can
+  read them while the app runs. They can also read the command `sam-jail set` while
+  it runs, also while it waits for your answer, and your shell may keep it in its
+  history. The words of [`undo`](json.md) hold the old value, too.
+- So for a secret in a variable, such as `TOKEN`, close the app and write it by hand
+  into the file `~/.local/share/sam-jail/apps/appimage-example-1/permissions.toml`:
+  `TOKEN = "the secret"` below the line `[launch.variables]`. If that line is not
+  there, write it at the end of the file first. Then confirm the change with
+  `sam-jail review appimage-example-1`, which shows the secret on your screen.
+- You can change them only on the command line. In the window, the app's page has a
+  line for each under "Launching": rest the mouse on it to read the whole text.
+
+[Permissions](permissions.md#launch-arguments-and-variables) says which variables
+SAM sets itself, and in what order the app gets its arguments.
 
 ### Menu entries of other programs
 

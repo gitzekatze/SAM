@@ -84,19 +84,27 @@ window or for people, and may change or go at any time.
   `locations --remove PATH` give the same reply, as it is after the change. The
   `path` of a folder ends with `/`, that of an AppImage does not. What it names
   may be gone.
-- `key` and `value` are what `set` takes. A row with an empty `value` is no
-  setting.
+- `key` and `value` are what `set` takes. A row with an empty `key` is no setting.
+  One with a `key` but without `choices` is for a text of the person's:
+  `launch.arguments`, whose `value` is empty where there are none, and
+  `variable:NAME` for each variable that the app has. An empty text takes either
+  away, but SAM refuses it for a variable that the app does not have. The keys
+  `folder:` and `variable:` stand for a folder and a variable to add: put the path or
+  the name behind them.
 - `undo` in the reply of `set` is what takes the change back, in the form that the
-  next point describes, also for one app.
+  next point describes, also for one app. After a change of a variable it holds the
+  old value. Others who use this computer can read that while `set` runs with it, as
+  they can read the arguments of any command. After `like=preset:NAME` it holds no
+  start option, as a preset changes none.
 - `set` for several apps gives no `app`, but three lists, all of them promised.
   `apps`: the IDs of the apps that SAM changed, at least one, or `ok` is false.
   `left_out`: a sentence for each other app, whose words may change. SAM either
   changed nothing in that app, or could not store all of the change; then the
-  sentence says what the app has now. The exit code is 3 where this list is not
-  empty, so that no script takes the change for done. `undo`: the words that take
-  the change back. Hand them to `set` as they are, each as one argument. SAM judges
-  that like any other change, so it may ask again. The list is empty where every
-  app had the same values before.
+  sentence says what the app has now, but never the text of a start option. The exit
+  code is 3 where this list is not empty, so that no script takes the change for
+  done. `undo`: the words that take the change back. Hand them to `set` as they are,
+  each as one argument. SAM judges that like any other change, so it may ask again.
+  The list is empty where every app had the same values before.
 - `info` for several apps is for SAM's own window, so nothing of that reply is
   promised. It lacks what the reply for one app says of that app: `app`, `name`,
   `icon`, `running`, `state`, `says`, `path`, `shown`, `terminal`, `lost` and

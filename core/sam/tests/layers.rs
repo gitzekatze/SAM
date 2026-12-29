@@ -846,11 +846,12 @@ fn landlock_lets_write_only_below_the_writable_places_and_fences_sockets_and_sig
 // call, as Bubblewrap loads SAM's, it applies Landlock and starts the app
 // with its variables, staying with --stay: the app sees LD_PRELOAD, which
 // the C library's loader complained of once, for the app alone, so it
-// never acted on the helper; the app writes only where it may, neither the
-// report pipe nor another descriptor the helper was handed, SAM's pipe
-// among them, reaches it, it cannot open that pipe through /proc (the
-// helper is not dumpable), and it ignores none of the signals that the
-// helper does here (SIGHUP, SIGINT, SIGQUIT, SIGTERM and SIGTSTP), started
+// never acted on the helper, and a variable whose value holds a "=" and a
+// line break; the app writes only where it may, neither the report pipe
+// nor another descriptor the helper was handed, SAM's pipe and the file
+// with the variables among them, reaches it, it cannot open that pipe
+// through /proc (the helper is not dumpable), and it ignores none of the
+// signals that the helper does here (SIGHUP, SIGINT, SIGQUIT, SIGTERM and SIGTSTP), started
 // as Bubblewrap starts it. The helper reports and ends with the app's own
 // exit code; that it waits for what the app left running, self_unpack.rs
 // shows in a box, where it is process 1. A second --report ends the helper
@@ -867,12 +868,16 @@ fn the_helper_reports_its_layers_then_starts_the_app_with_its_variables() {
     // For the start that comes to its dumpable step, and the one that runs.
     go.write_all(b"11").unwrap();
     let extra = fs::File::open("/dev/null").unwrap();
+    let variables = "LD_PRELOAD=/nonexistent/sam-test.so\0A=b=c\nd\0";
+    fs::write(root.join("set"), variables).unwrap();
+    let variables = fs::File::open(root.join("set")).unwrap();
     let (fd, more, stay) = (end.as_raw_fd(), extra.as_raw_fd(), sam.as_raw_fd());
+    let set = variables.as_raw_fd();
     // printf, not ":": a shell ends at a special built-in's failed redirection.
     // Refused writes and reads complain on stderr; /dev/null is not writable.
     // cat, not the shell, shows the ignored signals: Bash itself ignores
     // SIGQUIT, and gives what it starts the settings it was started with.
-    let script = r#"printf '%s\n' "$LD_PRELOAD"; printf '' > "$1/w/made"; printf '' > "$1/r/made" && echo wrote; for fd in "$2" "$3" "$4"; do [ -e "/proc/self/fd/$fd" ] && echo "open $fd"; done
+    let script = r#"printf '%s\n' "$LD_PRELOAD" "$A"; printf '' > "$1/w/made"; printf '' > "$1/r/made" && echo wrote; for fd in "$2" "$3" "$4" "$5"; do [ -e "/proc/self/fd/$fd" ] && echo "open $fd"; done
 printf '' >> "/proc/$PPID/fd/$4" && echo "opens SAM's pipe"
 LD_PRELOAD= cat /proc/self/status | while read -r k v; do [ "$k" = SigIgn: ] && echo "ignores: $((0x$v & 0x84007))"; done
 exit 7"#;
@@ -927,7 +932,7 @@ exit 7"#;
                     filter: filter.as_ptr().cast_mut(),
                 };
                 let mode = libc::SECCOMP_MODE_FILTER;
-                for at in [fd, more, stay] {
+                for at in [fd, more, stay, set] {
                     if libc::fcntl(at, libc::F_SETFD, 0) != 0 {
                         return Err(io::Error::last_os_error());
                     }
@@ -957,15 +962,11 @@ exit 7"#;
         assert_eq!((out.status.code(), &out.stdout[..]), (Some(127), &b""[..]));
         assert!(said.contains(why), "{said}");
     }
-    let preload = "LD_PRELOAD=/nonexistent/sam-test.so";
     let mut args: Vec<OsString> = vec!["--write".into(), root.join("w").into(), "--set".into()];
-    args.extend([preload, "--", "/bin/sh", "-c", script, "sh"].map(OsString::from));
-    args.extend([
-        root.clone().into(),
-        fd.to_string().into(),
-        more.to_string().into(),
-        stay.to_string().into(),
-    ]);
+    args.push(set.to_string().into());
+    args.extend(["--", "/bin/sh", "-c", script, "sh"].map(OsString::from));
+    args.push(root.clone().into());
+    args.extend([fd, more, stay, set].map(|fd| OsString::from(fd.to_string())));
     let out = start(Some(-1), args);
     drop((end, extra));
     let mut line = String::new();
@@ -978,7 +979,7 @@ exit 7"#;
     );
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "/nonexistent/sam-test.so\nignores: 0\n"
+        "/nonexistent/sam-test.so\nb=c\nd\nignores: 0\n"
     );
     let complaints = errors.matches("from LD_PRELOAD cannot be preloaded");
     assert_eq!(complaints.count(), 1, "{errors}");

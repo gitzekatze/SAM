@@ -129,12 +129,14 @@ END
 # last, and the name of its file, in which the signs that end a line, turn text
 # around or could end the quote are written out, and accents and a joined emoji
 # stand as they are, whatever Rust would write out. A no adds nothing. With a
-# yes SAM stores the text it asked about, byte by byte.
+# yes SAM stores the text it asked about, byte by byte. A start option in a file
+# that somebody hands in stands in the question like any grant.
 shown = ['''
 format = 1 # mine
 network.access = "full"
 desktop.wayland = true
 desktop.links_unasked = true
+launch.arguments = "--one two"
 ''', '''
 [Desktop Entry]
 Name=App
@@ -152,6 +154,7 @@ With these permissions, the app may
 - [Harmless] read its AppImage, "e(accent) \"b\"\n\u{202e} 👩‍💻.AppImage"
 - [Harmless] show windows
 - [Think twice] use every network, and services on this computer
+- [Think twice] start with "--one two", which can weaken the app's own protections or send its data elsewhere
 - [Dangerous] start other programs and send data out by links, without a question
 refused, needs-yes: SAM changed nothing without your yes.
 done: appimage-e-b-1
@@ -159,6 +162,7 @@ format = 1 # mine
 network.access = "full"
 desktop.wayland = true
 desktop.links_unasked = true
+launch.arguments = "--one two"
 ''']
 
 # A new app that wants nothing rated "Think twice". By its own word it records

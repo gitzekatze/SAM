@@ -19,7 +19,10 @@
 // is read-only: a program may listen on a socket in /usr/local, to which that is
 // no hindrance, and somebody may keep a password in a script there. ssh_agent is
 // "Dangerous", also without the network: what the app signs as the person counts
-// elsewhere too. What is worse together than apart has a line of its own.
+// elsewhere too. A start option is "Think twice" whatever it says, as SAM cannot
+// know what an app makes of it: one takes down a browser's own sandbox, another
+// sends all that it loads by somebody's server. What is worse together than apart
+// has a line of its own.
 //
 // Two lines hold whatever the permissions say (always()). An app may read its
 // own AppImage, which holds nothing of the person's: Harmless. In a review the
@@ -33,12 +36,13 @@
 // kernel in reach.
 
 use crate::permissions::{
-    Access, Desktop, Devices, Engine, Files, Network, NetworkAccess, Permissions,
+    Access, Desktop, Devices, Engine, Files, Launch, Network, NetworkAccess, Permissions,
+    ARGUMENTS, VARIABLE,
 };
 use crate::quoted;
 use serde_json::{json, Value};
-use std::fmt;
 use std::path::Path;
+use std::{fmt, iter};
 
 // From ThinkTwice on, `set` asks, and --yes alone is no yes to an add. A reply
 // has it as a code, "think-twice" (docs/json.md).
@@ -146,6 +150,7 @@ impl Permissions {
                     camera,
                 },
             engine: Engine { nested_sandboxes },
+            launch,
         } = self;
         let user = user_folders.iter().map(|(f, access)| {
             let (named, usual) = (format!("your {f:?} folder"), home.join(format!("{f:?}")));
@@ -275,7 +280,34 @@ impl Permissions {
             ),
         ];
         let on = switches.into_iter().filter(|s| s.0);
-        folders.chain(on.map(|s| (s.1, s.2.into()))).collect()
+        let starts = launch.starts().filter(|start| !start.1.is_empty());
+        folders
+            .chain(on.map(|s| (s.1, s.2.into())))
+            .chain(starts.map(|start| (ThinkTwice, start.2)))
+            .collect()
+    }
+}
+
+impl Launch {
+    // Each start option by the key of its row (apps.rs), with its text, empty where
+    // the person gave no launch arguments, and what the app may do by it. That holds
+    // the whole text, as a yes is to that.
+    pub(crate) fn starts(&self) -> impl Iterator<Item = (String, &str, String)> {
+        let arguments = &self.arguments[..];
+        let arguments = (ARGUMENTS.into(), arguments, quoted(arguments));
+        let variables = self.variables.iter().map(|(name, value)| {
+            let what = format!("the variable {}", quoted(format!("{name}={value}")));
+            (format!("{VARIABLE}{name}"), &value[..], what)
+        });
+        iter::once(arguments)
+            .chain(variables)
+            .map(|(key, text, what)| {
+                let words = format!(
+                "start with {what}, which can weaken the app's own protections or send its data \
+                 elsewhere"
+            );
+                (key, text, words)
+            })
     }
 }
 

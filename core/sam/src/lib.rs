@@ -75,7 +75,7 @@ use std::ffi::{CStr, OsStr};
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, FileExt, OpenOptionsExt};
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -266,4 +266,12 @@ const SEALS: SealFlags = SealFlags::SEAL
 // Seals the memory file `file` for good, once it is written.
 fn seal(file: &File) -> io::Result<()> {
     Ok(fcntl_add_seals(file, SEALS)?)
+}
+
+// A sealed memory file named `name` that holds `text`, to be read from its start.
+fn sealed(name: &CStr, text: &[u8]) -> io::Result<File> {
+    let file = memory_file(name)?;
+    file.write_all_at(text, 0)?;
+    seal(&file)?;
+    Ok(file)
 }

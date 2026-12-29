@@ -111,9 +111,10 @@
 //   the box need): it lets the app write /dev (devices' own requests need
 //   it), /proc, /tmp, /var/tmp, the runtime folder, the home and the
 //   places shown writable alone,
-//   starts APP/AppRun with `args` and the app's variables, in its home,
-//   reports, and stays until every process in the box has ended, with the
-//   app's own exit code (sam-jail-inside.rs);
+//   starts APP/AppRun with the app's launch arguments, `args` and the app's
+//   variables, those of the person among them, in its home, reports, and stays
+//   until every process in the box has ended, with the app's own exit code
+//   (sam-jail-inside.rs);
 // - its input, SAM's own, and for its output and its errors SAM's own where
 //   that is a file or a pipe, else a pipe to SAM, which passes them on; but
 //   never a terminal. Where SAM's input and output are one, the app has a
@@ -223,6 +224,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read, Seek, Write};
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
@@ -696,13 +698,32 @@ pub fn start(
         ("XDG_CONFIG_DIRS", OsStr::new(&settings)),
         ("APPIMAGE_EXTRACT_AND_RUN", OsStr::new("1")),
     ];
-    for (name, value) in variables.into_iter().chain(named) {
-        let mut pair = OsString::from(name);
-        pair.push("=");
-        pair.push(value);
-        inside.extend(["--set".into(), pair]);
+    let variables: Vec<_> = variables.into_iter().chain(named).collect();
+    // The person's variables go the same way, so none acts on Bubblewrap, on the
+    // helper before its layers hold, or on another box. Those that SAM sets, here or
+    // for the box, name what the app has there, and count.
+    let launch = &permissions.launch;
+    let given = launch.variables.iter();
+    let given = given.map(|(name, value)| (&name[..], OsStr::new(value)));
+    let given = given.filter(|(name, _)| {
+        let own = b.sets(name) || variables.iter().any(|own| own.0 == *name);
+        if own {
+            tell(&format!(
+                "SAM sets the variable {name} itself, so the app does not get yours"
+            ));
+        }
+        !own
+    });
+    // In a file and not in the command, which every user of the computer can read.
+    let mut set = Vec::new();
+    for (name, value) in variables.iter().copied().chain(given) {
+        set.extend([name.as_bytes(), b"=", value.as_bytes(), b"\0"].concat());
     }
+    let set = crate::sealed(c"sam-variables", &set).map_err(fail)?;
+    inside.extend(["--set".into(), b.pass(set).to_string().into()]);
+    // Behind the "--" all is the app's: its launch arguments, then this start's.
     inside.extend(["--".into(), format!("{APP}/AppRun").into()]);
+    inside.extend(launch.arguments.split_whitespace().map(OsString::from));
     inside.extend(app.args.iter().cloned());
     let (mut command, mut report, held) = boxed(b, &inside, host)?;
     let streams = terminal::streams(&mut command, person, output, errors, log);

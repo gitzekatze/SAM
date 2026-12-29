@@ -60,7 +60,7 @@
 use crate::display::{offers_wayland, offers_x11};
 use crate::inspect::{clean, NAME};
 use crate::intake::{Asked, Prepared, Tool};
-use crate::permissions::{Access, ExtraFolder, Permissions};
+use crate::permissions::{Access, ExtraFolder, Permissions, ARGUMENTS, VARIABLE};
 use crate::places::{self, real_path, unjudged, Host};
 use crate::record::{self, hex, AppId, Record, APPS, SEARCHED};
 use crate::risk::{always, Question, Risk};
@@ -106,8 +106,9 @@ const ONE: &str = "app";
 
 // An app's page, group by group: the title of each, a line of what it is about,
 // and its settings. The first is about them all, and the last about what no
-// setting changes, so neither has any.
-const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
+// setting changes, so neither has any. Nor has "Launching", as what it holds is a
+// text and no choice (rows()).
+const GROUPS: [(&str, &str, &[Row<'static>]); 10] = [
     (
         "Overview",
         "How much this app can reach with the settings below.",
@@ -305,6 +306,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
             ),
         ],
     ),
+    (LAUNCHING, "How SAM starts this app.", &[]),
     (
         "Menu Entries",
         "How this app appears in your application menu.",
@@ -342,13 +344,17 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
     (ALWAYS, "What the app may do whatever you set.", &[]),
 ];
 const FILES: &str = "Files";
+const LAUNCHING: &str = "Launching";
 const ALWAYS: &str = "Always";
 const EXTRAS: [&str; 2] = ["Extra read-only folders", "Extra read/write folders"];
 
-// The `scope` of the row with the key `key`. One without a key only says something
-// of an app, and a folder that a person added is like the usual ones.
+// The `scope` of the row with the key `key`. A folder that a person added is like the
+// usual ones. What else is not in GROUPS is for one app alone: a line that only says
+// something of it, and a start option, which is made for one program and may hold a
+// password. So nothing new gets into a preset unnoticed.
 pub(crate) fn scope(key: &Value) -> &'static str {
-    let other = if key == "" { ONE } else { PRESET };
+    let folder = key.as_str().is_some_and(|key| key.starts_with("folder:"));
+    let other = if folder { PRESET } else { ONE };
     settings()
         .find(|row| key == row.0)
         .map_or(other, |row| row.5)
@@ -556,11 +562,12 @@ pub fn several(host: &Host, ids: &[&str]) -> Result<Value, Error> {
             let words = text("words");
             let same = chosen.map_or(0, |_| words.find("; SAM shows ").unwrap_or(words.len()));
             // Its place on the page: in a group the settings come first, then
-            // the folders that a person added, and then the row that adds one.
+            // the folders or variables that a person added, and then the row that
+            // adds one.
             let at = (
                 GROUPS.iter().position(|group| row["group"] == group.0),
                 settings().position(|of| of.0 == key).unwrap_or(usize::MAX),
-                key == "folder:",
+                key == "folder:" || key == VARIABLE,
                 key,
                 chosen,
                 words[same..].to_owned(),
@@ -618,11 +625,12 @@ const RISKS: [Risk; 4] = [
 // order; how risky all that is on is together (`risk`), as the riskiest row, or
 // empty where nothing is; and what `raises` it, in a sentence, a folder at two
 // levels only once. A folder that a place rule refuses has no rating of its own:
-// with it no app starts.
+// with it no app starts. "off" is a value like any other where a row has no choices.
 pub(crate) fn tell(data: &mut Value, rows: Vec<Value>) {
     (data["risk"], data["raises"]) = ("".into(), "".into());
     for risk in RISKS {
-        let on = rows.iter().filter(|row| row["value"] != "off");
+        let on = rows.iter();
+        let on = on.filter(|row| row["value"] != "off" || row["choices"][0].is_null());
         let on = on.filter(|row| row["rating"] == json!(risk));
         let mut titles: Vec<_> = on.filter_map(|row| row["title"].as_str()).collect();
         titles.dedup();
@@ -737,10 +745,13 @@ pub fn changed(
 // the same way, and "off" an empty one, but where the app could then change
 // what it may only read now. `label` is the title, or what the network is set
 // to, and empty for what is off; all extra folders that the app may only read
-// share one, and so do those that it may change. A row without choices only
-// says something, but for the one by which the person adds a folder. The links
-// in the settings folders and the start places are followed once for all rows;
-// where that fails, each folder's row tries it itself and says why.
+// share one, and so do those that it may change, and all start options. A row
+// without choices only says something, but for the one by which the person adds a
+// folder, and those that take a text (takes_text()): the start options, each with
+// its whole text and the question's own line (starts()), and the one that adds a
+// variable. The links in the settings folders and the start places are followed
+// once for all rows; where that fails, each folder's row tries it itself and says
+// why.
 //
 // `proposed` is the permissions text that SAM proposed for the app (record.rs).
 // Where a setting is another there, `proposal` says so: SAM recommends only to
@@ -861,6 +872,28 @@ fn rows(
             }
             rows.push(line(group, "folder:", "Add a _Folder…", ""));
         }
+        if group == LAUNCHING {
+            for (key, value, words) in permissions.launch.starts() {
+                let (title, about) = match key.strip_prefix(VARIABLE) {
+                    Some(name) => (name, "The app gets it at each start."),
+                    None => (
+                        "Launch arguments",
+                        "Options for the app, cut at spaces, also inside quotes, such as \
+                         --disable-gpu. One at the end that waits for a value takes the first \
+                         file that you open. No password here: others on this computer can read it.",
+                    ),
+                };
+                let mut row = line(group, &key, title, about);
+                if !value.is_empty() {
+                    (row["value"], row["label"]) = (value.into(), "Start options".into());
+                    (row["rating"], row["words"]) = (json!(Risk::ThinkTwice), words.into());
+                }
+                rows.push(row);
+            }
+            let about =
+                "Small settings that an app reads when it starts, such as QT_SCALE_FACTOR=1.5.";
+            rows.push(line(group, VARIABLE, "Environment variables", about));
+        }
     }
     // A title for each line of it: zip would drop one without.
     let titles = [
@@ -922,7 +955,13 @@ fn value(permissions: &Permissions, key: &str, choices: Choices) -> usize {
     choices.iter().position(same).unwrap_or(0)
 }
 
-// The value of the setting `key` in `permissions`.
+// Whether a person gives the setting `key` a text and not one of some choices. An
+// empty text takes it away.
+pub fn takes_text(key: &str) -> bool {
+    key == ARGUMENTS || key.starts_with(VARIABLE)
+}
+
+// The value of the setting `key`, one with choices, in `permissions`.
 fn set_to(permissions: &Permissions, key: &str) -> &'static str {
     let choices = settings().find(|row| row.0 == key).map_or(LEVELS, |r| r.3);
     choices[value(permissions, key, choices)].0
@@ -932,8 +971,10 @@ fn set_to(permissions: &Permissions, key: &str) -> &'static str {
 // app with the folder `app` and with `permissions`.
 fn now(app: &Path, permissions: &Permissions, changes: &[(String, &str)]) -> BTreeSet<String> {
     let has = |(key, _): &(String, _)| {
+        let mut starts = permissions.launch.starts();
         let to = match &key[..] {
             HIDE => ON[usize::from(!app.join("hidden").is_file())].0,
+            text if takes_text(text) => starts.find(|s| s.0 == text).map_or("", |s| s.1),
             _ => set_to(permissions, key),
         };
         format!("{key}={to}")
@@ -943,14 +984,31 @@ fn now(app: &Path, permissions: &Permissions, changes: &[(String, &str)]) -> BTr
 
 // Sets `key` to `value` in `permissions`, both as a row holds them. It fails
 // with what is possible for a key or a value that SAM does not know, and where
-// the folder to take away is not there.
+// the folder or the variable to take away is not there.
 pub(crate) fn put(permissions: &mut Permissions, key: &str, value: &str) -> Result<(), Error> {
+    if takes_text(key) {
+        let launch = &mut permissions.launch;
+        match key.strip_prefix(VARIABLE) {
+            None => launch.arguments = value.into(),
+            Some(name) if value.is_empty() => {
+                launch.variables.remove(name).ok_or_else(|| {
+                    let name = quoted(name);
+                    failed(format!(
+                        "there is no variable {name} that SAM could take away"
+                    ))
+                })?;
+            }
+            Some(name) => drop(launch.variables.insert(name.into(), value.into())),
+        }
+        return Ok(());
+    }
     let path = key.strip_prefix("folder:").map(Path::new);
     let known = settings().find(|row| row.0 == key).map(|row| row.3);
     let Some(choices) = known.or(path.map(|_| LEVELS)) else {
         let keys: Vec<_> = settings().map(|row| row.0).collect();
         return Err(failed(format!(
-            "SAM can set no {}. It can set {}, and folder:PATH for the folder PATH",
+            "SAM can set no {}. It can set {}, {ARGUMENTS}, folder:PATH for the folder PATH, and \
+             {VARIABLE}NAME for the variable NAME",
             quoted(key),
             keys.join(", ")
         )));
@@ -1064,9 +1122,10 @@ fn takes(id: &AppId, was: &Permissions, changes: &[(String, &str)]) -> Option<St
     Some(format!("SAM takes from {}: {what}", id.as_str()))
 }
 
-// The settings `all` without those that no preset holds. A folder that a file by
-// hand names twice has its last level.
+// The settings `all` without those that no preset holds, and so without start options.
+// A folder that a file by hand names twice has its last level.
 pub(crate) fn shared(mut all: Permissions) -> Result<Permissions, Error> {
+    all.launch = Default::default();
     for ExtraFolder { path, access } in all.files.extra_folders.clone() {
         let key = format!("folder:{}", path.display());
         put(&mut all, &key, LEVELS[access as usize + 1].0)?;
@@ -1145,8 +1204,11 @@ impl Change {
         for (key, to) in changes {
             let key = key.as_ref();
             put(&mut then, key, to)?;
-            // Never more than `was`, also where a key comes twice.
-            if *to == "off" || *to == "read-only" && value(&less, key, LEVELS) == 2 {
+            // Never more than `was`, also where a key comes twice. A text may be
+            // "off" too, and is then as new as any other.
+            if !takes_text(key)
+                && (*to == "off" || *to == "read-only" && value(&less, key, LEVELS) == 2)
+            {
                 let _ = put(&mut less, key, to);
             }
         }
@@ -1300,10 +1362,12 @@ pub fn set(
             if like {
                 change.asks |= !change.may.is_empty();
                 lost.extend(takes(&id, &was, &changes));
-                // Of what no preset holds, these rows alone are "Think twice" or worse.
+                // Of what no preset holds, these rows alone are "Think twice" or worse,
+                // and so is any start option (risk.rs).
                 let on =
                     settings().filter(|row| row.5 == ALL && row.4 && set_to(&was, row.0) != "off");
-                for title in on.map(|row| row.1) {
+                let text = was.launch != Default::default();
+                for title in on.map(|row| row.1).chain(text.then_some("Start options")) {
                     if !stays.contains(&title) {
                         stays.push(title);
                     }
@@ -1395,7 +1459,12 @@ pub fn set(
             Ok(()) => done.apps.push(name.into()),
             Err(why) if one => return Err(why),
             Err(why) => {
-                let has = match &has.into_iter().collect::<Vec<_>>()[..] {
+                // A stored text may be a password, so of that the key alone.
+                let has = has.iter().map(|now| match now.split_once('=') {
+                    Some((key, text)) if takes_text(key) && !text.is_empty() => key,
+                    _ => now,
+                });
+                let has = match &has.collect::<Vec<_>>()[..] {
                     [] => format!("Confirm its settings: sam-jail review {name}"),
                     has => format!("It has {} now", escaped(&has.join(", "))),
                 };

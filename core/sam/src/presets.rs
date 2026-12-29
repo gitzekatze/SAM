@@ -128,13 +128,14 @@ pub fn set(
         _ => {
             let mut preset = read(home, name)?;
             for (key, to) in changes {
+                // It knows each key, and names all where there is no such one.
+                put(&mut preset, key, to)?;
                 if apps::scope(&json!(key)) != apps::PRESET {
                     return Err(failed(format!(
                         "{} depends on the app, so no preset holds it",
                         quoted(key)
                     )));
                 }
-                put(&mut preset, key, to)?;
             }
             (false, preset)
         }

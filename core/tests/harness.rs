@@ -413,6 +413,7 @@
 //               ssh_agent }          (each true or false)
 //   devices = { game_controllers, camera }
 //   engine = { nested_sandboxes }
+//   launch = { arguments = "--disable-gpu", variables = { QT_SCALE_FACTOR = "1.5" } }
 //
 // User folders are desktop, documents, downloads, music, pictures and
 // videos; access is "read-only" or "read-write".

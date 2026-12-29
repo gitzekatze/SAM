@@ -88,7 +88,8 @@ pub fn tags(rows: &[Row]) -> Vec<gtk::Label> {
     }
     let tag = |(row, risk, says): (&Row, usize, String)| {
         let tag = label("sam-tag", &row.label, TONES[risk]);
-        if row.value == "read-only" {
+        // A start option with this very text is no folder.
+        if row.value == "read-only" && !row.choices.is_empty() {
             tag.add_css_class("sam-part");
         }
         tag.set_tooltip_text(Some(&says));

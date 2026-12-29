@@ -75,7 +75,8 @@
 // it cannot show, and fails only where it shows none (apps::several). It changes
 // and locks nothing. set changes such rows, all of them or none, by their
 // KEY: VALUE is one of the row's choices, and "off" takes away; folder:PATH is
-// the folder PATH, one the app has or a new one (apps::set). It refuses while
+// the folder PATH, one the app has or a new one (apps::set). For launch.arguments
+// and variable:NAME it is a text, and an empty one takes away. It refuses while
 // the app runs, and where the settings changed outside SAM until a review. It
 // writes the permissions file anew, without comments. The words may name several
 // apps, before what changes for them all, and then others with changes of their
@@ -189,9 +190,11 @@
 //   choices has the `rating` that it would bring, "off" an empty one, but where the
 //   app could then change what it may only read now. Its `label` is a word or two
 //   for a glance at what is on, empty where SAM has none; rows may share one, as
-//   the folders beside the usual ones do. A row without choices only tells something, but for the one
-//   with the key "folder:", which adds a folder. Three sentences of a row are
-//   empty where there is nothing to say: `proposal`, what SAM recommends where
+//   the folders beside the usual ones do. A row without choices only tells
+//   something where it has no key. With one it takes a text, "launch.arguments" and
+//   "variable:NAME" with the one that is set as `value`, or adds what follows the
+//   key, "folder:" a folder and "variable:" a variable. Three sentences of a row
+//   are empty where there is nothing to say: `proposal`, what SAM recommends where
 //   more is on than it proposed, or what it proposed where less is; `hint`, what
 //   the app may miss by the setting, which at most one row says; and `lacks`,
 //   what this computer lacks for it. A broken app has no rows, no risk and
@@ -571,7 +574,8 @@ fn informed(ids: &[&str]) -> Result<(String, Value), Error> {
         lines.extend(page);
         lines.push(format!(
             "Change one with `sam-jail set {id} KEY=VALUE`. The key folder:PATH with read-only or \
-             read-write adds the folder PATH."
+             read-write adds the folder PATH. The key launch.arguments takes options for each \
+             start, and variable:NAME the value of the variable NAME."
         ));
     }
     Ok((lines.join("\n"), data))
@@ -585,7 +589,8 @@ fn page<'a>(rows: impl Iterator<Item = &'a Value>) -> Vec<String> {
     for row in rows {
         let [group, key, title, value, rating, words] =
             ["group", "key", "title", "value", "rating", "words"].map(|key| text(row, key));
-        if key == "folder:" {
+        // What adds a folder or a variable, and launch arguments that are not there.
+        if value.is_empty() && !key.is_empty() {
             continue;
         }
         let of: Vec<_> = each(&row["apps"]).filter_map(Value::as_str).collect();
@@ -603,7 +608,8 @@ fn page<'a>(rows: impl Iterator<Item = &'a Value>) -> Vec<String> {
         if !rating.is_empty() {
             rating = format!("[{rating}] ");
         }
-        if value.is_empty() {
+        // The words of a start option hold its text, escaped.
+        if value.is_empty() || apps::takes_text(key) {
             lines.push(format!("    {title}: {rating}{words}"));
             continue;
         }
@@ -622,7 +628,8 @@ fn page<'a>(rows: impl Iterator<Item = &'a Value>) -> Vec<String> {
 // ":", and "like" comes with a "=". None where nothing changes for an app, one is
 // named twice, or "like" is not alone, as SAM would else pass over a word, and
 // where the first of several is no ID, as SAM would else say that word in its
-// question. No value holds a "=", but a folder's path may, and a preset's name.
+// question. A folder's path may hold a "=", and so may a preset's name and a start
+// option's text, which nobody takes away by a word without one.
 //
 // `first` may also be a preset, "preset:NAME", but then no app stands beside it.
 // There may be no change of it, and "like" names an app, while for an app it names
@@ -633,10 +640,14 @@ fn changes<'a>(first: &'a str, words: &[&'a str]) -> Option<Vec<apps::Changes<'a
     let (mut all, mut group): (Vec<apps::Changes>, _) = (vec![(first, vec![])], 0);
     for word in words {
         if AppId::new(word).is_err() {
-            let change = match word.strip_prefix("like=") {
-                Some(from) => ("like", from),
-                None => word.rsplit_once('=').unwrap_or((word, "")),
+            let cut = match word.starts_with("folder:") {
+                true => word.rsplit_once('='),
+                false => word.split_once('='),
             };
+            if cut.is_none() && apps::takes_text(word) {
+                return None;
+            }
+            let change = cut.unwrap_or((word, ""));
             all[group..].iter_mut().for_each(|app| app.1.push(change));
             continue;
         }

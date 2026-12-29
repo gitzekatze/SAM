@@ -81,7 +81,8 @@ write("stand-in/new.json", replies)
 
 # So has the page of an app whose switches and lists each have the longest label
 # for a risk and all that SAM can say of a setting. A piece of advice brings the
-# setting that it speaks of into sight.
+# setting that it speaks of into sight. A start option is on, whatever its text
+# says, also "off".
 replies = open("stand-in/info.json").read()
 most = json.loads(replies)
 most["data"].update(risk="dangerous", raises="Set by the riskiest: all")
@@ -89,11 +90,14 @@ for row in most["data"]["rows"]:
     if row["choices"]:
         row.update(value=row["choices"][-1]["value"], rating="dangerous", proposal="SAM recommends: Off")
         row.update(hint=f"Advice about {row['title']}", lacks=f"No server for {row['title']}")
+start = {"key": "variable:LANG", "title": "LANG", "value": "off", "rating": "think-twice", "words": "start with it"}
+most["data"]["rows"].append({**most["data"]["rows"][-1], **start})
 write("stand-in/info.json", json.dumps(most))
 pick("appimage-example-1")
 top("<b> & _x")
 gone("AppImages found")
 see("Risk of these settings", lambda part: "Dangerous" in lines(part))
+see("LANG", lambda part: "Think twice" in lines(part) and "Think twice: start with it" in part.get_description())
 see("No server for Documents")
 see("Update from a File…", lambda part: button(part, "Update from a File…", True) and places())
 run("grim", "large-text-app.png")
