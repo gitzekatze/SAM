@@ -348,10 +348,13 @@ const LAUNCHING: &str = "Launching";
 const ALWAYS: &str = "Always";
 const EXTRAS: [&str; 2] = ["Extra read-only folders", "Extra read/write folders"];
 
-// The `scope` of the row with the key `key`. One without a key only says something
-// of an app, and a folder that a person added is like the usual ones.
+// The `scope` of the row with the key `key`. A folder that a person added is like the
+// usual ones. What else is not in GROUPS is for one app alone: a line that only says
+// something of it, and a start option, which is made for one program and may hold a
+// password. So nothing new gets into a preset unnoticed.
 pub(crate) fn scope(key: &Value) -> &'static str {
-    let other = if key == "" { ONE } else { PRESET };
+    let folder = key.as_str().is_some_and(|key| key.starts_with("folder:"));
+    let other = if folder { PRESET } else { ONE };
     settings()
         .find(|row| key == row.0)
         .map_or(other, |row| row.5)
@@ -1119,9 +1122,10 @@ fn takes(id: &AppId, was: &Permissions, changes: &[(String, &str)]) -> Option<St
     Some(format!("SAM takes from {}: {what}", id.as_str()))
 }
 
-// The settings `all` without those that no preset holds. A folder that a file by
-// hand names twice has its last level.
+// The settings `all` without those that no preset holds, and so without start options.
+// A folder that a file by hand names twice has its last level.
 pub(crate) fn shared(mut all: Permissions) -> Result<Permissions, Error> {
+    all.launch = Default::default();
     for ExtraFolder { path, access } in all.files.extra_folders.clone() {
         let key = format!("folder:{}", path.display());
         put(&mut all, &key, LEVELS[access as usize + 1].0)?;
