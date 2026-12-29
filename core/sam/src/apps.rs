@@ -1,5 +1,7 @@
 // The list of SAM's apps, with what each needs before it starts, and of the
-// AppImages in the usual folders that SAM does not have yet.
+// AppImages that SAM does not have yet: those in the usual folders and in the
+// folders that the person added, and those that the menu or the login starts
+// without SAM.
 //
 // An app whose record or settings SAM cannot use is in the list all the same,
 // with why, so that the person sees it and can remove it. The list tries no
@@ -8,14 +10,31 @@
 // a place rule refuses (places.rs), a link in the app's home, or for want of
 // something of this computer's (run.rs).
 //
-// The usual folders, Downloads among them, are the person's, and other programs
-// may write there too, as may an app that is granted one of them read-write.
-// So SAM takes only a regular file, right in one of them, opens it without
-// waiting and follows no link to it, and reads no more than the few bytes that
-// tell a whole AppImage for this computer (intake::image), whatever the file
-// is called. It looks at so many names of a folder (NAMES) and lists so many
-// files (FOUND) at most. A name or a file's bytes can lie: the list promises
-// nothing about a file, and an add looks at it as at any other.
+// These folders, Downloads among them, are the person's, and other programs may
+// write there too, as may an app that is granted one of them read-write. So
+// SAM takes only a regular file, opens it without waiting and follows no link
+// to it, and reads no more than the few bytes that tell a whole AppImage for
+// this computer (intake::image), whatever the file is called. A name or a
+// file's bytes can lie: the list promises nothing about a file, and an add
+// looks at it as at any other.
+//
+// The system's own tool names the files (FIND): those in a folder, in the
+// folders there and in the folders in those, as people sort AppImages by kind
+// and version; deeper lies mostly what a program unpacked. On the way down it
+// follows no link, so it never goes round or leaves the folder; it stays on the
+// folder's drive, as a home may hold a network's drive that nobody named; and it
+// enters no folder whose name begins with a dot, nor Snap's, where programs
+// keep their data. What lies in the folder of an app of SAM's does not count,
+// wherever the person keeps those.
+//
+// A folder may be a whole home or hold a million files, and a network drive may
+// not answer. So the tool gets one second for each folder, and SAM takes what it
+// named by then. A tool that waits for a dead drive cannot even be ended: SAM
+// goes on without it after WAIT, and ends all the same. It looks at the files
+// for as long again, and lists so many at most (FOUND). Each folder has a thread
+// of its own, and so have the entries of the menu, so that one that hangs keeps
+// back no other. For the paths in those entries SAM looks itself, with the limit
+// that menu.rs tells of.
 //
 // In the reply no field is ever missing or null; an empty text means none. The
 // `path` of a file found and the `icon` are exact paths, to open and not to
@@ -34,14 +53,18 @@
 use crate::inspect::{clean, NAME};
 use crate::permissions::{Access, ExtraFolder, Permissions};
 use crate::places::{self, downloads, Host};
-use crate::record::{self, AppId, Record, APPS};
+use crate::record::{self, hex, AppId, Record, APPS, SEARCHED};
 use crate::risk::{always, Question, Risk};
 use crate::{escaped, intake, menu, open_read_only, quoted, replace, run, Error};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{symlink, MetadataExt};
 use std::path::{Path, PathBuf};
-use std::{fs, io, iter};
+use std::process::Command;
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+use std::{env, fs, io, iter};
 
 // What a setting can be beside "off": each value with its title.
 type Choices = &'static [(&'static str, &'static str)];
@@ -86,10 +109,13 @@ const ROWS: [(&str, &str, Choices, bool); 20] = [
 ];
 const EXTRA: &str = "Other Folders";
 
-// Where people keep AppImages, below the home; found() adds Downloads.
+// Where people keep AppImages, below the home; found() adds Downloads and what
+// the person added; and the bounds of the search (see the top of this file).
 const FOLDERS: [&str; 4] = ["Applications", "AppImages", ".local/bin", "bin"];
-const NAMES: usize = 10_000;
+const FIND: &str = "-xdev -mindepth 1 -maxdepth 3 -type d ( -name .* -o -name snap ) -prune -o \
+                    -type f -print0";
 const FOUND: usize = 100;
+const WAIT: Duration = Duration::from_secs(2);
 
 // All of it, for the home `home` and the runtime folder `runtime`, without
 // which SAM could not tell what runs. What adds that were killed left goes
@@ -100,6 +126,32 @@ pub fn list(home: &Path, runtime: &Path) -> Value {
     ids.sort();
     let apps: Vec<_> = ids.iter().map(|id| app(home, runtime, id)).collect();
     json!({"apps": apps, "found": found(home)})
+}
+
+// The folders that the person added to the search, after `change`: a folder, and
+// whether SAM searches it from now on. One to search must be there, or nobody
+// would notice a name typed wrong; one that is gone can go. For each there is a
+// link in a folder of SAM's own, which no app reaches (place rule 3), named by
+// the checksum of the path. So no file has to be written anew with each change,
+// or read, that could be damaged.
+pub fn searched(home: &Path, change: Option<(&Path, bool)>) -> io::Result<BTreeSet<PathBuf>> {
+    let links = home.join(SEARCHED);
+    if let Some((folder, search)) = change {
+        // With one "/" at its end, however the person wrote it.
+        let folder = std::path::absolute(folder.join(""))?;
+        let name = hex(&Sha256::digest(folder.as_os_str().as_encoded_bytes()));
+        let link = links.join(name);
+        if search {
+            fs::read_dir(&folder)?;
+            crate::private_folders(&links)?;
+            let _ = fs::remove_file(&link);
+            symlink(folder, link)?;
+        } else {
+            fs::remove_file(link)?;
+        }
+    }
+    let links = fs::read_dir(links).into_iter().flatten().flatten();
+    Ok(links.flat_map(|link| fs::read_link(link.path())).collect())
 }
 
 // The app `id`: its ID, its name, its icon's file, whether it runs, and its
@@ -470,35 +522,55 @@ pub fn set(
     Ok(change.read_only)
 }
 
-// The AppImages in the usual folders of `home`, each once, but for those SAM
-// has an app from. Each comes with the app it may be another version of: the
-// one app whose ID its name would give it too, if there is exactly one. A file
-// from before the version SAM has of such an app is left out, or each new
-// version would leave the old one as an offer. The Downloads folder comes last,
-// so that what lies there crowds nothing out of the other folders' share of
-// FOUND.
+// The AppImages that SAM finds for `home`, each once, but for those SAM has an
+// app from. Each comes with the app it may be another version of: the one app
+// whose ID its name would give it too, if there is exactly one. A file from
+// before the version SAM has of such an app is left out, or each new version
+// would leave the old one as an offer. What the menu starts comes first, as it
+// runs without a box today, and the Downloads folder last, so that what lies
+// there crowds nothing out of the others' share of FOUND. An entry may name
+// anything, such as a device, which SAM must not even open.
 fn found(home: &Path) -> Vec<Value> {
+    let start = Instant::now();
+    let menu = thread::spawn(|| {
+        let host = Host::new(|name| env::var_os(name));
+        let started = host
+            .iter()
+            .flat_map(menu::all)
+            .flat_map(|at| menu::starts(&at));
+        started.filter(|at| at.is_file()).collect()
+    });
+    let usual = FOLDERS.iter().map(|f| home.join(f));
+    let own = searched(home, None).into_iter().flatten();
+    let folders = usual.chain(own).chain([downloads(home)]);
+    let folders = folders.map(|folder| thread::spawn(|| files(folder)));
+    let all: Vec<_> = iter::once(menu).chain(folders).collect();
+    while start.elapsed() < WAIT && !all.iter().all(JoinHandle::is_finished) {
+        thread::sleep(WAIT / 100);
+    }
     let had: Vec<_> = record::all(home).collect();
     let file = |m: &fs::Metadata| (m.dev(), m.ino());
     let known = had.iter().flat_map(|r| fs::metadata(&r.appimage));
     let mut known: BTreeSet<_> = known.map(|m| file(&m)).collect();
-    let folders = FOLDERS.iter().map(|f| home.join(f));
-    let folders = folders.chain([downloads(home)]).flat_map(fs::read_dir);
-    let found = folders.flat_map(|f| f.flatten().take(NAMES));
-    let found = found.filter_map(|entry| {
-        let path = entry.path();
+    let paths = all
+        .into_iter()
+        .filter(JoinHandle::is_finished)
+        .flat_map(|all| all.join().unwrap_or_default())
+        .take_while(|_| start.elapsed() < 2 * WAIT);
+    let found = paths.filter_map(|path| {
         let at = path.to_str()?;
         let flags = libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_NOFOLLOW;
         let opened = open_read_only(&path, flags).ok()?;
         let m = opened.metadata().ok().filter(|m| m.is_file())?;
         intake::image(&opened, &path).ok()?;
+        let ours = |at: &Path| at.join("record.toml").exists();
         let of = had.iter().filter(|r| intake::alike(&r.id, &path));
         let of: Vec<_> = of.collect();
         let since = |r: &&Record| {
             let taken = &r.fingerprint;
             (taken.changed, taken.changed_ns) > (m.ctime(), m.ctime_nsec())
         };
-        if of.iter().any(since) || !known.insert(file(&m)) {
+        if path.ancestors().any(ours) || of.iter().any(since) || !known.insert(file(&m)) {
             return None;
         }
         let of = match of[..] {
@@ -510,4 +582,18 @@ fn found(home: &Path) -> Vec<Value> {
     let mut found: Vec<_> = found.take(FOUND).collect();
     found.sort_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));
     found
+}
+
+// The files in `folder` and below it, as FIND names them; found() takes none
+// whose path is not all text. The folder's path is absolute, so the tool takes
+// it for no option.
+fn files(folder: PathBuf) -> Vec<PathBuf> {
+    let find = Command::new("/usr/bin/timeout")
+        .args(["1", "/usr/bin/find", "-H"])
+        .arg(folder)
+        .args(FIND.split_whitespace())
+        .output();
+    let names = find.map_or(vec![], |out| out.stdout);
+    let names = String::from_utf8_lossy(&names);
+    names.split('\0').map(PathBuf::from).collect()
 }

@@ -71,11 +71,13 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 // SAM's own folders, named like its program: below the home its data, with the
-// folder of its apps, and its state, and in the runtime folder the starts that
-// run, with the apps' locks (run.rs). No app may see them (places.rs), so each
-// name stands here alone.
+// folder of its apps and that of the links to the folders it searches (apps.rs),
+// and its state, and in the runtime folder the starts that run, with the apps'
+// locks (run.rs). No app may see them (places.rs), so each name stands here
+// alone.
 pub const DATA: &str = ".local/share/sam-jail";
 pub const APPS: &str = ".local/share/sam-jail/apps";
+pub const SEARCHED: &str = ".local/share/sam-jail/searched";
 pub const STATE: &str = ".local/state/sam-jail";
 pub const STARTS: &str = "sam-jail";
 
