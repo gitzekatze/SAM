@@ -9,7 +9,7 @@ three things that only the command line does: removing SAM as a whole, keeping
 what a removed app saved, and
 [giving an app options for each start](#give-an-app-options-for-each-start). Start
 the window from your application menu or with `sam-jail-gui`. `sam-jail help` lists
-all commands.
+all commands, and so does `--help` right behind a command.
 
 SAM's window shows your apps on the left. Click one, or press Enter on it, and
 SAM shows its page on the right. A narrow window shows one side at a time, and
@@ -236,7 +236,7 @@ without asking" takes these questions away.
 - **Overview:** how risky the settings of this app are together, and which of
   them raises that. *What raises the risk* opens a list of all that is on and
   more than harmless. If your computer lacks something that the app needs, such
-  as PipeWire for sound, SAM says so here.
+  as PipeWire for sound or a folder that you allowed, SAM says so here.
 - **Advice:** what SAM noticed about the app, such as something that it may miss.
   Click a line with an arrow to go to its setting. That alone changes nothing.
 - **The settings,** in groups: a switch or a list for each, and what it is for.

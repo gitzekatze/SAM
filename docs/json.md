@@ -112,9 +112,10 @@ window or for people, and may change or go at any time.
   `left_out`: a sentence for each other app, whose words may change. SAM either
   changed nothing in that app, also where the person chose to change only the others,
   or could not store all of the change; then the sentence says what the app has now,
-  but never the text of a start option. The exit code is 3 where this list is not
-  empty, so that no script takes the change for done. `running`: how many of the
-  apps in it run. `kept`: how many of them the person chose to leave as they are.
+  but never the text of a start option. For one app alone, `ok` is false then, and
+  `error` is that sentence. The exit code is 3 where this list is not empty, so that
+  no script takes the change for done. `running`: how many of the apps in it run.
+  `kept`: how many of them the person chose to leave as they are.
   `undo`: the words that take the change back. Hand them to `set` as they are, each
   as one argument. SAM judges that like any other change, so it may ask again. The
   list is empty where every app had the same values before. The same change for several apps needs the person's yes also
