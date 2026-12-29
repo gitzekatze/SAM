@@ -592,7 +592,8 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 # whether it is on or off, and is no way around that question in one change. `undo`
 # brings back each of the three, and off once more changes nothing.
 #
-# A preset gets no folder that is off from an app, but may have one of its own.
+# A preset gets no folder that is off from an app, but may have one of its own. That
+# comes to no app, whose own folders are off then.
 listed = ['''
 format = 1
 ''', '''
@@ -616,7 +617,8 @@ ask yes true "folder:$PWD/b=read-write" | tail -n 1; ask no true "folder:$PWD/b=
 for to in off remove listed; do ask no true "folder:$PWD/b=$to" "folder:$PWD/b=read-write"; done
 echo; rm b; mkdir b; ask no true "folder:$PWD/b=off"; undo "folder:$PWD/b=remove"; stored; back no; stored
 undo "folder:$PWD/a=remove"; stored; back no; stored
-echo; preset One no true like=$app; held One; preset One no true "folder:$PWD/a=off"; held One
+echo; preset One no true like=$app; held One; preset One no true folder:/a=listed "folder:$PWD/a=off"; held One
+undo like=preset:One; stored; back no; stored
 preset One no true "folder:$PWD/a=remove"; held One
 echo; rmdir b; ln -s .ssh b; own; ask no true "folder:$PWD/b=read-only"
 "$0" --json run $app 2>/dev/null | grep -o '"ok":true'
@@ -665,14 +667,65 @@ files.extra_folders=[{'path': '{root}/listed/a', 'access': 'read-only'}] files.f
 {"data": {"preset": "One"}, "ok": true}
 files.extra_folders=[{'path': '{root}/listed/a', 'access': 'read-only'}] format=1
 {"data": {"preset": "One"}, "ok": true}
-files.folders_off=['{root}/listed/a'] format=1
+files.folders_off=['/a', '{root}/listed/a'] format=1
+{"note": "SAM takes from appimage-app-1: \"{root}/listed/a\""}
+{"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "undo": ["appimage-app-1", "folder:{root}/listed/a=read-only"]}, "ok": true}
+files.folders_off=['{root}/listed/a', '{root}/listed/b'] format=1
+{"data": {"app": "appimage-app-1"}, "ok": true}
+files.extra_folders=[{'path': '{root}/listed/a', 'access': 'read-only'}] files.folders_off=['{root}/listed/b'] format=1
 {"data": {"preset": "One"}, "ok": true}
-format=1
+files.folders_off=['/a'] format=1
 
 folder:{root}/listed/a | read-only | Extra read-only folders | some-access | read "{root}/listed/a" | A folder beside those above. |  | some-access | think-twice
 folder:{root}/listed/b | off |  | refused | place rule 2: the extra folder "{root}/listed/b", which leads to "{root}/listed/.ssh", is "{root}/listed/.ssh", an entry at the top of the home whose name starts with a dot; SAM never shows those | A folder beside those above, which leads to "{root}/listed/.ssh" now. |  | refused | refused
 {"data": {"answer": "refused-place"}, "error": "place rule 2: the extra folder \"{root}/listed/b\", which leads to \"{root}/listed/.ssh\", is \"{root}/listed/.ssh\", an entry at the top of the home whose name starts with a dot; SAM never shows those", "ok": false}
 "ok":true
+''']
+
+# A folder that is off gives the app nothing, but one that is on may hold it. Then the
+# app reaches it all the same, and the row says so, on the page and in the list for a
+# person, by the places to which links lead: of a folder that the person added, and of a
+# user folder. Without the larger folder it says nothing. On the page of several apps
+# the two are rows of their own, as is a folder that is on for one and off for another.
+reaches = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+mkdir -p big/docs big/kept; ln -s big/docs Documents; ln -s big/kept kept; add; add Two
+folders() {
+    "$0" --json info "$@" | python3 -c 'import json, sys
+for row in json.load(sys.stdin)["data"]["rows"]:
+    if row["reached"] or row["key"].startswith("folder:/"):
+        print(*filter(None, [row["key"] + "=" + row["value"], *row["apps"], row["reached"]]), sep=" | ")'
+}
+for id in $app $two; do
+    python3 ask.py "$0" $id no true "folder:$PWD/kept=listed" "folder:$PWD/big=read-only"
+done
+folders $app; "$0" info $app | grep "still reaches"; "$0" info $app $two | grep "still reaches"
+echo; python3 ask.py "$0" $two no true "folder:$PWD/big=off"; folders $two; "$0" info $two | grep "still reaches"
+echo; folders $app $two
+''', '''
+{"data": {"app": "appimage-app-1"}, "ok": true}
+{"data": {"app": "appimage-two-1"}, "ok": true}
+files.user_folders.documents=off | The app still reaches this folder through "{root}/reaches/big".
+folder:{root}/reaches/big=read-only
+folder:{root}/reaches/kept=off | The app still reaches this folder through "{root}/reaches/big".
+        The app still reaches this folder through "{root}/reaches/big".
+        The app still reaches this folder through "{root}/reaches/big".
+        The app still reaches this folder through "{root}/reaches/big".
+        The app still reaches this folder through "{root}/reaches/big".
+
+{"data": {"app": "appimage-two-1"}, "ok": true}
+folder:{root}/reaches/big=off
+folder:{root}/reaches/kept=off
+
+files.user_folders.documents=off | appimage-app-1 | The app still reaches this folder through "{root}/reaches/big".
+folder:{root}/reaches/big=off | appimage-two-1
+folder:{root}/reaches/big=read-only | appimage-app-1
+folder:{root}/reaches/kept=off | appimage-two-1
+folder:{root}/reaches/kept=off | appimage-app-1 | The app still reaches this folder through "{root}/reaches/big".
 ''']
 
 # A folder that an app may only read stays so inside one that it may change. So
@@ -682,13 +735,15 @@ folder:{root}/listed/b | off |  | refused | place rule 2: the extra folder "{roo
 # names twice, first to change; about a user folder in a granted folder, and one
 # of two paths to one place; beside a user folder that the app may change from
 # then on, which alone needs no question; and wherever SAM's record cannot tell
-# the places apart, as one whose name is no valid text.
-inside = ['''
+# the places apart, as one whose name is no valid text. `undo` brings a folder that a
+# file names twice back at the lesser of its two levels, which is what the app had.
+inside =['''
 format = 1
 files.user_folders.documents = "read-only"
 files.extra_folders = [
     { path = "/work", access = "read-write" }, { path = "/work/kept", access = "read-only" },
     { path = "/twice", access = "read-write" }, { path = "/twice", access = "read-only" },
+    { path = "/again", access = "read-only" }, { path = "/again", access = "read-write" },
 ]
 ''', '''
 [Desktop Entry]
@@ -703,6 +758,7 @@ for row in json.load(sys.stdin)["data"]["rows"]:
         print(*(choice["value"] + ": " + choice["rating"] for choice in row["choices"]), sep=", ")'
 ask no true folder:/work/kept=off; ask no true folder:/work/kept=remove
 ask no true folder:/work=read-only; ask no true folder:/work/kept=off
+undo=1 python3 ask.py "$0" $app no true folder:/again=off | grep -o '"undo": .*]'
 echo; ask no true folder:/twice=read-write
 ask yes true "folder:$PWD/all=read-write" "folder:$PWD/link=read-write" \
     "folder:$PWD/same=read-only" | tail -n 1
@@ -721,6 +777,7 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 {"data": {"app": "appimage-app-1"}, "ok": true}
+"undo": ["appimage-app-1", "folder:/again=read-only"]
 
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] change what it could only read in "/twice"
@@ -1310,7 +1367,7 @@ def note(row):
     return row["words"].partition("; SAM shows ")[2]
 
 def like(row, own):
-    parts = ["group", "key", "title", "line", "value", "label"] + ["words"] * (not row["value"])
+    parts = ["group", "key", "title", "line", "value", "label", "reached"] +["words"] * (not row["value"])
     return all(row[part] == own[part] for part in parts) and note(row) == note(own)
 
 data = info(*sys.argv[2:])
