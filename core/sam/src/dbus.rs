@@ -409,7 +409,7 @@ pub fn filter(
             Ok(begun) => break begun,
             Err(_) if named.is_some() => {
                 tell(&no_screen(
-                    "systemd started nothing under its name",
+                    "SAM's filter did not start under its name",
                     "Check that \"systemctl --user\" answers",
                 ));
                 may.desktop.screen_sharing = false;
@@ -465,8 +465,9 @@ fn portals(
         (*screen, *camera) = (false, false);
         tell(&format!(
             "The app gets no screen and no camera from your desktop, whose manager for sound and \
-             video, WirePlumber (version {}), could open your microphone too. Update it to 0.5.20 \
-             or later, then log out and in again.",
+             video, WirePlumber (version {}), could open your microphone too. That needs \
+             WirePlumber 0.5.20 or later. Once your system has it, log out and in again. An app \
+             that may use the camera can still open it itself.",
             version.unwrap_or("unknown")
         ));
     }
@@ -504,22 +505,25 @@ fn no_screen(why: &str, way: &str) -> String {
 // writes each entry so, whatever the app says of itself (menu.rs), but the person
 // may change it, and SAM's own program may lie elsewhere. An entry in another
 // form than SAM's, with blanks around a key, a comment or a second group, counts
-// as none, also where GLib would take it. Codes and quotes that GLib cannot read
-// are not looked for: only the person can have put them there.
+// as none, also where GLib would take it. So does one with a key that GLib
+// refuses, such as KDE's "Path[$e]". Codes and quotes in a value that GLib cannot
+// read are not looked for: only the person can have put them there.
 fn known(at: &Path) -> bool {
     let text = read_text(at, true).unwrap_or_default();
-    let mut lines = text.lines();
-    let own = lines.next() == Some("[Desktop Entry]");
-    let sound = lines.all(|line| match line.split_once('=') {
+    let sound = text.lines().skip(1).all(|line| match line.split_once('=') {
         Some(("Type", v)) => v == "Application",
         Some(("Hidden", v)) => v == "false",
         Some(("Exec" | "TryExec", v)) => {
             let program = v.split_whitespace().next().unwrap_or_default();
             Path::new("/usr/bin").join(program).is_file()
         }
-        Some((key, _)) => !key.contains(char::is_whitespace),
+        Some((key, _)) => {
+            let fits = |c: char| c.is_ascii_alphanumeric() || "-[]_@.".contains(c);
+            !key.is_empty() && key.chars().all(fits)
+        }
         None => false,
     });
+    let own = text.starts_with("[Desktop Entry]\n");
     own && sound && text.contains("\nType=") && text.contains("\nName=")
 }
 

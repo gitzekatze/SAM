@@ -802,9 +802,9 @@ WirePlumber](#camera), with which SAM leaves the function out.
   name of the app's menu entry, a new unit for each start. The portal takes the
   name only where it can use the entry, so SAM looks first: the entry is an
   application with a name, is not hidden, its programs are there, and it has the
-  form in which SAM writes it. Where the entry is not so, or systemd starts
-  nothing, SAM leaves the function out, starts the app without it, and says which
-  of the two it was and what to do.
+  form in which SAM writes it. Where the entry is not so, or the filter does not
+  start in the unit, SAM leaves the function out, starts the app without it, and
+  says which of the two it was and what to do.
 
 **Limits**
 

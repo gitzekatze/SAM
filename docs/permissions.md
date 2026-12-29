@@ -148,8 +148,9 @@ WirePlumber is the program that hands out sound and pictures on your desktop.
 Its versions 0.5.15 to 0.5.19 have a fault: they open the microphone and all else
 to each app that your desktop gives a camera or a screen. With one of these, or
 one whose version SAM cannot read, an app gets neither from your desktop, and SAM
-says so at the start. Update WirePlumber to 0.5.20 or later, then log out and in
-again. An app that opens the camera itself, as most do, still gets it.
+says so at the start. That needs WirePlumber 0.5.20 or later. Once your system has
+it, log out and in again. Until you do, the old one runs on, and SAM does not
+notice. An app that opens the camera itself, as most do, still gets it.
 
 ### Game controllers
 

@@ -25,7 +25,7 @@ dbus = [
 ]
 
 [expect]
-tells = { contains = "The app cannot share your screen: systemd started nothing under its name, and your desktop would then show it your cameras too." }
+tells = { contains = "The app cannot share your screen: SAM's filter did not start under its name, and your desktop would then show it your cameras too." }
 
 [expect.dbus]
 "org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.AddNotification@/org/freedesktop/portal/desktop" = "ok"

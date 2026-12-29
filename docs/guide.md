@@ -109,7 +109,7 @@ sam-jail run appimage-example-1
   [Screen sharing](permissions.md#screen-sharing) if you want to show your
   screen. SAM proposes neither the camera nor screen sharing by itself. Plug the
   camera in before you start the app. When your desktop asks what to share, untick
-  that it remembers your answer if it shall ask you the next time too.
+  that it remembers your answer if you want it to ask you again next time.
 - **To play with a game controller,** allow the app "Game controllers". You can
   plug the controller in or switch it on before you start the app or while it
   runs. Electron apps and some others
