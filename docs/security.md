@@ -523,7 +523,12 @@ key.
 
 **Graphics card.** The app may use the graphics cards and read their drivers'
 files. Of `/sys` it then also sees the cards' own folders, but not the
-computer's lists of disks, USB devices and network interfaces.
+computer's lists of disks, USB devices and network interfaces. It also sees,
+read-only, the folders in `/opt` and `/usr/local` that the system's list of
+library folders (`/etc/ld.so.conf.d`) names, such as CUDA's. SAM follows a link
+on the way there only where it is root's, or where its path lies in a place
+that no app can be granted, such as `/usr`. Any other link could be an app's:
+SAM then leaves the library folder out and names the link.
 
 An app without these switches finds no window system and no card in its box.
 One way past that is the first limit here.
@@ -543,9 +548,28 @@ One way past that is the first limit here.
   windows and control them, also a window of SAM's shown through X11.
 - The graphics driver is a large part of the kernel. An app with the graphics
   card can reach flaws in it, and reads the serial number of each monitor.
+- An app that may change a folder on the way to such a library folder can still
+  have SAM show another folder in `/opt` or `/usr/local` in its place, to itself
+  and to other apps with the graphics card:
+  - It can move one of root's links that lies there, or swap a folder at the
+    very moment when an app starts.
+  - SAM goes by a link's path. So it follows the app's own link where the
+    granted folder is mounted below `/usr` too, such as `/data/cuda` at
+    `/usr/local/cuda`.
+  - SAM follows the app's own link too where the app's files count as root's:
+    where root runs SAM, and likely on a drive that gives all its files to root,
+    as some NTFS drives and network shares do.
+
+  The app that starts sees that folder read-only. That stops no connection: it
+  can also reach a program that listens on a socket there.
+- An app that may change a library folder, or one above it, can put libraries of
+  its own there. Other apps with the graphics card, and your programs outside
+  the sandbox, may then load and run them. So let no app change a folder that
+  holds the libraries of your graphics cards or leads to them.
 
 *Proven by:* `an_app_gets_a_display_and_graphics_cards_only_by_their_switches`,
-`layers-an-app-with-the-graphics-cards-sees-no-other-hardware`.
+`layers-an-app-with-the-graphics-cards-sees-no-other-hardware`,
+`a_link_that_an_app_left_leads_no_app_to_another_library_folder`.
 
 ## Sound
 
