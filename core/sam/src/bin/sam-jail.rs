@@ -715,7 +715,10 @@ fn changed(all: &[apps::Changes]) -> Result<(String, Value), Error> {
     let host = Host::new(|name| std::env::var_os(name))?;
     let done = apps::set(&host, all, |yes, asked| agreed(yes, next, asked, &mut None))?;
     done.tell.iter().for_each(|why| told(why));
-    let mut data = json!({"apps": done.apps, "left_out": done.left_out, "undo": done.undo});
+    let mut data = json!({
+        "apps": done.apps, "left_out": done.left_out, "undo": done.undo,
+        "running": done.running, "kept": done.kept,
+    });
     if matches!(all, [(ids, _)] if ids.len() == 1) {
         data["app"] = json!(done.apps[0]);
     }

@@ -52,7 +52,7 @@ window or for people, and may change or go at any time.
 | Command | Promised | Not promised |
 |---|---|---|
 | `add` | `app`, `name` | `copy`, `entry`, `facts`, `icon`, `other_entries`, `other_entries_all`, `read_only`, `unpacked_by` |
-| `set` | `app`, `apps`, `left_out`, `undo` | |
+| `set` | `app`, `apps`, `left_out`, `undo` | `kept`, `running` |
 | `review` | `app` | |
 | `remove` | `app`, `left` | |
 | `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `failed`, `lost`, `shown`; in `apps` and `left` `path`, `terminal` |
@@ -107,8 +107,9 @@ window or for people, and may change or go at any time.
   changed nothing in that app, also where the person chose to change only the others,
   or could not store all of the change; then the sentence says what the app has now,
   but never the text of a start option. The exit code is 3 where this list is not
-  empty, so that no script takes the change for done. `undo`: the words that take the
-  change back. Hand them to `set` as they are, each as one argument. SAM judges that
+  empty, so that no script takes the change for done. `running` and `kept`
+  count the apps in it that run, and those that the person chose to leave as they
+  are. `undo`: the words that take the change back. Hand them to `set` as they are, each as one argument. SAM judges that
   like any other change, so it may ask again. The list is empty where every app had
   the same values before. The same change for several apps needs the person's yes also
   where it takes from one what SAM proposed for it, so a script gets the answer
