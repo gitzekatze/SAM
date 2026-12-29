@@ -753,6 +753,7 @@ run("mkdir", "home/shelf")
 run("sam-jail-gui", "home/shelf")
 see('Added the folder "shelf"')
 see("shelf off the list")
+time.sleep(1)  # More than SAM's answer takes.
 top("asks")
 run("sam-jail", "locations", "--remove", "home/shelf")
 key("F5")
@@ -1301,6 +1302,7 @@ gone("Add a Folder")
 go("Search AppImages")
 run("rm", "stand-in/late")
 see('Added the folder "games"')
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
 at("Search AppImages")
 
 # Nor does the page of a file that answers late open over another one, here that
