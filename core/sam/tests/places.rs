@@ -261,7 +261,10 @@ fn each_rule_refuses(name: &str, named: &'static str) {
     let folders = [
         ("", 1),
         ("..", 1),
+        (".config", 2),
         (".config/x", 2),
+        (".local/share", 2),
+        (".local/state", 2),
         (".gnupg/keys", 2),
         ("link", 2),
         ("Sync", 2),
@@ -276,7 +279,9 @@ fn each_rule_refuses(name: &str, named: &'static str) {
         ("/run/media/someone/stick", 5),
     ];
     for (path, rule) in folders {
-        assert_eq!(refused(h.grant(path, "read-write")), rule, "{path}");
+        for access in ["read-write", "read-only"] {
+            assert_eq!(refused(h.grant(path, access)), rule, "{path}, {access}");
+        }
     }
     for folder in ["documents", "videos"] {
         let p = format!("format = 1\nfiles.user_folders.{folder} = 'read-only'");
