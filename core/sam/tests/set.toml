@@ -103,8 +103,9 @@ both True
 # are on: the passwords are Dangerous where the app has the network, and the
 # file manager is Harmless there. A folder's name is shown on one line, with its
 # codes written out, and its key is exact. A folder that a place rule refuses
-# says why, also one that is only offered. Settings changed outside SAM are
-# shown as they are now, and a broken app has none.
+# says why, also one that is only offered. The window shows a label for what is
+# on. Settings changed outside SAM are shown as they are now, and a broken app
+# has none.
 page = ['''
 format = 1
 network.access = "full"
@@ -122,7 +123,8 @@ rows() {
     "$0" --json info $app | python3 -c 'import json, sys
 data = json.load(sys.stdin)["data"]
 print(data["state"], data["terminal"], data["path"], data["shown"], len(data["rows"]))
-print(*(json.dumps(row["key"]) for row in data["rows"] if "folder:" in row["key"]))'
+print(*(json.dumps(row["key"]) for row in data["rows"] if "folder:" in row["key"]))
+print(*(row["label"] for row in data["rows"] if row["label"]), sep=", ")'
 }
 rows
 echo 'desktop.x11 = true' >>$at/permissions.toml; "$0" info $app | grep -e '^app' -e '^    Older'
@@ -185,18 +187,21 @@ Other Folders
 Change one with `sam-jail set appimage-app-1 KEY=VALUE`. The key folder:PATH with read-only or read-write adds the folder PATH.
 ready False {root}/page/App.AppImage {root}/page/App.AppImage 25
 "folder:/var/no\u001b\u202e\nne" "folder:"
+Documents, Full network, Game controllers, Passwords & keyring, Open the file manager, Extra read-only folders
 appimage-app-1 (review): App
     Older windows (X11): true
 appimage-app-1 (broken): appimage-app-1
     SAM cannot read what it stored of this app: "{root}/page/.local/share/sam-jail/apps/appimage-app-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app
 broken False   0
 
+
 sam-jail: SAM has no app appimage-none-1
 ''']
 
 # Every permission of the format can be set and has a row: with all of them on,
 # the question names each, the file holds no key that is off, and turning all
-# off again asks nothing.
+# off again asks nothing. What is on has a label, but for what every app with a
+# window has or what says little; so nothing risky goes without one.
 every = ['''
 format = 1
 ''', '''
@@ -209,7 +214,13 @@ for row in json.load(sys.stdin)["data"]["rows"]:
     if row["choices"]:
         print(row["key"] + "=" + row["choices"][int(sys.argv[1])]["value"])' $1
 }
-add; ask yes true $(all -1); stored all; ask no true $(all 0); stored
+labels() {
+    "$0" --json info $app | python3 -c 'import json, sys
+rows = json.load(sys.stdin)["data"]["rows"]
+print("labels:", *(row["label"] for row in rows if row["label"]), sep=", ")
+print("none:", *(row["key"] for row in rows if not row["label"] and row["value"] not in ("", "off")))'
+}
+add; ask yes true $(all -1); stored all; labels; ask no true $(all 0); labels; stored
 ''', '''
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Harmless] show windows
@@ -237,7 +248,11 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Dangerous] send all passwords in your keyring to anyone
 {"data": {"app": "appimage-app-1"}, "ok": true}
 desktop.dbus=True desktop.gpu=True desktop.input_method=True desktop.links_unasked=True desktop.media_keys=True desktop.saved_logins=True desktop.screen_sharing=True desktop.show_in_folder=True desktop.sound=True desktop.wayland=True desktop.x11=True devices.camera=True devices.game_controllers=True engine.nested_sandboxes=True files.extra_folders=[] files.opened_files=read-write files.user_folders.desktop=read-write files.user_folders.documents=read-write files.user_folders.downloads=read-write files.user_folders.music=read-write files.user_folders.pictures=read-write files.user_folders.videos=read-write format=1 network.access=full
+labels:, Documents, Downloads, Pictures, Music, Videos, Desktop folder, Full network, X11 / XWayland, GPU acceleration, Sound & microphone, Camera, Screen sharing, Game controllers, Passwords & keyring, Open links without asking, Media controls, Open the file manager
+none: files.opened_files desktop.wayland desktop.dbus desktop.input_method engine.nested_sandboxes
 {"data": {"app": "appimage-app-1"}, "ok": true}
+labels:
+none:
 format=1
 ''']
 
