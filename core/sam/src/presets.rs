@@ -147,7 +147,7 @@ pub fn set(
         agreed("Replace This Preset?", "Replace", says)?;
     }
     let text = toml::to_string(&preset).map_err(failed)?;
-    // It refuses a folder without its full path.
+    // It refuses more than SAM would read again.
     Permissions::parse(&text)?;
     file.parent().map(private_folders);
     replace(&file, &text)

@@ -21,8 +21,9 @@
 //   sam-jail [--json] version
 //   sam-jail [--json] help
 //
-// --help and -h do the same as help. For any other word or argument SAM does
-// nothing but show the help text as an error, and ends with 2.
+// --help and -h do the same as help, also as the only word behind a command. For any
+// other word or argument SAM does nothing but show the help text as an error, and
+// ends with 2.
 //
 // A program that asks the person for SAM writes --ask in place of --json.
 //
@@ -390,6 +391,11 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
     let [what, target, rest @ ..] = args else {
         return None;
     };
+    // No app's ID begins with a "-", and "./--help" names a file that is called so.
+    if let (Some("--help" | "-h"), []) = (target.to_str(), rest) {
+        let known = HELP.contains(&format!("\n  {} ", what.to_str()?));
+        return known.then(|| command(&args[1..], json, more)).flatten();
+    }
     let id = target.to_string_lossy();
     // No app's ID holds a ":".
     let named = target.to_str().and_then(|id| id.strip_prefix("preset:"));
@@ -590,8 +596,8 @@ fn informed(ids: &[&str]) -> Result<(String, Value), Error> {
 
 // A line for each of `rows` below its block's name, and below each setting its key,
 // what it can be, and what it gives the app, or would give where it is off, and
-// through what the app still reaches a folder that is off. On the page of several apps
-// each line names those that it is about.
+// through what the app still reaches a folder that is off, or what this computer lacks
+// for one that is on. On the page of several apps each line names those that it is about.
 fn page<'a>(rows: impl Iterator<Item = &'a Value>) -> Vec<String> {
     let (mut lines, mut block) = (vec![], "");
     for row in rows {
@@ -626,8 +632,9 @@ fn page<'a>(rows: impl Iterator<Item = &'a Value>) -> Vec<String> {
         let on = if value == "off" { ", if on" } else { "" };
         lines.push(format!("    {title}: {value}"));
         lines.push(format!("        {key} ({choices}){on}: {rating}{words}"));
-        let reached = text(row, "reached");
-        lines.extend((!reached.is_empty()).then(|| format!("        {reached}")));
+        let says = ["reached", "lacks"].map(|key| text(row, key));
+        let says = says.iter().filter(|says| !says.is_empty());
+        lines.extend(says.map(|says| format!("        {says}")));
     }
     lines
 }

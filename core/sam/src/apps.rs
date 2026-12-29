@@ -772,9 +772,9 @@ pub fn changed(
 // nothing of an extra folder, which it never proposes. `hint` is what the app
 // may miss by the setting (hint()), and `lacks` what this computer lacks for one
 // that is on: Wayland only where the app cannot use X11 either, but X11 always,
-// as many apps know nothing else. `reached` says of a folder that is off through which
-// one that is on the app reaches it all the same: one whose place is or holds its place.
-// All four are empty where there is nothing to say.
+// as many apps know nothing else; and a folder that is not there. `reached` says of a
+// folder that is off through which one that is on the app reaches it all the same: one
+// whose place is or holds its place. All four are empty where there is nothing to say.
 //
 // `hides` is whether HIDE is on. It gives the app nothing, so its row has no
 // rating and no proposal; a new app has no such row yet, and a removed one none
@@ -810,7 +810,7 @@ fn rows(
     };
     let setting = |group: &str, row: Row, at: usize| {
         let (key, title, line, choices, label, _) = row;
-        let (line, reached) = match line {
+        let (line, reached, none) = match line {
             "" => {
                 let path = key.strip_prefix("folder:");
                 let name = path.unwrap_or(title.trim_end_matches(" folder"));
@@ -825,9 +825,11 @@ fn rows(
                     format!("The app still reaches this folder through {folder}.")
                 });
                 let line = about(host.home(), name, real.clone());
-                (line, reached.unwrap_or_default())
+                let none = real.filter(|real| matches!(real.try_exists(), Ok(false)));
+                let none = none.map(|real| not_there(&real));
+                (line, reached.unwrap_or_default(), none.unwrap_or_default())
             }
-            _ => (line.into(), String::new()),
+            _ => (line.into(), String::new(), String::new()),
         };
         let brings = |(gives, _): &(&str, &str)| {
             if key == HIDE {
@@ -874,7 +876,7 @@ fn rows(
             "desktop.sound" if !sound::offered(host) => {
                 "PipeWire is not installed or does not run, so the app has no sound"
             }
-            _ => "",
+            _ => &none,
         };
         let label = match key {
             _ if at == 0 || !label => "",
@@ -962,6 +964,17 @@ fn about(home: &Path, name: &str, now: Option<PathBuf>) -> String {
         Some(now) if now != at => format!("{says}, which leads to {} now.", quoted(now)),
         _ => says + ".",
     }
+}
+
+// What SAM says where a folder that is on leads to `place` and none is there. That is
+// no error, as it may lie on a drive that is not plugged in, but a name typed wrong
+// looks the same.
+fn not_there(place: &Path) -> String {
+    format!(
+        "There is no folder {} now, so the app does not see it. Check the path. Once the folder is \
+         there, the app sees it from its next start on.",
+        quoted(place)
+    )
 }
 
 // The title of the setting `key` on an app's page.
@@ -1082,6 +1095,14 @@ pub(crate) fn put(permissions: &mut Permissions, key: &str, value: &str) -> Resu
         return Ok(());
     }
     if let Some(path) = path {
+        // As "~/Work", since no shell writes the home in its place here.
+        if !path.is_absolute() {
+            return Err(failed(format!(
+                "{} is not the full path of a folder. Write all of it, such as \
+                 folder:/home/NAME/Work",
+                quoted(path)
+            )));
+        }
         let (on, off) = (
             &mut permissions.files.extra_folders,
             &mut permissions.files.folders_off,
@@ -1237,7 +1258,8 @@ fn folders(permissions: &Permissions) -> Vec<(PathBuf, Access)> {
 // place; or as the person named a preset and no setting (set()). HOME counts as the
 // home's own path, also where it leads there over a link. `fails` says whether the app
 // may stop working, which only set() can tell. `read_only` says why a folder newly
-// granted read-write is shown read-only all the same.
+// granted read-write is shown read-only all the same, and `none` which folder that is
+// newly granted, or whose access rises, is not there.
 struct Change {
     text: String,
     places: Vec<String>,
@@ -1245,6 +1267,7 @@ struct Change {
     asks: bool,
     fails: bool,
     read_only: Vec<String>,
+    none: Vec<String>,
 }
 
 impl Change {
@@ -1346,6 +1369,7 @@ impl Change {
             .flatten();
         let shown = all.as_ref().unwrap_or(&judged).shown.iter();
         let shown = shown.filter(|s| judged.shown.iter().any(|j| j.named == s.named));
+        let none = judged.shown.iter().filter(|s| s.fd.is_none());
         Ok(Change {
             text,
             asks: before != places || elsewhere,
@@ -1353,6 +1377,7 @@ impl Change {
             places,
             may,
             read_only: shown.filter_map(|s| s.read_only_because.clone()).collect(),
+            none: none.map(|s| not_there(&s.real)).collect(),
         })
     }
 }
@@ -1367,10 +1392,10 @@ pub type Changes<'a> = (Vec<&'a str>, Vec<(&'a str, &'a str)>);
 // take the changes back, as `sam-jail set` reads them (`undo`): for each app that
 // has another value now its ID and the old one of each setting; and what SAM has
 // to `tell` beside that: what a preset took where SAM asked nothing, the reasons for
-// which a folder granted read-write is shown read-only, and what it says of the menu
-// entries of others that it hid, did not hide, or cannot bring back, by a change of
-// HIDE. `running` and `kept` are how many of the apps left out run, and how many the
-// person kept as they were.
+// which a folder granted read-write is shown read-only, which folder that an app got is
+// not there, and what it says of the menu entries of others that it hid, did not hide,
+// or cannot bring back, by a change of HIDE. `running` and `kept` are how many of the
+// apps left out run, and how many the person kept as they were.
 #[derive(Default)]
 pub struct Changed {
     pub apps: Vec<String>,
@@ -1564,14 +1589,16 @@ pub fn set(
     for (record, change, hide, had, changes) in &mut ready {
         let (id, app) = (&record.id, record.id.folder(home));
         let (name, hidden) = (id.as_str(), app.join("hidden"));
+        let tell = &mut change.read_only;
+        tell.append(&mut change.none);
         let mut store = || {
             // Without the new text the app does not get the folder either.
             let text = replace(&app.join("permissions.toml"), &change.text);
-            text.inspect_err(|_| change.read_only.clear())?;
+            text.inspect_err(|_| tell.clear())?;
             record.write(&app, &change.text)?;
             if *hide == Some("off") {
                 // The person asked for just that, so SAM names only what stays.
-                change.read_only.extend(menu::shown(home, id, |_| ()));
+                tell.extend(menu::shown(home, id, |_| ()));
                 let _ = fs::remove_dir_all(&hidden);
                 return replace(&hidden, "");
             }
@@ -1591,7 +1618,6 @@ pub fn set(
         }
         match stored {
             Ok(()) => done.apps.push(name.into()),
-            Err(why) if one => return Err(why),
             Err(why) => {
                 // A stored text may be a password, so of that the key alone. To a person
                 // a folder is off, whether it is in the app's list or not.
@@ -1603,7 +1629,12 @@ pub fn set(
                     }
                 });
                 let has = match &has.collect::<Vec<_>>()[..] {
-                    [] => format!("Confirm its settings: sam-jail review {name}"),
+                    // Only the text is the new one, so the check of the record does not fit.
+                    [] => format!(
+                        "Its new settings are stored, but SAM does not start it until you confirm \
+                         them: open the app in SAM and confirm its settings, or run `sam-jail \
+                         review {name}`."
+                    ),
                     has => format!("It has {} now", escaped(&has.join(", "))),
                 };
                 let why = format!("SAM could not store all of the change to {name}: {why}. {has}");
