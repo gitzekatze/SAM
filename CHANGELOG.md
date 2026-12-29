@@ -26,7 +26,8 @@ words.
 - SAM finds AppImages in more places: those that your menu or your login starts
   without SAM, wherever they are, and those that you name, one by one or by
   their folder, with `sam-jail locations --add PATH`. In each folder it looks
-  two levels down. The list says when there may be more than it shows.
+  two levels down. On the command line, the list says when SAM ran out of time or
+  found more than the 100 it shows.
   [The guide](docs/guide.md#where-sam-looks-for-appimages) says what it leaves out.
 
 ### If you had the earlier SAM

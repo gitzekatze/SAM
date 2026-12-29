@@ -114,9 +114,13 @@ In each folder SAM looks two levels down, so it finds
   list waits four at most. So it can miss a network drive that does not answer, or
   part of a folder with very many files;
 - more than 100 AppImages at once. Those of the menu come first, and those of the
-  Downloads folder last.
+  Downloads folder last;
+- folders that are gone, on a drive that is not connected, or that you may not
+  read.
 
-For the last two, the list ends with "There may be more AppImages than these."
+On the command line, the list ends with "SAM may not have found every AppImage."
+where the time was over or there are more than 100. It does not say so for a
+folder that is gone or that you may not read.
 
 You can add an AppImage that SAM does not find all the same, by its path.
 

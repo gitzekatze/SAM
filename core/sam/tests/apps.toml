@@ -3,8 +3,9 @@
 # `add` adds an AppImage. `list` shows SAM's list, each app and each AppImage
 # found on a line of its own with all its fields, letters beyond ASCII and
 # signs that show as nothing as numbers. `look` names what SAM has in the home,
-# down to its apps' folders and their logs, and the earlier SAM's folders. What
-# SAM says beside the lists `list` leaves out: a slow computer may add to it.
+# down to its apps' folders and their logs, and the earlier SAM's folders. On a
+# slow computer SAM may say beside the lists that it did not find all: `list`
+# and `quick` leave that out.
 tools = '''
 exec 2>&1
 unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
@@ -15,6 +16,7 @@ add() {
         --checksum "$(sha256sum "$1" | cut -d' ' -f1)" >said 2>&1 || cat said
 }
 list() { "$0" --json list | python3 show.py; }
+quick() { grep -avx 'SAM may not have found every AppImage.'; }
 look() { find .local -maxdepth 4 -path '*/sam*' | LC_ALL=C sort; }
 cat >show.py <<'END'
 import json, sys
@@ -71,7 +73,7 @@ with open(f"{sys.argv[1]}/record.toml", "w", encoding="utf-8") as file:
 END
 touch $apps/file; mkdir -p $apps/.adding-1-1/app/locked $apps/.adding-1-2
 chmod 0 $apps/.adding-1-1/app/locked
-flock $apps/.adding-1-2 "$0" list
+flock $apps/.adding-1-2 "$0" list | quick
 ls -A $apps | grep adding; list
 ''', '''
 appimage-app-1 (ready): Tom & ‹b›Jerry‹/b›
@@ -104,7 +106,7 @@ found:
 # cleaned, and its path is exact. Left out are the AppImages SAM has, also the
 # one it knows by a link's path; a name that is no text; and what is no
 # AppImage or no file: a link, a pipe, a folder, a text and half an AppImage.
-# Of very many, 100 are listed, and SAM says that there may be more.
+# Of very many, 100 are listed, and SAM says that it may not have found all.
 found = ['''
 format = 1
 ''', '''
@@ -123,7 +125,7 @@ for name in Two-3 日本 "$(printf 'x\033[31m\n<b>y\342\200\256')" "$(printf 'n\
 done
 ln -s ../App.AppImage link.AppImage; mkfifo pipe.AppImage; mkdir folder.AppImage
 echo text >text.AppImage; head -c 200 ../App.AppImage >half.AppImage; cd ..
-list | sed 1,/^found/d; "$0" list | grep -v '^appimage-'
+list | sed 1,/^found/d; "$0" list | quick | grep -v '^appimage-'
 for n in $(seq 120); do cp App.AppImage AppImages/Many$n.AppImage; done; list | grep -c '"path"'
 "$0" list | tail -n 1
 ''', '''
@@ -136,7 +138,7 @@ for n in $(seq 120); do cp App.AppImage AppImages/Many$n.AppImage; done; list | 
 {root}/found/Applications/x[31m ‹b›y.AppImage can be added
 {root}/found/Applications/日本.AppImage can be added
 100
-There may be more AppImages than these.
+SAM may not have found every AppImage.
 ''']
 
 # The Downloads folder is looked into too: under its usual name; where
@@ -206,8 +208,8 @@ unreadable:
 # home is named too. It goes by no link, into no folder whose name begins with a
 # dot, but for one that the person names, nor Snap's, not into an app of its own,
 # and onto no other drive, but for one that the person names. A file with a name
-# of SAM's hides nothing. What is gone is no error, and can be taken away; what
-# the person never named cannot. A link that SAM did not make counts for nothing.
+# of SAM's hides nothing. What is gone is no error, and can be taken away, and
+# what is there also by a link or with ".."; what the person never named cannot. A link that SAM did not make counts for nothing.
 locations = ['''
 format = 1
 ''', '''
@@ -225,9 +227,9 @@ for no in Gone text n*; do "$0" locations --add $no; done
 for no in Far Applications; do "$0" locations --remove $no; done
 ln -s "$HOME/Far" .local/share/sam-jail/searched/one; ln -s ../Far .local/share/sam-jail/searched/two
 echo "file:"; ln -s Far/in/Seven.AppImage by; "$0" --json locations --add by; lists; mv Far Away; lists | wc -l
-"$0" locations --remove Far/in/Seven.AppImage; mv Away Far
+mv Away Far; "$0" locations --remove by
 echo "home:"; "$0" locations --add "$HOME/" >/dev/null; "$0" locations --add $apps >/dev/null; lists
-"$0" locations --remove . >/dev/null; "$0" locations --remove $apps; "$0" locations --add Own/.dot; lists
+"$0" locations --remove Own/.. >/dev/null; "$0" locations --remove $apps; "$0" locations --add Own/.dot; lists
 echo "drive:"; unshare -Urm /bin/sh -c '
     mount -t tmpfs none Own/drive; cp App.AppImage Own/drive/Nine.AppImage
     "$0" list | grep -c Nine; "$0" locations --add Own/drive >/dev/null; "$0" list | grep -c Nine' "$0"
@@ -236,7 +238,7 @@ for own in Own Own/.dot/ Own/drive; do "$0" locations --remove $own; done; "$0" 
 "$0" --json locations --add x*
 ''', '''
 "{root}/locations/Own/"
-{"data":{"locations":[{"kind":"folder","path":"{root}/locations/Own/","shown":"{root}/locations/Own/"}]},"ok":true}
+{"data":{"locations":[{"path":"{root}/locations/Own/","shown":"{root}/locations/Own/"}]},"ok":true}
 {root}/locations/Own/One.AppImage can be added
 {root}/locations/Own/a/Two.AppImage can be added
 {root}/locations/Own/a/b/Three.AppImage can be added
@@ -246,7 +248,7 @@ sam-jail: "n�": SAM can read no AppImage or folder there
 sam-jail: "Far": you added no such path, and SAM always looks into the usual folders
 sam-jail: "Applications": you added no such path, and SAM always looks into the usual folders
 file:
-{"data":{"locations":[{"kind":"file","path":"{root}/locations/Far/in/Seven.AppImage","shown":"{root}/locations/Far/in/Seven.AppImage"},{"kind":"folder","path":"{root}/locations/Own/","shown":"{root}/locations/Own/"}]},"ok":true}
+{"data":{"locations":[{"path":"{root}/locations/Far/in/Seven.AppImage","shown":"{root}/locations/Far/in/Seven.AppImage"},{"path":"{root}/locations/Own/","shown":"{root}/locations/Own/"}]},"ok":true}
 {root}/locations/Far/in/Seven.AppImage can be added
 {root}/locations/Own/One.AppImage can be added
 {root}/locations/Own/a/Two.AppImage can be added
@@ -273,7 +275,7 @@ gone:
 "{root}/locations/Own/drive/"
 "{root}/locations/Own/drive/"
 {"data":{"locations":[]},"ok":true}
-{"data":{"locations":[{"kind":"folder","path":"{root}/locations/x\u001b[31m/","shown":"{root}/locations/x[31m/"}]},"ok":true}
+{"data":{"locations":[{"path":"{root}/locations/x\u001b[31m/","shown":"{root}/locations/x[31m/"}]},"ok":true}
 ''']
 
 # An AppImage that an entry of the menu or of the login starts without SAM is
@@ -315,7 +317,7 @@ list | sed 1,/^found/d; [ ! -e ran ] || echo "SAM ran it"
 # in the place of a usual folder, so the program that looks there waits and cannot
 # be ended; the other in the place of a file, and falls silent only when SAM opens
 # it, as it says before what file it is. The list comes all the same, with what the
-# other folders hold, and says that there may be more; and SAM ends as soon as the
+# other folders hold, and says that it may lack some; and SAM ends as soon as the
 # drive of the file is gone, while the other still waits.
 hangs = ['''
 format = 1
@@ -351,7 +353,7 @@ while True:
         os.write(file, struct.pack("<IiQ", 16, -38, number))
 for line in sam.stdout:
     print(line, end="")
-    if line.startswith("There"):
+    if line.startswith("SAM may"):
         break
 os.close(file)
 print("code", sam.wait())
@@ -360,7 +362,7 @@ mkdir Applications AppImages bin; cp App.AppImage AppImages/Here.AppImage; touch
 unshare -Urm python3 drives.py "$0"
 ''', '''
 {root}/hangs/AppImages/Here.AppImage can be added
-There may be more AppImages than these.
+SAM may not have found every AppImage.
 code 0
 ''']
 
@@ -388,7 +390,7 @@ start() {
 ended() { for name; do grep -o '"summary":"[^"]*"' $name; done; }
 list; "$0" stop $app
 cp App.AppImage Other.AppImage; add App.AppImage; add Other.AppImage
-(export XDG_DATA_HOME="$HOME"; "$0" list; "$0" stop $app)
+(export XDG_DATA_HOME="$HOME"; "$0" list | quick; "$0" stop $app)
 for id in $app $other; do mkdir -m 700 $apps/$id/home; mkfifo $apps/$id/home/wait; done
 mkdir program; cp "$0" "${0%/*}/sam-jail-inside" program
 start "$0" $app one; one=$!; start "$HOME/program/sam-jail" $app two; two=$!

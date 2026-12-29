@@ -31,11 +31,12 @@
 // A folder may be a whole home or hold a million files, and a network drive may
 // not answer. So the tool gets the time LOOK for each place, SAM takes what came
 // within twice that, and lists so many at most (FOUND); where that may not be
-// all, `says` tells. Each place has a thread, which looks at its files too and
+// all, `says` tells, but not where a place is gone or SAM may not read it, as
+// most people lack some of the usual folders. Each place has a thread, which looks at its files too and
 // hands on each AppImage at once, so that one that hangs keeps back no other
 // place and nothing that it found before. A tool that waits for a dead drive
 // cannot even be ended, but SAM ends all the same: only the tool stays until the
-// drive answers, one more with each list. Where a drive falls silent only as SAM
+// drive answers, with each list one more for each such place. Where a drive falls silent only as SAM
 // itself opens a file, the reply comes in time too, but the end of sam-jail may
 // wait (menu.rs).
 //
@@ -123,7 +124,7 @@ const LOOK: Duration = Duration::from_secs(2);
 
 // All of it, for the home `home` and the runtime folder `runtime`, without
 // which SAM could not tell what runs. What adds that were killed left goes
-// first. `says` is empty, or tells that there may be more to find.
+// first. `says` is empty, or tells that SAM may not have found all.
 pub fn list(home: &Path, runtime: &Path) -> Value {
     intake::sweep(&home.join(APPS));
     let mut ids: Vec<_> = record::ids(home).collect();
@@ -147,15 +148,10 @@ pub fn locations(home: &Path, change: Option<(&Path, bool)>) -> Result<BTreeSet<
     let link = |at: &str| links.join(hex(&Sha256::digest(at.trim_end_matches('/'))));
     if let Some((named, add)) = change {
         let fail = |e| crate::failed(named, e);
-        // One to take away may be gone, or its drive may not answer.
-        let at = if add {
-            fs::canonicalize(named)
-        } else {
-            absolute(named)
-        };
-        // SAM keeps text alone, so a path that is none is not there.
-        let mut at = at.map_err(fail)?.to_string_lossy().into_owned();
         if add {
+            // SAM keeps text alone, so a path that is none is not there.
+            let at = fs::canonicalize(named).map_err(fail)?;
+            let mut at = at.to_string_lossy().into_owned();
             if seen(at.as_ref()).is_none() {
                 let none = "SAM can read no AppImage or folder there";
                 fs::read_dir(&at).map_err(|_| crate::failed(named, none))?;
@@ -165,8 +161,12 @@ pub fn locations(home: &Path, change: Option<(&Path, bool)>) -> Result<BTreeSet<
             let _ = fs::remove_file(link(&at));
             symlink(&at, link(&at)).map_err(fail)?;
         } else {
+            // As it is written first: it may be gone, or its drive not answer.
+            let gone = |at: PathBuf| fs::remove_file(link(&at.to_string_lossy()));
+            let real = |_| fs::canonicalize(named).and_then(gone);
             let not = "you added no such path, and SAM always looks into the usual folders";
-            fs::remove_file(link(&at)).map_err(|_| crate::failed(named, not))?;
+            let done = absolute(named).and_then(gone).or_else(real);
+            done.map_err(|_| crate::failed(named, not))?;
         }
     }
     let kept = fs::read_dir(&links).into_iter().flatten().flatten();
@@ -604,19 +604,20 @@ fn found(home: &Path) -> (Vec<Value>, &'static str) {
     let says = if start.elapsed() < LOOK && found.len() <= FOUND {
         ""
     } else {
-        "There may be more AppImages than these."
+        "SAM may not have found every AppImage."
     };
     found.truncate(FOUND);
     found.sort_by_key(|one| one["path"].to_string());
     (found, says)
 }
 
-// The file `at` as it is, if it is an AppImage.
+// The file `at` as it is, if it is an AppImage. SAM reads from no other kind of
+// file, such as a device.
 fn seen(at: &Path) -> Option<fs::Metadata> {
     let flags = libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_NOFOLLOW;
     let opened = open_read_only(at, flags).ok()?;
-    intake::image(&opened, at).ok()?;
-    opened.metadata().ok().filter(|m| m.is_file())
+    let m = opened.metadata().ok().filter(|m| m.is_file())?;
+    intake::image(&opened, at).ok().map(|_| m)
 }
 
 // Hands each file at `place` to `send`: the file itself, or those in the folder
