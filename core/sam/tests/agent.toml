@@ -9,14 +9,16 @@
 # where, what else lies there, and whether it sees the folder of keys. `start`
 # starts it with a value of that variable outside. First the agent itself, also by
 # a link, in a room of the app's, which has no agent, and for the app without the
-# permission. Then what no agent answers at: no path, one in a folder that is gone,
-# a folder, a file and the socket of a program that ended. The app starts without
-# an agent then, and SAM says why. Then the sockets that SAM refuses, though a
-# program answers at all but the last:
+# permission; and one in the runtime folder, where most agents listen. Then what no
+# agent answers at: no path, one in a folder that is gone, a folder, a file and the
+# socket of a program that ended. The app starts without an agent then, and SAM says
+# why. Then the sockets that SAM refuses, though a program answers at all but the
+# last:
 #
 # - one by a link in a folder that an app may be granted, where an app could have
 #   made the link; one by a link that leads through that one; and one that lies in
-#   such a folder itself;
+#   such a folder itself. No app is granted the folder while the keys are mounted
+#   below it, but that can end, so it changes nothing;
 # - one by a link in the app's own home;
 # - one by a link of another user's. The system's own link /bin stands for it, as
 #   this script can make nothing that belongs to somebody else.
@@ -59,15 +61,18 @@ mkdir -p .ssh/agent .cache Shared
 echo secret >.ssh/agent/key
 python3 -c 'import socket; socket.socket(socket.AF_UNIX).bind(".ssh/agent/ended")'
 answers .ssh/agent/s.1 "the agent"
-agent=$!
+agents=$!
+answers ../run/ssh "the runtime folder's agent"
+agents="$agents $!"
 answers .cache/bus "another program"
-trap "kill $agent $!" EXIT
+trap "kill $agents $!" EXIT
 
 start "$HOME/.ssh/agent/s.1"
 ln -s .ssh/agent/s.1 .agent
 start "$HOME/.agent"
 start "$HOME/.agent" agent "bwrap --bind / /"
 start "$HOME/.agent" off
+start "$XDG_RUNTIME_DIR/ssh"
 
 start ""
 start .agent
@@ -75,6 +80,8 @@ for at in gone/s.1 agent agent/key agent/ended; do start "$HOME/.ssh/$at"; done
 ln -s ../.cache/bus Shared/agent
 ln -s Shared/agent .linked
 ln .cache/bus Shared/bus
+mkdir Shared/keys
+mount --bind .ssh Shared/keys
 ln -s "$HOME/.cache/bus" .local/share/sam-jail/apps/agent/home/agent
 for at in Shared/agent .linked Shared/bus .local/share/sam-jail/apps/agent/home/agent; do
     start "$HOME/$at"
@@ -87,6 +94,7 @@ the agent at /run/user/1000/ssh-agent.sock ['ssh-agent.sock'] keys: False
 the agent at /run/user/1000/ssh-agent.sock ['ssh-agent.sock'] keys: False
 no agent at /run/user/1000/ssh-agent.sock
 no agent at None
+the runtime folder's agent at /run/user/1000/ssh-agent.sock ['ssh-agent.sock'] keys: False
 sam-jail: SAM found no SSH agent, as SSH_AUTH_SOCK is not set
 no agent at None
 sam-jail: SAM found no SSH agent at ".agent": not an absolute path

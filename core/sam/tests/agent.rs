@@ -9,6 +9,11 @@
 mod common;
 
 use std::collections::BTreeMap;
+use std::os::unix::net::UnixListener;
+use std::process::Command;
+
+// A link to the folder /opt/sam-test, two below the root.
+const LINK: &str = "/opt/sam-granted/lib";
 
 #[test]
 fn an_app_reaches_the_ssh_agent_alone_and_no_socket_that_an_app_could_have_put_there() {
@@ -20,4 +25,19 @@ fn an_app_reaches_the_ssh_agent_alone_and_no_socket_that_an_app_could_have_put_t
     let shown = common::shown(&host, &test["script"]);
     let home = host.home().to_str().unwrap();
     assert_eq!(shown.replace(home, "{home}"), test["shown"]);
+
+    // An agent by a link of the administrator's, in a folder that an app may be
+    // granted but only the administrator can change, as /home is where a home there
+    // is a link. `core/ci/cases.sh cards` makes it. No namespace of the test's shows
+    // the administrator as one, so this start is in none.
+    let at = host.runtime().join("agent");
+    let _agent = UnixListener::bind(&at).unwrap();
+    let app = Command::new(env!("CARGO_BIN_EXE_sam-jail"))
+        .args(["run", "agent", "--", "-c", "[ -S \"$SSH_AUTH_SOCK\" ]"])
+        .env("HOME", home)
+        .env("XDG_RUNTIME_DIR", host.runtime())
+        .env("SSH_AUTH_SOCK", format!("{LINK}/../..{}", at.display()))
+        .output();
+    let app = app.unwrap();
+    assert!(app.status.success(), "{app:?}");
 }

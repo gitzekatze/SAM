@@ -179,7 +179,7 @@ Desktop integration
     Passwords & keyring: true
         "desktop.saved_logins" (off, true): [Dangerous] read and change all passwords in your keyring; send all passwords in your keyring to anyone
     SSH agent: off
-        "desktop.ssh_agent" (off, true), if on: [Dangerous] log in to other computers and sign as you, with your SSH keys
+        "desktop.ssh_agent" (off, true), if on: [Dangerous] log in to computers, also this one, and sign as you, with your SSH keys
     Input method: off
         "desktop.input_method" (off, true), if on: [Harmless] use your input method
     Open links without asking: off
@@ -358,7 +358,7 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] read all of /usr, also what you keep there, and reach any program that listens there
 - [Dangerous] start other programs and send data out by links, without a question
 - [Dangerous] send all passwords in your keyring to anyone
-- [Dangerous] log in to other computers and sign as you, with your SSH keys
+- [Dangerous] log in to computers, also this one, and sign as you, with your SSH keys
 {"data": {"app": "appimage-app-1"}, "ok": true}
 desktop.dbus=True desktop.gpu=True desktop.input_method=True desktop.links_unasked=True desktop.media_keys=True desktop.saved_logins=True desktop.screen_sharing=True desktop.show_in_folder=True desktop.sound=True desktop.ssh_agent=True desktop.wayland=True desktop.x11=True devices.camera=True devices.game_controllers=True engine.nested_sandboxes=True files.all_of_usr=True files.extra_folders=[] files.opened_files=read-write files.user_folders.desktop=read-write files.user_folders.documents=read-write files.user_folders.downloads=read-write files.user_folders.music=read-write files.user_folders.pictures=read-write files.user_folders.videos=read-write format=1 network.access=full
 labels:, Full network, X11 / XWayland, Sound & microphone, GPU acceleration, Webcam, Game controllers, Documents, Downloads, Pictures, Music, Videos, Desktop folder, Open the file manager, Media controls, Screen sharing, Passwords & keyring, SSH agent, Open links without asking, All of /usr
