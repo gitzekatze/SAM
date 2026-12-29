@@ -17,6 +17,8 @@
 .sam-bad { background-color: rgba(224, 27, 36, 0.3); border-color: rgb(214, 40, 57); }
 .sam-part { background-color: transparent; }
 .sam-square { min-width: 40px; min-height: 40px; padding: 2px; }
+.sam-several > .sidebar-pane { background-color: transparent; box-shadow: none; }
+.sam-several > .content-pane { background-color: var(--sidebar-bg-color); }
 .warning .subtitle, .error .subtitle { opacity: 1; }
 button.sam-trash {
   color: rgb(214, 40, 57);

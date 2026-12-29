@@ -61,6 +61,7 @@ pub fn open(main: &Rc<Main>, file: &Path, stop: &gio::Cancellable) -> Rc<NewPage
         last: RefCell::default(),
         seen: RefCell::default(),
     });
+    main.whole.pop();
     main.open.take();
     main.new.replace(Some(new.clone()));
     let start = main.pages.find_page("start");

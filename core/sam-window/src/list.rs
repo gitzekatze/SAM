@@ -32,20 +32,21 @@ pub fn icon(file: &str, size: i32) -> gtk::Image {
     image
 }
 
-// A row with the icon `image`, `name` on one line, `about` below it, and at the
-// end `label`, which a screen reader hears of first: it reads by itself only
-// what describes the row. The texts ask for little room and get all that is
-// left: `name` is cut short at `cut`, and the first line of `about` where it
-// would take more than three, but what SAM says below that never is. Where that is
-// not enough, what stands at the end goes below them. Also gives the part that
-// takes more for the end.
-fn row(
+// A row with the icon `image`, `name` on one line, `about` and the labels `tags`
+// below it, and at the end the labels `is`, which a screen reader hears of first: it
+// reads by itself only what describes the row. The texts ask for little room and
+// get all that is left: `name` is cut short at `cut`, and the first line of `about`
+// where it would take more than three, but what SAM says below that never is. Where
+// that is not enough, what stands at the end goes below them. Also gives the parts
+// that take more before the icon and for the end.
+pub fn row(
     image: &str,
     name: &str,
     cut: pango::EllipsizeMode,
     about: &str,
-    label: Label,
-) -> (ListBoxRow, adw::WrapBox) {
+    is: &[Label],
+    tags: &[Label],
+) -> (ListBoxRow, gtk::Box, adw::WrapBox) {
     let line = |says: &str, styles: &[&str]| {
         Label::builder()
             .label(says)
@@ -70,8 +71,17 @@ fn row(
         }
         text.append(&more);
     }
-    let says = format!("{}\n{about}", label.label());
-    let end = room(&[label]);
+    if !tags.is_empty() {
+        let tags = room(tags);
+        tags.set_natural_line_length(120);
+        text.append(&tags);
+    }
+    let words = |labels: &[Label]| {
+        let words: Vec<_> = labels.iter().map(|label| label.label()).collect();
+        words.join(", ")
+    };
+    let says = format!("{}\n{about}\n{}", words(is), words(tags));
+    let end = room(is);
     end.set_valign(Align::Center);
     end.prepend(&text);
     let all = gtk::Box::builder().spacing(12);
@@ -79,8 +89,8 @@ fn row(
     all.append(&icon(image, 36));
     all.append(&end);
     let row = ListBoxRow::builder().child(&all).build();
-    row.update_property(&[Property::Label(name), Property::Description(&says)]);
-    (row, end)
+    row.update_property(&[Property::Label(name), Property::Description(says.trim())]);
+    (row, all, end)
 }
 
 impl Main {
@@ -173,10 +183,16 @@ impl Main {
 
     // Shows what the filter and the search take of `list`. The row that has the
     // focus keeps it. The app `last` gets it, unless something else is open by
-    // now. Where that row is gone, the button that adds an app gets it.
+    // now. Where that row is gone, the button that adds an app gets it. The
+    // Permission Manager, which may lie over the list, then shows the same apps.
     fn show(self: &Rc<Self>, list: List) {
         let last = self.last.take();
-        let at = if last.is_empty() || self.split.shows_content() {
+        let several = self.several.borrow().clone();
+        if let Some(several) = &several {
+            several.sheet.again.set(true);
+            self.asked.set(true);
+        }
+        let at = if last.is_empty() || several.is_some() || self.split.shows_content() {
             self.at(&self.list)
         } else {
             Some(last.into())
@@ -250,7 +266,8 @@ impl Main {
                 "" => pango::EllipsizeMode::Middle,
                 _ => pango::EllipsizeMode::End,
             };
-            let (row, _) = row(&app.icon, &app.name, cut, says.trim(), state(app.is()));
+            let is = [state(app.is())];
+            let (row, ..) = row(&app.icon, &app.name, cut, says.trim(), &is, &[]);
             row.set_tooltip_text(Some(&app.shown));
             row.set_widget_name(&app.app);
             let id = app.app.clone();
@@ -284,7 +301,7 @@ impl Main {
             let (folder, name) = file.shown.rsplit_once('/').unwrap_or_default();
             // Its version stands at the end.
             let cut = pango::EllipsizeMode::Middle;
-            let (row, end) = row("", name, cut, folder, state(""));
+            let (row, _, end) = row("", name, cut, folder, &[state("")], &[]);
             row.set_tooltip_text(Some(&file.shown));
             row.set_widget_name(&file.path);
             let (path, of) = (PathBuf::from(&file.path), file.of.clone());

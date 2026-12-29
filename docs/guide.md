@@ -260,6 +260,19 @@ it may do now. In a low window only the first of them stays.
 What every app with a window may do has no label, and neither do a few settings
 of little risk. The list below shows everything.
 
+*Permission Manager*, above the list of your apps, shows all sandboxed apps at once
+with these labels. Search them, and check the ones that you want to look at:
+
+- **One app** has the same settings there as on its own page, and you change them
+  in the same way. *Open App Page* leads to that page.
+- **Several apps** stand side by side: each permission has a row for each value that
+  it has among them, for example "No network for 2 of the 3 selected apps". To
+  change them together, use the command line below.
+- Click a check mark, or press the space bar on a row, to choose an app beside the
+  others. A click on the row chooses that app alone. Hold Shift to choose all from
+  the last one up to this one. *Select all* chooses every app that the search shows.
+- In a narrow window, *Change Them* leads from the list to the settings.
+
 **On the command line:** `info` shows every permission with its key and its
 possible values, and `set` changes one or several:
 

@@ -1,8 +1,9 @@
 // What stands above the list on the window's left side, and stays as it is when
 // the list is built anew: where SAM looks for AppImages, with the buttons that
-// add to that; the button that looks again, the three filters, the search, and a
-// line that tells what these hide, and whether SAM may not have found all. It
-// scrolls with the list, so that a small window has room for both.
+// add to that; the button that looks again, the one that opens the Permission
+// Manager, the three filters, the search, and a line that tells what these hide, and
+// whether SAM may not have found all. It scrolls with the list, so that a small
+// window has room for both.
 //
 // A letter typed anywhere on this side leads to the search, too, and Escape in
 // its field ends it. The list asks takes() of each row, and has tell() say the
@@ -87,6 +88,12 @@ impl Left {
         let again = sign(&again, "Look again", "win.refresh");
         let found = head("AppImages found", &[&again]);
         found.set_margin_top(10);
+        let several = Button::builder()
+            .label("Permission Manager")
+            .tooltip_text("See what every sandboxed app may access")
+            .action_name("win.several")
+            .can_shrink(true)
+            .build();
         let three = gtk::Box::builder().css_classes(["linked"]).build();
         let filters = ["All", "Sandboxed", "Not sandboxed"].map(|says| {
             let filter = ToggleButton::with_label(says);
@@ -116,6 +123,7 @@ impl Left {
         above.append(&named);
         above.append(&text(always, &grey));
         above.append(&found);
+        above.append(&several);
         above.append(&three);
         above.append(&seeks);
         above.append(&told);

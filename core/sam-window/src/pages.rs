@@ -38,6 +38,7 @@ pub fn log(main: &Rc<Main>, id: &str) {
     let header = adw::HeaderBar::new();
     header.pack_end(&copy);
     header.pack_end(&which);
+    main.whole.pop();
     main.clear();
     // Else this computer could not be shown again, as it would lie below.
     if main.shows("computer") {

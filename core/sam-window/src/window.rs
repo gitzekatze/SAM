@@ -5,10 +5,11 @@
 // page, and the menu; and what it reads anew. A narrow window shows one side at a
 // time: the right one as long as something is open there.
 
-use crate::app::{self, AppPage};
+use crate::app::{self, AppPage, Sheet};
 use crate::call::List;
 use crate::left::{sign, Left};
 use crate::new::NewPage;
+use crate::several::{self, Several};
 use crate::{ask, pages, ID};
 use adw::prelude::*;
 use adw::{gdk, gio, glib, gtk};
@@ -24,6 +25,9 @@ pub type Run = (String, Rc<()>, String);
 
 pub struct Main {
     pub window: adw::ApplicationWindow,
+    // What holds both sides, and the Permission Manager while it lies over them.
+    pub whole: adw::NavigationView,
+    pub several: RefCell<Option<Rc<Several>>>,
     // Both sides, and the pages of the right one.
     pub split: adw::NavigationSplitView,
     pub pages: adw::NavigationView,
@@ -66,6 +70,29 @@ pub fn page(
     let view = adw::ToolbarView::builder().content(child).build();
     view.add_top_bar(header);
     adw::NavigationPage::new(&view, title)
+}
+
+// A bar with a sign of its own at its start, and below its `title` what it `says`.
+pub fn bar(title: &str, says: &str) -> adw::HeaderBar {
+    let title = adw::WindowTitle::new(title, says);
+    let header = adw::HeaderBar::builder().title_widget(&title).build();
+    // KDE puts the window's icon there.
+    let bar = gtk::Settings::default().and_then(|all| all.gtk_decoration_layout());
+    header.set_decoration_layout(bar.map(|bar| bar.replace("icon", "")).as_deref());
+    header
+}
+
+// What holds `all`: where that has not the height it would like, it scrolls, and
+// squeezes no part.
+pub fn scrolls(all: &gtk::Box) -> gtk::ScrolledWindow {
+    let all = gtk::Viewport::builder()
+        .child(all)
+        .vscroll_policy(gtk::ScrollablePolicy::Natural)
+        .build();
+    gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .child(&all)
+        .build()
 }
 
 // The bar `banner` above `shown`.
@@ -114,25 +141,13 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
     let shield = gtk::Image::builder().icon_name(ID).pixel_size(34).build();
     let shield = sign(&shield, "Start page", "win.start");
     shield.add_css_class("sam-square");
-    let title = adw::WindowTitle::new("SAM", "Sandboxed AppImage Manager");
-    let header = adw::HeaderBar::builder().title_widget(&title).build();
+    let header = bar("SAM", "Sandboxed AppImage Manager");
     header.pack_start(&shield);
     header.pack_end(&menu);
-    // KDE puts the window's icon into the bar, where the shield is already.
-    let bar = gtk::Settings::default().and_then(|all| all.gtk_decoration_layout());
-    header.set_decoration_layout(bar.map(|bar| bar.replace("icon", "")).as_deref());
     let list = adw::Bin::new();
     let left = Left::new(&list);
-    // It stays when the list is built anew, and so does the place in it. Where
-    // it has not the height it would like, it scrolls, and squeezes no part.
-    let all = gtk::Viewport::builder()
-        .child(&left.all)
-        .vscroll_policy(gtk::ScrollablePolicy::Natural)
-        .build();
-    let place = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .child(&all)
-        .build();
+    // It stays when the list is built anew, and so does the place in it.
+    let place = scrolls(&left.all);
     let start = ask::status(
         "Select an AppImage",
         "SAM lists your AppImages on the left. Pick one to see and change what it may do, and to \
@@ -156,8 +171,10 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .max_sidebar_width(460.0)
         .sidebar_width_fraction(0.38)
         .build();
+    let whole = adw::NavigationView::new();
+    whole.add(&adw::NavigationPage::new(&split, "SAM"));
     let toasts = adw::ToastOverlay::new();
-    toasts.set_child(Some(&split));
+    toasts.set_child(Some(&whole));
     // The smallest size is the one GNOME asks every window to fit.
     let window = adw::ApplicationWindow::builder()
         .application(app)
@@ -184,6 +201,8 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
     }
     let main = Rc::new(Main {
         window,
+        whole,
+        several: RefCell::default(),
         split,
         pages,
         toasts,
@@ -233,6 +252,11 @@ impl Main {
             action("check", |main| main.check()),
             action("computer", |main| main.computer()),
             action("about", |main| main.about()),
+            action("several", several::open),
+            action("back", |main| {
+                let several = main.several.borrow().clone();
+                several.inspect(|several| several.back());
+            }),
             action("start", |main| {
                 main.clear();
                 main.split.set_show_content(main.split.is_collapsed());
@@ -241,11 +265,14 @@ impl Main {
             // beneath a question.
             action("search", |main| {
                 if main.window.visible_dialog().is_none() {
-                    if main.split.is_collapsed() {
-                        main.split.set_show_content(false);
+                    let several = main.several.borrow();
+                    let (split, seeks) = (several.as_ref())
+                        .map_or((&main.split, &main.left.seeks), |s| (&s.split, &s.seeks));
+                    if split.is_collapsed() {
+                        split.set_show_content(false);
                     }
                     main.last.take();
-                    focus(&main.left.seeks);
+                    focus(seeks);
                 }
             }),
             action("all", |main| main.left.reset()),
@@ -269,6 +296,11 @@ impl Main {
             if main.shows("start") {
                 main.split.set_show_content(false);
             }
+            main.refresh();
+        });
+        let main = self.clone();
+        self.whole.connect_popped(move |_, _| {
+            main.several.take();
             main.refresh();
         });
         let main = self.clone();
@@ -310,10 +342,26 @@ impl Main {
         });
     }
 
-    // Whether the page `tag` is the one that shows on the right.
+    // The page that the person has before them: the Permission Manager, or else what
+    // shows on the right.
+    pub fn front(&self) -> Option<adw::NavigationPage> {
+        match &*self.several.borrow() {
+            Some(several) => Some(several.sheet.page.clone()),
+            None => self.pages.visible_page(),
+        }
+    }
+
+    // Whether that is the page `tag`.
     pub fn shows(&self, tag: &str) -> bool {
-        let page = self.pages.visible_page();
-        page.and_then(|page| page.tag()).as_deref() == Some(tag)
+        self.front().and_then(|page| page.tag()).as_deref() == Some(tag)
+    }
+
+    // The settings that the Permission Manager shows, or else those of the app that
+    // is open.
+    fn sheet(&self) -> Option<Rc<Sheet>> {
+        let several = self.several.borrow();
+        let several = several.as_ref().map(|several| several.sheet.clone());
+        several.or_else(|| Some(self.open.borrow().as_ref()?.sheet.clone()))
     }
 
     // What has the keyboard's focus.
@@ -324,7 +372,9 @@ impl Main {
     // Whether the keyboard is on the left. What changes on the right by itself
     // leaves it there.
     pub fn aside(&self) -> bool {
-        let both = self.keyboard().zip(self.split.sidebar());
+        let several = self.several.borrow();
+        let split = several.as_ref().map_or(&self.split, |s| &s.split);
+        let both = self.keyboard().zip(split.sidebar());
         both.is_some_and(|(at, left)| at.is_ancestor(&left))
     }
 
@@ -357,6 +407,7 @@ impl Main {
 
     // Shows what the check of this computer found, over what is open.
     fn computer(self: &Rc<Self>) {
+        self.whole.pop();
         self.leave();
         self.clear();
         if !self.shows("computer") {
@@ -382,10 +433,10 @@ impl Main {
         self.toasts.add_toast(ask::toast(says));
     }
 
-    // Reads the app anew whose page is open, first, as it waits for that after a
-    // change, and then all apps: one read at a time, and one more where
-    // somebody asked for it meanwhile, so that no older answer shows over a
-    // newer one. One that takes long says so, and Cancel ends it, also for
+    // Reads anew what the Permission Manager shows, or else the app whose page is
+    // open, first, as it waits for that after a change, and then all apps: one read
+    // at a time, and one more where somebody asked for it meanwhile, so that no older
+    // answer shows over a newer one. One that takes long says so, and Cancel ends it, also for
     // whoever waits for the next one, but not for a page that would stay grey.
     pub fn refresh(self: &Rc<Self>) {
         self.asked.set(true);
@@ -396,16 +447,19 @@ impl Main {
         glib::spawn_future_local(async move {
             while main.asked.replace(false) {
                 let (stop, ends) = main.late("SAM still looks at your apps…");
+                let several = main.several.borrow().clone();
                 let open = main.open.borrow().clone();
-                if let Some(open) = open {
-                    open.read(&stop).await;
+                match (several, open) {
+                    (Some(several), _) => several.read(&stop).await,
+                    (_, Some(open)) => open.read(&stop).await,
+                    _ => {}
                 }
                 if !stop.is_cancelled() {
                     main.read(&stop).await;
                 }
                 if ends() {
-                    let open = main.open.borrow();
-                    let grey = open.iter().any(|open| !open.sheet.content.get_sensitive());
+                    let sheet = main.sheet();
+                    let grey = sheet.is_some_and(|sheet| !sheet.content.get_sensitive());
                     main.asked.set(grey);
                 }
             }

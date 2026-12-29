@@ -40,12 +40,13 @@ fn label(kind: &str, says: &str, tone: &str) -> gtk::Label {
 }
 
 // How an AppImage is, by the state that sam-jail gives its app: "" for one that
-// is no app of SAM's yet. "lost" is the window's own, for an app that runs
-// without a part of SAM's protection.
+// is no app of SAM's yet. "running" is the window's own, and so is "lost", for an
+// app that runs without a part of SAM's protection.
 pub fn state(state: &str) -> gtk::Label {
     let (says, tone) = match state {
         "" => ("Not sandboxed", ""),
         "ready" => ("Sandboxed", "sam-good"),
+        "running" => ("Running", "sam-good"),
         "review" => ("Needs review", "sam-warn"),
         "add-again" => ("Changed", "sam-warn"),
         "broken" => ("Damaged", "sam-bad"),
