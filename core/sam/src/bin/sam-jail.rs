@@ -1255,6 +1255,17 @@ fn reviewed(
     Ok((said, json!({ "app": id })))
 }
 
+// What a yes to a removal of the app `id` goes by: its AppImage, by path and
+// content, and whether the person had removed the app before; none where SAM
+// cannot read its record. IDs are used again, so where this is another by the
+// time of the yes, the ID may stand for an app that nobody was asked about. SAM
+// cannot tell that from the same app with another AppImage, so this stays too.
+// Other settings make no other app, so they are not in it.
+fn seen(home: &Path, id: &AppId) -> Option<(PathBuf, String, bool)> {
+    let record = Record::read(home, id).ok()?;
+    Some((record.appimage, record.fingerprint.sha256, record.removed))
+}
+
 // Removes the app `id` (run::remove), with the person's yes to what that
 // deletes, for the app as the question named it. What the app saved goes too, or
 // stays, as they answer, or as the yes of a script says (`keep`). SAM closes the
@@ -1270,11 +1281,8 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
     let (home, runtime) = (needed("HOME")?, needed("XDG_RUNTIME_DIR")?);
     let data = places::data(|name| std::env::var_os(name), &home);
     let app = AppId::there(&home, id)?;
-    let seen = || {
-        let record = Record::read(&home, &app).ok();
-        record.map(|r| (r.appimage, r.fingerprint.sha256, r.removed))
-    };
-    let was = seen();
+    let was = seen(&home, &app);
+    let still = || seen(&home, &app) == was;
     let ask = || {
         let next = "Give it on a terminal, or with --yes to delete all this";
         let left = matches!(was, Some((.., true)));
@@ -1338,13 +1346,13 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
             _ => format!("{next}, or with --keep-data to keep what it saved"),
         };
         let keep = agreed(None, &next, &question, &mut None)?;
-        if runs && seen() == was {
+        if runs && still() {
             run::close(&home, &runtime, &app)?;
         }
         Ok(keep)
     };
     let keep = keep.map_or_else(ask, Ok)?;
-    let stays = run::remove(&home, &data, &runtime, id, keep, || seen() == was, told)?;
+    let stays = run::remove(&home, &data, &runtime, id, keep, still, told)?;
     stays.iter().for_each(|why| told(why));
     let and = if keep { " and kept what it saved" } else { "" };
     let said = format!("SAM removed the app {id}{and}");
@@ -1359,7 +1367,8 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
 // very end leaves it. Any other may be the person's own, most of all where
 // `apps` is a link to a folder of theirs, and stays, as does one that SAM
 // cannot look into. SAM looks again right before it removes each, as the
-// person may have put files there while it asked. What another SAM removed
+// person may have put files there while it asked. An app that is not what it was
+// before the question (seen()) stays, and SAM names it. What another SAM removed
 // meanwhile is gone all the same. With the last app goes the list of where the
 // person had SAM look for AppImages, and their presets, which the question names;
 // both stay with what an app saved, as whoever keeps that means to use SAM again.
@@ -1396,6 +1405,7 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
     };
     let mut ids: Vec<_> = record::ids(&home).filter(own).collect();
     ids.sort();
+    let was: Vec<_> = ids.iter().map(|id| seen(&home, id)).collect();
     let presets = home
         .join(PRESETS)
         .read_dir()
@@ -1423,8 +1433,9 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
         keep => keep != Some(false) && (presets || !ids.is_empty()),
     };
     let (mut removed, mut kept, mut stays) = (vec![], vec![], vec![]);
-    for id in ids.iter().filter(|id| own(id)) {
-        match run::remove(&home, &data, &runtime, id.as_str(), keep, || true, told) {
+    for (id, was) in ids.iter().zip(&was).filter(|(id, _)| own(id)) {
+        let still = || seen(&home, id) == *was;
+        match run::remove(&home, &data, &runtime, id.as_str(), keep, still, told) {
             Ok(entry) => {
                 removed.push(id.as_str());
                 stays.extend(entry);
