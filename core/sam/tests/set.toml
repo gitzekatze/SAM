@@ -632,6 +632,7 @@ def reply(*args):
     return json.loads((out.splitlines() or ['{"ok": "no reply"}'])[-1])
 
 args = {"add": ["Other.AppImage", "--yes"], "remove": ["appimage-other-1", "--yes"], "list": [],
+        "locations": ["--add", "."],
         "set": [app, "files.opened_files=read-only"], "doctor": [],
         "version": [], "help": [], "uninstall": ["--yes"]}
 said = reply("add", "App.AppImage", "--permissions", "risky.toml")
@@ -654,6 +655,7 @@ review False ['answer', 'checksum', 'may', 'permissions']
 review True []
 remove True []
 list True []
+locations True []
 info True []
 run True []
 open True []
@@ -686,7 +688,7 @@ END
 grep -o '^  [a-z][a-z]*' help | tr -d '\n'; echo
 "$0" lst >said 2>errors; echo "$?, $(wc -c <said)"; head -n 1 errors
 [ "$(tail -n +3 errors)" = "$(cat help)" ] || echo "the error differs"
-for words in "" lst "list all" add "add App.AppImage --yess" "run $app --open" "logs $app first" "uninstall --yess"; do
+for words in "" lst "list all" add "add App.AppImage --yess" "run $app --open" "logs $app first" "uninstall --yess" "locations --add"; do
     "$0" --json $words >said 2>/dev/null; printf '%s %s\n' $? "$(python3 said.py <said)"
 done | sort | uniq -c
 "$0" --ask lst </dev/null 2>/dev/null | python3 said.py; ls $at 2>/dev/null
@@ -696,10 +698,10 @@ print("sam-jail {version}, contract {contract}".format(**json.load(sys.stdin)["d
 tr '\n' ' ' <"{replies}/../../../../docs/json.md" | grep -o 'It is now [0-9]*'
 ''', '''
 {"data": {"help": "HELP"}, "ok": true}
-  add  list  info  set  review  run  open  stop  logs  remove  uninstall  doctor  version  help
+  add  list  locations  info  set  review  run  open  stop  logs  remove  uninstall  doctor  version  help
 2, 0
 sam-jail: SAM does not know this command, or one of its arguments.
-      8 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
+      9 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
 1
 True
