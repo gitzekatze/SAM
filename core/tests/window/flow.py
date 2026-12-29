@@ -554,6 +554,7 @@ press("Remove, Delete Its Files")
 at("Add an app")
 gone("appimage-asks-1")
 size()
+see("Select an App")
 key("F10 Up Return")
 assert gui.wait(20) == 0
 
@@ -774,6 +775,7 @@ at("What the app printed")
 
 # The way back from this computer leads to that log, with no app open below.
 size()
+see("Log of appimage-example-1")
 key("F10 Up Up Up Return")
 press("Cancel the check")
 see("It was stopped")
