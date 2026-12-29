@@ -30,7 +30,9 @@ words.
   again, such as "Network access" and "Passwords & keyring". SAM keeps what it
   proposed for an app when you added it, and `sam-jail --json info` says where a
   setting is another now, what raises the risk, and what your computer lacks for
-  the app.
+  the app. Do not go back to an older copy of this new SAM after that: it calls
+  each app that this one added or updated broken and advises to remove it, which
+  deletes what the app saved.
 - Presets, repair tools, translations and updates by SAM itself were parts of
   the earlier SAM and are not in this one. Its whole code and its notes stay
   in the history under the tag `archive/todays-sam`.
