@@ -511,6 +511,16 @@ lists(*both)
 see("asks", lambda part: listed(part, both[0]) and "Full network" in lines(part) and "Full network" in part.get_description())
 named()
 
+
+# The row is hardly higher than the texts that it shows.
+def tight(row):
+    texts = [box(part) for part in parts(row) if part.get_role_name() == "label"]
+    high = max(one.y + one.height for one in texts) - min(one.y for one in texts)
+    return box(row).height - high < 40
+
+
+see("asks", lambda part: listed(part, both[0]) and tight(part))
+
 # "Select all" chooses both. Beside them stands a row for each value that a setting
 # has among them, in SAM's own words, and for how many of them it is that one.
 go("Select all 2 apps")
@@ -549,20 +559,41 @@ key("space Down Return")
 comes("Pictures", "Read-only for all 2", "read-only", "read-only")
 see("SAM changed 2 apps")
 press("Undo")
-comes("Pictures", "Off for all 2", "off", "off")
+comes("Pictures", "No access for all 2", "off", "off")
+
+# For something risky the question names each app that gets it. A no changes none.
+to("Webcam")
+key("space")
+see("film you with your cameras", lambda part: all(id in part.get_name() for id in both))
+answer("Cancel", "Escape")
+comes("Webcam", "Off for all 2", "off", "off")
+key("space")
+press("Allow")
+comes("Webcam", "On for all 2", "true", "true")
+key("space")
+comes("Webcam", "Off for all 2", "off", "off")
+
+# A folder that no app has any more has no row, so the keyboard goes to the top.
+for id in both:
+    run("sam-jail", "set", id, f"folder:{GLib.get_current_dir()}/home/own=read-only")
+key("F5")
+go("home/own")
+key("space Up Return")
+at("Risk of these settings")
+gone("home/own")
 
 # The arrow of a row shows its apps, to change one alone. Each value then has a row.
 go("Change one app alone: Pictures")
 key("space")
 to("calm")
-at("calm", "Off")
+at("calm", "No access")
 see("calm", lambda part: has(part, "FOCUSED") and "Pictures" in part.get_description())
 run("grim", "manager-unfolded.png")
 key("space Down Return")
 comes("Pictures", "Read-only for 1 of the 2", "off", "read-only")
 see("SAM changed appimage-calm-1")
 press("Undo")
-comes("Pictures", "Off for all 2", "off", "off")
+comes("Pictures", "No access for all 2", "off", "off")
 
 # Where the apps of a row would lose what SAM proposed for some, SAM names these, and
 # a second answer changes only the others. SAM then says whom it left out, and the
@@ -628,7 +659,7 @@ see("2 apps selected")
 
 # The space bar takes a single app out of the choice, or into it. What is left
 # alone has the rows of its own page, with all that they say. Enter chooses an app
-# alone, and Shift all from the last one to this one.
+# alone, and its check mark another one beside it.
 on("appimage-asks-1", "Tab")
 key("Down")
 on("appimage-calm-1")
@@ -640,10 +671,9 @@ page("appimage-calm-1")
 on("appimage-calm-1")
 key("Up")
 on("appimage-asks-1")
-still()
-run("wtype", "-M", "shift", "-k", "space", "-m", "shift")
-see("2 apps selected")
 go("Select asks, appimage-asks-1")
+key("space")
+see("2 apps selected")
 key("space")
 see("1 app selected")
 

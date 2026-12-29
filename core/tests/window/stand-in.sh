@@ -3,7 +3,7 @@
 # does not do yet, or never does here. It answers by the contract of
 # `sam-jail --ask`. list and info give what list.json and info.json beside it
 # hold, list only once the file `hangs` is gone, and info once `slow` is. For
-# several apps info gives several.json, and adds to `infos` how many words it got.
+# several apps info gives several.json. It and set add to `calls` what they got then.
 # locations gives locations.json, with the file that it is to add as added, and
 # "Games" for the folder "games". That one and the file "new" it adds only once
 # `late` is gone. It refuses to take one away.
@@ -45,7 +45,8 @@ words='<b> & x'
 page=null
 button=Allow
 keep=
-done='{"ok": true, "data": {"app": "appimage-example-1", "name": "Example"}}'
+done='{"app": "appimage-example-1", "name": "Example", "apps": [], "left_out": [], "undo": []}'
+done="{\"ok\": true, \"data\": $done}"
 case "$2 $3 $4" in
 doctor*)
     [ ! -e doctor.json ] || exec cat doctor.json
@@ -67,7 +68,7 @@ locations*)
     exec sed -z "s|\n||g; s|\"added\": \"|&$added|" locations.json
     ;;
 info\ *\ ?*)
-    echo "$#" >>infos
+    echo "$*" >>calls
     gone slow
     exec tr -d '\n' <several.json
     ;;
@@ -97,7 +98,10 @@ add*/new*)
     button="Create Sandbox"
     ;;
 add*/unrated*) rating= ;;
-set\ *\ appimage*) keep="Change Only the Others" ;;
+set\ *\ appimage*)
+    echo "$*" >>calls
+    keep="Change Only the Others"
+    ;;
 remove* | set* | add*/x11*) ;;
 add*) exec echo '{"ok": false, "error": "It asks", "data": {"answer": "needs-self-unpack"}}' ;;
 esac

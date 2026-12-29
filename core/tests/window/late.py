@@ -64,11 +64,13 @@ run("grim", "large-text-end.png")
 # So has the Permission Manager, here with fifty apps, of which it hears all by one
 # call of sam-jail. A narrow window shows the list first. "Change Them" leads to the
 # settings, once something is chosen, and from there the way back leads to the list,
-# with the choice kept.
+# with the choice kept. One of the apps runs, and one is damaged.
 replies = open("stand-in/list.json").read()
 ids = [f"appimage-example-{n}" for n in range(1, 51)]
 many, info = json.loads(replies), json.load(open("stand-in/info.json"))["data"]
 many["data"]["apps"] = [{**many["data"]["apps"][0], "app": id, "name": f"Example of {id}"} for id in ids]
+many["data"]["apps"][1]["running"] = True
+many["data"]["apps"][2].update(state="broken", says="SAM cannot read it")
 write("stand-in/list.json", json.dumps(many))
 several = {name: info[name] for name in ("risk", "raises", "groups")}
 several["rows"] = [
@@ -77,6 +79,13 @@ several["rows"] = [
     for one, apps in zip(row["choices"], (ids[:20], ids[20:]))
 ]
 write("stand-in/several.json", json.dumps({"ok": True, "data": {"left_out": [], **several}}))
+
+
+# What the window asked of sam-jail about several apps, in the words of each call.
+def calls():
+    return [line.split()[1:] for line in open("stand-in/calls")]
+
+
 key("F5")
 see("", lambda part: listed(part, ids[-1]), "fifty apps")
 press("Permission Manager")
@@ -89,6 +98,13 @@ see("sam-jail-gui", lambda _: places())
 run("grim", "large-text-manager.png")
 press("Change Them")
 see("50 Apps Selected")
+assert calls() == [["info", *ids]] * 2, calls()  # The labels, and then the settings.
+# The keyboard comes along, and F10 does nothing here, as this page has no menu.
+at(f"SAM leaves these out until you close them: {ids[1]}")
+key("F10")
+time.sleep(1)  # More than a menu takes to open.
+at(f"SAM leaves these out until you close them: {ids[1]}")
+see("SAM cannot read it", lambda part: ids[2] in part.get_description())
 see("X11 / XWayland", lambda part: "Off for 20 of the 50 selected apps" in part.get_description())
 see("X11 / XWayland", lambda part: "On for 30 of the 50 selected apps" in part.get_description())
 see("sam-jail-gui", lambda _: places())
@@ -103,6 +119,7 @@ see("Change Only the Others", lambda part: button(part, "Change Only the Others"
 run("grim", "large-text-keep.png")
 answer("Cancel", "Escape")
 at("X11 / XWayland", "Off")
+assert ["set", ids[0], *ids[2:20], "desktop.x11=true"] in calls(), calls()
 key("Escape")
 see("50 apps selected")
 on(ids[0], "Tab")
@@ -113,9 +130,32 @@ see("Open App Page", lambda part: button(part, "Open App Page", True) and places
 run("grim", "large-text-one.png")
 key("Escape")
 see("1 app selected")
+
+# Shift adds all from the last one to this one, and SAM is asked about these alone. A
+# read that the person ends is done once more, so the settings do not stay grey.
+on(ids[0], "Tab")
+key("Down Down")
+on(ids[2])
+run("wtype", "-M", "shift", "-k", "space", "-m", "shift")
+see("3 apps selected")
+press("Change Them")
+see("3 Apps Selected")
+assert calls()[-1] == ["info", *ids[:3]], calls()[-1]
+key("Escape")
+on(ids[2], "Tab")
+run("touch", "stand-in/slow")
+key("Down space")
+see("4 apps selected")
+see("SAM still looks at your apps")
+press("Cancel")
+run("rm", "stand-in/slow")
+press("Change Them")
+see("4 Apps Selected")
+see("X11 / XWayland", lambda part: has(part, "SENSITIVE"))
+key("Escape")
+see("4 apps selected")
 key("Escape")
 see("AppImages found")
-assert set(open("stand-in/infos").read().split()) == {"52"}
 write("stand-in/list.json", replies)
 key("F5")
 gone(ids[-1])
