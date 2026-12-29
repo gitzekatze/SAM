@@ -11,11 +11,11 @@
 # and all of .github: the workflow that judges it, the issue forms and the
 # settings of Dependabot and zizmor.
 #
-# The budget is the design's product share, 12,500 in the unit the design
-# measured with, the old rule's weighted lines (one per 100 characters
-# begun), restated in code units with the ratio of SAM's whole tree then in
-# both units (217,152 weighted lines, 249,547 code units): 14,365. It is kept
-# tight on purpose, because this is the code an attacker meets.
+# The budget was first set as the design's product share, 12,500 in the unit
+# the design measured with, the old rule's weighted lines (one per 100
+# characters begun), restated in code units with the ratio of SAM's whole tree
+# then in both units (217,152 weighted lines, 249,547 code units): 14,365. It
+# is kept tight on purpose, because this is the code an attacker meets.
 #
 # Moved and moved back (the owner's decisions): after the core's first seven
 # pull requests, 1,000 of it went to the core's tests. In those seven,
@@ -26,23 +26,28 @@
 # from what the first fifteen pull requests cost, shipped code ends at about
 # 14,200, so the 1,000 is back here, and the budget stood at 14,365 again.
 #
-# Raised once (the owner's decision), for one purpose: SAM gets back what its
-# window and its core had before the core was built anew, and what Flatpak
-# offers for its own apps. That is the window's look with the apps beside
-# their settings, the page on which a person changes an app's settings before
-# adding it, the page for several apps, presets of one's own, the missing
-# openings (camera, screen sharing, printers, USB and others), start options,
-# folders of one's own to search, and keeping an app's files when it is
-# removed. Counted when this was written, in code units:
-# - the shipped code: 13,955;
-# - three parts of this work, built: 360;
-# - the parts that exist as drafts that compile, plus 20%, by which the three
-#   built parts exceeded their estimates: 3,670;
+# Raised once, for one purpose: the owner decided that SAM gets back functions
+# that its window and its core had before the core was built anew, most of
+# which Flatpak offers for its own apps too, and that the code may grow for
+# them. They are the window's look with the apps beside their settings, the
+# page on which a person changes an app's settings before adding it, the page
+# for several apps, presets of one's own, the missing openings (camera, screen
+# sharing, printers, USB and others), start options, folders of one's own to
+# search, hiding a menu entry that starts an app without SAM, and keeping an
+# app's files when it is removed. In code units, when this was written:
+# - the shipped code, counted: 13,955;
+# - three parts of this work that were built by then, counted: 360;
+# - the parts that exist as drafts that compile, at their estimates, which
+#   already allow for growth, plus 20%, because the three built parts came out
+#   above theirs (360 in place of 280): 3,670;
 # - the parts that are estimated without a draft, plus 40%: 835, less 100 for
 #   simpler forms chosen since;
-# - the page for several apps in its earlier form: 185.
-# Together 18,905, rounded down to 18,900. This raise serves nothing else.
-# Once all of it is built, the budget goes down to what the code then counts.
+# - what it costs more to give the page for several apps its earlier form,
+#   over the whole window, estimated: 185.
+# Together 18,905, rounded down to 18,900. This raise serves nothing else. The
+# size check cannot tell, so review holds it to this list. When the last part
+# of the list is merged or dropped, the next pull request lowers both budgets
+# to what the code and the tests then count.
 core_paths = ["core", ".github"]
 core_budget = 18900
 
@@ -55,8 +60,8 @@ core_budget = 18900
 # file's area, so a test folder inside a crate under core/ needs its own
 # entry. A test that sits elsewhere counts as shipped code.
 #
-# The budget is the sum of what the core's tests were planned to hold when
-# it was set, plus 10% headroom:
+# The budget was first set as the sum of what the core's tests were planned to
+# hold, plus 10% headroom:
 # - the attack harness as it was then: 4,677;
 # - its projected growth during the next steps of the core's build-out:
 #   about 1,890;
@@ -70,11 +75,11 @@ core_budget = 18900
 # Moved and moved back: after the core's first seven pull requests this
 # budget got 1,000 from the shipped code's budget and stood at 16,300; the
 # reason stands above `core_budget`. Re-estimated from what the first fifteen
-# pull requests cost, the tests reach about 14,700 at their peak, about 600
-# under the 15,300.
+# pull requests cost, the tests were to reach about 14,700 at their peak,
+# about 600 under the 15,300.
 #
-# Raised once by 10%, to 16,830 (the owner's decision), for the tests of the
-# work for which `core_budget` was raised: they are estimated at 16,800, of
-# which 14,259 existed when this was written. It goes down with that budget.
+# Raised once by 10%, to 16,830, for the tests of the work for which
+# `core_budget` was raised. With them, all of the core's tests are estimated at
+# 16,800, of which 14,259 existed when this was written.
 core_test_paths = ["core/tests", "core/sam/tests", "core/ci/tests"]
 core_test_budget = 16830
