@@ -141,6 +141,7 @@ for again in "F5", "Return":
     at("Cancel the check")
     key("Return")
     see("It was stopped")
+    time.sleep(1)  # More than SAM's answer takes: then the list is built anew.
     at("Check Again")
 key("Escape")
 see("The check of this computer did not finish")
