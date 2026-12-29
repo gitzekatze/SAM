@@ -108,7 +108,7 @@ Icon=app
 ''', '''
 mkdir Applications; cp App.AppImage Applications/App.AppImage; add Applications/App.AppImage
 "$0" --json remove $app --keep-data; list; "$0" list; "$0" info $app | head -n 2
-"$0" --json remove $app --yes; list
+"$0" remove $app </dev/null; "$0" --json remove $app --yes; list
 ''', '''
 {"data":{"app":"appimage-app-1","left":true},"ok":true}
 apps:
@@ -120,6 +120,8 @@ appimage-app-1 (removed, what it saved is kept): App
 {root}/left/Applications/App.AppImage can be added
 appimage-app-1 (add again): App
     You removed it and kept what it saved. Add its AppImage again to use that.
+You removed the app appimage-app-1 and kept what it saved. SAM now deletes that, and it cannot be brought back.
+sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes to delete all this
 {"data":{"app":"appimage-app-1","left":false},"ok":true}
 apps:
 found:
@@ -316,7 +318,8 @@ sam-jail: "{root}/logs/.local/state/sam-jail/logs/appimage-app-1/1.log": not a r
 
 # An app whose record SAM cannot read goes as any other, once the person said
 # yes, with what lies in a folder that nobody may enter; an app that SAM does
-# not have fails before any question.
+# not have fails before any question. Without a yes SAM says how to give one, and
+# names the option that keeps the files only where it can keep them.
 removes = ['''
 format = 1
 ''', '''
@@ -324,15 +327,16 @@ format = 1
 Name=App
 Icon=app
 ''', '''
-add App.AppImage; echo "format = 2" >$at/record.toml
+add App.AppImage; "$0" remove $app </dev/null 2>&1 | tail -n 1; echo "format = 2" >$at/record.toml
 mkdir -p $at/home/locked/in; chmod 0 $at/home/locked
 "$0" remove $app </dev/null; ls -A $apps
 "$0" remove $app --yes; ls -A $apps; ls .local/share/applications | grep sam
 "$0" remove $app </dev/null; "$0" remove $app --yes
 ''', '''
+sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes to delete all this, or with --keep-data to keep what it saved
 SAM deletes the app appimage-app-1, its menu entry and its logs. The AppImage it came from stays. Files in your own folders, such as Documents, stay too.
 What the app saved in its private home, such as logins, settings and files, goes too, as SAM cannot keep it for a later add. Take what you need out of "{root}/removes/.local/share/sam-jail/apps/appimage-app-1/home" first. What SAM deletes cannot be brought back.
-sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes to delete all this, or with --keep-data to keep what it saved
+sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes to delete all this
 appimage-app-1
 SAM removed the app appimage-app-1
 sam-jail: SAM has no app appimage-app-1

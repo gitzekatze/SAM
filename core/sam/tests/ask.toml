@@ -696,7 +696,8 @@ appimage-app-1
 
 # A yes to a removal is one to the app that the question named. Where that got
 # another AppImage while SAM asked, or went and left its ID to another app,
-# nothing goes.
+# nothing goes. Nor does SAM close that other app: where the one it asked about
+# ran, and the other one runs since, that one runs on.
 another = ['''
 format = 1
 ''', '''
@@ -708,21 +709,35 @@ ask 'yes\n' "\"\$0\" add App.AppImage --checksum $sum --yes >/dev/null 2>&1" "$0
 "$0" run $app; cp App.AppImage App-2.AppImage
 ask 'yes\n' '"$0" remove appimage-app-1 --yes; "$0" add App-2.AppImage --yes 2>/dev/null' \
     "$0" remove $app | tail -n 1
-grep ^appimage $at/record.toml; ls -A $apps
+grep ^appimage $at/record.toml; ls -A $apps; "$0" remove $app --yes
+waits 'exit 0'; cp App.AppImage App-2.AppImage; sum=$(sha256sum App.AppImage | cut -d' ' -f1)
+how="--permissions permissions.toml --checksum $sum --yes"; /bin/sh start.sh "$0"
+ask 'yes\n' "exec 2>/dev/null; \"\$0\" stop $app; until \"\$0\" remove $app --yes; do sleep 0.1; done
+    \"\$0\" add App-2.AppImage $how; /bin/sh start.sh \"\$0\"" "$0" remove $app | tail -n 1
+runs; grep ^appimage $at/record.toml; "$0" stop $app; ended
 ''', '''
 refused, None: appimage-app-1 changed while SAM asked, so SAM removed nothing. Remove it again to see the question for what it is now.
 version 2
 refused, None: appimage-app-1 changed while SAM asked, so SAM removed nothing. Remove it again to see the question for what it is now.
 appimage = "{root}/another/App-2.AppImage"
 appimage-app-1
+SAM removed the app appimage-app-1
+refused, None: appimage-app-1 is running (maybe only in the system tray). Close it first, then remove its sandbox.
+"running":true
+appimage = "{root}/another/App-2.AppImage"
+Starts of appimage-app-1 that SAM asked to close: 1
+"summary":"closed by SAM"
 ''']
 
-# The answer "keep" removes an app and keeps what it saved. The next question
-# about it is whether to delete that, and "keep" is no answer to that one; and
-# where the app was added again while SAM asked, a yes deletes nothing. Where
-# SAM cannot keep the files, as the settings were changed outside SAM or the
-# record is damaged, the question says so, has no such answer, and starts with
-# the way out where there is one; and a script's --keep-data removes nothing.
+# The answer "keep" removes an app and keeps what it saved. Where that stops
+# half-way, here at logs behind a link, SAM says that the app counts as removed;
+# the same command asks again, offers the same two answers, and "keep" ends the
+# work. The next question about the app is whether to delete what it saved, and
+# "keep" is no answer to that one; and where the app was added again while SAM
+# asked, a yes deletes nothing. Where SAM cannot keep the files, as the settings
+# were changed outside SAM or the record is damaged, the question says so, has no
+# such answer, and starts with the way out where there is one; and a script's
+# --keep-data removes nothing.
 kept = ['''
 format = 1
 ''', '''
@@ -730,7 +745,9 @@ format = 1
 Name=App
 ''', '''
 version 1; add App.AppImage; "$0" run $app; echo saved >$at/home/note
-ask 'keep\n' true "$0" remove $app | tail -n 1; ls -A $at
+logs=.local/state/sam-jail/logs/$app; mv $logs moved; ln -s "$PWD/moved" $logs
+ask 'keep\n' true "$0" remove $app | tail -n 1; ls -A $at; ls moved; rm $logs
+ask 'keep\n' true "$0" remove $app; ls -A $at
 ask 'keep\n' true "$0" remove $app; cat $at/home/note
 ask 'yes\n' "\"\$0\" add App.AppImage --for $app --yes >/dev/null 2>&1" "$0" remove $app | tail -n 1
 "$0" run $app
@@ -741,6 +758,16 @@ for change in "echo '# mine' >>$at/permissions.toml" "echo 'format = 2' >$at/rec
 done
 ''', '''
 version 1
+refused, None: "{root}/kept/.local/state/sam-jail/logs/appimage-app-1": Too many levels of symbolic links (os error 40). SAM counts the app as removed all the same, and kept what it saved. Remove it again to finish that.
+app
+home
+permissions.toml
+record.toml
+1.log
+Remove This App? [Remove, Delete Its Files] [Remove, Keep Its Files]
+You removed this app before and kept what it saved, but its program is still there.
+SAM deletes the app appimage-app-1, its menu entry and its logs. The AppImage it came from, "{root}/kept/App.AppImage", stays. Files in your own folders, such as Documents, stay too.
+What the app saved in its private home, such as logins, settings and files, goes too, unless you keep it for a later add. If you do not trust the app, delete its files too. What SAM deletes cannot be brought back.
 done: appimage-app-1
 home
 permissions.toml

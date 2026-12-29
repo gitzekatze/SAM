@@ -643,8 +643,10 @@ appimage-app-1
 ''']
 
 # An app that was removed, with its files kept, holds no AppImage: another app
-# gets the one at its path, by its name, and is then the one from there. The
-# files of the first go to an AppImage at another path that is named for it.
+# gets the one at its path, by its name, and is then the one from there. Once
+# that one was removed too, SAM cannot know which of the two an AppImage at that
+# path goes on with, and says how to name it. The files of the first go to an
+# AppImage at another path that is named for it.
 elsewhere = ['''
 format = 1
 ''', '''
@@ -657,6 +659,8 @@ version 2; mv App.AppImage Other.AppImage; cp Other.AppImage App.AppImage
 short "$0" add Other.AppImage --yes; "$0" remove $app --keep-data
 short "$0" add App.AppImage --for appimage-other-1 --yes; short "$0" add App.AppImage --yes
 grep ^appimage $apps/appimage-other-1/record.toml; short "$0" add App.AppImage --for $app --yes
+"$0" remove appimage-other-1 --keep-data; short "$0" add App.AppImage --yes
+short "$0" add App.AppImage --for appimage-other-1 --yes
 short "$0" add Other.AppImage --for $app --checksum $(sum) --yes; look; ls -A $apps
 ''', '''
 SAM added the app appimage-app-1, unpacked into "{root}/elsewhere/.local/share/sam-jail/apps/appimage-app-1/app"
@@ -667,6 +671,9 @@ SAM added the app appimage-other-1, unpacked into "{root}/elsewhere/.local/share
 SAM added the app appimage-other-1, unpacked into "{root}/elsewhere/.local/share/sam-jail/apps/appimage-other-1/app"
 appimage = "{root}/elsewhere/App.AppImage"
 sam-jail: "{root}/elsewhere/App.AppImage" is the AppImage of appimage-other-1, so appimage-app-1 cannot have it too
+SAM removed the app appimage-other-1 and kept what it saved
+sam-jail: You removed two apps from "{root}/elsewhere/App.AppImage", appimage-app-1 and appimage-other-1, and kept what they saved. Name the one that this AppImage goes on with, for example with --for appimage-app-1.
+SAM added the app appimage-other-1, unpacked into "{root}/elsewhere/.local/share/sam-jail/apps/appimage-other-1/app"
 SAM added the app appimage-app-1, unpacked into "{root}/elsewhere/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
 version 2
