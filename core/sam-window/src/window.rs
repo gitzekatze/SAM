@@ -33,7 +33,9 @@ pub struct Main {
     pub split: adw::NavigationSplitView,
     pub pages: adw::NavigationView,
     pub toasts: adw::ToastOverlay,
-    // Ends the message that takes the Permission Manager's last change back.
+    // Ends the last message, and the one that takes the Permission Manager's last
+    // change back.
+    pub said: RefCell<Option<Rc<dyn Fn()>>>,
     pub undo: RefCell<Option<Box<dyn Fn()>>>,
     // The left side; in it, what holds the list, all its rows, the list it shows,
     // and the app or the file whose page was open last, whose row gets the
@@ -116,12 +118,26 @@ pub fn below(banner: &impl IsA<gtk::Widget>, shown: &impl IsA<gtk::Widget>) -> g
 // built anew: what had it is gone, or is the way back, where the toolkit puts it as
 // a list closes above a page that is grey. There the row gets it.
 pub fn focus(row: &impl IsA<gtk::Widget>) {
-    let waited = Cell::new(false);
+    comes(row.upcast_ref(), false);
+}
+
+// The same, where it `waited` for a dialog already.
+fn comes(row: &gtk::Widget, waited: bool) {
     row.add_tick_callback(move |row, _| {
         let window = row.root().and_downcast::<adw::ApplicationWindow>();
-        let asks = window.is_some_and(|window| window.visible_dialog().is_some());
-        if asks || row.height() == 0 {
-            waited.set(asks || waited.get());
+        if let Some(window) = window.filter(|window| window.visible_dialog().is_some()) {
+            // A look before each picture would keep the computer busy until then.
+            let (row, ends) = (row.downgrade(), Rc::new(Cell::new(None)));
+            let end = ends.clone();
+            ends.set(Some(window.connect_visible_dialog_notify(move |window| {
+                if let Some(end) = end.take() {
+                    window.disconnect(end);
+                    row.upgrade().inspect(|row| comes(row, true));
+                }
+            })));
+            return glib::ControlFlow::Break;
+        }
+        if row.height() == 0 {
             return glib::ControlFlow::Continue;
         }
         let at = row.root().and_then(|root| root.focus());
@@ -133,7 +149,7 @@ pub fn focus(row: &impl IsA<gtk::Widget>) {
         let anew = |at: gtk::Widget| {
             page != left && at.ancestor(adw::NavigationPage::static_type()) == page
         };
-        if !waited.get() || at.is_none_or(|at| closes(&at) || anew(at)) {
+        if !waited || at.is_none_or(|at| closes(&at) || anew(at)) {
             row.grab_focus();
         }
         glib::ControlFlow::Break
@@ -240,6 +256,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         split,
         pages,
         toasts,
+        said: RefCell::default(),
         undo: RefCell::default(),
         left,
         list,
@@ -333,7 +350,11 @@ impl Main {
             .connect_search_changed(move |_| main.again());
         let main = self.clone();
         self.pages.connect_popped(move |_, _| {
-            main.leave();
+            // From a log above it, the way back leads to the page of a new app.
+            let new = main.new.borrow().clone();
+            if new.is_none_or(|new| !new.stays()) {
+                main.leave();
+            }
             // Where nothing is left open, the way back leads to the list.
             if main.shows("start") {
                 main.split.set_show_content(false);
@@ -482,7 +503,25 @@ impl Main {
     }
 
     pub fn toast(&self, says: &str) {
-        self.toasts.add_toast(ask::toast(says));
+        self.says(says);
+    }
+
+    // Says it in place of the message before, which the toolkit would show once more
+    // after this one. Gives what ends it.
+    pub fn says(&self, says: &str) -> Rc<dyn Fn()> {
+        self.hush();
+        let toast = ask::toast(says);
+        self.toasts.add_toast(toast.clone());
+        let ends: Rc<dyn Fn()> = Rc::new(move || toast.dismiss());
+        self.said.replace(Some(ends.clone()));
+        ends
+    }
+
+    // Ends the last message, if it still shows.
+    pub fn hush(&self) {
+        if let Some(ends) = self.said.take() {
+            ends();
+        }
     }
 
     // Reads anew what the Permission Manager shows, or else the app whose page is
@@ -520,26 +559,78 @@ impl Main {
         });
     }
 
-    // For what may take long: once it does, the window `says` so, and Cancel there
-    // ends it, by the first that this gives. The second is to be called at its end,
-    // and tells whether the person ended it.
+    // For a look that may take long: once it does, the window `says` so, and Cancel
+    // there ends it, by the first that this gives. The second is to be called at its
+    // end, and tells whether the person ended it.
     pub fn late(&self, says: &str) -> (gio::Cancellable, impl FnOnce() -> bool) {
         let stop = gio::Cancellable::new();
-        let (own, (waits, _)) = (stop.clone(), ask::waits(says, &stop));
-        let late = glib::clone!(
-            #[weak]
-            waits,
-            #[strong(rename_to = toasts)]
-            self.toasts,
-            move || toasts.add_toast(waits)
-        );
-        glib::timeout_add_local_once(Duration::from_secs(2), late);
+        let (own, ends) = (stop.clone(), self.works(says, Some(&stop)));
         let ends = move || {
-            let ended = own.is_cancelled();
-            waits.dismiss();
-            ended
+            ends();
+            own.is_cancelled()
         };
         (stop, ends)
+    }
+
+    // The same with the way to `stop` it, if there is one: a change has none, as half
+    // of it could stay. Gives what is to be called at its end. The note goes as soon as
+    // a question or a message opens, and the two seconds before it count anew after that.
+    pub fn works(&self, says: &str, stop: Option<&gio::Cancellable>) -> impl FnOnce() {
+        let (window, toasts) = (self.window.clone(), self.toasts.clone());
+        let (says, stop) = (says.to_owned(), stop.cloned());
+        let seconds = Rc::new(Cell::new(0));
+        let note = Rc::new(RefCell::new(None::<Box<dyn FnOnce()>>));
+        let hides = glib::clone!(
+            #[strong]
+            note,
+            move || {
+                if let Some(ends) = note.take() {
+                    ends();
+                }
+            }
+        );
+        let asks = window.connect_visible_dialog_notify(glib::clone!(
+            #[strong]
+            seconds,
+            #[strong]
+            hides,
+            move |_| {
+                seconds.set(0);
+                hides();
+            }
+        ));
+        let late = glib::clone!(
+            // Gone at the end.
+            #[weak]
+            seconds,
+            #[strong]
+            window,
+            #[upgrade_or]
+            glib::ControlFlow::Break,
+            move || {
+                if window.visible_dialog().is_none() {
+                    seconds.set(seconds.get() + 1);
+                    if seconds.get() == 2 {
+                        let (waits, cancel) = ask::waits(&says, stop.as_ref());
+                        toasts.add_toast(waits.clone());
+                        note.replace(Some(Box::new(move || {
+                            // Only the person stops it.
+                            if let Some(cancel) = cancel {
+                                waits.disconnect(cancel);
+                            }
+                            waits.dismiss();
+                        })));
+                    }
+                }
+                glib::ControlFlow::Continue
+            }
+        );
+        glib::timeout_add_local(Duration::from_secs(1), late);
+        move || {
+            window.disconnect(asks);
+            drop(seconds);
+            hides();
+        }
     }
 
     // Reads anew once an app may have started or closed: some take a while.

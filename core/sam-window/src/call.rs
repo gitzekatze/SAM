@@ -303,12 +303,14 @@ fn failed(why: impl Into<String>) -> Failed {
 }
 
 fn misread(e: impl Display) -> Failed {
-    failed(format!("The window cannot read SAM's answer: {e}."))
+    failed(format!(
+        "The window cannot read SAM's answer: {e}.\n\nSAM may have been updated while this window \
+         was open. Close the window, and open SAM again."
+    ))
 }
 
 // Runs sam-jail with `args` and gives its reply's data. What it says beside
-// that shows after the reply, but not to who stopped it in time. Its title names what
-// the command is about, if that is one thing alone.
+// that shows after the reply, but not to who stopped it in time.
 pub async fn sam<T: DeserializeOwned>(
     parent: &impl IsA<gtk::Widget>,
     args: &[impl AsRef<OsStr>],
@@ -317,18 +319,27 @@ pub async fn sam<T: DeserializeOwned>(
     let args: Vec<_> = args.iter().map(AsRef::as_ref).collect();
     let mut notes = vec![];
     let done = until(parent, &args, stop, &mut notes, None, &|_| {}).await;
-    if !notes.is_empty() && (done.is_ok() || !stop.is_cancelled()) {
-        let mut about = args[1..].iter();
-        let next = |arg: &&&OsStr| !arg.to_string_lossy().contains('=');
-        let title = match (about.next(), about.find(next)) {
-            (Some(of), None) => {
-                format!("SAM Has Something to Say About {}", ask::named(of.as_ref()))
-            }
-            _ => "SAM Has Something to Say".into(),
-        };
-        ask::tell(parent, &title, &notes.join("\n\n")).await;
+    if done.is_ok() || !stop.is_cancelled() {
+        said(parent, &args, &notes).await;
     }
     done
+}
+
+// Shows the `notes` of the command `args`, if there are any. Their title names what
+// the command is about, if that is one thing alone.
+pub async fn said(parent: &impl IsA<gtk::Widget>, args: &[&OsStr], notes: &[String]) {
+    if notes.is_empty() {
+        return;
+    }
+    let mut about = args[1..].iter();
+    let next = |arg: &&&OsStr| !arg.to_string_lossy().contains('=');
+    let title = match (about.next(), about.find(next)) {
+        (Some(of), None) => {
+            format!("SAM Has Something to Say About {}", ask::named(of.as_ref()))
+        }
+        _ => "SAM Has Something to Say".into(),
+    };
+    ask::tell(parent, &title, &notes.join("\n\n")).await;
 }
 
 // The sam-jail that was installed with this window, beside it: never one that a
@@ -389,8 +400,11 @@ pub async fn until<T: DeserializeOwned>(
     loop {
         let line = lines.read_line_future(glib::Priority::DEFAULT).await;
         let Some(line) = line.map_err(misread)? else {
-            let ended = failed("SAM ended without an answer.");
-            return Err(unread.unwrap_or(ended));
+            let ended = match stop.is_cancelled() {
+                true => "You ended SAM's look before it was done.",
+                false => "SAM ended without an answer.",
+            };
+            return Err(unread.unwrap_or(failed(ended)));
         };
         let line: Value = serde_json::from_slice(&line).map_err(misread)?;
         if let Some(note) = line.get("note") {

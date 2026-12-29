@@ -119,14 +119,18 @@ pub fn toast(title: &str) -> adw::Toast {
 }
 
 // A toast that stays while SAM does what it `says`, with the way to `stop`
-// that: its button dismisses it, and so does its ×. Also gives what then stops
-// it.
-pub fn waits(says: &str, stop: &gio::Cancellable) -> (adw::Toast, glib::SignalHandlerId) {
+// that, if there is one: its button dismisses it, and so does its ×. Also gives what
+// then stops it.
+pub fn waits(
+    says: &str,
+    stop: Option<&gio::Cancellable>,
+) -> (adw::Toast, Option<glib::SignalHandlerId>) {
     let waits = toast(says);
     waits.set_timeout(0);
-    waits.set_button_label(Some("_Cancel"));
-    let stop = stop.clone();
-    let stops = waits.connect_dismissed(move |_| stop.cancel());
+    let stops = stop.cloned().map(|stop| {
+        waits.set_button_label(Some("_Cancel"));
+        waits.connect_dismissed(move |_| stop.cancel())
+    });
     (waits, stops)
 }
 
@@ -385,13 +389,19 @@ pub fn gate(
 }
 
 // Has `shown` take no click for half a second, so that the second click of a
-// double click never lands on what has just come there.
+// double click never lands on what has just come there. While the mouse rests, the
+// toolkit looks anew at what lies below it only after a layout, so each change asks
+// for one.
 pub fn calm(shown: &impl IsA<gtk::Widget>) -> glib::JoinHandle<()> {
-    shown.set_can_target(false);
     let shown = shown.clone();
+    let takes = move |clicks| {
+        shown.set_can_target(clicks);
+        shown.queue_allocate();
+    };
+    takes(false);
     glib::spawn_future_local(async move {
         glib::timeout_future(Duration::from_millis(500)).await;
-        shown.set_can_target(true);
+        takes(true);
     })
 }
 
@@ -406,7 +416,9 @@ pub fn named(file: &Path) -> String {
 // group's title. Its button is red where a yes deletes something, as sam-jail says
 // itself. A second yes may take less. But where something is deleted it has no button,
 // as the window does not show yet what SAM kept. Gives "no", or the "yes" or "keep"
-// that sam-jail waits for: each has to come through gate().
+// that sam-jail waits for: each has to come through gate(). After it `parent` takes no
+// click for half a second, so that the second click of a double click never answers
+// another question beneath, which came through gate() before.
 pub async fn agreed(
     parent: &impl IsA<gtk::Widget>,
     question: &Question,
@@ -455,7 +467,9 @@ pub async fn agreed(
         }
     );
     gate(&dialog, risky, true, sure, works);
-    dialog.choose_future(Some(parent)).await
+    let answer = dialog.choose_future(Some(parent)).await;
+    calm(parent);
+    answer
 }
 
 pub async fn tell(parent: &impl IsA<gtk::Widget>, title: &str, why: &str) {
@@ -463,10 +477,9 @@ pub async fn tell(parent: &impl IsA<gtk::Widget>, title: &str, why: &str) {
 }
 
 // Tells the person `why`, and gives whether they took the button `way`, if
-// there is one. After that `parent` takes no click for half a second, so that
-// the second click of a double click on "Close" never answers a question
-// beneath. The way itself begins only then: a page that opens while the message
-// still closes does not get the keyboard's focus.
+// there is one. After that `parent` takes no click for half a second, as after an
+// answer in agreed(). The way itself begins only then: a page that opens while the
+// message still closes does not get the keyboard's focus.
 pub async fn offer(
     parent: &impl IsA<gtk::Widget>,
     title: &str,

@@ -53,7 +53,7 @@ named()
 # what lies there, also further down, is in the list. The folders where SAM always
 # looks stand below, and have no ×. The toolkit's dialog would complete the path to
 # a single folder in it, so two lie there.
-search, single = "Search a folder for AppImages", "Add a single AppImage"
+search, single = "Search a folder for AppImages", "Add a new app to SAM"
 run("mkdir", "-p", "home/games/in", "home/games/old")
 for copy in "home/games/in/puzzle.AppImage", "home/alone.AppImage":
     run("cp", "calm.AppImage", copy)

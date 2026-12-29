@@ -15,20 +15,26 @@ use adw::{gio, glib, gtk};
 use glib::clone;
 use gtk::accessible::{Property, Relation};
 use gtk::{pango, Align, Label, ListBox, ListBoxRow, Orientation};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 // The icon SAM keeps of an app, the one file the window opens itself, which
-// the core has checked, or a general one.
-#[expect(clippy::disallowed_methods)]
+// the core has checked, or a general one. A picture made of lines is drawn at `size`:
+// at the size that it gives itself, a tiny file could ask for gigabytes. A pattern or a
+// picture inside it still can, as the library that draws it makes these at their own size.
+#[expect(clippy::disallowed_types)]
 pub fn icon(file: &str, size: i32) -> gtk::Image {
-    let image = match file {
-        "" => gtk::Image::from_icon_name("application-x-executable"),
-        file => gtk::Image::from_file(file),
-    };
+    let image = gtk::Image::from_icon_name("application-x-executable");
     image.set_pixel_size(size);
+    if !file.is_empty() {
+        let file = gio::File::for_path(file);
+        let drawn = gtk::IconPaintable::for_file(&file, size, image.scale_factor());
+        // Reads it now: the app may be gone once its row comes into sight.
+        drawn.snapshot(&gtk::Snapshot::new(), size.into(), size.into());
+        image.set_paintable(Some(&drawn));
+    }
     image
 }
 
@@ -406,8 +412,8 @@ impl Main {
     // The same for `file`; `itself` is the person's yes to let it unpack itself.
     async fn add_one(self: &Rc<Self>, file: &Path, of: &str, itself: bool) {
         let stop = gio::Cancellable::new();
-        let (waits, cancel) = ask::waits("SAM looks at the app…", &stop);
-        let cancel = Cell::new(Some(cancel));
+        let (waits, cancel) = ask::waits("SAM looks at the app…", Some(&stop));
+        let cancel = Cell::new(cancel);
         // The page of a new app says that itself.
         let new = of.is_empty().then(|| new::open(self, file, &stop));
         if new.is_none() {
@@ -428,9 +434,13 @@ impl Main {
             }
         };
         let window = &self.window;
+        // What the person has before them, and what that was at their yes.
+        let front = || (self.front(), self.split.shows_content());
+        let before = RefCell::new(front());
         let heard = |note: Option<&str>| {
             if note.is_none() {
                 agreed();
+                before.replace(front());
                 // To go elsewhere is no answer any more, and stops nothing.
                 if let Some(new) = self.new.take() {
                     new.waits("SAM adds the app…");
@@ -442,7 +452,11 @@ impl Main {
         agreed();
         waits.dismiss();
         let left = new.as_ref().is_some_and(|new| new.left.get());
-        let stays = new.as_ref().is_none_or(|new| new.stays());
+        let stays = match &new {
+            Some(new) => new.stays(),
+            // Beneath the Permission Manager nobody would see that a page went.
+            None => self.several.borrow().is_none() && before.take() == front(),
+        };
         // It added nothing, and its page goes, before the window says why.
         if done.is_err() && new.is_some() && stays {
             self.new.take();

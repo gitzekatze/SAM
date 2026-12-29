@@ -7,9 +7,9 @@ import json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    answer, at, away, back, beside, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight, key,
-    label, lines, listed, low, named, none, on, parts, pick, press, run, see, see_all, since, size, stands, to, top,
-    widen, write, wrong,
+    Mouse, answer, at, away, back, beside, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight,
+    key, label, lines, listed, low, named, none, on, paints, parts, pick, press, run, see, see_all, since, size, stands,
+    to, top, widen, write, wrong,
 )
 
 # Without the toolkit's animations the way back ends in another order. The
@@ -24,6 +24,29 @@ back("appimage-example-1")
 size()
 see("Select an AppImage")
 chosen()
+
+
+# What the kernel says of the window by the name `of`: "VmHWM" is the most memory that it
+# has had at once, in KiB, and "voluntary" how often it went to sleep.
+def tells(of):
+    return next(int(line.split()[1]) for line in open(f"/proc/{gui.pid}/status") if line.startswith(of))
+
+
+# An app's icon can call itself as large as it likes. The window draws it at the size that
+# it shows, and takes no memory for more. This one is 244 MiB at its own size, which is
+# enough to tell, and which every computer has.
+svg = '<svg xmlns="http://www.w3.org/2000/svg" width="8000" height="8000" viewBox="0 0 1 1">'
+write("stand-in/huge.svg", svg + '<path d="M0 0h1v1H0z" fill="#0000ff"/></svg>')
+replies = open("stand-in/list.json").read()
+write("stand-in/list.json", replies.replace('"icon": ""', f'"icon": "{os.getcwd()}/stand-in/huge.svg"'))
+write(f"/proc/{gui.pid}/clear_refs", "5")  # From now on: this sets it to what the window has.
+before = tells("VmHWM")
+key("F5")
+paints("0000ff")
+more = tells("VmHWM") - before
+print(f"{since():6.1f} ok   KiB for an icon that calls itself huge:", more)
+assert more < 100_000
+write("stand-in/list.json", replies)
 key("F10 Up Return")
 assert gui.wait(20) == 0
 
@@ -441,9 +464,10 @@ replies = open("stand-in/list.json").read()
 lacks = "SAM may not have found every AppImage."
 write("stand-in/list.json", json.dumps({"ok": True, "data": {"apps": [], "found": [], "says": lacks}}))
 run("touch", "stand-in/hangs")
-subprocess.Popen(["stand-in/sam-jail-gui"])
+gui = subprocess.Popen(["stand-in/sam-jail-gui"])
 press("Cancel")
 see("SAM Cannot Read Its Apps")
+see("You ended SAM's look before it was done.")
 run("rm", "stand-in/hangs")
 press("Look Again")
 see("Apps cannot run on this computer yet")
@@ -814,14 +838,25 @@ time.sleep(1)  # More than the toolkit takes to place the keyboard.
 top("<b> & _x")
 run("rm", "stand-in/fails")
 
-# A removal that takes long leaves the keyboard where the person went meanwhile.
-run("touch", "stand-in/slow")
+# A removal that takes long says so, before its question and after it, without a way to
+# stop it halfway; but not while the person still thinks about it. It leaves the keyboard
+# where they went meanwhile.
+works_on = "SAM still works on this change…", lambda _: not any(button(part, "Cancel", True) for part in parts())
+run("touch", "stand-in/slow", "stand-in/late")
 press("Remove…")
+see(*works_on)
+run("rm", "stand-in/late")
+see("A question")
+gone("SAM still works")
+time.sleep(4)  # More than SAM may take before it says so.
+none("SAM still works")
 press("Allow")
 gone("A question")
+see(*works_on)
 go("Update appimage-example-1 by Example-2.AppImage")
 run("rm", "stand-in/slow")
 see("SAM removed appimage-example-1")
+gone("SAM still works")
 see("Select an AppImage")
 time.sleep(1)  # More than SAM's answer takes.
 at("Update appimage-example-1 by Example-2.AppImage")
@@ -840,6 +875,34 @@ run("rm", "stand-in/slow")
 see("Renamed")
 run("swaymsg", "output * power on")
 top("<b> & _x")
+see("Said after")
+
+# Who went to another page after that yes stays there.
+gone('SAM updated "Example"')
+run("touch", "stand-in/slow")
+press(update)
+press("Allow")
+gone("A question")
+key("F10 Up Up Up Up Return")
+see("New preset")
+run("rm", "stand-in/slow")
+see('SAM updated "Example"')
+time.sleep(1)  # More than a page takes to come.
+see("New preset")
+
+# So does the page beneath the Permission Manager, which was open before that yes.
+gone('SAM updated "Example"')
+run("touch", "stand-in/late")
+press(update)
+press("Permission Manager")
+at("Search apps")
+run("rm", "stand-in/late")
+press("Allow")
+see('SAM updated "Example"')
+time.sleep(1)  # More than a page takes to come.
+press("Back to the AppImages")
+see("New preset")
+key("Escape")
 see("Said after")
 
 # It goes with the app, too: one of the same ID that comes later is another add.
@@ -926,6 +989,22 @@ see("Log of appimage-example-1")
 key("Escape")
 see("Select an AppImage")
 
+# Nor does the way to that log and back end the question on the page of a new app.
+pick("appimage-example-1")
+press("Launch <b> & _x")
+see("Less safe")
+run("stand-in/sam-jail-gui", "new")
+creates(True)
+run("touch", "stand-in/end")
+go("Show the Log")
+key("Return")
+see("Log of appimage-example-1")
+time.sleep(1)  # More than a page takes to go.
+key("Escape")
+press("Create Sandbox")
+see('SAM updated "Example"')
+at("No fence")
+
 # The keyboard comes back from the message of a failed start, though the page is
 # built anew beneath it, and SAM's next look at the app takes long.
 pick("appimage-example-1")
@@ -952,6 +1031,15 @@ gone("Is in an Unknown State")  # Until then, Escape goes to the message.
 time.sleep(1)  # More than SAM's answer takes: until then the page is grey.
 at("No fence")
 
+
+# Whether the window does nothing for a second. One that waits for its next picture wakes
+# up sixty times.
+def idle(_):
+    before = tells("voluntary")
+    time.sleep(1)
+    return tells("voluntary") - before < 30
+
+
 # So it does from the message that no terminal opened, and from the one that SAM
 # did not close the app. Both times the page changes beneath the message.
 run("sed", "-i", 's/"terminal": false/"terminal": true/', "stand-in/info.json")
@@ -966,13 +1054,15 @@ for by, title, lacks, then in (
     run("sed", "-i", f"s/{lacks}/{then}/", "stand-in/info.json")
     away()
     gone(lacks)
+    see("sam-jail-gui", idle, "the window rests beneath a message")
     answer("Close", "Return")
     gone(title)
     time.sleep(1)  # More than the toolkit takes to place the keyboard.
     at(then)
 
 # A reply that lacks a field is an error that the person sees, and never shows
-# as a page that says less; but not to who went back before it came.
+# as a page that says less; but not to who went back before it came. Another SAM may
+# have come with an update, so the error says what helps then.
 run("touch", "stand-in/slow")
 run("sed", "-i", "s/words/word/", "stand-in/info.json")
 key("F5 Escape")
@@ -983,8 +1073,80 @@ none("missing field")
 for pixels in "480x860", "1180x800":
     size(pixels)
     pick("appimage-example-1")
-    see("missing field `words`")
+    see("missing field `words`", lambda part: "Close the window, and open SAM again." in part.get_name())
     answer("Close", "Return")
     on("appimage-example-1")
     chosen()
 see("Select an AppImage")
+
+
+# Where the button `name` lies, but for one at `below`, once it works and moves no more.
+def rests(name, below=None):
+    looks = []
+
+    def fits(_):
+        places = [box(part) for part in parts() if button(part, name, True)]
+        looks.append([one for one in places if one != below])
+        return looks[-1] and looks[-1:] == looks[-2:-1]
+
+    see("sam-jail-gui", fits, f"{name} rests")
+    return looks[-1][0]
+
+
+# The question of an update can come above another one, which had its half second before.
+# Who gives the upper one a yes by a double click says nothing to the lower one.
+write("stand-in/info.json", replies)
+pick("appimage-example-1")
+top("<b> & _x")
+run("touch", "stand-in/late")
+press(update)
+to("X11 / XWayland")
+key("space")
+below = rests("Allow")
+run("rm", "stand-in/late")
+above = rests("Allow", below)
+left, right = max(above.x, below.x), min(above.x + above.width, below.x + below.width)
+head, foot = max(above.y, below.y), min(above.y + above.height, below.y + below.height)
+both = f"The two buttons \"Allow\" overlap by no more than 8 pixels, so no double click can meet both: {above}, {below}"
+assert right - left > 8 and foot - head > 8, both
+with Mouse() as mouse:
+    mouse.twice((left + right) // 2, (head + foot) // 2)
+    see('SAM updated "Example"')
+    time.sleep(1)  # More than a second yes takes.
+see("Allow", lambda part: button(part, "Allow", True))
+press("Cancel")
+gone("A question")
+
+
+# How often the window started an app.
+def starts():
+    return len(open("stand-in/starts").readlines())
+
+
+# A double click on "Launch" is one start.
+run("rm", "stand-in/dies")
+before, launch = starts(), rests("Launch <b> & _x")
+with Mouse() as mouse:
+    mouse.twice(launch.x + launch.width // 2, launch.y + launch.height // 2)
+see("Less safe")
+time.sleep(1)  # More than a second start takes.
+assert starts() == before + 1, starts() - before
+run("touch", "stand-in/end")
+gone("Less safe")
+
+# What SAM said before does not come back after its last word. Of several files that
+# SAM cannot use, one message tells.
+press(update)
+press("Allow")
+see('SAM updated "Example"')
+press("Remove…")
+press("Allow")
+see("SAM removed appimage-example-1")
+gone("SAM removed appimage-example-1")
+time.sleep(1)  # More than another message takes to come.
+none("SAM updated")
+run("stand-in/sam-jail-gui", "a.png", "b.png")
+see('SAM cannot use 2 of these files. Not an AppImage: "a.png", "b.png"')
+# These two lie in no folder of this computer, so nobody can name them.
+run("stand-in/sam-jail-gui", "elsewhere:a", "elsewhere:b")
+see("SAM cannot use 2 of these files", lambda part: part.get_name().endswith("files"))
