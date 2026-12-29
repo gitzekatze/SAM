@@ -963,7 +963,7 @@ fn stem(appimage: &Path) -> String {
 
 // Renames `from` to `to`, never over anything already at `to`; where the
 // file system cannot promise that (EINVAL, as on NFS), it looks first.
-fn noreplace(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn noreplace(from: &Path, to: &Path) -> io::Result<()> {
     match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
         Err(Errno::INVAL) if fs::symlink_metadata(to).is_ok() => {
             Err(io::ErrorKind::AlreadyExists.into())

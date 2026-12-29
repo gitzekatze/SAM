@@ -340,6 +340,17 @@ sam-jail uninstall
 Without this step, the apps and what they saved stay in your home folder, and
 are there again when you install SAM another time.
 
+The menu entries of other programs that SAM hid then stay hidden, too. To have
+them back, turn that setting off for each app before you remove the package, with
+the app's ID from `sam-jail list`:
+
+```sh
+sam-jail set appimage-example-1 menu.hide_others=off
+```
+
+If the package is gone already, [the guide](guide.md#menu-entries-of-other-programs)
+has a command that finds these entries, and says how to bring them back by hand.
+
 Then remove the package, the repository and the key. The file
 `sam-release-key.asc`, which lies where you typed the commands, can go as well.
 

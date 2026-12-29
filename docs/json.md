@@ -101,7 +101,8 @@ window or for people, and may change or go at any time.
   person's own, so they should look into each folder first: `remove` deletes an
   app's folder with all in it, or fails where SAM cannot look into it. A second
   `uninstall` deletes only the app added meanwhile.
-- What else may stay is a menu entry whose command the person changed, which SAM
+- What else may stay is a menu entry whose command the person changed, or an
+  entry of another program that SAM hid and cannot bring back, both of which SAM
   names only this once, the logs of an app whose folder was deleted by hand, or
   a folder that is a link.
 

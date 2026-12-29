@@ -13,12 +13,13 @@
 # are the same for every app (set.toml, `beside`), and beside it each thing
 # the app may do that no row tells which is on, and the key of each row that its
 # own choice rates otherwise. `stored` says whether the app has just these rows
-# by now. terminal.py answers "y" on a terminal. `review` shows what a script
-# gets from a review: its exit code, the answer, the ratings and the settings;
-# `named` is the checksum in that reply, and `confirm` a review with it. `waits`
-# adds an app that runs until it is asked to close, and then does what it is
-# told; start.sh starts it and waits until it runs, `runs` shows whether it does,
-# and `ended` how it ended, and what it said last.
+# by now, and the one that a new app does not have yet. terminal.py answers "y"
+# on a terminal. `review` shows what a script gets from a review: its exit code,
+# the answer, the ratings and the settings; `named` is the checksum in that
+# reply, and `confirm` a review with it. `waits` adds an app that runs until it
+# is asked to close, and then does what it is told; start.sh starts it and waits
+# until it runs, `runs` shows whether it does, and `ended` how it ended, and what
+# it said last.
 tools = '''
 exec 2>&1
 unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
@@ -56,7 +57,8 @@ print(reply["ok"], data.get("answer"), *(one["rating"] for one in data.get("may"
 confirm() { review >/dev/null; "$0" review $app --checksum "$(named)" --yes; }
 stored() {
     "$0" --json info $app | python3 -c 'import json, sys
-print("stored as shown:", json.load(sys.stdin)["data"]["rows"] == json.load(open("rows")))'
+rows = [row for row in json.load(sys.stdin)["data"]["rows"] if row["key"] != "menu.hide_others"]
+print("stored as shown:", rows == json.load(open("rows")))'
 }
 cat >ask.py <<'END'
 import json, subprocess, sys
@@ -186,7 +188,7 @@ SAM proposes that it may
 - [Some access] read and change your Music folder
 - [Some access] read and change files you open with it
 - [Some access] play sound and record the microphone
-page: {'calls': 'The app calls itself "App"', 'raises': 'Set by the riskiest: Sound & microphone, Documents, Music, Files you open with the app', 'risk': 'some-access', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.', 'shown': '{root}/recorder/App.AppImage'}
+page: {'calls': 'The app calls itself "App"', 'raises': 'Set by the riskiest: Sound & microphone, Documents, Music, Files you open with the app', 'risk': 'some-access', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox. SAM also hides menu entries of other programs that start this AppImage without a sandbox, and you can bring them back.', 'shown': '{root}/recorder/App.AppImage'}
 refused, needs-yes: SAM changed nothing without your yes.
 sam-jail: SAM changed nothing without your yes. Give it on a terminal or with --yes, which needs --checksum too for a permissions file
 done: appimage-app-1
@@ -220,7 +222,7 @@ SAM proposes that it may
 - [Some access] use the graphics cards
 - [Some access] play sound and record the microphone
 - [Think twice] use every network, and services on this computer
-page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'raises': 'Set by the riskiest: Network access', 'risk': 'think-twice', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.', 'shown': '{root}/changed/App.AppImage'}
+page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'raises': 'Set by the riskiest: Network access', 'risk': 'think-twice', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox. SAM also hides menu entries of other programs that start this AppImage without a sandbox, and you can bring them back.', 'shown': '{root}/changed/App.AppImage'}
 note: SAM does not propose your Downloads folder: it is not there
 note: The app may forget your logins, as "Passwords & keyring" is off for it
 Add This App? [Create Sandbox]
@@ -231,7 +233,7 @@ With these permissions, the app may
 - [Some access] use the graphics cards
 - [Some access] play sound and record the microphone
 - [Think twice] use every network, and services on this computer
-page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'raises': 'Set by the riskiest: Network access', 'risk': 'think-twice', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.', 'shown': '{root}/changed/App.AppImage'}
+page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'raises': 'Set by the riskiest: Network access', 'risk': 'think-twice', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox. SAM also hides menu entries of other programs that start this AppImage without a sandbox, and you can bring them back.', 'shown': '{root}/changed/App.AppImage'}
 note: SAM does not propose your Downloads folder: it is not there
 note: The app has no internet, as "Network access" is off for it
 Add This App? [Create Sandbox]
@@ -241,7 +243,7 @@ With these permissions, the app may
 - [Some access] read and change files you open with it
 - [Some access] use the graphics cards
 - [Some access] play sound and record the microphone
-page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'raises': 'Set by the riskiest: Sound & microphone, GPU acceleration, Files you open with the app, {root}/changed/a\\nb', 'risk': 'some-access', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.', 'shown': '{root}/changed/App.AppImage'}
+page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'raises': 'Set by the riskiest: Sound & microphone, GPU acceleration, Files you open with the app, {root}/changed/a\\nb', 'risk': 'some-access', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox. SAM also hides menu entries of other programs that start this AppImage without a sandbox, and you can bring them back.', 'shown': '{root}/changed/App.AppImage'}
 done: appimage-app-1
 stored as shown: True
 ''']
@@ -301,7 +303,8 @@ granted = ["{root}/back/two", "{root}/back/two"]
 
 # Changes that SAM refuses, as `set` does: a folder that a place rule refuses,
 # only since a link to it was made while SAM asked; a setting and a value that
-# SAM does not know; and a path that is not absolute. Each time SAM says why and
+# SAM does not know; a path that is not absolute; and the setting that a new app
+# does not have yet, as it is no permission. Each time SAM says why and
 # asks the same question again, and a yes then stores nothing of them.
 refused = ['''
 format = 1
@@ -310,7 +313,7 @@ format = 1
 Name=App
 ''', '''
 mkdir kept
-ask '["folder:'$PWD'/kept","read-only"]\n|["network.all","true"]\n|["network.access","on"]\n|["folder:kept","read-only"]\n|yes\n' \
+ask '["folder:'$PWD'/kept","read-only"]\n|["network.all","true"]\n|["network.access","on"]\n|["folder:kept","read-only"]\n|["menu.hide_others","off"]\n|yes\n' \
     'ln -sfn kept .kept; cat rows >>all; echo >>all' "$0" add "$PWD/App.AppImage" |
     sed -n -e '/for it$/d' -e 's/ It can set .*//' -e /^note/p -e '$p'
 wc -l <all; sort -u all | wc -l; stored
@@ -319,8 +322,9 @@ note: place rule 2: the extra folder "{root}/refused/kept" is "{root}/refused/ke
 note: SAM can set no "network.all".
 note: "network.access" can be one of these: off, full; not "on"
 note: the permissions file names the extra folder "kept", which is not an absolute path
+note: SAM can set "menu.hide_others" once it has the app
 done: appimage-app-1
-5
+6
 1
 stored as shown: True
 ''']

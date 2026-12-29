@@ -554,11 +554,12 @@ gone("shelf off the list")
 # file's row, or an app's, is a no to it. A file from outside is refused as long
 # as the page is open. An app that wants nothing risky has the same page, with
 # what SAM says of it. What SAM finds after the yes, here an entry that starts the
-# file without SAM, stands on the app's page, and has the focus. That page takes
-# the place of the other app's. An app that SAM cannot read any more is in the
-# list all the same, and has a page, with why.
+# file without SAM, by a shell, so that SAM does not hide it, stands on the app's
+# page, and has the focus. That page takes the place of the other app's. An app
+# that SAM cannot read any more is in the list all the same, and has a page, with
+# why.
 calm = f"{GLib.get_home_dir()}/Downloads/calm.AppImage"
-write("home/.local/share/applications/calm.desktop", f"[Desktop Entry]\nExec={calm}\n")
+write("home/.local/share/applications/calm.desktop", f"[Desktop Entry]\nExec=sh -c 'exec {calm}'\n")
 pick("odd ‹b›x SAM says yes.AppImage")
 at("Some access")
 see(r'"odd <b>x\nSAM says yes.AppImage"')
