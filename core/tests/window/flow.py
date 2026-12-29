@@ -985,6 +985,7 @@ go("Update appimage-example-1 by Example-2.AppImage")
 run("grim", "large-text-end.png")
 # With text that large the wide window, too, shows one side at a time.
 size()
+see("SAM", lambda part: part.get_role_name() == "frame" and box(part).width == 1180)
 see("AppImages found")
 gone("Select an AppImage")
 key("F10 Up Return")
