@@ -508,6 +508,7 @@ def to(name):
 def turn(name, state):
     to(name)
     key("space")
+    time.sleep(1)  # More than SAM takes to judge it and to build the page anew.
     at(name, state)
 
 
@@ -704,6 +705,7 @@ label("Risk of these settings: Some access")
 see("The app has no internet")
 to("Music")
 key("space Down Return")
+time.sleep(1)  # More than SAM takes to judge it and to build the page anew.
 at("Music", "Read")
 see("Music (read)")
 press("Create Sandbox")
