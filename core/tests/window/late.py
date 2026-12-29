@@ -1096,3 +1096,17 @@ time.sleep(1)  # More than a second start takes.
 assert starts() == before + 1, starts() - before
 run("touch", "stand-in/end")
 gone("Less safe")
+
+# What SAM said before does not come back after its last word. Of several files that
+# SAM cannot use, one message tells.
+press(update)
+press("Allow")
+see('SAM updated "Example"')
+press("Remove…")
+press("Allow")
+see("SAM removed appimage-example-1")
+gone("SAM removed appimage-example-1")
+time.sleep(1)  # More than another message takes to come.
+none("SAM updated")
+run("stand-in/sam-jail-gui", "a.png", "b.png")
+see('SAM cannot use 2 of these files: "a.png" is not an AppImage. "b.png" is not an AppImage')

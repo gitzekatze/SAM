@@ -7,7 +7,7 @@
 # and where `second` is there, info gives its reply and makes that `slow` for the next.
 # locations gives locations.json, with the file that it is to add as added, and
 # "Games" for the folder "games". That one and the file "new" it adds only once
-# `late` is gone. It refuses to take one away.
+# `late` is gone. A ".png" is no AppImage. It refuses to take one away.
 # doctor gives doctor.json, or waits without it until it is asked to end, and
 # has a note then. run adds a line to `starts`, and has a note once `late` is gone.
 # One run ends for each time that the file `end` appears, without a reply where `dies` is there; by
@@ -70,6 +70,7 @@ locations*)
     case "$added" in
     */games) gone late && added=/home/u/Games/ ;;
     */new) gone late ;;
+    *.png) exec echo '{"ok": false, "error": "No", "data": {"answer": "not-appimage"}}' ;;
     esac
     exec sed -z "s|\n||g; s|\"added\": \"|&$added|" locations.json
     ;;
