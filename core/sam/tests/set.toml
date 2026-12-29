@@ -57,9 +57,9 @@ END
 [rows]
 
 # The replies of `info` and `list` have the fields of the examples the window
-# is built from, no more and no less, and of the same kinds; each setting in
-# the example of `info` is as SAM really gives it; and `info` says the same of
-# the app as `list`.
+# is built from, no more and no less, and of the same kinds, also of an app that
+# was removed with its files kept; each setting in the example of `info` is as
+# SAM really gives it; and `info` says the same of the app as `list`.
 fields = ['''
 format = 1
 files.user_folders.documents = "read-only"
@@ -67,7 +67,8 @@ files.user_folders.documents = "read-only"
 [Desktop Entry]
 Name=Example
 ''', '''
-add; mkdir Applications; cp App.AppImage Applications/App-2.AppImage
+add; mkdir Applications; cp App.AppImage Applications/App-2.AppImage; cp App.AppImage Other.AppImage
+{ "$0" add Other.AppImage --yes; "$0" remove appimage-other-1 --keep-data; } >said 2>&1
 python3 - "$0" $app <<'END'
 import json, subprocess, sys
 
@@ -493,11 +494,11 @@ files.extra_folders=[{'path': '{root}/folders/bin', 'access': 'read-write'}] for
 # A folder that an app may only read stays so inside one that it may change. So
 # taking the first away gives the app more, and SAM asks: about a place in a
 # granted folder, whose row rates "off" so too, but not where that one may only
-# be read too, as after the one change in between; about a folder that a file names twice, first to change;
-# about a user folder in a granted folder, and one of two paths to one place;
-# beside a user folder that the app may change from then on, which alone needs
-# no question; and wherever SAM's record cannot tell the places apart, as one
-# whose name is no valid text.
+# be read too, as after the one change in between; about a folder that a file
+# names twice, first to change; about a user folder in a granted folder, and one
+# of two paths to one place; beside a user folder that the app may change from
+# then on, which alone needs no question; and wherever SAM's record cannot tell
+# the places apart, as one whose name is no valid text.
 inside = ['''
 format = 1
 files.user_folders.documents = "read-only"
