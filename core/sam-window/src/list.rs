@@ -443,12 +443,13 @@ impl Main {
                 let question = Question {
                     title: "Let the App Unpack Itself?".into(),
                     button: "Unpack".into(),
+                    deletes: false,
                     // It names the file, and what the app's own code may do.
                     says: notes.join("\n\n"),
                     may: vec![],
                     page: None,
                 };
-                if ask::agreed(window, &question, "", false).await {
+                if ask::agreed(window, &question, "").await {
                     return Box::pin(self.add_one(file, of, true)).await;
                 }
             }

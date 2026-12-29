@@ -56,8 +56,10 @@ words.
   question, which names every risk with the apps that it is about. An app that it
   cannot change, for example because it runs, is left out by name with the reason,
   and the command then ends with the exit code 3. The reply for scripts holds the
-  words that take the change back. `sam-jail info` shows several apps at once, too:
-  each value that a permission has among them, with the apps that have it.
+  words that take the change back. Where the change takes from one of the apps what
+  SAM proposed for it, SAM asks first and names what goes, as that app may stop
+  working. You can then change only the others. `sam-jail info` shows several apps at
+  once, too: each value that a permission has among them, with the apps that have it.
   [The guide](docs/guide.md#see-and-change-what-an-app-may-do) shows how.
 - SAM now asks before it gives an app a new folder that is a link to another
   place, also where the app may only read it, and says where the link leads. This

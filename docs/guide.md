@@ -280,14 +280,28 @@ sam-jail set appimage-example-1 appimage-other-1 network.access=off
 - SAM asks before it gives anything that is rated *Think twice* or *Dangerous*,
   and before it gives a folder that is a link to another place, unless it is one
   of your own folders such as Documents. Taking a permission away needs no
-  question, with one exception: an app may change a folder in which you kept a
-  smaller one read-only, and you take that smaller one away.
+  question, with two exceptions: an app may change a folder in which you kept a
+  smaller one read-only, and you take that smaller one away; or you change several
+  apps at once, as told below.
 - `folder:PATH=off` takes a folder away.
 - The last line above changes two apps at once. Where such a change needs your
   yes, SAM asks one question for all, and each line of it names the apps that get
   something new. An app that SAM cannot change, for example because it runs, is
   left out: SAM names it, says why, and changes the others. The command then ends
   with the exit code 3, so that a script does not take the change for done.
+- An app may stop working without something that SAM proposed for it. So where a
+  change of several apps at once takes such a thing away, SAM asks first, and names
+  the app and what it loses:
+
+  ```
+  One app may stop working, as SAM takes away what it proposed for it:
+  appimage-example-1: "Network access"
+  To change only the others, type keep. To change all, type yes:
+  ```
+
+  With `keep`, the named app stays as it is. The others get the whole change, also
+  what is *Dangerous* in it, and SAM ends with 3, too. Where each of the apps would
+  lose something of the kind, there is only yes or no.
 
 ### Save settings as a preset
 
@@ -312,6 +326,8 @@ sam-jail remove preset:Offline
   a preset gives an app anything new, also what is rated *Harmless* or *Some
   access*, and the question says what SAM takes from each app. Where the preset
   gives nothing new and only takes away, SAM does not ask, but says what it took.
+  With several apps it asks there too, if one of them loses what SAM proposed for it,
+  and you can change only the others, as above.
 - `presets` shows each preset with what it allows, and the last line deletes one,
   after a question.
 - An app gets a copy. If you change, replace or delete the preset later, the app

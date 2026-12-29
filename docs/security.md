@@ -1273,15 +1273,22 @@ anything rated *Dangerous*. A proposal grants nothing by itself.
   get a new folder whose path leads to another place, unless it is one of your
   user folders. SAM stores what is rated lower, or takes something away, without a
   question. Launch arguments and variables count as new with each change of their
-  text, and the question shows the whole text. For several apps at once there is
-  one question. Each of its lines names the apps that it is about, and it names each
-  app that SAM leaves out, with the reason. A change that is not done for all of
-  them ends with an exit code of its own, 3.
+  text, and the question shows the whole text.
+- **Changing several apps at once:** as for one app, but with one question for all.
+  Each of its lines names the apps that it is about, and it names each app that SAM
+  leaves out, with the reason. SAM also asks where the change takes from one of the
+  apps what SAM proposed for it, as that app may stop working. The question names the
+  app and what it loses. Where another app is left, you can answer "keep" and change
+  only the others. That is a yes for them, also to what is *Dangerous*, and SAM says
+  so before you answer. A change that is not done for all of the apps ends with an
+  exit code of its own, 3. SAM does not ask this where you name each app with a
+  change of its own, nor where you take a change back.
 - **Giving an app a preset:** where the app could do anything new by it, whatever
   the rating, as you name only the preset and none of its settings. The question
   also says what SAM takes from each app, and which risky settings stay on, as no
   preset holds them, such as X11 or the SSH agent. Where a preset only takes away,
-  SAM does not ask, but says both.
+  SAM does not ask, but says both, unless it takes from one of several apps what SAM
+  proposed for it.
   A preset is a file of yours that other programs can change, too, so SAM trusts
   nothing in it: it judges what the file holds for each app at the moment you give
   it, by the same place rules as any other change. It reads at most 64 KiB, and
@@ -1314,12 +1321,13 @@ refuses any other checksum, also where it could ask you.
 
 **For SAM's window** and other programs that ask you for SAM, `--ask` hands
 the question over with every rating, and only the word "yes" in full, given
-after the question, is a yes, or the word "keep" to a removal that offers it.
-For a new app without a permissions file, the
-program can also answer with a change of one setting. SAM then judges the
-settings and all places anew and asks again, and adds the app only with a yes
-to the last question. SAM's window decides nothing itself: it runs `sam-jail`,
-and shows what an app says of itself as plain text. A new app has a page there,
+after the question, is a yes, or the word "keep" to a question that offers it: a
+removal, or a change of several apps. The question says itself whether a yes deletes
+something. For a new app without a permissions file, the program can also answer
+with a change of one setting. SAM then judges the settings and all places anew and
+asks again, and adds the app only with a yes to the last question. SAM's window
+decides nothing itself: it runs `sam-jail`, and shows what an app says of itself as
+plain text. A new app has a page there,
 and only the button *Create Sandbox* says yes. It works half a second after each
 question at the earliest, and once the person came past all that is rated *Think
 twice* or *Dangerous* and new to them; what is *Dangerous* needs a switch too.

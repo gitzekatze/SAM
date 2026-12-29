@@ -28,6 +28,7 @@ const SIGTERM: i32 = 15;
 pub struct Question {
     pub title: String,
     pub button: String,
+    pub deletes: bool,
     pub says: String,
     pub may: Vec<Grant>,
     // Without this a field that is missing would pass for null.
@@ -364,21 +365,19 @@ pub async fn until<T: DeserializeOwned>(
                     Some(new),
                 ) => new.asks(&button, &may, page, take(notes)).await,
                 (Ok(mut question), _) => {
-                    // One that grants nothing takes something away.
-                    let removes = question.may.is_empty();
-                    // SAM's last line leads to the list, so it stands right
-                    // above that. What SAM said before the question comes
-                    // after what the question is about.
+                    // SAM's last line leads to the list, where there is one, so it
+                    // stands right above that. What SAM said before the question
+                    // comes after what the question is about.
                     let mut about = question.says;
                     let last = match about.rfind('\n') {
-                        _ if removes => about.len(),
+                        _ if question.may.is_empty() => about.len(),
                         Some(end) => end + 1,
                         None => 0,
                     };
                     let leads = about.split_off(last);
                     notes.insert(0, about.trim_end().into());
                     question.says = take(notes).join("\n\n").trim().into();
-                    match ask::agreed(parent, &question, &leads, removes).await {
+                    match ask::agreed(parent, &question, &leads).await {
                         true => "yes".into(),
                         false => "no".into(),
                     }
