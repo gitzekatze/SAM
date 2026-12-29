@@ -140,12 +140,12 @@ pub fn button(label: &str, name: &str) -> gtk::Button {
     button
 }
 
-// Gives `button` the name `name` for a screen reader. The toolkit names a
+// Gives `part` the name `name` for a screen reader. The toolkit names a
 // button by its label first, and does so again where a label with an icon
 // comes into the window: such a button gets its name after that.
-pub fn call(button: &gtk::Button, name: &str) {
-    button.reset_relation(gtk::AccessibleRelation::LabelledBy);
-    button.update_property(&[gtk::accessible::Property::Label(name)]);
+pub fn call(part: &impl IsA<gtk::Accessible>, name: &str) {
+    part.reset_relation(gtk::AccessibleRelation::LabelledBy);
+    part.update_property(&[gtk::accessible::Property::Label(name)]);
 }
 
 // A page that only says something, with one button, if any.
@@ -403,9 +403,10 @@ pub fn named(file: &Path) -> String {
 
 // Asks the question of sam-jail, whose words `above` stand right above the list of
 // what the app may do. They name the app, and the toolkit would cut them short as a
-// group's title. Its button is red where a yes deletes something, as sam-jail says itself. A second yes may take less. But where something is deleted it
-// has no button, as the window does not show yet what SAM kept. Gives "no", or the
-// "yes" or "keep" that sam-jail waits for: each has to come through gate().
+// group's title. Its button is red where a yes deletes something, as sam-jail says
+// itself. A second yes may take less. But where something is deleted it has no button,
+// as the window does not show yet what SAM kept. Gives "no", or the "yes" or "keep"
+// that sam-jail waits for: each has to come through gate().
 pub async fn agreed(
     parent: &impl IsA<gtk::Widget>,
     question: &Question,
@@ -422,6 +423,10 @@ pub async fn agreed(
     dialog.set_close_response("no");
     dialog.set_response_enabled("yes", false);
     let (grants, mut risky) = (leads("", above), vec![]);
+    // A screen reader calls the list by them, and does not hear them once more as
+    // what describes it.
+    call(&grants, above);
+    grants.reset_relation(gtk::AccessibleRelation::DescribedBy);
     // sam-jail names the riskiest last, as a terminal shows the last lines.
     for grant in question.may.iter().rev() {
         let line = line(&grant.rating, &grant.words, "");

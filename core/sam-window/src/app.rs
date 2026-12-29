@@ -686,7 +686,8 @@ impl Main {
         if apps.len() > 3 {
             icons.append(&gtk::Label::new(Some(&format!("+{}", apps.len() - 3))));
         }
-        if !one.risky() || one.choices.len() < 3 {
+        // Only a switch has the value "true".
+        if !one.risky() || one.value == "true" {
             let wide = self.split.bind_property("collapsed", &icons, "visible");
             wide.invert_boolean().sync_create().build();
             ask::ahead(row, &icons);

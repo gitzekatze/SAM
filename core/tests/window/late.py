@@ -85,6 +85,11 @@ several["rows"] = [
     for row in info["rows"]
     for one, apps in zip(row["choices"], (ids[:20], ids[20:]))
 ]
+# A list of two values, which is no switch, as the network has it.
+values = [{"value": "off", "title": "No network", "rating": ""}]
+values.append({"value": "full", "title": "Full network", "rating": "dangerous"})
+network = {"key": "network.access", "title": "Network access", "value": "full", "choices": values, "apps": ids}
+several["rows"].append({**several["rows"][-1], **network})
 write("stand-in/several.json", json.dumps({"ok": True, "data": {"left_out": [], **several}}))
 
 
@@ -123,6 +128,9 @@ see("sam-jail-gui", lambda _: places())
 run("grim", "large-text-several.png")
 size("1800x600")
 see("+17")  # Beside the icons of three apps, for which a narrow window has no room.
+# A switch has them beside the label for its rating, too, but a list does not.
+see("X11 / XWayland", lambda part: stands(part, "On") and {"Dangerous", "+27"} <= {*lines(part)})
+see("Network access", lambda part: stands(part, "Full network") and not any(one[:1] == "+" for one in lines(part)))
 run("grim", "large-text-wide.png")
 size("360x294")
 to("X11 / XWayland")
@@ -722,10 +730,13 @@ for no in "Return", "Escape":
 
 # The keyboard alone also comes past a risky line that is higher than all there is
 # to see of a question, and the last thing in it. The words above the risky lines take
-# a second line there, rather than be cut short.
+# a second line there, rather than be cut short, and a screen reader calls the group of
+# these lines by them.
 size("360x294")
 run("stand-in/sam-jail-gui", "long")
-see("With this change, the apps named in each line may", lambda part: box(part).height >= 30)
+above = "With this change, the apps named in each line may"
+see(above, lambda part: part.get_role_name() == "label" and box(part).height >= 30)
+see(above, lambda part: part.get_role_name() != "label" and part.get_name() == above)
 time.sleep(1)  # Any other question's button works by now.
 see("Allow", lambda part: button(part, "Allow", False))
 go("Think twice: 1 2 3")
