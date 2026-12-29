@@ -20,6 +20,12 @@
 // it may write, where it listens. The syscall filter is the app's: the
 // unpack box's refuses memfd_create, which PipeWire shares sound through.
 //
+// But for the modules, the relay does for the app what a PulseAudio server does
+// for any program: it lists the streams of others, records what they play (a
+// sink's monitor), and ends or moves them. SAM says so where it names the
+// permission (risk.rs), as only a filter of its own could tell such requests
+// from the app's others.
+//
 // The app's box shows the relay's socket alone, read-only, by its handle,
 // where a session has its PulseAudio server's, and names it in
 // PULSE_SERVER; and the system's settings of ALSA and of PulseAudio's

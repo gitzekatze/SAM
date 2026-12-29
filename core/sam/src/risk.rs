@@ -201,7 +201,11 @@ impl Permissions {
                 "read your typing in all X11 apps, capture and control them",
             ),
             (*gpu, SomeAccess, "use the graphics cards"),
-            (*sound, SomeAccess, "play sound and record the microphone"),
+            (
+                *sound,
+                SomeAccess,
+                "play sound, record the microphone and what other apps play, and stop their sound",
+            ),
             (
                 *camera,
                 ThinkTwice,
