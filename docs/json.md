@@ -92,6 +92,9 @@ window or for people, and may change or go at any time.
   away, but SAM refuses it for a variable that the app does not have. The keys
   `folder:` and `variable:` stand for a folder and a variable to add: put the path or
   the name behind them.
+- A folder that the person added keeps its row while its `value` is `off`. For such a
+  folder `set` also takes `remove`, which takes it off the list. That is not among its
+  `choices`, as it is no value that a row can have.
 - `scope` in a row is `preset` for a setting that the window changes for several
   apps at once and that a preset holds, `apps` for one that it changes so too, but
   no preset holds, and `app` for one that it shows only on an app's own page. The
@@ -100,7 +103,8 @@ window or for people, and may change or go at any time.
   next point describes, also for one app. After a change of a variable it holds the
   old value. Others who use this computer can read that while `set` runs with it, as
   they can read the arguments of any command. After `like=preset:NAME` it holds no
-  start option, as a preset changes none.
+  start option, as a preset changes none. For a folder it can hold `remove`, or
+  `listed`, which puts a folder back on the list, switched off.
 - `set` for several apps gives no `app`, but the same three lists as for one app.
   `apps`: the IDs of the apps that SAM changed, at least one, or `ok` is false.
   `left_out`: a sentence for each other app, whose words may change. SAM either

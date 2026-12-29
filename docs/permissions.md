@@ -41,7 +41,8 @@ the new file can read and change all that the app saved. The
 - **Your folders** are the ones that your desktop knows by these names, also
   where you moved them.
 - **Other folders** are named by their full path, for example
-  `folder:/mnt/photos`.
+  `folder:/mnt/photos`. One that is `off` gives the app nothing, but stays in the
+  app's list. `remove` takes it off that list, whether it is on or off.
 
 A folder gets a higher rating in two cases:
 
@@ -387,8 +388,10 @@ variables = { QT_SCALE_FACTOR = "1.5" }
 - What the file does not name is off. SAM refuses a file with a key that it
   does not know, so a slip of the pen never passes unseen.
 - The keys are those of the tables above. "Other folders" are the list
-  `extra_folders`, and each path in it is a full path. The variables stand together
-  in `variables`, each with its name and a value that is not empty.
+  `extra_folders`, and each path in it is a full path. Those that are off are a list
+  of paths alone, such as `folders_off = ["/mnt/music"]`. A folder in both lists is
+  an error. The variables stand together in `variables`, each with its name and a
+  value that is not empty.
 - For the network the values are `none` and `full`. A switch is `true` or
   `false`. `opened_files` also takes `true`, which means `read-write`, and
   `false`.

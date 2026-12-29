@@ -263,9 +263,11 @@ app the folder it leads to, and its files open again.
 agreed to it. Where one leads elsewhere now, the app does not start until you
 have looked at both places with `sam-jail review ID` and confirmed the new
 one. A folder that is missing, as on a drive that is not plugged in, is not
-shown and stops nothing.
+shown and stops nothing. The same holds for a folder that you switched off and
+that stays in the app's list. SAM forgets where it led, and judges it like a new
+one when you switch it on again.
 
-*Proven by:* `a_place_by_another_path_is_judged_as_the_place_it_is`, `a_bind_mount_is_judged_as_the_place_it_shows`, `every_grant_is_judged_again_at_each_start`, `a_place_behind_a_folder_that_cannot_be_entered_counts_as_named`, `places-two-folders-at-one-place-take-the-stricter-access`, `places-the-folders-above-a-read-only-folder-cannot-be-moved`, `without_landlock_too_an_app_moves_nothing_out_from_under_its_read_only_mount`, `places-a-file-opened-from-a-read-only-folder-stays-read-only`, `places-a-file-opened-read-only-cannot-be-changed`, `places-a-file-handed-in-with-opened-files-off-stops-the-start`, `places-an-extra-folder-pointed-elsewhere-since-it-was-granted-stops-the-start`, `places-a-granted-folder-that-moved-is-shown-only-after-a-review`, `a_link_that_an_app_left_hands_it_no_file`.
+*Proven by:* `a_place_by_another_path_is_judged_as_the_place_it_is`, `a_bind_mount_is_judged_as_the_place_it_shows`, `every_grant_is_judged_again_at_each_start`, `a_place_behind_a_folder_that_cannot_be_entered_counts_as_named`, `places-two-folders-at-one-place-take-the-stricter-access`, `places-the-folders-above-a-read-only-folder-cannot-be-moved`, `without_landlock_too_an_app_moves_nothing_out_from_under_its_read_only_mount`, `places-a-file-opened-from-a-read-only-folder-stays-read-only`, `places-a-file-opened-read-only-cannot-be-changed`, `places-a-file-handed-in-with-opened-files-off-stops-the-start`, `places-an-extra-folder-pointed-elsewhere-since-it-was-granted-stops-the-start`, `places-a-granted-folder-that-moved-is-shown-only-after-a-review`, `places-a-folder-that-is-switched-off-is-not-shown`, `a_link_that_an_app_left_hands_it_no_file`.
 
 ### Limits of the place rules
 
