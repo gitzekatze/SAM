@@ -1168,6 +1168,9 @@ nothing where the app itself ends within a second of that and without an error.
   safely.
 - A program that calls `/usr/bin/bwrap` by its full path does not reach the
   service, and gets no sandbox.
+- An app has 16 rooms at once at most. A program that asks for one more waits
+  until another ends. The log of the start says so the first time that all 16
+  places are taken.
 
 *Proven by:* `a_room_shows_what_the_app_may_have_and_ends_with_whoever_asked_for_it`, `a_request_gets_only_what_a_room_may_have_and_each_other_one_is_refused`, `a_room_starts_its_program_behind_every_layer_or_ends_with_1`, `a_second_box_shows_the_apps_view_and_never_holds_the_app_up`, `the_room_service_answers_each_request_and_outlives_what_an_app_sends`, `a_fenced_box_builds_rooms_and_reaches_no_abstract_socket_outside`, `rooms-a-room-with-everything-holds-no-more-than-its-box`, `rooms-a-room-holds-no-more-than-its-box-on-the-full-network`, `rooms-a-room-that-cannot-be-built-fails-and-never-runs`, `the_real_picture_loader_opens_each_picture_in_a_room`.
 
