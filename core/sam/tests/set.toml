@@ -1525,6 +1525,55 @@ desktop.x11=True format=1
 {"data": null, "error": "\"../Hand\" is no name for a preset
 ''']
 
+# What is for one app alone gets into no preset and by none into another app: the SSH
+# agent, all of /usr, and start options, among them a password in a variable. SAM
+# saves none of it, sets none of it in a preset, and passes over it in one that a
+# person wrote by hand. An app that gets a preset keeps its own, and SAM says nothing
+# of it: neither the question, nor what it takes, nor `undo`.
+apart = ['''
+format = 1
+network.access = "full"
+desktop.ssh_agent = true
+files.all_of_usr = true
+launch = { arguments = "--new", variables = { TOKEN = "secret" } }
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+echo "format = 1" >two.toml; add; add Two two.toml; stored
+preset Mine no true like=$app; preset None no true; cp permissions.toml $presets/Hand.toml
+for word in desktop.ssh_agent=true files.all_of_usr=true launch.arguments=--new variable:TOKEN=secret
+do preset Mine no true $word; done
+held Mine; "$0" --json presets | grep -o -e 'Start options' -e secret; grep -l secret $presets/*
+for name in Mine Hand; do ask no true $two like=preset:$name; done
+ask yes true $two like=preset:Hand | tail -n 1; stored; each $two
+ask no true $two like=preset:None; stored; each $two
+''', '''
+desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new launch.variables.TOKEN=secret network.access=full
+{"data": {"preset": "Mine"}, "ok": true}
+{"data": {"preset": "None"}, "ok": true}
+{"data": null, "error": "\"desktop.ssh_agent\" depends on the app, so no preset holds it", "ok": false}
+{"data": null, "error": "\"files.all_of_usr\" depends on the app, so no preset holds it", "ok": false}
+{"data": null, "error": "\"launch.arguments\" depends on the app, so no preset holds it", "ok": false}
+{"data": null, "error": "\"variable:TOKEN\" depends on the app, so no preset holds it", "ok": false}
+format=1 network.access=full
+.local/share/sam-jail/presets/Hand.toml
+Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Think twice] use every network, and services on this computer: appimage-two-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Think twice] use every network, and services on this computer: appimage-two-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-two-1", "network.access=off"]}, "ok": true}
+desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new launch.variables.TOKEN=secret network.access=full
+format=1 network.access=full
+{"note": "SAM takes from appimage-app-1: \"Network access\""}
+{"note": "SAM takes from appimage-two-1: \"Network access\""}
+{"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-app-1", "network.access=full", "appimage-two-1", "network.access=full"]}, "ok": true}
+desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new launch.variables.TOKEN=secret
+format=1
+''']
+
 # Start options: SAM asks before each new one and each change, also where the change
 # only takes a word away, as the rest can then mean something else, and where the
 # text is "off", which turns off any other setting. Taking one away asks nothing, and
