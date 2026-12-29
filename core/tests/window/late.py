@@ -715,16 +715,19 @@ time.sleep(1)  # More than a question takes to come.
 none("It is about this", "A question")
 
 # One add at a time: a second file is refused above the first one's question.
-# After the yes there is no Cancel any more, and the × only hides the note.
+# SAM's note about its look goes as the question comes. After the yes it has no Cancel
+# any more, and the × only hides it.
 run("touch", "stand-in/slow")
 press(update)
 see("Said before")
+gone("SAM looks at the app")
 run("stand-in/sam-jail-gui", "second")
 see('SAM still adds another app. Add this one again after that:\n"second"')
 answer("Close", "Return")
 gone("SAM Did Not Take the File")
 press("Allow")
 see("SAM looks at the app", lambda _: not any(button(part, "Cancel", True) for part in parts()))
+count("Dismiss", 1)  # The message that this note took the place of has an × too, until it has gone.
 press("Dismiss")
 gone("SAM looks at the app")
 run("rm", "stand-in/slow")
@@ -1080,17 +1083,17 @@ for pixels in "480x860", "1180x800":
 see("Select an AppImage")
 
 
-# Where the button `name` lies, but for one at `below`, once it works and moves no more.
-def rests(name, below=None):
+# Where each button `name` lies, once so `many` of them work and none moves any more.
+# Two can lie at the same place.
+def rests(name, many=1):
     looks = []
 
     def fits(_):
-        places = [box(part) for part in parts() if button(part, name, True)]
-        looks.append([one for one in places if one != below])
-        return looks[-1] and looks[-1:] == looks[-2:-1]
+        looks.append([box(part) for part in parts() if button(part, name, True)])
+        return len(looks[-1]) >= many and looks[-1:] == looks[-2:-1]
 
-    see("sam-jail-gui", fits, f"{name} rests")
-    return looks[-1][0]
+    see("sam-jail-gui", fits, f"{many} × {name} at rest")
+    return looks[-1]
 
 
 # The question of an update can come above another one, which had its half second before.
@@ -1102,9 +1105,9 @@ run("touch", "stand-in/late")
 press(update)
 to("X11 / XWayland")
 key("space")
-below = rests("Allow")
+rests("Allow")
 run("rm", "stand-in/late")
-above = rests("Allow", below)
+below, above = rests("Allow", 2)
 left, right = max(above.x, below.x), min(above.x + above.width, below.x + below.width)
 head, foot = max(above.y, below.y), min(above.y + above.height, below.y + below.height)
 both = f"The two buttons \"Allow\" overlap by no more than 8 pixels, so no double click can meet both: {above}, {below}"
@@ -1125,7 +1128,7 @@ def starts():
 
 # A double click on "Launch" is one start.
 run("rm", "stand-in/dies")
-before, launch = starts(), rests("Launch <b> & _x")
+before, launch = starts(), rests("Launch <b> & _x")[0]
 with Mouse() as mouse:
     mouse.twice(launch.x + launch.width // 2, launch.y + launch.height // 2)
 see("Less safe")
@@ -1150,3 +1153,5 @@ see('SAM cannot use 2 of these files. Not an AppImage: "a.png", "b.png"')
 # These two lie in no folder of this computer, so nobody can name them.
 run("stand-in/sam-jail-gui", "elsewhere:a", "elsewhere:b")
 see("SAM cannot use 2 of these files", lambda part: part.get_name().endswith("files"))
+run("stand-in/sam-jail-gui", "games", "elsewhere:a")
+see("SAM cannot use one of these files")

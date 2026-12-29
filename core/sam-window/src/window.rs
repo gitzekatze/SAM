@@ -564,7 +564,7 @@ impl Main {
     // end, and tells whether the person ended it.
     pub fn late(&self, says: &str) -> (gio::Cancellable, impl FnOnce() -> bool) {
         let stop = gio::Cancellable::new();
-        let (own, ends) = (stop.clone(), self.works(says, Some(&stop)));
+        let (own, ends) = (stop.clone(), self.works(says, Some(&stop), 2));
         let ends = move || {
             ends();
             own.is_cancelled()
@@ -573,12 +573,19 @@ impl Main {
     }
 
     // The same with the way to `stop` it, if there is one: a change has none, as half
-    // of it could stay. Gives what is to be called at its end. The note goes as soon as
-    // a question or a message opens, and the two seconds before it count anew after that.
-    pub fn works(&self, says: &str, stop: Option<&gio::Cancellable>) -> impl FnOnce() {
+    // of it could stay. The note comes after so many `seconds`, and at once for 0. It
+    // goes as soon as a question or a message opens, and comes back one to two seconds
+    // after that closed. Gives what is to be called at the end.
+    pub fn works(
+        &self,
+        says: &str,
+        stop: Option<&gio::Cancellable>,
+        seconds: i32,
+    ) -> impl FnOnce() {
         let (window, toasts) = (self.window.clone(), self.toasts.clone());
         let (says, stop) = (says.to_owned(), stop.cloned());
-        let seconds = Rc::new(Cell::new(0));
+        // Below 0 the note has shown already.
+        let seconds = Rc::new(Cell::new(seconds));
         let note = Rc::new(RefCell::new(None::<Box<dyn FnOnce()>>));
         let hides = glib::clone!(
             #[strong]
@@ -595,7 +602,7 @@ impl Main {
             #[strong]
             hides,
             move |_| {
-                seconds.set(0);
+                seconds.set(1);
                 hides();
             }
         ));
@@ -608,23 +615,22 @@ impl Main {
             #[upgrade_or]
             glib::ControlFlow::Break,
             move || {
-                if window.visible_dialog().is_none() {
-                    seconds.set(seconds.get() + 1);
-                    if seconds.get() == 2 {
-                        let (waits, cancel) = ask::waits(&says, stop.as_ref());
-                        toasts.add_toast(waits.clone());
-                        note.replace(Some(Box::new(move || {
-                            // Only the person stops it.
-                            if let Some(cancel) = cancel {
-                                waits.disconnect(cancel);
-                            }
-                            waits.dismiss();
-                        })));
-                    }
+                let asks = window.visible_dialog().is_some();
+                if !asks && seconds.replace(seconds.get() - 1) == 0 {
+                    let (waits, cancel) = ask::waits(&says, stop.as_ref());
+                    toasts.add_toast(waits.clone());
+                    note.replace(Some(Box::new(move || {
+                        // Only the person stops it.
+                        if let Some(cancel) = cancel {
+                            waits.disconnect(cancel);
+                        }
+                        waits.dismiss();
+                    })));
                 }
                 glib::ControlFlow::Continue
             }
         );
+        let _ = late();
         glib::timeout_add_local(Duration::from_secs(1), late);
         move || {
             window.disconnect(asks);
