@@ -220,14 +220,17 @@ def see_all(wanted, step=""):
         time.sleep(0.05)
 
 
-# Ends the test at the step `step`, with all that was on the screen.
+# Ends the test at the step `step`, with all that was on the screen. It says so first:
+# a window that hangs answers late or never where its parts are, until flow.sh cuts
+# the test off.
 def fail(step):
     late = f", as the whole test took more than {LIMIT}" if since() > LIMIT else ""
+    print("\n".join([f"FAIL {step}, after {since():.0f} seconds{late}", *wrong]))
     for part in last:
         print("    ", part.get_role_name(), part.get_name(), has(part, "FOCUSED"), place(part))
     if trouble:
         print("     The last look failed, so this may be older:", trouble.message)
-    sys.exit("\n".join([f"FAIL {step}, after {since():.0f} seconds{late}", *wrong]))
+    sys.exit(1)
 
 
 # Where the part is now, if it is still there and has a place at all.
@@ -491,6 +494,14 @@ def size(pixels="1180x800"):
     time.sleep(1)
 
 
+# Has the window read all anew where F5 cannot, as an open message keeps every key to
+# itself: SAM does so as the person comes back to its window.
+def away():
+    run("swaymsg", "workspace away")
+    time.sleep(1)  # More than the window takes to know that they left it.
+    run("swaymsg", "workspace back_and_forth")
+
+
 # The label `text` stands on the page, and `says` describes it: a colour alone
 # would tell nothing to who does not see it.
 def label(text, says=""):
@@ -556,6 +567,7 @@ def to(name):
 def turn(name, state):
     to(name)
     key("space")
+    time.sleep(1)  # More than SAM takes to judge it and to build the page anew.
     at(name, state)
 
 
@@ -870,6 +882,7 @@ see("sam-jail-gui", lambda _: [part.get_name() for part in parts()].count(advice
 see(advice, lambda part: [one.get_role_name() for one in parts(part)].count("image") == 2)  # Bulb and arrow.
 to("Music")
 key("space Down Return")
+time.sleep(1)  # More than SAM takes to judge it and to build the page anew.
 at("Music", "Read-only")
 see("Music (read-only)")
 press("Create Sandbox")
@@ -894,6 +907,7 @@ assert 'access = "full"' not in open(f"{apps}calm-1/permissions.toml").read()
 # on its row.
 go("Documents")
 key("space Down Return")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("Documents", "Read-only")
 see("without SAM's box")
 
@@ -906,13 +920,16 @@ answer("Cancel", "Escape")
 at("X11 / XWayland", "Off")
 key("space")
 press("Allow")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("X11 / XWayland", "On")
 key("space")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("X11 / XWayland", "Off")
 
 go("Open links without asking")
 key("space")
 agree("Allow")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("Open links without asking", "On")
 
 # The person adds two folders, which share one label, and takes them away again.
@@ -1240,6 +1257,7 @@ gone("appimage-asks-1")
 # To close the window with the page of a new app open is a no, too. Nothing of the
 # file is left, nor a sam-jail that waits for an answer.
 size()
+see("Select an AppImage")
 run("sam-jail-gui", "asks.AppImage")
 creates(True)
 run("swaymsg", "kill")
@@ -1344,6 +1362,7 @@ see("AppImages found")
 write("stand-in/info.json", replies)
 # With text that large the wide window, too, shows one side at a time.
 size()
+see("SAM", lambda part: part.get_role_name() == "frame" and box(part).width == 1180)
 see("AppImages found")
 gone("Select an AppImage")
 key("F10 Up Return")
@@ -1666,7 +1685,7 @@ key("space")
 press("Allow")
 see("SAM Did Not Finish the Change of appimage-example-1")
 run("sed", "-i", "s/app came from/app comes from/", "stand-in/info.json")
-key("F5")
+away()
 gone("The file that the app came from")
 answer("Close", "Return")
 gone("SAM Did Not Finish")
@@ -1822,7 +1841,7 @@ for by, title, lacks, then in (
     press(by)
     see(title)
     run("sed", "-i", f"s/{lacks}/{then}/", "stand-in/info.json")
-    key("F5")
+    away()
     gone(lacks)
     answer("Close", "Return")
     gone(title)
