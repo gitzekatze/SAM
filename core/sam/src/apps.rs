@@ -756,7 +756,8 @@ pub fn changed(
 // the same way, and "off" an empty one, but where the app could then change
 // what it may only read now. `label` is the title, or what the network is set
 // to, and empty for what is off; all extra folders that the app may only read
-// share one, and so do those that it may change, and all start options. A row
+// share one, and so do those that it may change, and all start options. The folders
+// that the person added, on or off, stand in the order of their paths. A row
 // without choices only says something, but for the one by which the person adds a
 // folder, and those that take a text (takes_text()): the start options, each with
 // its whole text and the question's own line (starts()), and the one that adds a
@@ -875,11 +876,17 @@ fn rows(
             rows.push(setting(group, *row, at));
         }
         if group == FILES {
-            for folder in &permissions.files.extra_folders {
-                let (path, access) = (folder.path.to_string_lossy(), folder.access as usize);
+            let files = &permissions.files;
+            let on = files.extra_folders.iter();
+            let on = on.map(|folder| (&folder.path, folder.access as usize + 1));
+            let mut own: Vec<_> = files.folders_off.iter().map(|path| (path, 0)).collect();
+            own.extend(on);
+            own.sort();
+            for (path, at) in own {
+                let path = path.to_string_lossy();
                 let (key, title) = (format!("folder:{path}"), escaped(&path));
                 let row = (&key[..], &title[..], "", LEVELS, true, PRESET);
-                rows.push(setting(group, row, access + 1));
+                rows.push(setting(group, row, at));
             }
             rows.push(line(group, "folder:", "Add a _Folder…", ""));
         }
@@ -979,23 +986,33 @@ fn set_to(permissions: &Permissions, key: &str) -> &'static str {
 }
 
 // Each setting that `changes` name, as KEY=VALUE, with the value it has now in an
-// app with the folder `app` and with `permissions`.
+// app with the folder `app` and with `permissions`. For a folder that is not on, this
+// is "listed" where it is off in the app's list, and "remove" where it is not there,
+// so that `undo` gives back the one or the other. No row has these two values.
 fn now(app: &Path, permissions: &Permissions, changes: &[(String, &str)]) -> BTreeSet<String> {
     let has = |(key, _): &(String, _)| {
         let mut starts = permissions.launch.starts();
         let to = match &key[..] {
             HIDE => ON[usize::from(!app.join("hidden").is_file())].0,
             text if takes_text(text) => starts.find(|s| s.0 == text).map_or("", |s| s.1),
-            _ => set_to(permissions, key),
+            _ => match (key.strip_prefix("folder:"), set_to(permissions, key)) {
+                (Some(path), "off") => {
+                    let listed = permissions.files.folders_off.contains(Path::new(path));
+                    ["remove", "listed"][usize::from(listed)]
+                }
+                (_, to) => to,
+            },
         };
         format!("{key}={to}")
     };
     changes.iter().map(has).collect()
 }
 
-// Sets `key` to `value` in `permissions`, both as a row holds them. It fails
-// with what is possible for a key or a value that SAM does not know, and where
-// the folder or the variable to take away is not there.
+// Sets `key` to `value` in `permissions`, both as a row holds them. A folder that is
+// "off" stays in the app's list, and "remove" takes it off that, whether it is on or
+// off; "listed" is "off" also for one that is not there, as only `undo` needs it
+// (now()). It fails with what is possible for a key or a value that SAM does not know,
+// and where the folder or the variable to take away is not there.
 pub(crate) fn put(permissions: &mut Permissions, key: &str, value: &str) -> Result<(), Error> {
     if takes_text(key) {
         let launch = &mut permissions.launch;
@@ -1024,7 +1041,10 @@ pub(crate) fn put(permissions: &mut Permissions, key: &str, value: &str) -> Resu
             keys.join(", ")
         )));
     };
-    let values: Vec<_> = choices.iter().map(|c| c.0).collect();
+    let mut values: Vec<_> = choices.iter().map(|c| c.0).collect();
+    if path.is_some() {
+        values.extend(["remove", "listed"]);
+    }
     if !values.contains(&value) {
         return Err(failed(format!(
             "{} can be one of these: {}; not {}",
@@ -1037,28 +1057,36 @@ pub(crate) fn put(permissions: &mut Permissions, key: &str, value: &str) -> Resu
         return Ok(());
     }
     if let Some(path) = path {
-        let folders = &mut permissions.files.extra_folders;
+        let (on, off) = (
+            &mut permissions.files.extra_folders,
+            &mut permissions.files.folders_off,
+        );
+        let there = on.iter().any(|f| f.path == path);
+        // It is in one of the two lists at most (Permissions::parse).
+        let was_off = off.remove(path);
         let access = match value {
+            "read-only" => Access::ReadOnly,
             "read-write" => Access::ReadWrite,
-            _ => Access::ReadOnly,
-        };
-        let there = folders.iter().any(|f| f.path == path);
-        match (value, there) {
-            ("off", false) => {
+            _ if !there && !was_off && value != "listed" => {
                 let path = quoted(path);
                 return Err(failed(format!(
                     "there is no folder {path} that SAM could take away"
                 )));
             }
-            ("off", true) => folders.retain(|f| f.path != path),
-            (_, true) => {
-                let same = folders.iter_mut().filter(|f| f.path == path);
-                same.for_each(|f| f.access = access);
+            _ => {
+                on.retain(|f| f.path != path);
+                if value != "remove" {
+                    off.insert(path.into());
+                }
+                return Ok(());
             }
-            (_, false) => {
-                let path = path.into();
-                folders.push(ExtraFolder { path, access });
-            }
+        };
+        if there {
+            let same = on.iter_mut().filter(|f| f.path == path);
+            same.for_each(|f| f.access = access);
+        } else {
+            let path = path.into();
+            on.push(ExtraFolder { path, access });
         }
         return Ok(());
     }
@@ -1099,7 +1127,8 @@ fn wanted<'a>(
 }
 
 // The changes that give an app with the settings `was` what the preset `to` holds,
-// and take what the preset lacks, a folder that the person added too. What no
+// and take what the preset lacks: a folder that the person added is off then, and
+// stays in the app's list. One that is off in the preset adds nothing. What no
 // preset holds stays. Each key comes once: "off" and then on again would make what
 // the app has already new (Change::new).
 fn instead(was: &Permissions, to: &Permissions) -> Vec<(String, &'static str)> {
@@ -1222,9 +1251,9 @@ impl Change {
             put(&mut then, key, to)?;
             // Never more than `was`, also where a key comes twice. A text may be
             // "off" too, and is then as new as any other.
-            if !takes_text(key)
-                && (*to == "off" || *to == "read-only" && value(&less, key, LEVELS) == 2)
-            {
+            let lowers = ["off", "remove", "listed"].contains(to)
+                || *to == "read-only" && value(&less, key, LEVELS) == 2;
+            if !takes_text(key) && lowers {
                 let _ = put(&mut less, key, to);
             }
         }
@@ -1539,10 +1568,14 @@ pub fn set(
             Ok(()) => done.apps.push(name.into()),
             Err(why) if one => return Err(why),
             Err(why) => {
-                // A stored text may be a password, so of that the key alone.
+                // A stored text may be a password, so of that the key alone. To a person
+                // a folder is off, whether it is in the app's list or not.
                 let has = has.iter().map(|now| match now.split_once('=') {
-                    Some((key, text)) if takes_text(key) && !text.is_empty() => key,
-                    _ => now,
+                    Some((key, text)) if takes_text(key) && !text.is_empty() => key.into(),
+                    _ => {
+                        let off = now.strip_suffix("=listed").or(now.strip_suffix("=remove"));
+                        off.map_or(now.clone(), |key| format!("{key}=off"))
+                    }
                 });
                 let has = match &has.collect::<Vec<_>>()[..] {
                     [] => format!("Confirm its settings: sam-jail review {name}"),

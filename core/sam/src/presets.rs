@@ -122,8 +122,10 @@ pub fn set(
     let (new, preset) = match changes {
         [] => (true, Permissions::parse("format = 1")?),
         [("like", id)] => {
-            let app = Record::kept(home, &AppId::there(home, id)?, true)?;
-            (true, shared(app.1)?)
+            let mut app = Record::kept(home, &AppId::there(home, id)?, true)?.1;
+            // A preset is what an app may do, and these give it nothing.
+            app.files.folders_off.clear();
+            (true, shared(app)?)
         }
         _ => {
             let mut preset = read(home, name)?;

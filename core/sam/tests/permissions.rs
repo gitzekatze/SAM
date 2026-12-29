@@ -61,7 +61,8 @@ fn a_missing_key_means_off() {
 // Every field is named here, so a new one does not build until it is, and
 // each has its rating: each switch its own, a folder by its
 // access, and one that leads into the system's own folders, also by a name
-// that is no valid text, or to a place nobody judged, Dangerous.
+// that is no valid text, or to a place nobody judged, Dangerous. A folder
+// that is off has none.
 #[test]
 fn every_permission_has_its_rating() {
     let extra = |access| ExtraFolder {
@@ -75,6 +76,7 @@ fn every_permission_has_its_rating() {
         files: Files {
             user_folders: BTreeMap::from(user),
             extra_folders: [read, write, read, read, write, read].map(extra).into(),
+            folders_off: ["/off".into()].into(),
             opened_files: Some(write),
             all_of_usr: true,
         },

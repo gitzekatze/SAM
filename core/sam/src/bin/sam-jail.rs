@@ -75,8 +75,9 @@
 // it cannot show, and fails only where it shows none (apps::several). It changes
 // and locks nothing. set changes such rows, all of them or none, by their
 // KEY: VALUE is one of the row's choices, and "off" takes away; folder:PATH is
-// the folder PATH, one the app has or a new one (apps::set). For launch.arguments
-// and variable:NAME it is a text, and an empty one takes away. It refuses while
+// the folder PATH, one the app has or a new one, which "off" keeps in the app's
+// list and "remove" takes off that (apps::set). For launch.arguments and
+// variable:NAME it is a text, and an empty one takes away. It refuses while
 // the app runs, and where the settings changed outside SAM until a review. It
 // writes the permissions file anew, without comments. The words may name several
 // apps, before what changes for them all, and then others with changes of their
@@ -235,11 +236,11 @@
 // question's `may` is in the `words` of a row that is on, with the same place
 // where it names a folder. There the answer may also be a change, a line of JSON
 // such as ["network.access","off"], with the `key` of a row and the value of one
-// of its choices, as set takes them. SAM then asks anew, with all places judged
-// anew, and a folder that leads elsewhere than at the last question rated as set
-// rates it. Before that come all notes: the hints of SAM's proposal again, as
-// they were, and the one about what the app may miss, by the settings as they
-// are then. Where SAM refuses the change, the same question comes again, and the
+// of its choices, or "remove" for a folder, as set takes them. SAM then asks anew,
+// with all places judged anew, and a folder that leads elsewhere than at the last
+// question rated as set rates it. Before that come all notes: the hints of SAM's
+// proposal again, as they were, and the one about what the app may miss, by the
+// settings as they are then. Where SAM refuses the change, the same question comes again, and the
 // page's `refused` says why, which is empty otherwise.
 // Only the yes to the last question adds the app, with the text and the places
 // which that one showed. The `page` of any other question is null, and a change
@@ -578,8 +579,9 @@ fn informed(ids: &[&str]) -> Result<(String, Value), Error> {
         lines.extend(page);
         lines.push(format!(
             "Change one with `sam-jail set {id} KEY=VALUE`. The key folder:PATH with read-only or \
-             read-write adds the folder PATH. The key launch.arguments takes options for each \
-             start, and variable:NAME the value of the variable NAME."
+             read-write adds the folder PATH, and with remove takes it off this list. The key \
+             launch.arguments takes options for each start, and variable:NAME the value of the \
+             variable NAME."
         ));
     }
     Ok((lines.join("\n"), data))
