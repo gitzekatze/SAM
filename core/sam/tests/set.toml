@@ -16,7 +16,9 @@
 # `preset` changes the preset that it names, and `forget` deletes it, both as `ask`
 # does; `held` shows what is on in its file. type.py runs a command on a terminal
 # of its own, types an answer to its question, and shows how SAM asked for that,
-# and its exit code.
+# and its exit code. `unused` ends the row where somebody listens on the socket it
+# names in the computer's own folder, before the row removes one that a killed
+# test left there.
 tools = '''
 exec 2>&1
 app=appimage-app-1 two=appimage-two-1 three=appimage-three-1 four=appimage-four-1
@@ -41,6 +43,10 @@ led() { grep ^granted $at/record.toml; }
 preset() { of=preset:$1; shift; python3 ask.py "$0" "$of" "$@"; }
 forget() { of=preset:$1; shift; verb=remove python3 ask.py "$0" "$of" "$@"; }
 held() { python3 stored.py "$presets/$1.toml"; }
+unused() {
+    python3 -c 'import socket, sys
+socket.socket(socket.AF_UNIX).connect(sys.argv[1])' $1 2>/dev/null && echo "$1 is in use" && exit
+}
 cat >ask.py <<'END'
 import json, os, subprocess, sys
 
@@ -300,7 +306,7 @@ END
 tells() { "$0" --json info $app | python3 tells.py $1; }
 quiet() { ask yes true "$@" >/dev/null; }
 sockets="$XDG_RUNTIME_DIR/wayland-7 $XDG_RUNTIME_DIR/pipewire-0 /tmp/.X11-unix/X78"
-add; tells all; rm -f $sockets
+unused ${sockets##* }; add; tells all; rm -f $sockets
 echo; for one in $sockets; do
     mkdir -p "${one%/*}"
     python3 -c 'import os, socket, sys
@@ -1836,7 +1842,7 @@ do set -- "$@" variable:$name=mine; done
 ask yes true 'launch.arguments=/proc/self/environ  --ozone-platform=x11' variable:LD_DEBUG=files "$@" | tail -n 1
 runs; grep -x -e '[0-9] files' -e /proc/self/environ -e --ozone-platform=x11 -e last -e 'the file .*' out
 grep -a -o 'initialize program: /bin/sh' errors | sort -u; grep -a -c 'initialize program: .*sam-jail' errors
-x11=/tmp/.X11-unix/X79; mkdir -p "${x11%/*}"; rm -f $x11
+x11=/tmp/.X11-unix/X79; unused $x11; mkdir -p "${x11%/*}"; rm -f $x11
 python3 -c 'import socket, sys
 socket.socket(socket.AF_UNIX).bind(sys.argv[1])' $x11
 ask yes true desktop.x11=true | tail -n 1; (export DISPLAY=:79; runs | grep DISPLAY); grep ^DISPLAY= out
