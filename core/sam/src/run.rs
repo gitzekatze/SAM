@@ -111,8 +111,8 @@
 //   the box need): it lets the app write /dev (devices' own requests need
 //   it), /proc, /tmp, /var/tmp, the runtime folder, the home and the
 //   places shown writable alone,
-//   starts APP/AppRun with `args` and the app's variables, in its home,
-//   reports, and stays until every process in the box has ended, with the
+//   starts APP/AppRun with the app's launch arguments, `args` and the app's
+//   variables, those of the person among them, in its home, reports, and stays until every process in the box has ended, with the
 //   app's own exit code (sam-jail-inside.rs);
 // - its input, SAM's own, and for its output and its errors SAM's own where
 //   that is a file or a pipe, else a pipe to SAM, which passes them on; but
@@ -695,13 +695,29 @@ pub fn start(
         ("XDG_CONFIG_DIRS", OsStr::new(&settings)),
         ("APPIMAGE_EXTRACT_AND_RUN", OsStr::new("1")),
     ];
-    for (name, value) in variables.into_iter().chain(named) {
+    let variables: Vec<_> = variables.into_iter().chain(named).collect();
+    // The person's variables go the same way, so none acts on Bubblewrap, on the
+    // helper before its layers hold, or on another box. Those that SAM sets, here or
+    // for the box, name what the app has there, and count.
+    let launch = &permissions.launch;
+    let given = launch.variables.iter();
+    let given = given.map(|(name, value)| (&name[..], OsStr::new(value)));
+    let own = |name| b.sets(name) || variables.iter().any(|own| own.0 == name);
+    let (lost, given): (Vec<_>, Vec<_>) = given.partition(|given| own(given.0));
+    for (name, _) in lost {
+        tell(&format!(
+            "SAM sets the variable {name} itself, so the app does not get yours"
+        ));
+    }
+    for (name, value) in variables.into_iter().chain(given) {
         let mut pair = OsString::from(name);
         pair.push("=");
         pair.push(value);
         inside.extend(["--set".into(), pair]);
     }
+    // Behind the "--" all is the app's: its launch arguments, then this start's.
     inside.extend(["--".into(), format!("{APP}/AppRun").into()]);
+    inside.extend(launch.arguments.split_whitespace().map(OsString::from));
     inside.extend(app.args.iter().cloned());
     let (mut command, mut report, held) = boxed(b, &inside, host)?;
     let streams = terminal::streams(&mut command, person, output, errors, log);

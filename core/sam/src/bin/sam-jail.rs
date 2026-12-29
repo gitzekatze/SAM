@@ -532,7 +532,8 @@ fn informed(ids: &[&str]) -> Result<(String, Value), Error> {
     for row in each(&data["rows"]) {
         let [group, key, title, value, rating, words] =
             ["group", "key", "title", "value", "rating", "words"].map(|key| text(row, key));
-        if key == "folder:" {
+        // What adds a folder or a variable, and launch arguments that are not there.
+        if value.is_empty() && !key.is_empty() {
             continue;
         }
         let of: Vec<_> = each(&row["apps"]).filter_map(Value::as_str).collect();
@@ -550,7 +551,8 @@ fn informed(ids: &[&str]) -> Result<(String, Value), Error> {
         if !rating.is_empty() {
             rating = format!("[{rating}] ");
         }
-        if value.is_empty() {
+        // The words of a start option hold its text, escaped.
+        if value.is_empty() || apps::takes_text(key) {
             lines.push(format!("    {title}: {rating}{words}"));
             continue;
         }
@@ -563,7 +565,8 @@ fn informed(ids: &[&str]) -> Result<(String, Value), Error> {
     if !block.is_empty() {
         lines.push(format!(
             "Change one with `sam-jail set {id} KEY=VALUE`. The key folder:PATH with read-only or \
-             read-write adds the folder PATH."
+             read-write adds the folder PATH. The key launch.arguments takes options for each \
+             start, and variable:NAME the value of the variable NAME."
         ));
     }
     Ok((lines.join("\n"), data))
@@ -574,14 +577,21 @@ fn informed(ids: &[&str]) -> Result<(String, Value), Error> {
 // further word that could be an ID is one, as no key could: each holds a "." or a
 // ":". None where nothing changes for an app, or one is named twice, as SAM would
 // else pass over a word, and where the first of several is no ID, as SAM would
-// else say that word in its question. No value holds a "=", but a folder's path
-// may.
+// else say that word in its question. A folder's path may hold a "=", and so may a
+// start option's text, which nobody takes away by a word without one.
 fn changes<'a>(first: &'a str, words: &[&'a str]) -> Option<Vec<apps::Changes<'a>>> {
     // The apps from `group` on take the next change.
     let (mut all, mut group): (Vec<apps::Changes>, _) = (vec![(first, vec![])], 0);
     for word in words {
         if AppId::new(word).is_err() {
-            let change = word.rsplit_once('=').unwrap_or((word, ""));
+            let cut = match word.starts_with("folder:") {
+                true => word.rsplit_once('='),
+                false => word.split_once('='),
+            };
+            if cut.is_none() && apps::takes_text(word) {
+                return None;
+            }
+            let change = cut.unwrap_or((word, ""));
             all[group..].iter_mut().for_each(|app| app.1.push(change));
             continue;
         }

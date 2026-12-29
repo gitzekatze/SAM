@@ -843,6 +843,13 @@ impl Base {
         self.bind(fd, at);
     }
 
+    // Whether SAM itself has set the variable `name` for the box, and does not only
+    // pass it on from the session.
+    pub fn sets(&self, name: &str) -> bool {
+        let set = |of: &[OsString]| of[0] == "--setenv" && of[1] == name;
+        !FORWARDED.contains(&name) && self.args.windows(2).any(set)
+    }
+
     // Shows `place` of this computer read-only at the same place, where it
     // is.
     pub fn bind_try(&mut self, place: &Path) {
