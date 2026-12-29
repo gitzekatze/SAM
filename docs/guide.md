@@ -329,7 +329,9 @@ did not make, and so your AppImages. If something cannot go, for example because
 an app still runs, SAM goes on with the rest and names what stays and why.
 
 SAM's programs stay, because SAM cannot know how they were installed.
-[Install SAM](install.md#remove-sam) says how to delete them.
+[Install SAM](install.md#remove-sam) says how to remove the package, and
+[Build SAM from its source code](build.md#remove-what-you-built) how to delete
+what you built.
 
 ## If you had the earlier SAM
 

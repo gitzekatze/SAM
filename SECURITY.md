@@ -32,7 +32,10 @@ for example
 - reading or writing files the settings do not allow;
 - reaching D-Bus services, portals or network the settings do not allow;
 - an AppImage that runs code while SAM only inspects or unpacks it;
-- an AppImage's name, metadata or output that makes SAM grant more access.
+- an AppImage's name, metadata or output that makes SAM grant more access;
+- a wrong signature in SAM's package repository, or a way to change the packages
+  that people get from it. [What you trust](docs/trust.md) names the known
+  limits.
 
 Out of scope, because SAM does not claim to stop them (see the
 [threat model](docs/threat-model.md#what-sam-cannot-protect-against)): what X11

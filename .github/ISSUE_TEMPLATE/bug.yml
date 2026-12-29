@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Security problems** (an app gets out of its sandbox or reaches more than its settings allow): please do not report them here. Use *Security → Report a vulnerability* instead (see SECURITY.md).
+        **Security problems** (an app gets out of its sandbox or reaches more than its settings allow, or a signature of SAM's repository is wrong): please do not report them here, where everybody reads them, but in GitHub's [private report](https://github.com/gitzekatze/SAM/security/advisories/new).
   - type: textarea
     id: what
     attributes:
@@ -25,12 +25,14 @@ body:
     id: report
     attributes:
       label: What SAM says
-      description: What `sam-jail version`, `sam-jail doctor`, `sam-jail info ID` and `sam-jail logs ID` print; `sam-jail list` shows the ID. If you built SAM from source, add the commit, which `git log -1 --format=%h` prints in the folder of the source code. SAM removes nothing private from it, such as names of files, so read it before you paste it.
+      description: >-
+        What `sam-jail version`, `sam-jail doctor`, `sam-jail info ID` and `sam-jail logs ID` print; `sam-jail list` shows the ID. If installing or updating failed, what `apt`, `dnf` or `pacman` printed. If you built SAM from source, add the commit, which `git log -1 --format=%h` prints in the folder of the source code.
+        **Your report is public, and SAM takes nothing private out of these texts.** Look through them before you post, and replace your user name, which is part of paths such as `/home/NAME`, names of folders, files and apps that are nobody's business, and in the logs whatever private things the app printed, such as addresses or passwords. `apt`, `dnf` and `pacman` also name your other repositories.
       render: text
   - type: input
     id: system
     attributes:
-      label: Distribution and desktop
-      placeholder: Fedora 45, GNOME, Wayland
+      label: Distribution, desktop, graphics card and its driver
+      placeholder: Fedora 45, GNOME, Wayland, NVIDIA RTX 3060 with NVIDIA's own driver
     validations:
       required: true

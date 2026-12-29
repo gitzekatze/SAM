@@ -3,8 +3,10 @@
 This page says what SAM protects, against whom, how, and where that
 protection ends. Each protection names the test that proves it.
 [Security](security.md) describes the same protection layer by layer, and
-[how SAM is built](design.md) shows where the trust boundary runs. Threats to
-the signing of a release are not listed until SAM comes as packages.
+[how SAM is built](design.md) shows where the trust boundary runs. Threats on
+SAM's own way to your computer are not in the tables here.
+[Releasing SAM](releasing.md#who-could-swap-a-file-and-what-stops-them) lists
+them, and [What you trust](trust.md) says what they mean for you.
 
 SAM runs each app in a sandbox, called the **box** here. A **place rule** is
 one of the seven rules in [Security](security.md#the-place-rules) that decide

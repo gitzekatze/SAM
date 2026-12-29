@@ -173,16 +173,18 @@ way. Such tests lie beside the library, in `core/sam/tests`.
 
 SAM belongs into system folders, where no app can change it, and where the
 package manager updates it. So the menu entries start `/usr/bin/sam-jail` and
-nothing else, and SAM does not update itself. No package is offered yet; until
-then people [build SAM from source](install.md) into the same place.
+nothing else, and SAM does not update itself. Each release has a package for
+every supported system on x86-64, in a repository that SAM's release key signs.
+Whoever [builds SAM from source](build.md) installs it into the same place.
 
 Ubuntu lets a program build sandboxes only if an AppArmor profile names it.
 SAM's profile names `/usr/bin/sam-jail` alone. Bubblewrap inherits the right as
 its child and has no profile of its own. SAM never advises to switch Ubuntu's
 rule off, as that would open user namespaces to every program.
 
-*Price:* through `sam-jail`, any program of the same person can get a sandbox
-with user namespaces.
+*Price:* any program of the same person can load code of its own into `sam-jail`
+and so borrow the right to user namespaces, as
+[What you trust](trust.md#ubuntus-rule-for-sam) explains.
 
 ### 9. Bubblewrap and the D-Bus filter must be repaired ones (ADR 0009)
 
@@ -194,7 +196,8 @@ does refuse a Bubblewrap that is too old. Bubblewrap is `/usr/libexec/sam/bwrap`
 where that exists, and else `/usr/bin/bwrap`. The first is for Ubuntu, whose own
 copy is too old. It replaces nothing of the system's.
 
-*Price:* somebody must keep that extra copy up to date. Who builds SAM from
+*Price:* somebody must keep that extra copy up to date. It lies in SAM's package
+for Ubuntu, so a repair of it waits for a release of SAM. Who builds SAM from
 source must see to it themselves.
 
 ### 10. Electron apps start on Wayland (ADR 0010)
