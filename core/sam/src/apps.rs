@@ -52,9 +52,10 @@
 // (set()). The words and ratings are those of risk.rs, for a switch beside all
 // else that is on, as one can be worse with another, but for one line that only
 // a change can give (Change::new). A change is compared by what the settings
-// let the app do before and after it, never by its keys. The person can change
-// them for a new app too, on the page that a program shows for the question
-// whether to add it (page(), changed(); sam-jail.rs asks).
+// let the app do before and after it, never by its keys, and one question may be
+// about the changes of several apps. The person can change them for a new app too,
+// on the page that a program shows for the question whether to add it (page(),
+// changed(); sam-jail.rs asks).
 
 use crate::display::{offers_wayland, offers_x11};
 use crate::inspect::{clean, NAME};
@@ -67,12 +68,12 @@ use crate::{escaped, intake, menu, open_read_only, quoted, replace, run, sound, 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::cmp::Ordering::{Equal, Greater, Less};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::{symlink, MetadataExt};
 use std::path::{absolute, Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
-use std::{env, fs, io, iter, sync::mpsc, thread};
+use std::{env, fs, io, iter, mem, sync::mpsc, thread};
 
 // What a setting can be, the least first: each value with its title.
 type Choices = &'static [(&'static str, &'static str)];
@@ -752,6 +753,21 @@ fn value(permissions: &Permissions, key: &str, choices: Choices) -> usize {
     choices.iter().position(same).unwrap_or(0)
 }
 
+// Each setting that `changes` name, as KEY=VALUE, with the value it has now in an
+// app with the folder `app` and with `permissions`.
+fn now(app: &Path, permissions: &Permissions, changes: &[(&str, &str)]) -> BTreeSet<String> {
+    let has = |&(key, _): &(&str, _)| {
+        let row = settings().find(|row| row.0 == key);
+        let choices = row.map_or(LEVELS, |row| row.3);
+        let at = match key {
+            HIDE => (!app.join("hidden").is_file()).into(),
+            _ => value(permissions, key, choices),
+        };
+        format!("{key}={}", choices[at].0)
+    };
+    changes.iter().map(has).collect()
+}
+
 // Sets `key` to `value` in `permissions`, both as a row holds them. It fails
 // with what is possible for a key or a value that SAM does not know, and where
 // the folder to take away is not there.
@@ -839,8 +855,10 @@ fn folders(permissions: &Permissions) -> Vec<(PathBuf, Access)> {
 // An app's settings after a change: the text SAM stores, where each granted
 // folder leads (Record::granted), and what the app may do that it could not
 // before. `moved` says whether a folder whose access rises leads elsewhere than
-// the person confirmed, or the record lacks a folder's place, and `read_only`
-// why a folder newly granted read-write is shown read-only all the same.
+// the person confirmed, or a new one, but for the user folders, elsewhere than to
+// its own path, or the record lacks a folder's place. HOME counts as the home's own
+// path, also where it leads there over a link. `read_only` says why a folder newly
+// granted read-write is shown read-only all the same.
 struct Change {
     text: String,
     places: Vec<String>,
@@ -897,7 +915,8 @@ impl Change {
             .retain(|e| !same(e.path.clone(), &e.access));
         let judged = places::judge(host, &anew, &[])?;
         let mut now = judged.granted().into_iter();
-        let (mut before, mut places) = (vec![], vec![]);
+        let (mut before, mut places, mut elsewhere) = (vec![], vec![], lacks);
+        let (home, named) = (host.home(), env::var_os("HOME").unwrap_or_default());
         let after = folders(&then);
         for folder in &after {
             let was = led(&folder.0);
@@ -907,12 +926,18 @@ impl Change {
                 false => now.next(),
             };
             let place = place.unwrap_or_default();
+            // Of a new folder the person named only its own path, maybe long ago:
+            // an app that may change the folder around it can put a link there. The way
+            // to the home itself may hold one of the system's, as Fedora Atomic's /home,
+            // so below HOME only what comes after it counts, and no other way there.
+            let own = home.join(folder.0.strip_prefix(&named).unwrap_or(&folder.0));
+            elsewhere |= was.is_none() && folder.0.is_absolute() && own != Path::new(&place);
             before.push(was.unwrap_or_else(|| place.clone()));
             places.push(place);
         }
         let had: Vec<_> = kept.iter().map(|f| led(&f.0).unwrap_or_default()).collect();
-        let had = less.grants(host.home(), &[], &had);
-        let mut may = then.grants(host.home(), &before, &places);
+        let had = less.grants(home, &[], &had);
+        let mut may = then.grants(home, &before, &places);
         may.retain(|grant| !had.contains(grant));
         for lost in folders(was) {
             let at = led(&lost.0).unwrap_or_default();
@@ -939,7 +964,7 @@ impl Change {
         let shown = shown.filter(|s| judged.shown.iter().any(|j| j.named == s.named));
         Ok(Change {
             text,
-            moved: before != places || lacks,
+            moved: before != places || elsewhere,
             places,
             may,
             read_only: shown.filter_map(|s| s.read_only_because.clone()).collect(),
@@ -947,66 +972,179 @@ impl Change {
     }
 }
 
-// Changes what the app `id` may do by `changes`, each a key and its value as
-// info() gives them, once `agreed` returns the person's yes. SAM needs one where
-// something new is rated "Think twice" or worse, or where a folder whose access
-// rises leads elsewhere than the person confirmed, and for anything new where
-// the record lacks a folder's place. Else `agreed` only shows what is new, with
-// the yes known (`Some(true)`), and is not called where nothing is. It gives the
-// reasons for which a folder granted read-write is shown read-only, and what SAM
-// tells of the menu entries of others that it hid, did not hide, or cannot bring
-// back, by a change of HIDE, which needs no yes. Of an app that the person
-// removed, with its files kept, HIDE can only be turned off.
+// An app, by the ID that the person named, and the changes to it, each a key and
+// its value as info() gives them.
+pub type Changes<'a> = (&'a str, Vec<(&'a str, &'a str)>);
+
+// What became of the changes to several apps: the IDs of the `apps` that SAM
+// changed; a sentence on each that it left out, with why, or of whose change it
+// could not store all, with what holds for it now (`left_out`); the words that
+// take the changes back, as `sam-jail set` reads them (`undo`): for each app that
+// has another value now its ID and the old one of each setting; and what SAM has
+// to `tell` beside that: the reasons for which a folder granted read-write is
+// shown read-only, and what it says of the menu entries of others that it hid,
+// did not hide, or cannot bring back, by a change of HIDE.
+#[derive(Default)]
+pub struct Changed {
+    pub apps: Vec<String>,
+    pub left_out: Vec<String>,
+    pub undo: Vec<String>,
+    pub tell: Vec<String>,
+}
+
+// Changes what the apps `all` may do, each named once, once `agreed` returns the
+// person's yes to the one question for all of them. SAM needs one where something
+// new is rated "Think twice" or worse, or where a folder leads elsewhere (`moved`
+// of Change). Else `agreed` only shows what is new, with the yes known
+// (`Some(true)`), and is not called where nothing is. A change of HIDE needs no
+// yes. Of an app that the person removed, with its files kept, HIDE can only be
+// turned off.
 //
-// SAM holds the app's lock alone from before it reads until all is stored
-// (run::locked), so no copy of the app runs, and stores the very text and the
-// very places it asked about. It changes nothing where the settings were
-// changed outside SAM (Record::kept). The text is SAM's own: comments, and the
-// order of a file handed in, are not in it. A SAM that is killed between the
-// two files, or cannot write the record after the text, which is an error,
-// leaves the new text in an app that needs a review.
+// SAM judges each app alone, by its own settings. Where several could do the same
+// new thing, one line of the question names them all, and that is made of the
+// very changes that SAM then stores, never of the words of the command. Where
+// only one app is named and SAM cannot change it, that is the error. Of several,
+// SAM leaves such an app out, says so in the question, a line for each, and
+// changes the others, if there is one.
+//
+// SAM holds each app's lock alone from before it reads until all is stored for
+// every app (run::locked), so no copy of one runs, and it waits for none. It
+// stores the very text and the very places it asked about. It changes nothing
+// where the settings were changed outside SAM (Record::kept). The text is SAM's
+// own: comments, and the order of a file handed in, are not in it. A SAM that is
+// killed between the two files, or cannot write the record after the text, which
+// is an error, leaves the new text in an app that needs a review. What HIDE needs
+// beside that comes last, as SAM looks for entries without a lock (menu::others).
 pub fn set(
     host: &Host,
-    id: &str,
-    changes: &[(&str, &str)],
+    all: &[Changes],
     agreed: impl FnOnce(Option<bool>, &Question) -> Result<(), Error>,
-) -> Result<Vec<String>, Error> {
-    let id = AppId::there(host.home(), id)?;
-    let held = run::locked(host.runtime(), &id, Some("change what it may do"))?;
-    let (mut record, was, _) = Record::kept(host.home(), &id, true)?;
-    let mut change = Change::new(host, &was, &record.granted, changes)?;
-    let hide = changes.iter().rfind(|c| c.0 == HIDE).map(|c| c.1);
-    if record.removed && hide == Some("true") {
-        return Err(failed(
-            "SAM hides no menu entries for an app that you removed. Add its AppImage again first",
-        ));
+) -> Result<Changed, Error> {
+    // Only what names a folder is judged by where the links lead that this follows.
+    let mut keys = all.iter().flat_map(|app| &app.1).map(|c| c.0);
+    let folder = keys.find(|k| k.starts_with("folder:") || k.starts_with("files.user_folders."));
+    let followed = folder.and_then(|_| host.followed(true).ok());
+    let host = followed.as_ref().unwrap_or(host);
+    let (home, one) = (host.home(), all.len() == 1);
+    let (mut done, mut locks, mut ready) = (Changed::default(), vec![], vec![]);
+    for (id, changes) in all {
+        let judged = || {
+            let id = AppId::there(home, id)?;
+            let lock = run::locked(host.runtime(), &id, Some("change what it may do"))?;
+            let (mut record, was, _) = Record::kept(home, &id, true)?;
+            let mut change = Change::new(host, &was, &record.granted, changes)?;
+            record.granted = mem::take(&mut change.places);
+            let hide = changes.iter().rfind(|c| c.0 == HIDE).map(|c| c.1);
+            if record.removed && hide == Some("true") {
+                return Err(failed(
+                    "SAM hides no menu entries for an app that you removed. Add its AppImage \
+                     again first",
+                ));
+            }
+            let had = now(&id.folder(home), &was, changes);
+            Ok((lock, (record, change, hide, had, changes)))
+        };
+        match judged() {
+            Ok((lock, app)) => {
+                locks.push(lock);
+                ready.push(app);
+            }
+            Err(why) if one => return Err(why),
+            Err(why) => done.left_out.push(format!("SAM leaves out {id}: {why}")),
+        }
     }
-    let says = format!("With this change, {} may", id.as_str());
-    let question = Question::new("Let the App Do This?", "Allow", says, change.may);
-    let known = (question.risk() < Risk::ThinkTwice && !change.moved).then_some(true);
+    let question = match &ready[..] {
+        [(record, change, ..)] if one => {
+            let says = format!("With this change, {} may", record.id.as_str());
+            Question::new("Let the App Do This?", "Allow", says, change.may.clone())
+        }
+        _ => {
+            let mut may = BTreeMap::<_, Vec<_>>::new();
+            for (record, change, ..) in &ready {
+                for new in &change.may {
+                    may.entry(new).or_default().push(record.id.as_str());
+                }
+            }
+            let may = may
+                .into_iter()
+                .map(|((risk, words), ids)| (*risk, format!("{words}: {}", ids.join(", "))));
+            // SAM's window shows the last line right above the list.
+            let mut says = done.left_out.clone();
+            says.push("With this change, the apps named in each line may".into());
+            Question::new(
+                "Let These Apps Do This?",
+                "Allow",
+                says.join("\n"),
+                may.collect(),
+            )
+        }
+    };
+    let moved = ready.iter().any(|app| app.1.moved);
+    let known = (question.risk() < Risk::ThinkTwice && !moved).then_some(true);
     if !question.may.is_empty() {
         agreed(known, &question)?;
     }
-    record.granted = change.places;
-    let folder = id.folder(host.home());
-    replace(&folder.join("permissions.toml"), &change.text)?;
-    record.write(&folder, &change.text)?;
-    let hidden = folder.join("hidden");
-    if hide == Some("off") {
-        // The person asked for just that, so SAM names only what stays.
-        change
-            .read_only
-            .extend(menu::shown(host.home(), &id, |_| ()));
-        let _ = fs::remove_dir_all(&hidden);
-        replace(&hidden, "")?;
-        drop(held);
-        menu::refresh(&host.data);
-    } else if hide.is_some() {
-        let _ = fs::remove_file(hidden);
-        drop(held);
-        change.read_only.extend(menu::others(host, &id, true).2);
+    for (record, change, hide, had, changes) in &mut ready {
+        let (id, app) = (&record.id, record.id.folder(home));
+        let (name, hidden) = (id.as_str(), app.join("hidden"));
+        let mut store = || {
+            // Without the new text the app does not get the folder either.
+            let text = replace(&app.join("permissions.toml"), &change.text);
+            text.inspect_err(|_| change.read_only.clear())?;
+            record.write(&app, &change.text)?;
+            if *hide == Some("off") {
+                // The person asked for just that, so SAM names only what stays.
+                change.read_only.extend(menu::shown(home, id, |_| ()));
+                let _ = fs::remove_dir_all(&hidden);
+                return replace(&hidden, "");
+            }
+            if hide.is_some() {
+                let _ = fs::remove_file(&hidden);
+            }
+            Ok(())
+        };
+        let stored = store();
+        // None where the check does not fit now, or SAM cannot read them.
+        let has = Record::kept(home, id, true).map(|(_, is, _)| now(&app, &is, changes));
+        let has = has.unwrap_or_default();
+        let undo: Vec<_> = had.difference(&has).cloned().collect();
+        if !undo.is_empty() {
+            done.undo.push(name.into());
+            done.undo.extend(undo);
+        }
+        match stored {
+            Ok(()) => done.apps.push(name.into()),
+            Err(why) if one => return Err(why),
+            Err(why) => {
+                let has = match &has.into_iter().collect::<Vec<_>>()[..] {
+                    [] => format!("Confirm its settings: sam-jail review {name}"),
+                    has => format!("It has {} now", escaped(&has.join(", "))),
+                };
+                let why = format!("SAM could not store all of the change to {name}: {why}. {has}");
+                done.left_out.push(why);
+                *hide = None;
+            }
+        }
     }
-    Ok(change.read_only)
+    // What follows may take seconds for each app, and an app may start by now.
+    drop(locks);
+    for (record, change, hide, ..) in ready {
+        let (id, mut tell) = (record.id, change.read_only);
+        match hide {
+            Some("off") => menu::refresh(&host.data),
+            Some(_) => tell.extend(menu::others(host, &id, true).2),
+            None => {}
+        }
+        let line = |line| match one {
+            true => line,
+            false => format!("{}: {line}", id.as_str()),
+        };
+        done.tell.extend(tell.into_iter().map(line));
+    }
+    match done.apps.is_empty() {
+        true => Err(failed(done.left_out.join("\n"))),
+        false => Ok(done),
+    }
 }
 
 // The AppImages that SAM finds for `home`, each once, but for those SAM has an

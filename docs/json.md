@@ -10,14 +10,16 @@ says what a script may rely on.
 ```
 
 - `ok` is true only where the command did its work. Never read anything else as
-  a yes. Of `run`, `open` and `doctor`, read `success` and `can_run` too.
+  a yes. Of `run`, `open` and `doctor`, read `success` and `can_run` too, and of a
+  `set` for several apps `apps`.
 - `error` is a sentence for a person. Its words may change.
 - `answer` says why SAM did not do it, in a code. `data` is null where no code
   fits. Take a code you do not know as a refusal.
 - Where `ok` is false, the exit code is never 0: it is 2 for a command or an
   argument that SAM does not know, 127 where the box of `run` or `open` did not
   start, and else 1. Where `ok` is true, it is 0, but `run` and `open` end with
-  the app's own code, and `doctor` with 3 where apps cannot run.
+  the app's own code, `doctor` with 3 where apps cannot run, and `set` for
+  several apps with 3 where `left_out` is not empty.
 
 `sam-jail --json version` names the number of this contract, `contract`. It is
 now 1. It rises when something promised here changes or goes. New commands,
@@ -80,6 +82,15 @@ window or for people, and may change or go at any time.
   may be gone.
 - `key` and `value` are what `set` takes. A row with an empty `value` is no
   setting.
+- `set` for several apps gives no `app`, but three lists, all of them promised.
+  `apps`: the IDs of the apps that SAM changed, at least one, or `ok` is false.
+  `left_out`: a sentence for each other app, whose words may change. SAM either
+  changed nothing in that app, or could not store all of the change; then the
+  sentence says what the app has now. The exit code is 3 where this list is not
+  empty, so that no script takes the change for done. `undo`: the words that take
+  the change back. Hand them to `set` as they are, each as one argument. SAM judges
+  that like any other change, so it may ask again. The list is empty where every
+  app had the same values before.
 - `rating` is `harmless`, `some-access`, `think-twice` or `dangerous`; `refused`
   where SAM never allows a folder; and empty where there is nothing to rate.
   Take one you do not know as `dangerous`.
@@ -89,18 +100,20 @@ window or for people, and may change or go at any time.
   before the app ran, it is false, and `exit_code` is 143. Read `exit_code` too.
 - `asked` is how many running starts SAM asked to close.
 - `removed` and `kept` are lists of IDs: the apps that this `uninstall` removed,
-  also those removed before whose files were kept, and those that it could not
+  also those removed before whose files were kept, and those that it did not
   remove, for example because they run. Both are also there with the answer
   `something-stays`. An app in `kept` is still whole, except where its removal
-  stopped half-way, as at a file that SAM may not delete.
+  stopped half-way, as at a file that SAM may not delete. An ID is in `kept` too
+  where, while SAM asked, another app got it, or its app got another AppImage,
+  was removed with its files kept, or, where that was so before, was added again.
 - An empty `kept` does not mean that all apps are gone. An app that was added
-  while SAM asked is in neither list and stays, and so does one without a
-  record, with a file beside its record that SAM did not make, or whose folder
-  SAM cannot look into. Where `kept` is empty, `error` names what the folder of
-  the apps still holds, unless that folder is a link. Some of it may be the
-  person's own, so they should look into each folder first: `remove` deletes an
-  app's folder with all in it, or fails where SAM cannot look into it. A second
-  `uninstall` deletes only the app added meanwhile.
+  while SAM asked, and got an ID that SAM did not ask about, is in neither list
+  and stays, and so does one without a record, with a file beside its record that
+  SAM did not make, or whose folder SAM cannot look into. Where `kept` is empty,
+  `error` names what the folder of the apps still holds, unless that folder is a
+  link. Some of it may be the person's own, so they should look into each folder
+  first: `remove` deletes an app's folder with all in it, or fails where SAM
+  cannot look into it. A second `uninstall` deletes only the app added meanwhile.
 - What else may stay is a menu entry whose command the person changed, or an
   entry of another program that SAM hid and cannot bring back, both of which SAM
   names only this once, the logs of an app whose folder was deleted by hand, or

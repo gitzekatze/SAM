@@ -36,7 +36,8 @@ SAM runs AppImages in a sandbox. Usage: sam\-jail [\-\-json] COMMAND
       \-\-add PATH           look there too: a folder or an AppImage
       \-\-remove PATH        no longer look there
   info ID              show what an app may do, and how to change it
-  set ID KEY=VALUE...  change what an app may do
+  set ID... KEY=VALUE...
+                       change what one app may do, or several
   review ID            confirm settings that changed outside SAM
       \-\-checksum SUM       only those that SAM showed with this checksum
       \-\-yes                agree unasked, only with SUM
@@ -57,6 +58,29 @@ SAM runs AppImages in a sandbox. Usage: sam\-jail [\-\-json] COMMAND
 With \-\-json, the last line of the output is a reply for scripts:
 https://github.com/gitzekatze/SAM/blob/main/docs/json.md
 .EE
+.SH EXIT STATUS
+.TP
+.B 0
+SAM did what the command asks for.
+.TP
+.B 1
+SAM did not do it, and says why.
+.TP
+.B 2
+SAM does not know the command, or one of its arguments.
+.TP
+.B 3
+With
+.BR doctor :
+apps cannot run on this computer. With
+.B set
+for several apps: SAM changed some of them, but not all, and names each other one
+with the reason.
+.PP
+.B run
+and
+.B open
+end with the app's own code, or with 127 where its sandbox did not start.
 .SH FILES
 .TP
 .I \(ti/.local/share/sam\-jail/apps/ID
