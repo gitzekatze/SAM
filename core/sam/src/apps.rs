@@ -29,9 +29,12 @@
 // (set()). The words and ratings are those of risk.rs, for a switch beside all
 // else that is on, as one can be worse with another, but for one line that only
 // a change can give (Change::new). A change is compared by what the settings
-// let the app do before and after it, never by its keys.
+// let the app do before and after it, never by its keys. The person can change
+// them for a new app too, on the page that a program shows for the question
+// whether to add it (page(), changed(); sam-jail.rs asks).
 
 use crate::inspect::{clean, NAME};
+use crate::intake::{Asked, Prepared, Tool};
 use crate::permissions::{Access, ExtraFolder, Permissions};
 use crate::places::{self, downloads, Host};
 use crate::record::{self, AppId, Record, APPS};
@@ -160,20 +163,72 @@ pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     data["others"] = json!(menu::others(host, Path::new(at)).2);
     data["terminal"] = record.is_some_and(|r| r.terminal).into();
     let kept = Record::kept(host.home(), &id, false).ok();
-    let rows = kept.map(|(record, permissions, _)| rows(host, &record, &permissions));
+    let rows = kept.map(|(r, permissions, _)| {
+        let always = always(&r.appimage, r.x86_32);
+        rows(host, always, &r.granted, &permissions)
+    });
     data["rows"] = rows.unwrap_or_default().into();
     Ok(data)
 }
 
-// The rows of an app with `permissions`. `value` is what is set. `rating` and
-// `words` tell what the setting gives the app beside all others that are on,
-// and for one that is off, what its first choice would give; or "refused", and
-// why a place rule refuses the folder. For a folder that the app may change but
-// SAM shows read-only, `words` say so, and why. A row without choices only says something, but for
-// the last, by which the person adds a folder. The links in the settings
-// folders are followed once for all rows; where that fails, each folder's row
-// tries it itself and says why.
-fn rows(host: &Host, record: &Record, permissions: &Permissions) -> Vec<Value> {
+// The page of the new app `it`, which SAM looked at and asks about, with the
+// settings `asked`: how it `calls` itself, a sentence of SAM's; its AppImage's
+// path as it may be `shown`; what SAM did with it so far (`says`); and its
+// `rows`, as info() gives them once it is added. `before` is where its folders
+// led when SAM asked last. The page has no icon, as no program outside the box
+// is to draw a picture of the app's before the yes.
+pub fn page(host: &Host, it: &Prepared, asked: &Asked, before: &[String], calls: &str) -> Value {
+    let ran = match it.by {
+        Tool::Itself => "Only its own unpacker has run, in that box",
+        _ => "Nothing of it has run",
+    };
+    let says = format!(
+        "SAM unpacked this app in a sealed box to look at it. {ran}, and SAM keeps nothing of it \
+         unless you create its sandbox."
+    );
+    let always = always(&it.appimage, it.x86_32);
+    json!({"calls": calls, "shown": clean(&it.appimage.to_string_lossy(), 4096), "says": says,
+           "rows": rows(host, always, before, &asked.permissions)})
+}
+
+// The settings `asked` of a new app with `key` set to `value`, as set() does it,
+// but with all places judged anew, as an add stores them all; and where each
+// folder led in `asked`, by its name, as the change may have put another in
+// front of it. A folder that is new there led nowhere else.
+pub fn changed(
+    host: &Host,
+    asked: &Asked,
+    key: &str,
+    value: &str,
+) -> Result<(Asked, Vec<String>), Error> {
+    let mut then = asked.permissions.clone();
+    put(&mut then, key, value)?;
+    let then = Asked::of(host, toml::to_string(&then).map_err(failed)?)?;
+    let places = |of: &Asked| iter::zip(folders(&of.permissions), of.judged.granted());
+    let before = places(&then).map(|(folder, now)| {
+        let was = places(asked).find(|was| was.0 .0 == folder.0);
+        was.map_or(now, |was| was.1)
+    });
+    let before = before.collect();
+    Ok((then, before))
+}
+
+// The rows of an app with `permissions` that may do what `always` says anyway,
+// and whose folders led to `led` when the person confirmed them, or when SAM
+// asked last. `value` is what is set. `rating` and `words` tell what the setting
+// gives the app beside all others that are on, and for one that is off, what its
+// first choice would give; or "refused", and why a place rule refuses the
+// folder. For a folder that the app may change but SAM shows read-only, `words`
+// say so, and why. A row without choices only says something, but for the last,
+// by which the person adds a folder. The links in the settings folders are
+// followed once for all rows; where that fails, each folder's row tries it
+// itself and says why.
+fn rows(
+    host: &Host,
+    always: Vec<(Risk, String)>,
+    led: &[String],
+    permissions: &Permissions,
+) -> Vec<Value> {
     let followed = host.followed();
     let host = followed.as_ref().unwrap_or(host);
     let line = |group: &str, key: &str, title: &str| {
@@ -183,7 +238,7 @@ fn rows(host: &Host, record: &Record, permissions: &Permissions) -> Vec<Value> {
     let setting = |group: &str, key: &str, title: &str, on: Choices, rare: bool, value: &str| {
         let gives = if value == "off" { on[0].0 } else { value };
         let changes = [(key, "off"), (key, gives)];
-        let (rating, words) = match Change::new(host, permissions, &record.granted, &changes) {
+        let (rating, words) = match Change::new(host, permissions, led, &changes) {
             Ok(with) => {
                 let all = Question::new("", "", String::new(), with.may);
                 let words = all.may.iter().map(|(_, words)| words);
@@ -198,7 +253,6 @@ fn rows(host: &Host, record: &Record, permissions: &Permissions) -> Vec<Value> {
                "rating": rating, "words": words, "rare": rare,
                "choices": choices.collect::<Vec<_>>()})
     };
-    let always = always(&record.appimage, record.x86_32);
     // A title for each line of it: zip would drop one without.
     let always = iter::zip(["Its AppImage", "32-bit programs"], always);
     let always = always.map(|(title, (risk, words))| {

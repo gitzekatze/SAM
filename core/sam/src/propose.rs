@@ -18,7 +18,7 @@
 // written from Permissions, which here holds only switches, levels and the
 // names of the user folders, and read back as one handed in is (Asked::of).
 
-use crate::inspect::{Entry, Facts, Seen};
+use crate::inspect::{unquoted, Entry, Facts, Seen};
 use crate::intake::Asked;
 use crate::permissions::{Access, NetworkAccess, Permissions, UserFolder};
 use crate::places::{self, Host};
@@ -179,7 +179,7 @@ pub fn propose(host: &Host, seen: &Seen, wayland: bool) -> Result<(Asked, Vec<St
         tell.push(format!(
             "The app, which calls itself \"{}\", says that it uses the network; SAM does not \
              propose it",
-            entry.name.replace('"', "'")
+            unquoted(&entry.name)
         ));
     }
     let mut kept = granted.files.user_folders.clone();
