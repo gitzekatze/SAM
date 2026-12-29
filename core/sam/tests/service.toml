@@ -270,8 +270,8 @@ signals | counts) /usr/bin/python3 -u outside.py "$row" "$PPID" > outside 2>&1 <
 esac
 '''
 # After it: what the app and the program outside wrote down; for some starts
-# the log, and for a busy service its line on that, once; and only where it is so, that a program asked for ran, or that the
-# start left a process or a folder.
+# the log, and for a busy service its line on that, once; and only where it is so,
+# that a program asked for ran, or that the start left a process or a folder.
 after = '''
 home=home/.local/share/sam-jail/apps/app/home
 cat "$home/app"

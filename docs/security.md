@@ -1033,8 +1033,9 @@ out of the reader's list.
   that runs, which is a moment, or some seconds where the desktop answers late,
   other users of the computer can read them wherever the system shows everyone
   the commands of all users, as most systems do. The words are the app's ID and
-  the host of a web link that the app asks for, or what went wrong with the
-  app's start, which may name a folder.
+  one of these: the host of a web link that the app asks for; why the app did not
+  start or stopped right after it, which may name a folder or a file; or which
+  protection a running app lacks.
 - A mail link can name a file to attach. SAM passes the link on unchanged; what
   your mail program does with it, and whether it shows it, is up to that
   program.
@@ -1175,7 +1176,7 @@ nothing where the app itself ends within a second of that and without an error.
   safely.
 - A program that calls `/usr/bin/bwrap` by its full path does not reach the
   service, and gets no sandbox.
-- An app has 16 rooms at once at most. A program that asks for one more waits
+- An app has at most 16 rooms at once. A program that asks for one more waits
   until another ends. The log of the start says so the first time that all 16
   places are taken.
 
