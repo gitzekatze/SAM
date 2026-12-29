@@ -838,16 +838,21 @@ time.sleep(1)  # More than the toolkit takes to place the keyboard.
 top("<b> & _x")
 run("rm", "stand-in/fails")
 
-# A removal that takes long says so, without a way to stop it halfway, but not while the
-# person still thinks about it. It leaves the keyboard where they went meanwhile.
-run("touch", "stand-in/slow")
+# A removal that takes long says so, before its question and after it, without a way to
+# stop it halfway; but not while the person still thinks about it. It leaves the keyboard
+# where they went meanwhile.
+works_on = "SAM still works on this change…", lambda _: not any(button(part, "Cancel", True) for part in parts())
+run("touch", "stand-in/slow", "stand-in/late")
 press("Remove…")
+see(*works_on)
+run("rm", "stand-in/late")
 see("A question")
+gone("SAM still works")
 time.sleep(4)  # More than SAM may take before it says so.
 none("SAM still works")
 press("Allow")
 gone("A question")
-see("SAM still works on this change…", lambda _: not any(button(part, "Cancel", True) for part in parts()))
+see(*works_on)
 go("Update appimage-example-1 by Example-2.AppImage")
 run("rm", "stand-in/slow")
 see("SAM removed appimage-example-1")
@@ -883,6 +888,19 @@ see("New preset")
 run("rm", "stand-in/slow")
 see('SAM updated "Example"')
 time.sleep(1)  # More than a page takes to come.
+see("New preset")
+
+# So does the page beneath the Permission Manager, which was open before that yes.
+gone('SAM updated "Example"')
+run("touch", "stand-in/late")
+press(update)
+press("Permission Manager")
+at("Search apps")
+run("rm", "stand-in/late")
+press("Allow")
+see('SAM updated "Example"')
+time.sleep(1)  # More than a page takes to come.
+press("Back to the AppImages")
 see("New preset")
 key("Escape")
 see("Said after")
@@ -1128,4 +1146,7 @@ gone("SAM removed appimage-example-1")
 time.sleep(1)  # More than another message takes to come.
 none("SAM updated")
 run("stand-in/sam-jail-gui", "a.png", "b.png")
-see('SAM cannot use 2 of these files: "a.png" is not an AppImage. "b.png" is not an AppImage')
+see('SAM cannot use 2 of these files. Not an AppImage: "a.png", "b.png"')
+# These two lie in no folder of this computer, so nobody can name them.
+run("stand-in/sam-jail-gui", "elsewhere:a", "elsewhere:b")
+see("SAM cannot use 2 of these files", lambda part: part.get_name().endswith("files"))

@@ -20,8 +20,8 @@
 # change; and about one called "unrated", without a rating. It writes the answer
 # down and when it asked and got it, and after a yes it is done once `slow` is gone,
 # with a note then, or it fails where `fails` is there. Any other file is to unpack
-# itself first. set and remove ask and wait in the same way, remove without a note,
-# and set for several apps with a second yes. It leaves out what `left` says.
+# itself first. set and remove ask and wait in the same way, remove once `late` is
+# gone and without a note, and set for several apps with a second yes. It leaves out what `left` says.
 # presets gives presets.json.
 stopped() {
     echo '{"note": "A note"}'
@@ -114,7 +114,8 @@ set\ *\ appimage*)
     keep="Change Only the Others"
     ;;
 set*) echo "$*" >>calls ;;
-remove* | add*/x11*) ;;
+remove*) gone late ;;
+add*/x11*) ;;
 add*) exec echo '{"ok": false, "error": "It asks", "data": {"answer": "needs-self-unpack"}}' ;;
 esac
 asks "$@"
