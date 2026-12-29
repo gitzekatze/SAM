@@ -48,7 +48,9 @@ A permission adds what it needs: the network the computer's own files for
 finding names, such as `/etc/hosts`, the graphics card its devices, their
 folders in `/sys` and its drivers' files, a [camera](#camera) its node and its
 folder in `/sys`, and game controllers theirs in `/dev/input` and
-[some files that describe them](#game-controllers).
+[some files that describe them](#game-controllers). *All of /usr* adds the rest of
+[that folder](#all-of-usr), and *SSH agent* [one socket](#ssh-agent) and the
+variable that names it.
 
 Everything else is missing. The login and administration files such as
 `/etc/shadow` are not in the box, nor are your other apps' data, and of
@@ -79,6 +81,54 @@ covers this.
   every app about the hardware, such as the processor and the memory.
 
 *Proven by:* `the_base_of_a_box_shows_its_own_system_and_nothing_of_the_computers`, `usr_local_lib_is_shown_only_without_a_link_on_its_way_but_fedora_atomics`, `places-the-apps-own-home-holds-nothing-of-yours`, `places-only-granted-folders-are-shown`, `layers-the-box-shows-nothing-of-the-computers-users-login-files-and-processes`, `layers-the-box-keeps-its-root-its-shared-memory-and-the-sessions-variables`, `layers-the-box-keeps-its-programs-and-temporary-folders-to-itself`.
+
+### All of /usr
+
+An app with *All of /usr* sees that folder as a whole, and not only the parts in
+the table above. New to it are, for example, `/usr/include`, `/usr/src`,
+`/usr/local` and the rest of `/usr/share`.
+
+- **It is read-only,** with all that is mounted below it, in the app's box and in
+  each [room](#room-service).
+- **A program there gives the app no more rights.** Some, such as `sudo`, run as
+  the administrator, whoever starts them. In a box they do not: Bubblewrap mounts
+  every folder so that this mark has no effect, and tells the kernel that nothing
+  in the box may gain rights. Those in `/usr/bin` every app sees anyway.
+- **None starts anything outside the box.** The stand-ins for
+  [tools that act outside](#what-an-app-sees) cover the computer's own here too, and
+  the services that such tools ask stay as far away as for every app.
+- **The computer's menu entries stay out.** The box has a folder of its own at
+  `/usr/share/applications`, with nothing but SAM's entry, by which some apps open
+  links. With the others, such an app could start a browser inside the box instead.
+- **SAM judges `/usr` as it does a folder that you grant,** by the place rules 1, 2,
+  3 and 5. It does not start the app where a mount below `/usr` shows your home, a
+  place that may hold keys, one of SAM's own folders or another place of the
+  system, such as `/run` or `/tmp`.
+- **Fedora Atomic** keeps `/usr/local` in `/var/usrlocal`. Where that folder is
+  there, the app sees it too, at its place and by the same rules.
+- **No other place that a link in `/usr` leads to comes with it,** but for the
+  libraries of the graphics cards: where `/usr/local/cuda` leads to `/opt`, an app
+  with *GPU acceleration* sees the folder of CUDA's libraries there, by the same
+  [rules for links](#windows-and-graphics) as without this permission.
+
+**Limits**
+
+- **An app can reach a program that listens in `/usr`.** Some programs listen on a
+  *socket*, a file by which others talk to them. That `/usr` is read-only does not
+  stop an app from connecting to one there, for example in `/usr/local`. What the
+  program then does for the app, it does outside the sandbox. SAM does not look for
+  such sockets, so its question names them.
+- The app sees which programs you have, by which it could recognise your computer.
+- Whatever somebody keeps in `/usr` and you may read, the app may read, also a key
+  or a password. Where a link among your keys leads into `/usr`, SAM does not hide
+  the file there. Where `GNUPGHOME` or another variable names a folder of keys in
+  `/usr`, SAM does not start the app.
+- `/usr/local/share/applications` is shown as it is. With an entry for links there,
+  an app may open a link inside its box.
+- On a computer without a folder `/usr/share/applications`, the box has none either,
+  and an app that opens links by it opens none.
+
+*Proven by:* `an_app_sees_all_of_usr_only_with_the_permission_and_changes_nothing_there`, `layers-an-app-that-sees-all-of-usr-changes-nothing-there`.
 
 ## The place rules
 
@@ -523,7 +573,12 @@ key.
 
 **Graphics card** (*GPU acceleration*). The app may use the graphics cards and read their drivers'
 files. Of `/sys` it then also sees the cards' own folders, but not the
-computer's lists of disks, USB devices and network interfaces.
+computer's lists of disks, USB devices and network interfaces. It also sees,
+read-only, the folders in `/opt` and `/usr/local` that the system's list of
+library folders (`/etc/ld.so.conf.d`) names, such as CUDA's. SAM follows a link
+on the way there only where it is root's, or where its path lies in a place
+that no app can be granted, such as `/usr`. Any other link could be an app's:
+SAM then leaves the library folder out and names the link.
 
 An app without these switches finds no window system and no card in its box.
 One way past that is the first limit here.
@@ -543,9 +598,28 @@ One way past that is the first limit here.
   windows and control them, also a window of SAM's shown through X11.
 - The graphics driver is a large part of the kernel. An app with the graphics
   card can reach flaws in it, and reads the serial number of each monitor.
+- An app that may change a folder on the way to such a library folder can still
+  have SAM show another folder in `/opt` or `/usr/local` in its place, to itself
+  and to other apps with the graphics card:
+  - It can move one of root's links that lies there, or swap a folder at the
+    very moment when an app starts.
+  - SAM goes by a link's path. So it follows the app's own link where the
+    granted folder is mounted below `/usr` too, such as `/data/cuda` at
+    `/usr/local/cuda`.
+  - SAM follows the app's own link too where the app's files count as root's:
+    where root runs SAM, and likely on a drive that gives all its files to root,
+    as some NTFS drives and network shares do.
+
+  The app that starts sees that folder read-only. That stops no connection: it
+  can also reach a program that listens on a socket there.
+- An app that may change a library folder, or one above it, can put libraries of
+  its own there. Other apps with the graphics card, and your programs outside
+  the sandbox, may then load and run them. So let no app change a folder that
+  holds the libraries of your graphics cards or leads to them.
 
 *Proven by:* `an_app_gets_a_display_and_graphics_cards_only_by_their_switches`,
-`layers-an-app-with-the-graphics-cards-sees-no-other-hardware`.
+`layers-an-app-with-the-graphics-cards-sees-no-other-hardware`,
+`a_link_that_an_app_left_leads_no_app_to_another_library_folder`.
 
 ## Sound
 
@@ -907,6 +981,72 @@ out of the reader's list.
 *Proven by:* `desktop-each-switch-reaches-its-services-only-on-their-own-objects`, `desktop-a-switch-that-is-off-hides-its-services`, `desktop-the-portal-functions-an-app-may-use-are-reachable`, `desktop-the-keyring-is-hidden-without-its-switch`, `desktop-an-app-reaches-no-refused-service-with-a-forged-reply`, `desktop-an-app-hears-only-the-signals-its-rules-allow`, `desktop-an-app-overhears-no-call-between-others`, `desktop-links-reach-the-link-portal-unchanged-and-other-programs-links-ask-first`, `desktop-a-file-reaches-the-link-portal-as-a-handle-of-that-very-file`, `desktop-hostile-requests-to-open-a-link-or-file-reach-nothing-the-app-lacks`, `desktop-sam-names-the-app-and-the-host-before-it-asks-about-a-web-link`, `desktop-one-question-about-a-link-is-open-at-a-time`, `desktop-an-app-learns-no-name-that-belongs-to-another`, `desktop-a-learned-name-is-checked-again-at-each-start`, `desktop-a-screen-reader-reads-the-app-which-reaches-no-other-app`, `desktop-an-app-without-windows-reaches-no-screen-readers`.
 The threat model names a case for each refused function of the portal.
 
+## SSH agent
+
+The SSH agent holds your unlocked SSH keys and signs with them for the programs that
+ask. It listens on a *socket*, a file by which programs talk to each other, and the
+variable `SSH_AUTH_SOCK` says where. An app with *SSH agent* gets this one socket. It
+can log in to computers and sign as you, with every key that the agent holds.
+The agent hands out signatures, never a key, and `~/.ssh` stays hidden.
+
+- **The socket alone.** The box shows it as `ssh-agent.sock` in the app's own
+  runtime folder, and sets `SSH_AUTH_SOCK` to that. Nothing that lies beside it
+  outside comes along. GnuPG's agent, which can serve SSH too, has a second socket
+  in the same folder, by which programs decrypt with your keys. The app does not get
+  that one, and no [room](#room-service) shows either.
+- **Never the socket of another program.** `SSH_AUTH_SOCK` can lead anywhere, also by
+  a link. If an app could change that link, it could point it at the desktop's
+  message bus and get that at its next start, and with it a way out of the sandbox.
+  So SAM uses the socket only where it and each link to it belong to you or the
+  administrator and lie, by their path, where no app can put anything: in a place
+  that no app can ever be granted, such as `~/.ssh`, `/run` or `/tmp`, or in a folder
+  that only the administrator can change, such as `/home`. An app's private home is
+  no such place. The limits below name what a second mount changes.
+- **Only an agent that is there.** At the start SAM connects to it once and asks it
+  nothing. Where nothing answers, or `SSH_AUTH_SOCK` is not set, the app starts
+  without the agent, and SAM says why.
+
+**Limits**
+
+- **It can log in to this computer too,** where an SSH server runs here that takes
+  one of your keys and the app has the network. What it then starts runs outside
+  the sandbox, with all your rights. If you need no login from elsewhere, turn the
+  server off; else keep a key that opens this computer out of the agent.
+- SAM passes on what the app and the agent say to each other, and does not judge it.
+  Whether the agent asks you before it uses a key is up to the agent, and to
+  [how you added the key](permissions.md#ssh-agent). It asks in a window, and an app
+  with X11 can press the button there itself.
+- The app can do with the agent what every program of yours can: see which keys it
+  holds, add some, remove all or lock it with a password.
+- **It can have OpenSSH's agent load a library.** For keys on a smart card or a
+  security key, the agent loads a library that the asking program names, and runs
+  it outside the sandbox. By default it takes only what lies below `/usr/lib` or
+  `/usr/local/lib`, where an app can put nothing. Still, a library that was never
+  meant for this can have a flaw when it is loaded. An agent that is started with
+  the option `-P` takes only the libraries that you name.
+- SAM does not check that the program at the socket is an SSH agent. It trusts what
+  your session says in `SSH_AUTH_SOCK`.
+- **SAM knows your folders of keys by the variables of this start.** One of them is
+  `GNUPGHOME`, which says where GnuPG keeps its keys. An app that may change `~/keys`
+  could, at a start without it, lay a link in the place of an agent that listens in
+  `~/keys`. At a start with `GNUPGHOME=~/keys/gnupg` SAM takes `~/keys` for a folder
+  that no app may be granted, and so follows that link. An app with *SSH agent* that
+  starts then gets the socket to which the link leads, for example the desktop's
+  message bus, and with it a way out of the sandbox. Let your agent listen in your
+  runtime folder or in `~/.ssh`, which no app can ever be granted.
+- **SAM goes by the path of the socket, not by what is mounted there.** A folder that
+  an app may change can also be mounted, a second time, in a place that no app can be
+  granted, for example at `/run/agent`. Where `SSH_AUTH_SOCK` names a socket there,
+  that app can lay a link in its place. An app with *SSH agent* that starts then gets
+  the socket to which the link leads, with the same way out of the sandbox. No app
+  can make such a mount: root can, or you with a tool such as `bindfs`. So do not
+  mount a folder that an app may change where your agent listens.
+- With an agent from another computer (`ssh -A`), the app uses the keys there.
+
+*Proven by:* `an_app_reaches_the_ssh_agent_alone_and_no_socket_that_an_app_could_have_put_there`.
+The test has a program of its own in the agent's place, as no test runs a real
+agent.
+
 ## Room service
 
 Some programs start a part of themselves in a sandbox of its own; GTK, for
@@ -1084,8 +1224,8 @@ as your fonts, has none.
 |---|---|
 | **Harmless** | Reading a user folder or a file you open; windows on Wayland; desktop services; input method; media controls; *Open the file manager* with the network; reading its own AppImage |
 | **Some access** | Changing a user folder or files you open; reading another folder; graphics card; sound and microphone; game controllers; sandboxes of its own; 32-bit programs |
-| **Think twice** | Changing another folder; the network; X11; the camera; screen sharing; saved passwords; *Open the file manager* without the network; a folder that leads elsewhere than you confirmed; another AppImage than before, which can read what the app saved |
-| **Dangerous** | Opening links without asking; saved passwords together with a way out (the network, links without asking or *Open the file manager*); a folder in `/var` or `/root`, where the system or the administrator keeps things. The homes and drives that Fedora Atomic keeps in `/var` are excepted |
+| **Think twice** | Changing another folder; all of `/usr`; the network; X11; the camera; screen sharing; saved passwords; *Open the file manager* without the network; a folder that leads elsewhere than you confirmed; another AppImage than before, which can read what the app saved |
+| **Dangerous** | Opening links without asking; the SSH agent; saved passwords together with a way out (the network, links without asking or *Open the file manager*); a folder in `/var` or `/root`, where the system or the administrator keeps things. The homes and drives that Fedora Atomic keeps in `/var` are excepted |
 
 *Proven by:* `every_permission_has_its_rating`.
 
@@ -1095,8 +1235,8 @@ For a new app SAM proposes the fewest permissions that its kind of app needs.
 It goes by the categories in the app's menu entry and by what the look found
 in its programs, never by the app's name or description. It never proposes a
 folder other than your user folders, the camera, screen sharing, saved
-passwords, links without asking, or anything rated *Dangerous*. A proposal
-grants nothing by itself.
+passwords, links without asking, all of `/usr`, or anything rated *Dangerous*. A
+proposal grants nothing by itself.
 
 *Proven by:* `an_app_is_proposed_the_fewest_and_never_more_than_today`,
 `what_sam_leaves_out_is_named`.

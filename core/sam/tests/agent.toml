@@ -1,0 +1,120 @@
+# The script of the test in agent.rs, and what it shows on its output and errors.
+
+# In place of the SSH agent a program that tells its name to whoever connects, in
+# a folder as OpenSSH's agent has it, with a key beside its socket. A second such
+# program stands for any other that listens for the person, such as the desktop's
+# message service: SAM may hand its socket to no app.
+#
+# The app connects to what SSH_AUTH_SOCK names in its box, and tells who answers,
+# where, what else lies there, and whether it sees the folder of keys. `start`
+# starts it with a value of that variable outside. First the agent itself, also by
+# a link, in a room of the app's, which has no agent, and for the app without the
+# permission; and one in the runtime folder, where most agents listen. Then what no
+# agent answers at: no path, one in a folder that is gone, a folder, a file and the
+# socket of a program that ended. The app starts without an agent then, and SAM says
+# why. Then the sockets that SAM refuses, though a program answers at all but the
+# last:
+#
+# - one by a link in a folder that an app may be granted, where an app could have
+#   made the link; one by a link that leads through that one; and one that lies in
+#   such a folder itself. No app is granted the folder while the keys are mounted
+#   below it, but that can end, so it changes nothing;
+# - one by a link in the app's own home;
+# - one by a link of another user's. The system's own link /bin stands for it, as
+#   this script can make nothing that belongs to somebody else.
+#
+# The script is root in its namespace. SAM runs as another user, as in pads.toml.
+script = '''
+ask='
+import os, socket
+at = os.environ.get("SSH_AUTH_SOCK")
+agent = socket.socket(socket.AF_UNIX)
+try:
+    agent.connect(at or "/none")
+except OSError:
+    print("no agent at", at)
+else:
+    beside = os.listdir(os.path.dirname(at))
+    keys = os.path.exists(os.path.expanduser("~/.ssh"))
+    print(agent.makefile().read(), "at", at, beside, "keys:", keys)
+'
+start() {
+    SSH_AUTH_SOCK="$1" unshare --map-user=1000 --map-group=1000 "$0" run ${2:-agent} -- \
+        -c "${3-} python3 -c \"\$0\"" "$ask" 2>&1
+}
+answers() {
+    python3 -c 'import os, socket, sys
+at, name = sys.argv[1:]
+here = socket.socket(socket.AF_UNIX)
+here.bind(at + ".new")
+here.listen()
+os.rename(at + ".new", at)
+while True:
+    with here.accept()[0] as app:
+        try:
+            app.sendall(name.encode())
+        except OSError:
+            pass' "$1" "$2" >/dev/null 2>&1 &
+    for tenth in $(seq 100); do [ -S "$1" ] || sleep 0.1; done
+}
+mkdir -p .ssh/agent .cache Shared
+echo secret >.ssh/agent/key
+python3 -c 'import socket; socket.socket(socket.AF_UNIX).bind(".ssh/agent/ended")'
+answers .ssh/agent/s.1 "the agent"
+agents=$!
+answers ../run/ssh "the runtime folder's agent"
+agents="$agents $!"
+answers .cache/bus "another program"
+trap "kill $agents $!" EXIT
+
+start "$HOME/.ssh/agent/s.1"
+ln -s .ssh/agent/s.1 .agent
+start "$HOME/.agent"
+start "$HOME/.agent" agent "bwrap --bind / /"
+start "$HOME/.agent" off
+start "$XDG_RUNTIME_DIR/ssh"
+
+start ""
+start .agent
+for at in gone/s.1 agent agent/key agent/ended; do start "$HOME/.ssh/$at"; done
+ln -s ../.cache/bus Shared/agent
+ln -s Shared/agent .linked
+ln .cache/bus Shared/bus
+mkdir Shared/keys
+mount --bind .ssh Shared/keys
+ln -s "$HOME/.cache/bus" .local/share/sam-jail/apps/agent/home/agent
+for at in Shared/agent .linked Shared/bus .local/share/sam-jail/apps/agent/home/agent; do
+    start "$HOME/$at"
+done
+start /bin/sh
+'''
+
+shown = '''
+the agent at /run/user/1000/ssh-agent.sock ['ssh-agent.sock'] keys: False
+the agent at /run/user/1000/ssh-agent.sock ['ssh-agent.sock'] keys: False
+no agent at /run/user/1000/ssh-agent.sock
+no agent at None
+the runtime folder's agent at /run/user/1000/ssh-agent.sock ['ssh-agent.sock'] keys: False
+sam-jail: SAM found no SSH agent, as SSH_AUTH_SOCK is not set
+no agent at None
+sam-jail: SAM found no SSH agent at ".agent": not an absolute path
+no agent at None
+sam-jail: SAM found no SSH agent at "{home}/.ssh/gone/s.1": No such file or directory (os error 2)
+no agent at None
+sam-jail: SAM found no SSH agent at "{home}/.ssh/agent": Connection refused (os error 111)
+no agent at None
+sam-jail: SAM found no SSH agent at "{home}/.ssh/agent/key": Connection refused (os error 111)
+no agent at None
+sam-jail: SAM found no SSH agent at "{home}/.ssh/agent/ended": Connection refused (os error 111)
+no agent at None
+sam-jail: SAM found no SSH agent at "{home}/Shared/agent": an app or another user could have put it there
+no agent at None
+sam-jail: SAM found no SSH agent at "{home}/.linked": an app or another user could have put it there
+no agent at None
+sam-jail: SAM found no SSH agent at "{home}/Shared/bus": an app or another user could have put it there
+no agent at None
+sam-jail: SAM found no SSH agent at "{home}/.local/share/sam-jail/apps/agent/home/agent": an app or another user could have put it there
+no agent at None
+sam-jail: SAM found no SSH agent at "/bin/sh": an app or another user could have put it there
+no agent at None
+'''

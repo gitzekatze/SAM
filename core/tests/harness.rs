@@ -405,11 +405,12 @@
 //   format = 1
 //   files = { user_folders = { documents = "read-write", pictures = "read-only" },
 //             extra_folders = [{ path = "/mnt/photos", access = "read-only" }],
-//             opened_files = "read-write" }      (true says the same)
+//             opened_files = "read-write",       (true says the same)
+//             all_of_usr }                       (true or false)
 //   network = { access = "none" }      (or "full")
 //   desktop = { wayland, x11, gpu, sound, dbus, links_unasked, input_method,
-//               saved_logins, media_keys, show_in_folder, screen_sharing }
-//               (each true or false)
+//               saved_logins, media_keys, show_in_folder, screen_sharing,
+//               ssh_agent }          (each true or false)
 //   devices = { game_controllers, camera }
 //   engine = { nested_sandboxes }
 //

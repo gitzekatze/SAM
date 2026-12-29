@@ -101,6 +101,11 @@
 //   SAM lays into the box itself, right before it lets the box go on and
 //   while the app runs (pads.rs);
 // - with devices.camera, the cameras that are there at the start (cameras.rs);
+// - with desktop.ssh_agent, the socket of the SSH agent that SSH_AUTH_SOCK names,
+//   at a place of the box's own, and nothing that lies beside it: GnuPG's agent,
+//   for example, has one for its own commands there. Where nothing answers, or an
+//   app could have put another socket there (Host::own_socket), the app starts
+//   without an agent, and SAM says why. SAM asks the agent nothing;
 // - SAM's helper as the box's first process (Bubblewrap's --as-pid-1, so
 //   that the app shares the helper's Landlock domain, which signals within
 //   the box need): it lets the app write /dev (devices' own requests need
@@ -473,6 +478,7 @@ pub fn start(
         nested_sandboxes: permissions.engine.nested_sandboxes,
         x86_32: record.x86_32,
         network,
+        all_of_usr: permissions.files.all_of_usr,
     };
     let var = |name: &str| std::env::var_os(name);
     let mut b = boxes::base(bwrap, host, var, helper, kind)?;
@@ -638,7 +644,7 @@ pub fn start(
         rooms::show(&mut twin).map(|()| twin)
     });
     // After the twin, so that no room could ask for a room or shows a
-    // controller or a camera.
+    // controller, a camera or the SSH agent.
     let asks = links::socket(&mut b, &mine.0, "rooms")?;
     let mut pads = None;
     if permissions.devices.game_controllers {
@@ -646,6 +652,14 @@ pub fn start(
     }
     if permissions.devices.camera {
         crate::cameras::show(&mut b);
+    }
+    if desktop.ssh_agent {
+        let at = var("SSH_AUTH_SOCK").unwrap_or_default();
+        match host.own_socket(at.as_ref()) {
+            Ok(agent) => b.socket(agent, "ssh-agent.sock", "SSH_AUTH_SOCK", ""),
+            Err(_) if at.is_empty() => tell("SAM found no SSH agent, as SSH_AUTH_SOCK is not set"),
+            Err(e) => tell(&format!("SAM found no SSH agent at {}: {e}", quoted(&at))),
+        }
     }
     let mut inside = Vec::new();
     let errors = io::stderr().as_fd().try_clone_to_owned().map_err(fail)?;

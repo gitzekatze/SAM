@@ -280,6 +280,14 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
                 PRESET,
             ),
             (
+                "desktop.ssh_agent",
+                "SSH agent",
+                "Your SSH keys, for example for Git. The app can use them as you, but not copy them.",
+                ON,
+                true,
+                ALL,
+            ),
+            (
                 "desktop.input_method",
                 "Input method",
                 "Typing with Fcitx or IBus, for example in Chinese or Japanese.",
@@ -312,14 +320,24 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 9] = [
     (
         "Advanced",
         "Change these only if an app does not work.",
-        &[(
-            "engine.nested_sandboxes",
-            "Sandboxes of its own",
-            "Browsers, and apps built on a browser engine, usually need this to start.",
-            ON,
-            false,
-            ONE,
-        )],
+        &[
+            (
+                "files.all_of_usr",
+                "All of /usr",
+                "The programs in /usr and what you keep there, read-only. For editors that run compilers.",
+                ON,
+                true,
+                ALL,
+            ),
+            (
+                "engine.nested_sandboxes",
+                "Sandboxes of its own",
+                "Browsers, and apps built on a browser engine, usually need this to start.",
+                ON,
+                false,
+                ONE,
+            ),
+        ],
     ),
     (ALWAYS, "What the app may do whatever you set.", &[]),
 ];

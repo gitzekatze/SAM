@@ -5,11 +5,12 @@
 //   format = 1
 //   files = { user_folders = { documents = "read-write", pictures = "read-only" },
 //             extra_folders = [{ path = "/mnt/photos", access = "read-only" }],
-//             opened_files = "read-write" }
+//             opened_files = "read-write", all_of_usr = false }
 //   network = { access = "none" }      (or "full")
 //   desktop = { wayland = true, x11 = false, gpu = true, sound = true, dbus = true,
 //               links_unasked = false, input_method = false, saved_logins = false,
-//               media_keys = false, show_in_folder = false, screen_sharing = false }
+//               media_keys = false, show_in_folder = false, screen_sharing = false,
+//               ssh_agent = false }
 //   devices = { game_controllers = false, camera = false }
 //   engine = { nested_sandboxes = false }
 //
@@ -52,6 +53,9 @@ pub struct Files {
     // PATH`); none where it may be handed none.
     #[serde(deserialize_with = "level")]
     pub opened_files: Option<Access>,
+    // Whether the app sees /usr whole, read-only, and not only the parts that
+    // every box shows (boxes.rs).
+    pub all_of_usr: bool,
 }
 
 // The level of opened_files, which was a switch at first: on is read and
@@ -117,7 +121,8 @@ pub enum NetworkAccess {
 // portal itself, and gives nothing without `dbus`. The four switches after it
 // add input methods, the keyring, media keys and "show in folder".
 // `screen_sharing` adds the desktop's portal for that, and gives nothing
-// without `dbus` either.
+// without `dbus` either. `ssh_agent` gives the socket of the program that uses
+// the person's SSH keys for others (run.rs).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Desktop {
@@ -132,6 +137,7 @@ pub struct Desktop {
     pub media_keys: bool,
     pub show_in_folder: bool,
     pub screen_sharing: bool,
+    pub ssh_agent: bool,
 }
 
 // `camera` gives the cameras themselves (cameras.rs) and, with the desktop's

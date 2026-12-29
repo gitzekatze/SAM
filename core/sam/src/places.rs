@@ -123,7 +123,9 @@
 //   drive Z: leading to /: taken in, it would refuse, or show read-only,
 //   every grant;
 // - a link that leads into a place of rule 5, such as /usr, which no
-//   grant can show.
+//   grant can show. An app that may see all of /usr (Host::usr) sees what such
+//   a link leads to there: taken in, the links that systemd makes in the
+//   settings folder, to its units in /usr, would refuse every such app.
 //
 // The start places named above count wherever they lead, also to the home
 // or a place of rule 5: that only shows more read-only, which is safe.
@@ -133,6 +135,7 @@ use crate::permissions::{Access, Permissions};
 use crate::record::{APPS, DATA, STARTS, STATE};
 use crate::{quoted, Error};
 use rustix::fs::{openat2, Mode, OFlags, ResolveFlags, CWD};
+use rustix::process::getuid;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io;
@@ -302,7 +305,7 @@ pub struct Shown {
 }
 
 // The judgement of one start's places.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Judged {
     // The granted folders: the user folders in the order Desktop,
     // Documents, Downloads, Music, Pictures, Videos, then the extra folders
@@ -487,7 +490,9 @@ impl Host {
             // its name with a dot refuses it.
             let look = |p: &Path| host.looks.iter().any(|(named, _)| named == p);
             let other = by.is_none() && look(&name) && look(&real.real);
-            if !other && host.keep(&real.real) {
+            // What a variable names counts in a place of rule 5 too, as an app may
+            // be shown all of /usr.
+            if by.is_some() || !other && host.keep(&real.real) {
                 if data {
                     host.data_keys.push(host.keys.len());
                 }
@@ -583,6 +588,19 @@ impl Host {
             named: String::new(),
         });
         matches!(self.aliases("", fd, real, home.as_slice()), Ok(None))
+    }
+
+    // What an app that may see all of /usr is shown: that folder and, where it is
+    // there, Fedora Atomic's /var/usrlocal, to which /usr/local leads. SAM judges
+    // both as granted folders, each with the mounts below it, but does without
+    // rule 5's place /usr, which no other grant may show, and rule 4, as they are
+    // read-only. So no app starts with a /usr that shows the home, a place of
+    // keys, a folder of SAM's, or sockets, as in the runtime folder.
+    pub(crate) fn usr(&self) -> Result<Vec<Shown>, Error> {
+        let mut host = self.followed(false)?;
+        host.system.retain(|place| place.real != Path::new("/usr"));
+        let folder = |at: &str| host.folder(&[], "", "all of /usr", at.as_ref(), Access::ReadOnly);
+        ["/usr", "/var/usrlocal"].into_iter().map(folder).collect()
     }
 
     // aliased for `what` at `real`, of the handle `fd`, and for each mount
@@ -782,7 +800,7 @@ impl Host {
     // above it, nor a place of rule 5 outside the home. A home that lies in
     // one, as a guest session's home in /tmp does, keeps its own, so that
     // a file handed in there is judged by rule 2 as well.
-    fn keep(&self, real: &Path) -> bool {
+    pub(crate) fn keep(&self, real: &Path) -> bool {
         let system = self.system.iter().any(|s| real.starts_with(&s.real));
         let inside = real.starts_with(&self.home) || self.in_drives(real);
         !self.home.starts_with(real) && (inside || !system)
@@ -901,6 +919,36 @@ impl Host {
             || own.any(|p| folder.starts_with(p) || alias(p))
     }
 
+    // The handle of the socket `path`, which a variable of the session names, for
+    // an app that is to get it, where a server answers there. An app that could
+    // lay a link in its place, say to the desktop bus's socket, would get that
+    // one at its next start. So no app may be able to change the folder of the
+    // socket, of each link on the way, or one above: by its path alone, whatever
+    // is mounted there now, rule 1, 2, 3 or 5 keeps it from every grant, or it is
+    // the administrator's and writable for nobody else, as /home is, where the
+    // home may be a link. None lies in SAM's own, which hold the apps' homes. The
+    // socket and the links are the person's or the administrator's too, as in
+    // /tmp another user can take a name that is free again.
+    pub(crate) fn own_socket(&self, path: &Path) -> io::Result<OwnedFd> {
+        let mut ways = Vec::new();
+        let real = resolve(path, false, &mut ways)?;
+        let fixed = |m: fs::Metadata| m.uid() == 0 && m.mode() & 0o22 == 0;
+        let kept = |f: &Path| {
+            !self.keep(f) || self.common("", f).is_err() || fs::metadata(f).is_ok_and(fixed)
+        };
+        for at in ways.iter().chain([&real]) {
+            if ![0, getuid().as_raw()].contains(&fs::symlink_metadata(at)?.uid())
+                || !at.ancestors().skip(1).all(kept)
+                || self.plantable(&Judged::default(), at)
+            {
+                return Err(io::Error::other(
+                    "an app or another user could have put it there",
+                ));
+            }
+        }
+        crate::sound::answering(&real)
+    }
+
     // A file handed in, which `path` leads to at `real`: rules 1, 2, 3, 6
     // and 4.
     fn file(
@@ -970,10 +1018,7 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
         let what = format!("the extra folder {}", quoted(&e.path));
         grants.push((what.clone(), what, e.path.clone(), e.access));
     }
-    let mut judged = Judged {
-        shown: Vec::new(),
-        opened: Vec::new(),
-    };
+    let mut judged = Judged::default();
     if grants.is_empty() && opened.is_empty() {
         return Ok(judged);
     }
@@ -1054,7 +1099,7 @@ pub fn real_path(path: &Path) -> Result<PathBuf, Error> {
 // real_path's work, with each link followed on the way added to `ways`,
 // at the place where it lies. With `as_named`, a part that cannot be looked
 // at is kept as named too, as one that does not exist is.
-fn resolve(path: &Path, as_named: bool, ways: &mut Vec<PathBuf>) -> io::Result<PathBuf> {
+pub(crate) fn resolve(path: &Path, as_named: bool, ways: &mut Vec<PathBuf>) -> io::Result<PathBuf> {
     fn push(todo: &mut Vec<OsString>, path: &Path) {
         todo.extend(path.components().rev().map(|c| c.as_os_str().to_owned()));
     }

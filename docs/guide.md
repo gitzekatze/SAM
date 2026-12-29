@@ -426,7 +426,8 @@ SAM refuses these folders, whatever you set:
 
 Some of this every app may read without being asked for: the parts of `/usr` and
 `/etc` that programs need, such as libraries and certificates, and the fonts,
-themes and icons in your home.
+themes and icons in your home. A setting of its own,
+[All of /usr](permissions.md#all-of-usr), lets an app read the rest of `/usr` too.
 
 What helps is a folder of its own: put the app's work into a folder such as
 `~/Pictures/Example` and allow that one.
@@ -530,6 +531,7 @@ that takes it from there agrees to whatever file lies there.
    | It cannot share your screen | Screen sharing, and Desktop services. If both are on, start the app from a terminal: SAM says there what your desktop lacks, often a [newer WirePlumber](permissions.md#wireplumber) |
    | It does not find your game controller | Game controllers. If that is on, start the app again while the controller is there |
    | It forgets your login | Passwords & keyring. Read [what that means](permissions.md#desktop) first |
+   | It cannot use your SSH keys, for example for Git | SSH agent. Read [what that means](permissions.md#ssh-agent) first. If it is on, the log says whether SAM found your agent. "SSH_AUTH_SOCK is not set" means that no agent told SAM where it is, often as it is set up for your terminal alone: start the app from there |
 
    An app can print anything, also a false reason. Allow only what fits the
    app.

@@ -11,9 +11,9 @@ use std::collections::BTreeMap;
 fn the_example_file_reads_as_written() {
     let text = r#"
 format = 1
-files = { user_folders = { documents = "read-write", pictures = "read-only" }, extra_folders = [{ path = "/mnt/photos", access = "read-only" }], opened_files = true }
+files = { user_folders = { documents = "read-write", pictures = "read-only" }, extra_folders = [{ path = "/mnt/photos", access = "read-only" }], opened_files = true, all_of_usr = false }
 network = { access = "none" }
-desktop = { wayland = true, x11 = false, gpu = true, sound = true, dbus = true, links_unasked = false, input_method = false, saved_logins = false, media_keys = false, show_in_folder = false, screen_sharing = false }
+desktop = { wayland = true, x11 = false, gpu = true, sound = true, dbus = true, links_unasked = false, input_method = false, saved_logins = false, media_keys = false, show_in_folder = false, screen_sharing = false, ssh_agent = false }
 devices = { game_controllers = false, camera = false }
 engine = { nested_sandboxes = false }
 "#;
@@ -43,7 +43,8 @@ engine = { nested_sandboxes = false }
 fn a_missing_key_means_off() {
     let off = Permissions::parse("format = 1\n").unwrap();
     assert!(off.files.user_folders.is_empty() && off.files.extra_folders.is_empty());
-    assert!(off.files.opened_files.is_none() && off.devices == Devices::default());
+    assert!(off.files.opened_files.is_none() && !off.files.all_of_usr);
+    assert_eq!(off.devices, Devices::default());
     assert!(!off.engine.nested_sandboxes && off.desktop == Desktop::default());
     assert_eq!(off.network.access, NetworkAccess::None);
     let full = Permissions::parse("format = 1\nnetwork.access = 'full'").unwrap();
@@ -68,6 +69,7 @@ fn every_permission_has_its_rating() {
             user_folders: BTreeMap::from(user),
             extra_folders: [read, write, read, read, write, read].map(extra).into(),
             opened_files: Some(write),
+            all_of_usr: true,
         },
         network: Network {
             access: NetworkAccess::Full,
@@ -84,6 +86,7 @@ fn every_permission_has_its_rating() {
             media_keys: true,
             show_in_folder: true,
             screen_sharing: true,
+            ssh_agent: true,
         },
         devices: Devices {
             game_controllers: true,
@@ -106,10 +109,10 @@ fn every_permission_has_its_rating() {
     // Each rating by its first letter: Harmless, Some access, Think twice,
     // Dangerous. The folders, then opened files, the network, Wayland, X11,
     // graphics, sound, the camera, screen sharing, the bus, links unasked, input
-    // methods, the keyring, the keyring with a way out, media keys, the file
-    // manager, game controllers and nested sandboxes.
+    // methods, the keyring, the keyring with a way out, the SSH agent, media keys,
+    // the file manager, game controllers, all of /usr and nested sandboxes.
     let letters: String = grants.iter().map(|g| g.0.to_string().remove(0)).collect();
-    assert_eq!(letters, "HSSTDDDDSTHTSSTTHDHTDHHSS");
+    assert_eq!(letters, "HSSTDDDDSTHTSSTTHDHTDDHHSTS");
     // The keyring without a way out.
     let text = "format = 1\nfiles.opened_files = 'read-only'\ndesktop.saved_logins = true";
     let said = "\n- [Harmless] read files you open with it\
