@@ -18,8 +18,8 @@
 #   made the link; one by a link that leads through that one; and one that lies in
 #   such a folder itself;
 # - one by a link in the app's own home;
-# - one that belongs to another user, or a link of theirs. The system's /bin
-#   stands for it, as this script can make nothing that belongs to somebody else.
+# - one by a link of another user's. The system's own link /bin stands for it, as
+#   this script can make nothing that belongs to somebody else.
 #
 # The script is root in its namespace. SAM runs as another user, as in pads.toml.
 script = '''
@@ -87,26 +87,26 @@ the agent at /run/user/1000/ssh-agent.sock ['ssh-agent.sock'] keys: False
 the agent at /run/user/1000/ssh-agent.sock ['ssh-agent.sock'] keys: False
 no agent at /run/user/1000/ssh-agent.sock
 no agent at None
-sam-jail: SAM found no SSH agent for this app, so it can use none of your SSH keys: SSH_AUTH_SOCK, the variable that names it, is not set
+sam-jail: SAM found no SSH agent for this app, as SSH_AUTH_SOCK is not set
 no agent at None
-sam-jail: SAM found no SSH agent for this app, so it can use none of your SSH keys: ".agent": not an absolute path
+sam-jail: SAM found no SSH agent for this app at ".agent": not an absolute path
 no agent at None
-sam-jail: SAM found no SSH agent for this app, so it can use none of your SSH keys: "{home}/.ssh/none": No such file or directory (os error 2)
+sam-jail: SAM found no SSH agent for this app at "{home}/.ssh/none": No such file or directory (os error 2)
 no agent at None
-sam-jail: SAM found no SSH agent for this app, so it can use none of your SSH keys: "{home}/.ssh/agent": Connection refused (os error 111)
+sam-jail: SAM found no SSH agent for this app at "{home}/.ssh/agent": Connection refused (os error 111)
 no agent at None
-sam-jail: SAM found no SSH agent for this app, so it can use none of your SSH keys: "{home}/.ssh/agent/key": Connection refused (os error 111)
+sam-jail: SAM found no SSH agent for this app at "{home}/.ssh/agent/key": Connection refused (os error 111)
 no agent at None
-sam-jail: SAM found no SSH agent for this app, so it can use none of your SSH keys: "{home}/.ssh/agent/ended": Connection refused (os error 111)
+sam-jail: SAM found no SSH agent for this app at "{home}/.ssh/agent/ended": Connection refused (os error 111)
 no agent at None
-sam-jail: SAM found no SSH agent for this app, so it can use none of your SSH keys: "{home}/Shared/agent": it, or a link on the way to it, lies where an app could have put another socket in its place
+sam-jail: SAM found no SSH agent for this app at "{home}/Shared/agent": an app or another user could have put something else there
 no agent at None
-sam-jail: SAM found no SSH agent for this app, so it can use none of your SSH keys: "{home}/.linked": it, or a link on the way to it, lies where an app could have put another socket in its place
+sam-jail: SAM found no SSH agent for this app at "{home}/.linked": an app or another user could have put something else there
 no agent at None
-sam-jail: SAM found no SSH agent for this app, so it can use none of your SSH keys: "{home}/Shared/bus": it, or a link on the way to it, lies where an app could have put another socket in its place
+sam-jail: SAM found no SSH agent for this app at "{home}/Shared/bus": an app or another user could have put something else there
 no agent at None
-sam-jail: SAM found no SSH agent for this app, so it can use none of your SSH keys: "{home}/.local/share/sam-jail/apps/agent/home/agent": it, or a link on the way to it, lies where an app could have put another socket in its place
+sam-jail: SAM found no SSH agent for this app at "{home}/.local/share/sam-jail/apps/agent/home/agent": an app or another user could have put something else there
 no agent at None
-sam-jail: SAM found no SSH agent for this app, so it can use none of your SSH keys: "/bin/sh": it, or a link on the way to it, belongs to another user of this computer
+sam-jail: SAM found no SSH agent for this app at "/bin/sh": an app or another user could have put something else there
 no agent at None
 '''

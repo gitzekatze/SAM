@@ -135,6 +135,7 @@ use crate::permissions::{Access, Permissions};
 use crate::record::{APPS, DATA, STARTS, STATE};
 use crate::{quoted, Error};
 use rustix::fs::{openat2, Mode, OFlags, ResolveFlags, CWD};
+use rustix::process::getuid;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io;
@@ -304,7 +305,7 @@ pub struct Shown {
 }
 
 // The judgement of one start's places.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Judged {
     // The granted folders: the user folders in the order Desktop,
     // Documents, Downloads, Music, Pictures, Videos, then the extra folders
@@ -917,6 +918,30 @@ impl Host {
             || own.any(|p| folder.starts_with(p) || alias(p))
     }
 
+    // Where the socket `path` leads that a variable of the session names, for an
+    // app that is to get it. An app that could lay a link in its place, say to
+    // the desktop bus's socket, would get that one at its next start. So the
+    // socket, and each link on the way, lies in a folder that a rule keeps from
+    // every app, and in none of SAM's own, which hold the apps' homes. It is the
+    // person's or the administrator's too, as in /tmp another user can take a
+    // name that is free again.
+    pub(crate) fn own_socket(&self, path: &Path) -> io::Result<PathBuf> {
+        let mut ways = Vec::new();
+        let real = resolve(path, false, &mut ways)?;
+        for at in ways.iter().chain([&real]) {
+            let folder = at.parent().unwrap_or(at);
+            let grant = self.folder(&[], "", "", folder, Access::ReadOnly);
+            if !matches!(grant, Err(Error::Refused { .. }))
+                || self.plantable(&Judged::default(), at)
+                || ![0, getuid().as_raw()].contains(&fs::symlink_metadata(at)?.uid())
+            {
+                let why = "an app or another user could have put something else there";
+                return Err(io::Error::other(why));
+            }
+        }
+        Ok(real)
+    }
+
     // A file handed in, which `path` leads to at `real`: rules 1, 2, 3, 6
     // and 4.
     fn file(
@@ -986,10 +1011,7 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
         let what = format!("the extra folder {}", quoted(&e.path));
         grants.push((what.clone(), what, e.path.clone(), e.access));
     }
-    let mut judged = Judged {
-        shown: Vec::new(),
-        opened: Vec::new(),
-    };
+    let mut judged = Judged::default();
     if grants.is_empty() && opened.is_empty() {
         return Ok(judged);
     }

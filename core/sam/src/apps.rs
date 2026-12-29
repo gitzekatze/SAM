@@ -244,6 +244,13 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 true,
             ),
             (
+                "desktop.ssh_agent",
+                "SSH agent",
+                "Your SSH keys, for example for Git. The app can use them, but not copy them.",
+                ON,
+                true,
+            ),
+            (
                 "desktop.input_method",
                 "Input method",
                 "Typing with Fcitx or IBus, for example in Chinese or Japanese.",

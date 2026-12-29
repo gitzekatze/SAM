@@ -86,6 +86,7 @@ fn every_permission_has_its_rating() {
             media_keys: true,
             show_in_folder: true,
             screen_sharing: true,
+            ssh_agent: true,
         },
         devices: Devices {
             game_controllers: true,
@@ -108,10 +109,10 @@ fn every_permission_has_its_rating() {
     // Each rating by its first letter: Harmless, Some access, Think twice,
     // Dangerous. The folders, then opened files, the network, Wayland, X11,
     // graphics, sound, the camera, screen sharing, the bus, links unasked, input
-    // methods, the keyring, the keyring with a way out, media keys, the file
-    // manager, game controllers, all of /usr and nested sandboxes.
+    // methods, the keyring, the keyring with a way out, the SSH agent, media keys,
+    // the file manager, game controllers, all of /usr and nested sandboxes.
     let letters: String = grants.iter().map(|g| g.0.to_string().remove(0)).collect();
-    assert_eq!(letters, "HSSTDDDDSTHTSSTTHDHTDHHSSS");
+    assert_eq!(letters, "HSSTDDDDSTHTSSTTHDHTDDHHSSS");
     // The keyring without a way out.
     let text = "format = 1\nfiles.opened_files = 'read-only'\ndesktop.saved_logins = true";
     let said = "\n- [Harmless] read files you open with it\
