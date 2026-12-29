@@ -92,7 +92,7 @@ pub fn open(main: &Rc<Main>, id: &str) {
     let banner = ask::banner("");
     banner.set_button_label(Some("_Close the App"));
     let (page, head) = head::page(id, &below(&banner, &content));
-    let kept = "Remove the sandbox. SAM asks first; the AppImage file is kept.";
+    let kept = "Remove the app and all that it saved. SAM asks first; the AppImage file stays.";
     let remove = head::bin("Remove…", kept);
     let launch = head::main("Lau_nch", "media-playback-start-symbolic", "Start the app");
     head.does.append(&remove);
