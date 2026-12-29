@@ -532,8 +532,9 @@ state
 # place of the app's folder itself. The remove names the mount, and nothing is
 # gone, of the app neither, nor its menu entry and its log. Nor does SAM empty
 # a folder mounted in what a killed add left, which each list clears. A remove
-# that keeps the app's files minds only a mount in its program: it does not look
-# into the home. Without a mount the app goes, and what was mounted stays.
+# that keeps the app's files minds a mount at the place of its folder or in its
+# program, but none in the home, into which it does not look. Without a mount the
+# app goes, and what was mounted stays.
 mounted = ['''
 format = 1
 ''', '''
@@ -553,7 +554,7 @@ unshare -Urm /bin/sh -c '
     }
     app=$2 at=$1/$2 how=--yes
     try drive $at/home/a/at /in/file; try other $at/home/a/at /file; try drive/in/file $at/home/a/file
-    try copy $at /home/a/file; how=--keep-data; try drive $at/app/at /in/file
+    try copy $at /home/a/file; how=--keep-data; try copy $at /home/a/file; try drive $at/app/at /in/file
     mount --bind drive $at/home/a/at; "$0" remove $app $how; umount $at/home/a/at
     "$0" remove $app --yes; ls -A $1; cat drive/in/file other/file' "$0" $apps $app
 ''', '''
@@ -570,6 +571,10 @@ mine
 sam-jail: "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1": something is mounted at "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1/home/a/file", such as a drive. Unmount it first
 all is there
 mine
+own
+sam-jail: "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1": something is mounted at "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1", such as a drive. Unmount it first
+all is there
+own
 own
 sam-jail: "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1": something is mounted at "{root}/mounted/.local/share/sam-jail/apps/appimage-app-1", such as a drive. Unmount it first
 all is there
