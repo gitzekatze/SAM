@@ -30,6 +30,8 @@ fn an_app_reaches_the_ssh_agent_alone_and_no_socket_that_an_app_could_have_put_t
     // granted but only the administrator can change, as /home is where a home there
     // is a link. `core/ci/cases.sh cards` makes it. No namespace of the test's shows
     // the administrator as one, so this start is in none.
+    let made = std::fs::read_link(LINK);
+    assert!(made.is_ok(), "{LINK}: run `core/ci/cases.sh cards` as root");
     let at = host.runtime().join("agent");
     let _agent = UnixListener::bind(&at).unwrap();
     let app = Command::new(env!("CARGO_BIN_EXE_sam-jail"))
