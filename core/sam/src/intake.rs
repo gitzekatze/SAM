@@ -587,6 +587,9 @@ pub struct Prepared {
     pub fingerprint: Fingerprint,
     pub by: Tool,
     pub seen: Seen,
+    // The permissions text that SAM proposes for it, for the record
+    // (record.rs), once the caller has worked it out; empty until then.
+    pub proposed: String,
 }
 
 impl Prepared {
@@ -604,6 +607,7 @@ impl Prepared {
             granted: asked.judged.granted(),
             name: self.seen.entry.name.clone(),
             adding: false,
+            proposed: self.proposed.clone(),
             removed: false,
         }
     }
@@ -753,6 +757,7 @@ pub fn prepare(
         fingerprint: before,
         by: tool,
         seen,
+        proposed: String::new(),
     })
 }
 

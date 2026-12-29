@@ -521,7 +521,10 @@ impl Main {
         rare.connect_expanded_notify(move |rare| main.rare.set(rare.is_expanded()));
         let (mut title, mut group) = ("", ask::group(""));
         let (mut first, mut changed) = (None, None);
-        for one in rows {
+        // First what no setting changes: such a row can have the keyboard also
+        // while the app runs.
+        let (says, sets): (Vec<_>, Vec<_>) = rows.iter().partition(|one| one.key.is_empty());
+        for one in says.into_iter().chain(sets) {
             if one.group != title && !one.rare {
                 title = &one.group;
                 group = ask::group(title);

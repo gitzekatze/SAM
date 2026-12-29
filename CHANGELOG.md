@@ -26,6 +26,13 @@ words.
 - An AppImage without a sandbox opens on a page of its own. It says all that the
   app may do and how risky these settings are, and you change them there before
   you press "Create Sandbox". Without that, SAM keeps nothing of the app.
+- The settings of an app have the short names and the groups of the earlier SAM
+  again, such as "Network access" and "Passwords & keyring". SAM keeps what it
+  proposed for an app when you added it, and `sam-jail --json info` says where a
+  setting is another now, what raises the risk, and what your computer lacks for
+  the app. Do not go back to an older copy of this new SAM after that. It calls
+  each app that this one added or updated, or whose files it keeps, broken and
+  advises to remove it, which deletes what the app saved.
 - Presets, repair tools, translations and updates by SAM itself were parts of
   the earlier SAM and are not in this one. Its whole code and its notes stay
   in the history under the tag `archive/todays-sam`.
@@ -34,9 +41,7 @@ words.
   again, after a question. On a terminal the answer is now the word "delete" or
   "keep" and no longer "y", and a script keeps the files with `--keep-data`. In
   the window, *Remove…* still deletes everything.
-  [The guide](docs/guide.md#remove-an-app) says how it works. Do not go back to
-  an older copy of this new SAM while it keeps such files: that one calls the
-  app broken and advises to remove it, which deletes them.
+  [The guide](docs/guide.md#remove-an-app) says how it works.
 - On the command line, SAM closes an app that runs before it removes it, once you
   said yes. In the window, you still close it yourself first.
 - An app can use your game controllers with a permission of its own, also one

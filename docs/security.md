@@ -481,8 +481,8 @@ signals its whole group of processes reaches only the box.
 
 The network is off or on. Off is the default: the box then has a network of
 its own that holds nothing but the box's own loopback, the address by which
-programs on one computer reach each other. On (*Internet and local network*),
-the app has the computer's whole network.
+programs on one computer reach each other. On (*Network access*), the app has
+the computer's whole network.
 
 **Limits**
 
@@ -495,21 +495,21 @@ the app has the computer's whole network.
   kernel and udev announce that on the computer's network (netlink). There the
   app can also read the hardware addresses of your network cards, by which it
   can recognise your computer. An app that you run directly learns the same.
-- Without the network, an app with *Desktop services* or *Media keys* still
+- Without the network, an app with *Desktop services* or *Media controls* still
   has narrow ways out through the desktop: the desktop may load a picture
   that the app names by an address, and a mail link opens your mail program
   with what the app wrote. With *Desktop services* the app can also show a
   notification with an address in it, which some desktops turn into a link:
-  your click opens it in the browser, without a question. An app with *Show in
-  folder* can hand the file manager any address, so SAM rates that switch
-  *Think twice* without the network and does not propose it.
+  your click opens it in the browser, without a question. An app with *Open the
+  file manager* can hand it any address, so SAM rates that switch *Think twice*
+  without the network and does not propose it.
 
 *Proven by:* `layers-without-the-network-the-box-has-only-its-own-loopback`,
 `desktop-an-app-without-the-network-asks-the-portal-nothing-about-it`.
 
 ## Windows and graphics
 
-**Wayland** (*Windows*). Wayland is the way modern desktops show windows.
+**Wayland.** Wayland is the way modern desktops show windows.
 SAM asks the desktop for a connection made for sandboxed apps (a *security
 context*), one for each start. The desktop then withholds from it the
 functions that sandboxed apps should not have, such as reading the clipboard
@@ -517,11 +517,11 @@ in the background, capturing the screen and typing for you. If the desktop
 offers such connections but does not set one up within 10 seconds, the app
 does not start. The connection ends with the start, also when SAM is killed.
 
-**X11** (*Older windows*) is off unless you allow it, and rated *Think
+**X11** (*X11 / XWayland*) is off unless you allow it, and rated *Think
 twice*. The box then shows the one X11 display you use, with a copy of its
 key.
 
-**Graphics card.** The app may use the graphics cards and read their drivers'
+**Graphics card** (*GPU acceleration*). The app may use the graphics cards and read their drivers'
 files. Of `/sys` it then also sees the cards' own folders, but not the
 computer's lists of disks, USB devices and network interfaces. It also sees,
 read-only, the folders in `/opt` and `/usr/local` that the system's list of
@@ -575,7 +575,7 @@ One way past that is the first limit here.
 
 The sound server of a desktop can load code when a program asks it to, and
 its own connection also leads to cameras and other apps' screens. An app
-with *Sound and microphone* therefore reaches neither. SAM runs a relay for
+with *Sound & microphone* therefore reaches neither. SAM runs a relay for
 each start: a second copy of PipeWire's sound program with the loading of
 code switched off, in a box of its own that has no home, no network and no
 device. The app sees only the relay.
@@ -598,7 +598,7 @@ connection.
 
 ## Camera
 
-An app with *Camera* can film you whenever it runs, and SAM's question before you
+An app with *Webcam* can film you whenever it runs, and SAM's question before you
 turn it on is the only one that is certain to come. The app has two ways to a
 camera.
 
@@ -768,9 +768,9 @@ name. With all of them off there is no session bus in the box.
 |---|---|
 | *Desktop services* | The desktop's portal, with the functions listed below; notifications; the tray; the app's own name |
 | *Input method* | Fcitx 5 and IBus, through the parts they made for sandboxed apps |
-| *Media keys* | The screen saver and the function that keeps the computer awake |
-| *Show in folder* | The file manager's function to show a file |
-| *Saved passwords* | The keyring and KDE's wallet, as a whole: they do not separate apps, so the app can read and change every password in them |
+| *Media controls* | The screen saver and the function that keeps the computer awake |
+| *Open the file manager* | The file manager's function to show a file |
+| *Passwords & keyring* | The keyring and KDE's wallet, as a whole: they do not separate apps, so the app can read and change every password in them |
 
 All other services stay hidden, but for the one that says where the [screen
 readers](#screen-readers) are; among the hidden ones are systemd, the launchers
@@ -786,7 +786,7 @@ shows you what happens. It takes SAM's apps for ordinary programs and would
 not ask for everything, so SAM names the functions an app may use: file
 dialogs, notifications, printing, email, appearance settings, keeping the
 computer awake, and messages about memory and power. An app with the network
-may also ask about its state, one with *Camera* for the [camera](#camera), and
+may also ask about its state, one with *Webcam* for the [camera](#camera), and
 one with *Screen sharing* for the [screen](#screen-sharing). SAM refuses
 screenshots, the location, USB devices, the clipboard, control of keyboard and
 mouse, shortcuts for the whole desktop, starting at login or in the
@@ -1106,10 +1106,10 @@ as your fonts, has none.
 
 | Rating | What has it |
 |---|---|
-| **Harmless** | Reading a user folder or a file you open; windows on Wayland; desktop services; input method; media keys; *Show in folder* with the network; reading its own AppImage |
+| **Harmless** | Reading a user folder or a file you open; windows on Wayland; desktop services; input method; media controls; *Open the file manager* with the network; reading its own AppImage |
 | **Some access** | Changing a user folder or files you open; reading another folder; graphics card; sound and microphone; game controllers; sandboxes of its own; 32-bit programs |
-| **Think twice** | Changing another folder; the network; X11; the camera; screen sharing; saved passwords; *Show in folder* without the network; a folder that leads elsewhere than you confirmed; another AppImage than before, which can read what the app saved |
-| **Dangerous** | Opening links without asking; saved passwords together with a way out (the network, links without asking or *Show in folder*); a folder in `/var` or `/root`, where the system or the administrator keeps things. The homes and drives that Fedora Atomic keeps in `/var` are excepted |
+| **Think twice** | Changing another folder; the network; X11; the camera; screen sharing; saved passwords; *Open the file manager* without the network; a folder that leads elsewhere than you confirmed; another AppImage than before, which can read what the app saved |
+| **Dangerous** | Opening links without asking; saved passwords together with a way out (the network, links without asking or *Open the file manager*); a folder in `/var` or `/root`, where the system or the administrator keeps things. The homes and drives that Fedora Atomic keeps in `/var` are excepted |
 
 *Proven by:* `every_permission_has_its_rating`.
 
@@ -1207,6 +1207,8 @@ SAM seals each app's record and settings with a checksum. Where it does not
 fit, a script, another tool or a damaged disk changed something. The app then
 does not start until you have looked at its settings with
 `sam-jail review ID` and confirmed them. SAM stores exactly what it showed.
+What it proposed for the app it then forgets, as something else may have
+written it, until you add the AppImage again.
 
 **Limits.** A program of your account that aims at SAM can compute the checksum
 too. The checksum does not cover the unpacked app: SAM does not check at a
@@ -1372,7 +1374,7 @@ No test proves that SAM never tries. What there is:
 
 | Where | What |
 |---|---|
-| `~/.local/share/sam-jail/apps/ID/` | The unpacked app, its icon, its settings, its record (the app's name, the AppImage's path and checksum, where granted folders led, names on the bus) and its private home. Of an app that you removed, only what you kept |
+| `~/.local/share/sam-jail/apps/ID/` | The unpacked app, its icon, its settings, its record (the app's name, the AppImage's path and checksum, where granted folders led, names on the bus, the permissions that SAM proposed) and its private home. Of an app that you removed, only what you kept |
 | `~/.local/share/sam-jail/apps/.adding-…` | The working folder of an add, with the copy of the AppImage and what it unpacks, up to several GiB. It goes when the add ends; one that a killed add left goes at the next add or `sam-jail list` |
 | `~/.local/share/sam-jail/searched/` | A link to each folder and AppImage that you added with `sam-jail locations` or in the window, also by opening an AppImage with SAM |
 | `~/.local/state/sam-jail/logs/ID/` | The logs of the last five starts |

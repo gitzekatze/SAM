@@ -196,8 +196,8 @@ sam-jail run appimage-example-1
   prints it), as SAM hands the arguments on as you typed them. Hand the app that
   file as well, with `--open` before the `--`; there the file's name is enough
   if you are in its folder.
-- **For a video call,** allow the app "Sound and microphone" and
-  [Camera](permissions.md#camera), and
+- **For a video call,** allow the app "Sound & microphone" and
+  [Webcam](permissions.md#camera), and
   [Screen sharing](permissions.md#screen-sharing) if you want to show your
   screen. SAM proposes neither the camera nor screen sharing by itself. Plug the
   camera in before you start the app. When your desktop asks what to share, untick
@@ -465,14 +465,14 @@ that takes it from there agrees to whatever file lies there.
 
    | What you see | What may be missing |
    |---|---|
-   | The app finds no internet | Internet and local network |
-   | No window appears | Older windows (X11) |
+   | The app finds no internet | Network access |
+   | No window appears | X11 / XWayland |
    | It complains about a sandbox and ends | Sandboxes of its own |
    | It does not see your files | The folder, or open the file with the app |
-   | It does not find your camera | Camera. If that is on, start the app again while the camera is plugged in |
+   | It does not find your camera | Webcam. If that is on, start the app again while the camera is plugged in |
    | It cannot share your screen | Screen sharing, and Desktop services. If both are on, start the app from a terminal: SAM says there what your desktop lacks, often a [newer WirePlumber](permissions.md#wireplumber) |
    | It does not find your game controller | Game controllers. If that is on, start the app again while the controller is there |
-   | It forgets your login | Saved passwords. Read [what that means](permissions.md#desktop) first |
+   | It forgets your login | Passwords & keyring. Read [what that means](permissions.md#desktop) first |
 
    An app can print anything, also a false reason. Allow only what fits the
    app.

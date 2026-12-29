@@ -154,10 +154,7 @@ pub fn show(
         b.args(["--setenv", "WAYLAND_DISPLAY", SOCKET]);
     }
     let display = var("DISPLAY").filter(|_| desktop.x11).unwrap_or_default();
-    let x11 = number(&display).and_then(|n| {
-        let socket = socket(format!("/tmp/.X11-unix/X{n}").as_ref())?;
-        Some((n, socket))
-    });
+    let x11 = x11(&display);
     let (session, qt) = match (wayland, x11.is_some()) {
         (true, true) => ("wayland", None),
         (true, false) => ("wayland", Some("wayland")),
@@ -209,6 +206,17 @@ fn compositor(host: &Host, var: impl Fn(&str) -> Option<OsString>) -> PathBuf {
 // Whether the session offers Wayland, as show() finds it at a start.
 pub fn offers_wayland(host: &Host, var: impl Fn(&str) -> Option<OsString>) -> bool {
     socket(&compositor(host, var)).is_some()
+}
+
+// The X11 display that DISPLAY names, `display`: its number, and its socket.
+fn x11(display: &OsStr) -> Option<(&str, OwnedFd)> {
+    let n = number(display)?;
+    Some((n, socket(format!("/tmp/.X11-unix/X{n}").as_ref())?))
+}
+
+// Whether the session offers X11, as show() finds it at a start.
+pub fn offers_x11(var: impl Fn(&str) -> Option<OsString>) -> bool {
+    x11(&var("DISPLAY").unwrap_or_default()).is_some()
 }
 
 // The socket at `path`, every link on the way followed, as its handle; none

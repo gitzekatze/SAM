@@ -116,6 +116,7 @@ pub fn shell(host: &Host, name: &str, permissions: &str) -> PathBuf {
         granted: Default::default(),
         name: Default::default(),
         adding: false,
+        proposed: Default::default(),
         removed: false,
     };
     fs::write(folder.join("permissions.toml"), permissions).unwrap();

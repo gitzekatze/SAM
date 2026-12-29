@@ -365,6 +365,8 @@ def page(id):
         for one in row["choices"]:
             if one["value"] == row["value"] and not row["rare"]:
                 name, state = row["title"], one["title"]
+                if len(row["choices"]) == 2:  # A switch, whatever its choices are called.
+                    state = "Off" if one["value"] == "off" else "On"
                 wanted += [(name, lambda part, n=name, s=state: part.get_name() == n and stands(part, s))]
                 words = ("Would let the app " if row["value"] == "off" else "") + row["words"]
                 wanted += [(words, lambda part: True)]
@@ -665,7 +667,7 @@ asked = sam("add", f"{GLib.get_current_dir()}/asks.AppImage")
 for leaves, where in ("Escape", "Select an AppImage"), ("F10 Up Up Up Return", "Apps Can Run Here"):
     run("sam-jail-gui", "asks.AppImage")
     told = first(asked["may"])
-    assert "Downloads (read and change)" in told and "Graphics card" in told
+    assert "Downloads (read & write)" in told and "GPU acceleration" in told
     see("Overview")
     see("SAM proposed the settings below. Adjust them, then click Create Sandbox.")
     label("Not sandboxed")
@@ -685,20 +687,20 @@ see("Select an AppImage")
 
 # The person changes the settings there, and SAM judges them anew each time. The
 # keyboard stays on the row, but goes to the top where another setting gets risky
-# by the change: without the network, "Show in folder" is a way to it. Something
-# Dangerous needs a switch of its own first, anew after each change. Nothing of all
-# that is stored without a yes.
+# by the change: without the network, "Open the file manager" is a way to it.
+# Something Dangerous needs a switch of its own first, anew after each change.
+# Nothing of all that is stored without a yes.
 run("sam-jail-gui", "asks.AppImage")
-at("Think twice: Internet and local network")
-gone("Think twice: Show in folder")
-to("Internet and local network")
+at("Think twice: Network access")
+gone("Think twice: Open the file manager")
+to("Network access")
 key("space")
 see("The app has no internet")
 time.sleep(1)  # More than the toolkit takes to place the keyboard.
-at("Think twice: Older windows (X11)")
-see("Think twice: Show in folder")
+at("Think twice: X11 / XWayland")
+see("Think twice: Open the file manager")
 creates(True)
-turn("Older windows (X11)", "Off")
+turn("X11 / XWayland", "Off")
 go("Rarely Needed")
 key("space")
 turn("Open links without asking", "On")
@@ -710,7 +712,7 @@ see("Create Sandbox", lambda part: button(part, "Create Sandbox", False) and "it
 go("I understand what is Dangerous here")
 key("Return")
 creates(True)
-turn("Show in folder", "Off")
+turn("Open the file manager", "Off")
 time.sleep(1)
 creates(False)
 turn("Open links without asking", "Off")
@@ -819,8 +821,8 @@ see("The app has no internet")
 to("Music")
 key("space Down Return")
 time.sleep(1)  # More than SAM takes to judge it and to build the page anew.
-at("Music", "Read")
-see("Music (read)")
+at("Music", "Read-only")
+see("Music (read-only)")
 press("Create Sandbox")
 at("starts this AppImage without SAM's box")
 assert 'music = "read-only"' in open(f"{apps}calm-1/permissions.toml").read()
@@ -836,23 +838,23 @@ run("grim", "app.png")
 go("Documents")
 key("space Down Return")
 time.sleep(1)  # More than SAM takes to store it and to build the page anew.
-at("Documents", "Read")
+at("Documents", "Read-only")
 see("without SAM's box")
 
 # A switch that gives something risky asks, and goes back after a no. One that
 # takes away never asks.
-go("Older windows (X11)")
+go("X11 / XWayland")
 key("space")
 see("With this change, appimage-calm-1 may")
 answer("Cancel", "Escape")
-at("Older windows (X11)", "Off")
+at("X11 / XWayland", "Off")
 key("space")
 press("Allow")
 time.sleep(1)  # More than SAM takes to store it and to build the page anew.
-at("Older windows (X11)", "On")
+at("X11 / XWayland", "On")
 key("space")
 time.sleep(1)  # More than SAM takes to store it and to build the page anew.
-at("Older windows (X11)", "Off")
+at("X11 / XWayland", "Off")
 
 go("Rarely Needed")
 key("space")
@@ -867,7 +869,7 @@ at("Open links without asking", "On")
 for folder in "home/own", "home/own/in":
     run("mkdir", folder)
     choose("Add a Folder…", "Add a Folder", f"~/{folder[5:]}")
-    at(folder, "Read")
+    at(folder, "Read-only")
     see(folder, lambda part, end=folder: part.get_name().endswith(end))
 count("Extra read-only folders", 1)
 label("Extra read-only folders", "\nSome access: read ")
@@ -1388,17 +1390,17 @@ run("stand-in/sam-jail-gui", "new")
 see("Said before")
 creates(True)
 run("touch", "stand-in/slow")
-to("Older windows (X11)")
+to("X11 / XWayland")
 key("space")
 creates(False)
-see("Older windows (X11)", lambda part: not has(part, "SENSITIVE"))
+see("X11 / XWayland", lambda part: not has(part, "SENSITIVE"))
 time.sleep(1)  # A page that asks has a button that works by now.
 creates(False)
 run("rm", "stand-in/slow")
 see("It must not")
 assert json.load(open("stand-in/answer")) == ["desktop.x11", "true"]
 answer("Close", "Return")
-at("Older windows (X11)", "Off")
+at("X11 / XWayland", "Off")
 key("Escape")
 gone("Create Sandbox")
 run("stand-in/sam-jail-gui", "new")
@@ -1430,7 +1432,7 @@ none("Launch")
 for message in False, True:
     run("stand-in/sam-jail-gui", "new")
     see("Said before")
-    to("Internet and local network")
+    to("Network access")
     if message:
         run("touch", "stand-in/slow")
     key("space")
@@ -1438,10 +1440,10 @@ for message in False, True:
         run("stand-in/sam-jail-gui", "second")
         see("SAM Did Not Take the File")
         run("rm", "stand-in/slow")
-        see("Think twice: Older windows (X11)")
+        see("Think twice: X11 / XWayland")
         time.sleep(1)  # More than the toolkit takes to place the keyboard.
         answer("Close", "Return")
-    see("Think twice: Older windows (X11)")
+    see("Think twice: X11 / XWayland")
     time.sleep(1)  # More than the toolkit takes to place the keyboard.
     at("Think twice: ")
     key("Escape")
@@ -1538,7 +1540,7 @@ pick("appimage-example-1")
 press("Cancel")
 top("<b> & _x")
 run("rm", "stand-in/hangs")
-go("Older windows (X11)")
+go("X11 / XWayland")
 go("Rarely Needed")
 key("space")
 go("Open links without asking")
@@ -1547,7 +1549,7 @@ named()
 # After a no the keyboard comes back to the row, also where SAM's next look at
 # the app takes long.
 size("1000x860")
-go("Older windows (X11)")
+go("X11 / XWayland")
 key("space")
 see("A question")
 run("touch", "stand-in/slow")
@@ -1555,7 +1557,7 @@ answer("Cancel", "Escape")
 gone("A question")
 time.sleep(1)  # More than the toolkit takes to place the keyboard.
 run("rm", "stand-in/slow")
-at("Older windows (X11)", "Off")
+at("X11 / XWayland", "Off")
 
 # After a change that failed it comes back to the page, though the page is built
 # anew beneath the message.
