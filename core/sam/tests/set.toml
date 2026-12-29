@@ -1,23 +1,35 @@
 # The rows of set.rs, in the form of common/mod.rs.
 
-# `add` adds the row's AppImage with its permissions. `change` changes them on
-# no terminal, and shows what SAM lists. `ask` does so through a program that
-# asks for SAM: it shows each question, runs a script, gives an answer, and
-# shows each other line; a "no" with no question before the reply shows that SAM
-# did not ask. `stored` shows what is on in the permissions file, or with "all"
-# each key, and `led` where the granted folders led when the person confirmed
-# them.
+# `add` adds the row's AppImage with its permissions, or a copy of it by another
+# name, with those of a file. `change` changes them on no terminal, and shows what
+# SAM lists. `ask` does so through a program that asks for SAM: it shows each
+# question, runs a script, gives an answer, and shows each other line; a "no" with
+# no question before the reply shows that SAM did not ask. "cut" is a yes that
+# breaks off before its line ends. More IDs may stand before the changes, and it
+# ends with SAM's exit code. `back` asks for the change that the last line of the
+# file `reply` names in `undo`. `stored` shows what is on in the permissions file,
+# or with "all" each key, `each` what is on for each app that it names, and `led`
+# where the granted folders led when the person confirmed them.
 tools = '''
 exec 2>&1
 unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
-app=appimage-app-1 at=.local/share/sam-jail/apps/appimage-app-1
+app=appimage-app-1 two=appimage-two-1 three=appimage-three-1 four=appimage-four-1
+apps=.local/share/sam-jail/apps at=.local/share/sam-jail/apps/appimage-app-1
 add() {
-    "$0" add App.AppImage --permissions permissions.toml --yes \
+    [ $# = 0 ] || cp App.AppImage $1.AppImage
+    "$0" add ${1:-App}.AppImage --permissions ${2:-permissions.toml} --yes \
         --checksum "$(sha256sum App.AppImage | cut -d' ' -f1)" >said 2>&1 || cat said
 }
 change() { "$0" set $app "$@" </dev/null 2>&1; }
-ask() { python3 ask.py "$0" $app "$@"; }
+ask() { python3 ask.py "$0" $app "$@" 2>&1; }
+back() {
+    answer=$1
+    set -- $(tail -n 1 reply | python3 -c 'import json, sys
+print(*json.load(sys.stdin)["data"]["undo"])')
+    first=$1; shift; python3 ask.py "$0" $first $answer true "$@"
+}
 stored() { python3 stored.py $at/permissions.toml $1; }
+each() { for one in "$@"; do python3 stored.py $apps/$one/permissions.toml; done; }
 led() { grep ^granted $at/record.toml; }
 cat >ask.py <<'END'
 import json, subprocess, sys
@@ -35,9 +47,9 @@ for line in sam.stdout:
         print(f"- [{grant['rating'].replace('-', ' ').capitalize()}] {grant['words']}")
     sys.stdout.flush()
     subprocess.run(["/bin/sh", "-c", script, command])
-    sam.stdin.write(f"{answer}\n".encode())
-    sam.stdin.flush()
-sam.wait()
+    sam.stdin.write(b"yes" if answer == "cut" else f"{answer}\n".encode())
+    sam.stdin.close()
+sys.exit(sam.wait())
 END
 cat >stored.py <<'END'
 import sys, tomllib
@@ -429,14 +441,18 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 desktop.gpu=True format=1
 ''']
 
-# Folders. A new one read-only is no question, and read-write is one; back to
-# read-only is none, also for a place of the system's. A folder that leads
-# elsewhere than the person confirmed keeps the old place while something else
-# is changed, so the app does not start, and where its own access rises SAM asks
-# and names both places, rated "Think twice"; the same rise of a user folder that
-# did not move is "Some access" and no question. A place rule refuses a folder before
-# any question, but neither what takes that folder away nor another change; and
-# SAM says where it shows a folder read-only all the same.
+# Folders. A new one read-only is no question where it leads to its own path, but
+# one where it is a link, as that leads the app to a place the person did not
+# name. A link on the way to the home is no such case where the session names the
+# home so, as on Fedora Atomic, but is one by any other name, and so is a link
+# below that home. Read-write is one; back to read-only is none, also for a place
+# of the system's. A folder that leads elsewhere than the person confirmed keeps
+# the old place while something else is changed, so the app does not start, and
+# where its own access rises SAM asks and names both places, rated "Think twice";
+# the same rise of a user folder that did not move is "Some access" and no
+# question. A place rule refuses a folder before any question, but neither what
+# takes that folder away nor another change; and SAM says where it shows a folder
+# read-only all the same.
 folders = ['''
 format = 1
 files.user_folders.documents = "read-only"
@@ -447,7 +463,8 @@ Name=App
 docs=files.user_folders.documents
 start() { "$0" --json run $app 2>/dev/null | grep -o -e '"answer":"[^"]*"' -e '"ok":true'; }
 mkdir one two three four bin .ssh; ln -s one Documents; ln -s three shared; add
-ask no true "folder:$PWD/shared=read-only"; stored; led
+ask no true "folder:$PWD/four=read-only"; ask no true "folder:$PWD/four=off"
+ask no true "folder:$PWD/shared=read-only"; ask yes true "folder:$PWD/shared=read-only"; stored; led
 ask no true "folder:$PWD/shared=read-write"; ask yes true "folder:$PWD/shared=read-write"
 ask no true "folder:$PWD/shared=read-only"; stored
 ask yes true folder:/var/none=read-write; ask no true folder:/var/none=read-only
@@ -460,7 +477,16 @@ ask no true "folder:$PWD/shared=off"; led; start
 echo; ask yes true "folder:$PWD/.ssh=read-only"; ask yes true "folder:$PWD/bin=read-write"
 ln -sfn .ssh Documents; ask no true files.opened_files=off; ask no true $docs=read-only
 ask yes true $docs=read-write | cut -c1-36; ask no true $docs=off; stored
+echo; ln -s "$HOME" "$HOME.link"; ask no true "folder:$HOME.link/four=read-only"
+(HOME=$HOME.link; for name in shared four; do ask no true "folder:$HOME/$name=read-only"; done)
 ''', '''
+{"data": {"app": "appimage-app-1"}, "ok": true}
+{"data": {"app": "appimage-app-1"}, "ok": true}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Some access] read "{root}/folders/shared", which leads to "{root}/folders/three" now
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Some access] read "{root}/folders/shared", which leads to "{root}/folders/three" now
 {"data": {"app": "appimage-app-1"}, "ok": true}
 files.extra_folders=[{'path': '{root}/folders/shared', 'access': 'read-only'}] files.user_folders.documents=read-only format=1
 granted = ["{root}/folders/one", "{root}/folders/three"]
@@ -505,6 +531,14 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 {"data": {"answer": "refused-place"}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 files.extra_folders=[{'path': '{root}/folders/bin', 'access': 'read-write'}] format=1
+
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Some access] read "{root}/folders.link/four", which leads to "{root}/folders/four" now
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Some access] read "{root}/folders.link/shared", which leads to "{root}/folders/four" now
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"app": "appimage-app-1"}, "ok": true}
 ''']
 
 # A folder that an app may only read stays so inside one that it may change. So
@@ -716,6 +750,393 @@ sam-jail: SAM cannot read what it stored of this app: "{root}/held/.local/share/
 files.extra_folders=[{'path': '{root}/held/shared', 'access': 'read-write'}] format=1
 ''']
 
+# One change for three apps, with one question that names each app that gets
+# something new, and not the second, which has it already. A no, a yes that breaks
+# off, and one that lies there before the question change no app; after a yes each
+# has it. While SAM asks, none of the three starts, and afterwards each does.
+#
+# The words of `undo` take it back, without a question, as that only takes away;
+# their own `undo` asks again. Then a change of its own for each app, one of which
+# takes a folder away whose name holds a "=". Its `undo` gives the folder back
+# without a question, but not where a link lies in its place by now.
+#
+# SAM judges each app alone: the passwords can leave only the one that also gets
+# the network. All of /usr, for two apps at once, is one line of the question with
+# both. And what SAM tells of a folder names the app.
+several = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+sums() { cat $apps/*/*.toml | sha256sum; }
+kept() { [ "$(sums)" = "$was" ] && echo "no app is changed"; }
+mkdir 'a=b' bin elsewhere; printf 'format = 1\ndesktop.x11 = true
+files.extra_folders = [{ path = "%s/a=b", access = "read-only" }]\n' "$PWD" >more.toml
+add; add Two more.toml; add Three; each $app $two $three; was=$(sums)
+ask no true $two $three desktop.x11=true; echo $?; kept
+ask cut true $two $three desktop.x11=true | tail -n 1; kept
+echo yes >yes; "$0" --ask set $app $two $three desktop.x11=true <yes 2>/dev/null |
+    grep -o -e '"ask"' -e '"answer":"[^"]*"'; kept
+starts='for id in appimage-app-1 appimage-two-1 appimage-three-1; do "$0" run $id; done'
+ask yes "$starts" $two $three desktop.x11=true | tee reply; each $app $two $three
+echo; back no >again; cat again; each $app $two $three
+for id in $app $two $three; do "$0" --json run $id 2>/dev/null | grep -o '"ok":true'; done
+mv again reply; back no
+echo; ask no true desktop.gpu=true $two "folder:$PWD/a=b=off" $three files.opened_files=read-only |
+    tee reply; each $app $two $three
+mv a=b kept; ln -s elsewhere a=b; back no; rm a=b; mv kept a=b; back no
+each $app $two $three; grep ^granted $apps/$two/record.toml
+echo; ask no true network.access=full $two network.access=full desktop.saved_logins=true \
+    $three desktop.saved_logins=true
+ask no true $two files.all_of_usr=true
+ask yes true $two "folder:$PWD/bin=read-write"; echo $?
+''', '''
+format=1
+desktop.x11=True files.extra_folders=[{'path': '{root}/several/a=b', 'access': 'read-only'}] format=1
+format=1
+Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Think twice] read your typing in all X11 apps, capture and control them: appimage-app-1, appimage-three-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+1
+no app is changed
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+no app is changed
+"answer":"needs-yes"
+no app is changed
+Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Think twice] read your typing in all X11 apps, capture and control them: appimage-app-1, appimage-three-1
+sam-jail: appimage-app-1 is being changed, removed, reviewed or added again
+sam-jail: appimage-two-1 is being changed, removed, reviewed or added again
+sam-jail: appimage-three-1 is being changed, removed, reviewed or added again
+{"data": {"apps": ["appimage-app-1", "appimage-two-1", "appimage-three-1"], "left_out": [], "undo": ["appimage-app-1", "desktop.x11=off", "appimage-three-1", "desktop.x11=off"]}, "ok": true}
+desktop.x11=True format=1
+desktop.x11=True files.extra_folders=[{'path': '{root}/several/a=b', 'access': 'read-only'}] format=1
+desktop.x11=True format=1
+
+{"data": {"apps": ["appimage-app-1", "appimage-three-1"], "left_out": [], "undo": ["appimage-app-1", "desktop.x11=true", "appimage-three-1", "desktop.x11=true"]}, "ok": true}
+format=1
+desktop.x11=True files.extra_folders=[{'path': '{root}/several/a=b', 'access': 'read-only'}] format=1
+format=1
+"ok":true
+"ok":true
+"ok":true
+Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Think twice] read your typing in all X11 apps, capture and control them: appimage-app-1, appimage-three-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+
+{"data": {"apps": ["appimage-app-1", "appimage-two-1", "appimage-three-1"], "left_out": [], "undo": ["appimage-app-1", "desktop.gpu=off", "appimage-two-1", "folder:{root}/several/a=b=read-only", "appimage-three-1", "files.opened_files=off"]}, "ok": true}
+desktop.gpu=True format=1
+desktop.x11=True format=1
+files.opened_files=read-only format=1
+Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Some access] read "{root}/several/a=b", which leads to "{root}/several/elsewhere" now: appimage-two-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"apps": ["appimage-app-1", "appimage-two-1", "appimage-three-1"], "left_out": [], "undo": ["appimage-app-1", "desktop.gpu=true", "appimage-two-1", "folder:{root}/several/a=b=off", "appimage-three-1", "files.opened_files=read-only"]}, "ok": true}
+format=1
+desktop.x11=True files.extra_folders=[{'path': '{root}/several/a=b', 'access': 'read-only'}] format=1
+format=1
+granted = ["{root}/several/a=b"]
+
+Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Think twice] read and change all passwords in your keyring: appimage-two-1, appimage-three-1
+- [Think twice] use every network, and services on this computer: appimage-app-1, appimage-two-1
+- [Dangerous] send all passwords in your keyring to anyone: appimage-two-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Think twice] read all of /usr, also what you keep there, and reach any program that listens there: appimage-app-1, appimage-two-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Think twice] read and change "{root}/several/bin": appimage-app-1, appimage-two-1
+{"note": "appimage-app-1: SAM shows the extra folder \"{root}/several/bin\" read-only, because it is \"{root}/several/bin\", from which other programs load files or run commands"}
+{"note": "appimage-two-1: SAM shows the extra folder \"{root}/several/bin\" read-only, because it is \"{root}/several/bin\", from which other programs load files or run commands"}
+{"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-app-1", "folder:{root}/several/bin=off", "appimage-two-1", "folder:{root}/several/bin=off"]}, "ok": true}
+0
+''']
+
+# SAM leaves an app out by name, with the reason, in the question and in the
+# reply: one that runs, one whose settings were changed outside SAM, one whose
+# record is broken, and one that SAM does not have. The others get the change,
+# and SAM ends with 3, so that no script takes it for done. Without another there
+# is no question, and an error names each. Where nothing is risky, only the reply
+# tells. Once no app runs and the files are as they were, the same words change
+# all, and SAM ends with 0.
+#
+# So it is with a folder that a place rule refuses, which another folder for the
+# other app does not stop, and with an app about which SAM asks elsewhere, here
+# without --json.
+leaves = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; for name in Two Three Four; do add $name; done; mkdir .ssh docs
+cp $apps/$two/permissions.toml two.toml; cp $apps/$three/record.toml three.toml
+echo "# mine" >>$apps/$two/permissions.toml; echo "format = 2" >$apps/$three/record.toml
+mkdir -m 700 $at/home; mkfifo $at/home/wait
+timeout -s KILL 60 "$0" --json run $app -- "$HOME/wait" >one.reply 2>one.said &
+for n in $(seq 250); do ! grep -q wait one.said || break; sleep 0.1; done
+ask yes true $two $three appimage-none-1 $four desktop.x11=true; echo $?; each $app $two $three $four
+ask yes true $two desktop.x11=true; echo $?
+ask yes true $four desktop.gpu=true; echo $?
+"$0" stop $app; wait; cp two.toml $apps/$two/permissions.toml; cp three.toml $apps/$three/record.toml
+echo; ask yes true $two $three $four desktop.x11=true; echo $?; each $app $two $three $four
+echo; ask yes true "folder:$PWD/.ssh=read-only" $two "folder:$PWD/docs=read-only"; echo $?
+ask yes true "folder:$PWD/docs=read-only" $two "folder:$PWD/docs=off"
+echo; ask no '"$0" set appimage-app-1 appimage-two-1 desktop.sound=true </dev/null; echo $?' network.access=full
+''', '''
+Let These Apps Do This? [Allow] SAM leaves out appimage-app-1: appimage-app-1 is running (maybe only in the system tray). Close it first, then change what it may do.
+SAM leaves out appimage-two-1: The settings of appimage-two-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-two-1`.
+SAM leaves out appimage-three-1: SAM cannot read what it stored of this app: "{root}/leaves/.local/share/sam-jail/apps/appimage-three-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app
+SAM leaves out appimage-none-1: SAM has no app appimage-none-1
+With this change, the apps named in each line may
+- [Think twice] read your typing in all X11 apps, capture and control them: appimage-four-1
+{"data": {"apps": ["appimage-four-1"], "left_out": ["SAM leaves out appimage-app-1: appimage-app-1 is running (maybe only in the system tray). Close it first, then change what it may do.", "SAM leaves out appimage-two-1: The settings of appimage-two-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-two-1`.", "SAM leaves out appimage-three-1: SAM cannot read what it stored of this app: \"{root}/leaves/.local/share/sam-jail/apps/appimage-three-1/record.toml\": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app", "SAM leaves out appimage-none-1: SAM has no app appimage-none-1"], "undo": ["appimage-four-1", "desktop.x11=off"]}, "ok": true}
+3
+format=1
+format=1
+format=1
+desktop.x11=True format=1
+{"data": null, "error": "SAM leaves out appimage-app-1: appimage-app-1 is running (maybe only in the system tray). Close it first, then change what it may do.\nSAM leaves out appimage-two-1: The settings of appimage-two-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-two-1`.", "ok": false}
+1
+{"data": {"apps": ["appimage-four-1"], "left_out": ["SAM leaves out appimage-app-1: appimage-app-1 is running (maybe only in the system tray). Close it first, then change what it may do."], "undo": ["appimage-four-1", "desktop.gpu=off"]}, "ok": true}
+3
+Starts of appimage-app-1 that SAM asked to close: 1
+
+Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Think twice] read your typing in all X11 apps, capture and control them: appimage-app-1, appimage-two-1, appimage-three-1
+{"data": {"apps": ["appimage-app-1", "appimage-two-1", "appimage-three-1", "appimage-four-1"], "left_out": [], "undo": ["appimage-app-1", "desktop.x11=off", "appimage-two-1", "desktop.x11=off", "appimage-three-1", "desktop.x11=off"]}, "ok": true}
+0
+desktop.x11=True format=1
+desktop.x11=True format=1
+desktop.x11=True format=1
+desktop.gpu=True desktop.x11=True format=1
+
+{"data": {"apps": ["appimage-two-1"], "left_out": ["SAM leaves out appimage-app-1: place rule 2: the extra folder \"{root}/leaves/.ssh\" is \"{root}/leaves/.ssh\", an entry at the top of the home whose name starts with a dot; SAM never shows those"], "undo": ["appimage-two-1", "folder:{root}/leaves/docs=off"]}, "ok": true}
+3
+{"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-app-1", "folder:{root}/leaves/docs=off", "appimage-two-1", "folder:{root}/leaves/docs=read-only"]}, "ok": true}
+
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] use every network, and services on this computer
+SAM leaves out appimage-app-1: appimage-app-1 is being changed, removed, reviewed or added again
+With this change, the apps named in each line may
+- [Some access] play sound and record the microphone: appimage-two-1
+SAM changed the settings of appimage-two-1
+SAM leaves out appimage-app-1: appimage-app-1 is being changed, removed, reviewed or added again
+3
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+''']
+
+# Where SAM cannot store the change to one app, the others get it all the same.
+# The reply says what that app has now: what it had, where SAM may not write in
+# its folder; or nothing until the person confirms its settings, where only the
+# record cannot be written, here as something is mounted on it. Then `undo` names
+# that app too, as its text is the new one, and what SAM tells of its folder still
+# holds. Of an app whose text SAM could not write it tells no such thing, as that
+# app did not get the folder. Either way SAM ends with 3. Once SAM may write, the
+# same words change both. For one app alone it is the error it always was.
+stores = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; add Two; mkdir bin; chmod a-w $apps/$two; ask yes true $two desktop.x11=true; echo $?; each $app $two
+chmod a-w $at; ask no true $two desktop.gpu=true; change desktop.gpu=true | tail -n 1
+chmod u+w $at $apps/$two; each $app $two; ask yes true $two desktop.x11=true; each $app $two
+chmod a-w $apps/$two; ask yes true $two "folder:$PWD/bin=read-write" | grep -o '"appimage-[a-z]*-1: SAM shows'
+chmod u+w $apps/$two; change "folder:$PWD/bin=off" >/dev/null
+echo; unshare -Urm /bin/sh -c 'mount --bind $1 $1; shift; python3 ask.py "$@"' sh \
+    $apps/$two/record.toml "$0" $app yes true $two "folder:$PWD/bin=read-write"; echo $?
+each $app $two; "$0" --json run $two 2>/dev/null | grep -o '"answer":"[^"]*"'
+''', '''
+Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Think twice] read your typing in all X11 apps, capture and control them: appimage-app-1, appimage-two-1
+{"data": {"apps": ["appimage-app-1"], "left_out": ["SAM could not store all of the change to appimage-two-1: \"{root}/stores/.local/share/sam-jail/apps/appimage-two-1/permissions.toml\": Permission denied (os error 13). It has desktop.x11=off now"], "undo": ["appimage-app-1", "desktop.x11=off"]}, "ok": true}
+3
+desktop.x11=True format=1
+format=1
+{"data": null, "error": "SAM could not store all of the change to appimage-app-1: \"{root}/stores/.local/share/sam-jail/apps/appimage-app-1/permissions.toml\": Permission denied (os error 13). It has desktop.gpu=off now\nSAM could not store all of the change to appimage-two-1: \"{root}/stores/.local/share/sam-jail/apps/appimage-two-1/permissions.toml\": Permission denied (os error 13). It has desktop.gpu=off now", "ok": false}
+sam-jail: "{root}/stores/.local/share/sam-jail/apps/appimage-app-1/permissions.toml": Permission denied (os error 13)
+desktop.x11=True format=1
+format=1
+Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Think twice] read your typing in all X11 apps, capture and control them: appimage-two-1
+{"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-two-1", "desktop.x11=off"]}, "ok": true}
+desktop.x11=True format=1
+desktop.x11=True format=1
+"appimage-app-1: SAM shows
+
+Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Think twice] read and change "{root}/stores/bin": appimage-app-1, appimage-two-1
+{"note": "appimage-app-1: SAM shows the extra folder \"{root}/stores/bin\" read-only, because it is \"{root}/stores/bin\", from which other programs load files or run commands"}
+{"note": "appimage-two-1: SAM shows the extra folder \"{root}/stores/bin\" read-only, because it is \"{root}/stores/bin\", from which other programs load files or run commands"}
+{"data": {"apps": ["appimage-app-1"], "left_out": ["SAM could not store all of the change to appimage-two-1: \"{root}/stores/.local/share/sam-jail/apps/appimage-two-1/record.toml\": Device or resource busy (os error 16). Confirm its settings: sam-jail review appimage-two-1"], "undo": ["appimage-app-1", "folder:{root}/stores/bin=off", "appimage-two-1", "folder:{root}/stores/bin=off"]}, "ok": true}
+3
+desktop.x11=True files.extra_folders=[{'path': '{root}/stores/bin', 'access': 'read-write'}] format=1
+desktop.x11=True files.extra_folders=[{'path': '{root}/stores/bin', 'access': 'read-write'}] format=1
+"answer":"review"
+''']
+
+# One page for several apps. Each value that a setting has among them is one row,
+# with the apps that have it, and each row says of an app what the page of that
+# app alone says. view.py compares them, so a row that is missing shows too.
+#
+# The rating is that of the app for which the setting is riskiest, whichever is
+# named first: the passwords are Dangerous only for the app that has the network,
+# and "Think twice" for both once it has none. So it is with a choice, as
+# taking /work/kept away gives something only to the app that may change /work.
+# What an app may miss is there where it holds for each app of the row. A folder
+# that two apps have at two levels is named once in what raises the risk. Where SAM
+# shows a folder read-only to one of two apps that may change it, as another one of
+# that app's is the same place, each has a row of its own, whichever is named
+# first; and so has a third app that may only read it.
+#
+# An app that SAM cannot show is named with the reason, and all else is as without
+# it; where no other is left, that is the error. Looking changes no file and waits
+# for no lock: it works while SAM asks about one of the apps.
+views = ['''
+format = 1
+network.access = "full"
+desktop.saved_logins = true
+files.user_folders.documents = "read-only"
+files.extra_folders = [
+    { path = "/work", access = "read-write" }, { path = "/work/kept", access = "read-only" },
+]
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+cat >two.toml <<'END'
+format = 1
+desktop = { saved_logins = true, gpu = true }
+files.user_folders.documents = "read-only"
+files.extra_folders = [{ path = "/work/kept", access = "read-only" }]
+END
+echo "format = 1" >none.toml
+cat >view.py <<'END'
+import json, subprocess, sys
+
+def info(*ids):
+    command = [sys.argv[1], "--json", "info", *ids]
+    return json.loads(subprocess.run(command, capture_output=True).stdout)["data"]
+
+def note(row):
+    return row["words"].partition("; SAM shows ")[2]
+
+def like(row, own):
+    parts = ["group", "key", "title", "line", "value", "label"] + ["words"] * (not row["value"])
+    return all(row[part] == own[part] for part in parts) and note(row) == note(own)
+
+data = info(*sys.argv[2:])
+rows = data["rows"]
+print(data["risk"], data["raises"], sep=" | ")
+for line in data["left_out"]:
+    print(line)
+own = {app: info(app)["rows"] for app in {app for row in rows for app in row["apps"]}}
+for row in rows:
+    key, apps, rated = row["key"], row["apps"], (row["rating"], row["words"])
+    of = [one for app in apps for one in own[app] if like(row, one)]
+    if len(of) != len(apps) or rated not in [(one["rating"], one["words"]) for one in of]:
+        print("not as for each app alone:", row)
+    if key.startswith("folder:") or key.rpartition(".")[2] in ("access", "gpu", "saved_logins", "documents"):
+        line = f"{row['scope']} {key}={row['value']} [{row['rating']}] "
+        line += ", ".join(app[9:-2] for app in apps)
+        if "/" in key:
+            line += " " + str([choice["rating"] for choice in row["choices"]])
+        if note(row):
+            line += " shown read-only"
+        print(line, row["hint"], sep=" | " * (row["hint"] != ""))
+if sum(len(row["apps"]) for row in rows) != sum(map(len, own.values())):
+    print("a row is missing")
+alone = [row["key"] or row["title"] for row in rows if row["scope"] == "app"]
+print("only for one app:", *dict.fromkeys(alone))
+END
+view() { python3 view.py "$0" "$@"; }
+yes() { one=$1; shift; python3 ask.py "$0" $one yes true "$@" >/dev/null; }
+add; add Two two.toml; add Three none.toml; add Four none.toml
+view $two $app $three
+"$0" --json info $two $app | grep -o 'How much [^"]*'
+echo; view $app $two | grep logins=true
+change network.access=off; view $two $app $three | grep -e riskiest -e network -e logins
+echo; yes $three network.access=full; view $three $four | grep logins
+yes $four network.access=full; view $three $four | grep logins
+yes $three folder:/var/none=read-only; yes $four folder:/var/none=read-write
+view $three $four | grep -e riskiest -e /var
+echo; "$0" info $app appimage-none-1 $four | grep -e ^SAM -e 'etwork.access' -e 'Its AppImage' -e ^Change
+sums() { { find . "$XDG_RUNTIME_DIR" -printf '%p %T@\n' | sort; cat $apps/*/*.toml; } | sha256sum; }
+was=$(sums); "$0" --json info $app $four >/dev/null; [ "$(sums)" = "$was" ] && echo "nothing is changed"
+ask no '"$0" --json info appimage-app-1 appimage-four-1 | grep -o "\"ok\":true"' network.access=full |
+    tail -n 2
+echo; echo "# mine" >>$apps/$two/permissions.toml; echo "format = 2" >$apps/$three/record.toml
+view $app $four >alone; view $app $two $three appimage-none-1 $four | diff alone - | grep '^[<>]'
+echo; "$0" info $two appimage-none-1; echo $?
+echo; mkdir Media; ln -s Media Music; both() { view $1 $2 appimage-reads-1 | grep Media; }
+folder() { printf 'format = 1\nfiles.extra_folders = [{ path = "%s/Media", access = "%s" }]\n' "$PWD" $1; }
+folder read-only >reads.toml; folder read-write >free.toml
+{ cat free.toml; echo 'files.user_folders.music = "read-only"'; } >bound.toml
+for name in reads free bound; do add $name $name.toml; done
+both appimage-free-1 appimage-bound-1; both appimage-bound-1 appimage-free-1
+''', '''
+dangerous | Set by the riskiest: Network access, Passwords & keyring
+apps network.access=off [dangerous] two, three | The app has no internet, as "Network access" is off for it
+apps network.access=full [dangerous] app
+app desktop.gpu=off [some-access] app, three
+app desktop.gpu=true [some-access] two
+apps files.user_folders.documents=off [harmless] three
+apps files.user_folders.documents=read-only [harmless] two, app
+apps folder:/work=read-write [think-twice] app ['', 'some-access', 'think-twice']
+apps folder:/work/kept=read-only [some-access] two, app ['think-twice', 'some-access', 'think-twice']
+apps folder:= [] two, app, three
+apps desktop.saved_logins=off [think-twice] three
+apps desktop.saved_logins=true [dangerous] two, app
+only for one app: desktop.wayland desktop.gpu files.opened_files desktop.input_method menu.hide_others engine.nested_sandboxes Its AppImage
+How much these apps can reach with the settings below.
+
+apps desktop.saved_logins=true [dangerous] app, two
+SAM changed the settings of appimage-app-1
+think-twice | Set by the riskiest: /work, Passwords & keyring
+apps network.access=off [dangerous] two, app, three | The app has no internet, as "Network access" is off for it
+apps desktop.saved_logins=off [think-twice] three
+apps desktop.saved_logins=true [think-twice] two, app
+
+apps desktop.saved_logins=off [dangerous] three, four
+apps desktop.saved_logins=off [dangerous] three, four | The app may forget your logins, as "Passwords & keyring" is off for it
+dangerous | Set by the riskiest: /var/none
+apps folder:/var/none=read-only [dangerous] three ['', 'dangerous', 'dangerous']
+apps folder:/var/none=read-write [dangerous] four ['', 'dangerous', 'dangerous']
+
+SAM leaves out appimage-none-1: SAM has no app appimage-none-1
+    Network access for appimage-app-1: off
+        "network.access" (off, full), if on: [Dangerous] use every network, and services on this computer; send all passwords in your keyring to anyone
+    Network access for appimage-four-1: full
+        "network.access" (off, full): [Think twice] use every network, and services on this computer
+    Its AppImage for appimage-app-1: [Harmless] read its AppImage, "{root}/views/App.AppImage"
+    Its AppImage for appimage-four-1: [Harmless] read its AppImage, "{root}/views/Four.AppImage"
+Change one with `sam-jail set ID... KEY=VALUE`. The key folder:PATH with read-only or read-write adds the folder PATH.
+nothing is changed
+"ok":true
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+
+> SAM leaves out appimage-two-1: The settings of appimage-two-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-two-1`.
+> SAM leaves out appimage-three-1: SAM cannot read what it stored of this app: "{root}/views/.local/share/sam-jail/apps/appimage-three-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app
+> SAM leaves out appimage-none-1: SAM has no app appimage-none-1
+
+sam-jail: SAM leaves out appimage-two-1: The settings of appimage-two-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-two-1`.
+SAM leaves out appimage-none-1: SAM has no app appimage-none-1
+1
+
+think-twice | Set by the riskiest: {root}/views/Media
+apps folder:{root}/views/Media=read-only [some-access] reads ['', 'some-access', 'think-twice']
+apps folder:{root}/views/Media=read-write [think-twice] free ['', 'some-access', 'think-twice']
+apps folder:{root}/views/Media=read-write [think-twice] bound ['', 'some-access', 'think-twice'] shown read-only
+think-twice | Set by the riskiest: {root}/views/Media
+apps folder:{root}/views/Media=read-only [some-access] reads ['', 'some-access', 'think-twice']
+apps folder:{root}/views/Media=read-write [think-twice] free ['', 'some-access', 'think-twice']
+apps folder:{root}/views/Media=read-write [think-twice] bound ['', 'some-access', 'think-twice'] shown read-only
+''']
+
 # What a person types wrong gets a sentence with what is possible, and changes
 # nothing, also beside a change that is right.
 wrong = ['''
@@ -747,9 +1168,10 @@ sam-jail: SAM has no app appimage-none-1
 ''']
 
 # docs/json.md is the contract of the replies. It names each answer the code
-# can give and no other, each command's fields and no other, and those of an
-# add that lacks a yes. The replies to three things are not looked into: what
-# add found, and the points of the check.
+# can give and no other, each command's fields and no other, also those of a set
+# for several apps, those of an add that lacks a yes, and which the page of
+# several apps has more or lacks beside that of one. The replies to three
+# things are not looked into: what add found, and the points of the check.
 contract = ['''
 format = 1
 ''', '''
@@ -768,6 +1190,10 @@ code = "".join(file.read_text(encoding="utf-8") for file in (repo / "core/sam/sr
 given = re.findall(r'(?:\banswer(?::| =)|\bdeclined\(|\{ \.\. \} => Some\()\s*"([^"]+)"', code)
 named = re.findall(r"^\| `([^`]+)` \|",answers.split("|---|---|")[1], re.M)
 print("answers", sorted(set(given) ^ set(named)))
+
+def several(command, form="`([a-z_]+)`:"):
+    said = data.partition(f"`{command}` for several apps")[2].partition("\n- ")[0]
+    return set(re.findall(form, said))
 
 def keys(of):
     if isinstance(of, list):
@@ -795,12 +1221,20 @@ for line in re.findall(r"^\| (`.*) \|$", data, re.M):
             print("review", said["ok"], sorted(said["data"]))
             said = reply("review", app, "--checksum", said["data"]["checksum"], "--yes")
         print(command, said["ok"], sorted(keys(said.get("data")) ^ set(sum(fields, []))))
+        if command == "set":
+            said = reply("set", app, "appimage-other-1", "files.opened_files=off")
+            print("set for several", said["ok"], sorted(keys(said["data"]) ^ several("set")))
+            said, one = reply("info", app, "appimage-other-1"), keys(reply("info", app)["data"])
+            more, gone = keys(said["data"]) - one, one - keys(said["data"])
+            print("info for several", said["ok"], sorted(more ^ several("info")), sorted(gone - several("info", "`(.+?)`")))
 END
 ''', '''
 answers []
 add False []
 add True []
 set True []
+set for several True []
+info for several True [] []
 review False ['answer', 'checksum', 'may', 'permissions']
 review True []
 remove True []
@@ -818,8 +1252,12 @@ uninstall True []
 ''']
 
 # One help text, also for a command or an argument that SAM does not know,
-# which ends with 2, does nothing, and has a reply that is no yes. Its version
-# tells the contract's number, as docs/json.md does.
+# which ends with 2, does nothing, and has a reply that is no yes. So it is with
+# words that `set` would pass over: an app that nothing changes for, also behind
+# the changes for another, and one named twice; and where several apps are named,
+# with a first word that is no ID, such as a change. So it is with `info` for an app
+# named twice, and a word that could be no app's ID. Its version tells the
+# contract's number, as docs/json.md does.
 help = ['''
 format = 1
 ''', '''
@@ -838,7 +1276,10 @@ END
 grep -o '^  [a-z][a-z]*' help | tr -d '\n'; echo
 "$0" lst >said 2>errors; echo "$?, $(wc -c <said)"; head -n 1 errors
 [ "$(tail -n +3 errors)" = "$(cat help)" ] || echo "the error differs"
-for words in "" lst "list all" add "add App.AppImage --yess" "run $app --open" "logs $app first" "uninstall --yess" "locations --add"; do
+for words in "" lst "list all" add "add App.AppImage --yess" "run $app --open" "logs $app first" "uninstall --yess" "locations --add" \
+    "set $app" "set $app $two" "set $app $app desktop.gpu=true" "set $app desktop.gpu=true $app desktop.x11=off" \
+    "set $app desktop.gpu=true $two" "set desktop.x11=true $app desktop.gpu=true" "set bad.id $app desktop.gpu=true" \
+    "info $app $app" "info $app --yess"; do
     "$0" --json $words >said 2>/dev/null; printf '%s %s\n' $? "$(python3 said.py <said)"
 done | sort | uniq -c
 "$0" --ask lst </dev/null 2>/dev/null | python3 said.py; ls $at 2>/dev/null
@@ -851,7 +1292,7 @@ tr '\n' ' ' <"{replies}/../../../../docs/json.md" | grep -o 'It is now [0-9]*'
   add  list  locations  info  set  review  run  open  stop  logs  remove  uninstall  doctor  version  help
 2, 0
 sam-jail: SAM does not know this command, or one of its arguments.
-      9 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
+     18 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
 1
 True
