@@ -1,7 +1,7 @@
 // The head of a page about one app, which stays while the page scrolls: its
 // icon, its name, its file, the labels for how it is and what it may do, and at
-// the right the buttons for what can be done with it. The name is the app's own
-// word, so SAM's stands in the tooltip and in what a screen reader hears.
+// the right the buttons for what can be done with it. The app chooses its name
+// and its icon itself, so SAM's own name for it stands in the bar above them.
 
 use crate::ask::call;
 use crate::call::{App, Row};
@@ -32,10 +32,11 @@ fn line(cut: gtk::pango::EllipsizeMode, styles: &[&str]) -> gtk::Label {
 
 // A page `title` with a head, which is out of sight until show(), and `below`.
 // The buttons stand side by side in a wide page alone. A low page leaves the
-// labels for what the app may do out: with many of them, each on a line of its
-// own in a narrow page, the head would fill it. All goes by the size of the
-// page, never of the head, whose size it changes. Of the breakpoints that fit,
-// the toolkit takes the last.
+// labels for what the app may do out: with many of them the head would fill it,
+// and sooner in a narrow page, where each may take a line of its own. There the
+// icon goes as well, for the room beside it. All goes by the size of the page,
+// never of the head, whose size it changes. Of the breakpoints that fit, the
+// toolkit takes the last.
 pub fn page(title: &str, below: &impl IsA<gtk::Widget>) -> (adw::NavigationPage, Head) {
     use adw::{BreakpointCondition as When, BreakpointConditionLengthType as Length};
     use gtk::pango::EllipsizeMode::{End, Middle};
@@ -73,7 +74,7 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>) -> (adw::NavigationPage,
     head.all.append(&text);
     head.all.append(&head.does);
     let view = adw::ToolbarView::builder().content(below).build();
-    view.add_top_bar(&adw::HeaderBar::builder().show_title(false).build());
+    view.add_top_bar(&adw::HeaderBar::new());
     view.add_top_bar(&head.all);
     let page = adw::BreakpointBin::builder()
         .child(&view)
@@ -81,10 +82,10 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>) -> (adw::NavigationPage,
         .height_request(200)
         .build();
     let narrow = When::new_length(Length::MaxWidth, 720.0, adw::LengthUnit::Px);
-    let low = When::new_length(Length::MaxHeight, 640.0, adw::LengthUnit::Sp);
-    let both = When::new_and(narrow.clone(), low.clone());
+    let low = |most| When::new_length(Length::MaxHeight, most, adw::LengthUnit::Sp);
+    let both = When::new_and(narrow.clone(), low(640.0));
     for (when, stacks, hides) in [
-        (low, false, true),
+        (low(480.0), false, true),
         (narrow, true, false),
         (both, true, true),
     ] {
@@ -95,6 +96,9 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>) -> (adw::NavigationPage,
         }
         if hides {
             point.add_setter(&head.may, "visible", Some(&false.to_value()));
+        }
+        if stacks && hides {
+            point.add_setter(&head.image, "visible", Some(&false.to_value()));
         }
         page.add_breakpoint(point);
     }
@@ -111,7 +115,7 @@ impl Head {
             .collect();
         self.image.set_child(Some(&icon(&app.icon, 64)));
         self.name.set_label(&app.name);
-        self.name.set_tooltip_text(Some(&app.app));
+        self.name.set_tooltip_text(Some(&app.name));
         self.path.set_label(path);
         self.is.set_child(Some(&room(&[is])));
         self.may.set_child(Some(&room(&may)));
@@ -122,18 +126,22 @@ impl Head {
     }
 }
 
-// The green button of a head: `label` beside the icon `sign`.
+// The green button of a head: `label` beside the icon `sign`. The toolkit names
+// it by that label each time it comes into the window, also where the window
+// folds or unfolds, so the name that it has for a screen reader comes back then.
 pub fn main(label: &str, sign: &str, says: &str) -> gtk::Button {
     let shown = adw::ButtonContent::builder()
         .label(label)
         .icon_name(sign)
         .use_underline(true)
         .build();
-    gtk::Button::builder()
+    let main = gtk::Button::builder()
         .child(&shown)
         .tooltip_text(says)
         .css_classes(["pill", "suggested-action"])
-        .build()
+        .build();
+    main.connect_root_notify(|main| main.reset_relation(gtk::AccessibleRelation::LabelledBy));
+    main
 }
 
 // The round red bin beside it, whose name for a screen reader is `name`.

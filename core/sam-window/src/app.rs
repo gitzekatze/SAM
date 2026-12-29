@@ -400,7 +400,11 @@ impl AppPage {
                     };
                     // Another app's page may be open by now.
                     let title = format!("SAM Did Not Finish the {what} of {}", app.id);
-                    if ask::offer(window, &title, &e.why, way(&e.answer)).await {
+                    let on = ask::offer(window, &title, &e.why, way(&e.answer)).await;
+                    // The page may have been built anew beneath the message: a
+                    // grey one gets the focus again (show()).
+                    app.content.set_sensitive(false);
+                    if on {
                         app.leads(&e.answer);
                     }
                 }
@@ -515,13 +519,12 @@ impl AppPage {
             last(&update);
         }
         self.content.set_child(Some(&shown));
-        self.content.set_sensitive(true);
         // Beneath the log it would take the keyboard from there: it is built
-        // again as the person comes back. Until then the head's buttons are
-        // grey, or the keyboard would come to one of them on the way.
+        // again as the person comes back. Until then it is grey, and the head's
+        // buttons with it, or the keyboard would come to one of them on the way.
         let on_top = self.main.pages.visible_page().as_ref() == Some(&self.page);
         self.again.set(!on_top);
-        self.head.does.set_sensitive(on_top);
+        self.content.set_sensitive(on_top);
         if let Some(row) = changed.or(top).filter(|_| on_top && !aside) {
             focus(&row);
         }
