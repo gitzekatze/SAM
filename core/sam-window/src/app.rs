@@ -525,7 +525,14 @@ impl AppPage {
         let on_top = self.main.pages.visible_page().as_ref() == Some(&self.page);
         self.again.set(!on_top);
         self.content.set_sensitive(on_top);
+        let opens = changed.is_none();
         if let Some(row) = changed.or(top).filter(|_| on_top && !aside) {
+            // At once, and to its place once that has a layout: a list that is
+            // built anew in between would put the keyboard back to its own row.
+            // Not after a change, whose row a screen reader would tell second.
+            if opens {
+                self.content.child_focus(gtk::DirectionType::TabForward);
+            }
             focus(&row);
         }
         self.shown.replace(Some(now));
