@@ -74,6 +74,8 @@ for line in sam.stdout:
         title, button, says, may = map(said["ask"].pop, ("title", "button", "says", "may"))
         page = said["ask"].pop("page", {"rows": [], "missing": True})
         keep = said["ask"].pop("keep", "missing")
+        if said["ask"].pop("deletes", "missing") != (not may):
+            print("SAM does not say right whether it deletes")
         print(f"{title} [{button}]" + (f" [{keep}]" if keep else ""))
         print(says, *said["ask"])
         for grant in may:
