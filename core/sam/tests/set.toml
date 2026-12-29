@@ -977,7 +977,10 @@ desktop.x11=True files.extra_folders=[{'path': '{root}/stores/bin', 'access': 'r
 # and "Think twice" for both once it has none. So it is with a choice, as
 # taking /work/kept away gives something only to the app that may change /work.
 # What an app may miss is there where it holds for each app of the row. A folder
-# that two apps have at two levels is named once in what raises the risk.
+# that two apps have at two levels is named once in what raises the risk. Where SAM
+# shows a folder read-only to one of two apps that may change it, as another one of
+# that app's is the same place, each has a row of its own, whichever is named
+# first; and so has a third app that may only read it.
 #
 # An app that SAM cannot show is named with the reason, and all else is as without
 # it; where no other is left, that is the error. Looking changes no file and waits
@@ -1008,9 +1011,12 @@ def info(*ids):
     command = [sys.argv[1], "--json", "info", *ids]
     return json.loads(subprocess.run(command, capture_output=True).stdout)["data"]
 
+def note(row):
+    return row["words"].partition("; SAM shows ")[2]
+
 def like(row, own):
     parts = ["group", "key", "title", "line", "value", "label"] + ["words"] * (not row["value"])
-    return all(row[part] == own[part] for part in parts)
+    return all(row[part] == own[part] for part in parts) and note(row) == note(own)
 
 data = info(*sys.argv[2:])
 rows = data["rows"]
@@ -1028,6 +1034,8 @@ for row in rows:
         line += ", ".join(app[9:-2] for app in apps)
         if "/" in key:
             line += " " + str([choice["rating"] for choice in row["choices"]])
+        if note(row):
+            line += " shown read-only"
         print(line, row["hint"], sep=" | " * (row["hint"] != ""))
 if sum(len(row["apps"]) for row in rows) != sum(map(len, own.values())):
     print("a row is missing")
@@ -1038,6 +1046,7 @@ view() { python3 view.py "$0" "$@"; }
 yes() { one=$1; shift; python3 ask.py "$0" $one yes true "$@" >/dev/null; }
 add; add Two two.toml; add Three none.toml; add Four none.toml
 view $two $app $three
+"$0" --json info $two $app | grep -o 'How much [^"]*'
 echo; view $app $two | grep logins=true
 change network.access=off; view $two $app $three | grep -e riskiest -e network -e logins
 echo; yes $three network.access=full; view $three $four | grep logins
@@ -1052,6 +1061,12 @@ ask no '"$0" --json info appimage-app-1 appimage-four-1 | grep -o "\"ok\":true"'
 echo; echo "# mine" >>$apps/$two/permissions.toml; echo "format = 2" >$apps/$three/record.toml
 view $app $four >alone; view $app $two $three appimage-none-1 $four | diff alone - | grep '^[<>]'
 echo; "$0" info $two appimage-none-1; echo $?
+echo; mkdir Media; ln -s Media Music; both() { view $1 $2 appimage-reads-1 | grep Media; }
+folder() { printf 'format = 1\nfiles.extra_folders = [{ path = "%s/Media", access = "%s" }]\n' "$PWD" $1; }
+folder read-only >reads.toml; folder read-write >free.toml
+{ cat free.toml; echo 'files.user_folders.music = "read-only"'; } >bound.toml
+for name in reads free bound; do add $name $name.toml; done
+both appimage-free-1 appimage-bound-1; both appimage-bound-1 appimage-free-1
 ''', '''
 dangerous | Set by the riskiest: Network access, Passwords & keyring
 apps network.access=off [dangerous] two, three | The app has no internet, as "Network access" is off for it
@@ -1066,6 +1081,7 @@ apps folder:= [] two, app, three
 apps desktop.saved_logins=off [think-twice] three
 apps desktop.saved_logins=true [dangerous] two, app
 only for one app: desktop.wayland desktop.gpu files.opened_files desktop.input_method menu.hide_others engine.nested_sandboxes Its AppImage
+How much these apps can reach with the settings below.
 
 apps desktop.saved_logins=true [dangerous] app, two
 SAM changed the settings of appimage-app-1
@@ -1099,6 +1115,15 @@ nothing is changed
 sam-jail: SAM leaves out appimage-two-1: The settings of appimage-two-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-two-1`.
 SAM leaves out appimage-none-1: SAM has no app appimage-none-1
 1
+
+think-twice | Set by the riskiest: {root}/views/Media
+apps folder:{root}/views/Media=read-only [some-access] reads ['', 'some-access', 'think-twice']
+apps folder:{root}/views/Media=read-write [think-twice] free ['', 'some-access', 'think-twice']
+apps folder:{root}/views/Media=read-write [think-twice] bound ['', 'some-access', 'think-twice'] shown read-only
+think-twice | Set by the riskiest: {root}/views/Media
+apps folder:{root}/views/Media=read-only [some-access] reads ['', 'some-access', 'think-twice']
+apps folder:{root}/views/Media=read-write [think-twice] free ['', 'some-access', 'think-twice']
+apps folder:{root}/views/Media=read-write [think-twice] bound ['', 'some-access', 'think-twice'] shown read-only
 ''']
 
 # What a person types wrong gets a sentence with what is possible, and changes
