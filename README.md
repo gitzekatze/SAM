@@ -65,7 +65,7 @@ sam-jail add ~/Applications/Example.AppImage       # look at the app, read the p
 sam-jail info appimage-example-1                   # what may the app do?
 sam-jail set appimage-example-1 network.access=off # take the network away
 sam-jail run appimage-example-1                    # start it, or use the application menu
-sam-jail remove appimage-example-1                 # delete the app and all it saved
+sam-jail remove appimage-example-1                 # delete the app, and what it saved if you say so
 ```
 
 The [guide](docs/guide.md) goes through all of it.

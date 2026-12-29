@@ -520,10 +520,12 @@ agree("Allow")
 at("Open links without asking", "On")
 
 # The person adds two folders, which share one label, and takes them away again.
-run("mkdir", "-p", "home/own/in")
-for folder in "own", "own/in":
-    choose("Add a Folder…", "Add a Folder", f"~/{folder}")
-    at(f"home/{folder}", "Read")
+# The toolkit's dialog completes a path by itself, so each folder is new.
+for folder in "home/own", "home/own/in":
+    run("mkdir", folder)
+    choose("Add a Folder…", "Add a Folder", f"~/{folder[5:]}")
+    at(folder, "Read")
+    see(folder, lambda part, end=folder: part.get_name().endswith(end))
 assert [part.get_name() for part in parts()].count("Extra read-only folders") == 1
 label("Extra read-only folders", "\nSome access: read ")
 for _ in range(2):
@@ -731,7 +733,7 @@ see("Launch", lambda part: button(part, "Launch appimage-calm-1", False))
 page("appimage-calm-1")
 
 press("Remove…")
-press("Remove")
+press("Remove, Delete Its Files")
 see("Select an AppImage")
 at("Add an app")
 gone("appimage-calm-1")
@@ -778,7 +780,7 @@ see("AppImages found")
 pick("appimage-asks-1")
 top("asks")
 press("Remove…")
-see("Remove", lambda part: button(part, "Remove", True))
+see("Remove, ", lambda part: button(part, "Remove, Delete Its Files", True))
 ctrl("f")
 answer("Cancel", "Escape")
 top("asks")
@@ -795,6 +797,7 @@ beside(True)
 page("appimage-asks-1")
 size("360x294")
 gone("AppImages found")
+time.sleep(1)  # The toolkit has just moved the page, and a key now would be lost.
 beside(False)
 
 # In the smallest window Ctrl+F leads back to the list, where all is in reach of
@@ -827,7 +830,7 @@ if any(listed(part, "appimage-asks-1") for part in parts()):
     pick("appimage-asks-1")  # The list was built anew just then, without a row for the key.
 top("asks")
 press("Remove…")
-press("Remove")
+press("Remove, Delete Its Files")
 at("Add an app")
 gone("appimage-asks-1")
 
