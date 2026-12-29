@@ -24,7 +24,7 @@ dbus = [
 ]
 
 [expect]
-tells = { contains = "The app cannot share your screen: your desktop would not know the app by a name" }
+tells = { contains = "The app cannot share your screen: your desktop could open your camera to it as well." }
 
 [expect.dbus]
 "org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.AddNotification@/org/freedesktop/portal/desktop" = "ok"

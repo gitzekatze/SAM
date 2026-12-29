@@ -52,7 +52,7 @@ const LEVELS: Choices = &[("read-only", "Read"), ("read-write", "Read and change
 // What a person can set, in the order of an app's page: its key in the
 // permissions file, its title, its choices, and whether it is rarely needed. An
 // extra folder's key is "folder:" and its path.
-const ROWS: [(&str, &str, Choices, bool); 21] = [
+const ROWS: [(&str, &str, Choices, bool); 22] = [
     (
         "files.opened_files",
         "Files you open with it",
@@ -71,6 +71,7 @@ const ROWS: [(&str, &str, Choices, bool); 21] = [
     ("desktop.gpu", "Graphics card", ON, false),
     ("desktop.sound", "Sound and microphone", ON, false),
     ("devices.camera", "Camera", ON, false),
+    ("desktop.screen_sharing", "Screen sharing", ON, false),
     ("devices.game_controllers", "Game controllers", ON, false),
     ("desktop.dbus", "Desktop services", ON, false),
     ("desktop.saved_logins", "Saved passwords", ON, false),

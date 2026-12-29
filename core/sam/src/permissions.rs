@@ -9,7 +9,7 @@
 //   network = { access = "none" }      (or "full")
 //   desktop = { wayland = true, x11 = false, gpu = true, sound = true, dbus = true,
 //               links_unasked = false, input_method = false, saved_logins = false,
-//               media_keys = false, show_in_folder = false }
+//               media_keys = false, show_in_folder = false, screen_sharing = false }
 //   devices = { game_controllers = false, camera = false }
 //   engine = { nested_sandboxes = false }
 //
@@ -116,6 +116,8 @@ pub enum NetworkAccess {
 // `links_unasked` lets it open them without a question, also by the link
 // portal itself, and gives nothing without `dbus`. The four switches after it
 // add input methods, the keyring, media keys and "show in folder".
+// `screen_sharing` adds the desktop's portal for that, and gives nothing
+// without `dbus` either.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Desktop {
@@ -129,6 +131,7 @@ pub struct Desktop {
     pub saved_logins: bool,
     pub media_keys: bool,
     pub show_in_folder: bool,
+    pub screen_sharing: bool,
 }
 
 // `camera` gives the cameras themselves (cameras.rs) and, with the desktop's

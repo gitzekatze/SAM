@@ -8,11 +8,10 @@
 # and is then the command it was given. No bus runs: a filter connects to one
 # only when the app does.
 #
-# First the apps for which SAM needs no unit. Then the one that may share the
-# screen but not use the camera: with a service manager that puts it in the unit
-# it asks for, which this systemd-run only says of the kernel's list, in place
-# of the command that reads it; without a menu entry, as the portal then knows no
-# name for it either; and with a manager that puts it nowhere, and none at all.
+# First each app without a menu entry, by which the portal has no name for any:
+# all but one need none. Then that one, which may share the screen but not use
+# the camera: with an entry; with a service manager that makes no unit; and with
+# an entry that somebody hid, by which the portal has no name for it either.
 script = '''
 cp /usr/bin/xdg-dbus-proxy filter
 cat >proxy <<EOF
@@ -22,8 +21,7 @@ exec "$PWD/filter" "\$@"
 EOF
 cat >run <<EOF
 #!/bin/sh
-unit=\${5#--unit=}
-printf 'the unit %s\n' "\$unit" | sed 's/[0-9]*\.scope/N.scope/' >>"$PWD/noted"
+printf 'the unit %s\n' "\${4#--unit=}" | sed 's/[0-9]*\.scope/N.scope/' >>"$PWD/noted"
 while [ "\$1" != -- ]; do shift; done
 shift
 . "$PWD/does"
@@ -38,51 +36,48 @@ start() {
     "$0" run $1 -- -c 'echo started' 2>&1
     cat noted
 }
+: >does
+for app in neither camera both no-bus screen-1; do start $app "no entry"; done
 entry=.local/share/applications/sam-screen-1.desktop
 mkdir -p .local/share/applications
-: >$entry
-echo 'case $unit in *probe*) printf "0::/app.slice/%s\n" "$unit"; exit; esac' >does
-for app in neither camera both no-bus; do start $app "a name"; done
-start screen-1 "a name"
-rm $entry
-start screen-1 "no entry"
-: >$entry
-: >does
-start screen-1 "another unit"
+echo '[Desktop Entry]' >$entry
+start screen-1 "an entry"
 echo 'exit 1' >does
-start screen-1 "no manager"
+start screen-1 "no unit"
+: >does
+echo 'Hidden=true' >>$entry
+start screen-1 "a hidden entry"
+echo '[Desktop Entry]' >$entry
 '''
 
 shown = '''
-== neither, a name
+== neither, no entry
 started
-== camera, a name
+== camera, no entry
 started
 lets through Camera.*@/org/freedesktop/portal/desktop
-== both, a name
+== both, no entry
 started
 lets through ScreenCast.*@/org/freedesktop/portal/desktop
 lets through Camera.*@/org/freedesktop/portal/desktop
 lets through Session.*@/org/freedesktop/portal/desktop/session/*
-== no-bus, a name
+== no-bus, no entry
 started
-== screen-1, a name
+== screen-1, no entry
+sam-jail: The app cannot share your screen: your desktop could open your camera to it as well. Allow it both, if it may have both.
 started
-the unit app-sam\x2dscreen\x2d1-probeN.scope
+== screen-1, an entry
+started
 the unit app-sam\x2dscreen\x2d1-N.scope
 lets through ScreenCast.*@/org/freedesktop/portal/desktop
 lets through Session.*@/org/freedesktop/portal/desktop/session/*
-== screen-1, no entry
-sam-jail: The app cannot share your screen: your desktop would not know the app by a name, and might then open your camera to it as well. Allow it the camera too, if it may have both.
+== screen-1, no unit
+sam-jail: The app cannot share your screen: your desktop could open your camera to it as well. Allow it both, if it may have both.
 started
-== screen-1, another unit
-sam-jail: The app cannot share your screen: your desktop would not know the app by a name, and might then open your camera to it as well. Allow it the camera too, if it may have both.
+the unit app-sam\x2dscreen\x2d1-N.scope
+== screen-1, a hidden entry
+sam-jail: The app cannot share your screen: your desktop could open your camera to it as well. Allow it both, if it may have both.
 started
-the unit app-sam\x2dscreen\x2d1-probeN.scope
-== screen-1, no manager
-sam-jail: The app cannot share your screen: your desktop would not know the app by a name, and might then open your camera to it as well. Allow it the camera too, if it may have both.
-started
-the unit app-sam\x2dscreen\x2d1-probeN.scope
 '''
 
 # The same app with the computer's own programs: while it runs, whoever is in
@@ -110,6 +105,6 @@ started
 '''
 
 unnamed = '''
-sam-jail: The app cannot share your screen: your desktop would not know the app by a name, and might then open your camera to it as well. Allow it the camera too, if it may have both.
+sam-jail: The app cannot share your screen: your desktop could open your camera to it as well. Allow it both, if it may have both.
 started
 '''

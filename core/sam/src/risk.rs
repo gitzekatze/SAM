@@ -125,6 +125,7 @@ impl Permissions {
                     saved_logins,
                     media_keys,
                     show_in_folder,
+                    screen_sharing,
                 },
             devices:
                 Devices {
@@ -197,6 +198,11 @@ impl Permissions {
                 *camera,
                 ThinkTwice,
                 "film you with your cameras while it runs, without asking you",
+            ),
+            (
+                *screen_sharing,
+                SomeAccess,
+                "record the screens or windows you pick when your desktop asks, later too if it remembers them",
             ),
             (
                 *dbus,
