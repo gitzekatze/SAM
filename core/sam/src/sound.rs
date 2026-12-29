@@ -20,6 +20,14 @@
 // it may write, where it listens. The syscall filter is the app's: the
 // unpack box's refuses memfd_create, which PipeWire shares sound through.
 //
+// But for the modules, the relay does for the app what a PulseAudio server does
+// for any program: it lists the streams of others, records what they play (a
+// sink's monitor), and ends or moves them. SAM says so where it names the
+// permission (risk.rs). PipeWire's rule block-record-stream would refuse the app
+// all recording, the microphone and what others play together. Only to tell the
+// two apart, or to keep the app from ending and moving the streams of others,
+// for which PipeWire has no such rule, would SAM need a filter of its own.
+//
 // The app's box shows the relay's socket alone, read-only, by its handle,
 // where a session has its PulseAudio server's, and names it in
 // PULSE_SERVER; and the system's settings of ALSA and of PulseAudio's
@@ -160,7 +168,7 @@ pub(crate) fn started(
     if !Path::new(PIPEWIRE).is_file() {
         return Err(not("PipeWire is not installed"));
     }
-    let server = answering(&host.runtime().join("pipewire-0"));
+    let server = places::open_file(&host.runtime().join("pipewire-0")).and_then(answering);
     let server = server.map_err(|e| not(&format!("PipeWire does not answer: {e}")))?;
     // What a killed start of the same number left goes first.
     let _ = fs::remove_dir_all(folder);
@@ -170,6 +178,7 @@ pub(crate) fn started(
         nested_sandboxes: false,
         x86_32: false,
         network: false,
+        all_of_usr: false,
     };
     let mut b = boxes::base(bwrap, host, |_| None, helper, kind)?;
     b.data(Path::new(SETTINGS), "0400", CONFIG)?;
@@ -192,7 +201,7 @@ pub(crate) fn started(
     };
     let until = Instant::now() + OPEN;
     loop {
-        if let Ok(socket) = answering(&folder.join("native")) {
+        if let Ok(socket) = places::open_file(&folder.join("native")).and_then(answering) {
             return Ok((relay, socket));
         }
         if let Some(ended) = relay.child.try_wait().map_err(fail)? {
@@ -205,13 +214,13 @@ pub(crate) fn started(
     }
 }
 
-// The socket at `path`, with no link on the way, as a handle, where a
-// server lets SAM connect to it within ANSWER. SAM connects through the
-// handle, as a long path does not fit a socket's address, and on a thread
-// of its own, as connecting has no limit in Rust's library (display.rs does
-// the same); the thread of a server that hangs stays until SAM ends.
-fn answering(path: &Path) -> io::Result<OwnedFd> {
-    let socket = places::open_file(path)?;
+// The socket of the handle `socket` again, where a server lets SAM connect to
+// it within ANSWER. SAM connects through the handle, as a long path does not
+// fit a socket's address, and on a thread of its own, as connecting has no
+// limit in Rust's library (display.rs does the same); the thread of a server
+// that hangs stays until SAM ends. The SSH agent's socket is had by it too
+// (Host::own_socket).
+pub(crate) fn answering(socket: OwnedFd) -> io::Result<OwnedFd> {
     let (own, (tx, rx)) = (socket.try_clone()?, mpsc::channel());
     thread::spawn(move || tx.send(UnixStream::connect(by(&own))));
     let late = |_| io::Error::other(format!("no answer within {} seconds", ANSWER.as_secs()));

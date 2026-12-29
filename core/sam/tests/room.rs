@@ -55,6 +55,7 @@ fn a_room_starts_its_program_behind_every_layer_or_ends_with_1() {
             nested_sandboxes: filter == "nested",
             x86_32: false,
             network: true,
+            all_of_usr: false,
         };
         let mut b = boxes::base(&bwrap, &host, |_| None, common::INSIDE.as_ref(), kind).unwrap();
         b.args(["--share-net"]);

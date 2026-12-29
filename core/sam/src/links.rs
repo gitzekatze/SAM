@@ -121,7 +121,10 @@ const NAMES: [&str; 11] = [
 // a kind of link comes first. Only for a file, whose kind is "file", GLib asks
 // for a program for that kind before one for the file's type, so a file opens
 // outside even where the app names a program of its own for its type.
-// NoDisplay keeps the entry out of menus.
+// NoDisplay keeps the entry out of menus. An app that sees all of /usr has an
+// empty folder in that place (boxes::base), as a program of the computer's would
+// else open a link inside the box.
+pub const PROGRAMS: &str = "/usr/share/applications";
 const GLIB: [(&str, &str); 2] = [
     (
         "/usr/share/applications/sam-links.desktop",
@@ -275,8 +278,18 @@ pub fn show(
     for name in NAMES {
         b.args(["--symlink", HELPER, &format!("{FOLDER}/{name}")]);
     }
-    for (at, text) in GLIB {
-        b.data(at, "0644", text)?;
+    // All of /usr is there by now, with the empty folder or, where this computer
+    // has none, without: nothing can be laid there then. Without all of /usr the
+    // box may hold a file of that folder, handed in to be opened, but not the
+    // folder as a mount, and Bubblewrap ends where it is to make that read-only.
+    let empty = b.shows(PROGRAMS.as_ref()) && b.holds(PROGRAMS.as_ref());
+    if empty || !b.shows(PROGRAMS.as_ref()) {
+        for (at, text) in GLIB {
+            b.data(at, "0644", text)?;
+        }
+    }
+    if empty {
+        b.args(["--remount-ro", PROGRAMS]);
     }
     b.args(["--setenv", "PATH", &format!("{FOLDER}:{PATH}")]);
     if !permissions.desktop.dbus {

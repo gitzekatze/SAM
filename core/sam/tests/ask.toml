@@ -7,10 +7,12 @@
 # ask.py is the program that asks for SAM: it runs a command with --ask, shows
 # each line it gets, runs a script each time SAM asks, and then writes an
 # answer, the next of those it was told, which a "|" parts; it closes the pipe
-# after one that is no whole line, unless that ends with "...". A field that is
-# missing in the question, or one more, is an error. Of a question's page it
-# keeps the rows in the file `rows` and shows the rest, but for the groups, which
-# are the same for every app (set.toml, `beside`), and beside it each thing
+# after one that is no whole line, unless that ends with "...". The file `last`
+# has the last line that it got, SAM's reply. A field that is missing in the
+# question, or one more, is an error. Of a question's page it shows first why SAM
+# refused a change, if it did; it keeps the rows in the file `rows`, and shows the
+# rest, but for the groups, which are the same for every app (set.toml, `beside`),
+# and beside it each thing
 # the app may do that no row tells which is on, and the key of each row that its
 # own choice rates otherwise. `stored` says whether the app has just these rows
 # by now, and the one that a new app does not have yet. terminal.py answers "y"
@@ -67,6 +69,8 @@ answers, script, command = sys.argv[1].split("|"), sys.argv[2], sys.argv[3:]
 sam = subprocess.Popen([command[0], "--ask", *command[1:]], stdin=subprocess.PIPE,
                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 for line in sam.stdout:
+    with open("last", "wb") as file:
+        file.write(line)
     said = json.loads(line)
     if "note" in said:
         print("note:", said["note"])
@@ -74,6 +78,10 @@ for line in sam.stdout:
         title, button, says, may = map(said["ask"].pop, ("title", "button", "says", "may"))
         page = said["ask"].pop("page", {"rows": [], "missing": True})
         keep = said["ask"].pop("keep", "missing")
+        if page and (why := page.pop("refused")):
+            print("not changed:", why)
+        if said["ask"].pop("deletes", "missing") != (not may):
+            print("SAM does not say right whether it deletes")
         print(f"{title} [{button}]" + (f" [{keep}]" if keep else ""))
         print(says, *said["ask"])
         for grant in may:
@@ -126,12 +134,14 @@ END
 # last, and the name of its file, in which the signs that end a line, turn text
 # around or could end the quote are written out, and accents and a joined emoji
 # stand as they are, whatever Rust would write out. A no adds nothing. With a
-# yes SAM stores the text it asked about, byte by byte.
+# yes SAM stores the text it asked about, byte by byte. A start option in a file
+# that somebody hands in stands in the question like any grant.
 shown = ['''
 format = 1 # mine
 network.access = "full"
 desktop.wayland = true
 desktop.links_unasked = true
+launch.arguments = "--one two"
 ''', '''
 [Desktop Entry]
 Name=App
@@ -149,6 +159,7 @@ With these permissions, the app may
 - [Harmless] read its AppImage, "e(accent) \"b\"\n\u{202e} 👩‍💻.AppImage"
 - [Harmless] show windows
 - [Think twice] use every network, and services on this computer
+- [Think twice] start with "--one two", which can weaken the app's own protections or send its data elsewhere
 - [Dangerous] start other programs and send data out by links, without a question
 refused, needs-yes: SAM changed nothing without your yes.
 done: appimage-e-b-1
@@ -156,6 +167,7 @@ format = 1 # mine
 network.access = "full"
 desktop.wayland = true
 desktop.links_unasked = true
+launch.arguments = "--one two"
 ''']
 
 # A new app that wants nothing rated "Think twice". By its own word it records
@@ -187,7 +199,7 @@ SAM proposes that it may
 - [Some access] read and change your Documents folder
 - [Some access] read and change your Music folder
 - [Some access] read and change files you open with it
-- [Some access] play sound and record the microphone
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
 page: {'calls': 'The app calls itself "App"', 'raises': 'Set by the riskiest: Sound & microphone, Documents, Music, Files you open with the app', 'risk': 'some-access', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox. SAM also hides menu entries of other programs that start this AppImage without a sandbox, and you can bring them back.', 'shown': '{root}/recorder/App.AppImage'}
 refused, needs-yes: SAM changed nothing without your yes.
 sam-jail: SAM changed nothing without your yes. Give it on a terminal or with --yes, which needs --checksum too for a permissions file
@@ -196,6 +208,35 @@ done: appimage-app-1
     Documents: read-write
     Music: read-write
 SAM added the app appimage-other-1, unpacked into "{root}/recorder/.local/share/sam-jail/apps/appimage-other-1/app"
+''']
+
+# SAM proposes X11 for an app that shows no sign of needing it only where the
+# socket of the X11 display that the session names is there, and none of
+# Wayland's: not where the session names no display, nor where neither socket is
+# there, nor beside Wayland's. SAM only looks for the sockets and calls nobody.
+displays = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+proposed() { "$0" --json add App.AppImage </dev/null 2>/dev/null | grep -o 'x11 = [a-z]*'; }
+sockets="/tmp/.X11-unix/X79 $XDG_RUNTIME_DIR/wayland-8"
+rm -f $sockets; mkdir -p /tmp/.X11-unix
+echo "no display named: $(proposed)"
+export DISPLAY=:79 WAYLAND_DISPLAY=wayland-8
+echo "nobody there: $(proposed)"
+for one in $sockets; do
+    python3 -c 'import os, socket, sys
+os.chdir(sys.argv[1]); socket.socket(socket.AF_UNIX).bind(sys.argv[2])' "${one%/*}" "${one##*/}"
+    echo "with ${one##*/}: $(proposed)"
+done
+rm $sockets
+''', '''
+no display named: x11 = false
+nobody there: x11 = false
+with X79: x11 = true
+with wayland-8: x11 = false
 ''']
 
 # Two changes on the page of a new app, and then a yes. SAM asks after each
@@ -220,7 +261,7 @@ The app calls itself "App' and 'SAM': 'safe'".
 SAM proposes that it may
 - [Some access] read and change files you open with it
 - [Some access] use the graphics cards
-- [Some access] play sound and record the microphone
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
 - [Think twice] use every network, and services on this computer
 page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'raises': 'Set by the riskiest: Network access', 'risk': 'think-twice', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox. SAM also hides menu entries of other programs that start this AppImage without a sandbox, and you can bring them back.', 'shown': '{root}/changed/App.AppImage'}
 note: SAM does not propose your Downloads folder: it is not there
@@ -231,7 +272,7 @@ With these permissions, the app may
 - [Some access] read "{root}/changed/a\nb"
 - [Some access] read and change files you open with it
 - [Some access] use the graphics cards
-- [Some access] play sound and record the microphone
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
 - [Think twice] use every network, and services on this computer
 page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'raises': 'Set by the riskiest: Network access', 'risk': 'think-twice', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox. SAM also hides menu entries of other programs that start this AppImage without a sandbox, and you can bring them back.', 'shown': '{root}/changed/App.AppImage'}
 note: SAM does not propose your Downloads folder: it is not there
@@ -242,7 +283,7 @@ With these permissions, the app may
 - [Some access] read "{root}/changed/a\nb"
 - [Some access] read and change files you open with it
 - [Some access] use the graphics cards
-- [Some access] play sound and record the microphone
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
 page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'raises': 'Set by the riskiest: Sound & microphone, GPU acceleration, Files you open with the app, {root}/changed/a\\nb', 'risk': 'some-access', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox. SAM also hides menu entries of other programs that start this AppImage without a sandbox, and you can bring them back.', 'shown': '{root}/changed/App.AppImage'}
 done: appimage-app-1
 stored as shown: True
@@ -308,8 +349,8 @@ granted = ["{root}/back/two", "{root}/back/two"]
 # Changes that SAM refuses, as `set` does: a folder that a place rule refuses,
 # only since a link to it was made while SAM asked; a setting and a value that
 # SAM does not know; a path that is not absolute; and the setting that a new app
-# does not have yet, as it is no permission. Each time SAM says why and
-# asks the same question again, and a yes then stores nothing of them.
+# does not have yet, as it is no permission. Each time SAM asks the same question
+# again, whose page says why, and a yes then stores nothing of them.
 refused = ['''
 format = 1
 ''', '''
@@ -319,18 +360,55 @@ Name=App
 mkdir kept
 ask '["folder:'$PWD'/kept","read-only"]\n|["network.all","true"]\n|["network.access","on"]\n|["folder:kept","read-only"]\n|["menu.hide_others","off"]\n|yes\n' \
     'ln -sfn kept .kept; cat rows >>all; echo >>all' "$0" add "$PWD/App.AppImage" |
-    sed -n -e '/for it$/d' -e 's/ It can set .*//' -e /^note/p -e '$p'
+    sed -n -e 's/ It can set .*//' -e '/^not changed/p' -e '$p'
 wc -l <all; sort -u all | wc -l; stored
 ''', '''
-note: place rule 2: the extra folder "{root}/refused/kept" is "{root}/refused/kept", where "{root}/refused/.kept" leads, which may hold keys; SAM never shows those
-note: SAM can set no "network.all".
-note: "network.access" can be one of these: off, full; not "on"
-note: the permissions file names the extra folder "kept", which is not an absolute path
-note: SAM can set "menu.hide_others" once it has the app
+not changed: place rule 2: the extra folder "{root}/refused/kept" is "{root}/refused/kept", where "{root}/refused/.kept" leads, which may hold keys; SAM never shows those
+not changed: SAM can set no "network.all".
+not changed: "network.access" can be one of these: off, full; not "on"
+not changed: the permissions file names the extra folder "kept", which is not an absolute path
+not changed: SAM can set "menu.hide_others" once it has the app
 done: appimage-app-1
 6
 1
 stored as shown: True
+''']
+
+# A preset on that page is a change like any other: SAM asks anew about what it
+# gives, and what no preset holds stays as SAM proposed it. One that the person
+# does not have, and what names none, SAM refuses, and asks the same again.
+presets = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+"$0" set preset:Mine
+"$0" set preset:Mine network.access=full files.user_folders.documents=read-only desktop.sound=true
+ask '["like","preset:None"]\n|["like","appimage-app-1"]\n|["like","preset:Mine"]\n|yes\n' true \
+    "$0" add "$PWD/App.AppImage" | sed -n -e '/^not changed/p' -e '/^- \[[^H]/p' -e '$p'
+stored; "$0" info $app | grep -e '^    .*: true' -e '^    .*: read' -e '^    .*: full'
+''', '''
+SAM saved your preset "Mine"
+SAM saved your preset "Mine"
+- [Some access] read and change files you open with it
+not changed: You have no preset "None"
+- [Some access] read and change files you open with it
+not changed: "" is no name for a preset. SAM takes up to 64 visible signs, with a letter or digit, but no /, < or >, no dot at the start, and no space at an end or beside another
+- [Some access] read and change files you open with it
+- [Some access] read and change files you open with it
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
+- [Think twice] use every network, and services on this computer
+done: appimage-app-1
+stored as shown: True
+    Network access: full
+    Wayland: true
+    Sound & microphone: true
+    Documents: read-only
+    Files you open with the app: read-write
+    Desktop services: true
+    Input method: true
+    Hide other menu entries for this AppImage: true
 ''']
 
 # What is no answer on that page. A change and a yes that come at once: SAM asks
@@ -657,7 +735,7 @@ appimage-app-1
 done: appimage-app-1
 Remove All Apps? [Remove All, Delete Their Files] [Remove All, Keep Their Files]
 SAM deletes all its apps, each with its menu entry and its logs: appimage-app-1. The AppImages they came from stay. Files in your own folders, such as Documents, stay too.
-What the apps saved in their private homes, such as logins, settings and files, goes too, also of apps that you removed before, unless you keep it for a later add. If you do not trust an app, delete its files too. What SAM deletes cannot be brought back.
+What the apps saved in their private homes, such as logins, settings and files, goes too, also of apps that you removed before, and so do your presets, unless you keep it all for a later add. If you do not trust an app, delete its files too. What SAM deletes cannot be brought back.
 refused, needs-yes: SAM changed nothing without your yes.
 appimage-app-1
 refused, something-stays: SAM removed appimage-app-1. Not all is gone:
@@ -730,17 +808,56 @@ ask 'yes\n' "exec 2>/dev/null; \"\$0\" stop $app; until \"\$0\" remove $app --ye
     \"\$0\" add App-2.AppImage $how; /bin/sh start.sh \"\$0\"" "$0" remove $app | tail -n 1
 runs; grep ^appimage $at/record.toml; "$0" stop $app; ended
 ''', '''
-refused, None: appimage-app-1 changed while SAM asked, so SAM removed nothing. Remove it again to see the question for what it is now.
+refused, None: appimage-app-1 changed meanwhile, so SAM left it as it is. Remove it again to see the question for what it is now.
 version 2
-refused, None: appimage-app-1 changed while SAM asked, so SAM removed nothing. Remove it again to see the question for what it is now.
+refused, None: appimage-app-1 changed meanwhile, so SAM left it as it is. Remove it again to see the question for what it is now.
 appimage = "{root}/another/App-2.AppImage"
 appimage-app-1
 SAM removed the app appimage-app-1
-refused, None: appimage-app-1 changed while SAM asked, so SAM removed nothing. Remove it again to see the question for what it is now.
+refused, None: appimage-app-1 changed meanwhile, so SAM left it as it is. Remove it again to see the question for what it is now.
 "running":true
 appimage = "{root}/another/App-2.AppImage"
 Starts of appimage-app-1 that SAM asked to close: 1
 "summary":"closed by SAM"
+''']
+
+# So is a yes to an uninstall. While SAM asks, one app goes and leaves its ID to
+# another, one gets another AppImage, and the person removes one and keeps what
+# it saved: each of these stays with all it saved, and SAM names it. One whose
+# settings alone changed goes. A yes to what they are now takes the rest.
+another-all = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+for name in App Kept Newer Same; do version 1 $name.AppImage; add $name.AppImage; done
+version 2 Newer.AppImage; version 2 App-2.AppImage
+cat >meanwhile.sh <<'END'
+{
+    "$0" remove appimage-app-1 --yes; "$0" add App-2.AppImage --yes; "$0" run appimage-app-1
+    echo saved >.local/share/sam-jail/apps/appimage-app-1/home/note
+    "$0" add Newer.AppImage --checksum "$(sha256sum Newer.AppImage | cut -d' ' -f1)" --yes
+    "$0" remove appimage-kept-1 --keep-data
+} >/dev/null 2>&1
+"$0" set appimage-same-1 files.opened_files=read-only 2>/dev/null
+END
+ask 'yes\n' '. ./meanwhile.sh' "$0" uninstall | sed 1,3d
+grep -o '"kept".*"removed":[^}]*' last; ls -A $apps; cat $at/home/note; "$0" run appimage-newer-1
+"$0" uninstall --yes
+''', '''
+SAM changed the settings of appimage-same-1
+refused, something-stays: SAM removed appimage-same-1. Not all is gone:
+- appimage-app-1 changed meanwhile, so SAM left it as it is. Remove it again to see the question for what it is now.
+- appimage-kept-1 changed meanwhile, so SAM left it as it is. Remove it again to see the question for what it is now.
+- appimage-newer-1 changed meanwhile, so SAM left it as it is. Remove it again to see the question for what it is now.
+"kept":["appimage-app-1","appimage-kept-1","appimage-newer-1"],"left":false,"removed":["appimage-same-1"]
+appimage-app-1
+appimage-kept-1
+appimage-newer-1
+saved
+version 2
+SAM removed appimage-app-1, appimage-kept-1, appimage-newer-1. Its folders in your home are gone. Its programs stay until you remove them the way you installed them
 ''']
 
 # The answer "keep" removes an app and keeps what it saved. Where that stops
@@ -790,7 +907,7 @@ Delete What It Saved? [Delete]
 You removed the app appimage-app-1 and kept what it saved. SAM now deletes that, and it cannot be brought back.
 refused, needs-yes: SAM changed nothing without your yes.
 saved
-refused, None: appimage-app-1 changed while SAM asked, so SAM removed nothing. Remove it again to see the question for what it is now.
+refused, None: appimage-app-1 changed meanwhile, so SAM left it as it is. Remove it again to see the question for what it is now.
 version 1
 saved
 done: appimage-app-1

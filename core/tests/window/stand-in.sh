@@ -2,13 +2,15 @@
 # Stands in for sam-jail beside a copy of the window, for what the real one
 # does not do yet, or never does here. It answers by the contract of
 # `sam-jail --ask`. list and info give what list.json and info.json beside it
-# hold, list only once the file `hangs` is gone, and info once `slow` is.
+# hold, list only once the file `hangs` is gone, and info once `slow` is. For
+# several apps info gives several.json. It and set add to `calls` what they got then,
+# and where `second` is there, info gives its reply and makes that `slow` for the next.
 # locations gives locations.json, with the file that it is to add as added, and
 # "Games" for the folder "games". That one and the file "new" it adds only once
-# `late` is gone. It refuses to take one away.
+# `late` is gone. A ".png" is no AppImage. It refuses to take one away.
 # doctor gives doctor.json, or waits without it until it is asked to end, and
-# has a note then. run has a note once `late` is gone, and one run ends for each
-# time that the file `end` appears, without a reply where `dies` is there; by
+# has a note then. run adds a line to `starts`, and has a note once `late` is gone.
+# One run ends for each time that the file `end` appears, without a reply where `dies` is there; by
 # the log the last one ended well. stop never closes the app. add hangs for a
 # file called "stuck", and asks as it is told to end. It asks about an update,
 # once `late` is gone, and about a file called "x11", both rated "Think twice",
@@ -18,7 +20,9 @@
 # change; and about one called "unrated", without a rating. It writes the answer
 # down and when it asked and got it, and after a yes it is done once `slow` is gone,
 # with a note then, or it fails where `fails` is there. Any other file is to unpack
-# itself first. set and remove ask and wait in the same way, remove without a note.
+# itself first. set and remove ask and wait in the same way, remove once `late` is
+# gone and without a note, and set for several apps with a second yes. It leaves out
+# what `left` says. presets gives presets.json.
 stopped() {
     echo '{"note": "A note"}'
     echo '{"ok": false, "error": "It was stopped"}'
@@ -30,8 +34,8 @@ gone() {
 asks() {
     [ "$2" != add ] || echo '{"note": "Said before"}'
     date +%s%N >asked
-    says='"title": "A question", "says": "It is about this\nIt may"'
-    printf '{"ask": {%s, "button": "%s", ' "$says" "$button"
+    says='"title": "A question", "deletes": false, "says": "It is about this\n'$may'"'
+    printf '{"ask": {%s, "button": "%s", "keep": "%s", ' "$says" "$button" "$keep"
     printf '"may": [{%s"words": "%s"}], "page": %s}}\n' "$rating" "$words" "$page"
     read -r answer
     date +%s%N >given
@@ -40,10 +44,16 @@ asks() {
 cd "${0%/*}" || exit
 rating='"rating": "think-twice", '
 words='<b> & x'
+may='It may'
 page=null
 button=Allow
-done='{"ok": true, "data": {"app": "appimage-example-1", "name": "Example"}}'
+keep=
+id='"appimage-example-1"'
+left=$(cat left 2>/dev/null)
+done="\"app\": $id, \"apps\": [$id], \"left_out\": [$left], \"running\": 0, \"kept\": 0, \"undo\": [$id]"
+done="{\"ok\": true, \"data\": {\"name\": \"Example\", $done}}"
 case "$2 $3 $4" in
+presets*) exec tr -d '\n' <presets.json ;;
 doctor*)
     [ ! -e doctor.json ] || exec cat doctor.json
     trap stopped TERM
@@ -60,14 +70,21 @@ locations*)
     case "$added" in
     */games) gone late && added=/home/u/Games/ ;;
     */new) gone late ;;
+    *.png) exec echo '{"ok": false, "error": "No", "data": {"answer": "not-appimage"}}' ;;
     esac
     exec sed -z "s|\n||g; s|\"added\": \"|&$added|" locations.json
+    ;;
+info\ *\ ?*)
+    echo "$*" >>calls
+    mv second slow 2>/dev/null || gone slow
+    exec tr -d '\n' <several.json
     ;;
 info*)
     gone slow
     exec tr -d '\n' <info.json
     ;;
 run*)
+    echo >>starts
     gone late
     echo '{"note": "Less safe"}'
     until rm end 2>/dev/null; do sleep 0.1; done
@@ -81,7 +98,10 @@ add*/stuck*)
     sleep 600 &
     wait
     ;;
-add*/long*) words=$(seq -s ' ' 200) ;;
+add*/long*)
+    words=$(seq -s ' ' 200)
+    may='With this change, the apps named in each line may'
+    ;;
 add*--allow-self-unpack) exec echo "$done" ;;
 add*--for) gone late ;;
 add*/new*)
@@ -89,14 +109,21 @@ add*/new*)
     button="Create Sandbox"
     ;;
 add*/unrated*) rating= ;;
-remove* | set* | add*/x11*) ;;
+set\ *\ appimage*)
+    echo "$*" >>calls
+    keep="Change Only the Others"
+    ;;
+set*) echo "$*" >>calls ;;
+remove*) gone late ;;
+add*/x11*) ;;
 add*) exec echo '{"ok": false, "error": "It asks", "data": {"answer": "needs-self-unpack"}}' ;;
 esac
 asks "$@"
 while [ "$page" != null ] && [ "${answer#\[}" != "$answer" ]; do
     gone slow
+    page=$(printf %s "$page" | sed 's/"refused": "[^"]*"/"refused": ""/')
     case "$answer" in
-    *x11*) echo '{"note": "It must not"}' ;;
+    *x11*) page=$(printf %s "$page" | sed 's/"refused": "/&It must not/') ;;
     *) page=$(printf %s "$page" | sed 's/"off", "rating"/"true", "rating"/') ;;
     esac
     asks "$@"

@@ -113,7 +113,7 @@
 // is known, and never a variable or an argument.
 
 use crate::boxes::{self, Base, Beside, Kind, Mount};
-use crate::{inspect, layers, links, memory_file, options, run, seal, terminal, Error, SEALS};
+use crate::{inspect, layers, links, memory_file, options, run, sealed, terminal, Error, SEALS};
 use rustix::cmsg_space;
 use rustix::fs::{fcntl_get_seals, Mode};
 use rustix::mount::{
@@ -256,9 +256,7 @@ pub fn ask(args: ArgsOs) -> Result<u8, String> {
         let l = format!("{what} {} {}", l.rlim_cur, l.rlim_max);
         put(&mut all, b'l', l.as_bytes());
     }
-    let request = memory_file(c"sam-room-request").map_err(silent)?;
-    request.write_all_at(&all, 0).map_err(silent)?;
-    seal(&request).map_err(silent)?;
+    let request = sealed(c"sam-room-request", &all).map_err(silent)?;
     files.insert(0, request.as_raw_fd());
     let mut service = UnixStream::connect(SOCKET).map_err(silent)?;
     send(&service, &files).map_err(silent)?;
@@ -457,6 +455,7 @@ impl Service {
             nested_sandboxes: false,
             x86_32: self.x86_32,
             network: asked.network,
+            all_of_usr: false,
         })?;
         // Held back until the room may go on, as in Base::stays.
         filter.seek(SeekFrom::End(0))?;

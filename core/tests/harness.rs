@@ -410,13 +410,15 @@
 //   format = 1
 //   files = { user_folders = { documents = "read-write", pictures = "read-only" },
 //             extra_folders = [{ path = "/mnt/photos", access = "read-only" }],
-//             opened_files = "read-write" }      (true says the same)
+//             opened_files = "read-write",       (true says the same)
+//             all_of_usr }                       (true or false)
 //   network = { access = "none" }      (or "full")
 //   desktop = { wayland, x11, gpu, sound, dbus, links_unasked, input_method,
-//               saved_logins, media_keys, show_in_folder, screen_sharing }
-//               (each true or false)
+//               saved_logins, media_keys, show_in_folder, screen_sharing,
+//               ssh_agent }          (each true or false)
 //   devices = { game_controllers, camera }
 //   engine = { nested_sandboxes }
+//   launch = { arguments = "--disable-gpu", variables = { QT_SCALE_FACTOR = "1.5" } }
 //
 // User folders are desktop, documents, downloads, music, pictures and
 // videos; access is "read-only" or "read-write".
@@ -2485,8 +2487,8 @@ fn outside(case: &Case) -> Value {
 // the lists here. They name what every box has and what the case's switches add,
 // with "*" for any end of a name. A folder of which a list names something must
 // be there: so an app with the network has the name service's socket on each
-// computer that has it. No case has the game controllers, of which pads.toml
-// lists what they add.
+// computer that has it. No case has the game controllers or the SSH agent:
+// pads.toml and agent.toml list what these add.
 fn unlisted(case: &Case, holds: &Value) -> Vec<String> {
     let is = |table: &str, switch: &str, value: toml::Value| {
         let table = case.permissions.get(table);

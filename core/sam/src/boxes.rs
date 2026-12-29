@@ -26,7 +26,9 @@
 //   link stays the same link (/bin leading to usr/bin, /etc/localtime to
 //   its zone), anything else is bound; /usr/local/lib by its handle, only
 //   where no link lies on its way (local_libraries) and it is no place of
-//   the person's by another path (Host::plain); and SAM's stand-ins
+//   the person's by another path (Host::plain); or, for an app that may see
+//   it, /usr whole by its handle (Host::usr), with an empty folder in the
+//   place of the menu entries, which links.rs fills; and SAM's stand-ins
 //   (STAND_INS) over the programs that would start one outside the box;
 // - a passwd and a group of SAM's own, with two entries each, the person
 //   and nobody, and, in a box without the network, an /etc/hosts with the
@@ -53,6 +55,7 @@
 // with an app's view, which may build boxes of its own.
 
 use crate::intake::by;
+use crate::links::PROGRAMS;
 use crate::places::{self, Host};
 use crate::{escaped, layers, no_box, quoted, Error};
 use rustix::fs::{makedev, statx, AtFlags, OFlags, ResolveFlags, StatxAttributes, StatxFlags};
@@ -64,7 +67,6 @@ use std::fs::{self, File};
 use std::io::{self, PipeReader, PipeWriter, Seek, SeekFrom, Write};
 use std::os::fd::{AsFd, AsRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::os::unix::fs::FileExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
@@ -76,8 +78,8 @@ pub const SYSTEM_BUBBLEWRAP: &str = "/usr/bin/bwrap";
 // Where the box shows SAM's helper.
 pub const HELPER: &str = "/run/sam/sam-jail-inside";
 
-// The PATH of every box. No box shows /usr/local/bin; the unpack box shows
-// dwarfsextract by its handle (intake.rs).
+// The PATH of every box. Only that of an app that sees all of /usr shows
+// /usr/local/bin; the unpack box shows dwarfsextract by its handle (intake.rs).
 pub const PATH: &str = "/usr/local/bin:/usr/bin:/bin";
 
 // The system's programs and libraries, the loader's settings, fonts,
@@ -529,12 +531,14 @@ pub fn runtime_folder() -> String {
 pub enum Kind {
     // An app's box, or its sound relay's: whether what runs there may build
     // its own inner box, whether the app's start program is 32-bit x86, so
-    // that the filter holds the calls of 32-bit x86 too, and whether the box
-    // gets the network; without it, it has SAM's own hosts file.
+    // that the filter holds the calls of 32-bit x86 too, whether the box gets
+    // the network; without it, it has SAM's own hosts file; and whether it
+    // shows all of /usr.
     App {
         nested_sandboxes: bool,
         x86_32: bool,
         network: bool,
+        all_of_usr: bool,
     },
     // The unpack box, which reads a hostile image: its own filter, whatever
     // an app's permissions say, for an AppImage that unpacks `itself`, or
@@ -562,7 +566,8 @@ impl Kind {
 // The base of a box of this `kind` on `host`, the session's variables read
 // through `var` (std::env::var_os at a start; a test passes its own), with
 // SAM's helper from `helper`. It fails when the helper or the syscall
-// filter cannot be had.
+// filter cannot be had, and where it is to show a /usr that shows more than
+// the system (Host::usr).
 pub fn base(
     bwrap: &Bubblewrap,
     host: &Host,
@@ -645,13 +650,28 @@ pub fn base(
         }
         b.args(["--setenv", "MALLOC_ARENA_MAX", "2"]);
     }
+    if let Kind::App {
+        all_of_usr: true, ..
+    } = kind
+    {
+        for s in host.usr()? {
+            if let Some(fd) = s.fd {
+                b.bind(fd, s.real);
+            }
+        }
+        // Bubblewrap could not make it where this computer has none.
+        if Path::new(PROGRAMS).is_dir() {
+            b.args(["--tmpfs", PROGRAMS]);
+            b.mounts.push(((PROGRAMS.into(), true, None), None));
+        }
+    }
     let shared = SHARED.iter().map(|s| Path::new("/usr/share").join(s));
     for place in SYSTEM.iter().map(PathBuf::from).chain(shared) {
         b.system(&place);
     }
     let local = local_libraries(Path::new("/")).filter(|fd| {
         let real = fs::read_link(by(fd));
-        real.is_ok_and(|r| host.plain(fd, &r, true))
+        real.is_ok_and(|r| !b.shows(&r) && host.plain(fd, &r, true))
     });
     if let Some(fd) = local {
         b.bind(fd, "/usr/local/lib");
@@ -782,10 +802,8 @@ impl Base {
     // a mount over that file, which the kernel refuses over a file of data()'s,
     // as Bubblewrap deletes that once it is shown.
     pub fn file(&mut self, how: &str, at: &OsStr, perms: &str, text: &[u8]) -> Result<(), Error> {
-        let fail = |e: io::Error| Error::Failed(format!("the box's {}: {e}", quoted(at)));
-        let file = crate::memory_file(c"sam-box-file").map_err(fail)?;
-        file.write_all_at(text, 0).map_err(fail)?;
-        crate::seal(&file).map_err(fail)?;
+        let file = crate::sealed(c"sam-box-file", text)
+            .map_err(|e| Error::Failed(format!("the box's {}: {e}", quoted(at))))?;
         self.args(["--perms", perms]);
         self.reads(how, file);
         self.args([at]);
@@ -822,6 +840,13 @@ impl Base {
         self.bind(fd, at);
     }
 
+    // Whether SAM itself has set the variable `name` for the box, and does not only
+    // pass it on from the session.
+    pub fn sets(&self, name: &str) -> bool {
+        let set = |of: &[OsString]| of[0] == "--setenv" && of[1] == name;
+        !FORWARDED.contains(&name) && self.args.windows(2).any(set)
+    }
+
     // Shows `place` of this computer read-only at the same place, where it
     // is.
     pub fn bind_try(&mut self, place: &Path) {
@@ -844,9 +869,11 @@ impl Base {
     }
 
     // Shows `place` of this computer's system at the same place, where it
-    // is: a link stays the same link, anything else is bound read-only.
+    // is: a link stays the same link, anything else is bound read-only, and
+    // what lies in a place that the box shows by now is there already.
     pub fn system(&mut self, place: &Path) {
         match fs::read_link(place) {
+            _ if self.shows(place) => {}
             Ok(to) => self.args([OsStr::new("--symlink"), to.as_os_str(), place.as_os_str()]),
             Err(_) => self.bind_try(place),
         }
@@ -917,6 +944,7 @@ impl Base {
             nested_sandboxes: true,
             x86_32,
             network: true,
+            all_of_usr: false,
         };
         for &(fd, number) in &self.memory {
             let file = by(&self.fds[fd]);
