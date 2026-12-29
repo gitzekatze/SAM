@@ -204,6 +204,8 @@ impl Sheet {
         let on_top = self.main.front().as_ref() == Some(&self.page);
         self.again.set(!on_top);
         self.content.set_sensitive(on_top);
+        // Also of the new rows where the page was not grey before.
+        grey(self.content.upcast_ref());
         if let Some(row) = changed.or(top).filter(|_| on_top && !aside) {
             // At once, and to its place once that has a layout: a list that is
             // built anew in between would put the keyboard back to its own row.
