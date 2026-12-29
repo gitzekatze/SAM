@@ -772,9 +772,10 @@ at(applies, "Mine")
 assert values(sam("info", both[0])) == values(sam("info", both[1]))
 
 # The bin deletes one after SAM's question.
+key("Escape")
+at("Permission Manager")
 key("F10 Up Up Up Up Return")
 at("Mine")
-run("grim", "presets.png")
 press('Delete the preset "Mine"')
 press("Delete")
 at("You have no presets yet")
