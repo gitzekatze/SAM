@@ -366,8 +366,18 @@ agree("Allow")
 time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("Open links without asking", "On")
 
-# The person adds two folders, which share one label, and takes them away again.
-# The toolkit's dialog completes a path by itself, so each folder is new.
+
+# The name of the button that takes a folder off the list, which its hover text says too.
+def removes(folder):
+    path = f"{GLib.get_current_dir()}/{folder}"
+    return f'Remove the folder "{path}" from the list. The folder itself is not deleted from your disk.'
+
+
+# The person adds two folders, which share one label. One that they switch off stays
+# in the list, without that label, and they can switch it on again. The button beside
+# it takes it off the list, whether it is off or on, and deletes no folder. The
+# smallest window has room for it. The toolkit's dialog completes a path by itself, so
+# each folder is new.
 for folder in "home/own", "home/own/in":
     run("mkdir", folder)
     choose("Add a Folder…", "Add a Folder", f"~/{folder[5:]}")
@@ -375,12 +385,28 @@ for folder in "home/own", "home/own/in":
     see(folder, lambda part, end=folder: part.get_name().endswith(end))
 count("Extra read-only folders", 1)
 label("Extra read-only folders", "\nSome access: read ")
-for _ in range(2):
-    go("home/own")
-    key("space Up Return")
-    at("Add a Folder…")
+size("360x294")
+see(removes("home/own"), lambda part: 0 < box(part).x < 360 - box(part).width)
+run("grim", "folders-smallest.png")
+size()
+to(f"{GLib.get_current_dir()}/home/own")
+for keys, state in ("space Up", "No access"), ("space Down", "Read-only"), ("space Up", "No access"):
+    key(f"{keys} Return")
+    time.sleep(1)  # More than SAM takes to store it and to build the page anew.
+    at("home/own", state)
+label("Extra read-only folders", f'read "{GLib.get_current_dir()}/home/own/in"')
+run("grim", "folders.png")
+page("appimage-calm-1")
+key("Tab")
+at(removes("home/own"))
+key("Return")
+at("Add a Folder…")
+gone(removes("home/own"))
+press(removes("home/own/in"))
 gone("home/own")
+at("Add a Folder…")
 gone("Extra read-only folders")
+assert os.path.isdir("home/own/in")
 page("appimage-calm-1")
 
 # The app runs on without the window, which finds it again, and closes it. As
@@ -581,12 +607,18 @@ comes("Webcam", "On for all 2", "true", "true")
 key("space")
 comes("Webcam", "Off for all 2", "off", "off")
 
-# A folder that no app has any more has no row, so the keyboard goes to the top.
+# A folder that is off for all apps keeps its row, with the button that takes it off
+# the list of each. One that no app has any more has no row, so the keyboard goes to
+# the top.
+own = f"{GLib.get_current_dir()}/home/own"
 for id in both:
-    run("sam-jail", "set", id, f"folder:{GLib.get_current_dir()}/home/own=read-only")
+    run("sam-jail", "set", id, f"folder:{own}=read-only")
 key("F5")
-go("home/own")
+to(own)
 key("space Up Return")
+comes(own, "No access for all 2", "off", "off")
+run("grim", "manager-folder.png")
+press(removes("home/own"))
 at("Risk of these settings")
 gone("home/own")
 
