@@ -333,7 +333,11 @@ impl Main {
             .connect_search_changed(move |_| main.again());
         let main = self.clone();
         self.pages.connect_popped(move |_, _| {
-            main.leave();
+            // From a log above it, the way back leads to the page of a new app.
+            let new = main.new.borrow().clone();
+            if new.is_none_or(|new| !new.stays()) {
+                main.leave();
+            }
             // Where nothing is left open, the way back leads to the list.
             if main.shows("start") {
                 main.split.set_show_content(false);
