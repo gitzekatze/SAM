@@ -620,7 +620,8 @@ because it lies in the user folder Music, which the app may only read. To save c
 
 # Folders that moved. The page names both places. SAM asks where a folder goes
 # off and on again in one change, and names each folder's own two places where
-# two are changed. In two changes the second lists where the folder leads. And
+# two are changed. In two changes the second lists where the folder leads. The
+# plain line of a folder names where it leads now, if that is elsewhere. And
 # where SAM cannot read what the place rules need, the page still comes, with
 # the reason in the row of each of the six user folders.
 moved = ['''
@@ -633,6 +634,10 @@ Name=App
 docs=files.user_folders.documents
 mkdir one two three four; ln -s one Documents; ln -s three Pictures; add
 ln -sfn two Documents; ln -sfn four Pictures; "$0" info $app | grep -A1 '^    Documents'
+"$0" --json info $app | python3 -c 'import json, sys
+for row in json.load(sys.stdin)["data"]["rows"]:
+    if row["title"] in ("Documents", "Music"):
+        print(row["line"])'
 ask no true $docs=off $docs=read-only
 ask no true $docs=read-write files.user_folders.pictures=read-write
 change $docs=off; change $docs=read-only; led
@@ -641,6 +646,8 @@ chmod 0700 .config/x
 ''', '''
     Documents: read-only
         "files.user_folders.documents" (off, read-only, read-write): [Think twice] read your Documents folder, which led to "{root}/moved/one" and leads to "{root}/moved/two" now
+Your files in ~/Documents, which leads to "{root}/moved/two" now.
+Your files in ~/Music.
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] read your Documents folder, which led to "{root}/moved/one" and leads to "{root}/moved/two" now
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}

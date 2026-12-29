@@ -194,8 +194,8 @@ jobs:
         with:
           name: window-${{ matrix.system }}
           path: |
-            ${{ runner.temp }}/window/*/*.png
-            ${{ runner.temp }}/window/*/*.log
+            ${{ runner.temp }}/window/*/*/*.png
+            ${{ runner.temp }}/window/*/*/*.log
 
   # The core once a week, as the job core judges it. On Ubuntu the case of
   # random changes to an AppImage runs many rounds, with a seed drawn when
