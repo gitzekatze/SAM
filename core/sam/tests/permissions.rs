@@ -191,43 +191,25 @@ fn a_start_option_has_its_bounds() {
         each.collect()
     };
     let bytes = "holds a start option of more than 4096 bytes, or with a zero byte";
+    let much = "names more than 100 variables, or is longer than 64 KiB";
     let named = |name: &str| {
         format!(
-            "names the variable \"{name}\", but a name has only letters, digits and \"_\", and no \
-             digit first"
+            "names the variable \"{name}\", but it needs a name of letters, digits and \"_\", no \
+             digit first, and a value"
         )
     };
+    let zero = variable("A", "\\u0000");
     let pairs = [
         (arguments(4096), arguments(4097), bytes.into()),
         (long(4094), long(4095), bytes.into()),
-        (
-            variable("A", "\\u0001"),
-            variable("A", "\\u0000"),
-            bytes.into(),
-        ),
+        (variable("A", "\\u0001"), zero, bytes.into()),
+        (many(100, 1), many(101, 1), much.into()),
+        (many(16, 4000), many(17, 4000), much.into()),
         (variable("_1a", "b"), variable("1a", "b"), named("1a")),
         (variable("a_b", "b"), variable("a-b", "b"), named("a-b")),
-        (
-            variable("'e'", "b"),
-            variable("'\u{e9}'", "b"),
-            named("\u{e9}"),
-        ),
+        (variable("'e'", "b"), variable("'é'", "b"), named("é")),
         (variable("'A'", "b"), variable("''", "b"), named("")),
-        (
-            variable("A", " "),
-            variable("A", ""),
-            "names the variable A without a value".into(),
-        ),
-        (
-            many(100, 1),
-            many(101, 1),
-            "names more than 100 variables".into(),
-        ),
-        (
-            many(16, 4000),
-            many(17, 4000),
-            "is longer than 64 KiB".into(),
-        ),
+        (variable("A", " "), variable("A", ""), named("A")),
     ];
     for (takes, refuses, why) in pairs {
         let read = |text| Permissions::parse(&format!("format = 1\n{text}"));

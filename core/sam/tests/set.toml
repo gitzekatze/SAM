@@ -1163,7 +1163,7 @@ add; add Two
 ask no true launch.arguments=--disable-gpu
 ask yes true 'launch.arguments=--disable-gpu --ozone-platform=x11' variable:A=b=c 'variable:B=two  "words"'; stored
 ask yes true launch.arguments=--ozone-platform=x11; ask no true variable:A=b launch.arguments=off variable:C=off
-"$0" info $app | grep -A 6 ^Launching; ask no true variable:B=
+"$0" info $app | grep -A 3 ^Launching; ask no true variable:B=
 echo; ask no true $two launch.arguments= variable:A= | tee reply; stored; rows $app; back yes; stored
 ask yes true launch.arguments= variable:A=off | tail -n 1; rows $app $two
 echo; echo 'C = "mine"' >>$at/permissions.toml; "$0" --json run $app 2>/dev/null | grep -o '"answer":"[^"]*"'
@@ -1187,12 +1187,9 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] start with the variable "C=off", which can weaken the app's own protections or send its data elsewhere
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 Launching
-    Launch arguments: "--ozone-platform=x11"
-        "launch.arguments": [Think twice] start with "--ozone-platform=x11", which can weaken the app's own protections or send its data elsewhere
-    A: "b=c"
-        "variable:A": [Think twice] start with the variable "A=b=c", which can weaken the app's own protections or send its data elsewhere
-    B: "two  \"words\""
-        "variable:B": [Think twice] start with the variable "B=two  \"words\"", which can weaken the app's own protections or send its data elsewhere
+    Launch arguments: [Think twice] start with "--ozone-platform=x11", which can weaken the app's own protections or send its data elsewhere
+    A: [Think twice] start with the variable "A=b=c", which can weaken the app's own protections or send its data elsewhere
+    B: [Think twice] start with the variable "B=two  \"words\"", which can weaken the app's own protections or send its data elsewhere
 {"data": {"app": "appimage-app-1"}, "ok": true}
 
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-app-1", "launch.arguments=--ozone-platform=x11", "variable:A=b=c"]}, "ok": true}
@@ -1208,7 +1205,7 @@ format=1 launch.arguments=--ozone-platform=x11 launch.variables.A=b=c
 {"data": {"app": "appimage-app-1"}, "ok": true}
 think-twice | Set by the riskiest: A
 Launch arguments | launch.arguments |  |  |  | app
-A | variable:A | off | Environment variables | think-twice | app
+A | variable:A | off | Start options | think-twice | app
 Environment variables | variable: |  |  |  | app
 
 "answer":"review"
@@ -1249,7 +1246,10 @@ ask yes true desktop.x11=true | tail -n 1; (export DISPLAY=:79; runs | grep DISP
 rm $x11
 ''', '''
 {"data": {"app": "appimage-app-1"}, "ok": true}
-sam-jail: SAM sets these variables itself, so the app does not get yours: APPDIR, HOME, PATH, XDG_RUNTIME_DIR
+sam-jail: SAM sets the variable APPDIR itself, so the app does not get yours
+sam-jail: SAM sets the variable HOME itself, so the app does not get yours
+sam-jail: SAM sets the variable PATH itself, so the app does not get yours
+sam-jail: SAM sets the variable XDG_RUNTIME_DIR itself, so the app does not get yours
 BASH_ENV=mine
 DBUS_SESSION_BUS_ADDRESS=mine
 DISPLAY=mine
@@ -1268,7 +1268,7 @@ the file that this start names
 initialize program: /bin/sh
 0
 {"data": {"app": "appimage-app-1"}, "ok": true}
-sam-jail: SAM sets these variables itself, so the app does not get yours: APPDIR, DISPLAY, HOME, PATH, XDG_RUNTIME_DIR
+sam-jail: SAM sets the variable DISPLAY itself, so the app does not get yours
 WAYLAND_DISPLAY=mine
 DISPLAY=:99
 ''']
@@ -1283,7 +1283,7 @@ Name=App
 ''', '''
 add; change devices.cameras=true
 for word in --yes desktop.wayland=yes desktop.x11 folder:/one=full folder:/one=off folder:one=read-only \
-    menu.hide_others=yes variable:a-b=x variable:1ab=x
+    menu.hide_others=yes variable:a-=x variable:1a=x
 do change $word | cut -c1-114; done
 change desktop.gpu=true menu.hide_others=off desktop.sound=loud; stored; "$0" info $app | grep Hide
 change | head -n 1; "$0" set appimage-none-1 desktop.gpu=true
@@ -1296,8 +1296,8 @@ sam-jail: "folder:/one" can be one of these: off, read-only, read-write; not "fu
 sam-jail: the app has no folder "/one" that SAM could take away
 sam-jail: the permissions file names the extra folder "one", which is not an absolute path
 sam-jail: "menu.hide_others" can be one of these: off, true; not "yes"
-sam-jail: the permissions file names the variable "a-b", but a name has only letters, digits and "_", and no digit
-sam-jail: the permissions file names the variable "1ab", but a name has only letters, digits and "_", and no digit
+sam-jail: the permissions file names the variable "a-", but it needs a name of letters, digits and "_", no digit f
+sam-jail: the permissions file names the variable "1a", but it needs a name of letters, digits and "_", no digit f
 sam-jail: "desktop.sound" can be one of these: off, true; not "loud"
 format=1
     Hide other menu entries for this AppImage: true
