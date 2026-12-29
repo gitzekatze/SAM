@@ -83,10 +83,10 @@ window or for people, and may change or go at any time.
   before the app ran, it is false, and `exit_code` is 143. Read `exit_code` too.
 - `asked` is how many running starts SAM asked to close.
 - `removed` and `kept` are lists of IDs: the apps that this `uninstall` removed,
-  and those that it could not remove, for example because they run. Both are
-  also there with the answer `something-stays`. An app in `kept` is still whole,
-  except where its removal stopped half-way, as at a file that SAM may not
-  delete.
+  also those removed before whose files were kept, and those that it could not
+  remove, for example because they run. Both are also there with the answer
+  `something-stays`. An app in `kept` is still whole, except where its removal
+  stopped half-way, as at a file that SAM may not delete.
 - An empty `kept` does not mean that all apps are gone. An app that was added
   while SAM asked is in neither list and stays, and so does one without a
   record, with a file beside its record that SAM did not make, or whose folder
