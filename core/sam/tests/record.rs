@@ -381,6 +381,10 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
         assert_eq!(saw, [true, n == 1], "{shown}");
     }
 
+    // An app that starts with a 32-bit program: SAM says so once, with its own
+    // proposal and with a file. The image also holds the two libraries from above,
+    // as common::squashfs() packs the same folder again. By them SAM proposes the
+    // network and X11, for which --yes alone is not enough.
     let mut run = vec![0u8; 52];
     run[..7].copy_from_slice(b"\x7fELF\x01\x01\x01");
     run[18] = 3;

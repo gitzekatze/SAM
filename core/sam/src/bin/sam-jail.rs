@@ -683,15 +683,15 @@ fn add(
             // AppImage's author wrote into one. It names the app that SAM has, as
             // a file from another path becomes a new one without that.
             if !harmless {
-                let by = known.map(|k| format!("--for {} ", k.record.id.as_str()));
-                let by = by.unwrap_or_default();
+                let names = known.map(|k| format!("--for {} ", k.record.id.as_str()));
+                let names = names.unwrap_or_default();
                 next = format!(
                     "--yes alone is not enough for what is rated \"Think twice\" or \"Dangerous\", \
                      nor where a kept folder leads elsewhere now. To add the app, run the command \
                      again on a terminal without --yes, read the list and answer there. In a \
                      script, take the permissions text from SAM's reply with --json, save it as \
-                     FILE once you agree with it, and run: sam-jail add APPIMAGE {by}--permissions \
-                     FILE --checksum {sum} --yes"
+                     FILE once you agree with it, and run: sam-jail add APPIMAGE \
+                     {names}--permissions FILE --checksum {sum} --yes"
                 );
             } else if changed == Some(true) && checksum.is_none() {
                 enough = false;
