@@ -202,12 +202,13 @@
 //   what this computer lacks for it. A broken app has no rows, no risk and
 //   nothing that raises it. The `path` and the `key` are exact, to hand back and
 //   not to show; the rest may be shown. No field of list's or info's reply is
-//   missing or null; an empty text means none. Of several apps there are only
+//   missing or null; an empty text means none. The `scope` of a row is "preset" for a
+//   setting that a person sets for several apps at once and that a preset holds,
+//   "apps" for one that they set so too, but no preset holds, and "app" for one that
+//   is only on an app's own page. Of several apps there are only
 //   `risk`, `raises`, `groups`, `rows` and `left_out`, a sentence for each app that
 //   SAM cannot show. A setting has a row for each value that it has among them,
-//   with the `apps` that have it and a `scope`: "preset" for one that a person sets
-//   for several at once and that a preset holds, "apps" for one that they set so too,
-//   but no preset holds, "app" for one that is only on an app's own page.
+//   with the `apps` that have it; that list is empty in any other reply.
 // - presets: its `presets` in the order of their names, each with its `name`, which
 //   may be shown, what SAM `says` where it cannot use it, else empty, and `risk`,
 //   `raises`, `groups` and `rows` as info has them, but only the rows that a preset
@@ -237,8 +238,8 @@
 // anew, and a folder that leads elsewhere than at the last question rated as set
 // rates it. Before that come all notes: the hints of SAM's proposal again, as
 // they were, and the one about what the app may miss, by the settings as they
-// are then. Where SAM refuses the change, the first note after it says why, and
-// the same question comes again.
+// are then. Where SAM refuses the change, the same question comes again, and the
+// page's `refused` says why, which is empty otherwise.
 // Only the yes to the last question adds the app, with the text and the places
 // which that one showed. The `page` of any other question is null, and a change
 // is a no to it.
@@ -707,17 +708,20 @@ fn shelf() -> Result<(String, Value), Error> {
 // Changes the settings of the apps `all` (apps::set), and shows what is new, also
 // where that needs no yes. There is no --yes: a script that wants other
 // permissions hands in a file that names them all, with add. The reply for one
-// app names it, and what takes the change back.
+// app names it once more, as `app`.
 fn changed(all: &[apps::Changes]) -> Result<(String, Value), Error> {
     let next = "Give it on a terminal. A script hands in all that the app may do: sam-jail add \
                 APPIMAGE --permissions FILE --checksum SUM --yes";
     let host = Host::new(|name| std::env::var_os(name))?;
     let done = apps::set(&host, all, |yes, asked| agreed(yes, next, asked, &mut None))?;
     done.tell.iter().for_each(|why| told(why));
-    let data = match all {
-        [(ids, _)] if ids.len() == 1 => json!({"app": ids[0], "undo": done.undo}),
-        _ => json!({"apps": done.apps, "left_out": done.left_out, "undo": done.undo}),
-    };
+    let mut data = json!({
+        "apps": done.apps, "left_out": done.left_out, "undo": done.undo,
+        "running": done.running, "kept": done.kept,
+    });
+    if matches!(all, [(ids, _)] if ids.len() == 1) {
+        data["app"] = json!(done.apps[0]);
+    }
     let mut said = vec![format!(
         "SAM changed the settings of {}",
         done.apps.join(", ")
@@ -811,6 +815,8 @@ fn add(
     };
     // Whether a new app's settings are the person's own, not what SAM proposes.
     let mut own = file.is_some();
+    // Why SAM refused the last change of them, if it did.
+    let mut refused = String::new();
     // Once, and again after each change on the page of a new app: SAM tells the
     // hints of its proposal again, as they were, and tells and asks all else
     // anew, for the settings as they are then, so that a yes is always one to
@@ -935,6 +941,7 @@ fn add(
                 // places anew for what the app has not yet, and for each change
                 // below. What it has is as the question lists it.
                 question.page = apps::page(&Host::new(var)?, p, &asked, &calls, anyway, &may);
+                question.page["refused"] = refused.as_str().into();
             }
             *more = json!({"app": known.map(|k| k.record.id.as_str()), "changed": changed,
                            "name": name, "permissions": asked.text(), "checksum": sum,
@@ -953,11 +960,14 @@ fn add(
             break;
         };
         let then = Host::new(var).and_then(|host| apps::changed(&host, &asked, &key, &value));
-        match then {
-            Ok(then) => ((asked, before), own) = (then, true),
+        refused = match then {
+            Ok(then) => {
+                ((asked, before), own) = (then, true);
+                String::new()
+            }
             // The same question again.
-            Err(why) => told(&why.to_string()),
-        }
+            Err(why) => why.to_string(),
+        };
     }
     let prepared = match prepared {
         Some(prepared) => prepared,

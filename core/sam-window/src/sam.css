@@ -17,6 +17,21 @@
 .sam-bad { background-color: rgba(224, 27, 36, 0.3); border-color: rgb(214, 40, 57); }
 .sam-part { background-color: transparent; }
 .sam-square { min-width: 40px; min-height: 40px; padding: 2px; }
+.sam-several > .sidebar-pane { background-color: transparent; box-shadow: none; }
+.sam-several > .content-pane { background-color: var(--sidebar-bg-color); }
+row listview label { min-width: 7em; }
+.sam-several row button label { min-width: 9em; }
+#sam-tight row label { min-width: 0; }
+dialog .labels label { font-weight: bold; opacity: 1; }
+button.sam-leads { margin: 6px 12px; }
+row.sam-alone { padding-left: 24px; }
+button.sam-filter { padding: 2px; min-height: 0; }
+.sam-has .sam-tag { border-width: 2px; }
+.sam-not .sam-tag {
+  background-color: transparent;
+  border-style: dashed;
+  text-decoration-line: line-through;
+}
 .warning .subtitle, .error .subtitle { opacity: 1; }
 button.sam-trash {
   color: rgb(214, 40, 57);

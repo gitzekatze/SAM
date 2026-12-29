@@ -38,10 +38,7 @@ pub struct NewPage {
     // none while no question is.
     answer: RefCell<String>,
     given: RefCell<Option<gio::Cancellable>>,
-    // The settings and the notes of the last question, the setting changed last,
-    // and the risky ones that the person has seen.
-    rows: RefCell<Vec<Row>>,
-    notes: RefCell<Vec<String>>,
+    // The setting changed last, and the risky ones that the person has seen.
     last: RefCell<String>,
     seen: RefCell<Vec<Row>>,
 }
@@ -61,11 +58,10 @@ pub fn open(main: &Rc<Main>, file: &Path, stop: &gio::Cancellable) -> Rc<NewPage
         left: Cell::default(),
         answer: RefCell::default(),
         given: RefCell::default(),
-        rows: RefCell::default(),
-        notes: RefCell::default(),
         last: RefCell::default(),
         seen: RefCell::default(),
     });
+    main.whole.pop();
     main.open.take();
     main.new.replace(Some(new.clone()));
     let start = main.pages.find_page("start");
@@ -118,14 +114,14 @@ impl NewPage {
 
     // Shows what sam-jail asks, with the settings of `page` and what SAM says
     // beside them, and gives the person's answer, by which the page turns grey
-    // until sam-jail goes on. The button is `button`. Where SAM refused a change,
-    // it says why first and then all the same as before: that is a message.
+    // until sam-jail goes on. The button is `button`. Where SAM refused a change, a
+    // message says why first.
     pub async fn asks(
         self: &Rc<Self>,
         button: &str,
         may: &[Grant],
         mut page: Page,
-        mut notes: Vec<String>,
+        notes: Vec<String>,
     ) -> String {
         // The yes is given here, and show() lets the person come past the changed
         // setting alone. So what is risky says at its setting all that it gives.
@@ -134,14 +130,11 @@ impl NewPage {
         }
         let given = gio::Cancellable::new();
         self.given.replace(Some(given.clone()));
-        let same = notes.get(1..) == Some(&self.notes.borrow()[..]);
-        if same && *self.rows.borrow() == page.settings.rows {
-            let why = notes.remove(0);
-            ask::tell(&self.main.window, "SAM Did Not Change the Setting", &why).await;
+        if !page.refused.is_empty() {
+            let title = "SAM Did Not Change the Setting";
+            ask::tell(&self.main.window, title, &page.refused).await;
         }
         self.show(button, may, &page, &notes);
-        self.rows.replace(page.settings.rows);
-        self.notes.replace(notes);
         given.future().await;
         self.head.does.set_sensitive(false);
         self.content.set_sensitive(false);
@@ -192,13 +185,14 @@ impl NewPage {
         let set: Set = Rc::new(clone!(
             #[weak(rename_to = new)]
             self,
-            move |key: &str, value: &str| {
+            move |key: &str, _: &[String], value: &str| {
                 new.last.replace(key.into());
                 new.says(serde_json::json!([key, value]).to_string());
             }
         ));
         let all = &page.settings;
-        let changed = (self.main).settings(&shown, all, notes, &last, &set, &|_| {});
+        let from = (last.clone(), vec![]);
+        let changed = (self.main).settings(&shown, all, notes, &from, &set, &|_| {});
         self.content.set_child(Some(&shown));
         self.content.set_sensitive(true);
         // What is risky by the change itself stands at the row that was changed,

@@ -52,8 +52,10 @@ for line in sam.stdout:
     said = json.loads(line)
     if "ask" not in said:
         data = said.get("data") or {}
-        if "app" in data and "undo" not in os.environ:
-            data.pop("undo", None)
+        for more in ("apps", "left_out", "undo") if "app" in data and "undo" not in os.environ else ():
+            data.pop(more, None)
+        for more in "kept", "running":
+            data.get(more) or data.pop(more, None)
         print(json.dumps(said, sort_keys=True))
         continue
     asked = said["ask"]
@@ -928,7 +930,7 @@ SAM leaves out appimage-three-1: SAM cannot read what it stored of this app: "{r
 SAM leaves out appimage-none-1: SAM has no app appimage-none-1
 With this change, the apps named in each line may
 - [Think twice] read your typing in all X11 apps, capture and control them: appimage-four-1
-{"data": {"apps": ["appimage-four-1"], "left_out": ["SAM leaves out appimage-app-1: appimage-app-1 is running (maybe only in the system tray). Close it first, then change what it may do.", "SAM leaves out appimage-two-1: The settings of appimage-two-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-two-1`.", "SAM leaves out appimage-three-1: SAM cannot read what it stored of this app: \"{root}/leaves/.local/share/sam-jail/apps/appimage-three-1/record.toml\": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app", "SAM leaves out appimage-none-1: SAM has no app appimage-none-1"], "undo": ["appimage-four-1", "desktop.x11=off"]}, "ok": true}
+{"data": {"apps": ["appimage-four-1"], "left_out": ["SAM leaves out appimage-app-1: appimage-app-1 is running (maybe only in the system tray). Close it first, then change what it may do.", "SAM leaves out appimage-two-1: The settings of appimage-two-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-two-1`.", "SAM leaves out appimage-three-1: SAM cannot read what it stored of this app: \"{root}/leaves/.local/share/sam-jail/apps/appimage-three-1/record.toml\": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app", "SAM leaves out appimage-none-1: SAM has no app appimage-none-1"], "running": 1, "undo": ["appimage-four-1", "desktop.x11=off"]}, "ok": true}
 3
 format=1
 format=1
@@ -936,7 +938,7 @@ format=1
 desktop.x11=True format=1
 {"data": null, "error": "SAM leaves out appimage-app-1: appimage-app-1 is running (maybe only in the system tray). Close it first, then change what it may do.\nSAM leaves out appimage-two-1: The settings of appimage-two-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-two-1`.", "ok": false}
 1
-{"data": {"apps": ["appimage-four-1"], "left_out": ["SAM leaves out appimage-app-1: appimage-app-1 is running (maybe only in the system tray). Close it first, then change what it may do."], "undo": ["appimage-four-1", "desktop.gpu=off"]}, "ok": true}
+{"data": {"apps": ["appimage-four-1"], "left_out": ["SAM leaves out appimage-app-1: appimage-app-1 is running (maybe only in the system tray). Close it first, then change what it may do."], "running": 1, "undo": ["appimage-four-1", "desktop.gpu=off"]}, "ok": true}
 3
 Starts of appimage-app-1 that SAM asked to close: 1
 
@@ -998,7 +1000,7 @@ Some Apps May Stop Working [Change All] [Change Only the Others] Some apps may s
 appimage-app-1, appimage-two-1: "Network access"
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 1
-{"data": {"apps": ["appimage-three-1"], "left_out": ["SAM leaves out appimage-app-1: you chose to change only the others", "SAM leaves out appimage-two-1: you chose to change only the others"], "undo": ["appimage-three-1", "devices.camera=true"]}, "ok": true}
+{"data": {"apps": ["appimage-three-1"], "kept": 2, "left_out": ["SAM leaves out appimage-app-1: you chose to change only the others", "SAM leaves out appimage-two-1: you chose to change only the others"], "undo": ["appimage-three-1", "devices.camera=true"]}, "ok": true}
 devices.camera=True format=1 network.access=full
 devices.camera=True format=1 network.access=full
 format=1
@@ -1022,7 +1024,7 @@ Let These Apps Do This? [Change All] [Change Only the Others] One app may stop w
 appimage-two-1: "Network access"
 With this change, the apps named in each line may
 - [Think twice] read your typing in all X11 apps, capture and control them: appimage-app-1, appimage-two-1
-{"data": {"apps": ["appimage-app-1"], "left_out": ["SAM leaves out appimage-two-1: you chose to change only the others"], "undo": ["appimage-app-1", "desktop.x11=off"]}, "ok": true}
+{"data": {"apps": ["appimage-app-1"], "kept": 1, "left_out": ["SAM leaves out appimage-two-1: you chose to change only the others"], "undo": ["appimage-app-1", "desktop.x11=off"]}, "ok": true}
 3
 desktop.x11=True devices.camera=True format=1
 devices.camera=True format=1 network.access=full
@@ -1089,7 +1091,7 @@ SAM also takes from appimage-three-1: "Webcam"; from appimage-app-1: "Webcam", "
 With this change, the apps named in each line may
 - [Harmless] answer media keys, lock the screen or keep it on: appimage-app-1, appimage-two-1, appimage-three-1, appimage-four-1, appimage-five-1
 - [Harmless] read your Downloads folder: appimage-two-1, appimage-three-1, appimage-four-1, appimage-five-1
-{"data": {"apps": ["appimage-three-1", "appimage-four-1"], "left_out": ["SAM leaves out appimage-app-1: you chose to change only the others", "SAM leaves out appimage-two-1: you chose to change only the others", "SAM leaves out appimage-five-1: you chose to change only the others"], "undo": ["appimage-three-1", "desktop.media_keys=off", "devices.camera=true", "files.user_folders.downloads=off", "appimage-four-1", "desktop.media_keys=off", "files.user_folders.downloads=off"]}, "ok": true}
+{"data": {"apps": ["appimage-three-1", "appimage-four-1"], "kept": 3, "left_out": ["SAM leaves out appimage-app-1: you chose to change only the others", "SAM leaves out appimage-two-1: you chose to change only the others", "SAM leaves out appimage-five-1: you chose to change only the others"], "undo": ["appimage-three-1", "desktop.media_keys=off", "devices.camera=true", "files.user_folders.downloads=off", "appimage-four-1", "desktop.media_keys=off", "files.user_folders.downloads=off"]}, "ok": true}
 desktop.sound=True devices.camera=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] files.user_folders.downloads=read-write format=1 network.access=full
 desktop.sound=True format=1 network.access=full
 desktop.media_keys=True files.user_folders.downloads=read-only format=1
@@ -1593,7 +1595,7 @@ With this change, appimage-app-1 may
 - [Harmless] read your Documents folder
 - [Some access] read "/work"
 - [Think twice] read and change all passwords in your keyring
-{"data": {"app": "appimage-app-1", "undo": ["appimage-app-1", "desktop.saved_logins=off", "files.user_folders.documents=off", "folder:/own=read-only", "folder:/work=off", "network.access=full"]}, "ok": true}
+{"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "undo": ["appimage-app-1", "desktop.saved_logins=off", "files.user_folders.documents=off", "folder:/own=read-only", "folder:/work=off", "network.access=full"]}, "ok": true}
 desktop.saved_logins=True desktop.x11=True files.extra_folders=[{'path': '/work', 'access': 'read-only'}] files.user_folders.documents=read-only format=1
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] read "/own"
@@ -1650,7 +1652,7 @@ With this change, appimage-three-1 may
 - [Think twice] use every network, and services on this computer
 - [Think twice] read and change all passwords in your keyring
 - [Dangerous] send all passwords in your keyring to anyone
-{"data": {"app": "appimage-three-1", "undo": ["appimage-three-1", "desktop.saved_logins=off", "desktop.sound=true", "files.user_folders.documents=read-only", "folder:/work=off", "network.access=off"]}, "ok": true}
+{"data": {"app": "appimage-three-1", "apps": ["appimage-three-1"], "left_out": [], "undo": ["appimage-three-1", "desktop.saved_logins=off", "desktop.sound=true", "files.user_folders.documents=read-only", "folder:/work=off", "network.access=off"]}, "ok": true}
 desktop.saved_logins=True files.extra_folders=[{'path': '/work', 'access': 'read-write'}] format=1 network.access=full
 {"data": {"preset": "Hand"}, "ok": true}
 Let the App Do This? [Allow] SAM takes from appimage-three-1: "Network access", "/work" (stays read-only)
@@ -1786,8 +1788,8 @@ Launching
 {"data": {"apps": ["appimage-app-1"], "left_out": ["SAM leaves out appimage-two-1: there is no variable \"A\" that SAM could take away"], "undo": ["appimage-app-1", "launch.arguments=--ozone-platform=x11", "variable:A=b=c"]}, "ok": true}
 format=1
 harmless | Nothing that is on raises it
-Launch arguments | launch.arguments |  |  |  | None
-Environment variables | variable: |  |  |  | None
+Launch arguments | launch.arguments |  |  |  | app
+Environment variables | variable: |  |  |  | app
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] start with "--ozone-platform=x11", which can weaken the app's own protections or send its data elsewhere
 - [Think twice] start with the variable "A=b=c", which can weaken the app's own protections or send its data elsewhere

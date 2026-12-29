@@ -869,13 +869,17 @@ pub fn start(
     let (learned, lines) =
         names.unwrap_or_else(|e| (false, vec![format!("SAM keeps no name for the app: {e}")]));
     lines.iter().for_each(|line| tell(line));
+    let soon = failed && ran.as_secs() < 10;
+    if soon {
+        log::fails(host.home(), &id);
+    }
     Ok(Ended {
         code,
         success,
         summary,
         layers,
         reason: reason.flatten(),
-        soon: failed && ran.as_secs() < 10,
+        soon,
         again: failed && learned,
     })
 }

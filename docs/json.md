@@ -52,13 +52,13 @@ window or for people, and may change or go at any time.
 | Command | Promised | Not promised |
 |---|---|---|
 | `add` | `app`, `name` | `copy`, `entry`, `facts`, `icon`, `other_entries`, `other_entries_all`, `read_only`, `unpacked_by` |
-| `set` | `app`, `undo` | |
+| `set` | `app`, `apps`, `left_out`, `undo` | `kept`, `running` |
 | `review` | `app` | |
 | `remove` | `app`, `left` | |
-| `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `lost`, `shown`; in `apps` and `left` `path`, `terminal` |
+| `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `failed`, `lost`, `shown`; in `apps` and `left` `path`, `terminal` |
 | `locations` | `locations`: `path` | `added`, `shown` |
-| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `lost`, `others`, `risk`, `raises`, `groups` with `title` and `line`; in `rows` `group`, `title`, `line`, `words`, `label`, `proposal`, `hint`, `lacks`, and the `title` and `rating` of a choice |
-| `presets` | `presets`: `name` | in `presets` `says`, `risk`, `raises`, `groups` with `title` and `line`, and `rows` with `key`, `value`, `rating`, `choices`, `group`, `title`, `line`, `words`, `label`, `proposal`, `hint`, `lacks` |
+| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `others`, `risk`, `raises`, `groups` with `title` and `line`; in `rows` `group`, `title`, `line`, `words`, `label`, `proposal`, `hint`, `lacks`, `apps`, `scope`, and the `title` and `rating` of a choice |
+| `presets` | `presets`: `name` | in `presets` `says`, `risk`, `raises`, `groups` with `title` and `line`, and `rows` with `key`, `value`, `rating`, `choices`, `group`, `title`, `line`, `words`, `label`, `proposal`, `hint`, `lacks`, `apps`, `scope` |
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
 | `stop` | `asked` | |
 | `logs` | `text` | |
@@ -70,7 +70,8 @@ window or for people, and may change or go at any time.
 - `app` is the app's ID, which the other commands take. `name` is the app's own
   word, so it may be empty or pass for another app's.
 - `state` is `ready`, `review`, `add-again`, or `broken` where SAM cannot use
-  what it stored.
+  what it stored. `failed` tells whether the app's last start failed by itself within
+  10 seconds, as `soon` does in the reply of `run`. The next start takes that back.
 - `left` is, in `list`, the apps that the person removed and whose files they
   kept, each with the `state` `add-again`, or `review` or `broken` as above. In
   `remove` and `uninstall` it is whether what the apps saved stays; of
@@ -91,35 +92,37 @@ window or for people, and may change or go at any time.
   away, but SAM refuses it for a variable that the app does not have. The keys
   `folder:` and `variable:` stand for a folder and a variable to add: put the path or
   the name behind them.
+- `scope` in a row is `preset` for a setting that the window changes for several
+  apps at once and that a preset holds, `apps` for one that it changes so too, but
+  no preset holds, and `app` for one that it shows only on an app's own page. The
+  list `apps` in a row is empty, except where `info` names several apps (below).
 - `undo` in the reply of `set` is what takes the change back, in the form that the
   next point describes, also for one app. After a change of a variable it holds the
   old value. Others who use this computer can read that while `set` runs with it, as
   they can read the arguments of any command. After `like=preset:NAME` it holds no
   start option, as a preset changes none.
-- `set` for several apps gives no `app`, but three lists, all of them promised.
+- `set` for several apps gives no `app`, but the same three lists as for one app.
   `apps`: the IDs of the apps that SAM changed, at least one, or `ok` is false.
   `left_out`: a sentence for each other app, whose words may change. SAM either
   changed nothing in that app, also where the person chose to change only the others,
   or could not store all of the change; then the sentence says what the app has now,
   but never the text of a start option. The exit code is 3 where this list is not
-  empty, so that no script takes the change for done. `undo`: the words that take the
-  change back. Hand them to `set` as they are, each as one argument. SAM judges that
-  like any other change, so it may ask again. The list is empty where every app had
-  the same values before. The same change for several apps needs the person's yes also
+  empty, so that no script takes the change for done. `running`: how many of the
+  apps in it run. `kept`: how many of them the person chose to leave as they are.
+  `undo`: the words that take the change back. Hand them to `set` as they are, each
+  as one argument. SAM judges that like any other change, so it may ask again. The
+  list is empty where every app had the same values before. The same change for several apps needs the person's yes also
   where it takes from one what SAM proposed for it, so a script gets the answer
   `needs-yes` then.
 - `info` for several apps is for SAM's own window, so nothing of that reply is
   promised. It lacks what the reply for one app says of that app: `app`, `name`,
-  `icon`, `running`, `state`, `says`, `path`, `shown`, `terminal`, `lost` and
-  `others`. It has three fields more. `left_out`: a sentence for each app that
+  `icon`, `running`, `state`, `says`, `path`, `shown`, `terminal`, `failed`, `lost`
+  and `others`. It has one field more. `left_out`: a sentence for each app that
   SAM cannot show, for example because its settings need a review. Where no app is
   left, `ok` is false. An app that the person removed, with its files kept, is
-  shown like any other: `list` tells which these are. And in `rows`, where a
-  setting has a row for each value that it has among the apps, `apps`: the IDs of
-  the apps with this value; and `scope`: `preset` for a setting that the window
-  changes for several apps at once and that a preset holds, `apps` for one that it
-  changes so too, but no preset holds, or `app` for one that it shows only on an
-  app's own page. Two rows may have the same `key` and `value`, as apps for which SAM
+  shown like any other: `list` tells which these are. In `rows` a setting has a row
+  for each value that it has among the apps, and the row's `apps` are the IDs of the
+  apps with this value. Two rows may have the same `key` and `value`, as apps for which SAM
   shows a folder read-only, although they may change it, have a row of their own,
   whose `words` say why. `rating` and `words` are those of the app for which the setting
   is riskiest, or of the first one named where several are equally risky. The

@@ -11,7 +11,7 @@
 use crate::ask::call;
 use crate::call::{App, Page, Row};
 use crate::list::icon;
-use crate::look::{overall, room, state, tags};
+use crate::look::{overall, room, state, tags, words};
 use adw::gtk;
 use adw::prelude::*;
 use gtk::accessible::Property;
@@ -91,9 +91,13 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>, asks: bool) -> (adw::Nav
     head.all.append(&head.image);
     head.all.append(&text);
     head.all.append(&head.does);
-    let view = adw::ToolbarView::builder().content(below).build();
+    // It moves the window like the bar above it, but is no bar of the view, which
+    // would give what is below less than no height where many labels need it all.
+    let top = gtk::WindowHandle::builder().child(&head.all).build();
+    let view = adw::ToolbarView::builder()
+        .content(&crate::window::below(&top, below))
+        .build();
     view.add_top_bar(&adw::HeaderBar::new());
-    view.add_top_bar(&head.all);
     let page = adw::BreakpointBin::builder()
         .child(&view)
         // As narrow as the smallest window. As a wide window gets narrow, the
@@ -102,13 +106,15 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>, asks: bool) -> (adw::Nav
         .width_request(360)
         .height_request(200)
         .build();
-    let narrow = When::new_length(Length::MaxWidth, 720.0, adw::LengthUnit::Px);
+    let narrow = |most| When::new_length(Length::MaxWidth, most, adw::LengthUnit::Px);
     let low = |most| When::new_length(Length::MaxHeight, most, adw::LengthUnit::Sp);
-    let both = When::new_and(narrow.clone(), low(640.0));
     for (when, stacks, hides) in [
         (low(480.0), false, true),
-        (narrow, true, false),
-        (both, true, true),
+        (narrow(720.0), true, false),
+        (When::new_and(narrow(720.0), low(640.0)), true, true),
+        // Of a page so narrow the icon would take what the name needs, and each label
+        // a line of its own, however high the page is.
+        (narrow(if asks { 0.0 } else { 420.0 }), true, true),
     ] {
         let point = adw::Breakpoint::new(when);
         if stacks {
@@ -140,7 +146,7 @@ impl Head {
     // Shows `app`, which may do what `rows` say.
     pub fn show(&self, app: &App, rows: &[Row]) {
         let texts = [&app.name[..], &app.app, &app.shown];
-        self.shows(&app.icon, texts, state(app.is()), &tags(rows));
+        self.shows(&app.icon, texts, state(app.is()), &tags(&words(rows)));
     }
 
     // Shows the app of `page`, whose riskiest setting has the rating `rating`. A
