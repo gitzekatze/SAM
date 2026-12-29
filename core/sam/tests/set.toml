@@ -964,7 +964,7 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] use every network, and services on this computer
 SAM leaves out appimage-app-1: appimage-app-1 is being changed, removed, reviewed or added again
 With this change, the apps named in each line may
-- [Some access] play sound and record the microphone: appimage-two-1
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound: appimage-two-1
 SAM changed the settings of appimage-two-1
 SAM leaves out appimage-app-1: appimage-app-1 is being changed, removed, reviewed or added again
 3
@@ -1634,12 +1634,12 @@ desktop.x11=True format=1
 Let the App Do This? [Allow] With this change, appimage-three-1 may
 - [Harmless] read your Documents folder
 - [Some access] read "{root}/applies/shared"
-- [Some access] play sound and record the microphone
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 Let the App Do This? [Allow] With this change, appimage-three-1 may
 - [Harmless] read your Documents folder
 - [Some access] read "{root}/applies/shared", which leads to "{root}/applies/two" now
-- [Some access] play sound and record the microphone
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 {"data": {"app": "appimage-three-1"}, "ok": true}
 desktop.sound=True files.user_folders.documents=read-only format=1
@@ -1647,7 +1647,7 @@ Let These Apps Do This? [Allow] SAM takes from appimage-two-1: "Passwords & keyr
 No preset changes these, so they stay on where an app has them: "X11 / XWayland"
 With this change, the apps named in each line may
 - [Harmless] read your Documents folder: appimage-app-1
-- [Some access] play sound and record the microphone: appimage-app-1
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound: appimage-app-1
 - [Some access] read "{root}/applies/shared", which leads to "{root}/applies/two" now: appimage-app-1, appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 

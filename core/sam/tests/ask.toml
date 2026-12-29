@@ -394,7 +394,7 @@ not changed: You have no preset "None"
 not changed: "" is no name for a preset. SAM takes up to 64 visible signs, with a letter or digit, but no /, < or >, no dot at the start, and no space at an end or beside another
 - [Some access] read and change files you open with it
 - [Some access] read and change files you open with it
-- [Some access] play sound and record the microphone
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
 - [Think twice] use every network, and services on this computer
 done: appimage-app-1
 stored as shown: True
