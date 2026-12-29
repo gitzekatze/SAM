@@ -5,13 +5,15 @@
 //   format = 1
 //   files = { user_folders = { documents = "read-write", pictures = "read-only" },
 //             extra_folders = [{ path = "/mnt/photos", access = "read-only" }],
-//             opened_files = "read-write" }
+//             opened_files = "read-write", all_of_usr = false }
 //   network = { access = "none" }      (or "full")
 //   desktop = { wayland = true, x11 = false, gpu = true, sound = true, dbus = true,
 //               links_unasked = false, input_method = false, saved_logins = false,
-//               media_keys = false, show_in_folder = false, screen_sharing = false }
+//               media_keys = false, show_in_folder = false, screen_sharing = false,
+//               ssh_agent = false }
 //   devices = { game_controllers = false, camera = false }
 //   engine = { nested_sandboxes = false }
+//   launch = { arguments = "--disable-gpu", variables = { QT_SCALE_FACTOR = "1.5" } }
 //
 // opened_files is "read-only", "read-write", true, which says "read-write",
 // or false, which is off.
@@ -41,6 +43,8 @@ pub struct Permissions {
     pub devices: Devices,
     #[serde(default)]
     pub engine: Engine,
+    #[serde(default)]
+    pub launch: Launch,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -52,6 +56,9 @@ pub struct Files {
     // PATH`); none where it may be handed none.
     #[serde(deserialize_with = "level")]
     pub opened_files: Option<Access>,
+    // Whether the app sees /usr whole, read-only, and not only the parts that
+    // every box shows (boxes.rs).
+    pub all_of_usr: bool,
 }
 
 // The level of opened_files, which was a switch at first: on is read and
@@ -117,7 +124,8 @@ pub enum NetworkAccess {
 // portal itself, and gives nothing without `dbus`. The four switches after it
 // add input methods, the keyring, media keys and "show in folder".
 // `screen_sharing` adds the desktop's portal for that, and gives nothing
-// without `dbus` either.
+// without `dbus` either. `ssh_agent` gives the socket of the program that uses
+// the person's SSH keys for others (run.rs).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Desktop {
@@ -132,6 +140,7 @@ pub struct Desktop {
     pub media_keys: bool,
     pub show_in_folder: bool,
     pub screen_sharing: bool,
+    pub ssh_agent: bool,
 }
 
 // `camera` gives the cameras themselves (cameras.rs) and, with the desktop's
@@ -151,18 +160,59 @@ pub struct Engine {
     pub nested_sandboxes: bool,
 }
 
+// What the app gets from the person at each start (run.rs): `arguments`, one line
+// that is cut at spaces, and `variables`, each by its name. SAM proposes none.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Launch {
+    pub arguments: String,
+    pub variables: BTreeMap<String, String>,
+}
+
+// By what a person changes them (apps.rs): the key of the arguments, and that of a
+// variable up to its name.
+pub(crate) const ARGUMENTS: &str = "launch.arguments";
+pub(crate) const VARIABLE: &str = "variable:";
+
 impl Permissions {
     // Reads a permissions file's text. It fails on a format other than 1,
-    // on an unknown key or value, naming the line, and on an extra folder
-    // whose path is not absolute.
+    // on an unknown key or value, naming the line, on an extra folder
+    // whose path is not absolute, and on a start option that could not reach the app
+    // as it stands, or that nobody could look over in a question. A variable without
+    // a value is none, as `sam-jail set` takes one away so. A text that SAM writes
+    // itself could else become too long for SAM to read again (read_text).
     pub fn parse(text: &str) -> Result<Permissions, Error> {
         let p: Permissions = crate::format_1("the permissions file", text)?;
-        if let Some(e) = p.files.extra_folders.iter().find(|e| !e.path.is_absolute()) {
-            return Err(Error::Failed(format!(
-                "the permissions file names the extra folder {}, which is not an absolute path",
-                quoted(&e.path)
-            )));
-        }
-        Ok(p)
+        let Launch {
+            arguments,
+            variables,
+        } = &p.launch;
+        let odd = |(name, value): &(&String, &String)| {
+            let right = |c: char| c.is_ascii_alphanumeric() || c == '_';
+            let first = name.starts_with(|c: char| right(c) && !c.is_ascii_digit());
+            !first || !name.chars().all(right) || value.is_empty()
+        };
+        let lines = variables
+            .iter()
+            .map(|(name, value)| format!("{name}={value}"));
+        let mut lines = lines.chain([arguments.clone()]);
+        let folder = p.files.extra_folders.iter().find(|e| !e.path.is_absolute());
+        let why = if let Some(e) = folder {
+            let path = quoted(&e.path);
+            format!("names the extra folder {path}, which is not an absolute path")
+        } else if let Some((name, _)) = variables.iter().find(odd) {
+            let name = quoted(name);
+            format!(
+                "names the variable {name}, but it needs a name of letters, digits and \"_\", no \
+                 digit first, and a value"
+            )
+        } else if lines.any(|line| line.len() > 4096 || line.contains('\0')) {
+            "holds a start option of more than 4096 bytes, or with a zero byte".into()
+        } else if text.len() > 64 << 10 {
+            "is longer than 64 KiB".into()
+        } else {
+            return Ok(p);
+        };
+        Err(Error::Failed(format!("the permissions file {why}")))
     }
 }

@@ -178,6 +178,7 @@ pub(crate) fn started(
         nested_sandboxes: false,
         x86_32: false,
         network: false,
+        all_of_usr: false,
     };
     let mut b = boxes::base(bwrap, host, |_| None, helper, kind)?;
     b.data(Path::new(SETTINGS), "0400", CONFIG)?;
@@ -217,8 +218,9 @@ pub(crate) fn started(
 // server lets SAM connect to it within ANSWER. SAM connects through the
 // handle, as a long path does not fit a socket's address, and on a thread
 // of its own, as connecting has no limit in Rust's library (display.rs does
-// the same); the thread of a server that hangs stays until SAM ends.
-fn answering(path: &Path) -> io::Result<OwnedFd> {
+// the same); the thread of a server that hangs stays until SAM ends. The SSH
+// agent's socket is had by it too (Host::own_socket).
+pub(crate) fn answering(path: &Path) -> io::Result<OwnedFd> {
     let socket = places::open_file(path)?;
     let (own, (tx, rx)) = (socket.try_clone()?, mpsc::channel());
     thread::spawn(move || tx.send(UnixStream::connect(by(&own))));

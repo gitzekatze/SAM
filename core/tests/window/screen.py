@@ -348,9 +348,11 @@ def stands(part, state):
     return part.get_role_name() == "combo box" and state in [one.get_name() for one in parts(part)]
 
 
-# The keyboard comes to the part `name`, which stands at `state`, if it has one.
+# The keyboard comes to the part `name`, which stands at `state`, if it has one. The bin
+# beside a preset names it, too, and is not meant.
 def at(name, state=""):
-    see(name, lambda part: has(part, "FOCUSED") and (not state or stands(part, state)))
+    here = lambda part: has(part, "FOCUSED") and not part.get_name().startswith("Delete ")
+    see(name, lambda part: here(part) and (not state or stands(part, state)))
 
 
 # sam-jail's code for a rating in words.
@@ -480,11 +482,13 @@ def chosen(id=""):
 
 
 # The list holds `rows`, each an app's ID or a file's name, in this order, and
-# nothing else. No page of an app is open beside it. The rows above it of where
+# nothing else. No page of an app is open beside it, but the settings in the
+# Permission Manager may be, whose own list has a name. The rows above it of where
 # SAM looks each have a button of their own.
 def lists(*rows):
     def fits(_):
-        shown = [lines(part) for part in parts() if part.get_role_name() == "list item"]
+        own = [part for part in parts() if (part.get_role_name(), part.get_name()) == ("list", "Sandboxed apps")]
+        shown = [lines(part) for part in parts(*own) if part.get_role_name() == "list item"]
         shown = [one for one in shown if not any(line.endswith(" off the list") for line in one)]
         return len(shown) == len(rows) and all(row in one for row, one in zip(rows, shown))
 
@@ -498,7 +502,9 @@ def pick(id):
 
 
 # Between a narrow and a wide window the toolkit hides all for a moment, and a key
-# pressed then is lost.
+# pressed then is lost. After a page opened or closed, a step first waits until the one
+# before it is gone: in the first frame of that slide the toolkit would draw a shadow
+# that has no place yet, and warn, so that flow.sh fails.
 def size(pixels="1180x800"):
     run("swaymsg", f"output * resolution {pixels}")
     time.sleep(1)

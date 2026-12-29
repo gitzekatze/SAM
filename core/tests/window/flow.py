@@ -10,7 +10,7 @@ sys.dont_write_bytecode = True
 from screen import (
     act, agree, answer, at, back, beside, box, button, choose, chosen, count, creates, ctrl, first,
     go, gone, has, key, label, lines, listed, lists, low, named, nothing, on, page, paints, parts, pick, press,
-    run, sam, see, size, still, to, top, turn, widen, write,
+    run, sam, see, size, stands, still, to, top, turn, walk, widen, write,
 )
 
 from gi.repository import GLib
@@ -413,7 +413,7 @@ see("Launch asks")
 key("space")
 see("Launch calm")
 chosen("appimage-calm-1")
-key("F10 Up Up Up Up Return")  # Past all three lines of the menu, and to the last one again.
+key("F10 Up Up Up Up Up Return")  # Past all four lines of the menu, and to the last one again.
 assert gui.wait(20) == 0
 gui = subprocess.Popen(["sam-jail-gui"])
 see("Select an AppImage")
@@ -502,7 +502,322 @@ for id, name in ("appimage-calm-1", "calm"), ("appimage-asks-1", "asks"):
 see("", lambda part: listed(part, "appimage-calm-1") and act(part), "a click on the row of appimage-calm-1")
 see("Launch calm")
 chosen("appimage-calm-1")
+
+# The Permission Manager lies over the whole window, and shows each app that SAM
+# has, with SAM's own name for it and with its labels, which a screen reader hears
+# too. The search comes first. Nothing is chosen yet. The keyboard opens it, as the way
+# back leads to where that was.
+go("Permission Manager")
+key("Return")
+at("Search apps")
+gone("AppImages found")
+see("What your sandboxed apps may access. Select several to change them together.")
+see("Select an app on the left to see what it may access.")
+both = "appimage-asks-1", "appimage-calm-1"
+lists(*both)
+see("asks", lambda part: listed(part, both[0]) and "Full network" in lines(part) and "Full network" in part.get_description())
+named()
+
+
+# The row is hardly higher than the texts that it shows.
+def tight(row):
+    texts = [box(part) for part in parts(row) if part.get_role_name() == "label"]
+    high = max(one.y + one.height for one in texts) - min(one.y for one in texts)
+    return box(row).height - high < 40
+
+
+see("asks", lambda part: listed(part, both[0]) and tight(part))
+
+# "Select all" chooses both. Beside them stands a row for each value that a setting
+# has among them, in SAM's own words, and for how many of them it is that one.
+go("Select all 2 apps")
+key("space")
+see("2 apps selected")
+see("2 Apps Selected")
+
+
+def shares(part, row):
+    value = [one["title"] for one in row["choices"] if one["value"] == row["value"]][0]
+    many = "all 2" if len(row["apps"]) == 2 else "1 of the 2"
+    return part.get_name() == row["title"] and f"{value} for {many} selected apps" in part.get_description()
+
+
+for row in sam("info", *both)["rows"]:
+    if row["choices"] and row["scope"] != "app":
+        see(row["title"], lambda part, row=row: shares(part, row))
+gone("Its AppImage")  # That is about one app alone.
+gone("Add a Folder…")
+run("grim", "manager.png")
+
+
+# The keyboard comes to the setting `title`, whose row `says` that. SAM has `values`
+# of it for the two apps.
+def comes(title, says, *values):
+    time.sleep(1)  # More than SAM takes to store it and to build the page anew.
+    see(title, lambda part: has(part, "FOCUSED") and f"{says} selected apps" in part.get_description())
+    rows = [row for id in both for row in sam("info", id)["rows"]]
+    assert [row["value"] for row in rows if row["title"] == title] == [*values]
+
+
+# A change of a row is one of all its apps, which the row names. The keyboard stays
+# there. A message says how many SAM changed, and takes that back.
+to("Pictures")
+see("Pictures", lambda part: all(id in part.get_description() for id in both))
+key("space Down Return")
+comes("Pictures", "Read-only for all 2", "read-only", "read-only")
+see("SAM changed 2 apps")
+press("Undo")
+comes("Pictures", "No access for all 2", "off", "off")
+
+# For something risky the question names each app that gets it. A no changes none.
+to("Webcam")
+key("space")
+see("film you with your cameras", lambda part: all(id in part.get_name() for id in both))
+answer("Cancel", "Escape")
+comes("Webcam", "Off for all 2", "off", "off")
+key("space")
+press("Allow")
+comes("Webcam", "On for all 2", "true", "true")
+key("space")
+comes("Webcam", "Off for all 2", "off", "off")
+
+# A folder that no app has any more has no row, so the keyboard goes to the top.
+for id in both:
+    run("sam-jail", "set", id, f"folder:{GLib.get_current_dir()}/home/own=read-only")
+key("F5")
+go("home/own")
+key("space Up Return")
+at("Risk of these settings")
+gone("home/own")
+
+# The arrow of a row shows its apps, to change one alone. Each value then has a row.
+go("Change one app alone: Pictures, No access for all 2")
+key("space")
+to("calm")
+at("calm", "No access")
+see("calm", lambda part: has(part, "FOCUSED") and "Pictures" in part.get_description())
+run("grim", "manager-unfolded.png")
+key("space Down Return")
+comes("Pictures", "Read-only for 1 of the 2", "off", "read-only")
+see("SAM changed appimage-calm-1")
+press("Undo")
+comes("Pictures", "No access for all 2", "off", "off")
+
+# Where the apps of a row would lose what SAM proposed for some, SAM names these, and
+# a second answer changes only the others. The person knows then whom SAM left out, and
+# no box that says so takes the keyboard. The way back is about the one that it changed.
+one = "No network for 1 of the 2"
+walk(
+    lambda part: part.get_name() == "Network access" and one in part.get_description(),
+    lambda part: "Tab",
+    "go to the network of calm",
+)
+key("space Down Return")
+see("With this change, appimage-calm-1 may")
+press("Allow")
+comes("Network access", "Full network for all 2", "full", "full")
+key("space Up Return")
+see("Some Apps May Stop Working")
+see("Change All", lambda part: button(part, "Change All", True))
+run("grim", "manager-keep.png")
+press("Change Only the Others")
+comes("Network access", "Full network for 1 of the 2", "full", "off")
+press("Undo")
+see("With this change, appimage-calm-1 may")
+answer("Cancel", "Escape")
+comes("Network access", "for 1 of the 2", "full", "off")
+
+# The search leaves the choice as it is, also of an app that it hides, which the window
+# says, and "Select all" is about those in sight.
+ctrl("f")
+at("Search apps")
+run("wtype", "CALM-1")
+lists("appimage-calm-1")
+see("2 apps selected, 1 of them hidden")
+see("Select this app")
+run("wtype", "zzz")
+see("No Apps Match")
+key("Escape")
+lists(*both)
+
+# Each of three buttons leaves the apps of which it is true: the last start of calm
+# failed. A label leaves first the apps that have it, then the others, and then all
+# again. It says so to a screen reader, and the keyboard stays there.
+press("May not start")
+lists("appimage-calm-1")
+see("Select this app")
+press("Running")
+see("No Apps Match")
+press("May not start")
+press("Running")
+lists(*both)
+off = "Filter: click to show only the apps that have the permission “Full network”"
+has_it = "Filter on: the list shows only the apps that have the permission “Full network”"
+has_not = "Filter on: the list shows only the apps that do not have the permission “Full network”"
+go(off)
+for now, leaves in (has_it, both[:1]), (has_not, both[1:]), (off, both):
+    key("space")
+    at(now)
+    lists(*leaves)
+    run("grim", f"manager-filter-{len(leaves)}-{leaves[0]}.png")
+see("2 apps selected")
+
+# The space bar takes a single app out of the choice, or into it. What is left
+# alone has the rows of its own page, with all that they say. Enter chooses an app
+# alone, and its check mark another one beside it.
+on("appimage-asks-1", "Tab")
+key("Down")
+on("appimage-calm-1")
+key("space")
+see("1 app selected")
+page("appimage-asks-1")
+key("Return")
+page("appimage-calm-1")
+on("appimage-calm-1")
+key("Up")
+on("appimage-asks-1")
+go("Select asks, appimage-asks-1")
+key("space")
+see("2 apps selected")
+key("space")
+see("1 app selected")
+
+# A change there is the same as on the app's own page, with SAM's question, and the
+# keyboard stays on its row. The way there leads away from here, and the way back to
+# the button, though the app's own page beside it is built anew after the change.
+page("appimage-calm-1")
+to("Pictures")
+key("space Down Return")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
+at("Pictures", "Read-only")
+assert 'pictures = "read-only"' in open(settings).read()
+to("X11 / XWayland")
+key("space")
+see("With this change, appimage-calm-1 may")
+answer("Cancel", "Escape")
+at("X11 / XWayland", "Off")
+see("calm", lambda part: listed(part, "appimage-calm-1") and "Pictures" in lines(part))
+run("grim", "manager-one.png")
+key("Escape")
+see("AppImages found")
+page("appimage-calm-1")
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+at("Permission Manager")
+
+# "Running" leaves the app that runs. A change of both is one of the other then: SAM
+# leaves out what runs, and the message says so, without a box to close.
+run("rm", f"{apps}calm-1/home/fails")
+runs = subprocess.Popen(["sam-jail", "run", "appimage-calm-1"])
+see("sam-jail-gui", lambda _: sam("info", "appimage-calm-1")["running"], "calm runs")
+key("Return")
+at("Search apps")
+press("Running")
+lists("appimage-calm-1")
+press("Running")
+go("Select all 2 apps")
+key("space")
+to("Videos")
+key("space Down Return")
+see("SAM changed appimage-asks-1. What is running stays as it was")
+run("sam-jail", "stop", "appimage-calm-1")
+runs.wait(20)
+ctrl("f")
+on("appimage-asks-1", "Tab")
+key("Return")
+press("Open App Page")
+top("asks")
+chosen("appimage-asks-1")
+gone("Search apps")
+
+
+# What `of`, an app or a preset, has of the settings that a preset holds.
+def values(of):
+    return {row["key"]: row["value"] for row in of["rows"] if row["scope"] == "preset"}
+
+
+# The person's own presets have a page beside the list. With "+" the person makes an
+# empty one, whose settings then open. A change there asks nothing. The way back leads
+# to its row, which has the label for its risk by now.
+field, applies = "Name for the new preset", "Apply one of your presets"
+key("F10 Up Up Up Up Return")
+at("You have no presets yet")
+press("New preset")
+at(field)
+named()
+run("wtype", "Mine")
+key("Return")
+see("Nothing is on")
+to("Videos")  # Which calm lacks, so SAM asks before it gets the preset.
+key("space Down Return")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
+at("Videos", "Read-only")
+run("grim", "preset.png")
+key("Escape")
+see("Mine", lambda part: has(part, "FOCUSED") and "Harmless" in lines(part))
+key("Escape")
+
+# The page of an app applies the one that the person chooses there. SAM's question says
+# what the app loses, too. The keyboard stays there.
+pick("appimage-calm-1")
+to(applies)
+key("space Down Return")
+press("Apply the preset")
+see("SAM takes from appimage-calm-1")
+press("Allow")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
+at(applies, "Mine")
+assert values(sam("info", both[1])) == values(sam("presets")["presets"][0])
+
+# On the page of a new app the list stays at that preset. SAM judges all anew with it,
+# and stores nothing.
+run("sam-jail-gui", "asks.AppImage")
+creates(True)
+press("Apply the preset")
+see("Network access", lambda part: stands(part, "No network"))
+key("Escape")
+nothing()
+
+# On an app's page they also save its settings under a name. What is no name, SAM
+# refuses in its own words. It asks before it replaces a preset.
 pick("appimage-asks-1")
+go(field)
+run("wtype", "a/b")
+key("Return")
+see('"a/b" is no name for a preset')
+answer("Close", "Return")
+at(field)
+ctrl("a")
+run("wtype", "Mine")
+key("Return")
+press("Replace")
+see('SAM saved your preset "Mine"')
+at(field)
+run("grim", "presets-app.png")
+
+# The Permission Manager gives it to several apps, by one question. The keyboard opens
+# it, as before.
+go("Permission Manager")
+key("Return")
+go("Select all 2 apps")
+key("space")
+go(applies)
+press("Apply the preset")
+press("Allow")
+see("SAM changed ")
+time.sleep(1)  # More than SAM takes to tell what holds.
+at(applies, "Mine")
+assert values(sam("info", both[0])) == values(sam("info", both[1]))
+
+# The bin deletes one after SAM's question.
+key("Escape")
+at("Permission Manager")
+key("F10 Up Up Up Up Return")
+at("Mine")
+press('Delete the preset "Mine"')
+press("Delete")
+at("You have no presets yet")
+pick("appimage-asks-1")
+top("asks")
 write(f"{apps}calm-1/record.toml", "broken")
 key("F5")
 for app in sam("list")["apps"]:

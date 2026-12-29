@@ -38,6 +38,7 @@ pub fn log(main: &Rc<Main>, id: &str) {
     let header = adw::HeaderBar::new();
     header.pack_end(&copy);
     header.pack_end(&which);
+    main.whole.pop();
     main.clear();
     // Else this computer could not be shown again, as it would lie below.
     if main.shows("computer") {
@@ -56,7 +57,7 @@ pub fn log(main: &Rc<Main>, id: &str) {
         glib::spawn_future_local(async move {
             let of = which.selected();
             let number = (of + 1).to_string();
-            let args = ["logs".as_ref(), id.as_ref(), number.as_ref()];
+            let args = ["logs", &id, &number];
             let log = sam::<Log>(&main.window, &args, &gio::Cancellable::new()).await;
             // The person may have chosen another one meanwhile.
             if which.selected() == of {
@@ -97,7 +98,7 @@ pub fn check(main: &Rc<Main>) {
     shows(main, &waits);
     let main = main.clone();
     glib::spawn_future_local(async move {
-        let found = sam::<Doctor>(&main.window, &["doctor".as_ref()], &stop).await;
+        let found = sam::<Doctor>(&main.window, &["doctor"], &stop).await;
         main.checks.set(false);
         // The list says so while it has no apps.
         let says = match &found {
@@ -130,7 +131,7 @@ pub fn check(main: &Rc<Main>) {
                 _ => "content-loading-symbolic",
             };
             let title = format!("{}: {}", point.name, point.state);
-            group.add(&ask::signed(icon, &title, &point.says));
+            group.add(&ask::signed(icon, &[], &title, &point.says));
         }
         let shown = adw::PreferencesPage::new();
         shown.add(&group);

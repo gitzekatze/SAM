@@ -15,8 +15,14 @@
 // leads elsewhere than the person confirmed is at least "Think twice", as they
 // never said yes to that place. screen_sharing is "Think twice", as X11 is,
 // which shows an app the same: the desktop asks, but on most desktops remembers
-// the yes unless the person unticks that. What is worse together than apart has
-// a line of its own.
+// the yes unless the person unticks that. all_of_usr is "Think twice", though it
+// is read-only: a program may listen on a socket in /usr/local, to which that is
+// no hindrance, and somebody may keep a password in a script there. ssh_agent is
+// "Dangerous", also without the network: what the app signs as the person counts
+// elsewhere too. A start option is "Think twice" whatever it says, as SAM cannot
+// know what an app makes of it: one takes down a browser's own sandbox, another
+// sends all that it loads by somebody's server. What is worse together than apart
+// has a line of its own.
 //
 // Two lines hold whatever the permissions say (always()). An app may read its
 // own AppImage, which holds nothing of the person's: Harmless. In a review the
@@ -30,12 +36,13 @@
 // kernel in reach.
 
 use crate::permissions::{
-    Access, Desktop, Devices, Engine, Files, Network, NetworkAccess, Permissions,
+    Access, Desktop, Devices, Engine, Files, Launch, Network, NetworkAccess, Permissions,
+    ARGUMENTS, VARIABLE,
 };
 use crate::quoted;
 use serde_json::{json, Value};
-use std::fmt;
 use std::path::Path;
+use std::{fmt, iter};
 
 // From ThinkTwice on, `set` asks, and --yes alone is no yes to an add. A reply
 // has it as a code, "think-twice" (docs/json.md).
@@ -119,6 +126,7 @@ impl Permissions {
                     user_folders,
                     extra_folders,
                     opened_files,
+                    all_of_usr,
                 },
             network: Network { access },
             desktop:
@@ -134,6 +142,7 @@ impl Permissions {
                     media_keys,
                     show_in_folder,
                     screen_sharing,
+                    ssh_agent,
                 },
             devices:
                 Devices {
@@ -141,6 +150,7 @@ impl Permissions {
                     camera,
                 },
             engine: Engine { nested_sandboxes },
+            launch,
         } = self;
         let user = user_folders.iter().map(|(f, access)| {
             let (named, usual) = (format!("your {f:?} folder"), home.join(format!("{f:?}")));
@@ -238,6 +248,11 @@ impl Permissions {
                 "send all passwords in your keyring to anyone",
             ),
             (
+                *ssh_agent,
+                Dangerous,
+                "log in to computers, also this one, and sign as you, with your SSH keys",
+            ),
+            (
                 *media_keys,
                 Harmless,
                 "answer media keys, lock the screen or keep it on",
@@ -258,27 +273,62 @@ impl Permissions {
                 "use and recognise your game controllers, and fake their presses for other programs",
             ),
             (
+                *all_of_usr,
+                ThinkTwice,
+                "read all of /usr, also what you keep there, and reach any program that listens there",
+            ),
+            (
                 *nested_sandboxes,
                 SomeAccess,
                 "build sandboxes, with more of the kernel in reach",
             ),
         ];
         let on = switches.into_iter().filter(|s| s.0);
-        folders.chain(on.map(|s| (s.1, s.2.into()))).collect()
+        let starts = launch.starts().filter(|start| !start.1.is_empty());
+        folders
+            .chain(on.map(|s| (s.1, s.2.into())))
+            .chain(starts.map(|start| (ThinkTwice, start.2)))
+            .collect()
+    }
+}
+
+impl Launch {
+    // Each start option by the key of its row (apps.rs), with its text, empty where
+    // the person gave no launch arguments, and what the app may do by it. That holds
+    // the whole text, as a yes is to that.
+    pub(crate) fn starts(&self) -> impl Iterator<Item = (String, &str, String)> {
+        let arguments = &self.arguments[..];
+        let arguments = (ARGUMENTS.into(), arguments, quoted(arguments));
+        let variables = self.variables.iter().map(|(name, value)| {
+            let what = format!("the variable {}", quoted(format!("{name}={value}")));
+            (format!("{VARIABLE}{name}"), &value[..], what)
+        });
+        iter::once(arguments)
+            .chain(variables)
+            .map(|(key, text, what)| {
+                let words = format!(
+                "start with {what}, which can weaken the app's own protections or send its data \
+                 elsewhere"
+            );
+                (key, text, words)
+            })
     }
 }
 
 // What SAM asks the person, on a terminal or through the program that asks
 // for it (sam-jail.rs): its title, the word that means yes, what SAM says,
 // and what the app may do after a yes, each with its rating, the riskiest
-// last, right above where they answer; nothing where it only deletes. `keep`
-// names a second yes, which deletes less, as it keeps what an app saved, and is
-// empty for a question without one. `page` is for a program alone: the page of a
-// new app, on which the person may change a setting instead of an answer
-// (apps::page), and null for any other question.
+// last, right above where they answer; nothing where it only takes something away.
+// `deletes` says whether a yes deletes something. That is so for each question
+// without such a list but one, which only changes settings (apps::set). `keep` names a
+// second yes, which takes less: it keeps what an app saved, or leaves the apps as they
+// are that may stop working. It is empty for a question without one. `page` is for a
+// program alone: the page of a new app, on which the person may change a setting
+// instead of an answer (apps::page), and null for any other question.
 pub struct Question {
     pub title: &'static str,
     pub button: &'static str,
+    pub deletes: bool,
     pub keep: &'static str,
     pub says: String,
     pub may: Vec<(Risk, String)>,
@@ -296,6 +346,7 @@ impl Question {
         Question {
             title,
             button,
+            deletes: may.is_empty(),
             keep: "",
             says,
             may,
@@ -324,7 +375,8 @@ impl Question {
     pub fn json(&self) -> Value {
         let may = self.may.iter();
         let may = may.map(|(risk, words)| json!({"rating": risk, "words": words}));
-        json!({"title": self.title, "button": self.button, "keep": self.keep, "says": self.says,
-               "may": may.collect::<Vec<_>>(), "page": self.page})
+        json!({"title": self.title, "button": self.button, "deletes": self.deletes,
+               "keep": self.keep, "says": self.says, "may": may.collect::<Vec<_>>(),
+               "page": self.page})
     }
 }

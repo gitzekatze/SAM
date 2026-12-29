@@ -32,20 +32,21 @@ pub fn icon(file: &str, size: i32) -> gtk::Image {
     image
 }
 
-// A row with the icon `image`, `name` on one line, `about` below it, and at the
-// end `label`, which a screen reader hears of first: it reads by itself only
-// what describes the row. The texts ask for little room and get all that is
-// left: `name` is cut short at `cut`, and the first line of `about` where it
-// would take more than three, but what SAM says below that never is. Where that is
-// not enough, what stands at the end goes below them. Also gives the part that
-// takes more for the end.
-fn row(
+// A row with the icon `image`, `name` on one line, `about` and the labels `tags`
+// below it, and at the end the labels `is`, which a screen reader hears of first: it
+// reads by itself only what describes the row. The texts ask for little room and
+// get all that is left: `name` is cut short at `cut`, and the first line of `about`
+// where it would take more than three, but what SAM says below that never is. Where
+// that is not enough, what stands at the end goes below them. Also gives the parts
+// that take more before the icon and for the end.
+pub fn row(
     image: &str,
     name: &str,
     cut: pango::EllipsizeMode,
     about: &str,
-    label: Label,
-) -> (ListBoxRow, adw::WrapBox) {
+    is: &[Label],
+    tags: &[Label],
+) -> (ListBoxRow, gtk::Box, adw::WrapBox) {
     let line = |says: &str, styles: &[&str]| {
         Label::builder()
             .label(says)
@@ -70,8 +71,17 @@ fn row(
         }
         text.append(&more);
     }
-    let says = format!("{}\n{about}", label.label());
-    let end = room(&[label]);
+    if !tags.is_empty() {
+        // They ask for one line: the toolkit makes a row at least as high as its texts
+        // are at the width that they ask for, however wide it is.
+        text.append(&room(tags));
+    }
+    let words = |labels: &[Label]| {
+        let words: Vec<_> = labels.iter().map(|label| label.label()).collect();
+        words.join(", ")
+    };
+    let says = format!("{}\n{about}\n{}", words(is), words(tags));
+    let end = room(is);
     end.set_valign(Align::Center);
     end.prepend(&text);
     let all = gtk::Box::builder().spacing(12);
@@ -79,8 +89,8 @@ fn row(
     all.append(&icon(image, 36));
     all.append(&end);
     let row = ListBoxRow::builder().child(&all).build();
-    row.update_property(&[Property::Label(name), Property::Description(&says)]);
-    (row, end)
+    row.update_property(&[Property::Label(name), Property::Description(says.trim())]);
+    (row, all, end)
 }
 
 impl Main {
@@ -114,15 +124,16 @@ impl Main {
     // ends the read.
     pub async fn read(self: &Rc<Self>, stop: &gio::Cancellable) {
         let list = async {
-            let mut named = sam::<Locations>(&self.window, &["locations".as_ref()], stop).await?;
+            let mut named = sam::<Locations>(&self.window, &["locations"], stop).await?;
             if !self.asked.get() {
                 self.locations(&mut named);
             }
-            sam::<List>(&self.window, &["list".as_ref()], stop).await
+            sam::<List>(&self.window, &["list"], stop).await
         };
         match list.await.map(List::sorted) {
-            // The next read, asked for meanwhile, shows what holds.
-            Ok(_) if self.asked.get() => {}
+            // The next read, asked for meanwhile, shows what holds, and so does the one
+            // after a change: while SAM writes, an app can look as if it needs a review.
+            Ok(_) if self.asked.get() || self.sheet().is_some_and(|s| s.changes.get()) => {}
             Ok(list) => {
                 // One of the same ID that comes later is another add.
                 let has = |id: &String| list.apps.iter().any(|app| app.app == *id);
@@ -171,12 +182,30 @@ impl Main {
         row.is_ancestor(rows).then(|| row.widget_name())
     }
 
+    // The icon in small. A page has many of the same, so the window reads the file only
+    // once, until the list shows anew.
+    pub fn small(&self, file: &str) -> gtk::Image {
+        let mut icons = self.icons.borrow_mut();
+        let seen = icons.entry(file.into()).or_insert_with(|| icon(file, 16));
+        match seen.paintable() {
+            None => icon("", 16),
+            Some(seen) => gtk::Image::builder()
+                .paintable(&seen)
+                .pixel_size(16)
+                .build(),
+        }
+    }
+
     // Shows what the filter and the search take of `list`. The row that has the
     // focus keeps it. The app `last` gets it, unless something else is open by
-    // now. Where that row is gone, the button that adds an app gets it.
+    // now. Where that row is gone, the button that adds an app gets it. The
+    // Permission Manager, which may lie over the list, then shows the same apps, and
+    // has their labels and settings read anew.
     fn show(self: &Rc<Self>, list: List) {
+        self.icons.take();
         let last = self.last.take();
-        let at = if last.is_empty() || self.split.shows_content() {
+        let several = self.several.borrow().clone();
+        let at = if last.is_empty() || several.is_some() || self.split.shows_content() {
             self.at(&self.list)
         } else {
             Some(last.into())
@@ -230,6 +259,11 @@ impl Main {
             }
         }
         self.shown.replace(Some(list));
+        if let Some(several) = &several {
+            several.list();
+            several.sheet.again.set(true);
+            self.asked.set(true);
+        }
     }
 
     // Shows on `side` the `apps` SAM has, and puts their rows into `all`.
@@ -250,7 +284,8 @@ impl Main {
                 "" => pango::EllipsizeMode::Middle,
                 _ => pango::EllipsizeMode::End,
             };
-            let (row, _) = row(&app.icon, &app.name, cut, says.trim(), state(app.is()));
+            let is = [state(app.is())];
+            let (row, ..) = row(&app.icon, &app.name, cut, says.trim(), &is, &[]);
             row.set_tooltip_text(Some(&app.shown));
             row.set_widget_name(&app.app);
             let id = app.app.clone();
@@ -284,7 +319,7 @@ impl Main {
             let (folder, name) = file.shown.rsplit_once('/').unwrap_or_default();
             // Its version stands at the end.
             let cut = pango::EllipsizeMode::Middle;
-            let (row, end) = row("", name, cut, folder, state(""));
+            let (row, _, end) = row("", name, cut, folder, &[state("")], &[]);
             row.set_tooltip_text(Some(&file.shown));
             row.set_widget_name(&file.path);
             let (path, of) = (PathBuf::from(&file.path), file.of.clone());
@@ -443,12 +478,14 @@ impl Main {
                 let question = Question {
                     title: "Let the App Unpack Itself?".into(),
                     button: "Unpack".into(),
+                    deletes: false,
+                    keep: String::new(),
                     // It names the file, and what the app's own code may do.
                     says: notes.join("\n\n"),
                     may: vec![],
                     page: None,
                 };
-                if ask::agreed(window, &question, "", false).await {
+                if ask::agreed(window, &question, "").await == "yes" {
                     return Box::pin(self.add_one(file, of, true)).await;
                 }
             }

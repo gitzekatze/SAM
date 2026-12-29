@@ -35,15 +35,45 @@ words.
   too. Do not go back to an older copy of this new SAM after that. It calls each
   app that this one added or updated, or whose files it keeps, broken and advises
   to remove it, which deletes what the app saved.
-- Presets, repair tools, translations and updates by SAM itself were parts of
-  the earlier SAM and are not in this one. Its whole code and its notes stay
-  in the history under the tag `archive/todays-sam`.
+- The window has its Permission Manager again: a page with all your sandboxed apps
+  and the labels for what each may do. Choose one app to change its settings, or
+  several to compare them and to change them together, by one question. *Undo*
+  takes the last change back. Filters leave the apps that have a label or do not,
+  run, need a review, or may not start.
+  [The guide](docs/guide.md#see-and-change-what-an-app-may-do) says how.
+- You can save the settings of an app as a preset with a name of your own, and
+  give them to other apps: under "My Presets" on an app's page and in the Permission
+  Manager. The page of a new app applies a preset, too. "My Presets" in the menu shows
+  them all, where you make, change and delete them. On the command line it is
+  `sam-jail set preset:NAME like=ID`, then `sam-jail set ID like=preset:NAME`. SAM
+  asks before a preset gives an app anything new, and says what it takes from the app.
+  `sam-jail presets` shows your presets, and `sam-jail uninstall` now asks about them,
+  too. The reply
+  of `sam-jail set` for scripts now says for one app, too, how to take the change
+  back. [The guide](docs/guide.md#save-settings-as-a-preset) says how it works.
+- Repair tools, translations and updates by SAM itself were parts of the earlier
+  SAM and are not in this one, nor are the presets that you made with it. Its
+  whole code and its notes stay in the history under the tag
+  `archive/todays-sam`.
 - When you remove an app, or all of SAM, SAM asks whether to keep what was saved:
   logins, settings and files. The app's AppImage gets them back when you add it
   again, after a question. On a terminal the answer is now the word "delete" or
   "keep" and no longer "y", and a script keeps the files with `--keep-data`. In
   the window, *Remove…* still deletes everything.
   [The guide](docs/guide.md#remove-an-app) says how it works.
+- On the command line, `sam-jail set` changes several apps at once and asks one
+  question, which names every risk with the apps that it is about. An app that it
+  cannot change, for example because it runs, is left out by name with the reason,
+  and the command then ends with the exit code 3. The reply for scripts holds the
+  words that take the change back. Where the change takes from one of the apps what
+  SAM proposed for it, SAM asks first and names what goes, as that app may stop
+  working. You can then change only the others. `sam-jail info` shows several apps at
+  once, too: each value that a permission has among them, with the apps that have it.
+  [The guide](docs/guide.md#see-and-change-what-an-app-may-do) shows how.
+- SAM now asks before it gives an app a new folder that is a link to another
+  place, also where the app may only read it, and says where the link leads. This
+  does not hold for your own folders such as Documents. A script that gives an
+  app such a link now gets the answer `needs-yes`.
 - On the command line, SAM closes an app that runs before it removes it, once you
   said yes. In the window, you still close it yourself first.
 - An app can use your game controllers with a permission of its own, also one
@@ -57,6 +87,20 @@ words.
   on, and with neither can an app control your mouse and keyboard. Sharing the
   screen needs [WirePlumber](docs/permissions.md#wireplumber) before 0.5.15 or
   from 0.5.20 on, as the versions between would open your microphone with it.
+- An app can read [all of `/usr`](docs/permissions.md#all-of-usr) with a new
+  permission, for example an editor that starts compilers. It can change nothing
+  there, but reach a program that listens there. The permission is rated "Think
+  twice" and off until you turn it on.
+- An app can use your [SSH agent](docs/permissions.md#ssh-agent) with a new
+  permission, for example an editor that sends your work to a server with Git. It
+  can log in to computers and sign as you, but not copy your keys. SAM rates this
+  Dangerous, and it is off until you turn it on.
+- SAM can start an app with your own options each time: launch arguments such as
+  `--disable-gpu`, and variables such as `QT_SCALE_FACTOR=1.5`. You store them for
+  one app with `sam-jail set`, and SAM asks before each new one and each change.
+  [The guide](docs/guide.md#give-an-app-options-for-each-start) shows how, and
+  [Permissions](docs/permissions.md#launch-arguments-and-variables) says which
+  variables SAM keeps for itself.
 - An app with the graphics card finds CUDA's libraries in `/opt` and
   `/usr/local`. Where a link outside `/usr` leads to them that is not root's,
   SAM leaves them out, as an app could have made it, and names the link.

@@ -5,9 +5,11 @@ which usually may do everything that you may do. A sandbox is a closed room for
 an app: it sees only what you allow.
 
 You can use SAM in its window or on the command line. Both do the same, but for
-two things that only the command line does: removing SAM as a whole, and keeping
-what a removed app saved. Start the window from your application menu or with
-`sam-jail-gui`. `sam-jail help` lists all commands.
+three things that only the command line does: removing SAM as a whole, keeping
+what a removed app saved, and
+[giving an app options for each start](#give-an-app-options-for-each-start). Start
+the window from your application menu or with `sam-jail-gui`. `sam-jail help` lists
+all commands.
 
 SAM's window shows your apps on the left. Click one, or press Enter on it, and
 SAM shows its page on the right. A narrow window shows one side at a time, and
@@ -190,7 +192,9 @@ sam-jail run appimage-example-1
 - **To open a file with it,** use "Open With" in your file manager, or
   `sam-jail open appimage-example-1 ~/Downloads/picture.png`. The app gets this
   one file, and nothing else of its folder.
-- **To give an app arguments,** put them behind `--`, for example
+- **To give an app arguments** for this one start (you can also
+  [store some for each start](#give-an-app-options-for-each-start)), put them behind
+  `--`, for example
   `sam-jail run appimage-example-1 -- --new-window`. If an argument names a
   file, write its full path there, without a link on the way (`realpath FILE`
   prints it), as SAM hands the arguments on as you typed them. Hand the app that
@@ -256,22 +260,173 @@ it may do now. In a low window only the first of them stays.
 What every app with a window may do has no label, and neither do a few settings
 of little risk. The list below shows everything.
 
+*Permission Manager*, above the list of your apps, shows all sandboxed apps at once
+with these labels. Search them, and check the ones that you want to look at:
+
+- The buttons *Running*, *Needs review* and *May not start* each leave the apps in
+  the list of which that is true. An app may not start where it failed at once the
+  last time, is damaged, or has a changed AppImage.
+- Click a label above the list to see only the apps that have it, once more for only
+  those that do not, and a third time for all. Apps of which SAM cannot tell what they
+  may do are hidden meanwhile.
+- **One app** has the same settings there as on its own page, and you change them
+  in the same way. *Open App Page* leads to that page.
+- **Several apps** stand side by side: each permission has a row for each value that
+  it has among them, for example "No network for 2 of the 3 selected apps". A change
+  there is one of all apps in that row. The arrow at its end shows each of them, to
+  change one alone. SAM leaves out apps that run, and names them at the top.
+- SAM asks once before several apps get something risky, and names each of them. It
+  also asks before it takes from an app what it proposed for it. *Change Only the
+  Others* then leaves that app as it is. The command line has the same question,
+  see below.
+- *Undo* in the message at the bottom takes the last change back. SAM asks again
+  where that gives something risky. The message goes after a while, and at your next
+  change.
+- An app that a filter or the search hides stays chosen, so a change is about it too.
+  The window says how many of the chosen apps are hidden.
+- Click a check mark, or press the space bar on a row, to choose an app beside the
+  others. A click on the row chooses that app alone. Hold Shift to choose all from
+  the last one up to this one. *Select all* chooses every app that the list shows.
+- In a narrow window, *Change Them* leads from the list to the settings.
+
 **On the command line:** `info` shows every permission with its key and its
 possible values, and `set` changes one or several:
 
 ```sh
 sam-jail info appimage-example-1
+sam-jail info appimage-example-1 appimage-other-1
 sam-jail set appimage-example-1 network.access=full
 sam-jail set appimage-example-1 files.user_folders.pictures=read-only desktop.sound=off
 sam-jail set appimage-example-1 folder:/mnt/photos=read-only
+sam-jail set appimage-example-1 appimage-other-1 network.access=off
 ```
 
+- The second line above shows two apps at once: each value that a permission has
+  among them, with the apps that have it. The rating is that of the app for which
+  it is riskiest. An app that SAM cannot show is left out: SAM names it and says
+  why.
 - Close the app first. A change holds from its next start on.
-- SAM asks before it gives anything that is rated *Think twice* or *Dangerous*.
-  Taking a permission away needs no question, with one exception: an app may
-  change a folder in which you kept a smaller one read-only, and you take that
-  smaller one away.
+- SAM asks before it gives anything that is rated *Think twice* or *Dangerous*,
+  and before it gives a folder that is a link to another place, unless it is one
+  of your own folders such as Documents. Taking a permission away needs no
+  question, with two exceptions: an app may change a folder in which you kept a
+  smaller one read-only, and you take that smaller one away; or you change several
+  apps at once, as told below.
 - `folder:PATH=off` takes a folder away.
+- The last line above changes two apps at once. Where such a change needs your
+  yes, SAM asks one question for all, and each line of it names the apps that get
+  something new. An app that SAM cannot change, for example because it runs, is
+  left out: SAM names it, says why, and changes the others. The command then ends
+  with the exit code 3, so that a script does not take the change for done.
+- An app may stop working without something that SAM proposed for it. So where a
+  change of several apps at once takes such a thing away, SAM asks first, and names
+  the app and what it loses:
+
+  ```
+  One app may stop working, as SAM takes away what it proposed for it:
+  appimage-example-1: "Network access"
+  To change only the others, type keep. To change all, type yes:
+  ```
+
+  With `keep`, the named app stays as it is. The others get the whole change, also
+  what is *Dangerous* in it, and SAM ends with 3, too. Where each of the apps would
+  lose something of the kind, there is only yes or no.
+
+### Save settings as a preset
+
+A preset is a set of permissions under a name that you choose. Save one from an
+app whose settings you like, and give it to other apps.
+
+**In the window,** the block *My Presets* stands below the settings on an app's page,
+and in the Permission Manager:
+
+- **To save the settings of the app,** type a name into *Name for the new preset*, and
+  press Enter or the button with the check mark. In the Permission Manager this works
+  while one app is chosen.
+- **To give an app a preset,** choose it from the list and press *Apply*. In the
+  Permission Manager all the apps that you chose get it. A new app can get one, too,
+  before you press *Create Sandbox*. The list is there once you have a preset that SAM
+  can use, and stays at the one that you chose last. While an app runs, close it first.
+
+*My Presets* in the menu opens the page with all of them. A label says how risky each
+one is, unless it allows nothing:
+
+- **+** makes a preset that allows nothing yet, and opens it.
+- Click a preset to see and change what it holds.
+- The red bin deletes one, after a question.
+- If SAM cannot use a preset, for example because its file is damaged, it says why
+  there. You can delete it then, or replace it: save settings under its name.
+
+**On the command line:**
+
+```sh
+sam-jail set preset:Offline like=appimage-example-1
+sam-jail set preset:Offline network.access=off
+sam-jail set appimage-other-1 appimage-third-1 like=preset:Offline
+sam-jail presets
+sam-jail remove preset:Offline
+```
+
+- The first line saves what the app may do now. Without `like=`, SAM saves an
+  empty preset, which allows nothing. If you have a preset with this name
+  already, SAM asks before it replaces it.
+- The second line changes the preset itself, with the same keys as for an app.
+- The third line gives two apps what the preset holds. It also **takes away** what
+  the preset does not hold, and folders that you added to the app. SAM asks before
+  a preset gives an app anything new, also what is rated *Harmless* or *Some
+  access*, and the question says what SAM takes from each app. Where the preset
+  gives nothing new and only takes away, SAM does not ask, but says what it took.
+  With several apps it asks there too, if one of them loses what SAM proposed for it,
+  and you can change only the others, as above.
+- `presets` shows each preset with what it allows, and the last line deletes one,
+  after a question.
+- `presets` shows the keys that are on; `set` refuses any that no preset holds.
+- If a name has a space in it, put the whole word in quotes:
+  `sam-jail set "preset:My games"`.
+
+Both in the window and on the command line:
+
+- An app gets a copy. If you change, replace or delete the preset later, the app
+  keeps its settings until you give it the preset again.
+- A preset holds the network, folders, sound, devices and most of the desktop. It
+  leaves alone what depends on the single app: X11, Wayland, the graphics card, the
+  desktop services, the input method, sandboxes of its own, the files that you open
+  with it, your SSH agent, all of `/usr`, and the options for each start (below).
+  So an app that may use your SSH agent still may after you gave it a preset. SAM
+  says which risky ones of these stay on.
+
+### Give an app options for each start
+
+Some help pages tell you to start an app with an option, such as `--disable-gpu`, or
+with a variable, such as `QT_SCALE_FACTOR=1.5`. Store it, and SAM hands it to the app
+at each start, also from your menu:
+
+```sh
+sam-jail set appimage-example-1 launch.arguments="--disable-gpu --new-window"
+sam-jail set appimage-example-1 variable:QT_SCALE_FACTOR=1.5
+```
+
+- The first line replaces all launch arguments that the app had, so name them all.
+  SAM cuts them at spaces, also inside quotes, so none can hold a space.
+- Each variable stands for itself, and its value may hold spaces.
+- To take them away, leave the value empty: `launch.arguments=` or
+  `variable:QT_SCALE_FACTOR=`.
+- SAM shows you the whole text and asks, as such an option can weaken the app's own
+  protections or send its data elsewhere. Say yes only if you know what it does.
+- Write no password in the launch arguments, as others who use this computer can
+  read them while the app runs. They can also read the command `sam-jail set` while
+  it runs, also while it waits for your answer, and your shell may keep it in its
+  history. The words of [`undo`](json.md) hold the old value, too.
+- So for a secret in a variable, such as `TOKEN`, close the app and write it by hand
+  into the file `~/.local/share/sam-jail/apps/appimage-example-1/permissions.toml`:
+  `TOKEN = "the secret"` below the line `[launch.variables]`. If that line is not
+  there, write it at the end of the file first. Then confirm the change with
+  `sam-jail review appimage-example-1`, which shows the secret on your screen.
+- You can change them only on the command line. In the window, the app's page has a
+  line for each under "Launching": rest the mouse on it to read the whole text.
+
+[Permissions](permissions.md#launch-arguments-and-variables) says which variables
+SAM sets itself, and in what order the app gets its arguments.
 
 ### Menu entries of other programs
 
@@ -380,7 +535,8 @@ SAM refuses these folders, whatever you set:
 
 Some of this every app may read without being asked for: the parts of `/usr` and
 `/etc` that programs need, such as libraries and certificates, and the fonts,
-themes and icons in your home.
+themes and icons in your home. A setting of its own,
+[All of /usr](permissions.md#all-of-usr), lets an app read the rest of `/usr` too.
 
 What helps is a folder of its own: put the app's work into a folder such as
 `~/Pictures/Example` and allow that one.
@@ -446,6 +602,9 @@ with it depends on what the app gets:
   [what a removed app saved](#use-again-what-a-removed-app-saved):** the script
   must also name that app, with `--for` and its ID, whatever else it names.
 
+For an app that you have, each of these commands may name it, with `--for` and
+its ID. Without that, a file from another path becomes a new app.
+
 SUM is the SHA-256 checksum of the AppImage, a number that fits only this exact
 file. Take it from the people who publish the app, if they name it; `sha256sum`
 prints it for a file that you have. SAM's refusal names it, too, but a script
@@ -484,6 +643,7 @@ that takes it from there agrees to whatever file lies there.
    | It cannot share your screen | Screen sharing, and Desktop services. If both are on, start the app from a terminal: SAM says there what your desktop lacks, often a [newer WirePlumber](permissions.md#wireplumber) |
    | It does not find your game controller | Game controllers. If that is on, start the app again while the controller is there |
    | It forgets your login | Passwords & keyring. Read [what that means](permissions.md#desktop) first |
+   | It cannot use your SSH keys, for example for Git | SSH agent. Read [what that means](permissions.md#ssh-agent) first. If it is on, the log says whether SAM found your agent. "SSH_AUTH_SOCK is not set" means that no agent told SAM where it is, often as it is set up for your terminal alone: start the app from there |
 
    An app can print anything, also a false reason. Allow only what fits the
    app.
@@ -550,11 +710,15 @@ sam-jail uninstall
 
 This removes every app as described above, and then SAM's own folders. SAM asks
 once before that, and here too you can keep what the apps saved, for example to
-install SAM anew: it stays in `~/.local/share/sam-jail`, with the
+install SAM anew: it stays in `~/.local/share/sam-jail`, with your
+[presets](#save-settings-as-a-preset) and the
 [places where you had SAM look for AppImages](#where-sam-looks-for-appimages).
-Outside the apps' private homes SAM leaves every file that it did not make, and
-so your AppImages. If something cannot go, for example because an app still
-runs, SAM goes on with the rest and names what stays and why.
+If you keep nothing, these go too. But where an app cannot go, your presets stay,
+and SAM says so. Where SAM has no app any more, it asks nothing and keeps your
+presets; `sam-jail uninstall --yes` deletes them. Outside the apps' private homes
+SAM leaves every file that it did not make, and so your AppImages. If something
+cannot go, for example because an app still runs, SAM goes on with the rest and
+names what stays and why.
 
 SAM's programs stay, because SAM cannot know how they were installed.
 [Install SAM](install.md#remove-sam) says how to remove the package, and
@@ -589,6 +753,7 @@ grep -l -e --app-id ~/.local/share/applications/sam-*.desktop
 |---|---|
 | Each app: its copy, its private home, its permissions; of a removed app, what you kept | `~/.local/share/sam-jail/apps/ID/` |
 | Where you had SAM look for AppImages | `~/.local/share/sam-jail/searched/` |
+| Your presets | `~/.local/share/sam-jail/presets/NAME.toml` |
 | Logs | `~/.local/state/sam-jail/logs/ID/` |
 | Menu entries | `~/.local/share/applications/sam-ID.desktop` |
 | Entries of other programs that SAM hid | `NAME.sam-ID-NUMBER` in `~/.local/share/applications/` or `~/.config/autostart/`; where SAM covers one, a file of SAM's own as `NAME.desktop` |
