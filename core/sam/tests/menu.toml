@@ -731,7 +731,8 @@ as before
 # them (`sorts`). One that starts the AppImage again is named, and hidden when
 # the person turns the setting on once more. With the setting off SAM brings back
 # what is as SAM left it, also the new one. It leaves all else, with what it kept
-# of it, names both, and does not touch what the link leads to.
+# of it, names both, and does not touch what the link leads to. "unread" is gone,
+# and SAM can no longer read what it kept of it: that must stay, too.
 since = ['''
 format = 1
 ''', '''
@@ -740,19 +741,20 @@ Name=App
 ''', '''
 sorts() { { echo '[Desktop Entry]'; tail -n +2 $1 | LC_ALL=C sort; } >new; mv new $1; }
 run="Exec=$image"; mkdir -p $menu $system; export XDG_DATA_DIRS="$PWD/sys"
-for name in added anew gone link shown sorted; do put $menu/$name "Name=$name" "$run"; done
+for name in added anew gone link shown sorted unread; do put $menu/$name "Name=$name" "$run"; done
 for name in covered mine removed; do put $system/$name "Name=$name" "$run"; done
 add | brief
 echo X-Tool=1 >>$menu/added.desktop; sorts $menu/sorted.desktop; sorts $menu/covered.desktop
 put $menu/anew 'Name=newer' "$run"; put $menu/mine 'Name=Mine' 'Exec=/bin/true'
 echo kept >target; ln -sf "$PWD/target" $menu/link.desktop
 sed -i /^Hidden=/d $menu/shown.desktop; rm $menu/gone.desktop $menu/removed.desktop
+chmod 0 $menu/unread.sam-$app; rm $menu/unread.desktop
 "$0" info $app | grep "^    The menu" | brief
 turn true | brief; turn off | brief | LC_ALL=C sort
 (cd $menu; LC_ALL=C ls | grep -v -e ^sam- -e ^mimeinfo; tail -n +1 anew.desktop gone.sam-* mine.desktop)
 cat target
 ''', '''
-hid added, anew, covered, gone, link, mine, removed, shown, sorted
+hid added, anew, covered, gone, link, mine, removed, shown, sorted, unread
 names anew
 names removed
 hid anew, removed
@@ -764,6 +766,7 @@ stays gone, kept gone.sam-appimage-app-1
 stays link, kept link.sam-appimage-app-1
 stays shown, kept shown.sam-appimage-app-1
 stays sorted, kept sorted.sam-appimage-app-1
+stays unread, kept unread.sam-appimage-app-1
 added.desktop
 added.sam-appimage-app-1
 anew.desktop
@@ -776,6 +779,7 @@ shown.desktop
 shown.sam-appimage-app-1
 sorted.desktop
 sorted.sam-appimage-app-1
+unread.sam-appimage-app-1
 ==> anew.desktop <==
 [Desktop Entry]
 Name=newer
