@@ -191,7 +191,9 @@ appimage-app-2
 
 # What the desktop shows of a start from the menu, by a notification service of
 # the row's own on a bus of its own, which writes down each call it gets:
-# service, replaced number, icon, title, text, buttons, hints and time. `runs`
+# service, replaced number, icon, title, text, buttons, hints and time; and a line
+# more where the command of the program that calls holds the title or the text, as
+# every user of the computer can read the commands of all. `runs`
 # gives the app a new program, `opens` starts it and shows how SAM ended and
 # what the service got, and journal.py hands SAM a socket for its errors, as
 # the desktop does, on which alone SAM looks for a reason in the app's output.
@@ -267,8 +269,16 @@ def called(bus, sender, path, interface, function, words, call):
     if os.path.exists("slow"):
         unanswered.append(call)
         return
+    words = words.unpack()
+    process = bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                            "GetConnectionUnixProcessID", GLib.Variant("(s)", (sender,)), None,
+                            Gio.DBusCallFlags.NONE, -1, None).unpack()[0]
+    with open(f"/proc/{process}/cmdline", encoding="utf-8", errors="replace") as file:
+        command = file.read()
     with open("told", "a", encoding="utf-8") as told:
-        print(*words.unpack(), sep=" | ", file=told)
+        print(*words, sep=" | ", file=told)
+        if words[3] in command or words[4] in command:
+            print("every user of the computer can read this in the command of its sender", file=told)
     call.return_value(GLib.Variant("(u)", (1,)))
 
 def connected(bus, name):
