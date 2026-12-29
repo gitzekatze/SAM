@@ -129,9 +129,8 @@ pub fn check(main: &Rc<Main>) {
                 "missing" => "dialog-error-symbolic",
                 _ => "content-loading-symbolic",
             };
-            let row = ask::row(&format!("{}: {}", point.name, point.state), &point.says);
-            row.add_prefix(&gtk::Image::from_icon_name(icon));
-            group.add(&row);
+            let title = format!("{}: {}", point.name, point.state);
+            group.add(&ask::signed(icon, &title, &point.says));
         }
         let shown = adw::PreferencesPage::new();
         shown.add(&group);

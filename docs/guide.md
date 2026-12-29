@@ -50,9 +50,24 @@ asks you to weaken your computer.
 
 ## Add an app
 
-**In the window:** press the *+* above the list and choose the AppImage, or drop
-the file on the window. The list also shows the AppImages that SAM found on your
-computer.
+**In the window:** pick the AppImage under *Not sandboxed*, where SAM shows those
+that it found on your computer. For any other one, press the *+* above the list,
+or drop the file on the window. SAM opens one file at a time.
+
+1. SAM unpacks the file in a sealed box, which takes some seconds, and opens its
+   page. Nothing of the app has run by then.
+2. Read the *Overview* at the top of the page. It names all that the app may do.
+   The riskiest comes first, and the label above the app's name says how risky
+   the settings are as a whole.
+3. Change what you do not agree with, further down on the page. SAM judges the
+   settings anew after each change.
+4. Press *Create Sandbox*. SAM stores exactly the settings that the page shows,
+   and the app's own page opens. The button works once you have come past
+   everything rated *Think twice* or *Dangerous*. In a small window, scroll down
+   for that. For something *Dangerous*, also turn on the switch below the list.
+
+To add nothing, go back or pick something else. SAM then keeps nothing of the
+file, and forgets what you changed.
 
 **On the command line:** `sam-jail list` shows your apps and the AppImages that
 SAM found. Then name the file:
@@ -81,8 +96,8 @@ Do you agree? [y/N]
 Read the list before you answer. The word in brackets says how much harm the
 app could do with it, from *Harmless* over *Some access* and *Think twice* to
 *Dangerous*. [Permissions](permissions.md) explains each line. If you agree to
-only a part of it, agree, and take the rest away before you start the app for
-the first time. If you do not agree, SAM adds nothing.
+only a part of it on the command line, agree, and take the rest away before you
+start the app for the first time. If you do not agree, SAM adds nothing.
 
 After your yes, SAM gives the app
 

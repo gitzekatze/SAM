@@ -10,6 +10,7 @@ mod head;
 mod left;
 mod list;
 mod look;
+mod new;
 mod pages;
 mod window;
 
@@ -52,7 +53,7 @@ fn main() -> glib::ExitCode {
     app.connect_open(move |app, files, _| {
         app.activate();
         let main = window.get_or_init(|| window::open(app));
-        main.add(files.iter().map(|file| file.path()).collect(), "");
+        main.handed(files.iter().map(|file| file.path()).collect());
     });
     app.run()
 }

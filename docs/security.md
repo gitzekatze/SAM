@@ -1163,7 +1163,13 @@ For a new app without a permissions file, the
 program can also answer with a change of one setting. SAM then judges the
 settings and all places anew and asks again, and adds the app only with a yes
 to the last question. SAM's window decides nothing itself: it runs `sam-jail`,
-and shows what an app says of itself as plain text.
+and shows what an app says of itself as plain text. A new app has a page there,
+and only the button *Create Sandbox* says yes. It works half a second after each
+question at the earliest, and once the person came past all that is rated *Think
+twice* or *Dangerous* and new to them; what is *Dangerous* needs a switch too.
+The yes to any other question of SAM's in the window waits in the same way. To go
+elsewhere is a no, and as long as the page is open, no other program can put
+another file in its place.
 
 **Limits**
 

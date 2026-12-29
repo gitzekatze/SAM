@@ -1,18 +1,20 @@
 // The window itself: the list on the left, below what filters and searches it
-// (left.rs), and on the right the page of the app that is open, or the start
-// page where none is, with the log and the check of this computer above it; its
-// bar with the shield, which leads to the start page, and the menu; and what it
-// reads anew. A narrow window shows one side at a time: the right one as long as
-// something is open there.
+// (left.rs), and on the right the page of the app that is open, or of one that SAM
+// does not have yet, or the start page where none is, with the log and the check
+// of this computer above it; its bar with the shield, which leads to the start
+// page, and the menu; and what it reads anew. A narrow window shows one side at a
+// time: the right one as long as something is open there.
 
 use crate::app::AppPage;
 use crate::call::{List, Row};
 use crate::left::{sign, Left};
+use crate::new::NewPage;
 use crate::{ask, pages, ID};
 use adw::prelude::*;
 use adw::{gdk, gio, glib, gtk};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -28,25 +30,30 @@ pub struct Main {
     pub split: adw::NavigationSplitView,
     pub pages: adw::NavigationView,
     pub toasts: adw::ToastOverlay,
-    // The left side; in it, what holds the list, the rows of its apps, the list
-    // it shows, and the app whose page was open last, whose row gets the
+    // The left side; in it, what holds the list, all its rows, the list it shows,
+    // and the app or the file whose page was open last, whose row gets the
     // keyboard's focus.
     pub left: Left,
     pub list: adw::Bin,
-    pub apps: RefCell<gtk::ListBox>,
+    pub rows: RefCell<Vec<gtk::ListBoxRow>>,
     pub shown: RefCell<Option<List>>,
     pub last: RefCell<String>,
     pub hints: RefCell<Hints>,
     pub runs: RefCell<Vec<Run>>,
-    // An add is under way: one at a time, as each may ask.
+    // An add is under way: one at a time, as each may ask, but one that got a no
+    // counts no more. And the page of the new app that it is about, if any, until
+    // the person's yes.
     pub adds: Cell<bool>,
+    pub new: RefCell<Option<Rc<NewPage>>>,
     // What the check of this computer shows; whether one is under way; and
     // what the list says of the last one, if not all is well.
     pub computer: adw::Bin,
     pub checks: Cell<bool>,
     pub warns: Cell<&'static str>,
-    // The app page that is open, to read it anew.
+    // The app page that is open, to read it anew; and whether the rarely needed
+    // rows of the page that shows are open.
     pub open: RefCell<Option<Rc<AppPage>>>,
+    pub rare: Cell<bool>,
     // A read is under way; somebody asked for one.
     reads: Cell<bool>,
     pub asked: Cell<bool>,
@@ -73,18 +80,44 @@ pub fn below(banner: &impl IsA<gtk::Widget>, shown: &impl IsA<gtk::Widget>) -> g
 }
 
 // Gives `row` the keyboard's focus, to which its page scrolls, once it has a
-// layout; but never takes it from a dialog.
+// layout; but never takes it from a dialog. As that closes, it gives the focus
+// back to what had it before. That keeps it on the left. On the right the page was
+// built anew: what had it is gone, or is the way back, where the toolkit puts it as
+// a list closes above a page that is grey. There the row gets it.
 pub fn focus(row: &impl IsA<gtk::Widget>) {
-    row.add_tick_callback(|row, _| {
-        if row.height() == 0 {
+    let waited = Cell::new(false);
+    row.add_tick_callback(move |row, _| {
+        let window = row.root().and_downcast::<adw::ApplicationWindow>();
+        let asks = window.is_some_and(|window| window.visible_dialog().is_some());
+        if asks || row.height() == 0 {
+            waited.set(asks || waited.get());
             return glib::ControlFlow::Continue;
         }
-        let window = row.root().and_downcast::<adw::ApplicationWindow>();
-        if window.is_some_and(|window| window.visible_dialog().is_none()) {
+        let at = row.root().and_then(|root| root.focus());
+        let closes = |at: &gtk::Widget| at.ancestor(adw::Dialog::static_type()).is_some();
+        let split = row.ancestor(adw::NavigationSplitView::static_type());
+        let split = split.and_downcast::<adw::NavigationSplitView>();
+        let left = split.and_then(|split| split.sidebar()).map(Cast::upcast);
+        let page = row.ancestor(adw::NavigationPage::static_type());
+        let anew = |at: gtk::Widget| {
+            page != left && at.ancestor(adw::NavigationPage::static_type()) == page
+        };
+        if !waited.get() || at.is_none_or(|at| closes(&at) || anew(at)) {
             row.grab_focus();
         }
         glib::ControlFlow::Break
     });
+}
+
+// Has a screen reader hear of all in `top` whether it works now: the toolkit tells
+// it only of what is grey by itself, not of what is in something grey.
+pub fn grey(top: &gtk::Widget) {
+    top.update_state(&[gtk::accessible::State::Disabled(!top.is_sensitive())]);
+    let mut next = top.first_child();
+    while let Some(one) = next {
+        grey(&one);
+        next = one.next_sibling();
+    }
 }
 
 // Makes the window, which then reads the apps.
@@ -125,9 +158,8 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .build();
     let start = ask::start(
         "Select an AppImage",
-        "SAM lists your AppImages on the left. Pick a sandboxed one to start it, or to see and \
-         change what it may do. Before SAM adds another one, it shows what the app may do, and \
-         asks. Nothing of it runs before your yes.",
+        "SAM lists your AppImages on the left. Pick one to see and change what it may do, and to \
+         start it, or to create a sandbox for it. Nothing of a new one runs before your yes.",
     );
     let bare = adw::HeaderBar::builder().show_title(false).build();
     let first = page("Apps", &start, &bare);
@@ -181,16 +213,18 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         toasts,
         left,
         list,
-        apps: RefCell::default(),
+        rows: RefCell::default(),
         shown: RefCell::default(),
         last: RefCell::default(),
         hints: RefCell::default(),
         runs: RefCell::default(),
         adds: Cell::default(),
+        new: RefCell::default(),
         computer,
         checks: Cell::default(),
         warns: Cell::default(),
         open: RefCell::default(),
+        rare: Cell::default(),
         reads: Cell::default(),
         asked: Cell::default(),
     });
@@ -252,6 +286,7 @@ impl Main {
             .connect_search_changed(move |_| main.again());
         let main = self.clone();
         self.pages.connect_popped(move |_, _| {
+            main.leave();
             // Where nothing is left open, the way back leads to the list.
             if main.shows("start") {
                 main.split.set_show_content(false);
@@ -261,6 +296,7 @@ impl Main {
         let main = self.clone();
         self.split.connect_show_content_notify(move |split| {
             if !split.shows_content() {
+                main.leave();
                 // Beside the list the person may be elsewhere in it, and stays
                 // there. A narrow window has just brought them to it.
                 let open = main.open.take();
@@ -319,11 +355,30 @@ impl Main {
         }
     }
 
+    // The person goes elsewhere from the page of an app that SAM does not have
+    // yet, if one is open: that is a no.
+    pub fn leave(&self) {
+        let Some(new) = self.new.take() else { return };
+        new.leaves();
+        self.adds.set(false);
+        self.closes(&new.file);
+    }
+
+    // The page of `file` goes. The keyboard then comes to the file's row, unless
+    // it is in the list already.
+    pub fn closes(&self, file: &Path) {
+        if self.split.is_collapsed() || !self.aside() {
+            self.last.replace(file.to_string_lossy().into());
+        }
+        self.split.set_show_content(false);
+    }
+
     // Shows what the check of this computer found, over what is open. The person
     // asked for that, so the keyboard goes along, at once and to this very page:
     // while it slides in, the page before it can take the focus too, and loses
     // it to the list once it is out of sight.
     fn computer(&self) {
+        self.leave();
         self.clear();
         if !self.shows("computer") {
             self.pages.push_by_tag("computer");

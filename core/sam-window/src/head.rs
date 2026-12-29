@@ -2,14 +2,20 @@
 // icon, its name, its file, the labels for how it is and what it may do, and at
 // the right the buttons for what can be done with it. The app chooses its name
 // and its icon itself, so SAM's own name for it stands in the bar above them.
+//
+// The page of an app that SAM does not have yet has the same head, with a
+// sentence of SAM's for the name, no picture of the app's, and its file's name in
+// the bar. How risky it is stands above that sentence, so that no name, however
+// long, pushes it away.
 
 use crate::ask::call;
-use crate::call::{App, Row};
+use crate::call::{App, Page, Row};
 use crate::list::icon;
-use crate::look::{room, state, tags};
+use crate::look::{overall, room, state, tags};
 use adw::gtk;
 use adw::prelude::*;
 use gtk::accessible::Property;
+use gtk::Label;
 
 pub struct Head {
     all: gtk::Box,
@@ -37,7 +43,11 @@ fn line(cut: gtk::pango::EllipsizeMode, styles: &[&str]) -> gtk::Label {
 // icon goes as well, for the room beside it. All goes by the size of the page,
 // never of the head, whose size it changes. Of the breakpoints that fit, the
 // toolkit takes the last.
-pub fn page(title: &str, below: &impl IsA<gtk::Widget>) -> (adw::NavigationPage, Head) {
+//
+// Before SAM has the app (`asks`), the one button is wide, and goes below the
+// texts in a narrow page. There a low page leaves the path out, too: it stands
+// further down again, and the bar has the file's name.
+pub fn page(title: &str, below: &impl IsA<gtk::Widget>, asks: bool) -> (adw::NavigationPage, Head) {
     use adw::{BreakpointCondition as When, BreakpointConditionLengthType as Length};
     use gtk::pango::EllipsizeMode::{End, Middle};
     let head = Head {
@@ -68,8 +78,16 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>) -> (adw::NavigationPage,
         .build();
     text.append(&head.name);
     text.append(&head.path);
-    text.append(&head.is);
     text.append(&head.may);
+    text.insert_child_after(&head.is, (!asks).then_some(&head.path));
+    if asks {
+        head.name.set_css_classes(&["title-4"]);
+        for line in [&head.name, &head.path] {
+            line.set_wrap(true);
+            line.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+            line.set_lines(2);
+        }
+    }
     head.all.append(&head.image);
     head.all.append(&text);
     head.all.append(&head.does);
@@ -95,13 +113,23 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>) -> (adw::NavigationPage,
         let point = adw::Breakpoint::new(when);
         if stacks {
             let down = gtk::Orientation::Vertical.to_value();
-            point.add_setter(&head.does, "orientation", Some(&down));
+            let what = if asks { &head.all } else { &head.does };
+            point.add_setter(what, "orientation", Some(&down));
+            point.add_setter(what, "spacing", Some(&8.to_value()));
+            // With large text the wide button needs all the room.
+            for side in ["margin-start", "margin-end"].iter().filter(|_| asks) {
+                point.add_setter(&head.all, side, Some(&12.to_value()));
+            }
         }
         if hides {
             point.add_setter(&head.may, "visible", Some(&false.to_value()));
         }
         if stacks && hides {
             point.add_setter(&head.image, "visible", Some(&false.to_value()));
+            if asks {
+                point.add_setter(&head.path, "visible", Some(&false.to_value()));
+                point.add_setter(&head.name, "lines", Some(&1.to_value()));
+            }
         }
         page.add_breakpoint(point);
     }
@@ -111,19 +139,31 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>) -> (adw::NavigationPage,
 impl Head {
     // Shows `app`, which may do what `rows` say.
     pub fn show(&self, app: &App, rows: &[Row]) {
-        let (is, may) = (state(app.is()), tags(rows));
-        let labels: Vec<_> = std::iter::once(&is)
-            .chain(&may)
-            .map(|l| l.label())
-            .collect();
-        self.image.set_child(Some(&icon(&app.icon, 64)));
-        self.name.set_label(&app.name);
-        self.name.set_tooltip_text(Some(&app.name));
-        self.path.set_label(&app.shown);
+        let texts = [&app.name[..], &app.app, &app.shown];
+        self.shows(&app.icon, texts, state(app.is()), &tags(rows));
+    }
+
+    // Shows the app of `page`, whose riskiest setting has the rating `rating`. A
+    // screen reader tells that anew after each change, wherever the person is.
+    pub fn asks(&self, page: &Page, rating: &str) {
+        let (texts, risk) = ([&page.calls[..], "", &page.shown], overall(rating));
+        let calm = gtk::AccessibleAnnouncementPriority::Medium;
+        self.all.announce(&risk.label(), calm);
+        self.shows("", texts, risk, &[state("")]);
+    }
+
+    fn shows(&self, image: &str, [name, id, path]: [&str; 3], is: Label, may: &[Label]) {
+        let labels = std::iter::once(&is).chain(may);
+        let labels: Vec<_> = labels.map(|label| label.label()).collect();
+        self.image.set_child(Some(&icon(image, 64)));
+        self.name.set_label(name);
+        self.name.set_tooltip_text(Some(name));
+        self.path.set_label(path);
+        self.path.set_tooltip_text(Some(path));
         self.is.set_child(Some(&room(&[is])));
-        self.may.set_child(Some(&room(&may)));
-        let says = format!("{}\n{}\n{}", app.app, app.shown, labels.join(", "));
-        let says = [Property::Label(&app.name), Property::Description(&says)];
+        self.may.set_child(Some(&room(may)));
+        let says = format!("{id}\n{path}\n{}", labels.join(", "));
+        let says = [Property::Label(name), Property::Description(says.trim())];
         self.all.update_property(&says);
         self.all.set_visible(true);
     }
