@@ -159,7 +159,7 @@ impl AppPage {
                 self.banner.set_property("title", title);
                 self.banner.set_property("revealed", running);
                 // It was on a row that is grey now, and would be nowhere.
-                if gtk::prelude::GtkWindowExt::focus(&window).is_none() {
+                if self.main.keyboard().is_none() {
                     self.again.set(true);
                 }
                 let mut warns = vec![];
@@ -280,7 +280,7 @@ impl AppPage {
             "add-again" => {
                 let shown = self.shown.borrow();
                 let path = shown.as_ref().map(|now| PathBuf::from(&now.info.path));
-                self.main.add(vec![path], &self.id);
+                self.main.add(path, &self.id);
             }
             "no-box" => self.main.check(),
             _ => pages::log(&self.main, &self.id),
@@ -570,7 +570,12 @@ impl Main {
             let button = ask::button(&one.title, "");
             button.set_valign(gtk::Align::Center);
             let main = self.clone();
-            button.connect_clicked(move |_| folder(&main, &set));
+            button.connect_clicked(move |_| {
+                let set = set.clone();
+                folder(&main, move |_, at| {
+                    set(&format!("folder:{at}"), "read-only")
+                });
+            });
             button.upcast()
         } else if choices.is_empty() {
             ask::row(&one.title, &about).upcast()
@@ -594,16 +599,17 @@ impl Main {
     }
 }
 
-// Lets the person choose a folder that the app may read.
-fn folder(main: &Rc<Main>, set: &Set) {
-    let (main, set) = (main.clone(), set.clone());
+// Lets the person choose a folder, whose path `does` gets: one that the app may
+// read, or where SAM looks for AppImages (locations.rs).
+pub fn folder(main: &Rc<Main>, does: impl FnOnce(&Rc<Main>, &str) + 'static) {
+    let main = main.clone();
     glib::spawn_future_local(async move {
         let dialog = gtk::FileDialog::builder().title("Add a Folder").build();
         let chosen = dialog.select_folder_future(Some(&main.window)).await;
         // No folder chosen is an error here, and needs no word.
         let Ok(chosen) = chosen else { return };
         match chosen.path().as_deref().and_then(Path::to_str) {
-            Some(path) => set(&format!("folder:{path}"), "read-only"),
+            Some(path) => does(&main, path),
             None => main.toast("SAM cannot use this folder"),
         }
     });

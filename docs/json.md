@@ -53,7 +53,7 @@ window or for people, and may change or go at any time.
 | `set`, `review` | `app` | |
 | `remove` | `app`, `left` | |
 | `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `lost`, `shown` |
-| `locations` | `locations`: `path` | `shown` |
+| `locations` | `locations`: `path` | `added`, `shown` |
 | `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `lost`, `others`; in `rows` `group`, `title`, `words`, `label`, `rare`, and the `title` of a choice |
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
 | `stop` | `asked` | |

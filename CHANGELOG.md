@@ -25,7 +25,7 @@ words.
   hidden, it says so, and whether SAM warns about one of those.
 - An AppImage without a sandbox opens on a page of its own. It says all that the
   app may do and how risky these settings are, and you change them there before
-  you press "Create Sandbox". Without that, SAM keeps nothing of it.
+  you press "Create Sandbox". Without that, SAM keeps nothing of the app.
 - Presets, repair tools, translations and updates by SAM itself were parts of
   the earlier SAM and are not in this one. Its whole code and its notes stay
   in the history under the tag `archive/todays-sam`.
@@ -54,12 +54,13 @@ words.
   `/usr/local`. Where a link outside `/usr` leads to them that is not root's,
   SAM leaves them out, as an app could have made it, and names the link.
   [Security](docs/security.md#windows-and-graphics) says more.
-
 - SAM finds AppImages in more places: those that your menu or your login starts
   without SAM, wherever they are, and those that you name, one by one or by
-  their folder, with `sam-jail locations --add PATH`. In each folder it looks
-  two levels down. On the command line, the list says when SAM ran out of time or
-  found more than the 100 it shows.
+  their folder. In the window these stand at the top left, under "AppImage
+  locations"; you add more with the two buttons there, or drop them on the
+  window, and take one off the list with its "×". The command for it is
+  `sam-jail locations --add PATH`. In each folder SAM looks two levels down. The
+  list says when SAM ran out of time or found more than the 100 it shows.
   [The guide](docs/guide.md#where-sam-looks-for-appimages) says what it leaves out.
 - When you add an app, SAM hides the menu and autostart entries of other programs
   that start the same AppImage without a sandbox. They come back when you turn

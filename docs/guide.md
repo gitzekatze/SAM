@@ -17,7 +17,8 @@ the top left leads to the start page.
 The list has your apps first, under *Sandboxed*, then the AppImages that SAM
 found and that are not in a sandbox, under *Not sandboxed*. The small line below
 an app's name has the ID that SAM gave it: an app chooses its name itself, but
-not its ID.
+not its ID. Above the list stand the folders and AppImages of your own
+[where SAM looks](#where-sam-looks-for-appimages).
 
 - **To see one part alone,** press *Sandboxed* or *Not sandboxed* above the list.
 - **To search,** press Ctrl+F, or type while the keyboard is in the list. SAM
@@ -50,9 +51,10 @@ asks you to weaken your computer.
 
 ## Add an app
 
-**In the window:** pick the AppImage under *Not sandboxed*, where SAM shows those
-that it found on your computer. For any other one, press the *+* above the list,
-or drop the file on the window. SAM opens one file at a time.
+**In the window:** pick the AppImage under *Not sandboxed*. For one that SAM
+[did not find](#where-sam-looks-for-appimages), press the *+* beside *AppImage
+locations*, or drop the file on the window. You can also open it with SAM from
+your file manager.
 
 1. SAM unpacks the file in a sealed box, which takes some seconds, and opens its
    page. Nothing of the app has run by then.
@@ -66,8 +68,9 @@ or drop the file on the window. SAM opens one file at a time.
    everything rated *Think twice* or *Dangerous*. In a small window, scroll down
    for that. For something *Dangerous*, also turn on the switch below the list.
 
-To add nothing, go back or pick something else. SAM then keeps nothing of the
-file, and forgets what you changed.
+To add nothing, go back or pick something else. SAM then forgets what you
+changed, and keeps nothing of the file. One that you chose, dropped or opened
+with SAM stays under *AppImage locations* until you take it off.
 
 **On the command line:** `sam-jail list` shows your apps and the AppImages that
 SAM found. Then name the file:
@@ -126,17 +129,34 @@ you add `--allow-self-unpack`.
 SAM finds the AppImages that your menu or your login starts without SAM,
 wherever they are. It also searches your Downloads folder, `~/Applications`,
 `~/AppImages`, `~/.local/bin` and `~/bin`. If you keep AppImages somewhere else,
-name that folder, or a single AppImage:
+name that folder, or a single AppImage. This only tells SAM where to look. It
+adds no app, and starts nothing.
+
+**In the window,** what you named stands at the top left, under *AppImage
+locations*:
+
+- The button with the folder adds a folder.
+- The *+* adds a single AppImage, and opens its page.
+- You can also drop files and folders on the window, several at once too. They
+  all join the list, and the page of the first AppImage opens. The same holds for
+  AppImages that you open with SAM from your file manager. But SAM takes nothing
+  from there while the page of an app that you have not added yet is open, or
+  while it adds or updates an app.
+- The *×* takes a row off the list. With the keyboard, the arrow keys lead from
+  row to row, and Tab from a row to its *×*.
+
+**On the command line:**
 
 ```sh
 sam-jail locations --add ~/Games
 sam-jail locations --add ~/Desktop/Example.AppImage
 ```
 
-This only tells SAM where to look. It adds no app, and starts nothing.
 `sam-jail locations` shows what you named, and
-`sam-jail locations --remove ~/Games` takes it away again. That deletes no
-AppImage. The five usual folders always stay.
+`sam-jail locations --remove ~/Games` takes it off the list.
+
+To take something off the list deletes no AppImage, and removes no app. The five
+usual folders always stay.
 
 In each folder SAM looks two levels down, so it finds
 `~/Games/Puzzles/New/Example.AppImage`, but nothing deeper. It leaves out:
@@ -153,9 +173,9 @@ In each folder SAM looks two levels down, so it finds
 - folders that are gone, on a drive that is not connected, or that you may not
   read.
 
-On the command line, the list ends with "SAM may not have found every AppImage."
-where the time was over or there are more than 100. It does not say so for a
-folder that is gone or that you may not read.
+SAM says "SAM may not have found every AppImage." where the time was over or there
+are more than 100: in the window above the list, on the command line at its end.
+It does not say so for a folder that is gone or that you may not read.
 
 You can add an AppImage that SAM does not find all the same, by its path.
 

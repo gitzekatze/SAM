@@ -3,6 +3,9 @@
 # does not do yet, or never does here. It answers by the contract of
 # `sam-jail --ask`. list and info give what list.json and info.json beside it
 # hold, list only once the file `hangs` is gone, and info once `slow` is.
+# locations gives locations.json, with the file that it is to add as added, and
+# "Games" for the folder "games". That one and the file "new" it adds only once
+# `late` is gone. It refuses to take one away.
 # doctor gives doctor.json, or waits without it until it is asked to end, and
 # has a note then. run has a note once `late` is gone, and one run ends for each
 # time that the file `end` appears, without a reply where `dies` is there; by
@@ -50,6 +53,15 @@ doctor*)
 list*)
     gone hangs
     exec tr -d '\n' <list.json
+    ;;
+locations*--remove*) exec echo '{"ok": false, "error": "It stays as it is"}' ;;
+locations*)
+    added=$4
+    case "$added" in
+    */games) gone late && added=/home/u/Games/ ;;
+    */new) gone late ;;
+    esac
+    exec sed -z "s|\n||g; s|\"added\": \"|&$added|" locations.json
     ;;
 info*)
     gone slow

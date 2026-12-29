@@ -225,7 +225,8 @@ const EXTRA: &str = "Other Folders";
 const EXTRAS: [&str; 2] = ["Extra read-only folders", "Extra read/write folders"];
 
 // Where people keep AppImages, below the home; found() adds Downloads and what
-// the person named.
+// the person named. SAM's window names them all in a sentence, "SAM always looks
+// in" (its left.rs).
 const FOLDERS: [&str; 4] = ["Applications", "AppImages", ".local/bin", "bin"];
 // The bounds of the search (see the top of this file). The tool writes each name
 // out at once (\c), so that none is lost where its time ends.
@@ -258,27 +259,31 @@ pub fn list(home: &Path, runtime: &Path) -> Value {
 // on. The path of a folder ends with "/" and that of a file does not, so that
 // both can be told apart where the drive does not answer. An AppImage or a
 // folder must be there to be added, or nobody would notice a name typed wrong;
-// SAM keeps its real path. For each there is a link in a folder of SAM's own,
-// which no app reaches (place rule 3), named by the checksum of the path; no
-// other link there counts. So no file has to be written anew with each change,
-// or read, that could be damaged.
-pub fn locations(home: &Path, change: Option<(&Path, bool)>) -> Result<BTreeSet<String>, Error> {
+// SAM keeps its real path, and gives that too, or an empty one where none was
+// added. For each there is a link in a folder of SAM's own, which no app reaches
+// (place rule 3), named by the checksum of the path; no other link there counts.
+// So no file has to be written anew with each change, or read, that could be
+// damaged.
+pub fn locations(
+    home: &Path,
+    change: Option<(&Path, bool)>,
+) -> Result<(BTreeSet<String>, String), Error> {
     let links = home.join(SEARCHED);
     let link = |at: &str| links.join(hex(&Sha256::digest(at.trim_end_matches('/'))));
+    let mut added = String::new();
     if let Some((named, add)) = change {
         let fail = |e| crate::failed(named, e);
         if add {
             // SAM keeps text alone, so a path that is none is not there.
             let at = fs::canonicalize(named).map_err(fail)?;
-            let mut at = at.to_string_lossy().into_owned();
-            if seen(at.as_ref()).is_none() {
-                let none = "SAM can read no AppImage or folder there";
-                fs::read_dir(&at).map_err(|_| crate::failed(named, none))?;
-                at.push('/');
+            added = at.to_string_lossy().into_owned();
+            if let Err(why) = seen(added.as_ref()) {
+                fs::read_dir(&added).map_err(|_| why)?;
+                added.push('/');
             }
             crate::private_folders(&links).map_err(fail)?;
-            let _ = fs::remove_file(link(&at));
-            symlink(&at, link(&at)).map_err(fail)?;
+            let _ = fs::remove_file(link(&added));
+            symlink(&added, link(&added)).map_err(fail)?;
         } else {
             // As it is written first: it may be gone, or its drive not answer.
             let gone = |at: PathBuf| fs::remove_file(link(&at.to_string_lossy()));
@@ -294,7 +299,7 @@ pub fn locations(home: &Path, change: Option<(&Path, bool)>) -> Result<BTreeSet<
         let at = at.to_str()?;
         (at.starts_with('/') && link(at) == kept.path()).then_some(at.into())
     });
-    Ok(kept.collect())
+    Ok((kept.collect(), added))
 }
 
 // The app `id`: its ID, its name, its icon's file, whether it runs, and its
@@ -821,7 +826,7 @@ fn found(home: &Path) -> (Vec<Value>, &'static str) {
     let apps = file(&home.join(APPS));
     let named = locations(home, None)
         .into_iter()
-        .flatten()
+        .flat_map(|(named, _)| named)
         .map(PathBuf::from);
     let usual = FOLDERS.iter().map(|f| home.join(f));
     let places = iter::once(PathBuf::new()).chain(usual).chain(named);
@@ -829,7 +834,7 @@ fn found(home: &Path) -> (Vec<Value>, &'static str) {
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
             look(place, |at| {
-                if let Some(m) = seen(&at) {
+                if let Ok(m) = seen(&at) {
                     if !at.ancestors().any(|at| file(at) == apps) {
                         let _ = tx.send((at, m));
                     }
@@ -871,13 +876,16 @@ fn found(home: &Path) -> (Vec<Value>, &'static str) {
     (found, says)
 }
 
-// The file `at` as it is, if it is an AppImage. SAM reads from no other kind of
-// file, such as a device.
-fn seen(at: &Path) -> Option<fs::Metadata> {
+// The file `at` as it is, if it is an AppImage, or why SAM takes it for none. SAM
+// reads from no other kind of file, such as a device.
+fn seen(at: &Path) -> Result<fs::Metadata, Error> {
     let flags = libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_NOFOLLOW;
-    let opened = open_read_only(at, flags).ok()?;
-    let m = opened.metadata().ok().filter(|m| m.is_file())?;
-    intake::image(&opened, at).ok().map(|_| m)
+    let opened = open_read_only(at, flags).ok();
+    let m = opened.as_ref().and_then(|opened| opened.metadata().ok());
+    let file = opened.zip(m.filter(|m| m.is_file()));
+    let none = || crate::failed(at, "SAM can read no AppImage or folder there");
+    let (opened, m) = file.ok_or_else(none)?;
+    intake::image(&opened, at).map(|_| m)
 }
 
 // Hands each file at `place` to `send`: the file itself, or those in the folder

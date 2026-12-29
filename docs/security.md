@@ -1374,7 +1374,7 @@ No test proves that SAM never tries. What there is:
 |---|---|
 | `~/.local/share/sam-jail/apps/ID/` | The unpacked app, its icon, its settings, its record (the app's name, the AppImage's path and checksum, where granted folders led, names on the bus) and its private home. Of an app that you removed, only what you kept |
 | `~/.local/share/sam-jail/apps/.adding-…` | The working folder of an add, with the copy of the AppImage and what it unpacks, up to several GiB. It goes when the add ends; one that a killed add left goes at the next add or `sam-jail list` |
-| `~/.local/share/sam-jail/searched/` | A link to each folder and AppImage that you added with `sam-jail locations` |
+| `~/.local/share/sam-jail/searched/` | A link to each folder and AppImage that you added with `sam-jail locations` or in the window, also by opening an AppImage with SAM |
 | `~/.local/state/sam-jail/logs/ID/` | The logs of the last five starts |
 | `applications/` in your data folder | The menu entry, `sam-ID.desktop`. The desktop's own tool then lists the file types there anew |
 | `applications/` in your data folder and `autostart/` in your settings folder | The entries of other programs that SAM hides, renamed to `NAME.sam-ID-NUMBER`, and a file of SAM's own as `NAME.desktop` where it covers an entry. SAM's folder of the app, above, holds a link for each |

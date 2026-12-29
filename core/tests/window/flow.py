@@ -431,10 +431,12 @@ def chosen(id=""):
 
 
 # The list holds `rows`, each an app's ID or a file's name, in this order, and
-# nothing else. No page of an app is open beside it.
+# nothing else. No page of an app is open beside it. The rows above it of where
+# SAM looks each have a button of their own.
 def lists(*rows):
     def fits(_):
         shown = [lines(part) for part in parts() if part.get_role_name() == "list item"]
+        shown = [one for one in shown if not any(line.endswith(" off the list") for line in one)]
         return len(shown) == len(rows) and all(row in one for row, one in zip(rows, shown))
 
     see("sam-jail-gui", fits)
@@ -570,6 +572,90 @@ label("Not sandboxed")
 see("calm.AppImage", lambda part: "Not sandboxed\n" in part.get_description())
 named()
 
+# The person names a folder where SAM looks too. Its row gets the keyboard, and
+# what lies there, also further down, is in the list. The folders where SAM always
+# looks stand below, and have no ×. The toolkit's dialog would complete the path to
+# a single folder in it, so two lie there.
+search, single = "Search a folder for AppImages", "Add a single AppImage"
+run("mkdir", "-p", "home/games/in", "home/games/old")
+for copy in "home/games/in/puzzle.AppImage", "home/alone.AppImage":
+    run("cp", "calm.AppImage", copy)
+see("No locations yet: add a folder or a file.")
+see("SAM always looks in ")
+ctrl("f")
+at("Search AppImages")
+go(search)
+choose(search, "Add a Folder", "~/games")
+see("home/games", lambda part: has(part, "FOCUSED") and part.get_name().endswith("/games"))
+see("puzzle.AppImage")
+gone("No locations yet")
+
+# A single AppImage joins the folder there, and its page opens.
+choose(single, "Add an App", "~/alone.AppImage")
+see('The app calls itself "calm"')
+at("Some access")
+chosen("alone.AppImage")
+named()
+run("grim", "locations.png")
+key("Escape")
+nothing()
+on("alone.AppImage")
+
+# The folders come first. The arrow keys lead from row to row, and Tab from a row
+# to its ×.
+go("home/games")
+key("Down")
+at("home/alone.AppImage")
+key("Tab")
+at("alone.AppImage off the list")
+
+# The × takes one off the list, and deletes no file. The keyboard goes on to the
+# next row, and from the last one to the button that adds a folder. From a × Tab
+# leads out of these rows, past all the others.
+go("games off the list")
+key("Tab")
+at("Look again")
+go("games off the list")
+key("Return")
+see("home/alone.AppImage", lambda part: has(part, "FOCUSED") and "off the list" not in part.get_name())
+gone("puzzle.AppImage")
+go("alone.AppImage off the list")
+key("Return")
+at(search)
+gone("alone.AppImage")
+see("No locations yet")
+assert sam("locations")["locations"] == []
+run("ls", "home/games/in/puzzle.AppImage", "home/alone.AppImage")
+
+# What was changed outside the window shows once it looks again.
+for change, shows in ("--add", see), ("--remove", gone):
+    run("sam-jail", "locations", change, "home/games")
+    key("F5")
+    shows("games off the list")
+
+# Of several things that another program opens with SAM at once, all join the
+# list, a folder also by a link to it, and the page of the first AppImage opens.
+# What is neither, SAM names.
+write("home/note.txt", "A note\n")
+run("ln", "-s", "games", "home/link")
+all_of_it = "home/alone.AppImage", "home/games/", "home/games/in/puzzle.AppImage"
+run("sam-jail-gui", "home/note.txt", "home/link", all_of_it[0], all_of_it[2])
+see('"note.txt" is not an AppImage')
+see('The app calls itself "calm"')
+at("Some access")
+chosen("alone.AppImage")
+see("puzzle.AppImage off the list")
+named_there = [one["path"] for one in sam("locations")["locations"]]
+assert len(named_there) == 3 and all(map(str.endswith, named_there, all_of_it))
+key("Escape")
+nothing()
+on("alone.AppImage")
+for one in all_of_it:
+    run("sam-jail", "locations", "--remove", one)
+key("F5")
+see("No locations yet")
+at(single)
+
 # A second start opens no window of its own, but hands over its file, and ends.
 # The file's page opens. Its head says how risky the app is as a whole, with the
 # app's name in a sentence of SAM's. Its first words say what to do. To go back,
@@ -686,6 +772,18 @@ top("asks")
 key("F5")
 time.sleep(1)  # More than SAM's answer takes.
 top("asks")
+
+# A folder that another program opens with SAM leaves the keyboard on that page,
+# too, and a message tells of it.
+run("mkdir", "home/shelf")
+run("sam-jail-gui", "home/shelf")
+see('Added the folder "shelf"')
+see("shelf off the list")
+time.sleep(1)  # More than SAM's answer takes.
+top("asks")
+run("sam-jail", "locations", "--remove", "home/shelf")
+key("F5")
+gone("shelf off the list")
 
 # The row of a file that SAM found opens its page, and is marked then. Another
 # file's row, or an app's, is a no to it. A file from outside is refused as long
@@ -989,7 +1087,7 @@ page("appimage-calm-1")
 press("Remove…")
 press("Remove, Delete Its Files")
 see("Select an AppImage")
-at("Add an app")
+at(single)
 gone("appimage-calm-1")
 
 # The button, here by its key, for a file that is called like an app SAM has. In
@@ -1086,7 +1184,7 @@ if any(listed(part, "appimage-asks-1") for part in parts()):
 top("asks")
 press("Remove…")
 press("Remove, Delete Its Files")
-at("Add an app")
+at(single)
 gone("appimage-asks-1")
 
 # To close the window with the page of a new app open is a no, too. Nothing of the
@@ -1169,11 +1267,13 @@ assert gui.wait(20) == 0
 run("rm", "home/.config/gtk-4.0/settings.ini")
 
 # A first list that hangs ends by Cancel. Where apps cannot run, the empty list
-# says so, and leads to why, where the keyboard goes along.
+# says so, and leads to why, where the keyboard goes along. What SAM says of its
+# search stands above the list, as long as it says that.
 point = {"name": "Bubblewrap", "state": "missing", "says": "It is not there"}
 write("stand-in/doctor.json", json.dumps({"ok": True, "data": {"can_run": False, "points": [point]}}))
 replies = open("stand-in/list.json").read()
-write("stand-in/list.json", '{"ok": true, "data": {"apps": [], "found": []}}')
+lacks = "SAM may not have found every AppImage."
+write("stand-in/list.json", json.dumps({"ok": True, "data": {"apps": [], "found": [], "says": lacks}}))
 run("touch", "stand-in/hangs")
 subprocess.Popen(["stand-in/sam-jail-gui"])
 press("Cancel")
@@ -1181,6 +1281,7 @@ see("SAM Cannot Read Its Apps")
 run("rm", "stand-in/hangs")
 press("Look Again")
 see("Apps cannot run on this computer yet")
+see(lacks)
 press("See Why")
 see("Something Apps Need Is Missing")
 at("Bubblewrap: missing")
@@ -1201,7 +1302,64 @@ see("The check of this computer did not finish")
 write("stand-in/list.json", replies)
 key("F5")
 see("Example")
+gone(lacks)
 size("480x860")
+
+# A folder that does not answer holds nothing up: the person goes on meanwhile, and
+# Cancel ends the wait without a word. Where SAM changes nothing, it says why, and
+# the keyboard stays.
+run("touch", "stand-in/late")
+ctrl("f")
+at("Search AppImages")
+go(search)
+choose(search, "Add a Folder", "~/games")
+pick("appimage-example-1")
+top("<b> & _x")
+press("Cancel")
+gone("SAM looks there")
+time.sleep(1)  # More than the end takes.
+none("SAM Did Not")
+back("appimage-example-1")
+run("rm", "stand-in/late")
+go("Take /home/u/Games off the list")
+key("Return")
+see("It stays as it is")
+answer("Close", "Return")
+gone("It stays as it is")
+at("Take /home/u/Games off the list")
+
+# A folder that answers late takes the keyboard from nobody who went on, and a
+# message tells of it.
+run("touch", "stand-in/late")
+choose(search, "Add a Folder", "~/games")
+gone("Add a Folder")
+go("Search AppImages")
+run("rm", "stand-in/late")
+see('Added the folder "games"')
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+at("Search AppImages")
+
+# Nor does the page of a file that answers late open over another one, here that
+# of this computer.
+run("touch", "stand-in/late")
+run("stand-in/sam-jail-gui", "new")
+key("F10 Up Up Up Return")
+see("Cancel the check")
+run("rm", "stand-in/late")
+time.sleep(1)  # More than a page takes to come.
+press("Cancel the check")
+see("It was stopped")
+key("Escape")
+see("AppImages found")
+
+# Cancel ends the look at all files that came at once.
+run("touch", "stand-in/late")
+run("stand-in/sam-jail-gui", "new", "x11")
+press("Cancel")
+gone("SAM looks there")
+run("rm", "stand-in/late")
+time.sleep(1)  # More than a question takes to come.
+none("Create Sandbox", "A question")
 
 # Cancel ends an update without a word, and so does the × of its note. The way
 # back ends the look at a new app in the same way, also where SAM asks something
@@ -1290,11 +1448,10 @@ for message in False, True:
     gone("Create Sandbox")
     time.sleep(1)  # More than the end takes.
 
-# Of several files at once SAM opens the first, and says so. A file chosen while
-# SAM stores that app is not taken, and does not open later by itself.
+# A file chosen while SAM stores another app is not taken, and does not open later
+# by itself.
 run("touch", "stand-in/slow")
-run("stand-in/sam-jail-gui", "new", "x11")
-see("SAM opens one file at a time")
+run("stand-in/sam-jail-gui", "new")
 press("Create Sandbox")
 see("SAM adds the app")
 key("Escape")

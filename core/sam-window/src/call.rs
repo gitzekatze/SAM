@@ -91,10 +91,27 @@ impl App {
     }
 }
 
+// A folder, whose path ends with "/", or an AppImage where SAM looks because the
+// person named it.
+#[derive(serde::Deserialize)]
+pub struct Location {
+    pub path: String,
+    pub shown: String,
+}
+
+// All of them, and the path of the one that was added, or an empty one.
+#[derive(serde::Deserialize)]
+pub struct Locations {
+    pub locations: Vec<Location>,
+    pub added: String,
+}
+
 #[derive(serde::Deserialize, PartialEq)]
 pub struct List {
     pub apps: Vec<App>,
     pub found: Vec<Found>,
+    // Empty, or that SAM may not have found all.
+    pub says: String,
 }
 
 impl List {
