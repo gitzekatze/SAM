@@ -50,10 +50,9 @@ asks you to weaken your computer.
 
 ## Add an app
 
-**In the window:** pick the AppImage under *Not sandboxed*. SAM finds those in
-your Downloads folder and in `~/Applications`, `~/AppImages`, `~/.local/bin` and
-`~/bin`. For any other one, press the *+* above the list, or drop the file on
-the window.
+**In the window:** pick the AppImage under *Not sandboxed*. For one that SAM
+[did not find](#where-sam-looks-for-appimages), press the *+* above the list, or
+drop the file on the window.
 
 1. SAM unpacks the file in a sealed box, which takes some seconds, and opens its
    page. Nothing of the app has run by then.
@@ -120,6 +119,44 @@ in the format DwarFS. Where the program `dwarfsextract` is missing or fails,
 only the AppImage itself can unpack them, and SAM lets its code run for that
 only if you allow it, inside a sandbox. The window asks you; on the command line
 you add `--allow-self-unpack`.
+
+### Where SAM looks for AppImages
+
+SAM finds the AppImages that your menu or your login starts without SAM,
+wherever they are. It also searches your Downloads folder, `~/Applications`,
+`~/AppImages`, `~/.local/bin` and `~/bin`. If you keep AppImages somewhere else,
+name that folder, or a single AppImage:
+
+```sh
+sam-jail locations --add ~/Games
+sam-jail locations --add ~/Desktop/Example.AppImage
+```
+
+This only tells SAM where to look. It adds no app, and starts nothing.
+`sam-jail locations` shows what you named, and
+`sam-jail locations --remove ~/Games` takes it away again. That deletes no
+AppImage. The five usual folders always stay.
+
+In each folder SAM looks two levels down, so it finds
+`~/Games/Puzzles/New/Example.AppImage`, but nothing deeper. It leaves out:
+
+- hidden folders, whose names begin with a dot, and folders named `snap`. A
+  hidden folder that you add yourself it does search;
+- links, and other drives inside the folder. Add the folder on the other drive
+  itself;
+- what it did not reach in time: SAM looks for two seconds in each place, and the
+  list waits four at most. So it can miss a network drive that does not answer, or
+  part of a folder with very many files;
+- more than 100 AppImages at once. Those of the menu come first, and those of the
+  Downloads folder last;
+- folders that are gone, on a drive that is not connected, or that you may not
+  read.
+
+On the command line, the list ends with "SAM may not have found every AppImage."
+where the time was over or there are more than 100. It does not say so for a
+folder that is gone or that you may not read.
+
+You can add an AppImage that SAM does not find all the same, by its path.
 
 ## Start and close an app
 
@@ -410,6 +447,7 @@ grep -l -e --app-id ~/.local/share/applications/sam-*.desktop
 | What | Where |
 |---|---|
 | Each app: its copy, its private home, its permissions | `~/.local/share/sam-jail/apps/ID/` |
+| Where you had SAM look for AppImages | `~/.local/share/sam-jail/searched/` |
 | Logs | `~/.local/state/sam-jail/logs/ID/` |
 | Menu entries | `~/.local/share/applications/sam-ID.desktop` |
 | What a running app needs | `sam-jail` in the folder that `$XDG_RUNTIME_DIR` names, until you log out |

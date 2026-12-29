@@ -1127,6 +1127,7 @@ No test proves that SAM never tries. What there is:
 |---|---|
 | `~/.local/share/sam-jail/apps/ID/` | The unpacked app, its icon, its settings, its record (the app's name, the AppImage's path and checksum, where granted folders led, names on the bus) and its private home |
 | `~/.local/share/sam-jail/apps/.adding-…` | The working folder of an add, with the copy of the AppImage and what it unpacks, up to several GiB. It goes when the add ends; one that a killed add left goes at the next add or `sam-jail list` |
+| `~/.local/share/sam-jail/searched/` | A link to each folder and AppImage that you added with `sam-jail locations` |
 | `~/.local/state/sam-jail/logs/ID/` | The logs of the last five starts |
 | `applications/` in your data folder | The menu entry, `sam-ID.desktop`. The desktop's own tool then lists the file types there anew |
 | `sam-jail/` in the session's runtime folder | Locks, and sockets of the apps that run; it goes at logout. So does what a killed `sam-jail doctor` left beside it |

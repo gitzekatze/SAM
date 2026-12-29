@@ -40,7 +40,8 @@
 // so others() reads none above 1 MiB and waits at most 5 s for all. That
 // limits the search, not the end of the program: where a FUSE disk (sshfs)
 // does not answer, the thread may wait in the kernel, which holds sam-jail's
-// end until the disk answers or is unmounted.
+// end until the disk answers or is unmounted. SAM's list looks for AppImages in
+// the same entries (apps.rs).
 
 use crate::inspect::Entry;
 use crate::places::Host;
@@ -181,9 +182,7 @@ pub fn others(host: &Host, appimage: &Path) -> (Vec<String>, bool, Vec<String>) 
         let Ok(appimage) = fs::canonicalize(appimage) else {
             return done.send(()).ok();
         };
-        let login = vec![host.config.join("autostart")];
-        let all = [login, menus(&host)].into_iter().flat_map(entries);
-        for (_, at) in all.filter(|(_, at)| starts(at, &appimage)) {
+        for at in all(&host).filter(|at| starts(at, 0_u64..).contains(&appimage)) {
             tx.send(at.to_string_lossy().into()).ok()?;
         }
         done.send(()).ok()
@@ -203,6 +202,13 @@ pub fn others(host: &Host, appimage: &Path) -> (Vec<String>, bool, Vec<String>) 
     let more = (!all).then(|| more.into());
     let says = others.iter().map(entry).chain(more).collect();
     (others, all, says)
+}
+
+// Every entry, those that start something at the login first.
+pub(crate) fn all(host: &Host) -> impl Iterator<Item = PathBuf> {
+    let login = vec![host.config.join("autostart")];
+    let all = [login, menus(host)].into_iter().flat_map(entries);
+    all.map(|(_, at)| at)
 }
 
 // The menu folders of the person and of this computer, the person's first.
@@ -227,12 +233,14 @@ pub(crate) fn entries(folders: Vec<PathBuf>) -> BTreeMap<String, PathBuf> {
     entries
 }
 
-// Whether the entry `at` starts the AppImage with the real path `appimage`
-// without SAM.
-fn starts(at: &Path, appimage: &Path) -> bool {
+// The real path of each file, of whatever kind, that the entry `at` starts
+// without SAM. The words are others', so whoever takes a path from here looks at
+// the file, and runs nothing. It tries so many paths (`tries`), as an entry may
+// hold so many that all of them take hours.
+pub(crate) fn starts(at: &Path, mut tries: impl Iterator) -> Vec<PathBuf> {
     let text = read_most(at, 1 << 20, true).unwrap_or_default();
     let text = String::from_utf8_lossy(&text);
-    let (mut own, mut hidden, mut starts) = (false, false, false);
+    let (mut own, mut hidden, mut starts) = (false, false, vec![]);
     for line in text.lines().map(str::trim) {
         if line.starts_with('[') {
             own = line == "[Desktop Entry]";
@@ -241,28 +249,30 @@ fn starts(at: &Path, appimage: &Path) -> bool {
         let v = v.trim();
         match key.trim() {
             "Hidden" if own => hidden = v == "true",
-            "Exec" | "TryExec" => starts |= !v.starts_with(SAM) && leads(v, appimage),
+            "Exec" | "TryExec" if !v.starts_with(SAM) => starts.extend(leads(v, &mut tries)),
             _ => {}
         }
     }
-    starts && !hidden
+    starts.retain(|_| !hidden);
+    starts
 }
 
-// Whether a path anywhere in `command` leads to `appimage`, through links too.
-// A path begins and ends where a space, a quote or another mark stands; of all
-// the places where it may end, the last with something there counts. So quotes,
-// a shell's command and spaces in a name need no rules of their own, and a
-// path that only begins like the AppImage's ("App.AppImage.old") is another.
-// "%%" stands for "%" in an entry.
-fn leads(command: &str, appimage: &Path) -> bool {
+// Where each path anywhere in `command` leads, through links too. A path
+// begins and ends where a space, a quote or another mark stands; of all the
+// places where it may end, the last with something there counts. So quotes, a
+// shell's command and spaces in a name need no rules of their own, and a path
+// that only begins like an AppImage's ("App.AppImage.old") is another. "%%"
+// stands for "%" in an entry.
+fn leads(command: &str, tries: &mut impl Iterator) -> Vec<PathBuf> {
     let text = format!(" {command} ").replace('\\', "").replace("%%", "%");
     let edge = |c: char| " \"'`=:;&|()".contains(c);
-    text.match_indices('/').any(|(i, _)| {
+    let real = |(i, _)| {
         let (before, path) = text.split_at(i);
-        let real = |(end, _)| fs::canonicalize(&path[..end]).ok();
-        before.ends_with(edge)
-            && path.rmatch_indices(edge).find_map(real).as_deref() == Some(appimage)
-    })
+        let ends = path.rmatch_indices(edge).zip(tries.by_ref());
+        let mut ends = ends.take_while(|_| before.ends_with(edge));
+        ends.find_map(|((end, _), _)| fs::canonicalize(&path[..end]).ok())
+    };
+    text.match_indices('/').filter_map(real).collect()
 }
 
 // Has the desktop's own tool, where it is installed, list anew which entries
