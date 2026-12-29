@@ -5,7 +5,7 @@
 //   format = 1
 //   files = { user_folders = { documents = "read-write", pictures = "read-only" },
 //             extra_folders = [{ path = "/mnt/photos", access = "read-only" }],
-//             opened_files = "read-write" }
+//             opened_files = "read-write", all_of_usr = false }
 //   network = { access = "none" }      (or "full")
 //   desktop = { wayland = true, x11 = false, gpu = true, sound = true, dbus = true,
 //               links_unasked = false, input_method = false, saved_logins = false,
@@ -52,6 +52,9 @@ pub struct Files {
     // PATH`); none where it may be handed none.
     #[serde(deserialize_with = "level")]
     pub opened_files: Option<Access>,
+    // Whether the app sees /usr whole, read-only, and not only the parts that
+    // every box shows (boxes.rs).
+    pub all_of_usr: bool,
 }
 
 // The level of opened_files, which was a switch at first: on is read and

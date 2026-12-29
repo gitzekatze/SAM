@@ -94,6 +94,7 @@ fn program(nested: bool, x86_32: bool) -> Vec<libc::sock_filter> {
         nested_sandboxes: nested,
         x86_32,
         network: false,
+        all_of_usr: false,
     };
     read(layers::syscall_filter(app).unwrap())
 }

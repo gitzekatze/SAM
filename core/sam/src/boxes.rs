@@ -26,7 +26,9 @@
 //   link stays the same link (/bin leading to usr/bin, /etc/localtime to
 //   its zone), anything else is bound; /usr/local/lib by its handle, only
 //   where no link lies on its way (local_libraries) and it is no place of
-//   the person's by another path (Host::plain); and SAM's stand-ins
+//   the person's by another path (Host::plain); or, for an app that may see
+//   it, /usr whole by its handle (Host::whole), with an empty folder in the
+//   place of the menu entries, which links.rs fills; and SAM's stand-ins
 //   (STAND_INS) over the programs that would start one outside the box;
 // - a passwd and a group of SAM's own, with two entries each, the person
 //   and nobody, and, in a box without the network, an /etc/hosts with the
@@ -54,6 +56,7 @@
 // with an app's view, which may build boxes of its own.
 
 use crate::intake::by;
+use crate::links::PROGRAMS;
 use crate::places::{self, Host};
 use crate::{escaped, layers, no_box, quoted, Error};
 use rustix::fs::{makedev, statx, AtFlags, OFlags, ResolveFlags, StatxAttributes, StatxFlags};
@@ -77,8 +80,8 @@ pub const SYSTEM_BUBBLEWRAP: &str = "/usr/bin/bwrap";
 // Where the box shows SAM's helper.
 pub const HELPER: &str = "/run/sam/sam-jail-inside";
 
-// The PATH of every box. No box shows /usr/local/bin; the unpack box shows
-// dwarfsextract by its handle (intake.rs).
+// The PATH of every box. Only that of an app that sees all of /usr shows
+// /usr/local/bin; the unpack box shows dwarfsextract by its handle (intake.rs).
 pub const PATH: &str = "/usr/local/bin:/usr/bin:/bin";
 
 // The system's programs and libraries, the loader's settings, fonts,
@@ -247,17 +250,20 @@ const REFUSE: &str = "#!/bin/sh\necho \"flatpak-spawn: not available in SAM's bo
 
 // /usr/local/lib below `root` ("/" at a start; a test passes its own) as a
 // handle, where no link lies on its way, as a link there could show the
-// home or a system area; the one link allowed is Fedora Atomic's
-// /usr/local, which leads to ../var/usrlocal.
+// home or a system area; the one link allowed is Fedora Atomic's (atomic).
 pub fn local_libraries(root: &Path) -> Option<OwnedFd> {
-    let atomic =
-        fs::read_link(root.join("usr/local")).is_ok_and(|to| to == Path::new("../var/usrlocal"));
-    let at = if atomic {
+    let at = if atomic(root) {
         "var/usrlocal/lib"
     } else {
         "usr/local/lib"
     };
     crate::places::open_plain(&root.join(at)).ok()
+}
+
+// Whether /usr/local below `root` leads to ../var/usrlocal, as on Fedora Atomic,
+// where nobody can change /usr itself.
+fn atomic(root: &Path) -> bool {
+    fs::read_link(root.join("usr/local")).is_ok_and(|to| to == Path::new("../var/usrlocal"))
 }
 
 // A Bubblewrap SAM builds boxes with: 0.12.0 or newer, and its version as it
@@ -529,12 +535,14 @@ pub fn runtime_folder() -> String {
 pub enum Kind {
     // An app's box, or its sound relay's: whether what runs there may build
     // its own inner box, whether the app's start program is 32-bit x86, so
-    // that the filter holds the calls of 32-bit x86 too, and whether the box
-    // gets the network; without it, it has SAM's own hosts file.
+    // that the filter holds the calls of 32-bit x86 too, whether the box gets
+    // the network; without it, it has SAM's own hosts file; and whether it
+    // shows all of /usr.
     App {
         nested_sandboxes: bool,
         x86_32: bool,
         network: bool,
+        all_of_usr: bool,
     },
     // The unpack box, which reads a hostile image: its own filter, whatever
     // an app's permissions say, for an AppImage that unpacks `itself`, or
@@ -562,7 +570,8 @@ impl Kind {
 // The base of a box of this `kind` on `host`, the session's variables read
 // through `var` (std::env::var_os at a start; a test passes its own), with
 // SAM's helper from `helper`. It fails when the helper or the syscall
-// filter cannot be had.
+// filter cannot be had, and where it is to show a /usr that shows more than
+// the system (Host::whole).
 pub fn base(
     bwrap: &Bubblewrap,
     host: &Host,
@@ -645,16 +654,30 @@ pub fn base(
         }
         b.args(["--setenv", "MALLOC_ARENA_MAX", "2"]);
     }
+    let (root, libraries) = (Path::new("/"), "/usr/local/lib");
+    if let Kind::App {
+        all_of_usr: true, ..
+    } = kind
+    {
+        let local = atomic(root).then_some("/var/usrlocal");
+        for place in ["/usr"].into_iter().chain(local) {
+            b.bind(host.whole(place.as_ref())?, place);
+        }
+        b.args(["--tmpfs", PROGRAMS]);
+        b.mounts.push(((PROGRAMS.into(), true, None), None));
+    }
     let shared = SHARED.iter().map(|s| Path::new("/usr/share").join(s));
     for place in SYSTEM.iter().map(PathBuf::from).chain(shared) {
-        b.system(&place);
+        if !b.shows(&place) {
+            b.system(&place);
+        }
     }
-    let local = local_libraries(Path::new("/")).filter(|fd| {
+    let local = local_libraries(root).filter(|fd| {
         let real = fs::read_link(by(fd));
-        real.is_ok_and(|r| host.plain(fd, &r, true))
+        !b.shows(libraries.as_ref()) && real.is_ok_and(|r| host.plain(fd, &r, true))
     });
     if let Some(fd) = local {
-        b.bind(fd, "/usr/local/lib");
+        b.bind(fd, libraries);
     }
     for (tool, script) in STAND_INS {
         if let Some(real) = fs::canonicalize(tool).ok().filter(|r| r.is_file()) {
@@ -917,6 +940,7 @@ impl Base {
             nested_sandboxes: true,
             x86_32,
             network: true,
+            all_of_usr: false,
         };
         for &(fd, number) in &self.memory {
             let file = by(&self.fds[fd]);

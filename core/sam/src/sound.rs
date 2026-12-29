@@ -170,6 +170,7 @@ pub(crate) fn started(
         nested_sandboxes: false,
         x86_32: false,
         network: false,
+        all_of_usr: false,
     };
     let mut b = boxes::base(bwrap, host, |_| None, helper, kind)?;
     b.data(Path::new(SETTINGS), "0400", CONFIG)?;

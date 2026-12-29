@@ -262,13 +262,23 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
     (
         "Advanced",
         "Change these only if an app does not work.",
-        &[(
-            "engine.nested_sandboxes",
-            "Sandboxes of its own",
-            "Browsers, and apps built on a browser engine, usually need this to start.",
-            ON,
-            false,
-        )],
+        &[
+            (
+                "files.all_of_usr",
+                "All of /usr",
+                "All installed programs with all of their files, read-only. For editors that run \
+                 compilers.",
+                ON,
+                true,
+            ),
+            (
+                "engine.nested_sandboxes",
+                "Sandboxes of its own",
+                "Browsers, and apps built on a browser engine, usually need this to start.",
+                ON,
+                false,
+            ),
+        ],
     ),
     (ALWAYS, "What the app may do whatever you set.", &[]),
 ];

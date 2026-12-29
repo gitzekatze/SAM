@@ -15,8 +15,10 @@
 // leads elsewhere than the person confirmed is at least "Think twice", as they
 // never said yes to that place. screen_sharing is "Think twice", as X11 is,
 // which shows an app the same: the desktop asks, but on most desktops remembers
-// the yes unless the person unticks that. What is worse together than apart has
-// a line of its own.
+// the yes unless the person unticks that. all_of_usr is "Some access": it shows
+// which programs the computer has, by which an app can tell it from others, but
+// nothing of the person's. What is worse together than apart has a line of its
+// own.
 //
 // Two lines hold whatever the permissions say (always()). An app may read its
 // own AppImage, which holds nothing of the person's: Harmless. In a review the
@@ -119,6 +121,7 @@ impl Permissions {
                     user_folders,
                     extra_folders,
                     opened_files,
+                    all_of_usr,
                 },
             network: Network { access },
             desktop:
@@ -252,6 +255,11 @@ impl Permissions {
                 *game_controllers,
                 SomeAccess,
                 "use and recognise your game controllers, and fake their presses for other programs",
+            ),
+            (
+                *all_of_usr,
+                SomeAccess,
+                "read all of /usr, which shows which programs you have",
             ),
             (
                 *nested_sandboxes,
