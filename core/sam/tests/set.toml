@@ -102,8 +102,9 @@ both True
 # are on: the passwords are Dangerous where the app has the network, and the
 # file manager is Harmless there. A folder's name is shown on one line, with its
 # codes written out, and its key is exact. A folder that a place rule refuses
-# says why, also one that is only offered. Settings changed outside SAM are
-# shown as they are now, and a broken app has none.
+# says why, also one that is only offered. The setting that hides other menu
+# entries gives the app nothing, so it has no rating. Settings changed outside
+# SAM are shown as they are now, and a broken app has none.
 page = ['''
 format = 1
 network.access = "full"
@@ -174,11 +175,14 @@ Desktop
         "desktop.show_in_folder" (off, true): [Harmless] open folders in your file manager
     Sandboxes of its own: off
         "engine.nested_sandboxes" (off, true), if on: [Some access] build sandboxes, with more of the kernel in reach
+Menu
+    Hide other menu entries for this AppImage: true
+        "menu.hide_others" (off, true): SAM hides the menu and autostart entries that start its AppImage without SAM, and brings them back when you turn this off or remove the app. It looks for them when you add the app and when you turn this on, also again
 Other Folders
     /var/no\u{1b}\u{202e}\nne: read-only
         "folder:/var/no\u{1b}\u{202e}\nne" (off, read-only, read-write): [Dangerous] read "/var/no\u{1b}\u{202e}\nne", a place of the system or its administrator, and reach any program that listens there
 Change one with `sam-jail set appimage-app-1 KEY=VALUE`. The key folder:PATH with read-only or read-write adds the folder PATH.
-ready False {root}/page/App.AppImage {root}/page/App.AppImage 23
+ready False {root}/page/App.AppImage {root}/page/App.AppImage 24
 "folder:/var/no\u001b\u202e\nne" "folder:"
 appimage-app-1 (review): App
     Older windows (X11): true
@@ -262,7 +266,7 @@ ask no true desktop.show_in_folder=off desktop.sound=off; stored
 1
 With this change, appimage-app-1 may
 - [Some access] use the graphics cards
-SAM changed what appimage-app-1 may do
+SAM changed the settings of appimage-app-1
 desktop.gpu=True desktop.saved_logins=True format=1
 0
 With this change, appimage-app-1 may
@@ -514,10 +518,10 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] read and change your Documents folder, which led to "{root}/moved/one" and leads to "{root}/moved/two" now
 - [Think twice] read and change your Pictures folder, which led to "{root}/moved/three" and leads to "{root}/moved/four" now
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
-SAM changed what appimage-app-1 may do
+SAM changed the settings of appimage-app-1
 With this change, appimage-app-1 may
 - [Harmless] read your Documents folder, which leads to "{root}/moved/two" now
-SAM changed what appimage-app-1 may do
+SAM changed the settings of appimage-app-1
 granted = ["{root}/moved/two", "{root}/moved/three"]
 6
 ''']
@@ -578,20 +582,23 @@ format = 1
 Name=App
 ''', '''
 add; change devices.cameras=true
-for word in --yes desktop.wayland=yes desktop.x11 folder:/one=full folder:/one=off folder:one=read-only
+for word in --yes desktop.wayland=yes desktop.x11 folder:/one=full folder:/one=off folder:one=read-only \
+    menu.hide_others=yes
 do change $word | cut -c1-114; done
-change desktop.gpu=true desktop.sound=loud; stored
+change desktop.gpu=true menu.hide_others=off desktop.sound=loud; stored; ls -d $at/hidden
 change | head -n 1; "$0" set appimage-none-1 desktop.gpu=true
 ''', '''
-sam-jail: SAM can set no "devices.cameras". It can set files.opened_files, files.user_folders.documents, files.user_folders.downloads, files.user_folders.pictures, files.user_folders.music, files.user_folders.videos, files.user_folders.desktop, network.access, desktop.wayland, desktop.x11, desktop.gpu, desktop.sound, devices.game_controllers, desktop.dbus, desktop.saved_logins, desktop.links_unasked, desktop.input_method, desktop.media_keys, desktop.show_in_folder, engine.nested_sandboxes, and folder:PATH for the folder PATH
+sam-jail: SAM can set no "devices.cameras". It can set files.opened_files, files.user_folders.documents, files.user_folders.downloads, files.user_folders.pictures, files.user_folders.music, files.user_folders.videos, files.user_folders.desktop, network.access, desktop.wayland, desktop.x11, desktop.gpu, desktop.sound, devices.game_controllers, desktop.dbus, desktop.saved_logins, desktop.links_unasked, desktop.input_method, desktop.media_keys, desktop.show_in_folder, engine.nested_sandboxes, menu.hide_others, and folder:PATH for the folder PATH
 sam-jail: SAM can set no "--yes". It can set files.opened_files, files.user_folders.documents, files.user_folders.
 sam-jail: "desktop.wayland" can be one of these: off, true; not "yes"
 sam-jail: "desktop.x11" can be one of these: off, true; not ""
 sam-jail: "folder:/one" can be one of these: off, read-only, read-write; not "full"
 sam-jail: the app has no folder "/one" that SAM could take away
 sam-jail: the permissions file names the extra folder "one", which is not an absolute path
+sam-jail: "menu.hide_others" can be one of these: off, true; not "yes"
 sam-jail: "desktop.sound" can be one of these: off, true; not "loud"
 format=1
+.local/share/sam-jail/apps/appimage-app-1/hidden
 sam-jail: SAM does not know this command, or one of its arguments.
 sam-jail: SAM has no app appimage-none-1
 ''']
