@@ -1690,8 +1690,12 @@ run("touch", "stand-in/slow")
 answer("Cancel", "Escape")
 gone("A question")
 time.sleep(1)  # More than the toolkit takes to place the keyboard.
+see("X11 / XWayland", lambda part: not has(part, "SENSITIVE"))
+names = "Remove…", "Launch <b> & _x"
+see_all((name, lambda part, name=name: button(part, name, False)) for name in names)
 run("rm", "stand-in/slow")
 at("X11 / XWayland", "Off")
+see_all((name, lambda part, name=name: button(part, name, True)) for name in names)
 
 # After a change that failed it comes back to the page, though the page is built
 # anew beneath the message.
