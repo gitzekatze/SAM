@@ -1348,10 +1348,11 @@ impl Change {
         let had = less.grants(home, &[], &had);
         let mut may = then.grants(home, &before, &places);
         may.retain(|grant| !had.contains(grant));
-        // Of a place that is gone, or a link by now, the paths alone tell.
+        // Links are followed, as one may lie on the way since the person's yes. Of a
+        // place that is gone the paths alone tell.
         let id = |at: &str| {
-            let fd = places::open_plain(at.as_ref()).ok()?;
-            boxes::identity(&fd).ok().map(|id| id.0)
+            let at = open_read_only(at, libc::O_PATH).ok()?;
+            boxes::identity(&at).ok().map(|id| id.0)
         };
         for lost in folders(was) {
             let at = led(&lost.0).unwrap_or_default();
