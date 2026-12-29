@@ -707,7 +707,7 @@ key("Escape")
 see("Select an App")
 
 # The keyboard comes back from the message of a failed start, though the page is
-# built anew beneath it.
+# built anew beneath it, and SAM's next look at the app takes long.
 pick("appimage-example-1")
 press("Start <b> & _x")
 see("Less safe")
@@ -715,21 +715,27 @@ run("touch", "stand-in/end")
 see("Is in an Unknown State")
 gone("Less safe")
 go("Close")
+run("touch", "stand-in/slow")
 key("Return")
+gone("Is in an Unknown State")
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+run("rm", "stand-in/slow")
 at("No fence")
 
 size("480x860")
 run("touch", "stand-in/end")
 press("Start <b> & _x")
 see("Is in an Unknown State")
-
-# A reply that lacks a field is an error that the person sees, and never shows
-# as a page that says less; but not to who went back before it came.
-run("sed", "-i", "s/words/word/", "stand-in/info.json")
-run("touch", "stand-in/slow")
 go("Close")
 key("Return")
 gone("Is in an Unknown State")  # Until then, Escape goes to the message.
+time.sleep(1)  # More than SAM's answer takes: until then the page is grey.
+at("No fence")
+
+# A reply that lacks a field is an error that the person sees, and never shows
+# as a page that says less; but not to who went back before it came.
+run("touch", "stand-in/slow")
+run("sed", "-i", "s/words/word/", "stand-in/info.json")
 key("F5 Escape")
 see("Found, Not in SAM Yet")
 run("rm", "stand-in/slow")
