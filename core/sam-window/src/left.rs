@@ -91,6 +91,11 @@ impl Left {
                 seeks.set_position(-1);
             }
         });
+        // An input method, as for Japanese, shows a word before the field has it.
+        // The place in the field stays as it is, as to set it would end the word.
+        seeks.connect_search_started(|seeks| {
+            seeks.grab_focus();
+        });
         seeks.connect_stop_search(|seeks| seeks.set_text(""));
         Left {
             all,

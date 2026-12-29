@@ -36,7 +36,7 @@ pub fn icon(file: &str, size: i32) -> gtk::Image {
 // end `label`, which a screen reader hears of first: it reads by itself only
 // what describes the row. The texts ask for little room and get all that is
 // left: `name` is cut short at `cut`, and the first line of `about` where it
-// would take more than two, but what SAM says below that never is. Where that is
+// would take more than three, but what SAM says below that never is. Where that is
 // not enough, what stands at the end goes below them. Also gives the part that
 // takes more for the end.
 fn row(
@@ -66,7 +66,7 @@ fn row(
         more.set_wrap_mode(pango::WrapMode::WordChar);
         if at == 0 {
             more.set_ellipsize(pango::EllipsizeMode::End);
-            more.set_lines(2);
+            more.set_lines(3);
         }
         text.append(&more);
     }
@@ -234,8 +234,12 @@ impl Main {
             // Why it is damaged is long, and stands on its page.
             let says = if app.state == "broken" { "" } else { &app.says };
             let says = format!("{}\n{says}", about.join(" · "));
-            let (cut, is) = (pango::EllipsizeMode::End, state(app.is()));
-            let (row, _) = row(&app.icon, &app.name, cut, says.trim(), is);
+            // The number at the end of an ID tells two apps apart.
+            let cut = match id {
+                "" => pango::EllipsizeMode::Middle,
+                _ => pango::EllipsizeMode::End,
+            };
+            let (row, _) = row(&app.icon, &app.name, cut, says.trim(), state(app.is()));
             row.set_tooltip_text(Some(&app.shown));
             row.set_widget_name(&app.app);
             let id = app.app.clone();
