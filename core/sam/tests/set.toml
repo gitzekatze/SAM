@@ -687,6 +687,8 @@ folder:{root}/listed/b | off |  | refused | place rule 2: the extra folder "{roo
 # person, by the places to which links lead: of a folder that the person added, and of a
 # user folder. Without the larger folder it says nothing. On the page of several apps
 # the two are rows of their own, as is a folder that is on for one and off for another.
+# It says so too where the settings changed outside SAM and need a review, and SAM has no
+# confirmed places for them.
 reaches = ['''
 format = 1
 ''', '''
@@ -706,6 +708,7 @@ done
 folders $app; "$0" info $app | grep "still reaches"; "$0" info $app $two | grep "still reaches"
 echo; python3 ask.py "$0" $two no true "folder:$PWD/big=off"; folders $two; "$0" info $two | grep "still reaches"
 echo; folders $app $two
+echo; echo "# mine" >>$at/permissions.toml; folders $app
 ''', '''
 {"data": {"app": "appimage-app-1"}, "ok": true}
 {"data": {"app": "appimage-two-1"}, "ok": true}
@@ -726,6 +729,10 @@ folder:{root}/reaches/big=off | appimage-two-1
 folder:{root}/reaches/big=read-only | appimage-app-1
 folder:{root}/reaches/kept=off | appimage-two-1
 folder:{root}/reaches/kept=off | appimage-app-1 | The app still reaches this folder through "{root}/reaches/big".
+
+files.user_folders.documents=off | The app still reaches this folder through "{root}/reaches/big".
+folder:{root}/reaches/big=read-only
+folder:{root}/reaches/kept=off | The app still reaches this folder through "{root}/reaches/big".
 ''']
 
 # A folder that an app may only read stays so inside one that it may change. So
@@ -737,7 +744,7 @@ folder:{root}/reaches/kept=off | appimage-app-1 | The app still reaches this fol
 # then on, which alone needs no question; and wherever SAM's record cannot tell
 # the places apart, as one whose name is no valid text. `undo` brings a folder that a
 # file names twice back at the lesser of its two levels, which is what the app had.
-inside =['''
+inside = ['''
 format = 1
 files.user_folders.documents = "read-only"
 files.extra_folders = [
@@ -1367,7 +1374,7 @@ def note(row):
     return row["words"].partition("; SAM shows ")[2]
 
 def like(row, own):
-    parts = ["group", "key", "title", "line", "value", "label", "reached"] +["words"] * (not row["value"])
+    parts = ["group", "key", "title", "line", "value", "label", "reached"] + ["words"] * (not row["value"])
     return all(row[part] == own[part] for part in parts) and note(row) == note(own)
 
 data = info(*sys.argv[2:])
