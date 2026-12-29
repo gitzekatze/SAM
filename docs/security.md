@@ -1290,8 +1290,9 @@ finds.
   count as another program.
 - If you change the command in an entry of SAM's own to the AppImage itself, that
   entry starts it without a box. SAM names the entry but does not hide it, as the
-  app would then have none in the menu. SAM knows its own entries by their file
-  names, `sam-appimage-NAME-NUMBER.desktop`, wherever it looks.
+  app would then have none in the menu. SAM knows its own entries there by their
+  file names, `sam-appimage-NAME-NUMBER.desktop`. A copy of such an entry in your
+  autostart folder it hides like any other.
 - SAM does not find every such entry, and then does not name it either: not one
   that calls the AppImage by a command name instead of a path, not one in a
   subfolder of a menu folder, and none in the system's own autostart folder.
