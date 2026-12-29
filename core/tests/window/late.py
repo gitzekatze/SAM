@@ -465,6 +465,7 @@ run("touch", "stand-in/hangs")
 subprocess.Popen(["stand-in/sam-jail-gui"])
 press("Cancel")
 see("SAM Cannot Read Its Apps")
+see("You ended SAM's look before it was done.")
 run("rm", "stand-in/hangs")
 press("Look Again")
 see("Apps cannot run on this computer yet")
@@ -993,7 +994,8 @@ for by, title, lacks, then in (
     at(then)
 
 # A reply that lacks a field is an error that the person sees, and never shows
-# as a page that says less; but not to who went back before it came.
+# as a page that says less; but not to who went back before it came. Another SAM may
+# have come with an update, so the error says what helps then.
 run("touch", "stand-in/slow")
 run("sed", "-i", "s/words/word/", "stand-in/info.json")
 key("F5 Escape")
@@ -1004,7 +1006,7 @@ none("missing field")
 for pixels in "480x860", "1180x800":
     size(pixels)
     pick("appimage-example-1")
-    see("missing field `words`")
+    see("missing field `words`", lambda part: "Close the window, and open SAM again." in part.get_name())
     answer("Close", "Return")
     on("appimage-example-1")
     chosen()
