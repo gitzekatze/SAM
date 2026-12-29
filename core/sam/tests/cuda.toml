@@ -51,9 +51,9 @@ see
 shown = '''
 app: the libraries in /opt
 other: the libraries in /opt
-sam-jail: SAM does not show the app the library folder "/usr/local/cuda/lib", as an app could have made a link on the way there. Check where it leads and make it anew as root, if a program needs its libraries, such as CUDA's, to use the graphics cards.
+sam-jail: SAM does not show the app the library folder "/usr/local/cuda/lib", as an app could have made a link on the way there. Check where it leads and make it anew as root if a program needs its libraries, such as CUDA's.
 app: nothing
-sam-jail: SAM does not show the app the library folder "/usr/local/cuda/lib", as an app could have made a link on the way there. Check where it leads and make it anew as root, if a program needs its libraries, such as CUDA's, to use the graphics cards.
+sam-jail: SAM does not show the app the library folder "/usr/local/cuda/lib", as an app could have made a link on the way there. Check where it leads and make it anew as root if a program needs its libraries, such as CUDA's.
 other: nothing
 app: the libraries in /usr/local
 other: the libraries in /usr/local

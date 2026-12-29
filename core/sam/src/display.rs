@@ -59,7 +59,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io::{self, PipeReader, PipeWriter};
 use std::os::fd::{AsFd, OwnedFd};
-use std::os::unix::fs::FileTypeExt;
+use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -322,7 +322,11 @@ fn cookies(mut file: &[u8], number: &str, own: &str) -> Vec<u8> {
 // box has by now (Base::shows): /usr/local/lib, the app, or a folder the
 // person granted, where Bubblewrap ends at one that is a link, as CUDA's is.
 // Nor is one that holds such a place (Base::holds), a granted folder or the
-// AppImage, which it would cover: SAM says so (`tell`), as the app then lacks
+// AppImage, which it would cover. Nor is one behind a link that an app could
+// have laid, this one or another, to have a folder shown that nobody granted.
+// An app's links are the person's own, whatever folder it was ever granted,
+// so SAM follows root's, and else only one that lies where no grant reaches,
+// such as in /usr (Host::keep). SAM says so (`tell`), as the app then lacks
 // the libraries in it.
 fn graphics(b: &mut Base, host: &Host, tell: &mut dyn FnMut(&str)) {
     for place in cards(Path::new("/")) {
@@ -344,27 +348,30 @@ fn graphics(b: &mut Base, host: &Host, tell: &mut dyn FnMut(&str)) {
             .any(|l| p.starts_with(l) && p != Path::new(l))
     };
     for name in named {
-        if !below(&name) || b.shows(&name) {
+        let mut ways = vec![];
+        let real = places::resolve(&name, false, &mut ways).ok();
+        let Some(real) = real.filter(|r| below(r) && below(&name) && !b.shows(&name)) else {
             continue;
-        }
-        if b.holds(&name) {
-            tell(&format!(
-                "SAM does not show the app the library folder {}, which would cover what you \
-                 granted inside it, or the AppImage. A program that needs its libraries, such as \
-                 CUDA's, may not be able to use the graphics cards, unless you move the granted \
-                 folder or the AppImage out of it.",
-                quoted(&name)
-            ));
+        };
+        let roots = |l: &PathBuf| fs::symlink_metadata(l).is_ok_and(|m| m.uid() == 0);
+        ways.retain(|l| host.keep(l) && !roots(l));
+        let why = if b.holds(&name) {
+            "which would cover what you granted inside it, or the AppImage. Move that out of it"
+        } else if !ways.is_empty() {
+            "as an app could have made a link on the way there. Check where it leads and make it \
+             anew as root"
+        } else {
+            let fd = places::open_plain(&real).ok();
+            if let Some(fd) = fd.filter(|fd| host.plain(fd, &real, true)) {
+                b.bind(fd, name);
+            }
             continue;
-        }
-        let real = places::real_path(&name).ok().filter(|r| below(r));
-        let fd = real.and_then(|r| {
-            let fd = places::open_plain(&r).ok()?;
-            host.plain(&fd, &r, true).then_some(fd)
-        });
-        if let Some(fd) = fd {
-            b.bind(fd, name);
-        }
+        };
+        tell(&format!(
+            "SAM does not show the app the library folder {}, {why} if a program needs its \
+             libraries, such as CUDA's.",
+            quoted(&name)
+        ));
     }
 }
 
