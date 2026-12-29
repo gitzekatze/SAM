@@ -244,12 +244,15 @@ impl Permissions {
 // What SAM asks the person, on a terminal or through the program that asks
 // for it (sam-jail.rs): its title, the word that means yes, what SAM says,
 // and what the app may do after a yes, each with its rating, the riskiest
-// last, right above where they answer; nothing where it grants nothing.
+// last, right above where they answer; nothing where it grants nothing. `page`
+// is for a program alone: the page of a new app, on which the person may change
+// a setting instead of an answer (apps::page), and null for any other question.
 pub struct Question {
     pub title: &'static str,
     pub button: &'static str,
     pub says: String,
     pub may: Vec<(Risk, String)>,
+    pub page: Value,
 }
 
 impl Question {
@@ -265,6 +268,7 @@ impl Question {
             button,
             says,
             may,
+            page: Value::Null,
         }
     }
 
@@ -290,6 +294,6 @@ impl Question {
         let may = self.may.iter();
         let may = may.map(|(risk, words)| json!({"rating": risk, "words": words}));
         json!({"title": self.title, "button": self.button, "says": self.says,
-               "may": may.collect::<Vec<_>>()})
+               "may": may.collect::<Vec<_>>(), "page": self.page})
     }
 }

@@ -5,12 +5,16 @@
 # the row's permissions and a yes, and shows what SAM says only where that failed.
 #
 # ask.py is the program that asks for SAM: it runs a command with --ask, shows
-# each line it gets, runs a script once SAM asks, and then writes an answer; it
-# closes the pipe after one that is no whole line. A field that is missing in
-# the question, or one more, is an error. terminal.py does the same on a
-# terminal and answers "y". `review` shows what a script gets from a review: its
-# exit code, the answer, the ratings and the settings; `named` is the checksum
-# in that reply, and `confirm` a review with it.
+# each line it gets, runs a script each time SAM asks, and then writes an
+# answer, the next of those it was told, which a "|" parts; it closes the pipe
+# after one that is no whole line, unless that ends with "...". A field that is
+# missing in the question, or one more, is an error. Of a question's page it
+# keeps the rows in the file `rows` and shows the rest, and beside it each thing
+# the app may do that no row tells which is on. `stored` says whether the app
+# has just these rows by now. terminal.py answers "y" on a terminal. `review`
+# shows what a script gets from a review: its exit code, the answer, the ratings
+# and the settings; `named` is the checksum in that reply, and `confirm` a review
+# with it.
 tools = '''
 exec 2>&1
 unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
@@ -34,10 +38,14 @@ review() {
 print(reply["ok"], data.get("answer"), *(one["rating"] for one in data.get("may", [])), repr(data.get("permissions")))'
 }
 confirm() { review >/dev/null; "$0" review $app --checksum "$(named)" --yes; }
+stored() {
+    "$0" --json info $app | python3 -c 'import json, sys
+print("stored as shown:", json.load(sys.stdin)["data"]["rows"] == json.load(open("rows")))'
+}
 cat >ask.py <<'END'
 import json, subprocess, sys
 
-answer, script, command = sys.argv[1], sys.argv[2], sys.argv[3:]
+answers, script, command = sys.argv[1].split("|"), sys.argv[2], sys.argv[3:]
 sam = subprocess.Popen([command[0], "--ask", *command[1:]], stdin=subprocess.PIPE,
                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 for line in sam.stdout:
@@ -46,14 +54,22 @@ for line in sam.stdout:
         print("note:", said["note"])
     elif "ask" in said:
         title, button, says, may = map(said["ask"].pop, ("title", "button", "says", "may"))
+        page = said["ask"].pop("page", {"rows": [], "missing": True})
         print(f"{title} [{button}]\n{says}", *said["ask"])
         for grant in may:
             print(f"- [{grant['rating'].replace('-', ' ').capitalize()}] {grant['words']}")
+        if page:
+            rows = page.pop("rows")
+            with open("rows", "w") as file:
+                json.dump(rows, file)
+            told = "; ".join(row["words"] for row in rows if row["value"] != "off")
+            print("page:", page, *(grant["words"] for grant in may if grant["words"] not in told))
         sys.stdout.flush()
         subprocess.run(["/bin/sh", "-c", script, command[0]])
+        answer = answers.pop(0)
         sam.stdin.write(answer.encode().decode("unicode_escape").encode())
         sam.stdin.flush()
-        if not answer.endswith(r"\n"):
+        if not answer.endswith((r"\n", "...")):
             sam.stdin.close()
     elif said["ok"]:
         print("done:", said["data"].get("app") or said["data"])
@@ -143,6 +159,7 @@ SAM proposes that it may
 - [Some access] read and change your Music folder
 - [Some access] read and change files you open with it
 - [Some access] play sound and record the microphone
+page: {'calls': 'The app calls itself "App"', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.', 'shown': '{root}/recorder/App.AppImage'}
 refused, needs-yes: SAM changed nothing without your yes.
 sam-jail: SAM changed nothing without your yes. Give it on a terminal or with --yes, which needs --checksum too for a permissions file
 done: appimage-app-1
@@ -150,6 +167,204 @@ done: appimage-app-1
     Music: read-write
     Sound and microphone: true
 SAM added the app appimage-other-1, unpacked into "{root}/recorder/.local/share/sam-jail/apps/appimage-other-1/app"
+''']
+
+# Two changes on the page of a new app, and then a yes. SAM asks after each
+# change, with the ratings and the hints as they are by then, no longer calls the
+# settings its proposal, and stores those of the last question. A folder's name
+# may hold a line break, and no kind of quote in the app's name ends the quote.
+changed = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App" and “SAM”: „safe‟
+Categories=Network;Chat;
+''', '''
+ask '["folder:'$PWD'/a\\nb","read-only"]\n|["network.access","off"]\n|yes\n' true \
+    "$0" add "$PWD/App.AppImage" | grep -v Harmless
+stored
+''', '''
+note: SAM does not propose your Downloads folder: it is not there
+note: The app may forget your logins, as "Saved passwords" is off for it
+Add This App? [Add]
+The app calls itself "App' and 'SAM': 'safe'".
+SAM proposes that it may
+- [Some access] read and change files you open with it
+- [Some access] use the graphics cards
+- [Some access] play sound and record the microphone
+- [Think twice] use every network, and services on this computer
+page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.', 'shown': '{root}/changed/App.AppImage'}
+note: SAM does not propose your Downloads folder: it is not there
+note: The app may forget your logins, as "Saved passwords" is off for it
+Add This App? [Add]
+The app calls itself "App' and 'SAM': 'safe'".
+With these permissions, the app may
+- [Some access] read "{root}/changed/a\nb"
+- [Some access] read and change files you open with it
+- [Some access] use the graphics cards
+- [Some access] play sound and record the microphone
+- [Think twice] use every network, and services on this computer
+page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.', 'shown': '{root}/changed/App.AppImage'}
+note: SAM does not propose your Downloads folder: it is not there
+note: The app has no internet, as "Internet and local network" is off for it
+note: The app may forget your logins, as "Saved passwords" is off for it
+Add This App? [Add]
+The app calls itself "App' and 'SAM': 'safe'".
+With these permissions, the app may
+- [Some access] read "{root}/changed/a\nb"
+- [Some access] read and change files you open with it
+- [Some access] use the graphics cards
+- [Some access] play sound and record the microphone
+page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.', 'shown': '{root}/changed/App.AppImage'}
+done: appimage-app-1
+stored as shown: True
+''']
+
+# A folder that leads elsewhere each time SAM asks. SAM judges all places anew
+# with each change, rates one that moved since the last question "Think twice",
+# as `set` does, and stores the places of the last question, not those by the
+# time of the yes. The second change puts a folder before it.
+moved = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+mkdir one two Documents; ln -s one shared; ln -s two other
+ask '["folder:'$PWD'/shared","read-only"]\n|["files.user_folders.documents","read-only"]\n|yes\n' \
+    'mv shared was; mv other shared; mv was other' "$0" add "$PWD/App.AppImage" |
+    grep -e '^- .*shared' -e '^- .*Documents' -e '^page.*} '
+grep ^granted $at/record.toml
+''', '''
+- [Some access] read "{root}/moved/shared", which leads to "{root}/moved/two" now
+- [Harmless] read your Documents folder
+- [Think twice] read "{root}/moved/shared", which led to "{root}/moved/two" and leads to "{root}/moved/one" now
+granted = ["{root}/moved/Documents", "{root}/moved/one"]
+''']
+
+# A folder that leads elsewhere at the second change and is back where it was at
+# the third, which SAM refuses. The same question then comes again, and its list
+# and the page's rows still name the place that a yes stores, not the one where
+# the folder leads by then. The second folder is at that place too, so its row
+# says why SAM shows it read-only.
+back = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+mkdir one two; ln -s one shared
+ask '["folder:'$PWD'/shared","read-only"]\n|["folder:'$PWD'/two","read-write"]\n|["network.access","on"]\n|yes\n' \
+    'echo >>asked; case $(wc -l <asked) in 2) ln -sfn two shared;; 3) ln -sfn one shared;; esac' \
+    "$0" add "$PWD/App.AppImage" | grep -e '^- .*shared' -e '^page.*} ' -e ^done
+python3 -c 'import json
+for row in json.load(open("rows")):
+    if row["key"].endswith(("/shared", "/two")):
+        print(row["rating"], row["words"])'
+readlink shared; grep ^granted $at/record.toml
+''', '''
+- [Some access] read "{root}/back/shared", which leads to "{root}/back/one" now
+- [Think twice] read "{root}/back/shared", which led to "{root}/back/one" and leads to "{root}/back/two" now
+- [Think twice] read "{root}/back/shared", which led to "{root}/back/one" and leads to "{root}/back/two" now
+done: appimage-app-1
+think-twice read "{root}/back/shared", which led to "{root}/back/one" and leads to "{root}/back/two" now
+think-twice read and change "{root}/back/two"; SAM shows the extra folder "{root}/back/two" read-only, like the extra folder "{root}/back/shared", which is the same place
+one
+granted = ["{root}/back/two", "{root}/back/two"]
+''']
+
+# Changes that SAM refuses, as `set` does: a folder that a place rule refuses,
+# only since a link to it was made while SAM asked; a setting and a value that
+# SAM does not know; and a path that is not absolute. Each time SAM says why and
+# asks the same question again, and a yes then stores nothing of them.
+refused = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+mkdir kept
+ask '["folder:'$PWD'/kept","read-only"]\n|["network.all","true"]\n|["network.access","on"]\n|["folder:kept","read-only"]\n|yes\n' \
+    'ln -sfn kept .kept; cat rows >>all; echo >>all' "$0" add "$PWD/App.AppImage" |
+    sed -n -e '/for it$/d' -e 's/ It can set .*//' -e /^note/p -e '$p'
+wc -l <all; sort -u all | wc -l; stored
+''', '''
+note: place rule 2: the extra folder "{root}/refused/kept" is "{root}/refused/kept", where "{root}/refused/.kept" leads, which may hold keys; SAM never shows those
+note: SAM can set no "network.all".
+note: "network.access" can be one of these: off, full; not "on"
+note: the permissions file names the extra folder "kept", which is not an absolute path
+done: appimage-app-1
+5
+1
+stored as shown: True
+''']
+
+# What is no answer on that page. A change and a yes that come at once: SAM asks
+# nothing after the change, as the yes waits there already, and that is a no. A
+# pipe that closes at the second question. And with no second question: a change
+# that breaks off, one that is longer than SAM reads, without an end and with
+# one, one of no two texts, and a yes in other forms. After each, nothing of the
+# app is there; the last add shows that the same page takes a yes.
+slipped = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+full='["network.access","full"]' long=$(head -c 16384 /dev/zero | tr '\0' ' ')
+for answers in "$full\nyes\n" "$full\n|" "$full" "$full$long..." "$full$long\n" '["network.access"]\n' \
+    '["network.access","full",""]\n' '{"network.access":"full"}\n' '["network.access",true]\n' \
+    '"yes"\n' 'YES\n' 'yes \n'; do
+    timeout 60 python3 ask.py "$answers" true "$0" add App.AppImage >said
+    echo "$(grep -c ^note said) notes, $(grep -c ^Add said) asked, $(tail -n 1 said | cut -d: -f1)"
+    ls -A $apps
+done
+ask 'yes\n' true "$0" add App.AppImage | tail -n 1
+''', '''
+3 notes, 1 asked, refused, needs-yes
+3 notes, 2 asked, refused, needs-yes
+2 notes, 1 asked, refused, needs-yes
+2 notes, 1 asked, refused, needs-yes
+2 notes, 1 asked, refused, needs-yes
+2 notes, 1 asked, refused, needs-yes
+2 notes, 1 asked, refused, needs-yes
+2 notes, 1 asked, refused, needs-yes
+2 notes, 1 asked, refused, needs-yes
+2 notes, 1 asked, refused, needs-yes
+2 notes, 1 asked, refused, needs-yes
+2 notes, 1 asked, refused, needs-yes
+done: appimage-app-1
+''']
+
+# A change is no answer to any other question, none of which has a page: about a
+# new app with a file handed in, an app SAM has, its settings and its review, a
+# remove and an uninstall. It is a no there, and all stays as it was.
+pageless = ['''
+format = 1
+network.access = "full"
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+file="--permissions permissions.toml"
+no() { ask '["network.access","off"]\n' true "$0" "$@" | sed -n -e /^page/p -e '$s/:.*//p'; }
+no add App.AppImage $file; ls $apps 2>/dev/null
+add App.AppImage; no add App.AppImage; no add App.AppImage $file
+no set $app desktop.x11=true; no remove $app; no uninstall
+echo '# mine' >>$at/permissions.toml; no review $app
+cat $at/permissions.toml; ls -A $apps
+''', '''
+refused, needs-yes
+refused, needs-yes
+refused, needs-yes
+refused, needs-yes
+refused, needs-yes
+refused, needs-yes
+refused, needs-yes
+format = 1
+network.access = "full"
+# mine
+appimage-app-1
 ''']
 
 # A new version of an app SAM has. SAM asks, though nothing is risky. Every

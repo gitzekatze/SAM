@@ -69,9 +69,11 @@
 // stderr what it is about to do and asks on the terminal (agreed()): add
 // and review what the app may do, the riskiest last, right above the
 // question (sam::risk), and remove and uninstall what they delete, uninstall
-// only where there is an app. add asks about each new app once, whatever the ratings, as the app's own words choose what SAM
-// proposes: one that calls itself a recorder gets the person's music, documents
-// and microphone, all of it only "Some access". About a file handed in it asks
+// only where there is an app. add asks about each new app, whatever the ratings,
+// as the app's own words choose what SAM proposes: one that calls itself a
+// recorder gets the person's music, documents and microphone, all of it only
+// "Some access". It asks once, but with --ask again after each change that the
+// person makes on the page of a new app (below). About a file handed in it asks
 // before anything of the AppImage is unpacked; what it proposes, it knows only
 // then, and names the app first, by the app's own word. For an app it has, add
 // always asks, once it unpacked the AppImage: it says first whether the content
@@ -152,6 +154,21 @@
 // of what an app may do where SAM asks nothing, or that SAM waits for the
 // desktop's question about a link once the app has ended (portal::finish).
 //
+// The question about a new app without a file handed in has a page
+// (apps::page): `calls`, `shown` and `says` may be shown as they are, and `rows`
+// have the form of info's. Each line of the question's `may` is in the `words`
+// of a row that is on, with the same place where it names a folder. There the
+// answer may also be a change, a line of JSON such as ["network.access","off"],
+// with the `key` of a row and the value of one of its choices, as set takes
+// them. SAM then asks anew, with all places judged anew, and a folder that leads
+// elsewhere than at the last question rated as set rates it. Before that come
+// all notes: the hints of SAM's proposal again, as they were, and those about
+// what the app may miss, by the settings as they are then. Where SAM refuses the
+// change, the first note after it says why, and the same question comes again.
+// Only the yes to the last question adds the app, with the text and the places
+// which that one showed. The `page` of any other question is null, and a change
+// is a no to it.
+//
 // What the library has to tell the person beside its answer, such as the
 // names an app learned (names.rs), goes through told(), a line each; and so do
 // an add's hints about what the app may miss, by its switches alone.
@@ -163,9 +180,11 @@
 #[path = "../portal.rs"]
 mod portal;
 
+use rustix::io::retry_on_intr;
 use rustix::termios::{tcflush, QueueSelector};
 use sam::display;
-use sam::intake::{self, Added, Asked, Known};
+use sam::inspect::unquoted;
+use sam::intake::{self, Added, Asked, Known, Prepared};
 use sam::permissions::NetworkAccess;
 use sam::places::{self, Host};
 use sam::propose::propose;
@@ -176,7 +195,7 @@ use sam::{apps, notice, quoted, record, terminal, Error};
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::fs::DirEntry;
-use std::io::{BufRead, ErrorKind, IsTerminal, Read, Write};
+use std::io::{ErrorKind, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
@@ -443,7 +462,9 @@ fn changed(id: &str, changes: &[&str]) -> Result<(String, Value), Error> {
                 APPIMAGE --permissions FILE --checksum SUM --yes";
     let host = Host::new(|name| std::env::var_os(name))?;
     let changes: Vec<_> = changes.collect();
-    let read_only = apps::set(&host, id, &changes, |yes, asked| agreed(yes, next, asked))?;
+    let read_only = apps::set(&host, id, &changes, |yes, asked| {
+        agreed(yes, next, asked, &mut None)
+    })?;
     read_only.iter().for_each(|why| told(why));
     let said = format!("SAM changed what {id} may do");
     Ok((said, json!({ "app": id })))
@@ -495,139 +516,170 @@ fn add(
     let known = held.as_ref();
     let kept = known.map(|k| Asked::of(&host, k.text.clone()));
     let given = file.map(|f| Asked::read(&host, f)).or(kept).transpose()?;
-    let prepare = || {
-        let prepared = intake::prepare(&host, &helper()?, appimage, checksum, itself)?;
-        if prepared.seen.facts.is_none() {
+    let prepare = || intake::prepare(&host, &helper()?, appimage, checksum, itself);
+    let looked = |it: &Prepared| {
+        if it.seen.facts.is_none() {
             told(
                 "SAM could not look at the app's programs, so it knows less of what the app needs",
             );
         }
-        Ok::<_, Error>(prepared)
     };
-    let (asked, prepared) = match given {
+    let mut hints = vec![];
+    let (mut asked, prepared) = match given {
         Some(asked) => (asked, known.map(|_| prepare()).transpose()?),
         None => {
             let prepared = prepare()?;
             let wayland = display::offers_wayland(&host, var);
             let (asked, tell) = propose(&host, &prepared.seen, wayland)?;
-            tell.iter().for_each(|line| told(line));
+            hints = tell;
             (asked, Some(prepared))
         }
     };
-    let granted = &asked.permissions;
-    // On the command line with the key that changes it.
-    let lacks = |says: &str, key: &str| {
-        let says = format!("{says}, as \"{}\" is off for it", apps::title(key));
-        match ASKS.load(SeqCst) {
-            true => told(&says),
-            false => told(&format!("{says} ({key})")),
+    // Where the folders led when the person confirmed them, or when SAM asked
+    // last. Where one leads elsewhere now, --yes alone is no yes to it: it was
+    // never read, and a start would refuse it (sam::run).
+    let mut before = match (known, file) {
+        (Some(k), None) => k.record.granted.clone(),
+        _ => asked.judged.granted(),
+    };
+    // Whether a new app's settings are the person's own, not what SAM proposes.
+    let mut own = file.is_some();
+    // Once, and again after each change on the page of a new app: SAM tells the
+    // hints of its proposal again, as they were, and tells and asks all else
+    // anew, for the settings as they are then, so that a yes is always one to
+    // the last question.
+    loop {
+        prepared.iter().for_each(looked);
+        hints.iter().for_each(|line| told(line));
+        let granted = &asked.permissions;
+        // On the command line with the key that changes it.
+        let lacks = |says: &str, key: &str| {
+            let says = format!("{says}, as \"{}\" is off for it", apps::title(key));
+            match ASKS.load(SeqCst) {
+                true => told(&says),
+                false => told(&format!("{says} ({key})")),
+            }
+        };
+        if granted.network.access == NetworkAccess::None {
+            lacks("The app has no internet", "network.access");
         }
-    };
-    if granted.network.access == NetworkAccess::None {
-        lacks("The app has no internet", "network.access");
-    }
-    if !granted.desktop.saved_logins {
-        lacks("The app may forget your logins", "desktop.saved_logins");
-    }
-    let ids = record::ids(host.home()).filter(|id| intake::alike(id, appimage));
-    let alike: Vec<_> = ids.map(|id| id.as_str().to_owned()).collect();
-    if known.is_none() && !alike.is_empty() {
-        let how = if ASKS.load(SeqCst) { "" } else { " (--for ID)" };
-        told(&format!(
-            "SAM has {} by the same name already. This file becomes an app of its own, with an \
-             empty home. If it is a newer version, update that app from this file instead{how}",
-            alike.join(", ")
-        ));
-    }
-    let places = asked.judged.granted();
-    // Where the folders of the settings kept led when the person confirmed them.
-    // Where one leads elsewhere now, --yes alone is no yes to it: it was never
-    // read, and a start would refuse it (sam::run).
-    let before = match (known, file) {
-        (Some(k), None) => &k.record.granted,
-        _ => &places,
-    };
-    let (title, button) = match known {
-        Some(_) => ("Update This App?", "Update"),
-        None => ("Add This App?", "Add"),
-    };
-    // Of a file handed in for a new app, SAM asks before it knows the app's
-    // programs.
-    let x86_32 = prepared.as_ref().is_some_and(|p| p.x86_32);
-    let may = granted.grants(host.home(), before, &places);
-    let may = [always(appimage, x86_32), may].concat();
-    let mut question = Question::new(title, button, String::new(), may);
-    let harmless = question.risk() < Risk::ThinkTwice && *before == places;
-    let mut enough = harmless || file.is_some();
-    let mut next = "Give it on a terminal or with --yes, which needs --checksum too for a \
-                    permissions file"
-        .to_owned();
-    let mut what = String::new();
-    if let Some(p) = &prepared {
-        let (name, sum) = (&p.seen.entry.name, &p.fingerprint.sha256);
-        let changed = known.map(|k| k.record.fingerprint.sha256 != *sum);
-        // The command holds no name of a file: a shell may run what an
-        // AppImage's author wrote into one.
-        if !harmless {
-            next = format!(
-                "--yes alone is not enough for what is rated \"Think twice\" or \"Dangerous\", nor \
-                 where a kept folder leads elsewhere now. To add the app, run the command again on \
-                 a terminal without --yes, read the list and answer there. In a script, take the \
-                 permissions text from SAM's reply with --json, save it as FILE once you agree \
-                 with it, and run: sam-jail add APPIMAGE --permissions FILE --checksum {sum} --yes"
-            );
-        } else if changed == Some(true) && checksum.is_none() {
-            enough = false;
-            next = format!(
-                "--yes alone is not enough to give an app another AppImage than before, which can \
-                 read and change all the app saved. To add it, run the command again on a terminal \
-                 without --yes, read the list and answer there. In a script, once you know that \
-                 this is the file you want, run the same command with --checksum {sum} --yes"
-            );
+        if !granted.desktop.saved_logins {
+            lacks("The app may forget your logins", "desktop.saved_logins");
         }
-        what = format!("The app calls itself \"{}\".\n", name.replace('"', "'"));
-        if let Some(k) = known {
-            let (id, called) = (k.record.id.as_str(), k.record.name.replace('"', "'"));
-            let there = std::path::absolute(appimage).is_ok_and(|at| at == k.record.appimage);
-            let content = match changed {
-                Some(true) if !there => "is another file than the one SAM unpacked as",
-                Some(true) => "changed since SAM unpacked it as",
-                _ => "is the same as when SAM unpacked it as",
-            };
-            what =
-                format!("This AppImage {content} {id}, which called itself \"{called}\".\n{what}");
-            // That it may read its AppImage is neither gone nor new, whatever
-            // path the record names.
-            if file.is_some() {
-                let had = k.permissions.grants(host.home(), &[], &k.record.granted);
-                let had = [always(appimage, k.record.x86_32), had].concat();
-                let now = &question.may;
-                for (change, of, not) in [("no longer", &had, now), ("new", now, &had)] {
-                    for (risk, words) in of.iter().filter(|g| !not.contains(g)) {
-                        what += &format!("{change}: [{risk}] {words}\n");
+        let ids = record::ids(host.home()).filter(|id| intake::alike(id, appimage));
+        let alike: Vec<_> = ids.map(|id| id.as_str().to_owned()).collect();
+        if known.is_none() && !alike.is_empty() {
+            let how = if ASKS.load(SeqCst) { "" } else { " (--for ID)" };
+            told(&format!(
+                "SAM has {} by the same name already. This file becomes an app of its own, with an \
+                 empty home. If it is a newer version, update that app from this file instead{how}",
+                alike.join(", ")
+            ));
+        }
+        let places = asked.judged.granted();
+        let (title, button) = match known {
+            Some(_) => ("Update This App?", "Update"),
+            None => ("Add This App?", "Add"),
+        };
+        // Of a file handed in for a new app, SAM asks before it knows the app's
+        // programs.
+        let x86_32 = prepared.as_ref().is_some_and(|p| p.x86_32);
+        let anyway = always(appimage, x86_32);
+        let may = granted.grants(host.home(), &before, &places);
+        let all = [&anyway[..], &may].concat();
+        let mut question = Question::new(title, button, String::new(), all);
+        let harmless = question.risk() < Risk::ThinkTwice && before == places;
+        let mut enough = harmless || file.is_some();
+        let mut next = "Give it on a terminal or with --yes, which needs --checksum too for a \
+                        permissions file"
+            .to_owned();
+        let mut what = String::new();
+        if let Some(p) = &prepared {
+            let (name, sum) = (&p.seen.entry.name, &p.fingerprint.sha256);
+            let changed = known.map(|k| k.record.fingerprint.sha256 != *sum);
+            // The command holds no name of a file: a shell may run what an
+            // AppImage's author wrote into one.
+            if !harmless {
+                next = format!(
+                    "--yes alone is not enough for what is rated \"Think twice\" or \"Dangerous\", \
+                     nor where a kept folder leads elsewhere now. To add the app, run the command \
+                     again on a terminal without --yes, read the list and answer there. In a \
+                     script, take the permissions text from SAM's reply with --json, save it as \
+                     FILE once you agree with it, and run: sam-jail add APPIMAGE --permissions \
+                     FILE --checksum {sum} --yes"
+                );
+            } else if changed == Some(true) && checksum.is_none() {
+                enough = false;
+                next = format!(
+                    "--yes alone is not enough to give an app another AppImage than before, which \
+                     can read and change all the app saved. To add it, run the command again on a \
+                     terminal without --yes, read the list and answer there. In a script, once you \
+                     know that this is the file you want, run the same command with --checksum \
+                     {sum} --yes"
+                );
+            }
+            let calls = format!("The app calls itself \"{}\"", unquoted(name));
+            what = format!("{calls}.\n");
+            if let Some(k) = known {
+                let (id, called) = (k.record.id.as_str(), unquoted(&k.record.name));
+                let there = std::path::absolute(appimage).is_ok_and(|at| at == k.record.appimage);
+                let content = match changed {
+                    Some(true) if !there => "is another file than the one SAM unpacked as",
+                    Some(true) => "changed since SAM unpacked it as",
+                    _ => "is the same as when SAM unpacked it as",
+                };
+                what = format!(
+                    "This AppImage {content} {id}, which called itself \"{called}\".\n{what}"
+                );
+                // That it may read its AppImage is neither gone nor new, whatever
+                // path the record names.
+                if file.is_some() {
+                    let had = k.permissions.grants(host.home(), &[], &k.record.granted);
+                    let had = [always(appimage, k.record.x86_32), had].concat();
+                    let now = &question.may;
+                    for (change, of, not) in [("no longer", &had, now), ("new", now, &had)] {
+                        for (risk, words) in of.iter().filter(|g| !not.contains(g)) {
+                            what += &format!("{change}: [{risk}] {words}\n");
+                        }
                     }
                 }
+                // Beside the grants, as the checksum alone is a script's yes to it,
+                // settled above.
+                if changed == Some(true) {
+                    question.add(saved(there));
+                }
+            } else if file.is_none() && ASKS.load(SeqCst) {
+                // A page may stay open for hours, so SAM reads this computer's
+                // places anew for what the app has not yet, and for each change
+                // below. What it has is as the question lists it.
+                question.page = apps::page(&Host::new(var)?, p, &asked, &calls, anyway, &may);
             }
-            // Beside the grants, as the checksum alone is a script's yes to it,
-            // settled above.
-            if changed == Some(true) {
-                question.add(saved(there));
-            }
+            *more = json!({"app": known.map(|k| k.record.id.as_str()), "changed": changed,
+                           "name": name, "permissions": asked.text(), "checksum": sum,
+                           "may": question.json()["may"]});
         }
-        *more = json!({"app": known.map(|k| k.record.id.as_str()), "changed": changed,
-                       "name": name, "permissions": asked.text(), "checksum": sum,
-                       "may": question.json()["may"]});
+        what += match (known, own) {
+            (Some(_), _) => "With its private home kept, it",
+            (_, false) => "SAM proposes that it",
+            _ => "With these permissions, the app",
+        };
+        question.says = format!("{what} may");
+        let mut change = None;
+        let done = agreed(yes.then_some(enough), &next, &question, &mut change);
+        let Some([key, value]) = change else {
+            done?;
+            break;
+        };
+        let then = Host::new(var).and_then(|host| apps::changed(&host, &asked, &key, &value));
+        match then {
+            Ok(then) => ((asked, before), own) = (then, true),
+            // The same question again.
+            Err(why) => told(&why.to_string()),
+        }
     }
-    what += match (known, file) {
-        (Some(_), _) => "With its private home kept, it",
-        (_, None) => "SAM proposes that it",
-        _ => "With these permissions, the app",
-    };
-    question.says = format!("{what} may");
-    agreed(yes.then_some(enough), &next, &question)?;
     let prepared = match prepared {
         Some(prepared) => prepared,
-        None => prepare()?,
+        None => prepare().inspect(looked)?,
     };
     let Added {
         id,
@@ -762,15 +814,24 @@ fn told(line: &str) {
 // was asked and said no knows.
 //
 // With --ask, a program shows the person the question, a line of JSON, and
-// writes a line back. That is a yes only where it holds the word "yes" and
-// nothing else, whatever the risk, and where SAM could write the question out;
-// all else is a no, also a pipe that closes, and SAM reads no more than that
-// word is long. What the input holds before the question, or its end, is no
-// answer to it: SAM then does not ask, and that is a no too, as for a file.
-// Nothing else in SAM reads this input, so none of it waits unseen in a buffer.
-// Meanwhile an add keeps the copy it unpacked, if it has one yet, and an add
-// for an app SAM has, a review, or a set, that app's lock.
-fn agreed(yes: Option<bool>, mut next: &str, question: &Question) -> Result<(), Error> {
+// writes a line back (answered()). That is a yes only where it holds the word
+// "yes" and nothing else, whatever the risk, and where SAM could write the
+// question out; all else is a no, also a pipe that closes. What the input holds
+// before the question, or its end, is no answer to it: SAM then does not ask,
+// and that is a no too, as for a file. That holds for each question, also where
+// an add asks again. Meanwhile an add keeps the copy it unpacked, if it has one
+// yet, and an add for an app SAM has, a review, or a set, that app's lock.
+//
+// To a question with a page, the line may be the person's change of a setting
+// instead, its key and its value as a list in JSON. `change` then gets it. It
+// is a no to this question too, so that no caller can take it for a yes, and
+// what it makes of the settings needs a question of its own.
+fn agreed(
+    yes: Option<bool>,
+    mut next: &str,
+    question: &Question,
+    change: &mut Option<[String; 2]>,
+) -> Result<(), Error> {
     let (input, mut errors) = (std::io::stdin(), std::io::stderr());
     let _ = writeln!(errors, "{}", question.text());
     let mut answer = String::new();
@@ -782,8 +843,11 @@ fn agreed(yes: Option<bool>, mut next: &str, question: &Question) -> Result<(), 
         next = "";
         let asked = json!({ "ask": question.json() });
         let asked = writeln!(std::io::stdout(), "{asked}");
-        let read = asked.and_then(|()| input.lock().take(4).read_line(&mut answer));
-        read.is_ok() && answer == "yes\n"
+        let line = asked.ok().and_then(|()| answered()).unwrap_or_default();
+        if !question.page.is_null() {
+            *change = serde_json::from_slice(&line).ok();
+        }
+        line == b"yes"
     } else if input.is_terminal() && errors.is_terminal() {
         next = "";
         let _ = tcflush(&input, QueueSelector::IFlush);
@@ -805,6 +869,23 @@ fn agreed(yes: Option<bool>, mut next: &str, question: &Question) -> Result<(), 
             .trim_end()
             .into(),
     })
+}
+
+// The line that a program answers with, without its end; none where it breaks
+// off or is longer than 16 KiB. SAM reads it byte by byte from the input itself
+// and nothing after it. So what comes too early for the next question still
+// waits there, where agreed() sees it, and not unseen in a buffer. Nothing else
+// in SAM reads this input.
+fn answered() -> Option<Vec<u8>> {
+    let (mut line, mut byte) = (vec![], [0]);
+    while line.len() <= 16 << 10 {
+        match retry_on_intr(|| rustix::io::read(std::io::stdin(), &mut byte)) {
+            Ok(1) if byte == *b"\n" => return Some(line),
+            Ok(1) => line.extend(byte),
+            _ => return None,
+        }
+    }
+    None
 }
 
 // Removes the app `id` (run::remove), with the person's yes to what that
@@ -834,7 +915,7 @@ fn closed(
             );
             let right = checksum.is_some_and(|c| c.eq_ignore_ascii_case(sum));
             let known = yes || checksum.is_some() && !right;
-            agreed(known.then_some(right), &next, asked)
+            agreed(known.then_some(right), &next, asked, &mut None)
         })?;
         "confirmed the settings of"
     } else {
@@ -854,7 +935,12 @@ fn closed(
             );
             // It grants nothing, so a "y" is enough.
             let question = Question::new("Remove This App?", "Remove", says, vec![]);
-            agreed(None, "Give it on a terminal or with --yes", &question)?;
+            agreed(
+                None,
+                "Give it on a terminal or with --yes",
+                &question,
+                &mut None,
+            )?;
         }
         let (data, runtime) = (places::data(var, &home), needed("XDG_RUNTIME_DIR")?);
         let stays = run::remove(&home, &data, &runtime, id)?;
@@ -911,7 +997,12 @@ fn uninstalled(yes: bool, more: &mut Value) -> Result<(String, Value), Error> {
             all.join(", ")
         );
         let question = Question::new("Remove All Apps?", "Remove All", says, vec![]);
-        agreed(None, "Give it on a terminal or with --yes", &question)?;
+        agreed(
+            None,
+            "Give it on a terminal or with --yes",
+            &question,
+            &mut None,
+        )?;
     }
     let (mut removed, mut kept, mut stays) = (vec![], vec![], vec![]);
     for id in ids.iter().filter(|id| own(id)) {
