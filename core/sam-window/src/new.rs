@@ -6,9 +6,8 @@
 // no, by which nothing of the file stays. The page decides nothing: the rows,
 // their words and their ratings all come with the question.
 //
-// All that the app may do stands at the top, the riskiest first: a line for each
-// risky thing, in SAM's words, and one that names all of each other rating, so
-// that nobody faces a wall of text. The settings below say more of each. Each
+// All that the app may do stands at the top, the riskiest first (ask::overview).
+// The settings below, the same as on the page of an app, say more of each. Each
 // question has one answer, and the button is one question's alone: it waits
 // half a second, and until the person came past each risky line that is new to
 // them. What is Dangerous needs a switch turned on first, anew each time.
@@ -67,7 +66,6 @@ pub fn open(main: &Rc<Main>, file: &Path, stop: &gio::Cancellable) -> Rc<NewPage
         last: RefCell::default(),
         seen: RefCell::default(),
     });
-    main.rare.set(false);
     main.open.take();
     main.new.replace(Some(new.clone()));
     let start = main.pages.find_page("start");
@@ -132,12 +130,12 @@ impl NewPage {
         let given = gio::Cancellable::new();
         self.given.replace(Some(given.clone()));
         let same = notes.get(1..) == Some(&self.notes.borrow()[..]);
-        if same && *self.rows.borrow() == page.rows {
+        if same && *self.rows.borrow() == page.settings.rows {
             let why = notes.remove(0);
             ask::tell(&self.main.window, "SAM Did Not Change the Setting", &why).await;
         }
         self.show(button, may, &page, &notes);
-        self.rows.replace(page.rows);
+        self.rows.replace(page.settings.rows);
         self.notes.replace(notes);
         given.future().await;
         self.head.does.set_sensitive(false);
@@ -168,51 +166,17 @@ impl NewPage {
         does.append(&create);
         does.set_sensitive(true);
         let shown = adw::PreferencesPage::new();
-        // The icon is a light bulb.
-        let hint = |says: &str, below: &str| {
-            ask::alone(
-                &shown,
-                &ask::signed("dialog-information-symbolic", says, below),
-            );
-        };
         let says = format!(
             "SAM proposed the settings below. Adjust them, then click Create Sandbox. {}",
             page.says
         );
-        hint("Not sandboxed yet", &says);
-        let all = ask::leads(
-            "Overview",
-            "How much this app can reach with the settings below.",
-        );
-        shown.add(&all);
-        let what = |row: &Row| {
-            let mut what = row.title.clone();
-            // A switch, which has two choices, says enough by its name.
-            let list = row.choices.iter().filter(|_| row.choices.len() > 2);
-            for one in list.filter(|one| one.value == row.value) {
-                what += &format!(" ({})", one.title.to_lowercase());
-            }
-            what
-        };
-        let on = |row: &&Row| row.value != "off" && !row.rating.is_empty();
-        let mut on: Vec<_> = page.rows.iter().filter(on).cloned().collect();
-        on.sort_by_key(|row| 3 - ask::risk(&row.rating));
-        // A line for each risky thing, and one for all of each other rating.
-        let line = |same: &[Row]| {
-            let what: Vec<_> = same.iter().map(what).collect();
-            let (rating, what) = (&same[0].rating, what.join(", "));
-            match ask::risk(rating) {
-                0 | 1 => ask::line(&all, rating, "", &what),
-                _ => ask::line(&all, rating, &what, &same[0].words),
-            }
-        };
-        let same = |a: &Row, b: &Row| a.rating == b.rating && ask::risk(&a.rating) < 2;
-        let mut lines: Vec<_> = on.chunk_by(same).map(line).collect();
+        ask::alone(&shown, &ask::hint("Not sandboxed yet", &says));
+        let (_, mut lines, sure) = ask::overview(&shown, &page.settings, Some(may));
         let top = lines.first().cloned();
-        on.retain(|row| ask::risk(&row.rating) > 1);
+        // The risky things have a line each, and come first.
+        let on = page.settings.rows.iter().filter(|row| row.risky());
+        let on: Vec<_> = on.cloned().collect();
         lines.truncate(on.len());
-        let sure = ask::sure(&all, may);
-        notes.iter().for_each(|note| hint(note, ""));
         let set: Set = Rc::new(clone!(
             #[weak(rename_to = new)]
             self,
@@ -221,7 +185,8 @@ impl NewPage {
                 new.says(serde_json::json!([key, value]).to_string());
             }
         ));
-        let (_, changed) = self.main.settings(&shown, &page.rows, &last, &set, &|_| {});
+        let all = &page.settings;
+        let changed = (self.main).settings(&shown, all, notes, &last, &set, &|_| {});
         self.content.set_child(Some(&shown));
         self.content.set_sensitive(true);
         // What is risky by the change itself stands at the row that was changed,

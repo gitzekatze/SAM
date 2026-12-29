@@ -37,13 +37,32 @@ pub struct Question {
 
 // The page of an app that SAM does not have yet (new.rs), which only the
 // question about such an app has: a sentence with what the app calls itself, the
-// path of its AppImage, what SAM did with it so far, and its settings.
+// path of its AppImage, what SAM did with it so far, and what it may do.
 #[derive(serde::Deserialize)]
 pub struct Page {
     pub calls: String,
     pub shown: String,
     pub says: String,
+    #[serde(flatten)]
+    pub settings: Settings,
+}
+
+// What an app's page shows of what the app may do, the same for both kinds of
+// page: how risky all that is on is together, if anything is, and what raises
+// that; the groups, of which the first is about them all; and a row for each
+// setting, and for each thing that the app may always do.
+#[derive(serde::Deserialize, PartialEq)]
+pub struct Settings {
+    pub risk: String,
+    pub raises: String,
+    pub groups: Vec<Group>,
     pub rows: Vec<Row>,
+}
+
+#[derive(serde::Deserialize, PartialEq)]
+pub struct Group {
+    pub title: String,
+    pub line: String,
 }
 
 #[derive(serde::Deserialize)]
@@ -148,7 +167,8 @@ pub struct Info {
     pub terminal: bool,
     // Which entries of others start the app without SAM.
     pub others: Vec<String>,
-    pub rows: Vec<Row>,
+    #[serde(flatten)]
+    pub settings: Settings,
 }
 
 // How a start ended: in a few words, why the app failed, if SAM found that,
@@ -173,13 +193,26 @@ pub struct Row {
     pub group: String,
     pub key: String,
     pub title: String,
+    // What it is for, in plain words.
+    pub line: String,
     pub value: String,
     pub rating: String,
     pub words: String,
     // A word or two for a glance at what is on, or none.
     pub label: String,
-    pub rare: bool,
+    // Each empty, or a sentence: that SAM proposed something else, what the app
+    // may miss by this setting, and what this computer lacks for it.
+    pub proposal: String,
+    pub hint: String,
+    pub lacks: String,
     pub choices: Vec<Choice>,
+}
+
+impl Row {
+    // Whether it is on, and rated "Think twice" or worse.
+    pub fn risky(&self) -> bool {
+        self.value != "off" && !self.rating.is_empty() && ask::risk(&self.rating) > 1
+    }
 }
 
 #[derive(serde::Deserialize, PartialEq, Clone)]

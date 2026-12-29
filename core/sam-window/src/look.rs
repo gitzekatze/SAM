@@ -7,8 +7,8 @@
 // style of the desktop, and the text keeps the style's own colour, readable in
 // light and dark. No label is a control, so none takes the keyboard. What its
 // colour says stands in words too, for who does not see it. The toolkit dims the
-// second line of each row, but not where SAM warns of a risk there: that is as
-// easy to read as the first.
+// second line of each row, but not of one that warns of a risk: that is as easy to
+// read as the first.
 
 use crate::ask::{rated, risk};
 use crate::call::Row;
@@ -59,10 +59,10 @@ pub fn state(state: &str) -> gtk::Label {
 // The colour of each step of ask::risk().
 const TONES: [&str; 4] = ["", "", "sam-warn", "sam-bad"];
 
-// How risky the settings of an app are as a whole, by the highest `rating` among
-// them. That word must never be cut off, so this label takes more lines instead.
-pub fn overall(rating: &str) -> gtk::Label {
-    let says = format!("Risk of these settings: {}", rated(rating));
+// The `rating` of a setting, or the highest of all an app's, in a word, after what
+// it is `of`. It must never be cut off, so this label takes more lines instead.
+pub fn overall(of: &str, rating: &str) -> gtk::Label {
+    let says = format!("{of}{}", rated(rating));
     let label = label("sam-badge", &says, TONES[risk(rating)]);
     label.set_wrap(true);
     label

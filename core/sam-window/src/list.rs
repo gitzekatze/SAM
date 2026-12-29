@@ -130,7 +130,7 @@ impl Main {
             Err(e) => {
                 let again = ask::button("Look _Again", "");
                 again.set_action_name(Some("win.refresh"));
-                let why = ask::status("SAM Cannot Read Its Apps", &e.why, &again);
+                let why = ask::status("SAM Cannot Read Its Apps", &e.why, Some(&again));
                 self.list.set_child(Some(&why));
                 self.left.tell(0, 0, 0, "");
                 self.shown.take();
@@ -213,7 +213,7 @@ impl Main {
             let button = ask::button(label, "");
             button.set_action_name(Some(does));
             button.add_css_class("suggested-action");
-            let empty = ask::status(title, says, &button);
+            let empty = ask::status(title, says, Some(&button));
             empty.set_icon_name(Some("system-search-symbolic"));
             empty.add_css_class("compact");
             side.append(&empty);
@@ -425,7 +425,7 @@ impl Main {
                     format!("{name:?}")
                 };
                 self.toast(&format!("SAM {did} {name}"));
-                self.hints.borrow_mut().insert(app.clone(), (notes, None));
+                self.notes.borrow_mut().insert(app.clone(), notes);
                 if stays {
                     self.open.take();
                     app::open(self, &app);
