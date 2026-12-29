@@ -270,7 +270,7 @@ signals | counts) /usr/bin/python3 -u outside.py "$row" "$PPID" > outside 2>&1 <
 esac
 '''
 # After it: what the app and the program outside wrote down; for some starts
-# the log; and only where it is so, that a program asked for ran, or that the
+# the log, and for a busy service its line on that, once; and only where it is so, that a program asked for ran, or that the
 # start left a process or a folder.
 after = '''
 home=home/.local/share/sam-jail/apps/app/home
@@ -278,6 +278,7 @@ cat "$home/app"
 [ ! -e outside ] || cat outside
 case $PWD in
 *-builds | *-few | *-missing) cat home/.local/state/sam-jail/logs/app/1.log ;;
+*-busy) grep places home/.local/state/sam-jail/logs/app/1.log ;;
 esac
 [ -z "$(find "$home" -name ran)" ] || echo "a program ran"
 left() { cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' ' ' | grep -q "$PWD/[h]ome\|inside --room[s]"; }
@@ -336,6 +337,7 @@ at once
 beside 16 silent ones: its program did not start: no program is named
 after a wait
 the silent ones: it sent no request
+app: SAM's Room service: all its 16 places for rooms are taken, so a further room waits until one is free
 '''
 service-counts = '''
 

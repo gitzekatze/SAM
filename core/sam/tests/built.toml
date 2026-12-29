@@ -812,14 +812,14 @@ a read-only folder in the home: Read-only file system, code 1
 beside that one: code 0
 a picture loader's trial: code 0
 the loader: code 0
-a filter that is not open: its program did not start: a descriptor: Bad file descriptor (os error 9), code 1
+a filter that is not open: a filter needs the number of an open file, code 1
 a filter named twice: its program did not start: a descriptor: Bad file descriptor (os error 9), code 1
-SAM's own file 1024 for a filter: its program did not start: a descriptor: Bad file descriptor (os error 9), code 1
-SAM's own file 1025 for a filter: its program did not start: a descriptor: Bad file descriptor (os error 9), code 1
-SAM's own file 1026 for a filter: its program did not start: a descriptor: Bad file descriptor (os error 9), code 1
-SAM's own file 1027 for a filter: its program did not start: a descriptor: Bad file descriptor (os error 9), code 1
-SAM's own file 1028 for a filter: its program did not start: a descriptor: Bad file descriptor (os error 9), code 1
-SAM's own file 1029 for a filter: Bubblewrap did not build it, or not within a minute, code 1
+SAM's own file 1024 for a filter: a filter needs the number of an open file, code 1
+SAM's own file 1025 for a filter: a filter needs the number of an open file, code 1
+SAM's own file 1026 for a filter: a filter needs the number of an open file, code 1
+SAM's own file 1027 for a filter: a filter needs the number of an open file, code 1
+SAM's own file 1028 for a filter: a filter needs the number of an open file, code 1
+SAM's own file 1029 for a filter: a filter needs the number of an open file, code 1
 with 0 more open files a room's program has these alone
 with 1 more open files a room's program has these alone
 with 249 more open files a room's program has these alone
