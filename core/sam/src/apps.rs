@@ -41,8 +41,8 @@
 // comes in time too, but the end of sam-jail may wait (menu.rs).
 //
 // In the reply no field is ever missing or null; an empty text means none. The
-// `path` of a file found and the `icon` are exact paths, to open and not to
-// show. An app's `name` and what is `shown` of a path are cleaned for showing
+// `path` of an app's AppImage or a file found and the `icon` are exact paths, to
+// open and not to show. An app's `name` and what is `shown` of a path are cleaned for showing
 // (inspect::clean). What `says` and a row of info() quote, of a broken record
 // or a path, is escaped, on one line, but may still pass for markup. All else
 // is SAM's own. A path that is no valid text is left out, as SAM's record could
@@ -60,7 +60,7 @@ use crate::display::{offers_wayland, offers_x11};
 use crate::inspect::{clean, NAME};
 use crate::intake::{Asked, Prepared, Tool};
 use crate::permissions::{Access, ExtraFolder, Permissions};
-use crate::places::{self, downloads, Host};
+use crate::places::{self, unjudged, Host};
 use crate::record::{self, hex, AppId, Record, APPS, SEARCHED};
 use crate::risk::{always, Question, Risk};
 use crate::{escaped, intake, menu, open_read_only, quoted, replace, run, sound, Error};
@@ -85,11 +85,12 @@ const LEVELS: Choices = &[
 ];
 
 // What a person can set: its key in the permissions file, its title, a line of
-// what it is for, its choices, whether it is rarely needed, and its label, a
-// word or two for a glance at what is on. What every app with a window has, or
-// what says little, has none, but never something risky. An extra folder's key
-// is "folder:" and its path.
-type Row<'a> = (&'a str, &'a str, &'a str, Choices, bool, &'a str);
+// what it is for, its choices, whether it is rarely needed, and whether it has a
+// label, for a glance at what is on. What every app with a window has, or what
+// says little, has none, but never something risky. An extra folder's key is
+// "folder:" and its path. The line of a user folder is empty here: it names the
+// folder's place (rows()).
+type Row<'a> = (&'a str, &'a str, &'a str, Choices, bool, bool);
 
 // An app's page, group by group: the title of each, a line of what it is about,
 // and its settings. The first is about them all, and the last about what no
@@ -109,7 +110,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
             "The internet, your local network and services on this computer.",
             FULL,
             false,
-            "Full network",
+            true,
         )],
     ),
     (
@@ -122,7 +123,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Windows on your screen, each app apart from the others.",
                 ON,
                 false,
-                "",
+                false,
             ),
             (
                 "desktop.x11",
@@ -131,7 +132,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                  and windows.",
                 ON,
                 false,
-                "X11 / XWayland",
+                true,
             ),
         ],
     ),
@@ -145,7 +146,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Playing sound, and recording with your microphone.",
                 ON,
                 false,
-                "Sound & microphone",
+                true,
             ),
             (
                 "desktop.gpu",
@@ -153,7 +154,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Fast graphics. Most games, browsers and editors need it.",
                 ON,
                 false,
-                "GPU acceleration",
+                true,
             ),
             (
                 "devices.game_controllers",
@@ -161,7 +162,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Gamepads and joysticks, also those that you plug in later.",
                 ON,
                 false,
-                "Game controllers",
+                true,
             ),
         ],
     ),
@@ -173,50 +174,43 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
             (
                 "files.user_folders.documents",
                 "Documents",
-                "The files in your Documents folder.",
+                "",
                 LEVELS,
                 false,
-                "Documents",
+                true,
             ),
             (
                 "files.user_folders.downloads",
                 "Downloads",
-                "The files in your Downloads folder.",
+                "",
                 LEVELS,
                 false,
-                "Downloads",
+                true,
             ),
             (
                 "files.user_folders.pictures",
                 "Pictures",
-                "The files in your Pictures folder.",
+                "",
                 LEVELS,
                 false,
-                "Pictures",
+                true,
             ),
-            (
-                "files.user_folders.music",
-                "Music",
-                "The files in your Music folder.",
-                LEVELS,
-                false,
-                "Music",
-            ),
+            ("files.user_folders.music", "Music", "", LEVELS, false, true),
             (
                 "files.user_folders.videos",
                 "Videos",
-                "The files in your Videos folder.",
+                "",
                 LEVELS,
                 false,
-                "Videos",
+                true,
             ),
             (
                 "files.user_folders.desktop",
                 "Desktop folder",
-                "The files on your desktop.",
+                "",
                 LEVELS,
                 false,
-                "Desktop folder",
+                true,
             ),
             (
                 "files.opened_files",
@@ -224,7 +218,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Each file that you hand to it, for example from the file manager.",
                 LEVELS,
                 false,
-                "",
+                false,
             ),
         ],
     ),
@@ -238,7 +232,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Links, file dialogs, printing, notifications and the tray.",
                 ON,
                 false,
-                "",
+                false,
             ),
             (
                 "desktop.show_in_folder",
@@ -246,7 +240,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Shows a file that the app saved, in your file manager.",
                 ON,
                 true,
-                "Open the file manager",
+                true,
             ),
             (
                 "desktop.media_keys",
@@ -254,7 +248,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Media keys, and a screen that stays on while something plays.",
                 ON,
                 true,
-                "Media controls",
+                true,
             ),
             (
                 "desktop.saved_logins",
@@ -262,7 +256,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Your keyring or KWallet. The app can read and change every password in it.",
                 ON,
                 false,
-                "Passwords & keyring",
+                true,
             ),
             (
                 "desktop.input_method",
@@ -270,7 +264,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Typing with Fcitx or IBus, for example in Chinese or Japanese.",
                 ON,
                 true,
-                "",
+                false,
             ),
             (
                 "desktop.links_unasked",
@@ -278,7 +272,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
                 "Links and files open in other programs without a question.",
                 ON,
                 true,
-                "Open links without asking",
+                true,
             ),
         ],
     ),
@@ -291,7 +285,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 8] = [
             "Browsers, and apps built on a browser engine, usually need this to start.",
             ON,
             true,
-            "",
+            false,
         )],
     ),
     (ALWAYS, "What the app may do whatever you set.", &[]),
@@ -379,9 +373,9 @@ pub fn locations(
 // The app `id`: its ID, its name, its icon's file, whether it runs, and its
 // state: "ready"; "review", where the person looks at its settings first;
 // "add-again", where they add its AppImage again first; or "broken", where SAM
-// cannot use its files. `says` tells why. `shown` is its AppImage's path as it
-// may be shown, and `lost` what its starts that run lack of Landlock
-// (run::lost).
+// cannot use its files. `says` tells why. `path` is its AppImage's exact path,
+// `shown` the same as it may be shown, `terminal` whether it is a terminal
+// program, and `lost` what its starts that run lack of Landlock (run::lost).
 fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
     let (state, says) = match Record::kept(home, id, true) {
         Ok((r, ..)) if r.adding => (
@@ -407,6 +401,7 @@ fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
     let name = record.as_ref().map(|r| clean(&r.name, NAME));
     let name = name.filter(|n| !n.is_empty());
     let at = record.as_ref().and_then(|r| r.appimage.to_str());
+    let at = at.unwrap_or_default();
     let icons = ["icon.png", "icon.svg"].map(|i| id.folder(home).join(i));
     let icon = icons.iter().find(|i| i.is_file());
     json!({
@@ -416,26 +411,23 @@ fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
         "running": !run::running(runtime, id).is_empty(),
         "state": state,
         "says": says,
-        "shown": clean(at.unwrap_or_default(), 4096),
+        "path": at,
+        "shown": clean(at, 4096),
+        "terminal": record.as_ref().is_some_and(|r| r.terminal),
         "lost": run::lost(runtime, id),
     })
 }
 
-// All an app's page shows of the app `id`: what the list says of it; its
-// AppImage's exact path; whether it is a terminal program; what SAM tells of
-// the entries of others that start its AppImage (menu::others), for which each
-// call reads the menu's entries; and its settings (tell()): the rows, one for
-// each thing it may always do and for each setting, on or off. An app that is
-// broken has no rows.
+// All an app's page shows of the app `id`: what the list says of it; what SAM
+// tells of the entries of others that start its AppImage (menu::others), for
+// which each call reads the menu's entries; and its settings (tell()): the rows,
+// one for each thing it may always do and for each setting, on or off. An app
+// that is broken has no rows.
 pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     let id = AppId::there(host.home(), id)?;
     let mut data = app(host.home(), host.runtime(), &id);
-    let record = Record::read(host.home(), &id).ok();
-    let at = record.as_ref().and_then(|r| r.appimage.to_str());
-    let at = at.unwrap_or_default();
-    data["path"] = at.into();
-    data["others"] = json!(menu::others(host, Path::new(at)).2);
-    data["terminal"] = record.is_some_and(|r| r.terminal).into();
+    let at = data["path"].as_str().unwrap_or_default();
+    data["others"] = json!(menu::others(host, at.as_ref()).2);
     let kept = Record::kept(host.home(), &id, false).ok();
     let rows = kept.map(|(r, permissions, _)| {
         let always = always(&r.appimage, r.x86_32);
@@ -547,18 +539,22 @@ pub fn changed(
 // what its first choice would give; or "refused", and why a place rule refuses
 // the folder. For a folder that the app may change but SAM shows read-only,
 // `words` say so, and why. Each choice has the `rating` that it would bring in
-// the same way, and "off" none. `label` is empty for what is off; all extra
-// folders that the app may only read share one, and so do those that it may
-// change. A row without choices only says something, but for the one by which
-// the person adds a folder. The links in the settings folders are followed once
-// for all rows; where that fails, each folder's row tries it itself and says why.
+// the same way, and "off" an empty one, but where the app could then change
+// what it may only read now. `label` is the title, or what the network is set
+// to, and empty for what is off; all extra folders that the app may only read
+// share one, and so do those that it may change. A row without choices only
+// says something, but for the one by which the person adds a folder. The links
+// in the settings folders and the start places are followed once for all rows;
+// where that fails, each folder's row tries it itself and says why.
 //
 // `proposed` is the permissions text that SAM proposed for the app (record.rs).
 // Where a setting is another there, `proposal` says so: SAM recommends only to
 // turn off, as it goes by what the app says of itself (propose.rs), and it says
 // nothing of an extra folder, which it never proposes. `hint` is what the app
-// may miss by the setting, or do without, and `lacks` what this computer lacks
-// for one that is on. All three are empty where there is nothing to say.
+// may miss by the setting (hint()), and `lacks` what this computer lacks for one
+// that is on: Wayland only where the app cannot use X11 either, but X11 always,
+// as many apps know nothing else. All three are empty where there is nothing to
+// say.
 fn rows(
     host: &Host,
     always: Vec<(Risk, String)>,
@@ -566,11 +562,13 @@ fn rows(
     permissions: &Permissions,
     proposed: &str,
 ) -> Vec<Value> {
-    let followed = host.followed();
+    let followed = host.followed(true);
     let host = followed.as_ref().unwrap_or(host);
     let proposed = Permissions::parse(proposed).ok();
-    let missed = hints(permissions);
-    let lacks = lacks(host, permissions);
+    let missed = hint(permissions);
+    let var = |name: &str| env::var_os(name);
+    let x11 = offers_x11(var);
+    let shows = offers_wayland(host, var) || x11 && permissions.desktop.x11;
     let line = |group: &str, key: &str, title: &str, line: &str| {
         json!({"group": group, "key": key, "title": title, "line": line, "value": "",
                "rating": "", "words": "", "label": "", "rare": false, "proposal": "",
@@ -578,9 +576,19 @@ fn rows(
     };
     let setting = |group: &str, row: Row, at: usize| {
         let (key, title, line, choices, rare, label) = row;
+        let line = match line {
+            "" => {
+                let at = unjudged(host.home(), title.trim_end_matches(" folder"));
+                let at = Path::new("~").join(at.strip_prefix(host.home()).unwrap_or(&at));
+                format!("Your files in {}.", escaped(&at.to_string_lossy()))
+            }
+            _ => line.into(),
+        };
         let brings = |(gives, _): &(&str, &str)| {
+            let off = *gives == "off";
             let changes = [(key, "off"), (key, *gives)];
-            match Change::new(host, permissions, led, &changes) {
+            match Change::new(host, permissions, led, &changes[off as usize..]) {
+                Ok(with) if off && with.may.is_empty() => ("".into(), String::new()),
                 Ok(with) => {
                     let all = Question::new("", "", String::new(), with.may);
                     let words = all.may.iter().map(|(_, words)| words);
@@ -590,8 +598,7 @@ fn rows(
                 Err(e) => ("refused".into(), e.to_string()),
             }
         };
-        let mut all = vec![("".into(), String::new())];
-        all.extend(choices[1..].iter().map(brings));
+        let all: Vec<_> = choices.iter().map(brings).collect();
         let (rating, words) = &all[at.max(1)];
         let each = iter::zip(choices, &all);
         let each = each.map(
@@ -604,20 +611,30 @@ fn rows(
             Equal => String::new(),
             Greater => format!("SAM proposed: {}", choices[then].1),
         };
-        let hint = missed.iter().find(|hint| hint.0 == key);
-        let hint = match hint {
-            Some((_, says)) => says,
-            None if key == "network.access" && then < at => {
-                "The app may work without the network, as SAM did not propose it"
+        let hint = missed.as_ref().filter(|hint| hint.0 == key);
+        let lacks = match key {
+            _ if at == 0 => "",
+            "desktop.wayland" if !shows => {
+                "SAM found no Wayland display for this app, so it can open no window"
             }
-            None => "",
+            "desktop.x11" if !x11 => {
+                "SAM found no X11 display for this app, so it can open no window through X11"
+            }
+            "desktop.sound" if !sound::offered(host) => {
+                "PipeWire is not installed or does not run, so the app has no sound"
+            }
+            _ => "",
         };
-        let lacks = lacks.iter().find(|lacks| lacks.0 == key && at > 0);
+        let label = match key {
+            _ if at == 0 || !label => "",
+            "network.access" => choices[at].1,
+            _ if key.starts_with("folder:") => EXTRAS[at - 1],
+            _ => title,
+        };
         json!({"group": group, "key": key, "title": title, "line": line,
-               "value": choices[at].0, "rating": rating, "words": words,
-               "label": if at > 0 { label } else { "" }, "rare": rare, "proposal": proposal,
-               "hint": hint, "lacks": lacks.map_or("", |lacks| lacks.1),
-               "choices": each.collect::<Vec<_>>()})
+               "value": choices[at].0, "rating": rating, "words": words, "label": label,
+               "rare": rare, "proposal": proposal, "hint": hint.map_or("", |hint| &hint.1),
+               "lacks": lacks, "choices": each.collect::<Vec<_>>()})
     };
     let mut rows = vec![];
     for (group, _, settings) in GROUPS {
@@ -627,8 +644,8 @@ fn rows(
             for folder in &permissions.files.extra_folders {
                 let (path, access) = (folder.path.to_string_lossy(), folder.access as usize);
                 let (key, title) = (format!("folder:{path}"), escaped(&path));
-                let about = "A folder that you added.";
-                let row = (&key[..], &title[..], about, LEVELS, false, EXTRAS[access]);
+                let about = "A folder beside those above.";
+                let row = (&key[..], &title[..], about, LEVELS, false, true);
                 rows.push(setting(group, row, access + 1));
             }
             rows.push(line(group, "folder:", "Add a _Folder…", ""));
@@ -647,46 +664,19 @@ fn rows(
     rows
 }
 
-// What the app may miss by its settings `permissions`, each with the key of the
-// setting that is off.
-pub fn hints(permissions: &Permissions) -> Vec<(&'static str, String)> {
-    let off =
-        |key: &str| settings().find(|row| row.0 == key && value(permissions, key, row.3) == 0);
+// What the app may miss most by its settings `permissions`, with the key of the
+// setting that is off. Without the network it has no logins that it could
+// forget, so SAM names one of the two at most.
+pub fn hint(permissions: &Permissions) -> Option<(&'static str, String)> {
     let says = [
         ("network.access", "The app has no internet"),
         ("desktop.saved_logins", "The app may forget your logins"),
     ];
-    let says = says.into_iter().filter_map(|(key, says)| {
-        let title = off(key)?.1;
-        Some((key, format!("{says}, as \"{title}\" is off for it")))
-    });
-    says.collect()
-}
-
-// What this computer lacks for an app with `permissions` as it is now, each with
-// the key of the setting that needs it. An app that may use both kinds of
-// display lacks none as long as one of them is there.
-fn lacks(host: &Host, permissions: &Permissions) -> Vec<(&'static str, &'static str)> {
-    let var = |name: &str| env::var_os(name);
-    let desktop = &permissions.desktop;
-    let mut lacks = vec![];
-    if !(desktop.wayland && offers_wayland(host, var) || desktop.x11 && offers_x11(var)) {
-        lacks = vec![
-            (
-                "desktop.wayland",
-                "Your session offers no Wayland display, so the app can show no windows",
-            ),
-            (
-                "desktop.x11",
-                "Your session offers no X11 display, so the app can show no windows",
-            ),
-        ];
-    }
-    if !sound::offered(host) {
-        let says = "PipeWire is not installed or does not run, so the app has no sound";
-        lacks.push(("desktop.sound", says));
-    }
-    lacks
+    says.into_iter().find_map(|(key, says)| {
+        let row = settings().find(|row| row.0 == key)?;
+        let off = value(permissions, key, row.3) == 0;
+        off.then(|| (key, format!("{says}, as \"{}\" is off for it", row.1)))
+    })
 }
 
 // Which of its `choices` the setting `key` has in `permissions`, by its place
@@ -948,7 +938,7 @@ fn found(home: &Path) -> (Vec<Value>, &'static str) {
         .map(PathBuf::from);
     let usual = FOLDERS.iter().map(|f| home.join(f));
     let places = iter::once(PathBuf::new()).chain(usual).chain(named);
-    let searches = places.chain([downloads(home)]).map(|place| {
+    let searches = places.chain([unjudged(home, "Downloads")]).map(|place| {
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
             look(place, |at| {

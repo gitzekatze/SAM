@@ -129,40 +129,42 @@
 //   ends with 127 when the app never ran in its box (SAM's helper never
 //   reported its start), so a script never goes on as if it had, or with 143
 //   when SAM was asked to close before the app ran.
-// - list: an app's `icon` (a file), what its state `says`, and what its starts
-//   that run lack of Landlock (`lost`, a list of sentences); the path of its
-//   AppImage, and of a found file, as it may be `shown`; and beside both lists,
-//   what SAM `says` where it may not have found all.
+// - list: an app's `icon` (a file), what its state `says`, whether it is a
+//   `terminal` program, and what its starts that run lack of Landlock (`lost`, a
+//   list of sentences); the `path` of its AppImage, and that path and a found
+//   file's as they may be `shown`; and beside both lists, what SAM `says` where
+//   it may not have found all.
 // - locations: a location's path as it may be `shown`, and the `path` of what was
 //   `added`, or an empty one.
-// - info: what list has of the app, whether it is a `terminal` program, which
-//   entries of `others` start its AppImage without SAM, the `groups` of its page
-//   in their order, each with its `title` and a `line` of what it is about, and
-//   its `rows` in the same order, each with the title of its `group`. The `risk`
-//   is the rating of all that is on, and `raises` a sentence on what raises it.
-//   A row has a short `title` and a `line` of what it is for. Its `words`
+// - info: what list has of the app, which entries of `others` start its AppImage
+//   without SAM, the `groups` of its page in their order, each with its `title`
+//   and a `line` of what it is about, and its `rows` in the same order, each with
+//   the title of its `group`. The `risk` is the rating of all that is on, and
+//   `raises` a sentence on what raises it. A row has a short `title` and a `line`
+//   of what it is for, which for a user folder names its place. Its `words`
 //   (sam::risk) say what it gives the app beside the rest, for one that is off
 //   what its first choice would give, and at the end why SAM shows its folder
 //   read-only although the app may change it; for one rated "refused" they say
 //   why a place rule refuses it. Each of its choices has the `rating` that it
-//   would bring, "off" an empty one. Its `label` is a word or two for a glance at
-//   what is on, empty where SAM has none; rows may share one, as the folders
-//   that the person added do. A row without choices only tells something, but for the one with the key
-//   "folder:", which adds a folder. Three sentences of a row are empty where
-//   there is nothing to say: `proposal`, what SAM recommends where more is on
-//   than it proposed, or what it proposed where less is; `hint`, what the app
-//   may miss by the setting; and `lacks`, what this computer lacks for it. A
-//   broken app has no rows, no risk and nothing that raises it. The `path` and
-//   the `key` are exact, to hand back and not to show; the rest may be shown.
-//   No field of list's or info's reply is missing or null; an empty text
-//   means none.
+//   would bring, "off" an empty one, but where the app could then change what it
+//   may only read now. Its `label` is a word or two for a glance at what is on,
+//   empty where SAM has none; rows may share one, as the folders beside the
+//   usual ones do. A row without choices only tells something, but for the one
+//   with the key "folder:", which adds a folder. Three sentences of a row are
+//   empty where there is nothing to say: `proposal`, what SAM recommends where
+//   more is on than it proposed, or what it proposed where less is; `hint`, what
+//   the app may miss by the setting, which at most one row says; and `lacks`,
+//   what this computer lacks for it. A broken app has no rows, no risk and
+//   nothing that raises it. The `path` and the `key` are exact, to hand back and
+//   not to show; the rest may be shown. No field of list's or info's reply is
+//   missing or null; an empty text means none.
 // - doctor: its `points`, a list in their order, each with its `name`, its
 //   `state` ("ok", "warning", "missing", and for the last one "not checked")
 //   and what it `says`. It ends with 1 where the check did not finish.
 //
 // With --ask the same reply is the last of several lines on stdout, each a
 // JSON object: before it come {"note":SENTENCE}, as soon as SAM has it, for
-// each line that told() else writes to stderr (there an add's hints also name
+// each line that told() else writes to stderr (there an add's hint also names
 // SAM's key for the setting), and, where SAM would ask on the terminal,
 // {"ask":QUESTION} (sam::risk::Question), after which it reads one line from
 // stdin. The answer must come after the question: where stdin holds anything
@@ -173,22 +175,23 @@
 //
 // The question about a new app without a file handed in has a page
 // (apps::page): `calls`, `shown` and `says` may be shown as they are, and `rows`,
-// `groups`, `risk` and `raises` have the form of info's. Each line of the question's `may` is in the `words`
-// of a row that is on, with the same place where it names a folder. There the
-// answer may also be a change, a line of JSON such as ["network.access","off"],
-// with the `key` of a row and the value of one of its choices, as set takes
-// them. SAM then asks anew, with all places judged anew, and a folder that leads
-// elsewhere than at the last question rated as set rates it. Before that come
-// all notes: the hints of SAM's proposal again, as they were, and those about
-// what the app may miss, by the settings as they are then. Where SAM refuses the
-// change, the first note after it says why, and the same question comes again.
+// `groups`, `risk` and `raises` have the form of info's. Each line of the
+// question's `may` is in the `words` of a row that is on, with the same place
+// where it names a folder. There the answer may also be a change, a line of JSON
+// such as ["network.access","off"], with the `key` of a row and the value of one
+// of its choices, as set takes them. SAM then asks anew, with all places judged
+// anew, and a folder that leads elsewhere than at the last question rated as set
+// rates it. Before that come all notes: the hints of SAM's proposal again, as
+// they were, and the one about what the app may miss, by the settings as they
+// are then. Where SAM refuses the change, the first note after it says why, and
+// the same question comes again.
 // Only the yes to the last question adds the app, with the text and the places
 // which that one showed. The `page` of any other question is null, and a change
 // is a no to it.
 //
 // What the library has to tell the person beside its answer, such as the
-// names an app learned (names.rs), goes through told(), a line each; and so do
-// an add's hints about what the app may miss, by its switches alone.
+// names an app learned (names.rs), goes through told(), a line each; and so does
+// an add's hint about what the app may miss, by its switches alone.
 //
 // run opens the links and files the app hands over through the desktop's link
 // portal (portal.rs), and ends only once the last question about one is
@@ -600,7 +603,7 @@ fn add(
         hints.iter().for_each(|line| told(line));
         let granted = &asked.permissions;
         // On the command line with the key that changes it.
-        for (key, says) in apps::hints(granted) {
+        if let Some((key, says)) = apps::hint(granted) {
             match ASKS.load(SeqCst) {
                 true => told(&says),
                 false => told(&format!("{says} ({key})")),
