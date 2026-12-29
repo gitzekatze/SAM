@@ -345,6 +345,8 @@ impl AppPage {
     ) -> gtk::Button {
         let button = ask::button(label, name);
         button.set_valign(gtk::Align::Center);
+        // Else a long label with large text makes a small window wider.
+        button.set_can_shrink(true);
         button.connect_clicked(clone!(
             #[weak(rename_to = app)]
             self,
