@@ -505,8 +505,10 @@ chosen("appimage-calm-1")
 
 # The Permission Manager lies over the whole window, and shows each app that SAM
 # has, with SAM's own name for it and with its labels, which a screen reader hears
-# too. The search comes first. Nothing is chosen yet.
-press("Permission Manager")
+# too. The search comes first. Nothing is chosen yet. The keyboard opens it, as the way
+# back leads to where that was.
+go("Permission Manager")
+key("Return")
 at("Search apps")
 gone("AppImages found")
 see("What your sandboxed apps may access. Select several to change them together.")
@@ -682,7 +684,7 @@ see("1 app selected")
 
 # A change there is the same as on the app's own page, with SAM's question, and the
 # keyboard stays on its row. The way there leads away from here, and the way back to
-# the button.
+# the button, though the app's own page beside it is built anew after the change.
 page("appimage-calm-1")
 to("Pictures")
 key("space Down Return")
@@ -698,6 +700,8 @@ see("calm", lambda part: listed(part, "appimage-calm-1") and "Pictures" in lines
 run("grim", "manager-one.png")
 key("Escape")
 see("AppImages found")
+page("appimage-calm-1")
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
 at("Permission Manager")
 
 # "Running" leaves the app that runs. A change of both is one of the other then: SAM
