@@ -33,7 +33,9 @@ pub struct Main {
     pub split: adw::NavigationSplitView,
     pub pages: adw::NavigationView,
     pub toasts: adw::ToastOverlay,
-    // Ends the message that takes the Permission Manager's last change back.
+    // Ends the last message, and the one that takes the Permission Manager's last
+    // change back.
+    pub said: RefCell<Option<Rc<dyn Fn()>>>,
     pub undo: RefCell<Option<Box<dyn Fn()>>>,
     // The left side; in it, what holds the list, all its rows, the list it shows,
     // and the app or the file whose page was open last, whose row gets the
@@ -240,6 +242,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         split,
         pages,
         toasts,
+        said: RefCell::default(),
         undo: RefCell::default(),
         left,
         list,
@@ -485,8 +488,20 @@ impl Main {
         self.computer();
     }
 
+    // Says it in place of the message before, which the toolkit would show once more
+    // after this one.
     pub fn toast(&self, says: &str) {
-        self.toasts.add_toast(ask::toast(says));
+        self.hush();
+        let toast = ask::toast(says);
+        self.toasts.add_toast(toast.clone());
+        self.said.replace(Some(Rc::new(move || toast.dismiss())));
+    }
+
+    // Ends the last message, if it still shows.
+    pub fn hush(&self) {
+        if let Some(ends) = self.said.take() {
+            ends();
+        }
     }
 
     // Reads anew what the Permission Manager shows, or else the app whose page is

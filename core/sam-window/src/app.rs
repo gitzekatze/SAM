@@ -333,8 +333,8 @@ impl AppPage {
                 }
                 return;
             }
-            let starts = ask::toast(&format!("SAM starts {id}"));
-            main.toasts.add_toast(starts.clone());
+            main.toast(&format!("SAM starts {id}"));
+            let starts = main.said.borrow().clone();
             let own = Rc::new(());
             let heard = |note: Option<&str>| {
                 if let Some(note) = note {
@@ -343,7 +343,7 @@ impl AppPage {
             };
             let (args, never) = (["run".as_ref(), id.as_ref()], gio::Cancellable::new());
             let ended = until::<Ended>(window, &args, &never, &mut vec![], None, &heard).await;
-            starts.dismiss();
+            starts.inspect(|starts| starts());
             let others = |run: &Run| !Rc::ptr_eq(&run.1, &own);
             main.runs.borrow_mut().retain(others);
             let (title, why, to) = match &ended {

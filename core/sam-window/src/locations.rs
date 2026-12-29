@@ -114,11 +114,11 @@ impl Main {
     // message.
     async fn change(self: &Rc<Self>, how: &str, all: Vec<Option<PathBuf>>) -> Option<PathBuf> {
         let (stop, ends) = self.late("SAM looks there…");
-        let (mut first, mut why) = (None, vec![]);
+        let (mut first, mut why, mut none) = (None, vec![], vec![]);
         for path in all {
             let Some(path) = path else {
                 // It lies in no folder of this computer.
-                self.toast("SAM cannot use this file");
+                none.push("SAM cannot use this file".to_owned());
                 continue;
             };
             let at = self.keyboard();
@@ -141,12 +141,21 @@ impl Main {
                     }
                 }
                 Err(e) if e.answer == "not-appimage" => {
-                    self.toast(&format!("{} is not an AppImage", ask::named(&path)));
+                    none.push(format!("{} is not an AppImage", ask::named(&path)));
                 }
                 Err(e) => why.push(e.why),
             }
         }
         let ended = ends();
+        // One message for all, which is cut short where it is long.
+        match &none[..] {
+            [] => {}
+            [one] => self.toast(one),
+            all => {
+                let (many, all) = (all.len(), all.join(". "));
+                self.toast(&format!("SAM cannot use {many} of these files: {all}"));
+            }
+        }
         // After Cancel, SAM may have done it all the same.
         self.refresh();
         if !why.is_empty() {
