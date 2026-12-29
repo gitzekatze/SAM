@@ -38,8 +38,8 @@ fn fits(name: &str) -> bool {
 fn file(home: &Path, name: &str) -> Result<PathBuf, Error> {
     if !fits(name) {
         return Err(failed(format!(
-            "{} is no name for a preset. SAM takes up to 64 signs on one line, with a letter or \
-             digit, without /, < and >, and no dot at the start",
+            "{} is no name for a preset. SAM takes up to 64 visible signs, with a letter or \
+             digit, but no /, < or >, no dot at the start, and no space at an end or beside another",
             quoted(name)
         )));
     }
@@ -68,15 +68,14 @@ pub(crate) fn read(home: &Path, name: &str) -> Result<Permissions, Error> {
 // left out: it is not the person's, but for example what a SAM that was killed left
 // (replace).
 pub fn list(host: &Host) -> Value {
+    let followed = host.followed(true);
+    let host = followed.as_ref().unwrap_or(host);
     let files = fs::read_dir(host.home().join(PRESETS));
     let names: BTreeSet<_> = files
         .into_iter()
         .flatten()
         .flatten()
-        .filter_map(|file| {
-            let name = file.file_name();
-            Some(name.to_str()?.strip_suffix(".toml")?.to_owned())
-        })
+        .filter_map(|file| Some(file.file_name().to_str()?.strip_suffix(".toml")?.to_owned()))
         .filter(|name| fits(name))
         .collect();
     let presets = names.iter().map(|name| {
@@ -86,7 +85,6 @@ pub fn list(host: &Host) -> Value {
         };
         let mut data = json!({"name": name, "says": says});
         apps::tell(&mut data, rows);
-        data["groups"][0]["line"] = "How much an app can reach with the settings below.".into();
         data
     });
     json!({"presets": presets.collect::<Vec<_>>()})
@@ -108,27 +106,23 @@ pub fn set(
     let file = file(home, name)?;
     let there = file.symlink_metadata().is_ok();
     let called = quoted(name);
+    let agreed = |title, button, says: String| {
+        let says = says + " Apps that used it keep their current settings.";
+        agreed(&Question::new(title, button, says, vec![]))
+    };
     let Some(changes) = changes else {
         if !there {
             read(home, name)?;
         }
-        let says = format!(
-            "SAM deletes your preset {called}, and it cannot be brought back. Apps that used it \
-             keep their current settings."
-        );
-        agreed(&Question::new(
-            "Delete This Preset?",
-            "Delete",
-            says,
-            vec![],
-        ))?;
+        let says = format!("SAM deletes your preset {called}, and it cannot be brought back.");
+        agreed("Delete This Preset?", "Delete", says)?;
         return fs::remove_file(&file).map_err(|e| crate::failed(&file, e));
     };
     let (new, preset) = match changes {
-        [] => ("a new one", Permissions::parse("format = 1")?),
+        [] => (true, Permissions::parse("format = 1")?),
         [("like", id)] => {
             let app = Record::kept(home, &AppId::there(home, id)?, true)?;
-            (*id, shared(app.1)?)
+            (true, shared(app.1)?)
         }
         _ => {
             let mut preset = read(home, name)?;
@@ -141,20 +135,12 @@ pub fn set(
                 }
                 put(&mut preset, key, to)?;
             }
-            ("", preset)
+            (false, preset)
         }
     };
-    if there && !new.is_empty() {
-        let says = format!(
-            "You have a preset {called} already. Its settings are replaced by those of {new}. Apps \
-             that used it keep their current settings."
-        );
-        agreed(&Question::new(
-            "Replace This Preset?",
-            "Replace",
-            says,
-            vec![],
-        ))?;
+    if there && new {
+        let says = format!("You have a preset {called} already. Its settings are replaced.");
+        agreed("Replace This Preset?", "Replace", says)?;
     }
     let text = toml::to_string(&preset).map_err(failed)?;
     // It refuses a folder without its full path.

@@ -81,8 +81,8 @@
 // apps, before what changes for them all, and then others with changes of their
 // own (changes()). Then it leaves out by name each app that it cannot change, and
 // fails only where it changes none; but it ends with 3 where it left one out, or
-// could not store all of its change, so that no script takes that for done. Its
-// reply holds the words by which set takes it all back, asking again where that
+// could not store all of its change, so that no script takes that for done. The
+// reply holds the words by which set takes it all back, also for one app, asking again where that
 // gives an app something risky. One row is not in that file: whether SAM hides the
 // menu entries of others (sam::menu).
 // A preset is a person's own settings under a name, to give to apps (sam::presets).
@@ -136,9 +136,11 @@
 // inside one that it may change, as it could then change that too. On stderr it
 // shows all that is new, also where it does not ask. Where it needs a yes and can
 // ask nobody, it changes nothing and says how a script hands in a whole file.
-// Of a preset it asks only where that would take the place of another. remove asks
-// before it deletes one, and --yes is the yes to that, but no --keep-data, as no app
-// loses anything by it.
+// By "like" the person names no setting, so there it asks about all that is new,
+// whatever its rating, and says what each app loses. Where it only takes away, it
+// asks nothing there either. Of a preset itself it asks only where a new one would
+// take the place of another. remove asks before it deletes one, and --yes is the yes
+// to that, but no --keep-data, as no app loses anything by it.
 // --allow-self-unpack is a yes of its own, to let an AppImage with a DwarFS
 // image run its own unpacker, its own code, in the unpack box.
 //
@@ -645,13 +647,13 @@ fn changes<'a>(first: &'a str, words: &[&'a str]) -> Option<Vec<apps::Changes<'a
         }
         all.push((word, vec![]));
     }
-    let like = |changes: &[(&str, &str)]| match changes {
+    let like = |app: &apps::Changes| match app.1[..] {
         [("like", from)] => preset(from) != preset(first),
-        _ => changes.iter().all(|change| change.0 != "like"),
+        _ => app.1.iter().all(|change| change.0 != "like"),
     };
     let right = (preset(first) || !all[group].1.is_empty())
         && (all.len() == 1 || AppId::new(first).is_ok())
-        && all.iter().all(|app| like(&app.1));
+        && all.iter().all(like);
     right.then_some(all)
 }
 
@@ -692,7 +694,7 @@ fn shelf() -> Result<(String, Value), Error> {
 // Changes the settings of the apps `all` (apps::set), and shows what is new, also
 // where that needs no yes. There is no --yes: a script that wants other
 // permissions hands in a file that names them all, with add. The reply for one
-// app names that alone, as it did before SAM could change several.
+// app names it, and what takes the change back.
 fn changed(all: &[apps::Changes]) -> Result<(String, Value), Error> {
     let next = "Give it on a terminal. A script hands in all that the app may do: sam-jail add \
                 APPIMAGE --permissions FILE --checksum SUM --yes";
@@ -702,7 +704,7 @@ fn changed(all: &[apps::Changes]) -> Result<(String, Value), Error> {
     })?;
     done.tell.iter().for_each(|why| told(why));
     let data = match all {
-        [(id, _)] => json!({ "app": id }),
+        [(id, _)] => json!({"app": id, "undo": done.undo}),
         _ => json!({"apps": done.apps, "left_out": done.left_out, "undo": done.undo}),
     };
     let mut said = vec![format!(
@@ -1348,7 +1350,7 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
     let presets = home
         .join(PRESETS)
         .read_dir()
-        .is_ok_and(|mut all| all.next().is_some());
+        .is_ok_and(|all| all.count() > 0);
     let keep = match keep {
         None if !ids.is_empty() => {
             let all: Vec<_> = ids.iter().map(AppId::as_str).collect();
@@ -1384,6 +1386,9 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
                 stays.push(e.to_string());
             }
         }
+    }
+    if presets && !keep && !kept.is_empty() {
+        stays.push("Your presets stay as long as one of these apps does".into());
     }
     let logs = format!("{STATE}/logs");
     let folders = [[APPS, DATA], [&logs, STATE]];
@@ -1431,7 +1436,8 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
     if stays.is_empty() {
         let rest = match keep {
             true => format!(
-                "What apps saved, your presets and any location that you added stay in {}",
+                "What apps saved, your presets and any location that you added stay in {}, and \
+                 `sam-jail uninstall --yes` deletes them",
                 quoted(home.join(DATA))
             ),
             false => "Its folders in your home are gone".into(),
