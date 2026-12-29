@@ -1,7 +1,7 @@
 // The list of SAM's apps, with what each needs before it starts, and of the
-// AppImages that SAM does not have yet: those in the usual folders and in the
-// folders that the person added, and those that the menu or the login starts
-// without SAM.
+// AppImages that SAM does not have yet: those in the usual folders, those that
+// the person named, themselves or by a folder, and those that the menu or the
+// login starts without SAM.
 //
 // An app whose record or settings SAM cannot use is in the list all the same,
 // with why, so that the person sees it and can remove it. The list tries no
@@ -24,17 +24,20 @@
 // follows no link, so it never goes round or leaves the folder; it stays on the
 // folder's drive, as a home may hold a network's drive that nobody named; and it
 // enters no folder whose name begins with a dot, nor Snap's, where programs
-// keep their data. What lies in the folder of an app of SAM's does not count,
-// wherever the person keeps those.
+// keep their data. Nothing in the folder of SAM's apps counts, wherever the
+// person keeps it: SAM knows it by its drive and number, as anybody can put a
+// file with a name of SAM's anywhere.
 //
 // A folder may be a whole home or hold a million files, and a network drive may
-// not answer. So the tool gets one second for each folder, and SAM takes what it
-// named by then. A tool that waits for a dead drive cannot even be ended: SAM
-// goes on without it after WAIT, and ends all the same. It looks at the files
-// for as long again, and lists so many at most (FOUND). Each folder has a thread
-// of its own, and so have the entries of the menu, so that one that hangs keeps
-// back no other. For the paths in those entries SAM looks itself, with the limit
-// that menu.rs tells of.
+// not answer. So the tool gets the time LOOK for each place, SAM takes what came
+// within twice that, and lists so many at most (FOUND); where that may not be
+// all, `says` tells. Each place has a thread, which looks at its files too and
+// hands on each AppImage at once, so that one that hangs keeps back no other
+// place and nothing that it found before. A tool that waits for a dead drive
+// cannot even be ended, but SAM ends all the same: only the tool stays until the
+// drive answers, one more with each list. Where a drive falls silent only as SAM
+// itself opens a file, the reply comes in time too, but the end of sam-jail may
+// wait (menu.rs).
 //
 // In the reply no field is ever missing or null; an empty text means none. The
 // `path` of a file found and the `icon` are exact paths, to open and not to
@@ -60,11 +63,10 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::os::unix::fs::{symlink, MetadataExt};
-use std::path::{Path, PathBuf};
+use std::path::{absolute, Path, PathBuf};
 use std::process::Command;
-use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
-use std::{env, fs, io, iter};
+use std::{env, fs, io, iter, sync::mpsc, thread};
 
 // What a setting can be beside "off": each value with its title.
 type Choices = &'static [(&'static str, &'static str)];
@@ -110,48 +112,70 @@ const ROWS: [(&str, &str, Choices, bool); 20] = [
 const EXTRA: &str = "Other Folders";
 
 // Where people keep AppImages, below the home; found() adds Downloads and what
-// the person added; and the bounds of the search (see the top of this file).
+// the person named.
 const FOLDERS: [&str; 4] = ["Applications", "AppImages", ".local/bin", "bin"];
-const FIND: &str = "-xdev -mindepth 1 -maxdepth 3 -type d ( -name .* -o -name snap ) -prune -o \
-                    -type f -print0";
+// The bounds of the search (see the top of this file). The tool writes each name
+// out at once (\c), so that none is lost where its time ends.
+const FIND: &str = "-mindepth 1 -maxdepth 3 -xdev -type d ( -name .* -o -name snap ) -prune -o \
+                    -type f -printf %p\\0\\c";
 const FOUND: usize = 100;
-const WAIT: Duration = Duration::from_secs(2);
+const LOOK: Duration = Duration::from_secs(2);
 
 // All of it, for the home `home` and the runtime folder `runtime`, without
 // which SAM could not tell what runs. What adds that were killed left goes
-// first.
+// first. `says` is empty, or tells that there may be more to find.
 pub fn list(home: &Path, runtime: &Path) -> Value {
     intake::sweep(&home.join(APPS));
     let mut ids: Vec<_> = record::ids(home).collect();
     ids.sort();
     let apps: Vec<_> = ids.iter().map(|id| app(home, runtime, id)).collect();
-    json!({"apps": apps, "found": found(home)})
+    let (found, says) = found(home);
+    json!({"apps": apps, "found": found, "says": says})
 }
 
-// The folders that the person added to the search, after `change`: a folder, and
-// whether SAM searches it from now on. One to search must be there, or nobody
-// would notice a name typed wrong; one that is gone can go. For each there is a
-// link in a folder of SAM's own, which no app reaches (place rule 3), named by
-// the checksum of the path. So no file has to be written anew with each change,
+// The files and folders where SAM looks for AppImages too, because the person
+// named them, after `change`: one of them, and whether SAM looks there from now
+// on. The path of a folder ends with "/" and that of a file does not, so that
+// both can be told apart where the drive does not answer. An AppImage or a
+// folder must be there to be added, or nobody would notice a name typed wrong;
+// SAM keeps its real path. For each there is a link in a folder of SAM's own,
+// which no app reaches (place rule 3), named by the checksum of the path; no
+// other link there counts. So no file has to be written anew with each change,
 // or read, that could be damaged.
-pub fn searched(home: &Path, change: Option<(&Path, bool)>) -> io::Result<BTreeSet<PathBuf>> {
+pub fn locations(home: &Path, change: Option<(&Path, bool)>) -> Result<BTreeSet<String>, Error> {
     let links = home.join(SEARCHED);
-    if let Some((folder, search)) = change {
-        // With one "/" at its end, however the person wrote it.
-        let folder = std::path::absolute(folder.join(""))?;
-        let name = hex(&Sha256::digest(folder.as_os_str().as_encoded_bytes()));
-        let link = links.join(name);
-        if search {
-            fs::read_dir(&folder)?;
-            crate::private_folders(&links)?;
-            let _ = fs::remove_file(&link);
-            symlink(folder, link)?;
+    let link = |at: &str| links.join(hex(&Sha256::digest(at.trim_end_matches('/'))));
+    if let Some((named, add)) = change {
+        let fail = |e| crate::failed(named, e);
+        // One to take away may be gone, or its drive may not answer.
+        let at = if add {
+            fs::canonicalize(named)
         } else {
-            fs::remove_file(link)?;
+            absolute(named)
+        };
+        // SAM keeps text alone, so a path that is none is not there.
+        let mut at = at.map_err(fail)?.to_string_lossy().into_owned();
+        if add {
+            if seen(at.as_ref()).is_none() {
+                let none = "SAM can read no AppImage or folder there";
+                fs::read_dir(&at).map_err(|_| crate::failed(named, none))?;
+                at.push('/');
+            }
+            crate::private_folders(&links).map_err(fail)?;
+            let _ = fs::remove_file(link(&at));
+            symlink(&at, link(&at)).map_err(fail)?;
+        } else {
+            let not = "you added no such path, and SAM always looks into the usual folders";
+            fs::remove_file(link(&at)).map_err(|_| crate::failed(named, not))?;
         }
     }
-    let links = fs::read_dir(links).into_iter().flatten().flatten();
-    Ok(links.flat_map(|link| fs::read_link(link.path())).collect())
+    let kept = fs::read_dir(&links).into_iter().flatten().flatten();
+    let kept = kept.filter_map(|kept| {
+        let at = fs::read_link(kept.path()).ok()?;
+        let at = at.to_str()?;
+        (at.starts_with('/') && link(at) == kept.path()).then_some(at.into())
+    });
+    Ok(kept.collect())
 }
 
 // The app `id`: its ID, its name, its icon's file, whether it runs, and its
@@ -523,54 +547,51 @@ pub fn set(
 }
 
 // The AppImages that SAM finds for `home`, each once, but for those SAM has an
-// app from. Each comes with the app it may be another version of: the one app
-// whose ID its name would give it too, if there is exactly one. A file from
-// before the version SAM has of such an app is left out, or each new version
-// would leave the old one as an offer. What the menu starts comes first, as it
-// runs without a box today, and the Downloads folder last, so that what lies
-// there crowds nothing out of the others' share of FOUND. An entry may name
-// anything, such as a device, which SAM must not even open.
-fn found(home: &Path) -> Vec<Value> {
+// app from, and what `says` tells (list()). Each comes with the app it may be
+// another version of: the one app whose ID its name would give it too, if there
+// is exactly one. A file from before the version SAM has of such an app is left
+// out, or each new version would leave the old one as an offer. What the menu
+// starts comes first, as it runs without a box today, and the Downloads folder
+// last, so that what lies there crowds nothing out of the others' share of
+// FOUND. An empty path stands for the menu.
+fn found(home: &Path) -> (Vec<Value>, &'static str) {
     let start = Instant::now();
-    let menu = thread::spawn(|| {
-        let host = Host::new(|name| env::var_os(name));
-        let started = host
-            .iter()
-            .flat_map(menu::all)
-            .flat_map(|at| menu::starts(&at));
-        started.filter(|at| at.is_file()).collect()
-    });
-    let usual = FOLDERS.iter().map(|f| home.join(f));
-    let own = searched(home, None).into_iter().flatten();
-    let folders = usual.chain(own).chain([downloads(home)]);
-    let folders = folders.map(|folder| thread::spawn(|| files(folder)));
-    let all: Vec<_> = iter::once(menu).chain(folders).collect();
-    while start.elapsed() < WAIT && !all.iter().all(JoinHandle::is_finished) {
-        thread::sleep(WAIT / 100);
-    }
-    let had: Vec<_> = record::all(home).collect();
-    let file = |m: &fs::Metadata| (m.dev(), m.ino());
-    let known = had.iter().flat_map(|r| fs::metadata(&r.appimage));
-    let mut known: BTreeSet<_> = known.map(|m| file(&m)).collect();
-    let paths = all
+    let number = |m: fs::Metadata| (m.dev(), m.ino());
+    let file = move |at: &Path| fs::metadata(at).map(number).ok();
+    let apps = file(&home.join(APPS));
+    let named = locations(home, None)
         .into_iter()
-        .filter(JoinHandle::is_finished)
-        .flat_map(|all| all.join().unwrap_or_default())
-        .take_while(|_| start.elapsed() < 2 * WAIT);
-    let found = paths.filter_map(|path| {
+        .flatten()
+        .map(PathBuf::from);
+    let usual = FOLDERS.iter().map(|f| home.join(f));
+    let places = iter::once(PathBuf::new()).chain(usual).chain(named);
+    let searches = places.chain([downloads(home)]).map(|place| {
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            look(place, |at| {
+                if let Some(m) = seen(&at) {
+                    if !at.ancestors().any(|at| file(at) == apps) {
+                        let _ = tx.send((at, m));
+                    }
+                }
+            });
+        });
+        rx
+    });
+    let searches: Vec<_> = searches.collect();
+    let had: Vec<_> = record::all(home).collect();
+    let mut known: BTreeSet<_> = had.iter().map(|r| file(&r.appimage)).collect();
+    let left = move || (2 * LOOK).saturating_sub(start.elapsed());
+    let next = |rx| iter::from_fn(move || mpsc::Receiver::recv_timeout(rx, left()).ok());
+    let found = searches.iter().flat_map(next).filter_map(|(path, m)| {
         let at = path.to_str()?;
-        let flags = libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_NOFOLLOW;
-        let opened = open_read_only(&path, flags).ok()?;
-        let m = opened.metadata().ok().filter(|m| m.is_file())?;
-        intake::image(&opened, &path).ok()?;
-        let ours = |at: &Path| at.join("record.toml").exists();
         let of = had.iter().filter(|r| intake::alike(&r.id, &path));
         let of: Vec<_> = of.collect();
         let since = |r: &&Record| {
             let taken = &r.fingerprint;
             (taken.changed, taken.changed_ns) > (m.ctime(), m.ctime_nsec())
         };
-        if path.ancestors().any(ours) || of.iter().any(since) || !known.insert(file(&m)) {
+        if of.iter().any(since) || !known.insert(Some(number(m))) {
             return None;
         }
         let of = match of[..] {
@@ -579,21 +600,46 @@ fn found(home: &Path) -> Vec<Value> {
         };
         Some(json!({"path": at, "shown": clean(at, 4096), "for": of}))
     });
-    let mut found: Vec<_> = found.take(FOUND).collect();
-    found.sort_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));
-    found
+    let mut found: Vec<_> = found.take(FOUND + 1).collect();
+    let says = if start.elapsed() < LOOK && found.len() <= FOUND {
+        ""
+    } else {
+        "There may be more AppImages than these."
+    };
+    found.truncate(FOUND);
+    found.sort_by_key(|one| one["path"].to_string());
+    (found, says)
 }
 
-// The files in `folder` and below it, as FIND names them; found() takes none
-// whose path is not all text. The folder's path is absolute, so the tool takes
-// it for no option.
-fn files(folder: PathBuf) -> Vec<PathBuf> {
+// The file `at` as it is, if it is an AppImage.
+fn seen(at: &Path) -> Option<fs::Metadata> {
+    let flags = libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_NOFOLLOW;
+    let opened = open_read_only(at, flags).ok()?;
+    intake::image(&opened, at).ok()?;
+    opened.metadata().ok().filter(|m| m.is_file())
+}
+
+// Hands each file at `place` to `send`: the file itself, or those in the folder
+// and below it, or where it is empty all that the entries of the menu and the
+// login start, but none where the settings are such that SAM starts no app
+// (Host::new). An entry may name anything, such as a device, which SAM must not
+// even open. The place is an absolute path, so the tool takes it for no option.
+fn look(place: PathBuf, send: impl Fn(PathBuf)) {
+    if place.as_os_str().is_empty() {
+        let host = Host::new(|name| env::var_os(name));
+        let entries = host.iter().flat_map(menu::all);
+        let files = entries.flat_map(|at| menu::starts(&at, 0..10_000));
+        return files.filter(|at| at.is_file()).for_each(send);
+    }
     let find = Command::new("/usr/bin/timeout")
-        .args(["1", "/usr/bin/find", "-H"])
-        .arg(folder)
+        .args(["2", "/usr/bin/find", "-H"])
+        .arg(&place)
         .args(FIND.split_whitespace())
         .output();
-    let names = find.map_or(vec![], |out| out.stdout);
-    let names = String::from_utf8_lossy(&names);
-    names.split('\0').map(PathBuf::from).collect()
+    if let Ok(find) = find {
+        let names = String::from_utf8_lossy(&find.stdout);
+        names.split('\0').map(PathBuf::from).for_each(&send);
+        // Only now, as the tool ended: the drive of the place answers.
+        send(place);
+    }
 }

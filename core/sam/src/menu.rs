@@ -182,7 +182,7 @@ pub fn others(host: &Host, appimage: &Path) -> (Vec<String>, bool, Vec<String>) 
         let Ok(appimage) = fs::canonicalize(appimage) else {
             return done.send(()).ok();
         };
-        for at in all(&host).filter(|at| starts(at).contains(&appimage)) {
+        for at in all(&host).filter(|at| starts(at, 0_u64..).contains(&appimage)) {
             tx.send(at.to_string_lossy().into()).ok()?;
         }
         done.send(()).ok()
@@ -235,8 +235,9 @@ pub(crate) fn entries(folders: Vec<PathBuf>) -> BTreeMap<String, PathBuf> {
 
 // The real path of each file, of whatever kind, that the entry `at` starts
 // without SAM. The words are others', so whoever takes a path from here looks at
-// the file, and runs nothing.
-pub(crate) fn starts(at: &Path) -> Vec<PathBuf> {
+// the file, and runs nothing. It tries so many paths (`tries`), as an entry may
+// hold so many that all of them take hours.
+pub(crate) fn starts(at: &Path, mut tries: impl Iterator) -> Vec<PathBuf> {
     let text = read_most(at, 1 << 20, true).unwrap_or_default();
     let text = String::from_utf8_lossy(&text);
     let (mut own, mut hidden, mut starts) = (false, false, vec![]);
@@ -248,7 +249,7 @@ pub(crate) fn starts(at: &Path) -> Vec<PathBuf> {
         let v = v.trim();
         match key.trim() {
             "Hidden" if own => hidden = v == "true",
-            "Exec" | "TryExec" if !v.starts_with(SAM) => starts.extend(leads(v)),
+            "Exec" | "TryExec" if !v.starts_with(SAM) => starts.extend(leads(v, &mut tries)),
             _ => {}
         }
     }
@@ -262,14 +263,14 @@ pub(crate) fn starts(at: &Path) -> Vec<PathBuf> {
 // shell's command and spaces in a name need no rules of their own, and a path
 // that only begins like an AppImage's ("App.AppImage.old") is another. "%%"
 // stands for "%" in an entry.
-fn leads(command: &str) -> Vec<PathBuf> {
+fn leads(command: &str, tries: &mut impl Iterator) -> Vec<PathBuf> {
     let text = format!(" {command} ").replace('\\', "").replace("%%", "%");
     let edge = |c: char| " \"'`=:;&|()".contains(c);
     let real = |(i, _)| {
         let (before, path) = text.split_at(i);
-        let real = |(end, _)| fs::canonicalize(&path[..end]).ok();
-        let mut ends = path.rmatch_indices(edge).filter(|_| before.ends_with(edge));
-        ends.find_map(real)
+        let ends = path.rmatch_indices(edge).zip(tries.by_ref());
+        let mut ends = ends.take_while(|_| before.ends_with(edge));
+        ends.find_map(|((end, _), _)| fs::canonicalize(&path[..end]).ok())
     };
     text.match_indices('/').filter_map(real).collect()
 }

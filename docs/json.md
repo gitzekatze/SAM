@@ -52,7 +52,7 @@ window or for people, and may change or go at any time.
 | `add` | `app`, `name` | `copy`, `entry`, `facts`, `icon`, `other_entries`, `other_entries_all`, `read_only`, `unpacked_by` |
 | `set`, `review`, `remove` | `app` | |
 | `list` | `apps`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `shown` |
-| `folders` | `folders`: `path` | `shown` |
+| `locations` | `locations`: `path`, `kind` | `shown` |
 | `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `lost`, `others`; in `rows` `group`, `title`, `words`, `rare`, and the `title` of a choice |
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
 | `stop` | `asked` | |
@@ -69,10 +69,11 @@ window or for people, and may change or go at any time.
 - `path` is exact, to hand back to SAM, or empty where SAM cannot tell it. In
   `found`, `for` is the ID of the app that the file may be a newer version of,
   or empty.
-- `folders` holds the folders that the person added to the search for AppImages,
-  not those that SAM always searches. `folders --add FOLDER` and
-  `folders --remove FOLDER` give the same reply, with the folders as they are
-  after the change. A folder's `path` ends with `/`, and the folder may be gone.
+- `locations` holds the folders and AppImages where SAM looks because the person
+  said so, not the folders where it always looks. `locations --add PATH` and
+  `locations --remove PATH` give the same reply, as it is after the change. `kind`
+  is `folder` or `file`, as it was when it was added; what is there may be gone.
+  The `path` of a folder ends with `/`.
 - `key` and `value` are what `set` takes. A row with an empty `value` is no
   setting.
 - `rating` is `harmless`, `some-access`, `think-twice` or `dangerous`; `refused`
