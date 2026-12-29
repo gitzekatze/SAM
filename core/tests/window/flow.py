@@ -151,15 +151,27 @@ def lines(part):
     return [line for one in parts(part) for line in one.get_name().split("\n")]
 
 
-# Whether the part is the row of the app `id` in the list. The first row of the
-# app's page shows its file too.
+# Whether the part is the row of the app `id` in the list.
 def listed(part, id):
-    return part.get_role_name() == "list item" and id in lines(part) and not any("/" in line for line in lines(part))
+    return part.get_role_name() == "list item" and id in lines(part)
 
 
-# The keyboard is on the first row of the page of the app called `name`.
+# The keyboard is on the first row of the page of the app called `name`, so that
+# a second Enter neither starts nor removes nor closes it.
 def top(name):
-    see(name, lambda part: has(part, "FOCUSED") and any("/" in line for line in lines(part)))
+    see(f"Launch {name}")
+    at("Its AppImage")
+
+
+# The bin and the button that starts the app stand side by side, or one above
+# the other.
+def beside(yes):
+    def fits(_):
+        both = [part for part in parts() if part.get_role_name() == "button"]
+        both = [box(part).y for part in both if part.get_name().startswith(("Remove…", "Launch "))]
+        return len(both) == 2 and (both[0] == both[1]) == yes
+
+    see("sam-jail-gui", fits)
 
 
 # The keyboard is on the row of the app `id`, or comes to it by the key `by`.
@@ -274,6 +286,15 @@ label("Full network", "Think twice: ")
 paints("c88c00")
 run("grim", "labels.png")
 
+# They stand in the head of the page, which stays while the rest scrolls. A
+# screen reader hears at once what it shows, with SAM's own name for the app.
+beside(True)
+for says in "appimage-asks-1\n/", "\nSandboxed, ", "Full network":
+    see("asks", lambda part, says=says: part.get_role_name() != "list item" and says in part.get_description())
+go("Show the Log")
+see("Launch asks", lambda part: 0 < box(part).y < 120)
+run("grim", "scrolled.png")
+
 # A newer version keeps what the app saved. SAM asks about it in any case. The
 # list that it comes to, beside the app's page, keeps the keyboard and the mark.
 # The app keeps the focus where nothing changed.
@@ -310,7 +331,7 @@ see("Some access: read and change files you open with it")
 press("Add")
 at("starts this AppImage without SAM's box")
 see("SAM added calm")
-gone("Start asks")
+gone("Launch asks")
 page("appimage-calm-1")
 chosen("appimage-calm-1")
 run("grim", "app.png")
@@ -362,7 +383,7 @@ page("appimage-calm-1")
 # it starts, the person reads on undisturbed where they are; but nothing can be
 # changed then, and the keyboard goes to the top if it was on such a row.
 go("Its AppImage")
-press("Start calm")
+press("Launch calm")
 see("The app runs")
 at("Its AppImage")
 for name in "Documents", "Add a Folder…", "Remove…":
@@ -375,15 +396,15 @@ see("calm", lambda part: listed(part, "appimage-calm-1") and says in part.get_de
 # On the way to a row no other app's page opens, neither by Tab nor by an arrow
 # key. Enter and Space open it.
 pick("appimage-asks-1")
-see("Start asks")
+see("Launch asks")
 chosen("appimage-asks-1")
 on("appimage-asks-1", "Tab")
 key("Down")
 on("appimage-calm-1")
 chosen("appimage-asks-1")
-see("Start asks")
+see("Launch asks")
 key("space")
-see("Start calm")
+see("Launch calm")
 chosen("appimage-calm-1")
 key("F10 Up Return")
 assert gui.wait(20) == 0
@@ -396,7 +417,7 @@ key("Return")
 gone("The app runs")
 at("without SAM's box")
 go("Documents")
-press("Start calm")
+press("Launch calm")
 at("without SAM's box")
 press("Close the App")
 gone("The app runs")
@@ -417,7 +438,7 @@ run("mkdir", f"{apps}calm-1/home/saved")
 with open(calm, "r+b") as file:
     file.seek(-1, 2)
     file.write(b"x")
-press("Start calm")
+press("Launch calm")
 go("Add Again…")
 key("Return")
 agree("Update")
@@ -432,7 +453,7 @@ assert 'documents = "read-only"' in stored and "links_unasked = true" in stored 
 
 # Where the app fails and SAM knows no reason, it says so, and all that is off.
 write(f"{apps}calm-1/home/fails", "")
-press("Start calm")
+press("Launch calm")
 rows = sam("info", "appimage-calm-1")["rows"]
 see("SAM found no reason", lambda part: all(r["title"] in part.get_name() for r in rows if r["value"] == "off"))
 run("grim", "failed.png")
@@ -467,7 +488,7 @@ for id, name in ("appimage-calm-1", "calm"), ("appimage-asks-1", "asks"):
 
 # A screen reader can open an app from its row too.
 see("", lambda part: listed(part, "appimage-calm-1") and part.get_action_iface().do_action(0))
-see("Start calm")
+see("Launch calm")
 chosen("appimage-calm-1")
 pick("appimage-asks-1")
 write(f"{apps}calm-1/record.toml", "broken")
@@ -480,6 +501,7 @@ named()
 run("grim", "apps.png")
 pick("appimage-calm-1")
 at("Damaged: ")
+see("Launch", lambda part: button(part, "Launch appimage-calm-1", False))
 page("appimage-calm-1")
 
 press("Remove…")
@@ -512,15 +534,21 @@ answer("Cancel", "Escape")
 
 # A narrow window shows the list or an app's page. The page stays open where the
 # window gets wide. Where one of them does not fit, the toolkit prints a warning,
-# and flow.sh fails. Once the person went back, no page is open in a wide window
-# either; and a page that they open while the last one still slides away stays.
+# and flow.sh fails. A page so low leaves the labels for what the app may do out
+# of its head, so that the head does not fill it. Once the person went back, no
+# page is open in a wide window either; and a page that they open while the last
+# one still slides away stays.
 pick("appimage-asks-1")
 top("asks")
 gone("Found, Not in SAM Yet")
+beside(False)
+label("Sandboxed")
+gone("Full network")
 run("grim", "narrow.png")
 size()
 see("Found, Not in SAM Yet")
 chosen("appimage-asks-1")
+beside(True)
 page("appimage-asks-1")
 size("360x294")
 gone("Found, Not in SAM Yet")
@@ -693,7 +721,7 @@ pick("appimage-example-1")
 # app are still to come. It stands there once for two starts, until both ended.
 run("touch", "stand-in/slow")
 for _ in range(2):
-    press("Start <b> & _x")
+    press("Launch <b> & _x")
     see("Less safe")
     time.sleep(1)  # More than the note takes.
 run("grim", "lost.png")
@@ -715,7 +743,7 @@ assert not any("exited normally" in part.get_name() for part in parts())
 # A start that fails after the person went back leads to the app's log from
 # wherever they are, here from this computer.
 run("touch", "stand-in/dies")
-press("Start <b> & _x")
+press("Launch <b> & _x")
 see("Less safe")
 time.sleep(2)  # A second after the start the page is built once more.
 back("appimage-example-1")
@@ -743,7 +771,7 @@ see("Select an App")
 # The keyboard comes back from the message of a failed start, though the page is
 # built anew beneath it, and SAM's next look at the app takes long.
 pick("appimage-example-1")
-press("Start <b> & _x")
+press("Launch <b> & _x")
 see("Less safe")
 run("touch", "stand-in/end")
 see("Is in an Unknown State")
@@ -758,13 +786,32 @@ at("No fence")
 
 size("480x860")
 run("touch", "stand-in/end")
-press("Start <b> & _x")
+press("Launch <b> & _x")
 see("Is in an Unknown State")
 go("Close")
 key("Return")
 gone("Is in an Unknown State")  # Until then, Escape goes to the message.
 time.sleep(1)  # More than SAM's answer takes: until then the page is grey.
 at("No fence")
+
+# So it does from the message that no terminal opened, and from the one that SAM
+# did not close the app. Both times the page changes beneath the message, by one
+# of the looks at the app in the 15 seconds after a start.
+run("sed", "-i", 's/"terminal": false/"terminal": true/', "stand-in/info.json")
+key("F5")
+time.sleep(1)  # More than SAM's answer takes.
+for by, title, lacks, then in (
+    ("Launch <b> & _x", "No Terminal Opened", "No fence", "No wall"),
+    ("Close the App", "SAM Did Not Close appimage-example-1", "No wall", "No roof"),
+):
+    press(by)
+    see(title)
+    run("sed", "-i", f"s/{lacks}/{then}/", "stand-in/info.json")
+    gone(lacks)
+    answer("Close", "Return")
+    gone(title)
+    time.sleep(1)  # More than the toolkit takes to place the keyboard.
+    at(then)
 
 # A reply that lacks a field is an error that the person sees, and never shows
 # as a page that says less; but not to who went back before it came.
