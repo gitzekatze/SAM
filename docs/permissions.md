@@ -86,7 +86,8 @@ integration".
 
 The values of each are `off` and `true`.
 
-Five more are rarely needed. They stand under "Rarely Needed" in the window:
+Five more you can usually leave as they are. In the window they stand under "Desktop
+integration", and the last one under "Advanced":
 
 | Key | Name in SAM | Rating | What the app may do |
 |---|---|---|---|
