@@ -411,6 +411,14 @@ def size(pixels="1180x800"):
     time.sleep(1)
 
 
+# Has the window read all anew where F5 cannot, as an open message keeps every key to
+# itself: SAM does so as the person comes back to its window.
+def away():
+    run("swaymsg", "workspace away")
+    time.sleep(1)  # More than the window takes to know that they left it.
+    run("swaymsg", "workspace back_and_forth")
+
+
 # The label `text` stands on the page, and `says` describes it: a colour alone
 # would tell nothing to who does not see it.
 def label(text, says=""):
@@ -950,7 +958,7 @@ key("space")
 press("Allow")
 see("SAM Did Not Finish the Change of appimage-example-1")
 run("sed", "-i", "s/read an/read one/", "stand-in/info.json")
-key("F5")
+away()
 gone("read an AppImage")
 answer("Close", "Return")
 gone("SAM Did Not Finish")
@@ -1095,7 +1103,7 @@ for by, title, lacks, then in (
     press(by)
     see(title)
     run("sed", "-i", f"s/{lacks}/{then}/", "stand-in/info.json")
-    key("F5")
+    away()
     gone(lacks)
     answer("Close", "Return")
     gone(title)
