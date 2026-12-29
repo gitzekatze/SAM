@@ -11,12 +11,13 @@
 // show that folder too (rooms.rs).
 //
 // SAM renews a copy at each change, by the kernel's word (inotify), and looks
-// without one only while something is wrong: every 5 seconds, also where the
-// kernel gives no word. It watches the file, each link on the way to it, and the
-// folders that these lie in, so it also sees one that comes later or whose link
-// leads elsewhere. A mount that is laid over a file later it does not see. Where
-// SAM cannot read a file, the app has none, and for hosts one with the computer's
-// own names (HOSTS): it never goes on with that of before.
+// without one only while something is wrong, every 5 seconds. It asks for that
+// word once, so a start that gets none at all looks so to its end. It watches the
+// file, each link on the way to it, and the folders that these lie in, so it also
+// sees one that comes later or whose link leads elsewhere. A mount that is laid
+// over a file later it does not see. Where SAM cannot read a file, the app has
+// none, and for hosts one with the computer's own names (HOSTS): it never goes on
+// with that of before.
 //
 // The copies end with the start, as the app does where SAM is killed. While SAM
 // is stopped, they stay as they are.
@@ -112,7 +113,11 @@ pub fn show(
         let follow = move || copies.follow(&ended, said, &log);
         Ok((end, thread::Builder::new().spawn(follow)?))
     });
-    let fail = |e| Error::Failed(format!("SAM cannot follow the network for the app: {e}"));
+    let fail = |e| {
+        Error::Failed(format!(
+            "SAM cannot follow the network for the app ({e}), so SAM does not start the app"
+        ))
+    };
     Ok(Follows(Some(follows.map_err(fail)?)))
 }
 

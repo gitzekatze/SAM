@@ -499,8 +499,9 @@ The app's log says why.
 - Sometimes the computer does not tell SAM of a change, as where other programs
   use up what it allows of that. SAM then looks every 5 seconds, and for that
   long the app may still ask the name servers from before, also after a VPN came
-  up. The app's log says so. While SAM is stopped, as by Ctrl-Z, it renews
-  nothing, and it may not notice a file that is mounted over one of these.
+  up. Where this was so as the app started, it can stay so until the app ends.
+  The app's log says so. While SAM is stopped, as by Ctrl-Z, it renews nothing,
+  and it may not notice a file that is mounted over one of these.
 - A program that watches the folder `/etc` for a new network hears of none, and
   goes on with what it has read until it reads the files again.
 - A sandbox that a program of the app's builds does not start where it shows the
