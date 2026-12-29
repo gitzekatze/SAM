@@ -372,7 +372,11 @@ key("Tab")
 at("alone.AppImage off the list")
 
 # The × takes one off the list, and deletes no file. The keyboard goes on to the
-# next row, and from the last one to the button that adds a folder.
+# next row, and from the last one to the button that adds a folder. From a × Tab
+# leads out of these rows, past all the others.
+go("games off the list")
+key("Tab")
+at("Look again")
 go("games off the list")
 key("Return")
 see("home/alone.AppImage", lambda part: has(part, "FOCUSED") and "off the list" not in part.get_name())

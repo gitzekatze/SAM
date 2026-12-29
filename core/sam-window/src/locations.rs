@@ -124,6 +124,8 @@ impl Main {
                 _ if stop.is_cancelled() => break,
                 Ok(mut done) => {
                     let stays = self.aside() && self.keyboard() == at;
+                    // What a read that began before this one brings is older.
+                    self.asked.set(true);
                     self.locations(&mut done);
                     let rows = &self.left.named;
                     let mut all = (0..).map_while(|at| rows.row_at_index(at));
@@ -144,7 +146,8 @@ impl Main {
         // After Cancel, SAM may have done it all the same.
         self.refresh();
         if !why.is_empty() {
-            let title = "SAM Did Not Change the Locations";
+            // Of several files, some may have joined.
+            let title = "SAM Did Not Make Every Change";
             ask::tell(&self.window, title, &why.join("\n\n")).await;
         }
         first.filter(|_| !ended)
