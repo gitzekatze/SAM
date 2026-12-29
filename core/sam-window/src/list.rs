@@ -1,11 +1,12 @@
 // The window's left side: the apps SAM has, with what needs the person's
-// attention, the AppImages SAM found and does not have yet, and the ways to
-// add one. A row bears the name of what it stands for, an app's ID or a file's
+// attention, the AppImages SAM found and does not have yet, each with a label
+// for how it is, and the ways to add one. A row bears the name of what it stands for, an app's ID or a file's
 // path, as its widget's name, which nobody sees. Nothing here decides: sam-jail
 // looks at each file, asks before it adds it, and adds nothing without the
 // person's yes.
 
 use crate::call::{sam, until, Added, List, Question};
+use crate::look::state;
 use crate::window::{below, focus, Main};
 use crate::{app, ask, pages};
 use adw::prelude::*;
@@ -135,12 +136,12 @@ impl Main {
                 let runs = if app.running { "It runs." } else { "" };
                 // Why it is damaged is long, and stands on its page.
                 let says = match &app.state[..] {
-                    "broken" => "Damaged",
+                    "broken" => "",
                     _ => &app.says,
                 };
                 let about = [id, runs, says];
                 let about: Vec<_> = about.into_iter().filter(|a| !a.is_empty()).collect();
-                let row = ask::row(&app.name, &about.join("\n"));
+                let row = ask::labelled(&app.name, &about.join("\n"), &state(&app.state));
                 row.add_prefix(&icon(&app.icon, 32));
                 row.set_widget_name(&app.app);
                 // As an action, which a screen reader offers too.
@@ -180,7 +181,7 @@ impl Main {
         let found = rows(side, "Found, Not in SAM Yet");
         for file in &list.found {
             let (folder, name) = file.shown.rsplit_once('/').unwrap_or_default();
-            let row = ask::row(name, folder);
+            let row = ask::labelled(name, folder, &state(""));
             let add = match &file.of[..] {
                 "" => ask::button("Add", &format!("Add {name}")),
                 of => ask::button("Update…", &format!("Update {of} by {name}")),

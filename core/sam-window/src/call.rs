@@ -118,6 +118,8 @@ pub struct Row {
     pub value: String,
     pub rating: String,
     pub words: String,
+    // A word or two for a glance at what is on, or none.
+    pub label: String,
     pub rare: bool,
     pub choices: Vec<Choice>,
 }

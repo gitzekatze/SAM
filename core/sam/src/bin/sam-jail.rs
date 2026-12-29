@@ -131,7 +131,9 @@
 //   order. A row's `words` (sam::risk) say what it gives the app beside the
 //   rest, for one that is off what its first choice would give, and at the
 //   end why SAM shows its folder read-only although the app may change it;
-//   for one rated "refused" they say why a place rule refuses it. A row
+//   for one rated "refused" they say why a place rule refuses it. Its `label`
+//   is a word or two for a glance at what is on, empty where SAM has none;
+//   rows may share one, as the folders that the person added do. A row
 //   without choices only tells something, but for the one with the key
 //   "folder:", which adds a folder. A broken app has no rows. The `path` and
 //   the `key` are exact, to hand back and not to show; the rest may be shown.

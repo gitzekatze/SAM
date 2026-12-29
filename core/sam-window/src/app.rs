@@ -14,7 +14,7 @@
 use crate::call::{in_terminal, sam, until, Ended, Info, Row};
 use crate::list::icon;
 use crate::window::{below, focus, page, Main, Run};
-use crate::{ask, pages};
+use crate::{ask, look, pages};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use glib::clone;
@@ -125,7 +125,7 @@ impl AppPage {
             // The person went back meanwhile.
             _ if !self.stays() => {}
             Ok(mut info) => {
-                // Both have their place, and are no change of the rest.
+                // It has its place, and is no change of the rest.
                 let running = take(&mut info.app.running);
                 // The focus does not go with the button that closed the app.
                 if !running && self.banner.focus_child().is_some() {
@@ -139,11 +139,11 @@ impl AppPage {
                 if gtk::prelude::GtkWindowExt::focus(&window).is_none() {
                     self.again.set(true);
                 }
-                let (lost, mut warns) = (take(&mut info.lost), vec![]);
+                let mut warns = vec![];
                 let runs = self.main.runs.borrow();
                 let said = runs.iter().filter(|run| run.0 == self.id);
                 said.for_each(|run| first(&mut warns, &run.2));
-                lost.iter().for_each(|lost| first(&mut warns, lost));
+                info.lost.iter().for_each(|lost| first(&mut warns, lost));
                 let hints = self.hints(&info);
                 let now = Shown { info, warns, hints };
                 if self.again.get() || self.shown.borrow().as_ref() != Some(&now) {
@@ -435,6 +435,17 @@ impl AppPage {
         let hints: Vec<_> = now.hints.iter().map(hint).collect();
         hints.iter().for_each(|row| head.add(row));
         seen.extend(hints);
+        // How the app is, and what it may do, at a glance.
+        let is = if info.lost.is_empty() {
+            &app.state
+        } else {
+            "lost"
+        };
+        let mut labels = vec![look::state(is)];
+        labels.extend(look::tags(&info.rows));
+        let labels = look::room(&labels);
+        labels.set_margin_top(12);
+        head.add(&labels);
         shown.add(&head);
         let rare = ask::expander("Rarely Needed");
         rare.set_expanded(self.rare.get());

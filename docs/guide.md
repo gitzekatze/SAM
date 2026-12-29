@@ -137,6 +137,19 @@ or a list for each permission, and says what it gives the app. Those under
 *Rarely Needed* you can usually leave alone. *Add a Folder…* adds a folder, at
 first for reading only.
 
+Coloured labels show at a glance how the app is and what it may do now:
+
+- **Green** stands for an app that runs in its sandbox.
+- **Grey** is ordinary. A label with only an outline stands for something that
+  the app may read but not change.
+- **Amber** is for what SAM rates *Think twice*, and for an app that needs you
+  before it starts.
+- **Red** is for what SAM rates *Dangerous*, and for an app that is damaged or
+  runs without a part of its protection.
+
+What every app with a window may do has no label, and neither do a few harmless
+settings. The list below shows everything.
+
 **On the command line:** `info` shows every permission with its key and its
 possible values, and `set` changes one or several:
 

@@ -50,41 +50,124 @@ const FULL: Choices = &[("full", "On")];
 const LEVELS: Choices = &[("read-only", "Read"), ("read-write", "Read and change")];
 
 // What a person can set, in the order of an app's page: its key in the
-// permissions file, its title, its choices, and whether it is rarely needed. An
+// permissions file, its title, its choices, whether it is rarely needed, and
+// its label, a word or two for a glance at what is on. What every app with a
+// window has, or what says little, has none, but never something risky. An
 // extra folder's key is "folder:" and its path.
-const ROWS: [(&str, &str, Choices, bool); 20] = [
+const ROWS: [(&str, &str, Choices, bool, &str); 20] = [
     (
         "files.opened_files",
         "Files you open with it",
         LEVELS,
         false,
+        "",
     ),
-    ("files.user_folders.documents", "Documents", LEVELS, false),
-    ("files.user_folders.downloads", "Downloads", LEVELS, false),
-    ("files.user_folders.pictures", "Pictures", LEVELS, false),
-    ("files.user_folders.music", "Music", LEVELS, false),
-    ("files.user_folders.videos", "Videos", LEVELS, false),
-    ("files.user_folders.desktop", "Desktop", LEVELS, false),
-    ("network.access", "Internet and local network", FULL, false),
-    ("desktop.wayland", "Windows", ON, false),
-    ("desktop.x11", "Older windows (X11)", ON, false),
-    ("desktop.gpu", "Graphics card", ON, false),
-    ("desktop.sound", "Sound and microphone", ON, false),
-    ("devices.game_controllers", "Game controllers", ON, false),
-    ("desktop.dbus", "Desktop services", ON, false),
-    ("desktop.saved_logins", "Saved passwords", ON, false),
+    (
+        "files.user_folders.documents",
+        "Documents",
+        LEVELS,
+        false,
+        "Documents",
+    ),
+    (
+        "files.user_folders.downloads",
+        "Downloads",
+        LEVELS,
+        false,
+        "Downloads",
+    ),
+    (
+        "files.user_folders.pictures",
+        "Pictures",
+        LEVELS,
+        false,
+        "Pictures",
+    ),
+    ("files.user_folders.music", "Music", LEVELS, false, "Music"),
+    (
+        "files.user_folders.videos",
+        "Videos",
+        LEVELS,
+        false,
+        "Videos",
+    ),
+    (
+        "files.user_folders.desktop",
+        "Desktop",
+        LEVELS,
+        false,
+        "Desktop folder",
+    ),
+    (
+        "network.access",
+        "Internet and local network",
+        FULL,
+        false,
+        "Full network",
+    ),
+    ("desktop.wayland", "Windows", ON, false, ""),
+    (
+        "desktop.x11",
+        "Older windows (X11)",
+        ON,
+        false,
+        "X11 / XWayland",
+    ),
+    (
+        "desktop.gpu",
+        "Graphics card",
+        ON,
+        false,
+        "GPU acceleration",
+    ),
+    ("desktop.sound", "Sound and microphone", ON, false, "Sound"),
+    (
+        "devices.game_controllers",
+        "Game controllers",
+        ON,
+        false,
+        "Game controllers",
+    ),
+    ("desktop.dbus", "Desktop services", ON, false, ""),
+    (
+        "desktop.saved_logins",
+        "Saved passwords",
+        ON,
+        false,
+        "Passwords & keyring",
+    ),
     (
         "desktop.links_unasked",
         "Open links without asking",
         ON,
         true,
+        "Open links without asking",
     ),
-    ("desktop.input_method", "Input method", ON, true),
-    ("desktop.media_keys", "Media keys", ON, true),
-    ("desktop.show_in_folder", "Show in folder", ON, true),
-    ("engine.nested_sandboxes", "Sandboxes of its own", ON, true),
+    ("desktop.input_method", "Input method", ON, true, ""),
+    (
+        "desktop.media_keys",
+        "Media keys",
+        ON,
+        true,
+        "Media controls",
+    ),
+    (
+        "desktop.show_in_folder",
+        "Show in folder",
+        ON,
+        true,
+        "Open the file manager",
+    ),
+    (
+        "engine.nested_sandboxes",
+        "Sandboxes of its own",
+        ON,
+        true,
+        "",
+    ),
 ];
 const EXTRA: &str = "Other Folders";
+const EXTRAS: [&str; 2] = ["Extra read-only folders", "Extra read/write folders"];
 
 // Where people keep AppImages, below the home; found() adds Downloads.
 const FOLDERS: [&str; 4] = ["Applications", "AppImages", ".local/bin", "bin"];
@@ -169,18 +252,22 @@ pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
 // `words` tell what the setting gives the app beside all others that are on,
 // and for one that is off, what its first choice would give; or "refused", and
 // why a place rule refuses the folder. For a folder that the app may change but
-// SAM shows read-only, `words` say so, and why. A row without choices only says something, but for
-// the last, by which the person adds a folder. The links in the settings
-// folders are followed once for all rows; where that fails, each folder's row
-// tries it itself and says why.
+// SAM shows read-only, `words` say so, and why. `label` is empty for what is
+// off; all extra folders that the app may only read share one, and so do those
+// that it may change. A row without choices only says something, but for the
+// last, by which the person adds a folder. The links in the settings folders
+// are followed once for all rows; where that fails, each folder's row tries it
+// itself and says why.
 fn rows(host: &Host, record: &Record, permissions: &Permissions) -> Vec<Value> {
     let followed = host.followed();
     let host = followed.as_ref().unwrap_or(host);
     let line = |group: &str, key: &str, title: &str| {
         json!({"group": group, "key": key, "title": title, "value": "", "rating": "",
-               "words": "", "rare": false, "choices": []})
+               "words": "", "label": "", "rare": false, "choices": []})
     };
-    let setting = |group: &str, key: &str, title: &str, on: Choices, rare: bool, value: &str| {
+    let setting = |group: &str, row: (&str, &str, Choices, bool, &str), value: &str| {
+        let (key, title, on, rare, label) = row;
+        let label = if value == "off" { "" } else { label };
         let gives = if value == "off" { on[0].0 } else { value };
         let changes = [(key, "off"), (key, gives)];
         let (rating, words) = match Change::new(host, permissions, &record.granted, &changes) {
@@ -195,7 +282,7 @@ fn rows(host: &Host, record: &Record, permissions: &Permissions) -> Vec<Value> {
         let choices = iter::once(&("off", "Off")).chain(on);
         let choices = choices.map(|(value, title)| json!({"value": value, "title": title}));
         json!({"group": group, "key": key, "title": title, "value": value,
-               "rating": rating, "words": words, "rare": rare,
+               "rating": rating, "words": words, "label": label, "rare": rare,
                "choices": choices.collect::<Vec<_>>()})
     };
     let always = always(&record.appimage, record.x86_32);
@@ -207,19 +294,19 @@ fn rows(host: &Host, record: &Record, permissions: &Permissions) -> Vec<Value> {
         row
     });
     let mut rows: Vec<_> = always.collect();
-    for (key, title, on, rare) in ROWS {
-        let value = value(permissions, key, on);
-        let group = match key.split('.').next() {
+    for row in ROWS {
+        let group = match row.0.split('.').next() {
             Some("files") => "Files",
             Some("network") => "Internet",
             _ => "Desktop",
         };
-        rows.push(setting(group, key, title, on, rare, value));
+        rows.push(setting(group, row, value(permissions, row.0, row.2)));
     }
     for folder in &permissions.files.extra_folders {
-        let path = folder.path.to_string_lossy();
-        let (key, value) = (format!("folder:{path}"), LEVELS[folder.access as usize].0);
-        rows.push(setting(EXTRA, &key, &escaped(&path), LEVELS, false, value));
+        let (path, access) = (folder.path.to_string_lossy(), folder.access as usize);
+        let (key, title) = (format!("folder:{path}"), escaped(&path));
+        let row = (&key[..], &title[..], LEVELS, false, EXTRAS[access]);
+        rows.push(setting(EXTRA, row, LEVELS[access].0));
     }
     rows.push(line(EXTRA, "folder:", "Add a _Folder…"));
     rows
