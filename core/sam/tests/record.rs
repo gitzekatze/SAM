@@ -404,23 +404,24 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
     let (shown, _) = add(&old, &[&confirmed[..4], &[sum]].concat(), "", "none", 3);
     assert_eq!(told(&shown), [once, 0], "{shown}");
 
-    add(&toy, &[], "", "none", 4);
-    add(&toy, &[], "y\n", "none", 4);
-    assert_eq!(stored("appimage-toy-4"), text);
-
     // The other way round: the AppImage's own starter is the 32-bit program, whose
     // section headers would begin where its image does, and the app starts with a
-    // script. Only x86_64 takes such an AppImage.
+    // script. Only x86_64 takes such an AppImage, and so has an app more from here.
     run[0x20] = 128;
     run.resize(128, 0);
     let mixed = [run, script].concat();
     let want = ["other-processor", "needs-yes"][once];
-    let (shown, data) = add(&mixed, &["--yes"], "", want, 4);
+    let (shown, data) = add(&mixed, &["--yes"], "", want, 3);
     assert_eq!(told(&shown), [0, once], "{shown}");
     if let Some(sum) = data["checksum"].as_str() {
-        let (shown, _) = add(&mixed, &[&confirmed[..4], &[sum]].concat(), "", "none", 5);
+        let (shown, _) = add(&mixed, &[&confirmed[..4], &[sum]].concat(), "", "none", 4);
         assert_eq!(told(&shown), [0, 1], "{shown}");
     }
+
+    let last = 4 + once;
+    add(&toy, &[], "", "none", last);
+    add(&toy, &[], "y\n", "none", last);
+    assert_eq!(stored(&format!("appimage-toy-{last}")), text);
 }
 
 // Without --yes, SAM asks before it adds an app, risky or not, and before it
