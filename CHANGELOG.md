@@ -33,12 +33,13 @@ words.
   that you plug in or switch on while the app runs.
   [Permissions](docs/permissions.md#game-controllers) says which programs find
   it.
-
 - SAM finds AppImages in more places: those that your menu or your login starts
   without SAM, wherever they are, and those that you name, one by one or by
-  their folder, with `sam-jail locations --add PATH`. In each folder it looks
-  two levels down. On the command line, the list says when SAM ran out of time or
-  found more than the 100 it shows.
+  their folder. In the window these stand at the top left, under "AppImage
+  locations"; you add more with the two buttons there, or drop them on the
+  window, and take one off the list with its "×". The command for it is
+  `sam-jail locations --add PATH`. In each folder SAM looks two levels down. The
+  list says when SAM ran out of time or found more than the 100 it shows.
   [The guide](docs/guide.md#where-sam-looks-for-appimages) says what it leaves out.
 
 ### If you had the earlier SAM
