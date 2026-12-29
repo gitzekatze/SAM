@@ -107,8 +107,8 @@ the table above. New to it are, for example, `/usr/include`, `/usr/src`,
   there, the app sees it too, at its place and by the same rules.
 - **No other place that a link in `/usr` leads to comes with it,** but for the
   libraries of the graphics cards: where `/usr/local/cuda` leads to `/opt`, an app
-  with *GPU acceleration* sees the folder of CUDA's libraries there, as it does
-  without this permission.
+  with *GPU acceleration* sees the folder of CUDA's libraries there, by the same
+  [rules for links](#windows-and-graphics) as without this permission.
 
 **Limits**
 
