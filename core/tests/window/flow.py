@@ -696,6 +696,7 @@ top("calm")
 key("F10 Up Up Up Return")
 see("Apps Can Run Here")
 chosen("appimage-calm-1")
+time.sleep(1)  # More than a page takes to come.
 at("Bubblewrap: ")
 key("Escape")
 gone("Apps Can Run Here")
@@ -1040,7 +1041,7 @@ at("What the app printed")
 # keyboard is on the page also where the check takes longer than the page takes
 # to come.
 size()
-see("Log of appimage-example-1")
+see("Found, Not in SAM Yet")  # Beside the log, so the window is wide.
 key("F10 Up Up Up Return")
 see("Cancel the check")
 time.sleep(1)  # More than a page takes to come.
