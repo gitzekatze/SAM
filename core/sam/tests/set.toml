@@ -143,7 +143,7 @@ Display
         "desktop.x11" (off, true), if on: [Think twice] read your typing in all X11 apps, capture and control them
 Sound and devices
     Sound & microphone: off
-        "desktop.sound" (off, true), if on: [Some access] play sound and record the microphone
+        "desktop.sound" (off, true), if on: [Some access] play sound, record the microphone and what other apps play, and stop their sound
     GPU acceleration: off
         "desktop.gpu" (off, true), if on: [Some access] use the graphics cards
     Webcam: off
@@ -343,7 +343,7 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] read and change your Videos folder
 - [Some access] read and change files you open with it
 - [Some access] use the graphics cards
-- [Some access] play sound and record the microphone
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
 - [Some access] use and recognise your game controllers, and fake their presses for other programs
 - [Some access] build sandboxes, with more of the kernel in reach
 - [Think twice] use every network, and services on this computer
@@ -400,13 +400,13 @@ With this change, appimage-app-1 may
 sam-jail: SAM changed nothing without your yes. Give it on a terminal. A script hands in all that the app may do: sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes
 desktop.gpu=True desktop.saved_logins=True format=1
 Let the App Do This? [Allow] With this change, appimage-app-1 may
-- [Some access] play sound and record the microphone
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
 - [Think twice] use every network, and services on this computer
 - [Dangerous] send all passwords in your keyring to anyone
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 desktop.gpu=True desktop.saved_logins=True format=1
 Let the App Do This? [Allow] With this change, appimage-app-1 may
-- [Some access] play sound and record the microphone
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
 - [Think twice] use every network, and services on this computer
 - [Dangerous] send all passwords in your keyring to anyone
 {"data": {"app": "appimage-app-1"}, "ok": true}

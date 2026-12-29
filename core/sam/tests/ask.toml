@@ -187,7 +187,7 @@ SAM proposes that it may
 - [Some access] read and change your Documents folder
 - [Some access] read and change your Music folder
 - [Some access] read and change files you open with it
-- [Some access] play sound and record the microphone
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
 page: {'calls': 'The app calls itself "App"', 'raises': 'Set by the riskiest: Sound & microphone, Documents, Music, Files you open with the app', 'risk': 'some-access', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox. SAM also hides menu entries of other programs that start this AppImage without a sandbox, and you can bring them back.', 'shown': '{root}/recorder/App.AppImage'}
 refused, needs-yes: SAM changed nothing without your yes.
 sam-jail: SAM changed nothing without your yes. Give it on a terminal or with --yes, which needs --checksum too for a permissions file
@@ -220,7 +220,7 @@ The app calls itself "App' and 'SAM': 'safe'".
 SAM proposes that it may
 - [Some access] read and change files you open with it
 - [Some access] use the graphics cards
-- [Some access] play sound and record the microphone
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
 - [Think twice] use every network, and services on this computer
 page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'raises': 'Set by the riskiest: Network access', 'risk': 'think-twice', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox. SAM also hides menu entries of other programs that start this AppImage without a sandbox, and you can bring them back.', 'shown': '{root}/changed/App.AppImage'}
 note: SAM does not propose your Downloads folder: it is not there
@@ -231,7 +231,7 @@ With these permissions, the app may
 - [Some access] read "{root}/changed/a\nb"
 - [Some access] read and change files you open with it
 - [Some access] use the graphics cards
-- [Some access] play sound and record the microphone
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
 - [Think twice] use every network, and services on this computer
 page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'raises': 'Set by the riskiest: Network access', 'risk': 'think-twice', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox. SAM also hides menu entries of other programs that start this AppImage without a sandbox, and you can bring them back.', 'shown': '{root}/changed/App.AppImage'}
 note: SAM does not propose your Downloads folder: it is not there
@@ -242,7 +242,7 @@ With these permissions, the app may
 - [Some access] read "{root}/changed/a\nb"
 - [Some access] read and change files you open with it
 - [Some access] use the graphics cards
-- [Some access] play sound and record the microphone
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
 page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'raises': 'Set by the riskiest: Sound & microphone, GPU acceleration, Files you open with the app, {root}/changed/a\\nb', 'risk': 'some-access', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox. SAM also hides menu entries of other programs that start this AppImage without a sandbox, and you can bring them back.', 'shown': '{root}/changed/App.AppImage'}
 done: appimage-app-1
 stored as shown: True
