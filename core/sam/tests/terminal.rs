@@ -49,6 +49,10 @@ fn the_filter_shows_what_the_tables_say_wherever_the_output_is_cut() {
     // vte 0.15.0 loses the `a` where it gets these pieces as they are.
     let bytes = asked(false, &[b"\xc3", b"\xa9a\xc3\xa9\x9b\xff\xe2\x82"]);
     assert_eq!(bytes, ["éaé\u{fffd}", ""]);
+    // However many keyboard modes the app stacked, the same code empties the
+    // stack: the deepest holds 4,096, Alacritty's.
+    let stacked = |many| asked(true, &[&b"\x1b[>31u".repeat(many)])[1].clone();
+    assert_eq!(stacked(5000), stacked(1));
     // Nor does a request pass that ends only once SAM no longer reads what
     // the terminal answers.
     let mut filter = Filter::default();

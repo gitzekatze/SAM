@@ -10,7 +10,7 @@
 // the clipboard, notifications, title reports, programmable keys, graphics,
 // 8-bit controls, what changes the person's typing for good, and, where no
 // relay of SAM's reads the terminal's answers, the requests a terminal answers
-// into the shell.
+// into the shell, and any change of what keys send.
 
 // What a terminal does with a piece of output.
 #[derive(Debug, Clone)]
@@ -290,6 +290,15 @@ fn danger(a: &Action, relay: bool) -> Option<&'static str> {
             if relay {
                 return None;
             }
+            // Any change of what keys send, while the shell reads them: Ctrl-C
+            // may end nothing any more.
+            let keys = matches!(
+                (private, *fin),
+                (Some(b'>'), b'm') | (Some(b'<'..=b'>'), b'u')
+            );
+            if keys {
+                return Some("keys that send something else to the shell");
+            }
             // The modes some terminals answer at once: the focus, whether the
             // window can be seen, its size.
             let tells = names(&[1004, 2033, 2048]);
@@ -367,6 +376,8 @@ fn the_model_recognizes_the_known_attacks() {
         (b"\x1b[4;12l", true),
         (b"\x1b[65556h", true),
         (b"\x1b[>7;4m", true),
+        (b"\x1b[>4;2m", false),
+        (b"\x1b[=1u", false),
         (b"\x1b[6n", false),
         (b"\x1b[?25;1004h", false),
         (b"\x05", false),
@@ -376,8 +387,9 @@ fn the_model_recognizes_the_known_attacks() {
             "{code:?} not recognized"
         );
     }
-    // And ordinary text, colours, a title, insert mode, a private mode and what
-    // most keys send do not.
-    let ordinary = b"hello\r\n\x1b[31mred\x1b[0m\x1b]2;title\x07\x1b[4h\x1b[?12l\x1b[>4;2m";
+    // And ordinary text, colours, a title, insert mode and a private mode do
+    // not, nor what most keys send, where the app reads them.
+    let ordinary = b"hello\r\n\x1b[31mred\x1b[0m\x1b]2;title\x07\x1b[4h\x1b[?12l";
     assert!(reaching_past(ordinary, false).is_empty());
+    assert!(reaching_past(b"\x1b[>4;2m\x1b[>1u", true).is_empty());
 }
