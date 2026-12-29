@@ -120,6 +120,18 @@ run("grim", "large-text-keep.png")
 answer("Cancel", "Escape")
 at("X11 / XWayland", "Off")
 assert ["set", ids[0], *ids[2:20], "desktop.x11=true"] in calls(), calls()
+
+# A preset goes to all that are chosen, but for the one that runs. Of another one SAM
+# says why it left that out, and the keyboard comes back.
+write("stand-in/left", '"It stays as it is"')
+press("Apply the preset")
+press("Allow")
+answer("Close", "Return")  # The note.
+see("It stays as it is")
+answer("Close", "Return")
+at("Apply one of your presets", "Offline")
+assert ["set", ids[0], *ids[2:], "like=preset:Offline"] in calls(), calls()
+run("rm", "stand-in/left")
 key("Escape")
 see("50 apps selected")
 on(ids[0], "Tab")
@@ -209,6 +221,36 @@ run("grim", "large-text-advice.png")
 key("Escape")
 see("AppImages found")
 write("stand-in/info.json", replies)
+
+# So has the page with the person's presets. One that SAM cannot use says why, and can
+# be deleted. The keyboard is on the last one then. Where SAM fails to change a preset,
+# it says why, and the keyboard comes back to that setting. A preset is no app, and has
+# no advice.
+fewer = json.load(open("stand-in/presets.json"))
+fewer["data"]["presets"].pop()
+key("F10 Up Up Up Up Return")
+see("Old", lambda part: "it holds a word" in part.get_description() and places())
+run("grim", "large-text-presets.png")
+press('Delete the preset "Old"')
+write("stand-in/presets.json", json.dumps(fewer))
+press("Allow")
+at("Offline")
+key("Return")
+at("Risk of these settings")
+gone("The app misses something")
+run("touch", "stand-in/fails")
+to("Documents")
+key("space Down Return")
+press("Allow")  # The real one asks nothing here.
+see("SAM Did Not Change the Preset")
+answer("Close", "Return")
+at("Documents", "Read-only")
+run("rm", "stand-in/fails")
+key("Escape")
+at("Offline")
+key("Escape")
+see("AppImages found")
+
 # With text that large the wide window, too, shows one side at a time.
 size()
 see("AppImages found")
@@ -389,7 +431,8 @@ see("AppImages found")
 assert not any("Launch" in part.get_name() for part in parts())
 
 # A change that makes another setting risky, too, leads to the top of the page. It
-# does so beneath a message, after which the keyboard is there.
+# does so beneath a message, after which the keyboard is there. A preset is a change
+# like any other, and the keyboard stays where the person applied it.
 for message in False, True:
     run("stand-in/sam-jail-gui", "new")
     see("Said before")
@@ -407,6 +450,9 @@ for message in False, True:
     see("Think twice: X11 / XWayland")
     time.sleep(1)  # More than the toolkit takes to place the keyboard.
     at("Think twice: ")
+    press("Apply the preset")
+    at("Apply one of your presets")
+    assert '["like","preset:Offline"]' in open("stand-in/answer").read()
     key("Escape")
     gone("Create Sandbox")
     time.sleep(1)  # More than the end takes.

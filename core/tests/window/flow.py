@@ -408,7 +408,7 @@ see("Launch asks")
 key("space")
 see("Launch calm")
 chosen("appimage-calm-1")
-key("F10 Up Up Up Up Return")  # Past all three lines of the menu, and to the last one again.
+key("F10 Up Up Up Up Up Return")  # Past all four lines of the menu, and to the last one again.
 assert gui.wait(20) == 0
 gui = subprocess.Popen(["sam-jail-gui"])
 see("Select an AppImage")
@@ -703,6 +703,83 @@ press("Open App Page")
 top("asks")
 chosen("appimage-asks-1")
 gone("Search apps")
+
+
+# What `of`, an app or a preset, has of the settings that a preset holds.
+def values(of):
+    return {row["key"]: row["value"] for row in of["rows"] if row["scope"] == "preset"}
+
+
+# The person's own presets have a page beside the list. With "+" the person makes an
+# empty one, whose settings then open. A change there asks nothing. The way back leads
+# to its row, which has the label for its risk by now.
+field, applies = "Name for the new preset", "Apply one of your presets"
+key("F10 Up Up Up Up Return")
+at("You have no presets yet")
+press("New preset")
+at(field)
+named()
+run("wtype", "Mine")
+key("Return")
+see("Nothing is on")
+to("Music")
+key("space Down Return")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
+at("Music", "Read-only")
+run("grim", "preset.png")
+key("Escape")
+see("Mine", lambda part: has(part, "FOCUSED") and "Harmless" in lines(part))
+key("Escape")
+
+# The page of an app applies it. SAM's question says what the app loses, too. The
+# keyboard stays there.
+pick("appimage-calm-1")
+go(applies)
+press("Apply the preset")
+see("SAM takes from appimage-calm-1")
+press("Allow")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
+at(applies, "Mine")
+assert values(sam("info", both[1])) == values(sam("presets")["presets"][0])
+
+# On an app's page they also save its settings under a name. What is no name, SAM
+# refuses in its own words. It asks before it replaces a preset.
+pick("appimage-asks-1")
+go(field)
+run("wtype", "a/b")
+key("Return")
+see('"a/b" is no name for a preset')
+answer("Close", "Return")
+at(field)
+ctrl("a")
+run("wtype", "Mine")
+key("Return")
+press("Replace")
+see('SAM saved your preset "Mine"')
+at(field)
+run("grim", "presets-app.png")
+
+# The Permission Manager gives it to several apps, by one question.
+press("Permission Manager")
+go("Select all 2 apps")
+key("space")
+go(applies)
+press("Apply the preset")
+press("Allow")
+see("SAM changed ")
+time.sleep(1)  # More than SAM takes to tell what holds.
+at(applies, "Mine")
+assert values(sam("info", both[0])) == values(sam("info", both[1]))
+
+# The bin deletes one after SAM's question.
+key("F10 Up Up Up Up Return")
+at("Mine")
+run("grim", "presets.png")
+press('Delete the preset "Mine"')
+press("Delete")
+at("You have no presets yet")
+pick("appimage-asks-1")
+top("asks")
 write(f"{apps}calm-1/record.toml", "broken")
 key("F5")
 for app in sam("list")["apps"]:

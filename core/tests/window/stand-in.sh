@@ -20,7 +20,8 @@
 # down and when it asked and got it, and after a yes it is done once `slow` is gone,
 # with a note then, or it fails where `fails` is there. Any other file is to unpack
 # itself first. set and remove ask and wait in the same way, remove without a note,
-# and set for several apps with a second yes.
+# and set for several apps with a second yes. It leaves out what `left` says.
+# presets gives presets.json.
 stopped() {
     echo '{"note": "A note"}'
     echo '{"ok": false, "error": "It was stopped"}'
@@ -45,9 +46,11 @@ words='<b> & x'
 page=null
 button=Allow
 keep=
-done='{"app": "appimage-example-1", "name": "Example", "apps": [], "left_out": [], "undo": []}'
+left=$(cat left 2>/dev/null)
+done='{"app": "appimage-example-1", "name": "Example", "apps": [], "left_out": ['$left'], "undo": []}'
 done="{\"ok\": true, \"data\": $done}"
 case "$2 $3 $4" in
+presets*) exec tr -d '\n' <presets.json ;;
 doctor*)
     [ ! -e doctor.json ] || exec cat doctor.json
     trap stopped TERM
