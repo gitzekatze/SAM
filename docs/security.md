@@ -46,8 +46,9 @@ places to it.
 
 A permission adds what it needs: the network the computer's own files for
 finding names, such as `/etc/hosts`, the graphics card its devices, their
-folders in `/sys` and its drivers' files, and game controllers theirs in
-`/dev/input` and [some files that describe them](#game-controllers).
+folders in `/sys` and its drivers' files, a [camera](#camera) its node and its
+folder in `/sys`, and game controllers theirs in `/dev/input` and
+[some files that describe them](#game-controllers).
 
 Everything else is missing. The login and administration files such as
 `/etc/shadow` are not in the box, nor are your other apps' data, and of
@@ -313,7 +314,8 @@ nothing, as SAM runs what it unpacked and never the AppImage itself.
 **Fixed tools.** SAM never looks for a tool in the folders of `PATH`, where an
 app could have put its own. It runs Bubblewrap only from
 `/usr/libexec/sam/bwrap` or, where nothing is there, `/usr/bin/bwrap`, and the
-D-Bus filter, PipeWire and `busctl` only from `/usr/bin`. One tool for
+D-Bus filter, PipeWire, WirePlumber, `systemd-run` and `busctl` only from
+`/usr/bin`. One tool for
 unpacking, `dwarfsextract`, may also lie in `/usr/local/bin`, which only the
 administrator can change.
 
@@ -396,6 +398,10 @@ or reach beyond the app:
   `EVIOCSKEYCODE_V2`, `EVIOCSABS`, `JSIOCSAXMAP`, `JSIOCSBTNMAP` and
   `JSIOCSCORR`). Tools that calibrate a joystick need this, so they cannot do
   it under SAM;
+- sending a USB camera its maker's own commands (`UVCIOC_CTRL_MAP` and
+  `UVCIOC_CTRL_QUERY`), some of which switch its light off or load another
+  program into it. No app needs them to film, but a maker's own tool for a camera
+  may;
 - every kind of socket but local ones, internet ones and the kernel's status
   channel (netlink), so no Bluetooth, virtual-machine or kernel-crypto
   sockets;
@@ -566,6 +572,79 @@ connection.
 
 *Proven by:* `desktop-sound-plays-through-sams-relay-which-loads-no-module`, `desktop-an-app-without-sound-reaches-no-sound-server`, `desktop-an-app-gets-no-sound-where-sams-relay-cannot-run`, `the_sound_relay_runs_in_a_box_that_shows_nothing_of_the_person`.
 
+## Camera
+
+An app with *Camera* can film you whenever it runs, and SAM's question before you
+turn it on is the only one that is certain to come. The app has two ways to a
+camera.
+
+**The camera itself.** Linux shows it as a file `/dev/video*` (a *node*), as it
+does other devices that have to do with moving pictures. The box shows a node
+only where the system's device manager, udev, recorded that the device captures
+pictures, and does not put any out. For each it also shows, read-only, the
+device's own folder of `/sys` and its entry in `/sys/class/video4linux`, by which
+some programs look for cameras. SAM looks for cameras once, at the start. Without
+the permission the box has none of this, and no [room](#room-service) shows a
+camera. A sandbox that the app builds with a copy of Bubblewrap of its own shows
+what the app hands it.
+
+**The desktop's portal**, where the app also has *Desktop services*. The portal
+hands the app a connection to PipeWire, the desktop's server for sound and
+pictures. On it PipeWire shows the cameras and nothing else: the portal takes
+the rights to all other things from the connection, and an app cannot give them
+back to itself, nor join a camera to a stream that it does not see. So neither
+the microphone nor a screen comes with it.
+
+**Not with every WirePlumber.** WirePlumber hands out these rights. Its versions
+0.5.15 to 0.5.19 gave every connection from the portal all rights to all that
+PipeWire has, the microphone, the cameras and the sound of other apps among it;
+0.5.20 repaired that. So before SAM lets the portal's functions for the camera or
+the [screen](#screen-sharing) through, it asks the installed WirePlumber for its
+version. Where that is one of these, or where no version comes, SAM leaves out
+both, starts the app without them, and says so. The camera's own node stays, as
+WirePlumber has no part in it.
+
+The portal takes SAM's apps for ordinary programs. It keeps one answer about the
+camera for each name of a program, and asks only where it has none. An app gets
+its name from the menu entry or the terminal that started it. For programs
+without a name some desktops keep one answer for all, and some versions of the
+portal ask no ordinary program at all. That is why SAM does not count on it.
+
+**Limits**
+
+- udev's word can be, for a moment, that on an earlier device with the same
+  number, and Bubblewrap takes the node by its name, a moment after SAM looked.
+  The app could then get another device `/dev/video*`, but none of another kind.
+- After a camera was unplugged, its node opens nothing any more, as with a [game
+  controller](#game-controllers), also where the app kept it: the kernel takes
+  everybody's rights from it. SAM itself does not take it out of the box.
+- **The camera's light is no proof that nobody films.** SAM refuses every app the
+  two requests that send a camera its maker's commands (see [Syscall
+  filter](#syscall-filter)). But a program outside the box can have made such a
+  command an ordinary setting of the camera, and those an app can change, as it
+  can the brightness.
+- The app can keep the camera from other programs. It can recognise you by the
+  camera's name, and the camera's folder also tells it the way by which it is
+  connected.
+- An infrared camera, by which some laptops know your face when you log in, is a
+  camera like the others, and the app gets it too.
+- SAM reads the version of the WirePlumber that is installed, not of the one that
+  runs. After an update the older one runs on until you log in again.
+- Where WirePlumber cannot ask for the portal's answers, versions up to 0.5.14
+  show the app all that PipeWire has. The same holds for Flatpak's apps.
+- A camera whose picture a program must first compute (`/dev/media*`), as in some
+  new laptops, works through the portal alone. So does a virtual camera that
+  also puts pictures out.
+
+*Proven by:* `an_app_gets_the_cameras_alone`,
+`desktop-with-the-camera-alone-the-app-reaches-its-portal-and-no-screen`,
+`desktop-the-camera-portal-is-refused-without-its-switch`,
+`desktop-an-app-gets-no-screen-and-no-camera-where-those-would-open-the-microphone`,
+`the_filter_refuses_each_call_with_its_exact_error`. What the portal and
+PipeWire do with a real camera, no test shows. It is as their source has it:
+the portal's versions 1.18.4, 1.20.3 and 1.22.2, PipeWire 1.0.5 and 1.6.0, and
+WirePlumber 0.4.17, 0.5.8 and 0.5.13 to 0.5.21.
+
 ## Game controllers
 
 Linux shows a controller as files in `/dev/input` (*nodes*), beside those of
@@ -683,11 +762,73 @@ shows you what happens. It takes SAM's apps for ordinary programs and would
 not ask for everything, so SAM names the functions an app may use: file
 dialogs, notifications, printing, email, appearance settings, keeping the
 computer awake, and messages about memory and power. An app with the network
-may also ask about its state. SAM refuses screenshots and screen sharing,
-the camera, the location, USB devices, the clipboard, control of keyboard and
+may also ask about its state, one with *Camera* for the [camera](#camera), and
+one with *Screen sharing* for the [screen](#screen-sharing). SAM refuses
+screenshots, the location, USB devices, the clipboard, control of keyboard and
 mouse, shortcuts for the whole desktop, starting at login or in the
 background, making menu entries, the wallpaper, the trash and the portal's
 own secrets.
+
+### Screen sharing
+
+An app with *Screen sharing* and *Desktop services* reaches the portal's function
+ScreenCast. The desktop then asks which screens or windows the app may record. It
+hands the app a connection to PipeWire on which the app sees what you picked, and
+no other screen, window or sound, but for [some versions of
+WirePlumber](#camera), with which SAM leaves the function out.
+
+- **What the desktop remembers.** An app may ask the desktop to remember your
+  answer, and GNOME and KDE tick that beforehand. Unless you untick it, the app
+  gets a token, good for one more time and then replaced by the next one. With it
+  the app records again, after a new start too, and nobody asks. A remembered
+  window is found by its app and title, so it can later be another one with a
+  similar title. A desktop can also be set up to ask nothing at all, as Sway and
+  others with the portal for wlroots can. That is why this permission is rated as
+  X11 is, which shows an app the same.
+- **How to stop it.** Switch the permission off in SAM: from the next start on the
+  app does not reach the function, with a token or without. SAM neither sees nor
+  deletes the desktop's answers, so a token counts again once the permission is
+  back. GNOME's settings have no page that takes them back.
+- **No control of mouse and keyboard.** That is another function of the portal,
+  RemoteDesktop, at the same address. SAM's filter tells the two apart by their
+  names, and refuses RemoteDesktop with and without this permission. A session
+  for sharing the screen cannot be turned into one for control: the portal
+  accepts mouse and keys only in a session that RemoteDesktop made.
+- **No camera by the way.** To a program that the desktop knows no name for,
+  WirePlumber shows the cameras on *each* connection from the portal, also on one
+  for a shared screen. The portal takes a program's name from the unit in which
+  systemd runs it, and what it sees of an app is SAM's filter. So where the app
+  may not use the camera, SAM has systemd start the filter in a unit with the
+  name of the app's menu entry, a new unit for each start. The portal takes the
+  name only where it can use the entry, so SAM looks first: the entry is an
+  application with a name, is not hidden, its programs are there, and it has the
+  form in which SAM writes it. Where the entry is not so, or the filter does not
+  start in the unit, SAM leaves the function out, starts the app without it, and
+  says which of the two it was and what to do.
+
+**Limits**
+
+- What you share, the app can keep and send. A shared screen shows all that
+  appears on it, also a notification or a password that you make visible.
+- SAM looks for the menu entry in your data folder. The portal could look in
+  another one, where you start SAM with another `XDG_DATA_HOME` than your desktop
+  has. The app then has no name, and with a shared screen it can also reach the
+  cameras. The same holds where you delete or hide the entry while the app runs, or
+  put a mark into it by hand that the desktop cannot read, such as a single quote
+  without its second one in the command.
+- SAM reads the version of the installed WirePlumber, not of the one that runs, as
+  with the [camera](#camera).
+- An app that records the screen in another way than by the portal gets nothing
+  from this permission. By X11 it can record the windows of X11 apps, with the
+  permission for that.
+
+*Proven by:* `an_app_shares_the_screen_without_the_camera_only_where_it_has_a_name`,
+`desktop-an-app-that-may-share-the-screen-controls-no-mouse-or-keyboard`,
+`desktop-an-app-without-a-name-shares-no-screen-as-that-would-open-the-camera`,
+`desktop-an-app-gets-no-screen-and-no-camera-where-those-would-open-the-microphone`,
+`desktop-the-screen-cast-portal-is-refused-without-its-switch`. As with the
+camera, what the portal, PipeWire and WirePlumber then do is as their source has
+it, and no test shows it.
 
 ### Links and files the app opens
 
@@ -942,7 +1083,7 @@ as your fonts, has none.
 |---|---|
 | **Harmless** | Reading a user folder or a file you open; windows on Wayland; desktop services; input method; media keys; *Show in folder* with the network; reading its own AppImage |
 | **Some access** | Changing a user folder or files you open; reading another folder; graphics card; sound and microphone; game controllers; sandboxes of its own; 32-bit programs |
-| **Think twice** | Changing another folder; the network; X11; saved passwords; *Show in folder* without the network; a folder that leads elsewhere than you confirmed; another AppImage than before, which can read what the app saved |
+| **Think twice** | Changing another folder; the network; X11; the camera; screen sharing; saved passwords; *Show in folder* without the network; a folder that leads elsewhere than you confirmed; another AppImage than before, which can read what the app saved |
 | **Dangerous** | Opening links without asking; saved passwords together with a way out (the network, links without asking or *Show in folder*); a folder in `/var` or `/root`, where the system or the administrator keeps things. The homes and drives that Fedora Atomic keeps in `/var` are excepted |
 
 *Proven by:* `every_permission_has_its_rating`.
@@ -952,8 +1093,9 @@ as your fonts, has none.
 For a new app SAM proposes the fewest permissions that its kind of app needs.
 It goes by the categories in the app's menu entry and by what the look found
 in its programs, never by the app's name or description. It never proposes a
-folder other than your user folders, saved passwords, links without asking,
-or anything rated *Dangerous*. A proposal grants nothing by itself.
+folder other than your user folders, the camera, screen sharing, saved
+passwords, links without asking, or anything rated *Dangerous*. A proposal
+grants nothing by itself.
 
 *Proven by:* `an_app_is_proposed_the_fewest_and_never_more_than_today`,
 `what_sam_leaves_out_is_named`.

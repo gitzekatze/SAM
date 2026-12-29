@@ -192,8 +192,11 @@ def pick(id):
     key("Return")
 
 
+# Between a narrow and a wide window the toolkit hides all for a moment, and a key
+# pressed then is lost.
 def size(pixels="1180x800"):
     run("swaymsg", f"output * resolution {pixels}")
+    time.sleep(1)
 
 
 # The label `text` stands on the page, and `says` describes it: a colour alone
@@ -536,7 +539,6 @@ chosen("appimage-asks-1")
 page("appimage-asks-1")
 size("360x294")
 gone("Found, Not in SAM Yet")
-time.sleep(1)  # The toolkit has just moved the page, and a key now would be lost.
 top("asks")
 back("appimage-asks-1")
 widen("360x294")
