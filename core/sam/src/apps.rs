@@ -1088,7 +1088,9 @@ pub fn set(
         let (id, app) = (&record.id, record.id.folder(home));
         let (name, hidden) = (id.as_str(), app.join("hidden"));
         let mut store = || {
-            replace(&app.join("permissions.toml"), &change.text)?;
+            // Without the new text the app does not get the folder either.
+            let text = replace(&app.join("permissions.toml"), &change.text);
+            text.inspect_err(|_| change.read_only.clear())?;
             record.write(&app, &change.text)?;
             if *hide == Some("off") {
                 // The person asked for just that, so SAM names only what stays.
