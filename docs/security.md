@@ -479,6 +479,8 @@ name a call that nobody has reviewed.
   filter can read. It can therefore open the rare kinds too, also without the
   network, among them one that reaches virtual machines on this computer.
   SAM says "32-bit programs" with a rating of its own for such an app.
+- A 32-bit app that starts with a script may not start, as the filter then
+  refuses its programs' calls. SAM says so when you add its AppImage.
 - `ptrace`, by which a program inspects another, is allowed. It reaches only
   the app's own processes.
 - Only 64-bit x86 and 64-bit ARM computers are supported.
@@ -1234,7 +1236,8 @@ runs that program to unpack the folder, unless you agree to it (see below).
    `--checksum SUM`, a copy with another SHA-256 checksum ends the add before
    anything reads it.
 2. SAM itself reads only the header of the file, to find the packed folder and
-   the kind of processor.
+   the kind of processor. Without `--checksum` it does so before the copy too, as
+   a file that is no AppImage needs none. Only what it reads in the copy counts.
 3. A standard tool of the system unpacks the copy in a box of its own:
    `unsquashfs` or `bsdtar`, or `dwarfsextract` where it is installed. The
    **unpack box** has no network and none of your files, one single process,
