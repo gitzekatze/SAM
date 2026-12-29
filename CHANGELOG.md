@@ -101,6 +101,10 @@ words.
   [The guide](docs/guide.md#give-an-app-options-for-each-start) shows how, and
   [Permissions](docs/permissions.md#launch-arguments-and-variables) says which
   variables SAM keeps for itself.
+- An app with the graphics card finds CUDA's libraries in `/opt` and
+  `/usr/local`. Where a link outside `/usr` leads to them that is not root's,
+  SAM leaves them out, as an app could have made it, and names the link.
+  [Security](docs/security.md#windows-and-graphics) says more.
 - SAM finds AppImages in more places: those that your menu or your login starts
   without SAM, wherever they are, and those that you name, one by one or by
   their folder. In the window these stand at the top left, under "AppImage

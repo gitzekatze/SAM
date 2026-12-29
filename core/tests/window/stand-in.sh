@@ -34,7 +34,7 @@ gone() {
 asks() {
     [ "$2" != add ] || echo '{"note": "Said before"}'
     date +%s%N >asked
-    says='"title": "A question", "deletes": false, "says": "It is about this\nIt may"'
+    says='"title": "A question", "deletes": false, "says": "It is about this\n'$may'"'
     printf '{"ask": {%s, "button": "%s", "keep": "%s", ' "$says" "$button" "$keep"
     printf '"may": [{%s"words": "%s"}], "page": %s}}\n' "$rating" "$words" "$page"
     read -r answer
@@ -44,6 +44,7 @@ asks() {
 cd "${0%/*}" || exit
 rating='"rating": "think-twice", '
 words='<b> & x'
+may='It may'
 page=null
 button=Allow
 keep=
@@ -95,7 +96,10 @@ add*/stuck*)
     sleep 600 &
     wait
     ;;
-add*/long*) words=$(seq -s ' ' 200) ;;
+add*/long*)
+    words=$(seq -s ' ' 200)
+    may='With this change, the apps named in each line may'
+    ;;
 add*--allow-self-unpack) exec echo "$done" ;;
 add*--for) gone late ;;
 add*/new*)

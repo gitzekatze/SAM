@@ -19,6 +19,10 @@
 .sam-square { min-width: 40px; min-height: 40px; padding: 2px; }
 .sam-several > .sidebar-pane { background-color: transparent; box-shadow: none; }
 .sam-several > .content-pane { background-color: var(--sidebar-bg-color); }
+row listview label { min-width: 7em; }
+.sam-several row button label { min-width: 9em; }
+#sam-tight row label { min-width: 0; }
+dialog .labels label { font-weight: bold; opacity: 1; }
 button.sam-leads { margin: 6px 12px; }
 row.sam-alone { padding-left: 24px; }
 button.sam-filter { padding: 2px; min-height: 0; }

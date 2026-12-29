@@ -215,10 +215,11 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .content(&toasts)
         .build();
     // Larger text needs more room for both sides, but smaller text no less; and in
-    // the smallest window it needs more for the three filters, too. Of the
-    // breakpoints that fit, the toolkit takes the last alone.
+    // the smallest window it needs more for the three filters, too, and leaves no
+    // place that a setting's value could keep (sam.css). Of the breakpoints that
+    // fit, the toolkit takes the last alone.
     use gtk::Orientation::{Horizontal, Vertical};
-    for (most, filters) in [(720.0, Horizontal), (340.0, Vertical)] {
+    for (most, filters, name) in [(720.0, Horizontal, ""), (340.0, Vertical, "sam-tight")] {
         let most = |unit| {
             let width = adw::BreakpointConditionLengthType::MaxWidth;
             adw::BreakpointCondition::new_length(width, most, unit)
@@ -229,6 +230,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         ));
         narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
         narrow.add_setter(&left.three, "orientation", Some(&filters.to_value()));
+        narrow.add_setter(&toasts, "name", Some(&name.to_value()));
         window.add_breakpoint(narrow);
     }
     let main = Rc::new(Main {

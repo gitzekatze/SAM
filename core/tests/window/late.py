@@ -7,9 +7,9 @@ import json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    answer, at, away, back, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight, key,
-    label, lines, listed, low, named, none, on, parts, pick, press, run, see, see_all, since, size, to, top, widen, write,
-    wrong,
+    answer, at, away, back, beside, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight, key,
+    label, lines, listed, low, named, none, on, parts, pick, press, run, see, see_all, since, size, stands, to, top,
+    widen, write, wrong,
 )
 
 # Without the toolkit's animations the way back ends in another order. The
@@ -44,6 +44,12 @@ def places():
     wide = [(what, one) for what, one in at if one.x < -1 or one.x + one.width > 361]
     wrong[:] = [f"Not within 360 pixels: {' '.join(what)} {tuple(one)}" for what, one in wide]
     return {} if wide else dict(at)
+
+
+# Whether the list `part` stands at `state` and has room for the longest value of any
+# list, which the toolkit would else cut short, as the text beside it takes the room.
+def reads(part, state):
+    return stands(part, state) and any(box(one).width >= 90 for one in parts(part) if one.get_name() == state)
 
 
 def large(_):
@@ -272,6 +278,9 @@ key("Return")
 see("1 app selected")
 press("Change Them")
 size()
+see("Documents", lambda part: reads(part, "No access"))
+see("Open App Page", lambda part: button(part, "Open App Page", True) and box(part).width >= 130)
+run("grim", "one-app.png")
 to("X11 / XWayland")
 key("space")
 press("Allow")
@@ -568,6 +577,33 @@ key("F5")
 top("<b> & _x")
 gone("Said after")
 
+# A page as narrow as the smallest window leaves out of its head what the app may do,
+# however high it is: each of these labels would take a line, and no setting would be in
+# sight. As a wide window shrinks to that at once, the toolkit lays the head out with all
+# of them once more. Where that left what is below less than no room, it would warn, and
+# flow.sh fails.
+many = json.loads(replies)
+rows = many["data"]["rows"]
+rows += [{**rows[1], "key": f"files.{n}", "title": f"Folder {n}", "label": f"In the head {n}"} for n in range(22)]
+write("stand-in/info.json", json.dumps(many))
+size("1400x600")
+key("F5")
+label("In the head 21")
+heads = [part for part in parts() if part.get_role_name() == "label" and part.get_name() == "Sandboxed"]
+whole = max(box(part).width for part in heads if box(part).x > 500)  # Right of the list.
+size("360x294")
+beside(False)
+size("360x660")
+see("Risk of these settings", lambda part: 0 < box(part).y <= 660 - box(part).height)
+none("In the head")
+see("Sandboxed", lambda part: part.get_role_name() == "label" and box(part).width >= whole)
+see("Documents", lambda part: reads(part, "Read-only"))
+run("grim", "narrow-high.png")
+write("stand-in/info.json", replies)
+size("480x860")
+key("F5")
+gone("Folder 21")
+
 # Where SAM fails to save a preset, it says why, and the keyboard is in the field again,
 # where Enter tries it once more. The list goes along to the page of a new app below.
 to(applies)
@@ -685,10 +721,11 @@ for no in "Return", "Escape":
     assert run("cat", "stand-in/answer") == b"no\n"
 
 # The keyboard alone also comes past a risky line that is higher than all there is
-# to see of a question, and the last thing in it.
+# to see of a question, and the last thing in it. The words above the risky lines take
+# a second line there, rather than be cut short.
 size("360x294")
 run("stand-in/sam-jail-gui", "long")
-see("A question")
+see("With this change, the apps named in each line may", lambda part: box(part).height >= 30)
 time.sleep(1)  # Any other question's button works by now.
 see("Allow", lambda part: button(part, "Allow", False))
 go("Think twice: 1 2 3")
