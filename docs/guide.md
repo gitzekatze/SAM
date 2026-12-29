@@ -224,7 +224,8 @@ sam-jail set appimage-example-1 menu.hide_others=off
   SAM tells you the name of the other file.
 - **SAM hides only what starts this AppImage and nothing else.** It leaves an
   entry that also starts another program, or that starts the AppImage through
-  one, such as a shell. SAM names those that it finds, and you can delete them.
+  one, such as a shell. It also leaves an entry of its own whose command you
+  changed. SAM names those that it finds, and you can delete them.
   It does not find one that calls the AppImage by a short command name instead
   of its path.
 

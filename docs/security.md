@@ -891,7 +891,8 @@ out of the reader's list.
 - The program that opens a file for the app opens it by its path. An app that
   may change that folder can swap the file while the question is open.
 - SAM cannot tell that a name belongs to a program that is not running, has no
-  menu entry of that name and does not start on demand. An app that gets such
+  menu entry of that name and does not start on demand. An entry that SAM renamed
+  to [hide it](#the-menu-entry) no longer counts here. An app that gets such
   a name receives what others send to it until the app ends.
 - An app can describe its own window falsely to a screen reader, list another
   app's window a second time, and report keys that nobody pressed. It learns
@@ -1287,6 +1288,10 @@ finds.
   such as a shell, that also starts something else, or that is a link. It names
   these. Only `env` with nothing but variables before the AppImage's path does not
   count as another program.
+- If you change the command in an entry of SAM's own to the AppImage itself, that
+  entry starts it without a box. SAM names the entry but does not hide it, as the
+  app would then have none in the menu. SAM knows its own entries by their file
+  names, `sam-appimage-NAME-NUMBER.desktop`, wherever it looks.
 - SAM does not find every such entry, and then does not name it either: not one
   that calls the AppImage by a command name instead of a path, not one in a
   subfolder of a menu folder, and none in the system's own autostart folder.
