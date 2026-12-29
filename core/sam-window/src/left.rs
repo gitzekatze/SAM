@@ -17,6 +17,8 @@ pub struct Left {
     // Where SAM looks because the person named it (locations.rs), and the buttons
     // that add a folder or an AppImage there.
     pub named: gtk::ListBox,
+    // What `named` says while it is empty.
+    pub none: Label,
     pub folder: Button,
     pub plus: Button,
     // "All", "Sandboxed" and "Not sandboxed", of which one is on, and what holds
@@ -138,6 +140,7 @@ impl Left {
         Left {
             all,
             named,
+            none,
             folder,
             plus,
             filters,
