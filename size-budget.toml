@@ -48,8 +48,24 @@
 # size check cannot tell, so review holds it to this list. When the last part
 # of the list is merged or dropped, the next pull request lowers both budgets
 # to what the code and the tests then count.
+#
+# Raised a second time, by 1,000: the owner had all of this code read anew by
+# readers who had not written it, and decided that this limit warns early and
+# never keeps out code that SAM needs. In code units, when this was written:
+# - the shipped code with the parts of the list above that are finished,
+#   counted: 18,883;
+# - finished repairs, most of them from that reading, counted: 341. The largest
+#   are that a running app follows a new network or VPN (182), and ten faults of
+#   the window (116);
+# - its other repairs, estimated: 100;
+# - the parts of the list above that are not built yet, with folders of one's
+#   own that stay in an app's list while they are switched off, estimated: 675,
+#   less 70 for simpler forms found since.
+# Together 19,929, rounded down to 19,900. What stands above about the first
+# raise holds for this one too: it serves nothing else, and both budgets are
+# lowered at the end.
 core_paths = ["core", ".github"]
-core_budget = 18900
+core_budget = 19900
 
 # Core tests: the core's tests, kept apart from its shipped code so that
 # each has a limit of its own.
@@ -81,5 +97,9 @@ core_budget = 18900
 # Raised once by 10%, to 16,830, for the tests of the work for which
 # `core_budget` was raised. With them, all of the core's tests are estimated at
 # 16,800, of which 14,259 existed when this was written.
+#
+# Raised a second time, by 670, together with `core_budget`. The tests with all
+# finished parts and repairs, counted: 17,119. Those of what is still to be
+# written, estimated: 400. Together 17,519, rounded down to 17,500.
 core_test_paths = ["core/tests", "core/sam/tests", "core/ci/tests"]
-core_test_budget = 16830
+core_test_budget = 17500
