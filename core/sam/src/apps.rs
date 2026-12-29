@@ -242,7 +242,7 @@ pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     data["path"] = at.into();
     data["shown"] = clean(at, 4096).into();
     data["lost"] = json!(run::lost(host.runtime(), &id));
-    data["others"] = json!(menu::others(host, Path::new(at)).2);
+    data["others"] = json!(menu::others(host, Path::new(at), None).2);
     data["terminal"] = record.is_some_and(|r| r.terminal).into();
     let kept = Record::kept(host.home(), &id, false).ok();
     let rows = kept.map(|(r, permissions, _)| {
@@ -280,7 +280,8 @@ pub fn page(
     };
     let says = format!(
         "SAM unpacked this app in a sealed box to look at it. {ran}, and SAM keeps nothing of it \
-         unless you create its sandbox."
+         unless you create its sandbox. SAM also hides menu entries of other programs that start \
+         this AppImage without a sandbox, and you can bring them back."
     );
     let led = asked.judged.granted();
     let mut rows = rows(host, always, &led, &asked.permissions, None);
@@ -301,13 +302,19 @@ pub fn page(
 // The settings `asked` of a new app with `key` set to `value`, as set() does it,
 // but with all places judged anew, as an add stores them all; and where each
 // folder led in `asked`, by its name, as the change may have put another in
-// front of it. A folder that is new there led nowhere else.
+// front of it. A folder that is new there led nowhere else. HIDE is no part of
+// `asked`, so a change of it would be lost.
 pub fn changed(
     host: &Host,
     asked: &Asked,
     key: &str,
     value: &str,
 ) -> Result<(Asked, Vec<String>), Error> {
+    if key == HIDE {
+        return Err(failed(format!(
+            "SAM can set \"{HIDE}\" once it has the app"
+        )));
+    }
     let mut then = asked.permissions.clone();
     put(&mut then, key, value)?;
     let then = Asked::of(host, toml::to_string(&then).map_err(failed)?)?;
@@ -615,8 +622,8 @@ impl Change {
 // the record lacks a folder's place. Else `agreed` only shows what is new, with
 // the yes known (`Some(true)`), and is not called where nothing is. It gives the
 // reasons for which a folder granted read-write is shown read-only, and what SAM
-// tells of the menu entries of others that it hid, or cannot bring back, by a
-// change of HIDE, which needs no yes.
+// tells of the menu entries of others that it hid, did not hide, or cannot bring
+// back, by a change of HIDE, which needs no yes.
 //
 // SAM holds the app's lock alone from before it reads until all is stored
 // (run::locked), so no copy of the app runs, and stores the very text and the
@@ -649,13 +656,14 @@ pub fn set(
     match changes.iter().rev().find(|c| c.0 == HIDE) {
         Some((_, "off")) => {
             change.read_only.extend(menu::shown(host.home(), &id));
-            let _ = fs::remove_dir_all(&hidden);
+            menu::refresh(&host.data);
             replace(&hidden, "")?;
         }
         Some(_) => {
             let _ = fs::remove_file(hidden);
             drop(held);
-            change.read_only.extend(menu::hide(host, &id));
+            let (.., says) = menu::others(host, &record.appimage, Some(&id));
+            change.read_only.extend(says);
         }
         None => {}
     }

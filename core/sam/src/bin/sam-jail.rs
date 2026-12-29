@@ -723,9 +723,8 @@ fn add(
     // The app may start while SAM looks through the entries of others.
     drop(held);
     tell.iter().chain(&read_only).for_each(|line| told(line));
-    let hid = sam::menu::hide(&host, &id);
-    let (others, all, says) = sam::menu::others(&host, appimage);
-    hid.iter().chain(&says).for_each(|line| told(line));
+    let (others, all, says) = sam::menu::others(&host, appimage, Some(&id));
+    says.iter().for_each(|line| told(line));
     let (named, into) = (id.as_str(), quoted(&copy));
     let said = format!("SAM added the app {named}, unpacked into {into}");
     let data = json!({
@@ -937,7 +936,7 @@ fn closed(
         let host = Host::new(var)?;
         run::review(&host, id, |asked, text, sum| {
             let at = Record::read(host.home(), &AppId::new(id)?)?.appimage;
-            let (.., says) = sam::menu::others(&host, &at);
+            let (.., says) = sam::menu::others(&host, &at, None);
             says.iter().for_each(|line| told(line));
             *more = json!({"permissions": text, "checksum": sum, "may": asked.json()["may"]});
             let next = format!(
