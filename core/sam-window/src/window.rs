@@ -186,6 +186,7 @@ impl Main {
         self.window.add_action_entries([
             action("add", |main| main.choose("")),
             action("refresh", |main| {
+                main.clear();
                 if main.shows("computer") {
                     pages::check(main);
                 }
@@ -197,8 +198,8 @@ impl Main {
         ]);
         let main = self.clone();
         self.pages.connect_popped(move |_, _| {
-            // What lay above no app leads back to the list.
-            if main.open.borrow().is_none() {
+            // Where nothing is left open, the way back leads to the list.
+            if main.shows("start") {
                 main.split.set_show_content(false);
             }
             main.refresh();

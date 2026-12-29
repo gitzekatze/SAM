@@ -74,10 +74,13 @@ fn way(to: &str) -> Option<&'static str> {
 }
 
 // Opens the page of the app `id` in place of all that is open, and marks its
-// row. Where that page is open already, only what lies above it goes.
+// row. Where that page is open already, only what lies above it goes, and the
+// keyboard comes to it, but not to the button that closes the app: a second
+// Enter would press that.
 pub fn open(main: &Rc<Main>, id: &str) {
     if let Some(now) = main.open.borrow().iter().find(|now| now.id == id) {
         main.pages.pop_to_page(&now.page);
+        now.content.child_focus(gtk::DirectionType::TabForward);
         return;
     }
     let content = adw::Bin::new();
@@ -223,10 +226,16 @@ impl AppPage {
             };
             if !title.is_empty() {
                 let way = way(to).unwrap_or("Show the _Log");
+                let aside = main.aside();
                 if ask::offer(window, &format!("{id} {title}"), &why, Some(way)).await {
                     app.leads(to);
                 }
                 app.again.set(true);
+                // The page may be another one by now, without what had the
+                // focus: a grey one gets it (show()).
+                if !aside {
+                    app.content.set_sensitive(false);
+                }
             }
             main.refresh();
         });
