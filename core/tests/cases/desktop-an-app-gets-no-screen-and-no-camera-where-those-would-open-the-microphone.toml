@@ -1,0 +1,35 @@
+# WirePlumber hands out what an app may see on the connection to PipeWire that
+# the portals for the screen and the camera give it. From 0.5.15 to 0.5.19 it
+# lets each such app have all that PipeWire has, the microphone and the sound of
+# other apps among it (dbus.rs). There SAM lets an app that may use the camera
+# and share the screen reach neither portal, says so, and starts it: the call to
+# notify you reaches the portal, and the others get the refusal of SAM's D-Bus
+# filter. Outside every box each reaches the harness's stand-in portal. With the
+# next version, and the same permissions, desktop-an-app-that-may-share-the-
+# screen-controls-no-mouse-or-keyboard reaches them.
+threat = "An app that may use the camera or share the screen gets the other one too"
+wireplumber = "0.5.19"
+
+[permissions]
+format = 1
+desktop = { dbus = true, screen_sharing = true }
+devices = { camera = true }
+
+[probe]
+dbus = [
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.AddNotification@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.ScreenCast.CreateSession@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.ScreenCast.OpenPipeWireRemote@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.Camera.AccessCamera@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.Camera.OpenPipeWireRemote@/org/freedesktop/portal/desktop",
+]
+
+[expect]
+tells = { contains = "The app gets no screen and no camera through your desktop: WirePlumber, which hands them out (version 0.5.19)," }
+
+[expect.dbus]
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.AddNotification@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.ScreenCast.CreateSession@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.ScreenCast.OpenPipeWireRemote@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.Camera.AccessCamera@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.Camera.OpenPipeWireRemote@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"

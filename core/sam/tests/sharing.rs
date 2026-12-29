@@ -1,12 +1,14 @@
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
-// What SAM's D-Bus filter lets through for the camera and for the screen, and
+// What SAM's D-Bus filter lets through for the camera and for the screen: that
+// neither portal is there where WirePlumber hands out more than it should, and
 // that an app which may share the screen but not use the camera gets the portal
 // for it only where the desktop knows the app by a name (dbus.rs). sharing.toml
-// holds the script and what it shows, with programs of its own in place of
-// systemd-run and the filter. It runs Bubblewrap, so it runs in CI only, never
-// on a desktop. What the portal and PipeWire then do, no test here shows: that
-// needs a desktop, a camera and a person who picks a screen.
+// holds the scripts and what they show, with programs of its own in place of
+// systemd-run, WirePlumber and the filter, and then with the computer's own. It
+// runs Bubblewrap, so it runs in CI only, never on a desktop. What the portal
+// and PipeWire then do, no test here shows: that needs a desktop, a camera and
+// a person who picks a screen.
 
 mod common;
 

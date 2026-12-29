@@ -6,6 +6,7 @@
 # would record the screen, the sessions these run in, and those that would press
 # keys and move the mouse stay refused.
 threat = "An app that may use the camera or share the screen gets the other one too"
+wireplumber = "0.5.20"
 
 [permissions]
 format = 1

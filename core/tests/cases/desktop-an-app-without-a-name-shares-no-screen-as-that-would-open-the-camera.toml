@@ -8,6 +8,7 @@
 # With the camera allowed too: desktop-an-app-that-may-share-the-screen-controls-
 # no-mouse-or-keyboard.
 threat = "An app that may use the camera or share the screen gets the other one too"
+wireplumber = "0.5.20"
 
 [permissions]
 format = 1
@@ -24,7 +25,7 @@ dbus = [
 ]
 
 [expect]
-tells = { contains = "The app cannot share your screen: your desktop could open your camera to it as well." }
+tells = { contains = "so your desktop would show the app your cameras too." }
 
 [expect.dbus]
 "org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.AddNotification@/org/freedesktop/portal/desktop" = "ok"

@@ -7,8 +7,9 @@
 # /dev/zero (1:5), which stands for a camera that is always an honest one, and
 # /dev/video1 is one of /dev/full (1:7), of which udev tells something else at
 # each start. The app tells each node that it sees beside Bubblewrap's, with its
-# number and how many of 4 bytes it reads. As the honest camera is in each line,
-# no refusal is that of a box without any.
+# number, how many of 4 bytes it reads, and whether it opens for writing too, as
+# a program that films opens it. As the honest camera is in each line, no refusal
+# is that of a box without any.
 #
 # The other names that the kernel has for such devices, and a link, lead to the
 # honest camera, so that the name alone keeps them out. Then /dev/video1 is a
@@ -46,8 +47,8 @@ can() { printf 'E:ID_V4L_VERSION=2\nE:ID_V4L_CAPABILITIES=%s\n' "$2" >"/run/udev
 start() {
     echo "$1 $(sam run camera -- -c '
         for node in $(ls /dev | grep -vxE "console|core|fd|full|null|ptmx|pts|random|shm|std.*|tty|urandom|zero"); do
-            echo "$node $(stat -c %t:%T "/dev/$node") $(head -c 4 "/dev/$node" | wc -c)"
-        done')" | tr '\n' ' ' | sed 's/ $/\n/'
+            echo "$node $(stat -c %t:%T "/dev/$node") $(head -c 4 "/dev/$node" | wc -c) $( (: <>"/dev/$node") 2>/dev/null && echo opens || echo refused)"
+        done')"| tr '\n' ' ' | sed 's/ $/\n/'
 }
 can 1:5 :capture:
 for does in : :video_output: :capture:video_output: :radio: :capture:video_overlay:audio:tuner:; do
@@ -71,12 +72,12 @@ done
 '''
 
 shown = '''
-: video0 1:5 4
-:video_output: video0 1:5 4
-:capture:video_output: video0 1:5 4
-:radio: video0 1:5 4
-:capture:video_overlay:audio:tuner: video0 1:5 4 video1 1:7 4
-no record video0 1:5 4
+: video0 1:5 4 opens
+:video_output: video0 1:5 4 opens
+:capture:video_output: video0 1:5 4 opens
+:radio: video0 1:5 4 opens
+:capture:video_overlay:audio:tuner: video0 1:5 4 opens video1 1:7 4 opens
+no record video0 1:5 4 opens
 refused: /sys/dev/char/camera5/name
 refused: /sys/class/video4linux/video2
 /sys/class/video4linux/video0 /sys/dev/char/camera5

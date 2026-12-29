@@ -161,7 +161,7 @@ Desktop
     Camera: off
         "devices.camera" (off, true), if on: [Think twice] film you with your cameras while it runs, without asking you
     Screen sharing: off
-        "desktop.screen_sharing" (off, true), if on: [Some access] record the screens or windows you pick when your desktop asks, later too if it remembers them
+        "desktop.screen_sharing" (off, true), if on: [Think twice] record your screens and windows, often asking you only once
     Game controllers: true
         "devices.game_controllers" (off, true): [Some access] use and recognise your game controllers, and fake their presses for other programs
     Desktop services: off
@@ -225,12 +225,12 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] read and change files you open with it
 - [Some access] use the graphics cards
 - [Some access] play sound and record the microphone
-- [Some access] record the screens or windows you pick when your desktop asks, later too if it remembers them
 - [Some access] use and recognise your game controllers, and fake their presses for other programs
 - [Some access] build sandboxes, with more of the kernel in reach
 - [Think twice] use every network, and services on this computer
 - [Think twice] read your typing in all X11 apps, capture and control them
 - [Think twice] film you with your cameras while it runs, without asking you
+- [Think twice] record your screens and windows, often asking you only once
 - [Think twice] read and change all passwords in your keyring
 - [Dangerous] start other programs and send data out by links, without a question
 - [Dangerous] send all passwords in your keyring to anyone

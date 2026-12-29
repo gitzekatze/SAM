@@ -3,15 +3,22 @@
 
 # In place of the D-Bus filter a program that notes which calls of the portal
 # for the camera, the screen, a session, or mouse and keyboard its rules let
-# through, and is then the computer's own filter; and in place of systemd-run
-# one that notes the unit it is to make, its number as N, does what `does` says,
-# and is then the command it was given. No bus runs: a filter connects to one
-# only when the app does.
+# through, and is then the computer's own filter; in place of systemd-run one
+# that notes the unit it is to make, SAM's number as N, does what `does` says,
+# and is then the command it was given; and in place of WirePlumber one that
+# calls itself what `version` holds, or fails where that is empty. A bus runs
+# for the last start alone: a filter connects to one only when the app does.
 #
-# First each app without a menu entry, by which the portal has no name for any:
+# First WirePlumber, on both sides of each end of the versions that hand out too
+# much, and of no version, with an app that needs no name for anything else. An
+# app that gets nothing from it hears nothing of it.
+#
+# Then each app without a menu entry, by which the portal has no name for any:
 # all but one need none. Then that one, which may share the screen but not use
-# the camera: with an entry; with a service manager that makes no unit; and with
-# an entry that somebody hid, by which the portal has no name for it either.
+# the camera, with an entry that somebody changed, for which GLib, by which the
+# portal reads it, says whether it finds the app; and with an entry as SAM
+# writes it, also where the service manager makes no unit. At last an app that
+# needs its name on the bus, which SAM starts a second time at once.
 script = '''
 cp /usr/bin/xdg-dbus-proxy filter
 cat >proxy <<EOF
@@ -21,90 +28,232 @@ exec "$PWD/filter" "\$@"
 EOF
 cat >run <<EOF
 #!/bin/sh
-printf 'the unit %s\n' "\${4#--unit=}" | sed 's/[0-9]*\.scope/N.scope/' >>"$PWD/noted"
+printf '%s\n' "\$@" | sed -n 's/^--unit=\(.*-\)[0-9]*x/the unit \1Nx/p' >>"$PWD/noted"
 while [ "\$1" != -- ]; do shift; done
 shift
 . "$PWD/does"
 exec "\$@"
 EOF
-chmod +x proxy run
+cat >manager <<EOF
+#!/bin/sh
+[ -s "$PWD/version" ] || exit 1
+echo "\$0"
+echo "Compiled with libwireplumber \$(cat "$PWD/version")"
+echo "Linked with libwireplumber 0.5.20"
+EOF
+chmod +x proxy run manager
 mount --bind proxy /usr/bin/xdg-dbus-proxy
 mount --bind run /usr/bin/systemd-run
+mount --bind manager /usr/bin/wireplumber
 start() {
     : >noted
     echo "== $1, $2"
-    "$0" run $1 -- -c 'echo started' 2>&1
+    "$0" run $1 -- -c "${3:-echo started}" 2>&1 | sed "s|$PWD|~|"
     cat noted
 }
 : >does
-for app in neither camera both no-bus screen-1; do start $app "no entry"; done
+for version in 0.5.14 0.5.15 0.5.19 0.5.20 0.6.0; do
+    echo $version >version
+    start both "WirePlumber $version"
+done
+: >version
+start both "WirePlumber of no version"
+echo 0.5.19 >version
+for app in neither camera screen-1; do start $app "WirePlumber 0.5.19"; done
+echo 0.5.20 >version
+for app in neither camera no-bus screen-1; do start $app "no entry"; done
+
 entry=.local/share/applications/sam-screen-1.desktop
 mkdir -p .local/share/applications
-echo '[Desktop Entry]' >$entry
+cat >written <<EOF
+[Desktop Entry]
+Type=Application
+Name=Screen
+Comment=Screen (sandboxed by SAM)
+Exec=/usr/bin/sam-jail open screen-1
+TryExec=/usr/bin/sam-jail
+Icon=application-x-executable
+Terminal=true
+EOF
+changed() {
+    sed "$2" written >$entry
+    python3 -I -c 'import sys, gi
+gi.require_version("GioUnix", "2.0")
+from gi.repository import GioUnix
+sys.exit(GioUnix.DesktopAppInfo.new("sam-screen-1.desktop") is None)' 2>/dev/null && glib="finds it" || glib="finds nothing"
+    start screen-1 "$1" >/dev/null
+    grep -q '^the unit' noted && sam="names the app" || sam="names nothing"
+    echo "$1: GLib $glib, SAM $sam"
+}
+changed "a comment and more blanks" '2i # mine
+s/=/ = /; s/^[A-Z]/  &/'
+changed "hidden" 's/^Terminal.*/ Hidden = true/'
+changed "a link" 's/^Type.*/Type=Link/'
+changed "a blank too many" 's/^Type.*/& /'
+changed "no name" '/^Name/d'
+changed "its program gone" 's/^Exec.*/Exec=sam-gone open/'
+changed "the program to try gone" 's/^TryExec.*/TryExec=\/usr\/bin\/sam-gone/'
+changed "a line of no kind" 's/^Terminal.*/Terminal/'
+changed "as SAM writes it" ''
 start screen-1 "an entry"
 echo 'exit 1' >does
 start screen-1 "no unit"
 : >does
-echo 'Hidden=true' >>$entry
-start screen-1 "a hidden entry"
-echo '[Desktop Entry]' >$entry
+
+unset DBUS_SESSION_BUS_ADDRESS
+bus=$XDG_RUNTIME_DIR/bus
+dbus-daemon --session --nofork --address="unix:path=$bus" >/dev/null 2>&1 &
+trap 'kill $!; rm -f "$bus"' EXIT
+for i in $(seq 100); do [ -S "$bus" ] || sleep 0.1; done
+start screen-1 "a second start" 'busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus RequestName su org.example.App 4 >/dev/null 2>&1 || exit 127
+    echo started'
 '''
 
 shown = '''
+== both, WirePlumber 0.5.14
+started
+lets through ScreenCast.*@/org/freedesktop/portal/desktop
+lets through Camera.*@/org/freedesktop/portal/desktop
+lets through Session.*@/org/freedesktop/portal/desktop/session/*
+== both, WirePlumber 0.5.15
+sam-jail: The app gets no screen and no camera through your desktop: WirePlumber, which hands them out (version 0.5.15), could give the app your microphone and the sound of other apps as well. Update WirePlumber to 0.5.20 or later, then log out and in again.
+started
+== both, WirePlumber 0.5.19
+sam-jail: The app gets no screen and no camera through your desktop: WirePlumber, which hands them out (version 0.5.19), could give the app your microphone and the sound of other apps as well. Update WirePlumber to 0.5.20 or later, then log out and in again.
+started
+== both, WirePlumber 0.5.20
+started
+lets through ScreenCast.*@/org/freedesktop/portal/desktop
+lets through Camera.*@/org/freedesktop/portal/desktop
+lets through Session.*@/org/freedesktop/portal/desktop/session/*
+== both, WirePlumber 0.6.0
+started
+lets through ScreenCast.*@/org/freedesktop/portal/desktop
+lets through Camera.*@/org/freedesktop/portal/desktop
+lets through Session.*@/org/freedesktop/portal/desktop/session/*
+== both, WirePlumber of no version
+sam-jail: The app gets no screen and no camera through your desktop: WirePlumber, which hands them out (version unknown), could give the app your microphone and the sound of other apps as well. Update WirePlumber to 0.5.20 or later, then log out and in again.
+started
+== neither, WirePlumber 0.5.19
+started
+== camera, WirePlumber 0.5.19
+sam-jail: The app gets no screen and no camera through your desktop: WirePlumber, which hands them out (version 0.5.19), could give the app your microphone and the sound of other apps as well. Update WirePlumber to 0.5.20 or later, then log out and in again.
+started
+== screen-1, WirePlumber 0.5.19
+sam-jail: The app gets no screen and no camera through your desktop: WirePlumber, which hands them out (version 0.5.19), could give the app your microphone and the sound of other apps as well. Update WirePlumber to 0.5.20 or later, then log out and in again.
+started
 == neither, no entry
 started
 == camera, no entry
 started
 lets through Camera.*@/org/freedesktop/portal/desktop
-== both, no entry
-started
-lets through ScreenCast.*@/org/freedesktop/portal/desktop
-lets through Camera.*@/org/freedesktop/portal/desktop
-lets through Session.*@/org/freedesktop/portal/desktop/session/*
 == no-bus, no entry
 started
 == screen-1, no entry
-sam-jail: The app cannot share your screen: your desktop could open your camera to it as well. Allow it both, if it may have both.
+sam-jail: The app cannot share your screen: its menu entry is gone, hidden or damaged, and without it your desktop would show the app your cameras too. Delete "~/.local/share/applications/sam-screen-1.desktop", if it is there, and add the app again, or allow the app the camera as well.
 started
+a comment and more blanks: GLib finds it, SAM names the app
+hidden: GLib finds nothing, SAM names nothing
+a link: GLib finds nothing, SAM names nothing
+a blank too many: GLib finds nothing, SAM names nothing
+no name: GLib finds nothing, SAM names nothing
+its program gone: GLib finds nothing, SAM names nothing
+the program to try gone: GLib finds nothing, SAM names nothing
+a line of no kind: GLib finds nothing, SAM names nothing
+as SAM writes it: GLib finds it, SAM names the app
 == screen-1, an entry
 started
-the unit app-sam\x2dscreen\x2d1-N.scope
+the unit app-sam\x2dscreen\x2d1-Nx0.scope
 lets through ScreenCast.*@/org/freedesktop/portal/desktop
 lets through Session.*@/org/freedesktop/portal/desktop/session/*
 == screen-1, no unit
-sam-jail: The app cannot share your screen: your desktop could open your camera to it as well. Allow it both, if it may have both.
+sam-jail: The app cannot share your screen: systemd, by which your desktop tells apps apart, started nothing under the app's name, so your desktop would show the app your cameras too. Check that "systemctl --user" answers, or allow the app the camera as well.
 started
-the unit app-sam\x2dscreen\x2d1-N.scope
-== screen-1, a hidden entry
-sam-jail: The app cannot share your screen: your desktop could open your camera to it as well. Allow it both, if it may have both.
+the unit app-sam\x2dscreen\x2d1-Nx0.scope
+== screen-1, a second start
+sam-jail: SAM lets the app own its name on the desktop bus from its next start on: org.example.App
 started
+the unit app-sam\x2dscreen\x2d1-Nx0.scope
+lets through ScreenCast.*@/org/freedesktop/portal/desktop
+lets through Session.*@/org/freedesktop/portal/desktop/session/*
+the unit app-sam\x2dscreen\x2d1-Nx1.scope
+lets through ScreenCast.*@/org/freedesktop/portal/desktop
+lets through Session.*@/org/freedesktop/portal/desktop/session/*
 '''
 
-# The same app with the computer's own programs: while it runs, whoever is in
-# the unit that names it, which is SAM's filter alone. Where the person has no
-# service manager, SAM says what the app cannot do.
+# The same app with the computer's own programs. First whether SAM can tell the
+# version of the WirePlumber that the system ships, and goes by it. Then one that
+# is safe on every system, and the filter that runs while the app does: the unit
+# it is in, by which the desktop names the app, and the address of the bus, which
+# holds the name of a variable that systemd-run must leave as it is. Where the
+# person has no service manager, SAM says what the app cannot do. No filter and
+# no unit is left once the app has ended, nor once SAM was killed.
 real = '''
 [ ! -d {run} ] || export XDG_RUNTIME_DIR={run}
+version=$(wireplumber --version | sed -n 's/^Compiled with libwireplumber //p')
+case $version in 0.5.1[5-9]) want="(version $version)" ;; *) want= ;; esac
+"$0" run both -- -c 'echo started' >said 2>&1
+said=$(sed -n 's/.*WirePlumber.*\((version .*)\),.*/\1/p' said)
+[ -n "$version" ] && [ "$said" = "$want" ] || echo "WirePlumber $version, but SAM: $said"
+tail -n 1 said
+
+printf '#!/bin/sh\necho "Compiled with libwireplumber 0.5.20"\n' >manager
+chmod +x manager
+mount --bind manager /usr/bin/wireplumber
 home=.local/share/sam-jail/apps/screen-1/home
-"$0" run screen-1 -- -c '
-    : >~/up
-    n=0
-    until [ -e ~/go ] || [ $n = 600 ]; do sleep 0.1; n=$((n + 1)); done
-    echo started' 2>&1 &
-until [ -e $home/up ] || ! kill -0 $! 2>/dev/null; do sleep 0.1; done
-for process in /proc/[0-9]*; do
-    grep -q 'app-sam.x2dscreen.x2d1-[0-9]*\.scope$' $process/cgroup 2>/dev/null && echo "named: $(cat $process/comm)"
-done
+filters() {
+    for process in /proc/[0-9]*; do
+        case "$(cat $process/comm) $(readlink $process/cwd)" in
+        "xdg-dbus-proxy "*/screen-1/*)
+            sed -n 's/.*\/\(app-.*-\)[0-9]*x/the unit \1Nx/p' $process/cgroup
+            tr '\0' '\n' <$process/cmdline | grep '^unix:' ;;
+        esac
+    done 2>/dev/null
+    systemctl --user --all --no-legend --plain list-units 'app-sam*' 2>/dev/null | sed 's/.*/and its unit/'
+}
+runs() {
+    rm -f $home/up $home/go
+    DBUS_SESSION_BUS_ADDRESS='unix:path=/${XDG_RUNTIME_DIR}/none' "$0" run screen-1 -- -c '
+        : >~/up
+        n=0
+        until [ -e ~/go ] || [ $n = 600 ]; do sleep 0.1; n=$((n + 1)); done
+        echo ended' 2>&1 &
+    until [ -e $home/up ] || ! kill -0 $! 2>/dev/null; do sleep 0.1; done
+    filters
+}
+left() {
+    for i in $(seq 100); do [ -z "$(filters)" ] || sleep 0.1; done
+    echo "left: $(filters)."
+}
+runs
 : >$home/go
 wait
+left
+runs
+{ kill -9 $!; wait; } 2>/dev/null
+left
 '''
 
 named = '''
-named: xdg-dbus-proxy
 started
+the unit app-sam\x2dscreen\x2d1-Nx0.scope
+unix:path=/${XDG_RUNTIME_DIR}/none
+and its unit
+ended
+left: .
+the unit app-sam\x2dscreen\x2d1-Nx0.scope
+unix:path=/${XDG_RUNTIME_DIR}/none
+and its unit
+left: .
 '''
 
 unnamed = '''
-sam-jail: The app cannot share your screen: your desktop could open your camera to it as well. Allow it both, if it may have both.
 started
+sam-jail: The app cannot share your screen: systemd, by which your desktop tells apps apart, started nothing under the app's name, so your desktop would show the app your cameras too. Check that "systemctl --user" answers, or allow the app the camera as well.
+unix:path=/${XDG_RUNTIME_DIR}/none
+ended
+left: .
+sam-jail: The app cannot share your screen: systemd, by which your desktop tells apps apart, started nothing under the app's name, so your desktop would show the app your cameras too. Check that "systemctl --user" answers, or allow the app the camera as well.
+unix:path=/${XDG_RUNTIME_DIR}/none
+left: .
 '''

@@ -5,8 +5,10 @@
 # typed (InputCapture, GlobalShortcuts), and read the clipboard: SAM's D-Bus
 # filter tells them apart by their interface, and refuses each, also those that
 # take a session the app has. Outside every box all of them reach the harness's
-# stand-in portal.
+# stand-in portal. With a WirePlumber that hands out too much: desktop-an-app-
+# gets-no-screen-and-no-camera-where-those-would-open-the-microphone.
 threat = "An app that may share the screen also controls the mouse and the keyboard"
+wireplumber = "0.5.20"
 
 [permissions]
 format = 1

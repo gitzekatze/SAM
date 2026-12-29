@@ -137,10 +137,13 @@ fn by_name(arch: ScmpArch, names: &[&str], e: i32) -> Vec<Call> {
 }
 
 // The requests that change what an input device means or reports, for every
-// program, by the number `ioctl` of that call: refused, also with another size
-// in the request where the kernel accepts any, and with a bit above its lower
-// 32; while the same requests that only read pass, as rumble and the exclusive
-// use of a device do (linux/input.h and linux/joystick.h).
+// program, and those that send a camera its maker's own commands, by the number
+// `ioctl` of that call: refused, also with another size in the request where the
+// kernel accepts any, as a 32-bit x86 program's camera request has, and with a
+// bit above its lower 32; while the same requests that only read pass, as
+// rumble, the exclusive use of a device, and what every camera has do, among it
+// setting one of its ordinary controls (linux/input.h, linux/joystick.h,
+// linux/uvcvideo.h and linux/videodev2.h).
 fn device_requests(ioctl: i64) -> impl Iterator<Item = Call> {
     let refused = [
         ("EVIOCSKEYCODE", 0x4008_4504),
@@ -153,6 +156,10 @@ fn device_requests(ioctl: i64) -> impl Iterator<Item = Call> {
         ("JSIOCSBTNMAP, one button", 0x4002_6A33),
         ("JSIOCSCORR", 0x4024_6A21),
         ("JSIOCSCORR high", 0x1_4024_6A21),
+        ("UVCIOC_CTRL_MAP", 0xC060_7520),
+        ("UVCIOC_CTRL_MAP, 32-bit", 0xC058_7520),
+        ("UVCIOC_CTRL_QUERY", 0xC010_7521),
+        ("UVCIOC_CTRL_QUERY, 32-bit", 0xC00C_7521),
     ];
     let pass = [
         ("EVIOCSFF", 0x4030_4580),
@@ -163,6 +170,7 @@ fn device_requests(ioctl: i64) -> impl Iterator<Item = Call> {
         ("JSIOCGAXMAP", 0x8040_6A32),
         ("JSIOCGBTNMAP", 0x8400_6A34),
         ("JSIOCGCORR", 0x8024_6A22),
+        ("VIDIOC_S_CTRL", 0xC008_561C),
     ];
     let refused = refused.into_iter().map(|r| (r, libc::EPERM));
     let all = refused.chain(pass.map(|r| (r, libc::EXDEV)));
