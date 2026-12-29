@@ -135,6 +135,8 @@ xdg-open https://second.example/ >/dev/null 2>&1 &
 for _ in $(seq 600); do grep -qx closed "$HOME/told" && break; sleep 0.05; done
 opened https://last.example/
 wait
+# Nothing more, as SAM does not ask about the second link later either.
+came
 '''
 
 [expect]

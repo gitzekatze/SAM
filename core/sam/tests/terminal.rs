@@ -299,6 +299,7 @@ fn a_terminal_of_sams_own_gives_yours_back_however_the_start_ends() {
         sh("case $1 in *ST*P) kill -$1 -${0##*/}; esac");
         size(30);
         until(&screen, &mut shown, "30 100");
+        let mut last = Instant::now();
         match way[0] {
             "closed" => {
                 drop(screen);
@@ -315,9 +316,10 @@ fn a_terminal_of_sams_own_gives_yours_back_however_the_start_ends() {
         // answers after it. With each of those comes a new size, which sends
         // SAM a signal, so that some come while SAM reads answers. SAM takes a
         // silence of 150 ms for their end, and waits a second at most: where
-        // the machine held this test up for 40 ms, SAM may have stopped rightly.
+        // the machine held this test up for 40 ms, also between the signal and
+        // the first answer, SAM may have stopped rightly.
         let off = "\x1b[?1004l";
-        let (mut last, mut held, mut sizes) = (Instant::now(), false, 31..51);
+        let (mut held, mut sizes) = (false, 31..51);
         loop {
             screen.write_all(b"\x1b[1;1R\r").unwrap();
             held |= last.elapsed() > Duration::from_millis(40);

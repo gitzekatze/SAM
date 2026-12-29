@@ -158,7 +158,7 @@ start = time.monotonic()
 held = [begun() for _ in range(8)]
 asks("the ninth at once", b"https://example.org/9")
 took = time.monotonic() - start
-print("it waited for", "one of the eight" if took > 9.5 else f"{took:.1f} s", flush=True)
+print("it waited for", "one of the eight" if 9.5 < took < 20 else f"{took:.1f} s", flush=True)
 END
 python3 /tmp/asks.py 2>&1
 '''

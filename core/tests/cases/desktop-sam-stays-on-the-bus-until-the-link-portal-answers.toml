@@ -83,7 +83,7 @@ begun=$(date +%s)
 xdg-open https://example.org/slow/0 2>&1; echo "code $?"
 took=$(($(date +%s) - begun))
 grep -q 'its caller' "$HOME/told" && echo "after the portal's answer"
-if [ $took -ge 9 ]; then echo 'after ten seconds'; else echo "after $took seconds"; fi
+if [ $took -ge 9 ] && [ $took -le 20 ]; then echo 'after ten seconds'; else echo "after $took seconds"; fi
 for _ in $(seq 600); do grep -q 'its caller' "$HOME/told" && break; sleep 0.1; done
 cat "$HOME/told"
 '''
