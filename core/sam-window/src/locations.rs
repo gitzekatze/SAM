@@ -113,7 +113,7 @@ impl Main {
     // keyboard, but from nobody who went on meanwhile, or is at a page: they get a
     // message.
     async fn change(self: &Rc<Self>, how: &str, all: Vec<Option<PathBuf>>) -> Option<PathBuf> {
-        let (stop, ends) = self.late("SAM looks there…");
+        let (stop, ends) = self.late("SAM looks there…", true);
         let (mut first, mut why, mut none) = (None, vec![], vec![]);
         for path in all {
             let Some(path) = path else {

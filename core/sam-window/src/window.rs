@@ -517,7 +517,7 @@ impl Main {
         let main = self.clone();
         glib::spawn_future_local(async move {
             while main.asked.replace(false) {
-                let (stop, ends) = main.late("SAM still looks at your apps…");
+                let (stop, ends) = main.late("SAM still looks at your apps…", true);
                 let several = main.several.borrow().clone();
                 let open = main.open.borrow().clone();
                 match (several, open) {
@@ -540,19 +540,38 @@ impl Main {
     }
 
     // For what may take long: once it does, the window `says` so, and Cancel there
-    // ends it, by the first that this gives. The second is to be called at its end,
-    // and tells whether the person ended it.
-    pub fn late(&self, says: &str) -> (gio::Cancellable, impl FnOnce() -> bool) {
+    // ends it, by the first that this gives. But a change `stops` for nobody, as half
+    // of it could stay. The time in which something is open to be answered does not
+    // count. The second is to be called at its end, and tells whether the person ended
+    // it.
+    pub fn late(&self, says: &str, stops: bool) -> (gio::Cancellable, impl FnOnce() -> bool) {
         let stop = gio::Cancellable::new();
-        let (own, (waits, _)) = (stop.clone(), ask::waits(says, &stop));
+        let (own, (waits, cancel)) = (stop.clone(), ask::waits(says, &stop));
+        if !stops {
+            waits.set_button_label(None);
+            waits.disconnect(cancel);
+        }
+        let mut seconds = 0;
         let late = glib::clone!(
             #[weak]
             waits,
+            #[strong(rename_to = window)]
+            self.window,
             #[strong(rename_to = toasts)]
             self.toasts,
-            move || toasts.add_toast(waits)
+            #[upgrade_or]
+            glib::ControlFlow::Break,
+            move || {
+                let asks = window.visible_dialog().is_some();
+                seconds = if asks { 0 } else { seconds + 1 };
+                if seconds < 2 {
+                    return glib::ControlFlow::Continue;
+                }
+                toasts.add_toast(waits);
+                glib::ControlFlow::Break
+            }
         );
-        glib::timeout_add_local_once(Duration::from_secs(2), late);
+        glib::timeout_add_local(Duration::from_secs(1), late);
         let ends = move || {
             let ended = own.is_cancelled();
             waits.dismiss();

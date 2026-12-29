@@ -310,8 +310,7 @@ fn misread(e: impl Display) -> Failed {
 }
 
 // Runs sam-jail with `args` and gives its reply's data. What it says beside
-// that shows after the reply, but not to who stopped it in time. Its title names what
-// the command is about, if that is one thing alone.
+// that shows after the reply, but not to who stopped it in time.
 pub async fn sam<T: DeserializeOwned>(
     parent: &impl IsA<gtk::Widget>,
     args: &[impl AsRef<OsStr>],
@@ -320,18 +319,27 @@ pub async fn sam<T: DeserializeOwned>(
     let args: Vec<_> = args.iter().map(AsRef::as_ref).collect();
     let mut notes = vec![];
     let done = until(parent, &args, stop, &mut notes, None, &|_| {}).await;
-    if !notes.is_empty() && (done.is_ok() || !stop.is_cancelled()) {
-        let mut about = args[1..].iter();
-        let next = |arg: &&&OsStr| !arg.to_string_lossy().contains('=');
-        let title = match (about.next(), about.find(next)) {
-            (Some(of), None) => {
-                format!("SAM Has Something to Say About {}", ask::named(of.as_ref()))
-            }
-            _ => "SAM Has Something to Say".into(),
-        };
-        ask::tell(parent, &title, &notes.join("\n\n")).await;
+    if done.is_ok() || !stop.is_cancelled() {
+        said(parent, &args, &notes).await;
     }
     done
+}
+
+// Shows the `notes` of the command `args`, if there are any. Their title names what
+// the command is about, if that is one thing alone.
+pub async fn said(parent: &impl IsA<gtk::Widget>, args: &[&OsStr], notes: &[String]) {
+    if notes.is_empty() {
+        return;
+    }
+    let mut about = args[1..].iter();
+    let next = |arg: &&&OsStr| !arg.to_string_lossy().contains('=');
+    let title = match (about.next(), about.find(next)) {
+        (Some(of), None) => {
+            format!("SAM Has Something to Say About {}", ask::named(of.as_ref()))
+        }
+        _ => "SAM Has Something to Say".into(),
+    };
+    ask::tell(parent, &title, &notes.join("\n\n")).await;
 }
 
 // The sam-jail that was installed with this window, beside it: never one that a

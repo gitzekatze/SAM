@@ -14,7 +14,7 @@
 // window started it, whatever else SAM says of that start stands there too,
 // until that very start has ended, and all of it at once.
 
-use crate::call::{in_terminal, sam, until, App, Ended, Failed, Info, Row, Settings};
+use crate::call::{in_terminal, said, sam, until, App, Ended, Failed, Info, Row, Settings};
 use crate::head::{self, Head};
 use crate::window::{below, focus, grey, Main, Run};
 use crate::{ask, pages};
@@ -183,8 +183,14 @@ impl Sheet {
         self.changes.set(true);
         self.greys();
         let sheet = self.clone();
+        let (never, ends) = (self.main).late("SAM still works on this change…", false);
         async move {
-            let done = sam(&sheet.main.window, &args, &gio::Cancellable::new()).await;
+            let args: Vec<_> = args.iter().map(AsRef::as_ref).collect();
+            let (window, mut notes) = (&sheet.main.window, vec![]);
+            let done = until(window, &args, &never, &mut notes, None, &|_| {}).await;
+            // Before the person reads what SAM says of a change that is done.
+            ends();
+            said(window, &args, &notes).await;
             sheet.changes.set(false);
             done
         }
