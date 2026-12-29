@@ -409,8 +409,8 @@
 //             all_of_usr }                       (true or false)
 //   network = { access = "none" }      (or "full")
 //   desktop = { wayland, x11, gpu, sound, dbus, links_unasked, input_method,
-//               saved_logins, media_keys, show_in_folder, screen_sharing }
-//               (each true or false)
+//               saved_logins, media_keys, show_in_folder, screen_sharing,
+//               ssh_agent }          (each true or false)
 //   devices = { game_controllers, camera }
 //   engine = { nested_sandboxes }
 //
