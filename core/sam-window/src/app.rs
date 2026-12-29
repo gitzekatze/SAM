@@ -187,6 +187,10 @@ impl AppPage {
                 if self.again.get() || self.shown.borrow().as_ref() != Some(&now) {
                     self.show(now);
                 }
+                // Also where the app ended and nothing was built anew, or where the
+                // page is grey still.
+                grey(self.content.upcast_ref());
+                grey(self.head.does.upcast_ref());
             }
             Err(e) => {
                 let (main, id) = (self.main.clone(), self.id.clone());
