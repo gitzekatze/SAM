@@ -22,7 +22,8 @@ use std::rc::Rc;
 
 // The icon SAM keeps of an app, the one file the window opens itself, which
 // the core has checked, or a general one. A picture made of lines is drawn at `size`:
-// at the size that it gives itself, a tiny file could ask for gigabytes.
+// at the size that it gives itself, a tiny file could ask for gigabytes. A pattern or a
+// picture inside it still can, as the library that draws it makes these at their own size.
 #[expect(clippy::disallowed_types)]
 pub fn icon(file: &str, size: i32) -> gtk::Image {
     let image = gtk::Image::from_icon_name("application-x-executable");
