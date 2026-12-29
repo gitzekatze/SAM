@@ -1097,8 +1097,9 @@ finds.
   anew and you have SAM hide that, too.
 - SAM notes each entry before it hides it. So when you turn the setting off or
   remove the app, SAM also brings back what a SAM that was killed had hidden.
-- To bring an entry back, SAM deletes its own file, only if that is as SAM wrote
-  it, and renames the entry back. Where another file has the name now, that stays,
+- To bring an entry back, SAM deletes its own file and renames the entry back. It
+  deletes that file only if it is as SAM wrote it, also in part or empty, as a SAM
+  that was killed may leave it. Where another file has the name now, that stays,
   and SAM names it with the file that it kept.
 - No app can have an entry of another program hidden or brought back. SAM hides
   only an entry that starts nothing but this AppImage, by the very path in the

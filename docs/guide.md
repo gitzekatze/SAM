@@ -211,8 +211,8 @@ sam-jail set appimage-example-1 menu.hide_others=off
 - **The other program** may not list the app while its entry is hidden. If it
   writes the entry anew, SAM names it on the app's page but does not hide it by
   itself. To hide it, run the command with `=true`, also where the setting is on
-  already. SAM then keeps both. Later the newest gets its name back, and SAM tells
-  you the name of the other file.
+  already. SAM then keeps both. Later normally the newest gets its name back, and
+  SAM tells you the name of the other file.
 - **SAM hides only what starts this AppImage and nothing else.** It leaves an
   entry that also starts another program, or that starts the AppImage through
   one, such as a shell. SAM names those that it finds, and you can delete them. It
@@ -222,11 +222,17 @@ sam-jail set appimage-example-1 menu.hide_others=off
 **If SAM cannot bring an entry back,** it says so. This happens where another file
 has taken the name since, where somebody changed SAM's own file, or where SAM may
 not write in that folder. SAM then leaves everything as it is and forgets the
-entry. To bring it back yourself, delete `NAME.desktop` and rename
-`NAME.sam-ID-NUMBER` to `NAME.desktop`. If there is no such second file, the entry
-is one of the system, and to delete the `NAME.desktop` that says "Hidden by SAM"
-is enough. Do not delete a file that SAM kept if you still want that entry: SAM
-does not notice that it is gone.
+entry.
+
+- A file `NAME.desktop` that the other program wrote since is usually the entry
+  that you want, and you need to do nothing. If you want the one that SAM kept
+  instead, move `NAME.desktop` to another folder and rename `NAME.sam-ID-NUMBER`
+  to `NAME.desktop`.
+- A file `NAME.desktop` that says "Hidden by SAM" is SAM's own. Delete it, and
+  rename `NAME.sam-ID-NUMBER` to `NAME.desktop`. If there is no such second file,
+  the entry is one of the system, and is there again.
+- Do not delete a file that SAM kept if you still want that entry: SAM does not
+  notice that it is gone.
 
 This command shows all that SAM keeps or covers, for every app:
 
