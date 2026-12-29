@@ -1062,6 +1062,9 @@ for all apps, but leaves those that run, and then removes SAM's own folders.
 
 The menu entries of other programs that SAM hid for the app come back, also
 where you keep what the app saved, and where SAM cannot read the app's record.
+**They start the AppImage without a box again**, one in your autostart folder at
+the next login. So `sam-jail remove` and `sam-jail uninstall` name them, also with
+`--yes`. The question before the remove does not say so.
 
 What SAM leaves, and names, is a menu entry whose command you changed, an entry
 of another program that it cannot bring back, for example because another file
@@ -1151,6 +1154,7 @@ finds.
   menu entry you deleted. It names the entries. For an app that you removed, with
   what it saved kept, it refuses to turn the setting on.
 - If you delete a file that SAM kept, that entry is gone, and SAM does not say so.
+  A later remove may still name it.
 - An app can call itself by another app's name, and take the window name of
   another app, so that the desktop shows its windows under that app's icon.
 - The desktop and SAM's window draw the app's icon outside every box, with your

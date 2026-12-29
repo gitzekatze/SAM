@@ -207,9 +207,10 @@ sam-jail set appimage-example-1 menu.hide_others=off
   variables that stood in it no longer count. An icon in a panel or dock that
   belongs to it may go, too.
 - **The entries come back** when you turn the setting off, remove the app or
-  uninstall SAM, also if you keep what the app saved. For an app that you
-  removed, SAM hides nothing and refuses `=true`. When you add it again, SAM
-  hides them again, unless you had turned the setting off.
+  uninstall SAM, also if you keep what the app saved. After a remove and an
+  uninstall `sam-jail` names them, as they start the AppImage without a sandbox
+  again. For an app that you removed, SAM hides nothing and refuses `=true`. When
+  you add it again, SAM hides them again, unless you had turned the setting off.
 - **The other program** may not list the app while its entry is hidden. If it
   writes the entry anew, SAM names it on the app's page but does not hide it by
   itself. To hide it, run the command with `=true`, also where the setting is on
@@ -412,10 +413,8 @@ sam-jail remove appimage-example-1
 
 This deletes the app's unpacked copy, its menu entry and its logs. If the app is
 running, SAM says so, and closes it first. The AppImage and the files in your
-own folders stay, and the
-[menu entries of other programs](#menu-entries-of-other-programs) that SAM hid
-for the app come back. SAM asks what to do with the app's private home, which
-holds **everything that the app saved there**, such as its logins:
+own folders stay. SAM asks what to do with the app's private home, which holds
+**everything that the app saved there**, such as its logins:
 
 - **Type `keep`,** and the home and the permissions stay. The app does not start
   any more, and `sam-jail list` shows it as removed.
@@ -425,6 +424,12 @@ holds **everything that the app saved there**, such as its logins:
 *Remove…* on the app's page in the window deletes everything. Close the app
 before that. In a script, `--keep-data` stands for the first answer, and `--yes`
 for the second.
+
+The [menu entries of other programs](#menu-entries-of-other-programs) that SAM
+hid for the app come back with both answers. They start the AppImage **without a
+sandbox** again, and one in your autostart folder does so at your next login. So
+`sam-jail` names them after the remove, one of the system by its file name
+alone. If you do not trust the app, delete its AppImage too.
 
 To save single files first, look into the home, the folder
 `~/.local/share/sam-jail/apps/appimage-example-1/home`. Take out of it only
