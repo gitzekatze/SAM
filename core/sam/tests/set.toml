@@ -922,8 +922,9 @@ SAM leaves out appimage-app-1: appimage-app-1 is being changed, removed, reviewe
 # its folder; or nothing until the person confirms its settings, where only the
 # record cannot be written, here as something is mounted on it. Then `undo` names
 # that app too, as its text is the new one, and what SAM tells of its folder still
-# holds. Either way SAM ends with 3. Once SAM may write, the same words change
-# both. For one app alone it is the error it always was.
+# holds. Of an app whose text SAM could not write it tells no such thing, as that
+# app did not get the folder. Either way SAM ends with 3. Once SAM may write, the
+# same words change both. For one app alone it is the error it always was.
 stores = ['''
 format = 1
 ''', '''
@@ -933,6 +934,8 @@ Name=App
 add; add Two; mkdir bin; chmod a-w $apps/$two; ask yes true $two desktop.x11=true; echo $?; each $app $two
 chmod a-w $at; ask no true $two desktop.gpu=true; change desktop.gpu=true | tail -n 1
 chmod u+w $at $apps/$two; each $app $two; ask yes true $two desktop.x11=true; each $app $two
+chmod a-w $apps/$two; ask yes true $two "folder:$PWD/bin=read-write" | grep -o '"appimage-[a-z]*-1: SAM shows'
+chmod u+w $apps/$two; change "folder:$PWD/bin=off" >/dev/null
 echo; unshare -Urm /bin/sh -c 'mount --bind $1 $1; shift; python3 ask.py "$@"' sh \
     $apps/$two/record.toml "$0" $app yes true $two "folder:$PWD/bin=read-write"; echo $?
 each $app $two; "$0" --json run $two 2>/dev/null | grep -o '"answer":"[^"]*"'
@@ -952,6 +955,7 @@ Let These Apps Do This? [Allow] With this change, the apps named in each line ma
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-two-1", "desktop.x11=off"]}, "ok": true}
 desktop.x11=True format=1
 desktop.x11=True format=1
+"appimage-app-1: SAM shows
 
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
 - [Think twice] read and change "{root}/stores/bin": appimage-app-1, appimage-two-1
