@@ -104,11 +104,14 @@ fn run(nested: bool, twin: bool, limits: Limits, name: &str) -> (String, PathBuf
     for l in &left {
         fs::write(l, "").unwrap();
     }
-    let out = box_.env("PROBE_SESSION_MARK", "1").output().unwrap();
-    for l in &left {
-        assert!(!l.with_file_name(format!("{name}-made")).exists());
+    let out = box_.env("PROBE_SESSION_MARK", "1").output();
+    // First what lies in the computer's own folders goes, whatever happened.
+    let made = left.each_ref().map(|l| {
         fs::remove_file(l).unwrap();
-    }
+        fs::remove_file(l.with_file_name(format!("{name}-made"))).is_ok()
+    });
+    assert_eq!(made, [false; 3], "the box wrote into {left:?}");
+    let out = out.unwrap();
     assert!(
         out.status.success(),
         "{}",

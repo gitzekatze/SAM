@@ -15,7 +15,6 @@ use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::os::fd::FromRawFd;
 use std::os::unix::fs::symlink;
-use std::os::unix::net::UnixListener;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -358,8 +357,7 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
     );
     let [text, sum] = ["permissions", "checksum"].map(|k| data[k].as_str().unwrap());
 
-    let _ = fs::create_dir_all("/tmp/.X11-unix");
-    let _x11 = UnixListener::bind("/tmp/.X11-unix/X6").unwrap();
+    let _x11 = common::x_server(6);
     let network = fs::read_link("/proc/self/ns/net").unwrap();
     let less = text.replace("x11 = true", "x11 = false # mine");
     let confirmed = [

@@ -27,7 +27,7 @@ use std::time::Duration;
 // its start program: the cookies of two displays here, one of another
 // computer and one ("K") for any display of any, and a computer whose
 // graphics card lies beside a disk.
-const FOLDER: &str = r#"set -e; rm -rf "$1" /tmp/.X11-unix/X7; mkdir -p "$2/app" /tmp/.X11-unix
+const FOLDER: &str = r#"set -e; rm -rf "$1"; mkdir -p "$2/app"
 cd "$2/app"; printf %s "$3" > AppRun; chmod +x AppRun; cd "$1"; mkdir run
 for d in :7 :8 192.0.2.1:7; do xauth -f home/.Xauthority add $d . 0${d#*:}; done
 echo ffff 0000 0000 0001 4b 0001 09 | xauth -f home/.Xauthority nmerge -
@@ -96,7 +96,7 @@ fn an_app_gets_a_display_and_graphics_cards_only_by_their_switches() {
         proposed: Default::default(),
         removed: false,
     };
-    let _x11 = UnixListener::bind("/tmp/.X11-unix/X7").unwrap();
+    let _x11 = common::x_server(7);
     let _hangs = UnixListener::bind(run.join("hangs")).unwrap();
     std::env::set_var("HOME", home);
     std::env::set_var("XDG_RUNTIME_DIR", &run);
