@@ -350,27 +350,25 @@ impl Main {
         self.split.set_show_content(false);
     }
 
-    // Shows what the check of this computer found, over what is open.
-    fn computer(self: &Rc<Self>) {
+    // Shows what the check of this computer found, over what is open. The person
+    // asked for that, so the keyboard goes along, at once and to this very page:
+    // while it slides in, the page before it can take the focus too, and loses
+    // it to the list once it is out of sight.
+    fn computer(&self) {
         self.leave();
         self.clear();
         if !self.shows("computer") {
             self.pages.push_by_tag("computer");
         }
         self.split.set_show_content(true);
-        // Once the menu that led here is closed, and gave the keyboard back.
-        let main = self.clone();
-        glib::idle_add_local_once(move || {
-            if main.aside() {
-                main.pages.child_focus(gtk::DirectionType::TabForward);
-            }
-        });
+        self.computer.child_focus(gtk::DirectionType::TabForward);
     }
 
-    // Checks this computer anew, and shows that.
+    // Checks this computer anew, and shows that: the check first, as the page is
+    // empty before it, and has no place for the keyboard.
     pub fn check(self: &Rc<Self>) {
-        self.computer();
         pages::check(self);
+        self.computer();
     }
 
     pub fn toast(&self, says: &str) {
