@@ -129,7 +129,7 @@
 //   when SAM was asked to close before the app ran.
 // - list: an app's `icon` (a file) and what its state `says`; a found file's
 //   path as it may be `shown`; and beside both lists, what SAM `says` where
-//   there may be more to find.
+//   it may not have found all.
 // - locations: a location's path as it may be `shown`.
 // - info: the same, whether the app is a `terminal` program, what its starts
 //   that run lack of Landlock (`lost`, a list of sentences), which entries of
@@ -387,10 +387,7 @@ fn listed() -> Result<(String, Value), Error> {
 // `change` (apps::locations).
 fn located(change: Option<(&Path, bool)>) -> Result<(String, Value), Error> {
     let own = apps::locations(&needed("HOME")?, change)?;
-    let location = |at: &String| {
-        let kind = if at.ends_with('/') { "folder" } else { "file" };
-        json!({"path": at, "kind": kind, "shown": sam::inspect::clean(at, 4096)})
-    };
+    let location = |at: &String| json!({"path": at, "shown": sam::inspect::clean(at, 4096)});
     let all: Vec<_> = own.iter().map(location).collect();
     let lines: Vec<_> = own.iter().map(quoted).collect();
     Ok((lines.join("\n"), json!({"locations": all})))
