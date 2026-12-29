@@ -253,10 +253,11 @@ Name=App 1
 
 # Where the kept settings hold a risk, --yes alone takes nothing: SAM hands
 # over the settings it kept and the checksum of the new file, for a script's
-# yes, and says of which app and that its content changed. New permissions
-# take the place of the kept ones, and SAM names what they take away and what
-# they add, and that the app ran 32-bit programs, where only the version before
-# did.
+# yes, and says of which app and that its content changed. The command for that
+# yes names the app, as a file from another path becomes a new one without it.
+# New permissions take the place of the kept ones, and SAM names what they take
+# away and what they add, and that the app ran 32-bit programs, where only the
+# version before did.
 risky = ['''
 format = 1
 files.opened_files = "read-only"
@@ -286,7 +287,7 @@ With its private home kept, it may
 - [Harmless] read files you open with it
 - [Think twice] use every network, and services on this computer
 - [Think twice] read and change all the app saved, so agree only if you replaced the file yourself or know who did
-sam-jail: SAM changed nothing without your yes. --yes alone is not enough for what is rated "Think twice" or "Dangerous", nor where a kept folder leads elsewhere now. To add the app, run the command again on a terminal without --yes, read the list and answer there. In a script, take the permissions text from SAM's reply with --json, save it as FILE once you agree with it, and run: sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes
+sam-jail: SAM changed nothing without your yes. --yes alone is not enough for what is rated "Think twice" or "Dangerous", nor where a kept folder leads elsewhere now. To add the app, run the command again on a terminal without --yes, read the list and answer there. In a script, take the permissions text from SAM's reply with --json, save it as FILE once you agree with it, and run: sam-jail add APPIMAGE --for appimage-app-1 --permissions FILE --checksum SUM --yes
 False, needs-yes, appimage-app-1, True, App 2, SUM, think-twice
 format = 1
 files.opened_files = "read-only"
@@ -526,7 +527,7 @@ The app calls itself "App 1".
 With its private home kept, it may
 - [Harmless] read its AppImage, "App.AppImage"
 - [Think twice] read "{root}/turned/shared", which led to "{root}/turned/one" and leads to "{root}/turned/two" now
-sam-jail: SAM changed nothing without your yes. --yes alone is not enough for what is rated "Think twice" or "Dangerous", nor where a kept folder leads elsewhere now. To add the app, run the command again on a terminal without --yes, read the list and answer there. In a script, take the permissions text from SAM's reply with --json, save it as FILE once you agree with it, and run: sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes
+sam-jail: SAM changed nothing without your yes. --yes alone is not enough for what is rated "Think twice" or "Dangerous", nor where a kept folder leads elsewhere now. To add the app, run the command again on a terminal without --yes, read the list and answer there. In a script, take the permissions text from SAM's reply with --json, save it as FILE once you agree with it, and run: sam-jail add APPIMAGE --for appimage-app-1 --permissions FILE --checksum SUM --yes
 read its AppImage, "App.AppImage"
 read "{root}/turned/shared", which led to "{root}/turned/one" and leads to "{root}/turned/two" now
 granted = ["{root}/turned/one"]

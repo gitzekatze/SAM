@@ -86,7 +86,7 @@ integration".
 | `desktop.wayland` | Wayland | Harmless | Show windows through Wayland, the way in which current desktops let programs draw. |
 | `desktop.x11` | X11 / XWayland | Think twice | Show windows through X11, the older way. Every X11 app can read what you type in all other X11 apps, take pictures of their windows and control them. |
 | `desktop.gpu` | GPU acceleration | Some access | Use the graphics cards for drawing and computing. |
-| `desktop.sound` | Sound & microphone | Some access | Play sound and record the microphone. |
+| `desktop.sound` | Sound & microphone | Some access | Play sound, record the microphone and what other apps play, such as the voices in a call, and stop their sound. |
 | `devices.camera` | Webcam | Think twice | Film you with your [cameras](#camera) at any time while it runs. Nobody asks you again. |
 | `desktop.screen_sharing` | Screen sharing | Think twice | Record your screens and windows. Your desktop asks you which, but [often only once](#screen-sharing). It has no effect without "Desktop services". |
 | `devices.game_controllers` | Game controllers | Some access | Use and recognise your [game controllers](#game-controllers), and fake their presses for other programs. |
@@ -325,7 +325,12 @@ proposal but never a permission, as you decide.
   that fit, for example Pictures and Documents for a picture editor. A player
   also gets the media controls.
 - Apps that contain a browser engine: "Sandboxes of its own".
-- X11: only where the app cannot use Wayland, as far as SAM can tell.
+- X11: where the app cannot use Wayland, as far as SAM can tell, and for every
+  app with a window where your desktop has X11 and no Wayland, as no window
+  would open otherwise. The app keeps X11 when you later use a Wayland desktop:
+  turn it off there if the app works without it. SAM then still says that it
+  proposed X11, and asks before you turn it off for several apps at once, until
+  you update the app or add its AppImage again there.
 - Programs for the terminal: nothing of the desktop's but sound, where the
   program seems to use it.
 

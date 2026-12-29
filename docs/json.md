@@ -107,11 +107,11 @@ window or for people, and may change or go at any time.
   changed nothing in that app, also where the person chose to change only the others,
   or could not store all of the change; then the sentence says what the app has now,
   but never the text of a start option. The exit code is 3 where this list is not
-  empty, so that no script takes the change for done. `running` and `kept`
-  count the apps in it that run, and those that the person chose to leave as they
-  are. `undo`: the words that take the change back. Hand them to `set` as they are, each as one argument. SAM judges that
-  like any other change, so it may ask again. The list is empty where every app had
-  the same values before. The same change for several apps needs the person's yes also
+  empty, so that no script takes the change for done. `running`: how many of the
+  apps in it run. `kept`: how many of them the person chose to leave as they are.
+  `undo`: the words that take the change back. Hand them to `set` as they are, each
+  as one argument. SAM judges that like any other change, so it may ask again. The
+  list is empty where every app had the same values before. The same change for several apps needs the person's yes also
   where it takes from one what SAM proposed for it, so a script gets the answer
   `needs-yes` then.
 - `info` for several apps is for SAM's own window, so nothing of that reply is
@@ -145,18 +145,20 @@ window or for people, and may change or go at any time.
   before the app ran, it is false, and `exit_code` is 143. Read `exit_code` too.
 - `asked` is how many running starts SAM asked to close.
 - `removed` and `kept` are lists of IDs: the apps that this `uninstall` removed,
-  also those removed before whose files were kept, and those that it could not
+  also those removed before whose files were kept, and those that it did not
   remove, for example because they run. Both are also there with the answer
   `something-stays`. An app in `kept` is still whole, except where its removal
-  stopped half-way, as at a file that SAM may not delete.
+  stopped half-way, as at a file that SAM may not delete. An ID is in `kept` too
+  where, while SAM asked, another app got it, or its app got another AppImage,
+  was removed with its files kept, or, where that was so before, was added again.
 - An empty `kept` does not mean that all apps are gone. An app that was added
-  while SAM asked is in neither list and stays, and so does one without a
-  record, with a file beside its record that SAM did not make, or whose folder
-  SAM cannot look into. Where `kept` is empty, `error` names what the folder of
-  the apps still holds, unless that folder is a link. Some of it may be the
-  person's own, so they should look into each folder first: `remove` deletes an
-  app's folder with all in it, or fails where SAM cannot look into it. A second
-  `uninstall` deletes only the app added meanwhile.
+  while SAM asked, and got an ID that SAM did not ask about, is in neither list
+  and stays, and so does one without a record, with a file beside its record that
+  SAM did not make, or whose folder SAM cannot look into. Where `kept` is empty,
+  `error` names what the folder of the apps still holds, unless that folder is a
+  link. Some of it may be the person's own, so they should look into each folder
+  first: `remove` deletes an app's folder with all in it, or fails where SAM
+  cannot look into it. A second `uninstall` deletes only the app added meanwhile.
 - What else may stay is a menu entry whose command the person changed, or an
   entry of another program that SAM hid and cannot bring back, both of which SAM
   names only this once, the logs of an app whose folder was deleted by hand, or
