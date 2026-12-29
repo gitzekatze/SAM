@@ -166,10 +166,10 @@
 //   the title of its `group`. The `risk` is the rating of all that is on, and
 //   `raises` a sentence on what raises it. A row has a short `title` and a `line`
 //   of what it is for, which names a user folder's place, and where any folder
-//   leads, if that is elsewhere. Its `words` (sam::risk) say what it gives the app beside the rest, for one that is off
-//   what its first choice would give, and at the end why SAM shows its folder
-//   read-only although the app may change it; for one rated "refused" they say
-//   why a place rule refuses it. Each of its choices has the `rating` that it
+//   leads, if that is elsewhere. Its `words` (sam::risk) say what it gives the
+//   app beside the rest, for one that is off what its first choice would give,
+//   and at the end why SAM shows its folder read-only although the app may change
+//   it; for one rated "refused" they say why a place rule refuses it. Each of its choices has the `rating` that it
 //   would bring, "off" an empty one, but where the app could then change what it
 //   may only read now. Its `label` is a word or two for a glance at what is on,
 //   empty where SAM has none; rows may share one, as the folders beside the

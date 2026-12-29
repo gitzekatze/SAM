@@ -49,13 +49,13 @@
 // not hold it.
 //
 // And what one app may do, switch by switch (info()), or several on one page
-// (several()), and the change of that (set()). The words and ratings are those of risk.rs, for a switch beside all
-// else that is on, as one can be worse with another, but for one line that only
-// a change can give (Change::new). A change is compared by what the settings
-// let the app do before and after it, never by its keys, and one question may be
-// about the changes of several apps. The person can change them for a new app too,
-// on the page that a program shows for the question whether to add it (page(),
-// changed(); sam-jail.rs asks).
+// (several()), and the change of that (set()). The words and ratings are those of
+// risk.rs, for a switch beside all else that is on, as one can be worse with
+// another, but for one line that only a change can give (Change::new). A change is
+// compared by what the settings let the app do before and after it, never by its
+// keys, and one question may be about the changes of several apps. The person can
+// change them for a new app too, on the page that a program shows for the question
+// whether to add it (page(), changed(); sam-jail.rs asks).
 
 use crate::display::{offers_wayland, offers_x11};
 use crate::inspect::{clean, NAME};
@@ -493,8 +493,10 @@ fn own(host: &Host, id: &AppId, checked: bool) -> Result<Vec<Value>, Error> {
 // The rows are those of each app alone (own()), and those that say the same
 // setting has the same value are one, with the `apps` that have it. So a setting
 // has a row for each of its values, the least first, and a folder that a person
-// added has none for the apps without it. A row without choices is one with
-// another only where both say the same. The `rating` and the `words` of a row
+// added has none for the apps without it. Apps that may change a folder which SAM
+// shows them read-only all the same have a row of their own for that value, or it
+// would say so of the others too. A row without choices is one with another only
+// where both say the same. The `rating` and the `words` of a row
 // are those of the app for which it is riskiest, or of the first of these, and
 // the rating of each choice is the highest that it would bring to one of them. A
 // `proposal`, a `hint` or what the computer `lacks` is there only where it holds
@@ -517,6 +519,11 @@ pub fn several(host: &Host, ids: &[&str]) -> Result<Value, Error> {
             let (key, choices) = (text("key"), row["choices"].as_array());
             let mut choices = choices.into_iter().flatten();
             let chosen = choices.position(|choice| choice["value"] == row["value"]);
+            // What must be the same for one row, too: all that one without
+            // choices says, and of any other why SAM shows its folder read-only
+            // all the same, a sentence that places.rs begins so.
+            let words = text("words");
+            let same = chosen.map_or(0, |_| words.find("; SAM shows ").unwrap_or(words.len()));
             // Its place on the page: in a group the settings come first, then
             // the folders that a person added, and then the row that adds one.
             let at = (
@@ -525,7 +532,7 @@ pub fn several(host: &Host, ids: &[&str]) -> Result<Value, Error> {
                 key == "folder:",
                 key,
                 chosen,
-                chosen.map_or_else(|| text("words"), |_| String::new()),
+                words[same..].to_owned(),
             );
             let (one, apps) = all.entry(at).or_insert_with(|| (row.clone(), vec![]));
             for part in ["proposal", "hint", "lacks"] {
@@ -561,6 +568,7 @@ pub fn several(host: &Host, ids: &[&str]) -> Result<Value, Error> {
     });
     let mut data = json!({"left_out": left_out});
     tell(&mut data, rows.collect());
+    data["groups"][0]["line"] = "How much these apps can reach with the settings below.".into();
     Ok(data)
 }
 
