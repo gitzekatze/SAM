@@ -64,9 +64,10 @@ run("grim", "large-text-end.png")
 # So has the Permission Manager, here with fifty apps, of which it hears all by one
 # call of sam-jail. A narrow window shows the list first. "Change Them" leads to the
 # settings, once something is chosen, and from there the way back leads to the list,
-# with the choice kept. One of the apps runs, and one is damaged.
+# with the choice kept. One of the apps runs, and one is damaged. The IDs stand in the
+# order of the list, by name: 1, 10, 11 and so on.
 replies = open("stand-in/list.json").read()
-ids = [f"appimage-example-{n}" for n in range(1, 51)]
+ids = sorted(f"appimage-example-{n}" for n in range(1, 51))
 many, info = json.loads(replies), json.load(open("stand-in/info.json"))["data"]
 many["data"]["apps"] = [{**many["data"]["apps"][0], "app": id, "name": f"Example of {id}"} for id in ids]
 many["data"]["apps"][1]["running"] = True
