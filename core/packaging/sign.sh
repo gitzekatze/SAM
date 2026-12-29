@@ -35,6 +35,8 @@ ended() {
     gpgconf --reload gpg-agent
 }
 trap ended EXIT
+# Else ended would take a stop by Ctrl-C for a good end.
+trap 'exit 130' INT
 cd "$work"
 
 # GitHub lets only the maintainer's own account make a tag v...

@@ -140,14 +140,19 @@ only read the files. The rest happens in the test machines.
    archives with `xz -d`, and compare them with `cmp`.
 5. From the second release on, install the published version on each system with
    the lines of [Install SAM](install.md), add an app and let it save something.
-6. Unpack `pages-VERSION.tar` to `/srv`. In the system's folder there, keep a
-   copy of the index, and change one byte in it. The index is `InRelease` for
-   apt, where the byte lies above the signature, `repodata/repomd.xml` for dnf
-   and `sam-jail.db` for pacman. This comes before the upgrade, as afterwards
-   there is nothing new left to refuse.
-7. Type the lines of [Install SAM](install.md) with `file:///srv/packages/` in
-   place of `https://gitzekatze.github.io/SAM/packages/`, and change nothing else,
-   so that every check stays on. Then install SAM, or update it with the command
+6. Unpack `pages-VERSION.tar` to `/srv`, and give this folder an address inside
+   the machine, which its containers share:
+   `python3 -m http.server 8000 --bind 127.0.0.1 --directory /srv`. In the
+   system's folder below `/srv`, keep a copy of the index, and change one byte in
+   it. The index is `InRelease` for apt, where the byte lies above the signature,
+   `repodata/repomd.xml` for dnf and `sam-jail.db` for pacman. This comes before
+   the upgrade, as afterwards there is nothing new left to refuse.
+7. Type the lines of [Install SAM](install.md) with
+   `http://127.0.0.1:8000/packages/` in place of
+   `https://gitzekatze.github.io/SAM/packages/`, and change nothing else, so that
+   every check stays on. `file:///srv/packages/` would not do: from a folder, apt
+   reads the list of packages where it lies, and so takes a new version even
+   though it refused its index. Then install SAM, or update it with the command
    of that page. **The installed version has to stay, and nothing of the new one
    may come in.** Without an installed one, SAM cannot be installed. What each
    tool shows is in
