@@ -16,6 +16,10 @@
 # the start's name says, and stores what it is asked for the app's, each
 # number as N, as the numbers of descriptors differ.
 #
+# At `second-short` the second box ends as at `second-ends`, but the app runs
+# for a moment alone: long enough for SAM to find the box gone while the app
+# still runs, and too short for the app to miss it.
+#
 # The app's box alone shows the socket on which its programs ask for a
 # sandbox, so the app leaves that mount out of what the second box is held
 # against.
@@ -25,7 +29,7 @@ echo "$0" > real
 home=home/.local/share/sam-jail/apps/app/home
 mkdir -m 700 "$home"
 case $PWD in
-*-alone) echo 1 ;;
+*-alone | *-short) echo 1 ;;
 *-hangs | *-stuck) echo 10 ;;
 *-runs) echo 600 ;;
 *) echo 50 ;;
@@ -66,7 +70,7 @@ case "$*" in
 --version) ;;
 *"view second"*)
     case $here in
-    *-ends) exit 3 ;;
+    *-ends | *-short) exit 3 ;;
     # Before Bubblewrap names its process, with a process below it that hangs.
     *-hangs) (kill -STOP $BASHPID) ;;
     # After it: Bubblewrap waits for a pipe that never says anything or ends,
@@ -108,6 +112,7 @@ second-hangs = "--write / -- /bin/sh view second"
 second-missing = "--write / -- /nowhere view second"
 second-moved = "--write / -- /bin/sh view second"
 second-runs = "--write / -- /bin/sh view second"
+second-short = "--write / -- /bin/sh view second"
 second-stuck = "--write / -- /bin/sh view second"
 
 # What SAM says, how the app ended, and what the script `after` shows.
@@ -162,6 +167,14 @@ second:
 users: 2
 user namespace: made
 mounts: as the app's
+the app's box: as without a second
+'''
+second-short = '''
+
+ended with 0
+app:
+users: 2
+user namespace: refused
 the app's box: as without a second
 '''
 second-stuck = '''
