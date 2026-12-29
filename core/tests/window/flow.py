@@ -317,6 +317,20 @@ def gone(text):
     see("sam-jail-gui", lambda _: not any(text in part.get_name() for part in parts()))
 
 
+# Not one of `texts` is on the screen, at one look.
+def none(*texts):
+    global last
+    last = parts()
+    for name in [part.get_name() for part in last]:
+        if any(text in name for text in texts):
+            fail(f"none of {texts}, but there is {name!r}")
+
+
+# So many parts have exactly this name.
+def count(name, many):
+    see("sam-jail-gui", lambda _: [part.get_name() for part in parts()].count(name) == many, f"{many} × {name}")
+
+
 # What the real sam-jail replies, also where it refuses.
 def sam(*args):
     done = subprocess.run(["sam-jail", "--json", *args], check=False, stdout=subprocess.PIPE)
@@ -854,7 +868,7 @@ for folder in "home/own", "home/own/in":
     choose("Add a Folder…", "Add a Folder", f"~/{folder[5:]}")
     at(folder, "Read")
     see(folder, lambda part, end=folder: part.get_name().endswith(end))
-assert [part.get_name() for part in parts()].count("Extra read-only folders") == 1
+count("Extra read-only folders", 1)
 label("Extra read-only folders", "\nSome access: read ")
 for _ in range(2):
     go("home/own")
@@ -1359,10 +1373,10 @@ for end in "Cancel", "Dismiss", "Escape":
         gone("SAM unpacks the app")
     else:
         press(update)
+        see("SAM looks at the app")  # Until then, an older note may have an × too.
         press(end)
     time.sleep(1)  # More than the end takes.
-    said = "SAM looks", "SAM Did Not", "A question"
-    assert not any(text in part.get_name() for part in parts() for text in said)
+    none("SAM looks", "SAM Did Not", "A question")
 run("rm", "stand-in/late")
 
 # The page of a new app takes no yes in its first half second. SAM refuses a
@@ -1375,6 +1389,7 @@ run("touch", "stand-in/slow")
 to("Older windows (X11)")
 key("space")
 creates(False)
+see("Older windows (X11)", lambda part: not has(part, "SENSITIVE"))
 time.sleep(1)  # A page that asks has a button that works by now.
 creates(False)
 run("rm", "stand-in/slow")
@@ -1406,7 +1421,7 @@ run("rm", "stand-in/slow")
 see('SAM updated "Example"')
 time.sleep(1)  # More than a page takes to come.
 see("AppImages found")
-assert not any("Launch" in part.get_name() for part in parts())
+none("Launch")
 
 # A change that makes another setting risky, too, leads to the top of the page. It
 # does so beneath a message, after which the keyboard is there.
@@ -1443,7 +1458,7 @@ see("SAM still adds another app. Open this one after that.")
 run("rm", "stand-in/slow")
 see('SAM updated "Example"')
 time.sleep(1)  # More than a question takes to come.
-assert not any(says in part.get_name() for part in parts() for says in ("It is about this", "A question"))
+none("It is about this", "A question")
 
 # One add at a time: a second file is refused above the first one's question.
 # After the yes there is no Cancel any more, and the × only hides the note.
@@ -1594,7 +1609,7 @@ run("grim", "lost.png")
 run("rm", "stand-in/slow")
 for _ in range(2):
     time.sleep(1)  # More than SAM's answer takes.
-    assert [part.get_name() for part in parts()].count("Less safe") == 2  # A row, and its text.
+    count("Less safe", 2)  # A row, and its text.
     run("touch", "stand-in/end")
 gone("Less safe")
 
@@ -1620,7 +1635,7 @@ gone("Less safe")
 # the log. Where SAM ends without a word, the window claims no more.
 see("No fence")
 time.sleep(1)  # More than SAM's answer takes.
-assert not any("exited normally" in part.get_name() for part in parts())
+none("exited normally")
 
 # A start that fails after the person went back leads to the app's log from
 # wherever they are, here from this computer.
@@ -1710,7 +1725,7 @@ key("F5 Escape")
 see("AppImages found")
 run("rm", "stand-in/slow")
 time.sleep(1)  # More than SAM's answer takes.
-assert not any("missing field" in part.get_name() for part in parts())
+none("missing field")
 for pixels in "480x860", "1180x800":
     size(pixels)
     pick("appimage-example-1")
