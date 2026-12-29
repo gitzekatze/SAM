@@ -412,18 +412,24 @@ key("Escape")
 top("calm")
 
 # This computer and the log open over the app, whose row stays marked. The way
-# back, its row and another app's all lead on from there.
+# back, its row and another app's all lead on from there. From its row the
+# keyboard comes to the page, which is the same as before.
 key("F10 Up Up Up Return")
 see("Apps Can Run Here")
 chosen("appimage-calm-1")
 key("Escape")
 gone("Apps Can Run Here")
+pick("appimage-calm-1")
+top("calm")
+go("Rarely Needed")
+key("space")
 for id, name in ("appimage-calm-1", "calm"), ("appimage-asks-1", "asks"):
+    see("Open links without asking")
     press("Show the Log")
     see("Log of appimage-calm-1")
     pick(id)
     gone("Log of")
-    see(f"Start {name}")
+    top(name)
     chosen(id)
 
 # A screen reader can open an app from its row too.
@@ -489,9 +495,10 @@ back("appimage-asks-1")
 widen("360x294")
 pick("appimage-asks-1")
 top("asks")
-key("Escape")
-pick("appimage-asks-1")
+key("Escape Return")
 time.sleep(1)  # More than the slide takes.
+if any(listed(part, "appimage-asks-1") for part in parts()):
+    pick("appimage-asks-1")  # The list was built anew just then, without a row for the key.
 top("asks")
 press("Remove…")
 press("Remove")
@@ -501,17 +508,29 @@ size("1000x860")
 key("F10 Up Return")
 assert gui.wait(20) == 0
 
-# This window runs without the toolkit's animations, whose end comes in another
-# order then. The toolkit asks the desktop first: GDK_DEBUG has it read the file.
-# A first list that hangs ends by Cancel. Where apps cannot run, the empty list
-# says so, and leads to why.
+# Without the toolkit's animations the way back ends in another order. The
+# toolkit asks the desktop first: GDK_DEBUG has it read the file.
 run("mkdir", "-p", "home/.config/gtk-4.0")
 write("home/.config/gtk-4.0/settings.ini", "[Settings]\ngtk-enable-animations=false\n")
+size("480x860")
+gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui"])
+pick("appimage-example-1")
+top("<b> & _x")
+back("appimage-example-1")
+size("1000x860")
+see("Select an App")
+chosen()
+key("F10 Up Return")
+assert gui.wait(20) == 0
+run("rm", "home/.config/gtk-4.0/settings.ini")
+
+# A first list that hangs ends by Cancel. Where apps cannot run, the empty list
+# says so, and leads to why.
 write("stand-in/doctor.json", '{"ok": true, "data": {"can_run": false, "points": []}}')
 replies = open("stand-in/list.json").read()
 write("stand-in/list.json", '{"ok": true, "data": {"apps": [], "found": []}}')
 run("touch", "stand-in/hangs")
-subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui"])
+subprocess.Popen(["stand-in/sam-jail-gui"])
 press("Cancel")
 see("SAM Cannot Read Its Apps")
 run("rm", "stand-in/hangs")
@@ -610,8 +629,20 @@ key("space")
 go("Open links without asking")
 named()
 
-# A removal that takes long leaves the keyboard where the person went meanwhile.
+# After a no the keyboard comes back to the row, also where SAM's next look at
+# the app takes long.
 size("1000x860")
+go("Older windows (X11)")
+key("space")
+see("A question")
+run("touch", "stand-in/slow")
+answer("Cancel", "Escape")
+gone("A question")
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+run("rm", "stand-in/slow")
+at("Older windows (X11)", "Off")
+
+# A removal that takes long leaves the keyboard where the person went meanwhile.
 run("touch", "stand-in/slow")
 press("Remove…")
 press("Allow")
@@ -651,6 +682,8 @@ assert not any("exited normally" in part.get_name() for part in parts())
 # wherever they are, here from this computer.
 run("touch", "stand-in/dies")
 press("Start <b> & _x")
+see("Less safe")
+time.sleep(2)  # A second after the start the page is built once more.
 back("appimage-example-1")
 key("F10 Up Up Up Return")
 press("Cancel the check")
@@ -661,8 +694,31 @@ key("Return")
 see("Log of appimage-example-1")
 time.sleep(1)  # More than a page takes to go.
 at("What the app printed")
+
+# The way back from this computer leads to that log, with no app open below.
+size("1000x860")
+key("F10 Up Up Up Return")
+press("Cancel the check")
+see("It was stopped")
 key("Escape")
+time.sleep(1)  # More than a page takes to go.
+see("Log of appimage-example-1")
+key("Escape")
+see("Select an App")
+
+# The keyboard comes back from the message of a failed start, though the page is
+# built anew beneath it.
 pick("appimage-example-1")
+press("Start <b> & _x")
+see("Less safe")
+run("touch", "stand-in/end")
+see("Is in an Unknown State")
+gone("Less safe")
+go("Close")
+key("Return")
+at("No fence")
+
+size("480x860")
 run("touch", "stand-in/end")
 press("Start <b> & _x")
 see("Is in an Unknown State")
