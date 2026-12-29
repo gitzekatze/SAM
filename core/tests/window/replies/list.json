@@ -3,6 +3,9 @@
     {"app": "appimage-example-1", "name": "Example", "icon": "", "running": false, "state": "ready", "says": "",
      "shown": "/home/u/Example-1.AppImage", "lost": []}
   ],
+  "left": [
+    {"app": "appimage-old-1", "name": "Old", "icon": "", "running": false, "state": "add-again", "says": "You removed it and kept what it saved. Add its AppImage again to use that."}
+  ],
   "found": [
     {"path": "/home/u/Downloads/Example-2.AppImage", "shown": "/home/u/Downloads/Example-2.AppImage", "for": "appimage-example-1"}
   ],

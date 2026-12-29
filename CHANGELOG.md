@@ -29,6 +29,16 @@ words.
 - Presets, repair tools, translations and updates by SAM itself were parts of
   the earlier SAM and are not in this one. Its whole code and its notes stay
   in the history under the tag `archive/todays-sam`.
+- When you remove an app, or all of SAM, SAM asks whether to keep what was saved:
+  logins, settings and files. The app's AppImage gets them back when you add it
+  again, after a question. On a terminal the answer is now the word "delete" or
+  "keep" and no longer "y", and a script keeps the files with `--keep-data`. In
+  the window, *Remove…* still deletes everything.
+  [The guide](docs/guide.md#remove-an-app) says how it works. Do not go back to
+  an older copy of this new SAM while it keeps such files: that one calls the
+  app broken and advises to remove it, which deletes them.
+- On the command line, SAM closes an app that runs before it removes it, once you
+  said yes. In the window, you still close it yourself first.
 - An app can use your game controllers with a permission of its own, also one
   that you plug in or switch on while the app runs.
   [Permissions](docs/permissions.md#game-controllers) says which programs find

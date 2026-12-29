@@ -965,8 +965,8 @@ or anything rated *Dangerous*. A proposal grants nothing by itself.
 - **Changing a setting:** where the app could do something new that is rated
   *Think twice* or *Dangerous*, also only together with another setting. SAM
   stores what is rated lower, or takes something away, without a question.
-- **Removing an app,** and removing all: always, as what the app saved goes
-  too.
+- **Removing an app,** and removing all: always, and whether what the app saved
+  goes too. Here a "y" is no yes, but only the word "delete" or "keep".
 
 Enter alone is a no. The question and the answer both need a terminal, and
 what you typed before the question answers nothing. Where SAM can ask nobody,
@@ -978,7 +978,8 @@ only for a new app, or for the same AppImage added again, where no permission
 is rated *Think twice* or *Dangerous* and no folder leads elsewhere than you
 confirmed. For another AppImage than before it needs the file's checksum too
 (`--checksum`), and for any other permissions the checksum and a permissions
-file. Otherwise SAM adds nothing and hands over the text, the ratings and the
+file. Where the file would get what a removed app saved, `--yes` always needs the
+app's ID too (`--for`). Otherwise SAM adds nothing and hands over the text, the ratings and the
 checksum to confirm. With `--yes`, a permissions file always needs the checksum
 beside it; without the checksum SAM refuses at once and hands over nothing.
 [How SAM replies to
@@ -990,7 +991,8 @@ refuses any other checksum, also where it could ask you.
 
 **For SAM's window** and other programs that ask you for SAM, `--ask` hands
 the question over with every rating, and only the word "yes" in full, given
-after the question, is a yes. For a new app without a permissions file, the
+after the question, is a yes, or the word "keep" to a removal that offers it.
+For a new app without a permissions file, the
 program can also answer with a change of one setting. SAM then judges the
 settings and all places anew and asks again, and adds the app only with a yes
 to the last question. SAM's window decides nothing itself: it runs `sam-jail`,
@@ -1059,13 +1061,41 @@ confirm.
 and its menu entry. The AppImage stays. SAM finds the folder by the ID you
 name and never by a path in the app's record, so a changed record cannot make
 it delete anything else. It follows no link, and stops where something is
-mounted in the app's folder. `sam-jail uninstall` does the same for all apps,
-and then removes SAM's own folders.
+mounted in the app's folder. If the app runs, SAM closes it first, but only
+after a question that said so. If the ID stands for another app by the time of
+your answer, SAM closes and removes nothing. `sam-jail uninstall` does the same
+for all apps, but leaves those that run, and then removes SAM's own folders.
 
 What SAM leaves, and names, is a menu entry whose command you changed, and a
 folder that holds something SAM did not make.
 
-*Proven by:* `sam_lists_every_app_and_stops_and_removes_the_one_named_alone`, `life-cycle-a-changed-record-makes-remove-delete-only-the-apps-own-folder`, `life-cycle-a-record-whose-id-climbs-out-goes-with-the-apps-own-folder`.
+**What the app saved** goes too, or stays if you say so. Then SAM keeps the
+app's private home, its settings, its icon and its record, for your account
+alone as before, and looks at nothing in that home. SAM first notes the removal
+in the record, so the app does not start any more, also where the removal was
+stopped half-way. To end such a removal, run the same command again. Unless the
+command itself holds your answer, SAM asks again, and you can still keep what
+the app saved. SAM keeps nothing where the settings were changed outside SAM and
+you have not confirmed them, or where it cannot read them: it says so, and
+offers only to delete all.
+
+Kept files may hold logins, so it matters who gets them. SAM gives them to an
+AppImage only with your yes to a question that says so, or with a script's yes
+that names the removed app:
+
+- An AppImage at the path of the removed app may be another program by now, such
+  as a new download with the same name. SAM says whether the content is another,
+  and advises you to agree only if you know who made the file. Where another app
+  has come from that path since, the file is that app's.
+- An AppImage at any other path becomes an app of its own with an empty home,
+  unless you name the removed app with `--for`.
+- The list offers no file for a removed app.
+
+**Limit.** Where the AppImage at the old path is unchanged, SAM cannot tell
+whether you want the app back or a fresh start. The question says how to get a
+fresh start: answer no, and delete the kept files first.
+
+*Proven by:* `sam_lists_every_app_and_stops_and_removes_the_one_named_alone`, `a_changed_appimage_keeps_its_settings_and_never_starts_half_taken`, `a_program_asks_for_sam_and_only_the_full_word_is_a_yes`, `sam_asks_before_it_grants_a_risk_or_deletes_an_app`, `life-cycle-a-changed-record-makes-remove-delete-only-the-apps-own-folder`, `life-cycle-a-record-whose-id-climbs-out-goes-with-the-apps-own-folder`.
 
 ## The menu entry
 
@@ -1126,7 +1156,7 @@ No test proves that SAM never tries. What there is:
 
 | Where | What |
 |---|---|
-| `~/.local/share/sam-jail/apps/ID/` | The unpacked app, its icon, its settings, its record (the app's name, the AppImage's path and checksum, where granted folders led, names on the bus) and its private home |
+| `~/.local/share/sam-jail/apps/ID/` | The unpacked app, its icon, its settings, its record (the app's name, the AppImage's path and checksum, where granted folders led, names on the bus) and its private home. Of an app that you removed, only what you kept |
 | `~/.local/share/sam-jail/apps/.adding-…` | The working folder of an add, with the copy of the AppImage and what it unpacks, up to several GiB. It goes when the add ends; one that a killed add left goes at the next add or `sam-jail list` |
 | `~/.local/share/sam-jail/searched/` | A link to each folder and AppImage that you added with `sam-jail locations` or in the window, also by opening an AppImage with SAM |
 | `~/.local/state/sam-jail/logs/ID/` | The logs of the last five starts |
@@ -1157,7 +1187,7 @@ Besides these:
   Some programs do not find a [game controller](permissions.md#game-controllers)
   yet.
 - **What an app saves in its private home** is not in your real home. It goes
-  when you remove the app. So that apps find the user folders you grant, SAM
+  when you remove the app, unless you keep it. So that apps find the user folders you grant, SAM
   names those that a start shows, and no others, in a `user-dirs.dirs` in the
   private home at each start. It leaves out one whose path programs would read
   differently, as with a quote or a dollar sign in it.
