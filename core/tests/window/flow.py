@@ -228,7 +228,8 @@ def widen(narrow):
 
 
 # This computer, by the real sam-jail: every point, in SAM's own words. The
-# keys alone go through the menu, whose lines have no names here. The button to
+# keys alone go through the menu, whose lines have no names here. The keyboard
+# goes along to the page: else Escape would not lead back from it. The button to
 # press first is in SAM's green, whatever accent the desktop has.
 gui = subprocess.Popen(["sam-jail-gui"])
 see("No Apps Yet")
@@ -243,6 +244,7 @@ for point in sam("doctor")["points"]:
     see(point["says"])
 named()
 run("grim", "this-computer.png")
+at("Bubblewrap: ")
 key("Escape")
 see("Add Your First App")
 gone("Apps Can Run Here")
@@ -465,6 +467,7 @@ top("calm")
 key("F10 Up Up Up Return")
 see("Apps Can Run Here")
 chosen("appimage-calm-1")
+at("Bubblewrap: ")
 key("Escape")
 gone("Apps Can Run Here")
 pick("appimage-calm-1")
@@ -773,12 +776,18 @@ see("Log of appimage-example-1")
 time.sleep(1)  # More than a page takes to go.
 at("What the app printed")
 
-# The way back from this computer leads to that log, with no app open below.
+# The way back from this computer leads to that log, with no app open below. The
+# keyboard is on the page also where the check takes longer than the page takes
+# to come.
 size()
 see("Log of appimage-example-1")
 key("F10 Up Up Up Return")
-press("Cancel the check")
+see("Cancel the check")
+time.sleep(1)  # More than a page takes to come.
+at("Cancel the check")
+key("Return")
 see("It was stopped")
+at("Check Again")
 key("Escape")
 time.sleep(1)  # More than a page takes to go.
 see("Log of appimage-example-1")
