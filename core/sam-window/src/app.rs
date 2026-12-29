@@ -14,7 +14,7 @@
 use crate::call::{in_terminal, sam, until, Ended, Info, Row};
 use crate::list::icon;
 use crate::window::{below, focus, page, Main, Run};
-use crate::{ask, pages};
+use crate::{ask, look, pages};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use glib::clone;
@@ -125,7 +125,7 @@ impl AppPage {
             // The person went back meanwhile.
             _ if !self.stays() => {}
             Ok(mut info) => {
-                // Both have their place, and are no change of the rest.
+                // It has its place, and is no change of the rest.
                 let running = take(&mut info.app.running);
                 // The focus does not go with the button that closed the app.
                 if !running && self.banner.focus_child().is_some() {
@@ -139,11 +139,11 @@ impl AppPage {
                 if gtk::prelude::GtkWindowExt::focus(&window).is_none() {
                     self.again.set(true);
                 }
-                let (lost, mut warns) = (take(&mut info.lost), vec![]);
+                let mut warns = vec![];
                 let runs = self.main.runs.borrow();
                 let said = runs.iter().filter(|run| run.0 == self.id);
-                said.for_each(|run| first(&mut warns, &run.2));
-                lost.iter().for_each(|lost| first(&mut warns, lost));
+                let all = said.map(|run| &run.2).chain(&info.app.lost);
+                all.for_each(|says| first(&mut warns, says));
                 let hints = self.hints(&info);
                 let now = Shown { info, warns, hints };
                 if self.again.get() || self.shown.borrow().as_ref() != Some(&now) {
@@ -256,8 +256,9 @@ impl AppPage {
     }
 
     // Shows at once, on the page of the app that is open, what SAM says of its
-    // start with the mark `own`, if that is new there: the next read may take
-    // long. Why the app failed is not among it: SAM says that in its reply.
+    // start with the mark `own`, if that is new there: the next read, which
+    // brings the labels in line, may take long. Why the app failed is not among
+    // it: SAM says that in its reply.
     fn hears(&self, own: &Rc<()>, note: &str) {
         let run = (self.id.clone(), own.clone(), note.to_owned());
         self.main.runs.borrow_mut().push(run);
@@ -270,6 +271,7 @@ impl AppPage {
                 open.show(now);
             }
         }
+        self.main.refresh();
     }
 
     // Why the app failed: the reason SAM found, or else how it ended and all
@@ -435,6 +437,12 @@ impl AppPage {
         let hints: Vec<_> = now.hints.iter().map(hint).collect();
         hints.iter().for_each(|row| head.add(row));
         seen.extend(hints);
+        // How the app is, and what it may do, at a glance.
+        let mut labels = vec![look::state(app.is())];
+        labels.extend(look::tags(&info.rows));
+        let labels = look::room(&labels);
+        labels.set_margin_top(12);
+        head.add(&labels);
         shown.add(&head);
         let rare = ask::expander("Rarely Needed");
         rare.set_expanded(self.rare.get());
@@ -499,7 +507,10 @@ impl AppPage {
         if on_top && !aside {
             // At once, and to its place once that has a layout: a list that is
             // built anew in between would put the keyboard back to its own row.
-            self.content.child_focus(gtk::DirectionType::TabForward);
+            // Not after a change, whose row a screen reader would tell second.
+            if changed.is_none() {
+                self.content.child_focus(gtk::DirectionType::TabForward);
+            }
             focus(&changed.unwrap_or_else(|| seen.into_iter().next().unwrap_or(named).upcast()));
         }
         self.shown.replace(Some(now));

@@ -138,17 +138,19 @@
 //   ends with 127 when the app never ran in its box (SAM's helper never
 //   reported its start), so a script never goes on as if it had, or with 143
 //   when SAM was asked to close before the app ran.
-// - list: an app's `icon` (a file) and what its state `says`; a found file's
+// - list: an app's `icon` (a file), what its state `says`, and what its starts
+//   that run lack of Landlock (`lost`, a list of sentences); a found file's
 //   path as it may be `shown`; and beside both lists, what SAM `says` where
 //   it may not have found all.
 // - locations: a location's path as it may be `shown`.
-// - info: the same, whether the app is a `terminal` program, what its starts
-//   that run lack of Landlock (`lost`, a list of sentences), which entries of
+// - info: the same, whether the app is a `terminal` program, which entries of
 //   `others` start its AppImage without SAM, and its `rows` in the page's
 //   order. A row's `words` (sam::risk) say what it gives the app beside the
 //   rest, for one that is off what its first choice would give, and at the
 //   end why SAM shows its folder read-only although the app may change it;
-//   for one rated "refused" they say why a place rule refuses it. A row
+//   for one rated "refused" they say why a place rule refuses it. Its `label`
+//   is a word or two for a glance at what is on, empty where SAM has none;
+//   rows may share one, as the folders that the person added do. A row
 //   without choices only tells something, but for the one with the key
 //   "folder:", which adds a folder. A broken app has no rows. The `path` and
 //   the `key` are exact, to hand back and not to show; the rest may be shown.

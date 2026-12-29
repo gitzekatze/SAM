@@ -68,13 +68,14 @@ jobs:
   # What needs no box: the form of the code, the scripts and workflows, the
   # window's menu entry and the size. It runs on ARM too, for Clippy: some of
   # the core's tests are compiled on x86 alone, and what they use must not be
-  # left unused on ARM. The steps that read files alone run on x86.
+  # left unused on ARM. The steps that read files alone run on x86. Ubuntu 24.04
+  # has older versions of the toolkit than the window needs (docs/build.md).
   core-lint:
     if: github.event_name != 'schedule'
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        runner: [ubuntu-26.04, ubuntu-26.04-arm]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     permissions: { contents: read }

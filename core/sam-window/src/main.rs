@@ -7,6 +7,7 @@ mod app;
 mod ask;
 mod call;
 mod list;
+mod look;
 mod pages;
 mod window;
 
@@ -24,6 +25,7 @@ fn main() -> glib::ExitCode {
         .build();
     app.connect_startup(|app| {
         gtk::Window::set_default_icon_name(ID);
+        look::load();
         // F10 opens the menu, as in every GTK window.
         let keys = [
             ("win.add", "<Control>o"),
