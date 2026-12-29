@@ -27,6 +27,7 @@ look = [
 ]
 
 [expect]
+added = "unpacked"
 look = [
     { exists = true, same_place = true },
     { exists = false },
