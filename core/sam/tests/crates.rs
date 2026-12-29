@@ -1,4 +1,5 @@
-// What SAM is built from, and the manual page that comes with it.
+// What SAM is built from, the manual page that comes with it, and what its
+// window says of the core by itself.
 
 use sam::record::{APPS, STATE};
 use std::fs;
@@ -43,6 +44,24 @@ fn no_shipped_code_names_a_variable_of_sams_own() {
     let shipped = [named("src"), named("../sam-window/src")].concat();
     assert!(shipped.is_empty(), "{shipped:?}");
     assert!(named("tests").len() > 1);
+}
+
+// The window names the folders where SAM always looks, and those are the ones
+// that SAM searches.
+#[test]
+fn the_window_names_the_folders_where_sam_always_looks() {
+    let code = include_str!("../src/apps.rs");
+    let all = code.split_once("\nconst FOLDERS: [&str; 4] = [").unwrap().1;
+    let quoted = all.split_once("];").unwrap().0.split('"');
+    let all = quoted.skip(1).step_by(2);
+    let all: Vec<_> = all.map(|folder| format!("~/{folder}")).collect();
+    let (last, first) = all.split_last().unwrap();
+    let first = first.join(", ");
+    let says = format!("SAM always looks in your downloads folder, {first} and {last} too.");
+    let window = include_str!("../../sam-window/src/left.rs");
+    let words = window.split_whitespace().filter(|word| *word != "\\");
+    let window = words.collect::<Vec<_>>().join(" ");
+    assert!(window.contains(&says), "{says}");
 }
 
 // Also in a release, a number read from an AppImage that does not fit stops

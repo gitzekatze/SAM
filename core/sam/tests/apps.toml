@@ -205,8 +205,9 @@ unreadable:
 ''']
 
 # The person names folders and AppImages of their own, by any way to write one,
-# and again without harm; SAM keeps the real path of each. What is not there, is
-# neither, or has a name that is no text, SAM refuses. SAM looks into such a
+# and again without harm; SAM keeps the real path of each, and says what it added.
+# What is not there, is neither, or has a name that is no text, SAM refuses, and an
+# AppImage that is cut off too, each with its reason. SAM looks into such a
 # folder and two levels down, and shows each AppImage once, also where the whole
 # home is named too. It goes by no link, into no folder whose name begins with a
 # dot, but for one that the person names, nor Snap's, not into an app of its own,
@@ -227,7 +228,7 @@ for to in Own/One Own/a/Two Own/a/b/Three Own/a/b/c/Four Own/.dot/Five Own/snap/
     cp App.AppImage $to.AppImage
 done
 "$0" locations; lists; (cd Own; "$0" locations --add .); "$0" --json locations --add Own/a/../../Own; lists
-for no in Gone text n*; do "$0" locations --add $no; done
+head -c 224 App.AppImage >cut; for no in Gone text cut n*; do "$0" locations --add $no; done
 for no in Far Applications; do "$0" locations --remove $no; done
 ln -s "$HOME/Far" .local/share/sam-jail/searched/one; ln -s ../Far .local/share/sam-jail/searched/two
 echo "file:"; ln -s Far/in/Seven.AppImage by; "$0" --json locations --add by; lists; mv Far Away; lists | wc -l
@@ -242,17 +243,18 @@ for own in Own Own/.dot/ Own/drive; do "$0" locations --remove $own; done; "$0" 
 "$0" --json locations --add x*
 ''', '''
 "{root}/locations/Own/"
-{"data":{"locations":[{"path":"{root}/locations/Own/","shown":"{root}/locations/Own/"}]},"ok":true}
+{"data":{"added":"{root}/locations/Own/","locations":[{"path":"{root}/locations/Own/","shown":"{root}/locations/Own/"}]},"ok":true}
 {root}/locations/Own/One.AppImage can be added
 {root}/locations/Own/a/Two.AppImage can be added
 {root}/locations/Own/a/b/Three.AppImage can be added
 sam-jail: "Gone": No such file or directory (os error 2)
-sam-jail: "text": SAM can read no AppImage or folder there
-sam-jail: "n�": SAM can read no AppImage or folder there
+sam-jail: "{root}/locations/text" is not an AppImage: it does not start with an ELF program
+sam-jail: "{root}/locations/cut" is incomplete: its image is longer than the file, so the download probably broke off; download it again
+sam-jail: "{root}/locations/n�": SAM can read no AppImage or folder there
 sam-jail: "Far": you added no such path, and SAM always looks into the usual folders
 sam-jail: "Applications": you added no such path, and SAM always looks into the usual folders
 file:
-{"data":{"locations":[{"path":"{root}/locations/Far/in/Seven.AppImage","shown":"{root}/locations/Far/in/Seven.AppImage"},{"path":"{root}/locations/Own/","shown":"{root}/locations/Own/"}]},"ok":true}
+{"data":{"added":"{root}/locations/Far/in/Seven.AppImage","locations":[{"path":"{root}/locations/Far/in/Seven.AppImage","shown":"{root}/locations/Far/in/Seven.AppImage"},{"path":"{root}/locations/Own/","shown":"{root}/locations/Own/"}]},"ok":true}
 {root}/locations/Far/in/Seven.AppImage can be added
 {root}/locations/Own/One.AppImage can be added
 {root}/locations/Own/a/Two.AppImage can be added
@@ -278,8 +280,8 @@ gone:
 "{root}/locations/Own/.dot/"
 "{root}/locations/Own/drive/"
 "{root}/locations/Own/drive/"
-{"data":{"locations":[]},"ok":true}
-{"data":{"locations":[{"path":"{root}/locations/x\u001b[31m/","shown":"{root}/locations/x[31m/"}]},"ok":true}
+{"data":{"added":"","locations":[]},"ok":true}
+{"data":{"added":"{root}/locations/x\u001b[31m/","locations":[{"path":"{root}/locations/x\u001b[31m/","shown":"{root}/locations/x[31m/"}]},"ok":true}
 ''']
 
 # An AppImage that an entry of the menu or of the login starts without SAM is

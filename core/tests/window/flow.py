@@ -205,10 +205,12 @@ def chosen(id=""):
 
 
 # The list holds `rows`, each an app's ID or a file's name, in this order, and
-# nothing else. No page of an app is open beside it.
+# nothing else. No page of an app is open beside it. The rows above it of where
+# SAM looks each have a button of their own.
 def lists(*rows):
     def fits(_):
         shown = [lines(part) for part in parts() if part.get_role_name() == "list item"]
+        shown = [one for one in shown if not any(line.endswith(" off the list") for line in one)]
         return len(shown) == len(rows) and all(row in one for row, one in zip(rows, shown))
 
     see("sam-jail-gui", fits)
@@ -353,6 +355,7 @@ named()
 run("grim", "locations.png")
 key("Escape")
 nothing()
+on("alone.AppImage")
 
 # The × takes one off the list, and deletes no file. The keyboard goes on to the
 # next row, and from the last one to the button that adds a folder.
@@ -373,6 +376,29 @@ for change, shows in ("--add", see), ("--remove", gone):
     run("sam-jail", "locations", change, "home/games")
     key("F5")
     shows("games off the list")
+
+# Of several things that another program opens with SAM at once, all join the
+# list, a folder also by a link to it, and the page of the first AppImage opens.
+# What is neither, SAM names.
+write("home/note.txt", "A note\n")
+run("ln", "-s", "games", "home/link")
+all_of_it = "home/alone.AppImage", "home/games/", "home/games/in/puzzle.AppImage"
+run("sam-jail-gui", "home/note.txt", "home/link", all_of_it[0], all_of_it[2])
+see('"note.txt" is not an AppImage')
+see('The app calls itself "calm"')
+at("Some access: ")
+chosen("alone.AppImage")
+see("puzzle.AppImage off the list")
+named_there = [one["path"] for one in sam("locations")["locations"]]
+assert len(named_there) == 3 and all(map(str.endswith, named_there, all_of_it))
+key("Escape")
+nothing()
+on("alone.AppImage")
+for one in all_of_it:
+    run("sam-jail", "locations", "--remove", one)
+key("F5")
+see("No locations of your own yet")
+at(single)
 
 # A second start opens no window of its own, but hands over its file, and ends.
 # The file's page opens. Its head says how risky the app is as a whole, with the
