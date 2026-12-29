@@ -864,6 +864,21 @@ run("swaymsg", "output * power on")
 top("<b> & _x")
 see("Said after")
 
+# Who went to another page after that yes stays there.
+gone('SAM updated "Example"')
+run("touch", "stand-in/slow")
+press(update)
+press("Allow")
+gone("A question")
+key("F10 Up Up Up Up Return")
+see("New preset")
+run("rm", "stand-in/slow")
+see('SAM updated "Example"')
+time.sleep(1)  # More than a page takes to come.
+see("New preset")
+key("Escape")
+see("Said after")
+
 # It goes with the app, too: one of the same ID that comes later is another add.
 for old, new in ("example", "other"), ("other", "example"):
     run("sed", "-i", f"s/appimage-{old}-1/appimage-{new}-1/", "stand-in/list.json")
