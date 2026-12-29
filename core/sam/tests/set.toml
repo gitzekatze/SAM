@@ -452,7 +452,7 @@ desktop.gpu=True desktop.saved_logins=True format=1
 With this change, appimage-app-1 may
 - [Harmless] show windows
 - [Think twice] read your typing in all X11 apps, capture and control them
-sam-jail: SAM changed nothing without your yes. Give it on a terminal. A script hands in all that the app may do: sam-jail add APPIMAGE --for ID --permissions FILE --checksum SUM --yes
+sam-jail: SAM changed nothing without your yes. Give it on a terminal. A script hands in all that an app may do: sam-jail add APPIMAGE --for appimage-app-1 --permissions FILE --checksum SUM --yes
 desktop.gpu=True desktop.saved_logins=True format=1
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] play sound and record the microphone
@@ -790,7 +790,9 @@ files.extra_folders=[{'path': '{root}/held/shared', 'access': 'read-write'}] for
 # One change for three apps, with one question that names each app that gets
 # something new, and not the second, which has it already. A no, a yes that breaks
 # off, and one that lies there before the question change no app; after a yes each
-# has it. While SAM asks, none of the three starts, and afterwards each does.
+# has it. While SAM asks, none of the three starts, and afterwards each does. Where
+# nobody can be asked, SAM names a script's command for each app, with "ID" for the
+# app, as that is another one in each; for one app alone it is that app's own.
 #
 # The words of `undo` take it back, without a question, as that only takes away;
 # their own `undo` asks again. Then a change of its own for each app, one of which
@@ -812,6 +814,7 @@ mkdir 'a=b' bin elsewhere; printf 'format = 1\ndesktop.x11 = true
 files.extra_folders = [{ path = "%s/a=b", access = "read-only" }]\n' "$PWD" >more.toml
 add; add Two more.toml; add Three; each $app $two $three; was=$(sums)
 ask no true $two $three desktop.x11=true; echo $?; kept
+change $two desktop.x11=true | tail -n 1; kept
 ask cut true $two $three desktop.x11=true | tail -n 1; kept
 echo yes >yes; "$0" --ask set $app $two $three desktop.x11=true <yes 2>/dev/null |
     grep -o -e '"ask"' -e '"answer":"[^"]*"'; kept
@@ -836,6 +839,8 @@ Let These Apps Do This? [Allow] With this change, the apps named in each line ma
 - [Think twice] read your typing in all X11 apps, capture and control them: appimage-app-1, appimage-three-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 1
+no app is changed
+sam-jail: SAM changed nothing without your yes. Give it on a terminal. A script hands in all that an app may do: sam-jail add APPIMAGE --for ID --permissions FILE --checksum SUM --yes
 no app is changed
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 no app is changed
