@@ -30,11 +30,17 @@ stop() {
     exit 1
 }
 ended() {
-    [ $? = 0 ] || echo "Stopped, and nothing is published. If GitHub has a draft $tag: delete it, do NOT publish it." >&2
-    rm -rf "$work"
-    gpgconf --reload gpg-agent
+    # Nothing cuts this short, neither a second Ctrl-C nor a closed terminal,
+    # which sends several signals in a row.
+    trap '' EXIT INT TERM HUP QUIT
+    gpgconf --reload gpg-agent || true
+    rm -rf "$work" || true
+    [ "$1" = 0 ] || echo "Stopped, and nothing is published. If GitHub has a draft $tag: delete it, do NOT publish it." >&2
+    exit "$1"
 }
-trap ended EXIT
+trap 'ended $?' EXIT
+# Not by way of "exit 130": a signal between that and ended would skip ended.
+trap 'ended 130' INT TERM HUP QUIT
 cd "$work"
 
 # GitHub lets only the maintainer's own account make a tag v...
