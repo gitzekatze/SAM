@@ -2,19 +2,23 @@
   "app": "appimage-example-1", "name": "<b> & _x", "icon": "", "running": false, "state": "ready", "says": "",
   "path": "/home/u/Example-1.AppImage", "shown": "/home/u/Example-1.AppImage", "terminal": false,
   "lost": [], "others": [],
-  "risk": "harmless", "raises": "Nothing that is on raises it",
+  "risk": "dangerous", "raises": "Set by the riskiest: Open links without asking",
   "groups": [
     {"title": "Overview", "line": "How much this app can reach with the settings below."},
+    {"title": "Network", "line": "Internet and connections to services on this computer."},
     {"title": "Display", "line": "How the app shows its windows."},
+    {"title": "Sound and devices", "line": "Audio and hardware the app may use."},
     {"title": "Files", "line": "Folders the app can see. Everything else in your home stays hidden, but for your fonts and themes."},
     {"title": "Desktop integration", "line": "Desktop services the app may use."},
     {"title": "Always", "line": "What the app may do whatever you set."}
   ],
   "rows": [
+    {"group": "Network", "key": "network.access", "title": "Network access", "line": "The internet, your local network and services on this computer.", "value": "full", "rating": "think-twice", "words": "use every network, and services on this computer", "label": "Full network", "rare": false, "proposal": "SAM recommends: No network", "hint": "The app may work without the network, as SAM did not propose it", "lacks": "", "choices": [{"value": "off", "title": "No network", "rating": ""}, {"value": "full", "title": "Full network", "rating": "think-twice"}]},
     {"group": "Display", "key": "desktop.x11", "title": "X11 / XWayland", "line": "The older way to show windows. Apps that use it can read each other's typing and windows.", "value": "off", "rating": "think-twice", "words": "read your typing in all X11 apps, capture and control them", "label": "", "rare": false, "proposal": "", "hint": "", "lacks": "", "choices": [{"value": "off", "title": "Off", "rating": ""}, {"value": "true", "title": "On", "rating": "think-twice"}]},
+    {"group": "Sound and devices", "key": "desktop.sound", "title": "Sound & microphone", "line": "Playing sound, and recording with your microphone.", "value": "true", "rating": "some-access", "words": "play sound and record your microphone", "label": "Sound & microphone", "rare": false, "proposal": "", "hint": "", "lacks": "PipeWire is not installed or does not run, so the app has no sound", "choices": [{"value": "off", "title": "Off", "rating": ""}, {"value": "true", "title": "On", "rating": "some-access"}]},
     {"group": "Files", "key": "files.user_folders.documents", "title": "Documents", "line": "The files in your Documents folder.", "value": "read-only", "rating": "harmless", "words": "read your Documents folder", "label": "Documents", "rare": false, "proposal": "SAM recommends: No access", "hint": "", "lacks": "", "choices": [{"value": "off", "title": "No access", "rating": ""}, {"value": "read-only", "title": "Read-only", "rating": "harmless"}, {"value": "read-write", "title": "Read & write", "rating": "some-access"}]},
     {"group": "Files", "key": "folder:", "title": "Add a _Folder…", "line": "", "value": "", "rating": "", "words": "", "label": "", "rare": false, "proposal": "", "hint": "", "lacks": "", "choices": []},
-    {"group": "Desktop integration", "key": "desktop.links_unasked", "title": "Open links without asking", "line": "Links and files open in other programs without a question.", "value": "off", "rating": "dangerous", "words": "start other programs and send data out by links, without a question", "label": "", "rare": true, "proposal": "", "hint": "", "lacks": "", "choices": [{"value": "off", "title": "Off", "rating": ""}, {"value": "true", "title": "On", "rating": "dangerous"}]},
+    {"group": "Desktop integration", "key": "desktop.links_unasked", "title": "Open links without asking", "line": "Links and files open in other programs without a question.", "value": "true", "rating": "dangerous", "words": "start other programs and send data out by links, without a question", "label": "Open links without asking", "rare": true, "proposal": "SAM recommends: Off", "hint": "", "lacks": "", "choices": [{"value": "off", "title": "Off", "rating": ""}, {"value": "true", "title": "On", "rating": "dangerous"}]},
     {"group": "Always", "key": "", "title": "Its AppImage", "line": "The file that the app came from.", "value": "", "rating": "harmless", "words": "read its AppImage, \"/home/u/Example-1.AppImage\"", "label": "", "rare": false, "proposal": "", "hint": "", "lacks": "", "choices": []}
   ]
 }}

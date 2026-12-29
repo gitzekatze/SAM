@@ -127,21 +127,53 @@ def at(name, state=""):
     see(name, lambda part: has(part, "FOCUSED") and (not state or stands(part, state)))
 
 
-# The page of the app `id` shows what the real sam-jail says of it, each thing
-# it may do as SAM has it, and in SAM's words, with a label where SAM has one.
+# sam-jail's code for a rating in words.
+def rated(code):
+    return code.replace("-", " ").capitalize()
+
+
+# Whether the part is the setting `row` of sam-jail's, and stands as SAM has it. It
+# has a label for its rating where something risky is on, and only there. A screen
+# reader hears what the row shows, and SAM's full sentence.
+def sets(part, row):
+    state = [one["title"] for one in row["choices"] if one["value"] == row["value"]]
+    if part.get_name() != row["title"] or not stands(part, *state):
+        return False
+    risky = row["value"] != "off" and row["rating"] in ("think-twice", "dangerous")
+    says = part.get_description()
+    would = ("Would let the app " in says) == (row["value"] == "off")
+    told = all(row[key] in says for key in ("line", "proposal", "words"))
+    return would and told and (rated(row["rating"]) in lines(part)) == risky
+
+
+# The page of the app `id` shows what the real sam-jail says of it: first how risky
+# all of it is together, then SAM's advice, and then each thing the app may do, in
+# SAM's groups and their order.
 def page(id):
     info = sam("info", id)
     see(info["says"])
-    for row in info["rows"]:
+    rows, groups = info["rows"], {group["title"]: group["line"] for group in info["groups"]}
+    heads = list(dict.fromkeys(row["group"] for row in rows))
+    if rows:
+        heads = ["Overview", *["Advice"] * any(row["hint"] for row in rows), *heads]
+        risk = rated(info["risk"]), info["raises"]
+        see("Risk of these settings", lambda part: all(says in lines(part) for says in risk))
+    texts = [row[key] for row in rows for key in ("line", "proposal", "hint", "lacks")]
+    texts += [groups.get(head, "") for head in heads]
+
+    def whole(_):
+        said = [(part.get_role_name(), part.get_name()) for part in parts()]
+        titles = [name for role, name in said if role == "label" and name in {*groups, "Advice"}]
+        return titles == heads and all(any(text in name for _, name in said) for text in texts)
+
+    see("sam-jail-gui", whole)
+    for row in rows:
         if row["label"]:
-            label(row["label"], f"{row['rating'].replace('-', ' ').capitalize()}: {row['words']}")
-        for one in row["choices"]:
-            if one["value"] == row["value"] and not row["rare"]:
-                name, state = row["title"], one["title"]
-                if len(row["choices"]) == 2:  # A switch, whatever its choices are called.
-                    state = "Off" if one["value"] == "off" else "On"
-                see(name, lambda part, n=name, s=state: part.get_name() == n and stands(part, s))
-                see(("Would let the app " if row["value"] == "off" else "") + row["words"])
+            label(row["label"], f"{rated(row['rating'])}: {row['words']}")
+        if row["choices"]:
+            see(row["title"], lambda part, row=row: sets(part, row))
+        else:
+            see(row["title"].replace("_", ""), lambda part, row=row: row["words"] in part.get_description())
     named()
 
 
@@ -168,7 +200,7 @@ def listed(part, id):
 # a second Enter neither starts nor removes nor closes it.
 def top(name):
     see(f"Launch {name}")
-    at("Its AppImage")
+    at("Risk of these settings")
 
 
 # The bin and the button that starts the app stand side by side, or one above
@@ -434,6 +466,8 @@ for leaves, where in ("Escape", "Select an AppImage"), ("F10 Up Up Up Return", "
     see("SAM proposed the settings below. Adjust them, then click Create Sandbox.")
     label("Not sandboxed")
     label("Risk of these settings: Think twice")
+    label("Think twice")
+    see("Set by the riskiest: Network access")
     see('The app calls itself "asks"')
     see("Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.")
     named()
@@ -456,14 +490,12 @@ run("sam-jail-gui", "asks.AppImage")
 at("Think twice: Network access")
 gone("Think twice: Open the file manager")
 to("Network access")
-key("space")
+key("space Up Return")
 see("The app has no internet")
 at("Think twice: X11 / XWayland")
 see("Think twice: Open the file manager")
 creates(True)
 turn("X11 / XWayland", "Off")
-go("Rarely Needed")
-key("space")
 turn("Open links without asking", "On")
 label("Risk of these settings: Dangerous")
 paints("d62839")
@@ -495,6 +527,16 @@ assert sorted(thing.split(" (r")[0] for thing in told) == sorted(may)
 assert open(f"{apps}asks-1/permissions.toml").read() == asked["permissions"]
 page("appimage-asks-1")
 chosen("appimage-asks-1")
+
+# A row that opens names what raises the risk, in the same lines as on the page
+# before, but nothing harmless.
+top("asks")
+go("What raises the risk")
+gone("Think twice: Network access")
+key("space")
+see("Think twice: Network access")
+see("Some access", lambda part: "GPU acceleration" in part.get_description())
+assert not any(part.get_name() == "Harmless" for part in parts())
 
 # Labels say at a glance how the app is and what it may do. What is risky is
 # amber.
@@ -575,7 +617,8 @@ answer("Close", "Return")
 gone("SAM Did Not Take the File")
 see('The app calls itself "calm"')
 label("Risk of these settings: Some access")
-see("The app has no internet")
+advice = 'The app has no internet, as "Network access" is off for it'
+see("sam-jail-gui", lambda _: [part.get_name() for part in parts()].count(advice) == 2)  # A row, and its text.
 to("Music")
 key("space Down Return")
 at("Music", "Read-only")
@@ -588,6 +631,13 @@ gone("Launch asks")
 page("appimage-calm-1")
 chosen("appimage-calm-1")
 run("grim", "app.png")
+
+# A piece of advice leads to the setting that it speaks of, and changes nothing.
+at("without SAM's box")
+go(advice)
+key("Return")
+at("Network access", "No network")
+assert 'access = "full"' not in open(f"{apps}calm-1/permissions.toml").read()
 
 # That entry is named as long as it starts the AppImage, also once the app may
 # do something else. What is harmless needs no question, and the keyboard stays
@@ -610,8 +660,6 @@ at("X11 / XWayland", "On")
 key("space")
 at("X11 / XWayland", "Off")
 
-go("Rarely Needed")
-key("space")
 go("Open links without asking")
 key("space")
 agree("Allow")
@@ -639,7 +687,7 @@ go("Its AppImage")
 press("Launch calm")
 see("The app runs")
 at("Its AppImage")
-for name in "Documents", "Add a Folder…", "Remove…":
+for name in advice, "Documents", "Add a Folder…", "Remove…":
     see(name, lambda part: not has(part, "SENSITIVE"))
 # A screen reader hears of a row in the list what its label and its second line
 # show.
@@ -730,10 +778,7 @@ key("Escape")
 gone("Apps Can Run Here")
 pick("appimage-calm-1")
 top("calm")
-go("Rarely Needed")
-key("space")
 for id, name in ("appimage-calm-1", "calm"), ("appimage-asks-1", "asks"):
-    see("Open links without asking")
     press("Show the Log")
     see("Log of appimage-calm-1")
     pick(id)
@@ -884,7 +929,7 @@ gone("AppImages found")
 beside(False)
 label("Sandboxed")
 label("appimage-asks-1")
-gone("Full network")
+see("sam-jail-gui", lambda _: not any("Think twice: " in part.get_description() for part in parts() if part.get_role_name() == "label"))
 run("grim", "narrow.png")
 size("1400x600")
 see("AppImages found")
@@ -963,15 +1008,20 @@ size("360x294")
 gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui"])
 
 
-def large(_):
+# Where all is on the screen that has a name: nothing is wider than the window.
+def places():
     all_here = [part for part in parts() if part.get_name() and part.get_component_iface()]
-    at = {(part.get_role_name(), part.get_name()): box(part) for part in all_here}
+    at = [((part.get_role_name(), part.get_name()), box(part)) for part in all_here]
+    return dict(at) if all(one.x >= 0 and one.x + one.width <= 360 for _, one in at) else {}
+
+
+def large(_):
+    at = places()
     above, below = (at.get(("toggle button", name)) for name in ("Sandboxed", "Not sandboxed"))
     app, file = (at.get(("label", name)) for name in ("Example", "Example-2.AppImage"))
     if None in (above, below, app, file):
         return False  # It is not all there yet.
-    both = above.y < below.y and app.height == file.height
-    return both and all(one.x >= 0 and one.x + one.width <= 360 for one in map(box, all_here))
+    return above.y < below.y and app.height == file.height
 
 
 see("Update appimage-example-1 by Example-2.AppImage")
@@ -992,6 +1042,23 @@ see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and fits
 see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and 0 <= box(part).x <= 360 - box(part).width)
 key("Escape")
 gone("Create Sandbox")
+see("AppImages found")
+
+# So has the page of an app, with a label beside a switch and beside a list. What
+# this computer lacks for the app stands at its top, and a piece of advice brings
+# the setting that it speaks of into sight.
+pick("appimage-example-1")
+top("<b> & _x")
+gone("AppImages found")
+see("PipeWire is not installed or does not run")
+see("Update from a File…", lambda part: button(part, "Update from a File…", True) and places())
+run("grim", "large-text-app.png")
+go("The app may work without the network")
+key("Return")
+at("Network access", "Full network")
+see("Network access", lambda part: "Think twice" in lines(part) and 0 <= box(part).y < 294)
+run("grim", "large-text-advice.png")
+key("Escape")
 see("AppImages found")
 size()
 key("F10 Up Return")
@@ -1134,7 +1201,8 @@ waited = int(run("cat", "stand-in/given")) - int(run("cat", "stand-in/asked"))
 print("ok   nanoseconds before the yes on a page:", waited)
 assert waited > 5e8
 assert run("cat", "stand-in/answer") == b"yes\n"
-at("Said after")
+top("<b> & _x")
+see("Said after")
 back("appimage-example-1")
 
 # After that yes the person may go elsewhere. SAM goes on, and stays where they
@@ -1159,7 +1227,7 @@ for message in False, True:
     to("Network access")
     if message:
         run("touch", "stand-in/slow")
-    key("space")
+    key("space Up Return")
     if message:
         run("stand-in/sam-jail-gui", "second")
         see("SAM Did Not Take the File")
@@ -1206,11 +1274,19 @@ waited = int(run("cat", "stand-in/given")) - int(run("cat", "stand-in/asked"))
 print("ok   nanoseconds before the yes:", waited)
 assert waited > 5e8
 
-# What SAM says after the yes stands on the app's page, until the app may do
-# something else.
+# What SAM says after the yes stands on the app's page, until the person changes
+# something there. A no is no change.
 see("Said after")
-run("sed", "-i", "s/read its/read an/", "stand-in/info.json")
-key("F5")
+go("X11 / XWayland")
+key("space")
+answer("Cancel", "Escape")
+at("X11 / XWayland", "Off")
+see("Said after")
+key("space")
+press("Allow")
+see("SAM Has Something to Say About")
+answer("Close", "Return")
+at("X11 / XWayland", "Off")
 gone("Said after")
 
 # Enter and Escape mean no. What SAM said before a question stands with it, after
@@ -1264,8 +1340,6 @@ press("Cancel")
 top("<b> & _x")
 run("rm", "stand-in/hangs")
 go("X11 / XWayland")
-go("Rarely Needed")
-key("space")
 go("Open links without asking")
 named()
 
@@ -1288,9 +1362,9 @@ run("touch", "stand-in/fails")
 key("space")
 press("Allow")
 see("SAM Did Not Finish the Change of appimage-example-1")
-run("sed", "-i", "s/read an/read one/", "stand-in/info.json")
+run("sed", "-i", "s/app came from/app comes from/", "stand-in/info.json")
 key("F5")
-gone("read an AppImage")
+gone("The file that the app came from")
 answer("Close", "Return")
 gone("SAM Did Not Finish")
 time.sleep(1)  # More than the toolkit takes to place the keyboard.
@@ -1322,7 +1396,8 @@ run("swaymsg", "output * power off")
 run("rm", "stand-in/slow")
 see("Renamed")
 run("swaymsg", "output * power on")
-at("Said after")
+top("<b> & _x")
+see("Said after")
 size("480x860")
 
 # A lost protection shows at once, while SAM's reply and the next look at the
