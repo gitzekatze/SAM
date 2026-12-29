@@ -747,10 +747,10 @@ named()
 run("wtype", "Mine")
 key("Return")
 see("Nothing is on")
-to("Music")
+to("Videos")  # Which calm lacks, so SAM asks before it gets the preset.
 key("space Down Return")
 time.sleep(1)  # More than SAM takes to store it and to build the page anew.
-at("Music", "Read-only")
+at("Videos", "Read-only")
 run("grim", "preset.png")
 key("Escape")
 see("Mine", lambda part: has(part, "FOCUSED") and "Harmless" in lines(part))
