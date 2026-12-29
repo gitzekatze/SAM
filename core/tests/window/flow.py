@@ -526,11 +526,14 @@ creates(True)
 label("Risk of these settings: Some access")
 gone("Think twice: ")
 
-# A change that makes the setting itself risky leaves the keyboard there. So that
-# row says in sight, and not only in its tooltip, what the yes would grant.
+# A change that makes the setting itself risky leaves the keyboard there. So the
+# text of that row, and not only its tooltip, says what the yes would grant. The
+# row of an added folder does so in any case, as it may be a link.
 turn("Open the file manager", "On")
 words = "open any address"
 see("", lambda part: part.get_name() == "Open the file manager" and any(words in line for line in lines(part)))
+choose("Add a Folder…", "Add a Folder", "~/link")
+see("home/link", lambda part: part.get_name().endswith("/link") and any(", which leads to " in line for line in lines(part)))
 assert sam("list")["apps"] == []
 key("Escape")
 see("Select an AppImage")
