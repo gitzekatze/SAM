@@ -10,12 +10,12 @@
 # file called "stuck", and asks as it is told to end. It asks about an update,
 # once `late` is gone, and about a file called "x11", both rated "Think twice",
 # with a note before; about one called "long", in many words; about one called
-# "new", which has the page of new.json, and where it refuses to turn X11 on, once
-# `slow` is gone, but does so itself after any other change; and about one called
-# "unrated", without a rating. It writes the answer down and when it asked and got
-# it, and after a yes it is done once `slow` is gone, with a note then, or it
-# fails where `fails` is there. Any other file is to unpack itself first. set and
-# remove ask and wait in the same way, remove without a note.
+# "new", which has the page of new.json with the button "Create Sandbox", and where
+# it refuses to turn X11 on, once `slow` is gone, but does so itself after any other
+# change; and about one called "unrated", without a rating. It writes the answer
+# down and when it asked and got it, and after a yes it is done once `slow` is gone,
+# with a note then, or it fails where `fails` is there. Any other file is to unpack
+# itself first. set and remove ask and wait in the same way, remove without a note.
 stopped() {
     echo '{"note": "A note"}'
     echo '{"ok": false, "error": "It was stopped"}'
@@ -27,8 +27,9 @@ gone() {
 asks() {
     [ "$2" != add ] || echo '{"note": "Said before"}'
     date +%s%N >asked
-    says='"title": "A question", "button": "Allow", "says": "It is about this\nIt may"'
-    printf '{"ask": {%s, "may": [{%s"words": "%s"}], "page": %s}}\n' "$says" "$rating" "$words" "$page"
+    says='"title": "A question", "says": "It is about this\nIt may"'
+    printf '{"ask": {%s, "button": "%s", ' "$says" "$button"
+    printf '"may": [{%s"words": "%s"}], "page": %s}}\n' "$rating" "$words" "$page"
     read -r answer
     date +%s%N >given
     echo "$answer" >answer
@@ -37,6 +38,7 @@ cd "${0%/*}" || exit
 rating='"rating": "think-twice", '
 words='<b> & x'
 page=null
+button=Allow
 done='{"ok": true, "data": {"app": "appimage-example-1", "name": "Example"}}'
 case "$2 $3 $4" in
 doctor*)
@@ -70,7 +72,10 @@ add*/stuck*)
 add*/long*) words=$(seq -s ' ' 200) ;;
 add*--allow-self-unpack) exec echo "$done" ;;
 add*--for) gone late ;;
-add*/new*) page=$(tr -d '\n' <new.json) ;;
+add*/new*)
+    page=$(tr -d '\n' <new.json)
+    button="Create Sandbox"
+    ;;
 add*/unrated*) rating= ;;
 remove* | set* | add*/x11*) ;;
 add*) exec echo '{"ok": false, "error": "It asks", "data": {"answer": "needs-self-unpack"}}' ;;
