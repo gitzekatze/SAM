@@ -38,6 +38,12 @@ SAM runs AppImages in a sandbox. Usage: sam\-jail [\-\-json] COMMAND
   info ID...           show what one app may do, or several, and how to change it
   set ID... KEY=VALUE...
                        change what one app may do, or several
+  presets              show your presets: settings to give to apps
+  set preset:NAME [like=ID | KEY=VALUE...]
+                       save a preset, empty or like an app, or change one
+  set ID... like=preset:NAME
+                       give apps what a preset holds
+  remove preset:NAME   delete a preset, with \-\-yes unasked
   review ID            confirm settings that changed outside SAM
       \-\-checksum SUM       only those that SAM showed with this checksum
       \-\-yes                agree unasked, only with SUM
@@ -93,6 +99,9 @@ it saved.
 .I \(ti/.local/share/sam\-jail/searched
 A link to each folder and AppImage that you added with
 .BR "sam\-jail locations" .
+.TP
+.I \(ti/.local/share/sam\-jail/presets/NAME.toml
+What your preset NAME holds.
 .TP
 .I \(ti/.local/state/sam\-jail/logs/ID
 What it printed at its last starts.

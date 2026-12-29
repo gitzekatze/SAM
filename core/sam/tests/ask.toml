@@ -336,6 +336,43 @@ done: appimage-app-1
 stored as shown: True
 ''']
 
+# A preset on that page is a change like any other: SAM asks anew about what it
+# gives, and what no preset holds stays as SAM proposed it. One that the person
+# does not have, and what names none, SAM refuses, and asks the same again.
+presets = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+"$0" set preset:Mine
+"$0" set preset:Mine network.access=full files.user_folders.documents=read-only desktop.sound=true
+ask '["like","preset:None"]\n|["like","appimage-app-1"]\n|["like","preset:Mine"]\n|yes\n' true \
+    "$0" add "$PWD/App.AppImage" | sed -n -e '/for it$/d' -e /^note/p -e '/^- \[[^H]/p' -e '$p'
+stored; "$0" info $app | grep -e '^    .*: true' -e '^    .*: read' -e '^    .*: full'
+''', '''
+SAM saved your preset "Mine"
+SAM saved your preset "Mine"
+- [Some access] read and change files you open with it
+note: You have no preset "None"
+- [Some access] read and change files you open with it
+note: "" is no name for a preset. SAM takes up to 64 visible signs, with a letter or digit, but no /, < or >, no dot at the start, and no space at an end or beside another
+- [Some access] read and change files you open with it
+- [Some access] read and change files you open with it
+- [Some access] play sound and record the microphone
+- [Think twice] use every network, and services on this computer
+done: appimage-app-1
+stored as shown: True
+    Network access: full
+    Wayland: true
+    Sound & microphone: true
+    Documents: read-only
+    Files you open with the app: read-write
+    Desktop services: true
+    Input method: true
+    Hide other menu entries for this AppImage: true
+''']
+
 # What is no answer on that page. A change and a yes that come at once: SAM asks
 # nothing after the change, as the yes waits there already, and that is a no. A
 # pipe that closes at the second question. And with no second question: a change
@@ -660,7 +697,7 @@ appimage-app-1
 done: appimage-app-1
 Remove All Apps? [Remove All, Delete Their Files] [Remove All, Keep Their Files]
 SAM deletes all its apps, each with its menu entry and its logs: appimage-app-1. The AppImages they came from stay. Files in your own folders, such as Documents, stay too.
-What the apps saved in their private homes, such as logins, settings and files, goes too, also of apps that you removed before, unless you keep it for a later add. If you do not trust an app, delete its files too. What SAM deletes cannot be brought back.
+What the apps saved in their private homes, such as logins, settings and files, goes too, also of apps that you removed before, and so do your presets, unless you keep it all for a later add. If you do not trust an app, delete its files too. What SAM deletes cannot be brought back.
 refused, needs-yes: SAM changed nothing without your yes.
 appimage-app-1
 refused, something-stays: SAM removed appimage-app-1. Not all is gone:

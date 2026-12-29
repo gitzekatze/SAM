@@ -32,6 +32,7 @@
 //   starts to close, and removing it;
 // - apps: the list of the apps, and of the AppImages SAM could add; what one
 //   app may do, switch by switch, and the change of that;
+// - presets: settings that a person saved under a name, to give them to apps;
 // - doctor: whether this computer can run SAM's boxes.
 //
 // Every failure is an Error that says in one plain sentence what went
@@ -57,6 +58,7 @@ pub mod options;
 pub mod pads;
 pub mod permissions;
 pub mod places;
+pub mod presets;
 pub mod propose;
 mod reasons;
 pub mod record;
