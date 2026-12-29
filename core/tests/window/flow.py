@@ -180,9 +180,19 @@ def beside(yes):
     see("sam-jail-gui", fits)
 
 
-# The keyboard is on the row of the app `id`, or comes to it by the key `by`.
+# The keyboard is on the row of the app `id`, or comes to it by the key `by`. Tab
+# enters a list at its marked row, from where the key Up leads to those above.
 def on(id, by=""):
-    see("", lambda part: has(part, "FOCUSED") and (listed(part, id) or key(by) or time.sleep(0.2)))
+    def comes(part):
+        if not has(part, "FOCUSED") or listed(part, id):
+            return has(part, "FOCUSED")
+        beside = part.get_parent()
+        rows = [beside.get_child_at_index(at) for at in range(beside.get_child_count())]
+        above = part in rows and any(listed(row, id) for row in rows[: rows.index(part)])
+        key("Up" if by and above else by)
+        time.sleep(0.2)
+
+    see("", comes)
 
 
 # Of all rows, that of the app `id` alone is marked as chosen, or none is.
@@ -517,6 +527,16 @@ for app in sam("list")["apps"]:
     see(app["app"])
     see("Damaged" if app["state"] == "broken" else app["says"])
 gone("record.toml")  # That is for its page.
+
+
+# A row of one line has it in its middle, beside the icon.
+def middle(row):
+    texts = [part for part in parts(row) if part.get_role_name() == "label"]
+    twice = [2 * box(part).y + box(part).height for part in (row, *texts)]
+    return max(twice) - min(twice) <= 4
+
+
+see("", lambda part: listed(part, "appimage-calm-1") and "Damaged" in lines(part) and middle(part))
 named()
 run("grim", "apps.png")
 
