@@ -354,10 +354,12 @@ agree("Allow")
 at("Open links without asking", "On")
 
 # The person adds two folders, which share one label, and takes them away again.
-run("mkdir", "-p", "home/own/in")
-for folder in "own", "own/in":
-    choose("Add a Folder…", "Add a Folder", f"~/{folder}")
-    at(f"home/{folder}", "Read")
+# The toolkit's dialog completes a path by itself, so each folder is new.
+for folder in "home/own", "home/own/in":
+    run("mkdir", folder)
+    choose("Add a Folder…", "Add a Folder", f"~/{folder[5:]}")
+    at(folder, "Read")
+    see(folder, lambda part, end=folder: part.get_name().endswith(end))
 assert [part.get_name() for part in parts()].count("Extra read-only folders") == 1
 label("Extra read-only folders", "\nSome access: read ")
 for _ in range(2):
