@@ -32,6 +32,9 @@ SAM runs AppImages in a sandbox. Usage: sam\-jail [\-\-json] COMMAND
       \-\-yes                agree unasked, to a changed file only with SUM, and to
                            risky permissions only with FILE and SUM
   list                 show SAM's apps, and AppImages that can be added
+  locations            show where else SAM looks for AppImages
+      \-\-add PATH           look there too: a folder or an AppImage
+      \-\-remove PATH        no longer look there
   info ID              show what an app may do, and how to change it
   set ID KEY=VALUE...  change what an app may do
   review ID            confirm settings that changed outside SAM
@@ -59,6 +62,10 @@ https://github.com/gitzekatze/SAM/blob/main/docs/json.md
 .I \(ti/.local/share/sam\-jail/apps/ID
 An app: its unpacked copy, its permissions, and its private home with all that
 it saved.
+.TP
+.I \(ti/.local/share/sam\-jail/searched
+A link to each folder and AppImage that you added with
+.BR "sam\-jail locations" .
 .TP
 .I \(ti/.local/state/sam\-jail/logs/ID
 What it printed at its last starts.

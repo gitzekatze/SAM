@@ -8,6 +8,7 @@
 //   sam-jail [--json] remove ID [--yes | --keep-data]
 //   sam-jail [--json] uninstall [--yes | --keep-data]
 //   sam-jail [--json] list
+//   sam-jail [--json] locations [--add PATH | --remove PATH]
 //   sam-jail [--json] info ID
 //   sam-jail [--json] set ID KEY=VALUE...
 //   sam-jail [--json] stop ID
@@ -57,19 +58,21 @@
 // else of all that stays, it says what and why, and fails (uninstalled()). It
 // leaves the AppImages, SAM's programs and the earlier SAM's folders. list shows
 // SAM's apps, with what each needs before it starts, the removed ones whose
-// files are kept, and the AppImages in the usual folders that SAM does not have
-// (sam::apps). info shows all an app's page holds: what list says of the app,
-// and a row for each thing it may do or be allowed
-// (apps::info). set changes such rows, all of them or none, by their KEY: VALUE
-// is one of the row's choices, and "off" takes away; folder:PATH is the folder
-// PATH, one the app has or a new one (apps::set). It refuses while the app runs,
-// and where the settings changed outside SAM until a review. It writes the
-// permissions file anew, without comments. stop asks each running start of an
-// app to close, as a logout does, and does not wait for its end (run::stop).
-// logs shows what SAM kept of the app's last start, or with N of the Nth last,
-// up to 5. doctor checks whether this computer can run SAM's boxes, with a box
-// started as an app's is, and says of each point it checks what it found and
-// what is lost without it (sam::doctor).
+// files are kept, and the AppImages that SAM finds and does not have
+// (sam::apps). locations shows the files and folders where SAM looks for them
+// because the person said so, once it added one or took one away: this lets no
+// app do more, so SAM asks nothing (apps::locations). info shows all an app's
+// page holds: what list says of the app, and a row for each thing it may do or
+// be allowed (apps::info). set changes such rows, all of them or none, by their
+// KEY: VALUE is one of the row's choices, and "off" takes away; folder:PATH is
+// the folder PATH, one the app has or a new one (apps::set). It refuses while
+// the app runs, and where the settings changed outside SAM until a review. It
+// writes the permissions file anew, without comments. stop asks each running
+// start of an app to close, as a logout does, and does not wait for its end
+// (run::stop). logs shows what SAM kept of the app's last start, or with N of
+// the Nth last, up to 5. doctor checks whether this computer can run SAM's
+// boxes, with a box started as an app's is, and says of each point it checks
+// what it found and what is lost without it (sam::doctor).
 //
 // --yes is the person's yes. Without it, each of the four first shows on
 // stderr what it is about to do and asks on the terminal (agreed()): add
@@ -136,7 +139,9 @@
 //   reported its start), so a script never goes on as if it had, or with 143
 //   when SAM was asked to close before the app ran.
 // - list: an app's `icon` (a file) and what its state `says`; a found file's
-//   path as it may be `shown`.
+//   path as it may be `shown`; and beside both lists, what SAM `says` where
+//   it may not have found all.
+// - locations: a location's path as it may be `shown`.
 // - info: the same, whether the app is a `terminal` program, what its starts
 //   that run lack of Landlock (`lost`, a list of sentences), which entries of
 //   `others` start its AppImage without SAM, and its `rows` in the page's
@@ -198,7 +203,7 @@ use sam::intake::{self, Added, Asked, Known, Prepared};
 use sam::permissions::NetworkAccess;
 use sam::places::{self, Host};
 use sam::propose::propose;
-use sam::record::{AppId, Record, APPS, DATA, STATE};
+use sam::record::{AppId, Record, APPS, DATA, SEARCHED, STATE};
 use sam::risk::{always, saved, Question, Risk};
 use sam::run::{self, Start};
 use sam::{apps, notice, quoted, record, terminal, Error};
@@ -224,6 +229,9 @@ SAM runs AppImages in a sandbox. Usage: sam-jail [--json] COMMAND
       --yes                agree unasked, to a changed file only with SUM, and to
                            risky permissions only with FILE and SUM
   list                 show SAM's apps, and AppImages that can be added
+  locations            show where else SAM looks for AppImages
+      --add PATH           look there too: a folder or an AppImage
+      --remove PATH        no longer look there
   info ID              show what an app may do, and how to change it
   set ID KEY=VALUE...  change what an app may do
   review ID            confirm settings that changed outside SAM
@@ -296,6 +304,7 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
         return match word.to_str()? {
             "doctor" => Some(checked()),
             "list" => ended(listed()),
+            "locations" => ended(located(None)),
             "uninstall" => ended(uninstalled(None, more)),
             "version" => {
                 let (version, contract) = (env!("CARGO_PKG_VERSION"), 1);
@@ -319,6 +328,9 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
         ("logs", []) => return ended(logged(&id, 1)),
         ("logs", [n]) => return ended(logged(&id, n.to_str()?.parse().ok()?)),
         ("info", []) => return ended(informed(&id)),
+        ("locations", [at]) if id == "--add" || id == "--remove" => {
+            return ended(located(Some((at.as_ref(), id == "--add"))));
+        }
         ("set", [_, ..]) => {
             let changes: Option<Vec<_>> = rest.iter().map(|c| c.to_str()).collect();
             return ended(changed(&id, &changes?));
@@ -413,7 +425,18 @@ fn listed() -> Result<(String, Value), Error> {
         }
         lines.push(line);
     }
-    Ok((lines.join("\n"), data))
+    lines.push(text(&data, "says").into());
+    Ok((lines.join("\n").trim_end().into(), data))
+}
+
+// Where SAM looks for AppImages because the person said so, a line each, after
+// `change` (apps::locations).
+fn located(change: Option<(&Path, bool)>) -> Result<(String, Value), Error> {
+    let own = apps::locations(&needed("HOME")?, change)?;
+    let location = |at: &String| json!({"path": at, "shown": sam::inspect::clean(at, 4096)});
+    let all: Vec<_> = own.iter().map(location).collect();
+    let lines: Vec<_> = own.iter().map(quoted).collect();
+    Ok((lines.join("\n"), json!({"locations": all})))
 }
 
 // Of the data of a reply: the text `key` in `of`, the entries of the list
@@ -1086,7 +1109,9 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
 // `apps` is a link to a folder of theirs, and stays, as does one that SAM
 // cannot look into. SAM looks again right before it removes each, as the
 // person may have put files there while it asked. What another SAM removed
-// meanwhile is gone all the same. SAM's own folders go only where nothing is
+// meanwhile is gone all the same. With the last app goes the list of where the
+// person had SAM look for AppImages; it stays with what an app saved, as whoever
+// keeps that means to use SAM again. SAM's own folders go only where nothing is
 // left in them, and never by a link in their place; else SAM names what they
 // hold. Among the apps that may be the person's own, so SAM has them look
 // before a remove, which deletes a folder whole. What lies in the first is why
@@ -1155,6 +1180,9 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
     }
     let logs = format!("{STATE}/logs");
     let folders = [[APPS, DATA], [&logs, STATE]];
+    if !keep && kept.is_empty() {
+        let _ = std::fs::remove_dir_all(home.join(SEARCHED));
+    }
     let folders = folders.iter().skip(usize::from(keep));
     for folders in folders.filter(|_| kept.is_empty()) {
         for at in folders.map(|folder| home.join(folder)) {
@@ -1193,7 +1221,10 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
     let data = json!({ "removed": removed, "kept": kept, "left": keep });
     if stays.is_empty() {
         let rest = match keep {
-            true => format!("What they saved stays in {}", quoted(home.join(APPS))),
+            true => format!(
+                "What they saved, and any location that you added, stays in {}",
+                quoted(home.join(DATA))
+            ),
             false => "Its folders in your home are gone".into(),
         };
         let said = format!(
