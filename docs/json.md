@@ -52,7 +52,8 @@ window or for people, and may change or go at any time.
 | Command | Promised | Not promised |
 |---|---|---|
 | `add` | `app`, `name` | `copy`, `entry`, `facts`, `icon`, `other_entries`, `other_entries_all`, `read_only`, `unpacked_by` |
-| `set`, `review` | `app` | |
+| `set` | `app`, `undo` | |
+| `review` | `app` | |
 | `remove` | `app`, `left` | |
 | `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `lost`, `shown`; in `apps` and `left` `path`, `terminal` |
 | `locations` | `locations`: `path` | `added`, `shown` |
@@ -73,7 +74,8 @@ window or for people, and may change or go at any time.
 - `left` is, in `list`, the apps that the person removed and whose files they
   kept, each with the `state` `add-again`, or `review` or `broken` as above. In
   `remove` and `uninstall` it is whether what the apps saved stays; of
-  `uninstall` also whether the presets do.
+  `uninstall` also whether the presets do. These stay too as long as `kept` is not
+  empty, and `error` says so.
 - `path` is exact, to hand back to SAM, or empty where SAM cannot tell it. In
   `found`, `for` is the ID of the app that the file may be a newer version of,
   or empty.
@@ -84,6 +86,8 @@ window or for people, and may change or go at any time.
   may be gone.
 - `key` and `value` are what `set` takes. A row with an empty `value` is no
   setting.
+- `undo` in the reply of `set` is what takes the change back, in the form that the
+  next point describes, also for one app.
 - `set` for several apps gives no `app`, but three lists, all of them promised.
   `apps`: the IDs of the apps that SAM changed, at least one, or `ok` is false.
   `left_out`: a sentence for each other app, whose words may change. SAM either
@@ -116,7 +120,8 @@ window or for people, and may change or go at any time.
   save over a preset, or to delete one, SAM asks, and a script gets the answer
   `needs-yes`. A script deletes one with `remove preset:NAME --yes`, and can save
   it anew after that. `set` with `like=preset:NAME` replies like any other `set`
-  of these apps.
+  of these apps, but it needs the person's yes for anything new to an app, whatever
+  its rating.
 - `rating` is `harmless`, `some-access`, `think-twice` or `dangerous`; `refused`
   where SAM never allows a folder; and empty where there is nothing to rate.
   Take one you do not know as `dangerous`.

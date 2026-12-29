@@ -21,7 +21,8 @@ app that means harm could do with it.
 | Think twice | SAM asks before it gives it. |
 | Dangerous | SAM asks, and a plain "y" is not enough: you type `yes` in full, or turn on a switch in the window first. |
 
-SAM asks about a new app in every case, whatever the ratings are. It also asks
+SAM asks about a new app in every case, whatever the ratings are, and before a
+[preset](guide.md#save-settings-as-a-preset) gives an app anything new. It also asks
 when you give an app a changed AppImage, and rates that "Think twice", because
 the new file can read and change all that the app saved. The
 [guide](guide.md#update-an-app) says how a script answers these questions.
