@@ -834,6 +834,7 @@ see("SAM updated Example")
 # The page of an app, with the keyboard alone, in a window so low that the page
 # scrolls. Markup in the app's name is shown as it is. The page opens while the
 # list hangs, and Cancel ends that, but not the look at the app.
+top("<b> & _x")
 back("appimage-example-1")
 widen("480x400")
 run("touch", "stand-in/hangs")
