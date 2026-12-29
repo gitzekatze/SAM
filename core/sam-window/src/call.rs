@@ -29,6 +29,8 @@ pub struct Question {
     pub title: String,
     pub button: String,
     pub deletes: bool,
+    // The button of a second yes, which takes less, or empty where SAM has none.
+    pub keep: String,
     pub says: String,
     pub may: Vec<Grant>,
     // Without this a field that is missing would pass for null.
@@ -87,7 +89,7 @@ pub struct Point {
     pub says: String,
 }
 
-#[derive(serde::Deserialize, PartialEq)]
+#[derive(serde::Deserialize, PartialEq, Clone)]
 pub struct App {
     pub app: String,
     pub name: String,
@@ -175,16 +177,18 @@ pub struct Info {
 }
 
 // What came of a change of several apps, with a sentence for each that SAM left out,
-// or of one app, which it names.
+// or of one app, which it names; and the words of the change that takes it back.
 #[derive(serde::Deserialize)]
 #[serde(untagged)]
 pub enum Changed {
     Several {
         apps: Vec<String>,
         left_out: Vec<String>,
+        undo: Vec<String>,
     },
     One {
         app: String,
+        undo: Vec<String>,
     },
 }
 
@@ -397,10 +401,7 @@ pub async fn until<T: DeserializeOwned>(
                     let leads = about.split_off(last);
                     notes.insert(0, about.trim_end().into());
                     question.says = take(notes).join("\n\n").trim().into();
-                    match ask::agreed(parent, &question, &leads).await {
-                        true => "yes".into(),
-                        false => "no".into(),
-                    }
+                    ask::agreed(parent, &question, &leads).await.into()
                 }
                 (Err(e), _) => {
                     unread = Some(misread(e));

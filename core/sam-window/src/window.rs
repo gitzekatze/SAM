@@ -6,7 +6,7 @@
 // time: the right one as long as something is open there.
 
 use crate::app::{self, AppPage, Sheet};
-use crate::call::List;
+use crate::call::{App, List};
 use crate::left::{sign, Left};
 use crate::new::NewPage;
 use crate::several::{self, Several};
@@ -40,6 +40,8 @@ pub struct Main {
     pub rows: RefCell<Vec<gtk::ListBoxRow>>,
     pub shown: RefCell<Option<List>>,
     pub last: RefCell<String>,
+    // The icons of its apps in small, by their files (small()).
+    pub icons: RefCell<HashMap<String, gtk::Image>>,
     // By an app's ID, what SAM said after the yes to its last add, until the
     // person changes the app; and what it said of starts.
     pub notes: RefCell<HashMap<String, Vec<String>>>,
@@ -211,6 +213,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         rows: RefCell::default(),
         shown: RefCell::default(),
         last: RefCell::default(),
+        icons: RefCell::default(),
         notes: RefCell::default(),
         runs: RefCell::default(),
         adds: Cell::default(),
@@ -362,6 +365,13 @@ impl Main {
         let several = self.several.borrow();
         let several = several.as_ref().map(|several| several.sheet.clone());
         several.or_else(|| Some(self.open.borrow().as_ref()?.sheet.clone()))
+    }
+
+    // What the list knows of the apps `ids`.
+    pub fn apps(&self, ids: &[String]) -> Vec<App> {
+        let shown = self.shown.borrow();
+        let apps = shown.iter().flat_map(|list| &list.apps);
+        apps.filter(|app| ids.contains(&app.app)).cloned().collect()
     }
 
     // What has the keyboard's focus.

@@ -14,7 +14,7 @@
 // window started it, whatever else SAM says of that start stands there too,
 // until that very start has ended, and all of it at once.
 
-use crate::call::{in_terminal, sam, until, Ended, Failed, Info, Row, Settings};
+use crate::call::{in_terminal, sam, until, App, Ended, Failed, Info, Row, Settings};
 use crate::head::{self, Head};
 use crate::window::{below, focus, Main, Run};
 use crate::{ask, pages};
@@ -555,7 +555,8 @@ impl Main {
     // Above them stands SAM's advice: its `notes`, and the hint of each row with what
     // the setting would give, whose arrow leads there and changes nothing, as an app
     // can cause such a hint itself. What both say stands there once. `last` is what was
-    // changed last, if anything: gives its row, which may be about more apps by now.
+    // changed last, if anything: gives its row, of several apps that of the first one,
+    // as each may have another value by now.
     pub fn settings(
         self: &Rc<Self>,
         shown: &adw::PreferencesPage,
@@ -589,6 +590,7 @@ impl Main {
             }
             let row = self.permission(one, set.clone());
             group.add(&row);
+            self.whose(&row, one, set);
             if !one.key.is_empty() {
                 each(&row);
             }
@@ -606,7 +608,8 @@ impl Main {
             // A folder that is gone, or never came, leaves its place to the
             // button that adds one.
             let folder = one.key == "folder:" && last.starts_with("folder:");
-            let same = one.key == *last && apps.iter().all(|app| one.apps.contains(app));
+            let first = apps.first();
+            let same = one.key == *last && first.is_none_or(|app| one.apps.contains(app));
             if !one.key.is_empty() && same || changed.is_none() && folder {
                 changed = Some(row);
             }
@@ -614,11 +617,57 @@ impl Main {
         changed
     }
 
+    // Shows by icons whose setting the `row` of several apps is, and keeps it grey where
+    // they all run. A narrow window has no room for that; there, too, the row's
+    // description names them. Where they are more than one, an arrow shows a row for
+    // each, to change it alone. They are built only then, as fifty apps have over a
+    // thousand.
+    fn whose(self: &Rc<Self>, row: &gtk::Widget, one: &Row, set: &Set) {
+        let apps = self.apps(&one.apps);
+        if apps.is_empty() {
+            return;
+        }
+        row.set_sensitive(apps.iter().any(|app| !app.running));
+        let icons = gtk::Box::builder().spacing(2).build();
+        for app in apps.iter().take(3) {
+            let icon = self.small(&app.icon);
+            icon.set_tooltip_text(Some(&app.app));
+            icons.append(&icon);
+        }
+        if apps.len() > 3 {
+            icons.append(&gtk::Label::new(Some(&format!("+{}", apps.len() - 3))));
+        }
+        let wide = self.split.bind_property("collapsed", &icons, "visible");
+        wide.invert_boolean().sync_create().build();
+        ask::ahead(row, &icons);
+        if apps.len() < 2 {
+            return;
+        }
+        let says = format!("Change one app alone: {}", one.title);
+        let (main, one, set) = (self.clone(), one.clone(), set.clone());
+        let alone = move |app: &App| {
+            let one = Row {
+                title: app.name.clone(),
+                line: app.app.clone(),
+                words: one.title.clone(),
+                rating: String::new(),
+                proposal: String::new(),
+                apps: vec![app.app.clone()],
+                ..one.clone()
+            };
+            let row = main.permission(&one, set.clone());
+            main.whose(&row, &one, &set);
+            row
+        };
+        ask::unfolds(row, &says, move || apps.iter().map(&alone).collect());
+    }
+
     // The row of one permission: a line where it cannot be changed, a switch
     // where it is on or off, else a list. It has a label for its rating only where
     // something risky is on. The key "folder:" is the button for one folder more.
     fn permission(self: &Rc<Self>, one: &Row, set: Set) -> gtk::Widget {
-        let full = one.says();
+        let full = format!("{}\n{}", one.says(), one.apps.join(", "));
+        let full = full.trim().to_owned();
         let line = match &one.rating[..] {
             "refused" => &full,
             _ => &one.line,

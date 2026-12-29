@@ -181,11 +181,26 @@ impl Main {
         row.is_ancestor(rows).then(|| row.widget_name())
     }
 
+    // The icon in small. A page has many of the same, so the window reads the file only
+    // once, until the list shows anew.
+    pub fn small(&self, file: &str) -> gtk::Image {
+        let mut icons = self.icons.borrow_mut();
+        let seen = icons.entry(file.into()).or_insert_with(|| icon(file, 16));
+        match seen.paintable() {
+            None => icon("", 16),
+            Some(seen) => gtk::Image::builder()
+                .paintable(&seen)
+                .pixel_size(16)
+                .build(),
+        }
+    }
+
     // Shows what the filter and the search take of `list`. The row that has the
     // focus keeps it. The app `last` gets it, unless something else is open by
     // now. Where that row is gone, the button that adds an app gets it. The
     // Permission Manager, which may lie over the list, then shows the same apps.
     fn show(self: &Rc<Self>, list: List) {
+        self.icons.take();
         let last = self.last.take();
         let several = self.several.borrow().clone();
         if let Some(several) = &several {
@@ -461,12 +476,13 @@ impl Main {
                     title: "Let the App Unpack Itself?".into(),
                     button: "Unpack".into(),
                     deletes: false,
+                    keep: String::new(),
                     // It names the file, and what the app's own code may do.
                     says: notes.join("\n\n"),
                     may: vec![],
                     page: None,
                 };
-                if ask::agreed(window, &question, "").await {
+                if ask::agreed(window, &question, "").await == "yes" {
                     return Box::pin(self.add_one(file, of, true)).await;
                 }
             }
