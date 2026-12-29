@@ -593,8 +593,8 @@ fn add(
     // SAM knows too little of the app to recommend anything later.
     let prepare = || -> Result<_, Error> {
         let mut it = intake::prepare(&host, &helper()?, appimage, checksum, itself)?;
-        let wayland = display::offers_wayland(&host, var);
-        let (asked, tell) = propose(&host, &it.seen, wayland)?;
+        let x11_only = display::offers_x11(var) && !display::offers_wayland(&host, var);
+        let (asked, tell) = propose(&host, &it.seen, x11_only)?;
         if it.seen.facts.is_some() {
             it.proposed = asked.text().into();
         }

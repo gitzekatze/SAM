@@ -222,7 +222,9 @@ proposal but never a permission, as you decide.
   that fit, for example Pictures and Documents for a picture editor. A player
   also gets the media controls.
 - Apps that contain a browser engine: "Sandboxes of its own".
-- X11: only where the app cannot use Wayland, as far as SAM can tell.
+- X11: where the app cannot use Wayland, as far as SAM can tell, and for every
+  app with a window where your desktop has X11 and no Wayland, as no window
+  would open otherwise.
 - Programs for the terminal: nothing of the desktop's but sound, where the
   program seems to use it.
 
