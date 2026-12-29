@@ -794,8 +794,10 @@ see('SAM saved your preset "Mine"')
 at(field)
 run("grim", "presets-app.png")
 
-# The Permission Manager gives it to several apps, by one question.
-press("Permission Manager")
+# The Permission Manager gives it to several apps, by one question. The keyboard opens
+# it, as before.
+go("Permission Manager")
+key("Return")
 go("Select all 2 apps")
 key("space")
 go(applies)
