@@ -929,3 +929,42 @@ hid own, own, system
 SAM removed the app appimage-app-1
 as before
 ''']
+
+# A remove that keeps what the app saved brings the entries back too. SAM then
+# hides none for the app, also when told to, until the person adds it again. Where
+# such a remove stops, here at the app's logs, the next one still names what SAM
+# cannot bring back. A setting that the person turned off is still off when they
+# add the app again.
+kept = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+keep() { "$0" remove $app --keep-data; }
+again() { "$0" add App.AppImage --for $app $yes 2>&1 >/dev/null | grep entr | brief; }
+notes=.local/share/sam-jail/apps/$app/hidden logs=.local/state/sam-jail/logs
+mkdir -p $menu $login $system; put $menu/own "Exec=$image"; put $login/own "Exec=$image"
+sums >before; add | brief; keep; ls ${notes%/*} | grep hidden; same; turn true; same
+again; mkdir -p $logs/$app; chmod a-w $menu $logs; keep; chmod u+w $logs; keep | brief
+chmod u+w $menu; mv $menu/own.sam-$app-1 $menu/own.desktop; same
+again; turn off; keep; stat -c %F $notes; again; same
+''', '''
+hid own, own
+SAM removed the app appimage-app-1 and kept what it saved
+as before
+sam-jail: SAM hides no menu entries for an app that you removed. Add its AppImage again first
+as before
+hid own, own
+sam-jail: "{root}/kept/.local/state/sam-jail/logs/appimage-app-1": Permission denied (os error 13). SAM counts the app as removed all the same, and kept what it saved. Remove it again to finish that.
+stays own, kept own.sam-appimage-app-1-1: Permission denied (os error 13)
+SAM removed the app appimage-app-1 and kept what it saved
+as before
+hid own, own
+SAM changed the settings of appimage-app-1
+SAM removed the app appimage-app-1 and kept what it saved
+regular empty file
+names own
+names own
+as before
+''']

@@ -165,9 +165,8 @@ fn an_add_goes_by_a_good_answer_of_the_look_alone() {
                 told.push(format!("{key}={value}").replace("=true", ""));
             }
         }
-        // SAM's record calls the app the same, and beside the app and the folder
-        // for the menu entries it hides SAM keeps nothing else but an icon, if
-        // any, which the reply names too.
+        // SAM's record calls the app the same, and beside the app SAM keeps
+        // nothing else but an icon, if any, which the reply names too.
         let folder = Path::new(data["copy"].as_str().unwrap()).parent().unwrap();
         let record = fs::read_to_string(folder.join("record.toml")).unwrap();
         let record: toml::Table = record.parse().unwrap();
@@ -178,7 +177,7 @@ fn an_add_goes_by_a_good_answer_of_the_look_alone() {
         for file in fs::read_dir(folder).unwrap().map(Result::unwrap) {
             let (file, size) = (file.file_name(), file.metadata().unwrap().len());
             let file = file.to_str().unwrap();
-            if !["app", "hidden", "permissions.toml", "record.toml"].contains(&file) {
+            if !["app", "permissions.toml", "record.toml"].contains(&file) {
                 let untold = if data["icon"] == file { "" } else { " untold" };
                 told.push(format!("{file}={size}{untold}"));
             }
