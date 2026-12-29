@@ -203,10 +203,17 @@ fn place(row: &gtk::Widget) -> Option<(gtk::ScrolledWindow, f64, f64)> {
 // Scrolls the dialog no further than it takes to show the rows `risky`, or to
 // the first of them where not all fit: in a small window what SAM says above
 // them would leave them out of sight.
-fn in_sight(risky: &[gtk::Widget]) -> Option<()> {
-    let ((all, first, _), (_, _, last)) = (place(risky.first()?)?, place(risky.last()?)?);
+//
+// Once it `led` there, it scrolls to the end of the last one as soon as the
+// keyboard is on that: where it is higher than what there is to see, and nothing
+// follows it, no key leads to its end.
+fn in_sight(risky: &[gtk::Widget], led: bool) -> Option<()> {
+    let last = risky.last()?;
+    let ((all, first, _), (_, _, end)) = (place(risky.first()?)?, place(last)?);
     let (at, now) = (all.vadjustment(), all.vadjustment().value());
-    at.clamp_page(now + first, now + last);
+    if !led || last.is_focus() {
+        at.clamp_page(now + if led { end } else { first }, now + end);
+    }
     Some(())
 }
 
@@ -222,12 +229,13 @@ fn passed(row: &gtk::Widget) -> bool {
 pub fn gate(
     shown: &impl IsA<gtk::Widget>,
     risky: Vec<gtk::Widget>,
-    mut leads: bool,
+    leads: bool,
     sure: Option<adw::SwitchRow>,
     works: impl Fn(bool) + 'static,
 ) {
     let shown = shown.clone();
     glib::spawn_future_local(async move {
+        let mut led = false;
         loop {
             glib::timeout_future(Duration::from_millis(500)).await;
             // What went meanwhile may still have its last layout.
@@ -235,7 +243,7 @@ pub fn gate(
             if shown.height() > 0 && risky.last().is_none_or(passed) {
                 break;
             }
-            leads = leads && in_sight(&risky).is_none();
+            led = leads && in_sight(&risky, led).is_some();
         }
         works(sure.as_ref().is_none_or(adw::SwitchRow::is_active));
         sure?.connect_active_notify(move |sure| works(sure.is_active()));

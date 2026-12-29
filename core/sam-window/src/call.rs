@@ -280,6 +280,8 @@ pub async fn until<T: DeserializeOwned>(
             notes.push(note);
         } else if let Some(question) = line.get("ask") {
             let word = match (Question::deserialize(question), new) {
+                // What was stopped may have asked just before.
+                _ if stop.is_cancelled() => "no".into(),
                 (
                     Ok(Question {
                         page: Some(page),

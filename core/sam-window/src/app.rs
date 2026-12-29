@@ -528,7 +528,7 @@ impl Main {
                 shown.add(&group);
             }
             let row = self.permission(one, set.clone());
-            if ask::risk(&one.rating) > 1 {
+            if !one.rating.is_empty() && ask::risk(&one.rating) > 1 {
                 row.add_css_class("sam-risky");
             }
             if !one.key.is_empty() {
