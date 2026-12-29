@@ -727,6 +727,7 @@ answer("Close", "Return")
 gone("SAM Did Not Take the File")
 press("Allow")
 see("SAM looks at the app", lambda _: not any(button(part, "Cancel", True) for part in parts()))
+count("Dismiss", 1)  # The message that this note took the place of has an × too, until it has gone.
 press("Dismiss")
 gone("SAM looks at the app")
 run("rm", "stand-in/slow")

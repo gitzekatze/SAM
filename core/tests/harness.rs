@@ -2502,11 +2502,16 @@ fn unlisted(case: &Case, holds: &Value) -> Vec<String> {
         || on("show_in_folder");
     let socket = Path::new("/run/systemd/resolve/io.systemd.Resolve");
     let names = is("network", "access", "full".into()) && !case.offline && socket.exists();
+    // One case grants the app this folder of root's.
+    let folders = case.permissions.get("files");
+    let folders = folders.and_then(|files| files.get("extra_folders"));
+    let srv = folders.is_some_and(|all| all.to_string().contains("\"/srv\""));
     // The first folder on the way to the case's home (`home_of`).
     let home = env!("CARGO_TARGET_TMPDIR").split('/').nth(1).unwrap();
     let lists = [
         ("/", true, "bin dev etc lib lib32 lib64 opt proc"),
         ("/", true, "run sbin sys tmp usr var"),
+        ("/", srv, "srv"),
         ("/", true, home),
         // Bubblewrap's own; the console is the app's terminal.
         ("/dev", true, "console core fd full null ptmx pts random"),
