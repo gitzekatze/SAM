@@ -36,11 +36,12 @@ gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-
 
 
 # Where all is on the screen that has a name: nothing is wider than the window. What
-# is, the FAIL names.
+# is, the FAIL names. The toolkit sets its header bars one pixel over the window's
+# left and right edge.
 def places():
     all_here = [part for part in parts() if part.get_name() and "org.a11y.atspi.Component" in part.tells(5)]
     at = [((part.get_role_name(), part.get_name()), box(part)) for part in all_here]
-    wide = [(what, one) for what, one in at if one.x < 0 or one.x + one.width > 360]
+    wide = [(what, one) for what, one in at if one.x < -1 or one.x + one.width > 361]
     wrong[:] = [f"Not within 360 pixels: {' '.join(what)} {tuple(one)}" for what, one in wide]
     return {} if wide else dict(at)
 
