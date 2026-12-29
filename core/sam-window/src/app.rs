@@ -169,15 +169,10 @@ impl AppPage {
                 all.for_each(|says| first(&mut warns, says));
                 let mut all = self.main.notes.borrow_mut();
                 let notes = all.entry(self.id.clone()).or_default();
-                // The page says these itself, for as long as they hold. Of a
-                // damaged app nobody knows what still does.
-                let rows = &info.settings.rows;
-                let says: Vec<_> = rows
-                    .iter()
-                    .map(|one| &one.hint)
-                    .chain(&info.others)
-                    .collect();
-                notes.retain(|note| !rows.is_empty() && !says.contains(&note));
+                // The page says the others itself, for as long as they hold. Of
+                // a damaged app nobody knows what still does.
+                let known = !info.settings.rows.is_empty();
+                notes.retain(|note| known && !info.others.contains(note));
                 let notes = notes.clone();
                 drop(all);
                 let now = Shown { info, warns, notes };
