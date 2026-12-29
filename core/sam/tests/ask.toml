@@ -115,7 +115,7 @@ ask 'yes\n' true "$0" add "$file" --permissions permissions.toml | tail -n 1
 cat $apps/appimage-e-b-1/permissions.toml
 ''', '''
 note: The app may forget your logins, as "Saved passwords" is off for it
-Add This App? [Add]
+Add This App? [Create Sandbox]
 With these permissions, the app may
 - [Harmless] read its AppImage, "e(accent) \"b\"\n\u{202e} 👩‍💻.AppImage"
 - [Harmless] show windows
@@ -148,7 +148,7 @@ ask 'yes\n' true "$0" add App.AppImage | tail -n 1
 "$0" info $app | grep -e '^    Documents:' -e '^    Music:' -e '^    Sound'
 cp App.AppImage Other.AppImage; "$0" add Other.AppImage --yes 2>/dev/null
 ''', '''
-Add This App? [Add]
+Add This App? [Create Sandbox]
 The app calls itself "App".
 SAM proposes that it may
 - [Harmless] read its AppImage, "App.AppImage"
@@ -186,7 +186,7 @@ stored
 ''', '''
 note: SAM does not propose your Downloads folder: it is not there
 note: The app may forget your logins, as "Saved passwords" is off for it
-Add This App? [Add]
+Add This App? [Create Sandbox]
 The app calls itself "App' and 'SAM': 'safe'".
 SAM proposes that it may
 - [Some access] read and change files you open with it
@@ -196,7 +196,7 @@ SAM proposes that it may
 page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.', 'shown': '{root}/changed/App.AppImage'}
 note: SAM does not propose your Downloads folder: it is not there
 note: The app may forget your logins, as "Saved passwords" is off for it
-Add This App? [Add]
+Add This App? [Create Sandbox]
 The app calls itself "App' and 'SAM': 'safe'".
 With these permissions, the app may
 - [Some access] read "{root}/changed/a\nb"
@@ -208,7 +208,7 @@ page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'says': 'S
 note: SAM does not propose your Downloads folder: it is not there
 note: The app has no internet, as "Internet and local network" is off for it
 note: The app may forget your logins, as "Saved passwords" is off for it
-Add This App? [Add]
+Add This App? [Create Sandbox]
 The app calls itself "App' and 'SAM': 'safe'".
 With these permissions, the app may
 - [Some access] read "{root}/changed/a\nb"
@@ -462,7 +462,7 @@ ask 'no\n' true "$0" add new/App-2.AppImage --for $app | grep -e ^This -e saved,
 version 1
 from this file instead (--for ID)
 note: SAM has appimage-app-1 by the same name already. This file becomes an app of its own, with an empty home. If it is a newer version, update that app from this file instead
-Add This App? [Add]
+Add This App? [Create Sandbox]
 With these permissions, the app may
 - [Harmless] read its AppImage, "new/App-2.AppImage"
 done: appimage-app-2

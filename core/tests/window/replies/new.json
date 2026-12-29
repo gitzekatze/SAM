@@ -1,0 +1,8 @@
+{"calls": "The app calls itself \"<b> & _x\"", "shown": "/home/u/new", "says": "Nothing of it has run",
+  "rows": [
+    {"group": "Always", "key": "", "title": "Its AppImage", "value": "", "rating": "harmless", "words": "read its AppImage, \"/home/u/new\"", "label": "", "rare": false, "choices": []},
+    {"group": "Network", "key": "network.access", "title": "Internet and local network", "value": "full", "rating": "think-twice", "words": "use every network, and services on this computer", "label": "Full network", "rare": false, "choices": [{"value": "off", "title": "Off"}, {"value": "full", "title": "On"}]},
+    {"group": "Desktop", "key": "desktop.x11", "title": "Older windows (X11)", "value": "off", "rating": "think-twice", "words": "read your typing in all X11 apps, capture and control them", "label": "", "rare": false, "choices": [{"value": "off", "title": "Off"}, {"value": "true", "title": "On"}]},
+    {"group": "Other Folders", "key": "folder:", "title": "Add a _Folder…", "value": "", "rating": "", "words": "", "label": "", "rare": false, "choices": []}
+  ]
+}
