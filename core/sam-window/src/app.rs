@@ -583,6 +583,7 @@ impl Main {
         if key == "folder:" {
             let button = ask::button(&one.title, "");
             button.set_valign(gtk::Align::Center);
+            button.set_margin_top(12);
             let main = self.clone();
             button.connect_clicked(move |_| {
                 let set = set.clone();
