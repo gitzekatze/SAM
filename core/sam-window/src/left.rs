@@ -1,7 +1,8 @@
 // What stands above the list on the window's left side, and stays as it is when
-// the list is built anew: the buttons that add an app and look again, the three
-// filters, the search, and a line that tells what these hide. It scrolls with
-// the list, so that a small window has room for both.
+// the list is built anew: where SAM looks for AppImages, with the buttons that
+// add to that; the button that looks again, the three filters, the search, and a
+// line that tells what these hide, and whether SAM may not have found all. It
+// scrolls with the list, so that a small window has room for both.
 //
 // A letter typed anywhere on this side leads to the search, too, and Escape in
 // its field ends it. The list asks takes() of each row, and has tell() say the
@@ -13,6 +14,10 @@ use gtk::{accessible, AccessibleAnnouncementPriority, Button, Image, Label, Togg
 
 pub struct Left {
     pub all: gtk::Box,
+    // Where SAM looks because the person named it (locations.rs), and the buttons
+    // that add a folder or an AppImage there.
+    pub named: gtk::ListBox,
+    pub folder: Button,
     pub plus: Button,
     // "All", "Sandboxed" and "Not sandboxed", of which one is on, and what holds
     // them, side by side or one above the other.
@@ -33,23 +38,52 @@ pub fn sign(sign: &Image, tip: &str, does: &str) -> Button {
         .build()
 }
 
+// A text that takes the room there is, and goes on in the next line where one is
+// full.
+pub fn text(says: &str, styles: &[&str]) -> Label {
+    Label::builder()
+        .label(says)
+        .css_classes(styles.to_vec())
+        .xalign(0.0)
+        .wrap(true)
+        .hexpand(true)
+        .build()
+}
+
+// The heading `title`, with `buttons` at its end.
+fn head(title: &str, buttons: &[&Button]) -> gtk::Box {
+    let head = gtk::Box::default();
+    head.append(&text(title, &["heading"]));
+    buttons.iter().for_each(|button| head.append(*button));
+    head
+}
+
 impl Left {
     // Everything above `list`, and the list itself.
     pub fn new(list: &adw::Bin) -> Left {
-        let title = Label::builder()
-            .label("AppImages found")
-            .css_classes(["heading"])
-            .xalign(0.0)
-            .wrap(true)
-            .hexpand(true)
-            .build();
         let icon = Image::from_icon_name;
-        let plus = sign(&icon("list-add-symbolic"), "Add an app", "win.add");
+        let folder = icon("folder-new-symbolic");
+        let folder = sign(&folder, "Search a folder for AppImages", "win.folder");
+        let plus = icon("list-add-symbolic");
+        let plus = sign(&plus, "Add a single AppImage", "win.add");
+        let named = gtk::ListBox::builder()
+            .css_classes(["boxed-list"])
+            .selection_mode(gtk::SelectionMode::None)
+            .build();
+        named.update_property(&[accessible::Property::Label("AppImage locations")]);
+        let grey = ["caption", "dim-label"];
+        let none = text("No locations of your own yet.", &grey);
+        none.set_margin_start(10);
+        none.set_margin_top(8);
+        none.set_margin_bottom(8);
+        named.set_placeholder(Some(&none));
+        // The core's own (FOLDERS in its apps.rs).
+        let always = "SAM always looks in Downloads, ~/Applications, ~/AppImages, ~/.local/bin \
+                      and ~/bin.";
         let again = icon("view-refresh-symbolic");
-        let head = gtk::Box::default();
-        head.append(&title);
-        head.append(&plus);
-        head.append(&sign(&again, "Look again", "win.refresh"));
+        let again = sign(&again, "Look again", "win.refresh");
+        let found = head("AppImages found", &[&again]);
+        found.set_margin_top(10);
         let three = gtk::Box::builder().css_classes(["linked"]).build();
         let filters = ["All", "Sandboxed", "Not sandboxed"].map(|says| {
             let filter = ToggleButton::with_label(says);
@@ -65,8 +99,8 @@ impl Left {
         let says = "Search AppImages";
         seeks.set_placeholder_text(Some(says));
         seeks.update_property(&[accessible::Property::Label(says)]);
-        let told = Label::builder().xalign(0.0).wrap(true).visible(false);
-        let told = told.build();
+        let told = text("", &[]);
+        told.set_visible(false);
         let above = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(8)
@@ -75,7 +109,10 @@ impl Left {
             .margin_top(18)
             .margin_bottom(6)
             .build();
-        above.append(&head);
+        above.append(&head("AppImage locations", &[&folder, &plus]));
+        above.append(&named);
+        above.append(&text(always, &grey));
+        above.append(&found);
         above.append(&three);
         above.append(&seeks);
         above.append(&told);
@@ -94,6 +131,8 @@ impl Left {
         seeks.connect_stop_search(|seeks| seeks.set_text(""));
         Left {
             all,
+            named,
+            folder,
             plus,
             filters,
             three,
@@ -120,26 +159,29 @@ impl Left {
     }
 
     // Tells, where rows are hidden, that `now` of `all` show, and that SAM warns
-    // about so many of the others. A screen reader hears it once it changes.
-    pub fn tell(&self, now: usize, all: usize, warned: usize) {
-        let (says, tone) = match (all - now, warned) {
-            (0, _) => (String::new(), ""),
+    // about so many of the others; and what SAM itself `says` of its search, if
+    // anything. A screen reader hears it once it changes.
+    pub fn tell(&self, now: usize, all: usize, warned: usize, says: &str) {
+        let (hides, tone) = match (all - now, warned) {
+            (0, _) => (String::new(), "dim-label"),
             (_, 0) => (format!("{now} of {all} shown."), "dim-label"),
             _ => (
                 format!("{now} of {all} shown. SAM warns about {warned} of the others."),
                 "warning",
             ),
         };
+        let says = format!("{hides} {says}");
+        let says = says.trim();
         self.told.set_visible(!says.is_empty());
         if self.told.label() != says {
-            self.told.set_label(&says);
+            self.told.set_label(says);
             self.told.set_css_classes(&["caption", tone]);
             let calm = AccessibleAnnouncementPriority::Medium;
             match all {
+                _ if !says.is_empty() => self.seeks.announce(says, calm),
                 // SAM could not read its apps, and the list says so.
                 0 => {}
-                _ if says.is_empty() => self.seeks.announce("All shown.", calm),
-                _ => self.seeks.announce(&says, calm),
+                _ => self.seeks.announce("All shown.", calm),
             }
         }
     }

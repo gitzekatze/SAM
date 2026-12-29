@@ -9,6 +9,7 @@ mod call;
 mod head;
 mod left;
 mod list;
+mod locations;
 mod look;
 mod new;
 mod pages;

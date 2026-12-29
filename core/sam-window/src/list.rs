@@ -5,7 +5,7 @@
 // name, which nobody sees. Nothing here decides: sam-jail looks at each file,
 // asks before it adds it, and adds nothing without the person's yes.
 
-use crate::call::{sam, until, Added, App, Found, List, Question};
+use crate::call::{sam, until, Added, App, Found, List, Locations, Question};
 use crate::look::{room, state};
 use crate::new::{self, NewPage};
 use crate::window::{below, focus, Main};
@@ -109,10 +109,18 @@ impl Main {
 
     // Reads the apps anew and shows them, where something changed: else the
     // place in the list and the keyboard's focus would move. The app `last` is
-    // to get the focus, so it needs the list anew. `stop` ends the read.
+    // to get the focus, so it needs the list anew. The locations come first, as
+    // SAM reads them at once, but waits for their drives before the list. `stop`
+    // ends the read.
     pub async fn read(self: &Rc<Self>, stop: &gio::Cancellable) {
-        let list = sam::<List>(&self.window, &["list".as_ref()], stop).await;
-        match list.map(List::sorted) {
+        let list = async {
+            let named = sam::<Locations>(&self.window, &["locations".as_ref()], stop).await?;
+            if !self.asked.get() {
+                self.locations(&named.locations, None);
+            }
+            sam::<List>(&self.window, &["list".as_ref()], stop).await
+        };
+        match list.await.map(List::sorted) {
             // The next read, asked for meanwhile, shows what holds.
             Ok(_) if self.asked.get() => {}
             Ok(list)
@@ -124,7 +132,7 @@ impl Main {
                 again.set_action_name(Some("win.refresh"));
                 let why = ask::status("SAM Cannot Read Its Apps", &e.why, &again);
                 self.list.set_child(Some(&why));
-                self.left.tell(0, 0, 0);
+                self.left.tell(0, 0, 0, "");
                 self.shown.take();
             }
         }
@@ -155,11 +163,11 @@ impl Main {
         }
     }
 
-    // The name of the row that has the keyboard's focus, or whose button does.
-    fn at(&self) -> Option<glib::GString> {
-        let at = gtk::prelude::GtkWindowExt::focus(&self.window)?;
-        let row = at.ancestor(ListBoxRow::static_type())?;
-        row.is_ancestor(&self.list).then(|| row.widget_name())
+    // The name of the row in `rows` that has the keyboard's focus, or whose button
+    // does.
+    pub fn at(&self, rows: &impl IsA<gtk::Widget>) -> Option<glib::GString> {
+        let row = self.keyboard()?.ancestor(ListBoxRow::static_type())?;
+        row.is_ancestor(rows).then(|| row.widget_name())
     }
 
     // Shows what the filter and the search take of `list`. The row that has the
@@ -168,7 +176,7 @@ impl Main {
     fn show(self: &Rc<Self>, list: List) {
         let last = self.last.take();
         let at = if last.is_empty() || self.split.shows_content() {
-            self.at()
+            self.at(&self.list)
         } else {
             Some(last.into())
         };
@@ -190,7 +198,7 @@ impl Main {
         let every = list.apps.len() + list.found.len();
         // SAM may say something about a sound app, too.
         let warned = rest.iter().filter(|a| a.is() != "ready");
-        left.tell(apps.len() + found.len(), every, warned.count());
+        left.tell(apps.len() + found.len(), every, warned.count(), &list.says);
         let side = gtk::Box::new(Orientation::Vertical, 0);
         self.boxed(&side, &apps, &mut all);
         self.found(&side, &found, &mut all);
@@ -298,8 +306,8 @@ impl Main {
         self.files.replace(found);
     }
 
-    // Lets the person choose an AppImage, to add it or as the newer version of
-    // the app `of`.
+    // Lets the person choose an AppImage, as the newer version of the app `of`, or
+    // to add it: it joins the places where SAM looks, and its page opens.
     pub fn choose(self: &Rc<Self>, of: &str) {
         let (main, of) = (self.clone(), of.to_owned());
         glib::spawn_future_local(async move {
@@ -311,7 +319,10 @@ impl Main {
             let dialog = gtk::FileDialog::builder().title(title).build();
             // No file chosen is an error here, and needs no word.
             if let Ok(file) = dialog.open_future(Some(&main.window)).await {
-                main.add(vec![file.path()], &of);
+                match of.is_empty() {
+                    true => main.change("--add", file.path(), true),
+                    false => main.add(vec![file.path()], &of),
+                }
             }
         });
     }

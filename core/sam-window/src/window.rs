@@ -5,7 +5,7 @@
 // reads anew. A narrow window shows one side at a time: the right one as long as
 // something is open there.
 
-use crate::app::AppPage;
+use crate::app::{self, AppPage};
 use crate::call::{List, Row};
 use crate::left::{sign, Left};
 use crate::new::NewPage;
@@ -218,6 +218,11 @@ impl Main {
         };
         self.window.add_action_entries([
             action("add", |main| main.choose("")),
+            action("folder", |main| {
+                app::folder(main, |main, at| {
+                    main.change("--add", Some(at.into()), false)
+                });
+            }),
             action("refresh", |main| {
                 main.clear();
                 if main.shows("computer") {
@@ -292,7 +297,11 @@ impl Main {
             let Ok(files) = files.get::<gdk::FileList>() else {
                 return false;
             };
-            main.add(files.files().iter().map(|file| file.path()).collect(), "");
+            // Of several, none opens: they all join the list.
+            let files = files.files();
+            for file in &files {
+                main.change("--add", file.path(), files.len() == 1);
+            }
             true
         });
         self.window.add_controller(drop);
@@ -311,11 +320,15 @@ impl Main {
         page.and_then(|page| page.tag()).as_deref() == Some(tag)
     }
 
+    // What has the keyboard's focus.
+    pub fn keyboard(&self) -> Option<gtk::Widget> {
+        gtk::prelude::GtkWindowExt::focus(&self.window)
+    }
+
     // Whether the keyboard is on the left. What changes on the right by itself
     // leaves it there.
     pub fn aside(&self) -> bool {
-        let at = gtk::prelude::GtkWindowExt::focus(&self.window);
-        let both = at.zip(self.split.sidebar());
+        let both = self.keyboard().zip(self.split.sidebar());
         both.is_some_and(|(at, left)| at.is_ancestor(&left))
     }
 
@@ -379,16 +392,7 @@ impl Main {
         let main = self.clone();
         glib::spawn_future_local(async move {
             while main.asked.replace(false) {
-                let stop = gio::Cancellable::new();
-                let (waits, _) = ask::waits("SAM still looks at your apps…", &stop);
-                let late = glib::clone!(
-                    #[weak]
-                    waits,
-                    #[strong]
-                    main,
-                    move || main.toasts.add_toast(waits)
-                );
-                glib::timeout_add_local_once(Duration::from_secs(2), late);
+                let (stop, ends) = main.late("SAM still looks at your apps…");
                 let open = main.open.borrow().clone();
                 if let Some(open) = open {
                     open.read(&stop).await;
@@ -396,15 +400,36 @@ impl Main {
                 if !stop.is_cancelled() {
                     main.read(&stop).await;
                 }
-                if stop.is_cancelled() {
+                if ends() {
                     let open = main.open.borrow();
                     let grey = open.iter().any(|open| !open.content.get_sensitive());
                     main.asked.set(grey);
                 }
-                waits.dismiss();
             }
             main.reads.set(false);
         });
+    }
+
+    // For what may take long: once it does, the window `says` so, and Cancel there
+    // ends it, by the first that this gives. The second is to be called at its end,
+    // and tells whether the person ended it.
+    pub fn late(&self, says: &str) -> (gio::Cancellable, impl FnOnce() -> bool) {
+        let stop = gio::Cancellable::new();
+        let (own, (waits, _)) = (stop.clone(), ask::waits(says, &stop));
+        let late = glib::clone!(
+            #[weak]
+            waits,
+            #[strong(rename_to = toasts)]
+            self.toasts,
+            move || toasts.add_toast(waits)
+        );
+        glib::timeout_add_local_once(Duration::from_secs(2), late);
+        let ends = move || {
+            let ended = own.is_cancelled();
+            waits.dismiss();
+            ended
+        };
+        (stop, ends)
     }
 
     // Reads anew once an app may have started or closed: some take a while.
