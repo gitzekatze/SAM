@@ -11,7 +11,8 @@
 # missing in the question, or one more, is an error. Of a question's page it
 # keeps the rows in the file `rows` and shows the rest, but for the groups, which
 # are the same for every app (set.toml, `beside`), and beside it each thing
-# the app may do that no row tells which is on. `stored` says whether the app
+# the app may do that no row tells which is on, and the key of each row that its
+# own choice rates otherwise. `stored` says whether the app
 # has just these rows by now. terminal.py answers "y" on a terminal. `review`
 # shows what a script gets from a review: its exit code, the answer, the ratings
 # and the settings; `named` is the checksum in that reply, and `confirm` a review
@@ -63,8 +64,11 @@ for line in sam.stdout:
             rows, _ = page.pop("rows"), page.pop("groups")
             with open("rows", "w") as file:
                 json.dump(rows, file)
-            told = "; ".join(row["words"] for row in rows if row["value"] != "off")
-            print("page:", page, *(grant["words"] for grant in may if grant["words"] not in told))
+            on = [row for row in rows if row["value"] != "off"]
+            told = "; ".join(row["words"] for row in on)
+            other = [row["key"] for row in on for choice in row["choices"]
+                     if choice["value"] == row["value"] and choice["rating"] != row["rating"]]
+            print("page:", page, *(g["words"] for g in may if g["words"] not in told), *other)
         sys.stdout.flush()
         subprocess.run(["/bin/sh", "-c", script, command[0]])
         answer = answers.pop(0)
@@ -142,7 +146,7 @@ Name=App
 Categories=Audio;Recorder;
 ''', '''
 mkdir Music Documents
-ask 'no\n' true "$0" add App.AppImage | sed 1,2d
+ask 'no\n' true "$0" add App.AppImage | sed 1d
 "$0" add App.AppImage </dev/null 2>&1 | tail -n 1
 find $apps .local/share/applications -mindepth 1 2>/dev/null
 ask 'yes\n' true "$0" add App.AppImage | tail -n 1
@@ -208,7 +212,6 @@ With these permissions, the app may
 page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'raises': 'Set by the riskiest: Network access', 'risk': 'think-twice', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.', 'shown': '{root}/changed/App.AppImage'}
 note: SAM does not propose your Downloads folder: it is not there
 note: The app has no internet, as "Network access" is off for it
-note: The app may forget your logins, as "Passwords & keyring" is off for it
 Add This App? [Create Sandbox]
 The app calls itself "App' and 'SAM': 'safe'".
 With these permissions, the app may
@@ -322,18 +325,18 @@ for answers in "$full\nyes\n" "$full\n|" "$full" "$full$long..." "$full$long\n" 
 done
 ask 'yes\n' true "$0" add App.AppImage | tail -n 1
 ''', '''
-3 notes, 1 asked, refused, needs-yes
-3 notes, 2 asked, refused, needs-yes
 2 notes, 1 asked, refused, needs-yes
-2 notes, 1 asked, refused, needs-yes
-2 notes, 1 asked, refused, needs-yes
-2 notes, 1 asked, refused, needs-yes
-2 notes, 1 asked, refused, needs-yes
-2 notes, 1 asked, refused, needs-yes
-2 notes, 1 asked, refused, needs-yes
-2 notes, 1 asked, refused, needs-yes
-2 notes, 1 asked, refused, needs-yes
-2 notes, 1 asked, refused, needs-yes
+2 notes, 2 asked, refused, needs-yes
+1 notes, 1 asked, refused, needs-yes
+1 notes, 1 asked, refused, needs-yes
+1 notes, 1 asked, refused, needs-yes
+1 notes, 1 asked, refused, needs-yes
+1 notes, 1 asked, refused, needs-yes
+1 notes, 1 asked, refused, needs-yes
+1 notes, 1 asked, refused, needs-yes
+1 notes, 1 asked, refused, needs-yes
+1 notes, 1 asked, refused, needs-yes
+1 notes, 1 asked, refused, needs-yes
 done: appimage-app-1
 ''']
 
@@ -415,7 +418,6 @@ refused, needs-yes
 echo "version 1"
 appimage-app-1
 note: The app has no internet, as "Network access" is off for it
-note: The app may forget your logins, as "Passwords & keyring" is off for it
 Update This App? [Update]
 This AppImage changed since SAM unpacked it as appimage-app-1, which called itself "App".
 The app calls itself "App".
@@ -447,9 +449,9 @@ Name=App
 version 1; add App.AppImage; "$0" run $app; echo saved >$at/home/note
 mkdir new; version 2 new/App-2.AppImage
 "$0" add new/App-2.AppImage </dev/null 2>&1 | grep -o 'from this file instead.*'
-ask 'yes\n' true "$0" add new/App-2.AppImage --permissions permissions.toml | sed 1,2d
+ask 'yes\n' true "$0" add new/App-2.AppImage --permissions permissions.toml | sed 1d
 "$0" remove appimage-app-2 --yes
-ask 'no\n' true "$0" add new/App-2.AppImage --for $app | sed 1,2d; "$0" run $app
+ask 'no\n' true "$0" add new/App-2.AppImage --for $app | sed 1d; "$0" run $app
 ask 'yes\n' true "$0" add new/App-2.AppImage --for $app | tail -n 1; "$0" run $app
 grep ^appimage $at/record.toml
 version 3 Other.AppImage; add Other.AppImage
@@ -502,10 +504,10 @@ format = 1
 Name=App
 ''', '''
 version 1; add App.AppImage; mkdir bin
-ask 'yes\n' true "$0" add App.AppImage | sed 1,2d
+ask 'yes\n' true "$0" add App.AppImage | sed 1d
 printf 'format = 1\nfiles.extra_folders = [{ path = "%s", access = "read-write" }]\n' \
     "$PWD/bin" >permissions.toml
-ask 'yes\n' true "$0" add App.AppImage --permissions permissions.toml | sed 1,2d
+ask 'yes\n' true "$0" add App.AppImage --permissions permissions.toml | sed 1d
 ''', '''
 Update This App? [Update]
 This AppImage is the same as when SAM unpacked it as appimage-app-1, which called itself "App".

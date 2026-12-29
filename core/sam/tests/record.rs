@@ -444,10 +444,11 @@ files.extra_folders = [{{ path = \"{at}/\\u200f\", access = 'read-write' }}]\n"
         let wanted = (want, want == on, want == no && terminal == [true; 2]);
         assert_eq!((&*answer, stored.exists(), short), wanted, "{shown}");
         assert_eq!(shown.contains(&list), permissions == worst, "{shown}");
-        let hints = [("network", "no internet"), ("logins", "forget your logins")];
-        for (switch, hint) in hints {
-            let off = shown.contains("the app may\n") && !permissions.contains(switch);
-            assert_eq!(shown.contains(hint), off, "{shown}");
+        // Nothing of logins without the network.
+        let [net, logins] = ["network", "logins"].map(|switch| permissions.contains(switch));
+        let all = shown.contains("the app may\n");
+        for (hint, off) in [("no internet", !net), ("forget your", net && !logins)] {
+            assert_eq!(shown.contains(hint), all && off, "{shown}");
         }
     }
 

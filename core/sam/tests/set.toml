@@ -199,9 +199,11 @@ sam-jail: SAM has no app appimage-none-1
 # and each row but the button for a folder has a line and stands in one of them.
 # A setting says what SAM proposed where it is another: "recommends" where more
 # is on, "proposed" where less is, and nothing of a folder that the person
-# named. The app says what it may miss, and what this computer lacks for it: a
-# display only where the other kind is not there either. Each choice has the
-# rating that it would bring beside the rest. What raises the risk is named.
+# named. The app says what it may miss, but nothing of logins without the
+# network, and what this computer lacks for it: Wayland only where X11 does not
+# show its windows either, but X11 always, as many apps know nothing else. The
+# line of a user folder names its place. Each choice has the rating that it
+# would bring beside the rest. What raises the risk is named.
 # Settings changed outside SAM take the proposal with them, also once they are
 # confirmed, until SAM looks at the AppImage again. A broken app has nothing of
 # all that.
@@ -213,7 +215,9 @@ files.extra_folders = [{ path = "/none", access = "read-only" }]
 ''', '''
 [Desktop Entry]
 Name=App
+Categories=Music;
 ''', '''
+mkdir -p .config; printf 'XDG_MUSIC_DIR="$HOME/Musik\033"\n' >.config/user-dirs.dirs
 cat >tells.py <<'END'
 import json, sys
 
@@ -226,7 +230,7 @@ if sys.argv[1:]:
     print("without a line or a group:", *lone)
     for row in data["rows"]:
         if row["key"] in ("network.access", "files.user_folders.music", "desktop.saved_logins"):
-            print(row["key"], [choice["rating"] for choice in row["choices"]])
+            print(row["key"], [choice["rating"] for choice in row["choices"]], row["line"])
 for row in data["rows"]:
     for name in "proposal", "hint", "lacks":
         if row[name]:
@@ -243,9 +247,12 @@ os.chdir(sys.argv[1]); socket.socket(socket.AF_UNIX).bind(sys.argv[2])' "${at%/*
 done
 (export WAYLAND_DISPLAY=wayland-7; tells | grep -c lacks)
 quiet desktop.x11=true; tells | grep lacks
+(export WAYLAND_DISPLAY=wayland-7; tells | grep lacks)
 (export DISPLAY=:78; tells | grep -c lacks)
-quiet desktop.wayland=off; tells | grep lacks; rm $sockets
-echo; quiet network.access=off desktop.x11=off desktop.sound=off folder:/none=off; tells
+quiet desktop.wayland=off files.opened_files=read-write; tells | grep -e lacks -e ^Files
+rm $sockets; echo
+quiet network.access=off desktop.x11=off desktop.sound=off files.opened_files=off folder:/none=off
+tells
 echo; echo '# mine' >>$at/permissions.toml; tells
 sum=$("$0" --json review $app 2>/dev/null | sed 's/.*"checksum":"\([0-9a-f]*\)".*/\1/')
 "$0" review $app --checksum $sum --yes >/dev/null 2>&1; tells | grep -c proposal
@@ -255,36 +262,35 @@ echo "format = 2" >$at/record.toml; tells
 think-twice | Set by the riskiest: Network access
 Overview, Network, Display, Sound and devices, Files, Desktop integration, Advanced, Always
 without a line or a group: folder:
-network.access ['', 'think-twice']
-files.user_folders.music ['', 'harmless', 'some-access']
-desktop.saved_logins ['', 'dangerous']
+network.access ['', 'think-twice'] The internet, your local network and services on this computer.
+files.user_folders.music ['', 'harmless', 'some-access'] Your files in ~/Musik\u{1b}.
+desktop.saved_logins ['', 'dangerous'] Your keyring or KWallet. The app can read and change every password in it.
 Network access | proposal | SAM recommends: No network
-Network access | hint | The app may work without the network, as SAM did not propose it
-Wayland | lacks | Your session offers no Wayland display, so the app can show no windows
+Wayland | lacks | SAM found no Wayland display for this app, so it can open no window
 Sound & microphone | proposal | SAM recommends: Off
 Sound & microphone | lacks | PipeWire is not installed or does not run, so the app has no sound
-Files you open with the app | proposal | SAM proposed: Read & write
+Files you open with the app | proposal | SAM proposed: Read-only
 Desktop services | proposal | SAM proposed: On
 Passwords & keyring | hint | The app may forget your logins, as "Passwords & keyring" is off for it
 Input method | proposal | SAM proposed: On
 
 0
-Wayland | lacks | Your session offers no Wayland display, so the app can show no windows
-X11 / XWayland | lacks | Your session offers no X11 display, so the app can show no windows
+Wayland | lacks | SAM found no Wayland display for this app, so it can open no window
+X11 / XWayland | lacks | SAM found no X11 display for this app, so it can open no window through X11
+X11 / XWayland | lacks | SAM found no X11 display for this app, so it can open no window through X11
 0
-X11 / XWayland | lacks | Your session offers no X11 display, so the app can show no windows
+X11 / XWayland | lacks | SAM found no X11 display for this app, so it can open no window through X11
+Files you open with the app | proposal | SAM recommends: Read-only
 
 harmless | Nothing that is on raises it
 Network access | hint | The app has no internet, as "Network access" is off for it
 Wayland | proposal | SAM proposed: On
-Files you open with the app | proposal | SAM proposed: Read & write
+Files you open with the app | proposal | SAM proposed: Read-only
 Desktop services | proposal | SAM proposed: On
-Passwords & keyring | hint | The app may forget your logins, as "Passwords & keyring" is off for it
 Input method | proposal | SAM proposed: On
 
 harmless | Nothing that is on raises it
 Network access | hint | The app has no internet, as "Network access" is off for it
-Passwords & keyring | hint | The app may forget your logins, as "Passwords & keyring" is off for it
 0
 5
 no rating | nothing
@@ -486,8 +492,8 @@ files.extra_folders=[{'path': '{root}/folders/bin', 'access': 'read-write'}] for
 
 # A folder that an app may only read stays so inside one that it may change. So
 # taking the first away gives the app more, and SAM asks: about a place in a
-# granted folder, but not where that one may only be read too, as after the one
-# change in between; about a folder that a file names twice, first to change;
+# granted folder, whose row rates "off" so too, but not where that one may only
+# be read too, as after the one change in between; about a folder that a file names twice, first to change;
 # about a user folder in a granted folder, and one of two paths to one place;
 # beside a user folder that the app may change from then on, which alone needs
 # no question; and wherever SAM's record cannot tell the places apart, as one
@@ -506,6 +512,10 @@ Name=App
 docs=files.user_folders.documents raw=$(printf 'raw\377')
 mkdir -p all/docs/kept same "$raw/kept"; ln -s all/docs Documents; ln -s same link
 ln -s "$raw" open; ln -s "$raw/kept" shut; add
+"$0" --json info $app | python3 -c 'import json, sys
+for row in json.load(sys.stdin)["data"]["rows"]:
+    if row["key"] == "folder:/work/kept":
+        print(*(choice["value"] + ": " + choice["rating"] for choice in row["choices"]), sep=", ")'
 ask no true folder:/work/kept=off
 ask no true folder:/work=read-only; ask no true folder:/work/kept=off
 echo; ask no true folder:/twice=read-write
@@ -517,6 +527,7 @@ ask no true $docs=read-write "folder:$PWD/all/docs/kept=off"; ask no true $docs=
 echo; ask yes true "folder:$PWD/open=read-write" "folder:$PWD/shut=read-only" | tail -n 1
 ask no true "folder:$PWD/shut=off"
 ''', '''
+off: think-twice, read-only: some-access, read-write: think-twice
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] change what it could only read in "/work/kept"
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
