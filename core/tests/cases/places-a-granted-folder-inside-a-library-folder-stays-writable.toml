@@ -3,7 +3,9 @@
 # them). One that holds a folder granted read and write is left out, as it
 # would cover the grant: the grant stays the very folder and writable, what
 # lies beside it in the library folder is not shown, SAM says so, and the
-# next library folder is shown.
+# next library folder is shown. The loader also searches a link in the grant,
+# where the app could have laid it: SAM does not follow it, so the folder that
+# it leads to, `lib` beside the grant, stays out of the box.
 threat = "An app reads your files, keys or passwords"
 
 [permissions]

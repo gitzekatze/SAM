@@ -11,7 +11,8 @@
 # SAM's: the computer's own would ask the service manager outside, and fail here.
 # With the permission too, the only menu entry is SAM's, which opens links outside
 # the box, and no program of the computer's takes one. Then a room of the app's
-# shows the same as the app's box, read-only too.
+# shows the same as the app's box, read-only too. And each app, as an editor, is
+# handed one of the computer's menu entries to open, and sees it beside SAM's.
 #
 # A program of the computer's that listens on a socket in /usr/local is out of an
 # app's reach, but for one with the permission: read-only stops no connection. An
@@ -50,6 +51,11 @@ mount -t tmpfs none /usr/share/applications
 echo '[Desktop Entry]' >/usr/share/applications/browser.desktop
 sees
 sam run usr -- -c 'bwrap --bind / / sh -c "sam-tool; touch /usr/local/bin/own" 2>/dev/null || echo and changes nothing'
+for app in off usr; do
+    sam run $app --open /usr/share/applications/browser.desktop -- -c 'cd /usr/share/applications
+        cat browser.desktop
+        echo "beside it:" $(ls -A)'
+done
 
 python3 -c 'import os, socket
 here = socket.socket(socket.AF_UNIX)
@@ -121,6 +127,10 @@ menu entries: mimeapps.list sam-links.desktop
 started in the box
 /usr/local/bin/sam-tool runs
 and changes nothing
+[Desktop Entry]
+beside it: browser.desktop mimeapps.list sam-links.desktop
+[Desktop Entry]
+beside it: browser.desktop mimeapps.list sam-links.desktop
 out of reach
 reached
 a library for graphics cards

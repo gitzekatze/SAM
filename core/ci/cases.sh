@@ -292,11 +292,12 @@ packages)
     ;;
 cards)
     # As root: stand-ins for the device nodes of graphics cards, which CI's
-    # machines may lack, each a /dev/null of its own, and four library
+    # machines may lack, each a /dev/null of its own, and five library
     # folders for the system's loader, one of which leads elsewhere and one
     # is a link in a folder the app is granted, as CUDA's may be, for the
     # core's display test; the fourth holds a folder that everybody may
-    # write, which a case grants. The two folders of game controllers, over
+    # write, which a case grants, and the fifth is a link in that one, as the
+    # app could have laid it there. The two folders of game controllers, over
     # which a test lays its own, a container may lack.
     mkdir -p /dev/input /run/udev/data /dev/dri /opt/sam-test /opt/sam-granted /opt/sam-holds/lib
     mkdir -m 777 /opt/sam-holds/granted
@@ -304,7 +305,8 @@ cards)
     mknod -m 666 /dev/nvidia-sam-test c 1 3
     ln -s /home /opt/sam-test-link
     ln -s /opt/sam-test /opt/sam-granted/lib
-    printf '%s\n' /opt/sam-test /opt/sam-test-link /opt/sam-granted/lib /opt/sam-holds > /etc/ld.so.conf.d/sam-test.conf
+    ln -s /opt/sam-holds/lib /opt/sam-holds/granted/lib
+    printf '%s\n' /opt/sam-test /opt/sam-test-link /opt/sam-granted/lib /opt/sam-holds /opt/sam-holds/granted/lib > /etc/ld.so.conf.d/sam-test.conf
     ;;
 cases)
     PATH="$HOME/.cargo/bin:$PATH"
