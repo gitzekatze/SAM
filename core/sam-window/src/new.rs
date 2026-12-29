@@ -178,13 +178,14 @@ impl NewPage {
         let set: Set = Rc::new(clone!(
             #[weak(rename_to = new)]
             self,
-            move |key: &str, value: &str| {
+            move |key: &str, _: &[String], value: &str| {
                 new.last.replace(key.into());
                 new.says(serde_json::json!([key, value]).to_string());
             }
         ));
         let all = &page.settings;
-        let changed = (self.main).settings(&shown, all, notes, &last, &set, &|_| {});
+        let from = (last.clone(), vec![]);
+        let changed = (self.main).settings(&shown, all, notes, &from, &set, &|_| {});
         self.content.set_child(Some(&shown));
         self.content.set_sensitive(true);
         // What is risky by the change itself stands at the row that was changed,

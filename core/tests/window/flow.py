@@ -532,6 +532,15 @@ gone("Its AppImage")  # That is about one app alone.
 gone("Add a Folder…")
 run("grim", "manager.png")
 
+# A change of a row is one of all its apps. The keyboard stays there.
+for keys, now in ("space Down Return", "Read-only"), ("space Up Return", "Off"):
+    to("Pictures")
+    key(keys)
+    at("Pictures", now)
+    see("Pictures", lambda part, now=now: f"{now} for all 2 selected apps" in part.get_description())
+    for id in both:
+        assert [row["value"] for row in sam("info", id)["rows"] if row["title"] == "Pictures"] == [now.lower()]
+
 # The search leaves the choice as it is, also of an app that it hides, and "Select
 # all" is about those in sight.
 ctrl("f")

@@ -53,6 +53,13 @@ pub fn text(says: &str, styles: &[&str]) -> Label {
         .build()
 }
 
+// A search field that `says` what it searches, to a screen reader too.
+pub fn search(says: &str) -> gtk::SearchEntry {
+    let search = gtk::SearchEntry::builder().placeholder_text(says).build();
+    search.update_property(&[accessible::Property::Label(says)]);
+    search
+}
+
 // The heading `title`, with `buttons` at its end.
 fn head(title: &str, buttons: &[&Button]) -> gtk::Box {
     let head = gtk::Box::default();
@@ -105,10 +112,7 @@ impl Left {
         filters[0].set_active(true);
         filters[1].set_group(Some(&filters[0]));
         filters[2].set_group(Some(&filters[0]));
-        let seeks = gtk::SearchEntry::new();
-        let says = "Search AppImages";
-        seeks.set_placeholder_text(Some(says));
-        seeks.update_property(&[accessible::Property::Label(says)]);
+        let seeks = search("Search AppImages");
         let told = text("", &[]);
         told.set_visible(false);
         let above = gtk::Box::builder()

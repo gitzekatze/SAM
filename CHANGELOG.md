@@ -37,7 +37,7 @@ words.
   to remove it, which deletes what the app saved.
 - The window has its Permission Manager again: a page with all your sandboxed apps
   and the labels for what each may do. Choose one app to change its settings, or
-  several to compare them.
+  several to compare them and to change them together.
   [The guide](docs/guide.md#see-and-change-what-an-app-may-do) says how.
 - You can save the settings of an app as a preset with a name of your own, and
   give them to other apps, on the command line: `sam-jail set preset:NAME like=ID`,

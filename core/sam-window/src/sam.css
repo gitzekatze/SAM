@@ -19,6 +19,7 @@
 .sam-square { min-width: 40px; min-height: 40px; padding: 2px; }
 .sam-several > .sidebar-pane { background-color: transparent; box-shadow: none; }
 .sam-several > .content-pane { background-color: var(--sidebar-bg-color); }
+button.sam-leads { margin: 6px 12px; }
 .warning .subtitle, .error .subtitle { opacity: 1; }
 button.sam-trash {
   color: rgb(214, 40, 57);

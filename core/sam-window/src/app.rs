@@ -51,11 +51,15 @@ pub struct Sheet {
     // Whether it is to be built again though nothing changed, for the keyboard's
     // focus.
     pub again: Cell<bool>,
-    // Whether a change is under way, and the permission changed last: its row
-    // has the keyboard's focus once the page is built anew.
+    // Whether a change is under way, and what was changed last: its row has the
+    // keyboard's focus once the page is built anew.
     pub changes: Cell<bool>,
-    pub last: RefCell<String>,
+    pub last: RefCell<Last>,
 }
+
+// A permission by its key, and the apps whose row it was on the page of several, else
+// none.
+pub type Last = (String, Vec<String>);
 
 // What sam-jail says of the app; what SAM said of its start, the last first,
 // while it runs; and at its add, but for what the page says itself.
@@ -426,7 +430,7 @@ impl AppPage {
 
     // Changes one permission, whose row then gets the keyboard's focus.
     fn set(self: &Rc<Self>, key: &str, value: &str) {
-        self.sheet.last.replace(key.to_owned());
+        self.sheet.last.replace((key.to_owned(), vec![]));
         self.change(&["set", &self.id, &format!("{key}={value}")]);
     }
 
@@ -523,7 +527,7 @@ impl AppPage {
         let set: Set = Rc::new(clone!(
             #[weak(rename_to = app)]
             self,
-            move |key: &str, value: &str| app.set(key, value)
+            move |key: &str, _: &[String], value: &str| app.set(key, value)
         ));
         let waits = |row: &gtk::Widget| self.waits(row);
         let changed = (self.main).settings(&shown, all, &now.notes, &last, &set, &waits);
@@ -540,29 +544,30 @@ impl AppPage {
     }
 }
 
-// What a person does to set a permission, by its key, to a value.
-pub type Set = Rc<dyn Fn(&str, &str)>;
+// What a person does to set a permission, by its key, of the apps that its row names,
+// to a value.
+pub type Set = Rc<dyn Fn(&str, &[String], &str)>;
 
 impl Main {
-    // Adds what an app may do to its page `shown`, or to the page of an app that
-    // SAM does not have yet (new.rs): the rows of `settings` in SAM's groups, each
-    // of which does `set`; `each` gets those that can be changed. Above them stands
-    // SAM's advice: its `notes`, and the hint of each row with what the setting would
-    // give, whose arrow leads there and changes nothing, as an app can cause such a
-    // hint itself. What both say stands there once. `last` is the row changed last, if
-    // any: gives that one.
+    // Adds what an app may do to its page `shown`, to the page of an app that SAM does
+    // not have yet (new.rs), or to that of several (several.rs): the rows of `settings`
+    // in SAM's groups, each of which does `set`; `each` gets those that can be changed.
+    // Above them stands SAM's advice: its `notes`, and the hint of each row with what
+    // the setting would give, whose arrow leads there and changes nothing, as an app
+    // can cause such a hint itself. What both say stands there once. `last` is what was
+    // changed last, if anything: gives its row, which may be about more apps by now.
     pub fn settings(
         self: &Rc<Self>,
         shown: &adw::PreferencesPage,
         settings: &Settings,
         notes: &[String],
-        last: &str,
+        (last, apps): &Last,
         set: &Set,
         each: &dyn Fn(&gtk::Widget),
     ) -> Option<gtk::Widget> {
         let advice = ask::leads(
             "Advice",
-            "What SAM noticed about this app. An arrow leads to the setting, and changes nothing.",
+            "What SAM noticed. An arrow leads to the setting, and changes nothing.",
         );
         let hints = settings.rows.iter().map(|one| &one.hint);
         if hints.clone().chain(notes).any(|says| !says.is_empty()) {
@@ -601,7 +606,8 @@ impl Main {
             // A folder that is gone, or never came, leaves its place to the
             // button that adds one.
             let folder = one.key == "folder:" && last.starts_with("folder:");
-            if !one.key.is_empty() && one.key == last || changed.is_none() && folder {
+            let same = one.key == *last && apps.iter().all(|app| one.apps.contains(app));
+            if !one.key.is_empty() && same || changed.is_none() && folder {
                 changed = Some(row);
             }
         }
@@ -620,7 +626,7 @@ impl Main {
         let about = format!("{line}\n{}", one.proposal);
         let about = about.trim();
         let risk = if one.risky() { &one.rating } else { "" };
-        let (key, choices) = (one.key.clone(), &one.choices);
+        let (key, apps, choices) = (one.key.clone(), one.apps.clone(), &one.choices);
         let values: Vec<_> = choices.iter().map(|c| c.value.clone()).collect();
         if key == "folder:" {
             let button = ask::button(&one.title, "");
@@ -630,7 +636,7 @@ impl Main {
             button.connect_clicked(move |_| {
                 let set = set.clone();
                 folder(&main, move |_, at| {
-                    set(&format!("folder:{at}"), "read-only")
+                    set(&format!("folder:{at}"), &[], "read-only")
                 });
             });
             button.upcast()
@@ -640,13 +646,15 @@ impl Main {
             if values == ["off", "true"] {
                 let row = ask::switch(&one.title, about, now == 1);
                 row.connect_active_notify(move |row| {
-                    set(&key, &values[usize::from(row.is_active())]);
+                    set(&key, &apps, &values[usize::from(row.is_active())]);
                 });
                 ask::whole(&row, &full, risk)
             } else {
                 let titles: Vec<_> = choices.iter().map(|c| &c.title[..]).collect();
                 let row = ask::choice(&one.title, about, &titles, now);
-                row.connect_selected_notify(move |row| set(&key, &values[row.selected() as usize]));
+                row.connect_selected_notify(move |row| {
+                    set(&key, &apps, &values[row.selected() as usize]);
+                });
                 ask::whole(&row, &full, risk)
             }
         } else {

@@ -173,6 +173,20 @@ pub struct Info {
     pub settings: Settings,
 }
 
+// What came of a change of several apps, with a sentence for each that SAM left out,
+// or of one app, which it names.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+pub enum Changed {
+    Several {
+        apps: Vec<String>,
+        left_out: Vec<String>,
+    },
+    One {
+        app: String,
+    },
+}
+
 // How a start ended: in a few words, why the app failed, if SAM found that,
 // and whether it failed by itself right after its start.
 #[derive(serde::Deserialize)]
