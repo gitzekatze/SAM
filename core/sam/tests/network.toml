@@ -4,10 +4,12 @@
 # An /etc of the script's own stands for the computer's. It holds what programs
 # need to load their libraries, and the files by which they find names. The app,
 # and a program of its own in a sandbox beside it (`bwrap`), write what they read
-# of resolv.conf and hosts into the app's home, again and again. `sees` waits
-# until both read what a step should lead to, and tells it: "none" for a file
-# that is not there, then the name server and the one host. It waits up to a
-# minute, but no more than a second once a step has failed.
+# of resolv.conf and hosts into the app's home, again and again. That program can
+# open no device, not /dev/null either, as its sandbox shows the app's /dev like
+# any folder. `sees` waits until both read what a step should lead to, and tells
+# it: "none" for a file that is not there, then the name server and the one host.
+# It waits up to a minute, and once a step has failed 7 seconds, as SAM looks
+# every 5 seconds in some steps.
 #
 # First the app starts before there is a network. Then the name server comes and
 # changes in each way that the programs do it which keep the file: a new file
@@ -38,7 +40,7 @@ start() {
     rm -f $home/app $home/room $home/end
     sam run net -- -c 'bwrap --bind / / sh -c "$1" room & sh -c "$1" app; wait' sh '
         while [ ! -e end ]; do
-            for name in resolv.conf hosts; do cat /etc/$name 2>/dev/null || echo none; done >$0.new
+            for name in resolv.conf hosts; do cat /etc/$name 2>$0.errors || echo none; done >$0.new
             mv $0.new $0
             sleep 0.05
         done' &
@@ -51,7 +53,7 @@ sees() {
         [ "$app" != "$2" ] || [ "$room" != "$2" ] || break
         sleep 0.1
     done
-    [ "$app$room" = "$2$2" ] || tries=10
+    [ "$app$room" = "$2$2" ] || tries=70
     echo "$1: $app"
     [ "$room" = "$app" ] || echo "in a sandbox of its own: $room"
 }
