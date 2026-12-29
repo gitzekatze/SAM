@@ -9,7 +9,7 @@
 // such a part elsewhere.
 #![expect(clippy::disallowed_types)]
 
-use crate::call::{Grant, Question};
+use crate::call::Question;
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use std::path::Path;
@@ -129,10 +129,31 @@ pub fn start(title: &str, says: &str) -> adw::StatusPage {
         .build()
 }
 
-// Whether the app may do something rated "Dangerous", or by a code that this
-// window does not know.
-fn dangerous(grant: &Grant) -> bool {
-    !["harmless", "some-access", "think-twice"].contains(&&grant.rating[..])
+// How risky sam-jail's code for a rating is: 2 for "Think twice", and 3 for
+// "Dangerous" or a code that this window does not know.
+pub fn risk(rating: &str) -> usize {
+    let below = ["harmless", "some-access", "think-twice"];
+    below.iter().position(|b| *b == rating).unwrap_or(3)
+}
+
+// Gives the `row` of something risky its colour, and a sign if it is dangerous.
+// Says whether it is risky.
+pub fn warns(row: &adw::ActionRow, rating: &str) -> bool {
+    match risk(rating) {
+        3 => {
+            row.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
+            row.add_css_class("error");
+        }
+        2 => row.add_css_class("warning"),
+        _ => return false,
+    }
+    true
+}
+
+// What a person turns on before a yes to something dangerous, so that nobody
+// grants it by habit.
+pub fn sure() -> adw::SwitchRow {
+    switch("I understand what is Dangerous here", "", false)
 }
 
 // sam-jail's code for a rating in words: "Think twice" for "think-twice".
@@ -156,6 +177,25 @@ fn in_sight(risky: &[adw::ActionRow]) -> Option<()> {
     Some(())
 }
 
+// Whether the page of `row` shows its end, or is scrolled past it. One that is
+// out of sight lays nothing out yet.
+pub fn passed(row: &adw::ActionRow) -> bool {
+    let all = row.ancestor(gtk::ScrolledWindow::static_type());
+    let at = all.and_then(|all| Some((row.compute_bounds(&all)?, all.height())));
+    at.is_some_and(|(at, all)| at.height() > 0.0 && at.y() + at.height() <= all as f32 + 1.0)
+}
+
+// Has `shown` take no click for half a second, so that the second click of a
+// double click never lands on what has just come there.
+pub fn calm(shown: &impl IsA<gtk::Widget>) -> glib::JoinHandle<()> {
+    shown.set_can_target(false);
+    let shown = shown.clone();
+    glib::spawn_future_local(async move {
+        glib::timeout_future(Duration::from_millis(500)).await;
+        shown.set_can_target(true);
+    })
+}
+
 // The name of `file` in quotes, where whatever could pass for SAM's own words,
 // such as a line break, is escaped.
 pub fn named(file: &Path) -> String {
@@ -164,10 +204,10 @@ pub fn named(file: &Path) -> String {
 
 // Asks the question of sam-jail, whose words `leads` stand right above the list
 // of what the app may do. Its button is red where a yes `removes` something.
-// Something rated "Dangerous" needs a switch turned on first, so that nobody
-// grants it by habit. Any other yes waits half a second, so that the second
-// click of a double click on a switch, which brought the question up, never is
-// the answer, and until the riskiest lines are in sight.
+// Something rated "Dangerous" needs a switch turned on first. Any other yes waits
+// half a second, so that the second click of a double click on a switch, which
+// brought the question up, never is the answer, and until the riskiest lines are
+// in sight.
 pub async fn agreed(
     parent: &impl IsA<gtk::Widget>,
     question: &Question,
@@ -186,18 +226,13 @@ pub async fn agreed(
     for grant in may.iter().rev() {
         let row = row(&format!("{}: {}", rated(&grant.rating), grant.words), "");
         grants.add(&row);
-        if dangerous(grant) {
-            row.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
-            row.add_css_class("error");
-            risky.push(row);
-        } else if grant.rating == "think-twice" {
-            row.add_css_class("warning");
+        if warns(&row, &grant.rating) {
             risky.push(row);
         }
     }
-    let dangerous = may.iter().any(dangerous);
+    let dangerous = may.iter().any(|grant| risk(&grant.rating) == 3);
     if dangerous {
-        let sure = switch("I understand what is Dangerous here", "", false);
+        let sure = sure();
         sure.connect_active_notify(glib::clone!(
             #[weak]
             dialog,
@@ -255,12 +290,7 @@ pub async fn offer(
         dialog.add_response("way", way);
     }
     let took = dialog.choose_future(Some(parent)).await == "way";
-    parent.set_can_target(false);
-    let parent = parent.clone();
-    let ends = glib::spawn_future_local(async move {
-        glib::timeout_future(Duration::from_millis(500)).await;
-        parent.set_can_target(true);
-    });
+    let ends = calm(parent);
     if took {
         let _ = ends.await;
     }

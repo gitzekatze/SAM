@@ -5,18 +5,22 @@
 // `sam-jail --ask` answers in lines of JSON (the top of sam-jail.rs). A line
 // `note` is a sentence for the person. A line `ask` is a question: the window
 // shows it and writes the word yes back, or no; a pipe that closes is a no
-// too. The last line is the reply. Each is read into a type of its own here,
+// too. Where the question has a page, a changed setting is an answer as well,
+// and sam-jail asks anew. The last line is the reply. Each is read into a type of its own here,
 // so that a field that is missing or misspelt is an error the person sees,
 // and never passes for an empty one; in a question it is a no.
 
 use crate::ask;
+use crate::new::NewPage;
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use serde::de::{Deserialize, DeserializeOwned};
 use serde_json::Value;
 use std::ffi::OsStr;
 use std::fmt::Display;
+use std::mem::take;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 const SIGTERM: i32 = 15;
 
@@ -26,6 +30,20 @@ pub struct Question {
     pub button: String,
     pub says: String,
     pub may: Vec<Grant>,
+    // Without this a field that is missing would pass for null.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub page: Option<Page>,
+}
+
+// The page of an app that SAM does not have yet (new.rs), which only the
+// question about such an app has: a sentence with what the app calls itself, the
+// path of its AppImage, what SAM did with it so far, and its settings.
+#[derive(serde::Deserialize)]
+pub struct Page {
+    pub calls: String,
+    pub shown: String,
+    pub says: String,
+    pub rows: Vec<Row>,
 }
 
 #[derive(serde::Deserialize)]
@@ -183,7 +201,7 @@ pub async fn sam<T: DeserializeOwned>(
     stop: &gio::Cancellable,
 ) -> Result<T, Failed> {
     let mut notes = vec![];
-    let done = until(parent, args, stop, &mut notes, &|_| {}).await;
+    let done = until(parent, args, stop, &mut notes, None, &|_| {}).await;
     if !notes.is_empty() && (done.is_ok() || !stop.is_cancelled()) {
         let title = match args.get(1) {
             None => "SAM Has Something to Say".into(),
@@ -217,15 +235,16 @@ pub fn in_terminal(id: &str) -> Result<(), Failed> {
 // The same as sam(), but for what sam-jail says beside its reply: `heard` gets
 // each sentence at once, and none at the person's yes; `notes` gets those since
 // the last question. The questions show above `parent`, each with what it said
-// before. That about a new file has the file's name right above its list, as an
-// app chooses what it calls itself; SAM's words name any other app by its ID.
-// `stop` asks sam-jail to end, which then replies that it did not finish, or
+// before, but one that has a page shows on `new`, if there is one. That about a
+// new file has the file's name right above its list, as an app chooses what it
+// calls itself; SAM's words name any other app by its ID. `stop` asks sam-jail to end, which then replies that it did not finish, or
 // not at all.
 pub async fn until<T: DeserializeOwned>(
     parent: &impl IsA<gtk::Widget>,
     args: &[&OsStr],
     stop: &gio::Cancellable,
     notes: &mut Vec<String>,
+    new: Option<&Rc<NewPage>>,
     heard: &dyn Fn(Option<&str>),
 ) -> Result<T, Failed> {
     let of = match args {
@@ -266,8 +285,17 @@ pub async fn until<T: DeserializeOwned>(
             heard(Some(&note));
             notes.push(note);
         } else if let Some(question) = line.get("ask") {
-            let yes = match Question::deserialize(question) {
-                Ok(mut question) => {
+            let word = match (Question::deserialize(question), new) {
+                (
+                    Ok(Question {
+                        page: Some(page),
+                        button,
+                        may,
+                        ..
+                    }),
+                    Some(new),
+                ) => new.asks(&button, &may, page, take(notes)).await,
+                (Ok(mut question), _) => {
                     // One that grants nothing takes something away.
                     let removes = question.may.is_empty();
                     // SAM's last line leads to the list, so it stands right
@@ -281,21 +309,24 @@ pub async fn until<T: DeserializeOwned>(
                     };
                     let leads = of.clone() + &about.split_off(last);
                     notes.insert(0, about.trim_end().into());
-                    question.says = std::mem::take(notes).join("\n\n").trim().into();
-                    ask::agreed(parent, &question, &leads, removes).await
+                    question.says = take(notes).join("\n\n").trim().into();
+                    match ask::agreed(parent, &question, &leads, removes).await {
+                        true => "yes".into(),
+                        false => "no".into(),
+                    }
                 }
-                Err(e) => {
+                (Err(e), _) => {
                     unread = Some(misread(e));
-                    false
+                    "no".into()
                 }
             };
-            if yes {
+            if word == "yes" {
                 heard(None);
             }
-            let word = if yes { "yes\n" } else { "no\n" };
             if let Some(input) = &input {
                 // Where sam-jail is gone, its reply is missing too.
-                let _ = input.write_all_future(word, glib::Priority::DEFAULT).await;
+                let line = input.write_all_future(word + "\n", glib::Priority::DEFAULT);
+                let _ = line.await;
             }
         } else if let Some(unread) = unread {
             // Its reply only says that it got no yes.

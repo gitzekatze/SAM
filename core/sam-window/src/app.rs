@@ -47,7 +47,7 @@ pub struct AppPage {
     changes: Cell<bool>,
     last: RefCell<Option<String>>,
     // Whether the rarely needed rows are open.
-    rare: Cell<bool>,
+    rare: Rc<Cell<bool>>,
 }
 
 // What sam-jail says of the app; what SAM said of its start, the last first,
@@ -82,6 +82,7 @@ fn way(to: &str) -> Option<&'static str> {
 // keyboard comes to it, but not to the buttons that start, remove or close the
 // app: a second Enter would press them.
 pub fn open(main: &Rc<Main>, id: &str) {
+    main.leave();
     if let Some(now) = main.open.borrow().iter().find(|now| now.id == id) {
         main.pages.pop_to_page(&now.page);
         now.content.child_focus(gtk::DirectionType::TabForward);
@@ -91,7 +92,7 @@ pub fn open(main: &Rc<Main>, id: &str) {
     content.set_sensitive(false);
     let banner = ask::banner("");
     banner.set_button_label(Some("_Close the App"));
-    let (page, head) = head::page(id, &below(&banner, &content));
+    let (page, head) = head::page(id, &below(&banner, &content), false);
     let kept = "Remove the app and all that it saved. SAM asks first; the AppImage file stays.";
     let remove = head::bin("Remove…", kept);
     let launch = head::main("Lau_nch", "media-playback-start-symbolic", "Start the app");
@@ -112,7 +113,7 @@ pub fn open(main: &Rc<Main>, id: &str) {
         again: Cell::default(),
         changes: Cell::default(),
         last: RefCell::default(),
-        rare: Cell::default(),
+        rare: Rc::default(),
     });
     banner.connect_button_clicked(clone!(
         #[weak]
@@ -233,7 +234,7 @@ impl AppPage {
                 }
             };
             let (args, never) = (["run".as_ref(), id.as_ref()], gio::Cancellable::new());
-            let ended = until::<Ended>(window, &args, &never, &mut vec![], &heard).await;
+            let ended = until::<Ended>(window, &args, &never, &mut vec![], None, &heard).await;
             starts.dismiss();
             let others = |run: &Run| !Rc::ptr_eq(&run.1, &own);
             main.runs.borrow_mut().retain(others);
@@ -460,51 +461,29 @@ impl AppPage {
             seen.insert(0, row);
         }
         seen.extend(now.hints.iter().map(hint));
-        let mut group = ask::group("");
+        let group = ask::group("");
         if !seen.is_empty() {
             shown.add(&group);
         }
         seen.iter().for_each(|row| group.add(row));
-        let mut top: Option<gtk::Widget> = seen.into_iter().next().map(Cast::upcast);
-        let rare = ask::expander("Rarely Needed");
-        rare.set_expanded(self.rare.get());
-        rare.connect_expanded_notify(clone!(
-            #[weak(rename_to = page)]
-            self,
-            move |rare| page.rare.set(rare.is_expanded())
-        ));
+        let top: Option<gtk::Widget> = seen.into_iter().next().map(Cast::upcast);
         // Once only: a later page is built anew without a change of this row.
-        let last = self.last.take();
-        let last = last.as_deref().unwrap_or("-");
-        let (mut title, mut changed) = ("", None);
-        for one in &info.rows {
-            if one.group != title && !one.rare {
-                title = &one.group;
-                group = ask::group(title);
-                shown.add(&group);
-            }
-            let row = self.permission(one);
-            if !one.key.is_empty() {
-                self.waits(&row);
-            }
-            match one.rare {
-                true => rare.add_row(&row),
-                false => group.add(&row),
-            }
-            top.get_or_insert_with(|| row.clone());
-            // A folder that is gone, or never came, leaves its place to the
-            // button that adds one.
-            if one.key == last
-                || changed.is_none() && one.key == "folder:" && last.starts_with("folder:")
-            {
-                changed = Some(row);
-            }
-        }
-        if info.rows.iter().any(|one| one.rare) {
-            let more = ask::group("");
-            more.add(&rare);
-            shown.add(&more);
-        }
+        let last = self.last.take().unwrap_or_default();
+        let set: Set = Rc::new(clone!(
+            #[weak(rename_to = app)]
+            self,
+            move |key: &str, value: &str| app.set(key, value)
+        ));
+        let waits = |row: &gtk::Widget| self.waits(row);
+        let rows = Settings {
+            main: &self.main,
+            rows: &info.rows,
+            last: &last,
+            rare: &self.rare,
+            set: &set,
+        };
+        let (first, changed) = rows.show(&shown, &waits);
+        let top = top.or(first);
         // A group for each, as the page puts space between its groups only.
         let last = |button: &gtk::Button| {
             let alone = ask::group("");
@@ -537,12 +516,72 @@ impl AppPage {
         }
         self.shown.replace(Some(now));
     }
+}
+
+// What a person does to set a permission, by its key, to a value.
+pub type Set = Rc<dyn Fn(&str, &str)>;
+
+// What an app may do, as `rows` for its page, or for the page of an app that SAM
+// does not have yet (new.rs): each does `set`. `last` is the one changed last,
+// if any, and `rare` whether the rarely needed ones are open.
+pub struct Settings<'a> {
+    pub main: &'a Rc<Main>,
+    pub rows: &'a [Row],
+    pub last: &'a str,
+    pub rare: &'a Rc<Cell<bool>>,
+    pub set: &'a Set,
+}
+
+impl Settings<'_> {
+    // Adds them to the page `shown`, in SAM's groups; `each` gets those that can
+    // be changed. Gives the first row, and the one changed last.
+    pub fn show(
+        &self,
+        shown: &adw::PreferencesPage,
+        each: &dyn Fn(&gtk::Widget),
+    ) -> (Option<gtk::Widget>, Option<gtk::Widget>) {
+        let rare = ask::expander("Rarely Needed");
+        rare.set_expanded(self.rare.get());
+        let open = self.rare.clone();
+        rare.connect_expanded_notify(move |rare| open.set(rare.is_expanded()));
+        let (mut title, mut group) = ("", ask::group(""));
+        let (mut first, mut changed) = (None, None);
+        for one in self.rows {
+            if one.group != title && !one.rare {
+                title = &one.group;
+                group = ask::group(title);
+                shown.add(&group);
+            }
+            let row = self.permission(one);
+            if !one.key.is_empty() {
+                each(&row);
+            }
+            match one.rare {
+                true => rare.add_row(&row),
+                false => group.add(&row),
+            }
+            first.get_or_insert_with(|| row.clone());
+            // A folder that is gone, or never came, leaves its place to the
+            // button that adds one.
+            let folder = one.key == "folder:" && self.last.starts_with("folder:");
+            if !one.key.is_empty() && one.key == self.last || changed.is_none() && folder {
+                changed = Some(row);
+            }
+        }
+        if self.rows.iter().any(|one| one.rare) {
+            let more = ask::group("");
+            more.add(&rare);
+            shown.add(&more);
+        }
+        (first, changed)
+    }
 
     // The row of one permission: a line where it cannot be changed, a switch
     // where it is on or off, else a list. What it would give, where it is off,
     // must not read as if it did. The key "folder:" is the button for one
     // folder more.
-    fn permission(self: &Rc<Self>, one: &Row) -> gtk::Widget {
+    fn permission(&self, one: &Row) -> gtk::Widget {
+        let set = self.set.clone();
         let rating = ask::rated(&one.rating);
         let about = match (&one.rating[..], &one.value[..]) {
             // For "refused" they say why SAM refuses the folder.
@@ -553,26 +592,24 @@ impl AppPage {
         let (key, choices) = (one.key.clone(), &one.choices);
         let values: Vec<_> = choices.iter().map(|c| c.value.clone()).collect();
         if key == "folder:" {
-            self.button(&one.title, "", |app| app.folder()).upcast()
+            let button = ask::button(&one.title, "");
+            button.set_valign(gtk::Align::Center);
+            let main = self.main.clone();
+            button.connect_clicked(move |_| folder(&main, &set));
+            button.upcast()
         } else if choices.is_empty() {
             ask::row(&one.title, &about).upcast()
         } else if let Some(now) = values.iter().position(|v| *v == one.value) {
             if choices.len() == 2 {
                 let row = ask::switch(&one.title, &about, now == 1);
-                row.connect_active_notify(clone!(
-                    #[weak(rename_to = app)]
-                    self,
-                    move |row| app.set(&key, &values[usize::from(row.is_active())])
-                ));
+                row.connect_active_notify(move |row| {
+                    set(&key, &values[usize::from(row.is_active())]);
+                });
                 row.upcast::<gtk::Widget>()
             } else {
                 let titles: Vec<_> = choices.iter().map(|c| &c.title[..]).collect();
                 let row = ask::choice(&one.title, &about, &titles, now);
-                row.connect_selected_notify(clone!(
-                    #[weak(rename_to = app)]
-                    self,
-                    move |row| app.set(&key, &values[row.selected() as usize])
-                ));
+                row.connect_selected_notify(move |row| set(&key, &values[row.selected() as usize]));
                 row.upcast()
             }
         } else {
@@ -580,19 +617,19 @@ impl AppPage {
             ask::row(&one.title, &why).upcast()
         }
     }
+}
 
-    // Lets the person choose a folder that the app may read.
-    fn folder(self: &Rc<Self>) {
-        let app = self.clone();
-        glib::spawn_future_local(async move {
-            let dialog = gtk::FileDialog::builder().title("Add a Folder").build();
-            let chosen = dialog.select_folder_future(Some(&app.main.window)).await;
-            // No folder chosen is an error here, and needs no word.
-            let Ok(chosen) = chosen else { return };
-            match chosen.path().as_deref().and_then(Path::to_str) {
-                Some(path) => app.set(&format!("folder:{path}"), "read-only"),
-                None => app.main.toast("SAM cannot use this folder"),
-            }
-        });
-    }
+// Lets the person choose a folder that the app may read.
+fn folder(main: &Rc<Main>, set: &Set) {
+    let (main, set) = (main.clone(), set.clone());
+    glib::spawn_future_local(async move {
+        let dialog = gtk::FileDialog::builder().title("Add a Folder").build();
+        let chosen = dialog.select_folder_future(Some(&main.window)).await;
+        // No folder chosen is an error here, and needs no word.
+        let Ok(chosen) = chosen else { return };
+        match chosen.path().as_deref().and_then(Path::to_str) {
+            Some(path) => set(&format!("folder:{path}"), "read-only"),
+            None => main.toast("SAM cannot use this folder"),
+        }
+    });
 }

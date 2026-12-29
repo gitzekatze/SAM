@@ -1,6 +1,6 @@
 // The window itself: the list on the left, below what filters and searches it
-// (left.rs), and on the right the page of the app that is open, or the start
-// page where none is, with the log and the check of this computer above it; its
+// (left.rs), and on the right the page of the app that is open, or of one that SAM
+// does not have yet, or the start page where none is, with the log and the check of this computer above it; its
 // bar with the shield, which leads to the start page, and the menu; and what it
 // reads anew. A narrow window shows one side at a time: the right one as long as
 // something is open there.
@@ -8,11 +8,13 @@
 use crate::app::AppPage;
 use crate::call::{List, Row};
 use crate::left::{sign, Left};
+use crate::new::NewPage;
 use crate::{ask, pages, ID};
 use adw::prelude::*;
 use adw::{gdk, gio, glib, gtk};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -28,18 +30,23 @@ pub struct Main {
     pub split: adw::NavigationSplitView,
     pub pages: adw::NavigationView,
     pub toasts: adw::ToastOverlay,
-    // The left side; in it, what holds the list, the rows of its apps, the list
-    // it shows, and the app whose page was open last, whose row gets the
-    // keyboard's focus.
+    // The left side; in it, what holds the list, the rows of its apps and of the
+    // files SAM found, the list it shows, and the app or the file whose page was
+    // open last, whose row gets the keyboard's focus.
     pub left: Left,
     pub list: adw::Bin,
     pub apps: RefCell<gtk::ListBox>,
+    pub files: RefCell<gtk::ListBox>,
     pub shown: RefCell<Option<List>>,
     pub last: RefCell<String>,
     pub hints: RefCell<Hints>,
     pub runs: RefCell<Vec<Run>>,
-    // An add is under way: one at a time, as each may ask.
+    // An add is under way: one at a time, as each may ask. The files that come
+    // after it, with the app that they update, if any; and the page of the app
+    // that it is about, until the person's yes.
     pub adds: Cell<bool>,
+    pub next: RefCell<(Vec<Option<PathBuf>>, String)>,
+    pub new: RefCell<Option<Rc<NewPage>>>,
     // What the check of this computer shows; whether one is under way; and
     // what the list says of the last one, if not all is well.
     pub computer: adw::Bin,
@@ -126,8 +133,8 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
     let start = ask::start(
         "Select an AppImage",
         "SAM lists your AppImages on the left. Pick a sandboxed one to start it, or to see and \
-         change what it may do. Before SAM adds another one, it shows what the app may do, and \
-         asks. Nothing of it runs before your yes.",
+         change what it may do. Pick another one to see what it may do, to change that, and to \
+         create a sandbox for it. Nothing of it runs before your yes.",
     );
     let bare = adw::HeaderBar::builder().show_title(false).build();
     let first = page("Apps", &start, &bare);
@@ -179,11 +186,14 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         left,
         list,
         apps: RefCell::default(),
+        files: RefCell::default(),
         shown: RefCell::default(),
         last: RefCell::default(),
         hints: RefCell::default(),
         runs: RefCell::default(),
         adds: Cell::default(),
+        next: RefCell::default(),
+        new: RefCell::default(),
         computer,
         checks: Cell::default(),
         warns: Cell::default(),
@@ -249,6 +259,7 @@ impl Main {
             .connect_search_changed(move |_| main.again());
         let main = self.clone();
         self.pages.connect_popped(move |_, _| {
+            main.leave();
             // Where nothing is left open, the way back leads to the list.
             if main.shows("start") {
                 main.split.set_show_content(false);
@@ -258,6 +269,7 @@ impl Main {
         let main = self.clone();
         self.split.connect_show_content_notify(move |split| {
             if !split.shows_content() {
+                main.leave();
                 // Beside the list the person may be elsewhere in it, and stays
                 // there. A narrow window has just brought them to it.
                 let open = main.open.take();
@@ -316,8 +328,20 @@ impl Main {
         }
     }
 
+    // The person goes elsewhere from the page of an app that SAM does not have
+    // yet, if one is open: that is a no.
+    pub fn leave(&self) {
+        let Some(new) = self.new.take() else { return };
+        new.leaves();
+        if self.split.is_collapsed() || !self.aside() {
+            self.last.replace(new.file.to_string_lossy().into());
+        }
+        self.split.set_show_content(false);
+    }
+
     // Shows what the check of this computer found, over what is open.
     fn computer(self: &Rc<Self>) {
+        self.leave();
         self.clear();
         if !self.shows("computer") {
             self.pages.push_by_tag("computer");

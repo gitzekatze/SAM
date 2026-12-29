@@ -581,7 +581,7 @@ fn add(
         let places = asked.judged.granted();
         let (title, button) = match known {
             Some(_) => ("Update This App?", "Update"),
-            None => ("Add This App?", "Add"),
+            None => ("Add This App?", "Create Sandbox"),
         };
         // Of a file handed in for a new app, SAM asks before it knows the app's
         // programs.

@@ -8,7 +8,7 @@
 // light and dark. No label is a control, so none takes the keyboard. What its
 // colour says stands in words too, for who does not see it.
 
-use crate::ask::rated;
+use crate::ask::{rated, risk};
 use crate::call::Row;
 use adw::prelude::*;
 use adw::{gdk, gtk};
@@ -54,17 +54,25 @@ pub fn state(state: &str) -> gtk::Label {
     label("sam-badge", says, tone)
 }
 
+// The colour of each step of ask::risk().
+const TONES: [&str; 4] = ["", "", "sam-warn", "sam-bad"];
+
+// How risky the settings of an app are as a whole, by the highest `rating` among
+// them. That word must never be cut off, so this label takes more lines instead.
+pub fn overall(rating: &str) -> gtk::Label {
+    let says = format!("Risk of these settings: {}", rated(rating));
+    let label = label("sam-badge", &says, TONES[risk(rating)]);
+    label.set_wrap(true);
+    label
+}
+
 // A label for each word that SAM has for what the app may do, in the order of
 // `rows`. Rows of the same word share it, in the colour of the riskiest. An
 // outline alone is for what the app may only read.
 pub fn tags(rows: &[Row]) -> Vec<gtk::Label> {
     let mut all: Vec<(&Row, usize, String)> = vec![];
     for row in rows.iter().filter(|row| !row.label.is_empty()) {
-        let risk = match &row.rating[..] {
-            "harmless" | "some-access" => 0,
-            "think-twice" => 1,
-            _ => 2,
-        };
+        let risk = risk(&row.rating);
         let says = format!("{}: {}", rated(&row.rating), row.words);
         match all.iter_mut().find(|one| one.0.label == row.label) {
             Some((_, most, all)) => {
@@ -75,7 +83,7 @@ pub fn tags(rows: &[Row]) -> Vec<gtk::Label> {
         }
     }
     let tag = |(row, risk, says): (&Row, usize, String)| {
-        let tag = label("sam-tag", &row.label, ["", "sam-warn", "sam-bad"][risk]);
+        let tag = label("sam-tag", &row.label, TONES[risk]);
         if row.value == "read-only" {
             tag.add_css_class("sam-part");
         }
@@ -87,14 +95,16 @@ pub fn tags(rows: &[Row]) -> Vec<gtk::Label> {
 }
 
 // Room for labels, which go on in the next line where one is full. A label is
-// cut short only where it is wider than all the room.
+// cut short only where it is wider than all the room and may take no more lines.
 pub fn room(labels: &[gtk::Label]) -> adw::WrapBox {
     let room = adw::WrapBox::builder()
         .child_spacing(6)
         .line_spacing(6)
         .build();
     for label in labels {
-        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        if !label.wraps() {
+            label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        }
         room.append(label);
     }
     room
