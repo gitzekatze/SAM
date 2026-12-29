@@ -160,9 +160,19 @@ def top(name):
     see(name, lambda part: has(part, "FOCUSED") and any("/" in line for line in lines(part)))
 
 
-# The keyboard is on the row of the app `id`, or comes to it by the key `by`.
+# The keyboard is on the row of the app `id`, or comes to it by the key `by`. Tab
+# enters a list at its marked row, from where the key Up leads to those above.
 def on(id, by=""):
-    see("", lambda part: has(part, "FOCUSED") and (listed(part, id) or key(by) or time.sleep(0.2)))
+    def comes(part):
+        if not has(part, "FOCUSED") or listed(part, id):
+            return has(part, "FOCUSED")
+        beside = part.get_parent()
+        rows = [beside.get_child_at_index(at) for at in range(beside.get_child_count())]
+        above = part in rows and any(listed(row, id) for row in rows[: rows.index(part)])
+        key("Up" if by and above else by)
+        time.sleep(0.2)
+
+    see("", comes)
 
 
 # Of all rows, that of the app `id` alone is marked as chosen, or none is.
@@ -615,6 +625,7 @@ see("SAM updated Example")
 # The page of an app, with the keyboard alone, in a window so low that the page
 # scrolls. Markup in the app's name is shown as it is. The page opens while the
 # list hangs, and Cancel ends that, but not the look at the app.
+top("<b> & _x")
 back("appimage-example-1")
 widen("480x400")
 run("touch", "stand-in/hangs")
