@@ -7,7 +7,7 @@
 
 mod common;
 
-use sam::terminal::{streams, Filter, Streams};
+use sam::terminal::{ready, streams, Filter, Streams};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -237,13 +237,18 @@ const SHELL: &str = r#"set -m; was=$(stty -g); "$0" run term -- -c "$1"; code=$?
     echo "ended $?, logged $(grep -h app: ~/.local/state/sam-jail/logs/term/* | sort -u).""#;
 
 // Reads on until `screen` has shown `mark`.
-fn until(mut screen: &File, shown: &mut String, mark: &str) {
+fn until(screen: &File, shown: &mut String, mark: &str) {
     while !shown.contains(mark) {
-        let mut bytes = [0; 4096];
-        let n = screen.read(&mut bytes).unwrap_or(0);
-        assert!(n > 0, "never {mark:?}: {shown:?}");
-        *shown += &String::from_utf8_lossy(&bytes[..n]);
+        more(screen, shown, mark);
     }
+}
+
+// Reads once what `screen` shows, on the way to `mark`.
+fn more(mut screen: &File, shown: &mut String, mark: &str) {
+    let mut bytes = [0; 4096];
+    let n = screen.read(&mut bytes).unwrap_or(0);
+    assert!(n > 0, "never {mark:?}: {shown:?}");
+    *shown += &String::from_utf8_lossy(&bytes[..n]);
 }
 
 // On a terminal of SAM's own, what is typed, Ctrl-C and a new size reach the
@@ -262,7 +267,9 @@ fn a_terminal_of_sams_own_gives_yours_back_however_the_start_ends() {
     let folder = common::shell(&host, "term", "format = 1");
     // Those that stop or ask to stop end by Ctrl-C.
     let ways = "closed 0 TSTP 42 STOP 42 TERM 43 INT 43 QUIT 43 HUP 41";
-    for way in ways.split(' ').collect::<Vec<_>>().chunks(2) {
+    let ways: Vec<_> = ways.split(' ').collect();
+    let (mut ways, mut again): (Vec<_>, _) = (ways.chunks(2).rev().collect(), 0);
+    while let Some(way) = ways.pop() {
         let (mut screen, terminal) = self::terminal();
         let at = screen.as_raw_fd();
         // SAFETY: it reads four numbers, as a terminal's size has.
@@ -270,12 +277,10 @@ fn a_terminal_of_sams_own_gives_yours_back_however_the_start_ends() {
         let side = || terminal.try_clone().unwrap();
         // A start that hangs loses its shell and its terminal, and `until`
         // fails.
-        let mut shell = Command::new("timeout");
+        let mut shell = common::command("timeout", host.home(), &host);
         shell.args(["-s", "KILL", "90", "setsid", "-c", "/bin/sh", "-c", SHELL]);
         // SAM's program lies beside its helper.
         shell.args([common::INSIDE.trim_end_matches("-inside"), APP]);
-        shell.env("HOME", host.home());
-        shell.env("XDG_RUNTIME_DIR", host.runtime());
         shell.stdin(side()).stdout(side()).stderr(side());
         let mut child = shell.spawn().unwrap();
         drop((shell, terminal));
@@ -306,18 +311,37 @@ fn a_terminal_of_sams_own_gives_yours_back_however_the_start_ends() {
             "TSTP" | "STOP" => screen.write_all(b"\x03").unwrap(),
             _ => sh("kill -$1 -${0##*/}"),
         }
-        until(&screen, &mut shown, "\x1b[?1004l");
-        // Each size sends SAM a signal, for long enough that some come while
-        // it reads such answers, and each answer comes within its 150 ms.
-        for rows in 31..51 {
-            thread::sleep(Duration::from_millis(5));
-            size(rows);
+        // The terminal answers all the time, from before the app's end until 20
+        // answers after it. With each of those comes a new size, which sends
+        // SAM a signal, so that some come while SAM reads answers. SAM takes a
+        // silence of 150 ms for their end, and waits a second at most: where
+        // the machine held this test up for 40 ms, SAM may have stopped rightly.
+        let off = "\x1b[?1004l";
+        let (mut last, mut held, mut sizes) = (Instant::now(), false, 31..51);
+        loop {
             screen.write_all(b"\x1b[1;1R\r").unwrap();
+            held |= last.elapsed() > Duration::from_millis(40);
+            last = Instant::now();
+            thread::sleep(Duration::from_millis(5));
+            if ready([at], 0) == [true] {
+                more(&screen, &mut shown, off);
+            }
+            if shown.contains(off) {
+                let Some(rows) = sizes.next() else { break };
+                size(rows);
+            }
         }
-        let ended = format!("ended {}, 0 left", way[1]);
+        let left = if held { "" } else { "0 left" };
+        let ended = format!("ended {}, {left}", way[1]);
         for mark in [&ended, "lives on", "ended 5, logged app: behind."] {
             until(&screen, &mut shown, mark);
         }
         child.wait().unwrap();
+        // Then this way of ending is gone through once more.
+        if held {
+            again += 1;
+            assert!(again < 20, "the machine holds the test up each time");
+            ways.push(way);
+        }
     }
 }
