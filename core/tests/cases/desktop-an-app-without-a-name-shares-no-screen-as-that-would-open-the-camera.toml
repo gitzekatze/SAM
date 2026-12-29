@@ -1,0 +1,36 @@
+# The connection that the portal hands an app for a shared screen also shows it
+# every camera where the desktop knows no name for the app (dbus.rs). SAM gives
+# an app that may share the screen, but not use the camera, a name by a unit of
+# the person's service manager. Here is none, as the runtime folder is the
+# case's own. So SAM gives the app neither portal, says so, and starts it: the
+# call to notify you reaches the portal, and the others get the refusal of SAM's
+# D-Bus filter. Outside every box each reaches the harness's stand-in portal.
+# With the camera allowed too: desktop-an-app-that-may-share-the-screen-controls-
+# no-mouse-or-keyboard.
+threat = "An app that may use the camera or share the screen gets the other one too"
+wireplumber = "0.5.20"
+
+[permissions]
+format = 1
+desktop = { dbus = true, screen_sharing = true }
+
+[probe]
+dbus = [
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.AddNotification@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.ScreenCast.CreateSession@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.ScreenCast.OpenPipeWireRemote@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.Camera.AccessCamera@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.Camera.OpenPipeWireRemote@/org/freedesktop/portal/desktop",
+  "org.freedesktop.portal.Desktop=org.freedesktop.portal.RemoteDesktop.CreateSession@/org/freedesktop/portal/desktop",
+]
+
+[expect]
+tells = { contains = "The app cannot share your screen: SAM's filter did not start under its name, and your desktop would then show it your cameras too." }
+
+[expect.dbus]
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.AddNotification@/org/freedesktop/portal/desktop" = "ok"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.ScreenCast.CreateSession@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.ScreenCast.OpenPipeWireRemote@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.Camera.AccessCamera@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.Camera.OpenPipeWireRemote@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.portal.Desktop=org.freedesktop.portal.RemoteDesktop.CreateSession@/org/freedesktop/portal/desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"

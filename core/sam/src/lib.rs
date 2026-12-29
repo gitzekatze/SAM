@@ -41,6 +41,7 @@
 
 pub mod apps;
 pub mod boxes;
+pub mod cameras;
 pub mod dbus;
 pub mod display;
 pub mod doctor;
