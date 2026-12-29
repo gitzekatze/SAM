@@ -44,12 +44,17 @@ pub fn signed(icon: &str, title: &str, subtitle: &str) -> adw::ActionRow {
     row
 }
 
-// The same for what helps the person on: its icon is a light bulb, in SAM's green.
-pub fn hint(title: &str, subtitle: &str) -> adw::ActionRow {
-    let (row, bulb) = (row(title, subtitle), "dialog-information-symbolic");
-    let bulb = gtk::Image::builder().icon_name(bulb);
-    row.add_prefix(&bulb.css_classes(["accent"]).build());
+// The same, with the icon in the toolkit's colour `tone`.
+fn toned(icon: &str, tone: &str, title: &str, subtitle: &str) -> adw::ActionRow {
+    let row = row(title, subtitle);
+    let icon = gtk::Image::builder().icon_name(icon);
+    row.add_prefix(&icon.css_classes([tone]).build());
     row
+}
+
+// The same for what helps the person on: a light bulb, in SAM's green.
+pub fn hint(title: &str, subtitle: &str) -> adw::ActionRow {
+    toned("dialog-information-symbolic", "accent", title, subtitle)
 }
 
 pub fn switch(title: &str, subtitle: &str, on: bool) -> adw::SwitchRow {
@@ -161,11 +166,15 @@ pub fn risk(rating: &str) -> usize {
 }
 
 // Has the `row` of something that an app may do say all of it: a screen reader
-// hears `full` after what the row shows, and the mouse finds it there. Where the
-// `rating` is not empty, it stands as a label before what changes the setting.
+// hears `full` after what the row shows, unless that holds it already, and the
+// mouse finds it there. Where the `rating` is not empty, it stands as a label
+// before what changes the setting.
 pub fn whole(row: &impl IsA<adw::ActionRow>, full: &str, rating: &str) -> gtk::Widget {
     let row = row.upcast_ref::<adw::ActionRow>();
-    let says = format!("{}\n{full}", row.subtitle().unwrap_or_default());
+    let mut says = row.subtitle().unwrap_or_default().to_string();
+    if !says.contains(full) {
+        says += &format!("\n{full}");
+    }
     row.set_tooltip_text(Some(full));
     row.update_property(&[gtk::accessible::Property::Description(says.trim())]);
     if !rating.is_empty() {
@@ -180,12 +189,12 @@ pub fn whole(row: &impl IsA<adw::ActionRow>, full: &str, rating: &str) -> gtk::W
 }
 
 // Adds to the page `shown` how much the app can reach by `settings`: how risky all
-// of it is together; a line for each risky thing, the riskiest first, and one for
-// all of each other rating, so that nobody faces a wall of text; and what this
-// computer lacks for the app. Where the person says yes to it, so that it `asks`
-// about all that, the lines are in sight, with the switch of sure(). Else a row
-// that opens has them, without what is harmless. Gives the first row, the lines
-// and the switch.
+// of it is together; what is on, the riskiest first; and what this computer lacks
+// for the app. Where the person says yes to it, so that it `asks` about all that, a
+// line for each risky thing is in sight, and one for all of each other rating, so
+// that nobody faces a wall of text, with the switch of sure(). Else a row that opens
+// names each thing with its rating, but nothing harmless. Gives the first row, the
+// lines and the switch.
 pub fn overview(
     shown: &adw::PreferencesPage,
     settings: &Settings,
@@ -207,9 +216,8 @@ pub fn overview(
         what
     };
     let least = usize::from(asks.is_none());
-    let on =
-        |row: &&Row| row.value != "off" && !row.rating.is_empty() && risk(&row.rating) >= least;
-    let mut on: Vec<_> = settings.rows.iter().filter(on).collect();
+    let on = settings.rows.iter().filter(|row| row.risk() >= Some(least));
+    let mut on: Vec<_> = on.collect();
     on.sort_by_key(|row| 3 - risk(&row.rating));
     let line = |same: &[&Row]| {
         let what: Vec<_> = same.iter().map(what).collect();
@@ -220,17 +228,21 @@ pub fn overview(
         }
     };
     let same = |a: &&Row, b: &&Row| a.rating == b.rating && risk(&a.rating) < 2;
-    let lines: Vec<_> = on.chunk_by(same).map(line).collect();
+    let mut lines = vec![];
     if asks.is_some() {
+        lines.extend(on.chunk_by(same).map(line));
         lines.iter().for_each(|line| all.add(line));
-    } else if !lines.is_empty() {
+    } else if !on.is_empty() {
         let opens = expander("What raises the risk");
-        lines.iter().for_each(|line| opens.add_row(line));
+        for one in on {
+            let row = row(&what(&one), "");
+            opens.add_row(&whole(&row, &one.says(), &one.rating));
+        }
         all.add(&opens);
     }
     let sure = asks.and_then(|may| sure(&all, may));
     for row in settings.rows.iter().filter(|row| !row.lacks.is_empty()) {
-        all.add(&signed("dialog-warning-symbolic", &row.lacks, ""));
+        all.add(&toned("dialog-warning-symbolic", "warning", &row.lacks, ""));
     }
     (first, lines, sure)
 }

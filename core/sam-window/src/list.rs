@@ -123,10 +123,14 @@ impl Main {
         match list.await.map(List::sorted) {
             // The next read, asked for meanwhile, shows what holds.
             Ok(_) if self.asked.get() => {}
-            Ok(list)
-                if self.last.borrow().is_empty() && self.shown.borrow().as_ref() == Some(&list) => {
+            Ok(list) => {
+                // One of the same ID that comes later is another add.
+                let has = |id: &String| list.apps.iter().any(|app| app.app == *id);
+                self.notes.borrow_mut().retain(|id, _| has(id));
+                if !self.last.borrow().is_empty() || self.shown.borrow().as_ref() != Some(&list) {
+                    self.show(list);
+                }
             }
-            Ok(list) => self.show(list),
             Err(e) => {
                 let again = ask::button("Look _Again", "");
                 again.set_action_name(Some("win.refresh"));

@@ -209,9 +209,26 @@ pub struct Row {
 }
 
 impl Row {
+    // How risky it is (ask::risk), if it is on and rated.
+    pub fn risk(&self) -> Option<usize> {
+        (self.value != "off" && !self.rating.is_empty()).then(|| ask::risk(&self.rating))
+    }
+
     // Whether it is on, and rated "Think twice" or worse.
     pub fn risky(&self) -> bool {
-        self.value != "off" && !self.rating.is_empty() && ask::risk(&self.rating) > 1
+        self.risk() > Some(1)
+    }
+
+    // What it gives the app, in SAM's words. What it would give, where it is off,
+    // must not read as if it did.
+    pub fn says(&self) -> String {
+        let rating = ask::rated(&self.rating);
+        match (&self.rating[..], &self.value[..]) {
+            // For "refused" they say why SAM refuses the folder.
+            ("" | "refused", _) => self.words.clone(),
+            (_, "off") => format!("Would let the app {} ({rating})", self.words),
+            _ => format!("{rating}: {}", self.words),
+        }
     }
 }
 

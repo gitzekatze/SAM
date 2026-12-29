@@ -169,10 +169,15 @@ impl AppPage {
                 all.for_each(|says| first(&mut warns, says));
                 let mut all = self.main.notes.borrow_mut();
                 let notes = all.entry(self.id.clone()).or_default();
-                // The page says these itself, for as long as they hold.
-                let hints = info.settings.rows.iter().map(|one| &one.hint);
-                let says: Vec<_> = hints.chain(&info.others).collect();
-                notes.retain(|note| !says.contains(&note));
+                // The page says these itself, for as long as they hold. Of a
+                // damaged app nobody knows what still does.
+                let rows = &info.settings.rows;
+                let says: Vec<_> = rows
+                    .iter()
+                    .map(|one| &one.hint)
+                    .chain(&info.others)
+                    .collect();
+                notes.retain(|note| !rows.is_empty() && !says.contains(&note));
                 let notes = notes.clone();
                 drop(all);
                 let now = Shown { info, warns, notes };
@@ -505,9 +510,10 @@ impl Main {
     // Adds what an app may do to its page `shown`, or to the page of an app that
     // SAM does not have yet (new.rs): the rows of `settings` in SAM's groups, each
     // of which does `set`; `each` gets those that can be changed. Above them stands
-    // SAM's advice: its `notes`, and the hint of each row, whose arrow leads there
-    // and changes nothing, as an app can cause such a hint itself. What both say
-    // stands there once. `last` is the row changed last, if any: gives that one.
+    // SAM's advice: its `notes`, and the hint of each row with what the setting would
+    // give, whose arrow leads there and changes nothing, as an app can cause such a
+    // hint itself. What both say stands there once. `last` is the row changed last, if
+    // any: gives that one.
     pub fn settings(
         self: &Rc<Self>,
         shown: &adw::PreferencesPage,
@@ -519,8 +525,7 @@ impl Main {
     ) -> Option<gtk::Widget> {
         let advice = ask::leads(
             "Advice",
-            "What may keep this app from working as it should in its sandbox. An arrow leads to \
-             the setting, and changes nothing.",
+            "What SAM noticed about this app. An arrow leads to the setting, and changes nothing.",
         );
         let hints = settings.rows.iter().map(|one| &one.hint);
         if hints.clone().chain(notes).any(|says| !says.is_empty()) {
@@ -546,7 +551,7 @@ impl Main {
                 each(&row);
             }
             if !one.hint.is_empty() {
-                let hint = ask::hint(&one.hint, "");
+                let hint = ask::hint(&one.hint, &one.says());
                 hint.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
                 hint.set_activatable(true);
                 let to = row.clone();
@@ -568,18 +573,12 @@ impl Main {
 
     // The row of one permission: a line where it cannot be changed, a switch
     // where it is on or off, else a list. It has a label for its rating only where
-    // something risky is on. What it would give, where it is off, must not read as
-    // if it did. The key "folder:" is the button for one folder more.
+    // something risky is on. The key "folder:" is the button for one folder more.
     fn permission(self: &Rc<Self>, one: &Row, set: Set) -> gtk::Widget {
-        let rating = ask::rated(&one.rating);
-        let (full, line) = match (&one.rating[..], &one.value[..]) {
-            // For "refused" they say why SAM refuses the folder.
-            ("" | "refused", _) => (one.words.clone(), &one.words),
-            (_, "off") => (
-                format!("Would let the app {} ({rating})", one.words),
-                &one.line,
-            ),
-            _ => (format!("{rating}: {}", one.words), &one.line),
+        let full = one.says();
+        let line = match &one.rating[..] {
+            "" | "refused" => &full,
+            _ => &one.line,
         };
         let about = format!("{line}\n{}", one.proposal);
         let about = about.trim();

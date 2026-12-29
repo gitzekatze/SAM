@@ -124,9 +124,14 @@ impl NewPage {
         self: &Rc<Self>,
         button: &str,
         may: &[Grant],
-        page: Page,
+        mut page: Page,
         mut notes: Vec<String>,
     ) -> String {
+        // The yes is given here, and show() lets the person come past the changed
+        // setting alone. So what is risky says at its setting all that it gives.
+        for row in page.settings.rows.iter_mut().filter(|row| row.risky()) {
+            row.line += &format!("\n{}", row.says());
+        }
         let given = gio::Cancellable::new();
         self.given.replace(Some(given.clone()));
         let same = notes.get(1..) == Some(&self.notes.borrow()[..]);

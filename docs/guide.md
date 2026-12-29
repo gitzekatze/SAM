@@ -225,8 +225,8 @@ without asking" takes these questions away.
   them raises that. *What raises the risk* opens a list of all that is on and
   more than harmless. If your computer lacks something that the app needs, such
   as PipeWire for sound, SAM says so here.
-- **Advice:** what may keep the app from working as it should. Click a line with
-  an arrow to go to its setting. That alone changes nothing.
+- **Advice:** what SAM noticed about the app, such as something that it may miss.
+  Click a line with an arrow to go to its setting. That alone changes nothing.
 - **The settings,** in groups: a switch or a list for each, and what it is for.
   A setting that is on and rated *Think twice* or *Dangerous* has a label that
   says so. "SAM recommends" stands where you allowed more than SAM proposed for
