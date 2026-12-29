@@ -63,7 +63,8 @@
 //   app's home holds a file or a link, which SAM names, the granted folders as
 //   judged, the files handed in that no granted folder holds, as the
 //   permissions say, and the AppImage file, read-only, with APPIMAGE naming
-//   it, where it is the one SAM unpacked: each by its handle at its real path
+//   it, where it is the one SAM unpacked and does not lie in APP, which the
+//   unpacked app takes in the box: each by its handle at its real path
 //   (the looks at theirs), the shallowest first, so that none hides another.
 //   Why a folder or a file that the app may change is read-only all the same
 //   goes into the start's log alone, as each start would tell the person the
@@ -560,6 +561,15 @@ pub fn start(
         let writable = s.access == Access::ReadWrite;
         shown.extend(s.fd.map(|fd| (fd, s.real, writable)));
     }
+    let hidden = appimage.as_ref().is_some_and(|a| a.1.starts_with(APP));
+    if hidden {
+        tell(
+            "The app cannot see its own AppImage, as that lies in /opt/app, where SAM shows the \
+             unpacked app. If the app needs the file, move it to another folder, and update the \
+             app from there.",
+        );
+    }
+    let appimage = appimage.filter(|_| !hidden);
     let named = appimage.as_ref().map(|a| a.1.clone());
     shown.extend(appimage.map(|(fd, p)| (fd, p, false)));
     // Each folder above a read-only place that the app would see writable, by

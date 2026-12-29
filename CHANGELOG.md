@@ -136,6 +136,8 @@ words.
   may not start. Of a file that is no AppImage it says so at once, also where the
   disk has no room for a copy. SAM also knows an AppImage again by a path with `..`
   in it, and shows an app's new picture after each update.
+- An app whose AppImage you keep in `/opt/app` starts, but cannot see that file, as
+  SAM shows the unpacked app in this place. SAM says so at each start.
 - When you add an app, SAM hides the menu and autostart entries of other programs
   that start the same AppImage without a sandbox. They come back when you turn
   this off for the app, remove it or uninstall SAM.
