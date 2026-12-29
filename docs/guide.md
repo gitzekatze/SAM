@@ -269,15 +269,16 @@ sam-jail set appimage-example-1 appimage-other-1 network.access=off
 
 - Close the app first. A change holds from its next start on.
 - SAM asks before it gives anything that is rated *Think twice* or *Dangerous*,
-  and before it gives a folder that is a link to another place. Taking a
-  permission away needs no question, with one exception: an app may change a
-  folder in which you kept a smaller one read-only, and you take that smaller one
-  away.
+  and before it gives a folder that is a link to another place, unless it is one
+  of your own folders such as Documents. Taking a permission away needs no
+  question, with one exception: an app may change a folder in which you kept a
+  smaller one read-only, and you take that smaller one away.
 - `folder:PATH=off` takes a folder away.
 - The last line above changes two apps at once. Where such a change needs your
   yes, SAM asks one question for all, and each line of it names the apps that get
   something new. An app that SAM cannot change, for example because it runs, is
-  left out: SAM names it, says why, and changes the others.
+  left out: SAM names it, says why, and changes the others. The command then ends
+  with the exit code 3, so that a script does not take the change for done.
 
 ### Menu entries of other programs
 

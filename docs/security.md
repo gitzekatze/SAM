@@ -1111,7 +1111,8 @@ grants nothing by itself.
   user folders. SAM stores what is rated lower, or takes something away, without a
   question. For several apps at once there is one question. Each of its lines
   names the apps that it is about, and it names each app that SAM leaves out, with
-  the reason.
+  the reason. A change that is not done for all of them ends with an exit code of
+  its own, 3.
 - **Removing an app,** and removing all: always, and whether what the app saved
   goes too. Here a "y" is no yes, but only the word "delete" or "keep".
 

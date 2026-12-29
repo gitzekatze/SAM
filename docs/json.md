@@ -18,7 +18,8 @@ says what a script may rely on.
 - Where `ok` is false, the exit code is never 0: it is 2 for a command or an
   argument that SAM does not know, 127 where the box of `run` or `open` did not
   start, and else 1. Where `ok` is true, it is 0, but `run` and `open` end with
-  the app's own code, and `doctor` with 3 where apps cannot run.
+  the app's own code, `doctor` with 3 where apps cannot run, and `set` for
+  several apps with 3 where `left_out` is not empty.
 
 `sam-jail --json version` names the number of this contract, `contract`. It is
 now 1. It rises when something promised here changes or goes. New commands,
@@ -85,7 +86,8 @@ window or for people, and may change or go at any time.
   `apps`: the IDs of the apps that SAM changed, at least one, or `ok` is false.
   `left_out`: a sentence for each other app, whose words may change. SAM either
   changed nothing in that app, or could not store all of the change; then the
-  sentence says what the app has now. `undo`: the words that take the change back.
+  sentence says what the app has now. The exit code is 3 where this list is not
+  empty, so that no script takes the change for done. `undo`: the words that take the change back.
   Hand them to `set` as they are, each as one argument. SAM judges that like any
   other change, so it may ask again. The list is empty where every app had the
   same values before.
