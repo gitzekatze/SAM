@@ -77,6 +77,8 @@ app has no network at all.
 | `desktop.x11` | Older windows (X11) | Think twice | Show windows through X11, the older way. Every X11 app can read what you type in all other X11 apps, take pictures of their windows and control them. |
 | `desktop.gpu` | Graphics card | Some access | Use the graphics cards for drawing and computing. |
 | `desktop.sound` | Sound and microphone | Some access | Play sound and record the microphone. |
+| `devices.camera` | Camera | Think twice | Film you with your [cameras](#camera) at any time while it runs. Nobody asks you again. |
+| `desktop.screen_sharing` | Screen sharing | Some access | Record the screens or windows that you pick when your desktop asks. If you let your desktop remember them, the app [records them again later](#screen-sharing) without a question. It has no effect without "Desktop services". |
 | `devices.game_controllers` | Game controllers | Some access | Use and recognise your [game controllers](#game-controllers), and fake their presses for other programs. |
 | `desktop.dbus` | Desktop services | Harmless | Open links, and use file dialogs, printing, notifications and the tray. |
 | `desktop.saved_logins` | Saved passwords | Think twice | Read and change every password in your keyring, the store where programs keep logins; not only the app's own. |
@@ -96,6 +98,39 @@ Five more are rarely needed. They stand under "Rarely Needed" in the window:
 Two permissions are worse together: "Saved passwords" is rated Dangerous as
 soon as the app also has the network, "Open links without asking" or "Show in
 folder", because it could then send every password away.
+
+### Camera
+
+- **SAM's question is the only one you can count on.** Your desktop may ask you
+  once whether the app may use the camera, but often it does not. So allow it to
+  apps that you would let film you, and look at the light beside the camera.
+- **Browsers and most apps for video calls open the camera themselves.** They get
+  the cameras that are there when you start the app. For one that you plug in
+  later, start the app again.
+- **Other apps ask your desktop for the camera.** This way needs "Desktop
+  services" too, and a camera that you plug in later works at once. Some new
+  laptops have a camera that works in this way alone.
+- With a camera the app also gets devices that take in the picture of another
+  one, such as a television card. SAM leaves out what also puts pictures out, as
+  many virtual cameras do.
+- The camera brings no sound: for a call, allow "Sound and microphone" too.
+
+### Screen sharing
+
+- **Your desktop asks which screen or window you share,** each time that the app
+  wants to share. Where it offers to remember your answer and you agree, the app
+  can record the same screen or window again without a question, also after a new
+  start, until you take that back in your desktop's settings.
+- **The app never controls your mouse and keyboard with it.** Somebody whom you
+  show your screen can only look on.
+- **It works through the desktop's own way to share a screen,** which current
+  browsers and apps for video calls use on Wayland. An app that can record the
+  screen only in the older way of X11 finds no more with this permission.
+- **Without "Camera" it needs two more things:** the app's entry in your
+  application menu, which SAM makes when you add the app, and systemd, which
+  starts programs in your session. By these your desktop knows the app by its
+  name. It would otherwise open your cameras to the app together with the screen,
+  so SAM then lets it share nothing, and says so at the start.
 
 ### Game controllers
 
@@ -131,9 +166,11 @@ folder", because it could then send every password away.
 
 ## What SAM gives no app
 
-SAM has no permission for cameras, screen sharing, USB and Bluetooth devices,
-the system's own message bus or your SSH agent. An app that needs one of these
-cannot use it under SAM.
+SAM has no permission for controlling the mouse and keyboard of your whole
+desktop, for USB and Bluetooth devices, the system's own message bus or your SSH
+agent. An app that needs one of these cannot use it under SAM. On Wayland a
+program for help from afar, for example, can show your screen, but not let the
+helper use it.
 
 ## What SAM proposes for a new app
 
@@ -158,8 +195,9 @@ proposal but never a permission, as you decide.
 - Programs for the terminal: nothing of the desktop's but sound, where the
   program seems to use it.
 
-SAM never proposes a folder of another kind, "Saved passwords", "Open links
-without asking" or anything that is rated Dangerous.
+SAM never proposes a folder of another kind, "Camera", "Screen sharing", "Saved
+passwords", "Open links without asking" or anything that is rated Dangerous. For
+an app for video calls, turn on the first two yourself.
 
 ## The permissions file
 
@@ -183,9 +221,11 @@ x11 = false
 gpu = true
 sound = true
 dbus = true
+screen_sharing = false
 
 [devices]
 game_controllers = true
+camera = false
 
 [engine]
 nested_sandboxes = false
