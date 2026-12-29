@@ -962,7 +962,7 @@ The threat model names a case for each refused function of the portal.
 The SSH agent holds your unlocked SSH keys and signs with them for the programs that
 ask. It listens on a *socket*, a file by which programs talk to each other, and the
 variable `SSH_AUTH_SOCK` says where. An app with *SSH agent* gets this one socket. It
-can log in to other computers and sign as you, with every key that the agent holds.
+can log in to computers and sign as you, with every key that the agent holds.
 The agent hands out signatures, never a key, and `~/.ssh` stays hidden.
 
 - **The socket alone.** The box shows it as `ssh-agent.sock` in the app's own
@@ -974,17 +974,23 @@ The agent hands out signatures, never a key, and `~/.ssh` stays hidden.
   a link. If an app could change that link, it could point it at the desktop's
   message bus and get that at its next start, and with it a way out of the sandbox.
   So SAM uses the socket only where it and each link to it belong to you or the
-  administrator and lie in a place that SAM lets no app see, such as `~/.ssh`,
-  `/run` or `/tmp`, and not in an app's private home.
+  administrator and lie where no app can put anything: in a place that no app can
+  ever be granted, such as `~/.ssh`, `/run` or `/tmp`, or in a folder that only the
+  administrator can change, such as `/home`. An app's private home is no such place.
 - **Only an agent that is there.** At the start SAM connects to it once and asks it
   nothing. Where nothing answers, or `SSH_AUTH_SOCK` is not set, the app starts
   without the agent, and SAM says why.
 
 **Limits**
 
+- **It can log in to this computer too,** where an SSH server runs here that takes
+  one of your keys and the app has the network. What it then starts runs outside
+  the sandbox, with all your rights. If you need no login from elsewhere, turn the
+  server off; else keep a key that opens this computer out of the agent.
 - SAM passes on what the app and the agent say to each other, and does not judge it.
   Whether the agent asks you before it uses a key is up to the agent, and to
-  [how you added the key](permissions.md#ssh-agent).
+  [how you added the key](permissions.md#ssh-agent). It asks in a window, and an app
+  with X11 can press the button there itself.
 - The app can do with the agent what every program of yours can: see which keys it
   holds, add some, remove all or lock it with a password.
 - **It can have OpenSSH's agent load a library.** For keys on a smart card or a

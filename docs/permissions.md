@@ -94,7 +94,7 @@ integration", and the last two under "Advanced":
 | Key | Name in SAM | Rating | What the app may do |
 |---|---|---|---|
 | `desktop.links_unasked` | Open links without asking | Dangerous | Start other programs with links and files, without a question. It can send data out by a link, also without the network permission. It has no effect without "Desktop services". |
-| `desktop.ssh_agent` | SSH agent | Dangerous | [Use your SSH keys](#ssh-agent): log in to other computers and sign as you. |
+| `desktop.ssh_agent` | SSH agent | Dangerous | [Use your SSH keys](#ssh-agent): log in to computers, also this one, and sign as you. |
 | `desktop.input_method` | Input method | Harmless | Use Fcitx or IBus, with which you type, for example, Chinese or Japanese. |
 | `desktop.media_keys` | Media controls | Harmless | Answer media keys, lock the screen or keep it on. |
 | `desktop.show_in_folder` | Open the file manager | Harmless; without the network Think twice | Open a folder in your file manager. The file manager opens any address that it is handed, also one on the network, so this is a way out for an app without the network. |
@@ -191,6 +191,9 @@ you unlocked them, and signs with them for other programs.
   accepted, and sign what it likes, such as a commit in Git. The agent usually asks
   you nothing. So turn this on only for an app that you would trust with your
   servers, such as the editor you program with.
+- **That can be this computer too.** Where an SSH server runs here and takes one of
+  your keys, an app with "Network access" can log in and leave its sandbox. If you
+  never log in to this computer from another one, you need no such server.
 - **The app cannot copy your keys.** They stay in the agent, and the folder `~/.ssh`
   stays hidden. What the app logged in to or signed while it could, stays so after
   you switch the permission off.
@@ -200,7 +203,8 @@ you unlocked them, and signs with them for other programs.
 - **You can make the agent ask you.** `ssh-add -c` adds a key that the agent uses
   only after your yes each time, `ssh-add -t 1h` one that it forgets after an hour,
   and `ssh-add -h` one for certain servers alone. `man ssh-add` says more. Not every
-  agent can do all of these.
+  agent can do all of these. The agent asks in a window, which an app with the
+  permission for X11 can press itself.
 - **An agent that you brought along by `ssh -A`** from another computer counts too:
   the app then uses the keys that lie there.
 - SAM looks for the agent when the app starts. Where it finds none, the app starts

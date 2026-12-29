@@ -922,18 +922,23 @@ impl Host {
     // The handle of the socket `path`, which a variable of the session names, for
     // an app that is to get it, where a server answers there. An app that could
     // lay a link in its place, say to the desktop bus's socket, would get that
-    // one at its next start. So the socket, and each link on the way, lies in a
-    // folder that a rule keeps from every app, and in none of SAM's own, which
-    // hold the apps' homes. It is the person's or the administrator's too, as in
+    // one at its next start. So no app may be able to change the folder of the
+    // socket, of each link on the way, or one above: by its path alone, whatever
+    // is mounted there now, rule 1, 2, 3 or 5 keeps it from every grant, or it is
+    // the administrator's and writable for nobody else, as /home is, where the
+    // home may be a link. None lies in SAM's own, which hold the apps' homes. The
+    // socket and the links are the person's or the administrator's too, as in
     // /tmp another user can take a name that is free again.
     pub(crate) fn own_socket(&self, path: &Path) -> io::Result<OwnedFd> {
         let mut ways = Vec::new();
         let real = resolve(path, false, &mut ways)?;
+        let fixed = |m: fs::Metadata| m.uid() == 0 && m.mode() & 0o22 == 0;
+        let kept = |f: &Path| {
+            !self.keep(f) || self.common("", f).is_err() || fs::metadata(f).is_ok_and(fixed)
+        };
         for at in ways.iter().chain([&real]) {
-            let folder = at.parent().unwrap_or(at);
-            let grant = self.folder(&[], "", "", folder, Access::ReadOnly);
             if ![0, getuid().as_raw()].contains(&fs::symlink_metadata(at)?.uid())
-                || !matches!(grant, Err(Error::Refused { .. }))
+                || !at.ancestors().skip(1).all(kept)
                 || self.plantable(&Judged::default(), at)
             {
                 return Err(io::Error::other(

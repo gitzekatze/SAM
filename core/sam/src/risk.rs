@@ -241,7 +241,7 @@ impl Permissions {
             (
                 *ssh_agent,
                 Dangerous,
-                "log in to other computers and sign as you, with your SSH keys",
+                "log in to computers, also this one, and sign as you, with your SSH keys",
             ),
             (
                 *media_keys,
