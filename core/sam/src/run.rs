@@ -1261,8 +1261,8 @@ pub fn remove(
     let held = locked(runtime, &id, Some("remove its sandbox"));
     if !still() {
         return Err(Error::Failed(format!(
-            "{} changed while SAM asked, so SAM removed nothing. Remove it again to see the \
-             question for what it is now.",
+            "{} changed meanwhile, so SAM left it as it is. Remove it again to see the question for \
+             what it is now.",
             id.as_str()
         )));
     }

@@ -729,13 +729,13 @@ ask 'yes\n' "exec 2>/dev/null; \"\$0\" stop $app; until \"\$0\" remove $app --ye
     \"\$0\" add App-2.AppImage $how; /bin/sh start.sh \"\$0\"" "$0" remove $app | tail -n 1
 runs; grep ^appimage $at/record.toml; "$0" stop $app; ended
 ''', '''
-refused, None: appimage-app-1 changed while SAM asked, so SAM removed nothing. Remove it again to see the question for what it is now.
+refused, None: appimage-app-1 changed meanwhile, so SAM left it as it is. Remove it again to see the question for what it is now.
 version 2
-refused, None: appimage-app-1 changed while SAM asked, so SAM removed nothing. Remove it again to see the question for what it is now.
+refused, None: appimage-app-1 changed meanwhile, so SAM left it as it is. Remove it again to see the question for what it is now.
 appimage = "{root}/another/App-2.AppImage"
 appimage-app-1
 SAM removed the app appimage-app-1
-refused, None: appimage-app-1 changed while SAM asked, so SAM removed nothing. Remove it again to see the question for what it is now.
+refused, None: appimage-app-1 changed meanwhile, so SAM left it as it is. Remove it again to see the question for what it is now.
 "running":true
 appimage = "{root}/another/App-2.AppImage"
 Starts of appimage-app-1 that SAM asked to close: 1
@@ -828,7 +828,7 @@ Delete What It Saved? [Delete]
 You removed the app appimage-app-1 and kept what it saved. SAM now deletes that, and it cannot be brought back.
 refused, needs-yes: SAM changed nothing without your yes.
 saved
-refused, None: appimage-app-1 changed while SAM asked, so SAM removed nothing. Remove it again to see the question for what it is now.
+refused, None: appimage-app-1 changed meanwhile, so SAM left it as it is. Remove it again to see the question for what it is now.
 version 1
 saved
 done: appimage-app-1
