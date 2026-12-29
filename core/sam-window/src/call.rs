@@ -303,7 +303,10 @@ fn failed(why: impl Into<String>) -> Failed {
 }
 
 fn misread(e: impl Display) -> Failed {
-    failed(format!("The window cannot read SAM's answer: {e}."))
+    failed(format!(
+        "The window cannot read SAM's answer: {e}.\n\nSAM may have been updated while this window \
+         was open. Close the window, and open SAM again."
+    ))
 }
 
 // Runs sam-jail with `args` and gives its reply's data. What it says beside
@@ -389,8 +392,11 @@ pub async fn until<T: DeserializeOwned>(
     loop {
         let line = lines.read_line_future(glib::Priority::DEFAULT).await;
         let Some(line) = line.map_err(misread)? else {
-            let ended = failed("SAM ended without an answer.");
-            return Err(unread.unwrap_or(ended));
+            let ended = match stop.is_cancelled() {
+                true => "You ended SAM's look before it was done.",
+                false => "SAM ended without an answer.",
+            };
+            return Err(unread.unwrap_or(failed(ended)));
         };
         let line: Value = serde_json::from_slice(&line).map_err(misread)?;
         if let Some(note) = line.get("note") {
