@@ -174,10 +174,22 @@ pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
 // The page of the new app `it`, which SAM looked at and asks about, with the
 // settings `asked`: how it `calls` itself, a sentence of SAM's; its AppImage's
 // path as it may be `shown`; what SAM did with it so far (`says`); and its
-// `rows`, as info() gives them once it is added. `before` is where its folders
-// led when SAM asked last. The page has no icon, as no program outside the box
-// is to draw a picture of the app's before the yes.
-pub fn page(host: &Host, it: &Prepared, asked: &Asked, before: &[String], calls: &str) -> Value {
+// `rows`, in the form of info(). The page has no icon, as no program outside
+// the box is to draw a picture of the app's before the yes.
+//
+// `always` is what the question lists that the app may do anyway, and `may`
+// what it lists of the settings, the granted folders first
+// (Permissions::grants). The row of a granted folder holds the question's own
+// line, and is not judged anew: a yes stores the places of `asked`, wherever a
+// link leads by now. `host` judges only what the app has not.
+pub fn page(
+    host: &Host,
+    it: &Prepared,
+    asked: &Asked,
+    calls: &str,
+    always: Vec<(Risk, String)>,
+    may: &[(Risk, String)],
+) -> Value {
     let ran = match it.by {
         Tool::Itself => "Only its own unpacker has run, in that box",
         _ => "Nothing of it has run",
@@ -186,9 +198,19 @@ pub fn page(host: &Host, it: &Prepared, asked: &Asked, before: &[String], calls:
         "SAM unpacked this app in a sealed box to look at it. {ran}, and SAM keeps nothing of it \
          unless you create its sandbox."
     );
-    let always = always(&it.appimage, it.x86_32);
+    let mut rows = rows(host, always, &asked.judged.granted(), &asked.permissions);
+    let folders = iter::zip(folders(&asked.permissions), &asked.judged.shown);
+    for (((folder, _), shown), (risk, words)) in folders.zip(may) {
+        // A user folder's row has its name for a title too.
+        let title = escaped(&folder.to_string_lossy());
+        let words = iter::once(words).chain(&shown.read_only_because);
+        let words: Vec<_> = words.cloned().collect();
+        for row in rows.iter_mut().filter(|row| row["title"] == title) {
+            (row["rating"], row["words"]) = (json!(risk), words.join("; ").into());
+        }
+    }
     json!({"calls": calls, "shown": clean(&it.appimage.to_string_lossy(), 4096), "says": says,
-           "rows": rows(host, always, before, &asked.permissions)})
+           "rows": rows})
 }
 
 // The settings `asked` of a new app with `key` set to `value`, as set() does it,
@@ -214,14 +236,14 @@ pub fn changed(
 }
 
 // The rows of an app with `permissions` that may do what `always` says anyway,
-// and whose folders led to `led` when the person confirmed them, or when SAM
-// asked last. `value` is what is set. `rating` and `words` tell what the setting
-// gives the app beside all others that are on, and for one that is off, what its
-// first choice would give; or "refused", and why a place rule refuses the
-// folder. For a folder that the app may change but SAM shows read-only, `words`
-// say so, and why. A row without choices only says something, but for the last,
-// by which the person adds a folder. The links in the settings folders are
-// followed once for all rows; where that fails, each folder's row tries it
+// and whose folders led to `led` when the person confirmed them, or as SAM
+// judged them last. `value` is what is set. `rating` and `words` tell what the
+// setting gives the app beside all others that are on, and for one that is off,
+// what its first choice would give; or "refused", and why a place rule refuses
+// the folder. For a folder that the app may change but SAM shows read-only,
+// `words` say so, and why. A row without choices only says something, but for
+// the last, by which the person adds a folder. The links in the settings folders
+// are followed once for all rows; where that fails, each folder's row tries it
 // itself and says why.
 fn rows(
     host: &Host,

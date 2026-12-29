@@ -69,9 +69,11 @@
 // stderr what it is about to do and asks on the terminal (agreed()): add
 // and review what the app may do, the riskiest last, right above the
 // question (sam::risk), and remove and uninstall what they delete, uninstall
-// only where there is an app. add asks about each new app once, whatever the ratings, as the app's own words choose what SAM
-// proposes: one that calls itself a recorder gets the person's music, documents
-// and microphone, all of it only "Some access". About a file handed in it asks
+// only where there is an app. add asks about each new app, whatever the ratings,
+// as the app's own words choose what SAM proposes: one that calls itself a
+// recorder gets the person's music, documents and microphone, all of it only
+// "Some access". It asks once, but with --ask again after each change that the
+// person makes on the page of a new app (below). About a file handed in it asks
 // before anything of the AppImage is unpacked; what it proposes, it knows only
 // then, and names the app first, by the app's own word. For an app it has, add
 // always asks, once it unpacked the AppImage: it says first whether the content
@@ -154,15 +156,18 @@
 //
 // The question about a new app without a file handed in has a page
 // (apps::page): `calls`, `shown` and `says` may be shown as they are, and `rows`
-// are those of info, of which each line of the question's `may` is in the
-// `words` of one that is on. There the answer may also be a change, a line of
-// JSON such as ["network.access","off"], with the `key` of a row and the value
-// of one of its choices, as set takes them. SAM then tells its hints and asks
-// anew, with all places judged anew, and a folder that leads elsewhere than at
-// the last question rated as set rates it. Where SAM refuses the change, a note
-// says why, and the same question comes again. Only the yes to the last question
-// adds the app, with the text and the places which that one showed. The `page`
-// of any other question is null, and a change is a no to it.
+// have the form of info's. Each line of the question's `may` is in the `words`
+// of a row that is on, with the same place where it names a folder. There the
+// answer may also be a change, a line of JSON such as ["network.access","off"],
+// with the `key` of a row and the value of one of its choices, as set takes
+// them. SAM then asks anew, with all places judged anew, and a folder that leads
+// elsewhere than at the last question rated as set rates it. Before that come
+// all notes: the hints of SAM's proposal again, as they were, and those about
+// what the app may miss, by the settings as they are then. Where SAM refuses the
+// change, the first note after it says why, and the same question comes again.
+// Only the yes to the last question adds the app, with the text and the places
+// which that one showed. The `page` of any other question is null, and a change
+// is a no to it.
 //
 // What the library has to tell the person beside its answer, such as the
 // names an app learned (names.rs), goes through told(), a line each; and so do
@@ -539,9 +544,10 @@ fn add(
     };
     // Whether a new app's settings are the person's own, not what SAM proposes.
     let mut own = file.is_some();
-    // Once, and again after each change on the page of a new app: SAM tells and
-    // asks all of it anew, for the settings as they are then, so that a yes is
-    // always one to the last question.
+    // Once, and again after each change on the page of a new app: SAM tells the
+    // hints of its proposal again, as they were, and tells and asks all else
+    // anew, for the settings as they are then, so that a yes is always one to
+    // the last question.
     loop {
         prepared.iter().for_each(looked);
         hints.iter().for_each(|line| told(line));
@@ -578,9 +584,10 @@ fn add(
         // Of a file handed in for a new app, SAM asks before it knows the app's
         // programs.
         let x86_32 = prepared.as_ref().is_some_and(|p| p.x86_32);
+        let anyway = always(appimage, x86_32);
         let may = granted.grants(host.home(), &before, &places);
-        let may = [always(appimage, x86_32), may].concat();
-        let mut question = Question::new(title, button, String::new(), may);
+        let all = [&anyway[..], &may].concat();
+        let mut question = Question::new(title, button, String::new(), all);
         let harmless = question.risk() < Risk::ThinkTwice && before == places;
         let mut enough = harmless || file.is_some();
         let mut next = "Give it on a terminal or with --yes, which needs --checksum too for a \
@@ -643,8 +650,9 @@ fn add(
                 }
             } else if file.is_none() && ASKS.load(SeqCst) {
                 // A page may stay open for hours, so SAM reads this computer's
-                // places anew for each, and for each change below.
-                question.page = apps::page(&Host::new(var)?, p, &asked, &before, &calls);
+                // places anew for what the app has not yet, and for each change
+                // below. What it has is as the question lists it.
+                question.page = apps::page(&Host::new(var)?, p, &asked, &calls, anyway, &may);
             }
             *more = json!({"app": known.map(|k| k.record.id.as_str()), "changed": changed,
                            "name": name, "permissions": asked.text(), "checksum": sum,
