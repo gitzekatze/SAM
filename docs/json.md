@@ -93,8 +93,8 @@ window or for people, and may change or go at any time.
   remove, for example because they run. Both are also there with the answer
   `something-stays`. An app in `kept` is still whole, except where its removal
   stopped half-way, as at a file that SAM may not delete. An ID is in `kept` too
-  where, while SAM asked, another app got it, or its app got another AppImage or
-  was removed with its files kept.
+  where, while SAM asked, another app got it, or its app got another AppImage,
+  was removed with its files kept, or was added again after that.
 - An empty `kept` does not mean that all apps are gone. An app that was added
   while SAM asked, and got an ID that SAM did not ask about, is in neither list
   and stays, and so does one without a record, with a file beside its record that
