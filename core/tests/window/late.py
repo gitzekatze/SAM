@@ -26,9 +26,10 @@ see("Select an AppImage")
 chosen()
 
 
-# The most memory that the window has had at once, in KiB.
-def peak():
-    return next(int(line.split()[1]) for line in open(f"/proc/{gui.pid}/status") if line.startswith("VmHWM"))
+# What the kernel says of the window by the name `of`: "VmHWM" is the most memory that it
+# has had at once, in KiB, and "voluntary" how often it went to sleep.
+def tells(of):
+    return next(int(line.split()[1]) for line in open(f"/proc/{gui.pid}/status") if line.startswith(of))
 
 
 # An app's icon can call itself as large as it likes. The window draws it at the size that
@@ -39,11 +40,12 @@ write("stand-in/huge.svg", svg + '<path d="M0 0h1v1H0z" fill="#0000ff"/></svg>')
 replies = open("stand-in/list.json").read()
 write("stand-in/list.json", replies.replace('"icon": ""', f'"icon": "{os.getcwd()}/stand-in/huge.svg"'))
 write(f"/proc/{gui.pid}/clear_refs", "5")  # From now on: this sets it to what the window has.
-before = peak()
+before = tells("VmHWM")
 key("F5")
 paints("0000ff")
-print(f"{since():6.1f} ok   KiB for an icon that calls itself huge:", peak() - before)
-assert peak() - before < 100_000
+more = tells("VmHWM") - before
+print(f"{since():6.1f} ok   KiB for an icon that calls itself huge:", more)
+assert more < 100_000
 write("stand-in/list.json", replies)
 key("F10 Up Return")
 assert gui.wait(20) == 0
@@ -462,7 +464,7 @@ replies = open("stand-in/list.json").read()
 lacks = "SAM may not have found every AppImage."
 write("stand-in/list.json", json.dumps({"ok": True, "data": {"apps": [], "found": [], "says": lacks}}))
 run("touch", "stand-in/hangs")
-subprocess.Popen(["stand-in/sam-jail-gui"])
+gui = subprocess.Popen(["stand-in/sam-jail-gui"])
 press("Cancel")
 see("SAM Cannot Read Its Apps")
 see("You ended SAM's look before it was done.")
@@ -1011,6 +1013,15 @@ gone("Is in an Unknown State")  # Until then, Escape goes to the message.
 time.sleep(1)  # More than SAM's answer takes: until then the page is grey.
 at("No fence")
 
+
+# Whether the window does nothing for a second. One that waits for its next picture wakes
+# up sixty times.
+def idle(_):
+    before = tells("voluntary")
+    time.sleep(1)
+    return tells("voluntary") - before < 30
+
+
 # So it does from the message that no terminal opened, and from the one that SAM
 # did not close the app. Both times the page changes beneath the message.
 run("sed", "-i", 's/"terminal": false/"terminal": true/', "stand-in/info.json")
@@ -1025,6 +1036,7 @@ for by, title, lacks, then in (
     run("sed", "-i", f"s/{lacks}/{then}/", "stand-in/info.json")
     away()
     gone(lacks)
+    see("sam-jail-gui", idle, "the window rests beneath a message")
     answer("Close", "Return")
     gone(title)
     time.sleep(1)  # More than the toolkit takes to place the keyboard.
