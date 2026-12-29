@@ -2,8 +2,9 @@
 
 > [!NOTE]
 > **SAM 0.2.0, the first release with packages, is not published yet.** Until it
-> is, there is no package to install, and the addresses on this page lead
-> nowhere. What works today is to [build SAM from its source code](build.md).
+> is, there is no package to install, and the addresses of the key and of the
+> packages lead nowhere. What works today is to
+> [build SAM from its source code](build.md).
 
 SAM comes as a package from a repository of its own. A repository is an address
 from which your system's package manager (`apt`, `dnf` or `pacman`) fetches
@@ -80,8 +81,9 @@ before `EOF` into a file, and shows them.
 ### Ubuntu 26.04 and Debian 13
 
 If you gave `root` a password when you installed Debian, your account may lack
-the right to use `sudo`. Then type `su -` first, and after it all commands of
-this part without the word `sudo`.
+the right to use `sudo`. Then type `su -` first, and after it the commands of
+this part without the word `sudo`. Type `exit` when you are done, and do not use
+SAM itself as `root`. Updating and removing the package work in the same way.
 
 1. Fetch the key, and compare its fingerprint. The first two lines install the
    programs for that, which a small system may lack:
@@ -171,8 +173,9 @@ this part without the word `sudo`.
    ```
 
    dnf shows the key from the file that you compared, with its `Fingerprint`,
-   and asks whether to import it. It keeps the key for SAM's repository alone,
-   and may ask again later, for example when you call it without `sudo`.
+   and asks whether to import it. If it is the fingerprint above, say yes. dnf
+   keeps the key for SAM's repository alone, and may ask again later, for example
+   when you call it without `sudo`.
 
    Then dnf shows `sam-jail` and the packages that it needs, and asks once more.
    It also warns that it skipped the OpenPGP check for a package of `sam-jail`,
@@ -223,7 +226,7 @@ this part without the word `sudo`.
 In the first minutes after a release, copies of older files can still be on
 their way, and then the index does not fit its signature or its packages. Try
 again after a quarter of an hour. If the fault stays, what lies at the address
-is not what the maintainer signed. Then please
+is probably not what the maintainer signed. Then please
 [report it privately](https://github.com/gitzekatze/SAM/security/advisories/new).
 A SAM that is installed stays as it is.
 
@@ -294,8 +297,10 @@ The notices of releases do not cover these, so look there now and then.
 Before you upgrade to a new version of Ubuntu, Debian or Fedora, look whether
 SAM has a package for it. The copy of this page in an older release does not
 change any more, so read the one in the newest: open
-[SAM's releases](https://github.com/gitzekatze/SAM/releases), choose the tag of
-the newest one, which begins with `v`, and there the file `docs/install.md`.
+[SAM's releases](https://github.com/gitzekatze/SAM/releases), and choose the
+newest one whose tag is `v` and three numbers, such as `v0.3.0`. Take no tag of
+another form, and above all none with a slash, as others than the maintainer may
+be able to make those. Open that tag, and there the file `docs/install.md`.
 
 - **Ubuntu and Debian:** the repository is for one version of the system. After
   the upgrade, repeat steps 1 to 3 from that newest copy. This also switches the
@@ -309,8 +314,8 @@ the newest one, which begins with `v`, and there the file `docs/install.md`.
 ## Remove SAM
 
 If your apps shall go too, with **everything that they saved in their private
-homes**, let SAM remove them first. SAM asks once before that, and
-[the guide](guide.md#remove-all-of-sam) explains it:
+homes**, let SAM remove them first, as yourself and not as `root`. SAM asks once
+before that, and [the guide](guide.md#remove-all-of-sam) explains it:
 
 ```sh
 sam-jail uninstall

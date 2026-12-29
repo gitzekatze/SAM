@@ -135,6 +135,9 @@ sudo apparmor_parser -r /etc/apparmor.d/sam-jail
 
 ## 3. Build and install
 
+If SAM is installed as a package, [remove the package](install.md#remove-sam)
+first, as both use the same places.
+
 ```sh
 git clone https://github.com/gitzekatze/SAM.git
 cd SAM
@@ -143,9 +146,11 @@ sudo make -C core install
 sudo update-desktop-database /usr/share/applications
 ```
 
-SAM's packages are built and filled with the same two `make` commands. They
-install three programs into `/usr/bin`, where the menu entry of each app looks
-for the first:
+`make -C core` builds SAM as you. `sudo make -C core install` only copies the
+result, as the administrator: a menu entry with its icon and description, a
+manual page and the licences into `/usr/share`, and three programs into
+`/usr/bin`. SAM's packages are made with the same two commands. The three
+programs are:
 
 - `sam-jail` is the command line, and what the menu entries of your apps
   start;
@@ -184,6 +189,7 @@ sudo rm -f /usr/bin/sam-jail /usr/bin/sam-jail-inside /usr/bin/sam-jail-gui \
   /usr/share/metainfo/io.github.gitzekatze.SAM.metainfo.xml \
   /usr/share/icons/hicolor/scalable/apps/io.github.gitzekatze.SAM.svg
 sudo rm -rf /usr/share/licenses/sam-jail
+sudo update-desktop-database /usr/share/applications
 ```
 
 On Ubuntu, delete the two things of step 2 as well:

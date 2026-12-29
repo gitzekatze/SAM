@@ -228,10 +228,11 @@ What this means for the people who install SAM is in
   its first package adds the system to the list in
   [Install SAM](install.md#which-systems); a new Ubuntu or Debian also needs its
   lines there.
-- **The key, or a line for installing:** [Install SAM](install.md) and
-  [What you trust](trust.md) name the tag of a release, from which people take
-  the key and the page itself. The tag stays the same as long as the key and the
-  lines do. A release that changes one of them puts its own tag there.
+- **The key, a line for installing, or the list of systems:**
+  [Install SAM](install.md) and [What you trust](trust.md) name the tag of a
+  release, from which people take the key and the page itself. The tag stays the
+  same as long as these three do. A release that changes one of them puts its own
+  tag there.
 - **A bad release** is repaired by a newer one, never taken back: a normal update
   does not go back to an older version. Only the upgrade to a new Fedora
   (`dnf system-upgrade`) does, unless it is told `--no-downgrade`.

@@ -84,8 +84,8 @@ the maintainer's own account on GitHub, as that account makes the rule for the
 tags.
 
 If you do not want to rely on this, you can read the source code and
-[build SAM yourself](build.md). The code then
-still comes from GitHub, but you can see what you build.
+[build SAM yourself](build.md). The code then still comes from GitHub, but you
+can see what you build.
 
 ## The attestation, and how to check a package
 
