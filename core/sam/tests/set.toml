@@ -748,7 +748,8 @@ folder:{root}/reaches/kept=off | The app still reaches this folder through "{roo
 # granted folder, whose row rates "off" so too, but not where that one may only
 # be read too, as after the one change in between; about a folder that a file
 # names twice, first to change; about a user folder in a granted folder, and one
-# of two paths to one place; beside a user folder that the app may change from
+# of two paths to one place, be it by a link or by a bind mount, but not once the
+# mount is gone; beside a user folder that the app may change from
 # then on, which alone needs no question; and wherever SAM's record cannot tell
 # the places apart, as one whose name is no valid text. `undo` brings a folder that a
 # file names twice back at the lesser of its two levels, which is what the app had.
@@ -780,6 +781,10 @@ ask yes true "folder:$PWD/all=read-write" "folder:$PWD/link=read-write" \
 ask no true $docs=off; ask no true "folder:$PWD/same=off"
 echo; ask no true "folder:$PWD/all=off" "folder:$PWD/all/docs/kept=read-only"
 ask no true $docs=read-write "folder:$PWD/all/docs/kept=off"; ask no true $docs=read-write
+echo; mkdir one two; unshare -Urm /bin/sh -c 'mount --bind one two
+    python3 ask.py "$0" $1 yes true "folder:$PWD/two=read-write" "folder:$PWD/one=read-only" | tail -n 1
+    python3 ask.py "$0" $1 no true "folder:$PWD/one=off"' "$0" $app
+ask no true "folder:$PWD/one=off"
 echo; ask yes true "folder:$PWD/open=read-write" "folder:$PWD/shut=read-only" | tail -n 1
 ask no true "folder:$PWD/shut=off"
 ''', '''
@@ -809,6 +814,12 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] read and change your Documents folder, which leads to "{root}/inside/all/docs" now
 - [Think twice] change what it could only read in "{root}/inside/all/docs/kept"
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"app": "appimage-app-1"}, "ok": true}
+
+{"data": {"app": "appimage-app-1"}, "ok": true}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] change what it could only read in "{root}/inside/one"
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 
