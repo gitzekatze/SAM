@@ -42,10 +42,13 @@ words.
   run, need a review, or may not start.
   [The guide](docs/guide.md#see-and-change-what-an-app-may-do) says how.
 - You can save the settings of an app as a preset with a name of your own, and
-  give them to other apps, on the command line: `sam-jail set preset:NAME like=ID`,
-  then `sam-jail set ID like=preset:NAME`. SAM asks before a preset
-  gives an app anything new, and says what it takes from the app. `sam-jail presets`
-  shows your presets, and `sam-jail uninstall` now asks about them, too. The reply
+  give them to other apps: under "My Presets" on an app's page and in the Permission
+  Manager. The page of a new app applies a preset, too. "My Presets" in the menu shows
+  them all, where you make, change and delete them. On the command line it is
+  `sam-jail set preset:NAME like=ID`, then `sam-jail set ID like=preset:NAME`. SAM
+  asks before a preset gives an app anything new, and says what it takes from the app.
+  `sam-jail presets` shows your presets, and `sam-jail uninstall` now asks about them,
+  too. The reply
   of `sam-jail set` for scripts now says for one app, too, how to take the change
   back. [The guide](docs/guide.md#save-settings-as-a-preset) says how it works.
 - Repair tools, translations and updates by SAM itself were parts of the earlier
