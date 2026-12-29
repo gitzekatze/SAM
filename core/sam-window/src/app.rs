@@ -114,7 +114,6 @@ pub fn open(main: &Rc<Main>, id: &str) {
         head.does,
         move |content| {
             does.set_sensitive(content.get_sensitive());
-            grey(content.upcast_ref());
             grey(does.upcast_ref());
         }
     ));
@@ -152,6 +151,7 @@ pub fn open(main: &Rc<Main>, id: &str) {
 
 impl Sheet {
     pub fn new(main: &Rc<Main>, page: &adw::NavigationPage, content: &adw::Bin) -> Rc<Sheet> {
+        content.connect_sensitive_notify(|content| grey(content.upcast_ref()));
         Rc::new(Sheet {
             main: main.clone(),
             page: page.clone(),

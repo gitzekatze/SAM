@@ -303,6 +303,9 @@ impl Main {
                         split.set_show_content(false);
                     }
                     main.last.take();
+                    if let Some(several) = &*several {
+                        several.sheet.last.take();
+                    }
                     focus(seeks);
                 }
             }),

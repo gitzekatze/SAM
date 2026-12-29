@@ -86,6 +86,11 @@ def calls():
     return [line.split()[1:] for line in open("stand-in/calls")]
 
 
+# Whether the settings work, by one of them: a label on the left has the same name.
+def works(on):
+    see("X11 / XWayland", lambda part: part.get_role_name() == "switch" and has(part, "SENSITIVE") == on)
+
+
 key("F5")
 see("", lambda part: listed(part, ids[-1]), "fifty apps")
 press("Permission Manager")
@@ -158,7 +163,7 @@ press("Cancel")
 run("rm", "stand-in/slow")
 press("Change Them")
 see("4 Apps Selected")
-see("X11 / XWayland", lambda part: has(part, "SENSITIVE"))
+works(True)
 
 # So it is with the second of the two reads after a question, here while SAM cannot
 # list the apps: the page keeps those that it has, and the choice.
@@ -173,14 +178,44 @@ answer("Cancel", "Escape")
 see("SAM still looks at your apps")
 press("Cancel")
 run("rm", "stand-in/slow")
-see("X11 / XWayland", lambda part: has(part, "SENSITIVE"))
+works(True)
 see("4 Apps Selected")
 write("stand-in/list.json", json.dumps(many))
 key("F5")
 
+# Whoever goes to the search while the settings are grey after a question stays there,
+# by Ctrl+F or by the Tab key: a space in what they type would else press a setting. A
+# screen reader hears meanwhile that no setting works.
+size("1800x600")
+for way in "Ctrl+F", "Tab":
+    to("X11 / XWayland")
+    key("space")
+    see("Change Only the Others")
+    run("touch", "stand-in/slow")
+    answer("Cancel", "Escape")
+    works(False)
+    if way == "Tab":
+        key("Tab")  # One at least, wherever the toolkit has put the keyboard.
+        to("Search apps")
+    else:
+        ctrl("f")
+    at("Search apps")
+    run("rm", "stand-in/slow")
+    works(True)
+    time.sleep(1)  # More than the toolkit takes to place the keyboard.
+    ctrl("a")
+    run("wtype", f"Example of {ids[6]}")
+    see("Select this app")  # The search has all of the words, as it finds one app alone.
+    at("Search apps")
+    none("A question")
+size("360x294")
+ctrl("f")
+at("Search apps")
+key("Escape")
+see("Select all 50 apps")
+
 # The message that takes a change back goes once the person changes something else, also
 # on an app's own page: that would be undone, too.
-key("Escape")
 on(ids[0], "Tab")
 key("Return")
 see("1 app selected")
@@ -196,7 +231,7 @@ see("Undo")
 key("space")
 see("A question")
 time.sleep(1)  # More than the message takes to go, and less than it would stay.
-assert not any("Undo" in part.get_name() for part in parts())
+none("Undo")
 answer("Cancel", "Escape")
 key("Escape")
 size("360x294")
