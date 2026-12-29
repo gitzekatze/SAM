@@ -141,8 +141,8 @@ only read the files. The rest happens in the test machines.
 5. From the second release on, install the published version on each system with
    the lines of [Install SAM](install.md), add an app and let it save something.
 6. Unpack `pages-VERSION.tar` to `/srv`, and give this folder an address inside
-   the machine, which its containers share:
-   `python3 -m http.server 8000 --bind 127.0.0.1 --directory /srv`. In the
+   the machine: `python3 -m http.server 8000 --bind 127.0.0.1 --directory /srv`.
+   A container reaches it if it was started with `--network=host`. In the
    system's folder below `/srv`, keep a copy of the index, and change one byte in
    it. The index is `InRelease` for apt, where the byte lies above the signature,
    `repodata/repomd.xml` for dnf and `sam-jail.db` for pacman. This comes before
