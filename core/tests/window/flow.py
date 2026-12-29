@@ -707,7 +707,7 @@ gone("Less safe")
 # Where SAM says it late, the label changes with it, on the page and in the list.
 run("touch", "stand-in/late")
 press("Start <b> & _x")
-time.sleep(2)  # More than the look at the app a second after its start takes.
+time.sleep(17)  # Until the window looks no more by itself: it does so for 15 seconds after a start.
 run("sed", "-i", 's/"lost": ./&"No fence"/', "stand-in/info.json", "stand-in/list.json")
 run("sed", "-i", "2s/false/true/", "stand-in/info.json")  # It runs.
 run("rm", "stand-in/late")
