@@ -9,8 +9,8 @@
 # "Games" for the folder "games". That one and the file "new" it adds only once
 # `late` is gone. It refuses to take one away.
 # doctor gives doctor.json, or waits without it until it is asked to end, and
-# has a note then. run has a note once `late` is gone, and one run ends for each
-# time that the file `end` appears, without a reply where `dies` is there; by
+# has a note then. run adds a line to `starts`, and has a note once `late` is gone.
+# One run ends for each time that the file `end` appears, without a reply where `dies` is there; by
 # the log the last one ended well. stop never closes the app. add hangs for a
 # file called "stuck", and asks as it is told to end. It asks about an update,
 # once `late` is gone, and about a file called "x11", both rated "Think twice",
@@ -83,6 +83,7 @@ info*)
     exec tr -d '\n' <info.json
     ;;
 run*)
+    echo >>starts
     gone late
     echo '{"note": "Less safe"}'
     until rm end 2>/dev/null; do sleep 0.1; done

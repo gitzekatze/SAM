@@ -1044,17 +1044,16 @@ for pixels in "480x860", "1180x800":
 see("Select an AppImage")
 
 
-# Where the button lies that says yes to a question, but for one at `below`, once it works
-# and moves no more.
-def yes(below=None):
+# Where the button `name` lies, but for one at `below`, once it works and moves no more.
+def rests(name, below=None):
     looks = []
 
-    def rests(_):
-        places = [box(part) for part in parts() if button(part, "Allow", True)]
+    def fits(_):
+        places = [box(part) for part in parts() if button(part, name, True)]
         looks.append([one for one in places if one != below])
         return looks[-1] and looks[-1:] == looks[-2:-1]
 
-    see("sam-jail-gui", rests, "a question takes a yes")
+    see("sam-jail-gui", fits, f"{name} rests")
     return looks[-1][0]
 
 
@@ -1067,9 +1066,9 @@ run("touch", "stand-in/late")
 press(update)
 to("X11 / XWayland")
 key("space")
-below = yes()
+below = rests("Allow")
 run("rm", "stand-in/late")
-above = yes(below)
+above = rests("Allow", below)
 left, right = max(above.x, below.x), min(above.x + above.width, below.x + below.width)
 head, foot = max(above.y, below.y), min(above.y + above.height, below.y + below.height)
 assert right - left > 8 and foot - head > 8, (above, below)
@@ -1080,3 +1079,20 @@ with Mouse() as mouse:
 see("Allow", lambda part: button(part, "Allow", True))
 press("Cancel")
 gone("A question")
+
+
+# How often the window started an app.
+def starts():
+    return len(open("stand-in/starts").readlines())
+
+
+# A double click on "Launch" is one start.
+run("rm", "stand-in/dies")
+before, launch = starts(), rests("Launch <b> & _x")
+with Mouse() as mouse:
+    mouse.twice(launch.x + launch.width // 2, launch.y + launch.height // 2)
+see("Less safe")
+time.sleep(1)  # More than a second start takes.
+assert starts() == before + 1, starts() - before
+run("touch", "stand-in/end")
+gone("Less safe")
