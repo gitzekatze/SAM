@@ -90,7 +90,7 @@ tells = { contains = '''
 - [Some access] read and change your Music folder
 - [Some access] read and change files you open with it
 - [Some access] use the graphics cards
-- [Some access] play sound and record the microphone
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
 - [Some access] use and recognise your game controllers, and fake their presses for other programs
 - [Some access] build sandboxes, with more of the kernel in reach
 - [Think twice] use every network, and services on this computer

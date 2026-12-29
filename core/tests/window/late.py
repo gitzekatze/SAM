@@ -7,9 +7,9 @@ import json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    answer, at, away, back, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight, key,
-    label, lines, listed, low, named, none, on, parts, pick, press, run, see, see_all, since, size, to, top, widen, write,
-    wrong,
+    Mouse, answer, at, away, back, beside, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight,
+    key, label, lines, listed, low, named, none, on, paints, parts, pick, press, run, see, see_all, since, size, stands,
+    to, top, widen, write, wrong,
 )
 
 # Without the toolkit's animations the way back ends in another order. The
@@ -24,6 +24,29 @@ back("appimage-example-1")
 size()
 see("Select an AppImage")
 chosen()
+
+
+# What the kernel says of the window by the name `of`: "VmHWM" is the most memory that it
+# has had at once, in KiB, and "voluntary" how often it went to sleep.
+def tells(of):
+    return next(int(line.split()[1]) for line in open(f"/proc/{gui.pid}/status") if line.startswith(of))
+
+
+# An app's icon can call itself as large as it likes. The window draws it at the size that
+# it shows, and takes no memory for more. This one is 244 MiB at its own size, which is
+# enough to tell, and which every computer has.
+svg = '<svg xmlns="http://www.w3.org/2000/svg" width="8000" height="8000" viewBox="0 0 1 1">'
+write("stand-in/huge.svg", svg + '<path d="M0 0h1v1H0z" fill="#0000ff"/></svg>')
+replies = open("stand-in/list.json").read()
+write("stand-in/list.json", replies.replace('"icon": ""', f'"icon": "{os.getcwd()}/stand-in/huge.svg"'))
+write(f"/proc/{gui.pid}/clear_refs", "5")  # From now on: this sets it to what the window has.
+before = tells("VmHWM")
+key("F5")
+paints("0000ff")
+more = tells("VmHWM") - before
+print(f"{since():6.1f} ok   KiB for an icon that calls itself huge:", more)
+assert more < 100_000
+write("stand-in/list.json", replies)
 key("F10 Up Return")
 assert gui.wait(20) == 0
 
@@ -46,6 +69,13 @@ def places():
     return {} if wide else dict(at)
 
 
+# Whether the list `part` stands at `state` and has room for the longest value of any
+# list, `room` pixels, which the toolkit would else cut short, as the text beside it
+# takes the room.
+def reads(part, state, room=90):
+    return stands(part, state) and any(box(one).width >= room for one in parts(part) if one.get_name() == state)
+
+
 def large(_):
     at = places()
     above, below = (at.get(("toggle button", name)) for name in ("Sandboxed", "Not sandboxed"))
@@ -60,6 +90,250 @@ see("sam-jail-gui", large)
 run("grim", "large-text.png")
 go("Update appimage-example-1 by Example-2.AppImage")
 run("grim", "large-text-end.png")
+
+# So has the Permission Manager, here with fifty apps, of which it hears all by one
+# call of sam-jail. A narrow window shows the list first. "Change Them" leads to the
+# settings, once something is chosen, and from there the way back leads to the list,
+# with the choice kept. One of the apps runs, and one is damaged. The IDs stand in the
+# order of the list, by name: 1, 10, 11 and so on.
+replies = open("stand-in/list.json").read()
+ids = sorted(f"appimage-example-{n}" for n in range(1, 51))
+many, info = json.loads(replies), json.load(open("stand-in/info.json"))["data"]
+many["data"]["apps"] = [{**many["data"]["apps"][0], "app": id, "name": f"Example of {id}"} for id in ids]
+many["data"]["apps"][1]["running"] = True
+many["data"]["apps"][2].update(state="broken", says="SAM cannot read it")
+write("stand-in/list.json", json.dumps(many))
+several = {name: info[name] for name in ("risk", "raises", "groups")}
+several["rows"] = [
+    {**row, "value": one["value"], "rating": "dangerous", "apps": apps}
+    for row in info["rows"]
+    for one, apps in zip(row["choices"], (ids[:20], ids[20:]))
+]
+# A list of two values, which is no switch, as the network has it.
+values = [{"value": "off", "title": "No network", "rating": ""}]
+values.append({"value": "full", "title": "Full network", "rating": "dangerous"})
+network = {"key": "network.access", "title": "Network access", "value": "full", "choices": values, "apps": ids}
+several["rows"].append({**several["rows"][-1], **network})
+write("stand-in/several.json", json.dumps({"ok": True, "data": {"left_out": [], **several}}))
+
+
+# What the window asked of sam-jail about several apps, in the words of each call.
+def calls():
+    return [line.split()[1:] for line in open("stand-in/calls")]
+
+
+# Whether the settings work, by one of them: a label on the left has the same name.
+def works(on):
+    see("X11 / XWayland", lambda part: part.get_role_name() == "switch" and has(part, "SENSITIVE") == on)
+
+
+key("F5")
+see("", lambda part: listed(part, ids[-1]), "fifty apps")
+press("Permission Manager")
+at("Search apps")
+see("Change Them", lambda part: button(part, "Change Them", False))
+go("Select all 50 apps")
+key("space")
+see("50 apps selected")
+see("sam-jail-gui", lambda _: places())
+run("grim", "large-text-manager.png")
+press("Change Them")
+see("50 Apps Selected")
+assert calls() == [["info", *ids]] * 2, calls()  # The labels, and then the settings.
+# The keyboard comes along, and F10 does nothing here, as this page has no menu.
+at(f"SAM leaves these out until you close them: {ids[1]}")
+key("F10")
+time.sleep(1)  # More than a menu takes to open.
+at(f"SAM leaves these out until you close them: {ids[1]}")
+see("SAM cannot read it", lambda part: ids[2] in part.get_description())
+see("X11 / XWayland", lambda part: "Off for 20 of the 50 selected apps" in part.get_description())
+see("X11 / XWayland", lambda part: "On for 30 of the 50 selected apps" in part.get_description())
+see("sam-jail-gui", lambda _: places())
+run("grim", "large-text-several.png")
+size("1800x600")
+see("+17")  # Beside the icons of three apps, for which a narrow window has no room.
+# A switch has them beside the label for its rating, too, but a list does not.
+see("X11 / XWayland", lambda part: stands(part, "On") and {"Dangerous", "+27"} <= {*lines(part)})
+see("Network access", lambda part: stands(part, "Full network") and not any(one[:1] == "+" for one in lines(part)))
+run("grim", "large-text-wide.png")
+size("360x294")
+to("X11 / XWayland")
+key("space")
+see("Change Only the Others", lambda part: button(part, "Change Only the Others", True) and places())
+run("grim", "large-text-keep.png")
+# The keyboard stays on the row also where the list changed meanwhile, so that the page
+# is read and shown once more after that.
+many["data"]["apps"][2]["says"] = "SAM still cannot read it"
+write("stand-in/list.json", json.dumps(many))
+answer("Cancel", "Escape")
+see("SAM still cannot read it", lambda part: ids[2] in part.get_description())
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+at("X11 / XWayland", "Off")
+# Also the one that runs, as SAM alone knows whether it still does.
+assert ["set", *ids[:20], "desktop.x11=true"] in calls(), calls()
+
+# A preset goes to all that are chosen, once the person chose it. One that SAM cannot
+# use is not in the list. Of one app SAM says why it left that out, and the keyboard
+# comes back. A new read leaves it there, and the list at that preset.
+applies, field = "Apply one of your presets", "Name for the new preset"
+write("stand-in/left", '"It stays as it is"')
+to(applies)
+key("space Down Down")
+see("Quiet")
+gone("Old")
+key("Return")
+press("Apply the preset")
+press("Allow")
+answer("Close", "Return")  # The note.
+see("It stays as it is")
+answer("Close", "Return")
+at(applies, "Quiet")
+assert ["set", *ids, "like=preset:Quiet"] in calls(), calls()
+see("Apply the preset", lambda _: places())
+run("grim", "large-text-apply.png")
+run("rm", "stand-in/left")
+many["data"]["apps"][2]["says"] = "It is still damaged"
+write("stand-in/list.json", json.dumps(many))
+key("F5")
+see("It is still damaged", lambda part: ids[2] in part.get_description())
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+at(applies, "Quiet")
+key("Escape")
+see("50 apps selected")
+on(ids[0], "Tab")
+key("Return")
+see("1 app selected")
+press("Change Them")
+see("Open App Page", lambda part: button(part, "Open App Page", True) and places())
+run("grim", "large-text-one.png")
+
+# The list stays at that preset where another one comes before it: here the person
+# replaces the damaged one by the toolkit's own button, which goes then. Once the chosen
+# one is gone, the list is at none, and not at the one in its place.
+presets = open("stand-in/presets.json").read()
+run("sed", "-i", '/"Old"/s/"SAM cannot.*know"/""/', "stand-in/presets.json")
+go(field)
+run("wtype", "Old")
+press("Apply")
+press("Allow")
+answer("Close", "Return")
+time.sleep(1)  # More than SAM takes to read them anew.
+see(field, lambda _: not any(button(part, "Apply", True) for part in parts()))
+press("Apply the preset")
+press("Allow")
+answer("Close", "Return")
+at(applies, "Quiet")
+assert ["set", ids[0], "like=preset:Quiet"] in calls(), calls()
+run("sed", "-i", 's/"Quiet"/"Rest"/', "stand-in/presets.json")
+key("F5")
+at(applies, "None")
+see("Apply the preset", lambda part: button(part, "Apply the preset", False))
+write("stand-in/presets.json", presets)
+key("Escape")
+see("1 app selected")
+
+# Shift adds all from the last one to this one, and SAM is asked about these alone. A
+# read that the person ends is done once more, so the settings do not stay grey.
+on(ids[0], "Tab")
+key("Down Down")
+on(ids[2])
+run("wtype", "-M", "shift", "-k", "space", "-m", "shift")
+see("3 apps selected")
+press("Change Them")
+see("3 Apps Selected")
+assert calls()[-1] == ["info", *ids[:3]], calls()[-1]
+key("Escape")
+on(ids[2], "Tab")
+run("touch", "stand-in/slow")
+key("Down space")
+see("4 apps selected")
+see("SAM still looks at your apps")
+press("Cancel")
+run("rm", "stand-in/slow")
+press("Change Them")
+see("4 Apps Selected")
+works(True)
+
+# So it is with the second of the two reads after a question, here while SAM cannot
+# list the apps: the page keeps those that it has, and the choice.
+write("stand-in/list.json", '{"ok": false, "error": "It failed"}')
+key("F5")
+time.sleep(1)  # More than that read takes.
+to("X11 / XWayland")
+key("space")
+see("Change Only the Others")
+run("touch", "stand-in/second")
+answer("Cancel", "Escape")
+see("SAM still looks at your apps")
+press("Cancel")
+run("rm", "stand-in/slow")
+works(True)
+see("4 Apps Selected")
+write("stand-in/list.json", json.dumps(many))
+key("F5")
+
+# Whoever goes to the search while the settings are grey after a question stays there,
+# by Ctrl+F or by the Tab key: a space in what they type would else press a setting. A
+# screen reader hears meanwhile that no setting works.
+size("1800x600")
+for way in "Ctrl+F", "Tab":
+    to("X11 / XWayland")
+    key("space")
+    see("Change Only the Others")
+    run("touch", "stand-in/slow")
+    answer("Cancel", "Escape")
+    works(False)
+    if way == "Tab":
+        key("Tab")  # One at least, wherever the toolkit has put the keyboard.
+        to("Search apps")
+    else:
+        ctrl("f")
+    at("Search apps")
+    run("rm", "stand-in/slow")
+    works(True)
+    time.sleep(1)  # More than the toolkit takes to place the keyboard.
+    ctrl("a")
+    run("wtype", f"Example of {ids[6]}")
+    see("Select this app")  # The search has all of the words, as it finds one app alone.
+    at("Search apps")
+    none("A question")
+size("360x294")
+ctrl("f")
+at("Search apps")
+key("Escape")
+see("Select all 50 apps")
+
+# The message that takes a change back goes once the person changes something else, also
+# on an app's own page: that would be undone, too.
+on(ids[0], "Tab")
+key("Return")
+see("1 app selected")
+press("Change Them")
+gone("Search apps")
+size()
+see("Documents", lambda part: reads(part, "Read-only", 180))  # The text is still twice as large.
+see("Open App Page", lambda part: button(part, "Open App Page", True) and box(part).width >= 260)
+run("grim", "one-app.png")
+to("X11 / XWayland")
+key("space")
+press("Allow")
+answer("Close", "Return")
+press("Open App Page")
+top("<b> & _x")  # Until then the keyboard is on the same row of the page before it.
+to("X11 / XWayland")
+see("Undo")
+key("space")
+see("A question")
+time.sleep(1)  # More than the message takes to go, and less than it would stay.
+none("Undo")
+answer("Cancel", "Escape")
+key("Escape")
+see("AppImages found")
+gone("Risk of these settings")
+size("360x294")
+write("stand-in/list.json", replies)
+key("F5")
+gone(ids[-1])
 
 # So has the page of a new app there: the keyboard alone comes past what is risky,
 # to the button and back to the list. The first risky line has the keyboard, and so
@@ -81,7 +355,8 @@ write("stand-in/new.json", replies)
 
 # So has the page of an app whose switches and lists each have the longest label
 # for a risk and all that SAM can say of a setting. A piece of advice brings the
-# setting that it speaks of into sight.
+# setting that it speaks of into sight. A start option is on, whatever its text
+# says, also "off".
 replies = open("stand-in/info.json").read()
 most = json.loads(replies)
 most["data"].update(risk="dangerous", raises="Set by the riskiest: all")
@@ -89,11 +364,14 @@ for row in most["data"]["rows"]:
     if row["choices"]:
         row.update(value=row["choices"][-1]["value"], rating="dangerous", proposal="SAM recommends: Off")
         row.update(hint=f"Advice about {row['title']}", lacks=f"No server for {row['title']}")
+start = {"key": "variable:LANG", "title": "LANG", "value": "off", "rating": "think-twice", "words": "start with it"}
+most["data"]["rows"].append({**most["data"]["rows"][-1], **start})
 write("stand-in/info.json", json.dumps(most))
 pick("appimage-example-1")
 top("<b> & _x")
 gone("AppImages found")
 see("Risk of these settings", lambda part: "Dangerous" in lines(part))
+see("LANG", lambda part: "Think twice" in lines(part) and "Think twice: start with it" in part.get_description())
 see("No server for Documents")
 see("Update from a File…", lambda part: button(part, "Update from a File…", True) and places())
 run("grim", "large-text-app.png")
@@ -105,7 +383,69 @@ for name, state in ("X11 / XWayland", "On"), ("Documents", "Read & write"):
 run("grim", "large-text-advice.png")
 key("Escape")
 see("AppImages found")
+gone("Risk of these settings")
 write("stand-in/info.json", replies)
+
+# So has the page with the person's presets. One that SAM cannot use says why, and can
+# be deleted. After a no the keyboard is on it, and after a yes on the next one. Where
+# SAM fails to change a preset, it says why, and the keyboard comes back to that
+# setting. A preset is no app, and has no advice.
+fewer = json.load(open("stand-in/presets.json"))
+del fewer["data"]["presets"][1]
+key("F10 Up Up Up Up Return")
+at("Offline")
+see("Old", lambda part: "it holds a word" in part.get_description() and places())
+run("grim", "large-text-presets.png")
+press('Delete the preset "Old"')
+answer("Cancel", "Escape")
+at("Old")
+press('Delete the preset "Old"')
+write("stand-in/presets.json", json.dumps(fewer))
+press("Allow")
+at("Quiet")
+key("Up")
+at("Offline")
+key("Return")
+at("Risk of these settings")
+see("What you change here changes no app.")
+gone("The app misses something")
+run("touch", "stand-in/fails")
+to("Documents")
+key("space Down Return")
+press("Allow")  # The real one asks nothing here.
+see("SAM Did Not Change Your Presets")
+answer("Close", "Return")
+at("Documents", "Read-only")
+run("rm", "stand-in/fails")
+
+# It also stays there where another program changes the preset.
+fewer["data"]["presets"][0]["raises"] = "Something else raises it"
+write("stand-in/presets.json", json.dumps(fewer))
+key("F5")
+see("Something else raises it")
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+at("Documents", "Read-only")
+
+# A preset that another program deleted meanwhile, or that SAM can read no more, loses
+# its page. The page of all says how it is, and has the keyboard. Once SAM can read
+# them again, they are back.
+empty, no = {"ok": True, "data": {"presets": []}}, {"ok": False, "error": "They are locked"}
+for reply, says in (empty, "You have no presets yet"), (no, "They are locked"):
+    write("stand-in/presets.json", json.dumps(reply))
+    key("F5")
+    at(says)
+    gone("Risk of these settings")
+    write("stand-in/presets.json", json.dumps(fewer))
+    key("F5")
+    at("Offline")
+    key("Return")
+    at("Risk of these settings")
+key("Escape")
+at("Offline")
+key("Escape")
+see("AppImages found")
+gone("Offline")
+
 # With text that large the wide window, too, shows one side at a time.
 size()
 see("SAM", lambda part: part.get_role_name() == "frame" and box(part).width == 1180)
@@ -124,9 +464,10 @@ replies = open("stand-in/list.json").read()
 lacks = "SAM may not have found every AppImage."
 write("stand-in/list.json", json.dumps({"ok": True, "data": {"apps": [], "found": [], "says": lacks}}))
 run("touch", "stand-in/hangs")
-subprocess.Popen(["stand-in/sam-jail-gui"])
+gui = subprocess.Popen(["stand-in/sam-jail-gui"])
 press("Cancel")
 see("SAM Cannot Read Its Apps")
+see("You ended SAM's look before it was done.")
 run("rm", "stand-in/hangs")
 press("Look Again")
 see("Apps cannot run on this computer yet")
@@ -147,6 +488,7 @@ for again in "F5", "Return":
     time.sleep(1)  # More than SAM's answer takes: then the list is built anew.
     at("Check Again")
 key("Escape")
+gone("Check Again")
 see("The check of this computer did not finish")
 write("stand-in/list.json", replies)
 key("F5")
@@ -272,6 +614,49 @@ write("stand-in/info.json", replies)
 key("F5")
 top("<b> & _x")
 gone("Said after")
+
+# A page as narrow as the smallest window leaves out of its head what the app may do,
+# however high it is: each of these labels would take a line, and no setting would be in
+# sight. As a wide window shrinks to that at once, the toolkit lays the head out with all
+# of them once more. Where that left what is below less than no room, it would warn, and
+# flow.sh fails.
+many = json.loads(replies)
+rows = many["data"]["rows"]
+rows += [{**rows[1], "key": f"files.{n}", "title": f"Folder {n}", "label": f"In the head {n}"} for n in range(22)]
+write("stand-in/info.json", json.dumps(many))
+size("1400x600")
+key("F5")
+label("In the head 21")
+heads = [part for part in parts() if part.get_role_name() == "label" and part.get_name() == "Sandboxed"]
+whole = max(box(part).width for part in heads if box(part).x > 500)  # Right of the list.
+size("360x294")
+beside(False)
+size("360x660")
+see("Risk of these settings", lambda part: 0 < box(part).y <= 660 - box(part).height)
+none("In the head")
+see("Sandboxed", lambda part: part.get_role_name() == "label" and box(part).width >= whole)
+see("Documents", lambda part: reads(part, "Read-only"))
+run("grim", "narrow-high.png")
+write("stand-in/info.json", replies)
+size("480x860")
+key("F5")
+gone("Folder 21")
+
+# Where SAM fails to save a preset, it says why, and the keyboard is in the field again,
+# where Enter tries it once more. The list goes along to the page of a new app below.
+to(applies)
+key("space Down Return")
+run("touch", "stand-in/fails")
+go(field)
+run("wtype", "Offline")
+key("Return")
+press("Allow")
+see("SAM Did Not Change Your Presets")
+answer("Close", "Return")
+at(field)
+key("Return")
+answer("Cancel", "Escape")
+run("rm", "stand-in/fails")
 back("appimage-example-1")
 
 # After that yes the person may go elsewhere. SAM goes on, and stays where they
@@ -289,7 +674,8 @@ see("AppImages found")
 none("Launch")
 
 # A change that makes another setting risky, too, leads to the top of the page. It
-# does so beneath a message, after which the keyboard is there.
+# does so beneath a message, after which the keyboard is there. A preset is a change
+# like any other, and the keyboard stays where the person applied it.
 for message in False, True:
     run("stand-in/sam-jail-gui", "new")
     see("Said before")
@@ -307,6 +693,9 @@ for message in False, True:
     see("Think twice: X11 / XWayland")
     time.sleep(1)  # More than the toolkit takes to place the keyboard.
     at("Think twice: ")
+    press("Apply the preset")
+    at(applies, "Offline")
+    assert '["like","preset:Offline"]' in open("stand-in/answer").read()
     key("Escape")
     gone("Create Sandbox")
     time.sleep(1)  # More than the end takes.
@@ -370,10 +759,14 @@ for no in "Return", "Escape":
     assert run("cat", "stand-in/answer") == b"no\n"
 
 # The keyboard alone also comes past a risky line that is higher than all there is
-# to see of a question, and the last thing in it.
+# to see of a question, and the last thing in it. The words above the risky lines take
+# a second line there, rather than be cut short, and a screen reader calls the group of
+# these lines by them.
 size("360x294")
 run("stand-in/sam-jail-gui", "long")
-see("A question")
+above = "With this change, the apps named in each line may"
+see(above, lambda part: part.get_role_name() == "label" and box(part).height >= 30)
+see(above, lambda part: part.get_role_name() != "label" and part.get_name() == above)
 time.sleep(1)  # Any other question's button works by now.
 see("Allow", lambda part: button(part, "Allow", False))
 go("Think twice: 1 2 3")
@@ -445,14 +838,25 @@ time.sleep(1)  # More than the toolkit takes to place the keyboard.
 top("<b> & _x")
 run("rm", "stand-in/fails")
 
-# A removal that takes long leaves the keyboard where the person went meanwhile.
-run("touch", "stand-in/slow")
+# A removal that takes long says so, before its question and after it, without a way to
+# stop it halfway; but not while the person still thinks about it. It leaves the keyboard
+# where they went meanwhile.
+works_on = "SAM still works on this change…", lambda _: not any(button(part, "Cancel", True) for part in parts())
+run("touch", "stand-in/slow", "stand-in/late")
 press("Remove…")
+see(*works_on)
+run("rm", "stand-in/late")
+see("A question")
+gone("SAM still works")
+time.sleep(4)  # More than SAM may take before it says so.
+none("SAM still works")
 press("Allow")
 gone("A question")
+see(*works_on)
 go("Update appimage-example-1 by Example-2.AppImage")
 run("rm", "stand-in/slow")
 see("SAM removed appimage-example-1")
+gone("SAM still works")
 see("Select an AppImage")
 time.sleep(1)  # More than SAM's answer takes.
 at("Update appimage-example-1 by Example-2.AppImage")
@@ -471,6 +875,34 @@ run("rm", "stand-in/slow")
 see("Renamed")
 run("swaymsg", "output * power on")
 top("<b> & _x")
+see("Said after")
+
+# Who went to another page after that yes stays there.
+gone('SAM updated "Example"')
+run("touch", "stand-in/slow")
+press(update)
+press("Allow")
+gone("A question")
+key("F10 Up Up Up Up Return")
+see("New preset")
+run("rm", "stand-in/slow")
+see('SAM updated "Example"')
+time.sleep(1)  # More than a page takes to come.
+see("New preset")
+
+# So does the page beneath the Permission Manager, which was open before that yes.
+gone('SAM updated "Example"')
+run("touch", "stand-in/late")
+press(update)
+press("Permission Manager")
+at("Search apps")
+run("rm", "stand-in/late")
+press("Allow")
+see('SAM updated "Example"')
+time.sleep(1)  # More than a page takes to come.
+press("Back to the AppImages")
+see("New preset")
+key("Escape")
 see("Said after")
 
 # It goes with the app, too: one of the same ID that comes later is another add.
@@ -515,8 +947,10 @@ run("touch", "stand-in/end")
 gone("Less safe")
 
 # What a start from elsewhere lacks shows too, but not how another one ended by
-# the log. Where SAM ends without a word, the window claims no more.
+# the log. Where SAM ends without a word, the window claims no more. As the app runs,
+# it gets no preset, which a screen reader hears, too.
 see("No fence")
+see("Apply the preset", lambda part: button(part, "Apply the preset", False))
 time.sleep(1)  # More than SAM's answer takes.
 none("exited normally")
 
@@ -555,6 +989,22 @@ see("Log of appimage-example-1")
 key("Escape")
 see("Select an AppImage")
 
+# Nor does the way to that log and back end the question on the page of a new app.
+pick("appimage-example-1")
+press("Launch <b> & _x")
+see("Less safe")
+run("stand-in/sam-jail-gui", "new")
+creates(True)
+run("touch", "stand-in/end")
+go("Show the Log")
+key("Return")
+see("Log of appimage-example-1")
+time.sleep(1)  # More than a page takes to go.
+key("Escape")
+press("Create Sandbox")
+see('SAM updated "Example"')
+at("No fence")
+
 # The keyboard comes back from the message of a failed start, though the page is
 # built anew beneath it, and SAM's next look at the app takes long.
 pick("appimage-example-1")
@@ -581,6 +1031,15 @@ gone("Is in an Unknown State")  # Until then, Escape goes to the message.
 time.sleep(1)  # More than SAM's answer takes: until then the page is grey.
 at("No fence")
 
+
+# Whether the window does nothing for a second. One that waits for its next picture wakes
+# up sixty times.
+def idle(_):
+    before = tells("voluntary")
+    time.sleep(1)
+    return tells("voluntary") - before < 30
+
+
 # So it does from the message that no terminal opened, and from the one that SAM
 # did not close the app. Both times the page changes beneath the message.
 run("sed", "-i", 's/"terminal": false/"terminal": true/', "stand-in/info.json")
@@ -595,13 +1054,15 @@ for by, title, lacks, then in (
     run("sed", "-i", f"s/{lacks}/{then}/", "stand-in/info.json")
     away()
     gone(lacks)
+    see("sam-jail-gui", idle, "the window rests beneath a message")
     answer("Close", "Return")
     gone(title)
     time.sleep(1)  # More than the toolkit takes to place the keyboard.
     at(then)
 
 # A reply that lacks a field is an error that the person sees, and never shows
-# as a page that says less; but not to who went back before it came.
+# as a page that says less; but not to who went back before it came. Another SAM may
+# have come with an update, so the error says what helps then.
 run("touch", "stand-in/slow")
 run("sed", "-i", "s/words/word/", "stand-in/info.json")
 key("F5 Escape")
@@ -612,8 +1073,80 @@ none("missing field")
 for pixels in "480x860", "1180x800":
     size(pixels)
     pick("appimage-example-1")
-    see("missing field `words`")
+    see("missing field `words`", lambda part: "Close the window, and open SAM again." in part.get_name())
     answer("Close", "Return")
     on("appimage-example-1")
     chosen()
 see("Select an AppImage")
+
+
+# Where the button `name` lies, but for one at `below`, once it works and moves no more.
+def rests(name, below=None):
+    looks = []
+
+    def fits(_):
+        places = [box(part) for part in parts() if button(part, name, True)]
+        looks.append([one for one in places if one != below])
+        return looks[-1] and looks[-1:] == looks[-2:-1]
+
+    see("sam-jail-gui", fits, f"{name} rests")
+    return looks[-1][0]
+
+
+# The question of an update can come above another one, which had its half second before.
+# Who gives the upper one a yes by a double click says nothing to the lower one.
+write("stand-in/info.json", replies)
+pick("appimage-example-1")
+top("<b> & _x")
+run("touch", "stand-in/late")
+press(update)
+to("X11 / XWayland")
+key("space")
+below = rests("Allow")
+run("rm", "stand-in/late")
+above = rests("Allow", below)
+left, right = max(above.x, below.x), min(above.x + above.width, below.x + below.width)
+head, foot = max(above.y, below.y), min(above.y + above.height, below.y + below.height)
+both = f"The two buttons \"Allow\" overlap by no more than 8 pixels, so no double click can meet both: {above}, {below}"
+assert right - left > 8 and foot - head > 8, both
+with Mouse() as mouse:
+    mouse.twice((left + right) // 2, (head + foot) // 2)
+    see('SAM updated "Example"')
+    time.sleep(1)  # More than a second yes takes.
+see("Allow", lambda part: button(part, "Allow", True))
+press("Cancel")
+gone("A question")
+
+
+# How often the window started an app.
+def starts():
+    return len(open("stand-in/starts").readlines())
+
+
+# A double click on "Launch" is one start.
+run("rm", "stand-in/dies")
+before, launch = starts(), rests("Launch <b> & _x")
+with Mouse() as mouse:
+    mouse.twice(launch.x + launch.width // 2, launch.y + launch.height // 2)
+see("Less safe")
+time.sleep(1)  # More than a second start takes.
+assert starts() == before + 1, starts() - before
+run("touch", "stand-in/end")
+gone("Less safe")
+
+# What SAM said before does not come back after its last word. Of several files that
+# SAM cannot use, one message tells.
+press(update)
+press("Allow")
+see('SAM updated "Example"')
+press("Remove…")
+press("Allow")
+see("SAM removed appimage-example-1")
+gone("SAM removed appimage-example-1")
+time.sleep(1)  # More than another message takes to come.
+none("SAM updated")
+run("stand-in/sam-jail-gui", "a.png", "b.png")
+see('SAM cannot use 2 of these files. Not an AppImage: "a.png", "b.png"')
+# These two lie in no folder of this computer, so nobody can name them.
+run("stand-in/sam-jail-gui", "elsewhere:a", "elsewhere:b")
+see("SAM cannot use 2 of these files", lambda part: part.get_name().endswith("files"))

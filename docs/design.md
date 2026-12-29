@@ -204,9 +204,10 @@ source must see to it themselves.
 
 With X11, an app can read what is typed in every other X11 app. So SAM proposes
 Wayland alone for Electron apps from version 38.2 on, the first that chooses
-Wayland by itself. SAM proposes X11 as well for an older or unknown version, and
-where it sees that the app cannot use Wayland. It adds no argument to the app's
-command, and does not try again with X11 if a start fails.
+Wayland by itself. SAM proposes X11 as well for an older or unknown version,
+where it sees that the app cannot use Wayland, and where the desktop has X11 and
+no Wayland. It adds no argument to the app's command, and does not try again
+with X11 if a start fails.
 
 *Price:* an app that is mistaken about Wayland shows no window until the person
 allows X11.

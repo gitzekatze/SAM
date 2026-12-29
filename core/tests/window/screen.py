@@ -3,7 +3,7 @@
 # through the accessibility interface, as a screen reader finds them, and pressed
 # there or with keys alone. Each step has a line in the log, after the seconds since
 # the start; one that fails prints all that was on the screen.
-import collections, glob, json, subprocess, sys, time
+import collections, glob, json, os, socket, struct, subprocess, sys, time
 import gi
 
 gi.require_version("Atspi", "2.0")
@@ -148,6 +148,48 @@ def key(names):
     still()
     for name in names.split():
         run("wtype", "-k", name)
+
+
+# A mouse, for what only two real clicks can show. It is there no longer than its `with`
+# block, as one that rests on a part would open that part's tooltip. The hidden desktop
+# takes one from a program, by the protocol wlr-virtual-pointer. Here that is spoken
+# without a library: a message names a part by its number, then its own size and what it
+# asks of the part, and then what goes with that.
+class Mouse:
+    def __enter__(self):
+        self.desktop = socket.socket(socket.AF_UNIX)
+        self.desktop.settimeout(20)
+        self.desktop.connect(f"{os.environ['XDG_RUNTIME_DIR']}/{os.environ['WAYLAND_DISPLAY']}")
+        self.asks(1, 1, 2)  # What the desktop has, as the part 2.
+        hears, kind, says = self.desktop.makefile("rb").read, b"zwlr_virtual_pointer_manager_v1\0", b""
+        while says != kind:
+            _, size, name, length = struct.unpack("=IIII", hears(16))
+            says = hears((size >> 16) - 16)[:length]
+        self.asks(2, 0, name, len(kind), kind, 1, 3)  # What makes a mouse, as the part 3.
+        self.asks(3, 0, 0, 4)  # The mouse, as the part 4.
+        return self
+
+    def __exit__(self, *_):
+        self.desktop.close()
+
+    def asks(self, part, what, *words):
+        body = b"".join(one if isinstance(one, bytes) else struct.pack("=I", one) for one in words)
+        self.desktop.sendall(struct.pack("=II", part, 8 + len(body) << 16 | what) + body)
+
+    # Clicks twice at `x`, `y`, as fast as a hand does, once the button there shows that the
+    # mouse is on it.
+    def twice(self, x, y):
+        now = lambda: int(time.monotonic() * 1000) & 0xFFFFFFFF
+        look = lambda: run("grim", "-t", "ppm", "-g", f"{x - 4},{y - 4} 8x8", "-")
+        whole, before = json.loads(run("swaymsg", "-t", "get_outputs"))[0]["rect"], look()
+        self.asks(4, 1, now(), x, y, whole["width"], whole["height"])
+        self.asks(4, 4)  # That is all for now.
+        see("sam-jail-gui", lambda _: look() != before, "the mouse is there")
+        for _ in range(2):
+            for down in 1, 0:
+                self.asks(4, 2, now(), 0x110, down)
+                self.asks(4, 4)
+            time.sleep(0.1)
 
 
 # Whether `states`, two numbers of 32 bits, the lower one first, hold `state`.
@@ -348,9 +390,11 @@ def stands(part, state):
     return part.get_role_name() == "combo box" and state in [one.get_name() for one in parts(part)]
 
 
-# The keyboard comes to the part `name`, which stands at `state`, if it has one.
+# The keyboard comes to the part `name`, which stands at `state`, if it has one. The bin
+# beside a preset names it, too, and is not meant.
 def at(name, state=""):
-    see(name, lambda part: has(part, "FOCUSED") and (not state or stands(part, state)))
+    here = lambda part: has(part, "FOCUSED") and not part.get_name().startswith("Delete ")
+    see(name, lambda part: here(part) and (not state or stands(part, state)))
 
 
 # sam-jail's code for a rating in words.
@@ -480,11 +524,13 @@ def chosen(id=""):
 
 
 # The list holds `rows`, each an app's ID or a file's name, in this order, and
-# nothing else. No page of an app is open beside it. The rows above it of where
+# nothing else. No page of an app is open beside it, but the settings in the
+# Permission Manager may be, whose own list has a name. The rows above it of where
 # SAM looks each have a button of their own.
 def lists(*rows):
     def fits(_):
-        shown = [lines(part) for part in parts() if part.get_role_name() == "list item"]
+        own = [part for part in parts() if (part.get_role_name(), part.get_name()) == ("list", "Sandboxed apps")]
+        shown = [lines(part) for part in parts(*own) if part.get_role_name() == "list item"]
         shown = [one for one in shown if not any(line.endswith(" off the list") for line in one)]
         return len(shown) == len(rows) and all(row in one for row, one in zip(rows, shown))
 
@@ -498,7 +544,9 @@ def pick(id):
 
 
 # Between a narrow and a wide window the toolkit hides all for a moment, and a key
-# pressed then is lost.
+# pressed then is lost. After a page opened or closed, a step first waits until the one
+# before it is gone: in the first frame of that slide the toolkit would draw a shadow
+# that has no place yet, and warn, so that flow.sh fails.
 def size(pixels="1180x800"):
     run("swaymsg", f"output * resolution {pixels}")
     time.sleep(1)

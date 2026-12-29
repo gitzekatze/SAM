@@ -33,6 +33,7 @@
 //   starts to close, and removing it;
 // - apps: the list of the apps, and of the AppImages SAM could add; what one
 //   app may do, switch by switch, and the change of that;
+// - presets: settings that a person saved under a name, to give them to apps;
 // - doctor: whether this computer can run SAM's boxes.
 //
 // Every failure is an Error that says in one plain sentence what went
@@ -59,6 +60,7 @@ pub mod options;
 pub mod pads;
 pub mod permissions;
 pub mod places;
+pub mod presets;
 pub mod propose;
 mod reasons;
 pub mod record;
@@ -75,7 +77,7 @@ use std::ffi::{CStr, OsStr};
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, FileExt, OpenOptionsExt};
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -266,4 +268,12 @@ const SEALS: SealFlags = SealFlags::SEAL
 // Seals the memory file `file` for good, once it is written.
 fn seal(file: &File) -> io::Result<()> {
     Ok(fcntl_add_seals(file, SEALS)?)
+}
+
+// A sealed memory file named `name` that holds `text`, to be read from its start.
+fn sealed(name: &CStr, text: &[u8]) -> io::Result<File> {
+    let file = memory_file(name)?;
+    file.write_all_at(text, 0)?;
+    seal(&file)?;
+    Ok(file)
 }

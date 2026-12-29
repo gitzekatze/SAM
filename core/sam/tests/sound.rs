@@ -46,6 +46,7 @@ fn the_sound_relay_runs_in_a_box_that_shows_nothing_of_the_person() {
             nested_sandboxes: false,
             x86_32: false,
             network: false,
+            all_of_usr: false,
         };
         let mut app = boxes::base(&bwrap, &host, |_| None, inside, kind).unwrap();
         let tell = &mut |_: &str| ();
