@@ -7,7 +7,7 @@
 # for answers that are late or wrong. flow.sh runs it, in the folder it works
 # in. Prints a line for each step, after the seconds since the start; at one that
 # fails, all that was on the screen.
-import atexit, collections, json, subprocess, sys, time
+import collections, json, subprocess, sys, time
 import gi
 
 gi.require_version("Atspi", "2.0")
@@ -96,15 +96,11 @@ def caches(apps):
     return known
 
 
-looks = []
-
-
 # A picture of the whole screen: every part, the desktop first and each before the
 # parts in it. The tree comes from the parts themselves, a level at a time, as the
 # cache also holds what is hidden; all else comes from the cache, with one question.
 # That does not know a part yet that nobody asked for before: then it is asked again.
 def shoot():
-    begin = time.monotonic()
     top = Part("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root")
     whole, level, known = [top], [top], {}
     while level:
@@ -128,19 +124,16 @@ def shoot():
         if one.ref not in known:
             raise GLib.Error("A part went while it was looked at.")
         one.item = known[one.ref]
-    looks.append(time.monotonic() - begin)
     return whole
-
-
-atexit.register(lambda: print(f"{since():6.1f} end: {len(looks)} pictures took {sum(looks):.1f} seconds"))
 
 
 def run(*command):
     return subprocess.check_output(command, timeout=60)
 
 
-# Waits, about a second at most, until nothing on the screen changes any more, so
-# that no key goes to what is about to give way.
+# Waits until nothing on the screen changes any more, so that no key goes to what is
+# about to give way. After ten pictures, about a second, or more where the window is
+# slow to answer, the key goes all the same, and the log says so.
 def still():
     before = None
     for _ in range(10):
@@ -152,6 +145,7 @@ def still():
             return
         before = now
         time.sleep(0.05)
+    print(f"{since():6.1f} the screen still changes as a key comes")
 
 
 def key(names):
@@ -171,6 +165,8 @@ def has(part, state):
 
 # The one that all of see() looks at, for as long as it does, and the last such one.
 picture, last = None, []
+# Why the last look failed, if it did.
+trouble = None
 
 
 # Every part on the screen, or in the part `top`.
@@ -191,8 +187,8 @@ def see(text, fits=lambda part: True, step=""):
 
 # Does so for each text of `wanted` and what fits it, in one picture if it can.
 def see_all(wanted, step=""):
-    global picture, last
-    wanted, end = list(wanted), min(since() + 60, LIMIT)
+    global picture, last, trouble
+    wanted, end, trouble = list(wanted), min(since() + 60, LIMIT), None
     if since() > LIMIT:
         fail(step or wanted[0][0])
     while wanted:
@@ -205,8 +201,9 @@ def see_all(wanted, step=""):
                 if not wanted:
                     return
                 text, fits = wanted[0]
-        except GLib.Error:
-            pass  # A part that went while it was looked at.
+            trouble = None
+        except GLib.Error as error:
+            trouble = error  # Mostly a part that went while it was looked at.
         finally:
             picture = None
         if since() > end:
@@ -219,6 +216,8 @@ def fail(step):
     late = f", as the whole test took more than {LIMIT}" if since() > LIMIT else ""
     for part in last:
         print("    ", part.get_role_name(), part.get_name(), has(part, "FOCUSED"))
+    if trouble:
+        print("     The last look failed, so this may be older:", trouble.message)
     sys.exit(f"FAIL {step}, after {since():.0f} seconds{late}")
 
 
@@ -472,6 +471,7 @@ run("cp", "asks.AppImage", "home/Downloads/asks-2.AppImage")
 on("appimage-asks-1", "Tab")
 key("F5")
 see("Update appimage-asks-1 by asks-2.AppImage")
+time.sleep(1)  # More than SAM's answer takes.
 on("appimage-asks-1")
 chosen("appimage-asks-1")
 press("Update appimage-asks-1 by asks-2.AppImage")
@@ -548,6 +548,7 @@ page("appimage-calm-1")
 go("Its AppImage")
 press("Start calm")
 see("The app runs")
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
 at("Its AppImage")
 for name in "Documents", "Add a Folder…", "Remove…":
     see(name, lambda part: not has(part, "SENSITIVE"))
@@ -562,6 +563,8 @@ chosen("appimage-asks-1")
 on("appimage-asks-1", "Tab")
 key("Down")
 on("appimage-calm-1")
+time.sleep(1)  # More than a page takes to come.
+on("appimage-calm-1")
 chosen("appimage-asks-1")
 see("Start asks")
 key("space")
@@ -571,6 +574,7 @@ key("F10 Up Return")
 assert gui.wait(20) == 0
 gui = subprocess.Popen(["sam-jail-gui"])
 see("Select an App")
+see("appimage-calm-1")
 chosen()
 pick("appimage-calm-1")
 go("Close the App")
@@ -579,6 +583,8 @@ gone("The app runs")
 at("without SAM's box")
 go("Documents")
 press("Start calm")
+see("The app runs")
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
 at("without SAM's box")
 press("Close the App")
 gone("The app runs")
@@ -643,11 +649,12 @@ for id, name in ("appimage-calm-1", "calm"), ("appimage-asks-1", "asks"):
     see("Log of appimage-calm-1")
     pick(id)
     gone("Log of")
+    time.sleep(1)  # More than SAM's answer takes.
     top(name)
     chosen(id)
 
 # A screen reader can open an app from its row too.
-see("", lambda part: listed(part, "appimage-calm-1") and act(part))
+see("", lambda part: listed(part, "appimage-calm-1") and act(part), "a click on the row of appimage-calm-1")
 see("Start calm")
 chosen("appimage-calm-1")
 pick("appimage-asks-1")
@@ -673,8 +680,10 @@ gone("appimage-calm-1")
 # In the smallest window a long note leaves both lines rated "Think twice" in
 # sight once "Add" works.
 run("cp", "asks.AppImage", "home/asks-3.AppImage")
+still()
 run("wtype", "-M", "ctrl", "-k", "o", "-m", "ctrl")
 see("Add an App")
+still()
 run("wtype", "~/asks-3.AppImage")
 key("Return")
 see("by the same name already")
@@ -906,6 +915,7 @@ gone("Less safe")
 run("sed", "-i", '2s/false/true/; s/"lost": ./&"No fence"/', "stand-in/info.json")  # It runs.
 key("F5")
 see("No fence")
+time.sleep(1)  # More than SAM's answer takes.
 assert not any("exited normally" in part.get_name() for part in parts())
 
 # A start that fails after the person went back leads to the app's log from
