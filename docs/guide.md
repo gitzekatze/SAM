@@ -138,7 +138,8 @@ adds no app, and starts nothing.
 locations*:
 
 - The button with the folder adds a folder.
-- The *+* adds a single AppImage, and opens its page.
+- The *+* is there to add a new app to SAM: you choose its AppImage, and its page
+  opens.
 - You can also drop files and folders on the window, several at once too. They
   all join the list, and the page of the first AppImage opens. The same holds for
   AppImages that you open with SAM from your file manager. But SAM takes nothing

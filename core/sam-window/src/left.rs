@@ -96,7 +96,7 @@ impl Left {
     pub fn new(list: &adw::Bin) -> Left {
         let tip = "Search a folder for AppImages";
         let folder = sign("folder-new-symbolic", tip, "win.folder");
-        let plus = sign("list-add-symbolic", "Add a single AppImage", "win.add");
+        let plus = sign("list-add-symbolic", "Add a new app to SAM", "win.add");
         let named = boxed("AppImage locations");
         let grey = ["caption", "dim-label"];
         let none = text("No locations yet: add a folder or a file.", &grey);
