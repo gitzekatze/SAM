@@ -47,9 +47,10 @@ def places():
 
 
 # Whether the list `part` stands at `state` and has room for the longest value of any
-# list, which the toolkit would else cut short, as the text beside it takes the room.
-def reads(part, state):
-    return stands(part, state) and any(box(one).width >= 90 for one in parts(part) if one.get_name() == state)
+# list, `room` pixels, which the toolkit would else cut short, as the text beside it
+# takes the room.
+def reads(part, state, room=90):
+    return stands(part, state) and any(box(one).width >= room for one in parts(part) if one.get_name() == state)
 
 
 def large(_):
@@ -236,8 +237,8 @@ key("Return")
 see("1 app selected")
 press("Change Them")
 size()
-see("Documents", lambda part: reads(part, "No access"))
-see("Open App Page", lambda part: button(part, "Open App Page", True) and box(part).width >= 130)
+see("Documents", lambda part: reads(part, "Read-only", 180))  # The text is still twice as large.
+see("Open App Page", lambda part: button(part, "Open App Page", True) and box(part).width >= 260)
 run("grim", "one-app.png")
 to("X11 / XWayland")
 key("space")
