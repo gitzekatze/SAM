@@ -702,7 +702,8 @@ def table(*ids):
 
 
 # Whether each sign of the table stands below the head of its app, the middle of one below that
-# of the other, so that nobody takes it for another app's; and each head is whole.
+# of the other, so that nobody takes it for another app's; and level with the name of its line.
+# Each head is whole.
 def below_heads(_):
     opens, middle = "Open the page of ", lambda one: one.x + one.width / 2
     heads = {part.get_name().removeprefix(opens): box(part) for part in parts() if part.get_name().startswith(opens)}
@@ -713,6 +714,12 @@ def below_heads(_):
         own = [(part.get_name(), box(part)) for part in signs if part.get_name().startswith(f"{app}, ")]
         aside = [f"{name}, {middle(one) - middle(head)} aside" for name, one in own if abs(middle(one) - middle(head)) > 1]
         wrong.extend(aside if own else [f"{app} has no sign"])
+    level = lambda part: box(part).y + box(part).height / 2
+    for row in {line_of(part) for part in signs}:
+        name = level(next(part for part in parts(row) if part.get_role_name() == "label"))
+        own = [part for part in signs if line_of(part) is row and part.get_name().split(", ")[0] in heads]
+        aside = [(part.get_name(), level(part) - name) for part in own]
+        wrong.extend(f"{says}, {by} below its name" for says, by in aside if abs(by) > 2)
     return heads and not wrong
 
 
