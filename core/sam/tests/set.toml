@@ -1031,12 +1031,14 @@ With this change, appimage-app-1 may
 {"data": null, "error": "There is no other folder in your home that SAM can add. SAM left out \"link\", \"snap\"", "ok": false}
 ''']
 
-# What SAM leaves out, by name: a mounted place, and a folder with one in it, as a drive or
-# a network folder is another thing than the home; a closed vault or a share that is not
-# connected, which is an empty folder then, or one with only empty folders in it; a folder
-# that a place rule refuses, here as the keys lie in it; a link; and a name that is no valid
-# text. It names five of them at most, and says how many more there are. A line break and a
-# sign that turns text around are written out in the question.
+# What SAM leaves out, by name: a mounted place, and a folder with one in it, however deep,
+# as a drive or a network folder is another thing than the home; a closed vault or a share
+# that is not connected, which is an empty folder then, or one with only empty folders in it,
+# also here however deep; one with so many empty folders that SAM gives up before it finds
+# the file; one that it cannot read; a folder that a place rule refuses, here as the keys lie
+# in it; a link; and a name that is no valid text. It names five of them at most, and says how
+# many more there are. A line break and a sign that turns text around are written out in the
+# question.
 unseeing = ['''
 format = 1
 ''', '''
@@ -1044,24 +1046,46 @@ format = 1
 Name=App
 ''', '''
 fills .drive drive outer dots/ssh "$(printf '\377')" "$(printf 'a\nb\342\200\256')"
-mkdir -p vault NAS/photos outer/in; ln -s outer link; ln -s dots/ssh .ssh; add
-unshare -Urm /bin/sh -c 'mount --bind .drive drive; mount --bind .drive outer/in
+fills "deep$(printf '/d%.0s' $(seq 500))"
+mkdir -p vault NAS/photos outer/in mnt/nas/music; ln -s outer link; ln -s dots/ssh .ssh; add
+unshare -Urm /bin/sh -c 'for at in drive outer/in mnt/nas/music; do mount --bind .drive $at; done
     python3 ask.py "$0" appimage-app-1 yes true visible_folders=read-only' "$0"
-rm -r "$(printf '\377')" dots .ssh; ask yes true $visible
+rm -r "$(printf '\377')" deep dots .ssh; fills locked; chmod 0 locked; ask yes true $visible
+chmod 700 locked
 ''', '''
 Let the App Do This? [Allow] These are the folders that you see in your home today.
 With this change, appimage-app-1 may
 - [Some access] read "{root}/unseeing/a\nb\u{202e}"
 - [Some access] read "{root}/unseeing/appdir"
 - [Think twice] read nearly all your files, also hidden ones in these folders, and send them to anyone where it has a way out, such as the network
-{"note": "SAM left out \"NAS\", \"dots\", \"drive\", \"link\", \"outer\" and 2 more"}
+{"note": "SAM left out \"NAS\", \"deep\", \"dots\", \"drive\", \"link\" and 4 more"}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 Let the App Do This? [Allow] These are the folders that you see in your home today.
 With this change, appimage-app-1 may
 - [Some access] read "{root}/unseeing/drive"
 - [Some access] read "{root}/unseeing/outer"
 - [Think twice] read nearly all your files, also hidden ones in these folders, and send them to anyone where it has a way out, such as the network
-{"note": "SAM left out \"NAS\", \"link\", \"vault\""}
+{"note": "SAM left out \"NAS\", \"link\", \"locked\", \"mnt\", \"vault\""}
+{"data": {"app": "appimage-app-1"}, "ok": true}
+''']
+
+# The way to the home may hold a link of the system's, as /home does on Fedora Atomic. No
+# folder in the home counts as a link for that, and one that is on is still known.
+atomic = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+fills Work Own; add; ln -s "$HOME" "$HOME.link"; export HOME="$HOME.link"
+ask no true "folder:$HOME/Own=read-only"; ask yes true $visible
+''', '''
+{"data": {"app": "appimage-app-1"}, "ok": true}
+Let the App Do This? [Allow] These are the folders that you see in your home today.
+With this change, appimage-app-1 may
+- [Some access] read "{root}/atomic/Work"
+- [Some access] read "{root}/atomic/appdir"
+- [Think twice] read nearly all your files, also hidden ones in these folders, and send them to anyone where it has a way out, such as the network
 {"data": {"app": "appimage-app-1"}, "ok": true}
 ''']
 
