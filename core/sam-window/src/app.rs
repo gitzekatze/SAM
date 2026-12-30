@@ -247,15 +247,19 @@ impl Sheet {
 
     // Takes the setting whose row is to get the keyboard's focus after a change, or else
     // gives the one that has it now, so that a read which nobody asked for leaves the
-    // keyboard there. It is empty where there is none. Only the row of a setting, or a
-    // part of its line, or the row of the presets to apply has a name of two lines
-    // (Main::whose(), panel.rs, Main::block()).
+    // keyboard there.
     pub fn place(&self) -> Last {
         let last = self.last.take();
         if !last.0.is_empty() {
             return last;
         }
-        let mut at = self.main.keyboard();
+        self.of(self.main.keyboard())
+    }
+
+    // The setting that the part `at` belongs to. It is empty where there is none. Only the
+    // row of a setting, or a part of its line, or the row of the presets to apply has a
+    // name of two lines (Main::whose(), panel.rs, Main::block()).
+    fn of(&self, mut at: Option<gtk::Widget>) -> Last {
         while let Some(one) = at.filter(|at| at.is_ancestor(&self.content)) {
             if let Some((of, key)) = one.widget_name().split_once('\n') {
                 return (key.into(), of.split(' ').map(Into::into).collect());
@@ -288,11 +292,16 @@ impl AppPage {
                 }
                 // Hidden, it would still tell a screen reader its title.
                 let title = if running { "The app runs" } else { "" };
+                let had = self.main.keyboard();
                 self.banner.set_property("title", title);
                 self.banner.set_property("revealed", running);
-                // It was on a row that is grey now, and would be nowhere.
+                // It was on a part that is grey now, and would be nowhere: it goes to the
+                // line of that part.
                 if self.main.keyboard().is_none() {
                     again.set(true);
+                    if had.is_some() {
+                        self.sheet.last.replace(self.sheet.of(had));
+                    }
                 }
                 let mut warns = vec![];
                 let runs = self.main.runs.borrow();

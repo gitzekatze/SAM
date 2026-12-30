@@ -377,8 +377,9 @@ impl List<'_> {
             page.bin.add_breakpoint(point);
         }
         let (key, part) = self.last;
-        let find = |name: String| lines.iter().find(|line| line.widget_name() == name);
-        let used = find(named(&part.join(" "), key)).filter(|part| part.is_sensitive());
+        let works = lines.iter().filter(|line| line.is_sensitive());
+        let find = |name: String| works.clone().find(|line| line.widget_name() == name);
+        let used = find(named(&part.join(" "), key));
         // A folder that is gone, or never came, leaves its place to the line that adds one.
         let adds = || find(named("", "folder:")).filter(|_| key.starts_with("folder:"));
         let changed = used.or_else(|| find(named("", key))).or_else(adds);
