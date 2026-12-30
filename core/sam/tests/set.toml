@@ -2532,8 +2532,9 @@ files.folders_off=['{root}/judged/shared'] format=1
 ''']
 
 # The menu entry of an app offers it for its file types as long as the person may hand it
-# files, by whatever they change that: one change for two apps, a setting, Undo and Redo, a
-# preset, and the way back to a group. What the entry keeps besides, menu.toml says.
+# files, by whatever they change that: one change for two apps, a setting, Undo and Redo,
+# and the way back to a group. No preset holds that, so with one of an app that has it the
+# entry stays as it is. What the entry keeps besides, menu.toml says.
 offered = ['''
 format = 1
 ''', '''
@@ -2576,8 +2577,7 @@ appimage-app-1
 appimage-two-1 %F
     MimeType=image/png;
 a preset:
-appimage-app-1 %F
-    MimeType=image/png;
+appimage-app-1
 appimage-two-1 %F
     MimeType=image/png;
 off for both:

@@ -192,8 +192,9 @@ pub(crate) const AREAS: [Area; 4] = [
                 "It gets each file that you hand to it with \"Open With\" in your file manager: \
                  this one file and nothing else of its folder. With Read & write it can also \
                  change the file.",
-                "The app does not start with a file that you hand to it, and SAM says why. Files \
-                 in the folders that are on it can still open by itself.",
+                "Your file manager does not offer the app under \"Open With\". The app does not \
+                 start with a file that you hand to it, and SAM says why. Files in the folders \
+                 that are on it can still open by itself.",
                 "A file that you pick inside the app, in its own \"Open…\" window, is something \
                  else: the app sees it only if you also allow the folder in which it lies.",
             ],
