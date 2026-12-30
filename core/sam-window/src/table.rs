@@ -207,7 +207,7 @@ impl Table<'_> {
             .tab_behavior(gtk::ListTabBehavior::Item)
             .build();
         ask::call(&list, "Permissions");
-        let (warns, advice) = (ask::group(""), ask::advice());
+        let advice = ask::advice();
         let (mut parts, mut seen, mut differ, mut odd) = (vec![], vec![], 0, false);
         for area in &areas {
             let mut keys: Vec<_> = rows.iter().filter(|one| one.area == area.title).collect();
@@ -264,17 +264,8 @@ impl Table<'_> {
             self.band(area, &band, inside, &columns, &turns);
             parts.push(band.upcast());
         }
-        for one in rows {
-            if refused(one) {
-                let says = format!("{}: {}", Sign::Refused.says(), one.title);
-                warns.add(&ask::warning(&says, &self.of(&one.apps, &one.words)));
-            }
-            if !one.lacks.is_empty() {
-                warns.add(&ask::warning(&self.of(&one.apps, &one.lacks), ""));
-            }
-        }
         let mut top = list.first_child();
-        if rows.iter().any(|one| refused(one) || !one.lacks.is_empty()) {
+        if let Some(warns) = panel::warns(rows, |one, says| self.of(&one.apps, says)) {
             page.add(&warns);
             top = Some(warns.upcast());
         }

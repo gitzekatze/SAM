@@ -393,17 +393,7 @@ impl List<'_> {
             ));
             list.append(&band);
         }
-        let warns = ask::group("");
-        for one in all {
-            if refused(one) {
-                let says = format!("SAM refuses this folder: {}", one.title);
-                warns.add(&ask::warning(&says, &one.words));
-            }
-            if !one.lacks.is_empty() {
-                warns.add(&ask::warning(&one.lacks, ""));
-            }
-        }
-        if all.iter().any(|one| refused(one) || !one.lacks.is_empty()) {
+        if let Some(warns) = warns(all, |_, says| says.into()) {
             page.add(&warns);
         }
         if hints.chain(self.notes).any(|says| !says.is_empty()) {
@@ -745,6 +735,26 @@ impl List<'_> {
 // What the window says of a value that it does not know.
 pub fn stranger(one: &Row) -> String {
     format!("The window does not know SAM's answer \"{}\".", one.value)
+}
+
+// The warnings about the settings `rows`, if any: a folder that SAM refuses, and what one
+// lacks, in SAM's words as `of` has them for that row.
+pub fn warns(rows: &[Row], of: impl Fn(&Row, &str) -> String) -> Option<impl IsA<gtk::Widget>> {
+    let (all, mut any) = (ask::group(""), false);
+    let mut warn = |title: &str, says: &str| {
+        all.add(&ask::warning(title, says));
+        any = true;
+    };
+    for one in rows {
+        if refused(one) {
+            let title = format!("{}: {}", Sign::Refused.says(), one.title);
+            warn(&title, &of(one, &one.words));
+        }
+        if !one.lacks.is_empty() {
+            warn(&of(one, &one.lacks), "");
+        }
+    }
+    any.then_some(all)
 }
 
 // What is risky in `rows`, by its rating, the highest first, in the words that `names` has
