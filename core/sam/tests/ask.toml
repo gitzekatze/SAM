@@ -58,7 +58,8 @@ print(reply["ok"], data.get("answer"), *(one["rating"] for one in data.get("may"
 confirm() { review >/dev/null; "$0" review $app --checksum "$(named)" --yes; }
 stored() {
     "$0" --json info $app | python3 -c 'import json, sys
-rows = [row for row in json.load(sys.stdin)["data"]["rows"] if row["key"] != "menu.hide_others"]
+later = "menu.hide_others", "visible_folders"
+rows = [row for row in json.load(sys.stdin)["data"]["rows"] if row["key"] not in later]
 print("stored as shown:", rows == json.load(open("rows")))'
 }
 cat >ask.py <<'END'
@@ -357,9 +358,10 @@ granted = ["{root}/back/two", "{root}/back/two"]
 
 # Changes that SAM refuses, as `set` does: a folder that a place rule refuses,
 # only since a link to it was made while SAM asked; a setting and a value that
-# SAM does not know; a path that is not absolute; and the setting that a new app
-# does not have yet, as it is no permission. Each time SAM asks the same question
-# again, whose page says why, and a yes then stores nothing of them.
+# SAM does not know; a path that is not absolute; and what a new app does not have
+# yet: the setting that is no permission, and the word for all folders that the person
+# sees in the home. Each time SAM asks the same question again, whose page says why, and
+# a yes then stores nothing of them.
 refused = ['''
 format = 1
 ''', '''
@@ -367,7 +369,7 @@ format = 1
 Name=App
 ''', '''
 mkdir kept
-ask '["folder:'$PWD'/kept","read-only"]\n|["network.all","true"]\n|["network.access","on"]\n|["folder:kept","read-only"]\n|["menu.hide_others","off"]\n|yes\n' \
+ask '["folder:'$PWD'/kept","read-only"]\n|["network.all","true"]\n|["network.access","on"]\n|["folder:kept","read-only"]\n|["menu.hide_others","off"]\n|["visible_folders","read-only"]\n|yes\n' \
     'ln -sfn kept .kept; cat rows >>all; echo >>all' "$0" add "$PWD/App.AppImage" |
     sed -n -e 's/ It can set .*//' -e '/^not changed/p' -e '$p'
 wc -l <all; sort -u all | wc -l; stored
@@ -377,8 +379,9 @@ not changed: SAM can set no "network.all".
 not changed: "network.access" can be one of these: off, full; not "on"
 not changed: "kept" is not the full path of a folder. Write all of it, such as folder:/home/NAME/Work
 not changed: SAM can set "menu.hide_others" once it has the app
+not changed: SAM can set no "visible_folders".
 done: appimage-app-1
-6
+7
 1
 stored as shown: True
 ''']

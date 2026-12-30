@@ -231,6 +231,7 @@ see("open any address", lambda part: part.get_role_name() == "label" and part.ge
 choose("Add a Folder…", "Add a Folder", "~/link")
 see("home/link", lambda part: part.get_name().endswith("/link") and any(", which leads to " in line for line in lines(part)))
 see(" ~/link", lambda part: part.get_name().startswith("Risk of these settings: "))
+none("Visible Folders")  # Only an app that SAM has can get all of them at once.
 assert sam("list")["apps"] == []
 key("Escape")
 see("Select an AppImage")
@@ -570,6 +571,48 @@ at("Add a Folder…")
 assert os.path.isdir("home/own/in")
 page("appimage-calm-1")
 
+# The line below that adds all folders that the person sees in the home. SAM names them in one
+# question, and after a no none is there. After a yes it says what it left out: a link, and
+# what holds nothing. Then each folder has a line of its own, for reading only, and the
+# keyboard is still on this one. Undo takes them all back in one step, and Redo adds them again.
+visible, many = "Add My Visible Folders…", 'your visible folders for "calm"'
+games, says = f"{GLib.get_current_dir()}/home/games", "Each folder that you see in your home today, "
+see(visible, lambda part: line_of(part) is part and part.get_description().startswith(says))
+go(visible)
+key("Return")
+see("These are the folders that you see in your home today.")
+see("Think twice: read nearly all your files, ")
+see(f'Some access: read "{games}"')
+see("Harmless: read your Videos folder")
+run("grim", "visible-folders.png")
+answer("Cancel", "Escape")
+at(visible)
+step("Undo", f'{own} for "calm"')
+see("Videos", lambda part: part.get_role_name() == "switch" and stands(part, "Off"))
+key("Return")
+press("Allow")
+see('SAM left out "link", "own", "shelf"')
+answer("Close", "Return")
+message(f'SAM changed "calm": {many.split(" for ")[0]}')
+at(visible)
+size("360x294")
+see(visible, lambda part: has(part, "FOCUSED") and 0 <= box(part).x < box(part).x + box(part).width <= 360)
+run("grim", "visible-smallest.png")
+size()
+for by, does in (None, ""), ("Undo", "Undone"), ("Redo", "Done again"), ("Undo", "Undone"):
+    if by:
+        step(by, many)
+        press(by)
+        message(f"{does}: {many}", back=False)
+    if by == "Undo":
+        gone(removes("home/games"))
+    else:
+        for name in "Downloads", "Pictures", "Videos", games:
+            see(name, lambda part, name=name: part.get_name() == name and ways(part) == ["Read-only"])
+        page("appimage-calm-1")
+step("Undo", f'{own} for "calm"')
+page("appimage-calm-1")
+
 # No switch moves to the side as a pen comes, also behind the longest name.
 long = "Files you open with the app"
 to(long)
@@ -605,7 +648,7 @@ press("Launch calm")
 see("The app runs")
 time.sleep(1)  # More than the toolkit takes to place the keyboard.
 see("Documents", lambda part: line_of(part) is part and has(part, "FOCUSED") and has(part, "SENSITIVE"))
-for name in "Documents", "Read-only", "Add a Folder…", "Remove…", BACK:
+for name in "Documents", "Read-only", "Add a Folder…", visible, "Remove…", BACK:
     see(name, lambda part: not has(part, "SENSITIVE"))
 # A screen reader hears of a row in the list what its label and its second line
 # show.
