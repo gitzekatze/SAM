@@ -753,6 +753,8 @@ def first(may):
     things = []
 
     def fits(part):
+        if part.get_role_name() != "list item":
+            return False  # The label in the head of the page.
         said = [one.split(": ") for one in part.get_name().split(": ", 1)[1].split(". ")]
         things[:] = [thing for _, names in said for thing in names.split(", ")]
         order = [rating for rating in reversed(RATINGS) if rating in known]
