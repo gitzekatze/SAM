@@ -400,7 +400,11 @@ impl List<'_> {
         if hints.chain(self.notes).any(|says| !says.is_empty()) {
             page.add(&advice);
         }
-        let (says, top) = self.sentence();
+        let (says, top, line) = self.sentence();
+        let back = self.back(&line, &columns).unwrap_or_else(|| top.clone());
+        // Where the button is gone, the sentence has the keyboard.
+        back.set_widget_name(&named("back", "like"));
+        lines.push(back);
         page.add(&says);
         if let Some(sure) = self.asks {
             page.add(sure);
@@ -408,7 +412,9 @@ impl List<'_> {
         page.add(&list);
         let shown = all.iter();
         let shown = shown.filter(|one| !one.area.is_empty() && one.key != "folder:");
-        page.add(&legend(&shown.map(sign).collect::<Vec<_>>()));
+        let mut signs: Vec<_> = shown.map(sign).collect();
+        signs.extend(all.iter().any(|one| one.changed).then_some(Sign::Changed));
+        page.add(&legend(&signs));
         self.rest(page, &mut lines);
         columns.follow(page);
         Shown {
@@ -416,6 +422,23 @@ impl List<'_> {
             changed: find(self.last, &lines),
             risky,
         }
+    }
+
+    // At the end of the sentence's `line` the button that goes back to what SAM proposed,
+    // for an app that SAM has and where a permission is not so, whoever changed it.
+    fn back(&self, line: &gtk::Box, columns: &Columns) -> Option<gtk::Widget> {
+        let other = |one: &Row| !one.choices.is_empty() && !one.proposal.is_empty();
+        let has = self.ids.is_some() && self.asks.is_none();
+        self.settings.rows.iter().find(|one| has && other(one))?;
+        let back = ask::button("Set _Back…", "");
+        back.set_halign(gtk::Align::Start);
+        back.set_valign(gtk::Align::Center);
+        let set = self.set.clone();
+        back.connect_clicked(move |_| set("like", &["back".into()], "proposal"));
+        (self.each)(back.upcast_ref());
+        line.append(&back);
+        columns.below(NARROW, line, "orientation", DOWN);
+        Some(back.upcast())
     }
 
     // What the app may miss by the setting `one`, with what that would give. Its arrow
@@ -604,7 +627,12 @@ impl List<'_> {
         let now = one.now().map_or("", |choice| &choice.title);
         let (says, shown) = (one.says(), few.iter().map(|(says, _)| &says[..]));
         let all = iter::once(now).chain(shown);
-        let all = said(all.chain([&one.short[..], &one.line, &says, &one.proposal]));
+        let mark = if one.changed {
+            Sign::Changed.says()
+        } else {
+            ""
+        };
+        let all = said(all.chain([&one.short[..], &one.line, &says, mark, &one.proposal]));
 
         let [turns, ways, remove] = [
             ("switch", self.switch(one, &all)),
@@ -652,7 +680,11 @@ impl List<'_> {
         columns.below(TINY, &rest, "name", "sam-tiny");
         columns.below(NARROW, &rest, "visible", must);
 
-        let more = [explains(one), judges(one)].concat();
+        let mut more = [explains(one), judges(one)].concat();
+        // The last says what SAM proposed.
+        if let Some(last) = more.last_mut().filter(|_| one.changed) {
+            last.0 = mark.into();
+        }
         let text = opened(&more, columns);
         let whole = column(0);
         whole.append(&line);
@@ -675,8 +707,9 @@ impl List<'_> {
     // The sentence for who reads one line only, in a list of its own, as only a row there
     // can have the keyboard, and its row: what is risky, by its rating, then all else that
     // is on, but for the usual, and then the areas where nothing is. Before a yes all of
-    // it is named by its rating, also what the app may always do.
-    fn sentence(&self) -> (gtk::ListBox, gtk::Widget) {
+    // it is named by its rating, also what the app may always do. Last comes the line in it
+    // that the words fill.
+    fn sentence(&self) -> (gtk::ListBox, gtk::Widget, gtk::Box) {
         let all = &self.settings.rows;
         let says = rated(all, self.asks.is_some(), |rows| {
             titles(rows.iter().copied())
@@ -752,13 +785,13 @@ pub fn rated(rows: &[Row], whole: bool, names: impl Fn(&[&Row]) -> String) -> Ve
     says
 }
 
-// The sentence above the settings `rows`, in a list of its own, and its row: what is risky
-// (rated()), and `below` that in small what else there is to say.
+// The sentence above the settings `rows`, in a list of its own, its row, and the line of
+// its words: what is risky (rated()), and `below` that in small what else there is to say.
 pub fn states(
     rows: &[Row],
     mut says: Vec<(usize, String)>,
     below: &[String],
-) -> (gtk::ListBox, gtk::Widget) {
+) -> (gtk::ListBox, gtk::Widget, gtk::Box) {
     if says.is_empty() {
         let none = match rows.iter().any(|one| level(one).is_some()) {
             true => "Nothing that is on raises the risk",
@@ -777,7 +810,8 @@ pub fn states(
     }
     let sign = worst(rows).draw();
     sign.set_valign(gtk::Align::Start);
-    let both = beside(10, &[sign.upcast_ref(), words.upcast_ref()]);
+    let line = beside(10, &[words.upcast_ref()]);
+    let both = beside(10, &[sign.upcast_ref(), line.upcast_ref()]);
     both.add_css_class("sam-says");
     let row = gtk::ListBoxRow::builder()
         .activatable(false)
@@ -793,7 +827,7 @@ pub fn states(
         .css_classes(["boxed-list"])
         .build();
     list.append(&row);
-    (list, row.upcast())
+    (list, row.upcast(), line)
 }
 
 impl Area {
@@ -889,9 +923,9 @@ pub fn title(one: &Row, style: &str) -> gtk::Label {
     title
 }
 
-// The front of the line of `one`: its sign, its picture and its name. It keeps the width of
-// its column, whatever stands behind the switch, and only a longer name than SAM has
-// itself is cut. In a narrow page it has three lines.
+// The front of the line of `one`: its sign, its picture and its name, and a pen where the
+// person changed it. It keeps the width of its column, whatever stands behind the switch,
+// and only a longer name than SAM has itself is cut. In a narrow page it has three lines.
 fn name(one: &Row, columns: &Columns) -> gtk::Box {
     let title = title(one, if on(one) { "" } else { "sam-dim" });
     title.set_wrap(false);
@@ -908,15 +942,21 @@ fn name(one: &Row, columns: &Columns) -> gtk::Box {
     columns.below(TINY, &picture, "visible", false);
     let name = [sign.upcast_ref(), picture.upcast_ref(), title.upcast_ref()];
     let name = beside(8, &name);
+    if one.changed {
+        name.append(&Sign::Changed.draw());
+    }
     name.set_hexpand(true);
     columns.names.add_widget(&name);
     name
 }
 
 // The explanation `more` (explains) below a line: each text right of what it is about, or
-// in a narrow page below that.
+// in a narrow page below that. What the person changed has the pen in front, too.
 pub fn opened(more: &[(String, String)], columns: &Columns) -> gtk::Box {
-    let all = column(4);
+    let (all, leads) = (
+        column(4),
+        gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
+    );
     all.set_css_classes(&["caption", "sam-text"]);
     columns.below(TINY, &all, "name", "sam-tiny");
     for (name, says) in more {
@@ -924,10 +964,15 @@ pub fn opened(more: &[(String, String)], columns: &Columns) -> gtk::Box {
         // One that wraps cannot ask for a width: the toolkit warns.
         name.set_wrap(false);
         name.set_width_chars(13);
-        name.set_yalign(0.0);
-        name.set_visible(!name.label().is_empty());
+        let lead = beside(4, &[name.upcast_ref()]);
+        if name.label() == Sign::Changed.says() {
+            lead.prepend(&Sign::Changed.draw());
+        }
+        lead.set_valign(gtk::Align::Start);
+        lead.set_visible(!name.label().is_empty());
+        leads.add_widget(&lead);
         says.set_hexpand(true);
-        let both = beside(10, &[name.upcast_ref(), says.upcast_ref()]);
+        let both = beside(10, &[lead.upcast_ref(), says.upcast_ref()]);
         columns.below(NARROW, &both, "orientation", DOWN);
         columns.below(NARROW, &both, "spacing", 0);
         all.append(&both);

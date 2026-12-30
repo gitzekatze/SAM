@@ -89,10 +89,11 @@ impl Step {
     }
 }
 
-// What a change of `key` to `value` is about: a preset, or the setting in `rows`, which
-// has no row yet where it is a new folder.
+// What a change of `key` to `value` is about: the way back to SAM's proposal, a preset, or
+// the setting in `rows`, which has no row yet where it is a new folder.
 pub fn title(rows: &[Row], key: &str, value: &str) -> String {
     match rows.iter().find(|row| row.key == key) {
+        _ if (key, value) == ("like", "proposal") => "back to SAM's proposal".into(),
         _ if key == "like" => format!("preset {:?}", value.trim_start_matches("preset:")),
         Some(row) => row.title.clone(),
         None => key.trim_start_matches("folder:").into(),

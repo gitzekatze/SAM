@@ -33,8 +33,10 @@ words.
   "Network access" and "Passwords & keyring". The page of an app begins with what your
   computer lacks for the app. Then comes SAM's advice, whose arrow leads to the
   setting. SAM keeps what it proposed for an app when you added it, and says at a
-  setting where you chose something else. `sam-jail --json info` has all of that,
-  too. `sam-jail info` lists the settings by what an app can do with them at worst,
+  setting where you chose something else. A pen marks what you changed yourself, and
+  the filter "Changed" under "Several Apps" finds these apps. "Set Back…", or
+  `sam-jail set ID like=proposal`, goes back to what SAM proposed, after a question.
+  `sam-jail --json info` has all of that, too. `sam-jail info` lists the settings by what an app can do with them at worst,
   under "Goes out", "Sees and hears you", "Your files and passwords" and "Your
   computer". [Permissions](docs/permissions.md) says of each what the app can do with
   it, what is missing without it, and what is good to know.
