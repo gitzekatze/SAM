@@ -424,7 +424,8 @@ impl AppPage {
 
     // Why the app failed: the reason SAM found, or else how it ended and all
     // that is off for it, without a guess what of that the app misses. A setting
-    // without a rating gives the app nothing.
+    // without a rating gives the app nothing, and neither does a folder that a place
+    // rule refuses.
     fn failure(&self, end: &Ended) -> String {
         if let Some(reason) = &end.reason {
             return reason.clone();
@@ -432,7 +433,7 @@ impl AppPage {
         let (mut off, mut group) = (String::new(), "");
         let shown = self.shown.borrow();
         let rows = shown.iter().flat_map(|shown| &shown.info.settings.rows);
-        for row in rows.filter(|row| row.off() && !row.rating.is_empty()) {
+        for row in rows.filter(|row| row.off() && !["", "refused"].contains(&&row.rating[..])) {
             match row.group == group {
                 true => off.push_str(", "),
                 false => off.push_str(&format!("\n{}: ", row.group)),
@@ -729,7 +730,10 @@ impl Main {
 
     // The row of one permission: a line where it cannot be changed, a switch
     // where it is on or off, else a list. It has a label for its rating only where
-    // something risky is on. The key "folder:" is the button for one folder more.
+    // something risky is on. The key "folder:" is the button for one folder more. A
+    // folder that the person added has a button at the end of its row, which takes it
+    // off the list, whether it is on or off. Where the app still reaches one that is
+    // off, the row says so.
     fn permission(self: &Rc<Self>, one: &Row, set: Set) -> gtk::Widget {
         let full = format!("{}\n{}", one.says(), one.apps.join(", "));
         let full = full.trim().to_owned();
@@ -737,8 +741,9 @@ impl Main {
             "refused" => &full,
             _ => &one.line,
         };
-        let about = format!("{line}\n{}", one.proposal);
-        let about = about.trim();
+        let mut about = vec![&line[..], &one.reached, &one.proposal];
+        about.retain(|says| !says.is_empty());
+        let about = &about.join("\n");
         let risk = if one.risky() { &one.rating } else { "" };
         let (key, apps, choices) = (one.key.clone(), one.apps.clone(), &one.choices);
         let values: Vec<_> = choices.iter().map(|c| c.value.clone()).collect();
@@ -766,6 +771,33 @@ impl Main {
             } else {
                 let titles: Vec<_> = choices.iter().map(|c| &c.title[..]).collect();
                 let row = ask::choice(&one.title, about, &titles, now);
+                // By its key, as the title can be the name of one of several apps.
+                if let Some(folder) = key.strip_prefix("folder:") {
+                    // The row of several apps and that of one alone stand together.
+                    let of = if apps.is_empty() { "" } else { " of " };
+                    let says = format!(
+                        "Remove the folder {folder:?} from the list{of}{}. The folder itself is \
+                         not deleted from your disk.",
+                        apps.join(", ")
+                    );
+                    // A sign, as at the AppImage locations: beside a long value and a
+                    // label a narrow window has no room for a word.
+                    let remove = gtk::Button::builder()
+                        .icon_name("window-close-symbolic")
+                        .tooltip_text(&says)
+                        .css_classes(["flat", "circular"])
+                        .valign(gtk::Align::Center)
+                        .build();
+                    ask::call(&remove, &says);
+                    let (key, apps, set) = (key.clone(), apps.clone(), set.clone());
+                    let main = self.clone();
+                    remove.connect_clicked(move |_| {
+                        // The second click of a double click would remove the next one.
+                        ask::calm(&main.toasts);
+                        set(&key, &apps, "remove");
+                    });
+                    row.add_suffix(&remove);
+                }
                 row.connect_selected_notify(move |row| {
                     set(&key, &apps, &values[row.selected() as usize]);
                 });

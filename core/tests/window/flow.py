@@ -366,8 +366,19 @@ agree("Allow")
 time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("Open links without asking", "On")
 
-# The person adds two folders, which share one label, and takes them away again.
-# The toolkit's dialog completes a path by itself, so each folder is new.
+
+# The name of the button that takes a folder off the list, which its hover text says too.
+# Among several apps it says of which ones it is the list.
+def removes(folder, *apps):
+    path, of = f"{GLib.get_current_dir()}/{folder}", " of " * bool(apps) + ", ".join(apps)
+    return f'Remove the folder "{path}" from the list{of}. The folder itself is not deleted from your disk.'
+
+
+# The person adds two folders, which share one label. One that they switch off stays
+# in the list, without that label, and they can switch it on again. As it lies in the
+# other one, its row says that the app still reaches it. The × beside a folder takes it
+# off the list, whether it is off or on, and deletes no folder. The smallest window has
+# room for that. The toolkit's dialog completes a path by itself, so each folder is new.
 for folder in "home/own", "home/own/in":
     run("mkdir", folder)
     choose("Add a Folder…", "Add a Folder", f"~/{folder[5:]}")
@@ -375,12 +386,29 @@ for folder in "home/own", "home/own/in":
     see(folder, lambda part, end=folder: part.get_name().endswith(end))
 count("Extra read-only folders", 1)
 label("Extra read-only folders", "\nSome access: read ")
-for _ in range(2):
-    go("home/own")
-    key("space Up Return")
-    at("Add a Folder…")
+size("360x294")
+see(removes("home/own"), lambda part: 0 < box(part).x < 360 - box(part).width)
+run("grim", "folders-smallest.png")
+size()
+to(f"{GLib.get_current_dir()}/home/own/in")
+for keys, state in ("space Up", "No access"), ("space Down", "Read-only"), ("space Up", "No access"):
+    key(f"{keys} Return")
+    time.sleep(1)  # More than SAM takes to store it and to build the page anew.
+    at("home/own/in", state)
+label("Extra read-only folders", f'read "{GLib.get_current_dir()}/home/own"')
+see(f'The app still reaches this folder through "{GLib.get_current_dir()}/home/own".')
+run("grim", "folders.png")
+page("appimage-calm-1")
+key("Tab")
+at(removes("home/own/in"))
+key("Return")
+at("Add a Folder…")
+gone("home/own/in")
+press(removes("home/own"))
 gone("home/own")
+at("Add a Folder…")
 gone("Extra read-only folders")
+assert os.path.isdir("home/own/in")
 page("appimage-calm-1")
 
 # The app runs on without the window, which finds it again, and closes it. As
@@ -463,11 +491,21 @@ run("ls", f"{apps}calm-1/home/saved")
 stored = open(settings).read()
 assert 'documents = "read-only"' in stored and "links_unasked = true" in stored and "x11 = true" not in stored
 
-# Where the app fails and SAM knows no reason, it says so, and all that is off.
+# Where the app fails and SAM knows no reason, it says so, and all that is off, but no
+# folder that it could not have anyway.
+never = f"folder:{GLib.get_current_dir()}/home/.ssh"
+run("sam-jail", "set", "appimage-calm-1", f"{never}=listed")
+key("F5")
+see(never[7:])
 write(f"{apps}calm-1/home/fails", "")
 press("Launch calm")
-rows = sam("info", "appimage-calm-1")["rows"]
-see("SAM found no reason", lambda part: all(r["title"] in part.get_name() for r in rows if r["value"] == "off"))
+rows = [row for row in sam("info", "appimage-calm-1")["rows"] if row["value"] == "off"]
+assert [row["key"] for row in rows if row["rating"] == "refused"] == [never]
+see(
+    "SAM found no reason",
+    lambda part: all((row["title"] in part.get_name()) == (row["key"] != never) for row in rows),
+)
+run("sam-jail", "set", "appimage-calm-1", f"{never}=remove")
 run("grim", "failed.png")
 go("Show the Log")
 key("Return")
@@ -581,12 +619,22 @@ comes("Webcam", "On for all 2", "true", "true")
 key("space")
 comes("Webcam", "Off for all 2", "off", "off")
 
+# A folder that is off for all apps keeps its row, with the button that takes it off
+# the list of each, as its name says. The row of one app alone has such a button, too.
 # A folder that no app has any more has no row, so the keyboard goes to the top.
+own = f"{GLib.get_current_dir()}/home/own"
 for id in both:
-    run("sam-jail", "set", id, f"folder:{GLib.get_current_dir()}/home/own=read-only")
+    run("sam-jail", "set", id, f"folder:{own}=read-only")
 key("F5")
-go("home/own")
+to(own)
 key("space Up Return")
+comes(own, "No access for all 2", "off", "off")
+go(f"Change one app alone: {own}, No access for all 2")
+key("space")
+for id in both:
+    see(removes("home/own", id))
+run("grim", "manager-folder.png")
+press(removes("home/own", *both))
 at("Risk of these settings")
 gone("home/own")
 

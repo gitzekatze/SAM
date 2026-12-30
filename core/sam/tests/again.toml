@@ -124,10 +124,12 @@ END
 # not taken over until the person has reviewed them, and then byte by byte.
 # Only the person may enter the folder of SAM's apps, an app's own and its
 # private home, also where the umask lets everyone into each folder made: the
-# modes after the first start, the first that of a folder made beside them.
+# modes after the first start, the first that of a folder made beside them. A folder
+# that is off is in no question, and stays in the settings.
 kept = ['''
 format = 1
 files.opened_files = "read-only"
+files.folders_off = ["/off"]
 ''', '''
 [Desktop Entry]
 Name=App

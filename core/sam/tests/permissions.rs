@@ -61,7 +61,8 @@ fn a_missing_key_means_off() {
 // Every field is named here, so a new one does not build until it is, and
 // each has its rating: each switch its own, a folder by its
 // access, and one that leads into the system's own folders, also by a name
-// that is no valid text, or to a place nobody judged, Dangerous.
+// that is no valid text, or to a place nobody judged, Dangerous. A folder
+// that is off has none.
 #[test]
 fn every_permission_has_its_rating() {
     let extra = |access| ExtraFolder {
@@ -75,6 +76,7 @@ fn every_permission_has_its_rating() {
         files: Files {
             user_folders: BTreeMap::from(user),
             extra_folders: [read, write, read, read, write, read].map(extra).into(),
+            folders_off: ["/off".into()].into(),
             opened_files: Some(write),
             all_of_usr: true,
         },
@@ -177,6 +179,28 @@ fn only_format_1_with_absolute_extra_folders_is_read() {
     let relative = "format = 1\nfiles.extra_folders = [{ path = 'a', access = 'read-only' }]";
     let said = "the permissions file names the extra folder \"a\", which is not an absolute path";
     assert_eq!(e(relative), said);
+}
+
+// A folder that is off gives the app nothing: it is no extra folder, and no line of
+// what the app may do names it. A file that calls one folder on and off is refused,
+// also where it spells the folder in two ways. Where no folder is off, the text that
+// SAM writes has no such key, which an earlier SAM would refuse.
+#[test]
+fn a_folder_that_is_off_gives_nothing() {
+    let read = |files: &str| Permissions::parse(&format!("format = 1\n{files}"));
+    let off = read("files.folders_off = ['/mnt/photos', '/srv']").unwrap();
+    assert!(off.files.extra_folders.is_empty());
+    assert_eq!(off.grants("/h".as_ref(), &[], &[]), []);
+    let text = toml::to_string(&off).unwrap();
+    assert!(text.contains("folders_off = [\"/mnt/photos\", \"/srv\"]"));
+    assert_eq!(Permissions::parse(&text), Ok(off));
+    assert!(!toml::to_string(&read("").unwrap()).unwrap().contains("off"));
+    let e = |files| read(files).unwrap_err().to_string();
+    let said = "the permissions file names the extra folder \"a\", which is not an absolute path";
+    assert_eq!(e("files.folders_off = ['a']"), said);
+    let both = "[files]\nextra_folders = [{ path = '/a/', access = 'read-only' }]";
+    let said = "the permissions file names the folder \"/a\" both as on and as off";
+    assert_eq!(e(&format!("{both}\nfolders_off = ['/a']")), said);
 }
 
 // What SAM could not hand an app as it stands, or nobody could look over in a

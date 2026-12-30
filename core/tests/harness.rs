@@ -410,6 +410,7 @@
 //   format = 1
 //   files = { user_folders = { documents = "read-write", pictures = "read-only" },
 //             extra_folders = [{ path = "/mnt/photos", access = "read-only" }],
+//             folders_off = ["/mnt/films"],      (in the app's list alone)
 //             opened_files = "read-write",       (true says the same)
 //             all_of_usr }                       (true or false)
 //   network = { access = "none" }      (or "full")

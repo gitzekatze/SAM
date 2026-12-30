@@ -619,10 +619,13 @@ gone("Said after")
 # however high it is: each of these labels would take a line, and no setting would be in
 # sight. As a wide window shrinks to that at once, the toolkit lays the head out with all
 # of them once more. Where that left what is below less than no room, it would warn, and
-# flow.sh fails.
+# flow.sh fails. The fullest row, a folder of the person's with the longest value and a
+# label for its rating, still has room for the × at its end.
 many = json.loads(replies)
 rows = many["data"]["rows"]
 rows += [{**rows[1], "key": f"files.{n}", "title": f"Folder {n}", "label": f"In the head {n}"} for n in range(22)]
+own = {"key": "folder:/home/u/Photos", "title": "/home/u/Photos", "value": "read-write", "rating": "think-twice"}
+rows.append({**rows[1], **own, "label": ""})
 write("stand-in/info.json", json.dumps(many))
 size("1400x600")
 key("F5")
@@ -636,6 +639,7 @@ see("Risk of these settings", lambda part: 0 < box(part).y <= 660 - box(part).he
 none("In the head")
 see("Sandboxed", lambda part: part.get_role_name() == "label" and box(part).width >= whole)
 see("Documents", lambda part: reads(part, "Read-only"))
+see('Remove the folder "/home/u/Photos"', lambda part: 0 < box(part).x <= 360 - box(part).width)
 run("grim", "narrow-high.png")
 write("stand-in/info.json", replies)
 size("480x860")

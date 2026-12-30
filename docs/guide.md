@@ -244,7 +244,9 @@ without asking" takes these questions away.
   says so. "SAM recommends" stands where you allowed more than SAM proposed for
   the app, and "SAM proposed" where you allowed less. Rest the mouse on a setting
   to read all that it gives the app. *Add a Folder…* adds a folder, at first for
-  reading only.
+  reading only. With *No access* it stays in the list, and you can switch it on
+  again. The × at the end of its row takes it off the list. That never deletes the
+  folder itself.
 - **Always:** what every app may do, whatever you set.
 
 Coloured labels at the top of the page show at a glance how the app is and what
@@ -313,7 +315,10 @@ sam-jail set appimage-example-1 appimage-other-1 network.access=off
   question, with two exceptions: an app may change a folder in which you kept a
   smaller one read-only, and you take that smaller one away; or you change several
   apps at once, as told below.
-- `folder:PATH=off` takes a folder away.
+- `folder:PATH=off` takes a folder away from the app, but keeps it in the app's
+  list. There you can switch it on again, and SAM looks anew at where it leads.
+  `folder:PATH=remove` takes it off the list, too. Neither deletes the folder
+  itself.
 - The last line above changes two apps at once. Where such a change needs your
   yes, SAM asks one question for all, and each line of it names the apps that get
   something new. An app that SAM cannot change, for example because it runs, is
@@ -373,12 +378,13 @@ sam-jail remove preset:Offline
   already, SAM asks before it replaces it.
 - The second line changes the preset itself, with the same keys as for an app.
 - The third line gives two apps what the preset holds. It also **takes away** what
-  the preset does not hold, and folders that you added to the app. SAM asks before
-  a preset gives an app anything new, also what is rated *Harmless* or *Some
-  access*, and the question says what SAM takes from each app. Where the preset
-  gives nothing new and only takes away, SAM does not ask, but says what it took.
-  With several apps it asks there too, if one of them loses what SAM proposed for it,
-  and you can change only the others, as above.
+  the preset does not hold, and folders that you added to the app, which stay in
+  the app's list, switched off. SAM asks before a preset gives an app anything
+  new, also what is rated *Harmless* or *Some access*, and the question says what
+  SAM takes from each app. Where the preset gives nothing new and only takes away,
+  SAM does not ask, but says what it took. With several apps it asks there too, if
+  one of them loses what SAM proposed for it, and you can change only the others, as
+  above.
 - `presets` shows each preset with what it allows, and the last line deletes one,
   after a question.
 - `presets` shows the keys that are on; `set` refuses any that no preset holds.

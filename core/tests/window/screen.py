@@ -412,7 +412,7 @@ def sets(part, row):
     risky = row["value"] != "off" and row["rating"] in ("think-twice", "dangerous")
     says = part.get_description()
     would = ("Would let the app " in says) == (row["value"] == "off")
-    told = all(row[key] in says for key in ("line", "proposal", "words"))
+    told = all(row[key] in says for key in ("line", "reached", "proposal", "words"))
     labelled = row["rating"] != "" and rated(row["rating"]) in lines(part)
     return would and told and labelled == risky
 
@@ -429,7 +429,7 @@ def page(id):
         heads = ["Overview", *["Advice"] * any(row["hint"] for row in rows), *heads]
         risk = rated(info["risk"]), info["raises"]
         wanted += [("Risk of these settings", lambda part: all(says in lines(part) for says in risk))]
-    texts = [row[key] for row in rows for key in ("line", "proposal", "hint", "lacks")]
+    texts = [row[key] for row in rows for key in ("line", "reached", "proposal", "hint", "lacks")]
     texts += [groups.get(head, "") for head in heads]
 
     def whole(_):

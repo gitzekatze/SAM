@@ -57,8 +57,8 @@ window or for people, and may change or go at any time.
 | `remove` | `app`, `left` | |
 | `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `failed`, `lost`, `shown`; in `apps` and `left` `path`, `terminal` |
 | `locations` | `locations`: `path` | `added`, `shown` |
-| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `others`, `risk`, `raises`, `groups` with `title` and `line`; in `rows` `group`, `title`, `line`, `words`, `label`, `proposal`, `hint`, `lacks`, `apps`, `scope`, and the `title` and `rating` of a choice |
-| `presets` | `presets`: `name` | in `presets` `says`, `risk`, `raises`, `groups` with `title` and `line`, and `rows` with `key`, `value`, `rating`, `choices`, `group`, `title`, `line`, `words`, `label`, `proposal`, `hint`, `lacks`, `apps`, `scope` |
+| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `others`, `risk`, `raises`, `groups` with `title` and `line`; in `rows` `group`, `title`, `line`, `words`, `label`, `proposal`, `hint`, `lacks`, `reached`, `apps`, `scope`, and the `title` and `rating` of a choice |
+| `presets` | `presets`: `name` | in `presets` `says`, `risk`, `raises`, `groups` with `title` and `line`, and `rows` with `key`, `value`, `rating`, `choices`, `group`, `title`, `line`, `words`, `label`, `proposal`, `hint`, `lacks`, `reached`, `apps`, `scope` |
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
 | `stop` | `asked` | |
 | `logs` | `text` | |
@@ -92,6 +92,11 @@ window or for people, and may change or go at any time.
   away, but SAM refuses it for a variable that the app does not have. The keys
   `folder:` and `variable:` stand for a folder and a variable to add: put the path or
   the name behind them.
+- A folder that the person added keeps its row while its `value` is `off`. For one that
+  is on or off, `set` also takes `remove`, which takes it off the list. That is not
+  among its `choices`, as it is no value that a row can have. `reached` is a sentence
+  where a folder is off but lies in one that is on, so that the app reaches it all the
+  same, also for a folder such as Documents, and else empty.
 - `scope` in a row is `preset` for a setting that the window changes for several
   apps at once and that a preset holds, `apps` for one that it changes so too, but
   no preset holds, and `app` for one that it shows only on an app's own page. The
@@ -100,7 +105,8 @@ window or for people, and may change or go at any time.
   next point describes, also for one app. After a change of a variable it holds the
   old value. Others who use this computer can read that while `set` runs with it, as
   they can read the arguments of any command. After `like=preset:NAME` it holds no
-  start option, as a preset changes none.
+  start option, as a preset changes none. For a folder it can hold `remove`, or
+  `listed`, which puts a folder back on the list, switched off.
 - `set` for several apps gives no `app`, but the same three lists as for one app.
   `apps`: the IDs of the apps that SAM changed, at least one, or `ok` is false.
   `left_out`: a sentence for each other app, whose words may change. SAM either
@@ -124,7 +130,8 @@ window or for people, and may change or go at any time.
   for each value that it has among the apps, and the row's `apps` are the IDs of the
   apps with this value. Two rows may have the same `key` and `value`, as apps for which SAM
   shows a folder read-only, although they may change it, have a row of their own,
-  whose `words` say why. `rating` and `words` are those of the app for which the setting
+  whose `words` say why, and so have those that still reach a folder which is off, as
+  `reached` says. `rating` and `words` are those of the app for which the setting
   is riskiest, or of the first one named where several are equally risky. The
   `rating` of a choice is the highest that it would bring to an app of that row
   alone, so whoever changes a setting for all apps takes the highest of all rows

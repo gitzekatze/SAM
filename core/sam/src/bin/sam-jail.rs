@@ -75,8 +75,9 @@
 // it cannot show, and fails only where it shows none (apps::several). It changes
 // and locks nothing. set changes such rows, all of them or none, by their
 // KEY: VALUE is one of the row's choices, and "off" takes away; folder:PATH is
-// the folder PATH, one the app has or a new one (apps::set). For launch.arguments
-// and variable:NAME it is a text, and an empty one takes away. It refuses while
+// the folder PATH, one the app has or a new one, which "off" keeps in the app's
+// list and "remove" takes off that (apps::set). For launch.arguments and
+// variable:NAME it is a text, and an empty one takes away. It refuses while
 // the app runs, and where the settings changed outside SAM until a review. It
 // writes the permissions file anew, without comments. The words may name several
 // apps, before what changes for them all, and then others with changes of their
@@ -196,11 +197,12 @@
 //   the folders beside the usual ones do. A row without choices only tells
 //   something where it has no key. With one it takes a text, "launch.arguments" and
 //   "variable:NAME" with the one that is set as `value`, or adds what follows the
-//   key, "folder:" a folder and "variable:" a variable. Three sentences of a row
+//   key, "folder:" a folder and "variable:" a variable. Four sentences of a row
 //   are empty where there is nothing to say: `proposal`, what SAM recommends where
 //   more is on than it proposed, or what it proposed where less is; `hint`, what
-//   the app may miss by the setting, which at most one row says; and `lacks`,
-//   what this computer lacks for it. A broken app has no rows, no risk and
+//   the app may miss by the setting, which at most one row says; `lacks`, what
+//   this computer lacks for it; and `reached`, through which folder that is on the
+//   app still reaches one that is off. A broken app has no rows, no risk and
 //   nothing that raises it. The `path` and the `key` are exact, to hand back and
 //   not to show; the rest may be shown. No field of list's or info's reply is
 //   missing or null; an empty text means none. The `scope` of a row is "preset" for a
@@ -235,12 +237,12 @@
 // question's `may` is in the `words` of a row that is on, with the same place
 // where it names a folder. There the answer may also be a change, a line of JSON
 // such as ["network.access","off"], with the `key` of a row and the value of one
-// of its choices, as set takes them. SAM then asks anew, with all places judged
-// anew, and a folder that leads elsewhere than at the last question rated as set
-// rates it. Before that come all notes: the hints of SAM's proposal again, as
-// they were, and the one about what the app may miss, by the settings as they
-// are then. Where SAM refuses the change, the same question comes again, and the
-// page's `refused` says why, which is empty otherwise.
+// of its choices, or "remove" for a folder, as set takes them. SAM then asks anew,
+// with all places judged anew, and a folder that leads elsewhere than at the last
+// question rated as set rates it. Before that come all notes: the hints of SAM's
+// proposal again, as they were, and the one about what the app may miss, by the
+// settings as they are then. Where SAM refuses the change, the same question comes
+// again, and the page's `refused` says why, which is empty otherwise.
 // Only the yes to the last question adds the app, with the text and the places
 // which that one showed. The `page` of any other question is null, and a change
 // is a no to it.
@@ -578,16 +580,18 @@ fn informed(ids: &[&str]) -> Result<(String, Value), Error> {
         lines.extend(page);
         lines.push(format!(
             "Change one with `sam-jail set {id} KEY=VALUE`. The key folder:PATH with read-only or \
-             read-write adds the folder PATH. The key launch.arguments takes options for each \
-             start, and variable:NAME the value of the variable NAME."
+             read-write adds the folder PATH, and with remove takes it off this list. The key \
+             launch.arguments takes options for each start, and variable:NAME the value of the \
+             variable NAME."
         ));
     }
     Ok((lines.join("\n"), data))
 }
 
 // A line for each of `rows` below its block's name, and below each setting its key,
-// what it can be, and what it gives the app, or would give where it is off. On the
-// page of several apps each line names those that it is about.
+// what it can be, and what it gives the app, or would give where it is off, and
+// through what the app still reaches a folder that is off. On the page of several apps
+// each line names those that it is about.
 fn page<'a>(rows: impl Iterator<Item = &'a Value>) -> Vec<String> {
     let (mut lines, mut block) = (vec![], "");
     for row in rows {
@@ -622,6 +626,8 @@ fn page<'a>(rows: impl Iterator<Item = &'a Value>) -> Vec<String> {
         let on = if value == "off" { ", if on" } else { "" };
         lines.push(format!("    {title}: {value}"));
         lines.push(format!("        {key} ({choices}){on}: {rating}{words}"));
+        let reached = text(row, "reached");
+        lines.extend((!reached.is_empty()).then(|| format!("        {reached}")));
     }
     lines
 }

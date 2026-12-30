@@ -377,6 +377,45 @@ done: appimage-app-1
 stored as shown: True
 ''']
 
+# A folder that the person adds on that page and switches off keeps its row there,
+# and gives the app nothing. "remove" takes the row away, and then SAM knows of no
+# such folder. A yes stores both the folder that is on and the one that is off.
+keeps = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+mkdir a b; a='["folder:'$PWD'/a"' b='["folder:'$PWD'/b"'
+cat >folders.py <<'END'
+import json
+rows = json.load(open("rows"))
+print("folders:", *(row["key"] + "=" + row["value"] for row in rows if row["key"].startswith("folder:/")))
+END
+ask "$a,\"read-only\"]\n|$a,\"remove\"]\n|$a,\"off\"]\n|$a,\"read-only\"]\n|$a,\"off\"]\n|$b,\"read-only\"]\n|yes\n" \
+    'python3 folders.py' "$0" add "$PWD/App.AppImage" |
+    sed -n -e '/^not changed/p' -e '/^- .*keeps\/[ab]"/p' -e '/^folders/p' -e '$p'
+python3 -c 'import sys, tomllib
+files = tomllib.load(open(sys.argv[1], "rb"))["files"]
+print(files["extra_folders"], files["folders_off"])' $at/permissions.toml
+stored
+''', '''
+folders:
+- [Some access] read "{root}/keeps/a"
+folders: folder:{root}/keeps/a=read-only
+folders:
+not changed: there is no folder "{root}/keeps/a" that SAM could take away
+folders:
+- [Some access] read "{root}/keeps/a"
+folders: folder:{root}/keeps/a=read-only
+folders: folder:{root}/keeps/a=off
+- [Some access] read "{root}/keeps/b"
+folders: folder:{root}/keeps/a=off folder:{root}/keeps/b=read-only
+done: appimage-app-1
+[{'path': '{root}/keeps/b', 'access': 'read-only'}] ['{root}/keeps/a']
+stored as shown: True
+''']
+
 # A preset on that page is a change like any other: SAM asks anew about what it
 # gives, and what no preset holds stays as SAM proposed it. One that the person
 # does not have, and what names none, SAM refuses, and asks the same again.

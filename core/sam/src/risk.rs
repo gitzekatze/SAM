@@ -125,6 +125,8 @@ impl Permissions {
                 Files {
                     user_folders,
                     extra_folders,
+                    // They give the app nothing.
+                    folders_off: _,
                     opened_files,
                     all_of_usr,
                 },
