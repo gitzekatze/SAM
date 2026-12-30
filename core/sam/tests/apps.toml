@@ -555,7 +555,7 @@ look; "$0" locations --add . >/dev/null; "$0" set preset:Mine; "$0" uninstall </
 .local/state/sam-jail/logs/appimage-app-1
 SAM saved your preset "Mine"
 SAM deletes all its apps, each with its menu entry and its logs: appimage-app-1, appimage-other-1. The AppImages they came from stay. Files in your own folders, such as Documents, stay too.
-What the apps saved in their private homes, such as logins, settings and files, goes too, also of apps that you removed before, and so do your presets, unless you keep it all for a later add. If you do not trust an app, delete its files too. What SAM deletes cannot be brought back.
+What the apps saved in their private homes, such as logins, settings and files, goes too, also of apps that you removed before, and so do your presets and groups, unless you keep it all for a later add. If you do not trust an app, delete its files too. What SAM deletes cannot be brought back.
 sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes to delete all this, or with --keep-data to keep what they saved
 appimage-app-1
 appimage-other-1
@@ -570,11 +570,11 @@ code 0
 ''']
 
 # An uninstall that keeps what the apps saved leaves that and SAM's folder with
-# it, with the list of the person's locations and their presets, and nothing else:
+# it, with the list of the person's locations, their presets and groups, and nothing else:
 # also what an earlier remove kept, but neither menu entries nor logs. An app whose
 # files SAM cannot keep, as its settings were changed outside SAM, stays, and SAM
 # says so. The next uninstall that does not keep them deletes them all, and the
-# locations and presets with them. Where there is neither an app nor a preset,
+# locations, presets and groups with them. Where there is neither an app nor a preset,
 # there is nothing to keep, and SAM's folders go. Where there are only presets, SAM
 # asks nothing and keeps them, and a script's yes deletes them.
 uninstall-kept = ['''
@@ -585,7 +585,7 @@ Name=App
 ''', '''
 add App.AppImage; cp App.AppImage Other.AppImage; add Other.AppImage; "$0" run $app >/dev/null 2>&1
 echo saved >$at/home/note; "$0" remove appimage-other-1 --keep-data; "$0" locations --add . >/dev/null
-"$0" set preset:Mine
+"$0" set preset:Mine; "$0" set group:Mine $app
 "$0" --json uninstall --keep-data; look | grep -v searched/; ls $at; cat $at/home/note
 "$0" uninstall --keep-data; "$0" locations
 "$0" add Other.AppImage --for appimage-other-1 --yes >/dev/null 2>&1
@@ -596,19 +596,21 @@ echo '# mine' >>$apps/appimage-other-1/permissions.toml
 ''', '''
 SAM removed the app appimage-other-1 and kept what it saved
 SAM saved your preset "Mine"
+SAM saved your group "Mine"
 {"data":{"kept":[],"left":true,"removed":["appimage-app-1","appimage-other-1"]},"ok":true}
 .local/share/sam-jail
 .local/share/sam-jail/apps
 .local/share/sam-jail/apps/appimage-app-1
 .local/share/sam-jail/apps/appimage-other-1
 .local/share/sam-jail/presets
+.local/share/sam-jail/presets/Mine.group
 .local/share/sam-jail/presets/Mine.toml
 .local/share/sam-jail/searched
 home
 permissions.toml
 record.toml
 saved
-SAM removed appimage-app-1, appimage-other-1. What apps saved, your presets and any location that you added stay in "{root}/uninstall-kept/.local/share/sam-jail", and `sam-jail uninstall --yes` deletes them. Its programs stay until you remove them the way you installed them
+SAM removed appimage-app-1, appimage-other-1. What apps saved, your presets, your groups and any location that you added stay in "{root}/uninstall-kept/.local/share/sam-jail", and `sam-jail uninstall --yes` deletes them. Its programs stay until you remove them the way you installed them
 "{root}/uninstall-kept/"
 sam-jail: SAM removed appimage-app-1. Not all is gone:
 - The settings of appimage-other-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-other-1`.
@@ -619,7 +621,7 @@ record.toml
 SAM removed appimage-app-1, appimage-other-1. Its folders in your home are gone. Its programs stay until you remove them the way you installed them
 SAM removed no app. Its folders in your home are gone. Its programs stay until you remove them the way you installed them
 SAM saved your preset "Mine"
-SAM removed no app. What apps saved, your presets and any location that you added stay in "{root}/uninstall-kept/.local/share/sam-jail", and `sam-jail uninstall --yes` deletes them. Its programs stay until you remove them the way you installed them
+SAM removed no app. What apps saved, your presets, your groups and any location that you added stay in "{root}/uninstall-kept/.local/share/sam-jail", and `sam-jail uninstall --yes` deletes them. Its programs stay until you remove them the way you installed them
 .local/share/sam-jail
 .local/share/sam-jail/presets
 .local/share/sam-jail/presets/Mine.toml
@@ -655,7 +657,7 @@ rm -r .local/state/sam-jail/logs/old
 "$0" remove appimage-lost-1 --yes; "$0" uninstall --yes; echo "code $?"; look
 ''', '''
 SAM saved your preset "Mine"
-{"data":{"answer":"something-stays","kept":["appimage-app-1"],"left":false,"removed":["appimage-other-1"]},"error":"SAM removed appimage-other-1. Not all is gone:\n- appimage-app-1 is running (maybe only in the system tray). Close it first, then remove its sandbox.\n- Your presets stay too. Once these apps are gone, `sam-jail uninstall --yes` deletes them","ok":false}
+{"data":{"answer":"something-stays","kept":["appimage-app-1"],"left":false,"removed":["appimage-other-1"]},"error":"SAM removed appimage-other-1. Not all is gone:\n- appimage-app-1 is running (maybe only in the system tray). Close it first, then remove its sandbox.\n- Your presets and groups stay too. Once these apps are gone, `sam-jail uninstall --yes` deletes them","ok":false}
 code 1
 appimage-app-1
 Mine.toml
