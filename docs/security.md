@@ -1511,7 +1511,8 @@ that names the removed app:
   and advises you to agree only if you know who made the file. Where another app
   has come from that path since, the file is that app's.
 - An AppImage at any other path becomes an app of its own with an empty home,
-  unless you name the removed app with `--for`.
+  unless you name the removed app with `--for`, or choose the file on that app's page
+  in the window.
 - The list offers no file for a removed app.
 
 **Limit.** Where the AppImage at the old path is unchanged, SAM cannot tell

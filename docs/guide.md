@@ -772,7 +772,8 @@ sam-jail remove appimage-example-1
 This deletes the app's unpacked copy, its menu entry and its logs. If the app is
 running, SAM says so, and closes it first. The AppImage and the files in your
 own folders stay. SAM asks what to do with the app's private home, which holds
-**everything that the app saved there**, such as its logins:
+**everything that the app saved there**, such as its logins. A file that you saved
+from the app to Documents lies there, too, if the app may not use that folder:
 
 - **Type `keep`,** and the home and the permissions stay. The app does not start
   any more, and `sam-jail list` shows it as removed.
@@ -802,8 +803,8 @@ could have made a link that leads to a file of yours.
 ### Use again what a removed app saved
 
 In the window, click the app at the end of the list, under *Removed, files kept*, and
-then *Add Again…*. If its AppImage lies somewhere else by now, or if you have a newer
-one, use *Update from a File…*.
+then *Add Again…*, or *Review…* if its settings need one. If its AppImage lies somewhere
+else by now, or if you have a newer one, use *Update from a File…*.
 
 On the command line, add the app's AppImage again, at the path where it lay before, or
 name the app, with the ID from `sam-jail list`:

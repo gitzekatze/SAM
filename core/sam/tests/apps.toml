@@ -517,7 +517,7 @@ mkdir -p $at/home/locked/in; chmod 0 $at/home/locked
 ''', '''
 sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes to delete all this, or with --keep-data to keep what it saved
 SAM deletes the app appimage-app-1, its menu entry and its logs. The AppImage it came from stays. Files in your own folders, such as Documents, stay too.
-What the app saved in its private home, such as logins, settings and files, goes too, as SAM cannot keep it for a later add. Take what you need out of "{root}/removes/.local/share/sam-jail/apps/appimage-app-1/home" first. What SAM deletes cannot be brought back.
+What the app saved in its private home, such as logins, settings and files meant for a folder it may not use, goes too, as SAM cannot keep it for a later add. Take what you need out of "{root}/removes/.local/share/sam-jail/apps/appimage-app-1/home" first. What SAM deletes cannot be brought back.
 sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes to delete all this
 appimage-app-1
 SAM removed the app appimage-app-1
@@ -555,7 +555,7 @@ look; "$0" locations --add . >/dev/null; "$0" set preset:Mine; "$0" uninstall </
 .local/state/sam-jail/logs/appimage-app-1
 SAM saved your preset "Mine"
 SAM deletes all its apps, each with its menu entry and its logs: appimage-app-1, appimage-other-1. The AppImages they came from stay. Files in your own folders, such as Documents, stay too.
-What the apps saved in their private homes, such as logins, settings and files, goes too, also of apps that you removed before, and so do your presets and groups, unless you keep it all for a later add. If you do not trust an app, delete its files too. What SAM deletes cannot be brought back.
+What the apps saved in their private homes, such as logins, settings and files meant for a folder they may not use, goes too, also of apps that you removed before, and so do your presets and groups, unless you keep it all for a later add. If you do not trust an app, delete its files too. What SAM deletes cannot be brought back.
 sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes to delete all this, or with --keep-data to keep what they saved
 appimage-app-1
 appimage-other-1
