@@ -7,9 +7,9 @@ import json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    Mouse, answer, at, away, back, beside, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight,
-    key, label, line_at, line_of, lines, listed, low, message, named, none, on, page, paints, parts, pick, press, run,
-    see, see_all, since, size, stands, step, to, top, view, widen, write, wrong,
+    Mouse, answer, at, away, back, beside, box, button, choose, chosen, count, creates, ctrl, go, gone, halfway, has,
+    in_sight, key, label, line_at, line_of, lines, listed, low, message, named, none, on, page, paints, parts, pick,
+    press, run, see, see_all, since, size, stands, step, to, top, view, walk, widen, write, wrong,
 )
 
 # Without the toolkit's animations the way back ends in another order. The
@@ -60,20 +60,14 @@ gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-
 
 # Where all is on the screen that has a name: nothing is wider than the window. What
 # is, the FAIL names. The toolkit sets its header bars one pixel over the window's
-# left and right edge.
-def places():
+# left and right edge. What has `aside` in its name lies in the table's columns, which scroll.
+def places(aside=None):
     all_here = [part for part in parts() if part.get_name() and "org.a11y.atspi.Component" in part.tells(5)]
+    all_here = [part for part in all_here if not aside or aside not in part.get_name()]
     at = [((part.get_role_name(), part.get_name()), box(part)) for part in all_here]
     wide = [(what, one) for what, one in at if one.x < -1 or one.x + one.width > 361]
     wrong[:] = [f"Not within 360 pixels: {' '.join(what)} {tuple(one)}" for what, one in wide]
     return {} if wide else dict(at)
-
-
-# Whether the list `part` stands at `state` and has room for the longest value of any
-# list, `room` pixels, which the toolkit would else cut short, as the text beside it
-# takes the room.
-def reads(part, state, room=90):
-    return stands(part, state) and any(box(one).width >= room for one in parts(part) if one.get_name() == state)
 
 
 def large(_):
@@ -103,13 +97,13 @@ many["data"]["apps"] = [{**many["data"]["apps"][0], "app": id, "name": f"Example
 many["data"]["apps"][1]["running"] = True
 many["data"]["apps"][2].update(state="broken", says="SAM cannot read it")
 write("stand-in/list.json", json.dumps(many))
-several = {name: info[name] for name in ("risk", "raises", "areas", "groups")}
+several = {name: info[name] for name in ("risk", "raises", "areas")}
 several["rows"] = [
     {**row, "value": one["value"], "rating": "dangerous", "apps": apps}
     for row in info["rows"]
     for one, apps in zip(row["choices"], (ids[:20], ids[20:]))
 ]
-# A list of two values, which is no switch, as the network has it.
+# A setting that all of them have.
 values = [{"value": "off", "title": "No network", "rating": ""}]
 values.append({"value": "full", "title": "Full network", "rating": "dangerous"})
 network = {"key": "network.access", "title": "Network access", "value": "full", "choices": values, "apps": ids}
@@ -122,9 +116,14 @@ def calls():
     return [line.split()[1:] for line in open("stand-in/calls")]
 
 
-# Whether the settings work, by one of them: a label on the left has the same name.
-def works(on):
-    see("X11 / XWayland", lambda part: part.get_role_name() == "switch" and has(part, "SENSITIVE") == on)
+# The switch of X11 for `many` apps works, or does not.
+def works(on, many):
+    see(f"X11 / XWayland for all {many} apps", lambda part: has(part, "SENSITIVE") == on)
+
+
+# What the cell of X11 says for the app `id`, which has it or not.
+def cell(id, on):
+    return f"Example of {id}, X11 / XWayland: {'On, Dangerous' if on else 'Off'}"
 
 
 key("F5")
@@ -133,31 +132,53 @@ view("Several Apps")
 ctrl("f")
 at("Search apps")
 see("Change Them", lambda part: button(part, "Change Them", False))
+see("Clear the selection", lambda part: button(part, "Clear the selection", False))
 go("Select all 50 apps")
 key("space")
 see("50 apps selected")
 see("sam-jail-gui", lambda _: places())
 run("grim", "large-text-manager.png")
 press("Change Them")
-see("50 Apps Selected")
-assert calls() == [["info", *ids]] * 2, calls()  # The labels, and then the settings.
+see("50 apps, different in 3 settings")
+assert calls() == [["info", *ids]], calls()  # One call has all of it.
 # The keyboard comes along.
-at(f"SAM leaves these out until you close them: {ids[1]}")
+at(f"SAM leaves these out until you close them: Example of {ids[1]}")
 see("SAM cannot read it", lambda part: ids[2] in part.get_description())
-see("X11 / XWayland", lambda part: "Off for 20 of the 50 selected apps" in part.get_description())
-see("X11 / XWayland", lambda part: "On for 30 of the 50 selected apps" in part.get_description())
-see("sam-jail-gui", lambda _: places())
+x11 = "X11 / XWayland for all 50 apps"
+see(x11, lambda part: halfway(part, "30 of 50"))
+see("Network access for all 50 apps", lambda part: halfway(part, "all"))
+see("sam-jail-gui", lambda _: places("Example of "))
 run("grim", "large-text-several.png")
-size("1800x600")
-see("+17")  # Beside the icons of three apps, for which a narrow window has no room.
-# A switch has them beside the label for its rating, too, but a list does not.
-see("X11 / XWayland", lambda part: stands(part, "On") and {"Dangerous", "+27"} <= {*lines(part)})
-see("Network access", lambda part: stands(part, "Full network") and not any(one[:1] == "+" for one in lines(part)))
-run("grim", "large-text-wide.png")
+
+
+# The keyboard is on the cell of X11 for the app `id`, which came in sight in a window `wide`
+# pixels wide, and the head of its column stands above it.
+def column(id, on, wide):
+    def fits(part):
+        heads = [box(one).x for one in parts() if one.get_name() == f"Open the page of Example of {id}"]
+        one = box(part)
+        in_line = all(abs(x - one.x) < 2 for x in heads) and heads != []
+        return has(part, "FOCUSED") and in_line and 0 <= one.x <= wide - one.width
+
+    see(cell(id, on), fits, f"the column of {id} is in sight")
+
+
+# The columns scroll with the keyboard, to the last one and back, in the smallest window
+# and in a wide one. The arrow keys stay in the column.
+for wide, high in (360, 294), (1800, 600):
+    size(f"{wide}x{high}")
+    to(cell(ids[-1], True))
+    column(ids[-1], True, wide)
+    run("grim", f"large-text-end-{wide}.png")
+    key("Down")
+    at(f"Example of {ids[-1]}, Documents: ")
+    key("Up")
+    walk(lambda part: part.get_name() == cell(ids[0], False), lambda part: "Left", "go to the first column")
+    column(ids[0], False, wide)
 size("360x294")
-to("X11 / XWayland")
+to(x11)
 key("space")
-see("Change Only the Others", lambda part: button(part, "Change Only the Others", True) and places())
+see("Change Only the Others", lambda part: button(part, "Change Only the Others", True) and places("Example of "))
 run("grim", "large-text-keep.png")
 # The keyboard stays on the row also where the list changed meanwhile, so that the page
 # is read and shown once more after that.
@@ -166,7 +187,7 @@ write("stand-in/list.json", json.dumps(many))
 answer("Cancel", "Escape")
 see("SAM still cannot read it", lambda part: ids[2] in part.get_description())
 time.sleep(1)  # More than the toolkit takes to place the keyboard.
-at("X11 / XWayland", "Off")
+at(x11)
 # Also the one that runs, as SAM alone knows whether it still does.
 assert ["set", *ids[:20], "desktop.x11=true"] in calls(), calls()
 
@@ -187,7 +208,7 @@ see("It stays as it is")
 answer("Close", "Return")
 at(applies, "Quiet")
 assert ["set", *ids, "like=preset:Quiet"] in calls(), calls()
-see("Apply the preset", lambda _: places())
+see("Apply the preset", lambda _: places("Example of "))
 run("grim", "large-text-apply.png")
 run("rm", "stand-in/left")
 many["data"]["apps"][2]["says"] = "It is still damaged"
@@ -202,7 +223,8 @@ on(ids[0], "Tab")
 key("Return")
 see("1 app selected")
 press("Change Them")
-see("Open App Page", lambda part: button(part, "Open App Page", True) and places())
+leads = f"Open the page of Example of {ids[0]}"
+see(leads, lambda part: button(part, leads, True) and places())
 run("grim", "large-text-one.png")
 
 # The list stays at that preset where another one comes before it: here the person
@@ -230,34 +252,38 @@ write("stand-in/presets.json", presets)
 key("Escape")
 see("1 app selected")
 
-# Shift adds all from the last one to this one, and SAM is asked about these alone. A
-# read that the person ends is done once more, so the settings do not stay grey.
-on(ids[0], "Tab")
-key("Down Down")
-on(ids[2])
+# Shift adds all from the last one to this one, for which SAM is asked nothing. Of the
+# three one alone lacks X11, which a frame shows, and its cell says.
+time.sleep(1)  # More than the reads after that take.
+asked = len(calls())
+on(ids[19], "Tab")
+key("Return Down Down")
+on(ids[21])
 run("wtype", "-M", "shift", "-k", "space", "-m", "shift")
 see("3 apps selected")
 press("Change Them")
-see("3 Apps Selected")
-assert calls()[-1] == ["info", *ids[:3]], calls()[-1]
+see("3 apps, different in 3 settings")
+see(cell(ids[19], False), lambda part: part.get_name().endswith(": Off, missing only here"))
+see(cell(ids[20], True))
+see(cell(ids[21], True))
+see("Missing only here")
+none(cell(ids[18], False), cell(ids[22], True))
+assert len(calls()) == asked, calls()[asked:]
+run("grim", "large-text-frame.png")
 key("Escape")
-on(ids[2], "Tab")
-run("touch", "stand-in/slow")
+on(ids[21], "Tab")
 key("Down space")
 see("4 apps selected")
-see("SAM still looks at your apps")
-press("Cancel")
-run("rm", "stand-in/slow")
 press("Change Them")
-see("4 Apps Selected")
-works(True)
+works(True, 4)
 
-# So it is with the second of the two reads after a question, here while SAM cannot
-# list the apps: the page keeps those that it has, and the choice.
+# A read that the person ends is done once more, so that the settings do not stay grey. Here
+# it is the second of the two after a question, while SAM cannot list the apps: the page
+# keeps those that it has, and the choice.
 write("stand-in/list.json", '{"ok": false, "error": "It failed"}')
 key("F5")
 time.sleep(1)  # More than that read takes.
-to("X11 / XWayland")
+to("X11 / XWayland for all 4 apps")
 key("space")
 see("Change Only the Others")
 run("touch", "stand-in/second")
@@ -265,8 +291,8 @@ answer("Cancel", "Escape")
 see("SAM still looks at your apps")
 press("Cancel")
 run("rm", "stand-in/slow")
-works(True)
-see("4 Apps Selected")
+works(True, 4)
+see("4 apps, different in 3 settings")
 write("stand-in/list.json", json.dumps(many))
 key("F5")
 
@@ -275,20 +301,20 @@ key("F5")
 # screen reader hears meanwhile that no setting works.
 size("1800x600")
 for way in "Ctrl+F", "Tab":
-    to("X11 / XWayland")
+    to("X11 / XWayland for all 4 apps")
     key("space")
     see("Change Only the Others")
     run("touch", "stand-in/slow")
     answer("Cancel", "Escape")
-    works(False)
+    works(False, 4)
     if way == "Tab":
         key("Tab")  # One at least, wherever the toolkit has put the keyboard.
-        to("Search apps")
+        to("Search apps or permissions")
     else:
         ctrl("f")
     at("Search apps")
     run("rm", "stand-in/slow")
-    works(True)
+    works(True, 4)
     time.sleep(1)  # More than the toolkit takes to place the keyboard.
     ctrl("a")
     run("wtype", f"Example of {ids[6]}")
@@ -301,6 +327,68 @@ at("Search apps")
 key("Escape")
 see("Select all 50 apps")
 
+# No cell says less than SAM does of that app. Of three apps one gets something Dangerous by
+# the same value; one reaches a folder that is off for it, and another does not have that in
+# its list; and one has a value that this window does not know. There the switch for all
+# would say more than anybody knows: it is not there. Nor does a level look chosen for all.
+one, two, three = ids[19:22]
+again = open("stand-in/several.json").read()
+x11_off, docs = ({row["title"]: row for row in info["rows"]}[title] for title in ("X11 / XWayland", "Documents"))
+own = {**docs, "key": "folder:/home/u/own", "title": "/home/u/own", "short": "~/own"}
+reached = {"reached": "The app still reaches it", "through": {"value": "read-write", "rating": "think-twice"}}
+later = {**x11_off, "key": "later", "title": "Later"}
+several["rows"] = [
+    {**later, "apps": [one, three]},
+    {**later, "value": "later", "apps": [two]},
+    {**docs, "apps": [one, two]},
+    {**docs, "rating": "dangerous", "apps": [three]},
+    {**own, "value": "off", **reached, "apps": [one]},
+    {**own, "apps": [two]},
+    {**own, "value": "", "apps": [three]},
+]
+write("stand-in/several.json", json.dumps({"ok": True, "data": {"left_out": [], **several}}))
+size("1800x600")
+key("F5")
+on(one, "Tab")
+key("Return Down Down")
+run("wtype", "-M", "shift", "-k", "space", "-m", "shift")
+see("3 apps selected")
+see(f"Risk of these settings: Dangerous: Documents (Example of {three})")
+for says in (
+    f"Example of {one}, Documents: Read-only",
+    f"Example of {three}, Documents: Read-only, Dangerous",
+    f"Example of {one}, /home/u/own: No access, but still reached, Think twice",
+    f"Example of {two}, /home/u/own: Read-only",
+    f"Example of {three}, /home/u/own: No access",
+    f"Example of {one}, Later: Off",
+    f"Example of {two}, Later: The window does not know SAM's answer \"later\".",
+):
+    see(says, lambda part, says=says: part.get_name() == says)
+see("Later", lambda part: part is line_of(part) and part.get_description().startswith("not known"))
+none("Later for all")
+see("/home/u/own for all 3 apps", lambda part: halfway(part, "1 of 3"))
+run("grim", "large-text-odd.png")
+to("/home/u/own for all 3 apps: 1 of 3")
+key("space")
+levels = lambda part: "menu item" in part.get_role_name() and not has(part, "CHECKED")
+see("Read-only", levels)
+see("Read & write", levels)
+key("Escape")
+line_at("/home/u/own")
+key("Return")
+see("No access, but still reached:")
+see(f"Example of {one}: The app still reaches it")
+go("Choose Only These")
+run("grim", "large-text-opened.png")
+key("Return")
+see("1 app selected")
+see(f"Example of {two}, /home/u/own: Read-only")
+write("stand-in/several.json", again)
+size("360x294")
+key("F5")
+ctrl("f")
+at("Search apps")
+
 # The message that takes a change back goes once the person changes something else, also
 # on an app's own page: its button would take that back, and not what it names. A question
 # that got a no is no step.
@@ -310,14 +398,12 @@ see("1 app selected")
 press("Change Them")
 gone("Search apps")
 size()
-see("Documents", lambda part: reads(part, "Read-only", 180))  # The text is still twice as large.
-see("Open App Page", lambda part: button(part, "Open App Page", True) and box(part).width >= 260)
 run("grim", "one-app.png")
-to("X11 / XWayland")
+to(cell(ids[0], False))
 key("space")
 press("Allow")
 answer("Close", "Return")
-press("Open App Page")
+press(leads)
 top("<b> & _x")  # Until then the keyboard is on the same row of the page before it.
 to("X11 / XWayland")
 its = f'X11 / XWayland for "Example of {ids[0]}"'
@@ -634,13 +720,13 @@ odd = json.loads(replies)
 rows = odd["data"]["rows"]
 links, x11, usual = rows[:3]
 links["value"] = "true"
-no = {"key": "folder:/home/u/.ssh", "title": "/home/u/.ssh", "short": "~/.ssh", "label": "Extra read-only folders"}
-off = {"key": "files.shelf", "title": "Shelf", "value": "off", "label": "", "reached": "It lies in a shared folder"}
+no = {"key": "folder:/home/u/.ssh", "title": "/home/u/.ssh", "short": "~/.ssh"}
+off = {"key": "files.shelf", "title": "Shelf", "value": "off", "reached": "It lies in a shared folder"}
 rows[3:3] = [
     {**usual, **no, "rating": "refused", "words": "it holds your keys"},
     {**usual, **off, "through": {"value": "read-write", "rating": "think-twice"}},
 ]
-rows.insert(2, {**x11, "key": "later", "title": "Later", "value": "later", "rating": "some-access", "label": "Later"})
+rows.insert(2, {**x11, "key": "later", "title": "Later", "value": "later", "rating": "some-access"})
 rows.append({**x11, "key": "new", "title": "New", "area": "Elsewhere"})
 write("stand-in/info.json", json.dumps(odd))
 key("F5")
@@ -657,7 +743,7 @@ write("stand-in/info.json", replies)
 many = json.loads(replies)
 rows = many["data"]["rows"]
 [usual] = [row for row in rows if row["title"] == "Documents"]
-rows += [{**usual, "key": f"files.{n}", "title": f"Folder {n}", "label": f"In the head {n}"} for n in range(22)]
+rows += [{**usual, "key": f"files.{n}", "title": f"Folder {n}"} for n in range(22)]
 own = {"key": "folder:/home/u/Photos", "title": "/home/u/Photos", "value": "read-write", "rating": "think-twice"}
 rows.append({**usual, **own, "short": "~/Photos"})
 write("stand-in/info.json", json.dumps(many))
@@ -670,7 +756,6 @@ size("360x294")
 beside(False)
 size("360x660")
 see("Risk of these settings", lambda part: 0 < box(part).y <= 660 - box(part).height)
-none("In the head")
 see("Sandboxed", lambda part: part.get_role_name() == "label" and box(part).width >= whole)
 see("Documents", lambda part: stands(part, "Read-only") and places())
 see('Remove the folder "/home/u/Photos"', lambda part: 0 < box(part).x <= 360 - box(part).width)

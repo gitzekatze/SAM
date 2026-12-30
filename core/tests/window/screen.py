@@ -341,16 +341,17 @@ def go(name):
     walk(lambda part: name in part.get_name(), leads(lambda row: name in row.get_name()), f"go to {name}")
 
 
-# The line of the list of settings that the part is, or lies in, if it does.
+# The line of the list of settings, or of the table, that the part is, or lies in, if it does.
 def line_of(part):
-    while part and not (part.get_role_name() == "list item" and part.parent.get_name() in AREAS):
+    while part and not (part.get_role_name() == "list item" and part.parent.get_name() in (*AREAS, TABLE)):
         part = part.parent
     return part
 
 
 # What gives the key that leads on from a part to the `wanted` line. Tab goes through one
 # line, and then to the next area, whose lines the arrow keys go through. So who is past what
-# they want in the line itself goes to the next one, and back.
+# they want in the line itself goes to the next one, and back. In the table these keys stay in
+# their column, and the key Left leads back to the line.
 def leads(wanted):
     def by(part):
         here = line_of(part)
@@ -358,6 +359,8 @@ def leads(wanted):
         there = next((at for at, row in enumerate(rows) if wanted(row)), None)
         if there is None or part is rows[there]:
             return "Tab"
+        if here is not part and here.parent.get_name() == TABLE:
+            return "Left"
         return "Down" if rows.index(here) < there or here is rows[there] is not rows[-1] else "Up"
 
     return by
@@ -501,7 +504,7 @@ def sentence(info):
     named = [at for at in (3, 2, 1) if (at > 1 or at == worst) and any(risk(row) == at for row in rows)]
     says = [f"{RATINGS[at]}: {', '.join(title(row) for row in rows if risk(row) == at)}" for at in named]
     none = "Nothing is on" if worst < 0 else "Nothing that is on raises the risk"
-    also = [title(row) for row in rows if gives(row) and row["label"] and risk(row) not in named]
+    also = [title(row) for row in rows if gives(row) and not row["usual"] and risk(row) not in named]
     on = {row["area"] for row in rows if gives(row)}
     shut = [area["title"] for area in areas(info) if area["title"] not in on and not area["reached"]]
     below = [f"{leads}: {', '.join(what)}." for leads, what in (("Also", also), ("All off", shut)) if what]
@@ -526,7 +529,7 @@ def areas(info):
 # most, also of what reaches in, unless that is no more than "on".
 def heading(area, rows):
     on = [row for row in rows if row["area"] == area["title"] and gives(row)]
-    usual = [row for row in on if row["choices"] and not row["label"]]
+    usual = [row for row in on if row["usual"]]
     count, reached = len(on) - len(usual), area["reached"]
     says = [f"{count} on and the usual" if usual else f"{count} on"] if count else ["only the usual"] * bool(usual)
     says += [f"reached by {reached}"] * (reached != "" and not count)
@@ -625,42 +628,72 @@ def page(id, info=None):
 
 
 AREAS = "Goes out", "Sees and hears you", "Your files and passwords", "Your computer"
+TABLE = "Permissions"
 
 
-# The settings of the app `id`, chosen alone on the page "Several Apps", are what the real
-# sam-jail says of it: first how risky all of it is together, then SAM's advice, and then
-# each thing the app may do, in SAM's groups and their order.
-def alone(id):
-    info = sam("info", id)
-    rows, groups = info["rows"], {group["title"]: group["line"] for group in info["groups"]}
-    heads = [title for title in groups if any(row["group"] == title for row in rows)]
-    wanted = [(info["says"], lambda part: True)]
-    if rows:
-        heads = ["Overview", *["Advice"] * any(row["hint"] for row in rows), *heads]
-        risk = rated(info["risk"]), info["raises"]
-        wanted += [("Risk of these settings", lambda part: all(says in lines(part) for says in risk))]
-    texts = [row[key] for row in rows for key in ("line", "reached", "proposal", "hint", "lacks")]
-    texts += [groups.get(head, "") for head in heads]
+# How the setting `row` of one app stands in the table of several, in words.
+def stand(row):
+    if not row["choices"]:
+        return f"Set to \"{row['value']}\"" if is_on(row) else "None"
+    if unknown(row):
+        return f"{UNKNOWN} \"{row['value']}\"."
+    now = [one["title"] for one in row["choices"] if one["value"] == row["value"]][0]
+    if row["rating"] == "refused" and is_on(row):
+        return f"{now}, but {REFUSED}"
+    return f"{now}, but still reached" if row["reached"] else now
+
+
+# The table on the page "Several Apps" is about the apps `ids`, and each of its cells says what
+# the real sam-jail says of that app alone, with a rating where the app gets something risky. The
+# lines stand in SAM's areas and their order, each with how many of the apps have it. A folder
+# that is in the list of another app only is off.
+def table(*ids):
+    infos = [sam("info", id) for id in ids]
+    both = sam("info", *ids)
+    order, first = {area["title"]: [] for area in areas(both)}, {}
+    for row in both["rows"]:
+        if row["area"] and row["key"] != "variable:" and row["key"] not in first:
+            first[row["key"]] = row
+            order[row["area"]] += [row["title"].replace("_", "") if row["key"] == "folder:" else row["title"]]
+    risks = max(risk(row) for info in infos for row in info["rows"])
+    wanted = [(f"Risk of these settings: {RATINGS[max(risks, 0)]}: ", lambda part: True)]
+    lines = [name for title, names in order.items() for name in (title, *names)]
 
     def whole(_):
-        said = [(part.get_role_name(), part.get_name()) for part in parts()]
-        titles = [name for role, name in said if role == "label" and name in {*groups, "Advice"}]
-        return titles == heads and all(any(text in name for _, name in said) for text in texts)
+        whole = [part for part in parts() if (part.get_role_name(), part.get_name()) == ("list", TABLE)]
+        return [part.get_name() for part in parts(*whole) if part.get_role_name() == "list item"] == lines
 
     wanted += [("sam-jail-gui", whole)]
-    for row in rows:
-        if row["hint"]:
-            says = lambda part, row=row: any(row["words"] in line for line in lines(part))
-            wanted += [(row["hint"], says)]
-        if row["label"]:
-            wanted += [a_label(row["label"], f"{rated(row['rating'])}: {row['words']}")]
-        if row["choices"]:
-            wanted += [(row["title"], lambda part, row=row: sets(part, row))]
-        else:
-            says = lambda part, row=row: row["words"] in part.get_description()
-            wanted += [(row["title"].replace("_", ""), says)]
+    for key, row in first.items():
+        if key == "folder:":
+            continue
+        own = [next((one for one in info["rows"] if one["key"] == key), None) for info in infos]
+        for info, one in zip(infos, own):
+            of = f"{info['name']}, {row['title']}: "
+            stands = sign(one).removeprefix("On, ") if one else ""
+            says = of + stand(one) + f", {stands}" * (stands in RATINGS[2:]) if one else of + stand_off(row)
+            wanted += [(says, lambda part, says=says, one=one: part.get_name() == says or not one)]
+        on = [stand(one) for one in own if one and is_on(one)]
+        many = "none" if not on else f"{len(on)} of {len(ids)}" if len(on) < len(ids) else "all" if len({*on}) == 1 else "differ"
+        if len(ids) > 1 and row["choices"]:
+            wanted += [(f"{row['title']} for all {len(ids)} apps", lambda part, many=many: halfway(part, many))]
+        for text in (one[text] for one in own if one for text in ("hint", "lacks")):
+            wanted += [(text, lambda part: True)] * (text != "")
     see_all(wanted)
     named()
+
+
+# How a setting stands for an app that does not have it.
+def stand_off(row):
+    return row["choices"][0]["title"] if row["choices"] else "None"
+
+
+# Whether the part is the switch for all apps and stands where `many` have the setting: at the
+# end, or in the middle where that is only some.
+def halfway(part, many):
+    now = has(part, "INDETERMINATE"), has(part, "CHECKED")
+    stand = {"none": (False, False), "all": (False, True), "differ": (False, True)}
+    return part.get_role_name() == "check box" and part.get_description() == many and now == stand.get(many, (True, False))
 
 
 # Presses the button `by`, or the line of that name in the list of settings, and gives the
@@ -829,6 +862,15 @@ def first(may):
 def to(name):
     there = lambda part: part.get_name() == name and part.get_role_name() != "list item"
     walk(there, leads(lambda row: row.get_name() == name), f"go to the setting {name}")
+
+
+# Chooses `level` in the menu of the part `name` of the table.
+def takes(name, level):
+    to(name)
+    key("space")
+    here = lambda part: part.get_name() == level and "menu item" in part.get_role_name()
+    walk(here, lambda part: "Down", f"go to {level} in the menu")
+    key("Return")
 
 
 # Goes to the line of the setting `name`, where Enter explains it.

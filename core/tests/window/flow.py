@@ -8,10 +8,10 @@ import contextlib, glob, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    act, agree, alone, answer, at, back, beside, box, button, choose, chosen, creates, ctrl, first,
-    go, gone, has, key, label, leads_to, line_at, line_of, lines, listed, lists, low, message, named, none, nothing,
-    offers, on, page, paints, parts, pick, press, run, sam, see, size, stands, step, still, to, top, turn, view, walk,
-    ways, widen, write,
+    act, agree, answer, at, back, beside, box, button, choose, chosen, creates, ctrl, first,
+    go, gone, halfway, has, key, label, leads_to, line_at, line_of, lines, listed, lists, low, message, named, none,
+    nothing, offers, on, page, paints, parts, pick, press, run, sam, see, size, stands, step, still, table, takes, to,
+    top, turn, view, walk, ways, widen, write,
 )
 
 from gi.repository import GLib
@@ -531,9 +531,9 @@ see("On, Dangerous")
 
 # The name of the button that takes a folder off the list, which its hover text says too.
 # Among several apps it says of which ones it is the list.
-def removes(folder, *apps):
-    path, of = f"{GLib.get_current_dir()}/{folder}", " of " * bool(apps) + ", ".join(apps)
-    return f'Remove the folder "{path}" from the list{of}. The folder itself is not deleted from your disk.'
+def removes(folder):
+    path = f"{GLib.get_current_dir()}/{folder}"
+    return f'Remove the folder "{path}" from the list. The folder itself is not deleted from your disk.'
 
 
 # The person adds two folders. One that they switch off stays in the list, and they can
@@ -728,8 +728,8 @@ see("Launch calm")
 chosen("appimage-calm-1")
 
 # "Several Apps" is the other page of the window, and shows each app that SAM has, with
-# SAM's own name for it and with its labels, which a screen reader hears too. Nothing is
-# chosen yet. The keyboard stays in the bar, which stands over both pages.
+# SAM's own name for it, and whether it has only what almost every app has. Nothing is chosen
+# yet. The keyboard stays in the bar, which stands over both pages.
 walk(lambda part: leads_to(part, "Several Apps"), lambda part: "Tab", "go to Several Apps")
 key("space")
 gone("AppImages found")
@@ -740,7 +740,9 @@ ctrl("f")
 at("Search apps")
 both = "appimage-asks-1", "appimage-calm-1"
 lists(*both)
-see("asks", lambda part: listed(part, both[0]) and "Full network" in lines(part) and "Full network" in part.get_description())
+for id in both:
+    more = any(row["value"] not in ("", "off") and row["choices"] and not row["usual"] for row in sam("info", id)["rows"])
+    see("", lambda part, id=id, more=more: listed(part, id) and ("Only the usual" in lines(part)) != more)
 named()
 
 
@@ -753,132 +755,166 @@ def tight(row):
 
 see("asks", lambda part: listed(part, both[0]) and tight(part))
 
-# "Select all" chooses both. Beside them stands a row for each value that a setting
-# has among them, in SAM's own words, and for how many of them it is that one.
+# "Select all" chooses both. Beside them stands a table with a line for each setting and a
+# column for each app, whose cells say what SAM says of that app alone.
 go("Select all 2 apps")
 key("space")
 see("2 apps selected")
-see("2 Apps Selected")
-
-
-def shares(part, row):
-    value = [one["title"] for one in row["choices"] if one["value"] == row["value"]][0]
-    many = "all 2" if len(row["apps"]) == 2 else "1 of the 2"
-    return part.get_name() == row["title"] and f"{value} for {many} selected apps" in part.get_description()
-
-
-for row in sam("info", *both)["rows"]:
-    if row["choices"] and row["scope"] != "app":
-        see(row["title"], lambda part, row=row: shares(part, row))
+see("2 apps, different in ")
+table(*both)
 gone("Its AppImage")  # That is about one app alone.
-gone("Add a Folder…")
 run("grim", "manager.png")
 
 
-# The keyboard comes to the setting `title`, whose row `says` that. SAM has `values`
-# of it for the two apps.
-def comes(title, says, *values):
+# The switch for all apps of the setting `title`.
+def every(title):
+    return f"{title} for all 2 apps"
+
+
+# The keyboard comes to the part `name` of the setting `title`. SAM has `values` of it for
+# the two apps, and so has the table.
+def comes(name, title, *values):
     time.sleep(1)  # More than SAM takes to store it and to build the page anew.
-    see(title, lambda part: has(part, "FOCUSED") and f"{says} selected apps" in part.get_description())
+    at(name)
     rows = [row for id in both for row in sam("info", id)["rows"]]
     assert [row["value"] for row in rows if row["title"] == title] == [*values]
+    table(*both)
 
 
-# A change of a row is one of all its apps, which the row names. The keyboard stays
-# there. A message says how many SAM changed, and takes that back, as the bar does. A new
-# change leaves nothing to make again.
+# The switch beside the name changes both. The keyboard stays there. A message says how
+# many SAM changed, and takes that back, as the bar does. A new change leaves nothing to
+# make again.
 pictures = "Pictures for 2 apps"
 step("Redo", videos)
-to("Pictures")
-see("Pictures", lambda part: all(id in part.get_description() for id in both))
-key("space Down Return")
-comes("Pictures", "Read-only for all 2", "read-only", "read-only")
+to(every("Pictures"))
+key("space")
+comes(every("Pictures"), "Pictures", "read-only", "read-only")
 message("SAM changed 2 apps: Pictures")
 step("Undo", pictures)
 step("Redo")
 see("Undo", lambda part: offers(part) and act(part))
-comes("Pictures", "No access for all 2", "off", "off")
+comes(every("Pictures"), "Pictures", "off", "off")
 message(f"Undone: {pictures}", back=False)
 step("Undo")
 ctrl("z", "shift")
-comes("Pictures", "Read-only for all 2", "read-only", "read-only")
+comes(every("Pictures"), "Pictures", "read-only", "read-only")
 step("Redo")
 press("Undo")
-comes("Pictures", "No access for all 2", "off", "off")
+comes(every("Pictures"), "Pictures", "off", "off")
 
 # For something risky the question names each app that gets it. A no changes none.
-to("Webcam")
+webcam = every("Webcam")
+to(webcam)
 key("space")
 see("film you with your cameras", lambda part: all(id in part.get_name() for id in both))
 answer("Cancel", "Escape")
-comes("Webcam", "Off for all 2", "off", "off")
+comes(webcam, "Webcam", "off", "off")
 key("space")
 press("Allow")
-comes("Webcam", "On for all 2", "true", "true")
+comes(webcam, "Webcam", "true", "true")
 key("space")
-comes("Webcam", "Off for all 2", "off", "off")
+comes(webcam, "Webcam", "off", "off")
 
-# A folder that is off for all apps keeps its row, with the button that takes it off
-# the list of each, as its name says. The row of one app alone has such a button, too.
-# A folder that no app has any more has no row, so the keyboard goes to the top.
-own = f"{GLib.get_current_dir()}/home/own"
-for id in both:
-    run("sam-jail", "set", id, f"folder:{own}=read-only")
-key("F5")
-to(own)
-key("space Up Return")
-comes(own, "No access for all 2", "off", "off")
-go(f"Change one app alone: {own}, No access for all 2")
+# A cell changes one app alone. Then the switch for all stands halfway, and beside it a
+# folder's level is none. Turned on from there, the folder goes only to the app that lacks
+# it, and the other keeps its level.
+takes("calm, Pictures: No access", "Read & write")
+comes("calm, Pictures: Read & write", "Pictures", "off", "read-write")
+see('SAM changed "calm": Pictures')
+see(every("Pictures"), lambda part: halfway(part, "1 of 2"))
+run("grim", "manager-half.png")
+to(every("Pictures"))
 key("space")
-for id in both:
-    see(removes("home/own", id))
+comes(every("Pictures"), "Pictures", "read-only", "read-write")
+message('SAM changed "asks": Pictures')
+see(every("Pictures"), lambda part: halfway(part, "differ"))
+press("Undo")
+press("Undo")
+comes(every("Pictures"), "Pictures", "off", "off")
+
+# A folder of the person's own stands in the list of calm alone. The level beside the
+# switch gives it to both, by one question that names them. Off for all it keeps its line,
+# with the button that takes it off the list of each. A folder that no app has any more has
+# no line, so the keyboard goes to the one that adds a folder.
+own = f"{GLib.get_current_dir()}/home/own"
+run("sam-jail", "set", both[1], f"folder:{own}=read-only")
+key("F5")
+see(f"asks, {own}: No access")
+table(*both)
+takes(f"{every(own)}: 1 of 2", "Read & write")
+see("read and change ", lambda part: all(one in part.get_name() for one in (own, *both)))
+run("grim", "manager-level.png")
+answer("Cancel", "Escape")
+at(f"{every(own)}: 1 of 2")
+takes(f"{every(own)}: 1 of 2", "Read & write")
+press("Allow")
+comes(f"{every(own)}: Read & write", own, "read-write", "read-write")
+to(every(own))
+key("space")
+comes(every(own), own, "off", "off")
+line_at(own)
+key("Return")
+see("No access:")
 run("grim", "manager-folder.png")
-press(removes("home/own", *both))
-at("Risk of these settings")
+press(removes("home/own"))
+at("Add a Folder…")
 gone("home/own")
 
-# The arrow of a row shows its apps, to change one alone. Each value then has a row.
-go("Change one app alone: Pictures, No access for all 2")
+# Where some apps would lose what SAM proposed for them, SAM names these, and a second
+# answer changes only the others. The person knows then whom SAM left out, and no box that
+# says so takes the keyboard. The way back is about the one that it changed.
+network = every("Network access")
+to(network)
 key("space")
-to("calm")
-at("calm", "No access")
-see("calm", lambda part: has(part, "FOCUSED") and "Pictures" in part.get_description())
-run("grim", "manager-unfolded.png")
-key("space Down Return")
-comes("Pictures", "Read-only for 1 of the 2", "off", "read-only")
-see('SAM changed "calm": Pictures')
-press("Undo")
-comes("Pictures", "No access for all 2", "off", "off")
-
-# Where the apps of a row would lose what SAM proposed for some, SAM names these, and
-# a second answer changes only the others. The person knows then whom SAM left out, and
-# no box that says so takes the keyboard. The way back is about the one that it changed.
-one = "No network for 1 of the 2"
-walk(
-    lambda part: part.get_name() == "Network access" and one in part.get_description(),
-    lambda part: "Tab",
-    "go to the network of calm",
-)
-key("space Down Return")
 see("With this change, appimage-calm-1 may")
 press("Allow")
-comes("Network access", "Full network for all 2", "full", "full")
-key("space Up Return")
+comes(network, "Network access", "full", "full")
+key("space")
 see("Some Apps May Stop Working")
 see("Change All", lambda part: button(part, "Change All", True))
 run("grim", "manager-keep.png")
 press("Change Only the Others")
-comes("Network access", "Full network for 1 of the 2", "full", "off")
+comes(network, "Network access", "full", "off")
 press("Undo")
 see("With this change, appimage-calm-1 may")
 answer("Cancel", "Escape")
-comes("Network access", "for 1 of the 2", "full", "off")
+comes(network, "Network access", "full", "off")
 step("Undo", 'Network access for "calm"')
 
+# A folded area has the sign of what gives each app the most there. Its lines come back as
+# the person unfolds it. "Only differences" leaves the lines where the two are not the same,
+# and what a line explains says who has what, and leads to these apps alone.
+view("Overview")
+gone("asks, Webcam: ")
+see("Goes out", lambda part: part is line_of(part) and "asks: On" in part.get_description())
+run("grim", "manager-overview.png")
+line_at("Goes out")
+key("Return")
+see("asks, Network access: Full network")
+none("asks, Webcam: ")
+view("Only differences")
+see("calm, Network access: No network")
+none("asks, Webcam: ")
+line_at("Network access")
+key("Return")
+see("Full network:")
+run("grim", "manager-differences.png")
+go("Choose Only These")
+key("Return")
+see("1 app selected")
+none("calm, ")
+view("Everything")
+go("Select all 2 apps")
+key("space")
+table(*both)
+
 # The search leaves the choice as it is, also of an app that it hides, which the window
-# says, and "Select all" is about those in sight.
+# says, and "Select all" is about those in sight. It finds an app also by what that may do.
 ctrl("f")
 at("Search apps")
+run("wtype", "network ACCESS")
+lists("appimage-asks-1")
+ctrl("a")
 run("wtype", "CALM-1")
 lists("appimage-calm-1")
 see("2 apps selected, 1 of them hidden")
@@ -889,8 +925,7 @@ key("Escape")
 lists(*both)
 
 # Each of three buttons leaves the apps of which it is true: the last start of calm
-# failed. A label leaves first the apps that have it, then the others, and then all
-# again. It says so to a screen reader, and the keyboard stays there.
+# failed.
 press("May not start")
 lists("appimage-calm-1")
 see("Select this app")
@@ -899,28 +934,25 @@ see("No Apps Match")
 press("May not start")
 press("Running")
 lists(*both)
-off = "Filter: click to show only the apps that have the permission “Full network”"
-has_it = "Filter on: the list shows only the apps that have the permission “Full network”"
-has_not = "Filter on: the list shows only the apps that do not have the permission “Full network”"
-go(off)
-for now, leaves in (has_it, both[:1]), (has_not, both[1:]), (off, both):
-    key("space")
-    at(now)
-    lists(*leaves)
-    run("grim", f"manager-filter-{len(leaves)}-{leaves[0]}.png")
+press("Clear the selection")
+at("Search apps")
+see("No app selected")
+see("Select an app on the left to see what it may access.")
+go("Select all 2 apps")
+key("space")
 see("2 apps selected")
 
 # The space bar takes a single app out of the choice, or into it. What is left
-# alone has a row for each of its settings. Enter chooses an app alone, and its check
+# alone has a column for itself. Enter chooses an app alone, and its check
 # mark another one beside it.
 on("appimage-asks-1", "Tab")
 key("Down")
 on("appimage-calm-1")
 key("space")
 see("1 app selected")
-alone("appimage-asks-1")
+table("appimage-asks-1")
 key("Return")
-alone("appimage-calm-1")
+table("appimage-calm-1")
 on("appimage-calm-1")
 key("Up")
 on("appimage-asks-1")
@@ -931,27 +963,25 @@ key("space")
 see("1 app selected")
 
 # A change there is the same as on the app's own page, with SAM's question, and the
-# keyboard stays on its row. The app's own page, which is still open on the other side,
+# keyboard stays on its sign. The app's own page, which is still open on the other side,
 # shows it then. Whoever comes back here finds the same app chosen, and nothing of the
 # search was lost either: Escape ends that alone.
-alone("appimage-calm-1")
-to("Pictures")
-key("space Down Return")
+table("appimage-calm-1")
+takes("calm, Pictures: No access", "Read-only")
 time.sleep(1)  # More than SAM takes to store it and to build the page anew.
-at("Pictures", "Read-only")
+at("calm, Pictures: Read-only")
 assert 'pictures = "read-only"' in open(settings).read()
-to("X11 / XWayland")
+to("calm, X11 / XWayland: Off")
 key("space")
 see("With this change, appimage-calm-1 may")
 answer("Cancel", "Escape")
-at("X11 / XWayland", "Off")
-see("calm", lambda part: listed(part, "appimage-calm-1") and "Pictures" in lines(part))
+at("calm, X11 / XWayland: Off")
 run("grim", "manager-one.png")
 view("One App")
 see("AppImages found")
 page("appimage-calm-1")
 view("Several Apps")
-alone("appimage-calm-1")
+table("appimage-calm-1")
 ctrl("f")
 key("Escape")
 see("1 app selected")
@@ -982,13 +1012,14 @@ def runs():
 go("Select all 2 apps")
 key("space")
 with runs():
-    to("Videos")
-    key("space Down Return")
+    see("calm, Videos: No access", lambda part: not has(part, "SENSITIVE"))
+    to(every("Videos"))
+    key("space")
     see('SAM changed "asks": Videos. What is running stays as it was')
 press("Undo")
-comes("Videos", "No access for all 2", "off", "off")
-key("space Down Return")
-comes("Videos", "Read-only for all 2", "read-only", "read-only")
+comes(every("Videos"), "Videos", "off", "off")
+key("space")
+comes(every("Videos"), "Videos", "read-only", "read-only")
 with runs():
     press("Undo")
     see('Undone: Videos for "asks". What is running stays as it was')
@@ -999,7 +1030,7 @@ step("Redo", 'Videos for "calm"')
 ctrl("f")
 on("appimage-asks-1", "Tab")
 key("Return")
-press("Open App Page")
+press("Open the page of asks")
 top("asks")
 chosen("appimage-asks-1")
 gone("Search apps")
@@ -1090,8 +1121,8 @@ see("SAM changed ")
 time.sleep(1)  # More than SAM takes to tell what holds.
 at(applies, "Mine")
 assert values(sam("info", both[0])) == values(sam("info", both[1]))
-to("Pictures")
-key("space Down Return")
+to(every("Pictures"))
+key("space")
 see("SAM changed 2 apps: Pictures")
 
 # The bin deletes one after SAM's question. The menu leads there from the other page.
