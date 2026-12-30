@@ -205,7 +205,7 @@ use crate::places::{self, Host, Judged};
 use crate::record::{self, AppId, Fingerprint, Record, APPS};
 use crate::run::locked;
 use crate::{apps, escaped, failed, menu, new_private_folder, no_box, open_read_only};
-use crate::{private_folders, quoted, Error};
+use crate::{private_folders, quoted, readable_in, Error};
 use goblin::elf::{header, Elf};
 use rustix::fs::{fstatvfs, renameat_with, syncfs, OFlags, RenameFlags, ResolveFlags, CWD};
 use rustix::io::Errno;
@@ -1777,7 +1777,7 @@ fn staging(apps: &Path) -> Result<Stage, Error> {
 // Removes the staging folders in SAM's apps folder `apps` that no running
 // add holds: what adds that were killed left.
 pub fn sweep(apps: &Path) {
-    for entry in fs::read_dir(apps).into_iter().flatten().flatten() {
+    for entry in readable_in(apps) {
         let path = entry.path();
         if !entry.file_name().as_bytes().starts_with(b".adding-") {
             continue;

@@ -171,6 +171,12 @@ fn format_1<T: DeserializeOwned>(what: &str, text: &str) -> Result<T, Error> {
     toml::from_str(text).map_err(fail)
 }
 
+// What can be read of the folder `folder`: nothing where it cannot be, and without a
+// word. So this is never for a place rule, which has to fail there (places::entries).
+pub fn readable_in(folder: &Path) -> impl Iterator<Item = fs::DirEntry> {
+    fs::read_dir(folder).into_iter().flatten().flatten()
+}
+
 // The bytes of the regular file `path`, at most 64 KiB (read_most).
 fn read_file(path: &Path, follow: bool) -> io::Result<Vec<u8>> {
     read_most(path, 64 << 10, follow)

@@ -65,8 +65,8 @@ use crate::places::{self, real_path, unjudged, var, Host};
 use crate::record::{self, hex, AppId, Record, APPS, SEARCHED};
 use crate::risk::{always, Question, Risk, Yes};
 use crate::{
-    boxes, escaped, intake, log, menu, open_read_only, presets, quoted, replace, run, sound, words,
-    Error,
+    boxes, escaped, intake, log, menu, open_read_only, presets, quoted, readable_in, replace, run,
+    sound, words, Error,
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -385,8 +385,7 @@ pub fn locations(
             done.map_err(|_| crate::failed(named, not))?;
         }
     }
-    let kept = fs::read_dir(&links).into_iter().flatten().flatten();
-    let kept = kept.filter_map(|kept| {
+    let kept = readable_in(&links).filter_map(|kept| {
         let at = fs::read_link(kept.path()).ok()?;
         let at = at.to_str()?;
         (at.starts_with('/') && link(at) == kept.path()).then_some(at.into())

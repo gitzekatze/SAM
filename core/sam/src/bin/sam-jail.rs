@@ -279,7 +279,7 @@ use sam::propose::propose;
 use sam::record::{AppId, Record, APPS, DATA, PRESETS, SEARCHED, STATE};
 use sam::risk::{always, saved, Question, Risk, Yes};
 use sam::run::{self, Start};
-use sam::{apps, notice, presets, quoted, record, terminal, Error};
+use sam::{apps, notice, presets, quoted, readable_in, record, terminal, Error};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -1535,8 +1535,8 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
                     .into()
                 }
                 Err((ErrorKind::DirectoryNotEmpty, _)) => {
-                    let all = at.read_dir().into_iter().flatten().flatten();
-                    let mut all: Vec<_> = all.map(|one| quoted(one.file_name())).collect();
+                    let all = readable_in(&at).map(|one| quoted(one.file_name()));
+                    let mut all: Vec<_> = all.collect();
                     all.sort();
                     let next = match at == home.join(APPS) {
                         true => {

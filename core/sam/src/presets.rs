@@ -21,7 +21,7 @@ use crate::permissions::Permissions;
 use crate::places::Host;
 use crate::record::{AppId, Record, PRESETS};
 use crate::risk::{Question, Yes};
-use crate::{private_folders, quoted, read_text, replace, Error};
+use crate::{private_folders, quoted, read_text, readable_in, replace, Error};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::fs;
@@ -70,11 +70,7 @@ pub(crate) fn read(home: &Path, name: &str) -> Result<Permissions, Error> {
 pub fn list(host: &Host) -> Value {
     let followed = host.followed(true);
     let host = followed.as_ref().unwrap_or(host);
-    let files = fs::read_dir(host.home().join(PRESETS));
-    let names: BTreeSet<_> = files
-        .into_iter()
-        .flatten()
-        .flatten()
+    let names: BTreeSet<_> = readable_in(&host.home().join(PRESETS))
         .filter_map(|file| Some(file.file_name().to_str()?.strip_suffix(".toml")?.to_owned()))
         .filter(|name| fits(name))
         .collect();
