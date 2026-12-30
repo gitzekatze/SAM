@@ -197,9 +197,16 @@ class Mouse:
         self.goes(x, y)
         see("sam-jail-gui", lambda _: look() != before, "the mouse is there")
         for _ in range(2):
-            for down in 1, 0:
-                self.does(2, 0x110, down)
-            time.sleep(0.1)
+            self.clicks()
+
+    # Clicks where the mouse is, or first goes to the middle of `at`.
+    def clicks(self, at=None):
+        if at:
+            self.goes(at.x + at.width // 2, at.y + at.height // 2)
+            time.sleep(0.5)  # More than a question waits before it takes a click.
+        for down in 1, 0:
+            self.does(2, 0x110, down)
+            time.sleep(0.05)
 
     # Turns the wheel down by so many `notches`, and waits until the page has moved.
     def turns(self, notches):

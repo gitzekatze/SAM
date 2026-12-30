@@ -8,9 +8,10 @@ import os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    BACK, MARK, act, agree, answer, at, bar, box, button, choose, chosen, creates, ctrl, first, go, gone, has, key, label,
-    line_at, line_of, lines, listed, lists, marked, message, named, none, nothing, on, page, paints, parts, passes, pick,
-    press, removes, run, sam, see, size, stands, step, switches, table, to, top, turn, view, walk, ways, write,
+    BACK, MARK, Mouse, act, agree, answer, at, bar, box, button, choose, chosen, creates, ctrl, first, go, gone, has, key,
+    label, line_at, line_of, lines, listed, lists, marked, message, named, none, nothing, on, page, paints, parts, passes,
+    pick, press, removes, rests, run, sam, see, size, stands, step, switches, table, to, top, turn, view, walk, ways,
+    write,
 )
 
 from gi.repository import GLib
@@ -615,10 +616,15 @@ page("appimage-calm-1")
 starts, secret = "Start options", "s3cret text"
 
 
-# The fields hold `texts`, in this order.
+# The fields for them, while their line is open.
+def fields():
+    names = "Launch arguments", "Name", "Value"
+    return [part for part in parts() if part.get_name() in names and part.get_role_name() != "label"]
+
+
+# They hold `texts`, in this order.
 def holds(*texts):
-    names, text = ("Launch arguments", "Name", "Value"), ("Text", "GetText", "(ii)", 0, -1)
-    fields = lambda: [part for part in parts() if part.get_name() in names and part.get_role_name() != "label"]
+    text = "Text", "GetText", "(ii)", 0, -1
     see("sam-jail-gui", lambda _: [part.do(*text)[0] for part in fields()] == [*texts], f"the fields hold {texts}")
 
 
@@ -635,8 +641,29 @@ line_at(starts)
 key("Return")
 holds("", "", "")
 proxy, pasted = "--proxy=a b", f"TOKEN={secret}"
+
+# A click of the mouse into a field, or between two, does not fold the line, and one on the
+# button or in the question does what that says.
+types({0: proxy, 1: "TOKEN", 2: secret})
+key("Tab")  # The button comes into sight.
+with Mouse() as mouse:
+    (store,), (_, name, value) = rests("Store…"), map(box, fields())
+    mouse.clicks(name)
+    see("Name", lambda part: has(part, "FOCUSED") and part.get_role_name() != "label")
+    mouse.clicks(name._replace(x=name.x + name.width, width=value.x - name.x - name.width))
+    time.sleep(1)  # More than a line takes to fold.
+    holds(proxy, "TOKEN", secret)
+    mouse.clicks(store)
+    see(f'"{proxy}"')
+    see(f'"{pasted}"')
+    said = run("sh", "-c", "cat /proc/[0-9]*/cmdline 2>/dev/null; true")
+    assert b"\0set\0appimage-calm-1\0-\0" in said and secret.encode() not in said, said
+    run("grim", "starts-question.png")
+    mouse.clicks(*rests("Cancel"))
+    gone(f'"{proxy}"')
+holds(proxy, "TOKEN", secret)
+
 for texts, then, *held in (
-    ({0: proxy, 1: "TOKEN", 2: secret}, "Cancel", proxy, "TOKEN", secret),
     ({1: pasted, 2: ""}, "Close", proxy, pasted, ""),
     ({1: "TOKEN", 2: secret}, "Allow", proxy, "TOKEN", secret, "", ""),
     ({3: "LANG", 4: "de"}, "Allow", proxy, "LANG", "de", "TOKEN", secret, "", ""),
@@ -649,12 +676,6 @@ for texts, then, *held in (
 ):
     types(texts)
     press("Store…")
-    if then == "Cancel":
-        see(f'"{proxy}"')
-        see(f'"{pasted}"')
-        said = run("sh", "-c", "cat /proc/[0-9]*/cmdline 2>/dev/null; true")
-        assert b"\0set\0appimage-calm-1\0-\0" in said and secret.encode() not in said, said
-        run("grim", "starts-question.png")
     if then == "Close":
         see("the name of a variable")
         none(secret)
