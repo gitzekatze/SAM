@@ -619,7 +619,7 @@ for an administrator's password. SAM does not show it to the app.
   without the network and does not propose it. Among an app's settings that one stands
   under *Goes out*. The narrow ways of the other two do not count there, as nearly
   every app has the first of them: SAM tells of them where it explains *Network
-  access*.
+  access* and *Desktop services*.
 
 *Proven by:* `layers-without-the-network-the-box-has-only-its-own-loopback`,
 `a_running_app_follows_the_name_servers_to_another_network`,
