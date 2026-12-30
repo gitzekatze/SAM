@@ -104,9 +104,9 @@
 # Raised a fifth time, by 30, for the same groups, which are the last part. In code
 # units, when this was written:
 # - the shipped code with everything that comes before them, counted: 22,441;
-# - the groups, written and reviewed, counted: 522.
-# Together 22,963. The other 17 are for repairs before the groups are merged. This uses
-# 3,496 of the 3,500 that the owner approved for the whole design.
+# - the groups, written, with their last review still open, counted: 522.
+# Together 22,963. The other 17 are for repairs before the groups are merged. The limit
+# allows 3,496 of the 3,500 that the owner approved for the whole design.
 core_paths = ["core", ".github"]
 core_budget = 22980
 
