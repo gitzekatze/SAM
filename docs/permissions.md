@@ -43,7 +43,8 @@ shows windows. The first three points on each permission are SAM's own words for
 The values of the network are `off` and `full`. Those of all others on this page
 are `off` and `true`, but for folders and files.
 
-An app with "X11 / XWayland" can go out, too, through the windows of others.
+An app with "X11 / XWayland" can go out, too, through the windows of others, and one
+with "All of /usr" through a program that waits for others there.
 
 ### Network access
 
@@ -73,8 +74,8 @@ An app with "X11 / XWayland" can go out, too, through the windows of others.
 - **Without it:** The app cannot use your keys, for Git or for logging in to
   servers.
 - **Good to know:** Only for an app that you would trust with your servers, such as
-  your code editor. It needs "Network access" too. What the app did meanwhile stays
-  done after you switch this off.
+  your code editor. To log in, it needs "Network access" too; it can sign without it.
+  What the app did meanwhile stays done after you switch this off.
 
 SSH is the usual way to log in to other computers, and Git often uses it to send
 your work to a server. An *SSH agent* is a program that holds your SSH keys once
@@ -112,6 +113,10 @@ you unlocked them, and signs with them for other programs.
 | `devices.camera` | Webcam | Can film you while it runs | Think twice |
 | `desktop.screen_sharing` | Screen sharing | Your screen or a window, for video calls | Think twice |
 | `desktop.x11` | X11 / XWayland | Such apps can read each other's typing | Think twice |
+
+By three other permissions an app may reach a program outside its sandbox, which can
+use your microphone, camera and screen, too: "Open links without asking", "SSH agent"
+and "All of /usr".
 
 ### Sound & microphone
 
@@ -255,9 +260,9 @@ On the command line, `sam-jail open` and `sam-jail run --open` hand it a file.
   keyring or KWallet, not only its own.
 - **Without it:** The app cannot keep its login there. It may ask you to sign in
   again after each start.
-- **Good to know:** It becomes Dangerous as soon as the app also has a way out:
-  "Network access", "Open links without asking" or "Open the file manager". It could
-  then send all your passwords away.
+- **Good to know:** It becomes Dangerous together with "Network access", "Open links
+  without asking" or "Open the file manager": the app could then easily send all your
+  passwords away. Without these, other ways out can remain.
 
 ### Other folders
 
@@ -304,7 +309,7 @@ says which and why.
 | Key | Name in SAM | In a few words | Rating |
 |---|---|---|---|
 | `desktop.wayland` | Wayland | Shows its windows, apart from other apps | Harmless |
-| `desktop.gpu` | GPU acceleration | Fast graphics, which most apps need | Some access |
+| `desktop.gpu` | GPU acceleration | Fast graphics, for games, films and web pages | Some access |
 | `devices.game_controllers` | Game controllers | Gamepads and joysticks | Some access |
 | `desktop.dbus` | Desktop services | File dialogs, printing, notifications | Harmless |
 | `desktop.media_keys` | Media controls | Media keys, and keeps the screen on | Harmless |
@@ -319,7 +324,8 @@ says which and why.
 - **With it:** It can show windows, and Wayland keeps apps apart: this one does not
   get what you type in other windows.
 - **Without it:** The app shows no window, unless "X11 / XWayland" is on.
-- **Good to know:** Leave it on for every app that has a window.
+- **Good to know:** Leave it on for every app that has a window. Some desktops cannot
+  keep apps apart so well. The app's log then says so.
 
 ### GPU acceleration
 
@@ -367,7 +373,9 @@ More on controllers:
   "Screen sharing". Printing and your desktop's file dialogs are missing too, but
   some apps bring a file dialog of their own.
 - **Good to know:** An app can send a notification under any name, also one that
-  looks like SAM's. So a notification is no proof of who sent it.
+  looks like SAM's. So a notification is no proof of who sent it. Without "Network
+  access" these services are a narrow way out, for example by the address of a
+  picture that your desktop loads.
 
 ### Media controls
 

@@ -725,14 +725,13 @@ pub fn page(
             true => format!("folder:{path}"),
             false => format!("files.user_folders.{}", path.to_lowercase()),
         };
-        let (line, short) = about(host.home(), &path, Some(shown.real.clone()));
-        let [short, words] = [&short, words].map(|says| {
-            let says = iter::once(says).chain(&shown.read_only_because);
-            says.cloned().collect::<Vec<_>>().join("; ")
-        });
+        let (line, at) = about(host.home(), &path, Some(shown.real.clone()));
+        let short = beside(&at, shown.read_only_because.as_slice());
+        let words = iter::once(words).chain(&shown.read_only_because);
+        let words: Vec<_> = words.cloned().collect();
         for row in rows.iter_mut().filter(|row| row["key"] == key) {
             (row["line"], row["short"]) = (json!(line), json!(short));
-            (row["rating"], row["words"]) = (json!(risk), json!(words));
+            (row["rating"], row["words"]) = (json!(risk), words.join("; ").into());
             row["choices"][access as usize + 1]["rating"] = json!(risk);
         }
     }
@@ -845,7 +844,7 @@ fn rows(
     let setting = |group: &str, row: Row, at: usize| {
         let (key, title, line, choices, label, _) = row;
         let mut through = json!({"value": "", "rating": ""});
-        let (line, short, reached, none) = match line {
+        let (line, path, reached, none) = match line {
             "" => {
                 let path = key.strip_prefix("folder:");
                 let name = path.unwrap_or(title.trim_end_matches(" folder"));
@@ -864,12 +863,17 @@ fn rows(
                     let level = level.1;
                     format!("The app still reaches this folder through {folder} ({level}).")
                 });
-                let (line, short) = about(host.home(), name, real.clone());
+                let (line, path) = about(host.home(), name, real.clone());
                 let none = real.filter(|real| matches!(real.try_exists(), Ok(false)));
                 let none = none.map(|real| not_there(&real)).unwrap_or_default();
-                (line, short, reached.unwrap_or_default(), none)
+                (line, path, reached.unwrap_or_default(), none)
             }
-            _ => (line.into(), String::new(), String::new(), String::new()),
+            _ => (
+                line.into(),
+                Default::default(),
+                String::new(),
+                String::new(),
+            ),
         };
         let brings = |(gives, _): &(&str, &str)| {
             if key == HIDE {
@@ -892,8 +896,7 @@ fn rows(
         };
         let all: Vec<_> = choices.iter().map(brings).collect();
         let (rating, words, read_only) = &all[at.max(1)];
-        let short: Vec<_> = iter::once(&short).chain(read_only).cloned().collect();
-        let short = short.join("; ");
+        let short = beside(&path, read_only);
         let each = iter::zip(choices, &all);
         let each = each.map(
             |(choice, brings)| json!({"value": choice.0, "title": choice.1, "rating": brings.0}),
@@ -995,9 +998,9 @@ fn rows(
 
 // The line of the folder `name`, a user folder's name or any other's path: which
 // one it is, and where it leads, if elsewhere. That is `now`; where SAM cannot tell,
-// the line says nothing of it. And the same for beside its switch, where the path alone
-// says which folder it is, with "~" for the home.
-fn about(home: &Path, name: &str, now: Option<PathBuf>) -> (String, String) {
+// the line says nothing of it. And for beside() its path, with "~" for the home, and
+// what the line says of the place, or nothing.
+fn about(home: &Path, name: &str, now: Option<PathBuf>) -> (String, [String; 2]) {
     let at = unjudged(home, name);
     let leads = now.filter(|now| *now != at);
     let leads = leads.map(|now| format!(", which leads to {} now", quoted(now)));
@@ -1008,7 +1011,19 @@ fn about(home: &Path, name: &str, now: Option<PathBuf>) -> (String, String) {
         true => "A folder beside those above".into(),
         false => format!("Your files in {path}"),
     };
-    (format!("{says}{leads}."), path + &leads)
+    (format!("{says}{leads}."), [path, leads])
+}
+
+// What stands beside the switch of a folder: its path, where it leads, and why SAM
+// shows it read-only. Where more than the path stands there, that is in quotes, or a
+// folder's name could pass for words of SAM's.
+fn beside([path, leads]: &[String; 2], read_only: &[String]) -> String {
+    let more = read_only.iter().map(|why| format!("; {why}"));
+    let more = leads.clone() + &more.collect::<String>();
+    match &more[..] {
+        "" => path.clone(),
+        _ => format!("\"{path}\"{more}"),
+    }
 }
 
 // What SAM says where a folder that is on leads to `place` and none is there. That is
