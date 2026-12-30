@@ -1690,7 +1690,8 @@ Let These Apps Do This? [Allow] With this change, the apps named in each line ma
 # for one app, and for two at once, SAM asks "nothing", or is content with a "y", or wants
 # "more" than that. Each setting is tried alone, and so are a start option, a folder, and
 # one that leads to another place. A line stands for all settings of which both are the
-# same, and names the first.
+# same, and names the first. The second part has the rows of a preset, by which the apps get
+# each setting there.
 when = ['''
 format = 1
 launch.variables.B = "b"
@@ -1708,20 +1709,29 @@ def says(script, *words):
     return (out.stdout + out.stderr).strip()
 
 sam, *apps = sys.argv[1:]
-told = {}
-for row in json.load(sys.stdin)["data"]["rows"]:
+data, told = json.load(sys.stdin)["data"], {}
+preset = data.get("presets")
+for row in (preset[0] if preset else data)["rows"]:
     if row["key"] and row["rating"]:
         key, does = row["key"], []
         off, on = [one["value"] for one in row["choices"][:2]] or ["", "new"]
+        change = f"{key}={on}"
+        if preset:
+            says("ask.py", sam, "preset:Each", "no", "true", change)
+            change = "like=preset:Each"
         for ids in apps[:1], apps:
-            said = says("type.py", "y", sam, "set", *ids, f"{key}={on}")
+            said = says("type.py", "y", sam, "set", *ids, change)
             does.append("nothing" if "SAM asked nothing" in said else {"0": "y", "1": "more"}[said[-1]])
             says("ask.py", sam, apps[0], "yes", "true", *apps[1:], f"{key}={off}")
+        if preset:
+            says("ask.py", sam, "preset:Each", "no", "true", f"{key}={off}")
         told.setdefault((row["asks"], *does), key)
 for (asks, one, two), key in told.items():
     print(f"{key} | {one} | {two} | {asks}")
 END
 "$0" --json info $app | python3 when.py "$0" $app $two; each $app $two
+echo; preset Each no true; preset Each no true "folder:$PWD/own=listed" "folder:$PWD/link=listed"
+"$0" --json presets | python3 when.py "$0" $app $two; held Each; each $app $two
 ''', '''
 network.access | y | y | SAM asks you before it gives it.
 desktop.links_unasked | more | more | SAM asks you, and a simple yes is not enough.
@@ -1729,6 +1739,14 @@ desktop.sound | nothing | nothing | SAM gives it to an app of yours without a qu
 files.user_folders.documents | nothing | nothing | SAM gives it to an app of yours without a question.
 folder:{root}/when/link | y | y | SAM gives it to an app of yours without a question, but for a folder that leads to another place.
 engine.nested_sandboxes | nothing | y | SAM gives it to an app of yours without a question, but asks before several get it.
+files.folders_off=['{root}/when/link', '{root}/when/own'] format=1
+files.folders_off=['{root}/when/link', '{root}/when/own'] format=1
+
+{"data": {"preset": "Each"}, "ok": true}
+{"data": {"preset": "Each"}, "ok": true}
+network.access | y | y | SAM asks you before it gives it.
+desktop.links_unasked | more | more | SAM asks you, and a simple yes is not enough.
+files.folders_off=['{root}/when/link', '{root}/when/own'] format=1
 files.folders_off=['{root}/when/link', '{root}/when/own'] format=1
 files.folders_off=['{root}/when/link', '{root}/when/own'] format=1
 ''']
