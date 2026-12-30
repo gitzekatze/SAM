@@ -683,6 +683,8 @@ impl List<'_> {
                 continue;
             }
             let name = label(name, &["sam-dim"]);
+            // One that wraps cannot ask for a width: the toolkit warns.
+            name.set_wrap(false);
             name.set_width_chars(13);
             name.set_yalign(0.0);
             let says = label(says, &[]);
