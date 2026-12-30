@@ -2488,7 +2488,7 @@ desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/own', 'ac
 Set "Bare" Back as You Saved It? [Go Back] SAM takes from appimage-app-1: "Network access", "Wayland", "Desktop services", "/own"
 Start options stay as they are
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
-{"data": null, "error": "You have no group \"None\" with appimage-app-1", "ok": false}
+{"data": null, "error": "This app is in no group of that name", "ok": false}
 {"data": null, "error": "\"../Office\" is no name for a preset
 {"data": null, "error": "SAM cannot use your group \"Office\": it is damaged, or a newer SAM saved it. Delete it before you save another by this name", "ok": false}
 desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] files.folders_off=['/old'] format=1 launch.arguments=--other network.access=full

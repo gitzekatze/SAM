@@ -19,6 +19,7 @@
 //   sam-jail [--json] remove preset:NAME [--yes]
 //   sam-jail [--json] set group:NAME ID...
 //   sam-jail [--json] set group:NAME TEXT --where group:NAME TEXT
+//   sam-jail [--json] set ID... like=group:NAME
 //   sam-jail [--json] remove group:NAME [--yes]
 //   sam-jail [--json] stop ID
 //   sam-jail [--json] logs ID [N]
@@ -107,7 +108,8 @@
 // each setting that they had then (sam::groups). set saves the apps ID as one, all of them
 // or none, also in place of another, and remove deletes it, which changes no app. Both reply
 // as set does for apps, but no app is in `apps`: `undo` and `redo` hold the group's name and
-// a text of what it held, and set takes one behind the other and --where, too.
+// a text of what it held, and set takes one behind the other and --where, too. "like" with
+// "group:NAME" gives apps of the group the settings that they had then, and always asks.
 // stop asks each running start of an app to close, as a logout does, and does not
 // wait for its end (run::stop). logs shows what SAM kept of the app's last start,
 // or with N of the Nth last, up to 5. doctor checks whether this computer can run
@@ -330,6 +332,8 @@ SAM runs AppImages in a sandbox. Usage: sam-jail [--json] COMMAND
                        give apps what SAM proposed for them, and no more
   remove preset:NAME   delete a preset, with --yes unasked
   set group:NAME ID... save apps as a group, with their settings
+  set ID... like=group:NAME
+                       set apps back to the settings saved with a group
   remove group:NAME    delete a group, with --yes unasked
   review ID            confirm settings that changed outside SAM
       --checksum SUM       only those that SAM showed with this checksum
@@ -431,9 +435,9 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
             .then(|| preset(name, None, yes))
             .and_then(ended);
     }
-    if let Some(name) = target.to_str().and_then(|id| id.strip_prefix("group:")) {
-        let words: Option<Vec<_>> = rest.iter().map(|word| word.to_str()).collect();
-        return ended(grouped(what.to_str()?, name, &words?).transpose()?);
+    if id.starts_with("group:") {
+        let words: Option<Vec<_>> = args.iter().map(|word| word.to_str()).collect();
+        return ended(grouped(&words?).transpose()?);
     }
     match (what.to_str()?, rest) {
         ("uninstall", []) => return ended(uninstalled(Some(keeps(target)?), more)),
@@ -686,7 +690,7 @@ fn page<'a>(rows: impl Iterator<Item = &'a Value>) -> Vec<String> {
 //
 // `first` may also be a preset, "preset:NAME", but then no app stands beside it.
 // There may be no change of it, and "like" names an app, while for an app it names
-// a preset or SAM's proposal.
+// a preset, a group or SAM's proposal.
 //
 // Behind --where come the same apps and settings again, each setting with the value
 // that it must still have for SAM to change it. Any slip there makes it None too, as
@@ -736,7 +740,10 @@ fn changes<'a>(first: &'a str, words: &[&'a str]) -> Option<Vec<apps::Changes<'a
         }
     }
     let like = |apps: &apps::Changes| match apps.1[..] {
-        [("like", from)] => (preset(from) || from == apps::PROPOSAL) != preset(first),
+        [("like", from)] => {
+            let group = from.starts_with("group:");
+            (group || preset(from) || from == apps::PROPOSAL) != preset(first)
+        }
         _ => apps.1.iter().all(|change| change.0 != "like"),
     };
     let alone = matches!(&all[..], [(ids, ..)] if ids.len() == 1);
@@ -763,21 +770,21 @@ fn preset(
     Ok((said, json!({ "preset": name })))
 }
 
-// Does `what`, set or remove, with the group `name` by the words behind it (groups.rs): it
-// saves the apps of these IDs, has it be again what a text says, or deletes it. Any other
-// words are no command.
-fn grouped(what: &str, name: &str, words: &[&str]) -> Result<Option<(String, Value)>, Error> {
+// Does what `words` say, set or remove with a group (groups.rs): it saves the apps of the
+// IDs there, has it be again what a text says, or deletes it. Any others are no command.
+fn grouped(words: &[&str]) -> Result<Option<(String, Value)>, Error> {
     let home = &needed("HOME")?;
+    let name = words[1].strip_prefix("group:").unwrap_or_default();
     let next = "Give it on a terminal, or remove the group with --yes";
-    let yes = (!words.is_empty()).then_some(true);
+    let yes = words.get(2).map(|_| true);
     let ask = |asked: &Question| agreed(yes, next, asked, &mut None).map(drop);
-    let (did, data) = match (what, words) {
-        ("remove", [] | ["--yes"]) => ("deleted", groups::remove(home, name, ask)?),
-        ("set", [to, "--where", same, still]) if same.strip_prefix("group:") == Some(name) => {
+    let (did, data) = match words {
+        ["remove", _] | ["remove", _, "--yes"] => ("deleted", groups::remove(home, name, ask)?),
+        ["set", is, to, "--where", same, still] if is == same => {
             ("changed", groups::back(home, name, to, still)?)
         }
-        ("set", [_, ..]) if words.iter().all(|id| AppId::new(id).is_ok()) => {
-            ("saved", groups::save(home, name, words)?)
+        ["set", _, ids @ ..] if !ids.is_empty() && ids.iter().all(|id| AppId::new(id).is_ok()) => {
+            ("saved", groups::save(home, name, ids)?)
         }
         _ => return Ok(None),
     };

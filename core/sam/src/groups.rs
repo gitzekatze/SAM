@@ -1,8 +1,9 @@
 // A person's groups: apps that they chose together and saved under a name, to choose
 // them again later, with how each of these was set then.
 //
-// A group gives nothing by itself, and no app changes when it does. So its file has no
-// check, as a preset's has none, and SAM asks only before it deletes one.
+// A group gives nothing by itself: an app goes back to what it holds only once the person
+// said yes to all of that (apps::set). So its file has no check, as a preset's has none.
+// Else no app changes when a group does, and SAM asks only before it deletes one.
 //
 // Each group is a file in the folder of the presets, and what presets.rs says of theirs
 // holds for it too: no app reaches it, a damaged one spoils no other, and SAM reads at
@@ -58,7 +59,7 @@ fn parse(home: &Path, name: &str, text: &str) -> Result<Group, Error> {
 
 // The group `name`, which has no apps where there is none. A file that SAM cannot read
 // is a damaged one.
-fn read(home: &Path, name: &str) -> Result<Group, Error> {
+pub(crate) fn read(home: &Path, name: &str) -> Result<Group, Error> {
     match read_text(&file(home, name, END)?, false) {
         Err(e) if e.kind() == NotFound => Ok(Group::new()),
         text => parse(home, name, &text.unwrap_or_default()),
@@ -77,10 +78,7 @@ fn store(home: &Path, name: &str, was: Group, is: Group) -> Result<Value, Error>
         return Err(failed(why));
     }
     if gone {
-        match fs::remove_file(&file) {
-            Err(e) if e.kind() != NotFound => return Err(crate::failed(&file, e)),
-            _ => {}
-        }
+        fs::remove_file(&file).map_err(|e| crate::failed(&file, e))?;
     } else {
         file.parent().map(private_folders);
         replace(&file, &new)?;
@@ -106,9 +104,9 @@ pub fn save(home: &Path, name: &str, ids: &[&str]) -> Result<Value, Error> {
 // Has the group `name` be again what the text `to` says, but only where it still is what
 // `still` says.
 pub fn back(home: &Path, name: &str, to: &str, still: &str) -> Result<Value, Error> {
-    let [to, still] = [to, still].map(|text| parse(home, name, text));
-    let (to, was) = (to?, read(home, name)?);
-    if was != still? {
+    let parse = |text| parse(home, name, text);
+    let (to, was) = (parse(to)?, read(home, name)?);
+    if was != parse(still)? {
         let answer = "changed-since";
         let name = quoted(name);
         let why = format!("Your group {name} was changed since, so it stays as it is");
@@ -151,22 +149,21 @@ pub(crate) fn without(home: &Path, id: &str) -> Vec<String> {
     names(home, END).iter().filter_map(takes).collect()
 }
 
-// All groups, each with its apps and how many of their settings are others by now, or
-// `says` why SAM cannot use it. An app that SAM cannot read, or that needs a review,
-// counts for none.
+// All groups, each with its apps, or `says` why SAM cannot use it. `changes` holds how
+// many settings of an app are others by now, where there are any. An app that SAM cannot
+// read, or that needs a review, counts for none.
 pub(crate) fn list(home: &Path) -> Vec<Value> {
     let shows = |name: &String| {
-        let (group, says) = match read(home, name) {
-            Ok(group) => (group, String::new()),
-            Err(why) => (Group::new(), why.to_string()),
-        };
+        let group = read(home, name);
+        let says = group.as_ref().err().map(ToString::to_string);
+        let group = group.unwrap_or_default();
         let changes = group.iter().filter_map(|(id, was)| {
             let app = Record::kept(home, &AppId::new(id).ok()?, true).ok()?.1;
-            Some(apps::others(&app, was))
+            Some((id, apps::others(&app, was).len())).filter(|app| app.1 > 0)
         });
-        let changes: usize = changes.sum();
-        let apps: Vec<_> = group.keys().collect();
-        json!({"name": name, "says": says, "apps": apps, "changes": changes})
+        json!({"name": name, "says": says.unwrap_or_default(),
+               "apps": group.keys().collect::<Vec<_>>(),
+               "changes": changes.collect::<BTreeMap<_, _>>()})
     };
     names(home, END).iter().map(shows).collect()
 }
