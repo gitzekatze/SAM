@@ -251,6 +251,17 @@ pub struct Row {
     pub choices: Vec<Choice>,
 }
 
+impl Settings {
+    // Its rows as a page in SAM's groups has them: SAM gives them in the order of its
+    // areas.
+    pub fn grouped(&self) -> Vec<&Row> {
+        let group = |row: &&Row| (self.groups.iter()).position(|group| group.title == row.group);
+        let mut rows: Vec<_> = self.rows.iter().collect();
+        rows.sort_by_key(group);
+        rows
+    }
+}
+
 impl Row {
     // Whether it is off. The word is a text like any other where there is no choice.
     pub fn off(&self) -> bool {

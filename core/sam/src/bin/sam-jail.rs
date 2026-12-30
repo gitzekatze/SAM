@@ -183,12 +183,18 @@
 // - locations: a location's path as it may be `shown`, and the `path` of what was
 //   `added`, or an empty one.
 // - info: what list has of the app, which entries of `others` start its AppImage
-//   without SAM, the `groups` of its page in their order, each with its `title`
-//   and a `line` of what it is about, and its `rows` in the same order, each with
-//   the title of its `group`. The `risk` is the rating of all that is on, and
-//   `raises` a sentence on what raises it. A row has a short `title` and a `line`
-//   of what it is for, which names a user folder's place, and where any folder
-//   leads, if that is elsewhere. Its `words` (sam::risk) say what it gives the
+//   without SAM, the `areas` of its page in their order, and its `rows` in the same
+//   order, each with the title of its `area`, or an empty one where it is no
+//   permission. An area has its `title`, and `reached` names what is on in another
+//   one, but by which the app gets at what this one is about, or is empty. The
+//   `risk` is the rating of all that is on, and `raises` a sentence on what raises
+//   it. A row has a short `title` and a `line` of what it is for, which names a user
+//   folder's place, and where any folder leads, if that is elsewhere. For beside its
+//   switch it has a few words (`short`), of a folder its path, and `more` explains it
+//   in three texts: what the app can do with it, what is missing `without` it, and
+//   what is good to `know`. All of these may be empty. The `groups`, each with a
+//   `title` and a `line` of what it is about, and the `group` of a row are the parts
+//   of today's page in the window. Its `words` (sam::risk) say what it gives the
 //   app beside the rest, for one that is off what its first choice would give,
 //   and at the end why SAM shows its folder read-only although the app may change
 //   it; for one rated "refused" they say why a place rule refuses it. Each of its
@@ -210,13 +216,13 @@
 //   setting that a person sets for several apps at once and that a preset holds,
 //   "apps" for one that they set so too, but no preset holds, and "app" for one that
 //   is only on an app's own page. Of several apps there are only
-//   `risk`, `raises`, `groups`, `rows` and `left_out`, a sentence for each app that
+//   `risk`, `raises`, `areas`, `groups`, `rows` and `left_out`, a sentence for each app that
 //   SAM cannot show. A setting has a row for each value that it has among them,
 //   with the `apps` that have it; that list is empty in any other reply.
 // - presets: its `presets` in the order of their names, each with its `name`, which
 //   may be shown, what SAM `says` where it cannot use it, else empty, and `risk`,
-//   `raises`, `groups` and `rows` as info has them, but only the rows that a preset
-//   holds.
+//   `raises`, `areas`, `groups` and `rows` as info has them, but only the rows that a
+//   preset holds.
 // - doctor: its `points`, a list in their order, each with its `name`, its
 //   `state` ("ok", "warning", "missing", and for the last one "not checked")
 //   and what it `says`. It ends with 1 where the check did not finish.
@@ -234,7 +240,7 @@
 //
 // The question about a new app without a file handed in has a page
 // (apps::page): `calls`, `shown` and `says` may be shown as they are, and `rows`,
-// `groups`, `risk` and `raises` have the form of info's. Each line of the
+// `areas`, `groups`, `risk` and `raises` have the form of info's. Each line of the
 // question's `may` is in the `words` of a row that is on, with the same place
 // where it names a folder. There the answer may also be a change, a line of JSON
 // such as ["network.access","off"], with the `key` of a row and the value of one
@@ -601,8 +607,14 @@ fn informed(ids: &[&str]) -> Result<(String, Value), Error> {
 fn page<'a>(rows: impl Iterator<Item = &'a Value>) -> Vec<String> {
     let (mut lines, mut block) = (vec![], "");
     for row in rows {
-        let [group, key, title, value, rating, words] =
-            ["group", "key", "title", "value", "rating", "words"].map(|key| text(row, key));
+        let [area, key, title, value, rating, words] =
+            ["area", "key", "title", "value", "rating", "words"].map(|key| text(row, key));
+        // What is no permission has none.
+        let name = if area.is_empty() {
+            text(row, "group")
+        } else {
+            area
+        };
         // What adds a folder or a variable, and launch arguments that are not there.
         if value.is_empty() && !key.is_empty() {
             continue;
@@ -612,9 +624,9 @@ fn page<'a>(rows: impl Iterator<Item = &'a Value>) -> Vec<String> {
             [] => title.into(),
             _ => format!("{title} for {}", of.join(", ")),
         };
-        if block != group {
-            lines.push(group.into());
-            block = group;
+        if block != name {
+            lines.push(name.into());
+            block = name;
         }
         // "think-twice" reads "Think twice", as Risk writes it.
         let mut rating = rating.replace('-', " ");

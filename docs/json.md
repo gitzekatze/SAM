@@ -57,8 +57,8 @@ window or for people, and may change or go at any time.
 | `remove` | `app`, `left` | |
 | `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `failed`, `lost`, `shown`; in `apps` and `left` `path`, `terminal` |
 | `locations` | `locations`: `path` | `added`, `shown` |
-| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `others`, `risk`, `raises`, `groups` with `title` and `line`; in `rows` `group`, `title`, `line`, `words`, `label`, `proposal`, `hint`, `lacks`, `reached`, `apps`, `scope`, and the `title` and `rating` of a choice |
-| `presets` | `presets`: `name` | in `presets` `says`, `risk`, `raises`, `groups` with `title` and `line`, and `rows` with `key`, `value`, `rating`, `choices`, `group`, `title`, `line`, `words`, `label`, `proposal`, `hint`, `lacks`, `reached`, `apps`, `scope` |
+| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `others`, `risk`, `raises`, `areas` with `title` and `reached`, `groups` with `title` and `line`; in `rows` `area`, `group`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `label`, `proposal`, `hint`, `lacks`, `reached`, `apps`, `scope`, and the `title` and `rating` of a choice |
+| `presets` | `presets`: `name` | in `presets` `says`, `risk`, `raises`, `areas` with `title` and `reached`, `groups` with `title` and `line`, and `rows` with `key`, `value`, `rating`, `choices`, `area`, `group`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `label`, `proposal`, `hint`, `lacks`, `reached`, `apps`, `scope` |
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
 | `stop` | `asked` | |
 | `logs` | `text` | |
@@ -97,6 +97,13 @@ window or for people, and may change or go at any time.
   among its `choices`, as it is no value that a row can have. `reached` is a sentence
   where a folder is off but lies in one that is on, so that the app reaches it all the
   same, also for a folder such as Documents, and else empty.
+- `areas` are the parts of an app's page, and `rows` stand in their order. The `area` of
+  a row is the title of one, or empty where the row is no permission. `reached` of an
+  area names the settings that are on in another one, but by which the app also gets at
+  what this one is about, as by X11 at your files. `short` says a row in a few words, or
+  holds the path of a folder. `more` explains it in three texts, which stand in
+  [Permissions](permissions.md) too: what the app can do `with` it, what is missing
+  `without` it, and what is good to `know`. All of these may be empty.
 - `scope` in a row is `preset` for a setting that the window changes for several
   apps at once and that a preset holds, `apps` for one that it changes so too, but
   no preset holds, and `app` for one that it shows only on an app's own page. The

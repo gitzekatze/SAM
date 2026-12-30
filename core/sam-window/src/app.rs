@@ -432,7 +432,7 @@ impl AppPage {
         }
         let (mut off, mut group) = (String::new(), "");
         let shown = self.shown.borrow();
-        let rows = shown.iter().flat_map(|shown| &shown.info.settings.rows);
+        let rows = shown.iter().flat_map(|shown| shown.info.settings.grouped());
         for row in rows.filter(|row| row.off() && !["", "refused"].contains(&&row.rating[..])) {
             match row.group == group {
                 true => off.push_str(", "),
@@ -641,7 +641,7 @@ impl Main {
             advice.add(&ask::hint(note, ""));
         }
         let (mut title, mut group, mut changed) = ("", ask::group(""), None);
-        for one in &settings.rows {
+        for one in settings.grouped() {
             if one.group != title {
                 title = &one.group;
                 let about = settings.groups.iter().find(|about| about.title == title);
