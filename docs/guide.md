@@ -4,11 +4,10 @@ SAM runs AppImages in a sandbox. An AppImage is a Linux app in a single file,
 which usually may do everything that you may do. A sandbox is a closed room for
 an app: it sees only what you allow.
 
-You can use SAM in its window or on the command line. Both do the same, but for
-two things that only the command line does: removing SAM as a whole, and
-[giving an app options for each start](#give-an-app-options-for-each-start). Start
-the window from your application menu or with `sam-jail-gui`. `sam-jail help` lists
-all commands, and so does `--help` right behind a command.
+You can use SAM in its window or on the command line. Both do the same, but only
+the command line removes SAM as a whole. Start the window from your application menu
+or with `sam-jail-gui`. `sam-jail help` lists all commands, and so does `--help` right
+behind a command.
 
 SAM's window shows your apps on the left. Click one, or press Enter on it, and
 SAM shows its page on the right. A narrow window shows one side at a time, and
