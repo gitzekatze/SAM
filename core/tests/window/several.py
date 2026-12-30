@@ -25,6 +25,7 @@ write("proposed.toml", asked["permissions"])
 sure = "--permissions", "proposed.toml", "--checksum", asked["checksum"]
 run("sam-jail", "add", "asks.AppImage", *sure, "--yes")
 run("sam-jail", "add", "calm.AppImage", "--yes")
+run("mkdir", f"{apps}calm-1/home")  # Which the first start makes else.
 write(f"{apps}calm-1/home/fails", "")
 assert subprocess.run(["sam-jail", "run", "appimage-calm-1"], check=False).returncode != 0
 
