@@ -194,14 +194,23 @@ fn comes(row: &gtk::Widget, waited: bool) {
     });
 }
 
+// `top` and all that is in it, in the order of the page, but for what a gtk::Expander holds
+// while it is folded.
+pub fn tree(top: &gtk::Widget) -> Vec<gtk::Widget> {
+    let mut parts = vec![top.clone()];
+    let mut next = top.first_child();
+    while let Some(one) = next {
+        parts.extend(tree(&one));
+        next = one.next_sibling();
+    }
+    parts
+}
+
 // Has a screen reader hear of all in `top` whether it works now: the toolkit tells
 // it only of what is grey by itself, not of what is in something grey.
 pub fn grey(top: &gtk::Widget) {
-    top.update_state(&[gtk::accessible::State::Disabled(!top.is_sensitive())]);
-    let mut next = top.first_child();
-    while let Some(one) = next {
-        grey(&one);
-        next = one.next_sibling();
+    for one in tree(top) {
+        one.update_state(&[gtk::accessible::State::Disabled(!one.is_sensitive())]);
     }
 }
 

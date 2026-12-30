@@ -7,7 +7,7 @@
 // sam-jail keeps the presets, and says what each one holds and how risky that is. It
 // also refuses a name, and asks before a preset is replaced, deleted or applied.
 
-use crate::app::{Last, Set, Sheet};
+use crate::app::{named, Last, Set, Sheet};
 use crate::call::{sam, Failed, Preset, Presets};
 use crate::parts::sign;
 use crate::window::{bar, page, Main};
@@ -119,13 +119,13 @@ impl Main {
 
     // The block "My Presets" for the page of the apps `ids`: the field that saves the
     // settings of one app, and the list to apply a preset from, which does `set`, once
-    // there is a preset. `each` gets that list, and so does who asks for the block.
+    // there is a preset. `each` gets that list.
     pub fn block(
         self: &Rc<Self>,
         ids: &[String],
         set: &Set,
         each: &dyn Fn(&gtk::Widget),
-    ) -> [gtk::Widget; 2] {
+    ) -> impl IsA<gtk::Widget> {
         let group = ask::leads(
             "My Presets",
             "A preset is a set of permissions under a name.",
@@ -149,8 +149,7 @@ impl Main {
             .bidirectional()
             .sync_create()
             .build();
-        // Like the row of a setting, by which a new read finds it (Sheet::place()).
-        row.set_widget_name("\nlike");
+        row.set_widget_name(&named("", "like"));
         let hides: &gtk::Widget = if let [id] = ids {
             group.add(&field(self, Some(format!("like={id}"))));
             row.upcast_ref()
@@ -175,9 +174,8 @@ impl Main {
         ));
         row.add_suffix(&apply);
         group.add(&row);
-        let row = row.upcast();
-        each(&row);
-        [group.upcast(), row]
+        each(row.upcast_ref());
+        group
     }
 }
 
@@ -243,7 +241,7 @@ fn list(main: &Rc<Main>, sheet: &Rc<Sheet>) {
          of an app on its page. Apply it there, or to several apps on their page.",
     );
     shown.add(&group);
-    let (last, _) = sheet.last.take();
+    let last = sheet.last.take();
     let mut top = None;
     if main.shelf.adds.get() {
         let field = field(main, None);
@@ -291,10 +289,10 @@ fn list(main: &Rc<Main>, sheet: &Rc<Sheet>) {
     for row in &rows {
         group.add(row);
     }
-    let at = all.iter().flatten().position(|one| one.name >= last);
-    let at = at.unwrap_or(rows.len() - 1);
-    let changed = (!last.is_empty()).then(|| rows[at].clone());
-    sheet.shows(&shown, changed, top.or(rows.first().cloned()));
+    let at = all.iter().flatten().position(|one| one.name >= last.0);
+    // It takes the name, too, by which the page finds it (find()).
+    rows[at.unwrap_or(rows.len() - 1)].set_widget_name(&named("", &last.0));
+    sheet.shows(&shown, &last, top.or(rows.first().cloned()));
 }
 
 // Opens the page of the preset `name`, which the next read shows, but not over another
@@ -349,10 +347,9 @@ fn one(main: &Rc<Main>, sheet: &Rc<Sheet>) {
         ids: None,
         asks: None,
         opens: &sheet.opens,
-        last: &sheet.place(),
         set: &set,
         each: &|_| {},
     };
-    let shown = list.shows(&page);
-    sheet.shows(&page.bin, shown.changed, Some(shown.top));
+    let (top, _) = list.shows(&page);
+    sheet.shows(&page.bin, &sheet.place(), Some(top));
 }

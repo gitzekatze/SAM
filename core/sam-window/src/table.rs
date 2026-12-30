@@ -13,13 +13,13 @@
 // The cells of each line scroll to the side, all by one adjustment, below the head and
 // beside the names, which so stay in sight. The lines scroll below the head, too.
 
-use crate::app::{self, Last, Set};
+use crate::app::{self, named, Set};
 use crate::call::{App, Area, Choice, Group, Row, Settings};
-use crate::panel::{explains, judges, mark, named, on, refused, sign, stranger, titles, unknown};
+use crate::panel::{explains, judges, mark, on, refused, sign, stranger, titles, unknown};
 use crate::panel::{Columns, Marks, Page, NARROW, TINY};
 use crate::parts::{beside, column, list, text, DOWN};
 use crate::signs::{picture, Sign};
-use crate::window::{focus, Main};
+use crate::window::{focus, tree, Main};
 use crate::{ask, panel};
 use adw::prelude::*;
 use adw::{gdk, gio, glib, gtk};
@@ -56,7 +56,6 @@ pub struct Table<'a> {
     pub settings: &'a Settings,
     pub place: &'a Rc<Place>,
     pub opens: &'a Marks,
-    pub last: &'a Last,
     pub set: &'a Set,
     pub only: Only,
 }
@@ -205,32 +204,29 @@ impl Table<'_> {
         Some(Line { one, cells })
     }
 
-    // Adds all of it to `page`. Gives the row that has the keyboard first, and what was
-    // changed last, if anything.
-    pub fn shows(&self, page: &Page) -> (Option<gtk::Widget>, Option<gtk::Widget>) {
+    // Adds all of it to `page`. Gives the row that has the keyboard first.
+    pub fn shows(&self, page: &Page) -> Option<gtk::Widget> {
         let (rows, many) = (&self.settings.rows, self.apps.len());
         let (columns, areas) = (Columns::new(), self.settings.areas());
         let (turns, views) = (Turns::default(), adw::ToggleGroup::new());
         let list = list("Permissions", &[]);
         let advice = ask::advice();
-        let (mut parts, mut seen, mut differ, mut odd) = (vec![], vec![], 0, false);
-        let mut near = None;
+        let (mut seen, mut differ, mut odd) = (vec![], 0, false);
         for area in &areas {
             let mut keys: Vec<_> = rows.iter().filter(|one| one.area == area.title).collect();
             keys.dedup_by(|one, other| one.key == other.key);
             let band = gtk::ListBoxRow::new();
             list.append(&band);
             // One app's page adds a folder or a variable, so that this is for that app alone.
-            // Where a folder goes from all lists, the keyboard comes to the heading.
-            if keys.iter().any(|one| one.key == "folder:") {
-                near = Some(band.clone().upcast());
-            }
+            // The heading has the name of that line, so that the keyboard comes there where a
+            // folder goes from all lists (app::find()).
+            let adds = keys.iter().any(|one| one.key == "folder:");
+            band.set_widget_name(&named("", if adds { "folder:" } else { &area.title }));
             keys.retain(|one| !["folder:", "variable:"].contains(&&one.key[..]));
             let mut inside = vec![];
             for one in keys {
                 let row = gtk::ListBoxRow::builder().name(named("", &one.key)).build();
                 list.append(&row);
-                parts.push(row.clone().upcast());
                 let Some(line) = self.line(&one.key) else {
                     continue;
                 };
@@ -238,7 +234,7 @@ impl Table<'_> {
                 let single = many > 2 && line.known();
                 let lacks = self.ids(&line, |cell| !cell.is_some_and(on));
                 let frame = lacks.first().filter(|_| single && lacks.len() == 1);
-                let text = self.fill(&line, &who, &row, &columns, frame, &mut parts);
+                let text = self.fill(&line, &who, &row, &columns, frame);
                 seen.extend(line.cells.iter().map(|cell| cell.map_or(Sign::Off, sign)));
                 differ += usize::from(who.len() > 1);
                 odd |= frame.is_some();
@@ -262,7 +258,6 @@ impl Table<'_> {
                 }
             }
             self.band(area, &band, inside, &columns, &turns);
-            parts.push(band.upcast());
         }
         let mut top = list.first_child();
         if let Some(warns) = panel::warns(rows, |one, says| self.of(&one.apps, says)) {
@@ -286,16 +281,9 @@ impl Table<'_> {
             page.add(&advice);
         }
         columns.follow(page);
-        climbs(&list, &parts);
+        climbs(&list);
         turn(&turns);
-        // A line that is out of sight by now leaves the keyboard to the one above it.
-        let gone = || near.filter(|_| self.last.0.starts_with("folder:"));
-        let mut changed = panel::find(self.last, &parts).or_else(gone);
-        let line = |part: &gtk::Widget| part.ancestor(gtk::ListBoxRow::static_type());
-        while let Some(row) = changed.as_ref().and_then(line).filter(|r| !r.get_visible()) {
-            changed = row.prev_sibling();
-        }
-        (top, changed)
+        top
     }
 
     // Whether all apps run, so that SAM would change none.
@@ -600,7 +588,6 @@ impl Table<'_> {
         let (line, signs) = self.beside(&name, &every, &cells, columns, false);
         row.set_child(Some(&line));
         row.set_css_classes(&["sam-area"]);
-        row.set_widget_name(&named("", &area.title));
         ask::call(row, &area.title);
         let how = self.apps.iter().zip(&worst);
         let how = how.map(|(app, sign)| format!("{}: {}", app.name, sign.says()));
@@ -655,8 +642,7 @@ impl Table<'_> {
 
     // Fills `row` with the `line` of a setting, and gives its explanation, which is out of
     // sight until the person opens it: `who` has it how, and then the same as on the page of
-    // one app. The app `frame` alone lacks what all others have. Adds what changes the
-    // setting to `parts`.
+    // one app. The app `frame` alone lacks what all others have.
     fn fill(
         &self,
         line: &Line,
@@ -664,7 +650,6 @@ impl Table<'_> {
         row: &gtk::ListBoxRow,
         columns: &Columns,
         frame: Option<&String>,
-        parts: &mut Vec<gtk::Widget>,
     ) -> gtk::Box {
         let one = line.one;
         let dim = line.cells.iter().flatten().all(|cell| !on(cell));
@@ -682,11 +667,10 @@ impl Table<'_> {
         let picture = picture(&one.key);
         columns.below(NARROW, &picture, &[("visible", &false)]);
         let name = beside(8, &[&picture, &title]);
-        let (count, every) = self.every(line, who, parts);
+        let (count, every) = self.every(line, who);
         let cell = |(at, app): (usize, &App)| {
             let cell = self.cell(line, at, frame == Some(&app.app));
             cell.set_widget_name(&named(&app.app, &one.key));
-            parts.push(cell.clone());
             cell
         };
         let cells: Vec<_> = self.apps.iter().enumerate().map(cell).collect();
@@ -780,12 +764,7 @@ impl Table<'_> {
     // What sets the `line` for all apps, and how many have it, also in words alone. Where the
     // window does not know how it stands for each, or each has a text of its own, there are
     // only the words.
-    fn every(
-        &self,
-        line: &Line,
-        who: &[(String, Vec<usize>)],
-        parts: &mut Vec<gtk::Widget>,
-    ) -> (String, gtk::Box) {
+    fn every(&self, line: &Line, who: &[(String, Vec<usize>)]) -> (String, gtk::Box) {
         let (one, many) = (line.one, self.apps.len());
         let has = self.ids(line, |cell| cell.is_some_and(on));
         let lacks = self.ids(line, |cell| !cell.is_some_and(on));
@@ -853,7 +832,6 @@ impl Table<'_> {
             own.set_widget_name(&named(part, &one.key));
             own.set_sensitive(!self.still());
             all.append(own);
-            parts.push(own.clone());
         }
         if own.len() == 1 {
             all.append(&says);
@@ -888,10 +866,10 @@ impl Table<'_> {
                 opens.add_css_class("flat");
                 // An app without this variable has the line that adds one.
                 let key = cell.map_or("variable:".into(), |_| key);
-                let main = self.main.clone();
+                let (main, area) = (self.main.clone(), one.area.clone());
                 opens.connect_clicked(move |_| {
                     main.turns();
-                    app::open_at(&main, &ids[0], &key);
+                    app::open_at(&main, &ids[0], &area, &key);
                 });
                 opens.upcast()
             }
@@ -939,9 +917,8 @@ impl Table<'_> {
 }
 
 // Has the keys Up and Down lead from a cell of `list` to the one above or below it, or from
-// the switch of a line to the next: the `parts` stand in the order of the lines.
-fn climbs(list: &gtk::ListBox, parts: &[gtk::Widget]) {
-    let parts: Vec<_> = parts.iter().map(|part| part.downgrade()).collect();
+// the switch of a line to the next, by the names of these parts (app::named()).
+fn climbs(list: &gtk::ListBox) {
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     keys.connect_key_pressed(clone!(
@@ -950,13 +927,18 @@ fn climbs(list: &gtk::ListBox, parts: &[gtk::Widget]) {
         #[upgrade_or]
         glib::Propagation::Proceed,
         move |_, key, _, _| {
-            let parts: Vec<_> = parts.iter().filter_map(glib::WeakRef::upgrade).collect();
+            let up = key == gdk::Key::Up;
             let at = list.root().and_then(|root| root.focus());
-            let is = |part: &gtk::Widget| at.iter().any(|at| at == part || at.is_ancestor(part));
+            let Some(at) = at.filter(|_| up || key == gdk::Key::Down) else {
+                return glib::Propagation::Proceed;
+            };
             let column = |part: &gtk::Widget| {
                 let name = part.widget_name();
                 name.split_once('\n').map(|(of, _)| of.to_owned())
             };
+            let parts = tree(list.upcast_ref()).into_iter();
+            let parts: Vec<_> = parts.filter(|part| column(part).is_some()).collect();
+            let is = |part: &gtk::Widget| at == *part || at.is_ancestor(part);
             let here = parts.iter().rposition(is);
             let own = here.and_then(|at| column(&parts[at]));
             let (Some(here), Some(own)) = (here, own.filter(|own| !own.is_empty())) else {
@@ -965,10 +947,9 @@ fn climbs(list: &gtk::ListBox, parts: &[gtk::Widget]) {
             let fits = |part: &&gtk::Widget| {
                 part.is_mapped() && part.is_sensitive() && column(part).as_ref() == Some(&own)
             };
-            let next = match key {
-                gdk::Key::Up => parts[..here].iter().rev().find(fits),
-                gdk::Key::Down => parts[here + 1..].iter().find(fits),
-                _ => None,
+            let next = match up {
+                true => parts[..here].iter().rev().find(fits),
+                false => parts[here + 1..].iter().find(fits),
             };
             next.is_some_and(|next| next.grab_focus()).into()
         }

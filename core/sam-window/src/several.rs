@@ -9,7 +9,7 @@
 // the chosen ones. So to choose an app asks nothing, and the search finds an app also by
 // what it may do. The page rates nothing: how risky each row is comes from sam-jail.
 
-use crate::app::{self, Set, Sheet};
+use crate::app::{self, Last, Set, Sheet};
 use crate::call::{sam, App, Row, Settings};
 use crate::groups::Card;
 use crate::left::side;
@@ -468,7 +468,7 @@ impl Several {
     pub fn show(self: &Rc<Self>, nowhere: bool) {
         let (chosen, info) = (self.ids(false), self.info.borrow());
         let bare = |title: &str, says: &str| {
-            (self.sheet).shows(&none(title, says, ID), None, None);
+            (self.sheet).shows(&none(title, says, ID), &Last::default(), None);
         };
         let info = match &*info {
             _ if chosen.is_empty() => {
@@ -526,7 +526,7 @@ impl Several {
                 app::open(&main, &id);
             });
         }
-        let (mut top, mut changed) = (None, None);
+        let mut top = None;
         if !runs.is_empty() || apps.iter().any(|app| !app.says.is_empty() || !known(app)) {
             page.add(&warns);
             top = Some(warns.upcast());
@@ -555,23 +555,26 @@ impl Several {
                 settings: &info,
                 place: &self.place,
                 opens: &self.sheet.opens,
-                last: &last,
                 set: &set,
                 only: Rc::new(only),
             };
-            let first;
-            (first, changed) = table.shows(&page);
+            let first = table.shows(&page);
             top = top.or(first);
             let waits = |row: &gtk::Widget| row.set_sensitive(!table.still());
-            let [block, like] = (self.main).block(&chosen, &set, &waits);
-            page.add(&block);
-            changed = changed.or((last.0 == "like").then_some(like));
+            page.add(&self.main.block(&chosen, &set, &waits));
         }
-        // A grey row cannot have the keyboard.
-        changed = changed.filter(WidgetExt::get_sensitive);
+        // The keyboard stays on this side if it was here, also where a change left no
+        // row of its setting, or if a narrow window shows nothing else.
+        let here = !last.0.is_empty()
+            || self.sheet.content.focus_child().is_some()
+            || match self.split.is_collapsed() {
+                true => self.split.shows_content(),
+                false => nowhere,
+            };
+        let changed = (self.sheet).shows(&page.bin, &last, top.filter(|_| here));
         // The next read may come before the keyboard is there.
-        if let Some(row) = &changed {
-            self.sheet.last.replace(last.clone());
+        if let Some(row) = changed {
+            self.sheet.last.replace(last);
             row.connect_has_focus_notify(clone!(
                 #[weak(rename_to = sheet)]
                 self.sheet,
@@ -582,15 +585,6 @@ impl Several {
                 }
             ));
         }
-        // The keyboard stays on this side if it was here, also where a change left no
-        // row of its setting, or if a narrow window shows nothing else.
-        let here = !last.0.is_empty()
-            || self.sheet.content.focus_child().is_some()
-            || match self.split.is_collapsed() {
-                true => self.split.shows_content(),
-                false => nowhere,
-            };
-        (self.sheet).shows(&page.bin, changed, top.filter(|_| here));
     }
 
     // Sets one permission of the `apps`, by one question, if any. The `part` of its line that

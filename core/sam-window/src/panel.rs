@@ -17,7 +17,7 @@
 // what a person must see stands below the name, and all other words go; in one that has
 // little room for its text the pictures go, too (Columns).
 
-use crate::app::{folder, Last, Set};
+use crate::app::{folder, named, Set};
 use crate::ask;
 use crate::call::{Area, Row, Settings};
 use crate::parts::{beside, column, list, text, DOWN};
@@ -96,18 +96,9 @@ pub struct List<'a> {
     // that (ask::sure).
     pub asks: Option<&'a gtk::Widget>,
     pub opens: &'a Marks,
-    // What was changed last, and what a change does; `each` gets what changes something.
-    pub last: &'a Last,
+    // What a change does; and `each` gets what changes something.
     pub set: &'a Set,
     pub each: &'a dyn Fn(&gtk::Widget),
-}
-
-// What a page needs of its list: the row that has the keyboard first; what was changed
-// last, if anything; and the lines with something risky, in their order.
-pub struct Shown {
-    pub top: gtk::Widget,
-    pub changed: Option<gtk::Widget>,
-    pub risky: Vec<gtk::Widget>,
 }
 
 // What keeps the lines in columns, and what a narrower page does to them, in four steps:
@@ -158,24 +149,6 @@ impl Columns {
             }
         }
     }
-}
-
-// The part of a setting's line that changes it, or the line itself where that is empty,
-// to find it again once the page is built anew (Sheet::place()).
-pub fn named(part: &str, key: &str) -> String {
-    format!("{part}\n{key}")
-}
-
-// Of the lines and their `parts` what was changed `last`, if anything: that very part, or
-// else its line. A folder that is gone, or never came, leaves its place to the line that
-// adds one.
-pub fn find((key, part): &Last, parts: &[gtk::Widget]) -> Option<gtk::Widget> {
-    let works = parts.iter().filter(|part| part.is_sensitive());
-    let find = |name: String| works.clone().find(|part| part.widget_name() == name);
-    let used = find(named(part, key));
-    let adds = || find(named("", "folder:")).filter(|_| key.starts_with("folder:"));
-    let changed = used.or_else(|| find(named("", key))).or_else(adds);
-    changed.filter(|_| !key.is_empty()).cloned()
 }
 
 // The colour of a text about something that risky (ask::risk).
@@ -299,11 +272,11 @@ pub fn said<'a>(texts: impl IntoIterator<Item = &'a str>) -> String {
 }
 
 impl List<'_> {
-    // Adds all of it to `page`.
-    pub fn shows(&self, page: &Page) -> Shown {
+    // Adds all of it to `page`. Gives the row that has the keyboard first, and the lines
+    // with something risky, in their order.
+    pub fn shows(&self, page: &Page) -> (gtk::Widget, Vec<gtk::Widget>) {
         let all = &self.settings.rows;
-        let columns = Columns::new();
-        let (mut lines, mut risky) = (vec![], vec![]);
+        let (columns, mut risky) = (Columns::new(), vec![]);
         // Its notes, but for those that a setting's hint says, too. The hints come with
         // the lines.
         let advice = ask::advice();
@@ -329,7 +302,7 @@ impl List<'_> {
                     adds(self.main, one, &row, &none, self.set);
                     (self.each)(row.upcast_ref());
                 } else {
-                    let text = self.line(one, &row, &columns, &mut lines);
+                    let text = self.line(one, &row, &columns);
                     if !one.hint.is_empty() {
                         advice.add(&self.hint(one, &row, &text, &band));
                     }
@@ -337,9 +310,8 @@ impl List<'_> {
                     self.main.opens(&row, folds);
                 }
                 if level(one) > Some(1) {
-                    risky.push(row.clone().upcast());
+                    risky.push(row.upcast());
                 }
-                lines.push(row.upcast());
             }
             // From the last line the arrow keys go on to the next area, and from the
             // first one to its own heading, if that folds, or else to the area before. The
@@ -377,7 +349,6 @@ impl List<'_> {
         let back = self.back(&line, &columns).unwrap_or_else(|| top.clone());
         // Where the button is gone, the sentence has the keyboard.
         back.set_widget_name(&named("back", "like"));
-        lines.push(back);
         page.add(&says);
         if let Some(sure) = self.asks {
             page.add(sure);
@@ -388,13 +359,9 @@ impl List<'_> {
         let mut signs: Vec<_> = shown.map(sign).collect();
         signs.extend(all.iter().any(|one| one.changed).then_some(Sign::Changed));
         page.add(&legend(&signs));
-        self.rest(page, &mut lines);
+        self.rest(page);
         columns.follow(page);
-        Shown {
-            top,
-            changed: find(self.last, &lines),
-            risky,
-        }
+        (top, risky)
     }
 
     // At the end of the sentence's `line` the button that goes back to what SAM proposed,
@@ -585,14 +552,8 @@ impl List<'_> {
     }
 
     // Fills `row` with the line of the setting `one`, and gives its explanation, which is
-    // out of sight until the person opens it. Adds what changes the setting to `parts`.
-    fn line(
-        &self,
-        one: &Row,
-        row: &gtk::ListBoxRow,
-        columns: &Columns,
-        parts: &mut Vec<gtk::Widget>,
-    ) -> gtk::Box {
+    // out of sight until the person opens it.
+    fn line(&self, one: &Row, row: &gtk::ListBoxRow, columns: &Columns) -> gtk::Box {
         let few = self.few(one);
         let now = one.now().map_or("", |choice| &choice.title);
         let (says, shown) = (one.says(), few.iter().map(|(says, _)| &says[..]));
@@ -611,7 +572,6 @@ impl List<'_> {
                 part.set_widget_name(&named(name, &one.key));
                 part.set_valign(gtk::Align::Center);
                 (self.each)(part);
-                parts.push(part.clone());
             })
         });
         let turned = adw::Bin::builder().css_classes(["sam-switch"]).build();
@@ -698,7 +658,7 @@ impl List<'_> {
 
     // Adds what is no permission: what the app may always do, the presets, and whether
     // SAM hides the menu entries of others.
-    fn rest(&self, page: &Page, parts: &mut Vec<gtk::Widget>) {
+    fn rest(&self, page: &Page) {
         let rows = self.settings.rows.iter().filter(|one| one.area.is_empty());
         let (sets, says): (Vec<_>, Vec<_>) = rows.partition(|one| !one.choices.is_empty());
         if !says.is_empty() {
@@ -707,9 +667,7 @@ impl List<'_> {
             page.add(&text(&says, &["caption", "sam-dim"]));
         }
         if let Some(ids) = self.ids {
-            let [block, row] = self.main.block(ids, self.set, self.each);
-            page.add(&block);
-            parts.push(row);
+            page.add(&self.main.block(ids, self.set, self.each));
         }
         for one in sets {
             let says = "How this app appears in your application menu.";
@@ -726,7 +684,6 @@ impl List<'_> {
                 switch.reset_relation(gtk::AccessibleRelation::DescribedBy);
                 (self.each)(&switch);
                 group.add(&row);
-                parts.push(switch);
             } else {
                 group.add(&ask::row(&one.title, &stranger(one)));
             }
