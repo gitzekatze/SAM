@@ -112,8 +112,8 @@ window or for people, and may change or go at any time.
   `know`. All of these may be empty. `usual` is whether almost every app with a window has
   the setting, or it says little, so that who sums up what is on need not name it.
 - `asks` in a row is a sentence that says whether SAM asks before it gives this setting to
-  an app that it has already, and is empty where the row has no `rating`. About a new app
-  SAM asks in any case, and also before a preset gives an app anything new.
+  an app that it has already or, in `presets`, before a preset gives it to one. It is empty
+  where the row has no `rating`. About a new app SAM asks in any case.
 - `proposal` in a row is a sentence where the setting is not as SAM proposed for the app,
   and else empty. `changed` is whether the person changed such a setting: with `set`, in
   the window, by a preset, or by a permissions file. To take a change back is a change

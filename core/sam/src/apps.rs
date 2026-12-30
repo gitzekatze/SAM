@@ -462,7 +462,7 @@ pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     data["others"] = json!(menu::others(host, &id, false).2);
     let kept = Record::kept(host.home(), &id, false);
     let own = kept.map(|(r, permissions, _)| own(host, &id, &r, &permissions));
-    tell(&mut data, own.unwrap_or_default());
+    tell(&mut data, own.unwrap_or_default(), false);
     Ok(data)
 }
 
@@ -537,7 +537,7 @@ pub fn several(host: &Host, ids: &[&str]) -> Result<Value, Error> {
         row
     });
     let mut data = json!({"left_out": left_out});
-    tell(&mut data, rows.collect());
+    tell(&mut data, rows.collect(), false);
     Ok(data)
 }
 
@@ -548,7 +548,7 @@ fn leaves_out(id: &str, why: &Error) -> String {
 }
 
 // The ratings, each with what SAM does before it gives an app something of that rating
-// (set()), but for NESTED.
+// (set()), but for NESTED and before a preset gives it (tell()).
 const RISKS: [(Risk, &str); 4] = [
     (
         Risk::Harmless,
@@ -573,11 +573,11 @@ const RISKS: [(Risk, &str); 4] = [
 // empty where nothing is. A folder that a place rule refuses has no rating of its own: with
 // it no app starts. "off" is a value like any other where a row has no choices, and one
 // with choices but without a value is off too. Each row gets its `area`, or an empty one,
-// what words.rs says of it (`short` and `more`), when SAM `asks` before it gives it, which
-// is empty where it has no rating, whether it is `usual`, so that who sums up what is on
-// need not name it, and an empty list of `apps` where it has none yet: only a page of
-// several apps names them (several()).
-pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>) {
+// what words.rs says of it (`short` and `more`), when SAM `asks` before it gives it, or on
+// the page of a `preset` before that does, which is empty where it has no rating, whether
+// it is `usual`, so that who sums up what is on need not name it, and an empty list of
+// `apps` where it has none yet: only a page of several apps names them (several()).
+pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>, preset: bool) {
     for row in &mut rows {
         let of = words::of(&row["key"]).unwrap_or_default();
         let (_, area, [_, short, with, without, know]) = of;
@@ -589,13 +589,15 @@ pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>) {
             row["short"] = short.into();
         }
         row["more"] = json!({"with": with, "without": without, "know": know});
-        let rated = RISKS.iter().find(|(risk, _)| row["rating"] == json!(risk));
-        row["asks"] = match rated {
+        let at = RISKS.iter().position(|one| row["rating"] == json!(one.0));
+        row["asks"] = match at {
+            // As for what is rated "Think twice", or worse.
+            Some(at) if preset => RISKS[at.max(2)].1,
             Some(_) if row["key"] == NESTED => {
                 "SAM gives it to an app of yours without a question, but asks before several get \
                  it."
             }
-            rated => rated.map_or("", |(_, asks)| *asks),
+            at => at.map_or("", |at| RISKS[at].1),
         }
         .into();
         if row["apps"].is_null() {
@@ -681,7 +683,7 @@ pub fn page(
     }
     let shown = clean(&it.appimage.to_string_lossy(), 4096);
     let mut page = json!({"calls": calls, "shown": shown, "says": says});
-    tell(&mut page, rows);
+    tell(&mut page, rows, false);
     page
 }
 

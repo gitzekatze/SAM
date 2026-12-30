@@ -89,7 +89,7 @@ pub fn list(host: &Host) -> Value {
             Err(why) => (vec![], why.to_string()),
         };
         let mut data = json!({"name": name, "says": says});
-        apps::tell(&mut data, rows);
+        apps::tell(&mut data, rows, true);
         data
     });
     json!({"presets": presets.collect::<Vec<_>>(), "groups": groups::list(host.home())})
