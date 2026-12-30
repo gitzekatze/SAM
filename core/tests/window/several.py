@@ -101,7 +101,7 @@ for id, name, says, *keys in ("appimage-asks-1", "asks", "Done again", "shift"),
     time.sleep(1)  # More than the toolkit takes to place the keyboard.
     before = sam("info", id)["rows"]
     key("space")
-    time.sleep(1)  # More than SAM takes to change something.
+    time.sleep(2)  # More than SAM takes to change something.
     assert sam("info", id)["rows"] == before, id
 
 # A screen reader can open an app from its row too.
@@ -143,13 +143,15 @@ see("asks", lambda part: listed(part, both[0]) and tight(part))
 
 # "Select all" chooses both. Beside them stands a table with a line for each setting and a
 # column for each app, whose cells say what SAM says of that app alone. Nothing takes the
-# table's room at the top: what is risky in all stands below it, once more in words.
+# table's room at the top but what this computer lacks for an app: what is risky in all
+# stands below it, once more in words.
+lacks = [row["lacks"] for row in sam("info", *both)["rows"] if row["lacks"]]
 go("Select all 2 apps")
 key("space")
 see("2 apps selected")
-see("2 apps, different in ", lambda part: box(part).y < 100)
+see("2 apps, different in ", lambda part: box(part).y < 100 + 75 * len(lacks))
 table(*both)
-see("Risk of these settings: ", lambda part: box(part).y > 600 and "(asks)" in part.get_name())
+see("Risk of these settings: ", lambda part: box(part).y > 600 and '("asks")' in part.get_name())
 gone("Its AppImage")  # That is about one app alone.
 run("grim", "manager.png")
 
@@ -184,7 +186,7 @@ comes(every("Pictures"), "Pictures", "off", "off")
 for by in "Redo", "Undo":
     bar(by)
     time.sleep(1)  # More than the toolkit takes to place the keyboard.
-    at("Everything")
+    at([*lacks, "Everything"][0])  # What stands first on the page.
 step("Redo", pictures)
 to(every("Pictures"))
 
@@ -215,13 +217,14 @@ comes(every("Pictures"), "Pictures", "read-only", "read-write")
 message('SAM changed "asks": Pictures')
 see(every("Pictures"), lambda part: halfway(part, "differ"))
 press("Undo")
+step("Undo", 'Pictures for "calm"')
 press("Undo")
 comes(every("Pictures"), "Pictures", "off", "off")
 
 # A folder of the person's own stands in the list of calm alone. The level beside the
 # switch gives it to both, by one question that names them. Off for all it keeps its line,
-# with the button that takes it off the list of each. A folder that no app has any more has
-# no line, so the keyboard goes to the one that adds a folder.
+# with the button that takes it off the list of each, and says so. A folder that no app has
+# any more has no line, so the keyboard goes to the heading of its area.
 run("mkdir", "home/own")
 own = f"{GLib.get_current_dir()}/home/own"
 run("sam-jail", "set", both[1], f"folder:{own}=read-only")
@@ -243,8 +246,8 @@ line_at(own)
 key("Return")
 see("No access:")
 run("grim", "manager-folder.png")
-press(removes("home/own"))
-at("Add a Folder…")
+press(removes("home/own", " of all 2 apps"))
+at("Your files and passwords")
 gone("home/own")
 
 # Where some apps would lose what SAM proposed for them, SAM names these, and a second
@@ -291,7 +294,7 @@ run("grim", "manager-differences.png")
 go("Choose Only These")
 key("Return")
 see("1 app selected")
-none("calm, ")
+none("calm, Network access: ")
 view("Everything")
 go("Select all 2 apps")
 key("space")
@@ -555,6 +558,16 @@ see("", lambda part: listed(part, "appimage-calm-1") and "Damaged" in lines(part
 named()
 run("grim", "apps.png")
 
+# It has no column beside the others. What says why leads to its page.
+view("Several Apps")
+damaged = [app["says"] for app in sam("list")["apps"] if app["state"] == "broken"][0]
+see(damaged, lambda part: "Open the page of" in part.get_description())
+none("Open the page of appimage-calm-1")
+go(damaged)
+key("Return")
+at("Damaged: ")
+chosen("appimage-calm-1")
+
 # The shield leads back to the start page. The list has the apps first, then the
 # files, each by name. The damaged app has none but its ID.
 press("Start page")
@@ -658,12 +671,22 @@ see("Create Sandbox", lambda part: button(part, "Create Sandbox", False) and loo
 line_at("Add a Folder…")
 see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and look not in part.get_description())
 named()
+# With the menu open Escape closes that alone, and is no answer to the page beneath. The
+# toolkit gives the menu's lines no name, so they count by what they are.
+item = lambda part: part.get_role_name() == "menu item"
+key("F10")
+see("", lambda part: item(part) and has(part, "FOCUSED"), "the menu is open")
+key("Escape")
+see("sam-jail-gui", lambda _: not any(map(item, parts())), "the menu is closed")
+time.sleep(1)  # More than a page takes to go.
+see("Create Sandbox", lambda part: button(part, "Create Sandbox", True))
 key("Escape")
 nothing()
 see("AppImages found")
 
 # A narrow window has no room for its two pages in the bar at the top, so they stand at
-# the bottom, as long as no page is open above the list.
+# the bottom, as long as no page is open above the list. The Tab key leads into the list of
+# each, also where the keyboard was last on the settings, which do not show here.
 at_the_foot = lambda part: leads_to(part, "Several Apps") and box(part).y > 294 / 2 and low(part)
 see("Several Apps", at_the_foot)
 run("grim", "narrow-list.png")
@@ -671,6 +694,7 @@ view("Several Apps")
 see("Select this app")
 see("One App", lambda part: leads_to(part, "One App") and low(part))
 run("grim", "narrow-several.png")
+on("appimage-asks-1", "Tab")
 view("One App")
 see("AppImages found")
 
@@ -726,6 +750,22 @@ key("Escape")
 gone("Select an AppImage")
 pick("appimage-asks-1")
 top("asks", "Its AppImage is gone")
+back("appimage-asks-1")
+# From the log one Escape leads to the app's page, and no further. From the bar it leads
+# back, too: the keyboard stays there while a step is left.
+pick("appimage-asks-1")
+top("asks", "Its AppImage is gone")
+press("Show the Log")
+see("What the app printed", lambda part: has(part, "FOCUSED"))
+key("Escape")
+gone("Log of")
+time.sleep(1)  # More than a page takes to go.
+top("asks", "Its AppImage is gone")
+for by, says in ("Redo", "Done again"), ("Undo", "Undone"):
+    bar(by)
+    see(f'{says}: Pictures for "asks"')
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+at("Undo")
 back("appimage-asks-1")
 widen("360x294")
 pick("appimage-asks-1")

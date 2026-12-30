@@ -298,9 +298,9 @@ pub fn explains(one: &Row) -> Vec<(String, String)> {
 pub fn judges(one: &Row) -> Vec<(String, String)> {
     let mut all = vec![];
     if !["", "refused"].contains(&&one.rating[..]) {
-        let would = if one.off() { "Would let the app " } else { "" };
+        let lets = if one.off() { "Would let" } else { "Lets" };
         let asks = ASKS[ask::risk(&one.rating)];
-        let says = format!("{would}{}. {asks}", one.words);
+        let says = format!("{lets} the app {}. {asks}", one.words);
         all.push((ask::rated(&one.rating), says));
     }
     all.push((String::new(), one.proposal.clone()));
@@ -607,7 +607,7 @@ impl List<'_> {
     fn removes(&self, one: &Row, columns: &Columns) -> Option<gtk::Widget> {
         let path = one.key.strip_prefix("folder:")?;
         let set = self.does(one, "");
-        let remove = removes(self.main, path, move || set("remove"));
+        let remove = removes(self.main, path, "", move || set("remove"));
         let short = gtk::Image::from_icon_name("window-close-symbolic");
         columns.below(LESS, &remove, "child", short);
         Some(remove.upcast())
@@ -753,6 +753,8 @@ impl List<'_> {
                 switch.set_valign(gtk::Align::Center);
                 row.add_suffix(&switch);
                 row.set_activatable_widget(Some(&switch));
+                // With that a screen reader hears only what the row shows, and not the rest.
+                switch.reset_relation(gtk::AccessibleRelation::DescribedBy);
                 (self.each)(&switch);
                 group.add(&row);
                 parts.push(switch);
@@ -858,9 +860,8 @@ impl Area {
     }
 }
 
-// Fills `row` with the `line` that adds a folder of the person's own, by `one`, for the app
-// or for all apps that `set` is about.
-pub fn adds(main: &Rc<Main>, one: &Row, row: &gtk::ListBoxRow, line: &gtk::Box, set: &Set) {
+// Fills `row` with the `line` that adds a folder of the person's own, by `one`.
+fn adds(main: &Rc<Main>, one: &Row, row: &gtk::ListBoxRow, line: &gtk::Box, set: &Set) {
     let name = gtk::Label::builder()
         .label(&one.title)
         .use_underline(true)
@@ -880,11 +881,12 @@ pub fn adds(main: &Rc<Main>, one: &Row, row: &gtk::ListBoxRow, line: &gtk::Box, 
     });
 }
 
-// The button that takes the folder `path` off the list, which `does` that.
-pub fn removes(main: &Rc<Main>, path: &str, does: impl Fn() + 'static) -> gtk::Button {
+// The button that takes the folder `path` off the list, or off those `of` some apps, which
+// `does` that.
+pub fn removes(main: &Rc<Main>, path: &str, of: &str, does: impl Fn() + 'static) -> gtk::Button {
     let says = format!(
-        "Remove the folder {path:?} from the list. The folder itself is not deleted from your \
-         disk."
+        "Remove the folder {path:?} from the list{of}. The folder itself is not deleted from \
+         your disk."
     );
     let remove = gtk::Button::builder()
         .child(&gtk::Label::new(Some("Remove")))
@@ -960,9 +962,11 @@ fn name(one: &Row, columns: &Columns) -> gtk::Box {
     columns.below(TINY, &picture, "visible", false);
     let name = [sign.upcast_ref(), picture.upcast_ref(), title.upcast_ref()];
     let name = beside(8, &name);
-    if one.changed {
-        name.append(&Sign::Changed.draw());
-    }
+    // Its room is always there, so that no switch moves as it comes, but in a narrow page.
+    let pen = Sign::Changed.draw();
+    pen.set_opacity(f64::from(u8::from(one.changed)));
+    columns.below(NARROW, &pen, "visible", one.changed);
+    name.append(&pen);
     name.set_hexpand(true);
     columns.names.add_widget(&name);
     name
