@@ -187,24 +187,25 @@ echo "format = 2" >$at/record.toml; "$0" info $app | cut -d: -f1-3; rows
 "$0" info appimage-none-1
 ''', '''
 appimage-app-1 (ready): App
-Network
+Goes out
     Network access: full
         "network.access" (off, full): [Think twice] use every network, and services on this computer
-Display
-    Wayland: off
-        "desktop.wayland" (off, true), if on: [Harmless] show windows
-    X11 / XWayland: off
-        "desktop.x11" (off, true), if on: [Think twice] read your typing in all X11 apps, capture and control them
-Sound and devices
+    Open links without asking: off
+        "desktop.links_unasked" (off, true), if on: [Dangerous] start other programs and send data out by links, without a question
+    SSH agent: off
+        "desktop.ssh_agent" (off, true), if on: [Dangerous] log in to computers, also this one, and sign as you, with your SSH keys
+    Open the file manager: true
+        "desktop.show_in_folder" (off, true): [Harmless] open folders in your file manager
+Sees and hears you
     Sound & microphone: off
         "desktop.sound" (off, true), if on: [Some access] play sound, record the microphone and what other apps play, and stop their sound
-    GPU acceleration: off
-        "desktop.gpu" (off, true), if on: [Some access] use the graphics cards
     Webcam: off
         "devices.camera" (off, true), if on: [Think twice] film you with your cameras while it runs, without asking you
-    Game controllers: true
-        "devices.game_controllers" (off, true): [Some access] use and recognise your game controllers, and fake their presses for other programs
-Files
+    Screen sharing: off
+        "desktop.screen_sharing" (off, true), if on: [Think twice] record your screens and windows, often asking you only once
+    X11 / XWayland: off
+        "desktop.x11" (off, true), if on: [Think twice] read your typing in all X11 apps, capture and control them
+Your files and passwords
     Documents: read-write
         "files.user_folders.documents" (off, read-only, read-write): [Some access] read and change your Documents folder
         There is no folder "{root}/page/Documents" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start.
@@ -220,40 +221,37 @@ Files
         "files.user_folders.desktop" (off, read-only, read-write), if on: [Harmless] read your Desktop folder
     Files you open with the app: off
         "files.opened_files" (off, read-only, read-write), if on: [Harmless] read files you open with it
+    Passwords & keyring: true
+        "desktop.saved_logins" (off, true): [Dangerous] read and change all passwords in your keyring; send all passwords in your keyring to anyone
     /var/no\u{1b}\u{202e}\nne: read-only
         "folder:/var/no\u{1b}\u{202e}\nne" (off, read-only, read-write): [Dangerous] read "/var/no\u{1b}\u{202e}\nne", a place of the system or its administrator, and reach any program that listens there
         There is no folder "/var/no\u{1b}\u{202e}\nne" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start.
-Desktop integration
+Your computer
+    Wayland: off
+        "desktop.wayland" (off, true), if on: [Harmless] show windows
+    GPU acceleration: off
+        "desktop.gpu" (off, true), if on: [Some access] use the graphics cards
+    Game controllers: true
+        "devices.game_controllers" (off, true): [Some access] use and recognise your game controllers, and fake their presses for other programs
     Desktop services: off
         "desktop.dbus" (off, true), if on: [Harmless] open links, use dialogs, notifications and the tray
-    Open the file manager: true
-        "desktop.show_in_folder" (off, true): [Harmless] open folders in your file manager
     Media controls: off
         "desktop.media_keys" (off, true), if on: [Harmless] answer media keys, lock the screen or keep it on
-    Screen sharing: off
-        "desktop.screen_sharing" (off, true), if on: [Think twice] record your screens and windows, often asking you only once
-    Passwords & keyring: true
-        "desktop.saved_logins" (off, true): [Dangerous] read and change all passwords in your keyring; send all passwords in your keyring to anyone
-    SSH agent: off
-        "desktop.ssh_agent" (off, true), if on: [Dangerous] log in to computers, also this one, and sign as you, with your SSH keys
     Input method: off
         "desktop.input_method" (off, true), if on: [Harmless] use your input method
-    Open links without asking: off
-        "desktop.links_unasked" (off, true), if on: [Dangerous] start other programs and send data out by links, without a question
-Menu Entries
-    Hide other menu entries for this AppImage: true
-        "menu.hide_others" (off, true): SAM looks for them when you add the app and when you turn this on, also again
-Advanced
     All of /usr: off
         "files.all_of_usr" (off, true), if on: [Think twice] read all of /usr, also what you keep there, and reach any program that listens there
     Sandboxes of its own: off
         "engine.nested_sandboxes" (off, true), if on: [Some access] build sandboxes, with more of the kernel in reach
+Menu Entries
+    Hide other menu entries for this AppImage: true
+        "menu.hide_others" (off, true): SAM looks for them when you add the app and when you turn this on, also again
 Always
     Its AppImage: [Harmless] read its AppImage, "{root}/page/App.AppImage"
 Change one with `sam-jail set appimage-app-1 KEY=VALUE`. The key folder:PATH with read-only or read-write adds the folder PATH, and with remove takes it off this list. The key launch.arguments takes options for each start, and variable:NAME the value of the variable NAME.
 ready False {root}/page/App.AppImage {root}/page/App.AppImage 30
 "folder:/var/no\u001b\u202e\nne" "folder:"
-Full network, Game controllers, Documents, Extra read-only folders, Open the file manager, Passwords & keyring
+Full network, Open the file manager, Documents, Passwords & keyring, Extra read-only folders, Game controllers
 appimage-app-1 (review): App
     X11 / XWayland: true
 appimage-app-1 (broken): appimage-app-1
@@ -335,18 +333,18 @@ network.access ['', 'think-twice'] The internet, your local network and services
 files.user_folders.music ['', 'harmless', 'some-access'] Your files in ~/Musik\u{1b}.
 desktop.saved_logins ['', 'dangerous'] Your keyring or KWallet. The app can read and change every password in it.
 Network access | proposal | SAM recommends: No network
-Wayland | lacks | SAM found no Wayland display for this app, so it can open no window
 Sound & microphone | proposal | SAM recommends: Off
 Sound & microphone | lacks | PipeWire is not installed or does not run, so the app has no sound
 Files you open with the app | proposal | SAM proposed: Read-only
-/none | lacks | There is no folder "/none" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start.
-Desktop services | proposal | SAM proposed: On
 Passwords & keyring | hint | The app may forget your logins, as "Passwords & keyring" is off for it
+/none | lacks | There is no folder "/none" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start.
+Wayland | lacks | SAM found no Wayland display for this app, so it can open no window
+Desktop services | proposal | SAM proposed: On
 Input method | proposal | SAM proposed: On
 
 0
-Wayland | lacks | SAM found no Wayland display for this app, so it can open no window
 X11 / XWayland | lacks | SAM found no X11 display for this app, so it can open no window through X11
+Wayland | lacks | SAM found no Wayland display for this app, so it can open no window
 X11 / XWayland | lacks | SAM found no X11 display for this app, so it can open no window through X11
 0
 X11 / XWayland | lacks | SAM found no X11 display for this app, so it can open no window through X11
@@ -354,8 +352,8 @@ Files you open with the app | proposal | SAM recommends: Read-only
 
 harmless | Nothing that is on raises it
 Network access | hint | The app has no internet, as "Network access" is off for it
-Wayland | proposal | SAM proposed: On
 Files you open with the app | proposal | SAM proposed: Read-only
+Wayland | proposal | SAM proposed: On
 Desktop services | proposal | SAM proposed: On
 Input method | proposal | SAM proposed: On
 
@@ -364,6 +362,95 @@ Network access | hint | The app has no internet, as "Network access" is off for 
 0
 5
 no rating | nothing
+''']
+
+# The rows of the page stand in the order of its areas, and in each in one order that
+# the settings of an app never change: all are there, those that are no permission last
+# and without an area. A row has a few words for beside its switch, a folder its path,
+# with where that leads and why SAM shows it read-only all the same. Before these the path
+# stands in quotes, as a folder's name could pass for them. An area names what is on in
+# another one and reaches into it, as long as that is on, also where one of several apps
+# has it.
+areas = ['''
+format = 1
+files.folders_off = ["/a"]
+launch.variables.B = "b"
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+cat >areas.py <<'END'
+import json, sys
+
+data = json.load(sys.stdin)["data"]
+if sys.argv[1:]:
+    print(*(area["title"] + ": " + area["reached"] for area in data["areas"] if area["reached"]), sep=" | ")
+    sys.exit()
+last = None
+for row in data["rows"]:
+    if row["area"] != last:
+        last = row["area"]
+        print("in", last or "no area")
+    told = row["key"] or row["title"], "" if row["choices"] else "no choice", row["short"]
+    print("-", " | ".join(filter(None, told)))
+print([area["title"] for area in data["areas"]] == list(dict.fromkeys(row["area"] for row in data["rows"]))[:-1])
+END
+reached() { "$0" --json info "$@" | python3 areas.py reached; }
+mkdir -p .config bin over; ln -s over Music; echo 'XDG_DOCUMENTS_DIR="$HOME/Papers"' >.config/user-dirs.dirs
+add; add Two; ask yes true "folder:$PWD/bin=read-write" >/dev/null; "$0" --json info $app | python3 areas.py
+for key in desktop.x11 desktop.ssh_agent files.all_of_usr desktop.links_unasked; do
+    ask yes true $key=true >/dev/null; reached $app; reached $two $app; ask no true $key=off >/dev/null
+done
+reached $app; ask yes true desktop.x11=true desktop.ssh_agent=true files.all_of_usr=true >/dev/null; reached $app
+''', '''
+in Goes out
+- network.access | The internet and your local network
+- desktop.links_unasked | Opens links in other programs by itself
+- desktop.ssh_agent | Uses your SSH keys, but cannot copy them
+- desktop.show_in_folder | Shows a saved file in your file manager
+in Sees and hears you
+- desktop.sound | Plays sound and records your microphone
+- devices.camera | Can film you while it runs
+- desktop.screen_sharing | Your screen or a window, for video calls
+- desktop.x11 | Such apps can read each other's typing
+in Your files and passwords
+- files.user_folders.documents | ~/Papers
+- files.user_folders.downloads | ~/Downloads
+- files.user_folders.pictures | ~/Pictures
+- files.user_folders.music | "~/Music", which leads to "{root}/areas/over" now
+- files.user_folders.videos | ~/Videos
+- files.user_folders.desktop | ~/Desktop
+- files.opened_files | Each file that you hand to it
+- desktop.saved_logins | Can read and change every password
+- folder:/a | /a
+- folder:{root}/areas/bin | "~/bin"; SAM shows the extra folder "{root}/areas/bin" read-only, because it is "{root}/areas/bin", from which other programs load files or run commands
+- folder: | no choice
+in Your computer
+- desktop.wayland | Shows its windows, apart from other apps
+- desktop.gpu | Fast graphics, for games, films and web pages
+- devices.game_controllers | Gamepads and joysticks
+- desktop.dbus | File dialogs, printing, notifications
+- desktop.media_keys | Media keys, and keeps the screen on
+- desktop.input_method | Typing in Chinese, Japanese and others
+- files.all_of_usr | The programs in /usr, only for reading
+- engine.nested_sandboxes | Browsers usually need this to start
+- launch.arguments | no choice | Options for each start
+- variable:B | no choice | Variables for each start
+- variable: | no choice | Variables for each start
+in no area
+- menu.hide_others
+- Its AppImage | no choice
+True
+Goes out: X11 / XWayland | Your files and passwords: X11 / XWayland
+Goes out: X11 / XWayland | Your files and passwords: X11 / XWayland
+Sees and hears you: SSH agent | Your files and passwords: SSH agent
+Sees and hears you: SSH agent | Your files and passwords: SSH agent
+Goes out: All of /usr | Sees and hears you: All of /usr | Your files and passwords: All of /usr
+Goes out: All of /usr | Sees and hears you: All of /usr | Your files and passwords: All of /usr
+Sees and hears you: Open links without asking | Your files and passwords: Open links without asking
+Sees and hears you: Open links without asking | Your files and passwords: Open links without asking
+
+Goes out: X11 / XWayland, All of /usr | Sees and hears you: SSH agent, All of /usr | Your files and passwords: SSH agent, X11 / XWayland, All of /usr
 ''']
 
 # Every permission of the format can be set and has a row: with all of them on,
@@ -419,8 +506,8 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Dangerous] log in to computers, also this one, and sign as you, with your SSH keys
 {"data": {"app": "appimage-app-1"}, "ok": true}
 desktop.dbus=True desktop.gpu=True desktop.input_method=True desktop.links_unasked=True desktop.media_keys=True desktop.saved_logins=True desktop.screen_sharing=True desktop.show_in_folder=True desktop.sound=True desktop.ssh_agent=True desktop.wayland=True desktop.x11=True devices.camera=True devices.game_controllers=True engine.nested_sandboxes=True files.all_of_usr=True files.extra_folders=[] files.opened_files=read-write files.user_folders.desktop=read-write files.user_folders.documents=read-write files.user_folders.downloads=read-write files.user_folders.music=read-write files.user_folders.pictures=read-write files.user_folders.videos=read-write format=1 launch.arguments= network.access=full
-labels:, Full network, X11 / XWayland, Sound & microphone, GPU acceleration, Webcam, Game controllers, Documents, Downloads, Pictures, Music, Videos, Desktop folder, Open the file manager, Media controls, Screen sharing, Passwords & keyring, SSH agent, Open links without asking, All of /usr
-none: desktop.wayland files.opened_files desktop.dbus desktop.input_method menu.hide_others engine.nested_sandboxes
+labels:, Full network, Open links without asking, SSH agent, Open the file manager, Sound & microphone, Webcam, Screen sharing, X11 / XWayland, Documents, Downloads, Pictures, Music, Videos, Desktop folder, Passwords & keyring, GPU acceleration, Game controllers, Media controls, All of /usr
+none: files.opened_files desktop.wayland desktop.dbus desktop.input_method engine.nested_sandboxes menu.hide_others
 {"data": {"app": "appimage-app-1"}, "ok": true}
 labels:
 none:
@@ -695,19 +782,21 @@ folder:{root}/listed/b | off |  | refused | place rule 2: the extra folder "{roo
 # user folder. Without the larger folder it says nothing. On the page of several apps
 # the two are rows of their own, as is a folder that is on for one and off for another.
 # It says so too where the settings changed outside SAM and need a review, and SAM has no
-# confirmed places for them.
+# confirmed places for them. The row also has the level and the rating of what is on, and
+# where two folders lead there, the widest of the one and the highest of the other.
 reaches = ['''
 format = 1
 ''', '''
 [Desktop Entry]
 Name=App
 ''', '''
-mkdir -p big/docs big/kept; ln -s big/docs Documents; ln -s big/kept kept; add; add Two
+mkdir -p big/docs/deep big/kept; ln -s big/docs Documents; ln -s big/kept kept; add; add Two
 folders() {
     "$0" --json info "$@" | python3 -c 'import json, sys
 for row in json.load(sys.stdin)["data"]["rows"]:
     if row["reached"] or row["key"].startswith("folder:/"):
-        print(*filter(None, [row["key"] + "=" + row["value"], *row["apps"], row["reached"]]), sep=" | ")'
+        through = row["through"]["value"], row["through"]["rating"]
+        print(*filter(None, [row["key"] + "=" + row["value"], *row["apps"], row["reached"], *through]), sep=" | ")'
 }
 for id in $app $two; do
     python3 ask.py "$0" $id no true "folder:$PWD/kept=listed" "folder:$PWD/big=read-only"
@@ -716,30 +805,40 @@ folders $app; "$0" info $app | grep "still reaches"; "$0" info $app $two | grep 
 echo; python3 ask.py "$0" $two no true "folder:$PWD/big=off"; folders $two; "$0" info $two | grep "still reaches"
 echo; folders $app $two
 echo; echo "# mine" >>$at/permissions.toml; folders $app
+echo; deep="folder:$PWD/big/docs/deep"
+python3 ask.py "$0" $two yes true files.user_folders.documents=read-write "folder:$PWD/big=read-only" "$deep=listed" |
+    tail -n 1
+folders $two | grep deep; python3 ask.py "$0" $two yes true "folder:$PWD/big=read-write" | tail -n 1
+folders $two | grep deep
 ''', '''
 {"data": {"app": "appimage-app-1"}, "ok": true}
 {"data": {"app": "appimage-two-1"}, "ok": true}
-files.user_folders.documents=off | The app still reaches this folder through "{root}/reaches/big".
+files.user_folders.documents=off | The app still reaches this folder through "{root}/reaches/big" (Read-only). | read-only | some-access
 folder:{root}/reaches/big=read-only
-folder:{root}/reaches/kept=off | The app still reaches this folder through "{root}/reaches/big".
-        The app still reaches this folder through "{root}/reaches/big".
-        The app still reaches this folder through "{root}/reaches/big".
-        The app still reaches this folder through "{root}/reaches/big".
-        The app still reaches this folder through "{root}/reaches/big".
+folder:{root}/reaches/kept=off | The app still reaches this folder through "{root}/reaches/big" (Read-only). | read-only | some-access
+        The app still reaches this folder through "{root}/reaches/big" (Read-only).
+        The app still reaches this folder through "{root}/reaches/big" (Read-only).
+        The app still reaches this folder through "{root}/reaches/big" (Read-only).
+        The app still reaches this folder through "{root}/reaches/big" (Read-only).
 
 {"data": {"app": "appimage-two-1"}, "ok": true}
 folder:{root}/reaches/big=off
 folder:{root}/reaches/kept=off
 
-files.user_folders.documents=off | appimage-app-1 | The app still reaches this folder through "{root}/reaches/big".
+files.user_folders.documents=off | appimage-app-1 | The app still reaches this folder through "{root}/reaches/big" (Read-only). | read-only | some-access
 folder:{root}/reaches/big=off | appimage-two-1
 folder:{root}/reaches/big=read-only | appimage-app-1
 folder:{root}/reaches/kept=off | appimage-two-1
-folder:{root}/reaches/kept=off | appimage-app-1 | The app still reaches this folder through "{root}/reaches/big".
+folder:{root}/reaches/kept=off | appimage-app-1 | The app still reaches this folder through "{root}/reaches/big" (Read-only). | read-only | some-access
 
-files.user_folders.documents=off | The app still reaches this folder through "{root}/reaches/big".
+files.user_folders.documents=off | The app still reaches this folder through "{root}/reaches/big" (Read-only). | read-only | some-access
 folder:{root}/reaches/big=read-only
-folder:{root}/reaches/kept=off | The app still reaches this folder through "{root}/reaches/big".
+folder:{root}/reaches/kept=off | The app still reaches this folder through "{root}/reaches/big" (Read-only). | read-only | some-access
+
+{"data": {"app": "appimage-two-1"}, "ok": true}
+folder:{root}/reaches/big/docs/deep=off | The app still reaches this folder through "Documents" (Read & write). | read-write | some-access
+{"data": {"app": "appimage-two-1"}, "ok": true}
+folder:{root}/reaches/big/docs/deep=off | The app still reaches this folder through "{root}/reaches/big" (Read & write). | read-write | think-twice
 ''']
 
 # A folder that an app may only read stays so inside one that it may change. So
@@ -1158,6 +1257,73 @@ SAM leaves out appimage-app-1: appimage-app-1 is being changed, removed, reviewe
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 ''']
 
+# docs/permissions.md explains each setting in the very words that SAM has for it, and
+# holds no explanation that SAM does not have. The usual folders share theirs but for
+# what is good to know, and so do all start options.
+explained = ['''
+format = 1
+files.folders_off = ["/a"]
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+cat >explained.py <<'END'
+import json, sys
+
+text = " ".join(open(sys.argv[1]).read().split())
+heads = set()
+for row in json.load(sys.stdin)["data"]["rows"]:
+    key, title, more = row["key"], row["title"], row["more"]
+    if not more["with"]:
+        continue
+    head, know = title, "Good to know"
+    if key.startswith("files.user_folders."):
+        head, know = "Your folders", title
+    elif key.startswith("folder:"):
+        head = "Other folders"
+    elif key.startswith(("launch.", "variable:")):
+        head = "Launch arguments and variables"
+        if f" | {row['short']} | " not in text:
+            print(f"{key} lacks: {row['short']}")
+    wanted = [f"# {head} - **With it:** {more['with']} - **Without it:** {more['without']} - **",
+              f" - **{know}:** {more['know']} "]
+    if head == title:
+        wanted.append(f"| `{key}` | {title} | {row['short']} |")
+    for one in wanted:
+        if one not in text:
+            print(f"{key} lacks: {one}")
+    heads.add(head)
+print(len(heads), text.count("**With it:**"))
+END
+add; "$0" --json info $app | python3 explained.py {replies}/../../../../docs/permissions.md
+''', '''
+21 21
+''']
+
+# Sandboxes of its own bring more of the kernel into reach, and hardly anybody needs
+# them for all apps. So SAM asks where two or more get them, also by an undo, but not
+# where one gets them, whether the others have them already or it is the only one named.
+nested = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; add Two; own=engine.nested_sandboxes
+ask no true $two $own=true; ask no true $own=true; ask no true $two $own=true
+ask no true $two $own=off | tee reply; back no
+''', '''
+Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"app": "appimage-app-1"}, "ok": true}
+{"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-two-1", "engine.nested_sandboxes=off"]}, "ok": true}
+{"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-app-1", "engine.nested_sandboxes=true", "appimage-two-1", "engine.nested_sandboxes=true"]}, "ok": true}
+Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+''']
+
 # Where one change goes to several apps and takes from one what SAM proposed for it,
 # SAM asks, also where nothing is risky, and names that app and what it loses: not
 # an app that had it off before, nor what SAM never proposed, here the webcam. A
@@ -1406,7 +1572,8 @@ def note(row):
     return row["words"].partition("; SAM shows ")[2]
 
 def like(row, own):
-    parts = ["group", "key", "title", "line", "value", "label", "reached"] + ["words"] * (not row["value"])
+    parts = ["area", "group", "key", "title", "line", "short", "more", "value", "label", "reached"]
+    parts += ["words"] * (not row["value"])
     return all(row[part] == own[part] for part in parts) and note(row) == note(own)
 
 data = info(*sys.argv[2:])
@@ -1463,22 +1630,22 @@ both appimage-free-1 appimage-bound-1; both appimage-bound-1 appimage-free-1
 dangerous | Set by the riskiest: Network access, Passwords & keyring
 preset network.access=off [dangerous] two, three | The app has no internet, as "Network access" is off for it
 preset network.access=full [dangerous] app
-app desktop.gpu=off [some-access] app, three
-app desktop.gpu=true [some-access] two
 preset files.user_folders.documents=off [harmless] three
 preset files.user_folders.documents=read-only [harmless] two, app
+preset desktop.saved_logins=off [think-twice] three
+preset desktop.saved_logins=true [dangerous] two, app
 preset folder:/work=read-write [think-twice] app ['', 'some-access', 'think-twice']
 preset folder:/work/kept=read-only [some-access] two, app ['think-twice', 'some-access', 'think-twice']
 preset folder:= [] two, app, three
-preset desktop.saved_logins=off [think-twice] three
-preset desktop.saved_logins=true [dangerous] two, app
-only for one app: desktop.wayland desktop.gpu files.opened_files desktop.input_method launch.arguments variable: menu.hide_others engine.nested_sandboxes Its AppImage
-in no preset: desktop.x11 desktop.dbus desktop.ssh_agent files.all_of_usr
+apps desktop.gpu=off [some-access] app, three
+apps desktop.gpu=true [some-access] two
+only for one app: launch.arguments variable: menu.hide_others Its AppImage
+in no preset: desktop.ssh_agent desktop.x11 files.opened_files desktop.wayland desktop.gpu desktop.dbus desktop.input_method files.all_of_usr engine.nested_sandboxes
 How much these apps can reach with the settings below.
 
 preset desktop.saved_logins=true [dangerous] app, two
 SAM changed the settings of appimage-app-1
-think-twice | Set by the riskiest: /work, Passwords & keyring
+think-twice | Set by the riskiest: Passwords & keyring, /work
 preset network.access=off [dangerous] two, app, three | The app has no internet, as "Network access" is off for it
 preset desktop.saved_logins=off [think-twice] three
 preset desktop.saved_logins=true [think-twice] two, app
@@ -1680,10 +1847,10 @@ preset New no true; "$0" remove preset:Good --yes; ls -A far | cmp - was && echo
 700
 SAM cannot use your preset "Broken": the permissions file, line 2: unknown field `home`
 "Good"
-Network
+Goes out
     Network access: full
         "network.access" (off, full): [Think twice] use every network, and services on this computer
-Files
+Your files and passwords
     /var/none: read-only
         "folder:/var/none" (off, read-only, read-write): [Dangerous] read "/var/none", a place of the system or its administrator, and reach any program that listens there
         There is no folder "/var/none" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start.
@@ -1889,16 +2056,16 @@ desktop.x11=True files.folders_off=['/own', '/work'] format=1
 {"data": null, "error": "\"../Hand\" is no name for a preset
 ''']
 
-# What is for one app alone gets into no preset and by none into another app: the SSH
-# agent, all of /usr, and start options, among them a password in a variable. SAM
-# saves none of it, sets none of it in a preset, and passes over it in one that a
-# person wrote by hand. An app that gets a preset keeps its own. SAM says so, in the
-# question or in a note, by the titles alone and without any text; and neither what it
-# takes nor `undo` names them.
+# What depends on the app gets into no preset and by none into another app: the SSH
+# agent, all of /usr, the graphics card, and start options, among them a password in a
+# variable. SAM saves none of it, sets none of it in a preset, and passes over it in one
+# that a person wrote by hand. An app that gets a preset keeps its own. SAM says so of
+# all that is risky, so not of the graphics card, in the question or in a note, by the
+# titles alone and without any text; and neither what it takes nor `undo` names them.
 apart = ['''
 format = 1
 network.access = "full"
-desktop.ssh_agent = true
+desktop = { ssh_agent = true, gpu = true }
 files.all_of_usr = true
 launch = { arguments = "--new", variables = { TOKEN = "secret" } }
 ''', '''
@@ -1914,7 +2081,7 @@ for name in Mine Hand; do ask no true $two like=preset:$name; done
 ask yes true $two like=preset:Hand | tail -n 1; stored; each $two
 ask no true $two like=preset:None; stored; each $two
 ''', '''
-desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new launch.variables.TOKEN=secret network.access=full
+desktop.gpu=True desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new launch.variables.TOKEN=secret network.access=full
 {"data": {"preset": "Mine"}, "ok": true}
 {"data": {"preset": "None"}, "ok": true}
 {"data": null, "error": "\"desktop.ssh_agent\" depends on the app, so no preset holds it", "ok": false}
@@ -1932,12 +2099,12 @@ With this change, the apps named in each line may
 - [Think twice] use every network, and services on this computer: appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-two-1", "network.access=off"]}, "ok": true}
-desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new launch.variables.TOKEN=secret network.access=full
+desktop.gpu=True desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new launch.variables.TOKEN=secret network.access=full
 format=1 network.access=full
 {"note": "SAM takes from appimage-app-1, appimage-two-1: \"Network access\""}
 {"note": "No preset changes these, so they stay on where an app has them: \"SSH agent\", \"All of /usr\", \"Start options\""}
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-app-1", "network.access=full", "appimage-two-1", "network.access=full"]}, "ok": true}
-desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new launch.variables.TOKEN=secret
+desktop.gpu=True desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new launch.variables.TOKEN=secret
 format=1
 ''']
 
@@ -1967,7 +2134,7 @@ add; add Two
 ask no true launch.arguments=--disable-gpu
 ask yes true 'launch.arguments=--disable-gpu --ozone-platform=x11' variable:A=b=c 'variable:B=two  "words"'; stored
 ask yes true launch.arguments=--ozone-platform=x11; ask no true variable:A=b launch.arguments=off variable:C=off
-"$0" info $app | grep -A 3 ^Launching; ask no true variable:B=
+"$0" info $app | grep -A 2 '^    Launch arguments'; ask no true variable:B=
 echo; ask no true $two launch.arguments= variable:A= | tee reply; stored; rows $app; back yes; stored
 ask yes true launch.arguments= variable:A=off | tail -n 1; rows $app $two
 echo; echo 'C = "mine"' >>$at/permissions.toml; "$0" --json run $app 2>/dev/null | grep -o '"answer":"[^"]*"'
@@ -1990,7 +2157,6 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] start with the variable "A=b", which can weaken the app's own protections or send its data elsewhere
 - [Think twice] start with the variable "C=off", which can weaken the app's own protections or send its data elsewhere
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
-Launching
     Launch arguments: [Think twice] start with "--ozone-platform=x11", which can weaken the app's own protections or send its data elsewhere
     A: [Think twice] start with the variable "A=b=c", which can weaken the app's own protections or send its data elsewhere
     B: [Think twice] start with the variable "B=two  \"words\"", which can weaken the app's own protections or send its data elsewhere

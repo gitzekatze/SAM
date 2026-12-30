@@ -32,7 +32,11 @@ words.
   computer lacks for the app. Then comes SAM's advice, whose arrow leads to the
   setting. SAM keeps what it proposed for an app when you added it, and says at a
   setting where you chose something else. `sam-jail --json info` has all of that,
-  too. Do not go back to an older copy of this new SAM after that. It calls each
+  too. `sam-jail info` lists the settings by what an app can do with them at worst,
+  under "Goes out", "Sees and hears you", "Your files and passwords" and "Your
+  computer". [Permissions](docs/permissions.md) says of each what the app can do with
+  it, what is missing without it, and what is good to know.
+  Do not go back to an older copy of this new SAM after that. It calls each
   app that this one added or updated, or whose files it keeps, broken and advises
   to remove it, which deletes what the app saved.
 - The window has its Permission Manager again: a page with all your sandboxed apps
@@ -47,8 +51,9 @@ words.
   `sam-jail set ID folder:PATH=off` keeps it in the list, and `folder:PATH=remove`
   takes it off. A script that uses `off` still takes the folder away from the app.
   Where a folder that is off lies in one that is on, SAM says that the app still
-  reaches it. An older copy of this new SAM can read neither the settings of an app
-  with a folder that is off nor a preset with one.
+  reaches it, and whether that one is Read-only or Read & write. An older copy of
+  this new SAM can read neither the settings of an app with a folder that is off nor
+  a preset with one.
 - You can save the settings of an app as a preset with a name of your own, and
   give them to other apps: under "My Presets" on an app's page and in the Permission
   Manager. The page of a new app applies a preset, too. "My Presets" in the menu shows
@@ -75,7 +80,8 @@ words.
   and the command then ends with the exit code 3. The reply for scripts holds the
   words that take the change back. Where the change takes from one of the apps what
   SAM proposed for it, SAM asks first and names what goes, as that app may stop
-  working. You can then change only the others. `sam-jail info` shows several apps at
+  working. You can then change only the others. It also asks before two or more apps
+  get "Sandboxes of its own". `sam-jail info` shows several apps at
   once, too: each value that a permission has among them, with the apps that have it.
   [The guide](docs/guide.md#see-and-change-what-an-app-may-do) shows how.
 - When you change what an app may do and give it a folder that is not there, as with
@@ -97,7 +103,7 @@ words.
   [Permissions](docs/permissions.md#game-controllers) says which programs find
   it.
 - An app can take part in a video call, with two new permissions: the
-  [camera](docs/permissions.md#camera), and
+  [camera](docs/permissions.md#webcam), and
   [sharing your screen](docs/permissions.md#screen-sharing), for which your
   desktop asks you what to show, often only once. Both are off until you turn them
   on, and with neither can an app control your mouse and keyboard. Sharing the

@@ -33,6 +33,7 @@
 //   starts to close, and removing it;
 // - apps: the list of the apps, and of the AppImages SAM could add; what one
 //   app may do, switch by switch, and the change of that;
+// - words: what SAM says of each of these settings, so that a person can decide;
 // - presets: settings that a person saved under a name, to give them to apps;
 // - doctor: whether this computer can run SAM's boxes.
 //
@@ -69,6 +70,7 @@ pub mod rooms;
 pub mod run;
 pub mod sound;
 pub mod terminal;
+mod words;
 
 use rustix::fs::{fcntl_add_seals, memfd_create, MemfdFlags, SealFlags};
 use serde::de::DeserializeOwned;

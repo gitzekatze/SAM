@@ -423,7 +423,7 @@ def sets(part, row):
 def page(id):
     info = sam("info", id)
     rows, groups = info["rows"], {group["title"]: group["line"] for group in info["groups"]}
-    heads = list(dict.fromkeys(row["group"] for row in rows))
+    heads = [title for title in groups if any(row["group"] == title for row in rows)]
     wanted = [(info["says"], lambda part: True)]
     if rows:
         heads = ["Overview", *["Advice"] * any(row["hint"] for row in rows), *heads]

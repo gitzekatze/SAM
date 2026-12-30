@@ -65,7 +65,8 @@ use crate::places::{self, real_path, unjudged, Host};
 use crate::record::{self, hex, AppId, Record, APPS, SEARCHED};
 use crate::risk::{always, Question, Risk, Yes};
 use crate::{
-    boxes, escaped, intake, log, menu, open_read_only, presets, quoted, replace, run, sound, Error,
+    boxes, escaped, intake, log, menu, open_read_only, presets, quoted, replace, run, sound, words,
+    Error,
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -91,6 +92,7 @@ const LEVELS: Choices = &[
 // permission and not in the permissions file: the app's folder holds it, and
 // put() only takes its values.
 pub(crate) const HIDE: &str = "menu.hide_others";
+const NESTED: &str = "engine.nested_sandboxes";
 
 // What a person can set: its key in the permissions file, its title, a line of
 // what it is for, its choices, and whether it has a label, for a glance at what is
@@ -100,7 +102,7 @@ pub(crate) const HIDE: &str = "menu.hide_others";
 // `scope` (tell()): PRESET for what a person sets for several apps at once and a
 // preset holds; ALL for what they set so too, but no preset holds, as an app may
 // not start without it or have no use for it; and ONE for what only an app's own
-// page changes, as it depends on that app.
+// page changes, as it is no permission.
 type Row<'a> = (&'a str, &'a str, &'a str, Choices, bool, &'static str);
 pub(crate) const PRESET: &str = "preset";
 const ALL: &str = "apps";
@@ -138,7 +140,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 10] = [
                 "Windows on your screen, each app apart from the others.",
                 ON,
                 false,
-                ONE,
+                ALL,
             ),
             (
                 "desktop.x11",
@@ -169,7 +171,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 10] = [
                 "Fast graphics. Most games, browsers and editors need it.",
                 ON,
                 true,
-                ONE,
+                ALL,
             ),
             (
                 "devices.camera",
@@ -234,7 +236,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 10] = [
                 "Each file that you hand to it, for example from the file manager.",
                 LEVELS,
                 false,
-                ONE,
+                ALL,
             ),
         ],
     ),
@@ -296,7 +298,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 10] = [
                 "Typing with Fcitx or IBus, for example in Chinese or Japanese.",
                 ON,
                 false,
-                ONE,
+                ALL,
             ),
             (
                 "desktop.links_unasked",
@@ -334,12 +336,12 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 10] = [
                 ALL,
             ),
             (
-                "engine.nested_sandboxes",
+                NESTED,
                 "Sandboxes of its own",
                 "Browsers, and apps built on a browser engine, usually need this to start.",
                 ON,
                 false,
-                ONE,
+                ALL,
             ),
         ],
     ),
@@ -567,13 +569,10 @@ pub fn several(host: &Host, ids: &[&str]) -> Result<Value, Error> {
             // folder the app reaches one that is off.
             let words = text("words");
             let same = chosen.map_or(0, |_| words.find("; SAM shows ").unwrap_or(words.len()));
-            // Its place on the page: in a group the settings come first, then
-            // the folders or variables that a person added, and then the row that
-            // adds one.
+            // Its place among those that tell() leaves in this order: what is no
+            // setting, or adds a variable, comes last.
             let at = (
-                GROUPS.iter().position(|group| row["group"] == group.0),
-                settings().position(|of| of.0 == key).unwrap_or(usize::MAX),
-                key == "folder:" || key == VARIABLE,
+                key.is_empty() || key == VARIABLE,
                 key,
                 chosen,
                 words[same..].to_owned() + &text("reached"),
@@ -588,6 +587,9 @@ pub fn several(host: &Host, ids: &[&str]) -> Result<Value, Error> {
                 for part in ["rating", "words"] {
                     one[part] = row[part].clone();
                 }
+            }
+            if rated(&row["through"]) > rated(&one["through"]) {
+                one["through"] = row["through"].clone();
             }
             let has = one["choices"].as_array_mut().into_iter().flatten();
             for (has, brings) in iter::zip(has, row["choices"].as_array().into_iter().flatten()) {
@@ -627,25 +629,43 @@ const RISKS: [Risk; 4] = [
     Risk::Dangerous,
 ];
 
-// Puts into the reply `data` the `rows` of a page; the page's `groups`, in its
-// order; how risky all that is on is together (`risk`), as the riskiest row, or
-// empty where nothing is; and what `raises` it, in a sentence, a folder at two
-// levels only once. A folder that a place rule refuses has no rating of its own:
-// with it no app starts. "off" is a value like any other where a row has no choices.
-// Each row gets its `scope`, which tells whether the setting is one for several apps,
-// and for a preset (Row), and an empty list of `apps` where it has none yet: only a
-// page of several apps names them (several()).
+// Puts into the reply `data` the `rows` of a page, in the order of words.rs, and last
+// those that it does not name; the `areas` in which that places them, each with the
+// titles of what is on elsewhere and has `reached` into it; the `groups`; how risky all
+// that is on is together (`risk`), as the riskiest row, or empty where nothing is; and
+// what `raises` it, in a sentence, a folder at two levels only once. A folder that a
+// place rule refuses has no rating of its own: with it no app starts. "off" is a value
+// like any other where a row has no choices. Each row gets its `area`, or an empty one,
+// what words.rs says of it (`short` and `more`), its `scope`, which tells whether the
+// setting is one for several apps, and for a preset (Row), and an empty list of `apps`
+// where it has none yet: only a page of several apps names them (several()).
 pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>) {
     for row in &mut rows {
+        let of = words::of(&row["key"]).unwrap_or_default();
+        let (_, area, [_, short, with, without, know]) = of;
+        row["area"] = area.into();
+        // A folder has its path there already (rows()).
+        if !short.is_empty() {
+            row["short"] = short.into();
+        }
+        row["more"] = json!({"with": with, "without": without, "know": know});
         row["scope"] = scope(&row["key"]).into();
         if row["apps"].is_null() {
             row["apps"] = json!([]);
         }
     }
+    rows.sort_by_cached_key(|row| words::of(&row["key"]).map_or(usize::MAX, |of| of.0));
+    let is_on = |row: &&Value| row["value"] != "off" || row["choices"][0].is_null();
+    let areas = words::AREAS.map(|(title, reach, _)| {
+        let on = rows.iter().filter(is_on);
+        let on = on.filter(|row| reach.iter().any(|key| row["key"] == *key));
+        let on: Vec<_> = on.filter_map(|row| row["title"].as_str()).collect();
+        json!({"title": title, "reached": on.join(", ")})
+    });
+    data["areas"] = json!(areas);
     (data["risk"], data["raises"]) = ("".into(), "".into());
     for risk in RISKS {
-        let on = rows.iter();
-        let on = on.filter(|row| row["value"] != "off" || row["choices"][0].is_null());
+        let on = rows.iter().filter(is_on);
         let on = on.filter(|row| row["rating"] == json!(risk));
         let mut titles: Vec<_> = on.filter_map(|row| row["title"].as_str()).collect();
         titles.dedup();
@@ -705,10 +725,12 @@ pub fn page(
             true => format!("folder:{path}"),
             false => format!("files.user_folders.{}", path.to_lowercase()),
         };
+        let (line, at) = about(host.home(), &path, Some(shown.real.clone()));
+        let short = beside(&at, shown.read_only_because.as_slice());
         let words = iter::once(words).chain(&shown.read_only_because);
         let words: Vec<_> = words.cloned().collect();
         for row in rows.iter_mut().filter(|row| row["key"] == key) {
-            row["line"] = about(host.home(), &path, Some(shown.real.clone())).into();
+            (row["line"], row["short"]) = (json!(line), json!(short));
             (row["rating"], row["words"]) = (json!(risk), words.join("; ").into());
             row["choices"][access as usize + 1]["rating"] = json!(risk);
         }
@@ -761,13 +783,14 @@ pub fn changed(
 // what it may only read now. `label` is the title, or what the network is set
 // to, and empty for what is off; all extra folders that the app may only read
 // share one, and so do those that it may change, and all start options. The folders
-// that the person added, on or off, stand in the order of their paths. A row
-// without choices only says something, but for the one by which the person adds a
-// folder, and those that take a text (takes_text()): the start options, each with
-// its whole text and the question's own line (starts()), and the one that adds a
-// variable. The links in the settings folders and the start places are followed
-// once for all rows; where that fails, each folder's row tries it itself and says
-// why.
+// that the person added, on or off, stand in the order of their paths. `short` is the
+// path of a folder, where that leads elsewhere, and why SAM shows it read-only all the
+// same, and is empty for all else (tell()). A row without choices only says something,
+// but for the one by which the person adds a folder, and those that take a text
+// (takes_text()): the start options, each with its whole text and the question's own
+// line (starts()), and the one that adds a variable. The links in the settings folders
+// and the start places are followed once for all rows; where that fails, each folder's
+// row tries it itself and says why.
 //
 // `proposed` is the permissions text that SAM proposed for the app (record.rs).
 // Where a setting is another there, `proposal` says so: SAM recommends only to
@@ -776,8 +799,11 @@ pub fn changed(
 // may miss by the setting (hint()), and `lacks` what this computer lacks for one
 // that is on: Wayland only where the app cannot use X11 either, but X11 always,
 // as many apps know nothing else; and a folder that is not there. `reached` says of a
-// folder that is off through which one that is on the app reaches it all the same: one
-// whose place is or holds its place. All four are empty where there is nothing to say.
+// folder that is off through which one that is on the app reaches it all the same, and
+// at which level: one whose place is or holds its place. Where there are several, it
+// names one with the widest level, and `through` has that level as a `value`, and the
+// highest `rating` of them all, by the places where they lead. All of these are empty
+// where there is nothing to say.
 //
 // `hides` is whether HIDE is on. It gives the app nothing, so its row has no
 // rating and no proposal; a new app has no such row yet, and a removed one none
@@ -796,65 +822,81 @@ fn rows(
     let missed = hint(permissions);
     // Where each folder that is on leads: as the person confirmed it, else as SAM looks,
     // as for an app that needs a review.
-    let leads = |(at, (folder, _)): (usize, (PathBuf, Access))| {
+    let on = folders(permissions);
+    let leads = |(at, (folder, _)): (usize, &(PathBuf, Access))| {
         let now = || real_path(&unjudged(host.home(), &folder.to_string_lossy()));
-        let place = led.get(at).map_or_else(now, |place| Ok(place.into()));
-        Some((folder, place.ok()?))
+        let now = || now().unwrap_or_default().to_string_lossy().into();
+        led.get(at).cloned().unwrap_or_else(now)
     };
-    let on = folders(permissions).into_iter().enumerate();
-    let on: Vec<_> = on.filter_map(leads).collect();
+    let places: Vec<String> = on.iter().enumerate().map(leads).collect();
+    let risks = permissions.grants(host.home(), &[], &places).into_iter();
+    let on = iter::zip(&on, &places).zip(risks.map(|(risk, _)| risk));
+    let on: Vec<_> = on.collect();
     let var = |name: &str| env::var_os(name);
     let x11 = offers_x11(var);
     let shows = offers_wayland(host, var) || x11 && permissions.desktop.x11;
     let line = |group: &str, key: &str, title: &str, line: &str| {
-        json!({"group": group, "key": key, "title": title, "line": line, "value": "",
-               "rating": "", "words": "", "label": "", "proposal": "",
-               "hint": "", "lacks": "", "reached": "", "choices": []})
+        json!({"group": group, "key": key, "title": title, "line": line, "short": "",
+               "value": "", "rating": "", "words": "", "label": "", "proposal": "",
+               "hint": "", "lacks": "", "reached": "",
+               "through": {"value": "", "rating": ""}, "choices": []})
     };
     let setting = |group: &str, row: Row, at: usize| {
         let (key, title, line, choices, label, _) = row;
-        let (line, reached, none) = match line {
+        let mut through = json!({"value": "", "rating": ""});
+        let (line, path, reached, none) = match line {
             "" => {
                 let path = key.strip_prefix("folder:");
                 let name = path.unwrap_or(title.trim_end_matches(" folder"));
                 let real = real_path(&unjudged(host.home(), name)).ok();
                 // By the paths of the places, and never by one that is no path.
-                let holds = |(_, place): &&(_, PathBuf)| {
+                let holds = |((_, place), _): &&((_, &String), _)| {
                     let lies = real.as_ref().is_some_and(|real| real.starts_with(place));
-                    at == 0 && place.is_absolute() && lies
+                    at == 0 && place.starts_with('/') && lies
                 };
-                let reached = on.iter().find(holds).map(|(folder, _)| {
-                    let folder = quoted(folder);
-                    format!("The app still reaches this folder through {folder}.")
+                let holds = on.iter().filter(holds);
+                let widest = holds.clone().max_by_key(|((of, _), _)| of.1 as usize);
+                let reached = widest.map(|(((folder, access), _), _)| {
+                    let (folder, level) = (quoted(folder), LEVELS[*access as usize + 1]);
+                    let rating = holds.map(|(_, risk)| risk).max();
+                    through = json!({"value": level.0, "rating": rating});
+                    let level = level.1;
+                    format!("The app still reaches this folder through {folder} ({level}).")
                 });
-                let line = about(host.home(), name, real.clone());
+                let (line, path) = about(host.home(), name, real.clone());
                 let none = real.filter(|real| matches!(real.try_exists(), Ok(false)));
-                let none = none.map(|real| not_there(&real));
-                (line, reached.unwrap_or_default(), none.unwrap_or_default())
+                let none = none.map(|real| not_there(&real)).unwrap_or_default();
+                (line, path, reached.unwrap_or_default(), none)
             }
-            _ => (line.into(), String::new(), String::new()),
+            _ => (
+                line.into(),
+                Default::default(),
+                String::new(),
+                String::new(),
+            ),
         };
         let brings = |(gives, _): &(&str, &str)| {
             if key == HIDE {
                 let words =
                     "SAM looks for them when you add the app and when you turn this on, also again";
-                return ("".into(), words.into());
+                return ("".into(), words.into(), vec![]);
             }
             let off = *gives == "off";
             let changes = [(key, "off"), (key, *gives)];
             match Change::new(host, permissions, led, &changes[off as usize..]) {
-                Ok(with) if off && with.may.is_empty() => ("".into(), String::new()),
+                Ok(with) if off && with.may.is_empty() => ("".into(), String::new(), vec![]),
                 Ok(with) => {
                     let all = Question::new(Yes::Allow, "", "", String::new(), with.may);
                     let words = all.may.iter().map(|(_, words)| words);
                     let words: Vec<_> = words.chain(&with.read_only).cloned().collect();
-                    (json!(all.risk()), words.join("; "))
+                    (json!(all.risk()), words.join("; "), with.read_only)
                 }
-                Err(e) => ("refused".into(), e.to_string()),
+                Err(e) => ("refused".into(), e.to_string(), vec![]),
             }
         };
         let all: Vec<_> = choices.iter().map(brings).collect();
-        let (rating, words) = &all[at.max(1)];
+        let (rating, words, read_only) = &all[at.max(1)];
+        let short = beside(&path, read_only);
         let each = iter::zip(choices, &all);
         let each = each.map(
             |(choice, brings)| json!({"value": choice.0, "title": choice.1, "rating": brings.0}),
@@ -887,10 +929,11 @@ fn rows(
             _ if key.starts_with("folder:") => EXTRAS[at - 1],
             _ => title,
         };
-        json!({"group": group, "key": key, "title": title, "line": line,
+        json!({"group": group, "key": key, "title": title, "line": line, "short": short,
                "value": choices[at].0, "rating": rating, "words": words, "label": label,
                "proposal": proposal, "hint": hint.map_or("", |hint| &hint.1),
-               "lacks": lacks, "reached": reached, "choices": each.collect::<Vec<_>>()})
+               "lacks": lacks, "reached": reached, "through": through,
+               "choices": each.collect::<Vec<_>>()})
     };
     let mut rows = vec![];
     for (group, _, settings) in GROUPS {
@@ -955,17 +998,31 @@ fn rows(
 
 // The line of the folder `name`, a user folder's name or any other's path: which
 // one it is, and where it leads, if elsewhere. That is `now`; where SAM cannot tell,
-// the line says nothing of it.
-fn about(home: &Path, name: &str, now: Option<PathBuf>) -> String {
+// the line says nothing of it. And for beside() its path, with "~" for the home, and
+// what the line says of the place, or nothing.
+fn about(home: &Path, name: &str, now: Option<PathBuf>) -> (String, [String; 2]) {
     let at = unjudged(home, name);
-    let short = Path::new("~").join(at.strip_prefix(home).unwrap_or(&at));
+    let leads = now.filter(|now| *now != at);
+    let leads = leads.map(|now| format!(", which leads to {} now", quoted(now)));
+    let leads = leads.unwrap_or_default();
+    let path = Path::new("~").join(at.strip_prefix(home).unwrap_or(&at));
+    let path = escaped(&path.to_string_lossy());
     let says = match name.starts_with('/') {
         true => "A folder beside those above".into(),
-        false => format!("Your files in {}", escaped(&short.to_string_lossy())),
+        false => format!("Your files in {path}"),
     };
-    match now {
-        Some(now) if now != at => format!("{says}, which leads to {} now.", quoted(now)),
-        _ => says + ".",
+    (format!("{says}{leads}."), [path, leads])
+}
+
+// What stands beside the switch of a folder: its path, where it leads, and why SAM
+// shows it read-only. Where more than the path stands there, that is in quotes, so that
+// a program can tell a folder's name from words of SAM's.
+fn beside([path, leads]: &[String; 2], read_only: &[String]) -> String {
+    let more = read_only.iter().map(|why| format!("; {why}"));
+    let more = leads.clone() + &more.collect::<String>();
+    match &more[..] {
+        "" => path.clone(),
+        _ => format!("\"{path}\"{more}"),
     }
 }
 
@@ -1420,11 +1477,12 @@ pub struct Changed {
 
 // Changes what the apps `all` may do, each named once, once `agreed` returns the
 // person's yes to the one question for all of them. SAM needs one where something
-// new is rated "Think twice" or worse, or where a folder leads elsewhere (`asks` of
-// Change). Else `agreed` only shows what is new, with the yes known
-// (`Some(true)`), and is not called where nothing is. A change of HIDE needs no
-// yes. Of an app that the person removed, with its files kept, HIDE can only be
-// turned off.
+// new is rated "Think twice" or worse, where a folder leads elsewhere (`asks` of
+// Change), or where two or more apps get NESTED, which brings more of the kernel into
+// the reach of each, and which hardly anybody needs for all. Else `agreed` only shows
+// what is new, with the yes known (`Some(true)`), and is not called where nothing is. A
+// change of HIDE needs no yes. Of an app that the person removed, with its files kept,
+// HIDE can only be turned off.
 //
 // SAM judges each app alone, by its own settings. Where several could do the same
 // new thing, one line of the question names them all, and that is made of the
@@ -1468,7 +1526,8 @@ pub fn set(
     let (home, one) = (host.home(), matches!(all, [(ids, _)] if ids.len() == 1));
     // `lost` holds what apps lose and who these are, first all but what SAM proposed.
     let mut lost: [BTreeMap<_, Vec<_>>; 2] = Default::default();
-    let (mut presets, mut stays) = (BTreeMap::new(), vec![]);
+    // `nested` is how many apps get NESTED.
+    let (mut presets, mut stays, mut nested) = (BTreeMap::new(), vec![], 0);
     let (mut done, mut locks, mut ready) = (Changed::default(), vec![], vec![]);
     for (ids, changes) in all {
         for named in ids {
@@ -1502,10 +1561,14 @@ pub fn set(
                     }
                 }
                 if like {
-                    // Of what no preset holds, these rows alone are "Think twice" or worse,
-                    // and so is any start option (risk.rs).
-                    let on = settings()
-                        .filter(|row| row.5 == ALL && row.4 && set_to(&was, row.0) != "off");
+                    // What is "Think twice" or worse by itself. Any start option is.
+                    let risky = |row: &&Row| {
+                        let mut alone = Permissions::default();
+                        let _ = put(&mut alone, row.0, set_to(&was, row.0));
+                        let may = alone.grants(home, &[], &[]);
+                        may.iter().any(|(risk, _)| *risk >= Risk::ThinkTwice)
+                    };
+                    let on = settings().filter(|row| row.5 != PRESET).filter(risky);
                     let text = was.launch != Default::default();
                     for title in on.map(|row| row.1).chain(text.then_some("Start options")) {
                         if !stays.contains(&title) {
@@ -1513,6 +1576,8 @@ pub fn set(
                         }
                     }
                 }
+                let to = changes.iter().rfind(|c| c.0 == NESTED).map(|c| c.1);
+                nested += usize::from(to == Some("true") && set_to(&was, NESTED) == "off");
                 let had = now(&id.folder(home), &was, &changes);
                 Ok((lock, (record, change, hide, had, changes)))
             };
@@ -1587,6 +1652,7 @@ pub fn set(
         question.keep = "Change Only the Others";
     }
     let low = question.risk() < Risk::ThinkTwice && ready.iter().all(|app| !app.1.asks);
+    let low = low && nested < 2;
     let known = low.then_some(true);
     if question.may.is_empty() && fails == 0 {
         done.tell = lost;
