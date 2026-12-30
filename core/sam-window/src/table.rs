@@ -404,7 +404,11 @@ impl Table<'_> {
     ) -> (gtk::Box, gtk::Box) {
         name.add_css_class("sam-name");
         name.set_hexpand(true);
-        columns.names.add_widget(name);
+        // A box asks a name that wraps for the width that the height of its line leaves it,
+        // so that a low line would have a wider name. A grid asks for the same in all lines.
+        let front = gtk::Grid::builder().valign(gtk::Align::Center).build();
+        front.attach(name, 0, 0, 1, 1);
+        columns.names.add_widget(&front);
         every.add_css_class("sam-every");
         every.set_visible(self.apps.len() > 1);
         columns.switches.add_widget(every);
@@ -445,7 +449,7 @@ impl Table<'_> {
         }
         let rest = beside(0, &[every.upcast_ref(), both.upcast_ref()]);
         rest.set_hexpand(true);
-        let line = beside(0, &[name.upcast_ref(), rest.upcast_ref()]);
+        let line = beside(0, &[front.upcast_ref(), rest.upcast_ref()]);
         columns.below(TINY, &line, "orientation", DOWN);
         (line, all)
     }
@@ -608,6 +612,10 @@ impl Table<'_> {
                 arrow.set_icon_name(Some(&format!("{sign}-symbolic")));
                 note.set_label(&says);
                 signs.set_opacity(if shut { 1.0 } else { 0.0 });
+                // With nothing beside it, the heading has the whole line.
+                if let Some(beside) = row.child().and_then(|line| line.last_child()) {
+                    beside.set_visible(shut || !says.is_empty());
+                }
                 let all = format!("{says}\n{}", if shut { &how } else { "" });
                 row.update_property(&[Property::Description(all.trim())]);
                 row.update_state(&[State::Expanded(Some(!shut))]);
