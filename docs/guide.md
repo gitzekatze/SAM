@@ -13,13 +13,23 @@ all commands, and so does `--help` right behind a command.
 
 SAM's window shows your apps on the left. Click one, or press Enter on it, and
 SAM shows its page on the right. A narrow window shows one side at a time, and
-the arrow at the top leads from an app's page back to the list. The shield at
-the top left leads to the start page.
+the arrow at the top leads from an app's page back to the list.
+
+The bar at the top is the same on every page:
+
+- The shield leads to the start page.
+- The *+* [adds an app](#add-an-app).
+- *Undo* takes your last change of an app's settings back, and *Redo* makes it again.
+  [More about both](#undo-and-redo).
+- *One App* shows your apps and the page of one of them. *Several Apps* shows and
+  changes [the permissions of several at once](#several-apps-at-once). In a narrow
+  window these two stand at the bottom, below the list.
+- The button with the three lines opens the menu.
 
 The list has your apps first, under *Sandboxed*, then the AppImages that SAM
 found and that are not in a sandbox, under *Not sandboxed*. The small line below
-an app's name has the ID that SAM gave it: an app chooses its name itself, but
-not its ID. Above the list stand the folders and AppImages of your own
+an app's name has the ID that SAM gave it, here and on the app's page: an app
+chooses its name itself, but not its ID. Above the list stand the folders and AppImages of your own
 [where SAM looks](#where-sam-looks-for-appimages).
 
 - **To see one part alone,** press *Sandboxed* or *Not sandboxed* above the list.
@@ -54,9 +64,8 @@ asks you to weaken your computer.
 ## Add an app
 
 **In the window:** pick the AppImage under *Not sandboxed*. For one that SAM
-[did not find](#where-sam-looks-for-appimages), press the *+* beside *AppImage
-locations*, or drop the file on the window. You can also open it with SAM from
-your file manager.
+[did not find](#where-sam-looks-for-appimages), press the *+* at the top, or drop
+the file on the window. You can also open it with SAM from your file manager.
 
 1. SAM unpacks the file in a sealed box, which takes some seconds, and opens its
    page. Nothing of the app has run by then.
@@ -70,8 +79,9 @@ your file manager.
    everything rated *Think twice* or *Dangerous*. In a small window, scroll down
    for that. For something *Dangerous*, also turn on the switch above the list.
 
-To add nothing, go back or pick something else. SAM then forgets what you
-changed, and keeps nothing of the file. One that you chose, dropped or opened
+To look at *Several Apps* meanwhile is no answer: the question stays open, the *+*
+has another colour, and it leads back to the page. To add nothing, go back or pick
+something else. SAM then forgets what you changed, and keeps nothing of the file. One that you chose, dropped or opened
 with SAM stays under *AppImage locations* until you take it off.
 
 **On the command line:** `sam-jail list` shows your apps and the AppImages that
@@ -138,7 +148,7 @@ adds no app, and starts nothing.
 locations*:
 
 - The button with the folder adds a folder.
-- The *+* is there to add a new app to SAM: you choose its AppImage, and its page
+- An AppImage that you choose with the *+* at the top joins the list, and its page
   opens.
 - You can also drop files and folders on the window, several at once too. They
   all join the list, and the page of the first AppImage opens. The same holds for
@@ -257,7 +267,10 @@ write*. *Add a Folder…* adds one, at first for reading only. Switched off, it 
 list, and you can switch it on again. *Remove* at the end of its line takes it off the
 list, where a narrow window shows an ×. That never deletes the folder itself.
 
-*Permission Manager*, above the list of your apps, shows all sandboxed apps at once.
+### Several apps at once
+
+*Several Apps*, at the top of the window, shows all sandboxed apps at once. In a narrow
+window it stands at the bottom.
 Coloured labels show at a glance how each app is and what it may do now:
 
 - **Green** stands for an app that runs in its sandbox.
@@ -289,9 +302,6 @@ Search the apps, and check the ones that you want to look at:
   also asks before it takes from an app what it proposed for it. *Change Only the
   Others* then leaves that app as it is. The command line has the same question,
   see below.
-- *Undo* in the message at the bottom takes the last change back. SAM asks again
-  where that gives something risky. The message goes after a while, and at your next
-  change.
 - An app that a filter or the search hides stays chosen, so a change is about it too.
   The window says how many of the chosen apps are hidden.
 - Click a check mark, or press the space bar on a row, to choose an app beside the
@@ -299,8 +309,26 @@ Search the apps, and check the ones that you want to look at:
   the last one up to this one. *Select all* chooses every app that the list shows.
 - In a narrow window, *Change Them* leads from the list to the settings.
 
-**On the command line:** `info` shows every permission with its key and its
-possible values, and `set` changes one or several:
+### Undo and redo
+
+*Undo* at the top, or Ctrl+Z, takes your last change of an app's settings back, and the
+one before it at the next press. *Redo*, or Ctrl+Shift+Z, makes it again. Rest the mouse
+on a button to read which change that is. *Undo* in the message after a change does the
+same.
+
+- One change is one step, also where it was about several apps or applied a preset.
+- SAM asks again where that gives an app something risky. If you say no, the step is
+  still there.
+- A setting that was changed in another way since then stays as it is, and SAM names it.
+- The page of an app that you have not added yet has steps of its own, which go with it.
+- Removing an app cannot be undone here, nor can a change of its launch arguments or
+  variables, or of a preset itself. In a text field, Ctrl+Z is about the text.
+- SAM forgets the steps when you close the window.
+
+### Permissions on the command line
+
+`info` shows every permission with its key and its possible values, and `set` changes
+one or several:
 
 ```sh
 sam-jail info appimage-example-1
@@ -351,13 +379,13 @@ A preset is a set of permissions under a name that you choose. Save one from an
 app whose settings you like, and give it to other apps.
 
 **In the window,** the block *My Presets* stands below the settings on an app's page,
-and in the Permission Manager:
+and under *Several Apps*:
 
 - **To save the settings of the app,** type a name into *Name for the new preset*, and
-  press Enter or the button with the check mark. In the Permission Manager this works
-  while one app is chosen.
-- **To give an app a preset,** choose it from the list and press *Apply*. In the
-  Permission Manager all the apps that you chose get it. A new app can get one, too,
+  press Enter or the button with the check mark. Under *Several Apps* this works while
+  one app is chosen.
+- **To give an app a preset,** choose it from the list and press *Apply*. Under
+  *Several Apps* all the apps that you chose get it. A new app can get one, too,
   before you press *Create Sandbox*. The list is there once you have a preset that SAM
   can use, and stays at the one that you chose last. While an app runs, close it first.
 
@@ -430,7 +458,7 @@ sam-jail set appimage-example-1 variable:QT_SCALE_FACTOR=1.5
 - Write no password in the launch arguments, as others who use this computer can
   read them while the app runs. They can also read the command `sam-jail set` while
   it runs, also while it waits for your answer, and your shell may keep it in its
-  history. The words of [`undo`](json.md) hold the old value, too.
+  history. The words of [`undo` and `redo`](json.md) hold the old and the new value, too.
 - So for a secret in a variable, such as `TOKEN`, close the app and write it by hand
   into the file `~/.local/share/sam-jail/apps/appimage-example-1/permissions.toml`:
   `TOKEN = "the secret"` below the line `[launch.variables]`. If that line is not
