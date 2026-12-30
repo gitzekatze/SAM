@@ -457,7 +457,7 @@ SAM saved your preset "Mine"
 - [Some access] read and change files you open with it
 not changed: You have no preset "None"
 - [Some access] read and change files you open with it
-not changed: "" is no name for a preset. SAM takes up to 64 visible signs, with a letter or digit, but no /, < or >, no dot at the start, and no space at an end or beside another
+not changed: "" is no name for a preset or a group. SAM takes up to 64 visible signs, with a letter or digit, but no /, < or >, no dot at the start, and no space at an end or beside another
 - [Some access] read and change files you open with it
 undo: desktop.sound off files.user_folders.documents off network.access off
 - [Some access] read and change files you open with it

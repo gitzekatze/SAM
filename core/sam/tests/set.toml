@@ -2314,7 +2314,7 @@ echo; group Broken no $app; group Newer no $app; group Large no $app; "$0" remov
 "$0" set group:Good "secret = 1" --where group:Good "$none"; "$0" set group:Good "$none" --where group:Good "secret = 1"
 cksum $presets/[BLNO]*.group | cmp - sums && echo "all are as before"
 cmp $at/permissions.toml was && echo "the app is as before"
-echo; ungroup Broken yes; ungroup Link yes; ungroup Newer yes; groups | cut -c1-50
+echo; ungroup Broken yes; ungroup Link yes; ungroup Newer yes; groups | cut -c1-49
 ''', '''
 {"data": {"apps": [], "group": "Good", "left_out": [], ...
 SAM cannot use your group "Broken": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
@@ -2346,10 +2346,10 @@ Delete This Group? [Delete] SAM deletes your group "Newer". Its apps stay as the
 Good appimage-app-1 0
 SAM cannot use your group "Large": it is damaged,
 Mine appimage-app-1 1
-SAM cannot use your group "Odd level": it is damag
-SAM cannot use your group "Odd part": it is damage
-SAM cannot use your group "Odd setting": it is dam
-SAM cannot use your group "Odd value": it is damag
+SAM cannot use your group "Odd level": it is dama
+SAM cannot use your group "Odd part": it is damag
+SAM cannot use your group "Odd setting": it is da
+SAM cannot use your group "Odd value": it is dama
 ''']
 
 # SAM saves no group that it could not read again: one byte more than 64 KiB, and it
@@ -2971,7 +2971,7 @@ tr '\n' ' ' <"{replies}/../../../../docs/json.md" | grep -o 'It is now [0-9]*'
   add  list  locations  info  set  presets  set  set  remove  set  remove  review  run  open  stop  logs  remove  uninstall  doctor  version  help
 2, 0
 sam-jail: SAM does not know this command, or one of its arguments.
-     51 2{"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
+     51 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
 1
 True
